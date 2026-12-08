@@ -110,6 +110,12 @@ bool UIInterface::createWindow(int width, int height)
 
         this->onWindowCreated();
 
+        /*
+            While the user resizes the window the events are not polled:
+            a watcher is called as soon as the size changes
+        */
+        SDL_AddEventWatch(UIInterface::WatchEvents, this);
+
         this->m_Initialized = true;
     }
 
@@ -419,6 +425,7 @@ void UIInterface::onNMLLoaded()
     }
 
     this->setWindowTitle(this->m_Nml->getMetaTitle());
+    this->setWindowResizable(this->m_Nml->getMetaResizable());
 }
 
 bool UIInterface::makeMainGLCurrent()
@@ -563,6 +570,47 @@ void UIInterface::setWindowSize(int w, int h)
     this->m_Height = h;
 
     SDL_SetWindowSize(this->m_Win, w, h);
+}
+
+void UIInterface::setWindowResizable(bool resizable)
+{
+    SDL_SetWindowResizable(this->m_Win, resizable ? SDL_TRUE : SDL_FALSE);
+
+    if (resizable) {
+        SDL_SetWindowMinimumSize(this->m_Win, 320, 240);
+    }
+}
+
+int UIInterface::WatchEvents(void *arg, SDL_Event *event)
+{
+    UIInterface *UI = static_cast<UIInterface *>(arg);
+
+    if (event->type == SDL_WINDOWEVENT
+        && event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED
+        && event->window.windowID == SDL_GetWindowID(UI->m_Win)) {
+
+        UI->windowResized(event->window.data1, event->window.data2);
+    }
+
+    return 0;
+}
+
+void UIInterface::windowResized(int w, int h)
+{
+    /*
+        Nothing to do when the size was set by setWindowSize()
+    */
+    if (!m_NidiumCtx || !this->isContextReady()
+        || (w == m_Width && h == m_Height) || w < 1 || h < 1) {
+        return;
+    }
+
+    m_Width  = w;
+    m_Height = h;
+
+    /* Resize the root canvas, compute the layout and draw a frame */
+    m_NidiumCtx->sizeNeedUpdate();
+    m_NidiumCtx->sizeChanged(w, h);
 }
 
 void UIInterface::setWindowFrame(int x, int y, int w, int h)

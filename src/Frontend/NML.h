@@ -85,6 +85,10 @@ public:
     {
         return m_Meta.size.height;
     }
+    bool getMetaResizable() const
+    {
+        return m_Meta.resizable;
+    }
 
     rapidxml::xml_node<> *getLST() const
     {
@@ -132,6 +136,7 @@ private:
         char *identifier;
         char *title;
         bool loaded;
+        bool resizable;
         struct
         {
             int width;

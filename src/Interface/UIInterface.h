@@ -246,6 +246,16 @@ public:
     */
     virtual void setWindowFrame(int x, int y, int w, int h);
 
+    /*
+        Let the user resize the window
+    */
+    virtual void setWindowResizable(bool resizable);
+
+    /*
+        The window has been resized by the user
+    */
+    void windowResized(int w, int h);
+
     virtual void
     setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a){};
     virtual void setWindowControlsOffset(double x, double y){};
@@ -339,6 +349,7 @@ public:
     }
 
     static int HandleEvents(void *arg);
+    static int WatchEvents(void *arg, SDL_Event *event);
 
     static void OnNMLLoaded(void *arg);
 

@@ -48,6 +48,7 @@ NML::NML(ape_global *net)
     m_Meta.size.width  = 0;
     m_Meta.size.height = 0;
     m_Meta.identifier  = NULL;
+    m_Meta.resizable   = false;
 
     memset(&m_Meta, 0, sizeof(m_Meta));
 }
@@ -568,6 +569,12 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
 
             memcpy(m_Meta.identifier, child->value(), child->value_size());
             m_Meta.identifier[child->value_size()] = '\0';
+        } else if (strncasecmp(child->name(), "resizable", 9) == 0) {
+            /*
+                <resizable>true</resizable> : the user can resize the window
+            */
+            m_Meta.resizable = !(child->value_size() == 5
+                && strncasecmp(child->value(), "false", 5) == 0);
         }
     }
 
