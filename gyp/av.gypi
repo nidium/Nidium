@@ -20,7 +20,7 @@
         '<(nidium_av_path)Video.cpp',
         '<(nidium_av_path)AudioNodeGain.cpp',
         '<(nidium_av_path)AudioNodeDelay.cpp',
-        '<(third_party_path)/portaudio/src/common/pa_ringbuffer.o',
+        '<(third_party_path)/portaudio/src/common/pa_ringbuffer.c',
     ],
     'direct_dependent_settings': {
         'conditions': [
@@ -29,7 +29,6 @@
                     'libraries': [
                         '$(SDKROOT)/System/Library/Frameworks/CoreAudio.framework',
                         '$(SDKROOT)/System/Library/Frameworks/CoreVideo.framework',
-                        '$(SDKROOT)/System/Library/Frameworks/VideoDecodeAcceleration.framework',
                         '$(SDKROOT)/System/Library/Frameworks/CoreAudioKit.framework',
                         '$(SDKROOT)/System/Library/Frameworks/AudioToolbox.framework',
                         '$(SDKROOT)/System/Library/Frameworks/AudioUnit.framework',

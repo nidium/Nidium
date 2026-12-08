@@ -1,10 +1,11 @@
-#!/usr/bin/env python2.7
+#!/usr/bin/env python3
 
 # Copyright 2016 Nidium Inc. All rights reserved.
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 
 import os
+import sys
 
 from konstructor import Deps
 from konstructor import CommandLine
@@ -27,13 +28,12 @@ Deps.set(
 )
 
 if Platform.system == "Darwin":
-    Platform.setEnviron("CXXFLAGS+=-stdlib=libc++ -mmacosx-version-min=10.7")
-    Platform.setEnviron("CPPFLAGS+=-stdlib=libc++ -mmacosx-version-min=10.7")
+    Platform.setEnviron("CXXFLAGS+=-mmacosx-version-min=11.0")
+    Platform.setEnviron("CPPFLAGS+=-mmacosx-version-min=11.0")
     # Some third-party librairires (skia, angle, mozilla-central)
     # produce binaries. So we need to set LDFLAGS too.
-    Platform.setEnviron("LDFLAGS+=-stdlib=libc++ -mmacosx-version-min=10.7")
+    Platform.setEnviron("LDFLAGS+=-mmacosx-version-min=11.0")
 
-DEPEDENCY_REPO = Variables.get("depsRepo")
 CONFIGURE_PATH = os.path.dirname(os.path.realpath(__file__))
 Gyp = Builder.Gyp
 
@@ -52,17 +52,35 @@ def leveldb():
         env.set("TARGET_OS", "OS_ANDROID_CROSSCOMPILE")
 
     return {
-        "location": Deps.GitRepo("https://github.com/google/leveldb.git", tag="v1.18"),
+        "location": Deps.GitRepo("https://github.com/google/leveldb.git", tag="v1.20"),
         # leveldb make doest not detect CXXFLAGS changes, so we force "make clean"
         "build": ["make clean","make"],
         "patchs": [os.path.join(CONFIGURE_PATH, "patch", "leveldb.patch")],
         "env": env,
-        "outputs": ["libleveldb(.a|.lib)"]
+        "outputs": ["out-static/libleveldb(.a|.lib)"]
     }
 
 @Deps.register("mozilla-central")
 def mozilla():
     env = Utils.Env()
+    location = "https://ftp.mozilla.org/pub/spidermonkey/releases/45.0.2/mozjs-45.0.2.tar.bz2"
+
+    if Platform.system == "Darwin":
+        # The mozilla build system needs python 2.7 and doesn't support arm64
+        # macs, see cmake/mozjs/CMakeLists.txt
+        return {
+            "chdir": "js/src/obj",
+            "location": location,
+            "patchs": [os.path.join(CONFIGURE_PATH, "patch", "mozilla_macos.patch")],
+            "build": [
+                "cmake -G Ninja -DMOZJS_SRC=%s %s" % (
+                    os.path.join(Deps.getDir(), "mozilla-central"),
+                    os.path.join(CONFIGURE_PATH, "cmake", "mozjs")),
+                "ninja"
+            ],
+            "env": env,
+            "outputs": ["libmozglue.a$", "libjs_static.a$", "js/src/js-config.h$"],
+        }
 
     configure = "../configure\
             --disable-shared-js\
@@ -92,7 +110,7 @@ def mozilla():
 
     return {
         "chdir": "js/src/obj",
-        "location": DEPEDENCY_REPO + "/mozjs-45.5.3.tar.bz2",
+        "location": location,
         "build": [
             # Comment out ICU version checking that use outdated flags for sed command
             "sed -i.bak '15814,15818 s/^[^#]/#/' ../configure",
@@ -121,7 +139,7 @@ def httpParser():
 def jsoncpp():
     return {
         "location": Deps.GitRepo("https://github.com/open-source-parsers/jsoncpp.git", tag="1.7.2"),
-        "build": ["python amalgamate.py"]
+        "build": ["%s amalgamate.py" % (sys.executable)]
     }
 
 @CommandLine.option("--unit-tests")
@@ -169,9 +187,9 @@ def nidiumCoreTests(unitTests):
         return
 
     def query(port, useSSL=False):
-        import urllib2
+        import urllib.request
         try:
-            urllib2.urlopen("http%s://tests.nidium.com:%d/http/hello" % ("s" if useSSL else "", port)).read()
+            urllib.request.urlopen("http%s://tests.nidium.com:%d/http/hello" % ("s" if useSSL else "", port)).read()
             return True
         except Exception as e:
             Log.info("Failed to contact tests server %s" % (e))
@@ -192,7 +210,7 @@ def autoTestStudio(autoTests):
         Tests.runTest(success)
 
 if __name__ == '__main__':
-    if not Builder.Gyp._defines.has_key('nidium_version'):
+    if 'nidium_version' not in Builder.Gyp._defines:
         Gyp.set('nidium_version', 'library')
 
     Gyp.setArgs("--depth ./ --include=gyp/config.gypi --include=gyp/common.gypi --include=src/libapenetwork/gyp/config.gypi")

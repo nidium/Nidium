@@ -6,8 +6,6 @@
     'targets': [{
         'target_name': '<(nidium_exec_name)',
         'type': 'executable',
-        'mac_bundle': 1,
-        'product_dir': '<(nidium_exec_path)',
         'dependencies': [
             'libnidium.gyp:*',
             'libnidiumcore.gyp:*',
@@ -32,6 +30,7 @@
                 ],
             }],
             ['target_os=="linux"', {
+                'product_dir': '<(nidium_exec_path)',
                 'conditions': [
                     ['nidium_enable_breakpad==1', {
                         'dependencies': [
@@ -96,6 +95,11 @@
                     'libraries': [
                         '$(SDKROOT)/System/Library/Frameworks/Carbon.framework',
                         '$(SDKROOT)/System/Library/Frameworks/ForceFeedback.framework',
+                        # Needed by SDL2
+                        '$(SDKROOT)/System/Library/Frameworks/CoreHaptics.framework',
+                        '$(SDKROOT)/System/Library/Frameworks/GameController.framework',
+                        '$(SDKROOT)/System/Library/Frameworks/Metal.framework',
+                        '$(SDKROOT)/System/Library/Frameworks/QuartzCore.framework',
                         '$(SDKROOT)/System/Library/Frameworks/IOKit.framework',
                         '$(SDKROOT)/System/Library/Frameworks/Cocoa.framework',
                         '$(SDKROOT)/System/Library/Frameworks/OpenGL.framework',
@@ -109,22 +113,11 @@
                         'libangle_common.a',
                         'libSDL2.a',
                         'libzip.a',
-                        '/usr/lib/libbz2.dylib',
-                        '/usr/lib/libz.dylib',
+                        'libbz2.dylib',
                         'libiconv.dylib'
                     ],
 
                 },
-                "xcode_settings": {
-                    'LD_RUNPATH_SEARCH_PATHS': [
-                        '@loader_path/../Frameworks'
-                    ],
-                    'INFOPLIST_FILE': '<(nidium_resources_path)/osx/Info.plist',
-                },
-                'mac_bundle_resources': [
-                    '<(nidium_resources_path)/osx/en.lproj/InfoPlist.strings',
-                    '<(nidium_resources_path)/osx/en.lproj/MainMenu.xib',
-                ],
                 'include_dirs': [
                     '<(nidium_interface_path)/osx/',
                 ],
@@ -133,30 +126,16 @@
                     '<(nidium_app_path)/osx/AppDelegate.mm',
                 ],
                 'postbuilds': [
-                    #{
-                    #    'postbuild_name': 'Copy Frameworks',
-                    #    'action': [
-                    #        'ditto',
-                    #        '<(nidium_output)/third-party-libs/.libs/SDL2.framework/',
-                    #        '<(nidium_exec_path)/<(nidium_exec_name).app/Contents/Frameworks/SDL2.framework'
-                    #    ]
-                    #},
                     {
-                        'postbuild_name': 'Copy resources',
+                        'postbuild_name': 'Create nidium.app',
                         'action': [
-                            'cp',
-                            '-r',
-                            '<(nidium_resources_path)/osx/',
-                            '<(nidium_exec_path)/<(nidium_exec_name).app/Contents/Resources/'
+                            '<(nidium_tools_path)/osx_bundle.sh',
+                            '${BUILT_PRODUCTS_DIR}/<(nidium_exec_name)',
+                            '<(nidium_resources_path)',
+                            '<(mac_deployment_target)',
+                            '<(nidium_exec_path)/<(nidium_exec_name).app',
                         ]
                     },
-                    {
-                        'postbuild_name': 'Increment build number',
-                        'action': [
-                            '<(nidium_tools_path)/osx_incbuild.sh',
-                            '<(nidium_exec_path)/<(nidium_exec_name).app/Contents/'
-                        ]
-                    }
                 ]
             }],
         ],

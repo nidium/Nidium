@@ -1,0 +1,15 @@
+# ANGLE prefixes the user-defined names of the shaders with "_u". Nidium gives the
+# original names to glGetUniformLocation(), glBindAttribLocation(), ... so keep them.
+--- angle/src/compiler/translator/HashNames.cpp
++++ angle/src/compiler/translator/HashNames.cpp
+@@ -22,8 +22,8 @@
+ // Can't prefix with just _ because then we might introduce a double underscore, which is not safe
+ // in GLSL (ESSL 3.00.6 section 3.8: All identifiers containing a double underscore are reserved for
+ // use by the underlying implementation). u is short for user-defined.
+-static const char *kUnhashedNamePrefix              = "_u";
+-static const unsigned int kUnhashedNamePrefixLength = 2u;
++static const char *kUnhashedNamePrefix              = "";
++static const unsigned int kUnhashedNamePrefixLength = 0u;
+ 
+ TString HashName(const TString &name, ShHashFunction64 hashFunction)
+ {

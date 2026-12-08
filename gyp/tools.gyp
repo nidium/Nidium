@@ -6,7 +6,7 @@
     'targets': [{
         'target_name': 'dir2nvfs',
         'type': 'executable',
-        'product_dir': '../tools/',
+        'product_dir': '<!(cd <(DEPTH) && pwd -P)/tools/',
         'dependencies': [
             'libnidiumcore.gyp:libnidiumcore',
             'libnidiumcore.gyp:libnidiumcore-includes',
@@ -21,10 +21,5 @@
         'defines': [
             'DIR2NFS_OUTPUT="<(nidium_embed_bin)"',
         ],
-        "xcode_settings": {
-            'OTHER_LDFLAGS': [
-                '-stdlib=libc++',
-            ],
-        },
     }]
 }

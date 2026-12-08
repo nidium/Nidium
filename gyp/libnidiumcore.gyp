@@ -50,11 +50,11 @@
                     '-Wno-c++0x-extensions',
                     '-Wno-invalid-offsetof',
                     '-Wno-mismatched-tags',
-                    '-include <(nidium_output_third_party_path)/js-config.h',
+                    '-include', '<(libapenetwork_abs_third_party_path)/js-config.h',
                 ],
-                'OTHER_CPLUSPLUSFLAGS': [ 
-                    '$inherited',
-                    '-include ../src/Macros.h'
+                'OTHER_CPLUSPLUSFLAGS': [
+                    '$(inherited)',
+                    '-include', '<!(cd <(DEPTH) && pwd -P)/src/Macros.h'
                 ],
             },
             'conditions': [
@@ -76,8 +76,8 @@
                         'libraries': [
                             'libhttp_parser.a',
                             'libjs_static.a',
-                            'libnspr4.a',
                             'libmozglue.a',
+                            'libffi.dylib', # js-ctypes
                             'libleveldb.a',
                         ]
                     }

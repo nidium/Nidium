@@ -26,7 +26,9 @@
         'nidium_tools_path': '../tools/',
         'nidium_tests_path': '../tests/gunittest/',
         'nidium_exec_name': 'nidium',
-        'nidium_exec_path': '../bin/',
+        # Must be absolute : product_dir is relative to the gyp file, or to the output
+        # directory, depending on the generator
+        'nidium_exec_path': '<!(cd <(DEPTH) && pwd -P)/bin/',
 
         'nidium_output': '../build/',
 
@@ -38,7 +40,7 @@
             'third_party%': 'third-party',
 
             'nidium_output_third_party_path': '<(nidium_output)/third-party/',
-            'nidium_tests_output_path': '<(nidium_output)/tests/',
+            'nidium_tests_output_path': '<!(cd <(DEPTH) && pwd -P)/build/tests/',
         },
         'third_party_path': '<(DEPTH)/<(third_party)',
         'nidium_output_third_party_path': '<(nidium_output_third_party_path)',
@@ -48,7 +50,7 @@
         'jemalloc%': 0,
         'profiler%': 0,
         'target_os%': '<(OS)',
-        'mac_deployment_target': '10.7',
+        'mac_deployment_target': '11.0',
         'mac_sdk_version%': '10.11',
 
         'nidium_js_disable_window_global%': 1,

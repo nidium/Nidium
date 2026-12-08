@@ -1,6 +1,6 @@
 --- leveldb/build_detect_platform
 +++ leveldb/build_detect_platform
-@@ -190,25 +190,6 @@ EOF
+@@ -202,30 +202,12 @@
          COMMON_FLAGS="$COMMON_FLAGS -DLEVELDB_PLATFORM_POSIX"
      fi
  
@@ -24,5 +24,12 @@
 -    fi
 -
      rm -f $CXXOUTPUT 2>/dev/null
- fi
-
+ 
+     # Test if gcc SSE 4.2 is supported
+     $CXX $CXXFLAGS -x c++ - -o $CXXOUTPUT -msse4.2 2>/dev/null  <<EOF
+-      int main() {}
++      #include <nmmintrin.h>
++      int main() { return _mm_crc32_u8(0, 0); }
+ EOF
+     if [ "$?" = 0 ]; then
+         PLATFORM_SSEFLAGS="-msse4.2"

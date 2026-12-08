@@ -1,0 +1,51 @@
+# SpiderMonkey 45 without JIT on arm64 macOS (see cmake/mozjs)
+--- mozilla-central/js/src/jit/AtomicOperations.h
++++ mozilla-central/js/src/jit/AtomicOperations.h
+@@ -296,7 +296,8 @@
+ 
+ #if defined(JS_CODEGEN_ARM)
+ # include "jit/arm/AtomicOperations-arm.h"
+-#elif defined(JS_CODEGEN_ARM64)
++#elif defined(JS_CODEGEN_ARM64) || (defined(JS_CODEGEN_NONE) && defined(__aarch64__))
++// The operations are needed by the interpreter too (typed arrays)
+ # include "jit/arm64/AtomicOperations-arm64.h"
+ #elif defined(JS_CODEGEN_MIPS32) || defined(JS_CODEGEN_MIPS64)
+ # include "jit/mips-shared/AtomicOperations-mips-shared.h"
+--- mozilla-central/js/src/jit/arm64/AtomicOperations-arm64.h
++++ mozilla-central/js/src/jit/arm64/AtomicOperations-arm64.h
+@@ -12,7 +12,9 @@
+ #include "mozilla/Assertions.h"
+ #include "mozilla/Types.h"
+ 
+-#include "jit/arm64/Architecture-arm64.h"
++#ifdef JS_CODEGEN_ARM64
++# include "jit/arm64/Architecture-arm64.h"
++#endif
+ 
+ inline bool
+ js::jit::AtomicOperations::isLockfree8()
+--- mozilla-central/js/src/jit/none/MacroAssembler-none.h
++++ mozilla-central/js/src/jit/none/MacroAssembler-none.h
+@@ -253,6 +253,8 @@
+     template <typename T, typename S> void branchAdd32(Condition, T, S, Label*) { MOZ_CRASH(); }
+     template <typename T, typename S> void branchSub32(Condition, T, S, Label*) { MOZ_CRASH(); }
+     template <typename T, typename S> void branchPtr(Condition, T, S, Label*) { MOZ_CRASH(); }
++    template <typename T, typename S> void branch64(Condition, T, S, Label*) { MOZ_CRASH(); }
++    template <typename T, typename S> void branch64(Condition, T, S, Register, Label*) { MOZ_CRASH(); }
+     template <typename T, typename S> void branchTestPtr(Condition, T, S, Label*) { MOZ_CRASH(); }
+     template <typename T, typename S> void branchDouble(DoubleCondition, T, S, Label*) { MOZ_CRASH(); }
+     template <typename T, typename S> void branchFloat(DoubleCondition, T, S, Label*) { MOZ_CRASH(); }
+--- mozilla-central/js/src/vm/TraceLogging.h
++++ mozilla-central/js/src/vm/TraceLogging.h
+@@ -111,7 +111,11 @@
+         return !!payload_;
+     }
+ 
++#ifdef JS_TRACE_LOGGING
+     TraceLoggerEvent& operator=(const TraceLoggerEvent& other);
++#else
++    TraceLoggerEvent& operator=(const TraceLoggerEvent& other) { return *this; }
++#endif
+     TraceLoggerEvent(const TraceLoggerEvent& event) = delete;
+ };
+ 
