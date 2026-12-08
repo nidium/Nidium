@@ -141,12 +141,12 @@ bool JSHTTPServer::onEnd(HTTPClientConnection *client)
     if (JS_GetProperty(m_Cx, obj, "onrequest", &oncallback)
         && JS_TypeOfValue(m_Cx, oncallback) == JSTYPE_FUNCTION) {
 
-        JS::AutoValueArray<2> arg(m_Cx);
+        JS::RootedValueArray<2> arg(m_Cx);
         arg[0].setObjectOrNull(objrequest);
         arg[1].setObjectOrNull(
             static_cast<JSHTTPResponse *>(client->getResponse())
                 ->getJSObject());
-        JS_CallFunctionValue(m_Cx, obj, oncallback, arg, &rval);
+        JSUtils::CallFunctionValue(m_Cx, obj, oncallback, arg, &rval);
     }
 
     return false;
@@ -183,7 +183,7 @@ JSHTTPServer *JSHTTPServer::Constructor(JSContext *cx, JS::CallArgs &args,
     }
 
     if (!listener->start((bool)reuseport)) {
-        JS_ReportError(cx, "HTTPServer() couldn't listener on %d", port);
+        JS_ReportErrorUTF8(cx, "HTTPServer() couldn't listener on %d", port);
         delete listener;
         
         return nullptr;
@@ -209,22 +209,22 @@ bool JSHTTPResponse::JS_write(JSContext *cx, JS::CallArgs &args)
 
     } else if (args[0].isObject()) {
         JS::RootedObject objdata(cx, args[0].toObjectOrNull());
-        if (!objdata || !JS_IsArrayBufferObject(objdata)) {
-            JS_ReportError(cx,
+        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
+            JS_ReportErrorUTF8(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS_GetArrayBufferByteLength(objdata);
+        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
 
         JS::AutoCheckCannotGC nogc;
         bool shared;
 
-        uint8_t *data = JS_GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
 
         this->sendChunk((char *)data, len, APE_DATA_COPY);
     } else {
-        JS_ReportError(cx, "write() only accepts String or ArrayBuffer");
+        JS_ReportErrorUTF8(cx, "write() only accepts String or ArrayBuffer");
         return false;
     }
 
@@ -242,17 +242,17 @@ bool JSHTTPResponse::JS_end(JSContext *cx, JS::CallArgs &args)
             this->sendChunk(jsdata.ptr(), jsdata.length(), APE_DATA_COPY, true);
         } else if (args[0].isObject()) {
             JS::RootedObject objdata(cx, args[0].toObjectOrNull());
-            if (!objdata || !JS_IsArrayBufferObject(objdata)) {
-                JS_ReportError(cx,
+            if (!objdata || !JS::IsArrayBufferObject(objdata)) {
+                JS_ReportErrorUTF8(cx,
                                "end() invalid data (must be either a string or "
                                "an ArrayBuffer)");
                 return false;
             }
-            uint32_t len  = JS_GetArrayBufferByteLength(objdata);
+            uint32_t len  = JS::GetArrayBufferByteLength(objdata);
             JS::AutoCheckCannotGC nogc;
             bool shared;
 
-            uint8_t *data = JS_GetArrayBufferData(objdata, &shared, nogc);
+            uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
 
             this->sendChunk((char *)data, len, APE_DATA_COPY, true);
         }
@@ -289,10 +289,10 @@ bool JSHTTPResponse::JS_writeHead(JSContext *cx, JS::CallArgs &args)
 
             id = ida[i];
 
-            if (!JSID_IS_STRING(id)) {
+            if (!id.isString()) {
                 continue;
             }
-            JS::RootedString key(cx, JSID_TO_STRING(id));
+            JS::RootedString key(cx, id.toString());
             JS::RootedValue val(cx);
 
             if (!JS_GetPropertyById(cx, headers, id, &val)

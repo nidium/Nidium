@@ -55,13 +55,13 @@ JSWindow::~JSWindow()
 
 void JSWindow::onReady(JS::HandleObject layout)
 {
-    JS::AutoValueArray<1> arg(m_Cx);
+    JS::RootedValueArray<1> arg(m_Cx);
 
     if (layout) {
         JS::RootedObject rlayout(m_Cx, layout);
         arg[0].setObjectOrNull(rlayout);
     } else {
-        JS::RootedObject lobj(m_Cx, JS_NewArrayObject(m_Cx, 0));
+        JS::RootedObject lobj(m_Cx, JS::NewArrayObject(m_Cx, 0));
         arg[0].setObjectOrNull(lobj);
     }
     JS::RootedObject obj(m_Cx, m_Instance);
@@ -69,7 +69,7 @@ void JSWindow::onReady(JS::HandleObject layout)
     if (JS_GetProperty(m_Cx, obj, "_onready", &onready) && onready.isObject()
         && JS::IsCallable(&onready.toObject())) {
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, obj, onready, arg, &rval);
+        JSUtils::CallFunctionValue(m_Cx, obj, onready, arg, &rval);
     }
 }
 
@@ -81,7 +81,7 @@ bool JSWindow::onClose()
         && onclose.isObject()
         && JS::IsCallable(&onclose.toObject())) {
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, obj, onclose, JS::HandleValueArray::empty(),
+        JSUtils::CallFunctionValue(m_Cx, obj, onclose, JS::HandleValueArray::empty(),
                              &rval);
 
         return (rval.isUndefined() || rval.toBoolean());
@@ -97,7 +97,7 @@ void JSWindow::assetReady(const NMLTag &tag)
                       JSPROP_PERMANENT | JSPROP_ENUMERATE)
 
     JSContext *cx = m_Cx;
-    JS::AutoValueArray<1> jevent(cx);
+    JS::RootedValueArray<1> jevent(cx);
 
     JS::RootedObject event(cx, JS_NewObject(cx, &NMLEvent_class));
     jevent[0].set(JS::ObjectValue(*event));
@@ -119,7 +119,7 @@ void JSWindow::assetReady(const NMLTag &tag)
         EVENT_PROP("data", dataStr);        
 
         JS::RootedValue rval(cx);
-        JS_CallFunctionValue(cx, event, onassetready, jevent, &rval);
+        JSUtils::CallFunctionValue(cx, event, onassetready, jevent, &rval);
     }
 #undef EVENT_PROP
 }
@@ -131,7 +131,7 @@ void JSWindow::windowFocus()
     if (JS_GetProperty(m_Cx, obj, "_onfocus", &onfocus) && onfocus.isObject()
         && JS::IsCallable(&onfocus.toObject())) {
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, nullptr, onfocus,
+        JSUtils::CallFunctionValue(m_Cx, nullptr, onfocus,
                              JS::HandleValueArray::empty(), &rval);
     }
 }
@@ -143,7 +143,7 @@ void JSWindow::windowBlur()
     if (JS_GetProperty(m_Cx, obj, "_onblur", &onblur) && onblur.isObject()
         && JS::IsCallable(&onblur.toObject())) {
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, nullptr, onblur,
+        JSUtils::CallFunctionValue(m_Cx, nullptr, onblur,
                              JS::HandleValueArray::empty(), &rval);
     }
 }
@@ -154,7 +154,6 @@ void JSWindow::mouseWheel(int xrel, int yrel, int x, int y)
     JS_DefineProperty(m_Cx, event, name, val, \
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY)
 
-    JSAutoRequest ar(m_Cx);
 
     Context *nctx  = Context::GetObject<Frontend::Context>(m_Cx);
     InputEvent ev(InputEvent::kMouseWheel_Type, x, y);
@@ -173,7 +172,7 @@ void JSWindow::mouseWheel(int xrel, int yrel, int x, int y)
     EVENT_PROP("x", xv);
     EVENT_PROP("y", yv);
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
 
     JS::RootedObject obj(m_Cx, m_Instance);
@@ -183,7 +182,7 @@ void JSWindow::mouseWheel(int xrel, int yrel, int x, int y)
         && JS::IsCallable(&onwheel.toObject())) {
 
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, event, onwheel, jevent, &rval);
+        JSUtils::CallFunctionValue(m_Cx, event, onwheel, jevent, &rval);
     }
 
 /*
@@ -201,7 +200,6 @@ void JSWindow::keyupdown(
     JS_DefineProperty(m_Cx, event, name, val, \
                       JSPROP_PERMANENT | JSPROP_ENUMERATE)
 
-    JSAutoRequest ar(m_Cx);
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &KeyEvent_class));
     JS::RootedValue keyV(m_Cx, JS::Int32Value(keycode));
@@ -225,7 +223,7 @@ void JSWindow::keyupdown(
     EVENT_PROP("spaceKey", space);
     EVENT_PROP("repeat", rep);
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
 
     JS::RootedObject obj(m_Cx, m_Instance);
@@ -237,7 +235,7 @@ void JSWindow::keyupdown(
 
         JS::RootedValue rval(m_Cx);
 
-        JS_CallFunctionValue(m_Cx, event, onkeyupdown, jevent, &rval);
+        JSUtils::CallFunctionValue(m_Cx, event, onkeyupdown, jevent, &rval);
     }
 #undef EVENT_PROP
 }
@@ -247,14 +245,13 @@ void JSWindow::keyupdown(
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
 void JSWindow::textEdit(const char *data)
 {
-    JSAutoRequest ar(m_Cx);
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &TextEvent_class));
     JS::RootedString str(
         m_Cx, JSUtils::NewStringWithEncoding(m_Cx, data, strlen(data), "utf8"));
     EVENT_PROP("val", str);
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
 
     JS::RootedValue ontextedit(m_Cx);
@@ -263,20 +260,19 @@ void JSWindow::textEdit(const char *data)
         && ontextedit.isObject()
         && JS::IsCallable(&ontextedit.toObject())) {
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, event, ontextedit, jevent, &rval);
+        JSUtils::CallFunctionValue(m_Cx, event, ontextedit, jevent, &rval);
     }
 }
 
 void JSWindow::textInput(const char *data)
 {
-    JSAutoRequest ar(m_Cx);
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &TextEvent_class));
     JS::RootedString str(
         m_Cx, JSUtils::NewStringWithEncoding(m_Cx, data, strlen(data), "utf8"));
     EVENT_PROP("val", str);
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
 
     JS::RootedValue ontextinput(m_Cx);
@@ -285,7 +281,7 @@ void JSWindow::textInput(const char *data)
         && ontextinput.isObject()
         && JS::IsCallable(&ontextinput.toObject())) {
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, event, ontextinput, jevent, &rval);
+        JSUtils::CallFunctionValue(m_Cx, event, ontextinput, jevent, &rval);
     }
 }
 #undef EVENT_PROP
@@ -380,7 +376,7 @@ void JSWindow::systemMenuClicked(const char *id)
     JS::RootedObject event(cx, JS_NewPlainObject(m_Cx));
 
     NIDIUM_JSOBJ_SET_PROP_CSTR(event, "id", id);
-    JS::AutoValueArray<1> ev(cx);
+    JS::RootedValueArray<1> ev(cx);
     ev[0].setObjectOrNull(event);
     JS::RootedObject obj(cx, m_Instance);
     JSOBJ_CALLFUNCNAME(obj, "_onsystemtrayclick", ev);
@@ -413,7 +409,6 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
     JS_DefineProperty(m_Cx, event, name, val, \
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
 
-    JSAutoRequest ar(m_Cx);
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &MouseEvent_class));
 
@@ -446,7 +441,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
     EVENT_PROP("clientY", yv);
     EVENT_PROP("which", bv);
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
     JS::RootedValue onclick(m_Cx);
     JS::RootedObject obj(m_Cx, m_Instance);
@@ -456,7 +451,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
         && JS::IsCallable(&onclick.toObject())) {
 
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, event, onclick, jevent, &rval);
+        JSUtils::CallFunctionValue(m_Cx, event, onclick, jevent, &rval);
     }
 #undef EVENT_PROP
 }
@@ -466,7 +461,6 @@ bool JSWindow::dragEvent(const char *name, int x, int y)
 #define EVENT_PROP(name, val)                 \
     JS_DefineProperty(m_Cx, event, name, val, \
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
-    JSAutoRequest ar(m_Cx);
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &DragEvent_class));
     JS::RootedValue xv(m_Cx, JS::Int32Value(x));
@@ -481,7 +475,7 @@ bool JSWindow::dragEvent(const char *name, int x, int y)
         EVENT_PROP("files", drag);
     }
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
 
     JS::RootedValue ondragevent(m_Cx);
@@ -490,7 +484,7 @@ bool JSWindow::dragEvent(const char *name, int x, int y)
         && JS::IsCallable(&ondragevent.toObject())) {
         JS::RootedValue rval(m_Cx);
 
-        if (!JS_CallFunctionValue(m_Cx, event, ondragevent, jevent, &rval)) {
+        if (!JSUtils::CallFunctionValue(m_Cx, event, ondragevent, jevent, &rval)) {
             ndm_log(NDM_LOG_ERROR, "Window", "Failed to exec func");
             return false;
         }
@@ -513,7 +507,7 @@ bool JSWindow::dragBegin(int x, int y, const char *const *files, size_t nfiles)
     }
     m_Dragging = true; // Duh..
 
-    m_DraggedFiles = JS_NewArrayObject(m_Cx, (int)nfiles);
+    m_DraggedFiles = JS::NewArrayObject(m_Cx, (int)nfiles);
     NidiumLocalContext::RootObjectUntilShutdown(m_DraggedFiles);
 
     JS::RootedObject dragged(m_Cx, m_DraggedFiles);
@@ -608,7 +602,7 @@ void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
     EVENT_PROP("clientX", xv);
     EVENT_PROP("clientY", yv);
 
-    JS::AutoValueArray<1> jevent(m_Cx);
+    JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
 
     JS::RootedValue onmove(m_Cx);
@@ -617,7 +611,7 @@ void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
         && JS::IsCallable(&onmove.toObject())) {
 
         JS::RootedValue rval(m_Cx);
-        JS_CallFunctionValue(m_Cx, event, onmove, jevent, &rval);
+        JSUtils::CallFunctionValue(m_Cx, event, onmove, jevent, &rval);
     }
 #undef EVENT_PROP
 }
@@ -781,19 +775,19 @@ static void
 nidium_window_openfilecb(void *_nof, const char *lst[], uint32_t len)
 {
     struct _nidiumopenfile *nof = (struct _nidiumopenfile *)_nof;
-    JS::RootedObject arr(nof->m_Cx, JS_NewArrayObject(nof->m_Cx, len));
+    JS::RootedObject arr(nof->m_Cx, JS::NewArrayObject(nof->m_Cx, len));
     for (int i = 0; i < len; i++) {
         JS::RootedValue val(nof->m_Cx, JS::ObjectValue(*JSFile::GenerateJSObject(
                                            nof->m_Cx, lst[i])));
         JS_SetElement(nof->m_Cx, arr, i, val);
     }
 
-    JS::AutoValueArray<1> jarr(nof->m_Cx);
+    JS::RootedValueArray<1> jarr(nof->m_Cx);
     jarr[0].setObjectOrNull(arr);
     JS::RootedValue rval(nof->m_Cx);
     JS::RootedValue cb(nof->m_Cx, nof->m_Cb);
     JS::RootedObject global(nof->m_Cx, JS::CurrentGlobalOrNull(nof->m_Cx));
-    JS_CallFunctionValue(nof->m_Cx, global, cb, jarr, &rval);
+    JSUtils::CallFunctionValue(nof->m_Cx, global, cb, jarr, &rval);
 
     nof->m_Cx = NULL;
     free(nof);
@@ -889,8 +883,8 @@ bool JSWindow::JS_openFileDialog(JSContext *cx, JS::CallArgs &args)
     bool isarray = false;
 
     if (!JS::ObjectValue(*types).isNull()
-        && (!JS_IsArrayObject(cx, types, &isarray) || !isarray)) {
-        JS_ReportError(cx, "First parameter must be an array or null");
+        && (!JS::IsArrayObject(cx, types, &isarray) || !isarray)) {
+        JS_ReportErrorUTF8(cx, "First parameter must be an array or null");
         return false;
     }
     uint32_t len = 0;
@@ -898,7 +892,7 @@ bool JSWindow::JS_openFileDialog(JSContext *cx, JS::CallArgs &args)
     char **ctypes = NULL;
 
     if (!JS::ObjectValue(*types).isNull()) {
-        JS_GetArrayLength(cx, types, &len);
+        JS::GetArrayLength(cx, types, &len);
 
         ctypes = (char **)malloc(sizeof(char *) * (len + 1));
         memset(ctypes, 0, sizeof(char *) * (len + 1));
@@ -909,8 +903,11 @@ bool JSWindow::JS_openFileDialog(JSContext *cx, JS::CallArgs &args)
             if (val.isString()) {
                 JS::RootedString valStr(cx, JS::ToString(cx, val));
                 JS::RootedString str(cx, valStr);
-                ctypes[j] = JS_EncodeString(cx, str);
-                j++;
+                JS::UniqueChars chars = JS_EncodeStringToUTF8(cx, str);
+                if (chars) {
+                    ctypes[j] = chars.release();
+                    j++;
+                }
             }
         }
         ctypes[j] = NULL;
@@ -993,11 +990,22 @@ bool JSWindow::JS_notify(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
+static int nidium_window_quit(void *arg)
+{
+    static_cast<UIInterface *>(arg)->quit();
+
+    return 0;
+}
+
 bool JSWindow::JS_quit(JSContext *cx, JS::CallArgs &args)
 {
+    ape_global *ape
+        = static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx));
     UIInterface *NUI = Context::GetObject<Frontend::Context>(cx)->getUI();
 
-    NUI->quit();
+    // The JS context is destroyed by quit(), it can't be done while it's executing
+    // this function
+    timer_dispatch_async(nidium_window_quit, NUI);
 
     return true;
 }
@@ -1050,9 +1058,9 @@ bool JSWindow::JS_setSystemTray(JSContext *cx, JS::CallArgs &args)
     {
         JS::RootedObject arr(cx, __curopt.toObjectOrNull());
         bool isarray;
-        if (JS_IsArrayObject(cx, arr, &isarray) && isarray) {
+        if (JS::IsArrayObject(cx, arr, &isarray) && isarray) {
             uint32_t len;
-            JS_GetArrayLength(cx, arr, &len);
+            JS::GetArrayLength(cx, arr, &len);
 
             /*
                 The list is a FIFO
@@ -1116,7 +1124,7 @@ bool JSWindow::JS_setFrame(JSContext *cx, JS::CallArgs &args)
     } else if (args[0].isNumber()) {
         JS::ToInt32(cx, args[0], &x);
     } else {
-        JS_ReportError(cx, "setFrame() invalid position");
+        JS_ReportErrorUTF8(cx, "setFrame() invalid position");
 
         return false;
     }
@@ -1133,14 +1141,14 @@ bool JSWindow::JS_setFrame(JSContext *cx, JS::CallArgs &args)
     } else if (args[1].isNumber()) {
         JS::ToInt32(cx, args[1], &y);
     } else {
-        JS_ReportError(cx, "setFrame() invalid position");
+        JS_ReportErrorUTF8(cx, "setFrame() invalid position");
 
         return false;
     }
     if (JS::ToInt32(cx, args[2], &w)) {
         w = ape_max(w, 1);
     } else {
-        JS_ReportError(cx, "setFrame() invalid width");
+        JS_ReportErrorUTF8(cx, "setFrame() invalid width");
 
         return false;
     }
@@ -1149,7 +1157,7 @@ bool JSWindow::JS_setFrame(JSContext *cx, JS::CallArgs &args)
         h = ape_max(h, 1);
 
     } else {
-        JS_ReportError(cx, "setFrame() invalid height");
+        JS_ReportErrorUTF8(cx, "setFrame() invalid height");
 
         return false;
     }
@@ -1177,7 +1185,7 @@ void JSWindow::callFrameCallbacks(double ts, bool garbage)
     /* Set to NULL so that callbacks can "fork" the new chain */
     m_RequestedFrame = NULL;
 
-    JS::AutoValueArray<1> arg(m_Cx);
+    JS::RootedValueArray<1> arg(m_Cx);
     arg[0].setNumber(ts / 1000000L);
 
     while (frame != NULL) {
@@ -1185,7 +1193,7 @@ void JSWindow::callFrameCallbacks(double ts, bool garbage)
             JS::RootedObject global(m_Cx, JS::CurrentGlobalOrNull(m_Cx));
             JS::RootedValue cb(m_Cx, frame->m_Cb);
             JS::RootedValue rval(m_Cx);
-            JS_CallFunctionValue(m_Cx, global, cb, arg, &rval);
+            JSUtils::CallFunctionValue(m_Cx, global, cb, arg, &rval);
         }
         struct _requestedFrame *tmp = frame->m_Next;
         delete frame;
@@ -1210,13 +1218,8 @@ JSClass *JSWindow::GetJSClass()
 {
     static JSClass global_class = {
         "Window",
-        JSCLASS_GLOBAL_FLAGS_WITH_SLOTS(16) | JSCLASS_HAS_PRIVATE,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  JS_GlobalObjectTraceHook
+        JSCLASS_GLOBAL_FLAGS_WITH_SLOTS(16),
+        &JS::DefaultGlobalClassOps
     };
 
     return &global_class;
@@ -1300,10 +1303,10 @@ JSWindow *JSWindow::RegisterObject(JSContext *cx,
 #if 0
     //@TODO: intented to be used in a future
     JS::RootedObject titleBar(cx, JSCanvas::GenerateJSObject(cx, width, 35));
-    static_cast<CanvasHandler *>(JS_GetPrivate(canvas))->translate(0, 35);
+    static_cast<CanvasHandler *>(JSUtils::GetPrivate(canvas))->translate(0, 35);
 
     /* Set the newly generated CanvasHandler as first child of rootHandler */
-    NJS->rootHandler->addChild((CanvasHandler *)JS_GetPrivate(titleBar));
+    NJS->rootHandler->addChild((CanvasHandler *)JSUtils::GetPrivate(titleBar));
 
     JS::RootedValue titleVal(cx, JS::ObjectValue(*titleBar));
     JS_DefineProperty(cx, NidiumObj, "titleBar", titleVal, JSPROP_READONLY | JSPROP_PERMANENT | JSPROP_PERMANENT | JSPROP_ENUMERATE);

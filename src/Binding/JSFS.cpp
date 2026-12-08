@@ -40,7 +40,7 @@ public:
 
                 cx = m_Cx;
                 JS::RootedValue rval(cx);
-                JS::AutoValueArray<1> params(cx);
+                JS::RootedValueArray<1> params(cx);
 
                 JS::RootedObject param(cx, JS_NewPlainObject(cx));
                 JS::RootedString str(cx, JS_NewStringCopyZ(cx, cur->d_name));
@@ -53,7 +53,7 @@ public:
 
                 JS::RootedValue cb(cx, JS::ObjectValue(*callback));
 
-                JS_CallFunctionValue(cx, nullptr, cb, params, &rval);
+                JSUtils::CallFunctionValue(cx, nullptr, cb, params, &rval);
 
                 free(cur);
                 break;

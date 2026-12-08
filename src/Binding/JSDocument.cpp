@@ -118,12 +118,12 @@ bool JSDocument::JS_addToRootCanvas(JSContext *cx, JS::CallArgs &args)
     }
 
     if ((canvas = JSCanvas::GetInstance(jsCanvas)) == NULL) {
-        JS_ReportError(cx, "addToRootCanvas() First parameter is not a Canvas Object");
+        JS_ReportErrorUTF8(cx, "addToRootCanvas() First parameter is not a Canvas Object");
         return false;
     }
 
     if ((handler = canvas->getHandler()) == nullptr) {
-        JS_ReportError(cx, "Invalid operation");
+        JS_ReportErrorUTF8(cx, "Invalid operation");
         return false;
     }
 
@@ -238,7 +238,7 @@ bool JSDocument::JS_toDataArray(JSContext *cx, JS::CallArgs &args)
 
     Image *simg = Image::CreateFromSkImage(context->getSkiaContext()->getSurface()->makeImageSnapshot());
     if (!simg) {
-        JS_ReportWarning(cx, "Couldnt readback snapshot surface");
+        JS::WarnUTF8(cx, "Couldnt readback snapshot surface");
         args.rval().setNull();
         return true;            
     }
@@ -246,7 +246,7 @@ bool JSDocument::JS_toDataArray(JSContext *cx, JS::CallArgs &args)
     data = simg->getPNG();
 
     if (!data) {
-        JS_ReportWarning(cx, "Couldnt read PNG data from surface");
+        JS::WarnUTF8(cx, "Couldnt read PNG data from surface");
         args.rval().setNull();
         return true;
     }
@@ -292,19 +292,19 @@ bool JSDocument::JS_setPasteBuffer(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    char *text = JS_EncodeStringToUTF8(cx, str);
+    JS::UniqueChars text = JS_EncodeStringToUTF8(cx, str);
+    if (!text) {
+        return false;
+    }
 
-    Context::GetObject<Frontend::Context>(cx)->getUI()->setClipboardText(text);
-
-    js_free(text);
+    Context::GetObject<Frontend::Context>(cx)->getUI()->setClipboardText(
+        text.get());
 
     return true;
 }
 
 bool JSDocument::JS_getPasteBuffer(JSContext *cx, JS::CallArgs &args)
 {
-    size_t outputlen;
-    char16_t *jsc;
     char *text = Context::GetObject<Frontend::Context>(cx)
                      ->getUI()
                      ->getClipboardText();
@@ -313,13 +313,17 @@ bool JSDocument::JS_getPasteBuffer(JSContext *cx, JS::CallArgs &args)
         args.rval().setNull();
         return true;
     }
-    jsc = JSUtils::Utf8ToUtf16(cx, text, strlen(text), &outputlen);
 
-    JS::RootedString jret(cx, JS_NewUCStringCopyN(cx, jsc, outputlen));
-    args.rval().setString(jret);
+    JS::RootedString jret(
+        cx, JSUtils::NewStringWithEncoding(cx, text, strlen(text), "utf8"));
 
     free(text);
-    delete[] jsc; //@TODO: not shure
+
+    if (!jret) {
+        return false;
+    }
+
+    args.rval().setString(jret);
 
     return true;
 }
@@ -425,7 +429,7 @@ bool JSDocument::JS_loadFont(JSContext *cx, JS::CallArgs &args)
     }
     else
     {
-        JS_ReportError(cx, "Missing 'file' (string) value");
+        JS_ReportErrorUTF8(cx, "Missing 'file' (string) value");
         return false;
     }
 
@@ -436,7 +440,7 @@ bool JSDocument::JS_loadFont(JSContext *cx, JS::CallArgs &args)
     }
     else
     {
-        JS_ReportError(cx, "Missing 'name' (string) value");
+        JS_ReportErrorUTF8(cx, "Missing 'name' (string) value");
         return false;
     }
 
@@ -499,7 +503,7 @@ JSFunctionSpec *JSDocument::ListMethods()
 JSObject *JSDocument::RegisterObject(JSContext *cx)
 {
     JSDocument::ExposeClass(cx, "NidiumDocument",
-        JSCLASS_HAS_RESERVED_SLOTS(1));
+        NIDIUM_JSCLASS_HAS_SLOTS(1));
 
     JSDocument *jdoc = new JSDocument();
     JS::RootedObject documentObj(cx,
@@ -513,7 +517,7 @@ JSObject *JSDocument::RegisterObject(JSContext *cx)
     JS::RootedValue objV(cx, JS::ObjectOrNullValue(jdoc->m_Stylesheet));
 
     /* implicitly root m_Stylesheet */
-    JS_SetReservedSlot(documentObj, 0, objV);
+    JSUtils::SetSlot(documentObj, 0, objV);
 
     JS_SetProperty(cx, documentObj, "stylesheet", objV);
 

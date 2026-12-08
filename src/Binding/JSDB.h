@@ -8,7 +8,7 @@
 
 #include "Core/DB.h"
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 #include "Binding/ClassMapper.h"
 

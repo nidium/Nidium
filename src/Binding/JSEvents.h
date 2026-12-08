@@ -6,7 +6,7 @@
 #ifndef binding_jsevents_h__
 #define binding_jsevents_h__
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
@@ -100,7 +100,7 @@ public:
         m_IsFiring = true;
 
         JS::RootedObject thisobj(cx, obj);
-        JS::AutoValueArray<1> params(cx);
+        JS::RootedValueArray<1> params(cx);
         params[0].set(evobj);
 
         for (ev = m_Head; ev != NULL;) {
@@ -115,10 +115,10 @@ public:
             */
             m_TmpEv = ev->next;
 
-            JS_CallFunctionValue(cx, thisobj, fun, params, &rval);
+            JSUtils::CallFunctionValue(cx, thisobj, fun, params, &rval);
 
             if (JS_IsExceptionPending(cx)) {
-                if (!JS_ReportPendingException(cx)) {
+                if (!JSUtils::ReportPendingException(cx)) {
                     JS_ClearPendingException(cx);
                 }
             }
@@ -149,12 +149,12 @@ public:
     void remove(JS::HandleValue func)
     {
         JSEventListener *ev;
-        for (ev = m_Head; ev != nullptr;) {
-            if (ev->m_Function.address() == func.address()) {
+        for (ev = m_Head; ev != nullptr; ev = ev->next) {
+            if (ev->m_Function.get() == func.get()) {
                 if (ev->prev) {
                     ev->prev->next = ev->next;
                 } else {
-                    m_Head = nullptr;
+                    m_Head = ev->next;
                 }
 
                 if (ev->next) {

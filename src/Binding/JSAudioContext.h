@@ -62,9 +62,20 @@ public:
 
     NIDIUM_PTHREAD_VAR_DECL(m_ShutdownWait)
 
+    // Global object of the audio thread. Other threads must use
+    // getThreadGlobalUnsafe()
     JS::Heap<JSObject *> m_JsGlobalObj;
 
-    JSRuntime *m_JsRt  = nullptr;
+    // Can be called by any thread, to give the object back to the audio thread.
+    // m_JsGlobalObj.get() can't : it interacts with the GC of the audio thread
+    JSObject *getThreadGlobalUnsafe() const
+    {
+        return m_JsGlobalObj.unbarrieredGet();
+    }
+
+    // Global object of the thread that created this instance
+    JSObject *m_MainGlobalObj;
+
     JSContext *m_JsTcx = nullptr;
 
     bool createContext();

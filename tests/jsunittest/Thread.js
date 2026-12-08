@@ -57,3 +57,17 @@ Tests.registerAsync("Thread (threaded errors)", function(next) {
     }, 300);
 
 }, 1000);
+
+Tests.registerAsync("Thread (utf8)", function(next) {
+    var t = new Thread(function(arg) {
+        return [arg, "héllo →"];
+    });
+
+    t.oncomplete = function(e) {
+        Assert.strictEqual(e.data[0], "\u00e9\u2192");
+        Assert.strictEqual(e.data[1], "h\u00e9llo \u2192");
+        next();
+    };
+
+    t.start("\u00e9\u2192");
+}, 1000);

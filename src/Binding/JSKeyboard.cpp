@@ -20,14 +20,14 @@ JSObject *JSKeyboard::RegisterModule(JSContext *cx)
 {
     JS::RootedObject exports(cx, JSKeyboard::ExposeObject(cx, "Keyboard"));
 
-    JS_DefineConstDoubles(cx, exports, JSKeyboard::ListConstDoubles());
+    JSUtils::DefineConstDoubles(cx, exports, JSKeyboard::ListConstDoubles());
 
     return exports;
 }
 
-JSConstDoubleSpec *JSKeyboard::ListConstDoubles()
+NidiumConstDoubleSpec *JSKeyboard::ListConstDoubles()
 {
-    static JSConstDoubleSpec constDoubles[] = {
+    static NidiumConstDoubleSpec constDoubles[] = {
         {"OPTION_NORMAL",      kOption_Normal},
         {"OPTION_NUMERIC",     kOption_Numeric},
         {"OPTION_TEXT_ONLY",   kOption_TextOnly},

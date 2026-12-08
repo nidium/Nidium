@@ -31,10 +31,10 @@ static int ape_kill_handler(int code, ape_global *ape)
 
     JSProcess *jProcess = JSProcess::GetInstanceSingleton();
 
-    JS::RootedValue func(cx, JS_GetReservedSlot(jProcess->getJSObject(), 0));
+    JS::RootedValue func(cx, JSUtils::GetSlot(jProcess->getJSObject(), 0));
 
     if (func.isObject() && JS::IsCallable(func.toObjectOrNull())) {
-        JS_CallFunctionValue(cx, nullptr, func,
+        JSUtils::CallFunctionValue(cx, nullptr, func,
                              JS::HandleValueArray::empty(), &rval);
 
         return rval.isBoolean() ? !rval.toBoolean() : false;
@@ -54,7 +54,7 @@ bool JSProcess::JS_getOwner(JSContext *cx, JS::CallArgs &args)
     struct group *groupInfo = getgrgid(gid);
 
     if (!userInfo || !groupInfo) {
-        JS_ReportError(cx, "Failed to retrieve process owner");
+        JS_ReportErrorUTF8(cx, "Failed to retrieve process owner");
         return false;
     }
 
@@ -93,9 +93,9 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
 
         if (userInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportError(cx, "User ID \"%d\" not found", uid);
+                JS_ReportErrorUTF8(cx, "User ID \"%d\" not found", uid);
             } else {
-                JS_ReportError(cx, "Error retrieving user ID \"%d\" error : %s",
+                JS_ReportErrorUTF8(cx, "Error retrieving user ID \"%d\" error : %s",
                                uid, strerror(errno));
             }
             return false;
@@ -109,16 +109,16 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
 
         if (userInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportError(cx, "User name \"%s\" not found", cuser.ptr());
+                JS_ReportErrorUTF8(cx, "User name \"%s\" not found", cuser.ptr());
             } else {
-                JS_ReportError(cx,
+                JS_ReportErrorUTF8(cx,
                                "Error retrieving user name \"%s\" error : %s",
                                cuser.ptr(), strerror(errno));
             }
             return false;
         }
     } else {
-        JS_ReportError(cx,
+        JS_ReportErrorUTF8(cx,
                        "Invalid first argument (Number or String expected)");
         return false;
     }
@@ -130,9 +130,9 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
 
         if (groupInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportError(cx, "Group ID \"%d\" not found", gid);
+                JS_ReportErrorUTF8(cx, "Group ID \"%d\" not found", gid);
             } else {
-                JS_ReportError(cx,
+                JS_ReportErrorUTF8(cx,
                                "Error retrieving group ID \"%d\" error : %s",
                                gid, strerror(errno));
             }
@@ -147,9 +147,9 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
 
         if (groupInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportError(cx, "Group name \"%s\" not found", cgroup.ptr());
+                JS_ReportErrorUTF8(cx, "Group name \"%s\" not found", cgroup.ptr());
             } else {
-                JS_ReportError(cx,
+                JS_ReportErrorUTF8(cx,
                                "Error retrieving group name \"%s\" error : %s",
                                cgroup.ptr(), strerror(errno));
             }
@@ -168,20 +168,20 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
     setgroups(0, NULL);
 
     if (groupInfo != nullptr && setgid(groupInfo->gr_gid) != 0) {
-        JS_ReportError(cx, "Failed to set group ID to \"%d\" error : %s",
+        JS_ReportErrorUTF8(cx, "Failed to set group ID to \"%d\" error : %s",
                        groupInfo->gr_gid, strerror(errno));
         return false;
     }
 
     if (setuid(userInfo->pw_uid) != 0) {
-        JS_ReportError(cx, "Failed to set user ID to \"%d\", error : %s",
+        JS_ReportErrorUTF8(cx, "Failed to set user ID to \"%d\", error : %s",
                        userInfo->pw_uid, strerror(errno));
         return false;
     }
 
     if (groupInfo != nullptr) {
         if (initgroups(userInfo->pw_name, groupInfo->gr_gid) == 0) {
-            JS_ReportError(cx,
+            JS_ReportErrorUTF8(cx,
                            "Failed to initialize supplementary group access "
                            "list. Error : %s",
                            strerror(errno));
@@ -199,7 +199,7 @@ bool JSProcess::JS_setSignalHandler(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    JS_SetReservedSlot(m_Instance, 0, args[0]);
+    JSUtils::SetSlot(m_Instance, 0, args[0]);
 
     return true;
 }
@@ -264,11 +264,11 @@ void JSProcess::RegisterObject(JSContext *cx,
                                int argc,
                                int workerId)
 {
-    JSProcess::ExposeClass(cx, "NidiumProcess", JSCLASS_HAS_RESERVED_SLOTS(1));
+    JSProcess::ExposeClass(cx, "NidiumProcess", NIDIUM_JSCLASS_HAS_SLOTS(1));
     JS::RootedObject ProcessObj(cx,
         JSProcess::CreateUniqueInstance(cx, new JSProcess(), "process"));
 
-    JS::RootedObject jsargv(cx, JS_NewArrayObject(cx, argc));
+    JS::RootedObject jsargv(cx, JS::NewArrayObject(cx, argc));
 
     for (int i = 0; i < argc; i++) {
         JS::RootedString jelem(cx, JS_NewStringCopyZ(cx, argv[i]));

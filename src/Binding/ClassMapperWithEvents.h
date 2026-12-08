@@ -6,7 +6,7 @@
 #ifndef binding_classmapperwithevents_h__
 #define binding_classmapperwithevents_h__
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 #include "Binding/ClassMapper.h"
 #include "Binding/JSEvents.h"
@@ -112,7 +112,7 @@ public:
         }
 
         if (!evobj) {
-            JS_ReportError(cx, "Invalid event object");
+            JS_ReportErrorUTF8(cx, "Invalid event object");
             return false;
         }
 
@@ -152,7 +152,7 @@ public:
     {
         JS::RootedObject thisobj(m_Cx, m_Instance);
         JS::RootedObject evObj(m_Cx, ev.toObjectOrNull());
-        JS::AutoValueArray<1> params(m_Cx);
+        JS::RootedValueArray<1> params(m_Cx);
         JS::RootedValue callback(m_Cx);
         JS::RootedValue type(m_Cx);
         std::string onEv = "on" + std::string(name);
@@ -173,10 +173,10 @@ public:
             && JS::IsCallable(callback.toObjectOrNull())) {
             JS::RootedValue rval(m_Cx);
 
-            JS_CallFunctionValue(m_Cx, thisobj, callback, params, &rval);
+            JSUtils::CallFunctionValue(m_Cx, thisobj, callback, params, &rval);
 
             if (JS_IsExceptionPending(m_Cx)) {
-                if (!JS_ReportPendingException(m_Cx)) {
+                if (!JSUtils::ReportPendingException(m_Cx)) {
                     JS_ClearPendingException(m_Cx);
                 }
             }

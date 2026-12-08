@@ -13,7 +13,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 #include <ape_netlib.h>
 
 #include "Core/Utils.h"

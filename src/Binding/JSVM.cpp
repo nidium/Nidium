@@ -9,8 +9,7 @@
 #include "JSStream.h"
 #include "NidiumJS.h"
 
-#include <js/CharacterEncoding.h>
-#include <jsfriendapi.h>
+#include "Binding/JSApi.h"
 
 namespace Nidium {
 namespace Binding {
@@ -19,63 +18,69 @@ namespace Binding {
 bool JSVM::JSStatic_run(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedValue rval(cx);
+    Options options(cx);
+    std::string data;
 
-    JS::RootedObject scope(cx);
-    JS::RootedString filename(cx);
-    JSVMSandbox *sandbox = nullptr;
-    int32_t lineOffset   = 1;
-    bool debugger        = false;
-
-    char16_t *data = nullptr;
-    size_t len     = 0;
-
-    if (!JSVM::GetRunData(cx, args[0], &data, &len)) {
+    if (!JSVM::GetRunData(cx, args[0], &data)) {
         return false;
     }
 
-    if (args.length() > 1) {
-        if (!JSVM::ParseOptions(cx, args[1], &sandbox, &scope, &filename,
-                                &lineOffset, &debugger)) {
+    if (args.length() > 1 && !JSVM::ParseOptions(cx, args[1], &options)) {
+        return false;
+    }
+
+    JSAutoByteString filename;
+    if (options.filename && !filename.encodeUtf8(cx, options.filename)) {
+        return false;
+    }
+
+    JS::RootedObject gbl(cx, JS::CurrentGlobalOrNull(cx));
+    if (options.sandbox) {
+        gbl = JSVMSandbox::CreateGlobal(cx, options.sandbox, options.debugger);
+        if (!gbl) {
             return false;
         }
     }
 
     {
-        JS::RootedObject gbl(cx);
-        if (!sandbox) {
-            gbl = JS::CurrentGlobalOrNull(cx);
-        } else {
-            gbl = sandbox->getGlobal();
-        }
+        JSAutoRealm ar(cx, gbl);
+        JSAutoEntry entry(cx);
 
-        JSAutoCompartment ac(cx, gbl);
+        // Variables are first resolved in the scope, then in the sandbox
+        JS::EnvironmentChain envChain(cx, JS::SupportUnscopables::No);
+        JS::RootedObject *scopes[] = { &options.scope, &options.sandbox };
 
-        JSAutoByteString filenameStr;
-        JS::AutoObjectVector scopeChain(cx);
-        if (scope) {
-            if (JS_IsGlobalObject(scope)) {
-                JS_ReportError(cx, "scope options can't be a global object");
+        for (JS::RootedObject *scope : scopes) {
+            if (*scope
+                && (!JS_WrapObject(cx, scope) || !envChain.append(*scope))) {
                 return false;
             }
-            scopeChain.append(scope);
         }
 
-        JS::CompileOptions options(cx);
-        options.setUTF8(true).setIsRunOnce(true);
+        JS::CompileOptions compileOptions(cx);
+        compileOptions.setIsRunOnce(true)
+            .setNonSyntacticScope(!envChain.empty())
+            .setFileAndLine(filename.ptr() ? filename.ptr() : "VM.run()",
+                            options.lineOffset);
 
-        if (filename) {
-            filenameStr.encodeUtf8(cx, filename);
-            options.setFileAndLine(filenameStr.ptr(), lineOffset);
-        } else {
-            options.setFileAndLine("VM.run()", lineOffset);
+        JS::SourceText<mozilla::Utf8Unit> source;
+        if (!source.init(cx, data.c_str(), data.length(),
+                         JS::SourceOwnership::Borrowed)) {
+            return false;
         }
 
-        if (!JS::Evaluate(cx, scopeChain, options, data, len, &rval)) {
+        JS::RootedScript script(cx, JS::Compile(cx, compileOptions, source));
+        if (!script
+            || !(envChain.empty()
+                     ? JS_ExecuteScript(cx, script, &rval)
+                     : JS_ExecuteScript(cx, envChain, script, &rval))) {
             return false;
         }
     }
 
-    JS_WrapValue(cx, &rval);
+    if (!JS_WrapValue(cx, &rval)) {
+        return false;
+    }
 
     args.rval().set(rval);
 
@@ -84,14 +89,10 @@ bool JSVM::JSStatic_run(JSContext *cx, JS::CallArgs &args)
 
 bool JSVM::ParseOptions(JSContext *cx,
                         JS::HandleValue optionsValue,
-                        JSVMSandbox **sandbox,
-                        JS::MutableHandleObject scope,
-                        JS::MutableHandleString filename,
-                        int32_t *lineOffset,
-                        bool *debugger)
+                        Options *out)
 {
     if (!optionsValue.isObject()) {
-        JS_ReportError(cx, "run() second argument must be an object");
+        JS_ReportErrorUTF8(cx, "run() second argument must be an object");
         return false;
     }
 
@@ -101,97 +102,84 @@ bool JSVM::ParseOptions(JSContext *cx,
 
     NIDIUM_JS_GET_OPT_TYPE(options, "scope", Object)
     {
-        scope.set(__curopt.toObjectOrNull());
+        out->scope = __curopt.toObjectOrNull();
+
+        if (JS_IsGlobalObject(out->scope)) {
+            JS_ReportErrorUTF8(cx, "scope options can't be a global object");
+            return false;
+        }
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "filename", String)
     {
-        filename.set(__curopt.toString());
+        out->filename = __curopt.toString();
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "debugger", Boolean)
     {
-        *debugger = __curopt.toBoolean();
+        out->debugger = __curopt.toBoolean();
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "sandbox", Object)
     {
-        JS::RootedObject obj(cx, __curopt.toObjectOrNull());
-        if (JSVMSandbox::InstanceOf(obj)) {
-            *sandbox = JSVMSandbox::GetInstance(obj);
-        } else {
-            *sandbox = new JSVMSandbox(cx, obj, 0 /* flags */);
-        }
-
-        // The global object of the sandbox only capture/resolve
-        // global variables. To capture/resolve var definition
-        // we need to provide a scope.
-        if (!scope) {
-            JSAutoCompartment ac(cx, (*sandbox)->getGlobal());
-            JS_WrapObject(cx, &obj);
-            scope.set(obj);
-        }
+        out->sandbox = __curopt.toObjectOrNull();
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "lineOffset", Int32)
     {
-        *lineOffset = __curopt.toInt32();
+        out->lineOffset = __curopt.toInt32();
     }
 
-    if (*(debugger) && !(*sandbox)) {
-        JS_ReportError(cx, "debugger can only be enabled within a sandbox");
+    if (out->debugger && !out->sandbox) {
+        JS_ReportErrorUTF8(cx, "debugger can only be enabled within a sandbox");
         return false;
     }
 
     return true;
 }
 
-bool JSVM::GetRunData(JSContext *cx,
-                      JS::HandleValue arg,
-                      char16_t **outData,
-                      size_t *outLen)
+bool JSVM::GetRunData(JSContext *cx, JS::HandleValue arg, std::string *data)
 {
-    JS::RootedString str(cx);
-    IO::Stream *stream = nullptr;
-
     if (arg.isString()) {
-        str = arg.toString();
-    } else if (arg.isObject()) {
-        JS::RootedObject obj(cx, arg.toObjectOrNull());
-        if (JSStream::InstanceOf(obj)) {
-            JSStream *tmp = JSStream::GetInstance(obj);
-            if (!tmp || !(stream = tmp->getStream())) {
-                JS_ReportError(cx, "run() invalid Stream object");
-                return false;
-            }
-        } else {
-            JS_ReportError(
-                cx, "First argument is not a Stream instance");
+        JS::RootedString str(cx, arg.toString());
+        JSAutoByteString code;
+
+        if (!code.encodeUtf8(cx, str)) {
             return false;
         }
-    } else {
-        JS_ReportError(cx, "First argument must be a String or Stream instance");
+
+        data->assign(code.ptr(), code.length());
+
+        return true;
+    }
+
+    if (!arg.isObject()) {
+        JS_ReportErrorUTF8(cx, "First argument must be a String or Stream instance");
+        return false;
+    }
+
+    JS::RootedObject obj(cx, arg.toObjectOrNull());
+    if (!JSStream::InstanceOf(obj)) {
+        JS_ReportErrorUTF8(cx, "First argument is not a Stream instance");
+        return false;
+    }
+
+    JSStream *jsStream = JSStream::GetInstance(obj);
+    IO::Stream *stream = jsStream ? jsStream->getStream() : nullptr;
+    if (!stream) {
+        JS_ReportErrorUTF8(cx, "run() invalid Stream object");
         return false;
     }
 
     size_t length;
     char *chars;
-    JSAutoByteString code;
-
-    if (stream) {
-        if (!stream->getContentSync(&chars, &length)) {
-            JS_ReportError(cx, "Failed to get Stream content");
-            return false;
-        }
-    } else {
-        code.encodeUtf8(cx, JS::RootedString(cx, str));
-
-        length = code.length();
-        chars  = code.ptr();
+    if (!stream->getContentSync(&chars, &length)) {
+        JS_ReportErrorUTF8(cx, "Failed to get Stream content");
+        return false;
     }
 
-    *outData = JS::UTF8CharsToNewTwoByteCharsZ(cx,
-                    JS::UTF8Chars(chars, length), outLen).get();
+    data->assign(chars, length);
+    free(chars);
 
     return true;
 }
@@ -218,9 +206,33 @@ JSObject *JSVM::RegisterModule(JSContext *cx)
 // }}}
 
 // {{{ JSVMSandbox
-JSObject *JSVMSandbox::CreateObject(JSContext *cx, JSVMSandbox *instance)
+const JSClass *JSVMSandbox::GetJSClass()
 {
-    JS::CompartmentOptions options;
+    static const JSClassOps ops = {
+        JSVMSandbox::AddProperty, // addProperty
+        nullptr,                  // delProperty
+        nullptr,                  // enumerate
+        nullptr,                  // newEnumerate
+        nullptr,                  // resolve
+        nullptr,                  // mayResolve
+        nullptr,                  // finalize
+        nullptr,                  // call
+        nullptr,                  // construct
+        JS_GlobalObjectTraceHook  // trace
+    };
+    static const JSClass sandboxClass
+        = { "SandboxGlobal", JSCLASS_GLOBAL_FLAGS, &ops };
+
+    return &sandboxClass;
+}
+
+JSObject *JSVMSandbox::CreateGlobal(JSContext *cx,
+                                    JS::HandleObject userObject,
+                                    bool debugger)
+{
+    JS::RealmOptions options;
+    options.creationOptions().setNewCompartmentAndZone();
+
     JS::RootedObject gbl(
         cx, JS_NewGlobalObject(cx, JSVMSandbox::GetJSClass(), nullptr,
                                JS::DontFireOnNewGlobalHook, options));
@@ -228,132 +240,40 @@ JSObject *JSVMSandbox::CreateObject(JSContext *cx, JSVMSandbox *instance)
         return nullptr;
     }
 
-    JSVMSandbox::AssociateObject(cx, instance, gbl);
+    JSAutoRealm ar(cx, gbl);
+
+    if (!JS::InitRealmStandardClasses(cx) || !JS::InitCTypesClass(cx, gbl)
+        || (debugger && !JS_DefineDebuggerObject(cx, gbl))) {
+        return nullptr;
+    }
+
+    // From now on, the new properties are also set on the object of the user
+    JS::RootedObject wrapped(cx, userObject);
+    if (!JS_WrapObject(cx, &wrapped)) {
+        return nullptr;
+    }
+    JSUtils::SetSlot(gbl, kUserObjectSlot, JS::ObjectValue(*wrapped));
+
+    JS_FireOnNewGlobalObject(cx, gbl);
 
     return gbl;
 }
 
-JSClass *JSVMSandbox::GetJSClass()
+bool JSVMSandbox::AddProperty(JSContext *cx,
+                              JS::HandleObject global,
+                              JS::HandleId id,
+                              JS::HandleValue val)
 {
-    static JSClass JSVMSandboxGlobal {
-        "SandboxGlobal", JSCLASS_GLOBAL_FLAGS | JSCLASS_HAS_PRIVATE,
-        nullptr, nullptr,
-        JSVMSandbox::Getter, JSVMSandbox::Setter,
-        nullptr, nullptr,
-        nullptr, nullptr,
-        nullptr, nullptr,
-        nullptr, JS_GlobalObjectTraceHook
-    };
+    JS::RootedValue userObject(cx, JSUtils::GetSlot(global, kUserObjectSlot));
 
-    return &JSVMSandboxGlobal;
-}
-
-JSVMSandbox::JSVMSandbox(JSContext *cx, JS::HandleObject obj, int flags)
-    : m_FLags(flags | kSandbox_HasStdClass)
-{
-    JS::RootedObject gbl(cx, JSVMSandbox::CreateObject(cx, this));
-    if (!gbl) {
-        JS_ReportError(cx, "Can't create global for Sandbox");
-        return;
+    // Standard classes are still being created
+    if (!userObject.isObject()) {
+        return true;
     }
 
-    m_MainGlobal    = JS::CurrentGlobalOrNull(cx);
-    m_SandboxGlobal = gbl;
-    m_Obj           = obj;
+    JS::RootedObject obj(cx, &userObject.toObject());
 
-    {
-        JSAutoCompartment ac(cx, m_SandboxGlobal);
-
-        if (this->hasDebugger()) {
-            JS_DefineDebuggerObject(cx, gbl);
-        }
-
-        if (this->hasStdClass()) {
-            JS_InitStandardClasses(cx, gbl);
-            JS_InitCTypesClass(cx, gbl);
-        }
-
-        JS_FireOnNewGlobalObject(cx, gbl);
-    }
-}
-
-JSVMSandbox::~JSVMSandbox()
-{
-}
-
-bool JSVMSandbox::Getter(JSContext *cx,
-                         JS::HandleObject obj,
-                         JS::HandleId id,
-                         JS::MutableHandleValue vp)
-{
-    JSVMSandbox *sandbox = JSVMSandbox::GetInstance(obj);
-    if (!sandbox) {
-        JS_ReportError(cx, "Illegal invocation");
-        return false;
-    }
-
-    return sandbox->get(cx, id, vp);
-}
-
-bool JSVMSandbox::Setter(JSContext *cx,
-                         JS::HandleObject obj,
-                         JS::HandleId id,
-                         JS::MutableHandleValue vp,
-                         JS::ObjectOpResult &result)
-{
-    JSVMSandbox *sandbox = JSVMSandbox::GetInstance(obj);
-    if (!sandbox) {
-        JS_ReportError(cx, "Illegal invocation");
-        return false;
-    }
-
-    sandbox->set(cx, id, vp, result);
-
-    return true;
-}
-
-bool JSVMSandbox::get(JSContext *cx, JS::HandleId id, JS::MutableHandleValue vp)
-{
-    JS::RootedValue val(cx);
-    JS::RootedObject obj(cx, m_Obj);
-
-    {
-        JSAutoCompartment ac(cx, m_MainGlobal);
-
-        if (!(JS_GetPropertyById(cx, obj, id, &val))) {
-            JS_ReportError(cx, "Failed to get property");
-            return false;
-        }
-
-        JS_WrapValue(cx, &val);
-    }
-
-    vp.set(val);
-
-    return true;
-}
-
-bool JSVMSandbox::set(JSContext *cx,
-                      JS::HandleId id,
-                      JS::MutableHandleValue vp,
-                      JS::ObjectOpResult &result)
-{
-    JS::RootedObject obj(cx, m_Obj);
-
-    JS_WrapValue(cx, vp);
-
-    {
-        JSAutoCompartment ac(cx, m_MainGlobal);
-
-        if (!JS_SetPropertyById(cx, obj, id, vp)) {
-            JS_ReportError(cx, "Failed to set property");
-            return false;
-        }
-    }
-
-    result.succeed();
-
-    return true;
+    return JS_SetPropertyById(cx, obj, id, val);
 }
 // }}}
 

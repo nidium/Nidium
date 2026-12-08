@@ -13,12 +13,14 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <pthread.h>
+
+#include <memory>
+#include <string>
 
 
-#include <jsprf.h>
+#include "Binding/JSApi.h"
 
-#include <js/TracingAPI.h>
-#include <js/Initialization.h>
 
 #include "Binding/JSSocket.h"
 #include "Binding/JSThread.h"
@@ -72,15 +74,48 @@ static pthread_key_t gJS;
 
 JSStructuredCloneCallbacks *NidiumJS::m_JsScc = NULL;
 
+/*
+    Used by SpiderMonkey to report the exceptions thrown by the hooks of a Debugger
+*/
+struct ScriptEnvironmentPreparer : public js::ScriptEnvironmentPreparer
+{
+    void invoke(JS::HandleObject global, Closure &closure) override
+    {
+        JSContext *cx = NidiumLocalContext::Get()->cx;
+        JSAutoRealm ar(cx, global);
+
+        closure(cx);
+
+        JSUtils::ReportPendingException(cx);
+    }
+};
+
+/*
+    Private data of a JSContext
+*/
+struct ContextPrivate
+{
+    ContextPrivate(JSContext *cx, NidiumJS *njs, void *data)
+        : njs(njs), data(data), rejections(new JS::PersistentRootedObjectVector(cx))
+    {
+    }
+
+    NidiumJS *njs;
+    void *data;
+    std::unique_ptr<JS::PersistentRootedObjectVector> rejections;
+    ScriptEnvironmentPreparer preparer;
+};
+
 
 void NidiumJS::gc()
 {
-    JS_GC(JS_GetRuntime(m_Cx));
+    JS_GC(m_Cx);
 }
 
 
 JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
                                           JSStructuredCloneReader *r,
+                                          const JS::CloneDataPolicy &policy,
                                           uint32_t tag,
                                           uint32_t data,
                                           void *closure)
@@ -102,21 +137,13 @@ JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
             }
 
             memcpy(pdata + sizeof(pre) + data - 1, end, sizeof(end));
-            JS::RootedObject global(cx, JS::CurrentGlobalOrNull(cx));
             JS::CompileOptions options(cx);
-            options.setUTF8(true);
-
-            JS::RootedFunction cf(cx);
-
-            JS::AutoObjectVector scopeChain(cx);
-
-            bool cret = JS::CompileFunction(cx, scopeChain, options,
-                            NULL, 0, NULL, pdata,
-                            strlen(pdata), &cf);
+            JS::RootedFunction cf(
+                cx, JSUtils::CompileFunction(cx, options, pdata, strlen(pdata)));
 
             free(pdata);
 
-            if (!cret) {
+            if (!cf) {
                 /*
                     We don't want "JS_CompileFunction" to repport error
                 */
@@ -138,7 +165,7 @@ JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
         default: {
             ReadStructuredCloneOp op;
             if (js && (op = js->getReadStructuredCloneAddition())) {
-                return op(cx, r, tag, data, closure);
+                return op(cx, r, policy, tag, data, closure);
             }
         }
     }
@@ -149,6 +176,7 @@ JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
 bool NidiumJS::writeStructuredCloneOp(JSContext *cx,
                                       JSStructuredCloneWriter *w,
                                       JS::HandleObject obj,
+                                      bool *sameProcessScopeRequired,
                                       void *closure)
 {
     JS::RootedValue vobj(cx, JS::ObjectValue(*obj));
@@ -160,9 +188,15 @@ bool NidiumJS::writeStructuredCloneOp(JSContext *cx,
         case JSTYPE_FUNCTION: {
 
             JS::RootedFunction fun(cx, JS_ValueToFunction(cx, vobj));
-            JS::RootedString func(
-                cx, JS_DecompileFunction(cx, fun, 0 | JS_DONT_PRETTY_PRINT));
-            JSAutoByteString cfunc(cx, func);
+            JS::RootedString func(cx, JS_DecompileFunction(cx, fun));
+            if (!func) {
+                return false;
+            }
+
+            JSAutoByteString cfunc;
+            if (!cfunc.encodeUtf8(cx, func)) {
+                return false;
+            }
             size_t flen = cfunc.length();
 
             JS_WriteUint32Pair(w, kSctag_Function, flen);
@@ -174,7 +208,7 @@ bool NidiumJS::writeStructuredCloneOp(JSContext *cx,
 
                 WriteStructuredCloneOp op;
                 if ((op = js->getWriteStructuredCloneAddition())
-                    && op(cx, w, obj, closure)) {
+                    && op(cx, w, obj, sameProcessScopeRequired, closure)) {
 
                     return true;
                 }
@@ -198,9 +232,76 @@ NidiumJS *NidiumJS::GetObject(JSContext *cx)
         return g_nidiumjs;
     }
 
-    return static_cast<class NidiumJS *>(
-        JS_GetRuntimePrivate(JS_GetRuntime(cx)));
+    ContextPrivate *priv
+        = static_cast<ContextPrivate *>(JS_GetContextPrivate(cx));
+
+    return priv ? priv->njs : nullptr;
 }
+
+void *NidiumJS::GetContextPrivate(JSContext *cx)
+{
+    ContextPrivate *priv
+        = static_cast<ContextPrivate *>(JS_GetContextPrivate(cx));
+
+    return priv ? priv->data : nullptr;
+}
+
+void NidiumJS::SetContextPrivate(JSContext *cx, void *data)
+{
+    static_cast<ContextPrivate *>(JS_GetContextPrivate(cx))->data = data;
+}
+
+// {{{ Promises
+/*
+    Called when a Promise is rejected while it has no handler, and when a handler
+    is added to such Promise.
+*/
+static void promiseRejectionTracker(JSContext *cx,
+                                    bool mutedErrors,
+                                    JS::HandleObject promise,
+                                    JS::PromiseRejectionHandlingState state,
+                                    void *data)
+{
+    ContextPrivate *priv = static_cast<ContextPrivate *>(data);
+
+    if (state == JS::PromiseRejectionHandlingState::Unhandled) {
+        (void)priv->rejections->append(promise);
+        return;
+    }
+
+    for (size_t i = 0; i < priv->rejections->length(); i++) {
+        if ((*priv->rejections)[i] == promise) {
+            (*priv->rejections)[i].set(nullptr);
+        }
+    }
+}
+
+void NidiumJS::ReportUnhandledRejections(JSContext *cx)
+{
+    ContextPrivate *priv
+        = static_cast<ContextPrivate *>(JS_GetContextPrivate(cx));
+
+    if (!priv) {
+        return;
+    }
+
+    // The list may grow while an error is converted to a string
+    for (size_t i = 0; i < priv->rejections->length(); i++) {
+        JS::RootedObject promise(cx, (*priv->rejections)[i]);
+        if (!promise) {
+            continue;
+        }
+
+        JSAutoRealm ar(cx, promise);
+        JS::RootedValue reason(cx, JS::GetPromiseResult(promise));
+
+        JS_SetPendingException(cx, reason);
+        JSUtils::ReportPendingException(cx);
+    }
+
+    priv->rejections->clear();
+}
+// }}}
 
 ape_global *NidiumJS::GetNet()
 {
@@ -220,9 +321,11 @@ void NidiumJS::InitNet(ape_global *net)
 
 JSObject *NidiumJS::CreateJSGlobal(JSContext *cx, NidiumJS *njs)
 {
-    JS::CompartmentOptions options;
-    options.setVersion(JSVERSION_LATEST);
+    JS::RealmOptions options;
     JSClass *jsglobal;
+
+    // The debugger can't be in the compartment of its debuggee
+    options.creationOptions().setNewCompartmentAndZone();
 
 #ifndef NIDIUM_DISABLE_WINDOW_GLOBAL
     jsglobal = JSWindow::GetJSClass();
@@ -235,31 +338,79 @@ JSObject *NidiumJS::CreateJSGlobal(JSContext *cx, NidiumJS *njs)
                                                  JS::DontFireOnNewGlobalHook,
                                                  options));
 
-    JSAutoCompartment ac(cx, glob);
+    JSAutoRealm ac(cx, glob);
 
-    JS_InitStandardClasses(cx, glob);
-    JS_InitCTypesClass(cx, glob);
+    JS::InitRealmStandardClasses(cx);
+    JS::InitCTypesClass(cx, glob);
 
     JSGlobal::RegisterObject(cx, glob, njs);
 
     JS_FireOnNewGlobalObject(cx, glob);
 
     return glob;
-    // JS::RegisterPerfMeasurement(cx, glob);
-
-    // https://bugzilla.mozilla.org/show_bug.cgi?id=880330
-    // context option vs compile option?
 }
 
-void NidiumJS::SetJSRuntimeOptions(JSRuntime *rt, bool strictmode)
+JSContext *NidiumJS::CreateJSContext(NidiumJS *njs, void *data, JSRuntime *parent)
 {
-    JS::RuntimeOptionsRef(rt).setBaseline(true).setIon(true).setAsmJS(true).setStrictMode(strictmode);
+    NidiumJS::Init();
 
-    JS_SetGCParameter(rt, JSGC_MAX_BYTES, 0xffffffff);
-    JS_SetGCParameter(rt, JSGC_SLICE_TIME_BUDGET, 15);
-    JS_SetNativeStackQuota(rt, gMaxStackSize);
+    JSContext *cx = JS_NewContext(JS::DefaultHeapMaxBytes, parent);
+    if (!cx) {
+        return nullptr;
+    }
 
-    // rt->profilingScripts For profiling?
+    size_t stackSize = gMaxStackSize;
+#ifdef __APPLE__
+    // Only 512KB by default for the secondary threads
+    size_t threadStackSize = pthread_get_stacksize_np(pthread_self());
+    if (stackSize > threadStackSize / 2) {
+        stackSize = threadStackSize / 2;
+    }
+#endif
+
+    JS_SetNativeStackQuota(cx, stackSize);
+    // Let the hooks of a Debugger call the functions of its debuggee
+    JS::ContextOptionsRef(cx).setThrowOnDebuggeeWouldRun(false);
+    JS_SetGCParameter(cx, JSGC_MAX_BYTES, 0xffffffff);
+    JS_SetGCParameter(cx, JSGC_SLICE_TIME_BUDGET_MS, 15);
+    // Some pointers to JS objects aren't traced (e.g. ClassMapper::m_Instance), so
+    // they wouldn't be updated if the objects were moved
+    JS_SetGCParameter(cx, JSGC_COMPACTING_ENABLED, 0);
+
+    if (!js::UseInternalJobQueues(cx) || !JS::InitSelfHostedCode(cx)) {
+        JS_DestroyContext(cx);
+        return nullptr;
+    }
+
+    ContextPrivate *priv = new ContextPrivate(cx, njs, data);
+
+    JS_SetContextPrivate(cx, priv);
+    js::SetScriptEnvironmentPreparer(cx, &priv->preparer);
+    JS::SetPromiseRejectionTrackerCallback(cx, promiseRejectionTracker, priv);
+    JS::SetWarningReporter(cx, [](JSContext *cx, JSErrorReport *report) {
+        reportError(cx, report->message().c_str(), report);
+    });
+
+    NidiumLocalContext::InitJSThread(cx);
+
+    return cx;
+}
+
+void NidiumJS::DestroyJSContext(JSContext *cx)
+{
+    NidiumLocalContext::Get()->shutdown();
+
+    ContextPrivate *priv
+        = static_cast<ContextPrivate *>(JS_GetContextPrivate(cx));
+
+    // Objects are finalized by JS_DestroyContext(), they may use the private
+    // data but nothing must be rooted anymore.
+    JS::SetPromiseRejectionTrackerCallback(cx, nullptr);
+    priv->rejections.reset();
+
+    JS_DestroyContext(cx);
+
+    delete priv;
 }
 
 #if 0
@@ -289,7 +440,8 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
 
     if (js == nullptr) {
         printf("Error reporter failed (wrong JSContext?) (%s:%d > %s)\n",
-               report->filename, report->lineno, message);
+               report ? report->filename.c_str() : "", report ? report->lineno : 0,
+               message);
         return;
     }
 
@@ -305,33 +457,25 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
     */
     AutoContextLogBuffering aclb(nctx);
 
-    char *prefix = NULL;
+    std::string prefix;
     if (report->filename) {
-        prefix = JS_smprintf("%s:", report->filename);
+        prefix = std::string(report->filename.c_str()) + ":";
     }
 
     if (report->lineno) {
-        char *tmp = prefix;
-        prefix = JS_smprintf("%s%u:%u ", tmp ? tmp : "", report->lineno,
-                             report->column);
-        JS_free(cx, tmp);
+        prefix += std::to_string(report->lineno) + ":"
+                  + std::to_string(report->column.oneOriginValue()) + " ";
     }
 
-    if (JSREPORT_IS_WARNING(report->flags)) {
-        char *tmp = prefix;
-        prefix
-            = JS_smprintf("%s%swarning: ", tmp ? tmp : "",
-                          JSREPORT_IS_STRICT(report->flags) ? "strict " : "");
-        JS_free(cx, tmp);
+    if (report->isWarning()) {
+        prefix += "warning: ";
     }
 
     /* embedded newlines -- argh! */
     const char *ctmp;
     while ((ctmp = strchr(message, '\n')) != 0) {
         ctmp++;
-        if (prefix) {
-            nctx->vlog("%s", prefix);
-        }
+        nctx->log(prefix.c_str());
 
         char *tmpwrite = static_cast<char *>(malloc((ctmp - message) + 1));
         memcpy(tmpwrite, message, ctmp - message);
@@ -342,18 +486,14 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
         message = ctmp;
     }
 
-    /* If there were no filename or lineno, the prefix might be empty */
-    if (prefix) {
-        nctx->vlog("%s", prefix);
-    }
+    nctx->log(prefix.c_str());
     nctx->vlog("%s", message);
 
     if (const char16_t* linebuf = report->linebuf()) {
         size_t n = report->linebufLength();
 
         nctx->log(":\n");
-        if (prefix)
-            nctx->log(prefix);
+        nctx->log(prefix.c_str());
 
         for (size_t i = 0; i < n; i++)
             nctx->vlog("%c", static_cast<char>(linebuf[i]));
@@ -362,8 +502,7 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
         if (n == 0 || linebuf[n-1] != '\n')
             nctx->log("\n");
 
-        if (prefix)
-            nctx->log(prefix);
+        nctx->log(prefix.c_str());
 
         n = report->tokenOffset();
         for (size_t i = 0, j = 0; i < n; i++) {
@@ -379,26 +518,15 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
     }
 
     nctx->log("\n");
-    JS_free(cx, prefix);
 }
 
 NidiumJS::NidiumJS(ape_global *net, Context *context)
     : m_JSStrictMode(false), m_Context(context)
 {
-    JSRuntime *rt;
     m_Modules = NULL;
 
     m_StructuredCloneAddition.read  = NULL;
     m_StructuredCloneAddition.write = NULL;
-
-    static int isUTF8 = 0;
-
-    /* TODO: BUG */
-    if (!isUTF8) {
-        // JS_SetCStringsAreUTF8();
-        isUTF8 = 1;
-    }
-    // printf("New JS runtime\n");
 
     m_Net = NULL;
 
@@ -412,46 +540,14 @@ NidiumJS::NidiumJS(ape_global *net, Context *context)
     NidiumJS::Init();
     NidiumLocalContext::Init();
 
-    if ((rt = JS_NewRuntime(JS::DefaultHeapMaxBytes, JS::DefaultNurseryBytes))
-        == NULL) {
-
-        printf("Failed to init JS runtime\n");
-        return;
-    }
-
-    NidiumJS::SetJSRuntimeOptions(rt, m_JSStrictMode);
-    JS_SetErrorReporter(rt, reportError);
-
-    if ((m_Cx = JS_NewContext(rt, 8192)) == NULL) {
+    if ((m_Cx = NidiumJS::CreateJSContext(this, net)) == NULL) {
         printf("Failed to init JS context\n");
-        return;
+        exit(1);
     }
 
-#if 0
-    JS_SetGCZeal(m_Cx, 2, 5);
-#endif
+    JS::RootedObject gbl(m_Cx, NidiumJS::CreateJSGlobal(m_Cx, this));
 
-    JS_SetGCParameterForThread(m_Cx, JSGC_MAX_CODE_CACHE_BYTES,
-                               16 * 1024 * 1024);
-
-    JS_BeginRequest(m_Cx);
-    JS::RootedObject gbl(m_Cx);
-#if 0
-#ifdef NIDIUM_DEBUG
-    JS_SetOptions(m_Cx, JSOPTION_VAROBJFIX);
-#else
-
-    JS_SetOptions(m_Cx, JSOPTION_VAROBJFIX | JSOPTION_METHODJIT_ALWAYS |
-        JSOPTION_TYPE_INFERENCE | JSOPTION_ION | JSOPTION_ASMJS | JSOPTION_BASELINE);
-#endif
-#endif
-
-    gbl = NidiumJS::CreateJSGlobal(m_Cx, this);
-
-    m_Compartment = JS_EnterCompartment(m_Cx, gbl);
-// JSAutoCompartment ac(m_Cx, gbl);
-
-    NidiumLocalContext::InitJSThread(rt, m_Cx);
+    m_OldRealm = JS::EnterRealm(m_Cx, gbl);
 
     if (NidiumJS::m_JsScc == NULL) {
         NidiumJS::m_JsScc              = new JSStructuredCloneCallbacks();
@@ -461,31 +557,23 @@ NidiumJS::NidiumJS(ape_global *net, Context *context)
     }
 
     this->bindNetObject(net);
-
-    JS_SetRuntimePrivate(rt, this);
 }
 
 
 NidiumJS::~NidiumJS()
 {
-    JSRuntime *rt;
-    rt         = JS_GetRuntime(m_Cx);
+    ape_global *net
+        = static_cast<ape_global *>(NidiumJS::GetContextPrivate(m_Cx));
 
-    NidiumLocalContext *nlc = NidiumLocalContext::Get();
-    nlc->shutdown();
-
-    ape_global *net = static_cast<ape_global *>(JS_GetContextPrivate(m_Cx));
+    // Nothing must be rooted by the timers
+    NidiumLocalContext::Get()->shutdown();
 
     /* clear all non protected timers */
     APE_timers_destroy_unprotected(net);
 
-    JS_LeaveCompartment(m_Cx, m_Compartment);
-    JS_EndRequest(m_Cx);
-    // JS_LeaveCompartment(m_Cx);
+    JS::LeaveRealm(m_Cx, m_OldRealm);
 
-    JS_DestroyContext(m_Cx);
-
-    JS_DestroyRuntime(rt);
+    NidiumJS::DestroyJSContext(m_Cx);
 
     if (m_Modules) {
         delete m_Modules;
@@ -499,7 +587,7 @@ NidiumJS::~NidiumJS()
 
 void NidiumJS::bindNetObject(ape_global *net)
 {
-    JS_SetContextPrivate(m_Cx, net);
+    NidiumJS::SetContextPrivate(m_Cx, net);
     m_Net = net;
 
     // NidiumFileIO *io = new NidiumFileIO("/tmp/foobar", this, net);
@@ -519,9 +607,6 @@ void NidiumJS::CopyProperties(JSContext *cx,
         JS::RootedId id(cx, ida[i]);
 
         JS::RootedValue val(cx);
-        JS::RootedString prop(cx, JSID_TO_STRING(id));
-        JSAutoByteString cprop(cx, prop);
-
         if (!JS_GetPropertyById(cx, source, id, &val)) {
             break;
         }
@@ -555,37 +640,21 @@ int NidiumJS::LoadScriptReturn(JSContext *cx,
 {
     JS::RootedObject gbl(cx, JS::CurrentGlobalOrNull(cx));
 
-    char *func = static_cast<char *>(malloc(sizeof(char) * (len + 64)));
-    memset(func, 0, sizeof(char) * (len + 64));
-
-    strcat(func, "return (");
-    strncat(func, data, len);
-    strcat(func, ");");
-
-    JS::RootedFunction cf(cx);
+    std::string func = "return (" + std::string(data, len) + ");";
 
     JS::CompileOptions options(cx);
-    options.setFileAndLine(filename, 1).setUTF8(true);
+    options.setFileAndLine(filename, 1);
 
-    JS::AutoObjectVector scopeChain(cx);
+    JS::RootedFunction cf(
+        cx, JSUtils::CompileFunction(cx, options, func.c_str(), func.length()));
 
-    /*
-        The scope chain is empty, we only need global
-
-        scopeChain.append(gbl) <= not needed
-    */
-    bool cret = JS::CompileFunction(cx, scopeChain, options,
-        NULL, 0, NULL, func,
-        strlen(func), &cf);
-
-    free(func);
-
-    if (!cret) {
+    if (!cf) {
+        JSUtils::ReportPendingException(cx);
         ndm_logf(NDM_LOG_ERROR, "Nidium", "Can't load script %s", filename);
         return 0;
     }
 
-    if (JS_CallFunction(cx, gbl, cf, JS::HandleValueArray::empty(), ret)
+    if (JSUtils::CallFunction(cx, gbl, cf, JS::HandleValueArray::empty(), ret)
         == false) {
         ndm_log(NDM_LOG_ERROR, "Nidium", "Got an error?"); /* or thread has ended */
 
@@ -629,42 +698,51 @@ int NidiumJS::LoadScriptContent(const char *data,
         /* silently success */
         return 1;
     }
-    /*
-        Detect JSBytecode using XDR magic number as defined in vm/Xdr.h
-    */
-    if (len >= sizeof(uint32_t) && (*(uint32_t *)data) == (0xb973c0de - 330)) {
-        return this->LoadBytecode((void *)(data), len, filename);
-    }
+    return this->evaluate(data, len, filename, scope, nullptr) ? 1 : 0;
+}
 
-    JS::RootedScript script(m_Cx);
-#if 0
-    /* RAII helper that resets to origin options state */
-    JS::AutoSaveContextOptions asco(m_Cx);
+bool NidiumJS::evaluate(const char *data,
+                        size_t len,
+                        const char *filename,
+                        JS::HandleObject scope,
+                        JS::MutableHandleValue *rval)
+{
+    JSAutoEntry entry(m_Cx);
 
-    JS::ContextOptionsRef(m_Cx).setStrictMode(
-        m_JSStrictMode);
-#endif
     JS::CompileOptions options(m_Cx);
-    options.setUTF8(true)
-        .setFileAndLine(filename, 1)
-        .setNoScriptRval(true);
+    options.setFileAndLine(filename, 1)
+        .setNoScriptRval(rval == nullptr)
+        .setNonSyntacticScope(scope != nullptr);
 
-    bool state = JS::Compile(m_Cx, options, data, len, &script);
-
-    JS::AutoObjectVector scopeChain(m_Cx);
-    if (scope != nullptr) {
-        scopeChain.append(scope);
+    if (m_JSStrictMode) {
+        options.setForceStrictMode();
     }
 
-    if (!state || !JS_ExecuteScript(m_Cx, scopeChain, script)) {
-        if (JS_IsExceptionPending(m_Cx)) {
-            if (!JS_ReportPendingException(m_Cx)) {
-                JS_ClearPendingException(m_Cx);
-            }
-        }
-        return 0;
+    JS::EnvironmentChain envChain(m_Cx, JS::SupportUnscopables::No);
+    if (scope && !envChain.append(scope)) {
+        return false;
     }
-    return 1;
+
+    JS::SourceText<mozilla::Utf8Unit> source;
+    if (!source.init(m_Cx, data, len, JS::SourceOwnership::Borrowed)) {
+        JSUtils::ReportPendingException(m_Cx);
+        return false;
+    }
+
+    JS::RootedScript script(m_Cx, JS::Compile(m_Cx, options, source));
+    JS::RootedValue ignored(m_Cx);
+    JS::MutableHandleValue result = rval ? *rval : &ignored;
+
+    // An empty EnvironmentChain is not allowed
+    if (!script
+        || !(envChain.empty()
+                 ? JS_ExecuteScript(m_Cx, script, result)
+                 : JS_ExecuteScript(m_Cx, envChain, script, result))) {
+        JSUtils::ReportPendingException(m_Cx);
+        return false;
+    }
+
+    return true;
 }
 
 char *NidiumJS::LoadScriptContentAndGetResult(const char *data,
@@ -675,46 +753,21 @@ char *NidiumJS::LoadScriptContentAndGetResult(const char *data,
         return NULL;
     }
 
-    JS::RootedObject gbl(m_Cx, JS::CurrentGlobalOrNull(m_Cx));
-
-    if (!gbl) {
-        ndm_log(NDM_LOG_ERROR, "Nidium", "Failed to load global object");
-        return NULL;
-    }
-
-    JS::RootedScript script(m_Cx);
-
-#if 0
-    /* RAII helper that resets to origin options state */
-    JS::AutoSaveContextOptions asco(m_Cx);
-
-    JS::ContextOptionsRef(m_Cx).setVarObjFix(true).setStrictMode(
-        m_JSStrictMode);
-
-#endif
-
-    JS::CompileOptions options(m_Cx);
-    options.setUTF8(true)
-        .setFileAndLine(filename, 1)
-        .setNoScriptRval(false);
-
-    bool state = JS::Compile(m_Cx, options, data, len, &script);
-
     JS::RootedValue rval(m_Cx);
+    JS::MutableHandleValue rvalHandle(&rval);
 
-    if (!state || !JS_ExecuteScript(m_Cx, script, &rval)) {
-        if (JS_IsExceptionPending(m_Cx)) {
-            if (!JS_ReportPendingException(m_Cx)) {
-                JS_ClearPendingException(m_Cx);
-            }
-        }
+    if (!this->evaluate(data, len, filename, nullptr, &rvalHandle)) {
         return NULL;
     }
 
     JS::RootedString rvalstr(m_Cx, JS::ToString(m_Cx, rval));
     JSAutoByteString cstr;
 
-    cstr.encodeUtf8(m_Cx, rvalstr);
+    // e.g. Symbols & objects without toString()
+    if (!rvalstr || !cstr.encodeUtf8(m_Cx, rvalstr)) {
+        JSUtils::ReportPendingException(m_Cx);
+        return NULL;
+    }
 
     return strdup(cstr.ptr());
 }
@@ -740,29 +793,6 @@ int NidiumJS::LoadScript(const char *filename)
     free(data);
 
     return ret;
-}
-
-int NidiumJS::LoadBytecode(NidiumBytecodeScript *script)
-{
-    // TODO: new style cast
-    return this->LoadBytecode((void *)(script->data), script->size,
-                              script->name);
-}
-
-int NidiumJS::LoadBytecode(void *data, int size, const char *filename)
-{
-    JS::RootedObject gbl(m_Cx, JS::CurrentGlobalOrNull(m_Cx));
-    JS::RootedScript script(m_Cx, JS_DecodeScript(m_Cx, data, size));
-
-    if (script == NULL || !JS_ExecuteScript(m_Cx, script)) {
-        if (JS_IsExceptionPending(m_Cx)) {
-            if (!JS_ReportPendingException(m_Cx)) {
-                JS_ClearPendingException(m_Cx);
-            }
-        }
-        return 0;
-    }
-    return 1;
 }
 
 void NidiumJS::loadGlobalObjects()
@@ -793,8 +823,8 @@ void NidiumJS::loadGlobalObjects()
         return;
     }
     if (!m_Modules->init()) {
-        JS_ReportError(m_Cx, "Failed to init require()");
-        if (!JS_ReportPendingException(m_Cx)) {
+        JS_ReportErrorUTF8(m_Cx, "Failed to init require()");
+        if (!JSUtils::ReportPendingException(m_Cx)) {
             JS_ClearPendingException(m_Cx);
         }
     }

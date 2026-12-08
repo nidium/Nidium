@@ -10,10 +10,7 @@
 #include <stddef.h>
 #include <unordered_map>
 
-#include <jspubtd.h>
-#include <jsapi.h>
-#include <js/StructuredClone.h>
-#include <js/Conversions.h>
+#include "Binding/JSApi.h"
 
 #include "Core/Hash.h"
 #include "Core/Messages.h"
@@ -33,15 +30,9 @@ template<typename T>class ClassMapper;
 
 typedef struct _ape_global ape_global;
 
-typedef struct _NidiumBytecodeScript
-{
-    const char *name;
-    int size;
-    const unsigned char *data;
-} NidiumBytecodeScript;
-
-
 class NidiumJSDelegate;
+
+void reportError(JSContext *cx, const char *message, JSErrorReport *report);
 
 class NidiumJS
 {
@@ -104,8 +95,6 @@ public:
                                         size_t len,
                                         const char *filename);
     int LoadScript(const char *filename);
-    int LoadBytecode(NidiumBytecodeScript *script);
-    int LoadBytecode(void *data, int size, const char *filename);
 
     void gc();
     void bindNetObject(ape_global *net);
@@ -113,6 +102,7 @@ public:
     static JSStructuredCloneCallbacks *m_JsScc;
     static JSObject *readStructuredCloneOp(JSContext *cx,
                                            JSStructuredCloneReader *r,
+                                           const JS::CloneDataPolicy &policy,
                                            uint32_t tag,
                                            uint32_t data,
                                            void *closure);
@@ -120,6 +110,7 @@ public:
     static bool writeStructuredCloneOp(JSContext *cx,
                                        JSStructuredCloneWriter *w,
                                        JS::HandleObject obj,
+                                       bool *sameProcessScopeRequired,
                                        void *closure);
 
     void logf(const char *format, ...);
@@ -144,11 +135,31 @@ public:
     }
 
     static JSObject *CreateJSGlobal(JSContext *cx, NidiumJS *njs = nullptr);
-    static void SetJSRuntimeOptions(JSRuntime *rt, bool strictmode = false);
+
+    /*
+        Create the JS context of the current thread.
+        |priv| is the value returned by GetContextPrivate().
+    */
+    static JSContext *CreateJSContext(NidiumJS *njs, void *priv,
+                                      JSRuntime *parent = nullptr);
+    static void DestroyJSContext(JSContext *cx);
+    static void *GetContextPrivate(JSContext *cx);
+    static void SetContextPrivate(JSContext *cx, void *priv);
+
+    static void ReportUnhandledRejections(JSContext *cx);
 
 private:
+    /*
+        Compile & execute some UTF-8 encoded JS. Errors are reported.
+    */
+    bool evaluate(const char *data,
+                  size_t len,
+                  const char *filename,
+                  JS::HandleObject scope,
+                  JS::MutableHandleValue *rval);
+
     JSModules *m_Modules;
-    JSCompartment *m_Compartment;
+    JS::Realm *m_OldRealm;
     bool m_JSStrictMode;
     Core::Context *m_Context;
 

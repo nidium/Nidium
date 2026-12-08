@@ -69,7 +69,7 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx, JS::CallArgs &args,
 
     JSAutoByteString curl(cx, url);
 
-    nhttp  = new HTTP((ape_global *)JS_GetContextPrivate(cx));
+    nhttp  = new HTTP((ape_global *)NidiumJS::GetContextPrivate(cx));
     jshttp = new JSHTTP(curl.ptr());
 
     nhttp->setPrivate(jshttp);
@@ -79,7 +79,7 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx, JS::CallArgs &args,
     jshttp->m_HTTPRequest = req;
 
     if (!req->isValid()) {
-        JS_ReportError(cx, "Invalid URL");
+        JS_ReportErrorUTF8(cx, "Invalid URL");
 
         jshttp->m_HTTPRequest = nullptr;
         delete req;
@@ -153,15 +153,15 @@ void JSHTTP::fireJSEvent(const char *name, JS::MutableHandleValue ev)
     JS::RootedObject thisobj(m_Cx, m_Instance);
     JS::RootedValue requestCallback(m_Cx, m_JSCallback);
     JS::RootedValue jserror(m_Cx);
-    JS::AutoValueArray<1> args(m_Cx);
+    JS::RootedValueArray<1> args(m_Cx);
     JS::RootedValue rval(m_Cx);
 
     args[0].set(ev);
 
-    JS_CallFunctionValue(m_Cx, thisobj, requestCallback, args, &rval);
+    JSUtils::CallFunctionValue(m_Cx, thisobj, requestCallback, args, &rval);
 
     if (JS_IsExceptionPending(m_Cx)) {
-        if (!JS_ReportPendingException(m_Cx)) {
+        if (!JSUtils::ReportPendingException(m_Cx)) {
             JS_ClearPendingException(m_Cx);
         }
     }
@@ -174,7 +174,7 @@ bool JSHTTP::request(JSContext *cx,
     HTTPRequest *req = m_HTTPRequest;
 
     if (!m_HTTP->canDoRequest()) {
-        JS_ReportError(cx, "A request is already pending.");
+        JS_ReportErrorUTF8(cx, "A request is already pending.");
         return false;
     }
 
@@ -188,13 +188,13 @@ bool JSHTTP::request(JSContext *cx,
 
     if (!callback.isNull()) {
         m_JSCallback = callback;
-        JS_SetReservedSlot(m_Instance, 0, callback);
+        JSUtils::SetSlot(m_Instance, 0, callback);
     }
 
     this->root();
 
     if (!m_HTTP->request(req, this)) {
-        JS_ReportError(cx, "Failed to exec request");
+        JS_ReportErrorUTF8(cx, "Failed to exec request");
         return false;
     }
 
@@ -237,7 +237,7 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
                 JS::RootedString idstr(cx, idval.toString());
 
-                if (idstr == NULL) {
+                if (idstr == nullptr) {
                     continue;
                 }
 
@@ -246,7 +246,7 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
                 JS_GetPropertyById(cx, headers, id, &idval);
 
                 idstr = idval.toString();
-                if (idstr == NULL) {
+                if (idstr == nullptr) {
                     continue;
                 }
                 JSAutoByteString cvalstr(cx, idstr);
@@ -263,7 +263,7 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
         char *data;
         size_t dataLen;
 
-        if (__curopt.isObject() && JS_IsArrayBufferObject(obj)) {
+        if (__curopt.isObject() && JS::IsArrayBufferObject(obj)) {
             /*
                 TODO: Add a zeroCopy option that use
                 JS_StealArrayBufferContents instead
@@ -271,9 +271,9 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
             JS::AutoCheckCannotGC nogc;
             bool isShared;
-            char *dataArray    = reinterpret_cast<char *>(JS_GetArrayBufferData(obj,
+            char *dataArray    = reinterpret_cast<char *>(JS::GetArrayBufferData(obj,
                 &isShared, nogc));
-            dataLen = JS_GetArrayBufferByteLength(obj);
+            dataLen = JS::GetArrayBufferByteLength(obj);
 
             data = (char *)malloc(dataLen);
             memcpy(data, dataArray, dataLen);
@@ -283,7 +283,13 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
         } else {
             JS::RootedString str(cx, JS::ToString(cx, __curopt));
 
-            data    = JS_EncodeStringToUTF8(cx, str);
+            JS::UniqueChars chars;
+
+            if (!str || !(chars = JS_EncodeStringToUTF8(cx, str))) {
+                return;
+            }
+
+            data    = chars.release();
             dataLen = strlen(data);
 
             m_HTTPRequest->setDataReleaser(js_free);
@@ -347,8 +353,8 @@ void JSHTTP::onError(int code, const char *error)
 
     ClassMapperWithEvents<JSHTTP>::fireJSEvent("error", &eventValue);
 
-    JS_SetReservedSlot(m_Instance, 0, JS::NullValue());
-    JS_SetReservedSlot(m_Instance, 1, JS::NullValue());
+    JSUtils::SetSlot(m_Instance, 0, JS::NullValue());
+    JSUtils::SetSlot(m_Instance, 1, JS::NullValue());
     this->unroot();
 }
 
@@ -429,7 +435,6 @@ void JSHTTP::onHeader()
 
 void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 {
-    JSAutoRequest ar(m_Cx);
 
     JS::RootedObject eventObject(m_Cx, JSEvents::CreateEventObject(m_Cx));
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
@@ -447,15 +452,15 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
     eventBuilder.set("statusCode", h->parser.status_code);
 
     if (h->m_Data == NULL) {
-        JS::AutoValueArray<1> args(m_Cx);
+        JS::RootedValueArray<1> args(m_Cx);
 
         eventBuilder.set("data", JS::NullHandleValue);
         eventBuilder.set("type", JS::NullHandleValue);
 
         this->fireJSEvent("response", &eventValue);
 
-        JS_SetReservedSlot(m_Instance, 0, JS::NullValue());
-        JS_SetReservedSlot(m_Instance, 1, JS::NullValue());
+        JSUtils::SetSlot(m_Instance, 0, JS::NullValue());
+        JSUtils::SetSlot(m_Instance, 1, JS::NullValue());
 
         this->unroot();
         return;
@@ -484,7 +489,7 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
                           m_Cx, reinterpret_cast<const char *>(h->m_Data->data),
                           h->m_Data->used));
 
-            if (str == NULL) {
+            if (str == nullptr) {
                 this->onError("Can't encode JSON string\n");
                 return;
             }
@@ -549,8 +554,8 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 
     this->unroot();
 
-    JS_SetReservedSlot(m_Instance, 0, JS::NullValue());
-    JS_SetReservedSlot(m_Instance, 1, JS::NullValue());
+    JSUtils::SetSlot(m_Instance, 0, JS::NullValue());
+    JSUtils::SetSlot(m_Instance, 1, JS::NullValue());
 }
 
 JSHTTP::JSHTTP(char *url)
@@ -582,7 +587,7 @@ void JSHTTP::RegisterObject(JSContext *cx)
 {
     /* TODO : canvas_props */
     JSHTTP::ExposeClass(cx, "HTTP",
-        JSCLASS_HAS_RESERVED_SLOTS(2));
+        NIDIUM_JSCLASS_HAS_SLOTS(2));
 
 }
 

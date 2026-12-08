@@ -114,8 +114,8 @@ protected:
 
         jaudio->addNode(node);
 
-        JS::RootedObject inputLinks(cx, JS_NewArrayObject(cx, in));
-        JS::RootedObject outputLinks(cx, JS_NewArrayObject(cx, out));
+        JS::RootedObject inputLinks(cx, JS::NewArrayObject(cx, in));
+        JS::RootedObject outputLinks(cx, JS::NewArrayObject(cx, out));
 
         for (int i = 0; i < in; i++) {
             JSAudioNodeLink *link = new JSAudioNodeLink(m_Node->m_Input[i]);
@@ -480,7 +480,7 @@ public:
     static void RegisterObject(JSContext *cx)
     {
         JSAudioNodeThreaded::ExposeClass<0>(cx, "AudioNodeThreaded",
-                                            JSCLASS_HAS_RESERVED_SLOTS(1));
+                                            NIDIUM_JSCLASS_HAS_SLOTS(1));
     }
 
     static JSFunctionSpec *ListMethods();
@@ -489,16 +489,8 @@ public:
 
     JSAudioNodeThreaded(JSAudioNodeCustomBase *node);
 
-    virtual ~JSAudioNodeThreaded()
-    {
-        JSAudioContext *jaudio = JSAudioContext::GetContext();
-        JSAutoRequest ar(m_Cx);
-        JS::RootedObject global(m_Cx, jaudio->m_JsGlobalObj);
-        JSAutoCompartment ac(m_Cx, global);
-
-        JS_SetReservedSlot(this->getJSObject(), 0, JS::NullHandleValue);
-        JS_SetReservedSlot(global, 0, JS::NullHandleValue);
-    }
+    // Must be called by the audio thread
+    virtual ~JSAudioNodeThreaded() {}
 
 protected:
     NIDIUM_DECL_JSCALL(set);

@@ -737,6 +737,7 @@ void Context::initHandlers(int width, int height)
 bool Context::WriteStructuredCloneOp(JSContext *cx,
                                      JSStructuredCloneWriter *w,
                                      JS::HandleObject obj,
+                                     bool *sameProcessScopeRequired,
                                      void *closure)
 {
 
@@ -781,6 +782,7 @@ bool Context::WriteStructuredCloneOp(JSContext *cx,
 
 JSObject *Context::ReadStructuredCloneOp(JSContext *cx,
                                          JSStructuredCloneReader *r,
+                                         const JS::CloneDataPolicy &policy,
                                          uint32_t tag,
                                          uint32_t data,
                                          void *closure)

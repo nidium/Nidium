@@ -8,6 +8,8 @@
 
 #include <string.h>
 
+#include <string>
+
 namespace Nidium {
 namespace Binding {
 
@@ -18,23 +20,19 @@ bool JSDebug::JS_serialize(JSContext *cx, JS::CallArgs &args)
     uint64_t *data;
     size_t data_len;
 
-    if (!JS_WriteStructuredClone(cx, args[0], &data, &data_len, NidiumJS::m_JsScc,
-                                 NidiumJS::GetObject(cx),
-                                 JS::NullHandleValue)) {
-        JS_ReportError(cx, "serialize() failed");
+    if (!JSUtils::WriteStructuredClone(cx, args[0], &data, &data_len,
+                                       NidiumJS::GetObject(cx))) {
         return false;
     }
 
-    /*
-        JSAPI will takes ownership of this and free it
-    */
-    char *content = (char *)malloc(data_len);
-    memcpy(content, data, data_len);
-
-    JS_ClearStructuredClone(data, data_len, NidiumJS::m_JsScc, nullptr);
-
     JS::RootedObject arraybuffer(
-        cx, JS_NewArrayBufferWithContents(cx, data_len, content));
+        cx, JSUtils::NewArrayBufferWithCopiedContents(cx, data_len, data));
+
+    free(data);
+
+    if (!arraybuffer) {
+        return false;
+    }
 
     args.rval().setObjectOrNull(arraybuffer);
 
@@ -50,36 +48,33 @@ bool JSDebug::JS_unserialize(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    if (!objdata || !JS_IsArrayBufferObject(objdata)) {
-        JS_ReportError(cx, "unserialize() invalid data (not an ArrayBuffer)");
+    if (!objdata || !JS::IsArrayBufferObject(objdata)) {
+        JS_ReportErrorUTF8(cx, "unserialize() invalid data (not an ArrayBuffer)");
         return false;
     }
-    uint32_t len  = JS_GetArrayBufferByteLength(objdata);
+    uint32_t len  = JS::GetArrayBufferByteLength(objdata);
     
 
     JS::RootedValue inval(cx);
 
     if (offset >= len) {
-        JS_ReportError(cx, "unserialize() offset overflow");
+        JS_ReportErrorUTF8(cx, "unserialize() offset overflow");
         return false;
     }
 
-    uint8_t *data;
+    // The buffer could be moved by the GC while it's read
+    std::string data;
     {
-        /*
-            New scope here to comply with AutoCheckCannotGC.
-            We're not using the data after JS_ReadStructuredClone()
-        */
         JS::AutoCheckCannotGC nogc;
         bool shared;
-        data = JS_GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *ptr = JS::GetArrayBufferData(objdata, &shared, nogc);
+        data.assign(reinterpret_cast<char *>(ptr) + offset, len - offset);
     }
 
-    if (!JS_ReadStructuredClone(cx, (uint64_t *)(data + offset), len - offset,
-                                JS_STRUCTURED_CLONE_VERSION, &inval,
-                                NidiumJS::m_JsScc,
-                                NidiumJS::GetObject(cx))) {
-        JS_ReportError(cx, "unserialize() invalid data");
+    if (!JSUtils::ReadStructuredClone(cx, data.data(), data.length(), &inval,
+                                      NidiumJS::GetObject(cx))) {
+        JS_ClearPendingException(cx);
+        JS_ReportErrorUTF8(cx, "unserialize() invalid data");
         return false;
     }
 

@@ -60,7 +60,7 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
     switch (msg.event()) {
         case NIDIUM_EVENT(WebSocketServer,
                           WebSocketServer::kEvents_ServerFrame): {
-            JS::AutoValueArray<2> arg(cx);
+            JS::RootedValueArray<2> arg(cx);
 
             const char *data = static_cast<const char *>(msg.m_Args[2].toPtr());
             int len          = msg.m_Args[3].toInt();
@@ -90,14 +90,14 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
                 arg[0].setObjectOrNull(wscc->getJSObject());
                 arg[1].setObjectOrNull(event);
 
-                JS_CallFunctionValue(m_Cx, obj, oncallback, arg, &val);
+                JSUtils::CallFunctionValue(m_Cx, obj, oncallback, arg, &val);
             }
 
             break;
         }
         case NIDIUM_EVENT(WebSocketServer,
                           WebSocketServer::kEvents_ServerConnect): {
-            JS::AutoValueArray<1> arg(cx);
+            JS::RootedValueArray<1> arg(cx);
 
             JSWebSocketClientConnection *wscc
                 = this->createClient(static_cast<WebSocketClientConnection *>(
@@ -120,7 +120,7 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
             JSWebSocketClientConnection *wscc =
                 (JSWebSocketClientConnection *)client->getData();
 
-            JS::AutoValueArray<1> arg(cx);
+            JS::RootedValueArray<1> arg(cx);
             JS::RootedObject jclient(cx, wscc->getJSObject());
             JS::RootedObject obj(cx, this->getJSObject());
 
@@ -168,18 +168,18 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
     } else if (args[0].isObject()) {
         JSObject *objdata = args[0].toObjectOrNull();
 
-        if (!objdata || !JS_IsArrayBufferObject(objdata)) {
-            JS_ReportError(cx,
+        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
+            JS_ReportErrorUTF8(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS_GetArrayBufferByteLength(objdata);
+        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
 
         JS::AutoCheckCannotGC nogc;
         bool shared;
 
-        uint8_t *data = JS_GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
 
         m_WebSocketClientConnection->write(static_cast<unsigned char *>(data),
                         len, true,
@@ -188,7 +188,7 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
         args.rval().setInt32(0);
 
     } else {
-        JS_ReportError(
+        JS_ReportErrorUTF8(
             cx,
             "write() invalid data (must be either a string or an ArrayBuffer)");
         return false;
@@ -245,7 +245,7 @@ JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
     if (Net::HTTP::ParseURI(durl, curl.length(), host, &port, path, prefix,
                             default_port)
         == -1) {
-        JS_ReportError(cx, "Invalid WebSocketServer URI : %s", durl);
+        JS_ReportErrorUTF8(cx, "Invalid WebSocketServer URI : %s", durl);
         free(path);
         free(host);
         free(durl);
@@ -259,7 +259,7 @@ JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
     free(durl);
 
     if (!wss->start()) {
-        JS_ReportError(cx, "WebSocketServer: failed to bind on %s", curl.ptr());
+        JS_ReportErrorUTF8(cx, "WebSocketServer: failed to bind on %s", curl.ptr());
         delete wss;
         return nullptr;
     }

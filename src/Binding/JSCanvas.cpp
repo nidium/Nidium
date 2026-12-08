@@ -17,7 +17,7 @@
 #include "Binding/JSEvents.h"
 #include "Binding/JSUtils.h"
 
-#include <js/TracingAPI.h>
+#include "Binding/JSApi.h"
 
 using Nidium::Core::SharedMessages;
 using Nidium::Interface::UIInterface;
@@ -237,7 +237,7 @@ bool JSCanvas::JS_getChildren(JSContext *cx, JS::CallArgs &args)
     int32_t count = m_CanvasHandler->countChildren();
 
     if (!count) {
-        JS::RootedObject retObj(cx, JS_NewArrayObject(cx, 0));
+        JS::RootedObject retObj(cx, JS::NewArrayObject(cx, 0));
         args.rval().setObjectOrNull(retObj);
         return true;
     }
@@ -245,7 +245,7 @@ bool JSCanvas::JS_getChildren(JSContext *cx, JS::CallArgs &args)
     CanvasHandler *list[count];
 
     m_CanvasHandler->getChildren(list);
-    JS::RootedObject jlist(cx, JS_NewArrayObject(cx, count));
+    JS::RootedObject jlist(cx, JS::NewArrayObject(cx, count));
     for (i = 0; i < count; i++) {
         JS::RootedValue objVal(cx, JS::ObjectValue(*list[i]->m_JsObj));
         JS_SetElement(cx, jlist, i, objVal);
@@ -302,7 +302,7 @@ bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
     }
 
     if ((csub = JSCanvas::GetInstance(sub)) == NULL) {
-        JS_ReportError(cx, "add() First parameter is not a Canvas Object");
+        JS_ReportErrorUTF8(cx, "add() First parameter is not a Canvas Object");
         return false;
     }
 
@@ -311,7 +311,7 @@ bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
     }
 
     if (m_CanvasHandler == handler) {
-        JS_ReportError(cx, "Canvas: Can't add to itself");
+        JS_ReportErrorUTF8(cx, "Canvas: Can't add to itself");
         return false;
     }
 
@@ -332,7 +332,7 @@ bool JSCanvas::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
     }
 
     if (!insert || !JSCanvas::InstanceOf(insert)) {
-        JS_ReportError(cx, "add() First parameter is not a Canvas Object");
+        JS_ReportErrorUTF8(cx, "add() First parameter is not a Canvas Object");
         return false;
     }
 
@@ -347,7 +347,7 @@ bool JSCanvas::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
     }
 
     if (m_CanvasHandler == handler_insert) {
-        JS_ReportError(cx, "Canvas: Can't add to itself");
+        JS_ReportErrorUTF8(cx, "Canvas: Can't add to itself");
         return false;
     }
 
@@ -368,7 +368,7 @@ bool JSCanvas::JS_insertAfter(JSContext *cx, JS::CallArgs &args)
     }
 
     if (!insert || !JSCanvas::InstanceOf(insert)) {
-        JS_ReportError(cx, "add() First parameter is not a Canvas Object");
+        JS_ReportErrorUTF8(cx, "add() First parameter is not a Canvas Object");
         return false;
     }
 
@@ -383,7 +383,7 @@ bool JSCanvas::JS_insertAfter(JSContext *cx, JS::CallArgs &args)
     }
 
     if (m_CanvasHandler == handler_insert) {
-        JS_ReportError(cx, "Canvas: Can't add to itself");
+        JS_ReportErrorUTF8(cx, "Canvas: Can't add to itself");
         return false;
     }
 
@@ -445,7 +445,7 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
 
                 if (ctx2d->getSkiaContext() == NULL) {
                     delete ctx2d;
-                    JS_ReportError(
+                    JS_ReportErrorUTF8(
                         cx, "Could not create 2D context for this canvas");
                     return false;
                 }
@@ -479,10 +479,10 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
         /*  Protect against GC
             Canvas.slot[0] = context
         */
-        JS_SetReservedSlot(m_Instance, 0, JS::ObjectValue(*JSCanvasCtx));
+        JSUtils::SetSlot(m_Instance, 0, JS::ObjectValue(*JSCanvasCtx));
 
     } else if (canvasctx->m_Mode != ctxmode) {
-        JS_ReportWarning(cx, "Bad context requested");
+        JS::WarnUTF8(cx, "Bad context requested");
         /* A mode is requested but another one was already created */
         args.rval().setNull();
         return true;
@@ -505,7 +505,7 @@ bool JSCanvas::JS_setContext(JSContext *cx, JS::CallArgs &args)
     CanvasContext *context = Canvas2DContext::GetInstance(obj);
 
     if (!context) {
-        JS_ReportError(
+        JS_ReportErrorUTF8(
             cx, "setContext() argument must a CanvasRenderingContext2D object");
         return false;
     }
@@ -517,7 +517,7 @@ bool JSCanvas::JS_setContext(JSContext *cx, JS::CallArgs &args)
         since it's not longer reachable from slot 0.
     */
     JS::RootedValue slot(cx, JS::ObjectValue(*obj));
-    JS_SetReservedSlot(m_CanvasHandler->m_JsObj, 0, slot);
+    JSUtils::SetSlot(m_CanvasHandler->m_JsObj, 0, slot);
 
     return true;
 }
@@ -1430,7 +1430,7 @@ void JSCanvas::jsTrace(class JSTracer *trc)
 
         for (cur = handler->getFirstChild(); cur != NULL; cur = cur->m_Next) {
             if (cur->m_JsObj) {
-                JS_CallTenuredObjectTracer(trc, &cur->m_JsObj, "nidiumcanvasroot");
+                JS::TraceEdge(trc, &cur->m_JsObj, "nidiumcanvasroot");
             }
         }
     }
@@ -1486,7 +1486,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
         }
         case NIDIUM_EVENT(CanvasHandler, CONTEXTLOST_EVENT): {
             /* No longer retain a reference to the context */
-            JS_SetReservedSlot(m_Instance, 0, JS::UndefinedValue());
+            JSUtils::SetSlot(m_Instance, 0, JS::UndefinedValue());
 
             JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
             JS::RootedValue eventValue(m_Cx);
@@ -1623,8 +1623,8 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 = inputHandler->getChangedTouches();
             InputEvent::Type evType = static_cast<InputEvent::Type>(msg.m_Args[1].toInt());
 
-            JS::AutoValueVector jsTouchesVector(m_Cx);
-            JS::AutoValueVector jsTargetTouchesVector(m_Cx);
+            JS::RootedValueVector jsTouchesVector(m_Cx);
+            JS::RootedValueVector jsTargetTouchesVector(m_Cx);
             for(auto const& touch : touches) {
                 if (!touch) continue;
 
@@ -1635,7 +1635,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 }
             }
 
-            JS::AutoValueVector jsChangedTouchesVector(m_Cx);
+            JS::RootedValueVector jsChangedTouchesVector(m_Cx);
             if (evType == InputEvent::kTouchStart_Type || evType == InputEvent::kTouchEnd_Type) {
                 Frontend::InputTouch *touch
                     = static_cast<Frontend::InputTouch *>(msg.m_Args[2].toPtr());
@@ -1652,9 +1652,9 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
             JSObjectBuilder obj(m_Cx, eventObj);
 
-            JS::RootedObject jsTouchesObj(m_Cx, JS_NewArrayObject(m_Cx, jsTouchesVector));
-            JS::RootedObject jsChangedTouchesObj(m_Cx, JS_NewArrayObject(m_Cx, jsChangedTouchesVector));
-            JS::RootedObject jsTargetTouchesObj(m_Cx, JS_NewArrayObject(m_Cx, jsTargetTouchesVector));
+            JS::RootedObject jsTouchesObj(m_Cx, JS::NewArrayObject(m_Cx, jsTouchesVector));
+            JS::RootedObject jsChangedTouchesObj(m_Cx, JS::NewArrayObject(m_Cx, jsChangedTouchesVector));
+            JS::RootedObject jsTargetTouchesObj(m_Cx, JS::NewArrayObject(m_Cx, jsTargetTouchesVector));
 
             obj.set("touches", (JS::HandleObject)jsTouchesObj);
             obj.set("changedTouches", (JS::HandleObject)jsChangedTouchesObj);
@@ -1723,7 +1723,7 @@ JSCanvas::~JSCanvas()
 void JSCanvas::RegisterObject(JSContext *cx)
 {
     JSCanvas::ExposeClass(cx, "Canvas",
-        JSCLASS_HAS_RESERVED_SLOTS(1), kJSTracer_ExposeFlag);
+        NIDIUM_JSCLASS_HAS_SLOTS(1), kJSTracer_ExposeFlag);
 
 }
 

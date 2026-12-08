@@ -16,7 +16,7 @@
 #include <algorithm>
 
 #include <json/json.h>
-#include <jsfriendapi.h>
+#include "Binding/JSApi.h"
 #include <ape_timers_next.h>
 
 #include "Binding/NidiumJS.h"
@@ -47,21 +47,27 @@ static const char *extensions[] = { NULL, ".js", DSO_EXTENSION, ".json", ".nc" }
 #define DPRINT(...) (void)0
 #endif
 
-static void Exports_Finalize(JSFreeOp *fop, JSObject *obj);
+static void Exports_Finalize(JS::GCContext *gcx, JSObject *obj);
 Core::Hash<void *> JSModules::m_EmbeddedModules;
 
-static JSClass nidium_modules_exports_class = { "Exports",
-                                                JSCLASS_HAS_PRIVATE,
-                                                nullptr,
-                                                nullptr,
-                                                nullptr,
-                                                nullptr,
-                                                nullptr,
-                                                nullptr,
-                                                nullptr,
-                                                Exports_Finalize};
+static const JSClassOps nidium_modules_exports_ops = {
+    nullptr,          // addProperty
+    nullptr,          // delProperty
+    nullptr,          // enumerate
+    nullptr,          // newEnumerate
+    nullptr,          // resolve
+    nullptr,          // mayResolve
+    Exports_Finalize, // finalize
+    nullptr,          // call
+    nullptr,          // construct
+    nullptr           // trace
+};
 
-static JSClass nidium_modules_class = { "Module",
+static const JSClass nidium_modules_exports_class
+    = { "Exports", NIDIUM_JSCLASS_HAS_PRIVATE | JSCLASS_FOREGROUND_FINALIZE,
+        &nidium_modules_exports_ops };
+
+static const JSClass nidium_modules_class = { "Module",
                                         0 };
 
 #if 0
@@ -136,7 +142,7 @@ bool JSModule::initNative()
         return false;
     }
 
-    JS_SetPrivate(exports, this);
+    JSUtils::SetPrivate(exports, this);
 
     m_DLModule = dlopen(m_FilePath->path(), RTLD_LAZY);
     if (!m_DLModule) {
@@ -187,7 +193,7 @@ bool JSModule::initJS()
         return false;
     }
 
-    JS_SetPrivate(gbl, this);
+    JSUtils::SetPrivate(gbl, this);
 
     JS::RootedObject funObj(m_Cx);
     JSFunction *fun = js::DefineFunctionWithReserved(
@@ -255,7 +261,7 @@ JS::Value JSModule::require(char *name)
         // the caller to know where to look for the module
         unsigned lineno;
         JS::AutoFilename filename;
-        JS::DescribeScriptedCaller(m_Cx, &filename, &lineno);
+        JS::DescribeScriptedCaller(&filename, m_Cx, &lineno);
 
         delete m_FilePath;
         m_FilePath = nullptr;
@@ -276,7 +282,7 @@ JS::Value JSModule::require(char *name)
 
     JSModule *tmp = new JSModule(m_Cx, m_Modules, this, name);
     if (!tmp->init()) {
-        JS_ReportError(m_Cx, "Module %s not found\n", name);
+        JS_ReportErrorUTF8(m_Cx, "Module %s not found\n", name);
         delete tmp;
         return ret;
     }
@@ -312,7 +318,7 @@ JS::Value JSModule::require(char *name)
 
     if (!cached) {
         if (!m_Modules->init(cmodule)) {
-            JS_ReportError(m_Cx, "Failed to initialize module %s\n",
+            JS_ReportErrorUTF8(m_Cx, "Failed to initialize module %s\n",
                            cmodule->m_Name);
             return ret;
         }
@@ -329,7 +335,7 @@ JS::Value JSModule::require(char *name)
             if (!JSModules::GetFileContent(cmodule->m_FilePath, &data,
                                            &filesize)
                 || data == NULL) {
-                JS_ReportError(m_Cx, "Failed to open module %s\n",
+                JS_ReportErrorUTF8(m_Cx, "Failed to open module %s\n",
                                cmodule->m_Name);
                 return ret;
             }
@@ -353,7 +359,7 @@ JS::Value JSModule::require(char *name)
                 JS_GetProperty(m_Cx, gbl, "require", &requireVal);
 
                 if (!requireVal.isObject()) {
-                    JS_ReportError(m_Cx, "Invalid environement, require() not available");
+                    JS_ReportErrorUTF8(m_Cx, "Invalid environement, require() not available");
                     return ret;
                 }
 
@@ -366,21 +372,21 @@ JS::Value JSModule::require(char *name)
                     JS::RootedObject lst(m_Cx);
                     JS::RootedValue filename(m_Cx);
                     JS::RootedValue rval(m_Cx);
-                    JS::AutoValueArray<2> args(m_Cx);
+                    JS::RootedValueArray<2> args(m_Cx);
 
                     JSUtils::StrToJsval(m_Cx, m_FilePath->path(), strlen(cmodule->m_FilePath->path()), &filename, "utf-8");
 
                     lst.set(Frontend::NML::BuildLST(m_Cx, data));
                     if (!lst || JS_IsExceptionPending(m_Cx)) {
-                        JS_ReportPendingException(m_Cx);
-                        JS_ReportError(m_Cx, "Failed to load component %s", cmodule->m_FilePath->path());
+                        JSUtils::ReportPendingException(m_Cx);
+                        JS_ReportErrorUTF8(m_Cx, "Failed to load component %s", cmodule->m_FilePath->path());
                         return ret;
                     }
 
                     args[0].set(filename);
                     args[1].setObjectOrNull(lst);
 
-                    if (!JS_CallFunctionValue(m_Cx, expObj, loader, args, &rval)) {
+                    if (!JSUtils::CallFunctionValue(m_Cx, expObj, loader, args, &rval)) {
                         return ret;
                     }
 
@@ -388,56 +394,43 @@ JS::Value JSModule::require(char *name)
 
                     return ret;
                 } else {
-                    JS_ReportError(m_Cx, "No ComponentLoader defined.");
+                    JS_ReportErrorUTF8(m_Cx, "No ComponentLoader defined.");
                     return ret;
                 }
 #else
-                JS_ReportError(m_Cx, "Unsupported operation.");
+                JS_ReportErrorUTF8(m_Cx, "Unsupported operation.");
                 return JS::UndefinedValue();
 #endif
             } else if (cmodule->m_ModuleType == JSModule::kModuleType_JS) {
                 JS::RootedObject expObj(m_Cx, cmodule->m_Exports);
                 JS::CompileOptions options(m_Cx);
-                options.setFileAndLine(cmodule->m_FilePath->path(), 1).setUTF8(true);
+                options.setFileAndLine(cmodule->m_FilePath->path(), 1);
 
-                JS::AutoObjectVector scopeChain(m_Cx);
-                scopeChain.append(expObj);
-
-                if (!JS::CompileFunction(m_Cx, scopeChain, options, NULL, 0, NULL,
-                                         data, strlen(data), &fn)) {
+                fn = JSUtils::CompileFunction(m_Cx, options, data, filesize,
+                                              expObj);
+                if (!fn) {
                     return ret;
                 }
 
-                if (!JS_CallFunction(m_Cx, expObj, fn,
+                if (!JSUtils::CallFunction(m_Cx, expObj, fn,
                                      JS::HandleValueArray::empty(), &rval)) {
                     return ret;
                 }
             } else {
-                size_t len;
-                char16_t *jchars;
                 JS::RootedValue jsonData(m_Cx);
+                JS::RootedString json(m_Cx,
+                                      JSUtils::NewStringWithEncoding(
+                                          m_Cx, data, filesize, "utf8"));
 
-                if (!JS_DecodeBytes(m_Cx, data, filesize, NULL, &len)) {
+                if (!json || !JS_ParseJSON(m_Cx, json, &jsonData)) {
                     return ret;
                 }
 
-                jchars = static_cast<char16_t *>(
-                    JS_malloc(m_Cx, len * sizeof(char16_t)));
-                if (!jchars) {
+                if (!jsonData.isObject()) {
+                    JS_ReportErrorUTF8(m_Cx, "%s must contain an object",
+                                       cmodule->m_Name);
                     return ret;
                 }
-
-                if (!JS_DecodeBytes(m_Cx, data, filesize, jchars, &len)) {
-                    JS_free(m_Cx, jchars);
-                    return ret;
-                }
-
-                if (!JS_ParseJSON(m_Cx, jchars, len, &jsonData)) {
-                    JS_free(m_Cx, jchars);
-                    return ret;
-                }
-
-                JS_free(m_Cx, jchars);
 
                 cmodule->m_Exports = jsonData.toObjectOrNull();
                 NidiumLocalContext::RootObjectUntilShutdown(cmodule->m_Exports);
@@ -476,7 +469,7 @@ JSModule::~JSModule()
     }
 
     if (m_DLModule) {
-        ape_global *ape = (ape_global *)JS_GetContextPrivate(m_Cx);
+        ape_global *ape = (ape_global *)NidiumJS::GetContextPrivate(m_Cx);
         timer_dispatch_async(close_module, m_DLModule);
     }
 
@@ -880,15 +873,12 @@ static bool nidium_modules_require(JSContext *cx, unsigned argc, JS::Value *vp)
     JSObject *callee = &args.callee();
     JS::RootedValue reserved(cx, js::GetFunctionNativeReserved(callee, 0));
 
-    if (!reserved.isDouble()) {
-        JS_ReportError(cx, "InternalError");
+    if (reserved.isUndefined()) {
+        JS_ReportErrorUTF8(cx, "InternalError");
         return false;
     }
 
-    /*
-        XXX Why do we have to unwrap the value from its RootedValue?
-    */
-    JSModule *module = static_cast<JSModule *>(reserved.address()->toPrivate());
+    JSModule *module = static_cast<JSModule *>(reserved.toPrivate());
 
     JS::RootedValue ret(cx, module->require(namestr.ptr()));
 
@@ -901,9 +891,9 @@ static bool nidium_modules_require(JSContext *cx, unsigned argc, JS::Value *vp)
     return true;
 }
 
-void Exports_Finalize(JSFreeOp *fop, JSObject *obj)
+void Exports_Finalize(JS::GCContext *gcx, JSObject *obj)
 {
-    void *priv = JS_GetPrivate(obj);
+    void *priv = JSUtils::GetPrivate(obj);
     if (priv != NULL) {
         JSModule *module = static_cast<JSModule *>(priv);
         delete module;

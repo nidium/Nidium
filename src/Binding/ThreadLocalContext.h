@@ -6,19 +6,15 @@
 #ifndef binding_threadlocalcontext_h__
 #define binding_threadlocalcontext_h__
 
+#include <map>
 #include <unordered_map>
-#include <jsapi.h>
+#include <utility>
+#include "Binding/JSApi.h"
 
 #include "Core/Hash.h"
 
 namespace Nidium {
 namespace Binding {
-
-struct nidiumProtoCacheElement
-{
-    JSClass *jsclass = nullptr;
-    JS::Heap<JSObject *> m_Proto;
-};
 
 class nidiumRootedThing
 {
@@ -51,8 +47,7 @@ public:
 
 struct NidiumLocalContext {
 
-    NidiumLocalContext(JSRuntime *rt, JSContext *cx) : rt(rt),
-                    cx(cx), ptr(nullptr) {
+    NidiumLocalContext(JSContext *cx) : cx(cx), ptr(nullptr) {
         
     }
 
@@ -67,19 +62,20 @@ struct NidiumLocalContext {
         m_RootedThingsRef.clear();
     }
 
-    void addProtoCache(JSClass *jsclass, JS::HandleObject proto)
+    /*
+        Prototypes of the classes exposed with ClassMapper. The same class can be
+        exposed in several globals (e.g. the one of the debugger).
+    */
+    void addProtoCache(const JSClass *jsclass, JS::HandleObject proto)
     {
-        nidiumProtoCacheElement &el = m_Protocache[jsclass];
-
-        el.jsclass = jsclass;
-        el.m_Proto = proto;
+        m_Protocache[{ jsclass, JS::CurrentGlobalOrNull(cx) }] = proto;
     }
 
-    JSObject *getPrototypeFromJSClass(JSClass *jsclass) 
+    JSObject *getPrototypeFromJSClass(const JSClass *jsclass)
     {
-        const nidiumProtoCacheElement &el = m_Protocache[jsclass];
+        auto it = m_Protocache.find({ jsclass, JS::CurrentGlobalOrNull(cx) });
 
-        return el.jsclass == nullptr ? nullptr : el.m_Proto;
+        return it == m_Protocache.end() ? nullptr : it->second.get();
     }
 
     uint64_t getUniqueId()
@@ -90,7 +86,7 @@ struct NidiumLocalContext {
     static NidiumLocalContext *Get();
     static void Init();
 
-    static void InitJSThread(JSRuntime *rt, JSContext *cx);
+    static void InitJSThread(JSContext *cx);
 
     /*
         Automatically called when key is deleted by a thread
@@ -100,7 +96,7 @@ struct NidiumLocalContext {
     static void _jstrace(JSTracer *trc, void *data);
 
     template<typename T>
-    static void _jstraceMember(JSTracer *trc, T data);
+    static void _jstraceMember(JSTracer *trc, T &data);
 
     /*
         Rooting API
@@ -136,7 +132,6 @@ struct NidiumLocalContext {
 
     /////
 
-    JSRuntime *rt;
     JSContext *cx;
 
     void *ptr;
@@ -144,7 +139,8 @@ struct NidiumLocalContext {
     bool m_IsShuttingDown = false;
     Nidium::Core::Hash64<uintptr_t> m_JSUniqueInstance{64};
 
-    std::unordered_map<JSClass *, nidiumProtoCacheElement>m_Protocache;
+    std::map<std::pair<const JSClass *, JSObject *>, JS::Heap<JSObject *>>
+        m_Protocache;
     std::unordered_map<uintptr_t, nidiumRootedThing>m_RootedThings;
     std::unordered_map<uint64_t, nidiumRootedThingRef>m_RootedThingsRef;
 

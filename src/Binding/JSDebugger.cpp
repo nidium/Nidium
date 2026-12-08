@@ -7,7 +7,9 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include <jswrapper.h>
+#include <string>
+
+#include "Binding/JSApi.h"
 
 #include "Binding/JSDebugger.h"
 #include "Binding/JSConsole.h"
@@ -24,7 +26,8 @@ JSDebuggerCompartment *JSDebuggerCompartment::Constructor(JSContext *cx,
     JSDebuggerCompartment *debuggerCpt = new JSDebuggerCompartment(cx);
 
     if (JS_IsExceptionPending(cx)) {
-        JS_ReportPendingException(cx);
+        delete debuggerCpt;
+        return nullptr;
     }
 
     return debuggerCpt;
@@ -33,49 +36,53 @@ JSDebuggerCompartment *JSDebuggerCompartment::Constructor(JSContext *cx,
 JSDebuggerCompartment::~JSDebuggerCompartment()
 {
     NidiumLocalContext::UnrootObject(m_Debugger);
+    NidiumLocalContext::UnrootObject(m_Global);
 }
 
 JSDebuggerCompartment::JSDebuggerCompartment(JSContext *cx)
 {
     JS::RootedObject mainGbl(cx, JS::CurrentGlobalOrNull(cx));
     if (!mainGbl) {
-        JS_ReportError(cx, "Can't get current global");
+        JS_ReportErrorUTF8(cx, "Can't get current global");
         return;
     }
 
     // New global object & compartment for the Debugger
     JS::RootedObject gbl(cx, NidiumJS::CreateJSGlobal(cx));
     if (!gbl) {
-        JS_ReportError(cx, "Can't create global for Debugger compartment");
+        JS_ReportErrorUTF8(cx, "Can't create global for Debugger compartment");
         return;
     }
 
-    m_Global      = gbl;
-    m_Compartment = JS_EnterCompartment(cx, gbl);
+    m_Global = gbl;
+    NidiumLocalContext::RootObjectUntilShutdown(m_Global);
 
-    // Expose the Debugger object & console inside the compartment
-    JS_DefineDebuggerObject(cx, gbl);
-    JSConsole::RegisterObject(cx);
+    {
+        JSAutoRealm ar(cx, gbl);
 
-    // The global object is going to be shared with the Debugger compartment
-    // we need to wrap it.
-    JS_WrapObject(cx, &mainGbl);
-
-    JS_LeaveCompartment(cx, m_Compartment);
+        // Expose the Debugger object & console inside the compartment
+        JS_DefineDebuggerObject(cx, gbl);
+        JSConsole::RegisterObject(cx);
+    }
 
     JS::RootedValue rval(cx);
-    JS::AutoValueArray<1> params(cx);
+    JS::RootedValueArray<1> params(cx);
     params[0].setObjectOrNull(mainGbl);
 
     this->run(cx, "return (new Debugger(arguments[0]));", params, &rval);
 
+    if (JS_IsExceptionPending(cx)) {
+        return;
+    }
+
     if (!rval.isObject()) {
-        JS_ReportError(
+        JS_ReportErrorUTF8(
             cx,
             "Failed to initialize the Debugger : Debugger is not an object");
         return;
     }
 
+    // This is a wrapper, the Debugger lives in its own compartment
     m_Debugger = rval.toObjectOrNull();
 
     NidiumLocalContext::RootObjectUntilShutdown(m_Debugger);
@@ -87,89 +94,72 @@ bool JSDebuggerCompartment::JS_run(JSContext *cx, JS::CallArgs &args)
 
     if (!args[0].isObject()
         || !JS::IsCallable(args[0].toObjectOrNull())) {
-        JS_ReportError(cx, "First argument must be a function.");
+        JS_ReportErrorUTF8(cx, "First argument must be a function.");
         return false;
     }
 
-    char *scoped = nullptr;
-    {
-        JS::RootedFunction fun(cx);
-        JS::RootedString funStr(cx);
+    JS::RootedFunction fun(cx, JS_ValueToFunction(cx, args[0]));
+    JS::RootedString funStr(cx, fun ? JS_DecompileFunction(cx, fun) : nullptr);
+    JSAutoByteString source;
 
-        if ((fun = JS_ValueToFunction(cx, args[0])) == nullptr
-            || (funStr = JS_DecompileFunction(cx, fun, 0)) == nullptr) {
-            JS_ReportError(cx, "Invalid function");
-            return false;
-        }
-
-        JSAutoByteString tmp(cx, funStr);
-        scoped = new char[strlen(tmp.ptr()) + 128];
-
-        sprintf(scoped, "return %c%s%s", '(', tmp.ptr(),
-                ").apply(this, Array.prototype.slice.apply(arguments));");
+    if (!funStr || !source.encodeUtf8(cx, funStr)) {
+        JS_ReportErrorUTF8(cx, "Invalid function");
+        return false;
     }
 
-    JS::RootedValue rval(cx);
+    std::string scoped
+        = "return (" + std::string(source.ptr())
+          + ").apply(this, Array.prototype.slice.apply(arguments));";
 
-    JS_EnterCompartment(cx, m_Global);
+    JS::RootedValueVector params(cx);
+    if (!params.resize(argc)) {
+        return false;
+    }
 
-    JS::AutoValueVector params(cx);
-    params.resize(argc);
-
+    // The function is replaced by the debugger
     params[0].setObjectOrNull(m_Debugger);
-
-    for (int i = 1; i < argc; i++) {
-        JS::RootedValue tmp(cx, args[i]);
-        JS_WrapValue(cx, &tmp);
-        params[i].set(tmp);
+    for (unsigned int i = 1; i < argc; i++) {
+        params[i].set(args[i]);
     }
 
-    JS_LeaveCompartment(cx, m_Compartment);
-
-    bool ok = this->run(cx, scoped, params, &rval);
-
-    args.rval().set(rval);
-
-    return ok;
+    return this->run(cx, scoped.c_str(), params, args.rval());
 }
 
+/*
+    Execute |funStr| in the compartment of the debugger. |args| and |rval| belong to
+    the current one.
+*/
 bool JSDebuggerCompartment::run(JSContext *cx,
                                 const char *funStr,
                                 const JS::HandleValueArray &args,
                                 JS::MutableHandleValue rval)
 {
-    JS_EnterCompartment(cx, m_Global);
+    {
+        JSAutoRealm ar(cx, m_Global);
 
-    // Automatically wrap rval for ease of use
-    JS_WrapValue(cx, rval);
+        JS::RootedObject gbl(cx, m_Global);
+        JS::RootedValueVector params(cx);
+        JS::CompileOptions options(cx);
 
-    JS::RootedObject gbl(cx, m_Global);
-    JS::AutoSaveContextOptions asco(cx);
-    JS::CompileOptions options(cx);
+        options.setFileAndLine("Debugger.run", 1);
 
-    options.setUTF8(true)
-        .setFileAndLine("Debugger.run", 1);
+        for (size_t i = 0; i < args.length(); i++) {
+            JS::RootedValue arg(cx, args[i]);
 
-    JS::AutoObjectVector scopeChain(cx);
+            if (!JS_WrapValue(cx, &arg) || !params.append(arg)) {
+                return false;
+            }
+        }
 
-    JS::RootedFunction fn(cx);
+        JS::RootedFunction fn(
+            cx, JSUtils::CompileFunction(cx, options, funStr, strlen(funStr)));
 
-    if (!JS::CompileFunction(cx, scopeChain, options, nullptr, 0,
-                        nullptr, funStr, strlen(funStr), &fn)) {
-
-        JS_LeaveCompartment(cx, m_Compartment);
-        JS_ReportError(cx, "Can't compile function");
-        return false;
+        if (!fn || !JSUtils::CallFunction(cx, gbl, fn, params, rval)) {
+            return false;
+        }
     }
 
-
-    JS::AutoValueArray<1> foo(cx);
-
-    bool ok = JS_CallFunction(cx, gbl, fn, args, rval);
-
-    JS_LeaveCompartment(cx, m_Compartment);
-
-    return ok;
+    return JS_WrapValue(cx, rval);
 }
 
 JSFunctionSpec *JSDebuggerCompartment::ListMethods()

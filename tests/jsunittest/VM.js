@@ -36,3 +36,21 @@ Tests.register("VM.run (sandbox capture unqualifed args)", function() {
 
     Assert.equal(sandbox.x, 15);
 });
+
+Tests.register("VM.run (utf8)", function() {
+    Assert.strictEqual(VM.run("'héllo →'"), "h\u00e9llo \u2192");
+});
+
+Tests.register("VM.run (sandbox is isolated)", function() {
+    var sandbox = {x: 1};
+
+    Assert.throws(function() {
+        VM.run("VM_TEST_GLOBAL_VAR", {sandbox: sandbox});
+    });
+
+    VM.run("var y = x + 1; (function() { x = 10 })()", {sandbox: sandbox});
+
+    Assert.equal(sandbox.x, 10);
+    Assert.equal(sandbox.y, 2);
+    Assert.equal(typeof y, "undefined");
+});

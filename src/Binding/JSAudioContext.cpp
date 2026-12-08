@@ -19,29 +19,13 @@ namespace Binding {
 
 JSAudioContext *JSAudioContext::m_Ctx = nullptr;
 
-extern void
-reportError(JSContext *cx, const char *message, JSErrorReport *report);
-
-static JSClass Global_AudioThread_class = {
-    "_GLOBALAudioThread",
-    JSCLASS_GLOBAL_FLAGS | JSCLASS_IS_GLOBAL | JSCLASS_HAS_RESERVED_SLOTS(1),
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    JS_GlobalObjectTraceHook
-};
+static JSClass Global_AudioThread_class
+    = { "_GLOBALAudioThread", JSCLASS_GLOBAL_FLAGS, &JS::DefaultGlobalClassOps };
 
 
 JSAudioContext::JSAudioContext(JSContext *cx, Audio *audio)
-    : m_Audio(audio), m_JsGlobalObj(nullptr)
+    : m_Audio(audio), m_JsGlobalObj(nullptr),
+      m_MainGlobalObj(JS::CurrentGlobalOrNull(cx))
 {
     JSAudioContext::m_Ctx = this;
 
@@ -65,7 +49,7 @@ JSAudioContext *JSAudioContext::GetContext(JSContext *cx,
                                            unsigned int channels,
                                            unsigned int sampleRate)
 {
-    ape_global *net = static_cast<ape_global *>(JS_GetContextPrivate(cx));
+    ape_global *net = static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx));
     Audio *audio;
 
     try {
@@ -84,25 +68,28 @@ void JSAudioContext::RunCallback(void *custom)
 
     char *str = static_cast<char *>(custom);
     audio->run(str);
-    JS_free(audio->getJSContext(), custom);
+    free(custom);
 }
 
 bool JSAudioContext::JS_run(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString fn(cx);
     JS::RootedFunction nfn(cx);
-    if ((nfn = JS_ValueToFunction(cx, args[0])) == NULL
-        || (fn = JS_DecompileFunction(cx, nfn, 0)) == NULL) {
-        JS_ReportError(cx, "Failed to read callback function\n");
+    if ((nfn = JS_ValueToFunction(cx, args[0])) == nullptr
+        || (fn = JS_DecompileFunction(cx, nfn)) == nullptr) {
+        JS_ReportErrorUTF8(cx, "Failed to read callback function\n");
         return false;
     }
 
-    char *funStr = JS_EncodeString(cx, fn);
-    if (!funStr) {
-        JS_ReportError(cx,
+    JSAutoByteString source;
+    if (!source.encodeUtf8(cx, fn)) {
+        JS_ReportErrorUTF8(cx,
                        "Failed to convert callback function to source string");
         return false;
     }
+
+    // Released by RunCallback()
+    char *funStr = strdup(source.ptr());
 
     m_Audio->postMessage(JSAudioContext::RunCallback,
                          static_cast<void *>(funStr));
@@ -112,7 +99,7 @@ bool JSAudioContext::JS_run(JSContext *cx, JS::CallArgs &args)
 
 bool JSAudioContext::JS_load(JSContext *cx, JS::CallArgs &args)
 {
-    JS_ReportError(cx, "Not implemented");
+    JS_ReportErrorUTF8(cx, "Not implemented");
     return false;
 }
 
@@ -128,14 +115,14 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
     }
 
     if (in == 0 && out == 0) {
-        JS_ReportError(cx, "Node must have at least one input or output");
+        JS_ReportErrorUTF8(cx, "Node must have at least one input or output");
         return false;
     } else if (in < 0 || out < 0) {
-        JS_ReportError(cx,
+        JS_ReportErrorUTF8(cx,
                        "Wrong channel count (Must be greater or equal to 0)");
         return false;
     } else if (in > 32 || out > 32) {
-        JS_ReportError(cx,
+        JS_ReportErrorUTF8(cx,
                        "Wrong channel count (Must be lower or equal to 32)");
         return false;
     }
@@ -183,12 +170,12 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
             node    = tmp;
             nodeObj = tmp->getJSObject();
         } else {
-            JS_ReportError(cx, "Unknown node : %s\n", cname.ptr());
+            JS_ReportErrorUTF8(cx, "Unknown node : %s\n", cname.ptr());
             return false;
         }
     } catch (AudioNodeException *e) {
         delete node;
-        JS_ReportError(cx, "Error while creating node : %s\n", e->what());
+        JS_ReportErrorUTF8(cx, "Error while creating node : %s\n", e->what());
         return false;
     }
 
@@ -213,12 +200,12 @@ bool JSAudioContext::JS_connect(JSContext *cx, JS::CallArgs &args)
                                                  : nullptr);
 
     if (!arg0 || !(jlink1 = JSAudioNodeLink::GetInstance(arg0))) {
-        JS_ReportError(cx, "First argument must be an AudioNodeLink");
+        JS_ReportErrorUTF8(cx, "First argument must be an AudioNodeLink");
         return false;
     }
 
     if (!arg1 || !(jlink2 = JSAudioNodeLink::GetInstance(arg1))) {
-        JS_ReportError(cx, "Second argument must be an AudioNodeLink");
+        JS_ReportErrorUTF8(cx, "Second argument must be an AudioNodeLink");
         return false;
     }
 
@@ -226,22 +213,22 @@ bool JSAudioContext::JS_connect(JSContext *cx, JS::CallArgs &args)
     link2 = jlink2->get();
 
     if (!link1 || !link2) {
-        JS_ReportError(cx, "Invalid AudioNodeLink");
+        JS_ReportErrorUTF8(cx, "Invalid AudioNodeLink");
         return false;
     }
 
     if (link1->isInput() && link2->isOutput()) {
         if (!audio->connect(link2, link1)) {
-            JS_ReportError(cx, "connect() failed (max connection reached)\n");
+            JS_ReportErrorUTF8(cx, "connect() failed (max connection reached)\n");
             return false;
         }
     } else if (link1->isOutput() && link2->isInput()) {
         if (!audio->connect(link1, link2)) {
-            JS_ReportError(cx, "connect() failed (max connection reached)\n");
+            JS_ReportErrorUTF8(cx, "connect() failed (max connection reached)\n");
             return false;
         }
     } else {
-        JS_ReportError(cx, "connect() expect one input and one output.\n");
+        JS_ReportErrorUTF8(cx, "connect() expect one input and one output.\n");
         return false;
     }
 
@@ -264,12 +251,12 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
                                                  : nullptr);
 
     if (!(arg0 || (jlink1 = JSAudioNodeLink::GetInstance(arg0)))) {
-        JS_ReportError(cx, "First argument must be an AudioNodeLink");
+        JS_ReportErrorUTF8(cx, "First argument must be an AudioNodeLink");
         return false;
     }
 
     if (!(arg1 || (jlink2 = JSAudioNodeLink::GetInstance(arg1)))) {
-        JS_ReportError(cx, "Second argument must be an AudioNodeLink");
+        JS_ReportErrorUTF8(cx, "Second argument must be an AudioNodeLink");
         return false;
     }
 
@@ -277,7 +264,7 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
     link2 = jlink2->get();
 
     if (!link1 || !link2) {
-        JS_ReportError(cx, "Invalid AudioNodeLink");
+        JS_ReportErrorUTF8(cx, "Invalid AudioNodeLink");
         return false;
     }
 
@@ -286,7 +273,7 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
     } else if (link1->isOutput() && link2->isInput()) {
         audio->disconnect(link1, link2);
     } else {
-        JS_ReportError(cx, "disconnect() expect one input and one output\n");
+        JS_ReportErrorUTF8(cx, "disconnect() expect one input and one output\n");
         return false;
     }
 
@@ -297,7 +284,7 @@ bool JSAudioContext::JS_pFFT(JSContext *cx, JS::CallArgs &args)
 {
     int dir, n;
     double *dx, *dy;
-    uint32_t dlenx, dleny;
+    size_t dlenx, dleny;
 
     JS::RootedObject x(cx);
     JS::RootedObject y(cx);
@@ -307,33 +294,33 @@ bool JSAudioContext::JS_pFFT(JSContext *cx, JS::CallArgs &args)
     }
 
     if (!JS_IsTypedArrayObject(x) || !JS_IsTypedArrayObject(y)) {
-        JS_ReportError(cx, "Bad argument");
+        JS_ReportErrorUTF8(cx, "Bad argument");
         return false;
     }
 
     bool shared;
 
     if (JS_GetObjectAsFloat64Array(x, &dlenx, &shared, &dx) == NULL) {
-        JS_ReportError(cx, "Can't convert typed array (expected Float64Array)");
+        JS_ReportErrorUTF8(cx, "Can't convert typed array (expected Float64Array)");
         return false;
     }
     if (JS_GetObjectAsFloat64Array(y, &dleny, &shared, &dy) == NULL) {
-        JS_ReportError(cx, "Can't convert typed array (expected Float64Array)");
+        JS_ReportErrorUTF8(cx, "Can't convert typed array (expected Float64Array)");
         return false;
     }
 
     if (dlenx != dleny) {
-        JS_ReportError(cx, "Buffers size must match");
+        JS_ReportErrorUTF8(cx, "Buffers size must match");
         return false;
     }
 
     if ((n & (n - 1)) != 0 || n < 32 || n > 4096) {
-        JS_ReportError(cx, "Invalid frame size");
+        JS_ReportErrorUTF8(cx, "Invalid frame size");
         return false;
     }
 
     if (n > dlenx) {
-        JS_ReportError(cx, "Buffer is too small");
+        JS_ReportErrorUTF8(cx, "Buffer is too small");
         return false;
     }
 
@@ -384,38 +371,21 @@ bool JSAudioContext::JSSetter_volume(JSContext *cx, JS::MutableHandleValue vp)
 
 bool JSAudioContext::createContext()
 {
-    if (m_JsRt != NULL) return false;
+    if (m_JsTcx != NULL) return false;
 
-    if ((m_JsRt = JS_NewRuntime(JS::DefaultHeapMaxBytes, JS::DefaultNurseryBytes))
-        == NULL) {
-        fprintf(stderr, "Failed to init JS runtime");
-        return false;
-    }
-
-    NidiumJS::SetJSRuntimeOptions(m_JsRt);
-
-    JS_SetGCParameter(m_JsRt, JSGC_MAX_BYTES, 0xffffffff);
-    JS_SetGCParameter(m_JsRt, JSGC_SLICE_TIME_BUDGET, 15);
-
-    if ((m_JsTcx = JS_NewContext(m_JsRt, 8192)) == NULL) {
+    m_JsTcx = NidiumJS::CreateJSContext(NidiumJS::GetObject(), nullptr);
+    if (m_JsTcx == NULL) {
         fprintf(stderr, "Failed to init JS context");
         return false;
     }
 
-    NidiumLocalContext::InitJSThread(m_JsRt, m_JsTcx);
-
-    JSAutoRequest ar(m_JsTcx);
-
-    // JS_SetGCParameterForThread(this->tcx, JSGC_MAX_CODE_CACHE_BYTES, 16 *
-    // 1024 * 1024);
-    JS::CompartmentOptions options;
-    options.setVersion(JSVERSION_LATEST);
+    JS::RealmOptions options;
 
     JS::RootedObject global(
         m_JsTcx, JS_NewGlobalObject(m_JsTcx, &Global_AudioThread_class, nullptr,
                                     JS::DontFireOnNewGlobalHook, options));
 
-    JSAutoCompartment ac(m_JsTcx, global);
+    JSAutoRealm ac(m_JsTcx, global);
 
     m_JsGlobalObj = global;
 
@@ -424,11 +394,10 @@ bool JSAudioContext::createContext()
     // JS::Heap and this reference needs to be traced.
     NidiumLocalContext::RootObjectUntilShutdown(m_JsGlobalObj);
 
-    if (!JS_InitStandardClasses(m_JsTcx, global)) {
+    if (!JS::InitRealmStandardClasses(m_JsTcx)) {
         fprintf(stderr, "Failed to init std class");
         return false;
     }
-    JS_SetErrorReporter(m_JsRt, reportError);
     JS_FireOnNewGlobalObject(m_JsTcx, global);
     JSConsole::RegisterObject(m_JsTcx);
     JSAudioNodeThreaded::RegisterObject(m_JsTcx);
@@ -443,27 +412,22 @@ bool JSAudioContext::run(char *str)
         return false;
     }
 
-    JSAutoRequest ar(m_JsTcx);
-    JSAutoCompartment ac(m_JsTcx, m_JsGlobalObj);
+    JSAutoRealm ac(m_JsTcx, m_JsGlobalObj);
 
     JS::CompileOptions options(m_JsTcx);
     JS::RootedObject globalObj(m_JsTcx, JS::CurrentGlobalOrNull(m_JsTcx));
-    options.setIntroductionType("audio Thread").setUTF8(true);
+    options.setIntroductionType("audio Thread");
 
-    JS::RootedFunction fun(m_JsTcx);
-    JS::AutoObjectVector scopeChain(m_JsTcx);
+    JS::RootedFunction fun(
+        m_JsTcx, JSUtils::CompileFunction(m_JsTcx, options, str, strlen(str)));
 
-    bool state = JS::CompileFunction(m_JsTcx, scopeChain, options,
-                                    "Audio_run", 0, nullptr,
-                                    str, strlen(str), &fun);
-
-    if (!state) {
-        JS_ReportError(m_JsTcx, "Failed to compile script on audio thread\n");
+    if (!fun) {
+        JSUtils::ReportPendingException(m_JsTcx);
         return false;
     }
 
     JS::RootedValue rval(m_JsTcx);
-    JS_CallFunction(m_JsTcx, globalObj, fun, JS::HandleValueArray::empty(), &rval);
+    JSUtils::CallFunction(m_JsTcx, globalObj, fun, JS::HandleValueArray::empty(), &rval);
 
     return true;
 }
@@ -518,14 +482,8 @@ void JSAudioContext::ShutdownCallback(void *custom)
     NidiumLocalContext::UnrootObject(audio->m_JsGlobalObj);
     audio->m_JsGlobalObj = nullptr;
 
-    NidiumLocalContext *nlc = NidiumLocalContext::Get();
-    nlc->shutdown();
-
     if (audio->m_JsTcx != NULL) {
-        JSRuntime *rt = JS_GetRuntime(audio->m_JsTcx);
-
-        JS_DestroyContext(audio->m_JsTcx);
-        JS_DestroyRuntime(rt);
+        NidiumJS::DestroyJSContext(audio->m_JsTcx);
 
         audio->m_JsTcx = NULL;
     }
@@ -575,7 +533,7 @@ void JSAudioContext::CtxCallback(void *custom)
 
     if (!audio->createContext()) {
         fprintf(stderr, "Failed to create audio thread context");
-        // JS_ReportError(jsNode->audio->cx, "Failed to create audio thread
+        // JS_ReportErrorUTF8(jsNode->audio->cx, "Failed to create audio thread
         // context\n");
         // XXX : Can't report error from another thread?
     }

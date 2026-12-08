@@ -15,8 +15,8 @@ namespace Nidium {
 namespace Binding {
 
 #define JS_PROPAGATE_ERROR(cx, ...)       \
-    JS_ReportError(cx, __VA_ARGS__);      \
-    if (!JS_ReportPendingException(cx)) { \
+    JS_ReportErrorUTF8(cx, __VA_ARGS__);      \
+    if (!JSUtils::ReportPendingException(cx)) { \
         JS_ClearPendingException(cx);     \
     }
 
@@ -28,13 +28,13 @@ JS::Value setArgsToObject(JSContext *cx, JS::CallArgs &args)
         if (args[0].isObject()) {
             return args[0];
         } else {
-            JS_ReportError(cx, "Invalid argument");
+            JS_ReportErrorUTF8(cx, "Invalid argument");
             return JS::NullValue();
         }
     } else {
         // Key & value as argument
         if (!args[0].isString()) {
-            JS_ReportError(cx, "First argument must be a string");
+            JS_ReportErrorUTF8(cx, "First argument must be a string");
             return JS::NullValue();
         }
 
@@ -105,7 +105,7 @@ bool JSAudioNode::JS__set(JSContext *cx, JS::CallArgs &args)
     for (size_t i = 0; i < ida.length(); i++) {
         // Retrieve the current key & value
         JS::RootedId id(cx, ida[i]);
-        JSAutoByteString key(cx, JSID_TO_STRING(id));
+        JSAutoByteString key(cx, id.toString());
         JS::RootedValue val(cx);
         if (!JS_GetPropertyById(cx, props, id, &val)) {
             break;
@@ -123,13 +123,13 @@ bool JSAudioNode::JS__set(JSContext *cx, JS::CallArgs &args)
             doubleVal = val.toNumber();
             value     = &doubleVal;
         } else {
-            JS_ReportError(cx, "Unsuported value for property %s\n", key.ptr());
+            JS_ReportErrorUTF8(cx, "Unsuported value for property %s\n", key.ptr());
             return false;
         }
 
         // And set the value on the node
         if (!m_Node->set(key.ptr(), type, value, size)) {
-            JS_ReportError(cx, "Unknown argument name %s\n", key.ptr());
+            JS_ReportErrorUTF8(cx, "Unknown argument name %s\n", key.ptr());
             return false;
         }
     }
@@ -173,7 +173,7 @@ JSAudioNodeCustomBase::JSAudioNodeCustomBase()
     for (int i = 0; i < END_FN; i++) {
         m_TransferableFuncs[i]
             = new JSTransferableFunction(audioContext->m_JsTcx,
-                                         audioContext->m_JsGlobalObj);
+                                         audioContext->getThreadGlobalUnsafe());
         m_TransferableFuncs[i]->setPrivate(this);
     }
 }
@@ -210,7 +210,8 @@ bool JSAudioNodeCustomBase::JS__set(JSContext *cx, JS::CallArgs &args)
 
     JSTransferable *transferable
         = new JSTransferable(cx, this->getAudioContext()->m_JsTcx,
-                             this->getAudioContext()->m_JsGlobalObj, val);
+                             this->getAudioContext()->getThreadGlobalUnsafe(),
+                             val);
 
     transferable->setPrivate(this);
 
@@ -226,7 +227,7 @@ bool JSAudioNodeCustomBase::JS__assignProcessor(JSContext *cx,
         = this->getFunction(JSAudioNodeCustomBase::PROCESS_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportError(cx, "First argument must be a function or null");
+        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
         return false;
     }
 
@@ -248,7 +249,7 @@ bool JSAudioNodeCustomBase::JS__assignInit(JSContext *cx, JS::CallArgs &args)
         = this->getFunction(JSAudioNodeCustomBase::INIT_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportError(cx, "First argument must be a function or null");
+        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
         return false;
     }
 
@@ -263,7 +264,7 @@ bool JSAudioNodeCustomBase::JS__assignSetter(JSContext *cx, JS::CallArgs &args)
         = this->getFunction(JSAudioNodeCustomBase::SETTER_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportError(cx, "First argument must be a function or null");
+        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
         return false;
     }
 
@@ -289,7 +290,7 @@ void JSAudioNodeCustomBase::Processor(const struct NodeEvent *ev)
     JS::RootedObject obj(cx, buffers->getJSObject());
     JS::RootedObject threadedNodeObj(cx, jsNode->m_ThreadedNode->getJSObject());
     JS::RootedValue rval(cx);
-    JS::AutoValueArray<2> params(cx);
+    JS::RootedValueArray<2> params(cx);
     params[0].setObjectOrNull(obj);
     params[1].setObjectOrNull(audioContext->m_JsGlobalObj);
 
@@ -387,7 +388,7 @@ JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
     // Size of one buffer in bytes
     m_Size = params->m_BufferSize;
 
-    JS::RootedObject frames(cx, JS_NewArrayObject(cx, 0));
+    JS::RootedObject frames(cx, JS::NewArrayObject(cx, 0));
 
     m_DataArray = frames;
 
@@ -430,6 +431,11 @@ float *JSAudioNodeBuffers::getBuffer(unsigned int idx)
 
     JS::RootedObject arr(cx, val.toObjectOrNull());
     if (!arr.get() || !JS_IsFloat32Array(arr)) {
+        return nullptr;
+    }
+
+    // The array may have been replaced by the user
+    if (JS_GetTypedArrayLength(arr) * sizeof(float) < m_Size) {
         return nullptr;
     }
 
@@ -516,7 +522,7 @@ bool JSAudioNodeCustomSource::JS_assignSeek(JSContext *cx, JS::CallArgs &args)
         = this->getFunction(JSAudioNodeCustomBase::SEEK_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportError(cx, "First argument must be a function or null");
+        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
         return false;
     }
 
@@ -549,7 +555,7 @@ void JSAudioNodeCustomSource::OnSeek(AudioSourceCustom *node,
     JS::RootedObject obj(cx, jnode->getThreadedObject());
     JS::RootedValue rval(cx);
 
-    JS::AutoValueArray<2> params(cx);
+    JS::RootedValueArray<2> params(cx);
     params[0].setDouble(seekTime);
     params[1].setObjectOrNull(global);
 
@@ -595,15 +601,15 @@ JSAudioNodeThreaded::JSAudioNodeThreaded(JSAudioNodeCustomBase *node)
     m_HashObj = hashObj;
 
     // Root |m_HashObj| on this object
-    JS_SetReservedSlot(this->getJSObject(), 0, JS::ObjectValue(*hashObj));
-    // Root this object on the global object of the context
-    JS_SetReservedSlot(global, 0, JS::ObjectValue(*this->getJSObject()));
+    JSUtils::SetSlot(this->getJSObject(), 0, JS::ObjectValue(*hashObj));
+    // Released by the destructor
+    this->root();
 
     JSTransferableFunction *initFn
         = m_Node->getFunction(JSAudioNodeCustomBase::INIT_FN);
 
     if (initFn && initFn->isSet()) {
-        JS::AutoValueArray<1> params(m_Cx);
+        JS::RootedValueArray<1> params(m_Cx);
         JS::RootedObject thisObj(m_Cx, this->getJSObject());
 
         params[0].setObjectOrNull(global);
@@ -631,7 +637,7 @@ void JSAudioNodeThreaded::set(JS::HandleValue val)
     for (size_t i = 0; i < ida.length(); i++) {
         // Retrieve the current key & value
         JS::RootedId id(m_Cx, ida[i]);
-        JSAutoByteString key(m_Cx, JSID_TO_STRING(id));
+        JSAutoByteString key(m_Cx, id.toString());
         JS::RootedValue val(m_Cx);
         if (!JS_GetPropertyById(m_Cx, props, id, &val)) {
             break;
@@ -647,7 +653,7 @@ void JSAudioNodeThreaded::set(JS::HandleValue val)
         if (fun->isSet()) {
             JS::RootedValue rval(m_Cx);
             JS::RootedString jskey(m_Cx, JS_NewStringCopyZ(m_Cx, key.ptr()));
-            JS::AutoValueArray<3> params(m_Cx);
+            JS::RootedValueArray<3> params(m_Cx);
 
             params[0].setString(jskey);
             params[1].set(val);
@@ -661,7 +667,7 @@ void JSAudioNodeThreaded::set(JS::HandleValue val)
 bool JSAudioNodeThreaded::JS_get(JSContext *cx, JS::CallArgs &args)
 {
     if (!args[0].isString()) {
-        JS_ReportError(cx, "First argument must be a string");
+        JS_ReportErrorUTF8(cx, "First argument must be a string");
         return false;
     }
 
@@ -694,7 +700,7 @@ bool JSAudioNodeThreaded::JS_send(JSContext *cx, JS::CallArgs &args)
 
     JSTransferable *t
         = new JSTransferable(cx, audioContext->getJSContext(),
-                             audioContext->m_JsGlobalObj, args[0]);
+                             audioContext->m_MainGlobalObj, args[0]);
 
     m_Node->postMessage(t, JSAudioNodeThreaded::THREADED_MESSAGE);
 

@@ -45,7 +45,7 @@ bool JSConsole::JS_log(JSContext *cx, JS::CallArgs &args)
     unsigned lineno;
 
     JS::AutoFilename filename;
-    JS::DescribeScriptedCaller(cx, &filename, &lineno);
+    JS::DescribeScriptedCaller(&filename, cx, &lineno);
 
     NidiumJS *js        = NidiumJS::GetObject();
     Core::Context *nctx = js->getContext();
@@ -68,7 +68,7 @@ bool JSConsole::JS_log(JSContext *cx, JS::CallArgs &args)
             return false;
         }
 
-        char * bytes = JS_EncodeStringToUTF8(cx, str);
+        JS::UniqueChars bytes = JS_EncodeStringToUTF8(cx, str);
         if (!bytes) {
             return false;
         }
@@ -88,9 +88,7 @@ bool JSConsole::JS_log(JSContext *cx, JS::CallArgs &args)
 #endif
         }
 
-        nctx->log(bytes);
-
-        JS_free(cx, bytes);
+        nctx->log(bytes.get());
     }
 
     nctx->log("\n");
@@ -105,7 +103,7 @@ bool JSConsole::JS_write(JSContext *cx, JS::CallArgs &args)
 
     JS::RootedString str(cx, args[0].toString());
     if (!str) {
-        JS_ReportError(cx, "Bad argument");
+        JS_ReportErrorUTF8(cx, "Bad argument");
         return false;
     }
 

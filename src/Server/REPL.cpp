@@ -92,8 +92,8 @@ void REPL::onMessage(const SharedMessages::Message &msg)
 
     JS::RootedObject rgbl(m_JS->m_Cx, JS::CurrentGlobalOrNull(m_JS->m_Cx));
 
-    if (JS_BufferIsCompilableUnit(m_JS->m_Cx, rgbl, (char *)m_Buffer->data,
-                                  m_Buffer->used)) {
+    if (JS_Utf8BufferIsCompilableUnit(m_JS->m_Cx, rgbl,
+                                      (char *)m_Buffer->data, m_Buffer->used)) {
 
         m_Continue = false;
 

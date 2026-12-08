@@ -8,8 +8,7 @@
 
 #include <string.h>
 
-#include <jsapi.h>
-#include <jspubtd.h>
+#include "Binding/JSApi.h"
 
 #include "Core/Hash.h"
 

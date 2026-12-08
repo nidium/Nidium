@@ -53,7 +53,6 @@ static int nidium_timer_deleted(void *arg)
         return 0;
     }
 
-    JSAutoRequest ar(params->cx);
     for (int i = 0; i < params->argc; i++) {
         delete params->argv[i];
     }
@@ -67,9 +66,8 @@ static int nidium_timerng_wrapper(void *arg)
 {
     struct nidium_sm_timer *params = static_cast<struct nidium_sm_timer *>(arg);
 
-    JSAutoRequest ar(params->cx);
     JS::RootedValue rval(params->cx);
-    JS::AutoValueVector arr(params->cx);
+    JS::RootedValueVector arr(params->cx);
     JS::RootedValue func(params->cx, params->func);
     JS::RootedObject global(params->cx, params->global);
 
@@ -78,10 +76,10 @@ static int nidium_timerng_wrapper(void *arg)
     for (int i = 0; i < params->argc; i++) {
         arr[i].set(params->argv[i]->get());
     }
-    JS_CallFunctionValue(params->cx, global, func, arr, &rval);
+    JSUtils::CallFunctionValue(params->cx, global, func, arr, &rval);
 
     // timers_stats_print(&((ape_global
-    // *)JS_GetContextPrivate(params->cx))->timersng);
+    // *)NidiumJS::GetContextPrivate(params->cx))->timersng);
 
     return params->ms;
 }
@@ -130,19 +128,19 @@ bool JSGlobal::JS_load(JSContext *cx, JS::CallArgs &args)
     Path::schemeInfo *schemeCwd = Path::GetCwdScheme();
 
     if (scriptpath.path() == NULL) {
-        JS_ReportError(cx, "script error : invalid file location");
+        JS_ReportErrorUTF8(cx, "script error : invalid file location");
         return false;
     }
 
     /* only embed are allowed in an http context */
     if (SCHEME_MATCH(schemeCwd, "http")
         && !URLSCHEME_MATCH(scriptstr.ptr(), "embed")) {
-        JS_ReportError(cx, "script access error : Can't load in this context");
+        JS_ReportErrorUTF8(cx, "script access error : Can't load in this context");
         return false;
     }
 
     if (!scriptpath.GetScheme()->AllowSyncStream()) {
-        JS_ReportError(cx,
+        JS_ReportErrorUTF8(cx,
                        "script error : \"%s\" scheme Can't load in a sync way",
                        schemeCwd->str);
         return false;
@@ -151,12 +149,12 @@ bool JSGlobal::JS_load(JSContext *cx, JS::CallArgs &args)
     PtrAutoDelete<Stream *> stream(scriptpath.CreateStream());
 
     if (!stream.ptr() || !stream.ptr()->getContentSync(&content, &len, true)) {
-        JS_ReportError(cx, "load() failed read script");
+        JS_ReportErrorUTF8(cx, "load() failed read script");
         return false;
     }
 
     if (!m_JS->LoadScriptContent(content, len, scriptpath.path())) {
-        JS_ReportError(cx, "load() failed to load script");
+        JS_ReportErrorUTF8(cx, "load() failed to load script");
         return false;
     }
 
@@ -202,7 +200,7 @@ bool JSGlobal::JS_setImmediate(JSContext *cx, JS::CallArgs &args)
     }
 
     ape_timer_async_t *async
-        = APE_async(static_cast<ape_global *>(JS_GetContextPrivate(cx)),
+        = APE_async(static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
                     nidium_timerng_wrapper, static_cast<void *>(params));
 
     APE_async_setclearfunc(async, nidium_timer_deleted);
@@ -253,7 +251,7 @@ bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
     }
 
     ape_timer_t *timer = APE_timer_create(
-        static_cast<ape_global *>(JS_GetContextPrivate(cx)), nidium_max(ms, 8),
+        static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), nidium_max(ms, 8),
         nidium_timerng_wrapper, static_cast<void *>(params));
 
     APE_timer_unprotect(timer);
@@ -306,7 +304,7 @@ bool JSGlobal::JS_setInterval(JSContext *cx, JS::CallArgs &args)
     }
 
     ape_timer_t *timer = APE_timer_create(
-        static_cast<ape_global *>(JS_GetContextPrivate(cx)), params->ms,
+        static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), params->ms,
         nidium_timerng_wrapper, static_cast<void *>(params));
 
     APE_timer_unprotect(timer);
@@ -325,7 +323,7 @@ bool JSGlobal::JS_clearTimeout(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    APE_timer_clearbyid(static_cast<ape_global *>(JS_GetContextPrivate(cx)),
+    APE_timer_clearbyid(static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
                         static_cast<uint64_t>(identifier), 0);
 
     return true;
@@ -351,7 +349,7 @@ bool JSGlobal::JS_btoa(JSContext *cx, JS::CallArgs &args)
 
     } else {
         args.rval().setNull();
-        JS_ReportWarning(cx, "btoa() non-string given");
+        JS::WarnUTF8(cx, "btoa() non-string given");
     }
 
     return true;
@@ -365,13 +363,8 @@ JSClass *JSGlobal::GetJSClass()
 {
     static JSClass global_class = {
         "global",
-        JSCLASS_GLOBAL_FLAGS_WITH_SLOTS(16) | JSCLASS_HAS_PRIVATE,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  nullptr,
-        nullptr,  JS_GlobalObjectTraceHook
+        JSCLASS_GLOBAL_FLAGS_WITH_SLOTS(16),
+        &JS::DefaultGlobalClassOps
     };
 
     return &global_class;

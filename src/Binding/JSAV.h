@@ -40,16 +40,15 @@ namespace Binding {
 #define GET_AUDIO_CONTEXT(cx)                              \
     JSAudioContext *jaudio = JSAudioContext::GetContext(); \
     if (!jaudio) {                                         \
-        JS_ReportError(cx, "No Audio context");            \
+        JS_ReportErrorUTF8(cx, "No Audio context");            \
         return false;                                      \
     }
 
 #define JS_AUDIO_THREAD_PROLOGUE()                               \
     JSAudioContext *audioContext = JSAudioContext::GetContext(); \
     JSContext *cx = audioContext->m_JsTcx;                       \
-    JSAutoRequest ar(cx);                                        \
     JS::RootedObject global(cx, audioContext->m_JsGlobalObj);    \
-    JSAutoCompartment ac(cx, global);
+    JSAutoRealm ac(cx, global);
 
 
 class NidiumJS;

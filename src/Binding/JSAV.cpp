@@ -144,20 +144,20 @@ bool JSAVSourceBase::JS__open(JSContext *cx, JS::CallArgs &args)
         ret = source->open(csrc.ptr());
     } else if (src.isObject()) {
         JS::RootedObject arrayBuff(cx, src.toObjectOrNull());
-        if (!JS_IsArrayBufferObject(arrayBuff)) {
-            JS_ReportError(cx, "Data is not an ArrayBuffer\n");
+        if (!JS::IsArrayBufferObject(arrayBuff)) {
+            JS_ReportErrorUTF8(cx, "Data is not an ArrayBuffer\n");
             return false;
         }
-        int length           = JS_GetArrayBufferByteLength(arrayBuff);
-        this->m_ArrayContent = JS_StealArrayBufferContents(cx, arrayBuff);
+        int length           = JS::GetArrayBufferByteLength(arrayBuff);
+        this->m_ArrayContent = JS::StealArrayBufferContents(cx, arrayBuff);
         ret                  = source->open(m_ArrayContent, length);
     } else {
-        JS_ReportError(cx, "Invalid argument", ret);
+        JS_ReportErrorUTF8(cx, "Invalid argument", ret);
         return false;
     }
 
     if (ret < 0) {
-        JS_ReportError(cx, "Failed to open stream %d\n", ret);
+        JS_ReportErrorUTF8(cx, "Failed to open stream %d\n", ret);
         return false;
     }
 
@@ -232,7 +232,7 @@ bool JSAVSourceBase::JSGetter__metadata(JSContext *cx,
             CopyMetaDataToJS(cmetadata, cx, metadata);
         }
 
-        JS::RootedObject arr(cx, JS_NewArrayObject(cx, 0));
+        JS::RootedObject arr(cx, JS::NewArrayObject(cx, 0));
         JS_DefineProperty(cx, metadata, "streams", arr, JSPROP_ENUMERATE
                                                             | JSPROP_READONLY
                                                             | JSPROP_PERMANENT);
@@ -254,7 +254,7 @@ bool JSAVSourceBase::JSGetter__metadata(JSContext *cx,
         // XXX : Not tested
         /*
         if (avctx->nb_programs) {
-            JS::RootedObject arr(cx, JS_NewArrayObject(cx, 0));
+            JS::RootedObject arr(cx, JS::NewArrayObject(cx, 0));
             JS_DefineProperty(cx, metadata, "programs", arr,
         JSPROP_ENUMERATE|JSPROP_READONLY|JSPROP_PERMANENT);
 

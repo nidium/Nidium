@@ -5,6 +5,6 @@
 */
 #include "unittest.h"
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 unsigned long _ape_seed = 31415961;

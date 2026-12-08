@@ -6,7 +6,7 @@
 #ifndef binding_classmapper_h__
 #define binding_classmapper_h__
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 #include <assert.h>
 #include <string>
 
@@ -33,23 +33,16 @@ namespace Binding {
         argc, NIDIUM_JS_FNPROPS)
 
 
-#define CLASSMAPPER_PROP_G_ALIAS(cclass, name, alias) \
-    {                                                                       \
-        #name,                                                              \
-        JSPROP_PERMANENT | /*JSPROP_READONLY |*/ JSPROP_ENUMERATE |         \
-            JSPROP_SHARED,                                                  \
-        {{  cclass::JSGetter<&cclass::JSGetter_##alias>, nullptr}},         \
-        {{ nullptr, nullptr }}                                              \
-    }
+#define CLASSMAPPER_PROP_G_ALIAS(cclass, name, alias)                       \
+    JSPropertySpec::nativeAccessors(                                        \
+        #name, NIDIUM_JS_FNPROPS,                                           \
+        (cclass::JSGetter<&cclass::JSGetter_##alias>), nullptr)
 
-#define CLASSMAPPER_PROP_GS_ALIAS(cclass, name, alias) \
-    {                                                                       \
-        #name,                                                              \
-        JSPROP_PERMANENT | /*JSPROP_READONLY |*/ JSPROP_ENUMERATE |         \
-            JSPROP_SHARED,                        \
-        {{cclass::JSGetter<&cclass::JSGetter_##alias>, nullptr}},           \
-        {{cclass::JSSetter<&cclass::JSSetter_##alias>, nullptr}}           \
-    }
+#define CLASSMAPPER_PROP_GS_ALIAS(cclass, name, alias)                      \
+    JSPropertySpec::nativeAccessors(                                        \
+        #name, NIDIUM_JS_FNPROPS,                                           \
+        (cclass::JSGetter<&cclass::JSGetter_##alias>), nullptr,             \
+        (cclass::JSSetter<&cclass::JSSetter_##alias>), nullptr)
 
 #define CLASSMAPPER_PROP_GS(cclass, name) \
     CLASSMAPPER_PROP_GS_ALIAS(cclass, name, name)
@@ -80,7 +73,7 @@ namespace Binding {
     JS::RootedObject thisobj(cx);                              \
     if (T::GetInstance == ClassMapper<T>::GetInstance) {       \
         if (!args.thisv().isObject()) {                        \
-            JS_ReportError(cx, "Illegal invocation");          \
+            JS_ReportErrorUTF8(cx, "Illegal invocation");          \
             return false;                                      \
         }                                                      \
         thisobj = &args.thisv().toObject();                    \
@@ -90,7 +83,7 @@ namespace Binding {
     CLASSMAPPER_PROLOGUE_NO_RET()                          \
     ofclass *CppObj = T::GetInstance(thisobj, cx);         \
     if (!CppObj) {                                         \
-        JS_ReportError(cx, "Illegal invocation");          \
+        JS_ReportErrorUTF8(cx, "Illegal invocation");          \
         return false;                                      \
     }
 
@@ -125,19 +118,23 @@ public:
     {
         JSClass *jsclass = T::GetJSClass();
 
-#ifdef DEBUG
-        if (jsclass != ClassMapper<T>::GetJSClass()) {
-            ndm_logf(NDM_LOG_DEBUG, "Classmapper", "JSClass is overriden for %s", name);
-        }
-        assert(jsclass->name == NULL || strcmp(jsclass->name, name) == 0);
-#endif
+        /*
+            Classes overriding GetJSClass() have to declare their own JSClassOps,
+            see JSFinalizer() & JSTrace().
+        */
+        if (jsclass == ClassMapper<T>::GetJSClass()) {
+            JSClassOps *ops = ClassMapper<T>::GetJSClassOps();
 
-        jsclass->name     = name;
-        jsclass->finalize = ClassMapper<T>::JSFinalizer;
-        jsclass->flags   |= jsflags | JSCLASS_HAS_PRIVATE;
+            assert(jsclass->name == NULL || strcmp(jsclass->name, name) == 0);
 
-        if (flags & kJSTracer_ExposeFlag) {
-            jsclass->trace = ClassMapper<T>::JSTrace;
+            jsclass->name   = name;
+            jsclass->flags |= jsflags | JSCLASS_FOREGROUND_FINALIZE;
+
+            ops->finalize = ClassMapper<T>::JSFinalizer;
+
+            if (flags & kJSTracer_ExposeFlag) {
+                ops->trace = ClassMapper<T>::JSTrace;
+            }
         }
 
         JS::RootedObject sparent(cx);
@@ -147,8 +144,9 @@ public:
         /*
             TODO: Should we root the proto?
         */
-        JS::RootedObject proto(cx, JS_InitClass(cx, sparent, nullptr, jsclass,
-                    ClassMapper<T>::JSConstructor<ctor_minarg>,
+        JS::RootedObject proto(cx, JS_InitClass(cx, sparent, nullptr, nullptr,
+                    jsclass->name,
+                    ClassMapper<T>::template JSConstructor<ctor_minarg>,
                     ctor_minarg, T::ListProperties(),
                     T::ListMethods(), NULL,
                     T::ListStaticMethods()));
@@ -191,8 +189,8 @@ public:
         obj->m_Cx = cx;
         obj->m_Rooted = false;
 
-        if (JS_GetPrivate(jsobj) == NULL) {
-            JS_SetPrivate(jsobj, T::Wrap(obj));
+        if (JSUtils::GetPrivate(jsobj) == NULL) {
+            JSUtils::SetPrivate(jsobj, T::Wrap(obj));
         }
 
         if (implement) {
@@ -306,7 +304,7 @@ public:
             return nullptr;
         }
 
-        return JS_GetPrivate(m_Instance);
+        return JSUtils::GetPrivate(m_Instance);
     }
 
     /**
@@ -317,11 +315,11 @@ public:
     static inline T *GetInstance(JSObject *obj,
         JSContext *cx = nullptr)
     {
-        if (obj == nullptr || JS_GetClass(obj) != T::GetJSClass()) {
+        if (obj == nullptr || JS::GetClass(obj) != T::GetJSClass()) {
             return nullptr;
         }
 
-        return T::UnWrap(JS_GetPrivate(obj));
+        return T::UnWrap(JSUtils::GetPrivate(obj));
     }
 
     static inline T *GetInstanceUnsafe(JSObject *obj,
@@ -331,7 +329,7 @@ public:
             return nullptr;
         }
 
-        return T::UnWrap(JS_GetPrivate(obj));
+        return T::UnWrap(JSUtils::GetPrivate(obj));
     }
 
     /**
@@ -352,7 +350,7 @@ public:
             return false;
         }
 
-        return (JS_GetClass(obj) == T::GetJSClass());
+        return (JS::GetClass(obj) == T::GetJSClass());
     }
 
     static inline bool InstanceOf(JS::Value val)
@@ -361,7 +359,7 @@ public:
             return false;
         }
 
-        return (JS_GetClass(&val.toObject()) == T::GetJSClass());
+        return (JS::GetClass(&val.toObject()) == T::GetJSClass());
     }
 
     /**
@@ -419,6 +417,8 @@ public:
 
     /**
      *  It's automatically called by default by the JS engine during GC.
+     *  In such case, m_Instance is null : the object can't be used anymore.
+     *
      *  If called manually, remaning reachable JS instance would trigger an
      *  Illegal instance upon method call.
      */
@@ -427,7 +427,7 @@ public:
         if (!m_Instance) {
             return;
         }
-        JS_SetPrivate(m_Instance, nullptr);
+        JSUtils::SetPrivate(m_Instance, nullptr);
 
         this->unroot();
     }
@@ -491,7 +491,7 @@ protected:
 
     static inline void JSTrace(class JSTracer *trc, JSObject *obj)
     {
-        T *CppObj = T::UnWrap(JS_GetPrivate(obj));
+        T *CppObj = T::UnWrap(JSUtils::GetPrivate(obj));
 
         if (CppObj) {
             CppObj->jsTrace(trc);
@@ -516,7 +516,7 @@ protected:
     static inline T *Constructor(JSContext *cx, JS::CallArgs &args,
         JS::HandleObject obj)
     {
-        JS_ReportError(cx, "Illegal constructor");
+        JS_ReportErrorUTF8(cx, "Illegal constructor");
 
         return nullptr;
     }
@@ -530,7 +530,7 @@ protected:
         JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
 
         if (!args.isConstructing()) {
-            JS_ReportError(cx, "Bad constructor");
+            JS_ReportErrorUTF8(cx, "Bad constructor");
             return false;
         }
 
@@ -538,8 +538,10 @@ protected:
             return false;
         }
 
-        JS::RootedObject ret(
-            cx, JSUtils::NewObjectForConstructor(cx, jsclass, args));
+        JS::RootedObject ret(cx, JS_NewObjectForConstructor(cx, jsclass, args));
+        if (!ret) {
+            return false;
+        }
 
         if ((obj = T::Constructor(cx, args, ret)) == nullptr) {
             return false;
@@ -552,11 +554,18 @@ protected:
         return true;
     }
 
-    static inline void JSFinalizer(JSFreeOp *fop, JSObject *obj)
+    static inline void JSFinalizer(JS::GCContext *gcx, JSObject *obj)
     {
-        void *ptr = JS_GetPrivate(obj);
+        void *ptr = JSUtils::GetPrivate(obj);
 
         if (ptr) {
+            // |obj| is being destroyed, make sure nobody use it
+            T *cppObj = T::UnWrap(ptr);
+            if (cppObj) {
+                cppObj->m_Instance = nullptr;
+                cppObj->m_Rooted   = false;
+            }
+
             T::Delete(ptr);
         }
     }
@@ -565,10 +574,17 @@ protected:
         delete T::UnWrap(ptr);
     }
 
+    static inline JSClassOps *GetJSClassOps()
+    {
+        static JSClassOps ops = {};
+
+        return &ops;
+    }
+
     static inline JSClass *GetJSClass()
     {
-        static JSClass jsclass = { NULL,
-                                   JSCLASS_HAS_PRIVATE};
+        static JSClass jsclass
+            = { NULL, NIDIUM_JSCLASS_HAS_PRIVATE, GetJSClassOps() };
 
         return &jsclass;
     }

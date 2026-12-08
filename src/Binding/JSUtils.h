@@ -6,9 +6,7 @@
 #ifndef binding_jsutils_h__
 #define binding_jsutils_h__
 
-#include <jspubtd.h>
-#include <jsapi.h>
-#include <js/CallArgs.h>
+#include "Binding/JSApi.h"
 
 #include "Binding/JSMacros.h"
 
@@ -18,9 +16,101 @@ bool JS_ConvertArguments(JSContext *cx, const JS::CallArgs &args, const char *fo
 namespace Nidium {
 namespace Binding {
 
+struct NidiumConstDoubleSpec
+{
+    const char *name;
+    double val;
+};
+
 class JSUtils
 {
 public:
+    /*
+        Define some read-only numbers. The list ends with a null name.
+    */
+    static bool DefineConstDoubles(JSContext *cx,
+                                   JS::HandleObject obj,
+                                   const NidiumConstDoubleSpec *cds);
+
+    /*
+        Pointer associated to an object. The JSClass of the object must have
+        been declared with NIDIUM_JSCLASS_HAS_PRIVATE/NIDIUM_JSCLASS_HAS_SLOTS
+    */
+    static void *GetPrivate(JSObject *obj)
+    {
+        return JS::GetMaybePtrFromReservedSlot<void>(
+            obj, NIDIUM_JSCLASS_PRIVATE_SLOT);
+    }
+
+    static void SetPrivate(JSObject *obj, void *ptr)
+    {
+        JS::SetReservedSlot(obj, NIDIUM_JSCLASS_PRIVATE_SLOT,
+                            ptr ? JS::PrivateValue(ptr) : JS::UndefinedValue());
+    }
+
+    static JS::Value GetSlot(JSObject *obj, uint32_t slot)
+    {
+        return JS::GetReservedSlot(obj, slot + 1);
+    }
+
+    static void SetSlot(JSObject *obj, uint32_t slot, const JS::Value &val)
+    {
+        JS::SetReservedSlot(obj, slot + 1, val);
+    }
+
+    /*
+        Every call from C++ to JS must use one of these methods (or
+        instantiate a JSAutoEntry), otherwise uncaught exceptions are not
+        reported, and the jobs of the Promises are not executed.
+    */
+    static bool CallFunctionValue(JSContext *cx,
+                                  JS::HandleObject obj,
+                                  JS::HandleValue fval,
+                                  const JS::HandleValueArray &args,
+                                  JS::MutableHandleValue rval);
+    static bool CallFunction(JSContext *cx,
+                             JS::HandleObject obj,
+                             JS::HandleFunction fun,
+                             const JS::HandleValueArray &args,
+                             JS::MutableHandleValue rval);
+    static bool CallFunctionName(JSContext *cx,
+                                 JS::HandleObject obj,
+                                 const char *name,
+                                 const JS::HandleValueArray &args,
+                                 JS::MutableHandleValue rval);
+
+    /*
+        Log, and clear, the pending exception.
+        Returns false if there was nothing to report.
+    */
+    static bool ReportPendingException(JSContext *cx);
+
+    /*
+        Compile the body of a function, without arguments, encoded in UTF-8.
+        If |scope| is given, it's added to the scope of the function.
+    */
+    static JSFunction *CompileFunction(JSContext *cx,
+                                       JS::CompileOptions &options,
+                                       const char *body,
+                                       size_t len,
+                                       JS::HandleObject scope = nullptr);
+
+    /*
+        Structured clone algorithm, see NidiumJS::m_JsScc.
+        |data| is a contiguous buffer, that can be given to another thread or
+        stored. It must be released with free().
+    */
+    static bool WriteStructuredClone(JSContext *cx,
+                                     JS::HandleValue val,
+                                     uint64_t **data,
+                                     size_t *nbytes,
+                                     void *closure = nullptr);
+    static bool ReadStructuredClone(JSContext *cx,
+                                    const void *data,
+                                    size_t nbytes,
+                                    JS::MutableHandleValue val,
+                                    void *closure = nullptr);
+
     /*
         output a jsval corresponding to the given data.
         Encoding accepts : utf8, NULL, anything else.
@@ -50,30 +140,41 @@ public:
     Utf8ToUtf16(JSContext *cx, const char *str, size_t len, size_t *outputlen);
     static char *CurrentJSCaller(JSContext *cx = NULL);
 
-    static JSFunction *ReportIfNotFunction(JSContext *cx, JS::HandleValue val);
+    static bool ReportIfNotFunction(JSContext *cx, JS::HandleValue val);
 
-    /*
-        JSAPI only provides JS_NewArrayBufferWithContents() which takes ownership.
-        We've some situation where we can't rely on zerocopy.
-    */
     static JSObject *NewArrayBufferWithCopiedContents(JSContext *cx,
         size_t len, const void *data);
-
-    static const char* GetFunctionNameBytes(JSContext* cx,
-        JSFunction* fun, JSAutoByteString* bytes);
-
-    static JSObject *NewObjectForConstructor(JSContext *cx,
-        JSClass *jsclass, JS::CallArgs &args);
 };
 
+// {{{ JSAutoEntry
+/*
+    Must be on the stack while C++ is running some JS. When the outermost
+    JSAutoEntry of the thread is destroyed :
+        - the uncaught exception, if any, is reported
+        - the jobs of the Promises are executed
+*/
+class JSAutoEntry
+{
+public:
+    explicit JSAutoEntry(JSContext *cx);
+    ~JSAutoEntry();
+
+private:
+    JSContext *m_Cx;
+};
+// }}}
+
 // {{{ JSTransferable
+/*
+    Move a value from a thread to another one. Once set(), the instance must only
+    be used by the thread of the destination context.
+*/
 class JSTransferable
 {
 public:
     JSTransferable(JSContext *destCx, JSObject* destGlobal)
-        : m_Val(destCx), m_DestGlobal(destGlobal), m_DestCx(destCx)
+        : m_DestGlobal(destGlobal), m_DestCx(destCx)
     {
-        m_Val.get().setUndefined();
     }
 
     JSTransferable(JSContext *cx, JSContext *destCx,
@@ -85,7 +186,8 @@ public:
 
     bool isSet()
     {
-        return m_Data != nullptr || !m_Val.get().isNullOrUndefined();
+        return m_Data != nullptr
+               || (m_Val.initialized() && !m_Val.get().isNullOrUndefined());
     }
 
     virtual bool set(JSContext *cx, JS::HandleValue val);
@@ -110,8 +212,11 @@ public:
     virtual ~JSTransferable();
 
 protected:
+    // Initialized by the first call to get() : this can only be done by the thread
+    // of m_DestCx
     JS::PersistentRootedValue m_Val;
-    JS::Heap<JSObject *> m_DestGlobal;
+    // Rooted by its context
+    JSObject *m_DestGlobal;
     JSContext *m_DestCx = nullptr;
     uint64_t *m_Data    = nullptr;
     size_t m_Bytes      = 0;
@@ -141,7 +246,7 @@ public:
 class JSObjectBuilder
 {
 public:
-    JSObjectBuilder(JSContext *cx, JSClass *clasp = NULL) : m_Obj(cx)
+    JSObjectBuilder(JSContext *cx, const JSClass *clasp = NULL) : m_Obj(cx)
     {
         m_Cx  = cx;
         m_Obj = JS_NewObject(m_Cx, clasp);

@@ -6,7 +6,7 @@
 #ifndef binding_jsmacros_h__
 #define binding_jsmacros_h__
 
-#include <jsfriendapi.h>
+#include "Binding/JSApi.h"
 
 #define NidiumJSObj(cx) (Nidium::Binding::NidiumJS::GetObject(cx))
 
@@ -27,7 +27,7 @@
         JS::RootedValue _rval(cx);                                      \
         if (JS_GetProperty(cx, where, name, &_oncallback)               \
             && JS_TypeOfValue(cx, _oncallback) == JSTYPE_FUNCTION) {    \
-            JS_CallFunctionValue(cx, where, _oncallback, argv, &_rval); \
+            JSUtils::CallFunctionValue(cx, where, _oncallback, argv, &_rval); \
         }                                                               \
     }
 
@@ -37,7 +37,7 @@
         JS::RootedValue rval(cx);                                       \
         if (JS_GetProperty(cx, where, name, &_oncallback)               \
             && JS_TypeOfValue(cx, _oncallback) == JSTYPE_FUNCTION) {    \
-            JS_CallFunctionValue(cx, where, _oncallback, argv, &rval);  \
+            JSUtils::CallFunctionValue(cx, where, _oncallback, argv, &rval);  \
         }                                                               \
     }
 

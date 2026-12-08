@@ -11,7 +11,7 @@
 #include <stdio.h>
 
 #include <SkMatrix44.h>
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 #include "Graphics/GLResources.h"
 #include "Graphics/GLState.h"

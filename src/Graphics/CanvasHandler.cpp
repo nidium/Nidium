@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include <js/GCAPI.h>
+#include "Binding/JSApi.h"
 
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"

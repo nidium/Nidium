@@ -8,7 +8,7 @@
 
 #include "Binding/ClassMapper.h"
 #include "Binding/NidiumJS.h"
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 namespace Nidium {
 namespace Binding {
@@ -30,7 +30,7 @@ public:
             return nullptr;
         }
 
-        return static_cast<JSGlobal *>(JS_GetPrivate(JS::CurrentGlobalOrNull(cx)));
+        return static_cast<JSGlobal *>(JSUtils::GetPrivate(JS::CurrentGlobalOrNull(cx)));
     }
 
     /*

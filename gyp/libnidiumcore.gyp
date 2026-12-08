@@ -8,9 +8,7 @@
         'type': 'none',
         'direct_dependent_settings': {
             'include_dirs': [
-                '<(third_party_path)/mozilla-central/js/src/obj/dist/include/',
-                '<(third_party_path)/mozilla-central/js/src/',
-                '<(third_party_path)/mozilla-central/nsprpub/dist/include/nspr/',
+                '<(third_party_path)/mozilla-central/obj/dist/include/',
                 '<(third_party_path)/http-parser/',
                 '<(third_party_path)/leveldb/include/',
                 '<(third_party_path)/jsoncpp/dist',
@@ -20,7 +18,8 @@
             'defines': [
                 #'_FILE_OFFSET_BITS=64',
                 '__STDC_LIMIT_MACROS',
-                'JSGC_USE_EXACT_ROOTING'
+                # Platform, for the headers of SpiderMonkey
+                'XP_UNIX',
             ],
             'cflags': [
                 '-fno-rtti',
@@ -40,6 +39,7 @@
             ],
 
             'cflags_cc': [
+                '-std=c++20', # SpiderMonkey
                 '-include ../src/Macros.h'
             ],
 
@@ -54,10 +54,16 @@
                 ],
                 'OTHER_CPLUSPLUSFLAGS': [
                     '$(inherited)',
+                    '-std=c++20', # SpiderMonkey
                     '-include', '<!(cd <(DEPTH) && pwd -P)/src/Macros.h'
                 ],
             },
             'conditions': [
+                ['target_os=="mac"', {
+                    'defines': ['XP_DARWIN', 'XP_MACOSX'],
+                }, {
+                    'defines': ['XP_LINUX'],
+                }],
                 ['nidium_product_define=="NIDIUM_PRODUCT_FRONTEND"', {
                     'include_dirs': [
                     '<(third_party_path)/skia/',
@@ -76,6 +82,7 @@
                         'libraries': [
                             'libhttp_parser.a',
                             'libjs_static.a',
+                            'libjsrust.a',
                             'libmozglue.a',
                             'libffi.dylib', # js-ctypes
                             'libleveldb.a',
@@ -89,8 +96,8 @@
                     "link_settings": {
                         'libraries': [
                             '-ljs_static',
+                            '-ljsrust',
                             '-lmozglue',
-                            '-lnspr4',
                             '-lpthread',
                             '-lrt',
                             '-ldl',

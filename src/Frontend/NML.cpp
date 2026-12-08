@@ -235,7 +235,7 @@ JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
 
     using namespace rapidxml;
 
-    JS::RootedObject input(cx, JS_NewArrayObject(cx, 0));
+    JS::RootedObject input(cx, JS::NewArrayObject(cx, 0));
 
     uint32_t idx = 0;
     for (xml_node<> *child = node.first_node(); child != NULL;
@@ -271,7 +271,7 @@ JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
                         || !strncasecmp(child->name(), CONST_STR_LEN("template"))
                         || !strncasecmp(child->name(), CONST_STR_LEN("nss"))) {
                     JS::RootedObject objChildren(cx, JS_NewPlainObject(cx));
-                    JS::RootedObject childrenArray(cx, JS_NewArrayObject(cx, 1));
+                    JS::RootedObject childrenArray(cx, JS::NewArrayObject(cx, 1));
                     JS::RootedString typeStr(cx, NODE_STR("textNode", 8));
                     JS::RootedString childStr(
                         cx, NODE_STR(child->value(), child->value_size()));
@@ -451,7 +451,7 @@ void NML::onAssetsItemReady(Assets::Item *item)
                 if (strcmp(item->getTagName(), "__NidiumPreload__") == 0) {
                     JSContext *cx = m_Njs->getJSContext();
                     JS::RootedObject gbl(cx, JS::CurrentGlobalOrNull(cx));
-                    JS::AutoValueArray<2> args(cx);
+                    JS::RootedValueArray<2> args(cx);
                     JSObjectBuilder obj(cx);
                     JS::RootedValue rval(cx);
 
@@ -463,11 +463,11 @@ void NML::onAssetsItemReady(Assets::Item *item)
 
                     args[1].setObjectOrNull(m_JSObjectLST);
 
-                    JS_CallFunctionName(cx, gbl, "__nidiumPreload", args,
+                    JSUtils::CallFunctionName(cx, gbl, "__nidiumPreload", args,
                                         &rval);
 
                     if (JS_IsExceptionPending(cx)) {
-                        if (!JS_ReportPendingException(cx)) {
+                        if (!JSUtils::ReportPendingException(cx)) {
                             JS_ClearPendingException(cx);
                         }
                     }

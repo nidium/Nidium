@@ -8,6 +8,10 @@
 
 #include <pthread.h>
 
+#include <atomic>
+#include <mutex>
+#include <string>
+
 #include "Core/SharedMessages.h"
 #include "Core/Messages.h"
 #include "Binding/ClassMapperWithEvents.h"
@@ -37,10 +41,12 @@ public:
         JS::HandleObject obj);
     static JSFunctionSpec *ListMethods();
 
-    JS::Heap<JSString *> m_JsFunction;
-    JSRuntime *m_JsRuntime;
+    // Source of the function to execute
+    std::string m_JsFunction;
     JSRuntime *m_ParentRuntime;
+    // Context of the thread. m_JsCxLock must be held by the other threads
     JSContext *m_JsCx;
+    std::mutex m_JsCxLock;
     NidiumJS *m_Njs;
     struct
     {
@@ -48,7 +54,8 @@ public:
         uint64_t **argv;
         size_t *nbytes;
     } m_Params;
-    bool m_MarkedStop;
+    std::atomic<bool> m_MarkedStop;
+    bool m_Started;
 
     pthread_t m_ThreadHandle;
 

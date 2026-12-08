@@ -38,10 +38,10 @@ static const char *getCoopFragmentShader();
 #if 0 && DEBUG
 #define NIDIUM_LOG_2D_CALL()                                              \
     JS::RootedObject calObj(cx, &args.callee());                          \
-    if (JS_ObjectIsFunction(cx, calObj)) {                                \
+    if (JS_ObjectIsFunction(calObj)) {                                    \
         unsigned lineno;                                                  \
         JS::AutoFilename filename;                                        \
-        JS::DescribeScriptedCaller(cx, &filename, &lineno);               \
+        JS::DescribeScriptedCaller(&filename, cx, &lineno);               \
         JS::RootedValue calVal(cx, JS::ObjectValue(*calObj));              \
         JS::RootedString _fun_name(                                       \
             cx, JS_GetFunctionDisplayId(JS_ValueToFunction(cx, calVal))); \
@@ -119,7 +119,7 @@ bool JSCanvasGLProgram::JS_getActiveUniforms(JSContext *cx, JS::CallArgs &args)
 
     NIDIUM_GL_CALL_MAIN(GetProgramiv(m_Program, GL_ACTIVE_UNIFORMS, &nactives));
 
-    JS::RootedObject arr(cx, JS_NewArrayObject(cx, nactives));
+    JS::RootedObject arr(cx, JS::NewArrayObject(cx, nactives));
     args.rval().setObjectOrNull(arr);
 
     char name[512];
@@ -208,7 +208,7 @@ bool JSCanvasGLProgram::uniformXiv(JSContext *cx, JS::CallArgs &args, int nb)
 
         carray = (GLint *)JS_GetInt32ArrayData(array, &shared, nogc);
         length = (GLsizei)JS_GetTypedArrayLength(array);
-    } else if (JS_IsArrayObject(cx, array, &isarray) && isarray) {
+    } else if (JS::IsArrayObject(cx, array, &isarray) && isarray) {
         bool shared;
         JS::AutoCheckCannotGC nogc;
 
@@ -216,7 +216,7 @@ bool JSCanvasGLProgram::uniformXiv(JSContext *cx, JS::CallArgs &args, int nb)
         carray = (GLint *)JS_GetInt32ArrayData(tmp, &shared, nogc);
         length = (GLsizei)JS_GetTypedArrayLength(tmp);
     } else {
-        JS_ReportError(cx, "Array is not a Int32 array");
+        JS_ReportErrorUTF8(cx, "Array is not a Int32 array");
         return false;
     }
 
@@ -265,7 +265,7 @@ bool JSCanvasGLProgram::uniformXfv(JSContext *cx, JS::CallArgs &args, int nb)
 
         carray = (GLfloat *)JS_GetFloat32ArrayData(array, &shared, nogc);
         length = (GLsizei)JS_GetTypedArrayLength(array);
-    } else if (JS_IsArrayObject(cx, array, &isarray) && isarray) {
+    } else if (JS::IsArrayObject(cx, array, &isarray) && isarray) {
         JS::RootedObject tmp(cx, JS_NewFloat32ArrayFromArray(cx, array));
 
         bool shared;
@@ -274,7 +274,7 @@ bool JSCanvasGLProgram::uniformXfv(JSContext *cx, JS::CallArgs &args, int nb)
         carray = (GLfloat *)JS_GetFloat32ArrayData(tmp, &shared, nogc);
         length = (GLsizei)JS_GetTypedArrayLength(tmp);
     } else {
-        JS_ReportError(cx, "Array is not a Float32 array");
+        JS_ReportErrorUTF8(cx, "Array is not a Float32 array");
         return false;
     }
 
@@ -435,7 +435,7 @@ bool Canvas2DContext::JS_breakText(JSContext *cx, JS::CallArgs &args)
 
     SkScalar ret = m_Skia->breakText(text.ptr(), len, lines,
                                                    maxWidth, &length);
-    JS::RootedObject alines(cx, JS_NewArrayObject(cx, length));
+    JS::RootedObject alines(cx, JS::NewArrayObject(cx, length));
     for (int i = 0; i < len && i < length; i++) {
         JS::RootedString str(
             cx, JS_NewStringCopyN(cx, lines[i].m_Line, lines[i].m_Len));
@@ -826,7 +826,7 @@ bool Canvas2DContext::JS_putImageData(JSContext *cx, JS::CallArgs &args)
     }
 
     if (!dataObject || !JSImageData::InstanceOf(dataObject)) {
-        JS_ReportError(cx, "First argument must be a imageData object");
+        JS_ReportErrorUTF8(cx, "First argument must be a imageData object");
         return false;
     }
 
@@ -907,7 +907,7 @@ bool Canvas2DContext::JS_createPattern(JSContext *cx, JS::CallArgs &args)
     }
 
     if (!JSImage::InstanceOf(jsimage)) {
-        JS_ReportError(cx, "First parameter is not an Image");
+        JS_ReportErrorUTF8(cx, "First parameter is not an Image");
         return false;
     }
 
@@ -934,7 +934,7 @@ bool Canvas2DContext::JS_createPattern(JSContext *cx, JS::CallArgs &args)
     /*
         The pattern object retains a reference to the JSImage object
     */
-    JS_SetReservedSlot(patternObject, 0, JS::ObjectValue(*img->getJSObject()));
+    JSUtils::SetSlot(patternObject, 0, JS::ObjectValue(*img->getJSObject()));
 
     args.rval().setObjectOrNull(patternObject);
 
@@ -990,7 +990,7 @@ bool Canvas2DContext::JS_drawImage(JSContext *cx, JS::CallArgs &args)
 
         if (drawctx == NULL
             || drawctx->getContextType() != CanvasContext::CONTEXT_2D) {
-            JS_ReportError(
+            JS_ReportErrorUTF8(
                 cx, "Invalid image canvas (must be backed by a 2D context)");
             return false;
         }
@@ -1001,7 +1001,7 @@ bool Canvas2DContext::JS_drawImage(JSContext *cx, JS::CallArgs &args)
     } else if (!jsimage || !JSImage::InstanceOf(jsimage)
                || (image = JSImage::JSObjectToImage(jsimage)) == NULL) {
 
-        JS_ReportWarning(cx, "Invalid image given");
+        JS::WarnUTF8(cx, "Invalid image given");
         return true;
     }
 
@@ -1130,7 +1130,7 @@ bool Canvas2DContext::JS_attachFragmentShader(JSContext *cx, JS::CallArgs &args)
 
     JSAutoByteString cglsl(cx, glsl);
     if ((program = this->attachShader(cglsl.ptr())) == 0) {
-        JS_ReportError(cx, "Failed to compile GLSL shader");
+        JS_ReportErrorUTF8(cx, "Failed to compile GLSL shader");
         return false;
     }
 
@@ -1260,7 +1260,7 @@ bool Canvas2DContext::JSSetter_fontFile(JSContext *cx,
     JSAutoByteString font(cx, vpStr);
 
     if (!m_Skia->setFontFile(font.ptr())) {
-        JS_ReportError(cx, "Can't set font (invalid file)");
+        JS_ReportErrorUTF8(cx, "Can't set font (invalid file)");
 
         return false;
     }
@@ -1539,7 +1539,7 @@ bool Canvas2DContext::JSGetter_shadowColor(JSContext *cx,
 bool Canvas2DContext::JSGetter_globalCompositeOperation(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1548,7 +1548,7 @@ bool Canvas2DContext::JSGetter_globalCompositeOperation(JSContext *cx,
 bool Canvas2DContext::JSGetter_fontSize(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1557,7 +1557,7 @@ bool Canvas2DContext::JSGetter_fontSize(JSContext *cx,
 bool Canvas2DContext::JSGetter_textAlign(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1566,7 +1566,7 @@ bool Canvas2DContext::JSGetter_textAlign(JSContext *cx,
 bool Canvas2DContext::JSGetter_textBaseline(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1575,7 +1575,7 @@ bool Canvas2DContext::JSGetter_textBaseline(JSContext *cx,
 bool Canvas2DContext::JSGetter_fontFamily(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1584,7 +1584,7 @@ bool Canvas2DContext::JSGetter_fontFamily(JSContext *cx,
 bool Canvas2DContext::JSGetter_fontStyle(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1593,7 +1593,7 @@ bool Canvas2DContext::JSGetter_fontStyle(JSContext *cx,
 bool Canvas2DContext::JSGetter_fontSkew(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1602,7 +1602,7 @@ bool Canvas2DContext::JSGetter_fontSkew(JSContext *cx,
 bool Canvas2DContext::JSGetter_fontFile(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS_ReportWarning(cx, "Not implemented");
+    JS::WarnUTF8(cx, "Not implemented");
     vp.setUndefined();
 
     return true;
@@ -1614,9 +1614,9 @@ void Canvas2DContext::jsTrace(class JSTracer *trc)
          state != NULL; state = state->m_Next) {
 
         /* Does this matter if we trace an UndefinedValue? */
-        JS_CallValueTracer(trc, &state->m_CurrentShader,
+        JS::TraceEdge(trc, &state->m_CurrentShader,
                                "Canvas2DContextShader");
-        JS_CallValueTracer(trc, &state->m_CurrentStrokeShader,
+        JS::TraceEdge(trc, &state->m_CurrentStrokeShader,
                                "Canvas2DContextShader");
     }
 }
@@ -2093,7 +2093,7 @@ void Canvas2DContext::RegisterObject(JSContext *cx)
     JSCanvasGLProgram::ExposeClass(cx, "CanvasGLProgram");
 
     JSCanvasPattern::ExposeClass(cx, "CanvasPattern",
-      JSCLASS_HAS_RESERVED_SLOTS(1));
+      NIDIUM_JSCLASS_HAS_SLOTS(1));
 }
 // }}}
 

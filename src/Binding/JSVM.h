@@ -6,12 +6,12 @@
 #ifndef binding_jsvm_h__
 #define binding_jsvm_h__
 
+#include <string>
+
 #include "Binding/ClassMapper.h"
 
 namespace Nidium {
 namespace Binding {
-
-class JSVMSandbox;
 
 class JSVM : public ClassMapper<JSVM>
 {
@@ -27,79 +27,46 @@ protected:
     NIDIUM_DECL_JSCALL_STATIC(run);
 
 private:
+    struct Options
+    {
+        Options(JSContext *cx)
+            : sandbox(cx), scope(cx), filename(cx), lineOffset(1), debugger(false)
+        {
+        }
+
+        JS::RootedObject sandbox;
+        JS::RootedObject scope;
+        JS::RootedString filename;
+        int32_t lineOffset;
+        bool debugger;
+    };
+
     static bool ParseOptions(JSContext *cx,
                              JS::HandleValue optionsValue,
-                             JSVMSandbox **compartment,
-                             JS::MutableHandleObject scope,
-                             JS::MutableHandleString filename,
-                             int32_t *lineOffset,
-                             bool *debugger);
+                             Options *options);
 
-    static bool GetRunData(JSContext *cx,
-                           JS::HandleValue arg,
-                           char16_t **data,
-                           size_t *len);
+    static bool GetRunData(JSContext *cx, JS::HandleValue arg, std::string *data);
 };
 
-class JSVMSandbox : public ClassMapper<JSVMSandbox>
+/*
+    Global object used to run some code with the "sandbox" option. The variables
+    created on this global are also set on the object given by the user.
+*/
+class JSVMSandbox
 {
 public:
-    friend JSVM;
-
-    enum
-    {
-        kSandbox_HasDebugger = 0x01,
-        kSandbox_HasStdClass = 0x02
-    } Flags;
-
-    static JSClass *GetJSClass();
-    static JSObject *CreateObject(JSContext *cx, JSVMSandbox *instance);
-
-    static bool Getter(JSContext *cx,
-                       JS::HandleObject obj,
-                       JS::HandleId id,
-                       JS::MutableHandleValue vp);
-    static bool Setter(JSContext *cx,
-                       JS::HandleObject obj,
-                       JS::HandleId id,
-                       JS::MutableHandleValue vp,
-                       JS::ObjectOpResult &result);
-
-    JSObject *getGlobal()
-    {
-        return m_SandboxGlobal;
-    }
-
-    JSObject *getUserObject()
-    {
-        return m_Obj;
-    }
-
-    bool hasDebugger()
-    {
-        return m_FLags & kSandbox_HasDebugger;
-    }
-
-    bool hasStdClass()
-    {
-        return m_FLags & kSandbox_HasStdClass;
-    }
-
-    JSVMSandbox(JSContext *cx, JS::HandleObject obj, int flags);
-    virtual ~JSVMSandbox();
+    static JSObject *
+    CreateGlobal(JSContext *cx, JS::HandleObject userObject, bool debugger);
 
 private:
-    JS::Heap<JSObject *> m_Obj;
-    JS::Heap<JSObject *> m_SandboxGlobal;
-    JS::Heap<JSObject *> m_MainGlobal;
-    int m_FLags;
+    // Slot of the global, holds the (wrapped) object of the user
+    static const uint32_t kUserObjectSlot = 0;
 
-    bool copy(JSContext *cx, JS::HandleObject from, JS::HandleObject to);
-    bool get(JSContext *cx, JS::HandleId id, JS::MutableHandleValue vp);
-    bool set(JSContext *cx,
-             JS::HandleId id,
-             JS::MutableHandleValue vp,
-             JS::ObjectOpResult &result);
+    static bool AddProperty(JSContext *cx,
+                            JS::HandleObject global,
+                            JS::HandleId id,
+                            JS::HandleValue val);
+    static const JSClass *GetJSClass();
 };
 
 } // namespace Binding

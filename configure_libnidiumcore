@@ -16,6 +16,7 @@ from konstructor import Variables
 from konstructor import Konstruct
 from konstructor import Tests
 from konstructor import Utils
+from konstructor import PackageManger
 from konstructor import Log
 from konstructor import ROOT, OUTPUT
 
@@ -60,66 +61,38 @@ def leveldb():
         "outputs": ["out-static/libleveldb(.a|.lib)"]
     }
 
+@Konstruct.hook("start")
+def checkMozillaRequirements():
+    # executable => name of the package (homebrew)
+    for executable, package in (("cargo", "rust"), ("cbindgen", "cbindgen")):
+        if Utils.findExec(executable):
+            continue
+
+        if not PackageManger.detect() or not PackageManger.install(package, prompt=True):
+            Utils.exit("\"%s\" is needed to build SpiderMonkey, please install it." % (executable))
+
+MOZJS_VERSION = "153.9.0esr"
+MOZJS_SHA256 = "ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd56"
+
 @Deps.register("mozilla-central")
 def mozilla():
-    env = Utils.Env()
-    location = "https://ftp.mozilla.org/pub/spidermonkey/releases/45.0.2/mozjs-45.0.2.tar.bz2"
-
-    if Platform.system == "Darwin":
-        # The mozilla build system needs python 2.7 and doesn't support arm64
-        # macs, see cmake/mozjs/CMakeLists.txt
-        return {
-            "chdir": "js/src/obj",
-            "location": location,
-            "patchs": [os.path.join(CONFIGURE_PATH, "patch", "mozilla_macos.patch")],
-            "build": [
-                "cmake -G Ninja -DMOZJS_SRC=%s %s" % (
-                    os.path.join(Deps.getDir(), "mozilla-central"),
-                    os.path.join(CONFIGURE_PATH, "cmake", "mozjs")),
-                "ninja"
-            ],
-            "env": env,
-            "outputs": ["libmozglue.a$", "libjs_static.a$", "js/src/js-config.h$"],
-        }
-
-    configure = "../configure\
-            --disable-shared-js\
-            --disable-jemalloc\
-            --enable-nspr-build \
-            --enable-ctypes"
-
-
     if Konstruct.config("android"):
-        configure += " " + " ".join([
-            "--with-android-cxx-stl=libc++",
-            "--with-android-gnu-compiler-version=4.9",
-            "--with-android-ndk=%s" % (Platform.getEnviron("ANDROID_NDK_ROOT")),
-            "--with-android-toolchain=%s" % (Variables.get("toolchainPath")),
-            "--with-android-platform=%s/sysroot/" % (Variables.get("toolchainPath")),
-            "--with-android-version=%d" % (Variables.get("androidNDKAPIVersion")),
-            "--target=%s" % (Variables.get("targetTriplet"))
-        ])
-        env.update(Variables.get("androidEnvGcc"))
-        env.set("ANDROID_CPU_ARCH", "armeabi-v7a")
+        Utils.exit("SpiderMonkey %s hasn't been ported to Android" % (MOZJS_VERSION))
 
-    if Konstruct.config("debug", "valgring"):
-        configure += " --enable-debug --disable-optimize"
-
-    if Konstruct.config("valgrind"):
-        configure += " --enable-valgrind "
+    tools = os.path.join(CONFIGURE_PATH, "tools", "mozjs")
 
     return {
-        "chdir": "js/src/obj",
-        "location": location,
+        "location": Deps.Command("%s/fetch.sh %s %s" % (tools, MOZJS_VERSION, MOZJS_SHA256)),
         "build": [
-            # Comment out ICU version checking that use outdated flags for sed command
-            "sed -i.bak '15814,15818 s/^[^#]/#/' ../configure",
-            configure,
-            "make"
+            "%s/build.sh %s" % (tools, "debug" if Konstruct.config("debug") else "")
         ],
-        "env": env,
-        "outputs": ["mozglue/build/libmozglue.a$", "dist/lib/libnspr4.a$", "js/src/libjs_static.a$", "js/src/js-config.h$"],
-        "patchs": [os.path.join(CONFIGURE_PATH, "patch", "mozilla_android.patch")],
+        "patchs": [os.path.join(CONFIGURE_PATH, "patch", "mozilla_macos.patch")],
+        "outputs": [
+            r"obj/nidium/libjs_static\.a$",
+            r"obj/nidium/libjsrust\.a$",
+            r"obj/nidium/libmozglue\.a$",
+            r"obj/nidium/js-config\.h$"
+        ],
     }
 
 @Deps.register("http-parser")

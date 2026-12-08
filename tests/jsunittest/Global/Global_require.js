@@ -22,3 +22,6 @@ Tests.register("Global.require",  function() {
 
 });
 
+Tests.register("Global.require (utf8)", function() {
+    Assert.strictEqual(require('./utf8.js'), "h\u00e9llo \u2192 \u{1F419}");
+});

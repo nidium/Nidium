@@ -14,6 +14,9 @@
 #include <dlfcn.h>
 #include <string.h>
 
+#define PR_LD_LAZY 0x1
+#define PR_LD_NOW 0x2
+
 struct PRLibrary;
 typedef void (*PRFuncPtr)(void);
 
@@ -45,7 +48,8 @@ static inline const char *PR_DLError_()
 static inline PRLibrary *PR_LoadLibraryWithFlags(PRLibSpec spec, int flags)
 {
     return reinterpret_cast<PRLibrary *>(
-        dlopen(spec.value.pathname, RTLD_LAZY | RTLD_LOCAL));
+        dlopen(spec.value.pathname,
+               ((flags & PR_LD_NOW) ? RTLD_NOW : RTLD_LAZY) | RTLD_LOCAL));
 }
 
 static inline void PR_UnloadLibrary(PRLibrary *lib)

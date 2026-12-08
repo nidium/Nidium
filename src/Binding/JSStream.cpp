@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSStream.h"
+#include "Binding/NidiumJS.h"
 
 #include <string.h>
 #include <string>
@@ -45,11 +46,11 @@ void JSStream::onProgress(size_t buffered, size_t total)
         JS_TypeOfValue(this->cx, onprogress_callback) == JSTYPE_FUNCTION) {
 
         JS::RootedValue rval(this->cx);
-        JS::AutoValueArray<2>args(this->cx);
+        JS::RootedValueArray<2>args(this->cx);
         args[0] = JS::Int32Value(buffered);
         args[1] = JS::Int32Value(total);
 
-        JS_CallFunctionValue(this->cx, obj, onprogress_callback, args, &rval);
+        JSUtils::CallFunctionValue(this->cx, obj, onprogress_callback, args, &rval);
     }
 }
 #endif
@@ -68,7 +69,7 @@ void JSStream::onMessage(const Core::SharedMessages::Message &msg)
                 && JS_TypeOfValue(m_Cx, onavailable_callback)
                        == JSTYPE_FUNCTION) {
 
-                JS_CallFunctionValue(m_Cx, obj, onavailable_callback,
+                JSUtils::CallFunctionValue(m_Cx, obj, onavailable_callback,
                                      JS::HandleValueArray::empty(), &rval);
             }
             break;
@@ -89,10 +90,10 @@ void JSStream::onMessage(const Core::SharedMessages::Message &msg)
             }
             if (JS_GetProperty(m_Cx, obj, "onerror", &onerror_callback)
                 && JS_TypeOfValue(m_Cx, onerror_callback) == JSTYPE_FUNCTION) {
-                JS::AutoValueArray<1> args(m_Cx);
+                JS::RootedValueArray<1> args(m_Cx);
 
                 args[0].setInt32(code);
-                JS_CallFunctionValue(m_Cx, obj, onerror_callback, args, &rval);
+                JSUtils::CallFunctionValue(m_Cx, obj, onerror_callback, args, &rval);
             }
         } break;
         default:
@@ -135,7 +136,7 @@ bool JSStream::JS_start(JSContext *cx, JS::CallArgs &args)
     if (args.length() > 0 && args[0].isInt32()) {
         packetlen = args[0].toInt32();
         if (packetlen < 1) {
-            JS_ReportError(cx,
+            JS_ReportErrorUTF8(cx,
                            "Invalid packet size (must be greater than zero)");
             return false;
         }
@@ -158,10 +159,10 @@ bool JSStream::JS_getNextPacket(JSContext *cx, JS::CallArgs &args)
     if (ret == NULL) {
         switch (err) {
             case Stream::Stream::kDataStatus_End:
-                JS_ReportError(cx, "Stream has ended");
+                JS_ReportErrorUTF8(cx, "Stream has ended");
                 return false;
             case Stream::Stream::kDataStatus_Error:
-                JS_ReportError(cx, "Stream error (unknown)");
+                JS_ReportErrorUTF8(cx, "Stream error (unknown)");
                 return false;
             case Stream::Stream::kDataStatus_Again:
                 args.rval().setNull();
@@ -193,10 +194,10 @@ JSStream * JSStream::Constructor(JSContext *cx,  JS::CallArgs &args,
     JSAutoByteString curl(cx, url);
 
     JSStream *jstream = new JSStream(
-        static_cast<ape_global *>(JS_GetContextPrivate(cx)), curl.ptr());
+        static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), curl.ptr());
 
     if (jstream->getStream() == NULL) {
-        JS_ReportError(cx, "Failed to create stream");
+        JS_ReportErrorUTF8(cx, "Failed to create stream");
         return nullptr;
     }
 

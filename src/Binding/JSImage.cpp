@@ -69,7 +69,7 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
             break;
         }
         case Stream::kEvents_ReadBuffer: {
-            ape_global *ape = (ape_global *)JS_GetContextPrivate(m_Cx);
+            ape_global *ape = (ape_global *)NidiumJS::GetContextPrivate(m_Cx);
             JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
             JS::RootedValue eventValue(m_Cx);
             JSObjectBuilder obj(m_Cx, eventObj);
@@ -144,7 +144,7 @@ bool JSImage::JSSetter_src(JSContext *cx, JS::MutableHandleValue vp)
         Stream *stream = Stream::Create(*m_Path);
 
         if (stream == NULL) {
-            JS_ReportError(cx, "Invalid path");
+            JS_ReportErrorUTF8(cx, "Invalid path");
             delete(m_Path);
             return false;
         }
@@ -209,7 +209,7 @@ bool JSImage::JSGetter_src(JSContext *cx, JS::MutableHandleValue vp)
 {
 
     if (!m_Image) {
-        JS::RootedString jStr(cx, JS_GetEmptyString(JS_GetRuntime(cx)));
+        JS::RootedString jStr(cx, JS_GetEmptyString(cx));
         vp.setString(jStr);
     } else if (m_Path) {
         JS::RootedString jStr(cx, JS_NewStringCopyZ(cx, m_Path->path()));

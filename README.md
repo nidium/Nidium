@@ -78,10 +78,10 @@ $ ./configure_frontend
 $ ./bin/nidium
 ```
 
-On macOS (Apple Silicon only) you need Xcode, python 3, cmake and ninja.
+On macOS (Apple Silicon only) you need Xcode, python 3, cmake, ninja, rust and cbindgen.
 
 ```
-$ brew install cmake ninja
+$ brew install cmake ninja rust cbindgen
 $ git clone https://github.com/nidium/NidiumTools.git
 $ git clone --recursive https://github.com/nidium/Nidium.git
 $ export PYTHONPATH=$(pwd)/NidiumTools/src

@@ -8,7 +8,7 @@
 
 #include "IO/NFS.h"
 
-#include <jspubtd.h>
+#include "Binding/JSApi.h"
 
 namespace Nidium {
 namespace Binding {
@@ -24,14 +24,9 @@ public:
                    int flags = 0);
 
 private:
-    void *buildJS(const char *data,
-                  size_t len,
-                  const char *filename,
-                  uint32_t *outlen);
     void initRoot();
     struct
     {
-        JSRuntime *rt;
         JSContext *cx;
     } m_JS;
 };

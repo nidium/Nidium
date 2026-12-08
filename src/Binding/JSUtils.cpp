@@ -5,16 +5,16 @@
 */
 #include "Binding/JSUtils.h"
 
+#include <math.h>
 #include <string.h>
+
+#include <cmath>
 #include <strings.h>
 
-#include <jsfriendapi.h>
-#include <js/CharacterEncoding.h>
+#include "Binding/JSApi.h"
 
 #include "Binding/NidiumJS.h"
 
-#include <js/RootingAPI.h>
-#include <jsprf.h>
 
 #ifdef __ANDROID__
 // Needed for isspace()
@@ -59,16 +59,8 @@ JS_ConvertArgumentsVA(JSContext *cx, const JS::CallArgs &args, const char *forma
         }
         if (index == args.length()) {
             if (required) {
-                if (JSFunction *fun = JSUtils::ReportIfNotFunction(cx, args.calleev())) {
-                    char numBuf[12];
-                    JS_snprintf(numBuf, sizeof numBuf, "%u", args.length());
-                    JSAutoByteString funNameBytes;
-                    if (const char *name = JSUtils::GetFunctionNameBytes(cx, fun, &funNameBytes)) {
-                        JS_ReportErrorNumber(cx, js::GetErrorMessage, nullptr,
-                                             JSMSG_MORE_ARGS_NEEDED,
-                                             name, numBuf, (args.length() == 1) ? "" : "s");
-                    }
-                }
+                JS_ReportErrorUTF8(cx, "Not enough arguments (%u given)",
+                                   args.length());
                 return false;
             }
             break;
@@ -98,7 +90,7 @@ JS_ConvertArgumentsVA(JSContext *cx, const JS::CallArgs &args, const char *forma
           case 'I':
             if (!JS::ToNumber(cx, arg, &d))
                 return false;
-            *va_arg(ap, double *) = JS::ToInteger(d);
+            *va_arg(ap, double *) = std::isnan(d) ? 0 : std::trunc(d);
             break;
           case 'S':
           case 'W':
@@ -129,7 +121,7 @@ JS_ConvertArgumentsVA(JSContext *cx, const JS::CallArgs &args, const char *forma
           case '*':
             break;
           default:
-            JS_ReportErrorNumber(cx, js::GetErrorMessage, nullptr, JSMSG_BAD_CHAR, format);
+            JS_ReportErrorUTF8(cx, "JS_ConvertArguments: invalid format character %c", c);
             return false;
         }
     }
@@ -141,62 +133,223 @@ namespace Nidium {
 namespace Binding {
 
 
-JSObject *JSUtils::NewObjectForConstructor(JSContext *cx,
-    JSClass *jsclass, JS::CallArgs &args)
-{
-    JS::RootedObject newTarget(cx, args.newTarget().toObjectOrNull());
+// {{{ JSAutoEntry
+static thread_local unsigned int g_EntryDepth = 0;
 
-    JS::RootedValue protoVal(cx);
-    
-    if (!JS_GetProperty(cx, newTarget, "prototype", &protoVal)) {
+JSAutoEntry::JSAutoEntry(JSContext *cx) : m_Cx(cx)
+{
+    if (g_EntryDepth == 0) {
+        // JS can't be executed with a pending exception. There is one if some C++
+        // code failed without reporting it.
+        JSUtils::ReportPendingException(cx);
+    }
+
+    g_EntryDepth++;
+}
+
+JSAutoEntry::~JSAutoEntry()
+{
+    if (g_EntryDepth == 1) {
+        JSUtils::ReportPendingException(m_Cx);
+
+        // |g_EntryDepth| is still 1 : calls made by the jobs are nested
+        js::RunJobs(m_Cx);
+
+        JSUtils::ReportPendingException(m_Cx);
+        NidiumJS::ReportUnhandledRejections(m_Cx);
+    }
+
+    g_EntryDepth--;
+}
+// }}}
+
+bool JSUtils::CallFunctionValue(JSContext *cx,
+                                JS::HandleObject obj,
+                                JS::HandleValue fval,
+                                const JS::HandleValueArray &args,
+                                JS::MutableHandleValue rval)
+{
+    JSAutoEntry entry(cx);
+
+    return JS_CallFunctionValue(cx, obj, fval, args, rval);
+}
+
+bool JSUtils::CallFunction(JSContext *cx,
+                           JS::HandleObject obj,
+                           JS::HandleFunction fun,
+                           const JS::HandleValueArray &args,
+                           JS::MutableHandleValue rval)
+{
+    JSAutoEntry entry(cx);
+
+    return JS_CallFunction(cx, obj, fun, args, rval);
+}
+
+bool JSUtils::CallFunctionName(JSContext *cx,
+                               JS::HandleObject obj,
+                               const char *name,
+                               const JS::HandleValueArray &args,
+                               JS::MutableHandleValue rval)
+{
+    JSAutoEntry entry(cx);
+
+    return JS_CallFunctionName(cx, obj, name, args, rval);
+}
+
+bool JSUtils::DefineConstDoubles(JSContext *cx,
+                                 JS::HandleObject obj,
+                                 const NidiumConstDoubleSpec *cds)
+{
+    for (; cds->name; cds++) {
+        JS::RootedValue val(cx, JS::NumberValue(cds->val));
+
+        if (!JS_DefineProperty(cx, obj, cds->name, val,
+                               JSPROP_READONLY | JSPROP_PERMANENT
+                                   | JSPROP_ENUMERATE)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool JSUtils::ReportPendingException(JSContext *cx)
+{
+    if (!JS_IsExceptionPending(cx)) {
+        return false;
+    }
+
+    JS::ExceptionStack stack(cx);
+    if (!JS::StealPendingExceptionStack(cx, &stack)) {
+        JS_ClearPendingException(cx);
+        return false;
+    }
+
+    JS::ErrorReportBuilder builder(cx);
+    if (!builder.init(cx, stack, JS::ErrorReportBuilder::WithSideEffects)) {
+        JS_ClearPendingException(cx);
+        return false;
+    }
+
+    reportError(cx, builder.toStringResult().c_str(), builder.report());
+
+    return true;
+}
+
+JSFunction *JSUtils::CompileFunction(JSContext *cx,
+                                     JS::CompileOptions &options,
+                                     const char *body,
+                                     size_t len,
+                                     JS::HandleObject scope)
+{
+    JS::EnvironmentChain envChain(cx, JS::SupportUnscopables::No);
+    if (scope && !envChain.append(scope)) {
         return nullptr;
     }
 
-    JS::RootedObject protoObj(cx); 
-    
-    if (protoVal.isObject()) {
-        protoObj = &protoVal.toObject();
-    } else {
-        protoObj = JS_GetObjectPrototype(cx, newTarget); 
+    // The UTF-8 version of JS::CompileFunction() reads the bytes as latin1, so
+    // characters outside of ASCII are broken (SpiderMonkey 153)
+    size_t length;
+    JS::UniqueTwoByteChars chars(
+        JS::UTF8CharsToNewTwoByteCharsZ(cx, JS::UTF8Chars(body, len), &length,
+                                        js::MallocArena)
+            .get());
+    if (!chars) {
+        return nullptr;
     }
 
-    JS::RootedObject ret(
-        cx, JS_NewObjectWithGivenProto(cx, jsclass, protoObj));
+    JS::SourceText<char16_t> source;
+    if (!source.init(cx, std::move(chars), length)) {
+        return nullptr;
+    }
 
-    return ret;
+    return JS::CompileFunction(cx, envChain, options, nullptr, 0, nullptr,
+                               source);
 }
 
-const char* JSUtils::GetFunctionNameBytes(JSContext* cx,
-        JSFunction* fun, JSAutoByteString* bytes)
+bool JSUtils::WriteStructuredClone(JSContext *cx,
+                                   JS::HandleValue val,
+                                   uint64_t **data,
+                                   size_t *nbytes,
+                                   void *closure)
 {
-    JSString *val = JS_GetFunctionId(fun);
-    if (!val) {
-        return "(anonymous)";
+    // "DifferentProcess" guarantees that there are no pointers in the buffer
+    JSStructuredCloneData buffer(JS::StructuredCloneScope::DifferentProcess);
+
+    *data   = nullptr;
+    *nbytes = 0;
+
+    if (!JS_WriteStructuredClone(cx, val, &buffer,
+                                 JS::StructuredCloneScope::DifferentProcess,
+                                 JS::CloneDataPolicy(), NidiumJS::m_JsScc,
+                                 closure, JS::UndefinedHandleValue)) {
+        return false;
     }
 
-    return bytes->encodeLatin1(cx, val);
+    char *out = static_cast<char *>(malloc(buffer.Size()));
+    if (!out) {
+        JS_ReportOutOfMemory(cx);
+        return false;
+    }
+
+    auto iter = buffer.Start();
+    if (!buffer.ReadBytes(iter, out, buffer.Size())) {
+        free(out);
+        return false;
+    }
+
+    *data   = reinterpret_cast<uint64_t *>(out);
+    *nbytes = buffer.Size();
+
+    return true;
 }
 
-JSFunction *JSUtils::ReportIfNotFunction(JSContext *cx, JS::HandleValue val)
+bool JSUtils::ReadStructuredClone(JSContext *cx,
+                                  const void *data,
+                                  size_t nbytes,
+                                  JS::MutableHandleValue val,
+                                  void *closure)
 {
-    JS::RootedFunction ret(cx);
+    JSStructuredCloneData buffer(JS::StructuredCloneScope::DifferentProcess);
 
-    if (val.isObject() && (ret = JS_GetObjectFunction(&val.toObject()))) {
-        return ret;
+    if (nbytes % sizeof(uint64_t) != 0) {
+        JS_ReportErrorUTF8(cx, "Invalid structured clone data");
+        return false;
     }
 
-    JSAutoByteString fn(cx, JS::ToString(cx, val));
+    if (!buffer.AppendBytes(static_cast<const char *>(data), nbytes)) {
+        JS_ReportOutOfMemory(cx);
+        return false;
+    }
 
-    JS_ReportErrorNumber(cx, js::GetErrorMessage, nullptr,
-        JSMSG_NOT_FUNCTION, fn.ptr());
+    return JS_ReadStructuredClone(cx, buffer, JS_STRUCTURED_CLONE_VERSION,
+                                  JS::StructuredCloneScope::DifferentProcess,
+                                  val, JS::CloneDataPolicy(),
+                                  NidiumJS::m_JsScc, closure);
+}
 
-    return nullptr;
+bool JSUtils::ReportIfNotFunction(JSContext *cx, JS::HandleValue val)
+{
+    // Not every callable is a JSFunction (e.g. bound functions, Proxy)
+    if (val.isObject() && JS::IsCallable(&val.toObject())) {
+        return true;
+    }
+
+    JS::RootedString str(cx, JS::ToString(cx, val));
+    JSAutoByteString fn;
+    if (str) {
+        fn.encodeUtf8(cx, str);
+    }
+
+    JS_ReportErrorUTF8(cx, "%s is not a function", fn.ptr() ? fn.ptr() : "value");
+
+    return false;
 }
 
 JSObject *JSUtils::NewArrayBufferWithCopiedContents(JSContext *cx,
         size_t len, const void *data)
 {
-    JS::RootedObject arr(cx, JS_NewArrayBuffer(cx, len));
+    JS::RootedObject arr(cx, JS::NewArrayBuffer(cx, len));
 
     if (!arr) {
         JS_ReportOutOfMemory(cx);
@@ -206,7 +359,7 @@ JSObject *JSUtils::NewArrayBufferWithCopiedContents(JSContext *cx,
     JS::AutoCheckCannotGC nogc;
     bool shared;
 
-    uint8_t *adata = JS_GetArrayBufferData(arr, &shared, nogc);
+    uint8_t *adata = JS::GetArrayBufferData(arr, &shared, nogc);
 
     memcpy(adata, data, len);
 
@@ -253,7 +406,7 @@ char16_t *JSUtils::Utf8ToUtf16(JSContext *cx,
                                size_t *outputlen)
 {
     return JS::LossyUTF8CharsToNewTwoByteCharsZ(cx, JS::UTF8Chars(str, len),
-                                                outputlen)
+                                                outputlen, js::MallocArena)
         .get();
 }
 
@@ -266,22 +419,15 @@ JSString *JSUtils::NewStringWithEncoding(JSContext *cx,
     if (encoding != NULL && strcasecmp(encoding, "utf8") == 0) {
         size_t jlen = 0;
 
-        Core::PtrAutoDelete<char16_t *> content(
-            JSUtils::Utf8ToUtf16(cx, buf, len, &jlen), free);
+        JS::UniqueTwoByteChars content(
+            JSUtils::Utf8ToUtf16(cx, buf, len, &jlen));
 
-        if (content.ptr() == NULL) {
-            JS_ReportError(cx, "Could not decode string to utf8");
+        if (!content) {
+            JS_ReportErrorUTF8(cx, "Could not decode string to utf8");
             return NULL;
         }
 
-        JS::RootedString str(cx, JS_NewUCString(cx, content.ptr(), jlen));
-        if (str.get() == NULL) {
-            return NULL;
-        }
-
-        content.disable(); /* JS_NewUCString took ownership */
-
-        return str;
+        return JS_NewUCString(cx, std::move(content), jlen);
     }
 
     return JS_NewStringCopyN(cx, buf, len);
@@ -300,7 +446,9 @@ char *JSUtils::CurrentJSCaller(JSContext *cx)
     unsigned lineno;
 
     JS::AutoFilename af;
-    JS::DescribeScriptedCaller(cx, &af, &lineno);
+    if (!JS::DescribeScriptedCaller(&af, cx, &lineno) || !af.get()) {
+        return NULL;
+    }
 
     return strdup(af.get());
 }
@@ -334,49 +482,44 @@ bool JSUtils::ValuePercent(JSContext *cx, JS::HandleValue val, double *out)
 // {{{ JSTransferable
 bool JSTransferable::set(JSContext *cx, JS::HandleValue val)
 {
-    if (!JS_WriteStructuredClone(cx, val, &m_Data, &m_Bytes, NidiumJS::m_JsScc, nullptr,
-                                 JS::NullHandleValue)) {
-        return false;
-    }
-
-    return true;
+    return JSUtils::WriteStructuredClone(cx, val, &m_Data, &m_Bytes);
 }
 
 bool JSTransferable::transfert()
 {
-    bool ok = JS_ReadStructuredClone(m_DestCx, m_Data, m_Bytes,
-                                     JS_STRUCTURED_CLONE_VERSION, &m_Val,
-                                     NidiumJS::m_JsScc, nullptr);
+    JS::RootedValue val(m_DestCx);
+    bool ok = JSUtils::ReadStructuredClone(m_DestCx, m_Data, m_Bytes, &val);
 
-    JS_ClearStructuredClone(m_Data, m_Bytes, NidiumJS::m_JsScc, nullptr);
+    free(m_Data);
 
     m_Data  = NULL;
     m_Bytes = 0;
+
+    if (m_Val.initialized()) {
+        m_Val = val;
+    } else {
+        m_Val.init(m_DestCx, val);
+    }
 
     return ok;
 }
 
 JSTransferable::~JSTransferable()
 {
-    JSAutoRequest ar(m_DestCx);
-    JSAutoCompartment ac(m_DestCx, m_DestGlobal);
-
-    if (m_Data != NULL) {
-        JS_ClearStructuredClone(m_Data, m_Bytes, NidiumJS::m_JsScc, NULL);
-    }
-
-    m_Val = JS::UndefinedHandleValue;
+    free(m_Data);
 }
 
 JS::Value JSTransferable::get()
 {
     if (m_Data) {
+        JSAutoRealm ar(m_DestCx, m_DestGlobal);
+
         if (!this->transfert()) {
             return JS::NullValue();
         }
     }
 
-    return m_Val.get();
+    return m_Val.initialized() ? m_Val.get() : JS::UndefinedValue();
 }
 
 bool JSTransferableFunction::set(JSContext *cx, JS::HandleValue val)
@@ -393,16 +536,15 @@ bool JSTransferableFunction::call(JS::HandleObject obj,
                                   JS::HandleValueArray params,
                                   JS::MutableHandleValue rval)
 {
-    JSAutoRequest ar(m_DestCx);
-    JSAutoCompartment ac(m_DestCx, m_DestGlobal);
+    JSAutoRealm ac(m_DestCx, m_DestGlobal);
 
     this->get();
 
-    if (m_Val.get().isNullOrUndefined()) {
+    if (!m_Val.initialized() || m_Val.get().isNullOrUndefined()) {
         return false;
     }
 
-    return JS_CallFunctionValue(m_DestCx, obj, m_Val, params, rval);
+    return JSUtils::CallFunctionValue(m_DestCx, obj, m_Val, params, rval);
 }
 
 

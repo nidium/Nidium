@@ -38,7 +38,7 @@ public:
     static void RegisterObject(JSContext *cx);
     static void RegisterAllObjects(JSContext *cx);
 	static JSFunctionSpec *ListMethods();
-	static JSConstDoubleSpec *ListConstDoubles();
+	static NidiumConstDoubleSpec *ListConstDoubles();
     JSObject *getJSInstance() override {
         return this->getJSObject();
     }

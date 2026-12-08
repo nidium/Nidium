@@ -28,7 +28,7 @@ public:
     static void RegisterObject(JSContext *cx);
     static JSObject *RegisterModule(JSContext *cx);
     static JSFunctionSpec *ListStaticMethods();
-    static JSConstDoubleSpec *ListConstDoubles();
+    static NidiumConstDoubleSpec *ListConstDoubles();
 
 protected:
     NIDIUM_DECL_JSCALL_STATIC(show);

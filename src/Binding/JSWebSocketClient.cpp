@@ -16,6 +16,7 @@
 
 #include "Net/HTTP.h"
 #include "Binding/JSUtils.h"
+#include "Binding/NidiumJS.h"
 
 using Nidium::Net::WebSocketClient;
 
@@ -31,10 +32,10 @@ JSWebSocket::JSWebSocket(JSContext *cx,
 {
     m_WebSocketClient = new WebSocketClient(port, path, host);
     bool ret = m_WebSocketClient->connect(
-        ssl, static_cast<ape_global *>(JS_GetContextPrivate(cx)));
+        ssl, static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)));
 
     if (!ret) {
-        JS_ReportWarning(cx, "Failed to connect to WS endpoint\n");
+        JS::WarnUTF8(cx, "Failed to connect to WS endpoint\n");
         return;
     }
 
@@ -51,7 +52,7 @@ void JSWebSocket::onMessage(const Core::SharedMessages::Message &msg)
     switch (msg.event()) {
         case NIDIUM_EVENT(WebSocketClient,
                           WebSocketClient::kEvents_ClientFrame): {
-            JS::AutoValueArray<1> arg(cx);
+            JS::RootedValueArray<1> arg(cx);
 
             const char *data = static_cast<const char *>(msg.m_Args[2].toPtr());
             int len          = msg.m_Args[3].toInt();
@@ -71,7 +72,7 @@ void JSWebSocket::onMessage(const Core::SharedMessages::Message &msg)
 
                 arg[0].setObjectOrNull(event);
 
-                JS_CallFunctionValue(m_Cx, obj, oncallback, arg, &val);
+                JSUtils::CallFunctionValue(m_Cx, obj, oncallback, arg, &val);
             }
 
             break;
@@ -122,25 +123,25 @@ bool JSWebSocket::JS_send(JSContext *cx, JS::CallArgs &args)
     } else if (args[0].isObject()) {
         JSObject *objdata = args[0].toObjectOrNull();
 
-        if (!objdata || !JS_IsArrayBufferObject(objdata)) {
-            JS_ReportError(cx,
+        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
+            JS_ReportErrorUTF8(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS_GetArrayBufferByteLength(objdata);
+        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
 
         bool shared;
         JS::AutoCheckCannotGC nogc;
 
-        uint8_t *data = JS_GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
 
         this->ws()->write(static_cast<unsigned char *>(data), len, true);
 
         args.rval().setInt32(0);
 
     } else {
-        JS_ReportError(
+        JS_ReportErrorUTF8(
             cx,
             "write() invalid data (must be either a string or an ArrayBuffer)");
         return false;
@@ -199,7 +200,7 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
     if (Net::HTTP::ParseURI(durl, curl.length(), host, &port, path, prefix,
                             default_port)
         == -1) {
-        JS_ReportError(cx, "Invalid WebSocketServer URI : %s", durl);
+        JS_ReportErrorUTF8(cx, "Invalid WebSocketServer URI : %s", durl);
         free(path);
         free(host);
         free(durl);

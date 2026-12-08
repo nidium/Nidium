@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <vector>
 
-#include <jsapi.h>
+#include "Binding/JSApi.h"
 
 #include "Core/Events.h"
 #include "Frontend/InputHandler.h"

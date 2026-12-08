@@ -160,7 +160,6 @@ public:
         return m_SizeDirty;
     }
 
-    Core::Hash<Binding::NidiumBytecodeScript *> m_Preload;
 
     Graphics::CanvasHandler *getCanvasById(const char *str)
     {
@@ -261,10 +260,12 @@ private:
     static bool WriteStructuredCloneOp(JSContext *cx,
                                        JSStructuredCloneWriter *w,
                                        JS::HandleObject obj,
+                                       bool *sameProcessScopeRequired,
                                        void *closure);
 
     static JSObject *ReadStructuredCloneOp(JSContext *cx,
                                            JSStructuredCloneReader *r,
+                                           const JS::CloneDataPolicy &policy,
                                            uint32_t tag,
                                            uint32_t data,
                                            void *closure);

@@ -33,7 +33,6 @@ protected:
 private:
     JS::Heap<JSObject *> m_Debugger;
     JS::Heap<JSObject *> m_Global;
-    JSCompartment *m_Compartment;
 
     bool run(JSContext *cx,
              const char *funStr,
