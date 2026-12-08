@@ -16,8 +16,9 @@ docker-compose up tests
 ## Standalone
 It's also possible to run the test server without Docker:
 ```
-virtualenv .venv/
+python3 -m venv .venv/
 source .venv/bin/activate
 pip install -r requirements.txt
 python server.py --ssl
-````
+```
+then run the tests with `--local-tests-server`

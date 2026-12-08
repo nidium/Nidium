@@ -1,5 +1,4 @@
-#!/usr/bin/env python2.7
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 
 #   Copyright 2016 Nidium Inc. All rights reserved.
 #   Use of this source code is governed by a MIT license
@@ -30,7 +29,7 @@ class EchoServerProtocol(WebSocketServerProtocol):
 class HTTPTests(Resource):
     def __init__(self, path):
         Resource.__init__(self)
-        self.test = path.split("?", 1)[0]
+        self.test = path.decode("utf-8").split("?", 1)[0]
 
     def render_GET(self, req):
         return self._process(req)
@@ -40,27 +39,27 @@ class HTTPTests(Resource):
 
     def testNotFound(self, req):
         req.setResponseCode(404)
-        return "No tests named \"%s\"" % (self.test)
+        return b"No tests named \"%s\"" % (self.test.encode("utf-8"))
 
     def _process(self, req):
         return getattr(self, "test_%s" % (self.test.replace("-", "_")), self.testNotFound)(req)
 
     def test_hello(self, req):
-        return "Hello World !"
+        return b"Hello World !"
 
     def test_json(self, req):
         req.setHeader('Content-Type', 'application/json')
-        return '{"hello":"world"}'
+        return b'{"hello":"world"}'
 
     def test_echo(self, req):
-        if req.method == "GET":
+        if req.method == b"GET":
             data = req.uri
         else:
             data = req.content.read()
 
         for name, value in req.getAllHeaders().items():
-            if name.lower() == "content-length":
-                name = "request-content-length"
+            if name.lower() == b"content-length":
+                name = b"request-content-length"
             req.setHeader(name, value)
 
         req.write(data)
@@ -70,48 +69,48 @@ class HTTPTests(Resource):
 
     def test_404(self, req):
         req.setResponseCode(404)
-        return ""
+        return b""
 
     def test_toosmall_content_length(self, req):
         req.setResponseCode(200)
-        req.setHeader("content-length", 1)
-        req.write("This string is definitely longer than 1 character")
+        req.setHeader("content-length", "1")
+        req.write(b"This string is definitely longer than 1 character")
         req.finish()
         return server.NOT_DONE_YET
 
     def test_toolarge_content_length(self, req):
         req.setResponseCode(200)
-        req.setHeader("content-length", 1000000000000000000000000000000000000000000000)
-        req.write("This string is smaller than 100 characters")
+        req.setHeader("content-length", "1000000000000000000000000000000000000000000000")
+        req.write(b"This string is smaller than 100 characters")
         req.finish()
         return server.NOT_DONE_YET
 
     def test_no_content_length(self, req):
         req.setResponseCode(200)
         req.setHeader("Content-type", "text/html")
-        req.write("This request does not have any content-length header")
+        req.write(b"This request does not have any content-length header")
         req.finish()
         return server.NOT_DONE_YET
 
     def test_utf8(self, req):
         req.setHeader('Content-type','text/html; charset=utf-8')
-        return "♥ nidium ♥"
+        return "♥ nidium ♥".encode("utf-8")
 
     def test_iso(self, req):
         req.setHeader('Content-type','text/html; charset=ISO-8859-15')
-        return "\xE9"
+        return b"\xE9"
 
     def test_progress(self, req, sendLength=True):
         def done(req):
-            req.write("b"*4096)
+            req.write(b"b"*4096)
             req.finish()
 
         req.setResponseCode(200)
 
         if sendLength:
-            req.setHeader("content-length", 8192)
+            req.setHeader("content-length", "8192")
 
-        req.write("a"*4096)
+        req.write(b"a"*4096)
         reactor.callLater(0.500, done, req)
         return server.NOT_DONE_YET
 
@@ -121,13 +120,14 @@ class HTTPTests(Resource):
     def test_empty_content_type(self, req):
         req.setHeader('Content-Type', "")
         req.setResponseCode(200)
-        req.write("This request has an empty content-type")
+        req.write(b"This request has an empty content-type")
         req.finish()
         return server.NOT_DONE_YET
 
     def test_image(self, req):
         req.setHeader("Content-Type", "image/png")
-        return open("./nidium_32x32.png").read()
+        with open("./nidium_32x32.png", "rb") as f:
+            return f.read()
 
 class HTTPDispatcher(Resource):
     def getChild(self, path, req):
@@ -136,10 +136,10 @@ class HTTPDispatcher(Resource):
 
 class HTTPRoot(Resource):
     def render_GET(self, req):
-        return "Hello, this is nidium tests server"
+        return b"Hello, this is nidium tests server"
 
     def render_POST(self, req):
-        return "Hello, this is nidium tests server"
+        return b"Hello, this is nidium tests server"
 
 def start(port=8888, useSSL=False, sslPort=8443):
     log.startLogging(sys.stdout)
