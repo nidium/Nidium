@@ -337,6 +337,15 @@ void SkiaContext::initPaints()
     PAINT_STROKE->setDither(true);
     PAINT_STROKE->setFilterQuality(kNone_SkFilterQuality);
 
+#ifdef __APPLE__
+    // The default font of skia, "Lucida Sans", isn't shipped with macOS anymore. In
+    // such case CoreText returns a random font
+    static sk_sp<SkTypeface> defaultTypeface
+        = SkTypeface::MakeFromName("sans-serif", SkFontStyle());
+    PAINT->setTypeface(defaultTypeface);
+    PAINT_STROKE->setTypeface(defaultTypeface);
+#endif
+
     this->setLineWidth(1);
     this->setMiterLimit(10);
 
