@@ -173,8 +173,8 @@ compare the rendering of a few apps, not only the tests.
 
 ## Writing apps with the framework (`src/Embed`)
 
-Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. Examples: `~/dev/nidium-demo/` (`kitchen/` is a UI
-built with NML, NSS and custom elements; `showcase/` uses WebGL, canvas shaders and the audio thread).
+Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. Examples: `~/dev/nidium-demo/` (`kitchen/` and `hud/` are UIs
+built with NML, NSS and custom elements (`hud/` also has shaders on canvases and a WebGL globe); `showcase/` uses WebGL, canvas shaders and the audio thread).
 
 - An element is a canvas. `<section>`/`<span>` have the defaults of Yoga (column, stretch). `<div>` and `<li>` force a centered
   row, whatever their class says. `<view>` fills its parent.
@@ -190,6 +190,18 @@ built with NML, NSS and custom elements; `showcase/` uses WebGL, canvas shaders 
   `scroll` and only sent to elements with `scrollableY`.
 - Colors: `hsl()` takes plain numbers, not percentages, and the parser doesn't read exponents (`1e-7`): use `toFixed()`.
 - Mouse clicks can't be simulated from outside (events posted to the process are ignored): tests call `element.emit()`.
+- Mouse events go from the canvas under the mouse up to its parents. `e.target` is that first canvas for all of them,
+  `e.layerX`/`e.layerY` are relative to it.
+- Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
+- `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size). The root canvas
+  follows, the layout is computed again and a frame is drawn at each step of the resize. Elements get a `resize` event; a
+  canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
+- `getDimensions()` gives NaN after `bringToFront()` (or before the first layout), until the next frame: read it first.
+- Some names are taken on elements: `text` (read-only), `id`, `shader()`, `show()`, `hide()`, `clear()`...
+- `fontFamily` also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
+- A canvas shader reads what was drawn on its canvas in `n_texture` and can output transparent pixels (premultiplied).
+- A `new Canvas()` with a WebGL context can be added in an element. Leave its viewport alone: the default is right, and
+  `gl.viewport()` with the size in device pixels (what `gl.getParameter(gl.VIEWPORT)` and `gl_FragCoord` use) draws twice too big.
 
 ## TLS
 
