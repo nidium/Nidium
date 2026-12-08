@@ -26,7 +26,16 @@ namespace Core {
  */
 
 #if defined(__APPLE__)
-#include <mach/mach_time.h>
+#include <time.h>
+
+static __inline uint64_t monotonic_time_ns()
+{
+    /*
+        mach_absolute_time() converted to nanoseconds. Its unit isn't always
+        the nanosecond : it's ~41.67ns on Apple Silicon.
+    */
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+}
 #else
 #include <time.h>
 #include <arpa/inet.h>
@@ -93,7 +102,7 @@ int clock_gettime(int X, struct timeval *tv)
     tv->tv_usec = t.QuadPart % 1000000;
     return (0);
 }
-static __inline uint64_t mach_absolute_time()
+static __inline uint64_t monotonic_time_ns()
 {
     struct timeval t;
     clock_gettime(0, &t);
@@ -101,7 +110,7 @@ static __inline uint64_t mach_absolute_time()
     return ((uint64_t)t.tv_sec * 1000000 + (uint64_t)t.tv_usec) * 1000;
 }
 #else // !__WIN32
-static __inline uint64_t mach_absolute_time()
+static __inline uint64_t monotonic_time_ns()
 {
     struct timespec t;
 #ifdef CLOCK_MONOTONIC_RAW
@@ -121,7 +130,7 @@ static __inline uint64_t mach_absolute_time()
  * http://shiftedbits.org/2008/10/01/mach_absolute_time-on-the-iphone/ */
 uint64_t Utils::GetTick(bool ms)
 {
-    return mach_absolute_time() / (ms ? 1000000LL : 1LL);
+    return monotonic_time_ns() / (ms ? 1000000LL : 1LL);
 }
 
 static const char *week[]   = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
