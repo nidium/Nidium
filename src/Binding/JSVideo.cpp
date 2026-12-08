@@ -82,7 +82,7 @@ void JSVideo::frameCallback(uint8_t *data)
 
     evObj = JSEvents::CreateEventObject(cx);
     JSObjectBuilder ev(cx, evObj);
-    ev.set("video", this->getJSObject());
+    ev.set("video", vobj);
     JS::RootedValue evjsval(cx, ev.jsval());
 
     this->fireJSEvent("frame", &evjsval);

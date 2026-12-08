@@ -1558,6 +1558,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             obj.set("clientY", msg.m_Args[3].toInt());
             obj.set("layerX", msg.m_Args[6].toInt());
             obj.set("layerY", msg.m_Args[7].toInt());
+            JS::RootedObject self(m_Cx, this->getJSObject());
             obj.set("target", target->m_JsObj);
 
             int evtype = (InputEvent::Type)msg.m_Args[1].toInt();
@@ -1583,12 +1584,12 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 case InputEvent::kMouseDrag_Type:
                 case InputEvent::kMouseDragStart_Type:
                 case InputEvent::kMouseDragEnd_Type:
-                    obj.set("source", this->getJSObject());
+                    obj.set("source", self);
                     break;
                 case InputEvent::kMouseDragOver_Type:
                 case InputEvent::kMouseDrop_Type:
                     obj.set("source", target->m_JsObj);
-                    obj.set("target", this->getJSObject());
+                    obj.set("target", self);
                     break;
                 default:
                     break;

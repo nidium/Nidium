@@ -279,6 +279,27 @@ public:
         NIDIUM_JSOBJ_SET_PROP(obj, name, jval);
     }
 
+    /*
+        Rooted objects and heap references convert both to a handle and to a
+        boolean: without these, the call is ambiguous or sets a boolean
+    */
+    void set(const char *name, const JS::TenuredHeap<JSObject *> &jobj)
+    {
+        JS::RootedObject robj(m_Cx, jobj);
+        this->set(name, JS::HandleObject(robj));
+    }
+
+    void set(const char *name, const JS::Heap<JSObject *> &jobj)
+    {
+        JS::RootedObject robj(m_Cx, jobj);
+        this->set(name, JS::HandleObject(robj));
+    }
+
+    void set(const char *name, const JS::Rooted<JSObject *> &jobj)
+    {
+        this->set(name, JS::HandleObject(jobj));
+    }
+
     void set(const char *name, JS::HandleString value)
     {
         JS::RootedObject obj(m_Cx, m_Obj);
