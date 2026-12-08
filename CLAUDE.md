@@ -67,7 +67,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 93 server tests pass, and 170 to 172 of the 177 frontend ones. Known frontend failures:
+Expected on macOS: the 101 server tests pass, and 179 to 181 of the 185 frontend ones. Known frontend failures:
 
 - `Canvas.*` compare screenshots with `skdiff`, which isn't built (the references are also 1x screenshots). Add new graphical
   tests to `CanvasPixels.js`, which checks the color of some pixels.
@@ -171,6 +171,33 @@ OpenGL (compositor & WebGL):
 To update Skia: change the branch in `configure_frontend`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
 compare the rendering of a few apps, not only the tests.
 
+## Writing apps with the framework (`src/Embed`)
+
+Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. Examples: `~/dev/nidium-demo/` (`kitchen/` is a UI
+built with NML, NSS and custom elements; `showcase/` uses WebGL, canvas shaders and the audio thread).
+
+- An element is a canvas. `<section>`/`<span>` have the defaults of Yoga (column, stretch). `<div>` and `<li>` force a centered
+  row, whatever their class says. `<view>` fills its parent.
+- `position: "relative"` takes the element out of the flow (placed by `left`/`top` in its parent), `"absolute"` is relative to the
+  window. In the flow, `top`/`left` are offsets.
+- Text nodes have no width of their own, they take the one given by their parent. `<button>` doesn't grow with its label.
+- A custom element is a class extending `Elements.Element`, registered with `Elements.name = cls` then `ElementStyle.Inherit(cls)`
+  (also needed for an intermediate base class). Define them in an `<assets>` script, it runs before the layout is created.
+- Scripts share one global scope: `const` at the top level of two scripts collide.
+- Create the canvases added by scripts in the `ready` event of `window`: the `<layout>` is added at that time, above what exists.
+- Nidium fires a `change` event on an element when a layout property changes: don't use this name for your own events.
+- There is no hover event: `mousemove` on a parent gives the element under the mouse in `e.target`. Scroll events are named
+  `scroll` and only sent to elements with `scrollableY`.
+- Colors: `hsl()` takes plain numbers, not percentages, and the parser doesn't read exponents (`1e-7`): use `toFixed()`.
+- Mouse clicks can't be simulated from outside (events posted to the process are ignored): tests call `element.emit()`.
+
+## TLS
+
+Clients (`HTTP`, `WebSocket`, `Socket.connect("ssl")`, images, ...) verify the certificate and the name of the server, see
+`ape_ssl_setup_client()`. The authorities are the ones of the system (`ca_files` in `ape_ssl.c`), or the file in the
+`SSL_CERT_FILE` environment variable. The `rejectUnauthorized: false` option of a connection disables the verification.
+The certificate of the tests server is self-signed, so its tests use this option.
+
 ## arm64 macOS pitfalls
 
 Already hit once, worth checking first when something behaves differently than on x86_64:
@@ -183,7 +210,7 @@ Already hit once, worth checking first when something behaves differently than o
 
 - **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
 - `SurfaceCache` never frees the surfaces of the deleted or resized canvases, it only reuses the ones of the same size.
-- `ape_ssl.c` doesn't verify the certificate of the servers it connects to.
+- OpenSSL 1.1.1 is unmaintained, move to a supported version.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.
 - Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
