@@ -63,7 +63,9 @@ public:
 
     virtual void log(const char *str);
     virtual void vlog(const char *format, ...);
-    virtual void vlog(const char *format, va_list args);
+    // Not an overload of vlog() : va_list is a "char *" on arm64 macOS, hence
+    // vlog("%s", str) would be ambiguous
+    virtual void vlogArgs(const char *format, va_list args);
     virtual void logClear(){};
     virtual void logShow(){};
     virtual void logHide(){};

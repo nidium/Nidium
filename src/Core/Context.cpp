@@ -92,11 +92,11 @@ void Context::vlog(const char *format, ...)
     va_list args;
 
     va_start(args, format);
-    this->vlog(format, args);
+    this->vlogArgs(format, args);
     va_end(args);
 }
 
-void Context::vlog(const char *format, va_list args)
+void Context::vlogArgs(const char *format, va_list args)
 {
     char *buff;
 
