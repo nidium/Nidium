@@ -67,6 +67,11 @@ class HTTPTests(Resource):
 
         return server.NOT_DONE_YET
 
+    def test_redirect(self, req):
+        req.setResponseCode(302)
+        req.setHeader("Location", req.args[b"to"][0])
+        return b""
+
     def test_404(self, req):
         req.setResponseCode(404)
         return b""

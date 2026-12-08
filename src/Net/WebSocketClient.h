@@ -27,7 +27,7 @@ public:
     };
 
     WebSocketClient(uint16_t port, const char *url, const char *ip);
-    bool connect(bool ssl, ape_global *ape);
+    bool connect(bool ssl, ape_global *ape, bool verifyCertificate = true);
     void write(uint8_t *data, size_t len, bool binary = false);
     void close();
     void ping();

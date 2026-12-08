@@ -21,7 +21,8 @@ public:
     JSWebSocket(JSContext *cx, const char *host,
                 unsigned short port,
                 const char *path,
-                bool ssl = false);
+                bool ssl = false,
+                bool verifyCertificate = true);
     virtual ~JSWebSocket();
     bool start();
     static void RegisterObject(JSContext *cx);

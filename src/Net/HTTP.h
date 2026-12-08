@@ -134,7 +134,25 @@ public:
         return m_isSSL;
     }
 
+    /*
+        Refuse the servers without a valid certificate (https). Enabled by default
+    */
+    void setVerifyCertificate(bool verify)
+    {
+        m_VerifyCertificate = verify;
+    }
+
+    bool verifyCertificate() const
+    {
+        return m_VerifyCertificate;
+    }
+
     bool resetURL(const char *url);
+
+    /*
+        Update the request according to a "Location" header
+    */
+    void redirect(const char *location);
 
 private:
     void setDefaultHeaders();
@@ -149,6 +167,7 @@ private:
     ape_array_t *m_Headers;
 
     bool m_isSSL;
+    bool m_VerifyCertificate = true;
 };
 // }}}
 
@@ -171,6 +190,14 @@ public:
         DATA_END
     } nidium_http_data_type;
 
+    /*
+        Why the certificate has been refused, after an ERROR_CERTIFICATE
+    */
+    const std::string &getCertificateError() const
+    {
+        return m_CertificateError;
+    }
+
     enum HTTPError
     {
         ERROR_NOERR,
@@ -180,6 +207,7 @@ public:
         ERROR_SOCKET,
         ERROR_HTTPCODE,
         ERROR_REDIRECTMAX,
+        ERROR_CERTIFICATE,
         _ERROR_END_
     };
 
@@ -296,6 +324,7 @@ public:
         return canDoRequest();
     }
 
+    void setDisconnectError(ape_socket *s);
     void setPendingError(HTTP::HTTPError err)
     {
         m_PendingError = err;
@@ -339,6 +368,7 @@ private:
     HTTPRequest *m_Request;
     bool m_CanDoRequest;
     HTTPError m_PendingError;
+    std::string m_CertificateError;
 
     int m_MaxRedirect;
     bool m_FollowLocation;

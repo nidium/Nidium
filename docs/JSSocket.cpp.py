@@ -231,7 +231,11 @@ Connect the socket to the tuple host and port that were specified in the constru
      [ExampleDoc("""var client = new Socket("nidium.com", 80).connect();"""),
     ExampleDoc("""var client = new Socket("google.com", 80).connect("ssl");""") ] ,
     IS_Dynamic, IS_Public, IS_Fast,
-    [ParamDoc( "mode", "Conncection mode. Allowed values are: 'tcp'|'udp'|'ssl'|'unix'|'tcp-lz4'", "string", 'tcp', IS_Optional ) ],
+    [ParamDoc( "mode", "Conncection mode. Allowed values are: 'tcp'|'udp'|'ssl'|'unix'|'tcp-lz4'", "string", 'tcp', IS_Optional ),
+     ParamDoc( "localport", "Local port to use", "integer", NO_Default, IS_Optional ),
+     ParamDoc( "options", "Options of the connection", ObjectDoc([
+        ("rejectUnauthorized", "'ssl' mode: refuse the servers without a valid certificate", "boolean", True)
+     ]), NO_Default, IS_Optional ) ],
     ReturnDoc( "The socket, for chaining", "Socket" )
 )
 

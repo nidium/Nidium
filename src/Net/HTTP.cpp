@@ -35,7 +35,7 @@ namespace Net {
 const char *HTTP::HTTPErrorDescription[_ERROR_END_]
     = { "Unknown error",        "Timeout",      "Invalid response",
         "Disconnected",         "Socket error", "Failed to parse response",
-        "Max redirect exceeded" };
+        "Max redirect exceeded", "Invalid certificate" };
 
 static struct nidium_http_mime
 {
@@ -262,7 +262,7 @@ nidium_http_disconnect(ape_socket *s, ape_global *ape, void *socket_arg)
     nhttp->m_CurrentSock = NULL;
 
     if (!nhttp->m_HTTP.m_Ended) {
-        nhttp->setPendingError(HTTP::ERROR_DISCONNECTED);
+        nhttp->setDisconnectError(s);
     }
 
     nhttp->clearState();
@@ -453,12 +453,7 @@ void HTTP::requestEnded()
 
     if (m_Redirect.enabled && !hasPendingError()) {
 
-        if (URLSCHEME_MATCH(m_Redirect.to, "http")) {
-            m_Request->resetURL(m_Redirect.to);
-
-        } else {
-            m_Request->setPath(m_Redirect.to);
-        }
+        m_Request->redirect(m_Redirect.to);
         this->clearState();
         this->request(m_Request, m_Delegate, true);
         return;
@@ -530,6 +525,23 @@ void HTTP::clearTimeout()
     }
 }
 
+void HTTP::setDisconnectError(ape_socket *s)
+{
+    const char *error = APE_socket_get_verify_error(s);
+
+    if (!error) {
+        this->setPendingError(ERROR_DISCONNECTED);
+        return;
+    }
+
+    m_CertificateError = error;
+
+    ndm_logf(NDM_LOG_ERROR, "HTTP", "Invalid certificate for %s : %s",
+             m_Request ? m_Request->getHost() : "", error);
+
+    this->setPendingError(ERROR_CERTIFICATE);
+}
+
 bool HTTP::createConnection()
 {
     if (!m_Request) {
@@ -549,6 +561,8 @@ bool HTTP::createConnection()
         }
         return false;
     }
+
+    APE_socket_set_verify(socket, m_Request->verifyCertificate());
 
     if (APE_socket_connect(socket, m_Request->getPort(), m_Request->getHost(),
                            0)
@@ -588,6 +602,12 @@ bool HTTP::request(HTTPRequest *req,
     m_Request      = req;
     bool reusesock = (m_CurrentSock != NULL);
 
+    /* Don't trust a connection that wasn't verified */
+    if (reusesock && req->isSSL() && req->verifyCertificate()
+        && !m_CurrentSock->SSL.verify) {
+        forceNewConnection = true;
+    }
+
     if (reusesock && forceNewConnection) {
         reusesock = false;
 
@@ -603,9 +623,8 @@ bool HTTP::request(HTTPRequest *req,
         return false;
     }
 
-    m_Path = req->isSSL()
-                 ? std::string("https://")
-                 : std::string("http://") + std::string(req->getHost());
+    m_Path = std::string(req->isSSL() ? "https://" : "http://")
+             + std::string(req->getHost());
 
     if (req->getPort() != 80 && req->getPort() != 443) {
         m_Path += std::string(":") + std::to_string(req->getPort());
@@ -720,6 +739,46 @@ HTTPRequest::HTTPRequest(const char *url)
 {
     this->resetURL(url);
     this->setDefaultHeaders();
+}
+
+void HTTPRequest::redirect(const char *location)
+{
+    std::string url(location);
+
+    /* Same scheme, another host */
+    if (url.compare(0, 2, "//") == 0) {
+        url = (m_isSSL ? "https:" : "http:") + url;
+    }
+
+    if (strncasecmp(url.c_str(), CONST_STR_LEN("http://")) != 0
+        && strncasecmp(url.c_str(), CONST_STR_LEN("https://")) != 0) {
+
+        this->setPath(url.c_str());
+        return;
+    }
+
+    std::string host = m_Host;
+    u_short port     = m_Port;
+    bool isSSL       = m_isSSL;
+
+    this->resetURL(url.c_str());
+
+    /*
+        The credentials are for the original server only. Going from http to https
+        on the same host is fine.
+    */
+    bool upgraded = !isSSL && m_isSSL && port == 80 && m_Port == 443;
+
+    if (strcasecmp(host.c_str(), m_Host) != 0
+        || (!upgraded && (port != m_Port || isSSL != m_isSSL))) {
+
+        for (const char *name : { "Authorization", "Cookie" }) {
+            /* The same header can be there several times */
+            while (this->getHeader(name)) {
+                ape_array_delete(m_Headers, name, strlen(name));
+            }
+        }
+    }
 }
 
 bool HTTPRequest::resetURL(const char *url)

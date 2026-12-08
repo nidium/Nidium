@@ -27,7 +27,7 @@ Tests.registerAsync("WebSocket echo (plain)", function(next) {
 
 Tests.registerAsync("WebSocket echo (Secure)", function(next) {
     var done = false;
-    var client = new WebSocket(WS_TEST_SECURE_URL);
+    var client = new WebSocket(WS_TEST_SECURE_URL, {rejectUnauthorized: false});
 
     client.onopen = function() {
         client.send("echo me");
@@ -41,6 +41,18 @@ Tests.registerAsync("WebSocket echo (Secure)", function(next) {
 
     client.onclose = function() {
         Assert.equal(done, true, "Connection has been closed before the end of test");
+        next();
+    }
+}, 3000);
+
+Tests.registerAsync("WebSocket (untrusted certificate)", function(next) {
+    var client = new WebSocket(WS_TEST_SECURE_URL);
+
+    client.onopen = function() {
+        throw new Error("The certificate should have been refused");
+    }
+
+    client.onclose = function() {
         next();
     }
 }, 3000);

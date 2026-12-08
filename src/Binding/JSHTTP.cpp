@@ -324,6 +324,11 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
         m_HTTP->setFollowLocation(__curopt.toBoolean());
     }
 
+    NIDIUM_JS_GET_OPT_TYPE(options, "rejectUnauthorized", Boolean)
+    {
+        m_HTTPRequest->setVerifyCertificate(__curopt.toBoolean());
+    }
+
     NIDIUM_JS_GET_OPT_TYPE(options, "eval", Boolean)
     {
         m_Eval = __curopt.toBoolean();
@@ -338,7 +343,13 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
 void JSHTTP::onError(HTTP::HTTPError err)
 {
-    this->onError(err, HTTP::HTTPErrorDescription[err]);
+    std::string description = HTTP::HTTPErrorDescription[err];
+
+    if (err == HTTP::ERROR_CERTIFICATE) {
+        description += " (" + m_HTTP->getCertificateError() + ")";
+    }
+
+    this->onError(err, description.c_str());
 }
 
 void JSHTTP::onError(const char *error)

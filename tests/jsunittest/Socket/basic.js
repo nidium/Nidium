@@ -126,3 +126,30 @@ Tests.registerAsync("Socket lz4", function(next) {
     }
 
 }, 500);
+
+Tests.registerAsync("Socket ssl (untrusted certificate)", function(next) {
+    var connect = function(options, callback) {
+        var socket = new Socket(TESTS_SERVER_HOST, TESTS_SERVER_SECURE_PORT), data = "";
+
+        socket.encoding = "utf8";
+        socket.onconnect = function() {
+            socket.write("GET /http/hello HTTP/1.0\r\n\r\n");
+        };
+        socket.onread = function(chunk) {
+            data += chunk;
+        };
+        socket.ondisconnect = function() {
+            callback(data);
+        };
+        socket.connect("ssl", 0, options);
+    };
+
+    connect({}, function(data) {
+        Assert.equal(data, "", "The certificate should have been refused");
+
+        connect({rejectUnauthorized: false}, function(data) {
+            Assert(/Hello World/.test(data), "Unexpected response : " + data);
+            next();
+        });
+    });
+}, 5000);

@@ -751,6 +751,10 @@ static void nidium_socket_wrapper_disconnect(ape_socket *s,
         return;
     }
 
+    if (const char *error = APE_socket_get_verify_error(s)) {
+        ndm_logf(NDM_LOG_ERROR, "Socket", "Invalid certificate : %s", error);
+    }
+
     cx = nsocket->getJSContext();
 
     JS::RootedValue ondisconnect(cx);
@@ -851,6 +855,17 @@ bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
     if (isLZ4) {
         APE_socket_enable_lz4(socket,
                               APE_LZ4_COMPRESS_TX | APE_LZ4_COMPRESS_RX);
+    }
+
+    // connect([protocol] [, localport] [, options])
+    if (args.length() > 0 && args[args.length() - 1].isObject()) {
+        JS::RootedObject options(cx, &args[args.length() - 1].toObject());
+
+        NIDIUM_JS_INIT_OPT();
+        NIDIUM_JS_GET_OPT_TYPE(options, "rejectUnauthorized", Boolean)
+        {
+            APE_socket_set_verify(socket, __curopt.toBoolean());
+        }
     }
 
     if (APE_socket_connect(socket, m_Port, m_Host, localport)

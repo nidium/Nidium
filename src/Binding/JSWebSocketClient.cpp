@@ -28,11 +28,13 @@ JSWebSocket::JSWebSocket(JSContext *cx,
                          const char *host,
                          unsigned short port,
                          const char *path,
-                         bool ssl)
+                         bool ssl,
+                         bool verifyCertificate)
 {
     m_WebSocketClient = new WebSocketClient(port, path, host);
     bool ret = m_WebSocketClient->connect(
-        ssl, static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)));
+        ssl, static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
+        verifyCertificate);
 
     if (!ret) {
         JS::WarnUTF8(cx, "Failed to connect to WS endpoint\n");
@@ -168,11 +170,24 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
 {
 
     JS::RootedString url(cx);
-    JS::RootedString protocol(cx);
+    JS::RootedObject options(cx);
+    bool verifyCertificate = true;
 
-    if (!JS_ConvertArguments(cx, args, "S/S", url.address(),
-                             protocol.address())) {
+    if (!JS_ConvertArguments(cx, args, "S", url.address())) {
         return nullptr;
+    }
+
+    // new WebSocket(url [, protocol] [, options]). The protocol isn't used
+    for (unsigned i = 1; i < args.length() && i < 3; i++) {
+        if (args[i].isObject()) {
+            options = &args[i].toObject();
+        }
+    }
+
+    NIDIUM_JS_INIT_OPT();
+    NIDIUM_JS_GET_OPT_TYPE(options, "rejectUnauthorized", Boolean)
+    {
+        verifyCertificate = __curopt.toBoolean();
     }
 
     JSAutoByteString curl(cx, url);
@@ -207,7 +222,8 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
         return nullptr;
     }
 
-    JSWebSocket *wss = new JSWebSocket(cx, host, port, path, isSSL);
+    JSWebSocket *wss = new JSWebSocket(cx, host, port, path, isSSL,
+                                       verifyCertificate);
     
     /* Workaround so we can call root() within ::Constructor */
     wss->m_Instance = obj;

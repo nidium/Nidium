@@ -81,7 +81,7 @@ WebSocketClient::WebSocketClient(uint16_t port,
     m_ComputedKey = ape_ws_compute_key(m_HandShakeKey, strlen(m_HandShakeKey));
 }
 
-bool WebSocketClient::connect(bool ssl, ape_global *ape)
+bool WebSocketClient::connect(bool ssl, ape_global *ape, bool verifyCertificate)
 {
     if (m_Socket) {
         return false;
@@ -95,6 +95,8 @@ bool WebSocketClient::connect(bool ssl, ape_global *ape)
     }
 
     m_SSL = ssl;
+    APE_socket_set_verify(m_Socket, verifyCertificate);
+
     if (APE_socket_connect(m_Socket, m_Port, m_Host, 0) == -1) {
         return false;
     }
@@ -261,6 +263,13 @@ void WebSocketClient::onFrame(const char *data, size_t len, bool binary)
 
 void WebSocketClient::onClose()
 {
+    const char *error = APE_socket_get_verify_error(m_Socket);
+
+    if (error) {
+        ndm_logf(NDM_LOG_ERROR, "WebSocketClient",
+                 "Invalid certificate for %s : %s", m_Host, error);
+    }
+
     m_Socket = NULL;
 
     Args args;

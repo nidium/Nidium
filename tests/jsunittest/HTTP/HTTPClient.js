@@ -119,7 +119,8 @@ Tests.registerAsync("HTTP (short hand)", function(next) {
 }, 5000);
 
 Tests.registerAsync("HTTP.request (short hand HTTPS)", function(next) {
-    new HTTP(HTTP_TEST_SECURE_URL + "/hello", function(ev) {
+    // The certificate of the tests server isn't signed by an authority
+    new HTTP(HTTP_TEST_SECURE_URL + "/hello", {rejectUnauthorized: false}, function(ev) {
         testResponse(ev);
         Assert.equal(ev.data, "Hello World !", "Unexpected data");
         next();
@@ -413,3 +414,88 @@ Tests.registerAsync("HTTP.request (multiple request)", function(next) {
 
     h.request();
 }, 4000);
+
+Tests.registerAsync("HTTP (untrusted certificate)", function(next) {
+    var http = new HTTP(HTTP_TEST_SECURE_URL + "/hello");
+
+    http.addEventListener("error", function(ev) {
+        Assert(/certificate/i.test(ev.error), "Unexpected error : " + ev.error);
+        next();
+    });
+
+    http.addEventListener("response", function() {
+        throw new Error("The certificate should have been refused");
+    });
+
+    http.request();
+}, 5000);
+
+// The connection is kept alive, but it can't be reused if it wasn't verified
+Tests.registerAsync("HTTP (untrusted certificate, after an unverified request)", function(next) {
+    var http = new HTTP(HTTP_TEST_SECURE_URL + "/hello"), responses = 0;
+
+    http.addEventListener("error", function(ev) {
+        Assert.equal(responses, 1, "Unexpected number of responses");
+        Assert(/certificate/i.test(ev.error), "Unexpected error : " + ev.error);
+        next();
+    });
+
+    http.addEventListener("response", function() {
+        responses++;
+        setTimeout(function() {
+            http.request({rejectUnauthorized: true});
+        }, 10);
+    });
+
+    http.request({rejectUnauthorized: false});
+}, 5000);
+
+// The echo page sends back the headers of the request
+function testRedirect(to, options, callback) {
+    options.headers = {"Authorization": "secret", "Cookie": "secret", "Foo": "bar"};
+    options.path = "/http/redirect?to=" + encodeURIComponent(to);
+
+    new HTTP(HTTP_TEST_URL, options, function(ev) {
+        Assert.equal(ev.statusCode, 200, "Unexpected status code " + ev.statusCode);
+        Assert.equal(ev.data, "/http/echo?data=redirected", "Unexpected data " + ev.data);
+        Assert.equal(ev.headers.foo, "bar", "Other headers must be kept");
+        callback(ev.headers);
+    });
+}
+
+Tests.registerAsync("HTTP redirect (same host)", function(next) {
+    testRedirect("/http/echo?data=redirected", {}, function(headers) {
+        Assert.equal(headers.authorization, "secret");
+        next();
+    });
+}, 5000);
+
+Tests.registerAsync("HTTP redirect (to HTTPS)", function(next) {
+    testRedirect(HTTP_TEST_SECURE_URL + "/echo?data=redirected", {rejectUnauthorized: false}, function() {
+        next();
+    });
+}, 5000);
+
+Tests.registerAsync("HTTP redirect (to HTTPS, untrusted certificate)", function(next) {
+    var http = new HTTP(HTTP_TEST_URL + "/redirect?to=" + encodeURIComponent(HTTP_TEST_SECURE_URL + "/hello"));
+
+    http.addEventListener("error", function(ev) {
+        Assert(/certificate/i.test(ev.error), "Unexpected error : " + ev.error);
+        next();
+    });
+
+    http.addEventListener("response", function() {
+        throw new Error("The certificate should have been refused");
+    });
+
+    http.request();
+}, 5000);
+
+// The secure server is another origin, as it has another port
+Tests.registerAsync("HTTP redirect (credentials aren't sent to another server)", function(next) {
+    testRedirect(HTTP_TEST_SECURE_URL + "/echo?data=redirected", {rejectUnauthorized: false}, function(headers) {
+        Assert.equal(headers.authorization, undefined, "Authorization has been sent");
+        Assert.equal(headers.cookie, undefined, "Cookie has been sent");
+        next();
+    });
+}, 5000);
