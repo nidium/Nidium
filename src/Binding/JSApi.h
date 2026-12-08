@@ -67,8 +67,8 @@
 #define NIDIUM_JSCLASS_HAS_PRIVATE NIDIUM_JSCLASS_HAS_SLOTS(0)
 
 /*
-    Hold a char * version of a JSString. By default characters outside
-    of latin1 are lost, use encodeUtf8() to keep them.
+    Hold a char * version of a JSString, in UTF-8 unless encodeLatin1() is used :
+    one byte per character (binary strings), what is outside of latin1 is lost.
 */
 class JSAutoByteString
 {
@@ -77,7 +77,10 @@ public:
 
     JSAutoByteString(JSContext *cx, JSString *str)
     {
-        this->encodeLatin1(cx, str);
+        JS::RootedString rooted(cx, str);
+        if (rooted) {
+            this->encodeUtf8(cx, rooted);
+        }
     }
 
     char *encodeLatin1(JSContext *cx, JSString *str)
@@ -92,7 +95,13 @@ public:
     char *encodeUtf8(JSContext *cx, JS::HandleString str)
     {
         m_Bytes  = JS_EncodeStringToUTF8(cx, str);
-        m_Length = m_Bytes ? strlen(m_Bytes.get()) : 0;
+        m_Length = 0;
+
+        if (m_Bytes) {
+            // Not strlen() : the string can contain null characters
+            JSLinearString *linear = JS_EnsureLinearString(cx, str);
+            m_Length = linear ? JS::GetDeflatedUTF8StringLength(linear) : 0;
+        }
 
         return m_Bytes.get();
     }

@@ -123,7 +123,7 @@ void CopyMetaDataToJS(AVDictionary *dict, JSContext *cx, JS::HandleObject obj)
 
     while ((tag = av_dict_get(dict, "", tag, AV_DICT_IGNORE_SUFFIX))) {
         JS::RootedString val(
-            cx, JS_NewStringCopyN(cx, tag->value, strlen(tag->value)));
+            cx, JSUtils::NewString(cx, tag->value));
         JS::RootedValue value(cx, JS::StringValue(val));
         JS_DefineProperty(cx, obj, tag->key, value, JSPROP_ENUMERATE
                                                         | JSPROP_READONLY

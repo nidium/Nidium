@@ -427,9 +427,19 @@ public:
         if (!m_Instance) {
             return;
         }
-        JSUtils::SetPrivate(m_Instance, nullptr);
+
+        /*
+            It can also be deleted by the destructor of its owner, itself called by
+            the GC. |m_Instance| is possibly about to be finalized but still exists
+            (otherwise it would be null), only the barriers can't be used.
+        */
+        JSUtils::SetPrivate(m_Instance.unbarrieredGet(), nullptr);
 
         this->unroot();
+
+        if (JS::RuntimeHeapIsCollecting()) {
+            m_Instance.unbarrieredSet(nullptr);
+        }
     }
 
     virtual inline void jsTrace(class JSTracer *trc) {}

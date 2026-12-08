@@ -960,7 +960,7 @@ bool JSCanvas::JSGetter_id(JSContext *cx, JS::MutableHandleValue vp)
         return true;
     }
 
-    JS::RootedString jstr(cx, JS_NewStringCopyZ(cx, cid));
+    JS::RootedString jstr(cx, JSUtils::NewString(cx, cid));
     vp.setString(jstr);
 
     return true;

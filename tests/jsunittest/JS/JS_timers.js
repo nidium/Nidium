@@ -64,3 +64,21 @@ Tests.registerAsync("setImmediate", function(next) {
         next();
     });
 }, 1000);  
+
+Tests.registerAsync("Timers order when they are late", function(next) {
+    var calls = [];
+
+    [30, 10, 20, 10].forEach(function(delay, i) {
+        setTimeout(function() {
+            calls.push(delay + ":" + i);
+        }, delay);
+    });
+
+    var end = Date.now() + 60;
+    while (Date.now() < end);
+
+    setTimeout(function() {
+        Assert.equal(calls.join(" "), "10:1 10:3 20:2 30:0");
+        next();
+    }, 50);
+}, 2000);

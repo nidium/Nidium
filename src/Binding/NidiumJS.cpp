@@ -113,6 +113,9 @@ void NidiumJS::gc()
 }
 
 
+// Max size of the source of a function in a structured clone
+static const uint32_t kMaxFunctionSize = 64 * 1024 * 1024;
+
 JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
                                           JSStructuredCloneReader *r,
                                           const JS::CloneDataPolicy &policy,
@@ -128,20 +131,22 @@ JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
             const char end[]
                 = ").apply(this, Array.prototype.slice.apply(arguments));";
 
-            char *pdata = static_cast<char *>(malloc(data + 256));
-            memcpy(pdata, pre, sizeof(pre));
-
-            if (!JS_ReadBytes(r, pdata + (sizeof(pre) - 1), data)) {
-                free(pdata);
+            // |data| can be anything if the serialized data is corrupted
+            if (data > kMaxFunctionSize) {
+                JS_ReportErrorUTF8(cx, "Invalid function in serialized data");
                 return NULL;
             }
 
-            memcpy(pdata + sizeof(pre) + data - 1, end, sizeof(end));
-            JS::CompileOptions options(cx);
-            JS::RootedFunction cf(
-                cx, JSUtils::CompileFunction(cx, options, pdata, strlen(pdata)));
+            std::string source(data, '\0');
+            if (!JS_ReadBytes(r, &source[0], data)) {
+                return NULL;
+            }
 
-            free(pdata);
+            source = pre + source + end;
+
+            JS::CompileOptions options(cx);
+            JS::RootedFunction cf(cx,
+                JSUtils::CompileFunction(cx, options, source.c_str(), source.length()));
 
             if (!cf) {
                 /*
@@ -157,7 +162,11 @@ JSObject *NidiumJS::readStructuredCloneOp(JSContext *cx,
         }
         case kSctag_Hidden: {
             uint8_t nullbyte;
-            if (!JS_ReadBytes(r, &nullbyte, data)) {
+            if (data != 1) {
+                JS_ReportErrorUTF8(cx, "Invalid object in serialized data");
+                return NULL;
+            }
+            if (!JS_ReadBytes(r, &nullbyte, 1)) {
                 return NULL;
             }
             return JS_NewPlainObject(cx);
@@ -187,7 +196,13 @@ bool NidiumJS::writeStructuredCloneOp(JSContext *cx,
         /* Serialize function into a string */
         case JSTYPE_FUNCTION: {
 
-            JS::RootedFunction fun(cx, JS_ValueToFunction(cx, vobj));
+            // Bound functions and proxies are callable, but have no source
+            JS::RootedFunction fun(cx, JS_GetObjectFunction(obj));
+            if (!fun) {
+                JS_ReportErrorUTF8(cx, "Bound functions and proxies can't be cloned");
+                return false;
+            }
+
             JS::RootedString func(cx, JS_DecompileFunction(cx, fun));
             if (!func) {
                 return false;
@@ -198,10 +213,13 @@ bool NidiumJS::writeStructuredCloneOp(JSContext *cx,
                 return false;
             }
             size_t flen = cfunc.length();
+            if (flen > kMaxFunctionSize) {
+                JS_ReportErrorUTF8(cx, "The function is too big to be cloned");
+                return false;
+            }
 
-            JS_WriteUint32Pair(w, kSctag_Function, flen);
-            JS_WriteBytes(w, cfunc.ptr(), flen);
-            break;
+            return JS_WriteUint32Pair(w, kSctag_Function, flen)
+                   && JS_WriteBytes(w, cfunc.ptr(), flen);
         }
         default: {
             if (js && type == JSTYPE_OBJECT) {
@@ -215,14 +233,10 @@ bool NidiumJS::writeStructuredCloneOp(JSContext *cx,
             }
             const uint8_t nullbyte = '\0';
 
-            JS_WriteUint32Pair(w, kSctag_Hidden, 1);
-            JS_WriteBytes(w, &nullbyte, 1);
-
-            break;
+            return JS_WriteUint32Pair(w, kSctag_Hidden, 1)
+                   && JS_WriteBytes(w, &nullbyte, 1);
         }
     }
-
-    return true;
 }
 
 
@@ -452,10 +466,8 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
         return;
     }
 
-    /*
-        Enable log buffering
-    */
-    AutoContextLogBuffering aclb(nctx);
+    // Errors can be reported by several threads : log everything at once
+    std::string out;
 
     std::string prefix;
     if (report->filename) {
@@ -475,49 +487,47 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
     const char *ctmp;
     while ((ctmp = strchr(message, '\n')) != 0) {
         ctmp++;
-        nctx->log(prefix.c_str());
-
-        char *tmpwrite = static_cast<char *>(malloc((ctmp - message) + 1));
-        memcpy(tmpwrite, message, ctmp - message);
-        tmpwrite[ctmp - message] = '\0';
-        nctx->vlog("%s", tmpwrite);
-        free(tmpwrite);
+        out += prefix;
+        out.append(message, ctmp - message);
 
         message = ctmp;
     }
 
-    nctx->log(prefix.c_str());
-    nctx->vlog("%s", message);
+    out += prefix;
+    out += message;
 
     if (const char16_t* linebuf = report->linebuf()) {
         size_t n = report->linebufLength();
 
-        nctx->log(":\n");
-        nctx->log(prefix.c_str());
+        out += ":\n";
+        out += prefix;
 
-        for (size_t i = 0; i < n; i++)
-            nctx->vlog("%c", static_cast<char>(linebuf[i]));
+        JS::UniqueChars line(
+            JS::CharsToNewUTF8CharsZ(cx, mozilla::Range<const char16_t>(linebuf, n)).c_str());
+        out += line ? line.get() : "";
 
         // linebuf usually ends with a newline. If not, add one here.
         if (n == 0 || linebuf[n-1] != '\n')
-            nctx->log("\n");
+            out += "\n";
 
-        nctx->log(prefix.c_str());
+        out += prefix;
 
         n = report->tokenOffset();
         for (size_t i = 0, j = 0; i < n; i++) {
             if (linebuf[i] == '\t') {
                 for (size_t k = (j + 8) & ~7; j < k; j++)
-                    nctx->log(".");
+                    out += ".";
                 continue;
             }
-            nctx->log(".");
+            out += ".";
             j++;
         }
-        nctx->log("^");
+        out += "^";
     }
 
-    nctx->log("\n");
+    out += "\n";
+
+    nctx->log(out.c_str());
 }
 
 NidiumJS::NidiumJS(ape_global *net, Context *context)
@@ -570,6 +580,8 @@ NidiumJS::~NidiumJS()
 
     /* clear all non protected timers */
     APE_timers_destroy_unprotected(net);
+
+    JSThread::StopAll();
 
     JS::LeaveRealm(m_Cx, m_OldRealm);
 

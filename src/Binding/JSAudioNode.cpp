@@ -105,7 +105,12 @@ bool JSAudioNode::JS__set(JSContext *cx, JS::CallArgs &args)
     for (size_t i = 0; i < ida.length(); i++) {
         // Retrieve the current key & value
         JS::RootedId id(cx, ida[i]);
-        JSAutoByteString key(cx, id.toString());
+        JS::RootedValue idVal(cx);
+        JS::RootedString idStr(cx);
+        if (!JS_IdToValue(cx, id, &idVal) || !(idStr = JS::ToString(cx, idVal))) {
+            return false;
+        }
+        JSAutoByteString key(cx, idStr);
         JS::RootedValue val(cx);
         if (!JS_GetPropertyById(cx, props, id, &val)) {
             break;
@@ -637,7 +642,12 @@ void JSAudioNodeThreaded::set(JS::HandleValue val)
     for (size_t i = 0; i < ida.length(); i++) {
         // Retrieve the current key & value
         JS::RootedId id(m_Cx, ida[i]);
-        JSAutoByteString key(m_Cx, id.toString());
+        JS::RootedValue idVal(m_Cx);
+        JS::RootedString idStr(m_Cx);
+        if (!JS_IdToValue(m_Cx, id, &idVal) || !(idStr = JS::ToString(m_Cx, idVal))) {
+            return;
+        }
+        JSAutoByteString key(m_Cx, idStr);
         JS::RootedValue val(m_Cx);
         if (!JS_GetPropertyById(m_Cx, props, id, &val)) {
             break;
@@ -652,7 +662,7 @@ void JSAudioNodeThreaded::set(JS::HandleValue val)
             = m_Node->getFunction(JSAudioNodeCustomBase::SETTER_FN);
         if (fun->isSet()) {
             JS::RootedValue rval(m_Cx);
-            JS::RootedString jskey(m_Cx, JS_NewStringCopyZ(m_Cx, key.ptr()));
+            JS::RootedString jskey(m_Cx, JSUtils::NewString(m_Cx, key.ptr()));
             JS::RootedValueArray<3> params(m_Cx);
 
             params[0].setString(jskey);

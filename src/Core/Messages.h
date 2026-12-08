@@ -48,6 +48,11 @@ public:
     void postMessageSync(SharedMessages::Message *msg, bool deleteMsg = true);
     void delMessages(int event = -1);
 
+    /* Is it the thread that created the object, hence the one that gets its messages */
+    bool isGenesisThread() const {
+        return pthread_equal(m_GenesisThread, pthread_self());
+    }
+
     bool hasPendingMessages() const {
         return _m_CountMessagePending;
     }

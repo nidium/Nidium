@@ -50,17 +50,10 @@ public:
         return m_JS;
     }
 
-    void logStartBuffering() {
-        assert(m_LogBuffering == false);
-
-        m_LogBuffering = true;
-    }
-
-    void logFlush();
-
     virtual void onMessage(const SharedMessages::Message &msg) override;
     virtual void onMessageLost(const SharedMessages::Message &msg) override;
 
+    /* Can be called from any thread. Call it once per line, they could be interleaved */
     virtual void log(const char *str);
     virtual void vlog(const char *format, ...);
     // Not an overload of vlog() : va_list is a "char *" on arm64 macOS, hence
@@ -74,7 +67,12 @@ protected:
 
     enum ContextMessage
     {
-        kContextMessage_log
+        kContextMessage_log,
+        /* Frontend only : calls made by other threads, see Frontend::Context::log() */
+        kContextMessage_threadLog,
+        kContextMessage_threadLogClear,
+        kContextMessage_threadLogShow,
+        kContextMessage_threadLogHide
     };
 
     static int Ping(void *arg);
@@ -90,29 +88,6 @@ protected:
     ape_global *m_APECtx;
     ape_timer_t *m_PingTimer;
 
-    bool m_LogBuffering = false;
-private:
-
-    std::string m_Logbuffer;
-};
-
-/*
-    RAII Helper to enable/flush log buffering
-*/
-class AutoContextLogBuffering
-{
-public:
-    AutoContextLogBuffering(Context *ctx) : m_Context(ctx)
-    {
-        m_Context->logStartBuffering();
-    }
-
-    ~AutoContextLogBuffering()
-    {
-        m_Context->logFlush();
-    }
-private:
-    Context *m_Context;
 };
 
 } // namespace Core

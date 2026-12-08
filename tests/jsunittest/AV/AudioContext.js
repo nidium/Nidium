@@ -51,3 +51,16 @@ Tests.register("Audio.getContext() with invalid sample rate", function() {
 
     Assert(false, "Exception was expected");
 });
+
+Tests.register("AudioContext.disconnect (invalid arguments)", function() {
+    var ctx = Audio.getContext();
+
+    Assert.throws(function() { ctx.disconnect({}, {}); });
+    Assert.throws(function() { ctx.disconnect(1, 2); });
+});
+
+Tests.register("AudioNode.set (index as name)", function() {
+    var node = Audio.getContext().createNode("gain", 2, 2);
+
+    Assert.throws(function() { node.set({1: 2}); });
+});

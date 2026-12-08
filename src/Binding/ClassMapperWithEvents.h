@@ -159,15 +159,17 @@ public:
 
         params[0].set(ev);
 
-        JS_GetProperty(m_Cx, evObj, "type", &type);
-        if (type.isUndefined()) {
+        if (JS_GetProperty(m_Cx, evObj, "type", &type) && type.isUndefined()) {
             JS::RootedValue typeStr(m_Cx);
             if (JSUtils::StrToJsval(m_Cx,  name, strlen(name), &typeStr, "utf8")) {
                 JS_SetProperty(m_Cx, evObj, "type", typeStr);
             }
         }
 
-        JS_GetProperty(m_Cx, thisobj, onEv.c_str(), &callback);
+        // The getter can throw
+        if (!JS_GetProperty(m_Cx, thisobj, onEv.c_str(), &callback)) {
+            JSUtils::ReportPendingException(m_Cx);
+        }
 
         if (callback.isObject()
             && JS::IsCallable(callback.toObjectOrNull())) {

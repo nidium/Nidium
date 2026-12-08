@@ -39,6 +39,7 @@ def portaudio():
     env = Utils.Env()
     configure = "./configure --disable-shared --enable-static --without-jack --without-asihpi --without-winapi"
     if Konstruct.config("android"):
+        sha256 = None
         location =  Deps.GitRepo("https://github.com/Gundersanne/portaudio_opensles.git", revision="901176c")
         configureArgs = " --host=%s" % (Variables.get("targetTriplet"))
         patch = []
@@ -48,10 +49,12 @@ def portaudio():
     else:
         # Recent macOS SDKs deprecate some functions used by portaudio
         build = [ "sed -i.bak 's/ -Werror//' configure", configure + " --disable-mac-universal" ]
-        location = "http://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz"
+        location = "https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz"
+        sha256 = "47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def"
         patch = []
     return {
         "location": location,
+        "sha256": sha256,
         "patchs": patch,
         "build": build + [ "make -j1 lib/libportaudio.la"],
         "outputs": ["lib/.libs/libportaudio.a"],
@@ -66,7 +69,8 @@ def zitaresampler():
         env.update(Variables.get("androidEnvClang"))
 
     return {
-        "location": "http://snapshot.debian.org/archive/debian/20121027T152541Z/pool/main/z/zita-resampler/zita-resampler_1.3.0.orig.tar.bz2",
+        "location": "https://snapshot.debian.org/archive/debian/20121027T152541Z/pool/main/z/zita-resampler/zita-resampler_1.3.0.orig.tar.bz2",
+        "sha256": "98034c8c77b03ad1093f7ca0a83ccdfad5a36040a5a95bd4dac80fa68bcf2a65",
         "patchs": [os.path.join(CONFIGURE_PATH, "patch", "zita.patch")],
         "chdir": "libs/",
         "build": ["make"],
@@ -90,7 +94,7 @@ def giflib():
         configure = "./configure --host=%s" % (Variables.get("targetTriplet"))
 
     return {
-        "location": "http://downloads.sourceforge.net/project/giflib/giflib-4.x/giflib-4.2.3.tar.gz",
+        "location": "https://downloads.sourceforge.net/project/giflib/giflib-4.x/giflib-4.2.3.tar.gz",
         "build": [configure, "make coverity"],
         "outputs": ["lib/.libs/libgif.a"],
         "patchs": [os.path.join(CONFIGURE_PATH, "patch", "giflib_android.patch")],
@@ -156,6 +160,7 @@ def libzip():
 
     return {
         "location": "https://libzip.org/download/libzip-1.1.2.tar.gz",
+        "sha256": "59ac7c09b0aa9aa7e21849c236d0a66a97aa6d442d78335c2fdfe0ee16366221",
         "build": ["./configure %s" % (configureArgs), "make"],
         "outputs": ["lib/.libs/libzip.a"],
         "env": env
@@ -255,6 +260,7 @@ def SDL2():
     else:
         return {
             "location": "https://www.libsdl.org/release/SDL2-2.32.10.tar.gz",
+            "sha256": "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165",
             "chdir": "build",
             "build": ["../configure --disable-shared", "make"],
             "outputs": [r"build/.libs/libSDL2\.a$"]
@@ -306,7 +312,8 @@ def libcoro():
 @Deps.register("rapidxml")
 def rapidxml():
     return {
-        "location": "http://downloads.sourceforge.net/project/rapidxml/rapidxml/rapidxml%201.13/rapidxml-1.13.zip",
+        "location": "https://downloads.sourceforge.net/project/rapidxml/rapidxml/rapidxml%201.13/rapidxml-1.13.zip",
+        "sha256": "c3f0b886374981bb20fabcf323d755db4be6dba42064599481da64a85f5b3571",
         "patchs": [  os.path.join(CONFIGURE_PATH, "patch", "rapidxml.patch")],
     }
 

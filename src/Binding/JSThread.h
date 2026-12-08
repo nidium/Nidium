@@ -34,6 +34,16 @@ public:
         kThread_Complete = 1
     };
     virtual ~JSThread();
+
+    /* Interrupt the thread and wait for its end */
+    void stop();
+
+    /*
+        Stop every thread started by the current one. Must be called before its
+        JSContext is destroyed, it's the parent of the ones of the threads.
+    */
+    static void StopAll();
+
     static void RegisterObject(JSContext *cx);
     void onComplete(JS::HandleValue vp);
     void onMessage(const Nidium::Core::SharedMessages::Message &msg);

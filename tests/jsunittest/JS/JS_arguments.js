@@ -1,0 +1,84 @@
+/*
+   Copyright 2016 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+// Unexpected values given to native functions : they must throw, or be converted.
+
+Tests.register("Non-ASCII file names", function() {
+    var name = "File/été →.js";
+    var file = new File(name, {encoding: "utf8"});
+
+    file.openSync("w+");
+    file.writeSync("module.exports = __filename;");
+    file.closeSync();
+
+    try {
+        Assert.equal(File.readSync(name, {encoding: "utf8"}), "module.exports = __filename;");
+        Assert(require("../" + name).endsWith("été →.js"), "Invalid __filename");
+    } finally {
+        file.rm();
+    }
+});
+
+Tests.register("Non-ASCII error messages", function() {
+    var error;
+
+    try {
+        require("./inexistent-é→.js");
+    } catch (e) {
+        error = e;
+    }
+
+    Assert(error && error.message.includes("inexistent-é→.js"), "Unexpected error : " + error);
+});
+
+Tests.register("Structured clone of functions", function() {
+    var clone = function(val) {
+        return Debug.unserialize(Debug.serialize(val));
+    };
+
+    Assert.equal(clone(function(a) { return a + "é"; })("1"), "1é");
+    Assert.throws(function() { clone((function() {}).bind(null)); });
+    Assert.throws(function() { clone({foo: new Proxy(function() {}, {})}); });
+});
+
+Tests.register("Structured clone (corrupted data)", function() {
+    var data = Debug.serialize({a: function() { return 1; }, b: "c"});
+
+    for (var i = 0; i < data.byteLength / 4; i++) {
+        [0, 1, 0x7fffffff, 0xfffffff0, 0xffffffff].forEach(function(value) {
+            var copy = new Uint32Array(data.slice(0));
+            copy[i] = value;
+            try {
+                Debug.unserialize(copy.buffer);
+            } catch (e) {
+                // Either is fine, as long as it doesn't crash
+            }
+        });
+    }
+});
+
+Tests.register("Timers with an invalid delay", function() {
+    [setTimeout, setInterval].forEach(function(fn) {
+        Assert.throws(function() {
+            fn(function() {}, Symbol());
+        });
+    });
+});
+
+Tests.register("console with non string values", function() {
+    console.write({toString: function() { console.log("nested"); return ""; }});
+    console.log({toString: function() { console.log("nested"); return "log"; }});
+    Assert.throws(function() { console.write(Symbol()); });
+});
+
+Tests.register("Event handler getter that throws", function() {
+    var target = new HTTP("http://127.0.0.1/"), called = false;
+
+    Object.defineProperty(target, "ontest", {get: function() { throw new Error("expected"); }});
+    target.addEventListener("test", function() { called = true; });
+    target.fireEvent("test", {});
+    Assert(called, "Other listeners must be called");
+});

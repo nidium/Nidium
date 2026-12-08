@@ -71,3 +71,24 @@ Tests.registerAsync("Thread (utf8)", function(next) {
 
     t.start("\u00e9\u2192");
 }, 1000);
+
+Tests.registerAsync("Thread (console)", function(next) {
+    var running = 4;
+
+    for (var i = 0; i < 4; i++) {
+        var t = new Thread(function() {
+            for (var i = 0; i < 25; i++) {
+                console.log("log from a thread");
+            }
+        });
+
+        t.oncomplete = function() {
+            if (--running == 0) {
+                next();
+            }
+        };
+
+        t.start();
+        console.log("log from the main thread");
+    }
+}, 5000);

@@ -40,78 +40,47 @@ bool JSConsole::JS_clear(JSContext *cx, JS::CallArgs &args)
 
 bool JSConsole::JS_log(JSContext *cx, JS::CallArgs &args)
 {
-    unsigned i;
-    const char *filename_parent;
-    unsigned lineno;
+    // Also used by threads, and toString() could log something else
+    std::string line;
 
-    JS::AutoFilename filename;
-    JS::DescribeScriptedCaller(&filename, cx, &lineno);
-
-    NidiumJS *js        = NidiumJS::GetObject();
-    Core::Context *nctx = js->getContext();
-
-    Core::AutoContextLogBuffering aclb(nctx);
-
-    filename_parent = filename.get();
-    if (filename_parent == NULL) {
-        filename_parent = "(null)";
-    }
-
-    const char *fname = strrchr(filename_parent, '/');
-    if (fname != NULL) {
-        filename_parent = &fname[1];
-    }
-
-    for (i = 0; i < args.length(); i++) {
+    for (unsigned i = 0; i < args.length(); i++) {
         JS::RootedString str(cx, JS::ToString(cx, args[i]));
         if (!str) {
             return false;
         }
 
-        JS::UniqueChars bytes = JS_EncodeStringToUTF8(cx, str);
+        JSAutoByteString bytes(cx, str);
         if (!bytes) {
             return false;
         }
 
         if (i) {
-            nctx->log(" ");
-        } else {
-#if 0
-#ifdef NIDIUM_PRODUCT_SERVER
-            Context *nctx = Context::GetObject(cx);
-            if (!nctx->isREPL()) {
-                js->logf("(worker %d) [%s:%d] ", nctx->getWorker()->getIdentifier(), filename_parent, lineno);
-            }
-#else
-            js->logf("[%s:%d] ", filename_parent, lineno);
-#endif
-#endif
+            line += " ";
         }
 
-        nctx->log(bytes.get());
+        line += bytes.ptr();
     }
 
-    nctx->log("\n");
+    line += "\n";
+
+    NidiumJS::GetObject()->getContext()->log(line.c_str());
 
     return true;
 }
 
 bool JSConsole::JS_write(JSContext *cx, JS::CallArgs &args)
 {
-    NidiumJS *js        = NidiumJS::GetObject(cx);
-    Core::Context *nctx = js->getContext();
-
-    JS::RootedString str(cx, args[0].toString());
+    JS::RootedString str(cx, JS::ToString(cx, args[0]));
     if (!str) {
-        JS_ReportErrorUTF8(cx, "Bad argument");
         return false;
     }
 
-    JSAutoByteString cstr;
+    JSAutoByteString cstr(cx, str);
+    if (!cstr) {
+        return false;
+    }
 
-    cstr.encodeUtf8(cx, str);
-
-    nctx->log(cstr.ptr());
+    NidiumJS::GetObject(cx)->getContext()->log(cstr.ptr());
 
     args.rval().setUndefined();
     return true;

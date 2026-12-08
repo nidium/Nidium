@@ -60,8 +60,8 @@ bool JSProcess::JS_getOwner(JSContext *cx, JS::CallArgs &args)
 
     JS::RootedObject obj(cx, JS_NewPlainObject(cx));
 
-    JS::RootedString userStr(cx, JS_NewStringCopyZ(cx, userInfo->pw_name));
-    JS::RootedString groupStr(cx, JS_NewStringCopyZ(cx, groupInfo->gr_name));
+    JS::RootedString userStr(cx, JSUtils::NewString(cx, userInfo->pw_name));
+    JS::RootedString groupStr(cx, JSUtils::NewString(cx, groupInfo->gr_name));
 
     JS_DefineProperty(cx, obj, "uid", uid,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
@@ -233,7 +233,7 @@ bool JSProcess::JS_cwd(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    JS::RootedString res(cx, JS_NewStringCopyZ(cx, cur.dir()));
+    JS::RootedString res(cx, JSUtils::NewString(cx, cur.dir()));
 
     args.rval().setString(res);
 
@@ -271,7 +271,7 @@ void JSProcess::RegisterObject(JSContext *cx,
     JS::RootedObject jsargv(cx, JS::NewArrayObject(cx, argc));
 
     for (int i = 0; i < argc; i++) {
-        JS::RootedString jelem(cx, JS_NewStringCopyZ(cx, argv[i]));
+        JS::RootedString jelem(cx, JSUtils::NewString(cx, argv[i]));
         JS_SetElement(cx, jsargv, i, jelem);
     }
 

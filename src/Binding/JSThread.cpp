@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <set>
 #include <string.h>
 #include <pthread.h>
 #include <sys/stat.h>
@@ -82,7 +83,8 @@ static void *nidium_thread(void *arg)
     nthread->m_JsCx = tcx;
     nthread->m_JsCxLock.unlock();
 
-    {
+    // Otherwise stop() will interrupt the context
+    if (!nthread->m_MarkedStop) {
         JS::RootedObject gbl(tcx, _CreateJSGlobal(tcx));
         if (gbl) {
             JSAutoRealm ar(tcx, gbl);
@@ -218,18 +220,44 @@ void JSThread::onComplete(JS::HandleValue vp)
 }
 
 
+// Only used by the thread that owns the JSThread objects
+static thread_local std::set<JSThread *> g_StartedThreads;
+
+void JSThread::stop()
+{
+    m_MarkedStop = true;
+
+    if (g_StartedThreads.erase(this) == 0) {
+        return;
+    }
+
+    m_JsCxLock.lock();
+    if (m_JsCx) {
+        JS_RequestInterruptCallback(m_JsCx);
+    }
+    m_JsCxLock.unlock();
+
+    pthread_join(m_ThreadHandle, NULL);
+
+    // Not freed by the thread if it was stopped before its execution
+    for (int i = 0; i < m_Params.argc; i++) {
+        free(m_Params.argv[i]);
+    }
+    free(m_Params.argv);
+    free(m_Params.nbytes);
+    m_Params = { 0, NULL, NULL };
+}
+
+void JSThread::StopAll()
+{
+    while (!g_StartedThreads.empty()) {
+        (*g_StartedThreads.begin())->stop();
+    }
+}
+
 JSThread::~JSThread()
 {
-    this->m_MarkedStop = true;
-    if (m_Started) {
-        m_JsCxLock.lock();
-        if (m_JsCx) {
-            JS_RequestInterruptCallback(m_JsCx);
-        }
-        m_JsCxLock.unlock();
-
-        pthread_join(this->m_ThreadHandle, NULL);
-    }
+    this->stop();
 
     if (m_CallerFileName) {
         free(m_CallerFileName);
@@ -268,6 +296,7 @@ bool JSThread::JS_start(JSContext *cx, JS::CallArgs &args)
     }
 
     m_Started = true;
+    g_StartedThreads.insert(this);
 
     this->root();
 
@@ -319,7 +348,9 @@ JSThread * JSThread::Constructor(JSContext *cx, JS::CallArgs &args,
     JSAutoByteString csource;
 
     if (!source || !csource.encodeUtf8(cx, source)) {
-        ndm_log(NDM_LOG_ERROR, "JSThread", "Failed to read Threaded function");
+        if (!JS_IsExceptionPending(cx)) {
+            JS_ReportErrorUTF8(cx, "Thread() expects a function (not a bound one)");
+        }
         return nullptr;
     }
 

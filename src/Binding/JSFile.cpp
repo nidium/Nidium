@@ -196,7 +196,7 @@ void JSFile::onMessage(const SharedMessages::Message &msg)
                     JS_SetElement(cx, arr, i, val);
 
                     JS::RootedString name(
-                        cx, JS_NewStringCopyZ(cx, entries->lst[i].d_name));
+                        cx, JSUtils::NewString(cx, entries->lst[i].d_name));
                     NIDIUM_JSOBJ_SET_PROP_STR(entry, "name", name);
 
                     NIDIUM_JSOBJ_SET_PROP_CSTR(
@@ -270,7 +270,7 @@ bool JSFile::JSGetter_filename(JSContext *cx, JS::MutableHandleValue vp)
 {
     File *file = this->getFile();
 
-    vp.setString(JS_NewStringCopyZ(cx, file->getFullPath()));
+    vp.setString(JSUtils::NewString(cx, file->getFullPath()));
 
     return true;
 }

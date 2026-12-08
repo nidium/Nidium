@@ -12,8 +12,10 @@
 #include <strings.h>
 
 #include "Binding/JSApi.h"
+#include <mozilla/Utf8.h>
 
 #include "Binding/NidiumJS.h"
+#include "Core/Context.h"
 
 
 #ifdef __ANDROID__
@@ -233,6 +235,20 @@ bool JSUtils::ReportPendingException(JSContext *cx)
 
     reportError(cx, builder.toStringResult().c_str(), builder.report());
 
+    // Syntax errors have no stack
+    JS::RootedString stackStr(cx);
+    if (stack.stack()
+        && JS::BuildStackString(cx, nullptr, stack.stack(), &stackStr, 4)) {
+        JSAutoByteString bytes(cx, stackStr);
+        NidiumJS *js = NidiumJS::GetObject(cx);
+
+        if (js && bytes.length()) {
+            js->getContext()->log(bytes.ptr());
+        }
+    }
+
+    JS_ClearPendingException(cx);
+
     return true;
 }
 
@@ -431,6 +447,22 @@ JSString *JSUtils::NewStringWithEncoding(JSContext *cx,
     }
 
     return JS_NewStringCopyN(cx, buf, len);
+}
+
+JSString *JSUtils::NewString(JSContext *cx, const char *str, size_t len)
+{
+    JS::UTF8Chars chars(str, len);
+
+    if (mozilla::IsUtf8(mozilla::Span(str, len))) {
+        return JS_NewStringCopyUTF8N(cx, chars);
+    }
+
+    return JS_NewStringCopyN(cx, str, len);
+}
+
+JSString *JSUtils::NewString(JSContext *cx, const char *str)
+{
+    return NewString(cx, str, strlen(str));
 }
 
 char *JSUtils::CurrentJSCaller(JSContext *cx)

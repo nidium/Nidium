@@ -109,8 +109,8 @@ void JSWindow::assetReady(const NMLTag &tag)
         && onassetready.isObject()
         && JS::IsCallable(&onassetready.toObject())) {
 
-        JS::RootedString tagStr(cx, JS_NewStringCopyZ(cx, (const char *)tag.tag));
-        JS::RootedString idStr(cx, JS_NewStringCopyZ(cx, (const char *)tag.id));
+        JS::RootedString tagStr(cx, JSUtils::NewString(cx, (const char *)tag.tag));
+        JS::RootedString idStr(cx, JSUtils::NewString(cx, (const char *)tag.id));
         JS::RootedString dataStr(
             cx, JSUtils::NewStringWithEncoding(cx, (const char *)tag.content.data,
                                                tag.content.len, "utf8"));
@@ -831,7 +831,7 @@ bool JSWindow::JS_exec(JSContext *cx, JS::CallArgs &args)
     JSAutoByteString curl(cx, url);
     const char *ret = SystemInterface::GetInstance()->execute(curl.ptr());
 
-    JS::RootedString retStr(cx, JS_NewStringCopyZ(cx, ret));
+    JS::RootedString retStr(cx, JSUtils::NewString(cx, ret));
     args.rval().setString(retStr);
 
     return true;

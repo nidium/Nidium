@@ -184,6 +184,7 @@ public:
     }
 
     void log(const char *str) override;
+    void onMessage(const Core::SharedMessages::Message &msg) override;
     void logClear() override;
     void logShow() override;
     void logHide() override;

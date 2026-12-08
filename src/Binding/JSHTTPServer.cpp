@@ -292,7 +292,11 @@ bool JSHTTPResponse::JS_writeHead(JSContext *cx, JS::CallArgs &args)
             if (!id.isString()) {
                 continue;
             }
-            JS::RootedString key(cx, id.toString());
+            JS::RootedValue idval(cx);
+            JS::RootedString key(cx);
+            if (!JS_IdToValue(cx, id, &idval) || !(key = JS::ToString(cx, idval))) {
+                return false;
+            }
             JS::RootedValue val(cx);
 
             if (!JS_GetPropertyById(cx, headers, id, &val)
@@ -301,7 +305,8 @@ bool JSHTTPResponse::JS_writeHead(JSContext *cx, JS::CallArgs &args)
             }
 
             JSAutoByteString ckey(cx, key);
-            JSAutoByteString cval(cx, val.toString());
+            JSAutoByteString cval;
+            cval.encodeLatin1(cx, val.toString());
 
             this->setHeader(ckey.ptr(), cval.ptr());
         }

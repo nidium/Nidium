@@ -69,6 +69,12 @@ enum
 // {{{ Logging
 void Context::log(const char *str)
 {
+    /* The console is a window, only the main thread can use it */
+    if (!this->isGenesisThread()) {
+        this->postMessage(strdup(str), kContextMessage_threadLog, true);
+        return;
+    }
+
     UIInterface::UIConsole *console = Interface::__NidiumUI->getConsole(true);
     if (console && !console->hidden()) {
         console->log(str);
@@ -77,8 +83,35 @@ void Context::log(const char *str)
     }
 }
 
+void Context::onMessage(const Core::SharedMessages::Message &msg)
+{
+    switch (msg.event()) {
+        case kContextMessage_threadLog:
+            this->log(static_cast<char *>(msg.dataPtr()));
+            free(msg.dataPtr());
+            break;
+        case kContextMessage_threadLogClear:
+            this->logClear();
+            break;
+        case kContextMessage_threadLogShow:
+            this->logShow();
+            break;
+        case kContextMessage_threadLogHide:
+            this->logHide();
+            break;
+        default:
+            Core::Context::onMessage(msg);
+            break;
+    }
+}
+
 void Context::logClear()
 {
+    if (!this->isGenesisThread()) {
+        this->postMessage(static_cast<void *>(nullptr), kContextMessage_threadLogClear, true);
+        return;
+    }
+
     UIInterface::UIConsole *console = Interface::__NidiumUI->getConsole(true);
     if (console && !console->hidden()) {
         console->clear();
@@ -87,6 +120,11 @@ void Context::logClear()
 
 void Context::logShow()
 {
+    if (!this->isGenesisThread()) {
+        this->postMessage(static_cast<void *>(nullptr), kContextMessage_threadLogShow, true);
+        return;
+    }
+
     UIInterface::UIConsole *console = Interface::__NidiumUI->getConsole(true);
     if (console && console->hidden()) {
         console->show();
@@ -95,6 +133,11 @@ void Context::logShow()
 
 void Context::logHide()
 {
+    if (!this->isGenesisThread()) {
+        this->postMessage(static_cast<void *>(nullptr), kContextMessage_threadLogHide, true);
+        return;
+    }
+
     UIInterface::UIConsole *console = Interface::__NidiumUI->getConsole(true);
     if (console && !console->hidden()) {
         console->hide();

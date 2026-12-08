@@ -788,8 +788,17 @@ bool Canvas2DContext::JS_getImageData(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
+    if (width <= 0 || height <= 0) {
+        JS_ReportErrorUTF8(cx, "getImageData() invalid size %dx%d", width, height);
+        return false;
+    }
+
     JS::RootedObject arrBuffer(cx,
-                               JS_NewUint8ClampedArray(cx, width * height * 4));
+        JS_NewUint8ClampedArray(cx, static_cast<size_t>(width) * height * 4));
+    if (!arrBuffer) {
+        return false;
+    }
+
     {
         bool shared;
         JS::AutoCheckCannotGC nogc;
@@ -874,9 +883,9 @@ bool Canvas2DContext::JS_createImageData(JSContext *cx, JS::CallArgs &args)
         y = 1;
     }
 
-    JS::RootedObject arrBuffer(cx, JS_NewUint8ClampedArray(cx, x * y * 4));
+    JS::RootedObject arrBuffer(cx,
+        JS_NewUint8ClampedArray(cx, static_cast<size_t>(x) * y * 4));
     if (!arrBuffer.get()) {
-        JS_ReportOutOfMemory(cx);
         return false;
     }
 

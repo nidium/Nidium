@@ -212,7 +212,7 @@ bool JSImage::JSGetter_src(JSContext *cx, JS::MutableHandleValue vp)
         JS::RootedString jStr(cx, JS_GetEmptyString(cx));
         vp.setString(jStr);
     } else if (m_Path) {
-        JS::RootedString jStr(cx, JS_NewStringCopyZ(cx, m_Path->path()));
+        JS::RootedString jStr(cx, JSUtils::NewString(cx, m_Path->path()));
         vp.setString(jStr);
     } else {
         vp.setUndefined();

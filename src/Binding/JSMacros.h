@@ -52,7 +52,7 @@
 
 #define NIDIUM_JSOBJ_SET_PROP_CSTR(where, name, val)                           \
     {                                                                          \
-        JS::RootedString __n_rootedstring(m_Cx, JS_NewStringCopyZ(m_Cx, val)); \
+        JS::RootedString __n_rootedstring(m_Cx, Nidium::Binding::JSUtils::NewString(m_Cx, val)); \
         NIDIUM_JSOBJ_SET_PROP(where, name, __n_rootedstring);                  \
     }
 

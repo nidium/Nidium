@@ -217,7 +217,7 @@ bool JSModule::initJS()
 
     JS::RootedValue id(m_Cx);
     JS::RootedString idstr(m_Cx,
-                           JS_NewStringCopyN(m_Cx, m_Name, strlen(m_Name)));
+                           JSUtils::NewString(m_Cx, m_Name));
     if (!idstr) {
         return false;
     }

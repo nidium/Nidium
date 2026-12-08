@@ -237,8 +237,8 @@ bool JSAudioContext::JS_connect(JSContext *cx, JS::CallArgs &args)
 
 bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
 {
-    JSAudioNodeLink *jlink1;
-    JSAudioNodeLink *jlink2;
+    JSAudioNodeLink *jlink1 = nullptr;
+    JSAudioNodeLink *jlink2 = nullptr;
 
     NodeLink *link1;
     NodeLink *link2;
@@ -250,12 +250,12 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
     JS::RootedObject arg1(cx, args[1].isObject() ? args[1].toObjectOrNull()
                                                  : nullptr);
 
-    if (!(arg0 || (jlink1 = JSAudioNodeLink::GetInstance(arg0)))) {
+    if (!arg0 || !(jlink1 = JSAudioNodeLink::GetInstance(arg0))) {
         JS_ReportErrorUTF8(cx, "First argument must be an AudioNodeLink");
         return false;
     }
 
-    if (!(arg1 || (jlink2 = JSAudioNodeLink::GetInstance(arg1)))) {
+    if (!arg1 || !(jlink2 = JSAudioNodeLink::GetInstance(arg1))) {
         JS_ReportErrorUTF8(cx, "Second argument must be an AudioNodeLink");
         return false;
     }

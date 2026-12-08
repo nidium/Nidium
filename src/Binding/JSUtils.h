@@ -138,6 +138,13 @@ public:
 
     static char16_t *
     Utf8ToUtf16(JSContext *cx, const char *str, size_t len, size_t *outputlen);
+    /*
+        Create a string from text coming from the system or the network : paths,
+        environment, ... It's decoded as UTF-8, or as latin1 if it isn't valid.
+    */
+    static JSString *NewString(JSContext *cx, const char *str, size_t len);
+    static JSString *NewString(JSContext *cx, const char *str);
+
     static char *CurrentJSCaller(JSContext *cx = NULL);
 
     static bool ReportIfNotFunction(JSContext *cx, JS::HandleValue val);

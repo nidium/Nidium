@@ -1244,11 +1244,13 @@ bool AudioSource::decode()
                 this->stop();
                 RETURN_WITH_ERROR(ERR_DECODING);
             } else {
-                // Got an error, skip the frame
-                m_TmpPacket->size = 0;
+                // Got an error, skip the packet
+                m_PacketConsumed = true;
+                av_packet_unref(m_TmpPacket);
             }
 
             m_FailedDecoding++;
+            av_free(tmpFrame);
 
             return true;
         } else if (len < m_TmpPacket->size) {
@@ -1263,6 +1265,7 @@ bool AudioSource::decode()
 
         // Didn't got a frame let's try next time
         if (gotFrame == 0) {
+            av_free(tmpFrame);
             return true;
         }
 

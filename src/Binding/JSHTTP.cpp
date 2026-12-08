@@ -235,21 +235,22 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
                 JS::RootedValue idval(cx);
                 JS_IdToValue(cx, id, &idval);
 
-                JS::RootedString idstr(cx, idval.toString());
+                JS::RootedString idstr(cx, JS::ToString(cx, idval));
 
                 if (idstr == nullptr) {
-                    continue;
+                    return;
                 }
 
                 JSAutoByteString cidstr(cx, idstr);
 
                 JS_GetPropertyById(cx, headers, id, &idval);
 
-                idstr = idval.toString();
+                idstr = JS::ToString(cx, idval);
                 if (idstr == nullptr) {
-                    continue;
+                    return;
                 }
-                JSAutoByteString cvalstr(cx, idstr);
+                JSAutoByteString cvalstr;
+                cvalstr.encodeLatin1(cx, idstr);
 
                 m_HTTPRequest->setHeader(cidstr.ptr(), cvalstr.ptr());
             }

@@ -66,24 +66,8 @@ int Context::Ping(void *arg)
     return 8;
 }
 
-void Context::logFlush()
-{
-    m_LogBuffering = false;
-
-    if (m_Logbuffer.length()) {
-        this->postMessageSync(strdup(m_Logbuffer.c_str()), kContextMessage_log);
-        m_Logbuffer.clear();
-        m_Logbuffer.shrink_to_fit();
-    }
-}
-
 void Context::log(const char *str)
 {
-    if (m_LogBuffering) {
-        m_Logbuffer += str;
-
-        return;
-    }
     this->postMessageSync(strdup(str), kContextMessage_log);
 }
 
@@ -159,6 +143,7 @@ void Context::onMessageLost(const SharedMessages::Message &msg)
 {
     switch (msg.event()) {
         case kContextMessage_log:
+        case kContextMessage_threadLog:
         {
             free(msg.dataPtr());
         }

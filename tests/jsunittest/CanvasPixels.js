@@ -260,6 +260,23 @@ Tests.register("Canvas2D breakText", function() {
     Assert.equal(lines.join(""), "héhé été naïve déjà");
 });
 
+Tests.register("Canvas2D drawImage (Canvas)", function() {
+    var canvas = new Canvas(20, 20), source = canvas.getContext("2d"), ctx = create();
+
+    source.fillStyle = "red";
+    source.fillRect(0, 0, 20, 20);
+    ctx.drawImage(canvas, 10, 10, 50, 50);
+    assertPixel(ctx, 30, 30, RED);
+    assertPixel(ctx, 70, 70, TRANSPARENT);
+});
+
+Tests.register("Canvas2D getImageData (invalid size)", function() {
+    var ctx = create();
+
+    Assert.throws(function() { ctx.getImageData(0, 0, -5, 3); });
+    Assert.throws(function() { ctx.getImageData(0, 0, 0, 3); });
+});
+
 Tests.registerAsync("Canvas2D drawImage & patterns", function(next) {
     var R = [255, 0, 0], B = [0, 0, 255];
 

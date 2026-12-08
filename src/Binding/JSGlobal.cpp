@@ -91,7 +91,7 @@ static int nidium_timerng_wrapper(void *arg)
 bool JSGlobal::JSGetter___filename(JSContext *cx, JS::MutableHandleValue vp)
 {
     char *filename = JSUtils::CurrentJSCaller(cx);
-    vp.setString(JS_NewStringCopyZ(cx, filename));
+    vp.setString(JSUtils::NewString(cx, filename));
     free(filename);
 
     return true;
@@ -100,7 +100,7 @@ bool JSGlobal::JSGetter___filename(JSContext *cx, JS::MutableHandleValue vp)
 bool JSGlobal::JSGetter___dirname(JSContext *cx, JS::MutableHandleValue vp)
 {
     Path path(JSUtils::CurrentJSCaller(cx), false, true);
-    vp.setString(JS_NewStringCopyZ(cx, path.dir()));
+    vp.setString(JSUtils::NewString(cx, path.dir()));
 
     return true;
 }
@@ -216,6 +216,11 @@ bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
     int ms = 0, i;
     int argc = args.length();
 
+    if (!JSUtils::ReportIfNotFunction(cx, args[0])
+        || (argc > 1 && !JS::ToInt32(cx, args[1], &ms))) {
+        return false;
+    }
+
     params = new nidium_sm_timer(cx);
 
     if (!params) {
@@ -234,15 +239,6 @@ bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
         params->argv[i] = new JS::PersistentRootedValue(cx);
     }
 
-    if (!JSUtils::ReportIfNotFunction(cx, args[0])) {
-        delete[] params->argv;
-        delete params;
-        return false;
-    }
-
-    if (argc > 1 && !JS::ToInt32(cx, args[1], &ms)) {
-        ms = 0;
-    }
 
     params->func = args[0];
 
@@ -268,6 +264,11 @@ bool JSGlobal::JS_setInterval(JSContext *cx, JS::CallArgs &args)
     int ms = 0, i;
     int argc = args.length();
 
+    if (!JSUtils::ReportIfNotFunction(cx, args[0])
+        || (argc > 1 && !JS::ToInt32(cx, args[1], &ms))) {
+        return false;
+    }
+
     params = new nidium_sm_timer(cx);
 
     if (!params) {
@@ -285,17 +286,8 @@ bool JSGlobal::JS_setInterval(JSContext *cx, JS::CallArgs &args)
         params->argv[i] = new JS::PersistentRootedValue(cx);
     }
 
-    if (!JSUtils::ReportIfNotFunction(cx, args[0])) {
-        delete[] params->argv;
-        delete params;
-        return false;
-    }
-
     params->func = args[0];
 
-    if (argc > 1 && !JS::ToInt32(cx, args[1], &ms)) {
-        ms = 0;
-    }
 
     params->ms = nidium_max(8, ms);
 

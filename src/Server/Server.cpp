@@ -41,9 +41,12 @@ namespace Server {
 
 // {{{ Static
 static std::list<pid_t> pidList;
+static volatile sig_atomic_t g_Stopping = 0;
 
 static void signal_handler(int sign)
 {
+    g_Stopping = 1;
+
     APE_loop_stop();
     for (auto it : pidList) {
         kill(it, sign);
@@ -107,23 +110,55 @@ void Server::wait()
         this->displayVersion();
     }
 
-    while ((pid = waitpid(-1, &state, 0))) {
-        if (errno == ECHILD) {
-            break;
-        } else {
+    unsigned int delay = 0;
+    time_t lastCrash   = 0;
 
-            if (WIFEXITED(state)) {
-                exit(WEXITSTATUS(state));
+    while (true) {
+        pid = waitpid(-1, &state, 0);
+
+        if (pid == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            break;
+        }
+
+        if (WIFEXITED(state)) {
+            exit(WEXITSTATUS(state));
+        }
+
+        if (WIFSIGNALED(state)) {
+            int idx_crash = m_PidIdxMapper[pid];
+
+            pidList.remove(pid);
+            m_PidIdxMapper.erase(pid);
+
+            if (g_Stopping) {
+                continue;
             }
 
-            if (WIFSIGNALED(state)) {
-                int idx_crash = m_PidIdxMapper[pid];
-                fprintf(stderr, "[Crash] Worker %d has crashed :'( (%s)\n",
-                        idx_crash, strsignal(WTERMSIG(state)));
+            fprintf(stderr, "[Crash] Worker %d has crashed :'( (%s)\n",
+                    idx_crash, strsignal(WTERMSIG(state)));
 
-                if (this->initWorker(&idx_crash) == 0) {
-                    return;
-                }
+            /*
+                The first restart is immediate. Then wait longer and longer (up to
+                16s) if it keeps crashing
+            */
+            time_t now = time(NULL);
+            delay      = now - lastCrash > 30 ? 0 : nidium_min(16u, nidium_max(1u, delay * 2));
+            lastCrash  = now + delay;
+
+            /* Interrupted by signals */
+            if (delay > 0) {
+                sleep(delay);
+            }
+
+            if (g_Stopping) {
+                continue;
+            }
+
+            if (this->initWorker(&idx_crash) == 0) {
+                return;
             }
         }
     }
@@ -217,6 +252,9 @@ int Server::init()
             { 0, 0, 0, 0 } };
 
     _ape_seed = time(NULL) ^ (getpid() << 16);
+
+    /* Don't lose what was logged by a worker that crashes, even if it's not a TTY */
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     signal(SIGINT, &signal_handler);
     signal(SIGTERM, &signal_handler);
