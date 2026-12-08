@@ -172,9 +172,9 @@
 
                 uniform int itime;
 
-                float iGlobalTime = float(itime)/80.;
-
                 void main() {
+                    // Not a global: its initializer isn't a constant expression
+                    float iGlobalTime = float(itime)/80.;
                     float c = 0.9;
                     float inten = .040;
 
