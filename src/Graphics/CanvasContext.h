@@ -127,8 +127,17 @@ public:
     */
     void resetGLContext();
 
-    static char *ProcessShader(const char *content, shaderType type, int glslversion = 0);
-    static char *ProcessMultipleShader(const char *content[], int numcontent, shaderType type, int glslversion = 0);
+    /*
+        Translate a shader written in the GLSL of WebGL (OpenGL ES 2) to the one of the
+        current version of OpenGL. The result has to be freed.
+    */
+    static char *ProcessShader(const char *content, shaderType type);
+    static char *ProcessMultipleShader(const char *content[], int numcontent, shaderType type);
+
+    /*
+        Same as above, then compile it. Returns 0 on failure
+    */
+    static uint32_t TranslateAndCompileShader(const char *content[], int numcontent, shaderType type);
 
     static uint32_t CompileShader(const char *data[], int numdata, int type);
 

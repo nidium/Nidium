@@ -42,6 +42,19 @@ public:
     void replaceSurface(sk_sp<SkSurface> newSurface, int width,
         int height, bool addToCache = false);
 
+    /*
+        Let Skia use multisampling on this surface. Big paths are then drawn by the GPU
+        rather than by the CPU (much faster), but that needs a lot of memory : ~40
+        more bytes per pixel.
+
+        The content is kept, not the clip nor what was saved with SkCanvas::save().
+    */
+    bool setMultisampling(bool enabled);
+
+    bool hasMultisampling() const {
+        return m_Multisampling;
+    }
+
     /* Reset the state of the underlying SkCanvas object */
     void reset();
 
@@ -86,6 +99,7 @@ private:
     uint64_t m_LastMarkedFrame = 0;
     sk_sp<SkSurface> m_SkiaSurface;
     int m_Width = 0, m_Height = 0;
+    bool m_Multisampling = false;
 
     SkiaContext *m_CurrentSkiaContext = nullptr;
 };

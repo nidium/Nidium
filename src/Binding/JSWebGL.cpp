@@ -1777,6 +1777,33 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
             value.setNumber(uint32_t(i));
             break;
         }
+        // Not available in the core profile, see Canvas3DContext::createFBO()
+        case NGL_RED_BITS:
+        case NGL_GREEN_BITS:
+        case NGL_BLUE_BITS:
+        case NGL_ALPHA_BITS:
+        case NGL_STENCIL_BITS:
+            value.setInt32(8);
+            break;
+        case NGL_DEPTH_BITS:
+            value.setInt32(24);
+            break;
+
+        // The limits given to the shader translator
+        case NGL_MAX_VERTEX_UNIFORM_VECTORS:
+        case NGL_MAX_FRAGMENT_UNIFORM_VECTORS:
+        case NGL_MAX_VARYING_VECTORS: {
+            const ShBuiltInResources *resources
+                = Frontend::Context::GetObject<Frontend::Context>(cx)->getShaderResources();
+
+            value.setInt32(name == NGL_MAX_VERTEX_UNIFORM_VECTORS
+                               ? resources->MaxVertexUniformVectors
+                               : name == NGL_MAX_FRAGMENT_UNIFORM_VECTORS
+                                     ? resources->MaxFragmentUniformVectors
+                                     : resources->MaxVaryingVectors);
+            break;
+        }
+
         // int
         case NGL_STENCIL_CLEAR_VALUE:
         case NGL_STENCIL_REF:
@@ -1793,15 +1820,6 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
         case NGL_MAX_VERTEX_TEXTURE_IMAGE_UNITS:
         case NGL_MAX_TEXTURE_IMAGE_UNITS:
         case NGL_MAX_RENDERBUFFER_SIZE:
-        case NGL_RED_BITS:
-        case NGL_GREEN_BITS:
-        case NGL_BLUE_BITS:
-        case NGL_ALPHA_BITS:
-        case NGL_DEPTH_BITS:
-        case NGL_STENCIL_BITS:
-        case NGL_MAX_VERTEX_UNIFORM_VECTORS:
-        case NGL_MAX_FRAGMENT_UNIFORM_VECTORS:
-        case NGL_MAX_VARYING_VECTORS:
             // case NGL_NUM_COMPRESSED_TEXTURE_FORMATS:
             {
                 GLint i = 0;
@@ -1940,7 +1958,10 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
                 return false;
             }
 
-            GL_CALL(this, GetFloatv(name, fv));
+            // It has another name in the core profile
+            GL_CALL(this, GetFloatv(name == NGL_ALIASED_POINT_SIZE_RANGE
+                                        ? GL_POINT_SIZE_RANGE
+                                        : name, fv));
 
             bool shared;
             {
@@ -2192,7 +2213,8 @@ bool JSWebGLRenderingContext::JS_lineWidth(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    GL_CALL(this, LineWidth((GLfloat)width));
+    /* Wide lines don't exist in the core profile, and are optional in WebGL */
+    GL_CALL(this, LineWidth(width > 1 ? 1.f : (GLfloat)width));
 
     return true;
 }
@@ -2309,6 +2331,42 @@ bool JSWebGLRenderingContext::JS_shaderSource(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
+/*
+    Textures with only a luminance and/or an alpha channel don't exist in the core
+    profile. Store them in the red & green channels, and let the GPU read them from there.
+*/
+static void ConvertTextureFormat(GLenum format,
+                                 GLint *internalFormat,
+                                 GLenum *uploadFormat,
+                                 GLint swizzle[4])
+{
+    static const struct
+    {
+        GLenum format;
+        GLint internalFormat;
+        GLenum uploadFormat;
+        GLint swizzle[4];
+    } formats[] = {
+        { NGL_LUMINANCE, GL_R8, GL_RED, { GL_RED, GL_RED, GL_RED, GL_ONE } },
+        { NGL_ALPHA, GL_R8, GL_RED, { GL_ZERO, GL_ZERO, GL_ZERO, GL_RED } },
+        { NGL_LUMINANCE_ALPHA, GL_RG8, GL_RG, { GL_RED, GL_RED, GL_RED, GL_GREEN } },
+    };
+
+    for (auto &it : formats) {
+        if (it.format == format) {
+            *internalFormat = it.internalFormat;
+            *uploadFormat   = it.uploadFormat;
+            memcpy(swizzle, it.swizzle, sizeof(it.swizzle));
+            return;
+        }
+    }
+
+    static const GLint identity[4] = { GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA };
+
+    *uploadFormat = format;
+    memcpy(swizzle, identity, sizeof(identity));
+}
+
 bool JSWebGLRenderingContext::JS_texImage2D(JSContext *cx, JS::CallArgs &args)
 {
     GLenum target;
@@ -2330,18 +2388,31 @@ bool JSWebGLRenderingContext::JS_texImage2D(JSContext *cx, JS::CallArgs &args)
         }
 
 
-        if (array != nullptr && JS_IsTypedArrayObject(array)) {
-            JS::AutoCheckCannotGC nogc;
-            bool shared;
-
-            pixels = JS_GetArrayBufferViewData(array, &shared, nogc);
-        } else {
+        // null : only allocate the texture
+        if (array != nullptr && !JS_IsTypedArrayObject(array)) {
             JS_ReportErrorUTF8(cx, "Invalid array (not a typed array)");
             return false;
         }
 
+        GLenum uploadFormat;
+        GLint swizzle[4];
+
+        ConvertTextureFormat(format, &internalFormat, &uploadFormat, swizzle);
+
+        GL_CALL(this, TexParameteriv(target == NGL_TEXTURE_2D ? GL_TEXTURE_2D
+                                                              : GL_TEXTURE_CUBE_MAP,
+                                     GL_TEXTURE_SWIZZLE_RGBA, swizzle));
+
+        JS::AutoCheckCannotGC nogc;
+
+        if (array != nullptr) {
+            bool shared;
+
+            pixels = JS_GetArrayBufferViewData(array, &shared, nogc);
+        }
+
         GL_CALL(this, TexImage2D(target, level, internalFormat, width, height,
-                                 border, format, type, pixels));
+                                 border, uploadFormat, type, pixels));
     } else {
         unsigned char *pixels;
         JS::RootedObject image(cx);

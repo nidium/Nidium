@@ -178,6 +178,26 @@ Tests.register("Canvas2D paths", function() {
     assertPixel(ctx, 80, 20, TRANSPARENT, "corner of arcTo");
 });
 
+Tests.register("Canvas2D clip", function() {
+    var ctx = create();
+
+    ctx.save();
+    ctx.translate(10, 0);
+    ctx.beginPath();
+    ctx.rect(20, 20, 40, 40);
+    ctx.clip();
+    ctx.fillRect(-10, 0, 100, 100);
+    ctx.restore();
+    ctx.fillStyle = "red";
+    ctx.fillRect(90, 90, 10, 10);
+
+    assertPixel(ctx, 25, 40, TRANSPARENT, "left of the clip");
+    assertPixel(ctx, 35, 25, BLACK, "inside the clip");
+    assertPixel(ctx, 65, 55, BLACK, "inside the clip");
+    assertPixel(ctx, 75, 40, TRANSPARENT, "right of the clip");
+    assertPixel(ctx, 95, 95, RED, "after restore()");
+});
+
 Tests.register("Canvas2D transformations", function() {
     var ctx = create();
 
@@ -373,6 +393,130 @@ Tests.registerAsync("WebGL texImage2D (Image)", function(next) {
     });
 }, 3000);
 
+// Draw a texture (or a point) on the whole canvas
+function createWebGL(left, fragment, vertex) {
+    var canvas = new Canvas(60, 60), gl = canvas.getContext("webgl");
+    var program = gl.createProgram();
+
+    canvas.position = "absolute";
+    canvas.left = left;
+    canvas.top = 10;
+    document.canvas.add(canvas);
+
+    [[gl.VERTEX_SHADER, vertex || "attribute vec2 pos; varying vec2 coord;" +
+        "void main() { coord = pos * 0.5 + 0.5; gl_Position = vec4(pos, 0.0, 1.0); }"],
+     [gl.FRAGMENT_SHADER, fragment || "precision mediump float; uniform sampler2D tex; varying vec2 coord;" +
+        "void main() { gl_FragColor = texture2D(tex, coord); }"]].forEach(function(source) {
+        var shader = gl.createShader(source[0]);
+        gl.shaderSource(shader, source[1]);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+    });
+    gl.linkProgram(program);
+    gl.useProgram(program);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(gl.getAttribLocation(program, "pos"));
+    gl.vertexAttribPointer(gl.getAttribLocation(program, "pos"), 2, gl.FLOAT, false, 0, 0);
+
+    var texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+    return {canvas: canvas, gl: gl, texture: texture};
+}
+
+Tests.registerAsync("WebGL texture formats", function(next) {
+    // The canvas is opaque : show the alpha of the texture in the blue channel
+    var fragment = "precision mediump float; uniform sampler2D tex; varying vec2 coord;" +
+        "void main() { vec4 c = texture2D(tex, coord); gl_FragColor = vec4(c.r, c.g, c.a, 1.0); }";
+    var formats = [
+        ["LUMINANCE", [128], [128, 128, 255, 255]],
+        ["ALPHA", [128], [0, 0, 128, 255]],
+        ["LUMINANCE_ALPHA", [128, 64], [128, 128, 64, 255]],
+        ["RGB", [10, 20, 30], [10, 20, 255, 255]],
+        ["RGBA", [10, 20, 30, 40], [10, 20, 40, 255]]
+    ];
+    var canvases = formats.map(function(format, i) {
+        var ctx = createWebGL(10 + i * 70, fragment), gl = ctx.gl;
+
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl[format[0]], 1, 1, 0, gl[format[0]],
+            gl.UNSIGNED_BYTE, new Uint8Array(format[1]));
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        Assert.equal(gl.getError(), 0, format[0] + " : unexpected GL error");
+        return ctx.canvas;
+    });
+
+    readScreen(function(screen) {
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+        formats.forEach(function(format, i) {
+            assertColor(screen(40 + i * 70, 40), format[2], format[0]);
+        });
+        next();
+    });
+}, 3000);
+
+Tests.registerAsync("WebGL points & lines", function(next) {
+    var ctx = createWebGL(10, "precision mediump float;" +
+        "void main() { gl_FragColor = vec4(gl_PointCoord.x < 0.5 ? 1.0 : 0.0, 0.0, 1.0, 1.0); }",
+        "attribute vec2 pos; void main() { gl_PointSize = 40.0; gl_Position = vec4(pos * 0.0, 0.0, 1.0); }");
+    var gl = ctx.gl;
+
+    gl.drawArrays(gl.POINTS, 0, 1);
+    gl.lineWidth(4);
+    gl.drawArrays(gl.LINES, 0, 2);
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+
+    readScreen(function(screen) {
+        ctx.canvas.removeFromParent();
+
+        assertColor(screen(40 - 14 / RATIO, 40), [255, 0, 255, 255], "left of the point");
+        assertColor(screen(40 + 14 / RATIO, 40), BLUE, "right of the point");
+        next();
+    });
+}, 3000);
+
+Tests.registerAsync("WebGL render to texture", function(next) {
+    var ctx = createWebGL(10), gl = ctx.gl;
+
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ctx.texture, 0);
+    gl.clearColor(0, 1, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+
+    readScreen(function(screen) {
+        ctx.canvas.removeFromParent();
+        assertColor(screen(40, 40), GREEN, "texture");
+        next();
+    });
+}, 3000);
+
+Tests.register("WebGL getParameter", function() {
+    var gl = new Canvas(10, 10).getContext("webgl");
+
+    ["RED_BITS", "GREEN_BITS", "BLUE_BITS", "ALPHA_BITS"].forEach(function(name) {
+        Assert.equal(gl.getParameter(gl[name]), 8, name);
+    });
+    // Minimum values of the specification
+    var minimums = {DEPTH_BITS: 16, MAX_TEXTURE_SIZE: 64, MAX_VERTEX_ATTRIBS: 8,
+        MAX_VERTEX_UNIFORM_VECTORS: 128, MAX_FRAGMENT_UNIFORM_VECTORS: 16, MAX_VARYING_VECTORS: 8,
+        MAX_TEXTURE_IMAGE_UNITS: 8, MAX_COMBINED_TEXTURE_IMAGE_UNITS: 8, MAX_RENDERBUFFER_SIZE: 1};
+    for (var name in minimums) {
+        Assert(gl.getParameter(gl[name]) >= minimums[name], name + " : " + gl.getParameter(gl[name]));
+    }
+    ["ALIASED_POINT_SIZE_RANGE", "ALIASED_LINE_WIDTH_RANGE"].forEach(function(name) {
+        Assert(gl.getParameter(gl[name])[1] >= 1, name);
+    });
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
 Tests.registerAsync("Canvas composition", function(next) {
     var add = function(parent, color, left, top, size) {
         var canvas = new Canvas(size, size), ctx = canvas.getContext("2d");
@@ -412,6 +556,64 @@ Tests.registerAsync("Canvas composition", function(next) {
         next();
     });
 }, 3000);
+
+// The surface of a canvas is replaced when it draws a lot of big paths
+Tests.registerAsync("Canvas with a lot of big paths", function(next) {
+    var canvases = [false, true].map(function(withClip, i) {
+        var canvas = new Canvas(300, 300), ctx = canvas.getContext("2d"), frame = 0;
+
+        canvas.position = "absolute";
+        canvas.left = i * 320;
+        canvas.top = 10;
+        document.canvas.add(canvas);
+
+        ctx.fillStyle = "red";
+        ctx.fillRect(0, 0, 20, 20);
+        ctx.translate(10, 0);
+        ctx.strokeStyle = "blue";
+        ctx.lineWidth = 10;
+
+        if (withClip) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, 150, 300);
+            ctx.clip();
+        }
+
+        (function draw() {
+            for (var k = 0; k < 20; k++) {
+                ctx.beginPath();
+                ctx.moveTo(30, 50);
+                ctx.bezierCurveTo(100, 50, 200, 50, 260, 50);
+                ctx.lineTo(260, 280);
+                ctx.lineTo(30, 280);
+                ctx.stroke();
+            }
+            if (++frame < 6) {
+                setTimeout(draw, 20);
+            }
+        })();
+
+        return canvas;
+    });
+
+    setTimeout(function() {
+        var contexts = canvases.map(function(canvas) { return canvas.getContext("2d"); });
+
+        readScreen(function(screen) {
+            contexts.forEach(function(ctx, i) {
+                assertPixel(ctx, 10, 10, RED, "previous content");
+                assertPixel(ctx, 80, 50, BLUE, "path");
+                assertPixel(ctx, 270, 150, i ? TRANSPARENT : BLUE, "path outside of the clip");
+                assertPixel(ctx, 150, 150, TRANSPARENT, "middle of the path");
+                assertColor(screen(i * 320 + 10, 20), RED, "previous content, on screen");
+                assertColor(screen(i * 320 + 80, 60), BLUE, "path, on screen");
+            });
+            canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+            next();
+        });
+    }, 250);
+}, 4000);
 
 Tests.registerAsync("document.toDataArray", function(next) {
     var data = document.toDataArray().data;

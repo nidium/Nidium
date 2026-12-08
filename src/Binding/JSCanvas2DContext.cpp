@@ -1659,23 +1659,8 @@ uint32_t Canvas2DContext::createProgram(const char *data)
 
     const char *shaders[] = {  getCoopFragmentShader(), data };
 
-#ifdef NIDIUM_OPENGLES2
-    #define SH_TYPE_OUTPUT SH_ESSL_OUTPUT
-#else
-    #define SH_TYPE_OUTPUT SH_GLSL_COMPATIBILITY_OUTPUT
-#endif
-
-    char *output = CanvasContext::ProcessMultipleShader(shaders, 2,
-        CanvasContext::SHADER_FRAGMENT, SH_TYPE_OUTPUT);
-#undef SH_TYPE_OUTPUT
-
-    nlogf("output =>\n%s", output);
-
-    if (!output) {
-        return 0;
-    }
-
-    uint32_t fragment = CanvasContext::CompileShader((const char **)&output, 1, GL_FRAGMENT_SHADER);
+    uint32_t fragment = CanvasContext::TranslateAndCompileShader(
+        shaders, 2, CanvasContext::SHADER_FRAGMENT);
 
     if (fragment == 0) {
         return 0;

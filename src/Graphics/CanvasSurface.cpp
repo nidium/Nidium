@@ -9,6 +9,7 @@
 #include "Graphics/SkiaContext.h"
 #include "Frontend/Context.h"
 
+#include "include/core/SkSurfaceProps.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 
@@ -16,6 +17,19 @@
 
 namespace Nidium {
 namespace Graphics {
+
+static sk_sp<SkSurface> CreateSurface(GrRecordingContext *gr, int width, int height,
+    bool multisampling)
+{
+    /* "Dynamic" : the memory is only allocated if something needs it */
+    SkSurfaceProps props(multisampling ? SkSurfaceProps::kDynamicMSAA_Flag : 0,
+                         kUnknown_SkPixelGeometry);
+
+    /* The vertices of the compositor expect textures with the OpenGL origin */
+    return SkSurfaces::RenderTarget(
+        gr, skgpu::Budgeted::kNo, SkImageInfo::MakeN32Premul(width, height), 0,
+        kBottomLeft_GrSurfaceOrigin, &props);
+}
 
 std::shared_ptr<CanvasSurface> CanvasSurface::Create(int width,
     int height, GrDirectContext *gr)
@@ -30,10 +44,7 @@ std::shared_ptr<CanvasSurface> CanvasSurface::Create(int width,
         return cached;
     }
 
-    /* The vertices of the compositor expect textures with the OpenGL origin */
-    sk_sp<SkSurface> surface = SkSurfaces::RenderTarget(
-        gr, skgpu::Budgeted::kNo, SkImageInfo::MakeN32Premul(width, height), 0,
-        kBottomLeft_GrSurfaceOrigin, nullptr);
+    sk_sp<SkSurface> surface = CreateSurface(gr, width, height, false);
 
     if (!surface) {
         return nullptr;
@@ -59,6 +70,25 @@ bool CanvasSurface::resize(int width, int height)
     // TODO: replace surface in cache
 
     replaceSurface(newSurface, width, height);
+
+    return true;
+}
+
+bool CanvasSurface::setMultisampling(bool enabled)
+{
+    if (enabled == m_Multisampling) {
+        return true;
+    }
+
+    sk_sp<SkSurface> newSurface = CreateSurface(
+        m_SkiaSurface->recordingContext(), m_Width, m_Height, enabled);
+
+    if (!newSurface) {
+        return false;
+    }
+
+    replaceSurface(newSurface, m_Width, m_Height);
+    m_Multisampling = enabled;
 
     return true;
 }

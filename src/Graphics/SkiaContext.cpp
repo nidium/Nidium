@@ -16,6 +16,16 @@
 
 #define NIDIUM_SKIA_CACHE_MAX_BYTES (256 * 1024 * 1024)
 
+/* Samples per pixel, for what is antialiased with multisampling */
+#define NIDIUM_SKIA_MSAA_SAMPLES 8
+
+/*
+    Without multisampling, paths bigger than this area are drawn by the CPU (it's the
+    limit used by AtlasPathRenderer). One takes ~0.2ms.
+*/
+#define NIDIUM_BIG_PATH_AREA (256 * 256)
+#define NIDIUM_MAX_BIG_PATHS_PER_FRAME 10
+
 #if defined(__linux__) && !defined(UINT32_MAX)
 #define UINT32_MAX 4294967295u
 #endif
@@ -32,6 +42,7 @@
 #include "include/core/SkTypeface.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/GrRecordingContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
@@ -425,7 +436,12 @@ SkiaContext *SkiaContext::CreateWithFBOBackend(Frontend::Context *fctx,
 
 sk_sp<GrDirectContext> SkiaContext::CreateGrContext(GLContext *glcontext)
 {
-    sk_sp<GrDirectContext> context = GrDirectContexts::MakeGL(glcontext->iface());
+    GrContextOptions options;
+
+    options.fInternalMultisampleCount = NIDIUM_SKIA_MSAA_SAMPLES;
+
+    sk_sp<GrDirectContext> context
+        = GrDirectContexts::MakeGL(glcontext->iface(), options);
 
     if (context) {
         context->setResourceCacheLimit(NIDIUM_SKIA_CACHE_MAX_BYTES);
@@ -568,11 +584,50 @@ void SkiaContext::lineTo(double x, double y)
     }
 }
 
+void SkiaContext::mark(uint64_t frame)
+{
+    if (!m_CSurface) {
+        return;
+    }
+
+    m_CSurface->mark(frame);
+
+    this->updateMultisampling();
+}
+
+void SkiaContext::updateMultisampling()
+{
+    int bigPaths = m_BigPaths;
+    m_BigPaths   = 0;
+
+    if (bigPaths < NIDIUM_MAX_BIG_PATHS_PER_FRAME || m_CSurface->hasMultisampling()
+        || m_CanvasBindMode == BIND_GL) {
+        return;
+    }
+
+    /* The clip and the saved states would be lost : wait for a frame without any */
+    SkCanvas *canvas = getCanvas();
+
+    if (m_State->next || canvas->getSaveCount() > 1 || !canvas->isClipRect()
+        || canvas->getDeviceClipBounds() != SkIRect::MakeSize(canvas->getBaseLayerSize())) {
+        return;
+    }
+
+    m_CSurface->setMultisampling(true);
+}
+
 void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow)
 {
     SkCanvas *canvas = getCanvas();
     SkPath path      = m_CurrentPath->snapshot();
     SkPaint devicePaint(paint);
+
+    /* Simple shapes have their own shaders */
+    SkRect bounds = path.getBounds();
+    if (bounds.width() * bounds.height() > NIDIUM_BIG_PATH_AREA
+        && !path.isRect(nullptr) && !path.isOval(nullptr)) {
+        m_BigPaths++;
+    }
 
     if (paint.getShader()) {
         devicePaint.setShader(paint.getShader()->makeWithLocalMatrix(getMatrix()));
@@ -633,7 +688,13 @@ void SkiaContext::clip()
         return;
     }
 
-    getCanvas()->clipPath(m_CurrentPath->snapshot());
+    SkCanvas *canvas = getCanvas();
+    SkM44 matrix     = canvas->getLocalToDevice();
+
+    /* The matrix was already applied point by point. Don't use save(), it has the clip */
+    canvas->resetMatrix();
+    canvas->clipPath(m_CurrentPath->snapshot(), true);
+    canvas->setMatrix(matrix);
 }
 
 void SkiaContext::rect(double x, double y, double width, double height)
@@ -1526,6 +1587,8 @@ void SkiaContext::surfaceIsGone()
 SkiaContext::~SkiaContext()
 {
     if (m_CSurface != nullptr) {
+        /* The surface stays in the cache, but not with that much memory */
+        m_CSurface->setMultisampling(false);
         this->flush();
         m_CSurface.get()->dettachSkiaContext(this);
     }

@@ -167,12 +167,8 @@ public:
         return m_CSurface.get()->getSkiaSurface();
     }
 
-    void mark(uint64_t frame)
-    {
-        if (m_CSurface) {
-            m_CSurface.get()->mark(frame);
-        }
-    }
+    /* Called at each frame */
+    void mark(uint64_t frame);
 
     double breakText(const char *str, size_t len, struct _Line lines[],
                      double maxWidth,
@@ -341,8 +337,13 @@ private:
 
     void surfaceIsGone();
 
+    /* Use multisampling if it's worth it, see CanvasSurface::setMultisampling() */
+    void updateMultisampling();
+
     struct _State *m_State;
     std::unique_ptr<SkPathBuilder> m_CurrentPath;
+    /* Number of paths drawn by the CPU since the last frame */
+    int m_BigPaths = 0;
     std::shared_ptr<CanvasSurface> m_CSurface;
 
     double m_FontSkew;

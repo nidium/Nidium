@@ -8,13 +8,9 @@
 
 #if __APPLE__
 #define GL_SILENCE_DEPRECATION
-#include <OpenGL/gl.h>
-#include <OpenGL/glext.h>
-
-/* OpenGL 2.1 contexts only have vertex arrays through GL_APPLE_vertex_array_object */
-#define glBindVertexArray glBindVertexArrayAPPLE
-#define glDeleteVertexArrays glDeleteVertexArraysAPPLE
-#define glGenVertexArrays glGenVertexArraysAPPLE
+/* Only what exists in the core profile */
+#include <OpenGL/gl3.h>
+#include <OpenGL/gl3ext.h>
 #elif NIDIUM_OPENGLES2
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>

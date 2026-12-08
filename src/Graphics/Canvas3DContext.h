@@ -54,9 +54,10 @@ public:
     */
     virtual uint8_t *getPixels() override;
 
+    /* The framebuffer to draw on, |m_GLObjects.fbo| is only a copy of it (see flush()) */
     uint32_t getFrameBufferID() const
     {
-        return m_GLObjects.fbo;
+        return m_GLObjects.fbo_sampled;
     }
 
     void setFlag(uint32_t flag)

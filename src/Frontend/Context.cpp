@@ -203,10 +203,12 @@ void Context::setUIObject(Interface::UIInterface *ui)
     m_UI  = ui;
     m_NML = m_UI->m_Nml;
 
+    /* Used to compile the shaders of the GLState */
+    this->initShaderLang();
+
     GLState::CreateForContext(this);
 
     this->initStats();
-    this->initShaderLang();
     this->initHandlers(ui->getWidth(), ui->getHeight());
     this->loadNativeObjects(ui->getWidth(), ui->getHeight());
 }
@@ -562,10 +564,10 @@ static int GetGLSLVersion()
     const char *versionString;
     int err;
 
-    NIDIUM_GL_CALL_RET_MAIN(GetError(), err);
-    NIDIUM_GL_CALL_RET_MAIN(GetString(GL_SHADING_LANGUAGE_VERSION), tmp);
-
-    NIDIUM_GL_CALL_RET_MAIN(GetError(), err);
+    /* The GLState doesn't exist yet, but the main GL context is the current one */
+    glGetError();
+    tmp = glGetString(GL_SHADING_LANGUAGE_VERSION);
+    err = glGetError();
 
     if (err != GL_NO_ERROR) {
         ndm_logf(NDM_LOG_ERROR, "Context", "Failed to parse GL's major-minor version number separator.");

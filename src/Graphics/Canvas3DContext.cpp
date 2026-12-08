@@ -96,7 +96,10 @@ void Canvas3DContext::clear(uint32_t color)
 
 void Canvas3DContext::flush()
 {
+    GLint current;
+
     GL_CALL(Flush());
+    GL_CALL(GetIntegerv(GL_FRAMEBUFFER_BINDING, &current));
 
     GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, m_GLObjects.fbo_sampled));
     GL_CALL(BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_GLObjects.fbo));
@@ -105,7 +108,8 @@ void Canvas3DContext::flush()
                             m_Device.width, m_Device.height,
                             GL_COLOR_BUFFER_BIT, GL_NEAREST));
 
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, m_GLObjects.fbo_sampled));
+    /* Could be one created by the application */
+    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, current));
 }
 
 uint32_t Canvas3DContext::getTextureID() const
@@ -176,8 +180,14 @@ uint8_t *Canvas3DContext::getPixels()
                                                   * m_CachedPixels.height * 4);
     }
 
+    /* ReadPixels() doesn't work with multisampled framebuffers */
+    GLint current;
+
+    GL_CALL(GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &current));
+    GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, m_GLObjects.fbo));
     GL_CALL(ReadPixels(0, 0, m_Device.width, m_Device.height, GL_RGBA,
                        GL_UNSIGNED_BYTE, m_CachedPixels.pixels));
+    GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, current));
 
     return m_CachedPixels.pixels;
 }
@@ -261,7 +271,7 @@ bool Canvas3DContext::createFBO(int width, int height)
     GL_CALL(Viewport(0, 0, width, height));
 
 #ifndef NIDIUM_OPENGLES2
-    GL_CALL(Enable(GL_VERTEX_PROGRAM_POINT_SIZE));
+    GL_CALL(Enable(GL_PROGRAM_POINT_SIZE));
 
     /* Vertex Array Buffer are required in GL3.0+ */
     GL_CALL(GenVertexArrays(1, &m_GLObjects.vao));

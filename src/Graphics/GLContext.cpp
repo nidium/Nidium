@@ -82,18 +82,6 @@ void GLContext::createInterface()
     wrapper->fStandard   = m_NativeInterface->fStandard;
     wrapper->fExtensions = m_NativeInterface->fExtensions;
 
-    /*
-        When instanced draws are available some of the shaders of Skia use
-        gl_VertexID. It only exists since GLSL 1.30, but this extension is also
-        available with older versions (i.e. OpenGL 2.1 contexts of macOS)
-    */
-    const char *glsl
-        = reinterpret_cast<const char *>(glGetString(GL_SHADING_LANGUAGE_VERSION));
-
-    if (wrapper->fStandard == kGL_GrGLStandard && glsl && atof(glsl) < 1.30) {
-        wrapper->fExtensions.remove("GL_ARB_draw_instanced");
-    }
-
 #define NIDIUM_GL_FUNCTION(NAME)                                                 \
     if (m_NativeInterface->fFunctions.f##NAME) {                                 \
         wrapper->fFunctions.f##NAME                                              \

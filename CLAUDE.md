@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
-Skia m159 on OpenGL (2D), ANGLE (WebGL shader translation only), Yoga (layout), SDL2 (window/input), FFmpeg + PortAudio
+Skia m159 on OpenGL 3.2 core (2D), ANGLE (WebGL shader translation only), Yoga (layout), SDL2 (window/input), FFmpeg + PortAudio
 (audio/video) and libapenetwork (event loop, sockets, TLS).
 
 Two products share the same core:
@@ -67,7 +67,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 93 server tests pass, and 164 to 166 of the 171 frontend ones. Known frontend failures:
+Expected on macOS: the 93 server tests pass, and 170 to 172 of the 177 frontend ones. Known frontend failures:
 
 - `Canvas.*` compare screenshots with `skdiff`, which isn't built (the references are also 1x screenshots). Add new graphical
   tests to `CanvasPixels.js`, which checks the color of some pixels.
@@ -156,10 +156,17 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
 - nidium's own GL calls use `NIDIUM_GL_CALL*`, which switches the context too. After changing the state of the main context,
   call `SkiaContext::resetGrBackendContext()`.
-- The context is OpenGL 2.1 / GLSL 1.20. `GL_ARB_draw_instanced` is hidden from Skia, whose shaders would need GLSL 1.30. This
-  disables its tessellation, so big curved paths are drawn by the CPU (about 0.2ms per stroke).
-- The path of a canvas (`m_CurrentPath`) is in device pixels: points are transformed when they are added.
+- Big paths are drawn by the CPU (0.2ms each) unless the surface supports multisampling, which needs ~40 bytes per pixel. Every
+  element is a canvas, so it's only enabled for the ones that draw a lot of them, see `SkiaContext::updateMultisampling()`.
+- The path of a canvas (`m_CurrentPath`) is in device pixels: points are transformed when they are added. Reset the matrix
+  before using it.
 - What `save()` must preserve goes in `_State`.
+
+OpenGL (compositor & WebGL):
+
+- `Graphics/GLHeader.h` only declares the core profile. Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
+- Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
+- What WebGL has but not the core profile is emulated in `JSWebGL.cpp` (luminance & alpha textures, some parameters).
 
 To update Skia: change the branch in `configure_frontend`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
 compare the rendering of a few apps, not only the tests.
@@ -174,9 +181,8 @@ Already hit once, worth checking first when something behaves differently than o
 
 ## Ideas for what's next
 
-- **GPU API**: OpenGL is deprecated on macOS. An OpenGL 3.2 core context would already enable the tessellation of Skia: the
-  shaders of the compositor (`CanvasContext`, `Canvas2DContext`) have to be ported to GLSL 1.50 and the output of ANGLE changed.
-  Metal also needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
+- **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
+- `SurfaceCache` never frees the surfaces of the deleted or resized canvases, it only reuses the ones of the same size.
 - `ape_ssl.c` doesn't verify the certificate of the servers it connects to.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.

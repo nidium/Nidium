@@ -27,7 +27,7 @@ namespace Nidium {
 namespace Graphics {
 
 char *CanvasContext::ProcessMultipleShader(const char *content[],
-    int numcontent, shaderType type, int glslversion)
+    int numcontent, shaderType type)
 {
     ShHandle compiler = NULL;
 
@@ -35,9 +35,7 @@ char *CanvasContext::ProcessMultipleShader(const char *content[],
         = Context::GetObject<Frontend::Context>(NidiumJS::GetObject());
 
     compiler = sh::ConstructCompiler((sh::GLenum)type, SH_WEBGL_SPEC,
-                                   (!glslversion)
-                                   ? frontendContext->getShaderOutputVersion()
-                                   : (ShShaderOutput)glslversion,
+                                   frontendContext->getShaderOutputVersion(),
                                    frontendContext->getShaderResources());
 
     if (compiler == NULL) {
@@ -53,6 +51,8 @@ char *CanvasContext::ProcessMultipleShader(const char *content[],
         std::string log = sh::GetInfoLog(compiler);
         ndm_logf(NDM_LOG_ERROR, "CanvasContext", "Shader error : %s", log.c_str());
 
+        sh::Destruct(compiler);
+
         return NULL;
     }
 
@@ -63,9 +63,9 @@ char *CanvasContext::ProcessMultipleShader(const char *content[],
     return strdup(buffer.c_str());
 }
 
-char *CanvasContext::ProcessShader(const char *content, shaderType type, int glslversion)
+char *CanvasContext::ProcessShader(const char *content, shaderType type)
 {
-    return ProcessMultipleShader(&content, 1, type, glslversion);
+    return ProcessMultipleShader(&content, 1, type);
 }
 
 uint32_t CanvasContext::CompileShader(const char *data[], int numdata, int type)
@@ -184,12 +184,27 @@ void CanvasContext::resetGLContext()
     }
 }
 
+uint32_t CanvasContext::TranslateAndCompileShader(const char *content[],
+    int numcontent, shaderType type)
+{
+    char *output = ProcessMultipleShader(content, numcontent, type);
+
+    if (!output) {
+        return 0;
+    }
+
+    uint32_t shader = CompileShader(const_cast<const char **>(&output), 1, type);
+
+    free(output);
+
+    return shader;
+}
+
 uint32_t CanvasContext::CreatePassThroughVertex()
 {
     /* PassThrough Vertex shader */
     const char *vertex_s
-        = NIDIUM_GL_SHADER_PREAMBLE
-          "attribute vec4 Position;\n"
+        = "attribute vec4 Position;\n"
           "attribute vec2 TexCoordIn;\n"
           "attribute vec2 Modifier;\n"
           "varying vec2 n_TexCoord;\n"
@@ -200,16 +215,13 @@ uint32_t CanvasContext::CreatePassThroughVertex()
           "    n_TexCoord = TexCoordIn;\n"
           "}";
 
-    uint32_t vertexshader
-        = CanvasContext::CompileShader(&vertex_s, 1, GL_VERTEX_SHADER);
-
-    return vertexshader;
+    return TranslateAndCompileShader(&vertex_s, 1, SHADER_VERTEX);
 }
 
 uint32_t CanvasContext::CreatePassThroughFragment()
 {
     const char *fragment_s
-        = NIDIUM_GL_SHADER_PREAMBLE
+        = "precision mediump float;\n"
           "uniform sampler2D Texture;\n"
           "uniform float u_opacity;\n"
           "varying vec2 n_TexCoord;\n"
@@ -217,9 +229,7 @@ uint32_t CanvasContext::CreatePassThroughFragment()
           "    gl_FragColor = texture2D(Texture, n_TexCoord.xy) * u_opacity;\n"
           "}";
 
-    uint32_t fragmentshader = CanvasContext::CompileShader(&fragment_s, 1, GL_FRAGMENT_SHADER);
-
-    return fragmentshader;
+    return TranslateAndCompileShader(&fragment_s, 1, SHADER_FRAGMENT);
 }
 
 uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)

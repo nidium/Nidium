@@ -14,7 +14,7 @@
 
 #import "CocoaUIInterface.h"
 #import <SDL.h>
-#import <SDL_opengl.h>
+#import "Graphics/GLHeader.h"
 #import <SDL_syswm.h>
 #import <Cocoa/Cocoa.h>
 #import <sys/stat.h>
@@ -548,14 +548,6 @@ void UICocoaInterface::renderSystemTray()
     NSMenu *stackMenu = [m_Wrapper renderSystemTray];
 
     [m_StatusItem setMenu:stackMenu];
-}
-
-void UICocoaInterface::setGLContextAttribute()
-{
-    UIInterface::setGLContextAttribute();
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY); 
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
 }
 
 void UICocoaInterface::setupWindow()
