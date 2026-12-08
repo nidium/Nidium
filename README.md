@@ -66,7 +66,7 @@ You can download nidium binaries for Linux and OSX from the [download page](http
 
 To build nidium you need at least 5.7GB of disk space. A build from scratch may take 30 to 90 minutes, depending of the speed of your computer.
 
-On a debian based system, a few commands will get you started.
+On a debian based system, a few commands will get you started (not tested with the latest changes, python 2.7 is still needed by some dependencies).
 
 ```
 $ apt-get install libpci-dev python2.7 git make patch clang pkg-config libgtk2.0-dev libgtk-3-dev mesa-common-dev libglu1-mesa-dev libosmesa6-dev yasm libasound2 libasound2-dev libbz2-1.0
@@ -78,16 +78,16 @@ $ ./configure_frontend
 $ ./bin/nidium
 ```
 
-On a mac-os based system you need xcode installed.
+On macOS (Apple Silicon only) you need Xcode, python 3, cmake and ninja.
 
 ```
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+$ brew install cmake ninja
 $ git clone https://github.com/nidium/NidiumTools.git
 $ git clone --recursive https://github.com/nidium/Nidium.git
 $ export PYTHONPATH=$(pwd)/NidiumTools/src
 $ cd Nidium
 $ ./configure_frontend
-$ ./bin/nidium
+$ ./bin/nidium.app/Contents/MacOS/nidium
 ```
 
 ## Documentation
