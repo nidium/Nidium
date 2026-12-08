@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include <SkCanvas.h>
+#include "include/core/SkCanvas.h"
 
 #include "Interface/SystemInterface.h"
 
@@ -268,8 +268,7 @@ uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
 }
 
 CanvasContext::CanvasContext(CanvasHandler *handler)
-    : m_Mode(CONTEXT_2D), m_Transform(SkMatrix44::kIdentity_Constructor),
-      m_Handler(handler), m_GLState(NULL)
+    : m_Mode(CONTEXT_2D), m_Handler(handler), m_GLState(NULL)
 {
 }
 
@@ -310,7 +309,7 @@ void CanvasContext::updateMatrix(
     /* get the size in device pixels */
     this->getSize(&w, &h);
 
-    m_Transform.reset();
+    m_Transform.setIdentity();
 
     /*
         X position : -1 ----- 0 ------ 1
@@ -334,14 +333,14 @@ void CanvasContext::updateMatrix(
           percentage whereas the coordinate has a space from -1 to 1
           (percentage*2)
         */
-        SkFloatToScalar(offsetX) + (SkFloatToScalar(ratioL) * 2.f),
-        SkFloatToScalar(offsetY) - (SkFloatToScalar(ratioT) * 2.f), 0);
+        (offsetX) + ((ratioL) * 2.f),
+        (offsetY) - ((ratioT) * 2.f), 0);
 
-    m_Transform.preScale(SkFloatToScalar(ratioX), SkFloatToScalar(ratioY), 1);
+    m_Transform.preScale((ratioX), (ratioY), 1);
 
     if (m_GLState->m_GLObjects.uniforms.u_projectionMatrix != -1) {
         GLfloat mat4[16];
-        m_Transform.asColMajorf(mat4);
+        m_Transform.getColMajor(mat4);
 
         /*
             Execute the call on the specified (should be main) OpenGL context
@@ -414,11 +413,9 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
         Setup clipping
     */
     if (rclip != NULL) {
-        SkRect r;
-        r.set(SkDoubleToScalar(rclip->m_fLeft * static_cast<double>(ratio)),
-              SkDoubleToScalar(rclip->m_fTop * static_cast<double>(ratio)),
-              SkDoubleToScalar(rclip->m_fRight * static_cast<double>(ratio)),
-              SkDoubleToScalar(rclip->m_fBottom * static_cast<double>(ratio)));
+        SkRect r = SkRect::MakeLTRB(rclip->m_fLeft * ratio, rclip->m_fTop * ratio,
+                                    rclip->m_fRight * ratio,
+                                    rclip->m_fBottom * ratio);
         NIDIUM_GL_CALL(layer->m_GLState->getNidiumGLContext(),
                        Enable(GL_SCISSOR_TEST));
         NIDIUM_GL_CALL(layer->m_GLState->getNidiumGLContext(),
@@ -446,15 +443,15 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
 
     if (revertScissor) {
         NIDIUM_GL_CALL(layer->m_GLState->getNidiumGLContext(),
-                       Disable(GR_GL_SCISSOR_TEST));
+                       Disable(GL_SCISSOR_TEST));
     }
 }
 
 bool CanvasContext::validateCurrentFBO()
 {
-    GrGLenum status;
+    GLenum status;
     NIDIUM_GL_CALL_RET(m_GLState->getNidiumGLContext(),
-                       CheckFramebufferStatus(GR_GL_FRAMEBUFFER), status);
+                       CheckFramebufferStatus(GL_FRAMEBUFFER), status);
 
     switch (status) {
 #ifndef NIDIUM_OPENGLES2
@@ -463,9 +460,9 @@ bool CanvasContext::validateCurrentFBO()
             ndm_logf(NDM_LOG_DEBUG, "CanvasContext", "fbo %x (incomplete multisample)", status);
             break;
 #endif
-        case GR_GL_FRAMEBUFFER_COMPLETE:
+        case GL_FRAMEBUFFER_COMPLETE:
             break;
-        case GR_GL_FRAMEBUFFER_UNSUPPORTED:
+        case GL_FRAMEBUFFER_UNSUPPORTED:
             ndm_log(NDM_LOG_WARN, "CanvasContext", "fbo unsupported");
             return false;
         default:

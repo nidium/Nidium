@@ -97,28 +97,28 @@ bool GLState::initGLBase(bool withProgram)
         EnableVertexAttribArray(CanvasContext::SH_ATTR_MODIFIER));
 
     /* Upload the list of vertex */
-    NIDIUM_GL_CALL_MAIN(BindBuffer(GR_GL_ARRAY_BUFFER, m_GLObjects.vbo[0]));
-    NIDIUM_GL_CALL_MAIN(BufferData(GR_GL_ARRAY_BUFFER,
+    NIDIUM_GL_CALL_MAIN(BindBuffer(GL_ARRAY_BUFFER, m_GLObjects.vbo[0]));
+    NIDIUM_GL_CALL_MAIN(BufferData(GL_ARRAY_BUFFER,
                                    sizeof(Vertex) * vtx->nvertices,
                                    vtx->vertices, GL_DYNAMIC_DRAW));
 
     /* Upload the indexes for triangle strip */
     NIDIUM_GL_CALL_MAIN(
-        BindBuffer(GR_GL_ELEMENT_ARRAY_BUFFER, m_GLObjects.vbo[1]));
-    NIDIUM_GL_CALL_MAIN(BufferData(GR_GL_ELEMENT_ARRAY_BUFFER,
+        BindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_GLObjects.vbo[1]));
+    NIDIUM_GL_CALL_MAIN(BufferData(GL_ELEMENT_ARRAY_BUFFER,
                                    sizeof(int) * vtx->nindices, vtx->indices,
                                    GL_STATIC_DRAW));
 
     NIDIUM_GL_CALL_MAIN(VertexAttribPointer(CanvasContext::SH_ATTR_POSITION, 3,
-                                            GR_GL_FLOAT, GR_GL_FALSE,
+                                            GL_FLOAT, GL_FALSE,
                                             sizeof(Vertex), 0));
 
     NIDIUM_GL_CALL_MAIN(VertexAttribPointer(
-        CanvasContext::SH_ATTR_TEXCOORD, 2, GR_GL_FLOAT, GR_GL_FALSE,
+        CanvasContext::SH_ATTR_TEXCOORD, 2, GL_FLOAT, GL_FALSE,
         sizeof(Vertex), (GLvoid *)offsetof(Vertex, TexCoord)));
 
     NIDIUM_GL_CALL_MAIN(VertexAttribPointer(
-        CanvasContext::SH_ATTR_MODIFIER, 2, GR_GL_FLOAT, GR_GL_FALSE,
+        CanvasContext::SH_ATTR_MODIFIER, 2, GL_FLOAT, GL_FALSE,
         sizeof(Vertex), (GLvoid *)offsetof(Vertex, Modifier)));
 
     if (withProgram) {
@@ -158,7 +158,7 @@ void GLState::setProgram(uint32_t program)
 void GLState::setActive()
 {
     NIDIUM_GL_CALL_MAIN(BindVertexArray(m_GLObjects.vao));
-    NIDIUM_GL_CALL_MAIN(ActiveTexture(GR_GL_TEXTURE0));
+    NIDIUM_GL_CALL_MAIN(ActiveTexture(GL_TEXTURE0));
 }
 
 GLState::~GLState()

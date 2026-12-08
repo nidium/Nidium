@@ -8,11 +8,9 @@
 
 #include <stdint.h>
 
-#include <GrGLTexture.h>
-#include <SkCanvas.h>
-#include <SkRefCnt.h>
-
-class SkShader;
+#include "include/core/SkColor.h"
+#include "include/core/SkRefCnt.h"
+#include "include/core/SkShader.h"
 
 namespace Nidium {
 namespace Graphics {

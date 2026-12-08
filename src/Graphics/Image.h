@@ -6,13 +6,10 @@
 #ifndef graphics_image_h__
 #define graphics_image_h__
 
-#include <SkBitmap.h>
-#include <SkImage.h>
-#include <SkRefCnt.h>
-
-class SkCanvas;
-class SkBitmap;
-class SkData;
+#include "include/core/SkData.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkRefCnt.h"
+#include "include/core/SkSurface.h"
 
 /**
   *  Image hold a reference to an image into the GPU.
@@ -30,9 +27,9 @@ public:
     */
     static Image *CreateFromEncoded(void *data, size_t len);
     /*
-        Create from pixel bitmap
+        Create from a copy of pixels (not premultiplied)
     */
-    static Image *CreateFromRGBA(void *data, int width, int height);
+    static Image *CreateFromRGBA(const void *data, int width, int height);
 
     /*  
         Create from a surface
@@ -48,29 +45,23 @@ public:
         Try to encode the pixels as a PNG image
         This can fail and return nullptr.
     */
-    SkData   *getPNG();
-    SkBitmap *getBitmap();
+    sk_sp<SkData> getPNG();
 
-    bool readPixels(unsigned char *buf, bool flipY, bool premultiply);
-    
     /*
-        Try to readback the pixels.
-        This can fail and return nullptr.
+        Read the RGBA pixels. |buf| must have a size of at least getSize()
     */
-    const uint8_t *getPixels(size_t *len);
+    bool readPixels(unsigned char *buf, bool flipY, bool premultiply);
 
-    uint32_t getSize() const;
+    /*
+        Size of the RGBA pixels, in bytes
+    */
+    size_t getSize() const;
     int      getWidth();
     int      getHeight();
 
-    ~Image();
-
-    int m_IsCanvas;
     sk_sp<SkImage> m_Image;
 private:
     Image() = default;
-
-    SkBitmap *m_ImageBitmap = nullptr;
 };
 
 } // namespace Graphics

@@ -11,6 +11,8 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include <vector>
+
 #define NIDIUM_WINDOWPOS_UNDEFINED_MASK 0xFFFFFFF0
 #define NIDIUM_WINDOWPOS_CENTER_MASK 0xFFFFFFF1
 
@@ -105,15 +107,16 @@ public:
     ~SystemMenu();
 
     void enable(bool val);
-    void setIcon(const uint8_t *data, size_t width, size_t height);
+    /* |data| : RGBA pixels, not premultiplied */
+    void setIcon(std::vector<uint8_t> data, size_t width, size_t height);
     void addItem(SystemMenuItem *item);
     void deleteItems();
     const uint8_t *getIcon(size_t *len, size_t *width, size_t *height) const
     {
-        *len    = m_Icon.len;
+        *len    = m_Icon.data.size();
         *width  = m_Icon.width;
         *height = m_Icon.height;
-        return m_Icon.data;
+        return m_Icon.data.data();
     }
 
     SystemMenuItem *items() const
@@ -124,9 +127,8 @@ public:
 private:
     struct
     {
-        const uint8_t *data;
-        size_t len;
-        size_t width, height;
+        std::vector<uint8_t> data;
+        size_t width = 0, height = 0;
     } m_Icon;
 
     SystemMenuItem *m_Items;

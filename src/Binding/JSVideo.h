@@ -10,8 +10,7 @@
 #include "Binding/ClassMapperWithEvents.h"
 #include "Binding/JSAudioNode.h"
 
-#include <SkBitmap.h>
-#include <SkPaint.h>
+#include "include/core/SkImageInfo.h"
 
 namespace Nidium {
 namespace Binding {
@@ -33,8 +32,7 @@ public:
     int m_Height = -1;
     int m_Left   = 0;
     int m_Top    = 0;
-    SkBitmap m_Bitmap;
-    SkPaint m_Paint;
+    SkImageInfo m_FrameInfo;
 
     void releaseAudioNode();
     void setSize(int width, int height);

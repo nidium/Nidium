@@ -6,9 +6,12 @@
 #ifndef graphics_canvassurface_h__
 #define graphics_canvassurface_h__
 
-#include <SkSurface.h>
-#include <SkCanvas.h>
 #include <memory>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
+
+class GrDirectContext;
 
 namespace Nidium {
 namespace Graphics {
@@ -23,7 +26,7 @@ class CanvasSurface
 public:
     friend class SurfaceCache;
 
-    static std::shared_ptr<CanvasSurface> Create(int width, int height, GrContext *gr);
+    static std::shared_ptr<CanvasSurface> Create(int width, int height, GrDirectContext *gr);
 
     static std::shared_ptr<CanvasSurface> Wrap(int width, int height, sk_sp<SkSurface> surface) {
         return std::make_shared<CanvasSurface>(width, height, surface);

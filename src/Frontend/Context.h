@@ -28,7 +28,7 @@
 
 #include <Yoga.h>
 
-class GrContext;
+class GrDirectContext;
 
 namespace Nidium {
 namespace Interface {
@@ -52,11 +52,11 @@ class NML;
 class LocalContext {
 public:
 
-    GrContext *getGrContext() {
+    GrDirectContext *getGrContext() {
         return m_GrContext;
     }
 
-    void setGrContext(GrContext *grcontext) {
+    void setGrContext(GrDirectContext *grcontext) {
         m_GrContext = grcontext;
     }
 
@@ -70,10 +70,8 @@ public:
         return (LocalContext *)nlc->ptr;
     }
 private:
-    GrContext *m_GrContext = nullptr;
+    GrDirectContext *m_GrContext = nullptr;
 };
-
-struct GrGLInterface;
 
 // {{{ Context
 class Context : public Core::Context

@@ -9,7 +9,9 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#include <SkGradientShader.h>
+#include <vector>
+
+#include "include/effects/SkGradient.h"
 
 #include "Graphics/SkiaContext.h"
 
@@ -97,24 +99,25 @@ sk_sp<SkShader> Gradient::build()
                SkDoubleToScalar(m_StartPoint.y));
     pts[1].set(SkDoubleToScalar(m_EndPoint.x), SkDoubleToScalar(m_EndPoint.y));
 
-    SkColor colors[m_ColorsStop.count];
-    SkScalar pos[m_ColorsStop.count];
+    std::vector<SkColor4f> colors;
+    std::vector<float> pos;
 
     for (unsigned int i = 0; i < m_ColorsStop.count; i++) {
-        colors[i] = m_ColorsStop.items[i].m_Color;
-        pos[i]    = m_ColorsStop.items[i].m_Position;
+        colors.push_back(SkColor4f::FromColor(m_ColorsStop.items[i].m_Color));
+        pos.push_back(m_ColorsStop.items[i].m_Position);
     }
 
     m_NeedUpdate = 0;
 
+    SkGradient gradient(SkGradient::Colors(colors, pos, SkTileMode::kClamp),
+                        SkGradient::Interpolation());
+
     if (m_IsRadial) {
-        m_CurrentShader = SkGradientShader::MakeTwoPointConical(
+        m_CurrentShader = SkShaders::TwoPointConicalGradient(
             pts[0], SkDoubleToScalar(m_StartPoint.radius), pts[1],
-            SkDoubleToScalar(m_EndPoint.radius), colors, pos,
-            m_ColorsStop.count, SkShader::kClamp_TileMode);
+            SkDoubleToScalar(m_EndPoint.radius), gradient);
     } else {
-        m_CurrentShader = SkGradientShader::MakeLinear(
-            pts, colors, pos, m_ColorsStop.count, SkShader::kClamp_TileMode);
+        m_CurrentShader = SkShaders::LinearGradient(pts, gradient);
     }
 
     return m_CurrentShader;

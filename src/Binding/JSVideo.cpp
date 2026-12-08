@@ -14,8 +14,10 @@
 #include "Graphics/CanvasHandler.h"
 #include "Interface/SystemInterface.h"
 
-#include <SkImage.h>
-#include <SkRect.h>
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkRect.h"
 
 using namespace Nidium::AV;
 using Nidium::Graphics::CanvasHandler;
@@ -33,9 +35,6 @@ JSVideo::JSVideo(Canvas2DContext *canvasCtx, JSContext *cx)
     m_Video = new Video((ape_global *)NidiumJS::GetContextPrivate(cx));
     m_Video->frameCallback(JSVideo::FrameCallback, this);
     m_CanvasCtx->getHandler()->addListener(this);
-
-    m_Paint.setColor(SK_ColorBLACK);
-    //m_Paint.setFilterQuality(SkFilterQuality::kMedium_SkFilterQuality);
 
     this->listenSourceEvents(m_Video);
 }
@@ -63,22 +62,19 @@ void JSVideo::frameCallback(uint8_t *data)
     CanvasHandler *handler = m_CanvasCtx->getHandler();
     SkiaContext *surface   = m_CanvasCtx->getSkiaContext();
     JSContext *cx          = m_Cx;
-    int w                  = m_Video->m_CodecCtx->width;
-    int h                  = m_Video->m_CodecCtx->height;
 
     surface->setFillColor(0xFF000000);
     surface->drawRect(0, 0, handler->getComputedWidth(), handler->getComputedHeight(), 0);
 
-    m_Bitmap.setPixels(data);
+    /* |data| is reused for the next frame, possibly before this one is drawn by the GPU */
+    sk_sp<SkImage> frame = SkImages::RasterFromPixmapCopy(
+        SkPixmap(m_FrameInfo, data, m_FrameInfo.minRowBytes()));
 
-    SkIRect src;
-    SkRect dst;
-
-    src.setXYWH(0, 0, w, h);
-    dst.setXYWH(SkDoubleToScalar(m_Left), SkDoubleToScalar(m_Top),
-                SkDoubleToScalar(m_Video->m_Width), SkDoubleToScalar(m_Video->m_Height));
-
-    surface->getCanvas()->drawBitmapRect(m_Bitmap, src, dst, &m_Paint);
+    if (frame) {
+        surface->getCanvas()->drawImageRect(
+            frame, SkRect::MakeXYWH(m_Left, m_Top, m_Video->m_Width, m_Video->m_Height),
+            SkSamplingOptions(SkFilterMode::kLinear));
+    }
 
     JS::RootedValue onframe(cx);
     JS::RootedObject vobj(cx, this->getJSObject());
@@ -122,8 +118,8 @@ void JSVideo::setSize(int width, int height)
         width  = videoWidth / ratio;
         height = videoHeight / ratio;
 
-        m_Bitmap.setInfo(SkImageInfo::Make(videoWidth, videoHeight,
-                                           kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
+        m_FrameInfo = SkImageInfo::Make(videoWidth, videoHeight,
+                                        kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
     }
 
     if (height < canvasHeight) {

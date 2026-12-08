@@ -1049,8 +1049,12 @@ bool JSWindow::JS_setSystemTray(JSContext *cx, JS::CallArgs &args)
         if (JSImage::InstanceOf(jsimg)
             && (skimage = JSImage::JSObjectToImage(jsimg))) {
 
-            const uint8_t *pixels = skimage->getPixels(NULL);
-            menu.setIcon(pixels, skimage->getWidth(), skimage->getHeight());
+            std::vector<uint8_t> pixels(skimage->getSize());
+
+            if (skimage->readPixels(pixels.data(), false, false)) {
+                menu.setIcon(std::move(pixels), skimage->getWidth(),
+                             skimage->getHeight());
+            }
         }
     }
 

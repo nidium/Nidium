@@ -811,19 +811,16 @@ void SystemMenu::deleteItems()
     m_Items = NULL;
 }
 
-void SystemMenu::setIcon(const uint8_t *data, size_t width, size_t height)
+void SystemMenu::setIcon(std::vector<uint8_t> data, size_t width, size_t height)
 {
-    m_Icon.data   = data;
-    m_Icon.len    = width * height * 4;
+    m_Icon.data   = std::move(data);
     m_Icon.width  = width;
     m_Icon.height = height;
 }
 
 SystemMenu::SystemMenu(UIInterface *ui) : m_UI(ui)
 {
-    m_Items     = NULL;
-    m_Icon.data = NULL;
-    m_Icon.len  = 0;
+    m_Items = NULL;
 }
 
 SystemMenu::~SystemMenu()

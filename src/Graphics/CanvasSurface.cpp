@@ -9,13 +9,16 @@
 #include "Graphics/SkiaContext.h"
 #include "Frontend/Context.h"
 
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+
 #define CANVAS_FRAME_THRESHOLD 3
 
 namespace Nidium {
 namespace Graphics {
 
 std::shared_ptr<CanvasSurface> CanvasSurface::Create(int width,
-    int height, GrContext *gr)
+    int height, GrDirectContext *gr)
 {
     Frontend::Context *nctx = Frontend::Context::GetObject<Frontend::Context>();
 
@@ -27,8 +30,10 @@ std::shared_ptr<CanvasSurface> CanvasSurface::Create(int width,
         return cached;
     }
 
-    sk_sp<SkSurface> surface = SkSurface::MakeRenderTarget(gr, SkBudgeted::kNo,
-                                    SkImageInfo::MakeN32Premul(width, height));
+    /* The vertices of the compositor expect textures with the OpenGL origin */
+    sk_sp<SkSurface> surface = SkSurfaces::RenderTarget(
+        gr, skgpu::Budgeted::kNo, SkImageInfo::MakeN32Premul(width, height), 0,
+        kBottomLeft_GrSurfaceOrigin, nullptr);
 
     if (!surface) {
         return nullptr;
@@ -67,10 +72,10 @@ void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
     newSurface->getCanvas()->clear(0x00000000);
 
     // Blit the old surface into the new one
-    m_SkiaSurface->draw(newSurface->getCanvas(), 0, 0, nullptr);
+    m_SkiaSurface->draw(newSurface->getCanvas(), 0, 0);
 
     // Keep the old matrix in place
-    newSurface->getCanvas()->setMatrix(m_SkiaSurface->getCanvas()->getTotalMatrix());
+    newSurface->getCanvas()->setMatrix(m_SkiaSurface->getCanvas()->getLocalToDevice());
 
     m_SkiaSurface = newSurface;
 
@@ -106,9 +111,9 @@ void CanvasSurface::reset()
 
     SkCanvas *canvas = m_SkiaSurface.get()->getCanvas();
 
-    canvas->flush();
+    /* Also drops the clip of the previous user */
+    canvas->restoreToCount(1);
     canvas->resetMatrix();
-    canvas->restoreToCount(canvas->getSaveCount());
     canvas->clear(0x00000000);
 }
 

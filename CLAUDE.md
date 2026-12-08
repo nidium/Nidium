@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
-Skia m58 on OpenGL (2D), ANGLE (WebGL shader translation only), Yoga (layout), SDL2 (window/input), FFmpeg + PortAudio
+Skia m159 on OpenGL (2D), ANGLE (WebGL shader translation only), Yoga (layout), SDL2 (window/input), FFmpeg + PortAudio
 (audio/video) and libapenetwork (event loop, sockets, TLS).
 
 Two products share the same core:
@@ -13,8 +13,9 @@ Two products share the same core:
 - **frontend**: `bin/nidium.app`, runs `.nml` files (markup + JS)
 - **server**: `bin/nidium-server`, headless, runs `.js` files (has a REPL with `-i`)
 
-The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153. Intel
-macs and Linux were **not** tested since; on Linux skia & ANGLE still use the upstream build systems, which need Python 2.7.
+The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153 and
+Skia m159. Intel macs and Linux were **not** tested since; on Linux ANGLE still needs Python 2.7, and the recipe of Skia
+(`configure_frontend`) was updated without being run.
 Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it.
 
 ## Build
@@ -64,9 +65,10 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 83 server tests pass, and 137 to 139 of the 144 frontend ones. Known frontend failures:
+Expected on macOS: the 84 server tests pass, and 151 to 153 of the 158 frontend ones. Known frontend failures:
 
-- `Canvas.*` compare screenshots with `skdiff`, which isn't built on macOS (the references are also 1x screenshots)
+- `Canvas.*` compare screenshots with `skdiff`, which isn't built (the references are also 1x screenshots). Add new graphical
+  tests to `CanvasPixels.js`, which checks the color of some pixels.
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 - `SourceNode seek`: 19.96 instead of 20, the audio latency is deduced from the position
 - `Video.position`/`nextFrame`: the position after a seek varies from one run to another, not investigated
@@ -125,12 +127,31 @@ JS_GC_ZEAL=2,200 ../../bin/nidium-server unittests.js ...     # also 7,10 (nurse
 
 ## Other dependencies on macOS
 
-`cmake/{skia,angle}` replace the build systems of Skia and ANGLE, which need Python 2.7 and don't know about arm64 macs. They
-read the lists of files from the upstream `.gni`/`.gypi`.
+`cmake/{skia,angle}` replace the build systems of Skia and ANGLE: no GN, depot_tools nor third party dependencies. They read
+the lists of files from the upstream `.gni`/`.gypi`.
 
-- Skia decodes GIF/BMP itself, other formats go through CoreGraphics (`cmake/skia/SkImageGenerator_nidium.cpp`).
 - FFmpeg 4.4 is the last branch having the API used by `src/AV`. OpenSSL 1.1.1 and the rest are old and unmaintained:
   don't expose this build to untrusted content.
+
+## Skia
+
+The sources are the unmodified `chrome/m159` branch. Include its headers from its root (`"include/core/SkCanvas.h"`).
+
+- `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
+  option that changes the public headers goes there, not in `CMakeLists.txt` or the gyp files.
+- Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
+- WebGL canvases have their own GL context, and Skia expects its own to be current whenever it's used, GC included.
+  `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in
+  `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
+- nidium's own GL calls use `NIDIUM_GL_CALL*`, which switches the context too. After changing the state of the main context,
+  call `SkiaContext::resetGrBackendContext()`.
+- The context is OpenGL 2.1 / GLSL 1.20. `GL_ARB_draw_instanced` is hidden from Skia, whose shaders would need GLSL 1.30. This
+  disables its tessellation, so big curved paths are drawn by the CPU (about 0.2ms per stroke).
+- The path of a canvas (`m_CurrentPath`) is in device pixels: points are transformed when they are added.
+- What `save()` must preserve goes in `_State`.
+
+To update Skia: change the branch in `configure_frontend`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
+compare the rendering of a few apps, not only the tests.
 
 ## arm64 macOS pitfalls
 
@@ -142,9 +163,9 @@ Already hit once, worth checking first when something behaves differently than o
 
 ## Ideas for what's next
 
-- **Skia**: a recent version gives Metal (OpenGL is deprecated on macOS). It's a port rather than a version bump: nidium uses
-  internals (`SkGpuDevice`, `GrGLTexture`, `SkDrawLooper`) and the per GL call callback added by
-  `patch/skia_gr_gl_callback.patch`.
+- **GPU API**: OpenGL is deprecated on macOS. An OpenGL 3.2 core context would already enable the tessellation of Skia: the
+  shaders of the compositor (`CanvasContext`, `Canvas2DContext`) have to be ported to GLSL 1.50 and the output of ANGLE changed.
+  Metal also needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
 - `ape_ssl.c` doesn't verify the certificate of the servers it connects to.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.

@@ -130,7 +130,6 @@ public:
     void markFrame(uint64_t frame) override;
     void clear(uint32_t color = 0x00000000) override;
 
-    uint8_t *getPixels() override;
     uint32_t getTextureID() const override;
     void flush() override;
     virtual void setSize(float width, float height, bool redraw = true) override;

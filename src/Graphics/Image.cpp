@@ -5,123 +5,72 @@
 */
 #include "Graphics/Image.h"
 
-#include <stdio.h>
+#include <algorithm>
 
-#include <SkCanvas.h>
-#include <SkColorPriv.h>
-#include <SkUnPreMultiply.h>
+#include "include/core/SkPixmap.h"
+#include "include/encode/SkPngEncoder.h"
+#ifdef __APPLE__
+#include "include/ports/SkImageGeneratorCG.h"
+#endif
 
 #include "Core/Utils.h"
+#include "Graphics/SkiaContext.h"
 
 namespace Nidium {
 namespace Graphics {
 
 Image *Image::CreateFromEncoded(void *data, size_t len)
 {
-    Image *img = new Image();
-    img->m_IsCanvas = 0;
-
     sk_sp<SkData> skdata = SkData::MakeWithCopy(data, len);
-    img->m_Image = SkImage::MakeFromEncoded(skdata);
 
-    if (!img->m_Image) {
-        delete img;
-        return nullptr;
-    }
+#ifdef __APPLE__
+    /* Skia is built without image codecs, see cmake/skia/CMakeLists.txt */
+    std::unique_ptr<SkImageGenerator> generator
+        = SkImageGeneratorCG::MakeFromEncodedCG(skdata);
 
-    return img;
+    return generator ? CreateFromSkImage(
+                           SkImages::DeferredFromGenerator(std::move(generator)))
+                     : nullptr;
+#else
+    return CreateFromSkImage(SkImages::DeferredFromEncodedData(skdata));
+#endif
 }
 
-Image *Image::CreateFromRGBA(void *data, int width, int height)
+Image *Image::CreateFromRGBA(const void *data, int width, int height)
 {
-    Image *img = new Image();
-    img->m_IsCanvas = 0;
+    SkPixmap pixmap(SkImageInfo::Make(width, height, kRGBA_8888_SkColorType,
+                                      kUnpremul_SkAlphaType),
+                    data, width * 4);
 
-    SkBitmap bt;
-    bt.setIsVolatile(true);
-
-    bt.setInfo(SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
-    bt.setPixels(data);
-    bt.setImmutable();
-
-    img->m_Image = SkImage::MakeFromBitmap(bt);
-
-    if (!img->m_Image) {
-        delete img;
-        return nullptr;
-    }
-
-    return img;
+    return CreateFromSkImage(SkImages::RasterFromPixmapCopy(pixmap));
 }
 
 Image *Image::CreateFromSurface(sk_sp<SkSurface> surface)
 {
-    ndm_log(NDM_LOG_INFO, "Image", "Image::CreateFromSurface. Not implemented");
-    return nullptr;
+    return CreateFromSkImage(surface->makeImageSnapshot());
 }
 
 Image *Image::CreateFromSkImage(sk_sp<SkImage> skimage)
 {
-    if (!skimage.get()) {
+    if (!skimage) {
         return nullptr;
     }
 
     Image *img = new Image();
-    img->m_IsCanvas = 0;
 
     img->m_Image = skimage;
 
     return img;
 }
 
-SkBitmap *Image::getBitmap()
+size_t Image::getSize() const
 {
-    if (m_ImageBitmap) {
-      return m_ImageBitmap;
-    }
-    m_ImageBitmap = new SkBitmap();
-
-    if (!m_Image->asLegacyBitmap(m_ImageBitmap, SkImage::kRO_LegacyBitmapMode)) {
-      delete m_ImageBitmap;
-
-      return nullptr;
-    }
-
-    return m_ImageBitmap;
+    return static_cast<size_t>(m_Image->width()) * m_Image->height() * 4;
 }
 
-
-const uint8_t *Image::getPixels(size_t *len)
+sk_sp<SkData> Image::getPNG()
 {
-#if 0
-    if (len) {
-        *len = 0;
-    }
-    if (!m_Image) {
-        return NULL;
-    }
-
-    if (len) {
-        *len = m_Image->getSize();
-    }
-    void *data = m_Image->getPixels();
-
-    ndm_logf(NDM_LOG_DEBUG, "Graphics", "[Image] Pixels : %x %d", (static_cast<uint8_t *>(data)[500]),
-           m_Image->height());
-
-    return static_cast<const uint8_t *>(m_Image->getPixels());
-#endif
-    return 0;
-}
-
-uint32_t Image::getSize() const
-{
-    return m_Image->width() * m_Image->width() * 4;
-}
-
-SkData *Image::getPNG()
-{
-    return m_Image->encode(SkEncodedImageFormat::kPNG, 100);
+    return SkPngEncoder::Encode(SkiaContext::GetGrContext(), m_Image.get(), {});
 }
 
 int Image::getWidth()
@@ -140,74 +89,26 @@ bool Image::readPixels(unsigned char *buf, bool flipY, bool premultiply)
         return false;
     }
 
-    return m_Image->readPixels(
-                    SkImageInfo::Make(m_Image->width(),m_Image->height(),
-                        kRGBA_8888_SkColorType,
-                        premultiply
-                          ? kPremul_SkAlphaType
-                          : kUnpremul_SkAlphaType),
-                    buf, m_Image->width() * 4, 0, 0);
-}
+    size_t rowBytes = m_Image->width() * 4;
+    int height      = m_Image->height();
 
-#if 0
-bool Image::ConvertToRGBA(Image *nimg,
-                          unsigned char *rgba,
-                          bool flipY,
-                          bool premultiply)
-{
-
-    int length;
-    int k;
-    const unsigned char *pixels;
-    int width;
-
-    nimg->m_Image->lockPixels();
-    if ((pixels
-         = static_cast<const unsigned char *>(nimg->m_Image->getPixels()))
-        == NULL) {
-        nimg->m_Image->unlockPixels();
+    if (!m_Image->readPixels(
+            SkiaContext::GetGrContext(),
+            SkImageInfo::Make(m_Image->width(), height, kRGBA_8888_SkColorType,
+                              premultiply ? kPremul_SkAlphaType
+                                          : kUnpremul_SkAlphaType),
+            buf, rowBytes, 0, 0)) {
         return false;
     }
 
-    width  = nimg->getWidth();
-    length = width * nimg->getHeight() * 4;
-    width *= 4;
-    k = flipY ? length - width : 0;
-
-    for (int i = 0; i < length; i += 4) {
-        const uint32_t pixel = *reinterpret_cast<const uint32_t *>(&pixels[i]);
-        int alpha            = SkGetPackedA32(pixel);
-
-        if (alpha != 0 && alpha != 255 && !premultiply) {
-            SkColor unmultiplied = SkUnPreMultiply::PMColorToColor(pixel);
-            rgba[k + 0]          = SkColorGetR(unmultiplied);
-            rgba[k + 1]          = SkColorGetG(unmultiplied);
-            rgba[k + 2]          = SkColorGetB(unmultiplied);
-            rgba[k + 3]          = alpha;
-        } else {
-            rgba[k + 0] = SkGetPackedR32(pixel);
-            rgba[k + 1] = SkGetPackedG32(pixel);
-            rgba[k + 2] = SkGetPackedB32(pixel);
-            rgba[k + 3] = alpha;
-        }
-
-        if (flipY && (i + 4) % width == 0) {
-            k = length - (i + 4) - width;
-        } else {
-            k += 4;
+    if (flipY) {
+        for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
+            std::swap_ranges(buf + top * rowBytes, buf + (top + 1) * rowBytes,
+                             buf + bottom * rowBytes);
         }
     }
 
     return true;
-}
-#endif
-// }}}
-
-Image::~Image()
-{
-    if (m_ImageBitmap) {
-        delete m_ImageBitmap;
-    }
 }
 
 } // namespace Graphics

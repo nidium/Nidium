@@ -10,8 +10,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-#include <SkMatrix44.h>
 #include "Binding/JSApi.h"
+
+#include "include/core/SkM44.h"
 
 #include "Graphics/GLResources.h"
 #include "Graphics/GLState.h"
@@ -89,7 +90,7 @@ public:
         return m_Handler;
     }
 
-    const SkMatrix44 &getMatrix() const
+    const SkM44 &getMatrix() const
     {
         return m_Transform;
     }
@@ -173,7 +174,7 @@ public:
 
 protected:
     /* Hold the current matrix (model) sent to the Vertex shader */
-    SkMatrix44 m_Transform;
+    SkM44 m_Transform;
     CanvasHandler *m_Handler;
     GLState *m_GLState;
     GLResources m_Resources;

@@ -98,14 +98,14 @@ void Canvas3DContext::flush()
 {
     GL_CALL(Flush());
 
-    GL_CALL(BindFramebuffer(GR_GL_READ_FRAMEBUFFER, m_GLObjects.fbo_sampled));
-    GL_CALL(BindFramebuffer(GR_GL_DRAW_FRAMEBUFFER, m_GLObjects.fbo));
+    GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, m_GLObjects.fbo_sampled));
+    GL_CALL(BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_GLObjects.fbo));
 
     GL_CALL(BlitFramebuffer(0, 0, m_Device.width, m_Device.height, 0, 0,
                             m_Device.width, m_Device.height,
-                            GR_GL_COLOR_BUFFER_BIT, GR_GL_NEAREST));
+                            GL_COLOR_BUFFER_BIT, GL_NEAREST));
 
-    GL_CALL(BindFramebuffer(GR_GL_FRAMEBUFFER, m_GLObjects.fbo_sampled));
+    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, m_GLObjects.fbo_sampled));
 }
 
 uint32_t Canvas3DContext::getTextureID() const
@@ -192,32 +192,32 @@ bool Canvas3DContext::createFBO(int width, int height)
         m_GLState->setShared(false);
     }
 
-    GL_CALL(Enable(GR_GL_MULTISAMPLE));
+    GL_CALL(Enable(GL_MULTISAMPLE));
 
     /*
         Following call are made on the newly created OpenGL Context
     */
     GL_CALL(GenTextures(1, &m_GLObjects.texture));
-    GL_CALL(BindTexture(GR_GL_TEXTURE_2D, m_GLObjects.texture));
+    GL_CALL(BindTexture(GL_TEXTURE_2D, m_GLObjects.texture));
 
-    GL_CALL(TexParameteri(GR_GL_TEXTURE_2D, GR_GL_TEXTURE_MIN_FILTER,
-                          GR_GL_LINEAR));
-    GL_CALL(TexParameteri(GR_GL_TEXTURE_2D, GR_GL_TEXTURE_MAG_FILTER,
-                          GR_GL_LINEAR));
+    GL_CALL(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                          GL_LINEAR));
+    GL_CALL(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                          GL_LINEAR));
 
     /* Allocate memory for the new texture */
-    GL_CALL(TexImage2D(GR_GL_TEXTURE_2D, 0, GR_GL_RGBA, width, height, 0,
-                       GR_GL_RGBA, GR_GL_UNSIGNED_BYTE, NULL));
+    GL_CALL(TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                       GL_RGBA, GL_UNSIGNED_BYTE, NULL));
 
-    GL_CALL(BindTexture(GR_GL_TEXTURE_2D, 0));
+    GL_CALL(BindTexture(GL_TEXTURE_2D, 0));
 
     /* Generate the FBO */
     GL_CALL(GenFramebuffers(1, &m_GLObjects.fbo));
-    GL_CALL(BindFramebuffer(GR_GL_FRAMEBUFFER, m_GLObjects.fbo));
+    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, m_GLObjects.fbo));
 
     /* Set the FBO backing store using the new texture */
-    GL_CALL(FramebufferTexture2D(GR_GL_FRAMEBUFFER, GR_GL_COLOR_ATTACHMENT0,
-                                 GR_GL_TEXTURE_2D, m_GLObjects.texture, 0));
+    GL_CALL(FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                 GL_TEXTURE_2D, m_GLObjects.texture, 0));
 
     if (!validateCurrentFBO()) {
         ndm_log(NDM_LOG_ERROR, "Canvas3DContext", "Failed on FBO step 1");
@@ -226,27 +226,27 @@ bool Canvas3DContext::createFBO(int width, int height)
     }
 
     GL_CALL(GenFramebuffers(1, &m_GLObjects.fbo_sampled));
-    GL_CALL(BindFramebuffer(GR_GL_FRAMEBUFFER, m_GLObjects.fbo_sampled));
+    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, m_GLObjects.fbo_sampled));
 
     /* Generate color render buffer */
     GL_CALL(GenRenderbuffers(1, &m_GLObjects.colorbuffer));
-    GL_CALL(BindRenderbuffer(GR_GL_RENDERBUFFER, m_GLObjects.colorbuffer));
-    GL_CALL(RenderbufferStorageMultisample(GR_GL_RENDERBUFFER, 4, GR_GL_RGBA8,
+    GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, m_GLObjects.colorbuffer));
+    GL_CALL(RenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8,
                                            width, height));
-    GL_CALL(FramebufferRenderbuffer(GR_GL_FRAMEBUFFER, GR_GL_COLOR_ATTACHMENT0,
-                                    GR_GL_RENDERBUFFER,
+    GL_CALL(FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                    GL_RENDERBUFFER,
                                     m_GLObjects.colorbuffer));
 
     /* Generate depth render buffer */
     GL_CALL(GenRenderbuffers(1, &m_GLObjects.renderbuffer));
-    GL_CALL(BindRenderbuffer(GR_GL_RENDERBUFFER, m_GLObjects.renderbuffer));
-    GL_CALL(RenderbufferStorageMultisample(GR_GL_RENDERBUFFER, 4,
+    GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, m_GLObjects.renderbuffer));
+    GL_CALL(RenderbufferStorageMultisample(GL_RENDERBUFFER, 4,
                                            GL_DEPTH24_STENCIL8, width, height));
-    GL_CALL(FramebufferRenderbuffer(GR_GL_FRAMEBUFFER, GR_GL_DEPTH_ATTACHMENT,
-                                    GR_GL_RENDERBUFFER,
+    GL_CALL(FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                                    GL_RENDERBUFFER,
                                     m_GLObjects.renderbuffer));
-    GL_CALL(FramebufferRenderbuffer(GR_GL_FRAMEBUFFER, GR_GL_STENCIL_ATTACHMENT,
-                                    GR_GL_RENDERBUFFER,
+    GL_CALL(FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT,
+                                    GL_RENDERBUFFER,
                                     m_GLObjects.renderbuffer));
 
     if (!validateCurrentFBO()) {
@@ -255,23 +255,23 @@ bool Canvas3DContext::createFBO(int width, int height)
         return false;
     }
 
-    GL_CALL(BindRenderbuffer(GR_GL_RENDERBUFFER, 0));
+    GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, 0));
     GL_CALL(ClearColor(0., 0., 0., 0.));
 
     GL_CALL(Viewport(0, 0, width, height));
 
 #ifndef NIDIUM_OPENGLES2
-    GL_CALL(Enable(GR_GL_VERTEX_PROGRAM_POINT_SIZE));
+    GL_CALL(Enable(GL_VERTEX_PROGRAM_POINT_SIZE));
 
     /* Vertex Array Buffer are required in GL3.0+ */
     GL_CALL(GenVertexArrays(1, &m_GLObjects.vao));
     GL_CALL(BindVertexArray(m_GLObjects.vao));
 #endif
 
-    GL_CALL(FrontFace(GR_GL_CCW));
+    GL_CALL(FrontFace(GL_CCW));
 
     // Cull face is disable by default on WebGL
-    GL_CALL(Disable(GR_GL_CULL_FACE));
+    GL_CALL(Disable(GL_CULL_FACE));
 
     return true;
 }

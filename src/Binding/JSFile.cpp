@@ -365,7 +365,7 @@ bool JSFile::JS_write(JSContext *cx, JS::CallArgs &args)
         JS::RootedString str(cx, args[0].toString());
         JSAutoByteString cstr;
 
-        if (strcmp(m_Encoding, "utf8") == 0) {
+        if (m_Encoding && strcmp(m_Encoding, "utf8") == 0) {
             cstr.encodeUtf8(cx, str);
         } else {
             cstr.encodeLatin1(cx, str);
@@ -700,7 +700,7 @@ bool JSFile::JS_writeSync(JSContext *cx, JS::CallArgs &args)
         JS::RootedString str(cx, args[0].toString());
         JSAutoByteString cstr;
 
-        if (strcmp(m_Encoding, "utf8") == 0) {
+        if (m_Encoding && strcmp(m_Encoding, "utf8") == 0) {
             cstr.encodeUtf8(cx, str);
         } else {
             cstr.encodeLatin1(cx, str);

@@ -10,9 +10,8 @@
 #include <stdbool.h>
 #include <ctype.h>
 
-#include <SkTypeface.h>
-#include <SkStream.h>
-#include <SkData.h>
+#include "include/core/SkData.h"
+#include "include/core/SkTypeface.h"
 
 #include "Binding/JSUtils.h"
 
@@ -230,7 +229,6 @@ bool JSDocument::JS_getScreenData(JSContext *cx, JS::CallArgs &args)
 
 bool JSDocument::JS_toDataArray(JSContext *cx, JS::CallArgs &args)
 {
-    SkData *data;
     int width, height;
 
     CanvasHandler *rootHandler = Context::GetObject<Frontend::Context>(cx)->getRootHandler();
@@ -243,7 +241,8 @@ bool JSDocument::JS_toDataArray(JSContext *cx, JS::CallArgs &args)
         return true;            
     }
 
-    data = simg->getPNG();
+    sk_sp<SkData> data = simg->getPNG();
+    delete simg;
 
     if (!data) {
         JS::WarnUTF8(cx, "Couldnt read PNG data from surface");
@@ -278,9 +277,6 @@ bool JSDocument::JS_toDataArray(JSContext *cx, JS::CallArgs &args)
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 
     args.rval().setObjectOrNull(dataObject);
-
-    SkSafeUnref(data);
-    delete simg;
 
     return true;
 }
@@ -387,12 +383,10 @@ bool JSDocument::loadFont(const char *path,
         return false;
     }
 
-    SkMemoryStream *skmemory = new SkMemoryStream(data, len, true);
+    sk_sp<SkTypeface> tf = SkiaContext::CreateTypeface(data, len);
     free(data);
 
-    sk_sp<SkTypeface> tf = SkTypeface::MakeFromStream(skmemory);
-    if (tf == NULL) {
-        delete skmemory;
+    if (!tf) {
         return false;
     }
 

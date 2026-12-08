@@ -14,26 +14,43 @@
 #include <unistd.h>
 #include <math.h>
 
-#define NIDIUM_SKIA_CACHE_MAX_RESOURCES 4096
 #define NIDIUM_SKIA_CACHE_MAX_BYTES (256 * 1024 * 1024)
 
 #if defined(__linux__) && !defined(UINT32_MAX)
 #define UINT32_MAX 4294967295u
 #endif
 
-#include <SkGpuDevice.h>
-#include <SkBlurDrawLooper.h>
-#include <SkColorFilter.h>
-#include <SkParse.h>
-#include <SkTypeface.h>
-#include <SkLightingImageFilter.h>
-#include <SkStream.h>
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorFilter.h"
+#include "include/core/SkData.h"
+#include "include/core/SkFontMetrics.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkMaskFilter.h"
+#include "include/core/SkMatrix.h"
+#include "include/core/SkTypeface.h"
+#include "include/effects/SkImageFilters.h"
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/GrRecordingContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+#include "include/gpu/ganesh/gl/GrGLDirectContext.h"
+#include "include/gpu/ganesh/gl/GrGLInterface.h"
+#include "include/utils/SkParse.h"
+#ifdef __APPLE__
+#include "include/ports/SkFontMgr_mac_ct.h"
+#else
+#include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
+#endif
 
 #include "Interface/SystemInterface.h"
 
 #include "Graphics/Image.h"
 #include "Graphics/Gradient.h"
-#include "Graphics/ShadowLooper.h"
+#include "Graphics/GLContext.h"
 #include "Binding/JSDocument.h"
 #include "Binding/JSCanvas2DContext.h"
 
@@ -68,12 +85,10 @@ static struct _nidium_blend_mode
                           { NULL, SkBlendMode::kSrcOver} };
 
 // {{{ Static funcs and macros
-//#define CANVAS_FLUSH() canvas->flush()
-#define CANVAS_FLUSH()
-
 /* Current SkPaint (change during a this::save()/restore()) */
-#define PAINT m_State->m_Paint
-#define PAINT_STROKE m_State->m_PaintStroke
+#define PAINT (&m_State->m_Paint)
+#define PAINT_STROKE (&m_State->m_PaintStroke)
+#define FONT (&m_State->m_Font)
 
 /* TODO: Move this to an util file */
 #define WHITESPACE      \
@@ -190,26 +205,24 @@ static inline double calcHue(double temp1, double temp2, double hueVal)
     return temp1;
 }
 
+/* Convert the blur of a shadow to the standard deviation expected by Skia */
+static inline SkScalar BlurToSigma(double blur)
+{
+    return blur > 0 ? 0.57735f * blur + 0.5f : 0;
+}
+
 static inline bool isBreakable(const unsigned char c)
 {
     return (c == ' ' || c == '.' || c == ',' || c == '-' /*|| c == 0xAD*/);
 }
 
 SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface)
-    : m_CanvasBindMode(SkiaContext::BIND_NO), m_State(NULL),
-      m_PaintSystem(NULL), m_CurrentPath(NULL), m_GlobalAlpha(0),
-      m_AsComposite(0), m_Screen(NULL), m_CurrentShadow({ 0, 0, 0, 0 }),
-      m_Debug(false), m_FontSkew(-0.25), m_CSurface(surface)
+    : m_CanvasBindMode(SkiaContext::BIND_NO), m_State(new struct _State),
+      m_CSurface(surface), m_FontSkew(-0.25)
 {
     float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
 
     scale(ratio, ratio);
-
-    m_GlobalAlpha = 255;
-    m_CurrentPath = NULL;
-
-    m_State       = new struct _State;
-    m_State->next = NULL;
 
     initPaints();
 
@@ -292,64 +305,50 @@ uint32_t SkiaContext::ParseColor(const char *str)
     return color;
 }
 
+SkFontMgr *SkiaContext::GetFontMgr()
+{
+#ifdef __APPLE__
+    static sk_sp<SkFontMgr> fontMgr = SkFontMgr_New_CoreText(nullptr);
+#else
+    static sk_sp<SkFontMgr> fontMgr
+        = SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
+#endif
+
+    return fontMgr.get();
+}
+
+sk_sp<SkTypeface> SkiaContext::CreateTypeface(const void *data, size_t len)
+{
+    return GetFontMgr()->makeFromData(SkData::MakeWithCopy(data, len));
+}
+
 void SkiaContext::initPaints()
 {
-    m_State->m_Baseline = BASELINE_ALPHABETIC;
+    static sk_sp<SkTypeface> defaultTypeface
+        = GetFontMgr()->legacyMakeTypeface("sans-serif", SkFontStyle());
 
-    PAINT = new SkPaint;
-    /*
-        TODO : setHintingScaleFactor(m_hintingScaleFactor);
-        http://code.google.com/p/webkit-mirror/source/browse/Source/WebCore/platform/graphics/skia/PlatformContextSkia.cpp#363
-    */
-    memset(&m_CurrentShadow, 0, sizeof(Shadow_t));
-    m_CurrentShadow.m_Color = SkColorSetARGB(0, 0, 0, 0);
-
-    PAINT->setARGB(255, 0, 0, 0);
-    PAINT->setAntiAlias(true);
-    PAINT->setDither(true);
-    PAINT->setLCDRenderText(false);
+    for (SkPaint *paint : { PAINT, PAINT_STROKE }) {
+        paint->setColor(SK_ColorBLACK);
+        paint->setAntiAlias(true);
+        paint->setDither(true);
+    }
 
     PAINT->setStyle(SkPaint::kFill_Style);
-    PAINT->setFilterQuality(kNone_SkFilterQuality);
-
-    PAINT->setSubpixelText(true);
-    PAINT->setAutohinted(true);
-    PAINT->setHinting(SkPaint::kFull_Hinting);
-
-    m_PaintSystem = new SkPaint;
-
-    m_PaintSystem->setARGB(255, 255, 0, 0);
-    m_PaintSystem->setAntiAlias(true);
-    // paint_system->setLCDRenderText(true);
-    m_PaintSystem->setStyle(SkPaint::kFill_Style);
-    PAINT->setSubpixelText(true);
-    PAINT->setAutohinted(true);
-
-    PAINT_STROKE = new SkPaint;
-
-    PAINT_STROKE->setARGB(255, 0, 0, 0);
-    PAINT_STROKE->setAntiAlias(true);
-    // PAINT_STROKE->setLCDRenderText(true);
     PAINT_STROKE->setStyle(SkPaint::kStroke_Style);
-    PAINT_STROKE->setSubpixelText(true);
-    PAINT_STROKE->setAutohinted(true);
-    PAINT_STROKE->setHinting(SkPaint::kFull_Hinting);
-    PAINT_STROKE->setDither(true);
-    PAINT_STROKE->setFilterQuality(kNone_SkFilterQuality);
 
+    FONT->setTypeface(defaultTypeface);
+    FONT->setEdging(SkFont::Edging::kAntiAlias);
+    FONT->setSubpixel(true);
+    FONT->setForceAutoHinting(true);
 #ifdef __APPLE__
-    // The default font of skia, "Lucida Sans", isn't shipped with macOS anymore. In
-    // such case CoreText returns a random font
-    static sk_sp<SkTypeface> defaultTypeface
-        = SkTypeface::MakeFromName("sans-serif", SkFontStyle());
-    PAINT->setTypeface(defaultTypeface);
-    PAINT_STROKE->setTypeface(defaultTypeface);
+    /* CoreText doesn't hint. For Skia anything else than kNone means bolder glyphs */
+    FONT->setHinting(SkFontHinting::kNone);
+#else
+    FONT->setHinting(SkFontHinting::kFull);
 #endif
 
     this->setLineWidth(1);
     this->setMiterLimit(10);
-
-    m_AsComposite = 0;
 }
 
 SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
@@ -357,7 +356,7 @@ SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
 {
     float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
 
-    GrContext *gr = GetGrContext(fctx);
+    GrDirectContext *gr = GetGrContext(fctx);
 
     if (!gr) {
         ndm_log(NDM_LOG_ERROR, "SkiaContext", "Can't resolve GrContext");
@@ -384,25 +383,21 @@ SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
 sk_sp<SkSurface> SkiaContext::CreateGLSurface(int width, int height,
     Frontend::Context *fctx, int fbo)
 {
-    GrContext *gr = GetGrContext(fctx);
+    GrDirectContext *gr = GetGrContext(fctx);
 
     if (!gr) {
         ndm_log(NDM_LOG_ERROR, "SkiaContext", "Can't resolve GrContext");
         return nullptr;
     }
 
-    GrBackendRenderTargetDesc desc;
+    GrGLFramebufferInfo info;
 
-    desc.fWidth       = width;
-    desc.fHeight      = height;
-    desc.fConfig      = kSkia8888_GrPixelConfig;
-    desc.fOrigin      = kBottomLeft_GrSurfaceOrigin;
-    desc.fStencilBits = 0;
-    desc.fSampleCnt   = 0;
+    info.fFBOID  = fbo;
+    info.fFormat = GL_RGBA8;
 
-    desc.fRenderTargetHandle = fbo;
-
-    return SkSurface::MakeFromBackendRenderTarget(gr, desc, nullptr);
+    return SkSurfaces::WrapBackendRenderTarget(
+        gr, GrBackendRenderTargets::MakeGL(width, height, 0, 0, info),
+        kBottomLeft_GrSurfaceOrigin, kRGBA_8888_SkColorType, nullptr, nullptr);
 }
 
 SkiaContext *SkiaContext::CreateWithFBOBackend(Frontend::Context *fctx,
@@ -428,74 +423,47 @@ SkiaContext *SkiaContext::CreateWithFBOBackend(Frontend::Context *fctx,
     return skcontext;
 }
 
-GrContext *SkiaContext::CreateGrContext(GLContext *glcontext)
+sk_sp<GrDirectContext> SkiaContext::CreateGrContext(GLContext *glcontext)
 {
-    const GrGLInterface *interface = nullptr;
-    GrContext *context             = nullptr;
+    sk_sp<GrDirectContext> context = GrDirectContexts::MakeGL(glcontext->iface());
 
-    if ((interface = glcontext->iface()) == nullptr) {
-        ndm_logf(NDM_LOG_ERROR, "SkiaContext", "Can't get OpenGL interface");
-        return nullptr;
+    if (context) {
+        context->setResourceCacheLimit(NIDIUM_SKIA_CACHE_MAX_BYTES);
     }
-
-    context = GrContext::Create(kOpenGL_GrBackend, (GrBackendContext)interface);
-
-    if (context == nullptr) {
-        return nullptr;
-    }
-
-    context->setResourceCacheLimits(NIDIUM_SKIA_CACHE_MAX_RESOURCES,
-        NIDIUM_SKIA_CACHE_MAX_BYTES);
 
     return context;
 }
 
 uint32_t SkiaContext::getOpenGLTextureId()
 {
-    GrGLTextureInfo *glinfo = (GrGLTextureInfo *)getSurface()->getTextureHandle(SkSurface::kFlushRead_BackendHandleAccess);
+    GrGLTextureInfo info;
+    GrBackendTexture texture = SkSurfaces::GetBackendTexture(
+        getSurface().get(), SkSurfaces::BackendHandleAccess::kFlushRead);
 
-    if (!glinfo) {
+    if (!texture.isValid() || !GrBackendTextures::GetGLTextureInfo(texture, &info)) {
         return 0;
     }
 
-    return glinfo->fID;
+    return info.fID;
 }
 
-GrContext *SkiaContext::GetGrContext(Frontend::Context *fctx)
+GrDirectContext *SkiaContext::GetGrContext(Frontend::Context *fctx)
 {
     Frontend::LocalContext *lc = Frontend::LocalContext::Get();
-    GrContext *gr = lc->getGrContext();
+    GrDirectContext *gr        = lc->getGrContext();
 
     if (!gr && fctx != nullptr) {
-        gr = CreateGrContext(fctx->getGLState()->getNidiumGLContext());
+        /* Lives as long as the process, like the main GL context */
+        gr = CreateGrContext(fctx->getGLState()->getNidiumGLContext()).release();
         lc->setGrContext(gr);
     }
 
     return gr;
 }
 
-GrContext *SkiaContext::getGrContext()
-{
-    return getCanvas()->getGrContext();
-}
-
 void SkiaContext::resetGrBackendContext(uint32_t flag)
 {
-    GrContext *context = getCanvas()->getGrContext();
-
-#ifdef DEBUG
-    context->resetContext(kAll_GrBackendState);
-
-    return;
-#endif
-
-    if (flag == 0) {
-        flag = kProgram_GrGLBackendState | kTextureBinding_GrGLBackendState
-               | kVertex_GrGLBackendState | kView_GrGLBackendState
-               | kBlend_GrGLBackendState;
-    }
-
-    context->resetContext(flag);
+    GetGrContext()->resetContext(flag ? flag : kAll_GrBackendState);
 }
 
 bool SkiaContext::setSize(float width, float height, bool redraw)
@@ -526,24 +494,8 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
 }
 
 
-void glcb(const GrGLInterface *)
-{
-    ndm_log(NDM_LOG_INFO, "Canvas", "Got a gl call");
-}
-
-
-/* TODO: check if there is a best way to do this;
-    context->clear() ?
-*/
 void SkiaContext::clearRect(double x, double y, double width, double height)
 {
-    /*
-    SkPaint paint;
-    platformContext()->setupPaintForFilling(&paint);
-    paint.setXfermodeMode(SkXfermode::kClear_Mode);
-*/
-    // CANVAS_FLUSH();
-    // glClear(GL_COLOR_BUFFER_BIT);
     SkRect r;
     SkPaint clearPaint;
 
@@ -555,72 +507,59 @@ void SkiaContext::clearRect(double x, double y, double width, double height)
     clearPaint.setBlendMode(SkBlendMode::kClear);
 
     getCanvas()->drawRect(r, clearPaint);
-
-    CANVAS_FLUSH();
 }
 
-void SkiaContext::system(const char *text, int x, int y)
+SkMatrix SkiaContext::getMatrix() const
 {
-    getCanvas()->drawText(text, strlen(text), SkIntToScalar(x), SkIntToScalar(y),
-                       *m_PaintSystem);
-
-    CANVAS_FLUSH();
+    return getCanvas()->getLocalToDeviceAs3x3();
 }
 
-sk_sp<ShadowLooper> SkiaContext::buildShadow()
+template <typename F>
+void SkiaContext::drawWithShadow(const SkPaint &paint, F draw)
 {
-    if (m_CurrentShadow.m_Blur == 0) {
-        return nullptr;
+    const Shadow_t &shadow = m_State->m_Shadow;
+    SkCanvas *canvas       = getCanvas();
+
+    if (shadow.m_Blur > 0 && SkColorGetA(shadow.m_Color) != 0) {
+        SkPaint shadowPaint(paint);
+
+        shadowPaint.setColor(shadow.m_Color);
+        shadowPaint.setAlphaf(shadowPaint.getAlphaf() * paint.getAlphaf());
+        shadowPaint.setShader(nullptr);
+        shadowPaint.setMaskFilter(SkMaskFilter::MakeBlur(
+            kNormal_SkBlurStyle, BlurToSigma(shadow.m_Blur), false));
+
+        canvas->save();
+        /* Neither the offset nor the blur are affected by the transformation */
+        canvas->setMatrix(getMatrix().postTranslate(shadow.m_X, shadow.m_Y));
+        draw(canvas, shadowPaint);
+        canvas->restore();
     }
 
-    return ShadowLooper::Make(SkDoubleToScalar(m_CurrentShadow.m_Blur),
-                                SkDoubleToScalar(m_CurrentShadow.m_X),
-                                SkDoubleToScalar(m_CurrentShadow.m_Y),
-                                m_CurrentShadow.m_Color,
-                                SkBlurDrawLooper::kIgnoreTransform_BlurFlag
-                                    | SkBlurDrawLooper::kHighQuality_BlurFlag);
+    draw(canvas, paint);
 }
 
 void SkiaContext::beginPath()
 {
-    if (m_CurrentPath) {
-        delete m_CurrentPath;
-    }
-
-    m_CurrentPath = new SkPath();
-
-    // currentPath->moveTo(SkIntToScalar(0), SkIntToScalar(0));
+    m_CurrentPath = std::make_unique<SkPathBuilder>();
 }
 
-/* TODO: bug? looks like we need to add to the previous value (strange) */
 void SkiaContext::moveTo(double x, double y)
 {
     if (!m_CurrentPath) {
         beginPath();
     }
-    const SkMatrix &m = getCanvas()->getTotalMatrix();
-    SkPoint pt        = SkPoint::Make(SkDoubleToScalar(x), SkDoubleToScalar(y));
 
-    SkMatrix::MapPtsProc proc = m.getMapPtsProc();
-
-    proc(m, &pt, &pt, 1);
-
-    m_CurrentPath->moveTo(pt);
+    m_CurrentPath->moveTo(getMatrix().mapPoint(SkPoint::Make(x, y)));
 }
 
 void SkiaContext::lineTo(double x, double y)
 {
-    /* moveTo is set? */
     if (!m_CurrentPath) {
         beginPath();
     }
 
-    const SkMatrix &m = getCanvas()->getTotalMatrix();
-    SkPoint pt        = SkPoint::Make(SkDoubleToScalar(x), SkDoubleToScalar(y));
-
-    SkMatrix::MapPtsProc proc = m.getMapPtsProc();
-
-    proc(m, &pt, &pt, 1);
+    SkPoint pt = getMatrix().mapPoint(SkPoint::Make(x, y));
 
     if (!m_CurrentPath->countPoints()) {
         m_CurrentPath->moveTo(pt);
@@ -629,31 +568,40 @@ void SkiaContext::lineTo(double x, double y)
     }
 }
 
+void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow)
+{
+    SkCanvas *canvas = getCanvas();
+    SkPath path      = m_CurrentPath->snapshot();
+    SkPaint devicePaint(paint);
+
+    if (paint.getShader()) {
+        devicePaint.setShader(paint.getShader()->makeWithLocalMatrix(getMatrix()));
+    }
+
+    auto draw = [&path](SkCanvas *canvas, const SkPaint &paint) {
+        canvas->drawPath(path, paint);
+    };
+
+    /* The matrix was already applied point by point */
+    canvas->save();
+    canvas->resetMatrix();
+
+    if (shadow) {
+        drawWithShadow(devicePaint, draw);
+    } else {
+        draw(canvas, devicePaint);
+    }
+
+    canvas->restore();
+}
+
 void SkiaContext::fill()
 {
     if (!m_CurrentPath) {
         return;
     }
 
-    SkCanvas *canvas = getCanvas();
-
-    sk_sp<SkShader> shader = PAINT->refShader();
-
-    if (shader.get() != nullptr) {
-        sk_sp<SkShader> tmpShader = shader->makeWithLocalMatrix(canvas->getTotalMatrix());
-        PAINT->setShader(tmpShader);
-    }
-    /* The matrix was already applied point by point */
-    canvas->save();
-    canvas->resetMatrix();
-    canvas->drawPath(*m_CurrentPath, *PAINT);
-    canvas->restore();
-
-    if (shader.get() != nullptr) {
-        PAINT->setShader(shader);
-    }
-
-    CANVAS_FLUSH();
+    drawCurrentPath(*PAINT, true);
 }
 
 void SkiaContext::stroke()
@@ -662,34 +610,12 @@ void SkiaContext::stroke()
         return;
     }
 
-    SkCanvas *canvas = getCanvas();
+    SkPaint paint(*PAINT_STROKE);
+    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
 
-    sk_sp<SkShader> shader = PAINT_STROKE->refShader();
+    paint.setStrokeWidth(ratio * paint.getStrokeWidth());
 
-    if (shader.get() != nullptr) {
-        sk_sp<SkShader> tmpShader = shader->makeWithLocalMatrix(canvas->getTotalMatrix());
-        PAINT_STROKE->setShader(tmpShader);
-    }
-
-    /* The matrix was already applied point by point */
-    canvas->save();
-    canvas->resetMatrix();
-
-    SkScalar lineWidth = PAINT_STROKE->getStrokeWidth();
-    float ratio        = SystemInterface::GetInstance()->backingStorePixelRatio();
-
-    PAINT_STROKE->setStrokeWidth(SkFloatToScalar(ratio) * lineWidth);
-
-    canvas->drawPath(*m_CurrentPath, *PAINT_STROKE);
-    PAINT_STROKE->setStrokeWidth(lineWidth);
-
-    canvas->restore();
-
-    if (shader.get() != nullptr) {
-        PAINT_STROKE->setShader(shader);
-    }
-
-    CANVAS_FLUSH();
+    drawCurrentPath(paint, false);
 }
 
 void SkiaContext::closePath()
@@ -707,103 +633,17 @@ void SkiaContext::clip()
         return;
     }
 
-    getCanvas()->clipPath(*m_CurrentPath);
-    CANVAS_FLUSH();
+    getCanvas()->clipPath(m_CurrentPath->snapshot());
 }
-
-/*
-void SkPath::addPath(const SkPath& path, const SkMatrix& matrix) {
-    SkPathRef::Editor(&fPathRef, path.countVerbs(), path.countPoints());
-
-    fIsOval = false;
-
-    RawIter iter(path);
-    SkPoint pts[4];
-    Verb    verb;
-
-    SkMatrix::MapPtsProc proc = matrix.getMapPtsProc();
-
-    while ((verb = iter.next(pts)) != kDone_Verb) {
-        switch (verb) {
-            case kMove_Verb:
-                proc(matrix, &pts[0], &pts[0], 1);
-                this->moveTo(pts[0]);
-                break;
-            case kLine_Verb:
-                proc(matrix, &pts[1], &pts[1], 1);
-                this->lineTo(pts[1]);
-                break;
-            case kQuad_Verb:
-                proc(matrix, &pts[1], &pts[1], 2);
-                this->quadTo(pts[1], pts[2]);
-                break;
-            case kCubic_Verb:
-                proc(matrix, &pts[1], &pts[1], 3);
-                this->cubicTo(pts[1], pts[2], pts[3]);
-                break;
-            case kClose_Verb:
-                this->close();
-                break;
-            default:
-                SkDEBUGFAIL("unknown verb");
-        }
-    }
-}
-
-*/
 
 void SkiaContext::rect(double x, double y, double width, double height)
 {
     if (!m_CurrentPath) {
         beginPath();
     }
-    SkMatrix m = getCanvas()->getTotalMatrix();
 
-    SkRect r
-        = SkRect::MakeXYWH(SkDoubleToScalar(x), SkDoubleToScalar(y),
-                           SkDoubleToScalar(width), SkDoubleToScalar(height));
-
-    SkPath tmpPath;
-
-    tmpPath.addRect(r);
-    tmpPath.transform(m);
-    m_CurrentPath->addPath(tmpPath);
-}
-
-void SkiaContext::addPath(const SkPath &path, SkPath *to)
-{
-    SkPath::Iter iter(path, false);
-    SkPoint pts[4];
-    SkPath::Verb verb;
-    int i = 0;
-
-    while ((verb = iter.next(pts)) != SkPath::kDone_Verb) {
-        switch (verb) {
-            case SkPath::kMove_Verb: {
-                if (i == 0) break;
-                to->moveTo(pts[0]);
-                break;
-            }
-            case SkPath::kLine_Verb:
-                to->lineTo(pts[1]);
-                break;
-            case SkPath::kQuad_Verb:
-                to->quadTo(pts[1], pts[2]);
-                break;
-            case SkPath::kConic_Verb:
-                to->conicTo(pts[1], pts[2], iter.conicWeight());
-                break;
-            case SkPath::kCubic_Verb:
-                to->cubicTo(pts[1], pts[2], pts[3]);
-                break;
-            case SkPath::kClose_Verb:
-                to->close();
-                break;
-            default:
-                break;
-        }
-        i++;
-    }
+    m_CurrentPath->addPath(
+        SkPath::Rect(SkRect::MakeXYWH(x, y, width, height)), getMatrix());
 }
 
 void SkiaContext::arc(
@@ -813,53 +653,29 @@ void SkiaContext::arc(
         return;
     }
 
-    double sweep = endAngle - startAngle;
-    SkMatrix m   = getCanvas()->getTotalMatrix();
+    SkRect oval    = SkRect::MakeLTRB(x - r, y - r, x + r, y + r);
+    SkScalar start = 180 * startAngle / SK_ScalarPI;
+    SkScalar sweep = 180 * (endAngle - startAngle) / SK_ScalarPI;
+    SkPathBuilder arc;
 
-    SkScalar cx     = SkIntToScalar(x);
-    SkScalar cy     = SkIntToScalar(y);
-    SkScalar s360   = SkIntToScalar(360);
-    SkScalar radius = SkIntToScalar(r);
-
-    SkScalar start = SkDoubleToScalar(180 * startAngle / SK_ScalarPI);
-    SkScalar end   = SkDoubleToScalar(180 * sweep / SK_ScalarPI);
-
-    SkRect rect;
-    rect.set(cx - radius, cy - radius, cx + radius, cy + radius);
-
-    SkPath tmppath;
-    bool dropfirst = false;
-
-    if (!m_CurrentPath->isEmpty()) {
-        SkPoint lp;
-        m_CurrentPath->getLastPt(&lp);
-        tmppath.moveTo(lp);
-        dropfirst = true;
-    }
-
-    if (end >= s360 || end <= -s360) {
+    if (sweep >= 360 || sweep <= -360) {
         // Move to the start position (0 sweep means we add a single point).
-        tmppath.arcTo(rect, start, 0, false);
+        arc.arcTo(oval, start, 0, false);
         // Draw the circle.
-        tmppath.addOval(rect);
+        arc.addOval(oval);
         // Force a moveTo the end position.
-        tmppath.arcTo(rect, start + end, 0, true);
+        arc.arcTo(oval, start + sweep, 0, true);
     } else {
-        if (CCW && end > 0) {
-            end -= s360;
-        } else if (!CCW && end < 0) {
-            end += s360;
+        if (CCW && sweep > 0) {
+            sweep -= 360;
+        } else if (!CCW && sweep < 0) {
+            sweep += 360;
         }
-        tmppath.arcTo(rect, start, end, false);
+        arc.arcTo(oval, start, sweep, false);
     }
 
-    /* TODO: do the transform in addPath */
-    tmppath.transform(m);
-    if (dropfirst) {
-        this->addPath(tmppath, m_CurrentPath);
-    } else {
-        m_CurrentPath->addPath(tmppath);
-    }
+    /* kExtend : the current point, if any, is joined to the start of the arc */
+    m_CurrentPath->addPath(arc.detach(), getMatrix(), SkPath::kExtend_AddPathMode);
 }
 
 void SkiaContext::arcTo(int x1, int y1, int x2, int y2, int r)
@@ -871,13 +687,22 @@ void SkiaContext::arcTo(int x1, int y1, int x2, int y2, int r)
         beginPath();
     }
 
-    SkScalar cx1    = SkIntToScalar(x1);
-    SkScalar cy1    = SkIntToScalar(y1);
-    SkScalar cx2    = SkIntToScalar(x2);
-    SkScalar cy2    = SkIntToScalar(y2);
-    SkScalar radius = SkIntToScalar(r);
+    SkMatrix matrix               = getMatrix();
+    std::optional<SkMatrix> toUser = matrix.invert();
+    SkPoint p1                    = SkPoint::Make(x1, y1);
 
-    m_CurrentPath->arcTo(cx1, cy1, cx2, cy2, radius);
+    if (!toUser) {
+        return;
+    }
+
+    /* The radius is in user coordinates, so build the arc there */
+    std::optional<SkPoint> last = m_CurrentPath->getLastPt();
+    SkPathBuilder arc;
+
+    arc.moveTo(last ? toUser->mapPoint(*last) : p1);
+    arc.arcTo(p1, SkPoint::Make(x2, y2), r);
+
+    m_CurrentPath->addPath(arc.detach(), matrix, SkPath::kExtend_AddPathMode);
 }
 
 void SkiaContext::quadraticCurveTo(double cpx, double cpy, double x, double y)
@@ -886,18 +711,14 @@ void SkiaContext::quadraticCurveTo(double cpx, double cpy, double x, double y)
         return;
     }
 
-    SkMatrix m = getCanvas()->getTotalMatrix();
+    SkMatrix m = getMatrix();
+    SkPoint cp = m.mapPoint(SkPoint::Make(cpx, cpy));
 
     if (!m_CurrentPath->countPoints()) {
-        m_CurrentPath->moveTo(SkDoubleToScalar(cpx), SkDoubleToScalar(cpy));
+        m_CurrentPath->moveTo(cp);
     }
 
-    SkPoint cp, p;
-
-    m.mapXY(SkDoubleToScalar(cpx), SkDoubleToScalar(cpy), &cp);
-    m.mapXY(SkDoubleToScalar(x), SkDoubleToScalar(y), &p);
-
-    m_CurrentPath->quadTo(cp, p);
+    m_CurrentPath->quadTo(cp, m.mapPoint(SkPoint::Make(x, y)));
 }
 
 void SkiaContext::bezierCurveTo(
@@ -907,19 +728,15 @@ void SkiaContext::bezierCurveTo(
         return;
     }
 
+    SkMatrix m = getMatrix();
+    SkPoint cp = m.mapPoint(SkPoint::Make(cpx, cpy));
+
     if (!m_CurrentPath->countPoints()) {
-        m_CurrentPath->moveTo(SkDoubleToScalar(cpx), SkDoubleToScalar(cpy));
+        m_CurrentPath->moveTo(cp);
     }
 
-
-    SkMatrix m = getCanvas()->getTotalMatrix();
-    SkPoint p1, p2, p3;
-
-    m.mapXY(SkDoubleToScalar(cpx), SkDoubleToScalar(cpy), &p1);
-    m.mapXY(SkDoubleToScalar(cpx2), SkDoubleToScalar(cpy2), &p2);
-    m.mapXY(SkDoubleToScalar(x), SkDoubleToScalar(y), &p3);
-
-    m_CurrentPath->cubicTo(p1, p2, p3);
+    m_CurrentPath->cubicTo(cp, m.mapPoint(SkPoint::Make(cpx2, cpy2)),
+                           m.mapPoint(SkPoint::Make(x, y)));
 }
 
 void SkiaContext::rotate(double angle)
@@ -939,14 +756,10 @@ void SkiaContext::translate(double x, double y)
 
 void SkiaContext::save()
 {
-    struct _State *nstate = new struct _State;
+    struct _State *nstate = new struct _State(*m_State);
 
-    nstate->m_Paint       = new SkPaint(*PAINT);
-    nstate->m_PaintStroke = new SkPaint(*PAINT_STROKE);
-    nstate->next          = m_State;
-    nstate->m_Baseline    = BASELINE_ALPHABETIC;
-
-    m_State = nstate;
+    nstate->next = m_State;
+    m_State      = nstate;
 
     getCanvas()->save();
 }
@@ -955,8 +768,7 @@ void SkiaContext::restore()
 {
     if (m_State->next) {
         struct _State *dstate = m_State->next;
-        delete m_State->m_Paint;
-        delete m_State->m_PaintStroke;
+
         delete m_State;
 
         m_State = dstate;
@@ -972,69 +784,9 @@ void SkiaContext::skew(double x, double y)
     getCanvas()->skew(SkDoubleToScalar(x), SkDoubleToScalar(y));
 }
 
-/*
-    pointInPath :
-    http://code.google.com/p/webkit-mirror/source/browse/Source/WebCore/platform/graphics/skia/SkiaUtils.cpp#115
-*/
 bool SkiaContext::SkPathContainsPoint(double x, double y)
 {
-    if (m_CurrentPath == NULL) {
-        return false;
-    }
-
-    SkRect bounds       = m_CurrentPath->getBounds();
-    SkPath::FillType ft = SkPath::kWinding_FillType;
-
-    // We can immediately return false if the point is outside the bounding
-    // rect.  We don't use bounds.contains() here, since it would exclude
-    // points on the right and bottom edges of the bounding rect, and we want
-    // to include them.
-    SkScalar fX = SkDoubleToScalar(x);
-    SkScalar fY = SkDoubleToScalar(y);
-    if (fX < bounds.fLeft || fX > bounds.fRight || fY < bounds.fTop
-        || fY > bounds.fBottom)
-        return false;
-
-    // Scale the path to a large size before hit testing for two reasons:
-    // 1) Skia has trouble with coordinates close to the max signed 16-bit
-    // values, so we scale
-    // larger paths down.
-    //    TODO: when Skia is patched to work properly with large values, this
-    //    will not be necessary.
-    // 2) Skia does not support analytic hit testing, so we scale paths up to do
-    // raster hit testing
-    // with subpixel accuracy.
-
-    SkScalar biggestCoord = nidium_max(
-        nidium_max(nidium_max(bounds.fRight, bounds.fBottom), -bounds.fLeft),
-        -bounds.fTop);
-
-    if (SkScalarNearlyZero(biggestCoord)) return false;
-
-    biggestCoord = nidium_max(nidium_max(biggestCoord, fX + 1), fY + 1);
-
-    const SkScalar kMaxCoordinate = SkIntToScalar(1 << 15);
-    SkScalar scale                = kMaxCoordinate / biggestCoord;
-
-    SkRegion rgn;
-    SkRegion clip;
-    SkMatrix m;
-    SkPath scaledPath;
-
-    SkPath::FillType originalFillType = m_CurrentPath->getFillType();
-    m_CurrentPath->setFillType(ft);
-
-    m.setScale(scale, scale);
-    m_CurrentPath->transform(m, &scaledPath);
-
-    int ix = static_cast<int>(floor(0.5 + x * scale));
-    int iy = static_cast<int>(floor(0.5 + y * scale));
-    clip.setRect(ix - 1, iy - 1, ix + 1, iy + 1);
-
-    bool contains = rgn.setPath(scaledPath, clip);
-    m_CurrentPath->setFillType(originalFillType);
-
-    return contains;
+    return m_CurrentPath && m_CurrentPath->snapshot().contains(x, y);
 }
 
 void SkiaContext::itransform(double scalex,
@@ -1044,16 +796,12 @@ void SkiaContext::itransform(double scalex,
                              double translatex,
                              double translatey)
 {
-    SkMatrix m;
+    SkMatrix m = SkMatrix::MakeAll(scalex, skewx, translatex, skewy, scaley,
+                                   translatey, 0, 0, 1);
+    std::optional<SkMatrix> im = m.invert();
 
-    m.setAll(SkDoubleToScalar(scalex), SkDoubleToScalar(skewx),
-             SkDoubleToScalar(translatex), SkDoubleToScalar(skewy),
-             SkDoubleToScalar(scaley), SkDoubleToScalar(translatey), 0, 0, 0);
-
-    SkMatrix im;
-    if (m.invert(&im)) {
-        ndm_log(NDM_LOG_DEBUG, "Canvas", "transformed");
-        getCanvas()->concat(im);
+    if (im) {
+        getCanvas()->concat(*im);
     } else {
         ndm_log(NDM_LOG_ERROR, "Canvas", "Can't revert Matrix");
     }
@@ -1067,25 +815,15 @@ void SkiaContext::transform(double scalex,
                             double translatey,
                             int set)
 {
-    SkMatrix m;
-
     float ratio = 1.0f;
     if (set) {
         ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
     }
 
-    m.setScaleX(SkDoubleToScalar(scalex * ratio));
-    m.setSkewX(SkDoubleToScalar(skewx * ratio));
-    m.setTranslateX(SkDoubleToScalar(translatex * ratio));
-
-    m.setScaleY(SkDoubleToScalar(scaley * ratio));
-    m.setSkewY(SkDoubleToScalar(skewy * ratio));
-    m.setTranslateY(SkDoubleToScalar(translatey * ratio));
-
-    m.setPerspX(0);
-    m.setPerspY(0);
-
-    m.set(SkMatrix::kMPersp2, SK_Scalar1);
+    SkMatrix m = SkMatrix::MakeAll(
+        scalex * ratio, skewx * ratio, translatex * ratio,
+        skewy * ratio, scaley * ratio, translatey * ratio,
+        0, 0, 1);
 
     if (set) {
         getCanvas()->setMatrix(m);
@@ -1151,12 +889,12 @@ uint32_t SkiaContext::getStrokeColor() const
 
 int SkiaContext::getSmooth() const
 {
-    return (int)PAINT->getFilterQuality();
+    return m_State->m_Smooth;
 }
 
 double SkiaContext::getGlobalAlpha() const
 {
-    return (double)m_GlobalAlpha / (double)255;
+    return (double)m_State->m_GlobalAlpha / (double)255;
 }
 
 double SkiaContext::getLineWidth() const
@@ -1183,10 +921,10 @@ void SkiaContext::getPathBounds(double *left,
                                 double *top,
                                 double *bottom)
 {
-    if (m_CurrentPath == NULL) {
+    if (!m_CurrentPath) {
         return;
     }
-    SkRect bounds = m_CurrentPath->getBounds();
+    SkRect bounds = m_CurrentPath->snapshot().getBounds();
 
     *left   = SkScalarToDouble(bounds.fLeft);
     *right  = SkScalarToDouble(bounds.fRight);
@@ -1226,14 +964,7 @@ const char *SkiaContext::getLineJoin() const
 void SkiaContext::drawRect(
     double x, double y, double width, double height, int stroke)
 {
-    SkRect r;
-
-    r.setXYWH(SkDoubleToScalar(x), SkDoubleToScalar(y), SkDoubleToScalar(width),
-              SkDoubleToScalar(height));
-
-    getCanvas()->drawRect(r, (stroke ? *PAINT_STROKE : *PAINT));
-
-    CANVAS_FLUSH();
+    drawRect(x, y, width, height, 0, 0, stroke);
 }
 
 void SkiaContext::drawLine(double x1, double y1, double x2, double y2)
@@ -1251,63 +982,87 @@ void SkiaContext::drawRect(double x,
                            double ry,
                            int stroke)
 {
-    SkRect r;
+    SkRect r  = SkRect::MakeXYWH(x, y, width, height);
+    auto draw = [&](SkCanvas *canvas, const SkPaint &paint) {
+        if (rx > 0 && ry > 0) {
+            canvas->drawRoundRect(r, rx, ry, paint);
+        } else {
+            canvas->drawRect(r, paint);
+        }
+    };
 
-    r.setXYWH(SkDoubleToScalar(x), SkDoubleToScalar(y), SkDoubleToScalar(width),
-              SkDoubleToScalar(height));
+    if (stroke) {
+        draw(getCanvas(), *PAINT_STROKE);
+    } else {
+        drawWithShadow(*PAINT, draw);
+    }
+}
 
-    getCanvas()->drawRoundRect(r, SkDoubleToScalar(rx), SkDoubleToScalar(ry),
-                            (stroke ? *PAINT_STROKE : *PAINT));
+SkSamplingOptions SkiaContext::getSampling() const
+{
+    switch (m_State->m_Smooth) {
+        case 0:
+            return SkSamplingOptions(SkFilterMode::kNearest);
+        case 1:
+            return SkSamplingOptions(SkFilterMode::kLinear);
+        case 2:
+            return SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear);
+        default:
+            return SkSamplingOptions(SkCubicResampler::Mitchell());
+    }
+}
+
+template <typename F>
+void SkiaContext::drawImageWithShadow(Image *image, F draw)
+{
+    const Shadow_t &shadow = m_State->m_Shadow;
+    SkCanvas *canvas       = getCanvas();
+    SkPaint paint(*PAINT);
+
+    if (!image->m_Image) {
+        return;
+    }
+
+    /* DrawImage must not takes the paint alpha, nor its gradient or pattern */
+    paint.setColor(SK_ColorBLACK);
+    paint.setShader(nullptr);
+
+    if (shadow.m_Blur > 0 && SkColorGetA(shadow.m_Color) != 0) {
+        /* The shadow follows the transparency of the image */
+        SkMatrix matrix = getMatrix();
+        SkScalar sigma  = BlurToSigma(shadow.m_Blur);
+        SkPaint layerPaint(paint);
+
+        layerPaint.setImageFilter(SkImageFilters::DropShadowOnly(
+            shadow.m_X, shadow.m_Y, sigma, sigma, shadow.m_Color, nullptr));
+
+        canvas->save();
+        canvas->resetMatrix();
+        canvas->saveLayer(nullptr, &layerPaint);
+        canvas->setMatrix(matrix);
+        draw(canvas, SkPaint());
+        canvas->restore();
+        canvas->restore();
+    }
+
+    draw(canvas, paint);
 }
 
 void SkiaContext::drawImage(Image *image, double x, double y)
 {
-    SkColor old = PAINT->getColor();
-    PAINT->setColor(SK_ColorBLACK);
-
-    if (image->m_IsCanvas) {
-        ndm_log(NDM_LOG_WARN, "Canvas", "Not implemented");
-        #if 0
-        getCanvas()->drawBitmap(
-            image->m_CanvasRef->getDevice()->accessBitmap(false),
-            SkDoubleToScalar(x), SkDoubleToScalar(y), PAINT);
-        #endif
-
-    } else if (image->m_Image != NULL) {
-        getCanvas()->drawImage(image->m_Image, SkDoubleToScalar(x),
-                             SkDoubleToScalar(y), PAINT);
-    }
-
-    PAINT->setColor(old);
-
-    /* TODO: clear read'd pixel? */
-    CANVAS_FLUSH();
+    drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
+        canvas->drawImage(image->m_Image, x, y, getSampling(), &paint);
+    });
 }
 
 void SkiaContext::drawImage(
     Image *image, double x, double y, double width, double height)
 {
-    SkRect r;
-    r.setXYWH(SkDoubleToScalar(x), SkDoubleToScalar(y), SkDoubleToScalar(width),
-              SkDoubleToScalar(height));
+    SkRect dst = SkRect::MakeXYWH(x, y, width, height);
 
-    SkColor old = PAINT->getColor();
-    PAINT->setColor(SK_ColorBLACK);
-
-    if (image->m_IsCanvas) {
-        ndm_log(NDM_LOG_WARN, "Canvas", "Not implemented");
-        #if 0
-        getCanvas()->drawBitmapRect(
-            image->m_CanvasRef->getDevice()->accessBitmap(false), NULL, r,
-            PAINT);
-        #endif
-    } else if (image->m_Image != NULL) {
-        getCanvas()->drawImageRect(image->m_Image, r, PAINT);
-    }
-
-    PAINT->setColor(old);
-
-    CANVAS_FLUSH();
+    drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
+        canvas->drawImageRect(image->m_Image, dst, getSampling(), &paint);
+    });
 }
 
 void SkiaContext::drawImage(Image *image,
@@ -1320,45 +1075,13 @@ void SkiaContext::drawImage(Image *image,
                             double dwidth,
                             double dheight)
 {
-    SkRect dst;
-    SkIRect src;
+    SkRect src = SkRect::MakeXYWH(sx, sy, swidth, sheight);
+    SkRect dst = SkRect::MakeXYWH(dx, dy, dwidth, dheight);
 
-    SkColor old = PAINT->getColor();
-    /* DrawImage must not takes the paint alpha */
-    PAINT->setColor(SK_ColorBLACK);
-    /* TODO: ->readPixels : switch to accessBitmap; */
-    src.setXYWH(sx, sy, swidth, sheight);
-
-    dst.setXYWH(SkDoubleToScalar(dx), SkDoubleToScalar(dy),
-                SkDoubleToScalar(dwidth), SkDoubleToScalar(dheight));
-
-    if (image->m_IsCanvas) {
-        ndm_log(NDM_LOG_WARN, "Canvas", "Not implemented");
-#if 0
-        SkBitmap bitmapImage;
-
-        image->m_CanvasRef->readPixels(src, &bitmapImage);
-        bitmapImage.setIsVolatile(true);
-
-        getCanvas()->drawBitmapRect(bitmapImage, NULL, dst, PAINT);
-#endif
-    } else if (image->m_Image != NULL) {
-        getCanvas()->drawImageRect(image->m_Image, src, dst, PAINT);
-    }
-
-    PAINT->setColor(old);
-
-    CANVAS_FLUSH();
-}
-
-void SkiaContext::redrawScreen()
-{
-    SkCanvas *canvas = getCanvas();
-
-    canvas->readPixels(SkIRect::MakeSize(canvas->getBaseLayerSize()),
-                         m_Screen);
-    canvas->writePixels(*m_Screen, 0, 0);
-    CANVAS_FLUSH();
+    drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
+        canvas->drawImageRect(image->m_Image, src, dst, getSampling(), &paint,
+                              SkCanvas::kStrict_SrcRectConstraint);
+    });
 }
 
 void SkiaContext::drawPixels(
@@ -1371,7 +1094,7 @@ void SkiaContext::drawPixels(
 
 void SkiaContext::flush()
 {
-    getCanvas()->flush();
+    skgpu::ganesh::FlushAndSubmit(getSurface());
 }
 // }}}
 
@@ -1380,10 +1103,10 @@ void SkiaContext::setGlobalAlpha(double value)
 {
     if (value < 0) return;
 
-    SkScalar maxuint            = SkIntToScalar(255);
-    m_GlobalAlpha               = SkMinScalar(SkDoubleToScalar(value) * maxuint, maxuint);
-    sk_sp<SkColorFilter> filter = SkColorFilter::MakeModeFilter(
-        SkColorSetARGB(m_GlobalAlpha, 255, 255, 255),
+    m_State->m_GlobalAlpha = value >= 1 ? 255 : value * 255;
+
+    sk_sp<SkColorFilter> filter = SkColorFilters::Blend(
+        SkColorSetARGB(m_State->m_GlobalAlpha, 255, 255, 255),
         SkBlendMode::kModulate);
 
     PAINT->setColorFilter(filter);
@@ -1392,42 +1115,31 @@ void SkiaContext::setGlobalAlpha(double value)
 
 void SkiaContext::setFontSize(double size)
 {
-    SkScalar ssize = SkDoubleToScalar(size);
-    PAINT->setTextSize(ssize);
-    PAINT_STROKE->setTextSize(ssize);
+    FONT->setSize(SkDoubleToScalar(size));
 }
 
 void SkiaContext::setFontStyle(const char *style)
 {
-    PAINT->setFakeBoldText((strcasestr(style, "bold")));
-    //PAINT->setUnderlineText((strcasestr(style, "underline")));
-    //PAINT->setStrikeThruText((strcasestr(style, "strike")));
-
-    PAINT->setTextSkewX(strcasestr(style, "italic") ? m_FontSkew : 0);
+    FONT->setEmbolden(strcasestr(style, "bold") != nullptr);
+    FONT->setSkewX(strcasestr(style, "italic") ? m_FontSkew : 0);
 }
 
 void SkiaContext::setFontType(const char *str, JSDocument *doc)
 {
+    sk_sp<SkTypeface> tf;
+
     if (doc) {
-        sk_sp<SkTypeface> tf = doc->getFont(str);
-        if (tf) {
-            PAINT->setTypeface(tf);
-            PAINT_STROKE->setTypeface(tf);
-
-            return;
-        }
-    }
-    // JSDocument *jdoc = JSDocument::
-    sk_sp<SkTypeface> tf = SkTypeface::MakeFromName(str, SkFontStyle());
-    // Workarround for skia bug #1648
-    // https://code.google.com/p/skia/issues/detail?id=1648
-    if (tf == NULL) {
-        tf = SkTypeface::MakeFromName(NULL, SkFontStyle());
-        if (tf == NULL) return;
+        tf = doc->getFont(str);
     }
 
-    PAINT->setTypeface(tf);
-    PAINT_STROKE->setTypeface(tf);
+    /* Returns the default font when there is no font named |str| */
+    if (!tf) {
+        tf = GetFontMgr()->legacyMakeTypeface(str, SkFontStyle());
+    }
+
+    if (tf) {
+        FONT->setTypeface(tf);
+    }
 }
 
 bool SkiaContext::setFontFile(const char *str)
@@ -1448,17 +1160,14 @@ bool SkiaContext::setFontFile(const char *str)
         return false;
     }
 
-    SkMemoryStream *skmemory = new SkMemoryStream(data, len, true);
+    sk_sp<SkTypeface> tf = CreateTypeface(data, len);
     free(data);
 
-    sk_sp<SkTypeface> tf = SkTypeface::MakeFromStream(skmemory);
-    if (tf == NULL) {
-        delete skmemory;
+    if (!tf) {
         return false;
     }
 
-    PAINT->setTypeface(tf);
-    PAINT_STROKE->setTypeface(tf);
+    FONT->setTypeface(tf);
 
     return true;
 }
@@ -1485,39 +1194,20 @@ void SkiaContext::setFillColor(JSCanvasPattern *pattern)
                 break;
         }
 
+        sk_sp<SkImage> image = pattern->m_JsImg->getImage()->m_Image;
+
         if (repeat_x && repeat_y) {
-            shader = SkShader::MakeBitmapShader(
-                *pattern->m_JsImg->getImage()->getBitmap(),
-                pattern->m_Mode == JSCanvasPattern::PATTERN_REPEAT_MIRROR
-                    ? SkShader::kMirror_TileMode
-                    : SkShader::kRepeat_TileMode,
-                pattern->m_Mode == JSCanvasPattern::PATTERN_REPEAT_MIRROR
-                    ? SkShader::kMirror_TileMode
-                    : SkShader::kRepeat_TileMode);
+            SkTileMode tileMode
+                = pattern->m_Mode == JSCanvasPattern::PATTERN_REPEAT_MIRROR
+                      ? SkTileMode::kMirror
+                      : SkTileMode::kRepeat;
+
+            shader = image->makeShader(tileMode, tileMode, getSampling());
         } else {
-            SkShader::TileMode tileModeX = repeat_x ? SkShader::kRepeat_TileMode
-                                                    : SkShader::kClamp_TileMode;
-            SkShader::TileMode tileModeY = repeat_y ? SkShader::kRepeat_TileMode
-                                                    : SkShader::kClamp_TileMode;
-
-            int expandW = repeat_x ? 0 : 1;
-            int expandH = repeat_y ? 0 : 1;
-
-            sk_sp<SkImage> bm = pattern->m_JsImg->getImage()->m_Image;
-
-            sk_sp<SkSurface> surface = SkSurface::MakeRasterN32Premul
-                (bm->width() + expandW, bm->height() + expandH);
-
-            surface->getCanvas()->clear(SK_ColorTRANSPARENT);
-
-            SkPaint paint;
-            paint.setBlendMode(SkBlendMode::kSrc);
-
-            surface->getCanvas()->drawImage(bm.get(), 0, 0, &paint);
-
-            sk_sp<SkImage> expandedImage = surface->makeImageSnapshot();
-
-            shader = expandedImage->makeShader(tileModeX, tileModeY);
+            /* Nothing is drawn outside of the image when it isn't repeated */
+            shader = image->makeShader(
+                repeat_x ? SkTileMode::kRepeat : SkTileMode::kDecal,
+                repeat_y ? SkTileMode::kRepeat : SkTileMode::kDecal, getSampling());
         }
 
         PAINT->setColor(SK_ColorBLACK);
@@ -1583,60 +1273,34 @@ void SkiaContext::setStrokeColor(uint32_t color)
 
 void SkiaContext::setShadowOffsetX(double x)
 {
-    if (m_CurrentShadow.m_X == x) return;
-    m_CurrentShadow.m_X = x;
-    PAINT->setLooper(buildShadow());
+    m_State->m_Shadow.m_X = x;
 }
 
 void SkiaContext::setShadowOffsetY(double y)
 {
-    if (m_CurrentShadow.m_Y == y) return;
-    m_CurrentShadow.m_Y = y;
-    PAINT->setLooper(buildShadow());
+    m_State->m_Shadow.m_Y = y;
 }
 
 void SkiaContext::setShadowBlur(double blur)
 {
-    if (m_CurrentShadow.m_Blur == blur) return;
-    m_CurrentShadow.m_Blur = blur;
-
-    PAINT->setLooper(buildShadow());
+    m_State->m_Shadow.m_Blur = blur;
 }
 
 void SkiaContext::setShadowColor(const char *str)
 {
-    SkColor color = ParseColor(str);
-
-    if (m_CurrentShadow.m_Color == color) return;
-    m_CurrentShadow.m_Color = color;
-
-    PAINT->setLooper(buildShadow());
+    m_State->m_Shadow.m_Color = ParseColor(str);
 }
 
+/*
+    Quality of the images when they are scaled :
+        0 : none (nearest pixel)
+        1 : low (bilinear)
+        2 : medium (bilinear + mipmaps)
+        3 : high (bicubic)
+*/
 void SkiaContext::setSmooth(bool val, int quality)
 {
-    SkFilterQuality fquality = kNone_SkFilterQuality;
-
-    if (val) {
-        switch (quality) {
-            case 0:
-                fquality = kNone_SkFilterQuality;
-                break;
-            case 1:
-                fquality = kLow_SkFilterQuality;
-                break;
-            case 2:
-                fquality = kMedium_SkFilterQuality;
-                break;
-            case 3:
-            default:
-                fquality = kHigh_SkFilterQuality;
-                break;
-        }
-    }
-
-    PAINT->setFilterQuality(fquality);
-    PAINT_STROKE->setFilterQuality(fquality);
+    m_State->m_Smooth = val ? nidium_max(0, nidium_min(quality, 3)) : 0;
 }
 
 void SkiaContext::setGlobalComposite(const char *str)
@@ -1649,8 +1313,6 @@ void SkiaContext::setGlobalComposite(const char *str)
             break;
         }
     }
-
-    m_AsComposite = 1;
 }
 
 void SkiaContext::setLineWidth(double size)
@@ -1683,12 +1345,12 @@ void SkiaContext::setLineJoin(const char *joinStyle)
 // }}}
 
 // {{{ Text
-/* TODO: bug with alpha */
 void SkiaContext::drawText(const char *text, int x, int y, bool stroke)
 {
-    SkPaint::FontMetrics metrics;
-    PAINT->getFontMetrics(&metrics);
+    SkFontMetrics metrics;
+    FONT->getMetrics(&metrics);
 
+    size_t len  = strlen(text);
     SkScalar sx = SkIntToScalar(x), sy = SkIntToScalar(y);
 
     switch (m_State->m_Baseline) {
@@ -1707,10 +1369,26 @@ void SkiaContext::drawText(const char *text, int x, int y, bool stroke)
             break;
     }
 
-    getCanvas()->drawText(text, strlen(text), sx, sy,
-                       (stroke ? *PAINT_STROKE : *PAINT));
+    switch (m_State->m_TextAlign) {
+        case TEXT_ALIGN_CENTER:
+            sx -= measureText(text, len) / 2;
+            break;
+        case TEXT_ALIGN_RIGHT:
+            sx -= measureText(text, len);
+            break;
+        default:
+            break;
+    }
 
-    CANVAS_FLUSH();
+    auto draw = [&](SkCanvas *canvas, const SkPaint &paint) {
+        canvas->drawSimpleText(text, len, SkTextEncoding::kUTF8, sx, sy, *FONT, paint);
+    };
+
+    if (stroke) {
+        draw(getCanvas(), *PAINT_STROKE);
+    } else {
+        drawWithShadow(*PAINT, draw);
+    }
 }
 
 void SkiaContext::textBaseline(const char *mode)
@@ -1733,16 +1411,11 @@ void SkiaContext::textBaseline(const char *mode)
 void SkiaContext::textAlign(const char *mode)
 {
     if (strcasecmp("left", mode) == 0 || strcasecmp("start", mode) == 0) {
-        PAINT->setTextAlign(SkPaint::kLeft_Align);
-        PAINT_STROKE->setTextAlign(SkPaint::kLeft_Align);
-
+        m_State->m_TextAlign = TEXT_ALIGN_LEFT;
     } else if (strcasecmp("center", mode) == 0) {
-        PAINT->setTextAlign(SkPaint::kCenter_Align);
-        PAINT_STROKE->setTextAlign(SkPaint::kLeft_Align);
-
+        m_State->m_TextAlign = TEXT_ALIGN_CENTER;
     } else if (strcasecmp("right", mode) == 0 || strcasecmp("end", mode) == 0) {
-        PAINT->setTextAlign(SkPaint::kRight_Align);
-        PAINT_STROKE->setTextAlign(SkPaint::kRight_Align);
+        m_State->m_TextAlign = TEXT_ALIGN_RIGHT;
     }
 }
 
@@ -1774,11 +1447,24 @@ double SkiaContext::breakText(const char *str,
         int curLine;
     } curState;
 
-    int i;
+    size_t i;
 
-    SkScalar widths[len];
+    /* Width of the glyph that starts at each byte, 0 for the next bytes of a character */
+    std::vector<SkScalar> widths(len, 0);
+    size_t count = FONT->countText(str, len, SkTextEncoding::kUTF8);
+    /* There can't be more glyphs than bytes, unless |str| isn't valid UTF-8 */
+    std::vector<SkGlyphID> glyphs(count <= len ? count : 0);
+    std::vector<SkScalar> glyphsWidths(glyphs.size());
 
-    PAINT->getTextWidths(str, len, widths);
+    FONT->textToGlyphs(str, len, SkTextEncoding::kUTF8, glyphs);
+    FONT->getWidths(glyphs, glyphsWidths);
+
+    for (size_t byte = 0, glyph = 0; byte < len && glyph < glyphs.size(); byte++) {
+        if ((str[byte] & 0xC0) != 0x80) {
+            widths[byte] = glyphsWidths[glyph++];
+        }
+    }
+
     curState.ptr          = str;
     curState.curWordWidth = SkIntToScalar(0);
     curState.curLineWidth = SkIntToScalar(0);
@@ -1821,12 +1507,12 @@ double SkiaContext::breakText(const char *str,
     if (length) {
         *length = curState.curLine + 1;
     }
-    return (curState.curLine + 1) * PAINT->getFontSpacing();
+    return (curState.curLine + 1) * FONT->getSpacing();
 }
 
 double SkiaContext::measureText(const char *str, size_t length)
 {
-    return SkScalarToDouble(PAINT->measureText(str, length));
+    return FONT->measureText(str, length, SkTextEncoding::kUTF8);
 }
 
 void SkiaContext::surfaceIsGone()
@@ -1839,26 +1525,19 @@ void SkiaContext::surfaceIsGone()
 
 SkiaContext::~SkiaContext()
 {
-    struct _State *nstate = m_State;
-
     if (m_CSurface != nullptr) {
-        getCanvas()->flush();
+        this->flush();
         m_CSurface.get()->dettachSkiaContext(this);
     }
-    while (nstate) {
-        struct _State *tmp = nstate->next;
-        // ndm_printf("Delete pain %p with shader : %p", nstate->paint,
-        // nstate->paint->getShader());
-        delete nstate->m_Paint;
-        delete nstate->m_PaintStroke;
-        delete nstate;
-        nstate = tmp;
+
+    while (m_State) {
+        struct _State *next = m_State->next;
+
+        delete m_State;
+
+        m_State = next;
     }
-
-    if (m_PaintSystem) delete m_PaintSystem;
-    if (m_CurrentPath) delete m_CurrentPath;
 }
-
 
 } // namespace Graphics
 } // namespace Nidium

@@ -10,21 +10,18 @@
 #include <stdlib.h>
 
 #include "Graphics/CanvasHandler.h"
-#include "Graphics/ShadowLooper.h"
 #include "Graphics/CanvasSurface.h"
 
-#include <SkSurface.h>
+#include "include/core/SkFont.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkSamplingOptions.h"
+#include "include/core/SkSurface.h"
 
 class SkCanvas;
-class SkPaint;
-class SkPath;
-class SkBitmap;
-class GrContext;
-class SkGpuDevice;
-
-typedef uint32_t SkPMColor;
-typedef uint32_t SkColor;
-typedef unsigned U8CPU;
+class SkData;
+class SkFontMgr;
+class GrDirectContext;
 
 namespace Nidium {
 namespace Binding {
@@ -36,7 +33,6 @@ namespace Graphics {
 
 class Image;
 class Gradient;
-class ShadowLooper;
 class GLContext;
 
 
@@ -64,13 +60,27 @@ enum _Baseline
     BASELINE_BOTTOM
 };
 
+enum _TextAlign
+{
+    TEXT_ALIGN_LEFT,
+    TEXT_ALIGN_CENTER,
+    TEXT_ALIGN_RIGHT
+};
+
+/* What is saved & restored by save() and restore(), in addition to SkCanvas state */
 struct _State
 {
-    SkPaint *m_Paint;
-    SkPaint *m_PaintStroke;
-    enum _Baseline m_Baseline;
+    SkPaint m_Paint;
+    SkPaint m_PaintStroke;
+    SkFont m_Font;
+    enum _Baseline m_Baseline   = BASELINE_ALPHABETIC;
+    enum _TextAlign m_TextAlign = TEXT_ALIGN_LEFT;
+    Shadow_t m_Shadow           = { 0, 0, 0, 0 };
+    uint8_t m_GlobalAlpha       = 255;
+    /* See setSmooth() */
+    int m_Smooth = 0;
 
-    struct _State *next;
+    struct _State *next = nullptr;
 };
 
 class SkiaContext
@@ -119,6 +129,22 @@ public:
     void resetGrBackendContext(uint32_t flag = 0);
 
 
+    /*
+        Give access to the fonts of the system
+    */
+    static SkFontMgr *GetFontMgr();
+
+    /*
+        Create a font from the content of a TTF, OTF, ... file
+    */
+    static sk_sp<SkTypeface> CreateTypeface(const void *data, size_t len);
+
+    /*
+        Get Skia GPU context.
+        It's lazy created if it's not yet created and |fctx| is set
+    */
+    static GrDirectContext *GetGrContext(Frontend::Context *fctx = nullptr);
+
     static uint32_t ParseColor(const char *str);
     static void GetStringColor(uint32_t color, char *out);
 
@@ -152,12 +178,9 @@ public:
                      double maxWidth,
                      int *length = NULL);
 
-    int bindOnScreen(int width, int height);
     static sk_sp<SkSurface> CreateGLSurface(int width, int height,
         Frontend::Context *fctx, int fbo = 0);
-    int bindGL(int width, int height, Frontend::Context *nctx);
     void flush();
-    void unlink();
 
     int readPixels(int top, int left, int width, int height, uint8_t *pixels);
     void drawPixels(uint8_t *pixels, int width, int height, int x, int y);
@@ -171,7 +194,6 @@ public:
     void drawRect(double x, double y, double width, double height,
         double rx, double ry, int stroke);
     void drawLine(double x1, double y1, double x2, double y2);
-    void system(const char *text, int x, int y);
 
     uint32_t getFillColor() const;
     uint32_t getStrokeColor() const;
@@ -181,22 +203,22 @@ public:
 
     double getShadowOffsetX() const
     {
-        return m_CurrentShadow.m_X;
+        return m_State->m_Shadow.m_X;
     }
 
     double getShadowOffsetY() const
     {
-        return m_CurrentShadow.m_Y;
+        return m_State->m_Shadow.m_Y;
     }
 
     double getShadowBlur() const
     {
-        return m_CurrentShadow.m_Blur;
+        return m_State->m_Shadow.m_Blur;
     }
 
     uint32_t getShadowColor() const
     {
-        return m_CurrentShadow.m_Color;
+        return m_State->m_Shadow.m_Color;
     }
 
     const char *getLineCap() const;
@@ -262,7 +284,6 @@ public:
                    int set);
     void save();
     void restore();
-    void redrawScreen();
     void itransform(double scalex,
                     double skewy,
                     double skewx,
@@ -298,34 +319,32 @@ private:
 
     }
 
-    sk_sp<SkSurface> createNewGPUSurface(GrContext *gr, int width, int height);
-    static GrContext *CreateGrContext(GLContext *glcontext);
+    static sk_sp<GrDirectContext> CreateGrContext(GLContext *glcontext);
 
     void initPaints();
-    void addPath(const SkPath &path, SkPath *to);
 
-    sk_sp<ShadowLooper> buildShadow();
+    /*
+        Current transformation, from the coordinates used by the application to the
+        ones of the surface. |m_CurrentPath| is in surface coordinates.
+    */
+    SkMatrix getMatrix() const;
+    SkSamplingOptions getSampling() const;
+
+    /*
+        Call |draw(canvas, paint)| for the shadow, if any, and for the shape itself
+    */
+    template <typename F>
+    void drawWithShadow(const SkPaint &paint, F draw);
+    void drawCurrentPath(const SkPaint &paint, bool shadow);
+    template <typename F>
+    void drawImageWithShadow(Image *image, F draw);
 
     void surfaceIsGone();
 
-    /*
-        Get Skia GrContext.
-        It's lazy created if it's not yet created
-    */
-    static GrContext *GetGrContext(Frontend::Context *fctx = nullptr);
-
-    GrContext *getGrContext();
-
     struct _State *m_State;
-    SkPaint *m_PaintSystem;
-    SkPath *m_CurrentPath;
-    uint8_t m_GlobalAlpha;
-    uint8_t m_AsComposite;
-    SkBitmap *m_Screen;
-    Shadow_t m_CurrentShadow;
+    std::unique_ptr<SkPathBuilder> m_CurrentPath;
     std::shared_ptr<CanvasSurface> m_CSurface;
 
-    bool m_Debug;
     double m_FontSkew;
 
     Binding::Canvas2DContext *m_Attached2DContext = nullptr;

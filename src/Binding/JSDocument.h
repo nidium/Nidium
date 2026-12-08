@@ -8,9 +8,9 @@
 
 #include "Binding/ClassMapper.h"
 
-#include <SkRefCnt.h>
+#include "include/core/SkRefCnt.h"
+#include "include/core/SkTypeface.h"
 
-class SkTypeface;
 
 namespace Nidium {
 namespace Binding {

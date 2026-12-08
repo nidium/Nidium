@@ -273,6 +273,15 @@ Tests.register("File.writeSync", function(next) {
     f.rm();
 });
 
+Tests.register("File.writeSync (no encoding)", function() {
+    var f = new File("File/file_write_sync_no_encoding_test");
+
+    f.openSync("w+");
+    f.writeSync("nidium");
+    Assert.equal(f.filesize, 6, "Expected filesize to be 6 but got " + f.filesize);
+    f.rm();
+});
+
 Tests.registerAsync("File.write (utf8)", function(next) {
     var content = "♥ nidium ♥";
     var f = new File("File/file_write_utf8_test", {encoding: "utf8"});

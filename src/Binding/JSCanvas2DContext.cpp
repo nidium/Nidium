@@ -9,8 +9,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <SkDevice.h>
-#include <GrContext.h>
+#include "include/core/SkCanvas.h"
 #include <memory>
 
 #include "Binding/JSCanvas2DContext.h"
@@ -416,8 +415,12 @@ bool Canvas2DContext::JS_breakText(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    JSAutoByteString text(cx, str);
-    size_t len = text.length();
+    JSAutoByteString text;
+    if (!text.encodeUtf8(cx, str)) {
+        return false;
+    }
+
+    size_t len = strlen(text.ptr());
 
     if (len == 0) {
         args.rval().setNull();
@@ -438,7 +441,8 @@ bool Canvas2DContext::JS_breakText(JSContext *cx, JS::CallArgs &args)
     JS::RootedObject alines(cx, JS::NewArrayObject(cx, length));
     for (int i = 0; i < len && i < length; i++) {
         JS::RootedString str(
-            cx, JS_NewStringCopyN(cx, lines[i].m_Line, lines[i].m_Len));
+            cx, JS_NewStringCopyUTF8N(
+                    cx, JS::UTF8Chars(lines[i].m_Line, lines[i].m_Len)));
         JS::RootedValue val(cx, JS::StringValue(str));
         JS_SetElement(cx, alines, i, val);
     }
@@ -1692,7 +1696,7 @@ uint32_t Canvas2DContext::createProgram(const char *data)
     NIDIUM_GL_CALL(iface, LinkProgram(programHandle));
 
     NIDIUM_GL_CALL(
-        iface, GetProgramiv(programHandle, GR_GL_LINK_STATUS, &linkSuccess));
+        iface, GetProgramiv(programHandle, GL_LINK_STATUS, &linkSuccess));
     if (linkSuccess == GL_FALSE) {
         GLchar messages[1024];
         NIDIUM_GL_CALL(iface, GetProgramInfoLog(programHandle, sizeof(messages),
@@ -1742,27 +1746,27 @@ uint32_t Canvas2DContext::compileCoopFragmentShader(const char *glslversion)
 
 void Canvas2DContext::drawTexture(uint32_t textureID)
 {
-    NIDIUM_GL_CALL_MAIN(BindTexture(GR_GL_TEXTURE_2D, textureID));
+    NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, textureID));
 
 #ifndef NIDIUM_OPENGLES2
     // FIXME : OpenGLES2 does not define GL_CLAMP_TO_BORDER
     NIDIUM_GL_CALL_MAIN(
-        TexParameteri(GR_GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER));
+        TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER));
     NIDIUM_GL_CALL_MAIN(
-        TexParameteri(GR_GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER));
+        TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER));
 #endif
 
     /* Anti Aliasing */
     NIDIUM_GL_CALL_MAIN(
-        TexParameteri(GR_GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+        TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
     NIDIUM_GL_CALL_MAIN(
-        TexParameteri(GR_GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+        TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
 
-    NIDIUM_GL_CALL_MAIN(DrawElements(GR_GL_TRIANGLE_STRIP,
+    NIDIUM_GL_CALL_MAIN(DrawElements(GL_TRIANGLE_STRIP,
                                      m_GLState->m_GLObjects.vtx->nindices,
                                      GL_UNSIGNED_INT, 0));
 
-    NIDIUM_GL_CALL_MAIN(BindTexture(GR_GL_TEXTURE_2D, 0));
+    NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, 0));
 
     /* Unbind vertex array bound by resetGLContext() */
     NIDIUM_GL_CALL_MAIN(BindVertexArray(0));
@@ -1833,7 +1837,7 @@ uint32_t Canvas2DContext::getTextureID() const
 
 void Canvas2DContext::flush()
 {
-    m_Skia->getCanvas()->flush();
+    m_Skia->flush();
 }
 
 void Canvas2DContext::getSize(int *width, int *height) const
@@ -1879,7 +1883,7 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
     assert(m_Skia != nullptr);
 
     /* Vertex buffers were unbound by parent constructor */
-    m_Skia->resetGrBackendContext(kVertex_GrGLBackendState);
+    m_Skia->resetGrBackendContext();
 }
 
 Canvas2DContext::Canvas2DContext(
@@ -1911,7 +1915,7 @@ Canvas2DContext::Canvas2DContext(
         nlogf("ERROR");
     }
     /* Vertex buffers were unbound by parent constructor */
-    m_Skia->resetGrBackendContext(kVertex_GrGLBackendState);
+    m_Skia->resetGrBackendContext();
 }
 
 void Canvas2DContext::setScale(double x, double y, double px, double py)
@@ -1919,21 +1923,6 @@ void Canvas2DContext::setScale(double x, double y, double px, double py)
     m_Skia->scale(1. / px, 1. / py);
 
     m_Skia->scale(x, y);
-}
-
-uint8_t *Canvas2DContext::getPixels()
-{
-    this->flush();
-    ndm_log(NDM_LOG_INFO, "JSCanvas2DContext", "Get Pixel unimplemented");
-
-    return nullptr;
-#if 0
-
-    return (uint8_t *)m_Skia->getCanvas()
-        ->getDevice()
-        ->accessBitmap(false)
-        .getPixels();
-#endif
 }
 
 void Canvas2DContext::markFrame(uint64_t frame)
