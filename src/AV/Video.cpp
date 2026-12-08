@@ -100,7 +100,7 @@ int Video::open(void *buffer, int size)
     }
 
     if (!(m_AvioBuffer = static_cast<unsigned char *>(av_malloc(
-              NIDIUM_AVIO_BUFFER_SIZE + FF_INPUT_BUFFER_PADDING_SIZE)))) {
+              NIDIUM_AVIO_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE)))) {
         RETURN_WITH_ERROR(ERR_OOM);
     }
 

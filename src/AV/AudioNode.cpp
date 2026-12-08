@@ -834,7 +834,7 @@ int AudioSource::open(const char *src)
                                   m_Audio->m_Net);
 
     m_AvioBuffer = static_cast<unsigned char *>(
-        av_malloc(NIDIUM_AVIO_BUFFER_SIZE + FF_INPUT_BUFFER_PADDING_SIZE));
+        av_malloc(NIDIUM_AVIO_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE));
     if (!m_AvioBuffer) {
         RETURN_WITH_ERROR(ERR_OOM);
     }
@@ -899,7 +899,7 @@ int AudioSource::open(void *buffer, int size)
     m_Reader = new AVBufferReader((uint8_t *)buffer, size);
 
     m_AvioBuffer = static_cast<unsigned char *>(
-        av_malloc(NIDIUM_AVIO_BUFFER_SIZE + FF_INPUT_BUFFER_PADDING_SIZE));
+        av_malloc(NIDIUM_AVIO_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE));
     if (!m_AvioBuffer) {
         RETURN_WITH_ERROR(ERR_OOM);
     }
@@ -1232,6 +1232,9 @@ bool AudioSource::decode()
             RETURN_WITH_ERROR(ERR_OOM);
         }
 
+        // The packet is reset by av_packet_unref(), keep its timestamp
+        int64_t pts = m_TmpPacket->pts;
+
         // Decode packet
         len = avcodec_decode_audio4(m_CodecCtx, tmpFrame, &gotFrame,
                                     m_TmpPacket);
@@ -1263,9 +1266,9 @@ bool AudioSource::decode()
             return true;
         }
 
-        if (m_TmpPacket->pts != AV_NOPTS_VALUE) {
+        if (pts != AV_NOPTS_VALUE) {
             m_Clock = av_q2d(m_Container->streams[m_AudioStream]->time_base)
-                      * m_TmpPacket->pts;
+                      * pts;
         }
 
         // this->tmpFrame is too small to hold the new data
