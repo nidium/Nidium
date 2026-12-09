@@ -169,6 +169,7 @@ Context::Context(ape_global *net)
       m_UI(NULL), m_NML(NULL), m_GLState(NULL),
       m_JSWindow(NULL), m_SizeDirty(false)
 {
+    this->requestFrame();
 
     m_YogaConfig = YGConfigNew();
     YGConfigSetPointScaleFactor(m_YogaConfig,
@@ -435,6 +436,44 @@ void Context::rendered(uint8_t *pdata, int width, int height)
                           width * height * 4, true);
     }
 #endif
+}
+
+/*
+    Frames drawn once the activity stopped : what a frame changes can need
+    the next one (a layout read back by a script, a resize handled by the
+    canvases at the next frame).
+*/
+#define NIDIUM_FRAMES_AFTER_ACTIVITY 3
+
+void Context::requestFrame()
+{
+    m_FramesNeeded = NIDIUM_FRAMES_AFTER_ACTIVITY;
+}
+
+bool Context::needsFrame()
+{
+    /* NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to */
+    static const bool continuous = getenv("NIDIUM_CONTINUOUS_FRAMES") != nullptr;
+
+    uint64_t entryCount   = Binding::JSAutoEntry::Count();
+    uint64_t messageCount = Core::Messages::HandledCount();
+
+    if (continuous || entryCount != m_FrameEntryCount
+        || messageCount != m_FrameMessageCount || m_SizeDirty
+        || (m_JSWindow && m_JSWindow->hasFrameCallbacks())) {
+        this->requestFrame();
+    }
+
+    m_FrameEntryCount   = entryCount;
+    m_FrameMessageCount = messageCount;
+
+    if (m_FramesNeeded == 0) {
+        return false;
+    }
+
+    m_FramesNeeded--;
+
+    return true;
 }
 
 void Context::frame(bool draw)

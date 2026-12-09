@@ -350,9 +350,11 @@ int UIInterface::HandleEvents(void *arg)
     UIInterface *uii = static_cast<UIInterface *>(arg);
 
     SDL_Event event;
+    bool gotEvents = false;
 
     while (SDL_PollEvent(&event)) {
         uii->handleEvent(&event);
+        gotEvents = true;
     }
 
     if (uii->m_DoRefresh) {
@@ -374,13 +376,23 @@ int UIInterface::HandleEvents(void *arg)
         uii->m_CursorNeedsUpdate = false;
     }
 
-    if (uii->isContextReady()) {
-        uii->makeMainGLCurrent();
-        uii->m_NidiumCtx->frame(true);
-    }
-
     if (uii->getConsole()) {
         uii->getConsole()->flush();
+    }
+
+    if (uii->isContextReady()) {
+        /* Input events are dispatched by the frame, the window can need to be drawn again */
+        if (gotEvents) {
+            uii->m_NidiumCtx->requestFrame();
+        }
+
+        /* Nothing changed : what is displayed is kept */
+        if (!uii->m_NidiumCtx->needsFrame()) {
+            return 8;
+        }
+
+        uii->makeMainGLCurrent();
+        uii->m_NidiumCtx->frame(true);
     }
 
     if (uii->getFBO() != 0 && uii->m_NidiumCtx) {

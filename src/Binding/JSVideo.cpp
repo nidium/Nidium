@@ -10,6 +10,7 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSCanvas.h"
 #include "Binding/JSUtils.h"
+#include "Frontend/Context.h"
 #include "Graphics/SkiaContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Interface/SystemInterface.h"
@@ -62,6 +63,9 @@ void JSVideo::frameCallback(uint8_t *data)
     CanvasHandler *handler = m_CanvasCtx->getHandler();
     SkiaContext *surface   = m_CanvasCtx->getSkiaContext();
     JSContext *cx          = m_Cx;
+
+    /* Drawn without any script involved */
+    Core::Context::GetObject<Frontend::Context>(cx)->requestFrame();
 
     surface->setFillColor(0xFF000000);
     surface->drawRect(0, 0, handler->getComputedWidth(), handler->getComputedHeight(), 0);

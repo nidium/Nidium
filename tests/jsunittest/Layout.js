@@ -111,4 +111,31 @@ Tests.register("Layout properties", function() {
     Assert.equal(canvas.flexWrap, "wrap-reverse");
 });
 
+// The framework only asks for frames while an animation runs
+Tests.registerAsync("setAnimation (one after the other)", function(next) {
+    var canvas = new Canvas(40, 20);
+
+    canvas.position = "absolute";
+    canvas.left = 0;
+    canvas.top = 0;
+    document.canvas.add(canvas);
+
+    var first = setAnimation(function(c) { c.left = 100; }, 100, Easing.Exponential.Out, canvas);
+
+    first.onFinish = function() {
+        Assert.equal(canvas.left, 100);
+
+        // Nothing is animated for a while : the next one starts the loop again
+        setTimeout(function() {
+            var second = setAnimation(function(c) { c.left = 20; }, 100, Easing.Exponential.Out, canvas);
+
+            second.onFinish = function() {
+                Assert.equal(canvas.left, 20);
+                canvas.removeFromParent();
+                next();
+            };
+        }, 150);
+    };
+}, 3000);
+
 })();

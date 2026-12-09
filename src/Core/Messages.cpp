@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include <atomic>
 #include "Core/Messages.h"
 
 #include <stdbool.h>
@@ -23,6 +24,12 @@ namespace Core {
 */
 static SharedMessages *g_MessagesList;
 static SharedMessages::Message *g_PostingSyncMsg = nullptr;
+static std::atomic<uint64_t> g_HandledCount{0};
+
+uint64_t Messages::HandledCount()
+{
+    return g_HandledCount;
+}
 
 static int Messages_handle(void *arg)
 {
@@ -37,6 +44,8 @@ static int Messages_handle(void *arg)
         Messages *obj = static_cast<Messages *>(msg->dest());
 
         Atomic::Dec(&obj->_m_CountMessagePending);
+
+        g_HandledCount++;
 
         obj->onMessage(*msg);
 

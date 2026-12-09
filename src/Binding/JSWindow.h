@@ -75,6 +75,11 @@ public:
 
     void addFrameCallback(JS::MutableHandleValue cb);
     void callFrameCallbacks(double ts, bool garbage = false);
+    /* A callback of requestAnimationFrame() waits for the next frame */
+    bool hasFrameCallbacks() const
+    {
+        return m_RequestedFrame != NULL;
+    }
 
     void initDataBase();
 

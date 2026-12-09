@@ -44,7 +44,15 @@ const Easing = require("../modules/easing.js");
 
 var AnimationsList = new Set();
 
+/*
+    Frames are only drawn when something changes : the loop runs while
+    there are animations, and stops with the last one.
+*/
+var startAnimations;
+
 {
+    let running = false;
+
     let draw = function() {
         let curDate = +new Date();
 
@@ -68,10 +76,19 @@ var AnimationsList = new Set();
             }
         }
 
-        window.requestAnimationFrame(draw);
+        if (AnimationsList.size) {
+            window.requestAnimationFrame(draw);
+        } else {
+            running = false;
+        }
     }
 
-    draw();
+    startAnimations = function() {
+        if (!running) {
+            running = true;
+            window.requestAnimationFrame(draw);
+        }
+    }
 }
 
 var AnimationBlock = function(callback, duration, ease, ...objs)
@@ -128,6 +145,8 @@ var AnimationBlock = function(callback, duration, ease, ...objs)
         }
 
     })(callback);
+
+    startAnimations();
 
     var handler = {
         finish() {

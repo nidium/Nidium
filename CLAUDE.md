@@ -98,7 +98,11 @@ C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by 
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`) or WebGL (`Canvas3DContext`). `Frontend::Context` composes the
   tree on screen.
-- `src/Frontend`: NML loading (`NML`), assets, frame & input handling
+- `src/Frontend`: NML loading (`NML`), assets, frame & input handling.
+  A frame is only drawn when something may have changed (`Context::needsFrame()`): some JS ran, a message was
+  delivered, an event of the window arrived or a `requestAnimationFrame()` callback waits. Native code changing what is
+  displayed without any of these calls `Context::requestFrame()` (see `JSVideo::frameCallback()`).
+  `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame as before
 - `src/Interface`: window/OS integration, one directory per platform
 - `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
@@ -241,6 +245,8 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - A custom element is a class extending `Elements.Element`, registered with `Elements.name = cls` then `ElementStyle.Inherit(cls)`
   (also needed for an intermediate base class). Define them in an `<assets>` script, it runs before the layout is created.
 - Scripts share one global scope: `const` at the top level of two scripts collide.
+- An application at rest draws nothing. A `requestAnimationFrame()` loop that never stops keeps it drawing every frame:
+  stop it when there is nothing to animate (as `AnimationBlock.js` does).
 - Create the canvases added by scripts in the `ready` event of `window`: the `<layout>` is added at that time, above what exists.
 - Nidium fires a `change` event on an element when a layout property changes: don't use this name for your own events.
 - There is no hover event: `mousemove` on a parent gives the element under the mouse in `e.target`. Scroll events are named

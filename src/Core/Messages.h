@@ -40,6 +40,9 @@ public:
     {
     }
 
+    /* Number of messages delivered so far, by all the threads */
+    static uint64_t HandledCount();
+
     void postMessage(void *dataptr, int event, bool forceAsync = false);
     void postMessage(uint64_t dataint, int event, bool forceAsync = false);
     void postMessage(SharedMessages::Message *msg, bool forceAsync = false);

@@ -135,6 +135,18 @@ public:
     void postDraw();
     void frame(bool draw = true);
 
+    /*
+        Frames are only drawn when something may have changed.
+
+        needsFrame() is asked by the loop at each tick : it's true for a few
+        frames after some JS code ran, a message was delivered, a callback of
+        requestAnimationFrame() is waiting, or requestFrame() was called.
+        Native code that changes what is displayed without any of these (a
+        new frame of a video, an event of the window) calls requestFrame().
+    */
+    void requestFrame();
+    bool needsFrame();
+
     // called during offline rendering
     void rendered(uint8_t *pdata, int width, int height);
 
@@ -208,6 +220,11 @@ private:
     ShShaderOutput m_ShShaderOutput;
     Binding::JSWindow *m_JSWindow;
     bool m_SizeDirty;
+
+    /* See needsFrame() */
+    int m_FramesNeeded           = 0;
+    uint64_t m_FrameEntryCount   = 0;
+    uint64_t m_FrameMessageCount = 0;
 
     struct
     {
