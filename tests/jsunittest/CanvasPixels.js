@@ -1146,6 +1146,169 @@ Tests.registerAsync("Canvas composition order and clip", function(next) {
     });
 }, 3000);
 
+// Only the parts of the window that changed are drawn again : each step changes something, the
+// window must then show what drawing everything gives (also what is above, under and next to it)
+Tests.registerAsync("Window drawn again where it changed", function(next) {
+    const GREY = [128, 128, 128, 255], YELLOW = [255, 255, 0, 255], DARK = [64, 64, 64, 255];
+    var all = [];
+    var paint = function(canvas, color) {
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 400, 400);
+    };
+    var add = function(parent, color, left, top, width, height, recorded, position) {
+        var canvas = new Canvas(width, height);
+        if (recorded) {
+            canvas.ownSurface = false;
+        }
+        canvas.position = position || "absolute";
+        canvas.left = left;
+        canvas.top = top;
+        parent.add(canvas);
+        paint(canvas, color);
+        if (parent == document.canvas) {
+            all.push(canvas);
+        }
+        return canvas;
+    };
+
+    var backdrop = add(document.canvas, "rgb(128, 128, 128)", 0, 0, 300, 170);
+    var a = add(document.canvas, "blue", 20, 20, 80, 80);
+    // Above a part of the previous one, without surface
+    var b = add(document.canvas, "#00ff00", 80, 80, 40, 40, true);
+    var c = add(document.canvas, "red", 200, 20, 30, 30, true);
+    var d = add(document.canvas, "red", 250, 120, 30, 30);
+    // A parent that hides the half of its child
+    var parent = add(document.canvas, "black", 140, 100, 40, 40);
+    var child = add(parent, "blue", 20, 0, 40, 40, false, "relative");
+    var above;
+
+    parent.overflow = false;
+
+    var before = document.getFrameStats(), small = null;
+
+    var steps = [
+        [function(done) { done(); }, [
+            [30, 30, BLUE, "first canvas"], [90, 90, GREEN, "second canvas, above the first"],
+            [110, 110, GREEN, "second canvas"], [215, 35, RED, "third canvas"],
+            [265, 135, RED, "fourth canvas"], [150, 60, GREY, "backdrop"],
+            [150, 110, BLACK, "parent"], [170, 110, BLUE, "child in its parent"],
+            [190, 110, GREY, "child out of its parent"]]],
+
+        [function(done) { paint(a, "yellow"); done(); }, [
+            [30, 30, YELLOW, "canvas drawn again"], [90, 90, GREEN, "canvas above the one drawn again"],
+            [110, 110, GREEN, "canvas next to the one drawn again"], [150, 60, GREY, "backdrop"]]],
+
+        [function(done) { c.left = 160; done(); }, [
+            [215, 35, GREY, "where the canvas was"], [175, 35, RED, "where the canvas is"],
+            [265, 135, RED, "a canvas that didn't move"]]],
+
+        // Two canvases far from each other, drawn in turn : a frame is drawn in an image of
+        // the window that doesn't have what the previous frames changed
+        [function(done) {
+            var frame = 0, stats = document.getFrameStats();
+            var step = function() {
+                if (frame == 12) {
+                    var after = document.getFrameStats();
+                    small = [after.partial - stats.partial, after.pixels - stats.pixels,
+                             after.drawn - stats.drawn];
+                    return done();
+                }
+                if (frame & 1) {
+                    paint(d, frame == 11 ? "#00ff00" : "black");
+                } else {
+                    paint(c, frame == 10 ? "blue" : "black");
+                }
+                frame++;
+                requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        }, [
+            [175, 35, BLUE, "canvas drawn at a frame"], [265, 135, GREEN, "canvas drawn at the next frame"],
+            [30, 30, YELLOW, "a canvas that wasn't drawn"], [150, 60, GREY, "backdrop"],
+            [215, 35, GREY, "where the canvas was"]]],
+
+        [function(done) { b.opacity = 0.5; done(); }, [
+            [90, 90, [127, 255, 0, 255], "translucent canvas above another"],
+            [110, 110, [64, 191, 64, 255], "translucent canvas above the backdrop"],
+            [30, 30, YELLOW, "canvas under"]]],
+
+        [function(done) { a.hide(); done(); }, [
+            [30, 30, GREY, "hidden canvas"], [90, 90, [64, 191, 64, 255], "canvas above the hidden one"]]],
+
+        [function(done) { a.show(); b.removeFromParent(); done(); }, [
+            [30, 30, YELLOW, "canvas shown again"], [90, 90, YELLOW, "under the removed canvas"],
+            [110, 110, GREY, "where the removed canvas was"]]],
+
+        [function(done) { child.left = 0; done(); }, [
+            [150, 110, BLUE, "child moved in its parent"], [170, 110, BLUE, "child moved in its parent"],
+            [190, 110, GREY, "out of the parent"]]],
+
+        [function(done) { parent.left = 100; done(); }, [
+            [110, 110, BLUE, "child of the parent that moved"], [150, 110, GREY, "where the parent was"],
+            [170, 110, GREY, "where the child was"]]],
+
+        [function(done) { above = add(document.canvas, "white", 25, 25, 40, 40); done(); }, [
+            [30, 30, WHITE, "new canvas"], [80, 80, YELLOW, "next to the new canvas"]]],
+
+        // Another order : everything is drawn again
+        [function(done) { a.bringToFront(); done(); }, [
+            [30, 30, YELLOW, "canvas brought to front"], [110, 110, BLUE, "another canvas"]]],
+
+        [function(done) { paint(backdrop, "rgb(64, 64, 64)"); done(); }, [
+            [150, 60, DARK, "backdrop drawn again"], [30, 30, YELLOW, "above the backdrop"],
+            [175, 35, BLUE, "above the backdrop"], [265, 135, GREEN, "above the backdrop"],
+            [110, 110, BLUE, "above the backdrop"]]],
+
+        // Between two pixels
+        [function(done) { d.left = 240.5; d.top = 110.5; done(); }, [
+            [255, 125, GREEN, "canvas moved between two pixels"], [275, 145, DARK, "where it was"],
+            [238, 125, DARK, "next to it"]]],
+
+        [function(done) { c.width = 15; done(); }, [
+            [185, 35, DARK, "what a smaller canvas doesn't cover anymore"], [150, 60, DARK, "backdrop"]]],
+
+        [function(done) { all.concat([above]).forEach(function(canvas) { canvas.removeFromParent(); }); done(); }, [
+            [30, 30, WHITE, "everything removed"], [150, 60, WHITE, "everything removed"],
+            [265, 135, WHITE, "everything removed"]]]
+    ];
+
+    var run = function(i) {
+        if (i == steps.length) {
+            var after = document.getFrameStats();
+
+            Assert.equal(after.mismatches, before.mismatches,
+                "Frames that aren't what drawing everything gives (NIDIUM_VERIFY_REDRAW)");
+
+            // Where parts of the window can be drawn alone, 12 small canvases aren't 12 windows
+            // (each image of the window is drawn entirely the first time)
+            if (small[0] > 0) {
+                var screen = document.getScreenData();
+
+                Assert(small[1] < 4 * screen.width * screen.height + small[2] * 100 * 100 * RATIO * RATIO,
+                    small[2] + " frames drew " + small[1] + " pixels for canvases of 30x30");
+            }
+            return next();
+        }
+
+        steps[i][0](function() {
+            readScreen(function(screen) {
+                try {
+                    steps[i][1].forEach(function(check) {
+                        assertColor(screen(check[0], check[1]), check[2], "step " + i + ", " + check[3]);
+                    });
+                } catch (e) {
+                    all.concat(above ? [above] : []).forEach(function(canvas) { canvas.removeFromParent(); });
+                    throw e;
+                }
+                run(i + 1);
+            });
+        });
+    };
+
+    run(0);
+}, 10000);
+
 // A canvas without surface records what is drawn : it's drawn on the window at each frame
 function createRecorded(width, height) {
     var canvas = new Canvas(width || 100, height || 100);

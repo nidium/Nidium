@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 239 of the 243 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 240 of the 244 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -187,6 +187,20 @@ Other tools:
   `Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
   `NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
   `NIDIUM_CONTINUOUS_FRAMES=1` runs and draws a frame at every refresh, as in 2018.
+  A frame that is drawn only draws the parts of the window that changed (Metal only): the difference between the
+  two lists gives the damage (`damageBetween()` in `Context::frame()`: where each canvas that changed, came or went
+  was and is, `Composition::bounds`; a change of order gives up and draws everything), each part is drawn alone
+  (clip, clear, then only the canvases that touch it, in order), and the rest of the image is left as it is. The
+  window has 2 or 3 images used in turn, and the one a frame draws in is 2 or 3 frames old: each image accumulates
+  the damage of the frames it missed (`MetalContext::addDamage()`, given back by `nextSurface()`), and is drawn
+  entirely the first time and after `damageAll()`. Whatever makes a canvas draw somewhere must therefore be in its
+  `Composition` (the key that is compared) and inside its `bounds`: something drawn on the window that isn't there
+  stays wrong on screen. `NIDIUM_VERIFY_REDRAW=1` checks it: each frame that drew a part of the window is compared,
+  pixel by pixel, with the whole window drawn apart, and a difference prints a `[redraw] MISMATCH` line (also
+  counted in `document.getFrameStats().mismatches`). Run the frontend tests and a few applications with it after
+  changing the composition; `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window, to compare. With OpenGL the
+  window is always drawn entirely (the content of the back buffer after a swap isn't known; `EGL_EXT_buffer_age`
+  would tell on Linux).
   On macOS the frames are paced by the display: a `CVDisplayLink` thread calls `UIInterface::displayTick()` at each
   refresh, which wakes the loop up to run `UIInterface::tick()` (events of the system, then a frame if needed), and the
   buffers are swapped without waiting (swap interval 0), so the loop is never blocked by the display.
@@ -369,6 +383,8 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   didn't change either keeps its image. Vertices moved out of the canvas (`setVertexOffset()`) make the IOSurface
   bigger than the canvas, by steps of 64 pixels on the sides that need it: `composeImage()` then gives where the
   image starts (`Composed::origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
+  The images of the window keep what was drawn in them: a frame only draws what changed (see the frames, in
+  Architecture).
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL

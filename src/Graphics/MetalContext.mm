@@ -203,7 +203,31 @@ bool MetalContext::createBuffer(GrDirectContext *gr, int width, int height, Buff
     return true;
 }
 
-sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr)
+void MetalContext::addDamage(const SkRegion &damage)
+{
+    for (Buffer &buffer : m_Buffers) {
+        if (buffer.m_Stale) {
+            continue;
+        }
+
+        buffer.m_Dirty.op(damage, SkRegion::kUnion_Op);
+
+        /* Too many pieces cost more than what they save */
+        if (buffer.m_Dirty.computeRegionComplexity() > 256) {
+            buffer.m_Dirty.setRect(buffer.m_Dirty.getBounds());
+        }
+    }
+}
+
+void MetalContext::damageAll()
+{
+    for (Buffer &buffer : m_Buffers) {
+        buffer.m_Stale = true;
+        buffer.m_Dirty.setEmpty();
+    }
+}
+
+sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr, SkRegion *dirty)
 {
     if (!gr) {
         return nullptr;
@@ -271,6 +295,20 @@ sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr)
         m_Current   = found;
         m_Surface   = m_Buffers[found].m_Surface;
         m_Presented = false;
+
+        if (dirty) {
+            Buffer &buffer = m_Buffers[found];
+
+            if (buffer.m_Stale) {
+                dirty->setRect(SkIRect::MakeWH(buffer.m_Width, buffer.m_Height));
+            } else {
+                *dirty = buffer.m_Dirty;
+            }
+
+            /* Drawn by the caller */
+            buffer.m_Stale = false;
+            buffer.m_Dirty.setEmpty();
+        }
 
         return m_Surface;
     }

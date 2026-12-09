@@ -26,6 +26,10 @@
 
 #include "Graphics/SurfaceCache.h"
 
+#include "include/core/SkRefCnt.h"
+
+class SkSurface;
+
 #include <yoga/Yoga.h>
 
 class GrDirectContext;
@@ -160,6 +164,26 @@ public:
     }
 
     /*
+        The frames that only drew a part of the window (see frame()), the
+        pixels drawn by all the frames, and with NIDIUM_VERIFY_REDRAW=1 the
+        frames whose window wasn't what drawing everything gives
+    */
+    uint64_t getPartialFrameCount() const
+    {
+        return m_PartialFrameCount;
+    }
+
+    uint64_t getPixelsDrawn() const
+    {
+        return m_PixelsDrawn;
+    }
+
+    uint64_t getRedrawMismatches() const
+    {
+        return m_RedrawMismatches;
+    }
+
+    /*
         Frames are only drawn when something may have changed.
 
         needsFrame() is asked by the loop at each tick : it's true for a few
@@ -267,6 +291,8 @@ private:
         float left, top, opacity;
         float clip[4];
         int32_t x, y, width, height;
+        /* The pixels of the window it can change : left, top, right, bottom */
+        int32_t bounds[4];
 
         bool operator==(const Composition &) const = default;
     };
@@ -279,6 +305,11 @@ private:
     bool m_ForceDraw             = true;
     uint64_t m_FrameCount        = 0;
     uint64_t m_DrawnFrameCount   = 0;
+    uint64_t m_PartialFrameCount = 0;
+    uint64_t m_PixelsDrawn       = 0;
+    uint64_t m_RedrawMismatches  = 0;
+    /* NIDIUM_VERIFY_REDRAW : the whole window, drawn to compare */
+    sk_sp<SkSurface> m_VerifySurface;
 
     /* See needsFrame() */
     int m_FramesNeeded           = 0;

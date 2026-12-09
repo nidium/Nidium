@@ -40,13 +40,18 @@ FunctionDoc( "NidiumDocument.getScreenData", "Provides information about an canv
 
 FunctionDoc( "NidiumDocument.getFrameStats", """Counts the frames since the application started.
 
-A frame is run when something may have changed (some JavaScript ran, an event arrived, a `requestAnimationFrame()` callback waits), but the window is only drawn if what it displays changed: `drawn` doesn't change while the JavaScript that runs changes nothing that is visible.""",
+A frame is run when something may have changed (some JavaScript ran, an event arrived, a `requestAnimationFrame()` callback waits), but the window is only drawn if what it displays changed: `drawn` doesn't change while the JavaScript that runs changes nothing that is visible.
+
+A frame that is drawn only draws the parts of the window that changed, when the platform can do it (macOS): `partial` counts these frames and `pixels` what all the frames drew, in device pixels.""",
     SeesDocs( "global.document|NidiumDocument.getScreenData|NidiumDocument.showFPS" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
     NO_Params,
     ReturnDoc( "counters", ObjectDoc([("frames", "The frames that were run", "integer"),
-                                      ("drawn", "The ones of them that drew the window", "integer")]))
+                                      ("drawn", "The ones of them that drew the window", "integer"),
+                                      ("partial", "The ones of them that only drew a part of the window", "integer"),
+                                      ("pixels", "The pixels drawn by all the frames", "integer"),
+                                      ("mismatches", "With `NIDIUM_VERIFY_REDRAW=1`: the frames whose window wasn't the one a full redraw gives", "integer")]))
 )
 
 FunctionDoc( "NidiumDocument.getPasteBuffer", "Get the content of the paste buffer.",

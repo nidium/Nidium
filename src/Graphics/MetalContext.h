@@ -13,6 +13,7 @@
 #include <IOSurface/IOSurfaceRef.h>
 
 #include "include/core/SkRefCnt.h"
+#include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
 
 struct SDL_Window;
@@ -58,8 +59,21 @@ public:
         The next image of the window : a surface drawing in an IOSurface the
         window server doesn't use, of the size of the layer. It replaces the
         previous one, whether it was presented or not. Never waits.
+
+        An image keeps what was drawn in it : it shows the window as it was
+        the last time it was used, a few frames ago. |dirty| gets the part of
+        it that changed since (see addDamage()), everything for a new image,
+        and whoever asks for it has to draw that part : the image is then
+        considered up to date.
     */
-    sk_sp<SkSurface> nextSurface(GrDirectContext *gr);
+    sk_sp<SkSurface> nextSurface(GrDirectContext *gr, SkRegion *dirty = nullptr);
+
+    /*
+        What the frame about to be drawn changes, in pixels : every image has
+        to get it. damageAll() when it can be anything.
+    */
+    void addDamage(const SkRegion &damage);
+    void damageAll();
 
     /* The last one given */
     sk_sp<SkSurface> surface() const
@@ -111,6 +125,12 @@ private:
         int m_Height = 0;
         /* When it was given to the layer : m_Presents at that time */
         uint64_t m_PresentedAt = 0;
+        /*
+            What changed in the window since this image was drawn : nothing
+            of it is right if m_Stale
+        */
+        SkRegion m_Dirty;
+        bool m_Stale = true;
     };
 
     bool createBuffer(GrDirectContext *gr, int width, int height, Buffer *out);

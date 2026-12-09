@@ -246,9 +246,11 @@ public:
 #ifdef NIDIUM_METAL
     /*
         The context of the window draws in the next image of its layer.
-        Called at the beginning of each frame
+        Called at the beginning of each frame. |dirty| : the part of this
+        image that has to be drawn, the rest already shows the window (see
+        MetalContext::nextSurface()).
     */
-    bool useNextWindowSurface();
+    bool useNextWindowSurface(SkRegion *dirty = nullptr);
 #endif
     void flush();
 

@@ -335,9 +335,16 @@ JSObject *JSDocument::JS_getFrameStats(JSContext *cx)
 
     JS::RootedValue frames(cx, JS::NumberValue(static_cast<double>(nctx->getFrameCount())));
     JS::RootedValue drawn(cx, JS::NumberValue(static_cast<double>(nctx->getDrawnFrameCount())));
+    JS::RootedValue partial(cx, JS::NumberValue(static_cast<double>(nctx->getPartialFrameCount())));
+    JS::RootedValue pixels(cx, JS::NumberValue(static_cast<double>(nctx->getPixelsDrawn())));
+    JS::RootedValue mismatches(cx,
+                               JS::NumberValue(static_cast<double>(nctx->getRedrawMismatches())));
 
     if (!JS_SetProperty(cx, stats, "frames", frames)
-        || !JS_SetProperty(cx, stats, "drawn", drawn)) {
+        || !JS_SetProperty(cx, stats, "drawn", drawn)
+        || !JS_SetProperty(cx, stats, "partial", partial)
+        || !JS_SetProperty(cx, stats, "pixels", pixels)
+        || !JS_SetProperty(cx, stats, "mismatches", mismatches)) {
         return nullptr;
     }
 

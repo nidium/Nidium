@@ -641,13 +641,15 @@ sk_sp<SkSurface> SkiaContext::CreateGLSurface(int width, int height,
 }
 
 #ifdef NIDIUM_METAL
-bool SkiaContext::useNextWindowSurface()
+bool SkiaContext::useNextWindowSurface(SkRegion *dirty)
 {
     if (m_CanvasBindMode != BIND_GL || !m_CSurface) {
         return false;
     }
 
-    sk_sp<SkSurface> surface = CreateGLSurface(0, 0, nullptr);
+    GrDirectContext *gr           = GetGrContext();
+    Graphics::MetalContext *metal = Interface::__NidiumUI->getMetalContext();
+    sk_sp<SkSurface> surface      = (gr && metal) ? metal->nextSurface(gr, dirty) : nullptr;
 
     if (!surface) {
         return false;

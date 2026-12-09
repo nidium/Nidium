@@ -46,6 +46,11 @@
 #include "IO/EmbedStream.h"
 #include "IO/SystemStream.h"
 #include "Interface/UIInterface.h"
+#include "include/core/SkRegion.h"
+#include "include/core/SkSurface.h"
+#ifdef NIDIUM_METAL
+#include "Graphics/MetalContext.h"
+#endif
 
 using Nidium::Core::SharedMessages;
 using Nidium::Core::Path;
@@ -484,6 +489,13 @@ bool Context::needsFrame()
 #define NIDIUM_FRAMES_TO_FILL_WINDOW 2
 #endif
 
+/*
+    A frame that changes little only draws the parts of the window that
+    changed, each one apart. Over this number they are drawn as one part
+    (the rectangle that has them all).
+*/
+#define NIDIUM_MAX_REDRAW_AREAS 8
+
 bool Context::frame(bool draw)
 {
     /*
@@ -532,8 +544,17 @@ bool Context::frame(bool draw)
     {
         sk_sp<SkPicture> picture;
         sk_sp<SkImage> image;
-        SkIPoint origin = { 0, 0 };
+        /* An image : the part of it that is drawn, and where (pixels of the window) */
+        SkRect src = SkRect::MakeEmpty(), dst = SkRect::MakeEmpty();
+        /* Its clip, if it has one */
+        SkRect clip = SkRect::MakeEmpty();
+        /* The pixels of the window it can change */
+        SkIRect bounds = SkIRect::MakeEmpty();
+        /* Nothing of it is in its clip */
+        bool hidden = false;
     };
+
+    float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
 
     std::vector<Composed> composed(compList.size());
     std::vector<Composition> composition;
@@ -546,9 +567,11 @@ bool Context::frame(bool draw)
         const ComposeContext &com = compList[i];
         CanvasContext *canvasctx  = com.handler->m_Context;
         Composed &item            = composed[i];
+        SkRect area               = SkRect::MakeEmpty();
 
         Composition key = { canvasctx, 0, 0, com.left, com.top,
-                            static_cast<float>(com.opacity), { 0, 0, 0, 0 }, 0, 0, 0, 0 };
+                            static_cast<float>(com.opacity), { 0, 0, 0, 0 }, 0, 0, 0, 0,
+                            { 0, 0, 0, 0 } };
 
         if (com.needClip) {
             key.clip[0] = com.clip.m_fLeft;
@@ -556,24 +579,53 @@ bool Context::frame(bool draw)
             key.clip[2] = com.clip.m_fRight;
             key.clip[3] = com.clip.m_fBottom;
             key.kind    = 1;
+
+            /* Whole pixels, as a scissor */
+            item.clip = SkRect::MakeLTRB(
+                roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
+                roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio));
         }
 
         if ((item.picture = canvasctx->composePicture(com.opacity))) {
             /* Another record each time something is drawn */
             key.kind |= 2;
             key.content = item.picture->uniqueID();
+
+            /* Nothing out of the surface it would have */
+            area = item.picture->cullRect().makeOffset(com.left * ratio, com.top * ratio);
+
+            if (com.needClip && !area.intersect(item.clip)) {
+                area.setEmpty();
+            }
         } else {
             CanvasContext::Composed info;
 
             if ((item.image = canvasctx->composeImage(&info))) {
-                item.origin = info.origin;
-
                 key.kind |= 4;
                 key.content = info.content;
                 key.x       = info.origin.x();
                 key.y       = info.origin.y();
                 key.width   = item.image->width();
                 key.height  = item.image->height();
+
+                /* The image starts before the canvas when it has more (deformed vertices) */
+                item.src = SkRect::MakeIWH(item.image->width(), item.image->height());
+                item.dst = item.src.makeOffset(com.left * ratio + info.origin.x(),
+                                               com.top * ratio + info.origin.y());
+
+                if (com.needClip) {
+                    SkRect visible = item.dst;
+
+                    if (visible.intersect(item.clip)) {
+                        item.src = visible.makeOffset(-item.dst.left(), -item.dst.top());
+                        item.dst = visible;
+                    } else {
+                        item.hidden = true;
+                        item.dst.setEmpty();
+                    }
+                }
+
+                area = item.dst;
             }
         }
 
@@ -581,8 +633,114 @@ bool Context::frame(bool draw)
             known = false;
         }
 
+        if (!area.isEmpty()) {
+            /* With the pixels its edges are smoothed on */
+            item.bounds = area.roundOut().makeOutset(1, 1);
+
+            key.bounds[0] = item.bounds.left();
+            key.bounds[1] = item.bounds.top();
+            key.bounds[2] = item.bounds.right();
+            key.bounds[3] = item.bounds.bottom();
+        }
+
         composition.push_back(key);
     }
+
+    /*
+        The pixels that differ between two frames : where the canvases that
+        changed (content, place, clip, opacity), came or went were and are.
+        False when it can't be told : the order of the canvases changed.
+    */
+    auto damageBetween = [](const std::vector<Composition> &before,
+                            const std::vector<Composition> &after, SkRegion *out) {
+        std::vector<SkIRect> rects;
+
+        auto add = [&rects](const Composition &item) {
+            SkIRect rect = SkIRect::MakeLTRB(item.bounds[0], item.bounds[1], item.bounds[2],
+                                             item.bounds[3]);
+            if (!rect.isEmpty()) {
+                rects.push_back(rect);
+            }
+        };
+
+        /* Most of the time : the same canvases, some were drawn or moved */
+        bool aligned = before.size() == after.size();
+
+        for (size_t i = 0; aligned && i < before.size(); i++) {
+            aligned = before[i].context == after[i].context;
+        }
+
+        if (aligned) {
+            for (size_t i = 0; i < before.size(); i++) {
+                if (!(before[i] == after[i])) {
+                    add(before[i]);
+                    add(after[i]);
+                }
+            }
+        } else {
+            std::unordered_map<const void *, size_t> index;
+            std::vector<bool> matched(before.size(), false);
+            size_t last = 0;
+            bool any    = false;
+
+            index.reserve(before.size());
+
+            for (size_t i = 0; i < before.size(); i++) {
+                if (!index.emplace(before[i].context, i).second) {
+                    return false;
+                }
+            }
+
+            for (const Composition &item : after) {
+                auto found = index.find(item.context);
+
+                if (found == index.end()) {
+                    /* New */
+                    add(item);
+                    continue;
+                }
+
+                size_t i = found->second;
+
+                if (matched[i] || (any && i < last)) {
+                    /* Above what it was under */
+                    return false;
+                }
+
+                matched[i] = true;
+                last       = i;
+                any        = true;
+
+                if (!(before[i] == item)) {
+                    add(before[i]);
+                    add(item);
+                }
+            }
+
+            for (size_t i = 0; i < before.size(); i++) {
+                if (!matched[i]) {
+                    /* Gone */
+                    add(before[i]);
+                }
+            }
+        }
+
+        if (rects.empty()) {
+            out->setEmpty();
+        } else if (rects.size() > 256) {
+            SkIRect all = rects[0];
+
+            for (const SkIRect &rect : rects) {
+                all.join(rect);
+            }
+
+            out->setRect(all);
+        } else {
+            out->setRects(rects.data(), static_cast<int>(rects.size()));
+        }
+
+        return true;
+    };
 
     /*
         The same canvases with the same pixels at the same place : the window
@@ -591,153 +749,314 @@ bool Context::frame(bool draw)
         a hidden canvas) costs the layout and this list, not a frame.
     */
     SkISize windowSize = rootctx->getSkiaContext()->getCanvas()->getBaseLayerSize();
-    bool same = known && !m_ForceDraw && draw && composition == m_Drawn
-                && windowSize.width() == m_DrawnWidth && windowSize.height() == m_DrawnHeight;
-    bool drawn = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous
-                 || m_UI->getFBO() != 0;
+    bool sameSize = windowSize.width() == m_DrawnWidth && windowSize.height() == m_DrawnHeight;
+    bool same     = known && !m_ForceDraw && draw && sameSize && composition == m_Drawn;
+    bool drawn    = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous
+                    || m_UI->getFBO() != 0;
+
+    /*
+        Something changed : only where it did is drawn (see below), when it
+        can be told. |whole| : the window is drawn again entirely.
+    */
+    SkRegion damage;
+    bool whole = true;
+
+#ifdef NIDIUM_METAL
+    /* NIDIUM_NO_PARTIAL_REDRAW=1 draws the whole window (to compare) */
+    static const bool noPartial = getenv("NIDIUM_NO_PARTIAL_REDRAW") != nullptr;
+
+    if (drawn && !same && known && !m_ForceDraw && draw && sameSize && !continuous && !noPartial
+        && m_DrawnTimes > 0 && m_UI->getFBO() == 0) {
+        whole = !damageBetween(m_Drawn, composition, &damage);
+
+        if (!whole && damage.isEmpty()) {
+            /* What changed has no pixel in the window (out of its clip, no size) */
+            m_Drawn = std::move(composition);
+            drawn   = false;
+        }
+    }
+#endif
 
     if (drawn) {
-        m_DrawnTimes  = same ? m_DrawnTimes + 1 : 1;
-        m_Drawn       = std::move(composition);
-        m_DrawnWidth  = windowSize.width();
-        m_DrawnHeight = windowSize.height();
-        m_ForceDraw   = false;
+        m_DrawnTimes = same ? m_DrawnTimes + 1 : 1;
+        m_Drawn      = std::move(composition);
+        m_ForceDraw  = false;
         m_DrawnFrameCount++;
 
         m_UI->makeMainGLCurrent();
-#ifdef NIDIUM_METAL
-        /* The image of the layer this frame is drawn in */
-        rootctx->getSkiaContext()->useNextWindowSurface();
-#endif
-        rootctx->clear(0xffffffff);
 
         /*
-            Compose the canvases on the framebuffer of the window. Skia draws
-            them, each run of canvases as one set of images (one flush for the
-            frame), but for the ones with their own OpenGL program (a shader,
-            WebGL) that are drawn directly : Skia is flushed before and gets
-            its state back after.
+            The parts of the window to draw : none means all of it.
+
+            With Metal the window has a few images, used in turn, and each
+            one keeps what was drawn in it : the one this frame draws in
+            shows the window as it was 2 or 3 frames ago. What has to be
+            drawn in it is what changed since, which each image accumulates
+            (MetalContext::addDamage()). The rest is left as it is : the
+            canvases that aren't in these parts aren't drawn at all.
         */
+        std::vector<SkIRect> areas;
+#ifdef NIDIUM_METAL
+        SkRegion redraw;
+        Graphics::MetalContext *metal = m_UI->getMetalContext();
+
+        if (metal) {
+            if (whole) {
+                metal->damageAll();
+            } else {
+                metal->addDamage(damage);
+            }
+        }
+
+        /* The image of the layer this frame is drawn in */
+        rootctx->getSkiaContext()->useNextWindowSurface(&redraw);
+#endif
         SkCanvas *rootCanvas = rootctx->getSkiaContext()->getCanvas();
-        float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+        SkISize size         = rootCanvas->getBaseLayerSize();
+        SkIRect window       = SkIRect::MakeSize(size);
 
-        std::vector<SkCanvas::ImageSetEntry> images;
-        images.reserve(compList.size());
+        m_DrawnWidth  = size.width();
+        m_DrawnHeight = size.height();
 
-        auto drawImages = [&]() {
-            if (images.empty()) {
-                return;
+#ifdef NIDIUM_METAL
+        if (metal && !whole && size == windowSize) {
+            redraw.op(window, SkRegion::kIntersect_Op);
+
+            for (SkRegion::Iterator it(redraw); !it.done(); it.next()) {
+                areas.push_back(it.rect());
+
+                if (areas.size() > NIDIUM_MAX_REDRAW_AREAS) {
+                    /* As one */
+                    areas.assign(1, redraw.getBounds());
+                    break;
+                }
             }
 
-            rootCanvas->experimental_DrawEdgeAAImageSet(
-                images.data(), images.size(), nullptr, nullptr,
-                SkSamplingOptions(SkFilterMode::kLinear), nullptr,
-                SkCanvas::kFast_SrcRectConstraint);
+            if (areas.empty() || (areas.size() == 1 && areas[0] == window)) {
+                areas.clear();
+            }
+        }
+#endif
 
-            images.clear();
-        };
+        /*
+            Compose the canvases on |canvas|, the framebuffer of the window :
+            all of it, or only its |area|. Skia draws them, each run of
+            canvases as one set of images (one flush for the frame), but for
+            the ones with their own OpenGL program (a shader, WebGL) that are
+            drawn directly : Skia is flushed before and gets its state back
+            after.
+        */
+        auto compose = [&](SkCanvas *canvas, const SkIRect *area) {
+            std::vector<SkCanvas::ImageSetEntry> images;
+            images.reserve(compList.size());
 
-        rootCanvas->save();
-        /* The positions are in device pixels */
-        rootCanvas->resetMatrix();
-
-        m_Stats.composed = 0;
-        for (size_t i = 0; i < compList.size(); i++) {
-            const ComposeContext &com = compList[i];
-            CanvasContext *canvasctx  = com.handler->m_Context;
-            Composed &item            = composed[i];
-
-            m_Stats.composed++;
-
-            if (item.picture) {
-                /* A canvas without surface : what was drawn on it is drawn here */
-                SkRect bounds = item.picture->cullRect();
-
-                drawImages();
-
-                rootCanvas->save();
-
-                if (com.needClip) {
-                    rootCanvas->clipRect(SkRect::MakeLTRB(
-                        roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
-                        roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio)));
+            auto drawImages = [&]() {
+                if (images.empty()) {
+                    return;
                 }
 
-                rootCanvas->translate(com.left * ratio, com.top * ratio);
-                /* Nothing out of the surface it would have */
-                rootCanvas->clipRect(bounds);
+                canvas->experimental_DrawEdgeAAImageSet(
+                    images.data(), images.size(), nullptr, nullptr,
+                    SkSamplingOptions(SkFilterMode::kLinear), nullptr,
+                    SkCanvas::kFast_SrcRectConstraint);
 
-                if (com.opacity < 1.0) {
-                    /* As a whole : what it draws can overlap */
-                    SkPaint paint;
+                images.clear();
+            };
 
-                    paint.setAlphaf(com.opacity);
-                    rootCanvas->drawPicture(item.picture, nullptr, &paint);
-                } else {
-                    rootCanvas->drawPicture(item.picture);
-                }
+            canvas->save();
+            /* The positions are in device pixels */
+            canvas->resetMatrix();
 
-                rootCanvas->restore();
-
-                continue;
+            if (area) {
+                /* Whole pixels : a scissor */
+                canvas->clipIRect(*area);
             }
 
-            if (item.image) {
-                /* The image starts before the canvas when it has more (deformed vertices) */
-                SkRect src = SkRect::MakeIWH(item.image->width(), item.image->height());
-                SkRect dst = src.makeOffset(com.left * ratio + item.origin.x(),
-                                            com.top * ratio + item.origin.y());
+            canvas->clear(SK_ColorWHITE);
 
-                if (com.needClip) {
-                    SkRect visible = dst;
+            for (size_t i = 0; i < compList.size(); i++) {
+                const ComposeContext &com = compList[i];
+                CanvasContext *canvasctx  = com.handler->m_Context;
+                const Composed &item      = composed[i];
 
-                    /* Whole pixels, as a scissor */
-                    if (!visible.intersect(SkRect::MakeLTRB(
-                            roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
-                            roundf(com.clip.m_fRight * ratio),
-                            roundf(com.clip.m_fBottom * ratio)))) {
+                if (area && !SkIRect::Intersects(item.bounds, *area)) {
+                    /* Not in this part of the window */
+                    continue;
+                }
+
+                m_Stats.composed++;
+
+                if (item.picture) {
+                    /* A canvas without surface : what was drawn on it is drawn here */
+                    SkRect bounds = item.picture->cullRect();
+
+                    drawImages();
+
+                    canvas->save();
+
+                    if (com.needClip) {
+                        canvas->clipRect(item.clip);
+                    }
+
+                    canvas->translate(com.left * ratio, com.top * ratio);
+                    /* Nothing out of the surface it would have */
+                    canvas->clipRect(bounds);
+
+                    if (com.opacity < 1.0) {
+                        /* As a whole : what it draws can overlap */
+                        SkPaint paint;
+
+                        paint.setAlphaf(com.opacity);
+                        canvas->drawPicture(item.picture, nullptr, &paint);
+                    } else {
+                        canvas->drawPicture(item.picture);
+                    }
+
+                    canvas->restore();
+
+                    continue;
+                }
+
+                if (item.image) {
+                    if (item.hidden) {
                         continue;
                     }
 
-                    src = visible.makeOffset(-dst.left(), -dst.top());
-                    dst = visible;
+                    /* Between two pixels the edges are smoothed */
+                    bool aligned = item.dst.left() == roundf(item.dst.left())
+                                   && item.dst.top() == roundf(item.dst.top());
+
+                    images.emplace_back(item.image, item.src, item.dst,
+                                        static_cast<float>(com.opacity),
+                                        aligned ? SkCanvas::kNone_QuadAAFlags
+                                                : SkCanvas::kAll_QuadAAFlags);
+
+                    continue;
                 }
 
-                /* Between two pixels the edges are smoothed */
-                bool aligned = dst.left() == roundf(dst.left()) && dst.top() == roundf(dst.top());
+                drawImages();
 
-                images.emplace_back(std::move(item.image), src, dst,
-                                    static_cast<float>(com.opacity),
-                                    aligned ? SkCanvas::kNone_QuadAAFlags
-                                            : SkCanvas::kAll_QuadAAFlags);
-
+                /* What Skia still has to draw : on the canvas, then on the window */
+                canvasctx->flush();
+                rootctx->flush();
+                rootctx->resetGLContext();
+#ifdef NIDIUM_METAL
+                /* Nothing has an OpenGL program */
                 continue;
+#endif
+                /* We draw on the UI fbo */
+                glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
+
+                canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
+                                        com.zoom, com.needClip ? &com.clip : nullptr);
+
+                /* The state of OpenGL isn't the one Skia left */
+                rootctx->getSkiaContext()->resetGrBackendContext();
             }
 
             drawImages();
+            canvas->restore();
+        };
 
-            /* What Skia still has to draw : on the canvas, then on the window */
-            canvasctx->flush();
-            rootctx->flush();
-            rootctx->resetGLContext();
-#ifdef NIDIUM_METAL
-            /* Nothing has an OpenGL program */
-            continue;
-#endif
-            /* We draw on the UI fbo */
-            glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
+        m_Stats.composed = 0;
 
-            canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
-                                    com.zoom, com.needClip ? &com.clip : nullptr);
+        if (areas.empty()) {
+            compose(rootCanvas, nullptr);
+            m_PixelsDrawn += static_cast<uint64_t>(size.width()) * size.height();
+        } else {
+            for (const SkIRect &area : areas) {
+                compose(rootCanvas, &area);
+                m_PixelsDrawn += static_cast<uint64_t>(area.width()) * area.height();
+            }
 
-            /* The state of OpenGL isn't the one Skia left */
-            rootctx->getSkiaContext()->resetGrBackendContext();
+            m_PartialFrameCount++;
         }
 
-        drawImages();
-        rootCanvas->restore();
-
         rootctx->flush();
+
+#ifdef NIDIUM_METAL
+        /*
+            NIDIUM_VERIFY_REDRAW=1 : each frame that drew a part of the window
+            is compared with the whole window drawn apart. They must be the
+            same picture, a difference is a part that should have been drawn.
+        */
+        static const bool verify = getenv("NIDIUM_VERIFY_REDRAW") != nullptr;
+
+        if (verify && !areas.empty()) {
+            sk_sp<SkSurface> shown = rootctx->getSkiaContext()->getSurface();
+
+            if (!m_VerifySurface || m_VerifySurface->width() != size.width()
+                || m_VerifySurface->height() != size.height()) {
+                m_VerifySurface = shown->makeSurface(shown->imageInfo());
+            }
+
+            if (m_VerifySurface) {
+                SkImageInfo info = SkImageInfo::Make(size, kRGBA_8888_SkColorType,
+                                                     kPremul_SkAlphaType);
+                size_t count = static_cast<size_t>(size.width()) * size.height();
+                std::vector<uint32_t> partial(count), full(count);
+                int composedItems = m_Stats.composed;
+
+                compose(m_VerifySurface->getCanvas(), nullptr);
+                m_Stats.composed = composedItems;
+
+                if (shown->readPixels(info, partial.data(), size.width() * 4, 0, 0)
+                    && m_VerifySurface->readPixels(info, full.data(), size.width() * 4, 0, 0)) {
+                    SkIRect box  = SkIRect::MakeEmpty();
+                    size_t wrong = 0;
+                    int most     = 0;
+
+                    for (int y = 0; y < size.height(); y++) {
+                        const uint32_t *a = &partial[static_cast<size_t>(y) * size.width()];
+                        const uint32_t *b = &full[static_cast<size_t>(y) * size.width()];
+
+                        if (memcmp(a, b, size.width() * 4) == 0) {
+                            continue;
+                        }
+
+                        for (int x = 0; x < size.width(); x++) {
+                            if (a[x] == b[x]) {
+                                continue;
+                            }
+
+                            for (int c = 0; c < 32; c += 8) {
+                                most = nidium_max(most, abs(static_cast<int>((a[x] >> c) & 0xff)
+                                                            - static_cast<int>((b[x] >> c) & 0xff)));
+                            }
+
+                            wrong++;
+                            box.join(SkIRect::MakeXYWH(x, y, 1, 1));
+                        }
+                    }
+
+                    static uint64_t verified = 0;
+
+                    if (++verified % 200 == 0 || wrong) {
+                        fprintf(stderr, "[redraw] %llu frames compared, %llu differ\n",
+                                static_cast<unsigned long long>(verified),
+                                static_cast<unsigned long long>(m_RedrawMismatches + (wrong ? 1 : 0)));
+                    }
+
+                    if (wrong) {
+                        m_RedrawMismatches++;
+
+                        fprintf(stderr,
+                                "[redraw] MISMATCH frame %llu isn't what a full redraw gives : %zu pixels in "
+                                "%d,%d %dx%d differ (by %d at most). Drawn :",
+                                static_cast<unsigned long long>(m_FrameCount), wrong, box.left(),
+                                box.top(), box.width(), box.height(), most);
+
+                        for (const SkIRect &area : areas) {
+                            fprintf(stderr, " %d,%d %dx%d", area.left(), area.top(), area.width(),
+                                    area.height());
+                        }
+
+                        fprintf(stderr, "\n");
+                    }
+                }
+            }
+        }
+#endif
     }
 
     this->triggerEvents();
@@ -1078,6 +1397,7 @@ JSObject *Context::ReadStructuredCloneOp(JSContext *cx,
 
 Context::~Context()
 {
+    m_VerifySurface.reset();
 
     m_ContextCache.emptyCache();
 
