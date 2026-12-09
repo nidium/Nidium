@@ -57,12 +57,11 @@ Audio::Audio(ape_global *n,
     : m_Net(n), m_SourcesCount(0), m_PlaybackStartTime(0),
       m_PlaybackConsumedFrame(0), m_Output(NULL), m_InputStream(NULL),
       m_OutputStream(NULL), m_rBufferOutData(NULL), m_volume(1),
-      m_SourceNeedWork(false), m_QueueFreeLock(false), m_SharedMsgFlush(false),
+      m_QueueFreeLock(false), m_SharedMsgFlush(false),
       m_ThreadShutdown(false), m_Sources(NULL)
 {
     NIDIUM_PTHREAD_VAR_INIT(&m_QueueHaveData);
     NIDIUM_PTHREAD_VAR_INIT(&m_QueueHaveSpace);
-    NIDIUM_PTHREAD_VAR_INIT(&m_QueueNeedData);
     NIDIUM_PTHREAD_VAR_INIT(&m_QueueMessagesFlushed);
 
     pthread_mutexattr_t mta;
@@ -114,7 +113,6 @@ Audio::Audio(ape_global *n,
     PaUtil_InitializeRingBuffer(m_rBufferOut, Audio::FLOAT32,
                                 count / Audio::FLOAT32, m_rBufferOutData);
 
-    pthread_create(&m_ThreadDecode, NULL, Audio::decodeThread, this);
     pthread_create(&m_ThreadQueue, NULL, Audio::queueThread, this);
 }
 
@@ -185,10 +183,11 @@ void *Audio::queueThread(void *args)
                 }
             }
 
-            if (wrote) {
-                SPAM(("Sending queueNeedData\n"));
-                NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueNeedData);
-            }
+            /*
+                The sources are woken up by what was read from them, see
+                AudioSource::process().
+            */
+            (void)wrote;
         }
 
         if (lockErr == 0) {
@@ -265,10 +264,54 @@ void Audio::readMessages(bool flush)
 }
 // }}}
 
+/*
+    One round : a block goes from every source to the target.
+
+    Nothing is read before every source that plays has a block : the round
+    would stop at the first node mixing a source that has none, and the
+    blocks already read would be lost. The sources that don't play give
+    silence, so a paused sound doesn't stop the ones it's mixed with.
+*/
 void Audio::processQueue()
 {
     SPAM(("Process queue\n"));
-    AudioSources *sources = m_Sources;
+    AudioSources *sources;
+    bool playing = false;
+
+    for (sources = m_Sources; sources != NULL; sources = sources->next) {
+        AudioNode *source = sources->curr;
+
+        if (source == NULL || !source->m_IsConnected) {
+            continue;
+        }
+
+        if (!source->isReady()) {
+            /* Its thread signals m_QueueHaveData once it has decoded more */
+            return;
+        }
+
+        if (source->isPlaying()) {
+            playing = true;
+        }
+    }
+
+    if (!playing) {
+        return;
+    }
+
+    /*
+        Every node starts the round as not processed : a node mixing
+        several sources then waits for all of them, and runs once.
+    */
+    m_Round++;
+
+    for (sources = m_Sources; sources != NULL; sources = sources->next) {
+        if (sources->curr != NULL && sources->curr->m_IsConnected) {
+            sources->curr->resetProcessed(m_Round);
+        }
+    }
+
+    sources = m_Sources;
 
     while (sources != NULL) {
         SPAM(("curr=%p connected=%d\n", m_Sources->curr,
@@ -279,84 +322,6 @@ void Audio::processQueue()
         sources = sources->next;
     }
     SPAM(("-------------------------- finished\n"));
-}
-
-void *Audio::decodeThread(void *args)
-{
-    Audio *audio = static_cast<Audio *>(args);
-
-    AudioSources *sources;
-    AudioSource *source;
-
-    for (;;) {
-        int haveEnough, sourcesCount;
-        // Go through all the sources that need data to be decoded
-        pthread_mutex_lock(&audio->m_SourcesLock);
-
-        sources      = audio->m_Sources;
-        haveEnough   = 0;
-        sourcesCount = audio->m_SourcesCount;
-
-        while (sources != NULL) {
-            haveEnough = 0;
-
-            if (sources->curr != NULL && !sources->externallyManaged) {
-                source = static_cast<AudioSource *>(sources->curr);
-
-                // Loop as long as there is data to read and write
-                while (source->work()) {
-                }
-
-                if (source->avail()
-                    >= audio->m_OutputParameters->m_FramesPerBuffer
-                           * audio->m_OutputParameters->m_Channels) {
-                    haveEnough++;
-                    // audio->notEmpty = false;
-                }
-
-                if (!source->m_Opened || !source->m_Playing) {
-                    sourcesCount--;
-                }
-            }
-            sources = sources->next;
-        }
-        pthread_mutex_unlock(&audio->m_SourcesLock);
-        SPAM(("haveEnough %d / sourcesCount %d\n", haveEnough,
-              audio->m_SourcesCount));
-
-        // FIXME : find out why when playing multiple song,
-        // the commented expression bellow fail to work
-        if (audio->m_SourcesCount > 0 /*&& haveEnough == sourcesCount*/) {
-            if (audio->canWriteFrame()) {
-                SPAM(("Have data %lu\n",
-                      PaUtil_GetRingBufferWriteAvailable(audio->m_rBufferOut)));
-                NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueHaveData);
-                // audio->haveData = true;
-            } else {
-                SPAM(("Doesn't have data %lu\n",
-                      PaUtil_GetRingBufferWriteAvailable(audio->m_rBufferOut)));
-            }
-        }
-
-        NIDIUM_AUDIO_CHECK_EXIT_THREAD
-
-        // Wait for work to do unless some source need to wakeup
-        if (!audio->m_SourceNeedWork) {
-            SPAM(("Waitting for queueNeedData m_SourceNeedWork=%d\n",
-                  audio->m_SourceNeedWork));
-            NIDIUM_PTHREAD_WAIT(&audio->m_QueueNeedData);
-            SPAM(("QueueNeedData received\n"));
-        } else {
-            SPAM(("decodeThread not sleeping cause it need wakup\n"));
-        }
-
-        audio->m_SourceNeedWork = false;
-
-        NIDIUM_AUDIO_CHECK_EXIT_THREAD
-    }
-
-    SPAM(("Exiting\n"));
-    return NULL;
 }
 
 int Audio::InitPortAudioOutput(AudioParameters *params,
@@ -690,10 +655,8 @@ void Audio::shutdown()
 
     NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveData)
     NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveSpace)
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueNeedData)
 
     pthread_join(m_ThreadQueue, NULL);
-    pthread_join(m_ThreadDecode, NULL);
 }
 
 void Audio::lockQueue()
@@ -706,13 +669,13 @@ void Audio::lockQueue()
 void Audio::unlockQueue()
 {
     pthread_mutex_unlock(&m_RecurseLock);
-}
 
-void Audio::sourceNeedWork(void *ptr)
-{
-    Audio *thiz            = static_cast<Audio *>(ptr);
-    thiz->m_SourceNeedWork = true;
-    NIDIUM_PTHREAD_SIGNAL(&thiz->m_QueueNeedData);
+    /*
+        The queue thread gives up its turn when it sees someone waiting for
+        the lock, and then waits for data : nobody else would tell it to
+        try again.
+    */
+    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveData);
 }
 
 void Audio::lockSources()

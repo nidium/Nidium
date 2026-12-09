@@ -255,7 +255,7 @@ if(NIDIUM_AUDIO)
         ${NIDIUM_DEPS_DIR}/portaudio/src/common/pa_ringbuffer.c)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
     target_link_libraries(nidiumfrontend PUBLIC
-        dep::libcoroutine dep::portaudio dep::zita-resampler dep::ffmpeg)
+        dep::portaudio dep::ffmpeg)
 endif()
 
 # The application : the window and the integration with the system

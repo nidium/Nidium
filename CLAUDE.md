@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 111 server tests pass, and 215 of the 219 frontend ones. Known frontend failures:
+Expected on macOS: the 111 server tests pass, and 217 of the 221 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -138,8 +138,20 @@ Other tools:
   `requestAnimationFrame()` callbacks get the time the frame will be displayed at. When the link doesn't tick (display
   asleep, or `NIDIUM_NO_DISPLAY_LINK=1`), the `HandleEvents` timer runs `tick()` every 8ms as before
 - `src/Interface`: window/OS integration, one directory per platform
-- `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous.
-  A video has its decode thread, which fills a buffer of 16 frames; the main thread draws them with timers (`Video::display()`)
+- `src/AV`: audio graph & video. Each audio source that reads a file or a stream has its decode thread
+  (`AudioSource::decodeThread()`), which fills the ring buffer of the source and sleeps when it's full; `wakeup()` is
+  called by what gives it work (open, seek, play, a block read by the graph). The reads of FFmpeg block in
+  `AVStreamReader::_read()` until the main thread has the data; `finish()` makes them fail at once, so always call
+  it before joining a thread (the main thread would wait for a read that waits for it).
+  A video has its decode thread, which fills a buffer of 16 frames; the main thread draws them with timers
+  (`Video::display()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
+  the queue of audio packets) is used under `m_AudioLock`.
+  The graph is run by the queue thread (`Audio::processQueue()`), one block per round, and only when every source that
+  plays has a block (`isReady()`): a source that doesn't play gives silence. A node is processed once per round, when
+  all its connected inputs are. `m_IsConnected` (a way to a source and a way to the target) is computed again for all
+  the nodes concerned each time a wire or a node is removed (`updateIsConnected()`), and a wire reads the current
+  frame of its node (`NodeIO::frame()`): don't keep a frame pointer, they change with the graph.
+  swresample converts the samples to what the graph uses (float, stereo, sample rate of the output)
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
   `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
@@ -236,8 +248,9 @@ as URL of a GitHub archive, only a commit.
 | PortAudio | v19.7.0 | |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 
-Not updated: zita-resampler 1.3.0, rapidxml 1.13, basekit and libcoroutine (2009). giflib, gperftools, jemalloc,
-breakpad and the Android SDK aren't dependencies anymore (unused or dead recipes), libnotify is the one of the system (Linux).
+Not updated: rapidxml 1.13. libcoroutine, basekit and zita-resampler were removed with the coroutines of the audio
+sources (swresample resamples). giflib, gperftools, jemalloc, breakpad and the Android SDK aren't dependencies
+anymore (unused or dead recipes), libnotify is the one of the system (Linux).
 
 - OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
   key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
@@ -367,4 +380,8 @@ Already hit once, worth checking first when something behaves differently than o
 - Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
 - Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped, and
   a seek in the last frame of a file reports "Failed to seek".
+- Audio graph: feedback loops (a node wired back to a node before it) are never processed, each node waits for the
+  other. A list of the nodes in processing order, rebuilt when the wires change, would replace the recursive
+  `AudioNode::processQueue()` and fix it. The output has no slack (one block), a late round is a gap.
+- A `Video` is rooted for ever (`JSVideo::Constructor`): it's never collected, nor is its canvas.
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

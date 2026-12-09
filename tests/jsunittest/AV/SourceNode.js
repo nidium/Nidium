@@ -125,3 +125,144 @@ Tests.registerAsync("SourceNode close", function(next) {
         next();
     }, 1000);
 }, 5000);
+
+/*
+    A file that doesn't have the sample rate of the output : 1.2 seconds of a 440 Hz sine at 48 kHz, made with
+
+    ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1.2" -ac 1 -c:a flac sine-48k.flac
+
+    A custom node measures what the source gives (it's still 440 Hz once converted), a gain node silences it.
+*/
+Tests.registerAsync("SourceNode sample rate conversion", function(next) {
+    var source = dsp.createNode("source", 0, 2);
+    var meter = dsp.createNode("custom", 2, 2);
+    var gain = dsp.createNode("gain", 2, 2);
+    var target = dsp.createNode("target", 2, 0);
+    var measured = null;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], meter.input[i]);
+        dsp.connect(meter.output[i], gain.input[i]);
+        dsp.connect(gain.output[i], target.input[i]);
+    }
+
+    gain.set("gain", 0);
+
+    // Runs in the audio thread : counts the sign changes of the first channel
+    meter.assignProcessor(function(frames, scope) {
+        var data = frames.data[0];
+        var state = this.state || (this.state = {last: 0, crossings: 0, samples: 0, sent: false});
+
+        for (var i = 0; i < frames.size; i++) {
+            var value = data[i];
+            if (value == 0 && state.last == 0) continue; // Nothing decoded yet
+            if ((state.last < 0) != (value < 0)) state.crossings++;
+            state.last = value;
+            state.samples++;
+        }
+
+        if (!state.sent && state.samples >= 16384) {
+            state.sent = true;
+            this.send({crossings: state.crossings, samples: state.samples});
+        }
+    });
+
+    meter.addEventListener("message", function(msg) {
+        measured = msg.data;
+    });
+
+    source.addEventListener("error", function(ev) {
+        Assert(false, "Failed to play the file : " + ev.error);
+    });
+
+    source.addEventListener("ready", function() {
+        source.play();
+    });
+
+    // The end of the file : everything was decoded and played
+    source.addEventListener("end", function() {
+        Assert(measured !== null, "Nothing was decoded");
+
+        var frequency = (measured.crossings / 2) / (measured.samples / dsp.sampleRate);
+        Assert(Math.abs(frequency - 440) < 3, "Expected 440 Hz but measured " + frequency.toFixed(1) + " Hz");
+
+        meter.assignProcessor(null);
+        source.close();
+
+        next();
+    });
+
+    source.open("AV/sine-48k.flac");
+}, 5000);
+
+/*
+    Two sources mixed by the same node, one of them doesn't play : the other one must still be heard
+    (a source that had nothing to give used to stop every node it shared with others).
+*/
+Tests.registerAsync("SourceNode mixed with a source that doesn't play", function(next) {
+    var playing = dsp.createNode("source", 0, 2);
+    var paused = dsp.createNode("source", 0, 2);
+    var gains = [dsp.createNode("gain", 2, 2), dsp.createNode("gain", 2, 2)];
+    var meter = dsp.createNode("custom", 2, 2);
+    var mute = dsp.createNode("gain", 2, 2);
+    var target = dsp.createNode("target", 2, 0);
+    var measured = null;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(playing.output[i], gains[0].input[i]);
+        dsp.connect(paused.output[i], gains[1].input[i]);
+        dsp.connect(gains[0].output[i], meter.input[i]);
+        dsp.connect(gains[1].output[i], meter.input[i]);
+        dsp.connect(meter.output[i], mute.input[i]);
+        dsp.connect(mute.output[i], target.input[i]);
+    }
+
+    mute.set("gain", 0);
+
+    meter.assignProcessor(function(frames, scope) {
+        var data = frames.data[0];
+        var state = this.state || (this.state = {last: 0, crossings: 0, samples: 0, sent: false});
+
+        for (var i = 0; i < frames.size; i++) {
+            var value = data[i];
+            if (value == 0 && state.last == 0) continue;
+            if ((state.last < 0) != (value < 0)) state.crossings++;
+            state.last = value;
+            state.samples++;
+        }
+
+        if (!state.sent && state.samples >= 16384) {
+            state.sent = true;
+            this.send({crossings: state.crossings, samples: state.samples});
+        }
+    });
+
+    meter.addEventListener("message", function(msg) {
+        measured = msg.data;
+    });
+
+    var ready = 0;
+    var onReady = function() {
+        // Both are opened, only one plays
+        if (++ready == 2) playing.play();
+    };
+
+    playing.addEventListener("ready", onReady);
+    paused.addEventListener("ready", onReady);
+
+    playing.addEventListener("end", function() {
+        Assert(measured !== null, "The source that plays wasn't heard");
+
+        var frequency = (measured.crossings / 2) / (measured.samples / dsp.sampleRate);
+        Assert(Math.abs(frequency - 440) < 3, "Expected 440 Hz but measured " + frequency.toFixed(1) + " Hz");
+
+        meter.assignProcessor(null);
+        playing.close();
+        paused.close();
+
+        next();
+    });
+
+    playing.open("AV/sine-48k.flac");
+    paused.open("AV/sine-48k.flac");
+}, 5000);

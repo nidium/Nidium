@@ -6,6 +6,7 @@
 #ifndef av_av_h__
 #define av_av_h__
 
+#include <atomic>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -22,7 +23,6 @@ extern "C" {
 #include <libavutil/time.h>
 }
 
-struct Coro;
 struct AVFormatContext;
 struct AVIOContext;
 struct AVDictionary;
@@ -36,7 +36,6 @@ namespace AV {
 /* Audio processing buffer multiplier (must be power of 2) */
 #define NIDIUM_AUDIO_BUFFER_MULTIPLIER 1
 /* Max size for the resampling buffer */
-#define NIDIUM_RESAMPLER_BUFFER_SAMPLES 16384
 
 #define SOURCE_EVENT_PLAY 0x01
 #define SOURCE_EVENT_PAUSE 0x02
@@ -82,17 +81,30 @@ class AudioTrack;
 class AVSource;
 
 // {{{ AVReader
+/*
+    What FFmpeg reads a source from. read() and seek() are called by the
+    thread decoding the source and can block; finish() (any thread) makes
+    them return at once, now and later.
+*/
 class AVReader
 {
 public:
-    AVReader() : m_Pending(false), m_NeedWakup(false), m_Async(false){};
+    AVReader() {};
 
-    bool m_Pending;
-    bool m_NeedWakup;
-    bool m_Async;
+    /*
+        The source is being closed : what its thread gets from FFmpeg from
+        now on (errors of reads and seeks) isn't worth an event.
+    */
+    bool isFinished() const
+    {
+        return m_Finished;
+    }
 
     virtual void finish() = 0;
     virtual ~AVReader(){};
+
+protected:
+    std::atomic<bool> m_Finished{ false };
 };
 // }}}
 
@@ -104,7 +116,10 @@ public:
     static int read(void *opaque, uint8_t *buffer, int size);
     static int64_t seek(void *opaque, int64_t offset, int whence);
 
-    void finish(){};
+    void finish()
+    {
+        m_Finished = true;
+    };
     ~AVBufferReader(){};
 
 private:
@@ -114,17 +129,17 @@ private:
 };
 // }}}
 
-typedef void (*AVStreamReadCallback)(void *m_CallbackPrivate);
-
 // {{{ AVStreamReader
+/*
+    Reads an IO::Stream, which belongs to the main thread : the thread of
+    the source asks it for each packet with a message and waits for the
+    answer, then for more data when the stream has none yet (network).
+    It must not hold a lock that the main thread can take.
+*/
 class AVStreamReader : public AVReader, public Core::Messages
 {
 public:
-    AVStreamReader(const char *src,
-                   AVStreamReadCallback readCallback,
-                   void *callbackPrivate,
-                   AVSource *source,
-                   ape_global *net);
+    AVStreamReader(const char *src, AVSource *source);
 
     AVSource *m_Source;
     int64_t m_TotalRead = 0;
@@ -147,12 +162,10 @@ private:
     bool fillBuffer(uint8_t *buffer, int size, int *copied);
     int _read(uint8_t *buffer, int size);
     void onMessage(const Core::SharedMessages::Message &msg);
-    void streamMessage(AVStreamReader::StreamMessage ev);
+    bool streamMessage(AVStreamReader::StreamMessage ev, bool evenFinished = false);
     bool isGenesisThread();
 
     IO::Stream *m_Stream;
-    AVStreamReadCallback m_ReadCallback;
-    void *m_CallbackPrivate;
     pthread_t m_GenesisThread;
 
     bool m_Opened               = false;
@@ -165,6 +178,7 @@ private:
     unsigned const char *m_StreamBuffer = nullptr;
 
     std::mutex m_DataAvailMutex;
+    std::condition_variable m_DataAvailCond;
     bool m_HaveDataAvailable = false;
 
     std::mutex m_PostMessageMutex;
@@ -333,9 +347,6 @@ public:
     virtual ~AVSource() {};
 protected:
     AVFormatContext *m_Container;
-
-    Coro *m_Coro;
-    Coro *m_MainCoro;
 
     bool m_Seeking;
     bool m_DoSemek;

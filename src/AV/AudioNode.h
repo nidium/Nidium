@@ -6,6 +6,7 @@
 #ifndef av_audionode_h__
 #define av_audionode_h__
 
+#include <vector>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,8 @@
 
 #include <exception>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
 
 #include "AV.h"
 #include "Audio.h"
@@ -25,20 +28,11 @@ struct AVFormatContext;
 struct AVCodecContext;
 struct AVDictionary;
 struct AVPacket;
-
-class Resampler;
-
+struct AVFrame;
 struct SwrContext;
 
 namespace Nidium {
 namespace AV {
-
-typedef void PaUtilConverter(void *,
-                             int,
-                             void *,
-                             int,
-                             unsigned int,
-                             struct PaUtilTriangularDitherGenerator *);
 
 class AudioNode;
 
@@ -49,13 +43,20 @@ enum ArgType
 };
 
 // {{{ NodeIO
+/*
+    One end of a wire : the node at the other end and its channel. The frame
+    of that channel is read from the node each time (frame()) : it changes
+    when the graph does.
+*/
 struct NodeIO
 {
     AudioNode *m_Node;
     bool m_Feedback;
-    float *m_Frame;
-    NodeIO(AudioNode *node, float *frame)
-        : m_Node(node), m_Feedback(false), m_Frame(frame){};
+    int m_Channel;
+    NodeIO(AudioNode *node, int channel)
+        : m_Node(node), m_Feedback(false), m_Channel(channel){};
+
+    inline float *frame() const;
 };
 // }}}
 
@@ -191,20 +192,40 @@ public:
     bool unqueue(NodeLink *in, NodeLink *out);
     bool recurseGetData(int *sourceFailed);
     void processQueue();
-    bool updateIsConnectedInput();
-    bool updateIsConnectedOutput();
+    /*
+        Compute m_IsConnected again for this node and every node wired to
+        it, directly or not. Call it, with the queue locked, each time a
+        wire is added or removed.
+    */
     bool updateIsConnected();
-    bool updateIsConnected(bool input, bool output);
     virtual bool process() = 0;
     virtual bool isActive()
     {
         return true;
     }
+
+    /*
+        For the sources, see Audio::processQueue() : does it give samples
+        (else silence), and can it give a block right now ?
+    */
+    virtual bool isPlaying()
+    {
+        return true;
+    }
+    virtual bool isReady()
+    {
+        return true;
+    }
+
+    /* Mark this node and the ones after it as not processed, once per round */
+    void resetProcessed(uint64_t round);
+
     virtual ~AudioNode() = 0;
 
 protected:
     bool m_DoNotProcess;
     float *newFrame();
+    void silence();
 
 private:
     void post(int msg, ExportsArgs *arg, void *val, unsigned long size);
@@ -216,6 +237,9 @@ private:
                sizeof(void *));
         return owner == static_cast<void *>(this);
     }
+    uint64_t m_Round = 0;
+    void collectWired(std::vector<AudioNode *> &nodes);
+    bool reaches(bool source, std::vector<AudioNode *> &seen);
     NodeIO **getWire(NodeLink *link)
     {
         for (int i = 0; i < NIDIUM_AUDIO_NODE_WIRE_SIZE; i++) {
@@ -227,6 +251,11 @@ private:
     }
 };
 // }}}
+
+inline float *NodeIO::frame() const
+{
+    return m_Node->m_Frames[m_Channel];
+}
 
 // {{{ AudioNodeTarget
 class AudioNodeTarget : public AudioNode
@@ -306,7 +335,6 @@ public:
     int open(const char *src) override;
     int open(void *buffer, int size) override;
     int openInit() override;
-    static void openInitCoro(void *arg);
     int initStream();
     int initInternal();
     void seek(double time) override;
@@ -314,13 +342,17 @@ public:
     int avail();
     virtual bool buffer();
     void buffer(AVPacket *pkt);
-    static void bufferCoro(void *arg);
     bool bufferInternal();
 
     virtual bool process() override;
     bool isActive() override;
+    bool isPlaying() override;
+    bool isReady() override;
     bool work();
     bool decode();
+    bool convertFrame(AVFrame *frame);
+    void resetConverter();
+    void flushRing();
     int resample(int destSamples);
     double getClock() override;
     double drop(double ms);
@@ -330,16 +362,39 @@ public:
 private:
     AVCodecContext *m_CodecCtx;
 
+    /* The decoded samples that aren't in the ring buffer yet */
     struct TmpFrame
     {
+        /* Samples that |data| can hold, and that it holds */
         int size;
         int nbSamples;
         float *data;
     } m_TmpFrame;
     AVPacket *m_TmpPacket;
 
-    static void seekCoro(void *arg);
     void seekInternal(double time);
+    void openInitInternal();
+
+    /*
+        The thread of a source that reads a file or a stream. It opens it,
+        seeks, and decodes into the ring buffer of the source whenever asked
+        (wakeup()), until the buffer is full or the file ends. Reading can
+        block for a long time (network) : it holds no lock meanwhile.
+        A source fed by something else (the audio of a video) has none.
+    */
+    static void *decodeThread(void *arg);
+    void startThread();
+    void stopThread();
+    void wakeup();
+
+    pthread_t m_DecodeThread;
+    bool m_ThreadCreated = false;
+    std::atomic<bool> m_ThreadExit{ false };
+    /* Reads and resets of m_rBufferOut, see flushRing() */
+    std::mutex m_RingMutex;
+    std::mutex m_WorkMutex;
+    std::condition_variable m_WorkCond;
+    bool m_WorkRequested = false;
 
     double m_Clock;
     bool m_FrameConsumed;
@@ -349,14 +404,9 @@ private:
     int m_FailedDecoding;
 
     SwrContext *m_SwrCtx;
-    PaUtilConverter *m_sCvt;
-    Resampler *m_fCvt;
 
     unsigned char *m_AvioBuffer;
-    float *m_fBufferInData, *m_fBufferOutData;
     void *m_rBufferOutData;
-
-    bool m_Buffering;
 };
 // }}}
 
@@ -390,6 +440,7 @@ public:
 
     bool process() override;
     bool isActive() override;
+    bool isPlaying() override;
 };
 // }}}
 

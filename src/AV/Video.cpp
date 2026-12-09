@@ -47,7 +47,7 @@ Video::Video(ape_global *n)
       m_rBuff(NULL), m_Buff(NULL), m_AvioBuffer(NULL), m_FramesIdx(0),
       m_DecodedFrame(NULL), m_Reader(NULL),
       m_Audio(NULL), m_Buffering(false), m_ThreadCreated(false),
-      m_SourceNeedWork(false), m_DoSetSize(false), m_NewWidth(0),
+      m_DoSetSize(false), m_NewWidth(0),
       m_NewHeight(0), m_NoDisplay(false), m_InDisplay(false)
 {
     NIDIUM_PTHREAD_VAR_INIT(&m_BufferCond);
@@ -480,14 +480,21 @@ void Video::seekInternal(double time)
     if (diff > SEEK_THRESHOLD || diff <= 0
         || (m_SeekFlags & NIDIUM_VIDEO_SEEK_KEYFRAME)) {
         // Flush all buffers
-        this->clearAudioQueue();
-        this->clearVideoQueue();
+        {
+            /* The main thread can release the audio source at any time */
+            PthreadAutoLock lock(&m_AudioLock);
 
-        if (m_AudioSource != NULL) {
-            avcodec_flush_buffers(m_AudioSource->m_CodecCtx);
-            PaUtil_FlushRingBuffer(m_AudioSource->m_rBufferOut);
-            m_AudioSource->resetFrames();
+            this->clearAudioQueue();
+
+            if (m_AudioSource != NULL) {
+                avcodec_flush_buffers(m_AudioSource->m_CodecCtx);
+                m_AudioSource->resetConverter();
+                m_AudioSource->flushRing();
+                m_AudioSource->resetFrames();
+            }
         }
+
+        this->clearVideoQueue();
 
         if (m_SeekFlags & NIDIUM_VIDEO_SEEK_PREVIOUS) {
             flags |= AVSEEK_FLAG_BACKWARD;
@@ -509,6 +516,9 @@ void Video::seekInternal(double time)
         // instead of looking for a keyframe, we just
         // read packet until we hit the desired time
         keyframe = true;
+
+        PthreadAutoLock lock(&m_AudioLock);
+
         if (m_AudioSource != NULL) {
             // "in memory" seeking, we need to drop audio packet
             for (;;) {
@@ -534,6 +544,8 @@ void Video::seekInternal(double time)
     }
 
     if (m_Eof && flags == AVSEEK_FLAG_BACKWARD) {
+        PthreadAutoLock lock(&m_AudioLock);
+
         m_Eof = false;
         if (m_AudioSource != NULL) {
             m_AudioSource->m_Eof = false;
@@ -989,8 +1001,12 @@ void Video::bufferInternal()
     int needVideo = 0;
 
     if (m_Playing) {
-        if (m_AudioSource != NULL && m_AudioSource->m_IsConnected) {
-            needAudio = NIDIUM_VIDEO_PACKET_BUFFER - m_AudioQueue->count;
+        {
+            PthreadAutoLock lock(&m_AudioLock);
+
+            if (m_AudioSource != NULL && m_AudioSource->m_IsConnected) {
+                needAudio = NIDIUM_VIDEO_PACKET_BUFFER - m_AudioQueue->count;
+            }
         }
         needVideo = NIDIUM_VIDEO_PACKET_BUFFER - m_VideoQueue->count;
     } else {
@@ -1026,11 +1042,21 @@ void Video::bufferInternal()
         if (packet.stream_index == m_VideoStream) {
             this->addPacket(m_VideoQueue, &packet);
             needVideo--;
-        } else if (packet.stream_index == m_AudioStream
-                   && ((m_AudioSource != NULL && m_AudioSource->m_IsConnected)
-                       || this->getClock() == 0)) {
-            this->addPacket(m_AudioQueue, &packet);
-            needAudio--;
+        } else if (packet.stream_index == m_AudioStream) {
+            /*
+                The queue of audio packets and the source belong to this
+                thread, but the main thread releases them when the audio
+                node is destroyed (releaseAudioNode()).
+            */
+            PthreadAutoLock lock(&m_AudioLock);
+
+            if ((m_AudioSource != NULL && m_AudioSource->m_IsConnected)
+                || this->getClock() == 0) {
+                this->addPacket(m_AudioQueue, &packet);
+                needAudio--;
+            } else {
+                av_packet_unref(&packet);
+            }
         } else {
             av_packet_unref(&packet);
         }
@@ -1071,8 +1097,7 @@ void *Video::decode(void *args)
                 }
             }
 
-            DPRINT("doSeek=%d readFlag=%d seeking=%d\n", v->m_DoSemek,
-                   v->m_SourceNeedWork, v->m_Seeking);
+            DPRINT("doSeek=%d seeking=%d\n", v->m_DoSemek, v->m_Seeking);
             if (!v->m_DoSemek) {
                 DPRINT("processing\n");
                 bool videoFailed = !v->processVideo();
@@ -1126,13 +1151,6 @@ void Video::releaseAudioNode(bool del)
     m_AudioSource = NULL;
 }
 
-void Video::sourceNeedWork(void *ptr)
-{
-    DPRINT("m_SourceNeedWork=true\n");
-    Video *thiz            = static_cast<Video *>(ptr);
-    thiz->m_SourceNeedWork = true;
-    NIDIUM_PTHREAD_SIGNAL(&thiz->m_BufferCond);
-}
 
 // {{{ process
 bool Video::processAudio()

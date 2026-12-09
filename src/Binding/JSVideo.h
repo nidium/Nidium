@@ -89,8 +89,18 @@ protected:
         return ClassMapperWithEvents<JSVideo>::fireJSEvent(name, val);
     }
 
+    /*
+        The video draws on its canvas for as long as it lives : it keeps
+        the canvas (which keeps its context, m_CanvasCtx) alive.
+    */
+    NIDIUM_DECL_JSTRACER()
+    {
+        JS::TraceEdge(trc, &m_CanvasObj, "Video canvas");
+    }
+
 private:
     Canvas2DContext *m_CanvasCtx;
+    JS::Heap<JSObject *> m_CanvasObj;
     bool m_IsReleased = false;
 };
 // }}}

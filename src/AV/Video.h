@@ -200,7 +200,6 @@ public:
     int setSizeInternal();
     void releaseAudioNode(bool del = true);
 
-    static void sourceNeedWork(void *ptr);
 
     ~Video();
 
@@ -209,7 +208,6 @@ private:
     Audio *m_Audio;
     bool m_Buffering;
     bool m_ThreadCreated;
-    bool m_SourceNeedWork;
     bool m_DoSetSize;
     int m_NewWidth;
     int m_NewHeight;

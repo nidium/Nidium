@@ -11,7 +11,6 @@
 #include <stdbool.h>
 #include <unistd.h>
 
-#include <Coro.h>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -83,15 +82,9 @@ int64_t AVBufferReader::seek(void *opaque, int64_t offset, int whence)
 // }}}
 
 // {{{ AVStreamReader
-AVStreamReader::AVStreamReader(const char *src,
-                               AVStreamReadCallback readCallback,
-                               void *callbackPrivate,
-                               AVSource *source,
-                               ape_global *net)
-    : m_Source(source), m_ReadCallback(readCallback),
-      m_CallbackPrivate(callbackPrivate),  m_GenesisThread(pthread_self())
+AVStreamReader::AVStreamReader(const char *src, AVSource *source)
+    : m_Source(source), m_GenesisThread(pthread_self())
 {
-    m_Async  = true;
     m_Stream = Stream::Create(Path(src));
     if (!m_Stream) {
         m_Source->sendEvent(SOURCE_EVENT_ERROR, ERR_FAILED_OPEN, false);
@@ -141,9 +134,20 @@ bool AVStreamReader::fillBuffer(uint8_t *buffer, int size, int *outCopied)
     return false;
 }
 
-void AVStreamReader::streamMessage(AVStreamReader::StreamMessage ev)
+/*
+    Ask the main thread and wait for its answer. Returns false, without
+    waiting, once the reader is finished : the main thread could then be
+    waiting for this one.
+*/
+bool AVStreamReader::streamMessage(AVStreamReader::StreamMessage ev, bool evenFinished)
 {
     std::unique_lock<std::mutex> lock(m_PostMessageMutex);
+
+    if (m_Finished && !evenFinished) {
+        return false;
+    }
+
+    m_MessagePosted = false;
 
     this->postMessage(this, ev);
 
@@ -151,76 +155,57 @@ void AVStreamReader::streamMessage(AVStreamReader::StreamMessage ev)
         m_PostMessageCond.wait(lock);
     }
     m_MessagePosted = false;
+
+    return evenFinished || !m_Finished;
 }
 
 int AVStreamReader::_read(uint8_t *buffer, int size)
 {
     SPAM(("%p / Read called\n", this));
-    if (m_StreamErr == AVERROR_EXIT) {
-        SPAM(("AVStreamReader, streamErr is EXIT\n"));
-        m_Pending   = false;
-        m_NeedWakup = false;
+    if (m_Finished) {
         return AVERROR_EXIT;
     }
 
     int copied = 0;
 
     // First, try to fill the buffer with what is already in memory
-    SPAM(("%p / fillBuffer\n", this));
     if (this->fillBuffer(buffer, size, &copied)) {
         SPAM(("Buffer filled with data already in memory\n"));
         return copied;
     }
-    SPAM(("%p / fillBuffer is over\n", this));
 
     // If we reach this point, there is no more data inside
     // the stream buffer. Let's get more.
     for (;;) {
         SPAM(("%p / Asking for more data\n", this));
-        this->streamMessage(kStream_Read);
+        if (!this->streamMessage(kStream_Read)) {
+            return AVERROR_EXIT;
+        }
 
         SPAM(("%p / store streamBuffer=%p / size=%d / err=%d\n", this,
               m_StreamBuffer, m_StreamPacketSize,
               m_StreamErr));
 
-        if (m_StreamErr ==  Stream::kDataStatus_Again) {
+        if (m_StreamErr == Stream::kDataStatus_Again) {
+            /*
+                Nothing yet : wait for onAvailableData(). The flag was
+                reset when the packet was asked, data received since then
+                has set it again.
+            */
             std::unique_lock<std::mutex> lock(m_DataAvailMutex);
 
-            if (!m_HaveDataAvailable) {
-                m_Pending = true;
-                lock.unlock();
+            while (!m_HaveDataAvailable && !m_Finished) {
+                m_DataAvailCond.wait(lock);
+            }
 
-                SPAM(("Got EAGAIN, no data available, switching back to main coro\n"));
-
-                Coro_switchTo_(m_Source->m_Coro,
-                               m_Source->m_MainCoro);
-
-                SPAM(("After EAGAIN\n"));
-
-                lock.lock();
-                m_Pending   = false;
-                m_NeedWakup = false;
-                lock.unlock();
-            } else {
-                // Another packet is already available
-                // (Packet has been received while waiting for the
-                // MSG_READ reply)
-                lock.unlock();
-                continue;
+            if (m_Finished) {
+                return AVERROR_EXIT;
             }
         } else if (!m_StreamBuffer) {
-            std::lock_guard<std::mutex> lock(m_DataAvailMutex);
-
             switch (m_StreamErr) {
-                case AVERROR_EXIT:
-                    m_Pending   = false;
-                    m_NeedWakup = false;
-                    return AVERROR_EXIT;
                 case Stream::kDataStatus_End:
                 case Stream::kDataStatus_Error:
                     SPAM(("Got EOF\n"));
-                    m_Pending   = false;
-                    m_NeedWakup = false;
                     return copied > 0 ? copied : AVERROR_EOF;
                 default:
                     fprintf(stderr,
@@ -278,7 +263,7 @@ int64_t AVStreamReader::seek(void *opaque, int64_t offset, int whence)
     thiz->m_TotalRead     = pos;
     thiz->m_StreamSeekPos = pos;
 
-    if (thiz->m_StreamErr == AVERROR_EXIT) {
+    if (thiz->m_Finished) {
         return pos;
     }
 
@@ -380,21 +365,13 @@ void AVStreamReader::onError(Stream::StreamError err)
 
 void AVStreamReader::onAvailableData(size_t len)
 {
-    SPAM(("%p / onAvailableData len=%d opened=%d pending=%d\n", this, len, m_Opened, m_Pending));
     {
         std::lock_guard<std::mutex> lock(m_DataAvailMutex);
-        SPAM(("%p / Got lock\n", this));
 
         m_HaveDataAvailable = true;
-
-        if (m_Pending) {
-            m_NeedWakup = true;
-            m_ReadCallback(m_CallbackPrivate);
-            SPAM(("%p / Lock is released\n", this));
-            return;
-        }
     }
-    SPAM(("%p / Lock is releaased\n", this));
+    /* The thread of the source can be waiting for it in _read() */
+    m_DataAvailCond.notify_all();
 
     if (!m_Opened) {
         m_StreamSize = m_Stream->getFileSize();
@@ -405,8 +382,11 @@ void AVStreamReader::onAvailableData(size_t len)
 
 void AVStreamReader::finish()
 {
-    m_StreamBuffer = NULL;
-    m_StreamErr    = AVERROR_EXIT;
+    {
+        /* From now on no message is posted, see streamMessage() */
+        std::lock_guard<std::mutex> lock(m_PostMessageMutex);
+        m_Finished = true;
+    }
 
     // Clean pending messages
     // (we can have a MSG_READ/MSG_SEEK event if we were waiting for stream
@@ -414,9 +394,17 @@ void AVStreamReader::finish()
     this->delMessages();
 
     // Wakup any thread waiting for an operation
-    std::lock_guard<std::mutex> lock(m_PostMessageMutex);
-    m_MessagePosted = true;
-    m_PostMessageCond.notify_one();
+    {
+        std::lock_guard<std::mutex> lock(m_PostMessageMutex);
+        m_MessagePosted = true;
+    }
+    m_PostMessageCond.notify_all();
+
+    {
+        /* A waiter either sees the flag, or is already waiting */
+        std::lock_guard<std::mutex> lock(m_DataAvailMutex);
+    }
+    m_DataAvailCond.notify_all();
 }
 
 AVStreamReader::~AVStreamReader()
@@ -424,15 +412,15 @@ AVStreamReader::~AVStreamReader()
     if (this->isGenesisThread()) {
         delete m_Stream;
     } else {
-        this->streamMessage(kStream_Stop);
+        this->streamMessage(kStream_Stop, true);
     }
 }
 // }}}
 
 // {{{ AVSource
 AVSource::AVSource()
-    : m_Opened(false), m_Eof(false), m_Container(NULL), m_Coro(NULL),
-      m_MainCoro(NULL), m_Seeking(false), m_DoSemek(false), m_DoSeekTime(0.0f),
+    : m_Opened(false), m_Eof(false), m_Container(NULL),
+      m_Seeking(false), m_DoSemek(false), m_DoSeekTime(0.0f),
       m_SeekFlags(0), m_Error(0), m_SourceDoOpen(false)
 {
 }

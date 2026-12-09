@@ -322,35 +322,6 @@ else()
     target_link_libraries(dep::portaudio INTERFACE -lasound)
 endif()
 
-# Its site only has the last versions
-nidium_dependency(zita-resampler VERSION 1.3.0
-    URL https://snapshot.debian.org/archive/debian/20121027T152541Z/pool/main/z/zita-resampler/zita-resampler_1.3.0.orig.tar.bz2
-    SHA256 98034c8c77b03ad1093f7ca0a83ccdfad5a36040a5a95bd4dac80fa68bcf2a65
-    PATCHES ${patches}/zita.patch
-    BUILD_DIR libs
-    BUILD "${make} libzita-resampler.a"
-    INCLUDES libs
-    LIBRARIES libs/libzita-resampler.a)
-
-# Coroutines of the audio sources. Only the headers of basekit are used, and the
-# Makefile of libcoroutine expects it in ../basekit.
-nidium_dependency(basekit VERSION a3e54ba
-    URL https://github.com/stevedekorte/basekit/archive/a3e54ba83b85f530dc9442a33d2779240ed96189.tar.gz
-    SHA256 745a0e07de9f2afd5922d228621b1f4bfab44bcff5c5691272ebf281b45800f8
-    PATCHES ${patches}/basekit.patch
-    BUILD "make"
-    INCLUDES source)
-
-nidium_dependency(libcoroutine VERSION b0bf11d
-    URL https://github.com/stevedekorte/coroutine/archive/b0bf11d8a0ec70bc0f1f5043513d334e1eff15fc.tar.gz
-    SHA256 c16cb82852669cca82fc704439e0242c813cb86b4cc4878b952886f7f7ce9b41
-    PATCHES ${patches}/libcoroutine.patch ${patches}/libcoroutine_arm64_macos.patch
-    DEPENDS basekit
-    BUILD "make"
-    INCLUDES source
-    LIBRARIES _build/lib/liblibcoroutine.a
-    LINK dep::basekit)
-
 # Installed in out/ : the root of its sources can't be an include directory, its
 # VERSION file would be included as <version> by the C++ library.
 set(ffmpeg_decoders

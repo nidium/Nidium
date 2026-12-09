@@ -288,8 +288,9 @@ JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
         return nullptr;
     }
 
-    JSVideo *vid    = new JSVideo(static_cast<Canvas2DContext *>(ncc), cx);
-    vid->m_Instance = obj;
+    JSVideo *vid     = new JSVideo(static_cast<Canvas2DContext *>(ncc), cx);
+    vid->m_CanvasObj = canvas;
+    vid->m_Instance  = obj;
     vid->root();
 
     return vid;

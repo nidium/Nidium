@@ -97,7 +97,6 @@ public:
     AudioNodeTarget *m_Output;
 
     static void *queueThread(void *args);
-    static void *decodeThread(void *args);
     void bufferData();
     static int InitPortAudioOutput(AudioParameters *params,
                                    PaStream **outputStream,
@@ -117,7 +116,6 @@ public:
     double getLatency();
     void wakeup(bool block = true);
     void shutdown();
-    static void sourceNeedWork(void *ptr);
     void lockSources();
     void unlockSources();
     void lockQueue();
@@ -141,17 +139,15 @@ private:
     PaStream *m_OutputStream;
     float *m_rBufferOutData;
     float m_volume;
-    pthread_t m_ThreadDecode;
     pthread_t m_ThreadQueue;
     NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveData)
     NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveSpace)
-    NIDIUM_PTHREAD_VAR_DECL(m_QueueNeedData)
     NIDIUM_PTHREAD_VAR_DECL(m_QueueMessagesFlushed)
     pthread_mutex_t m_ShutdownLock, m_RecurseLock, m_SourcesLock;
     PaUtilRingBuffer *m_rBufferOut;
     bool m_HaveData, m_NotEmpty;
-    bool m_SourceNeedWork;
     bool m_QueueFreeLock;
+    uint64_t m_Round = 0;
     bool m_SharedMsgFlush;
     bool m_ThreadShutdown;
     AudioSources *m_Sources;
