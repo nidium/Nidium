@@ -899,7 +899,10 @@ bool JSWindow::JS_openFileDialog(JSContext *cx, JS::CallArgs &args)
         int j = 0;
         for (int i = 0; i < len; i++) {
             JS::RootedValue val(cx);
-            JS_GetElement(cx, types, i, &val);
+            if (!JS_GetElement(cx, types, i, &val)) {
+                JS_ClearPendingException(cx);
+                continue;
+            }
             if (val.isString()) {
                 JS::RootedString valStr(cx, JS::ToString(cx, val));
                 JS::RootedString str(cx, valStr);
@@ -1072,7 +1075,10 @@ bool JSWindow::JS_setSystemTray(JSContext *cx, JS::CallArgs &args)
             */
             for (int i = len - 1; i >= 0; i--) {
                 JS::RootedValue val(cx);
-                JS_GetElement(cx, arr, i, &val);
+                if (!JS_GetElement(cx, arr, i, &val)) {
+                    JS_ClearPendingException(cx);
+                    continue;
+                }
                 if (val.isObject()) {
                     JS::RootedObject valObj(cx, &val.toObject());
                     SystemMenuItem *menuItem = new SystemMenuItem();

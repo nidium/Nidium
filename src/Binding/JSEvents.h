@@ -61,8 +61,8 @@ public:
     CreateErrorEventObject(JSContext *cx, int code, const char *error);
 
     JSEvents(char *name)
-        : m_Head(NULL), m_Queue(NULL), m_Name(strdup(name)), m_TmpEv(NULL),
-          m_IsFiring(false), m_DeleteAfterFire(false)
+        : m_Head(NULL), m_Queue(NULL), m_Name(strdup(name)), m_Cursors(nullptr),
+          m_DeleteAfterFire(false)
     {
     }
 
@@ -96,24 +96,24 @@ public:
 
     bool fire(JSContext *cx, JS::HandleValue evobj, JS::HandleObject obj)
     {
-        JSEventListener *ev;
-        m_IsFiring = true;
+        /*
+            A listener can emit this event again, remove listeners (itself
+            included) or remove the whole list : every dispatch has its own
+            cursor, that remove() keeps valid.
+        */
+        Cursor cursor = { m_Head, m_Cursors };
+        m_Cursors     = &cursor;
 
         JS::RootedObject thisobj(cx, obj);
         JS::RootedValueArray<1> params(cx);
         params[0].set(evobj);
 
-        for (ev = m_Head; ev != NULL;) {
+        while (cursor.next != nullptr && !m_DeleteAfterFire) {
+            JSEventListener *ev = cursor.next;
+            cursor.next         = ev->next;
+
             JS::RootedValue rval(cx);
             JS::RootedValue fun(cx, ev->m_Function);
-
-            /*
-                Keep a reference to the next event in case the event is self
-                deleted during the trigger. In case the next event(s) are also
-                deleted, m_TmpEv will be updated by JSEvents::remove()
-                to the next valid event.
-            */
-            m_TmpEv = ev->next;
 
             JSUtils::CallFunctionValue(cx, thisobj, fun, params, &rval);
 
@@ -122,24 +122,21 @@ public:
                     JS_ClearPendingException(cx);
                 }
             }
-
-            if (m_DeleteAfterFire) {
-                delete this;
-                return false;
-            }
-
-            ev = m_TmpEv;
         }
 
-        m_IsFiring = false;
-        m_TmpEv    = nullptr;
+        m_Cursors = cursor.outer;
+
+        if (m_DeleteAfterFire && m_Cursors == nullptr) {
+            delete this;
+        }
 
         return false;
     }
 
     void remove()
     {
-        if (m_IsFiring) {
+        if (m_Cursors != nullptr) {
+            /* Deleted by the outermost fire() */
             m_DeleteAfterFire = true;
         } else {
             delete this;
@@ -164,11 +161,14 @@ public:
                 }
 
                 /*
-                    The event currently deleted, is the next to be
-                    fired, update the pointer to the next event.
+                    The listener deleted is the next one of a dispatch
+                    in progress : move its cursor
                 */
-                if (ev == m_TmpEv) {
-                    m_TmpEv = ev->next;
+                for (Cursor *cursor = m_Cursors; cursor != nullptr;
+                     cursor         = cursor->outer) {
+                    if (cursor->next == ev) {
+                        cursor->next = ev->next;
+                    }
                 }
 
                 delete ev;
@@ -183,8 +183,14 @@ public:
     char *m_Name;
 
 private:
-    JSEventListener *m_TmpEv;
-    bool m_IsFiring;
+    /* State of a fire() in progress, they are nested when a listener
+       emits the event again */
+    struct Cursor {
+        JSEventListener *next;
+        Cursor *outer;
+    };
+
+    Cursor *m_Cursors;
     bool m_DeleteAfterFire;
 };
 

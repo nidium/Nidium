@@ -6,6 +6,8 @@
 #ifndef binding_jsutils_h__
 #define binding_jsutils_h__
 
+#include <mutex>
+
 #include "Binding/JSApi.h"
 
 #include "Binding/JSMacros.h"
@@ -193,6 +195,8 @@ public:
 
     bool isSet()
     {
+        std::lock_guard<std::mutex> lock(m_DataLock);
+
         return m_Data != nullptr
                || (m_Val.initialized() && !m_Val.get().isNullOrUndefined());
     }
@@ -225,6 +229,11 @@ protected:
     // Rooted by its context
     JSObject *m_DestGlobal;
     JSContext *m_DestCx = nullptr;
+    /*
+        The serialized value, until the destination thread reads it.
+        set() and get() are called by different threads.
+    */
+    std::mutex m_DataLock;
     uint64_t *m_Data    = nullptr;
     size_t m_Bytes      = 0;
 

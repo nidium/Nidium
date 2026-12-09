@@ -365,13 +365,21 @@ void HTTPServer::stop()
 
 void HTTPServer::shutdownClients()
 {
-    for (auto &pair : m_ClientConnections) {
+    /*
+        Once detached, a connection isn't notified when its socket is
+        closed : nobody else would delete it, and its timer would use the
+        socket after it's freed.
+    */
+    auto connections = std::move(m_ClientConnections);
+    m_ClientConnections.clear();
+
+    for (auto &pair : connections) {
         HTTPClientConnection *con = pair.second;
 
         con->dettach();
-    }
 
-    m_ClientConnections.clear();
+        delete con;
+    }
 }
 
 HTTPServer::~HTTPServer()

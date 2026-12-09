@@ -6,6 +6,8 @@
 #ifndef binding_jswebsocket_h__
 #define binding_jswebsocket_h__
 
+#include <unordered_set>
+
 #include "Core/Messages.h"
 #include "Net/WebSocket.h"
 #include "Binding/ClassMapper.h"
@@ -27,9 +29,15 @@ public:
     void onMessage(const Core::SharedMessages::Message &msg);
     static JSWebSocketServer *Constructor(JSContext *cx, JS::CallArgs &args,
         JS::HandleObject obj);
+    void forgetClient(JSWebSocketClientConnection *client)
+    {
+        m_Clients.erase(client);
+    }
 protected:
 private:
     Net::WebSocketServer *m_WebSocketServer;
+    /* The connected clients : the objects given to "onopen" */
+    std::unordered_set<JSWebSocketClientConnection *> m_Clients;
 
     JSWebSocketClientConnection *
         createClient(Net::WebSocketClientConnection *client);
@@ -39,16 +47,28 @@ class JSWebSocketClientConnection:
     public ClassMapper<JSWebSocketClientConnection>
 {
 public:
-    JSWebSocketClientConnection(Net::WebSocketClientConnection *client) :
-         m_WebSocketClientConnection(client) {}
+    JSWebSocketClientConnection(Net::WebSocketClientConnection *client,
+                                JSWebSocketServer *server) :
+         m_WebSocketClientConnection(client), m_Server(server) {}
 
-    virtual ~JSWebSocketClientConnection(){};
+    virtual ~JSWebSocketClientConnection();
     static JSFunctionSpec *ListMethods();
+
+    /*
+        The connection is deleted when it's closed, the JS object
+        can still be used by the script.
+    */
+    void connectionClosed()
+    {
+        m_WebSocketClientConnection = nullptr;
+        m_Server                    = nullptr;
+    }
 protected:
     NIDIUM_DECL_JSCALL(send);
     NIDIUM_DECL_JSCALL(close);
 private:
     Net::WebSocketClientConnection *m_WebSocketClientConnection;
+    JSWebSocketServer *m_Server;
 };
 
 } // namespace Binding

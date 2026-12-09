@@ -40,10 +40,13 @@ JSWebSocketClientConnection *
     JSWebSocketServer::createClient(WebSocketClientConnection *client)
 {
 
-    JSWebSocketClientConnection *wscc = new JSWebSocketClientConnection(client);
+    JSWebSocketClientConnection *wscc
+        = new JSWebSocketClientConnection(client, this);
     JSWebSocketClientConnection::CreateObject(m_Cx, wscc);
 
     wscc->root();
+
+    m_Clients.insert(wscc);
 
     client->setData(wscc);
 
@@ -120,6 +123,15 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
             JSWebSocketClientConnection *wscc =
                 (JSWebSocketClientConnection *)client->getData();
 
+            if (!wscc) {
+                return;
+            }
+
+            /* |client| is deleted once this returns */
+            client->setData(nullptr);
+            m_Clients.erase(wscc);
+            wscc->connectionClosed();
+
             JS::RootedValueArray<1> arg(cx);
             JS::RootedObject jclient(cx, wscc->getJSObject());
             JS::RootedObject obj(cx, this->getJSObject());
@@ -145,14 +157,36 @@ bool JSWebSocketServer::start()
 
 JSWebSocketServer::~JSWebSocketServer()
 {
+    /*
+        Deleting the server deletes its connections without any event.
+        This can run during a GC : the JS objects aren't used.
+    */
+    for (JSWebSocketClientConnection *client : m_Clients) {
+        client->connectionClosed();
+        client->unroot();
+    }
+    m_Clients.clear();
+
     delete m_WebSocketServer;
 }
 
 // }}}
 
 // {{{ WebSocketServerClient implementation
+JSWebSocketClientConnection::~JSWebSocketClientConnection()
+{
+    if (m_Server) {
+        m_Server->forgetClient(this);
+    }
+}
+
 bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
 {
+    if (!m_WebSocketClientConnection) {
+        /* Closed */
+        args.rval().setInt32(-1);
+        return true;
+    }
 
     if (args[0].isString()) {
         JSAutoByteString cdata;
@@ -199,7 +233,9 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
 
 bool JSWebSocketClientConnection::JS_close(JSContext *cx, JS::CallArgs &args)
 {
-    m_WebSocketClientConnection->close();
+    if (m_WebSocketClientConnection) {
+        m_WebSocketClientConnection->close();
+    }
 
     return true;
 }

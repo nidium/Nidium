@@ -472,6 +472,21 @@ double AVSource::getDuration()
     return 0;
 }
 
+/*
+    FFmpeg never frees an I/O context it didn't create, nor its buffer
+    (which isn't the one given to avio_alloc_context() anymore if FFmpeg
+    had to grow it). To call once the container is closed.
+*/
+void AVSource::freeIOContext()
+{
+    if (!m_IOContext) {
+        return;
+    }
+
+    av_freep(&m_IOContext->buffer);
+    avio_context_free(&m_IOContext);
+}
+
 int AVSource::readError(int err)
 {
     SPAM(("readError Got error %d/isEOF=%d\n", err, (err == AVERROR_EOF)));

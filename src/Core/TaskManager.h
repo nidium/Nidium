@@ -20,6 +20,7 @@ namespace Core {
 
 // {{{ TaskManager
 class Task;
+class Managed;
 class TaskManager
 {
 public:
@@ -33,6 +34,7 @@ public:
         void stop();
         void run();
         void addTask(Task *task);
+        void cancelTasksFor(Managed *obj);
         void waitTerminate();
 
         void setManager(TaskManager *manager)
@@ -48,6 +50,8 @@ public:
     private:
         pthread_t m_Handle;
         pthread_mutex_t m_Lock;
+        /* Held while a task is taken from the queue and its object locked */
+        pthread_mutex_t m_DispatchLock;
         pthread_cond_t m_Cond;
         bool m_Stop;
         TaskManager *m_Manager;
@@ -128,10 +132,17 @@ public:
 
     ~Managed()
     {
-        if (m_Worker) {
-            m_Worker->getMessages()->delMessagesForDest(this);
-        }
+        this->cancelTasks();
+        pthread_mutex_destroy(&m_Lock);
     };
+
+    /*
+        Drop the tasks that didn't start and wait for the one being
+        executed. A class whose tasks use its members must call this at
+        the beginning of its destructor (without holding the tasks lock) :
+        when ~Managed() runs these members are already destroyed.
+    */
+    void cancelTasks();
 
     inline pthread_mutex_t &getManagedLock() {
         return m_Lock;

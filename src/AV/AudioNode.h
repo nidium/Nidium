@@ -12,6 +12,7 @@
 #include <stddef.h>
 
 #include <exception>
+#include <atomic>
 
 #include "AV.h"
 #include "Audio.h"
@@ -209,10 +210,11 @@ private:
     void post(int msg, ExportsArgs *arg, void *val, unsigned long size);
     bool isFrameOwner(float *frame)
     {
-        void *tmp = (void *)*(
-            (ptrdiff_t *)&(frame[m_Audio->m_OutputParameters->m_BufferSize
-                                 / m_Audio->m_OutputParameters->m_Channels]));
-        return tmp == static_cast<void *>(this);
+        /* Stored after the samples by newFrame() */
+        void *owner;
+        memcpy(&owner, &frame[m_Audio->m_OutputParameters->m_FramesPerBuffer],
+               sizeof(void *));
+        return owner == static_cast<void *>(this);
     }
     NodeIO **getWire(NodeLink *link)
     {
@@ -246,8 +248,9 @@ public:
 
     virtual bool process() override;
 private:
-    NodeCallback m_Cbk = nullptr;
-    void *m_Custom = nullptr;
+    /* Set by the main thread, read by the audio thread */
+    std::atomic<NodeCallback> m_Cbk{nullptr};
+    std::atomic<void *> m_Custom{nullptr};
 };
 // }}}
 

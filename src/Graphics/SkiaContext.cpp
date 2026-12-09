@@ -708,7 +708,7 @@ void SkiaContext::rect(double x, double y, double width, double height)
 }
 
 void SkiaContext::arc(
-    int x, int y, int r, double startAngle, double endAngle, int CCW)
+    double x, double y, double r, double startAngle, double endAngle, int CCW)
 {
     if (!m_CurrentPath || (!startAngle && !endAngle) || !r) {
         return;
@@ -739,7 +739,7 @@ void SkiaContext::arc(
     m_CurrentPath->addPath(arc.detach(), getMatrix(), SkPath::kExtend_AddPathMode);
 }
 
-void SkiaContext::arcTo(int x1, int y1, int x2, int y2, int r)
+void SkiaContext::arcTo(double x1, double y1, double x2, double y2, double r)
 {
     if (!r) {
         return;
@@ -1406,13 +1406,13 @@ void SkiaContext::setLineJoin(const char *joinStyle)
 // }}}
 
 // {{{ Text
-void SkiaContext::drawText(const char *text, int x, int y, bool stroke)
+void SkiaContext::drawText(const char *text, double x, double y, bool stroke)
 {
     SkFontMetrics metrics;
     FONT->getMetrics(&metrics);
 
     size_t len  = strlen(text);
-    SkScalar sx = SkIntToScalar(x), sy = SkIntToScalar(y);
+    SkScalar sx = SkDoubleToScalar(x), sy = SkDoubleToScalar(y);
 
     switch (m_State->m_Baseline) {
         case BASELINE_TOP:

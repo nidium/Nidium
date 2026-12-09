@@ -372,7 +372,8 @@ char *Path::Sanitize(const char *path, bool *external)
     bool outsideRoot = false;
     bool isRelative  = Path::IsRelative(path);
 
-    std::vector<std::string> elements(pathlen);
+    /* One more : the list ends with an empty element */
+    std::vector<std::string> elements(pathlen + 1);
 
     for (int i = 0; i < pathlen; i++) {
         switch (path[i]) {

@@ -180,7 +180,7 @@ public:
 
     int readPixels(int top, int left, int width, int height, uint8_t *pixels);
     void drawPixels(uint8_t *pixels, int width, int height, int x, int y);
-    void drawText(const char *text, int x, int y, bool stroke = false);
+    void drawText(const char *text, double x, double y, bool stroke = false);
     void drawTextf(int x, int y, const char *text, ...);
     void drawImage(Image *image, double x, double y);
     void drawImage(Image *image, double x, double y, double width, double height);
@@ -262,8 +262,8 @@ public:
     void closePath();
     void clip();
     void rect(double x, double y, double width, double height);
-    void arc(int, int, int, double, double, int);
-    void arcTo(int x1, int y1, int x2, int y2, int r);
+    void arc(double x, double y, double r, double startAngle, double endAngle, int CCW);
+    void arcTo(double x1, double y1, double x2, double y2, double r);
     void quadraticCurveTo(double cpx, double cpy, double x, double y);
     void bezierCurveTo(
         double cpx, double cpy, double cpx2, double cpy2, double x, double y);

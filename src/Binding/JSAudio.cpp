@@ -52,16 +52,10 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
     channels   = 0;
     sampleRate = 0;
 
-    switch (args.length()) {
-        case 3:
-            JS::ToUint32(cx, args[2], &sampleRate);
-        case 2:
-            JS::ToUint32(cx, args[1], &channels);
-        case 1:
-            JS::ToUint32(cx, args[0], &bufferSize);
-            break;
-        default:
-            break;
+    if ((args.length() >= 3 && !JS::ToUint32(cx, args[2], &sampleRate))
+        || (args.length() >= 2 && !JS::ToUint32(cx, args[1], &channels))
+        || (args.length() >= 1 && !JS::ToUint32(cx, args[0], &bufferSize))) {
+        return false;
     }
 
     switch (bufferSize) {

@@ -114,8 +114,11 @@ int Video::open(void *buffer, int size)
         = avio_alloc_context(m_AvioBuffer, NIDIUM_AVIO_BUFFER_SIZE, 0, m_Reader,
                              AVBufferReader::read, NULL, AVBufferReader::seek);
     if (!m_Container->pb) {
+        av_freep(&m_AvioBuffer);
         RETURN_WITH_ERROR(ERR_OOM);
     }
+
+    m_IOContext = m_Container->pb;
 
     this->openInit();
 
@@ -393,6 +396,12 @@ bool Video::seekMethod(int64_t target, int flags)
     if (ret >= 0) {
         m_Error = 0;
 
+        if (m_Draining) {
+            /* The decoder refuses packets until it's flushed */
+            avcodec_flush_buffers(m_CodecCtx);
+            m_Draining = false;
+        }
+
         // FFMPEG can success seeking even if seek is after the end
         // (but decoder/demuxer fail). So fix that.
         if (m_DoSeekTime > this->getDuration()) {
@@ -485,6 +494,7 @@ void Video::seekInternal(double time)
         }
 
         avcodec_flush_buffers(m_CodecCtx);
+        m_Draining = false;
 
         if (m_SeekFlags & NIDIUM_VIDEO_SEEK_KEYFRAME) {
             return;
@@ -539,6 +549,7 @@ void Video::seekInternal(double time)
                 return;
             }
             avcodec_flush_buffers(m_CodecCtx);
+            m_Draining = false;
             keyframe = false;
             frame    = false;
             pts      = 0;
@@ -701,6 +712,9 @@ VideoAudioSource *Video::getAudioNode(Audio *audio)
     }
 
     m_Audio = audio;
+
+    /* The decode thread uses the source and the queue of audio packets */
+    PthreadAutoLock decodeLock(&m_DecodeThreadLock);
 
     if (m_AudioStream != -1 && audio) {
         m_AudioSource = new VideoAudioSource(2, this, true);
@@ -1160,6 +1174,20 @@ bool Video::processVideo()
         if (p == NULL) {
             DPRINT("processVideo no more packet\n");
             if (m_Error == AVERROR_EOF) {
+                /*
+                    End of the file : the decoder still holds the last
+                    frames (the ones it had to reorder).
+                */
+                if (!m_Draining) {
+                    m_Draining = true;
+                    avcodec_send_packet(m_CodecCtx, nullptr);
+                }
+
+                if (avcodec_receive_frame(m_CodecCtx, m_DecodedFrame) == 0) {
+                    this->processFrame(m_DecodedFrame);
+                    continue;
+                }
+
                 m_Eof = true;
             }
             return false;
@@ -1332,8 +1360,14 @@ bool Video::addPacket(PacketQueue *queue, AVPacket *packet)
     if (packet->buf) {
         pkt->curr = *packet;
     } else {
+        /* The queue outlives the buffer of the demuxer */
         AVPacket *dst = av_packet_clone(packet);
-        pkt->curr = *dst;
+        if (!dst) {
+            delete pkt;
+            return false;
+        }
+        av_packet_move_ref(&pkt->curr, dst);
+        av_packet_free(&dst);
     }
 
     if (!queue->tail) {
@@ -1455,10 +1489,12 @@ void Video::closeFFMpeg()
         avcodec_free_context(&m_CodecCtx);
 
         if (m_Container) {
-            av_free(m_Container->pb);
             avformat_free_context(m_Container);
         }
     }
+
+    /* Only set when the video is read from memory */
+    this->freeIOContext();
 }
 
 void Video::closeInternal(bool reset)
@@ -1535,6 +1571,7 @@ void Video::closeInternal(bool reset)
     m_Playing       = false;
     m_SourceDoOpen  = false;
     m_PlayWhenReady = false;
+    m_Draining      = false;
 }
 
 Video::~Video()

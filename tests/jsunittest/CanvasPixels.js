@@ -290,6 +290,65 @@ Tests.register("Canvas2D drawImage (Canvas)", function() {
     assertPixel(ctx, 70, 70, TRANSPARENT);
 });
 
+Tests.register("Canvas2D arc & arcTo (fractional coordinates)", function() {
+    var ctx = create();
+
+    // In a scaled canvas the coordinates are all below 1
+    ctx.scale(100, 100);
+    ctx.beginPath();
+    ctx.arc(0.5, 0.5, 0.4, 0, Math.PI * 2, false);
+    ctx.fill();
+    assertPixel(ctx, 50, 50, BLACK);
+    assertPixel(ctx, 13, 50, BLACK);
+    assertPixel(ctx, 87, 50, BLACK);
+    assertPixel(ctx, 4, 4, TRANSPARENT);
+
+    ctx = create();
+    ctx.scale(100, 100);
+    ctx.beginPath();
+    ctx.moveTo(0.1, 0.1);
+    ctx.arcTo(0.9, 0.1, 0.9, 0.9, 0.4);
+    ctx.lineTo(0.9, 0.9);
+    ctx.lineTo(0.1, 0.9);
+    ctx.fill();
+    assertPixel(ctx, 50, 50, BLACK);
+    // The corner is rounded
+    assertPixel(ctx, 88, 12, TRANSPARENT);
+});
+
+Tests.register("Canvas2D fillText (fractional coordinates)", function() {
+    var a = create(200, 100), b = create(200, 100);
+
+    a.fontSize = b.fontSize = 40;
+    a.fillText("Nidium", 20, 50);
+    b.fillText("Nidium", 20.5, 50.5);
+
+    // In logical pixels
+    var ba = inkBounds(a, 200, 100), bb = inkBounds(b, 200, 100);
+
+    if (RATIO == 2) {
+        // Half a logical pixel is a device pixel
+        Assert.equal(bb.top - ba.top, 0.5, "text not moved down by half a pixel");
+        Assert.equal(bb.left - ba.left, 0.5, "text not moved right by half a pixel");
+    }
+});
+
+Tests.register("Canvas2D putImageData", function() {
+    var ctx = create();
+    var img = ctx.createImageData(20, 20);
+
+    for (var i = 0; i < img.data.length; i += 4) {
+        img.data[i]     = 255;
+        img.data[i + 3] = 255;
+    }
+
+    ctx.putImageData(img, 0, 0);
+    assertPixel(ctx, 4, 4, RED);
+    assertPixel(ctx, 40, 40, TRANSPARENT);
+
+    Assert.throws(function() { ctx.putImageData({width: 4000, height: 4000, data: img.data}, 0, 0); });
+});
+
 Tests.register("Canvas2D getImageData (invalid size)", function() {
     var ctx = create();
 

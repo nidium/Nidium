@@ -233,7 +233,9 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
             for (size_t i = 0; i < ida.length(); i++) {
                 JS::RootedId id(cx, ida[i]);
                 JS::RootedValue idval(cx);
-                JS_IdToValue(cx, id, &idval);
+                if (!JS_IdToValue(cx, id, &idval)) {
+                    return;
+                }
 
                 JS::RootedString idstr(cx, JS::ToString(cx, idval));
 
@@ -243,7 +245,9 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
                 JSAutoByteString cidstr(cx, idstr);
 
-                JS_GetPropertyById(cx, headers, id, &idval);
+                if (!JS_GetPropertyById(cx, headers, id, &idval)) {
+                    return;
+                }
 
                 idstr = JS::ToString(cx, idval);
                 if (idstr == nullptr) {

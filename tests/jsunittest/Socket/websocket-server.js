@@ -89,6 +89,27 @@ Tests.registerAsync("Websocket - Many clients (plain)", function(next) {
 }, 1000);
 
 
+Tests.registerAsync("Websocket - Client object used after close", function(next) {
+    var server = new WebSocketServer("ws://127.0.0.1:9103/");
+
+    server.onopen = function(client) {
+        client.close();
+    }
+
+    server.onclose = function(client) {
+        // The connection is gone, the object is still in the hands of the script
+        setTimeout(function() {
+            Assert.equal(client.send("too late"), -1);
+            client.close();
+
+            next();
+        }, 50);
+    }
+
+    var wsclient = new WebSocket("ws://127.0.0.1:9103/");
+
+}, 3000);
+
 /*
 Tests.registerAsync("Websocket - Echo local server (Secure)", function(next) {
     var server = new WebSocketServer("wss://127.0.0.1:9102/");

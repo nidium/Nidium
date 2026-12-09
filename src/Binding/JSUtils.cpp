@@ -514,18 +514,47 @@ bool JSUtils::ValuePercent(JSContext *cx, JS::HandleValue val, double *out)
 // {{{ JSTransferable
 bool JSTransferable::set(JSContext *cx, JS::HandleValue val)
 {
-    return JSUtils::WriteStructuredClone(cx, val, &m_Data, &m_Bytes);
+    uint64_t *data = nullptr;
+    size_t bytes   = 0;
+
+    if (!JSUtils::WriteStructuredClone(cx, val, &data, &bytes)) {
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(m_DataLock);
+
+    /* A value that was never read is replaced */
+    free(m_Data);
+
+    m_Data  = data;
+    m_Bytes = bytes;
+
+    return true;
 }
 
 bool JSTransferable::transfert()
 {
+    uint64_t *data;
+    size_t bytes;
+
+    {
+        std::lock_guard<std::mutex> lock(m_DataLock);
+
+        data  = m_Data;
+        bytes = m_Bytes;
+
+        m_Data  = NULL;
+        m_Bytes = 0;
+    }
+
+    if (!data) {
+        return true;
+    }
+
     JS::RootedValue val(m_DestCx);
-    bool ok = JSUtils::ReadStructuredClone(m_DestCx, m_Data, m_Bytes, &val);
+    bool ok = JSUtils::ReadStructuredClone(m_DestCx, data, bytes, &val);
 
-    free(m_Data);
-
-    m_Data  = NULL;
-    m_Bytes = 0;
+    free(data);
 
     if (m_Val.initialized()) {
         m_Val = val;
@@ -543,7 +572,14 @@ JSTransferable::~JSTransferable()
 
 JS::Value JSTransferable::get()
 {
-    if (m_Data) {
+    bool pending;
+
+    {
+        std::lock_guard<std::mutex> lock(m_DataLock);
+        pending = m_Data != nullptr;
+    }
+
+    if (pending) {
         JSAutoRealm ar(m_DestCx, m_DestGlobal);
 
         if (!this->transfert()) {

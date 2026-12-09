@@ -105,6 +105,15 @@ TEST(Path, Sanitize3)
     free(sanitized);
 }
 
+TEST(Path, SanitizeOneChar)
+{
+    char *sanitized = Path::Sanitize("a");
+
+    EXPECT_STREQ(sanitized, "a");
+
+    free(sanitized);
+}
+
 TEST(Path, Sanitize4)
 {
     char *sanitized = Path::Sanitize("dir/..");

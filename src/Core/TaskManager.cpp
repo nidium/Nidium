@@ -27,33 +27,62 @@ void *TaskManager_Worker(void *arg)
 // {{{ TaskManager::workerInfo
 void *TaskManager::workerInfo::work()
 {
-    while (!m_Stop) {
+    for (;;) {
         pthread_mutex_lock(&m_Lock);
         while (!m_Stop && !m_Messages.hasPendingMessages()) {
             pthread_cond_wait(&m_Cond, &m_Lock);
         }
-        if (m_Stop) {
-            return NULL;
-        }
+        bool stop = m_Stop;
         pthread_mutex_unlock(&m_Lock);
 
-        SharedMessages::Message *msg;
+        if (stop) {
+            return NULL;
+        }
 
-        while ((msg = m_Messages.readMessage())) {
-            Task *task       = static_cast<Task *>(msg->dataPtr());
-            Managed *managed = task->getObject();
+        for (;;) {
+            Task *task       = nullptr;
+            Managed *managed = nullptr;
 
-            managed->lockTasks();
+            /*
+                Taking a task and locking its object is a single step for
+                cancelTasksFor() : a task is either still in the queue, or
+                its object is locked until the task is done.
+            */
+            pthread_mutex_lock(&m_DispatchLock);
+            SharedMessages::Message *msg = m_Messages.readMessage();
+            if (msg) {
+                task    = static_cast<Task *>(msg->dataPtr());
+                managed = task->getObject();
+                managed->lockTasks();
+            }
+            pthread_mutex_unlock(&m_DispatchLock);
+
+            if (!msg) {
+                break;
+            }
+
             task->getFunction()(task);
-            managed->unlockTasks();
 
             Atomic::Dec(&managed->m_TaskQueued);
+            /* |managed| can be deleted as soon as it's unlocked */
+            managed->unlockTasks();
 
             delete task;
             delete msg;
         }
     }
     return NULL;
+}
+
+void TaskManager::workerInfo::cancelTasksFor(Managed *obj)
+{
+    pthread_mutex_lock(&m_DispatchLock);
+    m_Messages.delMessagesForDest(obj);
+    pthread_mutex_unlock(&m_DispatchLock);
+
+    /* Wait for the task being executed, if any */
+    obj->lockTasks();
+    obj->unlockTasks();
 }
 
 void TaskManager::workerInfo::stop()
@@ -80,6 +109,7 @@ void TaskManager_workerInfo_MessageCleaner(const SharedMessages::Message &msg)
 TaskManager::workerInfo::workerInfo() : m_Stop(false), m_Manager(NULL)
 {
     pthread_mutex_init(&m_Lock, NULL);
+    pthread_mutex_init(&m_DispatchLock, NULL);
     pthread_cond_init(&m_Cond, NULL);
 
     m_Messages.setCleaner(TaskManager_workerInfo_MessageCleaner);
@@ -221,6 +251,13 @@ void Managed::lockTasks()
 void Managed::unlockTasks()
 {
     pthread_mutex_unlock(&m_Lock);
+}
+
+void Managed::cancelTasks()
+{
+    if (m_Worker) {
+        m_Worker->cancelTasksFor(this);
+    }
 }
 
 void Managed::addTask(Task *task)

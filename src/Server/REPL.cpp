@@ -126,6 +126,8 @@ REPL::~REPL()
     /*
         TODO : stop thread and pthread_join()
     */
+    /* Calls onMessageLost(), which ~Messages() can't do anymore */
+    this->cleanupMessages();
     buffer_destroy(m_Buffer);
 }
 // }}}

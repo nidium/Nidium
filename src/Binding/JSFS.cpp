@@ -27,27 +27,39 @@ public:
     }
     enum Message
     {
-        kMessage_ReadDir = 1
+        kMessage_ReadDir = 1,
+        kMessage_ReadDirDone
     };
+
+    ~JSFSAsyncHandler()
+    {
+        /* Calls onMessageLost(), which ~Messages() can't do anymore */
+        this->cleanupMessages();
+    }
 
     void onMessage(const SharedMessages::Message &msg)
     {
         switch (msg.event()) {
             case kMessage_ReadDir: {
-                dirent *cur          = static_cast<dirent *>(msg.dataPtr());
-                JSObject *callback   = this->getCallback(0);
+                dirent *cur = static_cast<dirent *>(msg.dataPtr());
                 JSContext *cx, *m_Cx = this->getJSContext();
 
                 cx = m_Cx;
+                JS::RootedObject callback(cx, this->getCallback(0));
                 JS::RootedValue rval(cx);
                 JS::RootedValueArray<1> params(cx);
 
                 JS::RootedObject param(cx, JS_NewPlainObject(cx));
                 JS::RootedString str(cx, JSUtils::NewString(cx, cur->d_name));
 
+                free(cur);
+
+                if (!callback || !param || !str) {
+                    JS_ClearPendingException(cx);
+                    break;
+                }
+
                 NIDIUM_JSOBJ_SET_PROP_STR(param, "name", str);
-                // NIDIUM_JSOBJ_SET_PROP_CSTR(param, "type",
-                // JSFS_dirtype_to_str(cur));
 
                 params[0].setObject(*param);
 
@@ -55,9 +67,12 @@ public:
 
                 JSUtils::CallFunctionValue(cx, nullptr, cb, params, &rval);
 
-                free(cur);
                 break;
             }
+            case kMessage_ReadDirDone:
+                /* Last message of the task */
+                delete this;
+                break;
             default:
                 break;
         }
@@ -67,27 +82,29 @@ public:
     {
         JSFSAsyncHandler *handler
             = static_cast<JSFSAsyncHandler *>(task->getObject());
+        char *path = static_cast<char *>(task->m_Args[0].toPtr());
 
-        DIR *dir;
+        DIR *dir = opendir(path);
 
-        if (!(dir
-              = opendir(static_cast<const char *>(task->m_Args[0].toPtr())))) {
-            return;
-        }
+        free(path);
 
-        dirent *cur;
+        if (dir) {
+            dirent *cur;
 
-        while ((cur = readdir(dir)) != NULL) {
-            if (strcmp(cur->d_name, ".") == 0
-                || strcmp(cur->d_name, "..") == 0) {
-                continue;
+            while ((cur = readdir(dir)) != NULL) {
+                if (strcmp(cur->d_name, ".") == 0
+                    || strcmp(cur->d_name, "..") == 0) {
+                    continue;
+                }
+                dirent *curcpy = static_cast<dirent *>(malloc(sizeof(dirent)));
+                memcpy(curcpy, cur, sizeof(dirent));
+                handler->postMessage(curcpy, kMessage_ReadDir);
             }
-            dirent *curcpy = static_cast<dirent *>(malloc(sizeof(dirent)));
-            memcpy(curcpy, cur, sizeof(dirent));
-            handler->postMessage(curcpy, kMessage_ReadDir);
+
+            closedir(dir);
         }
 
-        closedir(dir);
+        handler->postMessage(static_cast<void *>(nullptr), kMessage_ReadDirDone);
     }
 
     void onMessageLost(const SharedMessages::Message &msg)

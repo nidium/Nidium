@@ -400,9 +400,9 @@ void AudioNode::processQueue()
         if (m_Input[i]->m_Count > 1) {
             // Reset buffer
             if (!m_Input[i]->m_HaveFeedback) {
+                /* m_BufferSize is the size in bytes of one channel */
                 memset(m_Frames[i], 0,
-                       m_Audio->m_OutputParameters->m_BufferSize
-                           / m_Audio->m_OutputParameters->m_Channels);
+                       m_Audio->m_OutputParameters->m_BufferSize);
             }
 
             // Merge all input
@@ -471,11 +471,10 @@ void AudioNode::processQueue()
 
 float *AudioNode::newFrame()
 {
-#define FRAME_SIZE                            \
-    m_Audio->m_OutputParameters->m_BufferSize \
-        / m_Audio->m_OutputParameters->m_Channels
+/* Number of samples of a frame (one channel) */
+#define FRAME_SIZE m_Audio->m_OutputParameters->m_FramesPerBuffer
     float *ret = static_cast<float *>(
-        calloc(FRAME_SIZE + sizeof(void *), Audio::FLOAT32));
+        calloc(FRAME_SIZE * sizeof(float) + sizeof(void *), 1));
     if (ret != NULL) {
         // Store at the end of the frame array
         // a pointer to the frame owner
@@ -688,8 +687,7 @@ void AudioNode::resetFrames()
 
 void AudioNode::resetFrame(int channel)
 {
-    memset(m_Frames[channel], 0, m_Audio->m_OutputParameters->m_BufferSize
-                                     / m_Audio->m_OutputParameters->m_Channels);
+    memset(m_Frames[channel], 0, m_Audio->m_OutputParameters->m_BufferSize);
 }
 
 
@@ -771,26 +769,35 @@ bool AudioNodeStereoEnhancer::process()
 
 // {{{ AudioNodeCustom
 AudioNodeCustom::AudioNodeCustom(int inCount, int outCount, Audio *audio)
-    : AudioNode(inCount, outCount, audio), m_Cbk(NULL), m_Custom(NULL)
+    : AudioNode(inCount, outCount, audio)
 {
 }
 
 void AudioNodeCustom::setProcessor(NodeCallback cbk, void *custom)
 {
-    m_Cbk    = cbk;
-    m_Custom = custom;
+    /* process() never sees a callback without its argument */
+    if (cbk) {
+        m_Custom = custom;
+        m_Cbk    = cbk;
+    } else {
+        m_Cbk    = nullptr;
+        m_Custom = custom;
+    }
 }
 
 bool AudioNodeCustom::process()
 {
-    if (m_Cbk != NULL) {
+    NodeCallback cbk = m_Cbk;
+    void *custom     = m_Custom;
+
+    if (cbk != NULL && custom != NULL) {
         NodeEvent ev;
 
         ev.data   = m_Frames;
         ev.size   = m_Audio->m_OutputParameters->m_FramesPerBuffer;
-        ev.custom = m_Custom;
+        ev.custom = custom;
 
-        m_Cbk(&ev);
+        cbk(&ev);
     }
 
     return true;
@@ -849,9 +856,12 @@ int AudioSource::open(const char *src)
     m_Container->pb
         = avio_alloc_context(m_AvioBuffer, NIDIUM_AVIO_BUFFER_SIZE, 0, m_Reader,
                              AVStreamReader::read, NULL, AVStreamReader::seek);
-    if (!m_Container) {
+    if (!m_Container->pb) {
+        av_freep(&m_AvioBuffer);
         RETURN_WITH_ERROR(ERR_OOM);
     }
+
+    m_IOContext = m_Container->pb;
 
     return 0;
 #undef RETURN_WITH_ERROR
@@ -915,8 +925,11 @@ int AudioSource::open(void *buffer, int size)
         = avio_alloc_context(m_AvioBuffer, NIDIUM_AVIO_BUFFER_SIZE, 0, m_Reader,
                              AVBufferReader::read, NULL, AVBufferReader::seek);
     if (!m_Container->pb) {
+        av_freep(&m_AvioBuffer);
         RETURN_WITH_ERROR(ERR_OOM);
     }
+
+    m_IOContext = m_Container->pb;
 
     int ret;
     if ((ret = this->initStream()) != 0) {
@@ -1120,20 +1133,40 @@ bool AudioSource::bufferInternal()
 {
     for (;;) {
         int ret = av_read_frame(m_Container, m_TmpPacket);
-        if (m_TmpPacket->stream_index == m_AudioStream) {
-            if (ret < 0) {
-                av_packet_unref(m_TmpPacket);
-                if (this->readError(ret) < 0) {
-                    return false;
-                }
-            } else {
-                m_PacketConsumed = false;
+
+        /*
+            Checked first : the packet is blank after an error, its stream
+            index (0) says nothing.
+        */
+        if (ret < 0) {
+            av_packet_unref(m_TmpPacket);
+
+            bool eof = ret == AVERROR_EOF
+                       || (m_Container->pb && m_Container->pb->eof_reached);
+
+            /*
+                The decoder can still hold frames : ask for them. decode()
+                reports the end of the file once it gave them all.
+            */
+            if (eof && !m_Draining
+                && avcodec_send_packet(m_CodecCtx, nullptr) == 0) {
+                m_Draining = true;
+
+                return true;
             }
 
-            return ret >= 0;
-        } else {
-            av_packet_unref(m_TmpPacket);
+            this->readError(ret);
+
+            return false;
         }
+
+        if (m_TmpPacket->stream_index == m_AudioStream) {
+            m_PacketConsumed = false;
+
+            return true;
+        }
+
+        av_packet_unref(m_TmpPacket);
     }
 
     return true;
@@ -1239,8 +1272,8 @@ bool AudioSource::decode()
         SPAM(("decode() return false cause of error %d\n", m_Error));
         return false;
     }
-    // No last packet, get a new one
-    if (m_PacketConsumed) {
+    // No last packet, get a new one (there is none left when draining)
+    if (m_PacketConsumed && !m_Draining) {
         if (!this->buffer()) {
             SPAM(("decode() buffer call failed\n"));
             return false;
@@ -1282,6 +1315,14 @@ bool AudioSource::decode()
         // Didn't got a frame let's try next time
         if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
             av_frame_free(&tmpFrame);
+
+            if (m_Draining) {
+                /* That was the last frame of the file */
+                m_Error = AVERROR_EOF;
+
+                return false;
+            }
+
             return true;
         }
 
@@ -1506,6 +1547,7 @@ void AudioSource::seekInternal(double time)
         this->resetFrames();
         m_Eof          = false;
         m_Error        = 0;
+        m_Draining     = false;
         m_DoNotProcess = false;
     } else {
         int64_t target = 0;
@@ -1526,7 +1568,8 @@ void AudioSource::seekInternal(double time)
             avcodec_flush_buffers(m_CodecCtx);
             PaUtil_FlushRingBuffer(m_rBufferOut);
             this->resetFrames();
-            m_Error = 0;
+            m_Error    = 0;
+            m_Draining = false;
             if (m_Eof && flags == AVSEEK_FLAG_BACKWARD) {
                 m_Eof          = false;
                 m_DoNotProcess = false;
@@ -1652,8 +1695,8 @@ void AudioSource::closeInternal(bool reset)
         if (!m_ExternallyManaged) {
             PthreadAutoLock lock(&AVSource::m_FfmpegLock);
 
-            av_free(m_Container->pb);
             avformat_close_input(&m_Container);
+            this->freeIOContext();
         }
 
         PaUtil_FlushRingBuffer(m_rBufferOut);
@@ -1664,8 +1707,11 @@ void AudioSource::closeInternal(bool reset)
         m_rBufferOutData = NULL;
     } else {
         if (!m_ExternallyManaged && m_Reader != NULL) {
-            av_free(m_Container->pb);
-            avformat_free_context(m_Container);
+            /* Null when FFmpeg failed to open it : it frees it then */
+            if (m_Container) {
+                avformat_free_context(m_Container);
+            }
+            this->freeIOContext();
 
             m_Container = NULL;
         }
@@ -1713,6 +1759,7 @@ void AudioSource::closeInternal(bool reset)
     m_AudioStream    = -1;
     m_Container      = NULL;
     m_AvioBuffer     = NULL;
+    m_Draining       = false;
 
     m_Audio->unlockQueue();
     m_Audio->unlockSources();

@@ -75,7 +75,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 101 server tests pass, and 196 of the 200 frontend ones. Known frontend failures:
+Expected on macOS: the 108 server tests pass, and 206 of the 210 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -83,11 +83,13 @@ Expected on macOS: the 101 server tests pass, and 196 of the 200 frontend ones. 
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (92 tests) and `network-unittests` (59 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (93 tests) and `network-unittests` (62 tests) in the directory of the executables, all pass.
 
 ## Architecture
 
-- `src/Core`: context, messages between threads (`Messages`/`SharedMessages`), paths & URL schemes (`Path`), LevelDB (`DB`)
+- `src/Core`: context, messages between threads (`Messages`/`SharedMessages`), paths & URL schemes (`Path`), LevelDB (`DB`).
+  A class running tasks on the workers (`Managed`) calls `cancelTasks()` first in its destructor, and one that owns the
+  payload of its messages (`onMessageLost()`) calls `cleanupMessages()` there: the base destructors run too late for both.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...
 - `src/Binding`: everything exposed to JS. `NidiumJS` owns the runtime. A class is exposed with `ClassMapper<T>`
@@ -181,8 +183,9 @@ breakpad and the Android SDK aren't dependencies anymore (unused or dead recipes
   or `"absolute"` in nidium) is relative to the padding box of its parent, it was the content box with the old Yoga.
 - SDL3 doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...). The X11 part was ported but never compiled (no Linux build yet).
-- FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. The frames still in
-  the decoder at the end of a file aren't drained (a video with B-frames loses its last 2 frames). Durations and metadata
+- FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. At the end of a
+  file the decoders are drained (`m_Draining`): any seek has to flush them before they accept packets again. A source
+  reading through its own `AVIOContext` frees it with `freeIOContext()`, FFmpeg doesn't. Durations and metadata
   can differ from one FFmpeg version to another (`comment-eng`, start time of Ogg files): three tests have such values.
 - A seek of `Video` can be asked while the decode thread fills the buffer of frames: frames have the serial of their seek
   (`m_SeekSerial`) and `display()` drops the old ones.
@@ -281,5 +284,5 @@ Already hit once, worth checking first when something behaves differently than o
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.
 - Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
-- `src/AV` doesn't drain the decoders at the end of a file. Video frames are converted to RGBA by swscale on the CPU.
+- Video frames are converted to RGBA by swscale on the CPU.
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

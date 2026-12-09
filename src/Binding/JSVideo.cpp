@@ -286,6 +286,16 @@ JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
     return vid;
 }
 
+bool JSVideo::JS_open(JSContext *cx, JS::CallArgs &args)
+{
+    // Opening closes the current video, which deletes its audio source :
+    // the node of the previous one can't be used anymore
+    delete m_AudioNode;
+    m_AudioNode = nullptr;
+
+    return JSAVSourceBase::JS__open(cx, args);
+}
+
 bool JSVideo::JS_close(JSContext *cx, JS::CallArgs &args)
 {
     // The audio node needs to be released too

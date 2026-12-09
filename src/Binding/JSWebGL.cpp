@@ -2508,56 +2508,132 @@ bool JSWebGLRenderingContext::JS_texParameteri(JSContext *cx,
 }
 
 // {{{ Helpers for uniformXXX, uniformMatrixXXX, vertexAttribXXX
+static JSWebGLUniformLocation *NGL_uniformLocation(JSContext *cx,
+                                                   JS::HandleValue val)
+{
+    JSWebGLUniformLocation *webglLocation = nullptr;
+
+    if (val.isObject()) {
+        JS::RootedObject location(cx, &val.toObject());
+        webglLocation = JSWebGLUniformLocation::GetInstance(location);
+    }
+
+    if (!webglLocation) {
+        JS_ReportErrorUTF8(cx, "Invalid argument");
+    }
+
+    return webglLocation;
+}
+
+/*
+    Gives the content of |val| : a typed array of the right type, or a plain
+    array that is converted to one. |holder| owns the data, the caller must
+    not run JS until it's done with it.
+*/
+template <typename T, typename IsFn, typename NewFn, typename DataFn>
+static bool NGL_arrayData(JSContext *cx, JS::HandleValue val,
+                          JS::MutableHandleObject holder, T **data,
+                          GLsizei *length, const char *typeName, IsFn isType,
+                          NewFn newFromArray, DataFn getData)
+{
+    bool isarray = false, shared;
+
+    if (val.isObject()) {
+        JS::RootedObject array(cx, &val.toObject());
+
+        if (isType(array)) {
+            holder.set(array);
+        } else {
+            if (!JS::IsArrayObject(cx, array, &isarray)) {
+                return false;
+            }
+            if (isarray) {
+                holder.set(newFromArray(cx, array));
+                if (!holder) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    if (!holder) {
+        JS_ReportErrorUTF8(cx, "Array is not a %s array", typeName);
+        return false;
+    }
+
+    JS::AutoCheckCannotGC nogc;
+    *data   = static_cast<T *>(getData(holder, &shared, nogc));
+    *length = static_cast<GLsizei>(JS_GetTypedArrayLength(holder));
+
+    return true;
+}
+
+static bool NGL_floatArray(JSContext *cx, JS::HandleValue val,
+                           JS::MutableHandleObject holder, GLfloat **data,
+                           GLsizei *length)
+{
+    return NGL_arrayData(cx, val, holder, data, length, "Float32",
+        [](JSObject *obj) { return JS_IsFloat32Array(obj); },
+        [](JSContext *cx, JS::HandleObject arr) {
+            return JS_NewFloat32ArrayFromArray(cx, arr);
+        },
+        [](JSObject *obj, bool *shared, const JS::AutoRequireNoGC &nogc) {
+            return JS_GetFloat32ArrayData(obj, shared, nogc);
+        });
+}
+
+static bool NGL_intArray(JSContext *cx, JS::HandleValue val,
+                         JS::MutableHandleObject holder, GLint **data,
+                         GLsizei *length)
+{
+    return NGL_arrayData(cx, val, holder, data, length, "Int32",
+        [](JSObject *obj) { return JS_IsInt32Array(obj); },
+        [](JSContext *cx, JS::HandleObject arr) {
+            return JS_NewInt32ArrayFromArray(cx, arr);
+        },
+        [](JSObject *obj, bool *shared, const JS::AutoRequireNoGC &nogc) {
+            return JS_GetInt32ArrayData(obj, shared, nogc);
+        });
+}
+
 bool NGL_uniformxf(Canvas3DContext *glctx,
                    JSContext *cx,
                    JS::CallArgs &args,
                    int nb)
 {
-    double x;
-    double y;
-    double z;
-    double w;
-    JSWebGLUniformLocation *webglLocation;
-    JS::RootedObject location(cx);
+    double v[4] = { 0., 0., 0., 0. };
 
-    if (args.length() == 0 || !args[0].isObject()) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
+    if (nb < 1 || nb > 4 || args.length() < static_cast<unsigned>(nb) + 1) {
+        JS_ReportErrorUTF8(cx, "uniform%df() needs %d arguments", nb, nb + 1);
         return false;
     }
 
-    location = args[0].toObjectOrNull();
-    if (!location) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
-        return false;
-    }
-
-    webglLocation
-        = JSWebGLUniformLocation::GetInstance(args[0].toObjectOrNull());
+    JSWebGLUniformLocation *webglLocation = NGL_uniformLocation(cx, args[0]);
     if (!webglLocation) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
         return false;
     }
 
-    if (nb > 0) JS::ToNumber(cx, args[1], &x);
-    if (nb > 1) JS::ToNumber(cx, args[2], &y);
-    if (nb > 2) JS::ToNumber(cx, args[3], &z);
-    if (nb > 3) JS::ToNumber(cx, args[4], &w);
+    for (int i = 0; i < nb; i++) {
+        if (!JS::ToNumber(cx, args[i + 1], &v[i])) {
+            return false;
+        }
+    }
+
+    GLfloat x = static_cast<GLfloat>(v[0]), y = static_cast<GLfloat>(v[1]),
+            z = static_cast<GLfloat>(v[2]), w = static_cast<GLfloat>(v[3]);
 
     switch (nb) {
         case 1:
-            GL_CALL(glctx, Uniform1f(webglLocation->get(), (GLfloat)x));
+            GL_CALL(glctx, Uniform1f(webglLocation->get(), x));
             break;
         case 2:
-            GL_CALL(glctx,
-                    Uniform2f(webglLocation->get(), (GLfloat)x, (GLfloat)y));
+            GL_CALL(glctx, Uniform2f(webglLocation->get(), x, y));
             break;
         case 3:
-            GL_CALL(glctx, Uniform3f(webglLocation->get(), (GLfloat)x,
-                                     (GLfloat)y, (GLfloat)z));
+            GL_CALL(glctx, Uniform3f(webglLocation->get(), x, y, z));
             break;
         case 4:
-            GL_CALL(glctx, Uniform4f(webglLocation->get(), (GLfloat)x,
-                                     (GLfloat)y, (GLfloat)z, (GLfloat)w));
+            GL_CALL(glctx, Uniform4f(webglLocation->get(), x, y, z, w));
             break;
     }
 
@@ -2569,40 +2645,13 @@ bool NGL_uniformxfv(Canvas3DContext *glctx,
                     JS::CallArgs &args,
                     int nb)
 {
-    JSWebGLUniformLocation *webglLocation;
     GLsizei length;
     GLfloat *carray;
+    JS::RootedObject holder(cx);
 
-    JS::RootedObject array(cx);
-    JS::RootedObject location(cx);
-    if (!JS_ConvertArguments(cx, args, "oo", location.address(),
-                             array.address())) {
-        return false;
-    }
-
-    webglLocation = JSWebGLUniformLocation::GetInstance(location);
-    if (!webglLocation) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
-        return false;
-    }
-
-    bool shared, isarray;
-
-    if (JS_IsFloat32Array(array)) {
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLfloat *)JS_GetFloat32ArrayData(array, &shared, nogc);
-        }
-        length = (GLsizei)JS_GetTypedArrayLength(array);
-    } else if (JS::IsArrayObject(cx, array, &isarray) && isarray) {
-        JS::RootedObject tmp(cx, JS_NewFloat32ArrayFromArray(cx, array));
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLfloat *)JS_GetFloat32ArrayData(tmp, &shared, nogc);
-        }
-        length = (GLsizei)JS_GetTypedArrayLength(tmp);
-    } else {
-        JS_ReportErrorUTF8(cx, "Array is not a Float32 array");
+    JSWebGLUniformLocation *webglLocation = NGL_uniformLocation(cx, args.get(0));
+    if (!webglLocation
+        || !NGL_floatArray(cx, args.get(1), &holder, &carray, &length)) {
         return false;
     }
 
@@ -2632,47 +2681,37 @@ bool NGL_uniformxi(Canvas3DContext *glctx,
                    JS::CallArgs &args,
                    int nb)
 {
-    GLint x;
-    GLint y;
-    GLint z;
-    GLint w;
-    JSWebGLUniformLocation *webglLocation;
-    JS::RootedObject location(cx);
+    int32_t v[4] = { 0, 0, 0, 0 };
 
-    if (args.length() == 0 || !args[0].isObject() || nb < 1) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
+    if (nb < 1 || nb > 4 || args.length() < static_cast<unsigned>(nb) + 1) {
+        JS_ReportErrorUTF8(cx, "uniform%di() needs %d arguments", nb, nb + 1);
         return false;
     }
 
-    location = args[0].toObjectOrNull();
-    if (!location) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
-        return false;
-    }
-
-    webglLocation = JSWebGLUniformLocation::GetInstance(location);
+    JSWebGLUniformLocation *webglLocation = NGL_uniformLocation(cx, args[0]);
     if (!webglLocation) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
         return false;
     }
 
-    JS::ToInt32(cx, args[1], &x);
-    if (nb > 1) JS::ToInt32(cx, args[2], &y);
-    if (nb > 2) JS::ToInt32(cx, args[3], &z);
-    if (nb > 3) JS::ToInt32(cx, args[4], &w);
+    for (int i = 0; i < nb; i++) {
+        if (!JS::ToInt32(cx, args[i + 1], &v[i])) {
+            return false;
+        }
+    }
 
     switch (nb) {
         case 1:
-            GL_CALL(glctx, Uniform1i(webglLocation->get(), x));
+            GL_CALL(glctx, Uniform1i(webglLocation->get(), v[0]));
             break;
         case 2:
-            GL_CALL(glctx, Uniform2i(webglLocation->get(), x, y));
+            GL_CALL(glctx, Uniform2i(webglLocation->get(), v[0], v[1]));
             break;
         case 3:
-            GL_CALL(glctx, Uniform3i(webglLocation->get(), x, y, z));
+            GL_CALL(glctx, Uniform3i(webglLocation->get(), v[0], v[1], v[2]));
             break;
         case 4:
-            GL_CALL(glctx, Uniform4i(webglLocation->get(), x, y, z, w));
+            GL_CALL(glctx,
+                    Uniform4i(webglLocation->get(), v[0], v[1], v[2], v[3]));
             break;
     }
 
@@ -2686,38 +2725,11 @@ bool NGL_uniformxiv(Canvas3DContext *glctx,
 {
     GLsizei length;
     GLint *carray;
-    JSWebGLUniformLocation *webglLocation;
+    JS::RootedObject holder(cx);
 
-    JS::RootedObject array(cx);
-    JS::RootedObject location(cx);
-    if (!JS_ConvertArguments(cx, args, "oo", location.address(),
-                             array.address())) {
-        return false;
-    }
-
-    bool shared, isarray;
-
-    if (JS_IsInt32Array(array)) {
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLint *)JS_GetInt32ArrayData(array, &shared, nogc);
-        }
-        length = (GLsizei)JS_GetTypedArrayLength(array);
-    } else if (JS::IsArrayObject(cx, array, &isarray) && isarray) {
-        JS::RootedObject tmp(cx, JS_NewInt32ArrayFromArray(cx, array));
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLint *)JS_GetInt32ArrayData(tmp, &shared, nogc);
-        }
-        length = (GLsizei)JS_GetTypedArrayLength(tmp);
-    } else {
-        JS_ReportErrorUTF8(cx, "Array is not a Int32 array");
-        return false;
-    }
-
-    webglLocation = JSWebGLUniformLocation::GetInstance(location);
-    if (!webglLocation) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
+    JSWebGLUniformLocation *webglLocation = NGL_uniformLocation(cx, args.get(0));
+    if (!webglLocation
+        || !NGL_intArray(cx, args.get(1), &holder, &carray, &length)) {
         return false;
     }
 
@@ -2739,56 +2751,36 @@ bool NGL_uniformMatrixxfv(Canvas3DContext *glctx,
                           JS::CallArgs &args,
                           int nb)
 {
-    GLint length;
+    GLsizei length;
     GLfloat *carray;
-    bool transpose;
-    JSWebGLUniformLocation *webglLocation;
+    JS::RootedObject holder(cx);
 
-    JS::RootedObject array(cx);
-    JS::RootedObject location(cx);
-    if (!JS_ConvertArguments(cx, args, "obo", location.address(), &transpose,
-                             array.address())) {
-        return false;
-    }
-
-    webglLocation = JSWebGLUniformLocation::GetInstance(location);
+    JSWebGLUniformLocation *webglLocation = NGL_uniformLocation(cx, args.get(0));
     if (!webglLocation) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
         return false;
     }
 
-    bool shared, isarray;
+    GLboolean transpose = JS::ToBoolean(args.get(1));
 
-    if (JS_IsFloat32Array(array)) {
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLfloat *)JS_GetFloat32ArrayData(array, &shared, nogc);
-        }
-        length = (GLsizei)JS_GetTypedArrayLength(array);
-    } else if (JS::IsArrayObject(cx, array, &isarray) && isarray) {
-        JS::RootedObject tmp(cx, JS_NewFloat32ArrayFromArray(cx, array));
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLfloat *)JS_GetFloat32ArrayData(tmp, &shared, nogc);
-        }
-        length = (GLsizei)JS_GetTypedArrayLength(tmp);
-    } else {
-        JS_ReportErrorUTF8(cx, "Array is not a Float32 array");
+    if (!NGL_floatArray(cx, args.get(2), &holder, &carray, &length)) {
         return false;
     }
+
+    /* Number of matrices in the array */
+    GLsizei count = length / (nb * nb);
 
     switch (nb) {
         case 2:
-            GL_CALL(glctx, UniformMatrix2fv(webglLocation->get(), length / 4,
-                                            (GLboolean)transpose, carray));
+            GL_CALL(glctx, UniformMatrix2fv(webglLocation->get(), count,
+                                            transpose, carray));
             break;
         case 3:
-            GL_CALL(glctx, UniformMatrix3fv(webglLocation->get(), length / 8,
-                                            (GLboolean)transpose, carray));
+            GL_CALL(glctx, UniformMatrix3fv(webglLocation->get(), count,
+                                            transpose, carray));
             break;
         case 4:
-            GL_CALL(glctx, UniformMatrix4fv(webglLocation->get(), length / 16,
-                                            (GLboolean)transpose, carray));
+            GL_CALL(glctx, UniformMatrix4fv(webglLocation->get(), count,
+                                            transpose, carray));
             break;
     }
 
@@ -2801,31 +2793,39 @@ bool NGL_vertexAttribxf(Canvas3DContext *glctx,
                         int nb)
 {
     GLuint index;
-    double v0;
-    double v1;
-    double v2;
-    double v3;
+    double v[4] = { 0., 0., 0., 0. };
 
-    JS::ToUint32(cx, args[0], &index);
-    if (nb > 0) JS::ToNumber(cx, args[1], &v0);
-    if (nb > 1) JS::ToNumber(cx, args[2], &v1);
-    if (nb > 2) JS::ToNumber(cx, args[3], &v2);
-    if (nb > 3) JS::ToNumber(cx, args[4], &v3);
+    if (nb < 1 || nb > 4 || args.length() < static_cast<unsigned>(nb) + 1) {
+        JS_ReportErrorUTF8(cx, "vertexAttrib%df() needs %d arguments", nb,
+                           nb + 1);
+        return false;
+    }
+
+    if (!JS::ToUint32(cx, args[0], &index)) {
+        return false;
+    }
+
+    for (int i = 0; i < nb; i++) {
+        if (!JS::ToNumber(cx, args[i + 1], &v[i])) {
+            return false;
+        }
+    }
+
+    GLfloat v0 = static_cast<GLfloat>(v[0]), v1 = static_cast<GLfloat>(v[1]),
+            v2 = static_cast<GLfloat>(v[2]), v3 = static_cast<GLfloat>(v[3]);
 
     switch (nb) {
         case 1:
-            GL_CALL(glctx, VertexAttrib1f(index, (GLfloat)v0));
+            GL_CALL(glctx, VertexAttrib1f(index, v0));
             break;
         case 2:
-            GL_CALL(glctx, VertexAttrib2f(index, (GLfloat)v0, (GLfloat)v1));
+            GL_CALL(glctx, VertexAttrib2f(index, v0, v1));
             break;
         case 3:
-            GL_CALL(glctx, VertexAttrib3f(index, (GLfloat)v0, (GLfloat)v1,
-                                          (GLfloat)v2));
+            GL_CALL(glctx, VertexAttrib3f(index, v0, v1, v2));
             break;
         case 4:
-            GL_CALL(glctx, VertexAttrib4f(index, (GLfloat)v0, (GLfloat)v1,
-                                          (GLfloat)v2, (GLfloat)v3));
+            GL_CALL(glctx, VertexAttrib4f(index, v0, v1, v2, v3));
             break;
     }
 
@@ -2839,33 +2839,22 @@ bool NGL_vertexAttribxfv(Canvas3DContext *glctx,
 {
     GLuint index;
     GLfloat *carray;
+    GLsizei length;
+    JS::RootedObject holder(cx);
 
-    if (!args[1].isObject()) {
+    if (!args.get(0).isNumber()) {
         JS_ReportErrorUTF8(cx, "Invalid argument");
         return false;
     }
 
-    if (!args[0].isNumber()) {
-        JS_ReportErrorUTF8(cx, "Invalid argument");
+    if (!JS::ToUint32(cx, args[0], &index)
+        || !NGL_floatArray(cx, args.get(1), &holder, &carray, &length)) {
         return false;
     }
 
-    JS::ToUint32(cx, args[0], &index);
-    JS::RootedObject array(cx, args[1].toObjectOrNull());
-
-    bool shared, isarray;
-
-    if (JS_IsFloat32Array(array)) {
-        JS::AutoCheckCannotGC nogc;
-        carray = (GLfloat *)JS_GetFloat32ArrayData(array, &shared, nogc);
-    } else if (JS::IsArrayObject(cx, array, &isarray) && isarray) {
-        JS::RootedObject tmp(cx, JS_NewFloat32ArrayFromArray(cx, array));
-        {
-            JS::AutoCheckCannotGC nogc;
-            carray = (GLfloat *)JS_GetFloat32ArrayData(tmp, &shared, nogc);
-        }
-    } else {
-        JS_ReportErrorUTF8(cx, "Array is not a Float32 array");
+    if (length < nb) {
+        JS_ReportErrorUTF8(cx, "vertexAttrib%dfv() needs an array of %d values",
+                           nb, nb);
         return false;
     }
 

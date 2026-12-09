@@ -466,11 +466,11 @@ bool Canvas2DContext::JS_breakText(JSContext *cx, JS::CallArgs &args)
 
 bool Canvas2DContext::JS_fillText(JSContext *cx, JS::CallArgs &args)
 {
-    int x, y, maxwidth;
+    double x, y, maxwidth;
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "Sii/i", str.address(), &x, &y,
+    if (!JS_ConvertArguments(cx, args, "Sdd/d", str.address(), &x, &y,
                              &maxwidth)) {
         return false;
     }
@@ -485,11 +485,11 @@ bool Canvas2DContext::JS_fillText(JSContext *cx, JS::CallArgs &args)
 
 bool Canvas2DContext::JS_strokeText(JSContext *cx, JS::CallArgs &args)
 {
-    int x, y, maxwidth;
+    double x, y, maxwidth;
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "Sii/i", str.address(), &x, &y,
+    if (!JS_ConvertArguments(cx, args, "Sdd/d", str.address(), &x, &y,
                              &maxwidth)) {
         return false;
     }
@@ -592,12 +592,12 @@ bool Canvas2DContext::JS_rect(JSContext *cx, JS::CallArgs &args)
 
 bool Canvas2DContext::JS_arc(JSContext *cx, JS::CallArgs &args)
 {
-    int x, y, radius;
+    double x, y, radius;
     double startAngle, endAngle;
     bool CCW = false;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "iiidd/b", &x, &y, &radius, &startAngle,
+    if (!JS_ConvertArguments(cx, args, "ddddd/b", &x, &y, &radius, &startAngle,
                              &endAngle, &CCW)) {
         return false;
     }
@@ -609,10 +609,10 @@ bool Canvas2DContext::JS_arc(JSContext *cx, JS::CallArgs &args)
 
 bool Canvas2DContext::JS_arcTo(JSContext *cx, JS::CallArgs &args)
 {
-    int x1, y1, x2, y2, radius;
+    double x1, y1, x2, y2, radius;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "iiiii", &x1, &y1, &x2, &y2, &radius)) {
+    if (!JS_ConvertArguments(cx, args, "ddddd", &x1, &y1, &x2, &y2, &radius)) {
         return false;
     }
 
@@ -850,20 +850,28 @@ bool Canvas2DContext::JS_putImageData(JSContext *cx, JS::CallArgs &args)
     JS::RootedValue jdata(cx);
     JS::RootedValue jwidth(cx);
     JS::RootedValue jheight(cx);
-    JS_GetProperty(cx, dataObject, "data", &jdata);
-    JS_GetProperty(cx, dataObject, "width", &jwidth);
-    JS_GetProperty(cx, dataObject, "height", &jheight);
+    if (!JS_GetProperty(cx, dataObject, "data", &jdata)
+        || !JS_GetProperty(cx, dataObject, "width", &jwidth)
+        || !JS_GetProperty(cx, dataObject, "height", &jheight)
+        || !JS::ToInt32(cx, jwidth, &w) || !JS::ToInt32(cx, jheight, &h)) {
+        return false;
+    }
 
-    JS::RootedObject jObj(cx);
-    JS_ValueToObject(cx, jdata, &jObj);
-
-    JS::ToInt32(cx, jwidth, &w);
-    JS::ToInt32(cx, jheight, &h);
-
+    /*
+        These are plain properties, a script can set them to anything :
+        the array must hold the pixels of the size it claims.
+    */
+    size_t length = 0;
     bool shared;
-    JS::AutoCheckCannotGC nogc;
 
-    pixels = JS_GetUint8ClampedArrayData(jObj, &shared, nogc);
+    if (!jdata.isObject()
+        || !JS_GetObjectAsUint8ClampedArray(&jdata.toObject(), &length,
+                                            &shared, &pixels)
+        || w <= 0 || h <= 0
+        || static_cast<uint64_t>(w) * static_cast<uint64_t>(h) * 4 > length) {
+        JS_ReportErrorUTF8(cx, "Invalid imageData object");
+        return false;
+    }
 
     m_Skia->drawPixels(pixels, w, h, x, y);
 

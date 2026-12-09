@@ -306,10 +306,15 @@ JS::Value JSModule::require(char *name)
         if (strcmp(cmodule->m_FilePath->path(), m->m_FilePath->path()) == 0) {
             JS::RootedObject gbl(m_Cx, m->m_Exports);
             JS::RootedValue module(m_Cx);
-            JS_GetProperty(m_Cx, gbl, "module", &module);
 
-            JS::RootedObject modObj(m_Cx, &module.toObject());
-            JS_GetProperty(m_Cx, modObj, "exports", &ret);
+            /* A script can replace "module" by anything */
+            if (JS_GetProperty(m_Cx, gbl, "module", &module)
+                && module.isObject()) {
+                JS::RootedObject modObj(m_Cx, &module.toObject());
+                if (!JS_GetProperty(m_Cx, modObj, "exports", &ret)) {
+                    ret.setUndefined();
+                }
+            }
             return ret;
         }
 
@@ -356,7 +361,9 @@ JS::Value JSModule::require(char *name)
                 JS::RootedObject gbl(m_Cx, JS::CurrentGlobalOrNull(m_Cx));
                 JS::RootedObject expObj(m_Cx, cmodule->m_Exports);
 
-                JS_GetProperty(m_Cx, gbl, "require", &requireVal);
+                if (!JS_GetProperty(m_Cx, gbl, "require", &requireVal)) {
+                    return ret;
+                }
 
                 if (!requireVal.isObject()) {
                     JS_ReportErrorUTF8(m_Cx, "Invalid environement, require() not available");
@@ -442,9 +449,15 @@ JS::Value JSModule::require(char *name)
         case JSModule::kModuleType_JS: {
             JS::RootedValue module(m_Cx);
             JS::RootedObject expObj(m_Cx, cmodule->m_Exports);
-            JS_GetProperty(m_Cx, expObj, "module", &module);
-            JS::RootedObject modObj(m_Cx, &module.toObject());
-            JS_GetProperty(m_Cx, modObj, "exports", &ret);
+
+            /* A script can replace "module" by anything */
+            if (JS_GetProperty(m_Cx, expObj, "module", &module)
+                && module.isObject()) {
+                JS::RootedObject modObj(m_Cx, &module.toObject());
+                if (!JS_GetProperty(m_Cx, modObj, "exports", &ret)) {
+                    ret.setUndefined();
+                }
+            }
         } break;
         case JSModule::kModuleType_JSON:
         case JSModule::kModuleType_Native:
@@ -884,7 +897,11 @@ static bool nidium_modules_require(JSContext *cx, unsigned argc, JS::Value *vp)
 
     args.rval().set(ret);
 
-    if (ret.isUndefined()) {
+    /*
+        A module can export undefined : it's only a failure
+        if something was reported.
+    */
+    if (ret.isUndefined() && JS_IsExceptionPending(cx)) {
         return false;
     }
 

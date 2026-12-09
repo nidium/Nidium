@@ -136,7 +136,10 @@ void File::rmrf()
 
 File::~File()
 {
-    Core::PthreadAutoLock tasksLock(&getManagedLock());
+    /* No task can use this object after that */
+    this->cancelTasks();
+    /* Calls onMessageLost(), which ~Messages() can't do anymore */
+    this->cleanupMessages();
 
     if (m_Mmap.addr) {
         munmap(m_Mmap.addr, m_Mmap.size);
@@ -224,7 +227,8 @@ void File::openTask(const char *mode, void *arg)
         return;
     }
 
-    if (S_ISDIR(s.st_mode)) {
+    /* A file opened for writing may not exist yet : |s| is only set if it does */
+    if (ret == 0 && S_ISDIR(s.st_mode)) {
         if (!readOnly) {
             ndm_logf(NDM_LOG_ERROR, "File", "Can't open directory %s for writing", m_Path);
             NIDIUM_FILE_NOTIFY(EISDIR, File::kEvents_OpenError, arg);
@@ -246,7 +250,8 @@ void File::openTask(const char *mode, void *arg)
             return;
         }
 
-        m_Filesize = s.st_size;
+        /* The size once opened : the mode may have created or truncated it */
+        m_Filesize = fstat(fileno(m_Fd), &s) == 0 ? s.st_size : 0;
         m_isDir    = false;
     }
 
@@ -286,9 +291,10 @@ void File::readTask(size_t size, void *arg)
         Read an empty file
     */
     if (clamped_len == 0) {
+        /* The buffer belongs to the main thread once posted */
+        buf->data[0] = '\0';
         NIDIUM_FILE_NOTIFY(static_cast<void *>(buf), File::kEvents_ReadSuccess,
                            arg);
-        buf->data[0] = '\0';
         return;
     }
 

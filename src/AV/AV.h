@@ -24,6 +24,7 @@ extern "C" {
 
 struct Coro;
 struct AVFormatContext;
+struct AVIOContext;
 struct AVDictionary;
 struct PaUtilRingBuffer;
 
@@ -55,17 +56,27 @@ namespace AV {
     pthread_mutex_init(name##Lock, NULL); \
     *(name##Cond) = false;
 
-#define NIDIUM_PTHREAD_WAIT(mutexRef)                \
-    pthread_mutex_lock(mutexRef##Lock);              \
-    while (*(mutexRef##Cond) == false) {             \
-        pthread_cond_wait(mutexRef, mutexRef##Lock); \
-    }                                                \
-    pthread_mutex_unlock(mutexRef##Lock);            \
-    *(mutexRef##Cond) = false;
+/*
+    The flag is only read and written with the lock held : a signal sent
+    between the test of the flag and pthread_cond_wait() would be lost.
+*/
+#define NIDIUM_PTHREAD_WAIT(mutexRef)                    \
+    {                                                    \
+        pthread_mutex_lock(mutexRef##Lock);              \
+        while (*(mutexRef##Cond) == false) {             \
+            pthread_cond_wait(mutexRef, mutexRef##Lock); \
+        }                                                \
+        *(mutexRef##Cond) = false;                       \
+        pthread_mutex_unlock(mutexRef##Lock);            \
+    }
 
-#define NIDIUM_PTHREAD_SIGNAL(mutexRef) \
-    *(mutexRef##Cond) = true;           \
-    pthread_cond_signal(mutexRef);
+#define NIDIUM_PTHREAD_SIGNAL(mutexRef)       \
+    {                                         \
+        pthread_mutex_lock(mutexRef##Lock);   \
+        *(mutexRef##Cond) = true;             \
+        pthread_cond_signal(mutexRef);        \
+        pthread_mutex_unlock(mutexRef##Lock); \
+    }
 
 class AudioTrack;
 class AVSource;
@@ -334,7 +345,13 @@ protected:
 
     bool m_SourceDoOpen;
 
+    /* The I/O context given to FFmpeg, when the source reads by itself */
+    AVIOContext *m_IOContext = nullptr;
+    /* The end of the file was reached, the decoder gives its last frames */
+    bool m_Draining = false;
+
     int readError(int err);
+    void freeIOContext();
 
     void onMessage(const Core::SharedMessages::Message &msg);
 };

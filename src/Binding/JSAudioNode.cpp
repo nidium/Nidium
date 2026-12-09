@@ -429,7 +429,10 @@ float *JSAudioNodeBuffers::getBuffer(unsigned int idx)
     JS::RootedObject obj(cx, m_DataArray);
     JS::RootedValue val(cx);
 
-    JS_GetElement(cx, obj, idx, &val);
+    if (!JS_GetElement(cx, obj, idx, &val)) {
+        JS_ClearPendingException(cx);
+        return nullptr;
+    }
     if (!val.isObject()) {
         return nullptr;
     }
@@ -685,7 +688,9 @@ bool JSAudioNodeThreaded::JS_get(JSContext *cx, JS::CallArgs &args)
     JSAutoByteString str(cx, args[0].toString());
     JS::RootedValue val(cx);
 
-    JS_GetProperty(cx, obj, str.ptr(), &val);
+    if (!JS_GetProperty(cx, obj, str.ptr(), &val)) {
+        return false;
+    }
 
     args.rval().set(val);
 

@@ -127,6 +127,27 @@ Tests.registerAsync("Socket lz4", function(next) {
 
 }, 500);
 
+Tests.registerAsync("Socket lz4 sendFile", function(next) {
+    var server = new Socket("127.0.0.1", 9031).listen("tcp-lz4");
+    var client = new Socket("127.0.0.1", 9031).connect("tcp-lz4");
+
+    client.encoding = "utf8";
+    client.readline = true;
+
+    server.onaccept = function(new_client) {
+        // The file has to go through the compression like any other data
+        new_client.sendFile(__dirname + "../File/doesexists/simplefile.txt");
+        new_client.write("\n");
+    }
+
+    client.onread = function(data) {
+        Assert.equal(data, "123456789");
+
+        next();
+    }
+
+}, 1000);
+
 Tests.registerAsync("Socket ssl (untrusted certificate)", function(next) {
     var connect = function(options, callback) {
         var socket = new Socket(TESTS_SERVER_HOST, TESTS_SERVER_SECURE_PORT), data = "";

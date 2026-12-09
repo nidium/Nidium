@@ -55,7 +55,7 @@ protected:
     NIDIUM_DECL_JSCALL(frameAt);
     NIDIUM_DECL_JSCALL(setSize);
 
-    JSAV_PASSTHROUGH_CALL(JSAVSourceBase, open)
+    NIDIUM_DECL_JSCALL(open);
     JSAV_PASSTHROUGH_CALL(JSAVSourceBase, play)
     JSAV_PASSTHROUGH_CALL(JSAVSourceBase, pause)
     JSAV_PASSTHROUGH_CALL(JSAVSourceBase, stop)

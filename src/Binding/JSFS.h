@@ -20,20 +20,10 @@ class JSAsyncHandler : public Nidium::Core::Managed
 public:
     JSAsyncHandler(JSContext *ctx) : m_Ctx(ctx)
     {
-        memset(m_CallBack, 0, sizeof(m_CallBack));
     }
 
     virtual ~JSAsyncHandler()
     {
-        if (m_Ctx == NULL) {
-            return;
-        }
-
-        for (int i = 0; i < NIDIUM_ASYNC_MAXCALLBACK; i++) {
-            if (m_CallBack[i] != NULL) {
-                NidiumLocalContext::UnrootObject(m_CallBack[i]);
-            }
-        }
     }
 
     void setCallback(int idx, JSObject *callback)
@@ -42,19 +32,17 @@ public:
             return;
         }
 
-        if (m_CallBack[idx] != NULL) {
-            NidiumLocalContext::UnrootObject(m_CallBack[idx]);
+        if (!m_CallBack[idx].initialized()) {
+            m_CallBack[idx].init(m_Ctx);
         }
 
-        if (callback) {
-           //NidiumLocalContext::RootObjectUntilShutdown(callback);
-        }
         m_CallBack[idx] = callback;
     }
 
     JSObject *getCallback(int idx) const
     {
-        if (idx >= NIDIUM_ASYNC_MAXCALLBACK || m_Ctx == NULL) {
+        if (idx >= NIDIUM_ASYNC_MAXCALLBACK || m_Ctx == NULL
+            || !m_CallBack[idx].initialized()) {
             return NULL;
         }
 
@@ -71,7 +59,8 @@ public:
 
 private:
     JSContext *m_Ctx;
-    JSObject *m_CallBack[NIDIUM_ASYNC_MAXCALLBACK];
+    /* The callbacks are used after the tasks are done : keep them alive */
+    JS::PersistentRootedObject m_CallBack[NIDIUM_ASYNC_MAXCALLBACK];
 };
 // }}}
 
