@@ -144,3 +144,76 @@ Tests.registerAsync("Video.close", function(next) {
         next();
     }, 1000);
 }, 5000);
+
+/*
+    The colors of a frame. The files are 4 quadrants (red, green, blue and gray) of 2 seconds without sound, made with :
+
+    ffmpeg -f lavfi -i "color=c=0xFF0000:s=160x120,format=rgb24[a];color=c=0x00FF00:s=160x120,format=rgb24[b];
+        color=c=0x0000FF:s=160x120,format=rgb24[c];color=c=0x808080:s=160x120,format=rgb24[d];
+        [a][b]hstack[t];[c][d]hstack[u];[t][u]vstack,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+        -t 2 -r 25 -c:v libx264 -crf 10 -colorspace bt709 -color_range tv -an colors-709.mp4
+
+    They are converted to RGB by the GPU, with the matrix and the range of the file (a wrong one is off by 20 or more),
+    or by the CPU when the GPU can't draw the format (10 bits). On macOS the H.264 ones are decoded by VideoToolbox.
+*/
+function testVideoColors(name, file) {
+    Tests.registerAsync("Video colors (" + name + ")", function(next) {
+        var canvas = new Canvas(320, 240);
+        var context = canvas.getContext("2d");
+        var player = new Video(canvas);
+        var checked = false;
+
+        // Pixels are read in device pixels
+        var probe = new Canvas(10, 10).getContext("2d");
+        probe.fillRect(0, 0, 10, 10);
+        var ratio = probe.getImageData(15, 15, 1, 1).data[3] ? 2 : 1;
+
+        function check(x, y, expected) {
+            var color = Array.from(context.getImageData(x * ratio, y * ratio, 1, 1).data);
+            for (var i = 0; i < 3; i++) {
+                Assert(Math.abs(color[i] - expected[i]) <= 6,
+                    file + " at " + x + "x" + y + " : expected " + expected + " but got " + color);
+            }
+        }
+
+        document.canvas.add(canvas);
+
+        player.addEventListener("error", function(ev) {
+            Assert(false, "Failed to open " + file + " : " + ev.error);
+        });
+
+        player.addEventListener("ready", function() {
+            Assert.strictEqual(player.width, 320, "Video width does not match");
+            Assert.strictEqual(player.height, 240, "Video height does not match");
+            player.play();
+        });
+
+        player.addEventListener("frame", function() {
+            if (checked) return;
+            checked = true;
+
+            check(80, 60, [255, 0, 0]);
+            check(240, 60, [0, 255, 0]);
+            check(80, 180, [0, 0, 255]);
+            check(240, 180, [128, 128, 128]);
+            // The borders : the planes of the decoder can be bigger than the picture
+            check(2, 2, [255, 0, 0]);
+            check(317, 2, [0, 255, 0]);
+            check(2, 237, [0, 0, 255]);
+            check(317, 237, [128, 128, 128]);
+
+            setTimeout(function() {
+                player.close();
+                canvas.removeFromParent();
+                next();
+            }, 0);
+        });
+
+        player.open(file);
+    }, 5000);
+}
+
+testVideoColors("H.264, BT.709", "AV/colors-709.mp4");
+testVideoColors("H.264, BT.709 full range", "AV/colors-709-full.mp4");
+testVideoColors("H.264 10 bits, BT.709", "AV/colors-709-10bit.mp4");
+testVideoColors("VP9, BT.601", "AV/colors-601.webm");

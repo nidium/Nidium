@@ -16,9 +16,14 @@
 
 extern "C" {
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
 }
+
+#ifdef __APPLE__
+#include <CoreVideo/CoreVideo.h>
+#endif
 
 
 using Nidium::Core::PthreadAutoLock;
@@ -33,14 +38,14 @@ namespace AV {
 // There's a lot of little hack to work nicely with it.
 
 Video::Video(ape_global *n)
-    : m_TimerIdx(0), m_LastTimer(0), m_TimersDelay(0), m_Net(n),
+    : m_TimerIdx(0), m_Net(n),
       m_AudioSource(NULL), m_FrameCbk(NULL), m_FrameCbkArg(NULL),
-      m_Shutdown(false), m_TmpFrame(0), m_FrameBuffer(0), m_FrameTimer(0),
+      m_Shutdown(false), m_FrameTimer(0),
       m_LastPts(0), m_VideoClock(0.0f), m_AudioClock(0.0f), m_LastDelay(0),
       m_Playing(false), m_Stopped(false), m_Width(0), m_Height(0),
       m_SwsCtx(NULL), m_CodecCtx(NULL), m_VideoStream(-1), m_AudioStream(-1),
       m_rBuff(NULL), m_Buff(NULL), m_AvioBuffer(NULL), m_FramesIdx(0),
-      m_DecodedFrame(NULL), m_ConvertedFrame(NULL), m_Reader(NULL),
+      m_DecodedFrame(NULL), m_Reader(NULL),
       m_Audio(NULL), m_Buffering(false), m_ThreadCreated(false),
       m_SourceNeedWork(false), m_DoSetSize(false), m_NewWidth(0),
       m_NewHeight(0), m_NoDisplay(false), m_InDisplay(false)
@@ -49,6 +54,7 @@ Video::Video(ape_global *n)
     NIDIUM_PTHREAD_VAR_INIT(&m_NotInDisplay);
 
     pthread_mutex_init(&m_AudioLock, NULL);
+    pthread_mutex_init(&m_FramesLock, NULL);
 
     pthread_mutexattr_t mta;
     pthread_mutexattr_init(&mta);
@@ -63,7 +69,11 @@ Video::Video(ape_global *n)
     m_SeekFlags = 0;
 
     for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-        m_Timers[i] = new TimerItem();
+        m_Timers[i]        = new TimerItem();
+        m_Timers[i]->video = this;
+    }
+
+    for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
         m_Frames[i] = NULL;
     }
 }
@@ -125,6 +135,11 @@ int Video::open(const char *src)
     }
 
     Core::Path p = Core::Path(src);
+    if (!p.path()) {
+        /* Outside of what the application is allowed to read */
+        RETURN_WITH_ERROR(ERR_FAILED_OPEN);
+    }
+
     m_Filename = strdup(p.path());
 
     this->openInit();
@@ -210,6 +225,21 @@ int Video::openInitInternal()
 
     m_CodecCtx->pkt_timebase = stream->time_base;
 
+    /*
+        When it's decoded by the CPU : by several cores, more of them for the
+        big frames (2 threads up to 720p, 4 for 1080p, 10 for 4K). Each
+        thread keeps frames of its own, as many as there are cores would
+        use hundreds of MB for nothing.
+    */
+    int64_t pixels = (int64_t)m_CodecCtx->width * m_CodecCtx->height;
+    int threads    = 1 + (int)((pixels + 1280 * 720 - 1) / (1280 * 720));
+    int cores      = (int)sysconf(_SC_NPROCESSORS_ONLN);
+
+    m_CodecCtx->thread_count = nidium_max(1, nidium_min(nidium_min(threads, cores), 16));
+    m_CodecCtx->thread_type  = FF_THREAD_FRAME | FF_THREAD_SLICE;
+
+    this->setupHardwareDecoding(codec);
+
     if (avcodec_open2(m_CodecCtx, codec, NULL) < 0) {
         DPRINT("Could not find or open the needed codec\n");
         avcodec_free_context(&m_CodecCtx);
@@ -278,7 +308,7 @@ void Video::play()
     for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
         if (m_Timers[i]->id == -1 && m_Timers[i]->delay != -1) {
             haveTimer       = true;
-            m_Timers[i]->id = this->addTimer(m_Timers[i]->delay);
+            m_Timers[i]->id = this->addTimer(m_Timers[i]);
         }
     }
 
@@ -714,7 +744,25 @@ VideoAudioSource *Video::getAudioNode(Audio *audio)
 
 int Video::display(void *custom)
 {
-    Video *v = static_cast<Video *>(custom);
+    TimerItem *item = static_cast<TimerItem *>(custom);
+
+    // The timer is over
+    item->id    = -1;
+    item->delay = -1;
+
+    item->video->displayFrame();
+
+    return 0;
+}
+
+void Video::displayFrame()
+{
+    Video *v = this;
+
+    if (!v->m_Opened || !v->m_rBuff) {
+        // Closed since the timer was created
+        return;
+    }
 
     // Set pthread cond to false, so
     // setSize will always wait for the signal
@@ -724,31 +772,30 @@ int Video::display(void *custom)
 
     DPRINT("[DISPLAY] %d\n", v->m_NoDisplay);
 
-    // Reset timer from queue
-    v->m_Timers[v->m_LastTimer]->id    = -1;
-    v->m_Timers[v->m_LastTimer]->delay = -1;
-
-    v->m_LastTimer++;
-    if (v->m_LastTimer > NIDIUM_VIDEO_BUFFER_SAMPLES - 1) {
-        v->m_LastTimer = 0;
-    }
-
     if (v->m_NoDisplay) {
         // Frames are going to be resized.
         // Don't do anything
         v->scheduleDisplay(1, true);
         v->m_InDisplay = false;
         NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
-        return 0;
+        return;
     }
 
     // Read frame from ring buffer, dropping those decoded before the last seek
     Frame frame;
     bool haveFrame = false;
 
-    while (!haveFrame && PaUtil_GetRingBufferReadAvailable(v->m_rBuff) > 0) {
-        PaUtil_ReadRingBuffer(v->m_rBuff, (void *)&frame, 1);
-        haveFrame = (frame.serial == v->m_SeekSerial);
+    {
+        PthreadAutoLock lock(&v->m_FramesLock);
+
+        while (!haveFrame && PaUtil_GetRingBufferReadAvailable(v->m_rBuff) > 0) {
+            PaUtil_ReadRingBuffer(v->m_rBuff, (void *)&frame, 1);
+            haveFrame = (frame.serial == v->m_SeekSerial);
+
+            if (!haveFrame) {
+                v->m_FrameUsed[frame.index] = false;
+            }
+        }
     }
 
     if (!haveFrame) {
@@ -766,7 +813,7 @@ int Video::display(void *custom)
         v->m_InDisplay = false;
         NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
 
-        return 0;
+        return;
     }
 
     double pts  = frame.pts;
@@ -835,10 +882,11 @@ int Video::display(void *custom)
     if (v->m_Playing) {
         if (actualDelay <= NIDIUM_VIDEO_SYNC_THRESHOLD && diff <= 0) {
             DPRINT("Droping video frame\n");
-            v->display(v);
+            v->releaseFrame(frame.index);
+            v->displayFrame();
             v->m_InDisplay = false;
             NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
-            return 0;
+            return;
         } else {
             DPRINT("Next display in %d\n", (int)(actualDelay * 1000));
             v->scheduleDisplay(((int)(actualDelay * 1000)));
@@ -852,9 +900,12 @@ int Video::display(void *custom)
 
         // Call the frame callback
         if (v->m_FrameCbk != NULL) {
-            v->m_FrameCbk(frame.data, v->m_FrameCbkArg);
+            v->m_FrameCbk(v->m_Frames[frame.index], v->m_FrameCbkArg);
         }
     }
+
+    /* The decode thread can now decode another picture in it */
+    v->releaseFrame(frame.index);
 
     if (v->m_Playing) {
         NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
@@ -862,8 +913,6 @@ int Video::display(void *custom)
 
     v->m_InDisplay = false;
     NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
-
-    return 0;
 }
 
 int Video::setSizeInternal()
@@ -877,33 +926,22 @@ int Video::setSizeInternal()
     int width  = m_NewWidth == 0 ? m_CodecCtx->width : m_NewWidth;
     int height = m_NewHeight == 0 ? m_CodecCtx->height : m_NewHeight;
 
-    if (!m_SwsCtx) {
+    if (!m_DecodedFrame) {
         // First call to setSizeInternal, init frames
-        m_DecodedFrame   = av_frame_alloc();
-        m_ConvertedFrame = av_frame_alloc();
+        bool allocated = true;
 
-        if (m_DecodedFrame == NULL || m_ConvertedFrame == NULL) {
+        m_DecodedFrame  = av_frame_alloc();
+        m_TransferFrame = av_frame_alloc();
+
+        for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
+            m_Frames[i] = av_frame_alloc();
+            allocated   = allocated && m_Frames[i];
+        }
+
+        if (!m_DecodedFrame || !m_TransferFrame || !allocated) {
             DPRINT("Failed to alloc frame\n");
             m_NoDisplay = false;
             return ERR_OOM;
-        }
-
-        m_SwsCtx = sws_getContext(m_CodecCtx->width, m_CodecCtx->height,
-                                  m_CodecCtx->pix_fmt, m_CodecCtx->width, m_CodecCtx->height,
-                                  AV_PIX_FMT_RGBA,
-                                  SWS_BICUBIC, NULL, NULL, NULL);
-
-        if (!m_SwsCtx) {
-            m_NoDisplay = false;
-            return ERR_NO_VIDEO_CONVERTER;
-        }
-
-        int frameSize = av_image_fill_arrays(m_ConvertedFrame->data, m_ConvertedFrame->linesize,
-                        NULL, AV_PIX_FMT_RGBA, m_CodecCtx->width, m_CodecCtx->height, 1);
-
-        for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-            free(m_Frames[i]);
-            m_Frames[i] = static_cast<uint8_t *>(malloc(frameSize));
         }
     }
 
@@ -916,7 +954,7 @@ int Video::setSizeInternal()
 
 void Video::setSize(int width, int height)
 {
-    if (width == m_Width && height == m_Height && m_SwsCtx) {
+    if (width == m_Width && height == m_Height && m_DecodedFrame) {
         return;
     }
 
@@ -1214,43 +1252,233 @@ int Video::decodePacket(AVPacket *packet, AVFrame *frame)
     return avcodec_receive_frame(m_CodecCtx, frame) == 0;
 }
 
+/*
+    A frame of VideoToolbox that can be drawn without leaving the GPU : an
+    IOSurface with a plane of luma and one of chroma, 8 bits.
+*/
+static bool Video_IsDrawableHardwareFrame(const AVFrame *frame)
+{
+#ifdef __APPLE__
+    if (frame->format != AV_PIX_FMT_VIDEOTOOLBOX || !frame->data[3]) {
+        return false;
+    }
+
+    CVPixelBufferRef buffer = reinterpret_cast<CVPixelBufferRef>(frame->data[3]);
+
+    if (!CVPixelBufferGetIOSurface(buffer)) {
+        return false;
+    }
+
+    switch (CVPixelBufferGetPixelFormatType(buffer)) {
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+        case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+            return true;
+        default:
+            return false;
+    }
+#else
+    return false;
+#endif
+}
+
+/*
+    Queue a decoded frame for Video::display() (main thread).
+
+    The frame of the pool only takes a reference to the buffers of the decoder
+    when they can be drawn as they are (the conversion to RGB is then done by
+    the GPU) : a frame in one of the formats of IsDrawableFormat(), or one
+    decoded by the hardware, which then never leaves the GPU. The other
+    frames of the hardware are first copied to memory.
+*/
 bool Video::processFrame(AVFrame *avFrame)
 {
     DPRINT("Processing video frame\n");
     Frame frame;
-    frame.data = m_Frames[m_FramesIdx];
-    frame.pts  = this->getPts(avFrame);
+    const AVFrame *src = avFrame;
+    bool ok;
+
+    frame.index  = this->acquireFrame();
+    frame.pts    = this->getPts(avFrame);
     frame.serial = m_DecodeSerial;
 
-    bool ret = this->convertFrame(avFrame, (uint8_t *)frame.data);
+    if (frame.index < 0) {
+        return false;
+    }
+
+    AVFrame *dst = m_Frames[frame.index];
+
+    /* What it held was displayed or dropped */
+    av_frame_unref(dst);
+
+    if (Video_IsDrawableHardwareFrame(avFrame)) {
+        ok = av_frame_ref(dst, avFrame) == 0;
+    } else {
+        if (avFrame->hw_frames_ctx) {
+            av_frame_unref(m_TransferFrame);
+
+            ok = av_hwframe_transfer_data(m_TransferFrame, avFrame, 0) == 0
+                 && av_frame_copy_props(m_TransferFrame, avFrame) == 0;
+
+            src = m_TransferFrame;
+        } else {
+            ok = true;
+        }
+
+        if (ok && !src->data[0]) {
+            ok = false;
+        }
+
+        if (!ok) {
+            /* Nothing to draw */
+        } else if (Video::IsDrawableFormat(src->format) && src->linesize[0] > 0) {
+            if (src == m_TransferFrame) {
+                av_frame_move_ref(dst, m_TransferFrame);
+            } else {
+                /* |avFrame| still belongs to the caller */
+                ok = av_frame_ref(dst, src) == 0;
+            }
+        } else {
+            ok = this->convertFrame(src, dst);
+        }
+    }
+
+    if (!ok) {
+        av_frame_unref(dst);
+        this->releaseFrame(frame.index);
+
+        return false;
+    }
 
     // Write frame to rBuff, the frame will be consumed
     // later by Video::display() (UI Thread)
-    PaUtil_WriteRingBuffer(m_rBuff, &frame, 1);
+    if (PaUtil_WriteRingBuffer(m_rBuff, &frame, 1) != 1) {
+        /* Full : the callers check that it isn't */
+        this->releaseFrame(frame.index);
 
-    if (m_FramesIdx == NIDIUM_VIDEO_BUFFER_SAMPLES - 1) {
-        m_FramesIdx = 0;
-    } else {
-        m_FramesIdx++;
+        return false;
     }
 
-    return ret;
+    return true;
+}
+
+/*
+    A frame of the pool that is neither waiting in the buffer nor being
+    displayed. There is always one : the buffer is smaller than the pool.
+*/
+int Video::acquireFrame()
+{
+    PthreadAutoLock lock(&m_FramesLock);
+
+    for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
+        int index = (m_FramesIdx + i) % NIDIUM_VIDEO_FRAME_POOL;
+
+        if (!m_FrameUsed[index] && m_Frames[index]) {
+            m_FrameUsed[index] = true;
+            m_FramesIdx        = (index + 1) % NIDIUM_VIDEO_FRAME_POOL;
+
+            return index;
+        }
+    }
+
+    return -1;
+}
+
+void Video::releaseFrame(int index)
+{
+    PthreadAutoLock lock(&m_FramesLock);
+
+    m_FrameUsed[index] = false;
 }
 // }}}
 
-bool Video::convertFrame(AVFrame *avFrame, uint8_t *dst)
+bool Video::IsDrawableFormat(int format)
 {
-    // Format the frame for sws_scale
-    uint8_t *tmp[1];
-    tmp[0]              = (uint8_t *)dst;
-    uint8_t *const *out = (uint8_t * const *)tmp;
+    switch (format) {
+        case AV_PIX_FMT_YUV420P:
+        case AV_PIX_FMT_YUVJ420P:
+        case AV_PIX_FMT_YUV422P:
+        case AV_PIX_FMT_YUVJ422P:
+        case AV_PIX_FMT_YUV444P:
+        case AV_PIX_FMT_YUVJ444P:
+        case AV_PIX_FMT_NV12:
+        case AV_PIX_FMT_RGBA:
+            return true;
+        default:
+            return false;
+    }
+}
 
-    // Convert the image from its native format to RGBA
-    // TODO : Move this to a shader
-    sws_scale(m_SwsCtx, avFrame->data, avFrame->linesize, 0, m_CodecCtx->height,
-              out, m_ConvertedFrame->linesize);
+/*
+    The formats that aren't drawn as they are (more than 8 bits, alpha,
+    palettes...) are converted to RGBA by the CPU, with the matrix and the
+    range of the frame.
+*/
+bool Video::convertFrame(const AVFrame *src, AVFrame *dst)
+{
+    if (!m_SwsCtx && !(m_SwsCtx = sws_alloc_context())) {
+        return false;
+    }
 
-    return true;
+    dst->format = AV_PIX_FMT_RGBA;
+    dst->width  = src->width;
+    dst->height = src->height;
+
+    /* Allocates the buffer of |dst|, and follows the changes of format */
+    return sws_scale_frame(m_SwsCtx, dst, src) >= 0;
+}
+
+#ifdef __APPLE__
+static enum AVPixelFormat
+Video_GetHardwareFormat(AVCodecContext *ctx, const enum AVPixelFormat *formats)
+{
+    for (const enum AVPixelFormat *format = formats;
+         *format != AV_PIX_FMT_NONE; format++) {
+        if (*format == AV_PIX_FMT_VIDEOTOOLBOX) {
+            return *format;
+        }
+    }
+
+    /* The hardware can't decode this stream */
+    return avcodec_default_get_format(ctx, formats);
+}
+#endif
+
+/*
+    Let VideoToolbox decode what it can (H.264, HEVC...) : libavcodec goes
+    back to the CPU by itself when it can't. NIDIUM_NO_HW_DECODING=1
+    disables it.
+*/
+void Video::setupHardwareDecoding(const AVCodec *codec)
+{
+#ifdef __APPLE__
+    if (getenv("NIDIUM_NO_HW_DECODING")) {
+        return;
+    }
+
+    for (int i = 0;; i++) {
+        const AVCodecHWConfig *config = avcodec_get_hw_config(codec, i);
+
+        if (!config) {
+            return;
+        }
+
+        if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)
+            && config->device_type == AV_HWDEVICE_TYPE_VIDEOTOOLBOX) {
+            break;
+        }
+    }
+
+    AVBufferRef *device = nullptr;
+
+    if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nullptr,
+                               nullptr, 0) < 0) {
+        return;
+    }
+
+    /* Released with the context */
+    m_CodecCtx->hw_device_ctx = device;
+    m_CodecCtx->get_format    = Video_GetHardwareFormat;
+#endif
 }
 
 int64_t Video::syncVideo(int64_t pts)
@@ -1305,28 +1533,39 @@ void Video::scheduleDisplay(int delay, bool force)
         return;
     }
 
-    m_Timers[m_TimerIdx]->delay = delay;
-    m_Timers[m_TimerIdx]->id    = -1;
+    /* An item that isn't waiting for anything */
+    TimerItem *item = nullptr;
+
+    for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES && !item; i++) {
+        TimerItem *cur = m_Timers[(m_TimerIdx + i) % NIDIUM_VIDEO_BUFFER_SAMPLES];
+
+        if (cur->id == -1 && cur->delay == -1) {
+            item = cur;
+        }
+    }
+
+    if (!item) {
+        /* All are waiting : one more display wouldn't show anything else */
+        return;
+    }
+
+    m_TimerIdx = (m_TimerIdx + 1) % NIDIUM_VIDEO_BUFFER_SAMPLES;
+
+    item->delay = delay;
 
     DPRINT("scheduleDisplay in %d\n", delay);
 
     if (m_Playing || force) {
-        m_Timers[m_TimerIdx]->id = this->addTimer(delay);
-    }
-
-    m_TimerIdx++;
-
-    if (m_TimerIdx > NIDIUM_VIDEO_BUFFER_SAMPLES - 1) {
-        m_TimerIdx = 0;
+        item->id = this->addTimer(item);
     }
 }
 
-int Video::addTimer(int delay)
+int Video::addTimer(TimerItem *item)
 {
     /* XXX timer is protected by default and will not be cleared upon refresh.
         Is that the desired behaviour ? */
     return APE_timer_getid(
-        APE_timer_create(m_Net, delay, Video::display, this));
+        APE_timer_create(m_Net, item->delay, Video::display, item));
 }
 
 bool Video::addPacket(PacketQueue *queue, AVPacket *packet)
@@ -1381,7 +1620,7 @@ Video::Packet *Video::getPacket(PacketQueue *queue)
 void Video::clearTimers(bool reset)
 {
     for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-        if (m_Timers[i]->id != -1 && m_Timers[i]->delay != -1) {
+        if (m_Timers[i]->id != -1) {
             APE_timer_clearbyid(m_Net, m_Timers[i]->id, 1);
         }
         if (reset) {
@@ -1439,9 +1678,17 @@ void Video::flushBuffers()
 {
     if (m_rBuff == NULL) return;
 
-    m_FramesIdx = 0;
+    /*
+        Read rather than reset : the frames go back to the pool, and
+        Video::display() can be reading it from the main thread.
+    */
+    PthreadAutoLock lock(&m_FramesLock);
+    Frame frame;
 
-    PaUtil_FlushRingBuffer(m_rBuff);
+    while (PaUtil_GetRingBufferReadAvailable(m_rBuff) > 0) {
+        PaUtil_ReadRingBuffer(m_rBuff, (void *)&frame, 1);
+        m_FrameUsed[frame.index] = false;
+    }
 }
 
 void Video::lockDecodeThread()
@@ -1500,10 +1747,12 @@ void Video::closeInternal(bool reset)
 
     this->flushBuffers();
 
-    for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-        free(m_Frames[i]);
-        m_Frames[i] = NULL;
+    for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
+        av_frame_free(&m_Frames[i]);
+        m_FrameUsed[i] = false;
     }
+
+    m_FramesIdx = 0;
 
     this->clearAudioQueue();
     this->clearVideoQueue();
@@ -1518,17 +1767,17 @@ void Video::closeInternal(bool reset)
 
     delete m_rBuff;
 
-    av_frame_free(&m_ConvertedFrame);
+    av_frame_free(&m_TransferFrame);
     av_frame_free(&m_DecodedFrame);
 
-    sws_freeContext(m_SwsCtx);
+    sws_free_context(&m_SwsCtx);
 
     free(m_Buff);
     free(m_Filename);
 
     m_rBuff          = NULL;
     m_CodecCtx       = NULL;
-    m_ConvertedFrame = NULL;
+    m_TransferFrame  = NULL;
     m_DecodedFrame   = NULL;
     m_SwsCtx         = NULL;
     m_Buff           = NULL;

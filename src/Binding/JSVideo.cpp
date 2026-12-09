@@ -5,6 +5,8 @@
 */
 #include "Binding/JSVideo.h"
 
+#include <cmath>
+
 #include "Binding/JSAudioContext.h"
 #include "Binding/JSAudioNode.h"
 #include "Binding/JSCanvas2DContext.h"
@@ -13,11 +15,11 @@
 #include "Frontend/Context.h"
 #include "Graphics/SkiaContext.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/VideoFrameImage.h"
 #include "Interface/SystemInterface.h"
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
-#include "include/core/SkPixmap.h"
 #include "include/core/SkRect.h"
 
 using namespace Nidium::AV;
@@ -42,8 +44,8 @@ JSVideo::JSVideo(Canvas2DContext *canvasCtx, JSContext *cx)
 
 void JSVideo::onSourceMessage(const SharedMessages::Message &msg)
 {
-    if (msg.event() == NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT)
-        && (m_Width == -1 || m_Height == -1)) {
+    if (msg.event() == NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT)) {
+        /* Also for a video with a fixed size : it's centered in the canvas */
         this->setSize(m_Width, m_Height);
     } else {
         if (msg.event() == SOURCE_EVENT_PLAY) {
@@ -52,13 +54,13 @@ void JSVideo::onSourceMessage(const SharedMessages::Message &msg)
     }
 }
 
-void JSVideo::FrameCallback(uint8_t *data, void *custom)
+void JSVideo::FrameCallback(AVFrame *frame, void *custom)
 {
     JSVideo *v = static_cast<JSVideo *>(custom);
-    v->frameCallback(data);
+    v->frameCallback(frame);
 }
 
-void JSVideo::frameCallback(uint8_t *data)
+void JSVideo::frameCallback(AVFrame *avFrame)
 {
     CanvasHandler *handler = m_CanvasCtx->getHandler();
     SkiaContext *surface   = m_CanvasCtx->getSkiaContext();
@@ -70,9 +72,9 @@ void JSVideo::frameCallback(uint8_t *data)
     surface->setFillColor(0xFF000000);
     surface->drawRect(0, 0, handler->getComputedWidth(), handler->getComputedHeight(), 0);
 
-    /* |data| is reused for the next frame, possibly before this one is drawn by the GPU */
-    sk_sp<SkImage> frame = SkImages::RasterFromPixmapCopy(
-        SkPixmap(m_FrameInfo, data, m_FrameInfo.minRowBytes()));
+    /* The GPU converts it to RGB, nothing refers to |avFrame| afterwards */
+    sk_sp<SkImage> frame = Graphics::VideoFrameImage(
+        surface->getCanvas()->recordingContext(), avFrame);
 
     if (frame) {
         surface->getCanvas()->drawImageRect(
@@ -102,8 +104,14 @@ void JSVideo::setSize(int width, int height)
         return;
     }
 
-    int canvasWidth  = m_CanvasCtx->getHandler()->getComputedWidth();
-    int canvasHeight = m_CanvasCtx->getHandler()->getComputedHeight();
+    /*
+        NaN until the canvas is laid out : the video then has no size, and
+        this is called again when the canvas gets its own (RESIZE_EVENT).
+    */
+    float computedWidth  = m_CanvasCtx->getHandler()->getComputedWidth();
+    float computedHeight = m_CanvasCtx->getHandler()->getComputedHeight();
+    int canvasWidth      = std::isfinite(computedWidth) ? computedWidth : 0;
+    int canvasHeight     = std::isfinite(computedHeight) ? computedHeight : 0;
 
     // Invalid dimension, force size to canvas
     if (width == 0) width = -1;
@@ -121,9 +129,6 @@ void JSVideo::setSize(int width, int height)
 
         width  = videoWidth / ratio;
         height = videoHeight / ratio;
-
-        m_FrameInfo = SkImageInfo::Make(videoWidth, videoHeight,
-                                        kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
     }
 
     if (height < canvasHeight) {

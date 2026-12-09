@@ -24,6 +24,7 @@ struct PaUtilRingBuffer;
 struct AVFormatContext;
 struct AVCodecContext;
 struct AVFrame;
+struct AVCodec;
 struct SwsContext;
 
 namespace Nidium {
@@ -38,7 +39,22 @@ namespace AV {
 #define NIDIUM_VIDEO_SEEK_KEYFRAME 0x1
 #define NIDIUM_VIDEO_SEEK_PREVIOUS 0x2
 
-typedef void (*VideoCallback)(uint8_t *data, void *custom);
+/*
+    The pool of the frames decoded in advance. It's bigger than their buffer :
+    the main thread still draws a frame after taking it out, so there is
+    always a free one for the decoder.
+*/
+#define NIDIUM_VIDEO_FRAME_POOL (NIDIUM_VIDEO_BUFFER_SAMPLES + 2)
+
+/*
+    |frame| is only valid during the call. It holds the buffers of the
+    decoder, nothing was copied : either one of the formats of
+    Video::IsDrawableFormat() (planar or biplanar YUV, 8 bits, or RGBA for
+    everything that had to be converted), or AV_PIX_FMT_VIDEOTOOLBOX for a
+    frame decoded by the hardware (a CVPixelBuffer backed by an IOSurface).
+    Graphics::VideoFrameImage() draws them.
+*/
+typedef void (*VideoCallback)(AVFrame *frame, void *custom);
 
 // {{{ Video
 class VideoAudioSource;
@@ -49,11 +65,17 @@ class Video : public AVSource
 public:
     Video(ape_global *n);
 
+    /*
+        A call to display() : a timer (|id|), or one to create when the video
+        plays again (|delay| alone). The timer gets its item, so that every
+        timer is known until it fires and none outlives the video.
+    */
     struct TimerItem
     {
         int id;
         int delay;
-        TimerItem() : id(-1), delay(-1){};
+        Video *video;
+        TimerItem() : id(-1), delay(-1), video(NULL){};
     };
 
     struct Packet
@@ -78,19 +100,18 @@ public:
 
     struct Frame
     {
-        uint8_t *data;
+        /* Index in m_Frames */
+        int index;
         double pts;
         /* Value of m_SeekSerial when the frame was decoded */
         int serial;
-        Frame() : data(NULL), pts(0), serial(0){};
+        Frame() : index(0), pts(0), serial(0){};
     };
 
     TimerItem *m_Timers[NIDIUM_VIDEO_BUFFER_SAMPLES];
     PacketQueue *m_AudioQueue;
     PacketQueue *m_VideoQueue;
     int m_TimerIdx;
-    int m_LastTimer;
-    int m_TimersDelay;
 
     ape_global *m_Net;
     VideoAudioSource *m_AudioSource;
@@ -100,8 +121,6 @@ public:
 
     bool m_Shutdown;
 
-    uint8_t *m_TmpFrame;
-    uint8_t *m_FrameBuffer;
     double m_FrameTimer;
     double m_LastPts;
     double m_VideoClock;
@@ -123,7 +142,17 @@ public:
     PaUtilRingBuffer *m_rBuff;
     uint8_t *m_Buff;
     unsigned char *m_AvioBuffer;
-    uint8_t *m_Frames[NIDIUM_VIDEO_BUFFER_SAMPLES];
+    /*
+        A frame of the pool refers to the buffers of the decoder (or holds
+        the converted picture). It's "used" from the time the decode thread
+        picks it until the main thread has displayed or dropped it, and only
+        then picked again : m_FramesLock protects these flags, and the
+        reads of the buffer of frames (the main thread displays, any thread
+        can flush).
+    */
+    AVFrame *m_Frames[NIDIUM_VIDEO_FRAME_POOL];
+    bool m_FrameUsed[NIDIUM_VIDEO_FRAME_POOL] = {};
+    pthread_mutex_t m_FramesLock;
     int m_FramesIdx;
     /*
         A seek can be requested (main thread) while the decode thread is
@@ -133,7 +162,8 @@ public:
     std::atomic<int> m_SeekSerial{ 0 };
     int m_DecodeSerial = 0;
     AVFrame *m_DecodedFrame;
-    AVFrame *m_ConvertedFrame;
+    /* Copy in memory of a frame decoded by the hardware */
+    AVFrame *m_TransferFrame = nullptr;
     char *m_Filename = nullptr;
 
     pthread_t m_ThreadDecode;
@@ -159,10 +189,13 @@ public:
     void frameAt(double time, bool keyframe);
 
     void frameCallback(VideoCallback cbk, void *arg);
+    /* The pixel formats (AVPixelFormat) given as they are to the callback */
+    static bool IsDrawableFormat(int format);
 
     VideoAudioSource *getAudioNode(Audio *audio);
     static void *decode(void *args);
     static int display(void *custom);
+    void displayFrame();
     void setSize(int width, int height);
     int setSizeInternal();
     void releaseAudioNode(bool del = true);
@@ -197,8 +230,11 @@ private:
     bool processAudio();
     bool processVideo();
     bool processFrame(AVFrame *frame);
+    int acquireFrame();
+    void releaseFrame(int index);
     int decodePacket(AVPacket *packet, AVFrame *frame);
-    bool convertFrame(AVFrame *frame, uint8_t *dst);
+    bool convertFrame(const AVFrame *frame, AVFrame *dst);
+    void setupHardwareDecoding(const AVCodec *codec);
 
     int64_t syncVideo(int64_t pts);
     double getPts(AVPacket *packet);
@@ -206,7 +242,7 @@ private:
     double getSyncedPts(AVPacket *packet);
     void scheduleDisplay(int delay);
     void scheduleDisplay(int delay, bool force);
-    int addTimer(int delay);
+    int addTimer(TimerItem *item);
     bool addPacket(PacketQueue *queue, AVPacket *pkt);
     Packet *getPacket(PacketQueue *queue);
     void clearTimers(bool reset);

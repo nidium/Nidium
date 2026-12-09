@@ -32,15 +32,14 @@ public:
     int m_Height = -1;
     int m_Left   = 0;
     int m_Top    = 0;
-    SkImageInfo m_FrameInfo;
 
     void releaseAudioNode();
     void setSize(int width, int height);
 
     static void RegisterObject(JSContext *cx);
     static void RegisterAllObjects(JSContext *cx);
-    static void FrameCallback(uint8_t *data, void *custom);
-    void frameCallback(uint8_t *data);
+    static void FrameCallback(AVFrame *frame, void *custom);
+    void frameCallback(AVFrame *frame);
     void onSourceMessage(const Core::SharedMessages::Message &msg) override;
     static JSVideo *
     Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);

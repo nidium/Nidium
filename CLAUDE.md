@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 111 server tests pass, and 211 of the 215 frontend ones. Known frontend failures:
+Expected on macOS: the 111 server tests pass, and 215 of the 219 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -138,7 +138,8 @@ Other tools:
   `requestAnimationFrame()` callbacks get the time the frame will be displayed at. When the link doesn't tick (display
   asleep, or `NIDIUM_NO_DISPLAY_LINK=1`), the `HandleEvents` timer runs `tick()` every 8ms as before
 - `src/Interface`: window/OS integration, one directory per platform
-- `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous
+- `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous.
+  A video has its decode thread, which fills a buffer of 16 frames; the main thread draws them with timers (`Video::display()`)
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
   `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
@@ -256,6 +257,16 @@ breakpad and the Android SDK aren't dependencies anymore (unused or dead recipes
   can differ from one FFmpeg version to another (`comment-eng`, start time of Ogg files): three tests have such values.
 - A seek of `Video` can be asked while the decode thread fills the buffer of frames: frames have the serial of their seek
   (`m_SeekSerial`) and `display()` drops the old ones.
+- Video frames aren't copied nor converted by the CPU: the frames of the pool (`Video::m_Frames`) refer to the buffers of
+  the decoder, and `Graphics::VideoFrameImage()` makes a Skia YUV image of one (the GPU converts to RGB when it's
+  drawn, with the matrix and the range of the frame: BT.601/709/2020, limited or full). On macOS, H.264/HEVC/VP9... are
+  decoded by VideoToolbox (`hw_device_ctx`) and the two planes of the IOSurface of a frame are bound as rectangle
+  textures (`CGLTexImageIOSurface2D`), so a frame never leaves the GPU. `NIDIUM_NO_HW_DECODING=1` decodes with the
+  CPU (several threads): its planes are uploaded as they are. Only what the GPU path doesn't draw (more than 8 bits,
+  alpha, 4:2:2 from the hardware...) is converted to RGBA by swscale.
+- A frame of the pool is "used" (`m_FrameUsed`, under `m_FramesLock`) from the time the decode thread picks it until
+  the main thread has drawn or dropped it. The buffer of frames is only read under this lock, a flush included.
+  Each display timer gets its `TimerItem`: all are known until they fire, so none outlives the video.
 
 ## Skia
 
@@ -354,5 +365,6 @@ Already hit once, worth checking first when something behaves differently than o
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.
 - Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
-- Video frames are converted to RGBA by swscale on the CPU.
+- Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped, and
+  a seek in the last frame of a file reports "Failed to seek".
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.
