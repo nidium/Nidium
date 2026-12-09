@@ -14,6 +14,7 @@
 
 #include "include/core/SkM44.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkPoint.h"
 #include "include/core/SkPicture.h"
 
 #include "Graphics/GLResources.h"
@@ -200,8 +201,10 @@ public:
         What the canvas displays, as an image Skia draws in the window : the
         texture of the canvas, not a copy. Null when the context has to be
         drawn with preComposeOn().
+        |origin| is where the image is relative to the canvas, in pixels :
+        left as it is (0, 0) unless the image is bigger than the canvas.
     */
-    virtual sk_sp<SkImage> composeImage()
+    virtual sk_sp<SkImage> composeImage(SkIPoint *origin)
     {
         return nullptr;
     }

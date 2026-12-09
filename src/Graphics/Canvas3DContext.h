@@ -50,7 +50,7 @@ public:
 
 #ifdef NIDIUM_WEBGL_ANGLE
     /* What was drawn, in the IOSurface of the context (see ANGLEContext) */
-    sk_sp<SkImage> composeImage() override;
+    sk_sp<SkImage> composeImage(SkIPoint *origin) override;
 
     /*
         To call before the GL_Xxx() functions of ANGLE : makes the context

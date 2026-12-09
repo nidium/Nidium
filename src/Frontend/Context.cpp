@@ -577,9 +577,13 @@ void Context::frame(bool draw)
             continue;
         }
 
-        if (sk_sp<SkImage> image = canvasctx->composeImage()) {
+        /* Not (0, 0) when the image has more than the canvas (deformed vertices) */
+        SkIPoint origin = { 0, 0 };
+
+        if (sk_sp<SkImage> image = canvasctx->composeImage(&origin)) {
             SkRect src = SkRect::MakeIWH(image->width(), image->height());
-            SkRect dst = src.makeOffset(com.left * ratio, com.top * ratio);
+            SkRect dst = src.makeOffset(com.left * ratio + origin.x(),
+                                        com.top * ratio + origin.y());
 
             if (com.needClip) {
                 SkRect visible = dst;

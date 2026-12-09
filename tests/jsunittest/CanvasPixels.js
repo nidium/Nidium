@@ -961,6 +961,66 @@ Tests.registerAsync("Canvas shader, content and uniforms that change", function(
     });
 });
 
+Tests.registerAsync("Canvas vertices moved out of the canvas", function(next) {
+    var canvas = new Canvas(40, 40), ctx = canvas.getContext("2d");
+
+    canvas.position = "absolute";
+    canvas.left = 60;
+    canvas.top = 60;
+    document.canvas.add(canvas);
+
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 40, 40);
+
+    // The canvas is drawn with a grid of 4x4 vertices, from the top left one.
+    // An offset is relative to the window : 1 is half of it, and y goes up
+    var x = 20 / (window.innerWidth / 2), y = 20 / (window.innerHeight / 2);
+
+    for (var i = 0; i < 4; i++) {
+        // The left column 20px to the left, the bottom row 20px lower
+        ctx.setVertexOffset(i * 4, -x, i == 3 ? -y : 0);
+        if (i != 0) {
+            ctx.setVertexOffset(12 + i, 0, -y);
+        }
+    }
+
+    var done = function() {
+        canvas.removeFromParent();
+        next();
+    };
+
+    readScreen(function(screen) {
+        try {
+            assertColor(screen(80, 80), RED, "inside the canvas");
+            assertColor(screen(48, 80), RED, "on the left of the canvas");
+            assertColor(screen(80, 112), RED, "under the canvas");
+            assertColor(screen(48, 112), RED, "corner, left and under");
+            assertColor(screen(30, 80), WHITE, "further than the vertices, left");
+            assertColor(screen(80, 130), WHITE, "further than the vertices, under");
+            assertColor(screen(110, 80), WHITE, "on the right, where no vertex moved");
+            assertColor(screen(80, 50), WHITE, "above, where no vertex moved");
+        } catch (e) {
+            done();
+            throw e;
+        }
+
+        // Back in place : nothing out of the canvas anymore
+        for (var i = 0; i < 16; i++) {
+            ctx.setVertexOffset(i, 0, 0);
+        }
+
+        readScreen(function(screen) {
+            try {
+                assertColor(screen(80, 80), RED, "inside the canvas, vertices back");
+                assertColor(screen(48, 80), WHITE, "left of the canvas, vertices back");
+                assertColor(screen(80, 112), WHITE, "under the canvas, vertices back");
+            } finally {
+                done();
+            }
+        });
+    });
+});
+
 Tests.registerAsync("Canvas composition order and clip", function(next) {
     var add = function(parent, color, left, top, size, position) {
         var canvas = new Canvas(size, size), ctx = canvas.getContext("2d");

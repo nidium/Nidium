@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "include/core/SkImage.h"
+#include "include/core/SkPoint.h"
 #include "include/core/SkRefCnt.h"
 
 class SkSurface;
@@ -28,10 +29,12 @@ struct _Vertices;
 
     The program is a GLES one, run by ANGLE in a context of its own. At each
     frame it draws the content of the canvas (the texture of its Skia surface,
-    used as it is) in an IOSurface of the same size, which the compositor
-    draws as the image of the canvas. A shader sees what it does with OpenGL
-    (n_texture, n_Resolution, n_Padding, gl_FragCoord relative to the canvas),
-    but for what is drawn out of the canvas, which isn't visible.
+    used as it is) in an IOSurface, which the compositor draws as the image
+    of the canvas. A shader sees what it does with OpenGL (n_texture,
+    n_Resolution, n_Padding, gl_FragCoord relative to the canvas).
+
+    The IOSurface has the size of the canvas, plus what the vertices moved
+    out of it need on each side : the image then starts before the canvas.
 
     Shared by the context of the canvas and by the program object given to JS.
 */
@@ -61,15 +64,18 @@ public:
 
     /*
         Runs the program over |content|. |padding| is in pixels, as the size
-        of the window.
+        of the window. |origin| : where the image is, relative to the canvas
+        (negative when vertices are out of it).
     */
     sk_sp<SkImage> render(SkSurface *content, float padding, float windowWidth,
-                          float windowHeight);
+                          float windowHeight, SkIPoint *origin);
 
     ShaderLayer() = default;
 
 private:
     bool link(const char *fragment[], int count);
+    /* Updates m_Outsets for a canvas of this size */
+    void updateOutsets(int width, int height, float windowWidth, float windowHeight);
 
     ANGLEContext *m_ANGLE     = nullptr;
     struct _Vertices *m_Grid  = nullptr;
@@ -86,12 +92,20 @@ private:
     uint32_t m_ContentVersion = 0;
     float m_Geometry[3]       = { -1, -1, -1 };
 
+    /*
+        Pixels around the canvas the deformed vertices draw in : left, top,
+        right, bottom
+    */
+    int m_Outsets[4]          = { 0, 0, 0, 0 };
+
     struct
     {
         int32_t resolution    = -1;
         int32_t position      = -1;
         int32_t padding       = -1;
         int32_t modifierScale = -1;
+        int32_t layerScale    = -1;
+        int32_t layerOffset   = -1;
     } m_Uniforms;
 };
 

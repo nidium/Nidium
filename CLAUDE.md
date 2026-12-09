@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 237 of the 241 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 238 of the 242 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -355,8 +355,9 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   commands: Skia signals a shared event once the canvas is drawn (`MetalContext::SignalWhenDrawn()`) and ANGLE waits
   for it on the GPU (`ANGLEContext::waitEvent()`); the other way, `ANGLEContext::flush()` waits until the commands
   are scheduled. A canvas that wasn't drawn again (`SkSurface::generationID()`) needs neither, and one whose program
-  didn't change either keeps its image. Differences with OpenGL: the shader is only run inside the canvas (vertices
-  moved out of it are cut), and `u_opacity` doesn't exist (Skia applies the opacity).
+  didn't change either keeps its image. Vertices moved out of the canvas (`setVertexOffset()`) make the IOSurface
+  bigger than the canvas, by steps of 64 pixels on the sides that need it: `composeImage()` then gives where the
+  image starts (`origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL

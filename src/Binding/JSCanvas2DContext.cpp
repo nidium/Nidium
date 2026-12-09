@@ -1645,7 +1645,7 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
     return picture;
 }
 
-sk_sp<SkImage> Canvas2DContext::composeImage()
+sk_sp<SkImage> Canvas2DContext::composeImage(SkIPoint *origin)
 {
 #ifdef NIDIUM_METAL
     /* A shader or deformed vertices : the image is what the program draws */
@@ -1656,7 +1656,7 @@ sk_sp<SkImage> Canvas2DContext::composeImage()
 
         return m_ShaderLayer->render(m_Skia->getSurface().get(),
                                      handler ? handler->p_Coating * ratio : 0,
-                                     ui->getWidth() * ratio, ui->getHeight() * ratio);
+                                     ui->getWidth() * ratio, ui->getHeight() * ratio, origin);
     }
 #endif
     /* A shader or deformed vertices : drawn with the program of the canvas */

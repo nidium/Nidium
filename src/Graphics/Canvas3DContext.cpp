@@ -122,7 +122,7 @@ void Canvas3DContext::flush()
     m_NeedsFlush = false;
 }
 
-sk_sp<SkImage> Canvas3DContext::composeImage()
+sk_sp<SkImage> Canvas3DContext::composeImage(SkIPoint *origin)
 {
     if (!m_ANGLE) {
         return nullptr;

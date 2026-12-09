@@ -165,7 +165,7 @@ public:
     uint32_t createProgram(const char *data);
 
     void drawTexture(uint32_t textureID);
-    sk_sp<SkImage> composeImage() override;
+    sk_sp<SkImage> composeImage(SkIPoint *origin) override;
     sk_sp<SkPicture> composePicture(double opacity) override;
 
 

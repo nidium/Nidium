@@ -5,6 +5,7 @@
 */
 #include "Graphics/ShaderLayer.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -23,6 +24,10 @@
 
 /* As the GLState */
 #define SHADER_LAYER_GRID_RESOLUTION 4
+/* The room for the vertices out of the canvas grows by steps, in pixels */
+#define SHADER_LAYER_OUTSET_STEP 64
+/* Textures of Metal : 16384 at most */
+#define SHADER_LAYER_MAX_SIZE 16384
 
 namespace Nidium {
 namespace Graphics {
@@ -33,8 +38,11 @@ static const char *g_VertexShader
       "attribute vec2 Modifier;\n"
       "varying vec2 n_TexCoord;\n"
       "uniform vec2 u_modifierScale;\n"
+      "uniform vec2 u_layerScale;\n"
+      "uniform vec2 u_layerOffset;\n"
       "void main(void) {\n"
-      "    gl_Position = Position + vec4(Modifier * u_modifierScale, 0., 0.);\n"
+      "    vec2 inCanvas = Position.xy + Modifier * u_modifierScale;\n"
+      "    gl_Position = vec4(inCanvas * u_layerScale + u_layerOffset, Position.zw);\n"
       "    n_TexCoord = TexCoordIn;\n"
       "}";
 
@@ -238,6 +246,8 @@ bool ShaderLayer::link(const char *fragment[], int count)
     m_Uniforms.position      = GL_GetUniformLocation(program, "n_Position");
     m_Uniforms.padding       = GL_GetUniformLocation(program, "n_Padding");
     m_Uniforms.modifierScale = GL_GetUniformLocation(program, "u_modifierScale");
+    m_Uniforms.layerScale    = GL_GetUniformLocation(program, "u_layerScale");
+    m_Uniforms.layerOffset   = GL_GetUniformLocation(program, "u_layerOffset");
 
     return true;
 }
@@ -261,14 +271,71 @@ void ShaderLayer::setVertexDeformation(uint32_t vertex, float x, float y)
 
     float modifier[2] = { x, y };
 
+    /* Kept to know where the vertices are, see updateOutsets() */
+    m_Grid->vertices[vertex].Modifier[0] = x;
+    m_Grid->vertices[vertex].Modifier[1] = y;
+
     GL_BindBuffer(GL_ARRAY_BUFFER, m_Buffers[0]);
     GL_BufferSubData(GL_ARRAY_BUFFER,
                      sizeof(Vertex) * vertex + offsetof(Vertex, Modifier),
                      sizeof(modifier), modifier);
 }
 
+void ShaderLayer::updateOutsets(int width, int height, float windowWidth,
+                                float windowHeight)
+{
+    /*
+        Where the vertices are, the canvas being -1..1 : a deformation is
+        relative to the window (1 is half of it), as with OpenGL
+    */
+    float scaleX = windowWidth / width, scaleY = windowHeight / height;
+    float minX = -1, maxX = 1, minY = -1, maxY = 1;
+
+    for (uint32_t i = 0; i < m_Grid->nvertices; i++) {
+        const Vertex &vertex = m_Grid->vertices[i];
+        float x = vertex.Position[0] + vertex.Modifier[0] * scaleX;
+        float y = vertex.Position[1] + vertex.Modifier[1] * scaleY;
+
+        minX = nidium_min(minX, x);
+        maxX = nidium_max(maxX, x);
+        minY = nidium_min(minY, y);
+        maxY = nidium_max(maxY, y);
+    }
+
+    /* In pixels. The y axis goes up */
+    float needed[4] = { (-1 - minX) / 2 * width, (maxY - 1) / 2 * height,
+                        (maxX - 1) / 2 * width, (-1 - minY) / 2 * height };
+
+    if (needed[0] <= 0 && needed[1] <= 0 && needed[2] <= 0 && needed[3] <= 0) {
+        /* Nothing out of the canvas (anymore) */
+        m_Outsets[0] = m_Outsets[1] = m_Outsets[2] = m_Outsets[3] = 0;
+
+        return;
+    }
+
+    for (int i = 0; i < 4; i++) {
+        /* What is further than the size of the window isn't in it */
+        bool horizontal = i == 0 || i == 2;
+        float most = nidium_min(horizontal ? windowWidth : windowHeight,
+                                (SHADER_LAYER_MAX_SIZE - (horizontal ? width : height)) / 2);
+        int outset = static_cast<int>(ceilf(nidium_clamp(needed[i], 0.f, nidium_max(most, 0.f))));
+
+        /*
+            Vertices are moved at each frame : the IOSurface isn't created
+            again each time, it only grows, and by steps
+        */
+        if (outset > m_Outsets[i]) {
+            m_Outsets[i] = nidium_min(
+                (outset + SHADER_LAYER_OUTSET_STEP - 1) / SHADER_LAYER_OUTSET_STEP
+                    * SHADER_LAYER_OUTSET_STEP,
+                static_cast<int>(nidium_max(most, 0.f)));
+        }
+    }
+}
+
 sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
-                                   float windowWidth, float windowHeight)
+                                   float windowWidth, float windowHeight,
+                                   SkIPoint *origin)
 {
     GrDirectContext *gr = SkiaContext::GetGrContext();
     /* Also has Skia draw what the canvas still waits for */
@@ -281,13 +348,25 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
     int width  = content->width();
     int height = content->height();
 
+    bool sameGeometry = !m_Dirty && m_Geometry[0] == padding && m_Geometry[1] == windowWidth
+                        && m_Geometry[2] == windowHeight;
+
+    if (!sameGeometry) {
+        this->updateOutsets(width, height, windowWidth, windowHeight);
+    }
+
+    /* The canvas and what is drawn around it */
+    int layerWidth  = width + m_Outsets[0] + m_Outsets[2];
+    int layerHeight = height + m_Outsets[1] + m_Outsets[3];
+
+    origin->set(-m_Outsets[0], -m_Outsets[1]);
+
     /* Changes each time something is drawn on the canvas */
     uint32_t version = content->generationID();
     bool sameContent = texture == m_ContentTexture && version == m_ContentVersion;
-    bool sameSize    = m_ANGLE->width() == width && m_ANGLE->height() == height;
+    bool sameSize    = m_ANGLE->width() == layerWidth && m_ANGLE->height() == layerHeight;
 
-    if (sameContent && sameSize && !m_Dirty && m_Geometry[0] == padding
-        && m_Geometry[1] == windowWidth && m_Geometry[2] == windowHeight) {
+    if (sameContent && sameSize && sameGeometry) {
         /* Nothing changed since the last frame : what was drawn is still right */
         return m_ANGLE->image();
     }
@@ -303,7 +382,7 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
         return nullptr;
     }
 
-    if (!sameSize && !m_ANGLE->setSize(width, height)) {
+    if (!sameSize && !m_ANGLE->setSize(layerWidth, layerHeight)) {
         return nullptr;
     }
 
@@ -325,7 +404,7 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
     }
 
     GL_BindFramebuffer(GL_FRAMEBUFFER, 0);
-    GL_Viewport(0, 0, width, height);
+    GL_Viewport(0, 0, layerWidth, layerHeight);
     GL_Clear(GL_COLOR_BUFFER_BIT);
 
     GL_ActiveTexture(GL_TEXTURE0);
@@ -340,8 +419,8 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
     }
 
     if (m_Uniforms.position != -1) {
-        /* The canvas is the whole framebuffer */
-        GL_Uniform2f(m_Uniforms.position, 0, 0);
+        /* Where the canvas is in the framebuffer, from its bottom */
+        GL_Uniform2f(m_Uniforms.position, m_Outsets[0], m_Outsets[3]);
     }
 
     if (m_Uniforms.padding != -1) {
@@ -352,6 +431,13 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
         /* The deformations are relative to the window, as with OpenGL */
         GL_Uniform2f(m_Uniforms.modifierScale, windowWidth / width, windowHeight / height);
     }
+
+    /* The canvas is a part of the framebuffer : -1..1 of the canvas to the one of the layer */
+    GL_Uniform2f(m_Uniforms.layerScale, static_cast<float>(width) / layerWidth,
+                 static_cast<float>(height) / layerHeight);
+    GL_Uniform2f(m_Uniforms.layerOffset,
+                 (2.f * m_Outsets[0] + width) / layerWidth - 1,
+                 (2.f * m_Outsets[3] + height) / layerHeight - 1);
 
     GL_BindBuffer(GL_ARRAY_BUFFER, m_Buffers[0]);
     GL_BindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_Buffers[1]);
