@@ -9,6 +9,7 @@
 #include <mutex>
 
 #include "Binding/JSApi.h"
+#include "Binding/JSInstancePtr.h"
 
 #include "Binding/JSMacros.h"
 
@@ -184,14 +185,13 @@ private:
 class JSTransferable
 {
 public:
-    JSTransferable(JSContext *destCx, JSObject* destGlobal)
-        : m_DestGlobal(destGlobal), m_DestCx(destCx)
+    /* The value is given to the main global of the thread of |destCx| */
+    explicit JSTransferable(JSContext *destCx) : m_DestCx(destCx)
     {
     }
 
-    JSTransferable(JSContext *cx, JSContext *destCx,
-                   JSObject *destGlobal, JS::HandleValue val)
-        : JSTransferable(destCx, destGlobal)
+    JSTransferable(JSContext *cx, JSContext *destCx, JS::HandleValue val)
+        : JSTransferable(destCx)
     {
         this->set(cx, val);
     }
@@ -229,8 +229,6 @@ protected:
     // Initialized by the first call to get() : this can only be done by the thread
     // of m_DestCx
     JS::PersistentRootedValue m_Val;
-    // Rooted by its context
-    JSObject *m_DestGlobal;
     JSContext *m_DestCx = nullptr;
     /*
         The serialized value, until the destination thread reads it.
@@ -249,8 +247,8 @@ private:
 class JSTransferableFunction : public JSTransferable
 {
 public:
-    JSTransferableFunction(JSContext *destCx, JSObject *destGlobal)
-        : JSTransferable(destCx, destGlobal) {}
+    explicit JSTransferableFunction(JSContext *destCx)
+        : JSTransferable(destCx) {}
 
     bool set(JSContext *cx, JS::HandleValue val) override;
     bool call(JS::HandleObject obj,
@@ -295,7 +293,7 @@ public:
         Rooted objects and heap references convert both to a handle and to a
         boolean: without these, the call is ambiguous or sets a boolean
     */
-    void set(const char *name, const JS::TenuredHeap<JSObject *> &jobj)
+    void set(const char *name, const JSInstancePtr &jobj)
     {
         JS::RootedObject robj(m_Cx, jobj);
         this->set(name, JS::HandleObject(robj));

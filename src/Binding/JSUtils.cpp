@@ -15,6 +15,7 @@
 #include <mozilla/Utf8.h>
 
 #include "Binding/NidiumJS.h"
+#include "Binding/ThreadLocalContext.h"
 #include "Core/Context.h"
 
 
@@ -584,7 +585,7 @@ JS::Value JSTransferable::get()
     }
 
     if (pending) {
-        JSAutoRealm ar(m_DestCx, m_DestGlobal);
+        JSAutoRealm ar(m_DestCx, NidiumLocalContext::Get()->getMainGlobal());
 
         if (!this->transfert()) {
             return JS::NullValue();
@@ -608,7 +609,7 @@ bool JSTransferableFunction::call(JS::HandleObject obj,
                                   JS::HandleValueArray params,
                                   JS::MutableHandleValue rval)
 {
-    JSAutoRealm ac(m_DestCx, m_DestGlobal);
+    JSAutoRealm ac(m_DestCx, NidiumLocalContext::Get()->getMainGlobal());
 
     this->get();
 

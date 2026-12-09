@@ -48,6 +48,11 @@ public:
 
     JS::Heap<JS::Value> m_JSCallback;
 
+    NIDIUM_DECL_JSTRACER()
+    {
+        JS::TraceEdge(trc, &m_JSCallback, "JSHTTP callback");
+    }
+
 protected:
 
     NIDIUM_DECL_JSCALL(request);

@@ -73,6 +73,9 @@ public:
     static JSPropertySpec *ListProperties();
 
     NIDIUM_DECL_JSTRACER();
+
+    /* The handler has a copy of m_Instance */
+    void jsObjectMoved(JSObject *obj) override;
 protected:
 
     NIDIUM_DECL_JSCALL(requestPaint);

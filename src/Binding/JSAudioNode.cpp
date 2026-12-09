@@ -177,8 +177,7 @@ JSAudioNodeCustomBase::JSAudioNodeCustomBase()
 
     for (int i = 0; i < END_FN; i++) {
         m_TransferableFuncs[i]
-            = new JSTransferableFunction(audioContext->m_JsTcx,
-                                         audioContext->getThreadGlobalUnsafe());
+            = new JSTransferableFunction(audioContext->m_JsTcx);
         m_TransferableFuncs[i]->setPrivate(this);
     }
 }
@@ -214,9 +213,7 @@ bool JSAudioNodeCustomBase::JS__set(JSContext *cx, JS::CallArgs &args)
     }
 
     JSTransferable *transferable
-        = new JSTransferable(cx, this->getAudioContext()->m_JsTcx,
-                             this->getAudioContext()->getThreadGlobalUnsafe(),
-                             val);
+        = new JSTransferable(cx, this->getAudioContext()->m_JsTcx, val);
 
     transferable->setPrivate(this);
 
@@ -714,8 +711,7 @@ bool JSAudioNodeThreaded::JS_send(JSContext *cx, JS::CallArgs &args)
     JSAudioContext *audioContext = JSAudioContext::GetContext();
 
     JSTransferable *t
-        = new JSTransferable(cx, audioContext->getJSContext(),
-                             audioContext->m_MainGlobalObj, args[0]);
+        = new JSTransferable(cx, audioContext->getJSContext(), args[0]);
 
     m_Node->postMessage(t, JSAudioNodeThreaded::THREADED_MESSAGE);
 

@@ -87,6 +87,8 @@ static void *nidium_thread(void *arg)
     if (!nthread->m_MarkedStop) {
         JS::RootedObject gbl(tcx, _CreateJSGlobal(tcx));
         if (gbl) {
+            NidiumLocalContext::Get()->setMainGlobal(gbl);
+
             JSAutoRealm ar(tcx, gbl);
             JS::RootedValue rval(tcx, JS::NullValue());
 

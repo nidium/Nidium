@@ -24,8 +24,7 @@ static JSClass Global_AudioThread_class
 
 
 JSAudioContext::JSAudioContext(JSContext *cx, Audio *audio)
-    : m_Audio(audio), m_JsGlobalObj(nullptr),
-      m_MainGlobalObj(JS::CurrentGlobalOrNull(cx))
+    : m_Audio(audio), m_JsGlobalObj(nullptr)
 {
     JSAudioContext::m_Ctx = this;
 
@@ -388,6 +387,7 @@ bool JSAudioContext::createContext()
     JSAutoRealm ac(m_JsTcx, global);
 
     m_JsGlobalObj = global;
+    NidiumLocalContext::Get()->setMainGlobal(global);
 
     // We don't actually needs to root a global object, but we
     // need to store a reference to the global object in a

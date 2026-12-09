@@ -58,10 +58,11 @@ int Context::Ping(void *arg)
 {
     NidiumJS *js = static_cast<NidiumJS *>(arg);
 
-    js->maybeGC();
-
-    /* Nothing else needs this timer : the loop can sleep in between */
-    return 1000;
+    /*
+        Nothing else needs this timer : the loop can sleep in between, unless
+        a collection is in progress, which needs its next slice
+    */
+    return js->maybeGC() ? 4 : 1000;
 }
 
 void Context::log(const char *str)

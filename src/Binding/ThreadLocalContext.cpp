@@ -47,6 +47,8 @@ void NidiumLocalContext::_jstrace(JSTracer *trc, void *data)
     _jstraceMember(trc, nlc->m_RootedThings);
     _jstraceMember(trc, nlc->m_RootedThingsRef);
 
+    JS::TraceEdge(trc, &nlc->m_MainGlobal, "nidiumMainGlobal");
+
     for (auto &it : nlc->m_Protocache) {
         JS::TraceEdge(trc, &it.second, "nidiumProtoCache");
     }
@@ -68,9 +70,6 @@ void NidiumLocalContext::_jstraceMember(JSTracer *trc, T &map)
                 break;
             case nidiumRootedThing::Type::kHeapStr:
                 JS::TraceEdge(trc, thing.heapstr, "nidiumrootHeapString");
-                break;
-            case nidiumRootedThing::Type::kTenuredObj:
-                JS::TraceEdge(trc, thing.tenuredobj, "nidiumrootTeanuredHeapObj");
                 break;
             default:
             break;
@@ -125,16 +124,6 @@ void NidiumLocalContext::RootObjectUntilShutdown(JS::Heap<JS::Value> &obj)
     thing.heapvalue = &obj;
 }
 
-void NidiumLocalContext::RootObjectUntilShutdown(JS::TenuredHeap<JSObject *> &obj)
-{
-    uintptr_t addr = (uintptr_t)&obj;
-    NidiumLocalContext *nlc = Get();
-
-    nidiumRootedThing &thing = nlc->m_RootedThings[addr];
-
-    thing.m_Type = nidiumRootedThing::Type::kTenuredObj;
-    thing.tenuredobj = &obj;
-}
 
 }
 }

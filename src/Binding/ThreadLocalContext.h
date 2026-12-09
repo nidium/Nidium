@@ -23,14 +23,12 @@ public:
         kHeapObj,
         kHeapValue,
         kHeapStr,
-        kTenuredObj,
     } m_Type;
 
     union {
         JS::Heap<JSObject *> *heapobj = nullptr;
         JS::Heap<JS::Value> *heapvalue;
         JS::Heap<JSString *> *heapstr;
-        JS::TenuredHeap<JSObject *> *tenuredobj;
     };
 };
 
@@ -57,6 +55,7 @@ struct NidiumLocalContext {
 
     void shutdown() {
         m_IsShuttingDown = true;
+        m_MainGlobal     = nullptr;
         m_Protocache.clear();
         m_RootedThings.clear();
         m_RootedThingsRef.clear();
@@ -64,16 +63,17 @@ struct NidiumLocalContext {
 
     /*
         Prototypes of the classes exposed with ClassMapper. The same class can be
-        exposed in several globals (e.g. the one of the debugger).
+        exposed in several globals (e.g. the one of the debugger) : the key is
+        the realm, the address of a global object changes when it's moved.
     */
     void addProtoCache(const JSClass *jsclass, JS::HandleObject proto)
     {
-        m_Protocache[{ jsclass, JS::CurrentGlobalOrNull(cx) }] = proto;
+        m_Protocache[{ jsclass, JS::GetCurrentRealmOrNull(cx) }] = proto;
     }
 
     JSObject *getPrototypeFromJSClass(const JSClass *jsclass)
     {
-        auto it = m_Protocache.find({ jsclass, JS::CurrentGlobalOrNull(cx) });
+        auto it = m_Protocache.find({ jsclass, JS::GetCurrentRealmOrNull(cx) });
 
         return it == m_Protocache.end() ? nullptr : it->second.get();
     }
@@ -81,6 +81,20 @@ struct NidiumLocalContext {
     uint64_t getUniqueId()
     {
         return ++m_UniqueId;
+    }
+
+    /*
+        The global object of the thread : the one its scripts run in. Never
+        keep a raw pointer to a global, it can be moved by the GC.
+    */
+    void setMainGlobal(JSObject *global)
+    {
+        m_MainGlobal = global;
+    }
+
+    JSObject *getMainGlobal() const
+    {
+        return m_MainGlobal;
     }
 
     static NidiumLocalContext *Get();
@@ -104,7 +118,6 @@ struct NidiumLocalContext {
     static void RootObjectUntilShutdown(JS::Heap<JSString *> &obj);
     static void RootObjectUntilShutdown(JS::Heap<JSObject *> &obj);
     static void RootObjectUntilShutdown(JS::Heap<JS::Value> &obj);
-    static void RootObjectUntilShutdown(JS::TenuredHeap<JSObject *> &obj);
     static nidiumRootedThingRef *RootNonHeapObjectUntilShutdown(JSObject *obj);
 
 
@@ -139,8 +152,9 @@ struct NidiumLocalContext {
     bool m_IsShuttingDown = false;
     Nidium::Core::Hash64<uintptr_t> m_JSUniqueInstance{64};
 
-    std::map<std::pair<const JSClass *, JSObject *>, JS::Heap<JSObject *>>
+    std::map<std::pair<const JSClass *, JS::Realm *>, JS::Heap<JSObject *>>
         m_Protocache;
+    JS::Heap<JSObject *> m_MainGlobal;
     std::unordered_map<uintptr_t, nidiumRootedThing>m_RootedThings;
     std::unordered_map<uint64_t, nidiumRootedThingRef>m_RootedThingsRef;
 

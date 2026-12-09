@@ -176,6 +176,15 @@ public:
     bool fireJSEvent(const char *name, JS::MutableHandleValue ev)
     {
         JS::RootedObject thisobj(m_Cx, m_Instance);
+
+        /*
+            Nobody can receive the event of an object that the GC found
+            dead (it's waiting for its finalizer) or already finalized
+        */
+        if (!thisobj) {
+            return false;
+        }
+
         JS::RootedObject evObj(m_Cx, ev.toObjectOrNull());
         JS::RootedValueArray<1> params(m_Cx);
         JS::RootedValue callback(m_Cx);

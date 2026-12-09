@@ -116,30 +116,61 @@ void NidiumJS::gc()
     The objects of nidium own things the engine knows nothing about (surfaces
     on the GPU, sockets, files...) : they are only released by a collection,
     which the engine wouldn't start before the JS heap itself grows a lot.
-    So one is forced regularly, unless no JS code ran since the last one : an
+    So one is started regularly, unless no JS code ran since the last one : an
     idle application has nothing new to collect.
 
-    It isn't incremental : ClassMapper::m_Instance is a weak pointer the
-    engine doesn't know, that would be used on objects it's about to sweep.
-*/
-void NidiumJS::maybeGC()
-{
-    uint64_t entryCount = JSAutoEntry::Count();
+    Collections are incremental : each call runs a slice of at most
+    NIDIUM_GC_SLICE_MS, whoever started the collection (the engine does when
+    the heap grows). Returns true while one is in progress : call it again
+    soon.
 
-    if (entryCount == m_GCEntryCount) {
-        return;
+    Once the application stayed idle for NIDIUM_GC_SHRINK_IDLE_MS, one
+    shrinking collection runs : it compacts the heap and gives the free
+    memory back, but also discards the compiled code, hence not while the
+    application runs.
+
+    NIDIUM_NO_INCREMENTAL_GC=1 runs each collection in one go, as before.
+*/
+bool NidiumJS::maybeGC()
+{
+    JS::SliceBudget budget{JS::TimeBudget(NIDIUM_GC_SLICE_MS)};
+
+    if (JS::IsIncrementalGCInProgress(m_Cx)) {
+        /* Nothing to do while it waits for its background threads */
+        if (JS::IncrementalGCHasForegroundWork(m_Cx)) {
+            JS::PrepareForIncrementalGC(m_Cx);
+            JS::IncrementalGCSlice(m_Cx, JS::GCReason::INTER_SLICE_GC, budget);
+        }
+
+        return JS::IsIncrementalGCInProgress(m_Cx);
     }
 
-    uint64_t now = Core::Utils::GetTick(true);
+    uint64_t entryCount = JSAutoEntry::Count();
+    uint64_t now        = Core::Utils::GetTick(true);
+    JS::GCOptions options;
 
-    if (now - m_GCTime < NIDIUM_GC_PERIOD_MS) {
-        return;
+    if (entryCount != m_GCEntryCount) {
+        if (now - m_GCTime < NIDIUM_GC_PERIOD_MS) {
+            return false;
+        }
+
+        options    = JS::GCOptions::Normal;
+        m_GCShrunk = false;
+    } else if (!m_GCShrunk && now - m_GCTime >= NIDIUM_GC_SHRINK_IDLE_MS) {
+        options    = JS::GCOptions::Shrink;
+        m_GCShrunk = true;
+    } else {
+        return false;
     }
 
     m_GCTime       = now;
     m_GCEntryCount = entryCount;
 
-    JS_GC(m_Cx);
+    JS::PrepareForFullGC(m_Cx);
+    /* Runs it all at once when incremental collections are disabled */
+    JS::StartIncrementalGC(m_Cx, options, JS::GCReason::API, budget);
+
+    return JS::IsIncrementalGCInProgress(m_Cx);
 }
 
 
@@ -416,10 +447,8 @@ JSContext *NidiumJS::CreateJSContext(NidiumJS *njs, void *data, JSRuntime *paren
     // Let the hooks of a Debugger call the functions of its debuggee
     JS::ContextOptionsRef(cx).setThrowOnDebuggeeWouldRun(false);
     JS_SetGCParameter(cx, JSGC_MAX_BYTES, 0xffffffff);
-    JS_SetGCParameter(cx, JSGC_SLICE_TIME_BUDGET_MS, 15);
-    // Some pointers to JS objects aren't traced (e.g. ClassMapper::m_Instance), so
-    // they wouldn't be updated if the objects were moved
-    JS_SetGCParameter(cx, JSGC_COMPACTING_ENABLED, 0);
+    JS_SetGCParameter(cx, JSGC_PER_ZONE_GC_ENABLED, 1);
+    JS_SetGCParameter(cx, JSGC_SLICE_TIME_BUDGET_MS, 5);
 
     if (!js::UseInternalJobQueues(cx) || !JS::InitSelfHostedCode(cx)) {
         JS_DestroyContext(cx);
@@ -579,7 +608,17 @@ NidiumJS::NidiumJS(ape_global *net, Context *context)
         exit(1);
     }
 
+    /*
+        Collections run in slices, see maybeGC(). Only for this context : it's
+        the one whose slices are run by the loop (the engine alone only runs
+        them when the script allocates).
+    */
+    JS_SetGCParameter(m_Cx, JSGC_INCREMENTAL_GC_ENABLED,
+                      getenv("NIDIUM_NO_INCREMENTAL_GC") == nullptr);
+
     JS::RootedObject gbl(m_Cx, NidiumJS::CreateJSGlobal(m_Cx, this));
+
+    NidiumLocalContext::Get()->setMainGlobal(gbl);
 
     m_OldRealm = JS::EnterRealm(m_Cx, gbl);
 

@@ -248,7 +248,7 @@ bool JSCanvas::JS_getChildren(JSContext *cx, JS::CallArgs &args)
     m_CanvasHandler->getChildren(list);
     JS::RootedObject jlist(cx, JS::NewArrayObject(cx, count));
     for (i = 0; i < count; i++) {
-        JS::RootedValue objVal(cx, JS::ObjectValue(*list[i]->m_JsObj));
+        JS::RootedValue objVal(cx, JS::ObjectOrNullValue(list[i]->m_JsObj));
         JS_SetElement(cx, jlist, i, objVal);
     }
     JS::RootedValue val(cx, JS::ObjectValue(*jlist));
@@ -1506,6 +1506,13 @@ JSPropertySpec *JSCanvas::ListProperties()
     return props;
 }
 
+void JSCanvas::jsObjectMoved(JSObject *obj)
+{
+    if (m_CanvasHandler) {
+        m_CanvasHandler->m_JsObj.unbarrieredSet(obj);
+    }
+}
+
 void JSCanvas::jsTrace(class JSTracer *trc)
 {
     CanvasHandler *handler = this->getHandler();
@@ -1515,7 +1522,7 @@ void JSCanvas::jsTrace(class JSTracer *trc)
 
         for (cur = handler->getFirstChild(); cur != NULL; cur = cur->m_Next) {
             if (cur->m_JsObj) {
-                JS::TraceEdge(trc, &cur->m_JsObj, "nidiumcanvasroot");
+                JS::TraceEdge(trc, &cur->m_JsObj.heap(), "nidiumcanvasroot");
             }
         }
     }
@@ -1551,6 +1558,11 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
 
     JSContext *cx = m_Cx;
     JS::RootedObject ro(cx, m_Instance);
+
+    /* The canvas is dead, its JS object waits for its finalizer */
+    if (!ro) {
+        return;
+    }
 
     switch (msg.event()) {
         case NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT): {

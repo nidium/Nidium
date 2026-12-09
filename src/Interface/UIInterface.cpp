@@ -742,6 +742,12 @@ void UIInterface::initPBOs()
 
 uint8_t *UIInterface::readScreenPixel()
 {
+    /*
+        The context of a WebGL canvas can be the current one (e.g. the GC
+        just finalized it) : the screen is in the main one
+    */
+    this->makeMainGLCurrent();
+
     if (!m_ReadPixelInBuffer) {
         this->toggleOfflineBuffer(true);
     }

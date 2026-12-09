@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Binding/JSApi.h"
+#include "Binding/JSInstancePtr.h"
 
 #include "Core/Events.h"
 #include "Frontend/InputHandler.h"
@@ -301,7 +302,8 @@ public:
 
 
     CanvasContext *m_Context;
-    JS::TenuredHeap<JSObject *> m_JsObj;
+    /* Same object as the m_Instance of its JSCanvas, and updated with it */
+    Binding::JSInstancePtr m_JsObj;
     JSContext *m_JsCx;
 
     struct

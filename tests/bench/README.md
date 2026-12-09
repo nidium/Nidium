@@ -13,6 +13,11 @@
 
 `--n` is the number of canvases (default 200) and `--size` their size in pixels (default 40).
 
-The application prints a `BENCH` line every second (average and maximum time between frames, time spent in the
-script), `run.sh` adds the CPU used by the process. Compare the same mode before and after a change, on the same
-machine: the numbers mean nothing alone. `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame even when nothing changed.
+The application prints a `BENCH` line every second, from the timestamps given to the `requestAnimationFrame()`
+callbacks: the average and maximum time between two frames, its standard deviation (`sd`), the number of frames
+that came more than 1.5 times the median interval after the previous one (`late`: a refresh of the display was
+missed) and the time spent in the script. `run.sh` adds the CPU used by the process. Compare the same mode before and
+after a change, on the same machine: the numbers mean nothing alone.
+
+`NIDIUM_CONTINUOUS_FRAMES=1` draws every frame even when nothing changed, `NIDIUM_NO_DISPLAY_LINK=1` paces the frames
+with a timer and a blocking swap instead of the display link (macOS).

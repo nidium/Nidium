@@ -6,8 +6,12 @@
 #ifndef binding_nidiumjs_h__
 #define binding_nidiumjs_h__
 
-/* Time between two collections forced by NidiumJS::maybeGC() */
+/* Time between two collections started by NidiumJS::maybeGC() */
 #define NIDIUM_GC_PERIOD_MS 3000
+/* Time given to each slice of a collection */
+#define NIDIUM_GC_SLICE_MS 2
+/* A collection that also compacts the heap runs after this idle time */
+#define NIDIUM_GC_SHRINK_IDLE_MS 10000
 
 #include <stdint.h>
 #include <stddef.h>
@@ -100,7 +104,7 @@ public:
     int LoadScript(const char *filename);
 
     void gc();
-    void maybeGC();
+    bool maybeGC();
     void bindNetObject(ape_global *net);
 
     static JSStructuredCloneCallbacks *m_JsScc;
@@ -168,6 +172,8 @@ private:
     /* State of the last collection asked by maybeGC() */
     uint64_t m_GCEntryCount = 0;
     uint64_t m_GCTime       = 0;
+    /* The heap was compacted since the last time some JS ran */
+    bool m_GCShrunk         = true;
     Core::Context *m_Context;
 
     struct

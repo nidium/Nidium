@@ -14,6 +14,7 @@
 #include "Binding/JSMacros.h"
 #include "Binding/JSUtils.h"
 #include "Binding/ThreadLocalContext.h"
+#include "Binding/JSInstancePtr.h"
 
 #define NIDIUM_JS_FNPROPS JSPROP_ENUMERATE | JSPROP_PERMANENT
 
@@ -135,12 +136,12 @@ public:
             std::call_once(initialized, [&]() {
                 jsclass->name   = name;
                 jsclass->flags |= jsflags | JSCLASS_FOREGROUND_FINALIZE;
+                /* m_Instance has to follow the object when it's moved */
+                jsclass->ext    = ClassMapper<T>::GetJSClassExtension();
 
                 ops->finalize = ClassMapper<T>::JSFinalizer;
-
-                if (flags & kJSTracer_ExposeFlag) {
-                    ops->trace = ClassMapper<T>::JSTrace;
-                }
+                /* Always : jsTrace() does nothing by default */
+                ops->trace    = ClassMapper<T>::JSTrace;
             });
 
             assert(strcmp(jsclass->name, name) == 0);
@@ -209,6 +210,14 @@ public:
         }
 
         if (implement) {
+            /*
+                |jsobj| isn't an object of the class of T (it's a global) :
+                JSObjectMoved() isn't called for it. As a root, m_Instance
+                is updated when the object is moved. Such a native object is
+                never deleted by the GC anyway.
+            */
+            obj->root();
+
             JS_DefineProperties(cx, jsobj, T::ListProperties());
             JS_DefineFunctions(cx, jsobj, T::ListMethods());
         }
@@ -406,13 +415,21 @@ public:
             before CreateObject().
             (That is, before an AssociateObject internal call)
         */
-        assert(m_Instance != nullptr);
+        assert(m_Instance.unbarrieredGet() != nullptr);
 #endif
         if (m_Rooted) {
             return;
         }
 
-        NidiumLocalContext::RootObjectUntilShutdown(m_Instance);
+        /*
+            Reading it marks the object if a collection is marking the heap.
+            Once found dead it's too late : it will be finalized anyway.
+        */
+        if (!JS::RuntimeHeapIsCollecting() && !m_Instance.get()) {
+            return;
+        }
+
+        NidiumLocalContext::RootObjectUntilShutdown(m_Instance.heap());
         m_Rooted = true;
     }
 
@@ -426,7 +443,7 @@ public:
             return;
         }
 
-        NidiumLocalContext::UnrootObject(m_Instance);
+        NidiumLocalContext::UnrootObject(m_Instance.heap());
         m_Rooted = false;
     }
 
@@ -458,6 +475,13 @@ public:
     }
 
     virtual inline void jsTrace(class JSTracer *trc) {}
+
+    /*
+        The JS object was moved by a compacting collection, m_Instance is
+        up to date : for the classes keeping another copy of the pointer.
+        Called during the collection, nothing else can be done.
+    */
+    virtual inline void jsObjectMoved(JSObject *obj) {}
 
     /* What the mapper itself has to trace, then jsTrace() */
     virtual inline void jsTraceInternal(class JSTracer *trc)
@@ -527,6 +551,26 @@ protected:
         if (CppObj) {
             CppObj->jsTraceInternal(trc);
         }
+    }
+
+    /* js::ClassExtension::objectMovedOp, see JSInstancePtr */
+    static size_t JSObjectMoved(JSObject *obj, JSObject *old)
+    {
+        T *CppObj = T::UnWrap(JSUtils::GetPrivate(obj));
+
+        if (CppObj && CppObj->m_Instance.unbarrieredGet() == old) {
+            CppObj->m_Instance.unbarrieredSet(obj);
+            CppObj->jsObjectMoved(obj);
+        }
+
+        return 0;
+    }
+
+    static inline js::ClassExtension *GetJSClassExtension()
+    {
+        static js::ClassExtension ext = { ClassMapper<T>::JSObjectMoved };
+
+        return &ext;
     }
 
     static JSFunctionSpec *ListMethods()
@@ -620,7 +664,7 @@ protected:
         return &jsclass;
     }
 
-    JS::Heap<JSObject *> m_Instance;
+    JSInstancePtr m_Instance;
     JSContext *m_Cx = nullptr;
     bool m_Rooted = false;
 };

@@ -51,6 +51,11 @@ public:
 
     JS::Heap<JSObject *> m_Stylesheet;
 
+    NIDIUM_DECL_JSTRACER()
+    {
+        JS::TraceEdge(trc, &m_Stylesheet, "JSDocument stylesheet");
+    }
+
     Core::Hash<NidiumFont *> m_Fonts{64000};
 
     bool loadFont(const char *path,

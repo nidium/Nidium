@@ -464,6 +464,11 @@ public:
         return m_Size;
     }
 
+    NIDIUM_DECL_JSTRACER()
+    {
+        JS::TraceEdge(trc, &m_DataArray, "JSAudioNodeBuffers data");
+    }
+
 private:
     unsigned int m_Count = 0;
     unsigned int m_Size  = 0;
@@ -491,6 +496,11 @@ public:
 
     // Must be called by the audio thread
     virtual ~JSAudioNodeThreaded() {}
+
+    NIDIUM_DECL_JSTRACER()
+    {
+        JS::TraceEdge(trc, &m_HashObj, "JSAudioNodeThreaded hash");
+    }
 
 protected:
     NIDIUM_DECL_JSCALL(set);
