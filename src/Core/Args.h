@@ -71,26 +71,21 @@ public:
         bool m_isSet;
     };
 
-    Args() : m_FillArgs(0)
-    {
-        m_NumArgs = 10;
-        m_Args    = new ArgsValue[m_NumArgs];
-    }
-
-    ~Args()
-    {
-        delete[] m_Args;
-    }
+    /*
+        The values are part of the object : a message or a task is a single
+        allocation.
+    */
+    static constexpr int kMaxArgs = 10;
 
     ArgsValue &operator[](int idx)
     {
-        if (idx >= m_FillArgs) {
-            m_FillArgs = idx + 1;
+        if (idx < 0 || idx >= kMaxArgs) {
+            ndm_log(NDM_LOG_ERROR, "Args", "Args overflow");
+            abort();
         }
 
-        if (idx >= m_NumArgs) {
-            ndm_log(NDM_LOG_ERROR, "Args", "Args overflow");
-            *(volatile int *)0 = 42;
+        if (idx >= m_FillArgs) {
+            m_FillArgs = idx + 1;
         }
 
         return m_Args[idx];
@@ -101,7 +96,7 @@ public:
     */
     const ArgsValue &operator[](int idx) const
     {
-        if (idx >= m_NumArgs) {
+        if (idx < 0 || idx >= kMaxArgs) {
             ndm_log(NDM_LOG_ERROR, "Args",
                 "/!\\ Overflow in accessing Args value. Begining of the array "
                 "returned");
@@ -116,9 +111,8 @@ public:
     }
 
 private:
-    ArgsValue *m_Args;
-    int m_NumArgs;
-    int m_FillArgs;
+    ArgsValue m_Args[kMaxArgs];
+    int m_FillArgs = 0;
 };
 
 } // namespace Core
