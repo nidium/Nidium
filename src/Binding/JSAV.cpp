@@ -40,19 +40,32 @@ namespace Binding {
 void JSAVSourceEventInterface::listenSourceEvents(
     AV::AVSourceEventInterface *eventInterface)
 {
-    eventInterface->eventCallback(JSAVSourceEventInterface::onEvent, this);
+    /*
+        The source only has a handle : its threads can send an event while
+        this object is finalized, or after.
+    */
+    eventInterface->setEventTarget(this->messagesHandle());
 }
 
-void JSAVSourceEventInterface::onEvent(const struct AVSourceEvent *cev)
+/* The events of a source own their AVSourceEvent, the other messages don't */
+static bool IsSourceEvent(const SharedMessages::Message &msg)
 {
-    JSAVSourceEventInterface *source
-        = static_cast<JSAVSourceEventInterface *>(cev->m_Custom);
-    source->postMessage((void *)cev, cev->m_Ev);
+    return msg.event() >= SOURCE_EVENT_PLAY && msg.event() <= SOURCE_EVENT_READY;
+}
+
+void JSAVSourceEventInterface::onMessageLost(const SharedMessages::Message &msg)
+{
+    if (IsSourceEvent(msg)) {
+        delete static_cast<struct AVSourceEvent *>(msg.dataPtr());
+    }
 }
 
 void JSAVSourceEventInterface::onMessage(const SharedMessages::Message &msg)
 {
-    if (this->isReleased()) return;
+    if (this->isReleased()) {
+        this->onMessageLost(msg);
+        return;
+    }
 
     const char *evName;
     JSContext *cx = this->getJSContext();

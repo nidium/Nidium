@@ -260,18 +260,15 @@ const char *const AVErrorsStr[ERR_MAX]
 // }}}
 // }}}
 
-// Used for event (play, pause, stop, error, buffered...)
-typedef void (*AVSourceEventCallback)(const struct AVSourceEvent *m_Ev);
-
 // {{{ AVSourceEvent
+// Used for event (play, pause, stop, error, buffered...)
 struct AVSourceEvent
 {
     int m_Ev;
     Core::Args m_Args;
-    void *m_Custom;
     bool m_FromThread;
-    AVSourceEvent(int ev, void *custom, bool fromThread)
-        : m_Ev(ev), m_Custom(custom), m_FromThread(fromThread){};
+    AVSourceEvent(int ev, bool fromThread)
+        : m_Ev(ev), m_FromThread(fromThread){};
 };
 // }}}
 
@@ -281,15 +278,22 @@ class AVSourceEventInterface
 public:
     AVSourceEventInterface() {};
 
-    void eventCallback(AVSourceEventCallback cbk, void *custom)
+    /*
+        The object that gets the events : each one is a message whose data
+        is the AVSourceEvent (to delete) and whose event is the one of the
+        source. It's a handle because the source and its threads send
+        events at any time, also once what listened to them is gone.
+        An empty handle disables the events.
+    */
+    void setEventTarget(const Core::Messages::Handle &target)
     {
-        m_EventCbk       = cbk;
-        m_EventCbkCustom = custom;
+        std::lock_guard<std::mutex> lock(m_EventLock);
+        m_EventTarget = target;
     };
 
     AVSourceEvent *createEvent(int ev, bool fromThread)
     {
-        return new AVSourceEvent(ev, m_EventCbkCustom, fromThread);
+        return new AVSourceEvent(ev, fromThread);
     };
 
     void sendEvent(int type, int value, bool fromThread)
@@ -301,14 +305,23 @@ public:
 
     void sendEvent(AVSourceEvent *ev)
     {
-        if (m_EventCbk != nullptr) {
-            m_EventCbk(ev);
+        Core::Messages::Handle target;
+
+        {
+            std::lock_guard<std::mutex> lock(m_EventLock);
+            target = m_EventTarget;
+        }
+
+        if (!target.postMessage(ev, ev->m_Ev)) {
+            /* Nobody listens (anymore) */
+            delete ev;
         }
     };
 
 private:
-    AVSourceEventCallback m_EventCbk = nullptr;
-    void *m_EventCbkCustom = nullptr;
+    /* The target is set by the main thread, the events come from any */
+    std::mutex m_EventLock;
+    Core::Messages::Handle m_EventTarget;
 };
 // }}}
 

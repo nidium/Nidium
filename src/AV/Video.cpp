@@ -738,7 +738,7 @@ VideoAudioSource *Video::getAudioNode(Audio *audio)
         audio->addSource(m_AudioSource, true);
         m_AudioSource->m_AudioStream = m_AudioStream;
         m_AudioSource->m_Container = m_Container;
-        m_AudioSource->eventCallback(NULL, NULL); // Disable events callbacks
+        m_AudioSource->setEventTarget(Core::Messages::Handle()); // No events
         if (0 != m_AudioSource->initInternal()) {
             this->sendEvent(SOURCE_EVENT_ERROR, ERR_INIT_VIDEO_AUDIO, false);
             delete m_AudioSource;

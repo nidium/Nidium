@@ -60,20 +60,23 @@ class JSAVSourceEventInterface : public Core::Messages
 {
 public:
     JSAVSourceEventInterface(){};
-    virtual ~JSAVSourceEventInterface(){};
-
-    void listenSourceEvents(AV::AVSourceEventInterface *eventInterface);
+    virtual ~JSAVSourceEventInterface()
+    {
+        /* The events that weren't delivered */
+        this->cleanupMessages();
+    };
 
     /*
-        Receive events (play, pause, stop, ...) and forward them
-        trought postMessage() to the main thread
+        The events of the source (play, pause, stop, ...) are posted to
+        this object, as messages
      */
-    static void onEvent(const struct AV::AVSourceEvent *cev);
+    void listenSourceEvents(AV::AVSourceEventInterface *eventInterface);
 
     /*
         Handle common events for sources
      */
     virtual void onMessage(const Core::SharedMessages::Message &msg) override;
+    virtual void onMessageLost(const Core::SharedMessages::Message &msg) override;
 
 protected:
     /*

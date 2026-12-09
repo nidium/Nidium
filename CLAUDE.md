@@ -124,8 +124,9 @@ Other tools:
   A message isn't addressed to its `Messages` object but to the target of the object, a block that outlives it (each
   message and each handle has a reference): `postMessage()` returns false once the object stopped accepting messages
   (`cleanupMessages()`, destructor), the message is deleted and what it refers to is left to the caller. A thread whose
-  life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesHandle()`), never a pointer.
-  Messages are always given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
+  life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesHandle()`), never a pointer: the
+  sources of `src/AV` send their events this way (`AVSourceEventInterface::setEventTarget()`). Messages are always
+  given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...
   `HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
