@@ -87,10 +87,22 @@ public:
         return m_GLState->getProgram();
     }
 
+    /* Null once the canvas is destroyed, or has another context */
     CanvasHandler *getHandler() const
     {
         return m_Handler;
     }
+
+    void setHandler(CanvasHandler *handler)
+    {
+        m_Handler = handler;
+    }
+
+    /*
+        The JS object of a context keeps the one of its canvas alive :
+        to call from its jsTrace().
+    */
+    void traceHandler(class JSTracer *trc);
 
     const SkM44 &getMatrix() const
     {

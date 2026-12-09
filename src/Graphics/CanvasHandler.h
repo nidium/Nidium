@@ -517,6 +517,8 @@ public:
     void unrootHierarchy();
 
     void setContext(CanvasContext *context);
+    /* The canvas has no context anymore, and the context no canvas */
+    void detachContext();
 
     void setPropWidth(float width) override;
     void setPropHeight(float height) override;

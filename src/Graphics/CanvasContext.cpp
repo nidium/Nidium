@@ -290,12 +290,28 @@ CanvasContext::CanvasContext(CanvasHandler *handler)
 
 CanvasContext::~CanvasContext()
 {
+    /*
+        The canvas and its context are two JS objects, finalized in any
+        order and not always at the same time : the first one to go
+        tells the other.
+    */
+    if (m_Handler && m_Handler->m_Context == this) {
+        m_Handler->m_Context = nullptr;
+    }
+
     if (m_GLState) {
         m_GLState->destroy();
         m_GLState = NULL;
     }
 }
 
+
+void CanvasContext::traceHandler(class JSTracer *trc)
+{
+    if (m_Handler && m_Handler->m_JsObj) {
+        JS::TraceEdge(trc, &m_Handler->m_JsObj.heap(), "Canvas of a context");
+    }
+}
 
 void CanvasContext::updateMatrix(
     float left, float top, float layerWidth, float layerHeight, GLState *glstate)

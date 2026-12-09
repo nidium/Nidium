@@ -928,10 +928,30 @@ void CanvasHandler::setScale(double x, double y)
     m_ScaleY = y;
 }
 
+/* A context has one canvas, and a canvas one context : each one knows the other */
 void CanvasHandler::setContext(CanvasContext *context)
 {
+    CanvasHandler *previous = context->getHandler();
+
+    if (previous && previous != this && previous->m_Context == context) {
+        /* The context of another canvas : that one doesn't have it anymore */
+        previous->m_Context = nullptr;
+    }
+
+    this->detachContext();
+
     m_Context = context;
+    m_Context->setHandler(this);
     m_Context->translate(p_Coating, p_Coating);
+}
+
+void CanvasHandler::detachContext()
+{
+    if (m_Context && m_Context->getHandler() == this) {
+        m_Context->setHandler(nullptr);
+    }
+
+    m_Context = nullptr;
 }
 
 void CanvasHandler::recursiveScale(double x, double y, double oldX, double oldY)
@@ -995,7 +1015,7 @@ void CanvasHandler::contextLost()
     /* The canvas will need to receive the loaded even again to get a new context */
     m_Loaded = false;
     m_NeedPaint = true;
-    m_Context = nullptr;
+    this->detachContext();
 
     this->fireEventSync<CanvasHandler>(CONTEXTLOST_EVENT, arg);
 }
@@ -1329,6 +1349,13 @@ bool CanvasHandler::_handleEvent(InputEvent *ev)
 CanvasHandler::~CanvasHandler()
 {
     CanvasHandler *cur = m_Children, *cnext;
+
+    /*
+        The context is another JS object, that can outlive this one : its
+        surface can be taken by another canvas later, and it would tell a
+        canvas that doesn't exist.
+    */
+    this->detachContext();
 
     removeFromParent();
 

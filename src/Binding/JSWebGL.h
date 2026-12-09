@@ -32,6 +32,12 @@ class JSWebGLRenderingContext : public ClassMapper<JSWebGLRenderingContext>,
                                 public Graphics::Canvas3DContext
 {
 public:
+    /* The context keeps its canvas alive */
+    void jsTrace(class JSTracer *trc) override
+    {
+        this->traceHandler(trc);
+    }
+
     JSWebGLRenderingContext(Graphics::CanvasHandler *handler,
                             struct JSContext *cx,
                             int width,

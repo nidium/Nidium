@@ -574,9 +574,12 @@ void Canvas2DContext::JS_setTransform(double scalex, double skewx, double skewy,
 {
     NIDIUM_LOG_2D_CALL();
 
+    /* The context of a canvas that lost it has no canvas */
+    float coating = m_Handler ? m_Handler->p_Coating : 0;
+
     m_Skia->transform(scalex, skewx, skewy, scaley,
-                       translatex + m_Handler->p_Coating,
-                       translatey + m_Handler->p_Coating, 1);
+                       translatex + coating,
+                       translatey + coating, 1);
 }
 
 void Canvas2DContext::JS_save()
@@ -1442,6 +1445,8 @@ bool Canvas2DContext::JSGetter_fontFile(JSContext *cx,
 
 void Canvas2DContext::jsTrace(class JSTracer *trc)
 {
+    this->traceHandler(trc);
+
     for (Canvas2DContextState *state = this->getCurrentState();
          state != NULL; state = state->m_Next) {
 
