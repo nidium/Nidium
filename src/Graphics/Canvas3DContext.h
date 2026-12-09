@@ -50,7 +50,7 @@ public:
 
 #ifdef NIDIUM_WEBGL_ANGLE
     /* What was drawn, in the IOSurface of the context (see ANGLEContext) */
-    sk_sp<SkImage> composeImage(SkIPoint *origin) override;
+    sk_sp<SkImage> composeImage(Composed *info) override;
 
     /*
         To call before the GL_Xxx() functions of ANGLE : makes the context
@@ -147,6 +147,8 @@ private:
     ANGLEContext *m_ANGLE = nullptr;
     /* A function of ANGLE was called since flush() */
     bool m_NeedsFlush = true;
+    /* Changes each time something was called since the last frame, see composeImage() */
+    uint64_t m_ContentVersion = 0;
 #endif
 };
 

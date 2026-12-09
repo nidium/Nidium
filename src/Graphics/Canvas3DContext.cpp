@@ -122,11 +122,18 @@ void Canvas3DContext::flush()
     m_NeedsFlush = false;
 }
 
-sk_sp<SkImage> Canvas3DContext::composeImage(SkIPoint *origin)
+sk_sp<SkImage> Canvas3DContext::composeImage(Composed *info)
 {
     if (!m_ANGLE) {
         return nullptr;
     }
+
+    /* Any call may have changed what is displayed */
+    if (m_NeedsFlush) {
+        m_ContentVersion++;
+    }
+
+    info->content = m_ContentVersion;
 
     this->flush();
 

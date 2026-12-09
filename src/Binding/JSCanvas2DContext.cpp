@@ -1645,8 +1645,10 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
     return picture;
 }
 
-sk_sp<SkImage> Canvas2DContext::composeImage(SkIPoint *origin)
+sk_sp<SkImage> Canvas2DContext::composeImage(Composed *info)
 {
+    sk_sp<SkImage> image;
+
 #ifdef NIDIUM_METAL
     /* A shader or deformed vertices : the image is what the program draws */
     if (m_ShaderLayer) {
@@ -1654,9 +1656,14 @@ sk_sp<SkImage> Canvas2DContext::composeImage(SkIPoint *origin)
         float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
         UIInterface *ui = Interface::__NidiumUI;
 
-        return m_ShaderLayer->render(m_Skia->getSurface().get(),
-                                     handler ? handler->p_Coating * ratio : 0,
-                                     ui->getWidth() * ratio, ui->getHeight() * ratio, origin);
+        image = m_ShaderLayer->render(m_Skia->getSurface().get(),
+                                      handler ? handler->p_Coating * ratio : 0,
+                                      ui->getWidth() * ratio, ui->getHeight() * ratio,
+                                      &info->origin);
+        /* The same as long as the program wasn't run again */
+        info->content = m_ShaderLayer->drawCount();
+
+        return image;
     }
 #endif
     /* A shader or deformed vertices : drawn with the program of the canvas */
@@ -1665,14 +1672,19 @@ sk_sp<SkImage> Canvas2DContext::composeImage(SkIPoint *origin)
     }
 
     if (m_Skia->isRecording()) {
-        return m_Skia->cachedPicture();
+        image = m_Skia->cachedPicture();
+    } else {
+        /*
+            Not a copy : the image shares the texture of the surface as long as
+            nothing else is drawn on it, and the surface keeps it until then.
+        */
+        image = m_Skia->getSurface()->makeImageSnapshot();
     }
 
-    /*
-        Not a copy : the image shares the texture of the surface as long as
-        nothing else is drawn on it, and the surface keeps it until then.
-    */
-    return m_Skia->getSurface()->makeImageSnapshot();
+    /* The same image until something is drawn */
+    info->content = image ? image->uniqueID() : 0;
+
+    return image;
 }
 
 #ifdef NIDIUM_METAL

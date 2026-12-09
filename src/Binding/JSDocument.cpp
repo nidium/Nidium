@@ -324,6 +324,26 @@ bool JSDocument::JS_getPasteBuffer(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
+JSObject *JSDocument::JS_getFrameStats(JSContext *cx)
+{
+    Context *nctx = Context::GetObject<Frontend::Context>(cx);
+    JS::RootedObject stats(cx, JS_NewPlainObject(cx));
+
+    if (!stats) {
+        return nullptr;
+    }
+
+    JS::RootedValue frames(cx, JS::NumberValue(static_cast<double>(nctx->getFrameCount())));
+    JS::RootedValue drawn(cx, JS::NumberValue(static_cast<double>(nctx->getDrawnFrameCount())));
+
+    if (!JS_SetProperty(cx, stats, "frames", frames)
+        || !JS_SetProperty(cx, stats, "drawn", drawn)) {
+        return nullptr;
+    }
+
+    return stats;
+}
+
 bool JSDocument::JS_showFPS(JSContext *cx, JS::CallArgs &args)
 {
     bool show         = false;
@@ -483,6 +503,7 @@ JSFunctionSpec *JSDocument::ListMethods()
         CLASSMAPPER_FN(JSDocument, getCanvasById, 1),
         CLASSMAPPER_FN(JSDocument, getCanvasByIdx, 1),
         CLASSMAPPER_FN(JSDocument, getScreenData, 0),
+        CLASSMAPPER_FN_TYPED(JSDocument, getFrameStats),
         CLASSMAPPER_FN(JSDocument, toDataArray, 0),
         CLASSMAPPER_FN(JSDocument, parseNML, 1),
         CLASSMAPPER_FN(JSDocument, addToRootCanvas, 1),

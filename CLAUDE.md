@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 238 of the 242 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 239 of the 243 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -175,6 +175,16 @@ Other tools:
   A frame is only drawn when something may have changed (`Context::needsFrame()`): some JS ran, a message was
   delivered, an event of the window arrived or a `requestAnimationFrame()` callback waits. Native code changing what is
   displayed without any of these calls `Context::requestFrame()` (see `JSVideo::frameCallback()`).
+  A frame that runs (callbacks, layout, events, `paint`) only draws and presents the window if it would show something
+  else: `Context::frame()` first asks every canvas of the composition list what it displays (`composePicture()`,
+  `composeImage()`), and compares the list (`Context::Composition`: the canvas, its position, clip and opacity, and
+  what identifies its pixels) with the one of the last frame drawn. JS that changes nothing visible (a timer, drawing
+  on a hidden canvas) then costs the layout, not a frame. What identifies the pixels: the id of the record or of the
+  snapshot of the surface (Skia changes it when something is drawn), a counter for WebGL through ANGLE (any call) and
+  for a `ShaderLayer` (the program ran again). A context that can't tell leaves `Composed::content` to 0 and the window
+  is always drawn: the canvases drawn with `preComposeOn()` (shaders and WebGL of the OpenGL builds). With OpenGL the
+  same picture is drawn twice before frames are skipped (two buffers). What makes the window lose its content calls
+  `Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
   `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame as before.
   On macOS the frames are paced by the display: a `CVDisplayLink` thread calls `UIInterface::displayTick()` at each
   refresh, which wakes the loop up to run `UIInterface::tick()` (events of the system, then a frame if needed), and the
@@ -357,7 +367,7 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   are scheduled. A canvas that wasn't drawn again (`SkSurface::generationID()`) needs neither, and one whose program
   didn't change either keeps its image. Vertices moved out of the canvas (`setVertexOffset()`) make the IOSurface
   bigger than the canvas, by steps of 64 pixels on the sides that need it: `composeImage()` then gives where the
-  image starts (`origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
+  image starts (`Composed::origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL
@@ -415,8 +425,11 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - A custom element is a class extending `Elements.Element`, registered with `Elements.name = cls` then `ElementStyle.Inherit(cls)`
   (also needed for an intermediate base class). Define them in an `<assets>` script, it runs before the layout is created.
 - Scripts share one global scope: `const` at the top level of two scripts collide.
-- An application at rest draws nothing. A `requestAnimationFrame()` loop that never stops keeps it drawing every frame:
-  stop it when there is nothing to animate (as `AnimationBlock.js` does).
+- An application at rest draws nothing. A `requestAnimationFrame()` loop that never stops, or a timer, still runs
+  its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
+  there is nothing to animate (as `AnimationBlock.js` does). `paint()` is only called while the element is
+  displayed: an animation that asks for its next step from `paint()` stops by itself when the element is hidden
+  (see the `<spinner>` component).
 - Create the canvases added by scripts in the `ready` event of `window`: the `<layout>` is added at that time, above what exists.
 - Nidium fires a `change` event on an element when a layout property changes: don't use this name for your own events.
 - There is no hover event: `mousemove` on a parent gives the element under the mouse in `e.target`. Scroll events are named

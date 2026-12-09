@@ -38,6 +38,17 @@ FunctionDoc( "NidiumDocument.getScreenData", "Provides information about an canv
                                         ("data", "The content", "ArrayBuffer")]))
 )
 
+FunctionDoc( "NidiumDocument.getFrameStats", """Counts the frames since the application started.
+
+A frame is run when something may have changed (some JavaScript ran, an event arrived, a `requestAnimationFrame()` callback waits), but the window is only drawn if what it displays changed: `drawn` doesn't change while the JavaScript that runs changes nothing that is visible.""",
+    SeesDocs( "global.document|NidiumDocument.getScreenData|NidiumDocument.showFPS" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Fast,
+    NO_Params,
+    ReturnDoc( "counters", ObjectDoc([("frames", "The frames that were run", "integer"),
+                                      ("drawn", "The ones of them that drew the window", "integer")]))
+)
+
 FunctionDoc( "NidiumDocument.getPasteBuffer", "Get the content of the paste buffer.",
     SeesDocs( "global.document|NidiumDocument.getPasteBuffer|NidiumDocument.setPasteBuffer" ),
     NO_Examples,

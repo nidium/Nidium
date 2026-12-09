@@ -1021,6 +1021,88 @@ Tests.registerAsync("Canvas vertices moved out of the canvas", function(next) {
     });
 });
 
+Tests.registerAsync("Frames are drawn when what is displayed changes", function(next) {
+    var shown = new Canvas(40, 40), shownCtx = shown.getContext("2d");
+    var hidden = new Canvas(40, 40), hiddenCtx = hidden.getContext("2d");
+
+    [shown, hidden].forEach(function(canvas, i) {
+        canvas.position = "absolute";
+        canvas.left = 10 + i * 50;
+        canvas.top = 10;
+        document.canvas.add(canvas);
+    });
+    shownCtx.fillStyle = "red";
+    shownCtx.fillRect(0, 0, 40, 40);
+    hidden.hide();
+
+    // Runs |work| every 20ms for 400ms : the frames run during that time, and the ones of them that drew the window
+    var measure = function(work, callback) {
+        var before = document.getFrameStats(), runs = 0;
+        var timer = setInterval(function() {
+            work(runs++);
+            if (runs == 20) {
+                clearInterval(timer);
+                // The frames of the last run
+                setTimeout(function() {
+                    var after = document.getFrameStats();
+                    callback(after.frames - before.frames, after.drawn - before.drawn);
+                }, 100);
+            }
+        }, 20);
+    };
+    var done = function() {
+        [shown, hidden].forEach(function(canvas) { canvas.removeFromParent(); });
+        next();
+    };
+    var check = function(fn) {
+        try {
+            fn();
+            return true;
+        } catch (e) {
+            done();
+            throw e;
+        }
+    };
+
+    // What was just added is drawn first
+    setTimeout(function() {
+        measure(function() {}, function(frames, drawn) {
+            if (!check(function() {
+                Assert(frames >= 10, "JS that runs has frames run : " + frames);
+                Assert(drawn <= 2, "Nothing changed, but " + drawn + " frames of " + frames + " were drawn");
+            })) return;
+
+            measure(function(i) {
+                hiddenCtx.fillStyle = (i & 1) ? "blue" : "green";
+                hiddenCtx.fillRect(0, 0, 40, 40);
+                hidden.left = 60 + i;
+            }, function(frames, drawn) {
+                if (!check(function() {
+                    Assert(drawn <= 2, "A hidden canvas changed, but " + drawn + " frames of " + frames + " were drawn");
+                })) return;
+
+                measure(function(i) {
+                    shownCtx.fillStyle = (i & 1) ? "blue" : "#00ff00";
+                    shownCtx.fillRect(0, 0, 40, 40);
+                }, function(frames, drawn) {
+                    if (!check(function() {
+                        Assert(drawn >= 10, "A canvas was drawn 20 times, but only " + drawn + " frames were drawn");
+                    })) return;
+
+                    // And what is displayed is the last thing drawn
+                    readScreen(function(screen) {
+                        try {
+                            assertColor(screen(30, 30), BLUE, "last color drawn");
+                        } finally {
+                            done();
+                        }
+                    });
+                });
+            });
+        });
+    }, 200);
+});
+
 Tests.registerAsync("Canvas composition order and clip", function(next) {
     var add = function(parent, color, left, top, size, position) {
         var canvas = new Canvas(size, size), ctx = canvas.getContext("2d");

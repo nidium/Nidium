@@ -74,6 +74,7 @@ protected:
     NIDIUM_DECL_JSCALL(getCanvasById);
     NIDIUM_DECL_JSCALL(getCanvasByIdx);
     NIDIUM_DECL_JSCALL(getScreenData);
+    JSObject *JS_getFrameStats(JSContext *cx);
     NIDIUM_DECL_JSCALL(toDataArray);
     NIDIUM_DECL_JSCALL(parseNML);
     NIDIUM_DECL_JSCALL(addToRootCanvas);

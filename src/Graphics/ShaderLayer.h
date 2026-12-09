@@ -62,6 +62,12 @@ public:
         return m_Program;
     }
 
+    /* Changes each time render() ran the program : its image is another one */
+    uint64_t drawCount() const
+    {
+        return m_DrawCount;
+    }
+
     /*
         Runs the program over |content|. |padding| is in pixels, as the size
         of the window. |origin| : where the image is, relative to the canvas
@@ -82,6 +88,7 @@ private:
     uint32_t m_Program        = 0;
     uint32_t m_Buffers[2]     = { 0, 0 };
     int m_IndexCount          = 0;
+    uint64_t m_DrawCount      = 0;
 
     /*
         What the last image was drawn from : the same content with the same

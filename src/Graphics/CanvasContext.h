@@ -201,10 +201,23 @@ public:
         What the canvas displays, as an image Skia draws in the window : the
         texture of the canvas, not a copy. Null when the context has to be
         drawn with preComposeOn().
-        |origin| is where the image is relative to the canvas, in pixels :
-        left as it is (0, 0) unless the image is bigger than the canvas.
     */
-    virtual sk_sp<SkImage> composeImage(SkIPoint *origin)
+    struct Composed
+    {
+        /*
+            Where the image is relative to the canvas, in pixels : not (0, 0)
+            when the image is bigger than the canvas
+        */
+        SkIPoint origin = { 0, 0 };
+        /*
+            Identifies the pixels of the image : the same value as at the
+            previous frame means that nothing changed. 0 when the context
+            can't tell, the window is then drawn again (see Context::frame()).
+        */
+        uint64_t content = 0;
+    };
+
+    virtual sk_sp<SkImage> composeImage(Composed *info)
     {
         return nullptr;
     }

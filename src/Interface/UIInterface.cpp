@@ -183,6 +183,16 @@ void UIInterface::handleEvent(const SDL_Event *event)
             break;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
             this->onDisplayChanged();
+            [[fallthrough]];
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_SHOWN:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            /* What the window shows may be lost : drawn again whatever changed */
+            if (this->isContextReady()) {
+                this->m_NidiumCtx->forceDraw();
+            }
             break;
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_DOWN:
@@ -485,7 +495,11 @@ void UIInterface::tick(uint64_t frameTime)
 
         uii->makeMainGLCurrent();
         uii->m_NidiumCtx->setFrameTime(frameTime);
-        uii->m_NidiumCtx->frame(true);
+
+        if (!uii->m_NidiumCtx->frame(true)) {
+            /* The window already shows this frame : nothing to present */
+            return;
+        }
     }
 
 #ifndef NIDIUM_METAL
@@ -617,6 +631,7 @@ void UIInterface::refresh()
 {
 #ifdef NIDIUM_METAL
     if (this->m_NidiumCtx) {
+        this->m_NidiumCtx->forceDraw();
         this->m_NidiumCtx->frame();
     }
 
@@ -629,6 +644,7 @@ void UIInterface::refresh()
 
     if (this->m_NidiumCtx) {
         this->makeMainGLCurrent();
+        this->m_NidiumCtx->forceDraw();
         this->m_NidiumCtx->frame();
     }
 

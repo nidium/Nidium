@@ -386,6 +386,8 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
         return nullptr;
     }
 
+    m_DrawCount++;
+
     m_ContentTexture = texture;
     m_ContentVersion = version;
     m_Geometry[0]    = padding;

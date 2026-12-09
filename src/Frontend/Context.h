@@ -133,7 +133,31 @@ public:
     void createDebug2Canvas();
 #endif
     void postDraw();
-    void frame(bool draw = true);
+    /*
+        Runs a frame : the callbacks of requestAnimationFrame(), the layout,
+        the events, then draws the window. False if the window wasn't drawn,
+        because it would have been with what it already shows : the canvases
+        composed are the same ones, at the same place, and nothing was drawn
+        on them (see Composition). There is then nothing to present.
+    */
+    bool frame(bool draw = true);
+
+    /* The next frame draws the window whatever it shows (it was resized, exposed...) */
+    void forceDraw()
+    {
+        m_ForceDraw = true;
+    }
+
+    /* Frames run, and the ones of them that drew the window */
+    uint64_t getFrameCount() const
+    {
+        return m_FrameCount;
+    }
+
+    uint64_t getDrawnFrameCount() const
+    {
+        return m_DrawnFrameCount;
+    }
 
     /*
         Frames are only drawn when something may have changed.
@@ -230,6 +254,31 @@ private:
     ShShaderOutput m_ShShaderOutput;
     Binding::JSWindow *m_JSWindow;
     bool m_SizeDirty;
+
+    /*
+        What a canvas gave to the last frame that drew the window : the
+        canvas, where it is and what identifies its pixels
+    */
+    struct Composition
+    {
+        const void *context;
+        int kind;
+        uint64_t content;
+        float left, top, opacity;
+        float clip[4];
+        int32_t x, y, width, height;
+
+        bool operator==(const Composition &) const = default;
+    };
+
+    std::vector<Composition> m_Drawn;
+    /* Frames drawn with m_Drawn */
+    int m_DrawnTimes             = 0;
+    int m_DrawnWidth             = 0;
+    int m_DrawnHeight            = 0;
+    bool m_ForceDraw             = true;
+    uint64_t m_FrameCount        = 0;
+    uint64_t m_DrawnFrameCount   = 0;
 
     /* See needsFrame() */
     int m_FramesNeeded           = 0;
