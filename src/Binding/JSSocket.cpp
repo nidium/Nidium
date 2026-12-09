@@ -68,9 +68,15 @@ void JSSocketBase::readFrame(const char *buf, size_t len)
     JS::RootedObject obj(m_Cx, getReceiverJSObject());
     if (JS_GetProperty(m_Cx, obj, "onread", &onread)
         && JS_TypeOfValue(m_Cx, onread) == JSTYPE_FUNCTION) {
-        PACK_TCP(m_Socket->s.fd);
+        /*
+            What the callback writes is sent at once. It can close the
+            socket : it's then released later, by a timer.
+        */
+        ape_socket *socket = m_Socket;
+
+        APE_socket_cork(socket);
         JSUtils::CallFunctionValue(m_Cx, obj, onread, jdata, &rval);
-        FLUSH_TCP(m_Socket->s.fd);
+        APE_socket_uncork(socket);
     }
 }
 
@@ -174,9 +180,11 @@ void JSSocketBase::onRead(const char *data, size_t len)
     JS::RootedObject obj(m_Cx, getReceiverJSObject());
     if (JS_GetProperty(m_Cx, obj, "onread", &onread)
         && JS_TypeOfValue(m_Cx, onread) == JSTYPE_FUNCTION) {
-        PACK_TCP(m_Socket->s.fd);
+        ape_socket *socket = m_Socket;
+
+        APE_socket_cork(socket);
         JSUtils::CallFunctionValue(m_Cx, obj, onread, jparams, &rval);
-        FLUSH_TCP(m_Socket->s.fd);
+        APE_socket_uncork(socket);
     }
 }
 
@@ -322,10 +330,10 @@ static void nidium_socket_wrapper_onaccept(ape_socket *socket_server,
     if (JS_GetProperty(m_Cx, socketjs, "onaccept", &onaccept)
         && JS_TypeOfValue(m_Cx, onaccept) == JSTYPE_FUNCTION) {
 
-        PACK_TCP(socket_client->s.fd);
+        APE_socket_cork(socket_client);
         JS::RootedValue onacceptVal(m_Cx, onaccept);
         JSUtils::CallFunctionValue(m_Cx, socketjs, onacceptVal, params, &rval);
-        FLUSH_TCP(socket_client->s.fd);
+        APE_socket_uncork(socket_client);
     }
 }
 
@@ -718,10 +726,10 @@ static void nidium_socket_wrapper_onconnected(ape_socket *s,
     if (JS_GetProperty(cx, obj, "onconnect", &onconnect)
         && JS_TypeOfValue(cx, onconnect) == JSTYPE_FUNCTION) {
 
-        PACK_TCP(s->s.fd);
+        APE_socket_cork(s);
         JSUtils::CallFunctionValue(cx, obj, onconnect, JS::HandleValueArray::empty(),
                              &rval);
-        FLUSH_TCP(s->s.fd);
+        APE_socket_uncork(s);
     }
 }
 

@@ -195,7 +195,7 @@ void WebSocketClient::onConnected()
         Write http header
     */
 
-    PACK_TCP(m_Socket->s.fd);
+    APE_socket_cork(m_Socket);
 
     // TODO: new style cast
     APE_socket_write(m_Socket, (unsigned char *)CONST_STR_LEN("GET "),
@@ -237,7 +237,7 @@ void WebSocketClient::onConnected()
     APE_socket_write(m_Socket, (unsigned char *)CONST_STR_LEN("\r\n\r\n"),
                      APE_DATA_STATIC);
 
-    FLUSH_TCP(m_Socket->s.fd);
+    APE_socket_uncork(m_Socket);
 }
 
 void WebSocketClient::onDataHandshake(const uint8_t *data, size_t len)

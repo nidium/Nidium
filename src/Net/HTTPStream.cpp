@@ -21,7 +21,17 @@ namespace Net {
 
 // {{{ Preamble
 
-#define MMAP_SIZE_FOR_UNKNOWN_CONTENT_LENGTH (1024LL * 1024LL * 64LL)
+/*
+    Address space reserved for a body without Content-Length. Only what is
+    received uses memory. What comes after is dropped, unless the stream is
+    read by packets : the data already read is then discarded.
+*/
+#define SIZE_FOR_UNKNOWN_CONTENT_LENGTH (1024LL * 1024LL * 1024LL)
+#define RECYCLE_AFTER_BYTES_READ (1024LL * 1024LL * 16LL)
+
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
 
 // }}}
 
@@ -32,7 +42,6 @@ HTTPStream::HTTPStream(const char *location)
 {
 
     m_Mapped.addr = NULL;
-    m_Mapped.fd   = 0;
     m_Mapped.size = 0;
 
     m_Http = new HTTP(Binding::NidiumJS::GetNet());
@@ -120,12 +129,7 @@ void HTTPStream::notifyAvailable()
 
 HTTPStream::~HTTPStream()
 {
-    if (m_Mapped.addr) {
-        munmap(m_Mapped.addr, m_Mapped.size);
-    }
-    if (m_Mapped.fd) {
-        close(m_Mapped.fd);
-    }
+    this->releaseBuffer();
 
     delete m_Http;
 }
@@ -151,7 +155,7 @@ bool HTTPStream::hasDataAvailable() const
                     && this->readComplete())));
 }
 
-void HTTPStream::cleanCacheFile()
+void HTTPStream::releaseBuffer()
 {
     if (m_Mapped.addr) {
         munmap(m_Mapped.addr, m_Mapped.size);
@@ -160,27 +164,36 @@ void HTTPStream::cleanCacheFile()
     }
 }
 
+/*
+    Endless stream (a radio) read by packets : drop what was already read,
+    so the buffer never fills up. Called when the reader asks for a packet,
+    it doesn't use the previous one anymore.
+*/
+void HTTPStream::recycleBuffer()
+{
+    if (m_SizeKnown || m_PacketsSize == 0
+        || m_LastReadUntil < RECYCLE_AFTER_BYTES_READ) {
+        return;
+    }
+
+    unsigned char *data = static_cast<unsigned char *>(m_Mapped.addr);
+
+    memmove(data, data + m_LastReadUntil, m_BytesBuffered - m_LastReadUntil);
+
+    m_StartPosition += m_LastReadUntil;
+    m_BytesBuffered -= m_LastReadUntil;
+    m_LastReadUntil = 0;
+}
+
 // }}}
 
 // {{{ Events
 
 void HTTPStream::onStart(size_t packets, size_t seek)
 {
-    if (m_Mapped.fd) {
-        close(m_Mapped.fd);
-    }
-
-    char tmpfname[] = "/tmp/nidiumtmp.XXXXXXXX";
-    m_Mapped.fd = mkstemp(tmpfname);
-    if (m_Mapped.fd == -1) {
-        ndm_log(NDM_LOG_ERROR, "HTTPStream", "Failed to create temporary file");
-        return;
-    }
-    unlink(tmpfname);
-
     m_StartPosition = seek;
     m_BytesBuffered = 0;
-
+    m_Ended         = false;
 
     HTTPRequest *req = m_Http->getRequest();
     if (!req) {
@@ -199,7 +212,7 @@ const unsigned char *HTTPStream::onGetNextPacket(size_t *len, int *err)
         return NULL;
     }
 
-    if (m_Mapped.size == m_LastReadUntil) {
+    if (this->readComplete() && m_LastReadUntil == m_BytesBuffered) {
         *err = Stream::kDataStatus_End;
         return NULL;
     }
@@ -209,8 +222,11 @@ const unsigned char *HTTPStream::onGetNextPacket(size_t *len, int *err)
         return NULL;
     }
 
-    ssize_t byteLeft = m_Mapped.size - m_LastReadUntil;
-    *len             = nidium_min(m_PacketsSize, byteLeft);
+    this->recycleBuffer();
+
+    /* A whole packet, or what is left at the end */
+    size_t byteLeft = m_BytesBuffered - m_LastReadUntil;
+    *len            = nidium_min(m_PacketsSize, byteLeft);
 
     // TODO: new style cast
     data = (unsigned char *)(m_Mapped.addr) + m_LastReadUntil;
@@ -223,16 +239,24 @@ void HTTPStream::onRequest(HTTP::HTTPData *h, HTTP::DataType)
 {
     this->m_DataBuffer.ended = true;
 
+    /* Now the size is known, even without Content-Length */
+    m_Ended = true;
+
     buffer buf;
     buffer_init(&buf);
 
     buf.data = static_cast<unsigned char *>(m_Mapped.addr);
-    buf.size = buf.used = m_Mapped.size;
+    buf.size = buf.used = m_BytesBuffered;
 
     CREATE_MESSAGE(message, Stream::kEvents_ReadBuffer);
     message->m_Args[0].set(&buf);
 
     this->notifySync(message);
+
+    /* A reader waiting for a whole packet gets the last, shorter, one */
+    if (m_NeedToSendUpdate && this->hasDataAvailable()) {
+        this->notifyAvailable();
+    }
 }
 
 void HTTPStream::onProgress(size_t offset,
@@ -241,8 +265,7 @@ void HTTPStream::onProgress(size_t offset,
                             HTTP::DataType)
 {
     /* overflow or invalid state */
-    if (!m_Mapped.fd || !m_Mapped.addr
-        || m_BytesBuffered + len > m_Mapped.size) {
+    if (!m_Mapped.addr || m_BytesBuffered + len > m_Mapped.size) {
         m_Http->resetData();
         return;
     }
@@ -271,7 +294,7 @@ void HTTPStream::onProgress(size_t offset,
 
 void HTTPStream::onError(HTTP::HTTPError err)
 {
-    this->cleanCacheFile();
+    this->releaseBuffer();
 
     if (m_PendingSeek) {
         this->errorSync(Stream::kErrors_Seek, -1);
@@ -296,12 +319,9 @@ void HTTPStream::onError(HTTP::HTTPError err)
 void HTTPStream::onHeader()
 {
     m_BytesBuffered = 0;
+    m_Ended         = false;
 
-    if (!m_Mapped.fd) {
-        return;
-    }
-
-    this->cleanCacheFile();
+    this->releaseBuffer();
     /*
         HTTP didn't returned a partial content (HTTP 206) (seek failed?)
     */
@@ -315,19 +335,12 @@ void HTTPStream::onHeader()
 
     m_PendingSeek = false;
 
-    m_Mapped.size = (!m_Http->m_HTTP.m_ContentLength
-                         ? MMAP_SIZE_FOR_UNKNOWN_CONTENT_LENGTH
-                         : m_Http->m_HTTP.m_ContentLength);
-
-    if (ftruncate(m_Mapped.fd, m_Mapped.size) == -1) {
-        m_Mapped.size = 0;
-        this->stop();
-
-        return;
-    }
+    m_SizeKnown   = m_Http->m_HTTP.m_ContentLength != 0;
+    m_Mapped.size = (m_SizeKnown ? m_Http->m_HTTP.m_ContentLength
+                                 : SIZE_FOR_UNKNOWN_CONTENT_LENGTH);
 
     m_Mapped.addr = mmap(NULL, m_Mapped.size, PROT_READ | PROT_WRITE,
-                         MAP_SHARED, m_Mapped.fd, 0);
+                         MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
 
     if (m_Mapped.addr == MAP_FAILED) {
         m_Mapped.addr = NULL;

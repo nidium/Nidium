@@ -235,7 +235,7 @@ nidium_http_connected(ape_socket *s, ape_global *ape, void *socket_arg)
         && (request->m_Method == HTTPRequest::kHTTPMethod_Post
             || request->m_Method == HTTPRequest::kHTTPMethod_Put)) {
 
-        PACK_TCP(s->s.fd);
+        APE_socket_cork(s);
         APE_socket_write(s, headers->data, headers->used, APE_DATA_COPY);
 
         /* APE_DATA_OWN? Warum? It's good as long as
@@ -243,7 +243,7 @@ nidium_http_connected(ape_socket *s, ape_global *ape, void *socket_arg)
         // TODO: new style cast
         APE_socket_write(s, (unsigned char *)(request->getData()),
                          nhttp->getRequest()->getDataLength(), APE_DATA_OWN);
-        FLUSH_TCP(s->s.fd);
+        APE_socket_uncork(s);
     } else {
         APE_socket_write(s, headers->data, headers->used, APE_DATA_COPY);
     }

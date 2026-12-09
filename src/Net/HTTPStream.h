@@ -54,9 +54,10 @@ protected:
                                                  int *err) override;
     virtual void onStart(size_t packets, size_t seek) override;
 
+    /* Everything the server will send (from m_StartPosition) is buffered */
     bool readComplete() const
     {
-        return m_BytesBuffered == m_Mapped.size;
+        return m_Ended || (m_SizeKnown && m_BytesBuffered == m_Mapped.size);
     }
 
 private:
@@ -69,14 +70,25 @@ private:
                     HTTP::DataType) override;
     void onError(HTTP::HTTPError err) override;
     void onHeader() override;
-    void cleanCacheFile();
+    void releaseBuffer();
+    void recycleBuffer();
 
+    /*
+        The body, in anonymous memory : its address never changes, a packet
+        returned by getNextPacket() can be read by another thread while more
+        data is received. |size| is the Content-Length, or an address space
+        reserved for a body of unknown size.
+    */
     struct
     {
-        int fd;
         void *addr;
         size_t size;
     } m_Mapped;
+
+    /* The response has a Content-Length */
+    bool m_SizeKnown = false;
+    /* The response was fully received */
+    bool m_Ended = false;
 
     size_t m_StartPosition;
     size_t m_BytesBuffered;

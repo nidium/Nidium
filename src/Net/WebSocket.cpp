@@ -163,7 +163,7 @@ void WebSocketClientConnection::onUpgrade(const char *to)
     char *ws_computed_key = ape_ws_compute_key(
         reinterpret_cast<const char *>(ws_key->data), ws_key->used - 1);
 
-    PACK_TCP(m_SocketClient->s.fd);
+    APE_socket_cork(m_SocketClient);
     APE_socket_write(m_SocketClient,
                      (void *)CONST_STR_LEN(WEBSOCKET_HARDCODED_HEADERS),
                      APE_DATA_STATIC);
@@ -176,7 +176,7 @@ void WebSocketClientConnection::onUpgrade(const char *to)
         m_SocketClient,
         (void *)CONST_STR_LEN("\r\nSec-WebSocket-Origin: 127.0.0.1\r\n\r\n"),
         APE_DATA_STATIC);
-    FLUSH_TCP(m_SocketClient->s.fd);
+    APE_socket_uncork(m_SocketClient);
 
     m_Handshaked = true;
 

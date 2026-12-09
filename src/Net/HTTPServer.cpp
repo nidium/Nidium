@@ -633,14 +633,14 @@ void HTTPResponse::sendChunk(char *buf,
     char tmpbuf[64];
     int tmplen = sprintf(tmpbuf, "%zx\r\n", len);
 
-    PACK_TCP(m_Con->getSocket()->s.fd);
+    APE_socket_cork(m_Con->getSocket());
 
     APE_socket_write(m_Con->getSocket(), tmpbuf, tmplen, APE_DATA_STATIC);
     APE_socket_write(m_Con->getSocket(), buf, len, datatype);
     APE_socket_write(m_Con->getSocket(), (char *)CONST_STR_LEN("\r\n"),
                      APE_DATA_STATIC);
 
-    FLUSH_TCP(m_Con->getSocket()->s.fd);
+    APE_socket_uncork(m_Con->getSocket());
 }
 
 void HTTPResponse::send(ape_socket_data_autorelease datatype)
@@ -649,7 +649,7 @@ void HTTPResponse::send(ape_socket_data_autorelease datatype)
         return;
     }
 
-    PACK_TCP(m_Con->getSocket()->s.fd);
+    APE_socket_cork(m_Con->getSocket());
 
     const buffer *data = this->getDataBuffer();
 
@@ -664,7 +664,7 @@ void HTTPResponse::send(ape_socket_data_autorelease datatype)
     if (data && data->used) {
         APE_socket_write(m_Con->getSocket(), data->data, data->used, datatype);
     }
-    FLUSH_TCP(m_Con->getSocket()->s.fd);
+    APE_socket_uncork(m_Con->getSocket());
 
     /*
         If we are not in a APE_DATA_AUTORELEASE,

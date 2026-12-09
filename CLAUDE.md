@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 108 server tests pass, and 208 of the 212 frontend ones. Known frontend failures:
+Expected on macOS: the 111 server tests pass, and 211 of the 215 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -84,7 +84,7 @@ Expected on macOS: the 108 server tests pass, and 208 of the 212 frontend ones. 
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (93 tests) and `network-unittests` (58 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (93 tests) and `network-unittests` (66 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -116,6 +116,8 @@ Other tools:
   payload of its messages (`onMessageLost()`) calls `cleanupMessages()` there: the base destructors run too late for both.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...
+  `HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
+  arrives). Without `Content-Length` it reserves 1 GB of address space; a stream read by packets discards what was read.
 - `src/Binding`: everything exposed to JS. `NidiumJS` owns the runtime. A class is exposed with `ClassMapper<T>`
   (`ClassMapperWithEvents<T>` for event targets): declare with `NIDIUM_DECL_JSCALL(foo)`, implement `JS_foo()`, list it with
   `CLASSMAPPER_FN`.
@@ -136,7 +138,12 @@ Other tools:
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
   `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
   eventfd with epoll), which then calls the wake up callback. `Messages::postMessage()` uses it, so a message is
-  delivered at once and an idle server doesn't wake up. Nothing has to poll with a short timer anymore
+  delivered at once and an idle server doesn't wake up. Nothing has to poll with a short timer anymore.
+  Timers are in a binary heap (`ape_timers_next.c`); the ones created or executed during `ape_timers_process()` wait in
+  a list until it ends, so each runs at most once per call. A timer keeping its interval is scheduled from the time it
+  should have run, not from the time it did. The loop sleeps with a timeout in nanoseconds.
+  Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
+  `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
 - `docs/*.py`: API reference, parsed by `dokumentor.py` (https://github.com/nidium/NidiumTools, Python 3).
   `tools/doc2md.py` writes it as markdown in `docs/en/api`
 
