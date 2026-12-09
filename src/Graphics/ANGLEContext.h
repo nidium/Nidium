@@ -27,8 +27,12 @@ namespace Graphics {
 class ANGLEContext
 {
 public:
-    /* The size is in pixels. Null if the context can't be created */
-    static ANGLEContext *Create(int width, int height);
+    /*
+        The size is in pixels. Null if the context can't be created.
+        |plain| : a framebuffer with one sample per pixel, without depth nor
+        stencil buffer (the shader of a 2D canvas, which draws one quad)
+    */
+    static ANGLEContext *Create(int width, int height, bool plain = false);
     ~ANGLEContext();
 
     /* To call before any GL_Xxx() function */
@@ -51,6 +55,21 @@ public:
         what is drawn (after flush()), until setSize().
     */
     sk_sp<SkImage> image();
+
+#ifdef NIDIUM_METAL
+    /*
+        A texture of the context (the current one) that is |texture|, an
+        id<MTLTexture> of the device of nidium : the same memory. The last one
+        is kept, 0 if it can't be done.
+    */
+    uint32_t wrapMetalTexture(void *texture);
+
+    /*
+        What the context (the current one) draws from now on is executed by
+        the GPU once |event|, an id<MTLSharedEvent>, has reached |value|
+    */
+    void waitEvent(void *event, uint64_t value);
+#endif
 
     int width() const
     {
@@ -78,6 +97,12 @@ private:
     /* The IOSurface for the OpenGL context of Skia */
     uint32_t m_Texture = 0;
     sk_sp<SkImage> m_Image;
+    bool m_Plain = false;
+
+    /* wrapMetalTexture() : the id<MTLTexture>, its EGLImage and its texture */
+    void *m_Wrapped         = nullptr;
+    void *m_WrappedImage    = nullptr;
+    uint32_t m_WrappedTexture = 0;
 };
 
 } // namespace Graphics

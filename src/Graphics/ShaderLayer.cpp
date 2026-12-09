@@ -1,0 +1,367 @@
+/*
+   Copyright 2016 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#include "Graphics/ShaderLayer.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+
+#include <vector>
+
+#include "include/core/SkSurface.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+
+#include "Core/Utils.h"
+#include "Graphics/ANGLEContext.h"
+#include "Graphics/CanvasContext.h"
+#include "Graphics/MetalContext.h"
+#include "Graphics/SkiaContext.h"
+
+#include <angle_entry_points.h>
+
+/* As the GLState */
+#define SHADER_LAYER_GRID_RESOLUTION 4
+
+namespace Nidium {
+namespace Graphics {
+
+static const char *g_VertexShader
+    = "attribute vec4 Position;\n"
+      "attribute vec2 TexCoordIn;\n"
+      "attribute vec2 Modifier;\n"
+      "varying vec2 n_TexCoord;\n"
+      "uniform vec2 u_modifierScale;\n"
+      "void main(void) {\n"
+      "    gl_Position = Position + vec4(Modifier * u_modifierScale, 0., 0.);\n"
+      "    n_TexCoord = TexCoordIn;\n"
+      "}";
+
+static const char *g_PassThroughFragment
+    = "precision mediump float;\n"
+      "uniform sampler2D n_texture;\n"
+      "varying vec2 n_TexCoord;\n"
+      "void main(void) {\n"
+      "    gl_FragColor = texture2D(n_texture, n_TexCoord.xy);\n"
+      "}";
+
+/*
+    What comes before the shader of the application, as with OpenGL : its
+    main() is only called for the pixels inside the padding of the canvas,
+    with a gl_FragCoord relative to it.
+    GLES has no border for the textures : reading out of the canvas gives
+    transparent pixels through _nm_texture2D().
+*/
+static const char *g_FragmentPrologue
+    = "precision mediump float;\n"
+      "uniform sampler2D n_texture;\n"
+      "uniform vec2 n_Position;\n"
+      "uniform vec2 n_Resolution;\n"
+      "uniform float n_Padding;\n"
+      "varying vec2 n_TexCoord;\n"
+      "vec4 _nm_gl_FragCoord;\n"
+      "bool _nm_outside(vec2 uv) {\n"
+      "    return uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.;\n"
+      "}\n"
+      "vec4 _nm_texture2D(sampler2D s, vec2 uv) {\n"
+      "    return _nm_outside(uv) ? vec4(0.) : texture2D(s, uv);\n"
+      "}\n"
+      "vec4 _nm_texture2D(sampler2D s, vec2 uv, float bias) {\n"
+      "    return _nm_outside(uv) ? vec4(0.) : texture2D(s, uv, bias);\n"
+      "}\n"
+      "void user_redefined_main(void);\n"
+      "void main(void) {\n"
+      "_nm_gl_FragCoord = vec4(gl_FragCoord.x-n_Position.x-n_Padding, "
+      "gl_FragCoord.y-n_Position.y-n_Padding, gl_FragCoord.wz);\n"
+      "if (_nm_gl_FragCoord.x+n_Padding < n_Padding ||\n"
+      "    _nm_gl_FragCoord.x > n_Resolution.x ||\n"
+      "    _nm_gl_FragCoord.y+n_Padding < n_Padding ||\n"
+      "    _nm_gl_FragCoord.y > n_Resolution.y) {\n"
+      "     gl_FragColor = texture2D(n_texture, n_TexCoord.xy);\n"
+      "} else {\n"
+      "    user_redefined_main();\n"
+      "}\n"
+      "}\n"
+      "#define main user_redefined_main\n"
+      "#define gl_FragCoord _nm_gl_FragCoord\n"
+      "#define texture2D _nm_texture2D\n";
+
+static uint32_t Compile(uint32_t type, const char *sources[], int count)
+{
+    GLuint shader = GL_CreateShader(type);
+
+    GL_ShaderSource(shader, count, sources, nullptr);
+    GL_CompileShader(shader);
+
+    GLint compiled = GL_FALSE;
+    GL_GetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+
+    if (!compiled) {
+        char message[4096] = "";
+
+        GL_GetShaderInfoLog(shader, sizeof(message), nullptr, message);
+        ndm_logf(NDM_LOG_ERROR, "ShaderLayer", "Shader error : %s", message);
+        GL_DeleteShader(shader);
+
+        return 0;
+    }
+
+    return shader;
+}
+
+std::shared_ptr<ShaderLayer> ShaderLayer::Create()
+{
+    std::shared_ptr<ShaderLayer> layer = std::make_shared<ShaderLayer>();
+
+    /* Resized by render() */
+    layer->m_ANGLE = ANGLEContext::Create(1, 1, true);
+
+    if (!layer->m_ANGLE || !layer->m_ANGLE->makeCurrent()) {
+        return nullptr;
+    }
+
+    Vertices *grid = CanvasContext::BuildVerticesStripe(SHADER_LAYER_GRID_RESOLUTION);
+
+    layer->m_Grid       = grid;
+    layer->m_IndexCount = grid->nindices;
+
+    /* GLES 2 : 16 bits indices */
+    std::vector<uint16_t> indices(grid->indices, grid->indices + grid->nindices);
+
+    GL_GenBuffers(2, layer->m_Buffers);
+
+    GL_BindBuffer(GL_ARRAY_BUFFER, layer->m_Buffers[0]);
+    GL_BufferData(GL_ARRAY_BUFFER, sizeof(Vertex) * grid->nvertices, grid->vertices,
+                  GL_DYNAMIC_DRAW);
+
+    GL_BindBuffer(GL_ELEMENT_ARRAY_BUFFER, layer->m_Buffers[1]);
+    GL_BufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(uint16_t) * indices.size(),
+                  indices.data(), GL_STATIC_DRAW);
+
+    /* The context draws nothing else : its state is set once */
+    GL_EnableVertexAttribArray(CanvasContext::SH_ATTR_POSITION);
+    GL_EnableVertexAttribArray(CanvasContext::SH_ATTR_TEXCOORD);
+    GL_EnableVertexAttribArray(CanvasContext::SH_ATTR_MODIFIER);
+
+    GL_VertexAttribPointer(CanvasContext::SH_ATTR_POSITION, 3, GL_FLOAT, GL_FALSE,
+                           sizeof(Vertex), nullptr);
+    GL_VertexAttribPointer(CanvasContext::SH_ATTR_TEXCOORD, 2, GL_FLOAT, GL_FALSE,
+                           sizeof(Vertex),
+                           reinterpret_cast<const void *>(offsetof(Vertex, TexCoord)));
+    GL_VertexAttribPointer(CanvasContext::SH_ATTR_MODIFIER, 2, GL_FLOAT, GL_FALSE,
+                           sizeof(Vertex),
+                           reinterpret_cast<const void *>(offsetof(Vertex, Modifier)));
+
+    GL_Disable(GL_BLEND);
+    GL_Disable(GL_DEPTH_TEST);
+    GL_Disable(GL_CULL_FACE);
+    GL_ClearColor(0, 0, 0, 0);
+
+    if (!layer->link(&g_PassThroughFragment, 1)) {
+        return nullptr;
+    }
+
+    return layer;
+}
+
+ShaderLayer::~ShaderLayer()
+{
+    /* Its objects go with the context */
+    delete m_ANGLE;
+
+    if (m_Grid) {
+        free(m_Grid->vertices);
+        free(m_Grid->indices);
+        free(m_Grid);
+    }
+}
+
+bool ShaderLayer::makeCurrent()
+{
+    /* A uniform, the program or a vertex is about to change */
+    m_Dirty = true;
+
+    return m_ANGLE && m_ANGLE->makeCurrent();
+}
+
+bool ShaderLayer::link(const char *fragment[], int count)
+{
+    uint32_t vertexShader   = Compile(GL_VERTEX_SHADER, &g_VertexShader, 1);
+    uint32_t fragmentShader = Compile(GL_FRAGMENT_SHADER, fragment, count);
+
+    if (!vertexShader || !fragmentShader) {
+        GL_DeleteShader(vertexShader);
+        GL_DeleteShader(fragmentShader);
+
+        return false;
+    }
+
+    GLuint program = GL_CreateProgram();
+
+    GL_AttachShader(program, vertexShader);
+    GL_AttachShader(program, fragmentShader);
+
+    GL_BindAttribLocation(program, CanvasContext::SH_ATTR_POSITION, "Position");
+    GL_BindAttribLocation(program, CanvasContext::SH_ATTR_TEXCOORD, "TexCoordIn");
+    GL_BindAttribLocation(program, CanvasContext::SH_ATTR_MODIFIER, "Modifier");
+
+    GL_LinkProgram(program);
+
+    /* Kept by the program */
+    GL_DeleteShader(vertexShader);
+    GL_DeleteShader(fragmentShader);
+
+    GLint linked = GL_FALSE;
+    GL_GetProgramiv(program, GL_LINK_STATUS, &linked);
+
+    if (!linked) {
+        char message[1024] = "";
+
+        GL_GetProgramInfoLog(program, sizeof(message), nullptr, message);
+        ndm_logf(NDM_LOG_ERROR, "ShaderLayer", "Program error : %s", message);
+        GL_DeleteProgram(program);
+
+        return false;
+    }
+
+    if (m_Program) {
+        GL_DeleteProgram(m_Program);
+    }
+
+    m_Program = program;
+
+    /* The only one of the context : the uniforms can be set at any time */
+    GL_UseProgram(program);
+
+    m_Uniforms.resolution    = GL_GetUniformLocation(program, "n_Resolution");
+    m_Uniforms.position      = GL_GetUniformLocation(program, "n_Position");
+    m_Uniforms.padding       = GL_GetUniformLocation(program, "n_Padding");
+    m_Uniforms.modifierScale = GL_GetUniformLocation(program, "u_modifierScale");
+
+    return true;
+}
+
+bool ShaderLayer::setShader(const char *source)
+{
+    if (!this->makeCurrent()) {
+        return false;
+    }
+
+    const char *sources[] = { g_FragmentPrologue, source };
+
+    return this->link(sources, 2);
+}
+
+void ShaderLayer::setVertexDeformation(uint32_t vertex, float x, float y)
+{
+    if (!m_Grid || vertex >= m_Grid->nvertices || !this->makeCurrent()) {
+        return;
+    }
+
+    float modifier[2] = { x, y };
+
+    GL_BindBuffer(GL_ARRAY_BUFFER, m_Buffers[0]);
+    GL_BufferSubData(GL_ARRAY_BUFFER,
+                     sizeof(Vertex) * vertex + offsetof(Vertex, Modifier),
+                     sizeof(modifier), modifier);
+}
+
+sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
+                                   float windowWidth, float windowHeight)
+{
+    GrDirectContext *gr = SkiaContext::GetGrContext();
+    /* Also has Skia draw what the canvas still waits for */
+    void *texture = MetalContext::TextureOf(content);
+
+    if (!gr || !texture || !m_Program) {
+        return nullptr;
+    }
+
+    int width  = content->width();
+    int height = content->height();
+
+    /* Changes each time something is drawn on the canvas */
+    uint32_t version = content->generationID();
+    bool sameContent = texture == m_ContentTexture && version == m_ContentVersion;
+    bool sameSize    = m_ANGLE->width() == width && m_ANGLE->height() == height;
+
+    if (sameContent && sameSize && !m_Dirty && m_Geometry[0] == padding
+        && m_Geometry[1] == windowWidth && m_Geometry[2] == windowHeight) {
+        /* Nothing changed since the last frame : what was drawn is still right */
+        return m_ANGLE->image();
+    }
+
+    /*
+        ANGLE has its own queue of commands : the GPU has to run the ones of
+        Skia that draw the canvas first. They were, if the content is the one
+        of the last frame.
+    */
+    uint64_t drawn = sameContent ? 0 : MetalContext::SignalWhenDrawn(gr, content);
+
+    if (!m_ANGLE->makeCurrent()) {
+        return nullptr;
+    }
+
+    if (!sameSize && !m_ANGLE->setSize(width, height)) {
+        return nullptr;
+    }
+
+    m_ContentTexture = texture;
+    m_ContentVersion = version;
+    m_Geometry[0]    = padding;
+    m_Geometry[1]    = windowWidth;
+    m_Geometry[2]    = windowHeight;
+    m_Dirty          = false;
+
+    if (drawn) {
+        m_ANGLE->waitEvent(MetalContext::Event(), drawn);
+    }
+
+    uint32_t source = m_ANGLE->wrapMetalTexture(texture);
+
+    if (!source) {
+        return nullptr;
+    }
+
+    GL_BindFramebuffer(GL_FRAMEBUFFER, 0);
+    GL_Viewport(0, 0, width, height);
+    GL_Clear(GL_COLOR_BUFFER_BIT);
+
+    GL_ActiveTexture(GL_TEXTURE0);
+    GL_BindTexture(GL_TEXTURE_2D, source);
+    GL_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    GL_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    GL_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    GL_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    if (m_Uniforms.resolution != -1) {
+        GL_Uniform2f(m_Uniforms.resolution, width - padding * 2, height - padding * 2);
+    }
+
+    if (m_Uniforms.position != -1) {
+        /* The canvas is the whole framebuffer */
+        GL_Uniform2f(m_Uniforms.position, 0, 0);
+    }
+
+    if (m_Uniforms.padding != -1) {
+        GL_Uniform1f(m_Uniforms.padding, padding);
+    }
+
+    if (m_Uniforms.modifierScale != -1) {
+        /* The deformations are relative to the window, as with OpenGL */
+        GL_Uniform2f(m_Uniforms.modifierScale, windowWidth / width, windowHeight / height);
+    }
+
+    GL_BindBuffer(GL_ARRAY_BUFFER, m_Buffers[0]);
+    GL_BindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_Buffers[1]);
+    GL_DrawElements(GL_TRIANGLE_STRIP, m_IndexCount, GL_UNSIGNED_SHORT, nullptr);
+
+    /* Scheduled before what Skia does next with the image */
+    m_ANGLE->flush();
+
+    return m_ANGLE->image();
+}
+
+} // namespace Graphics
+} // namespace Nidium

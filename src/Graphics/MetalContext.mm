@@ -20,6 +20,7 @@
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendSemaphore.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
@@ -189,6 +190,75 @@ bool MetalContext::readPixels(GrDirectContext *gr, uint8_t *pixels, int width, i
 void MetalContext::setDisplaySync(bool enabled)
 {
     [(CAMetalLayer *)m_Layer setDisplaySyncEnabled:enabled ? YES : NO];
+}
+
+uint64_t MetalContext::DeviceRegistryID()
+{
+    id<MTLDevice> device = Device();
+
+    return device ? [device registryID] : 0;
+}
+
+void *MetalContext::Event()
+{
+    static id<MTLSharedEvent> event = nil;
+
+    if (!event) {
+        event = [Device() newSharedEvent];
+    }
+
+    return event;
+}
+
+uint64_t MetalContext::SignalWhenDrawn(GrDirectContext *gr, SkSurface *surface)
+{
+    static uint64_t value = 0;
+
+    void *event = Event();
+
+    if (!gr || !surface || !event) {
+        return 0;
+    }
+
+    @autoreleasepool {
+        /* Skia takes a reference of the event each time it wraps one */
+        GrBackendSemaphore semaphore = GrBackendSemaphores::MakeMtl(
+            (GrMTLHandle)[(id<MTLSharedEvent>)event retain], value + 1);
+        GrFlushInfo info;
+
+        info.fNumSemaphores    = 1;
+        info.fSignalSemaphores = &semaphore;
+
+        if (gr->flush(surface, SkSurfaces::BackendSurfaceAccess::kNoAccess, info)
+            != GrSemaphoresSubmitted::kYes) {
+            /* Nothing will signal : wait for the GPU instead */
+            gr->submit(GrSyncCpu::kYes);
+
+            return 0;
+        }
+
+        gr->submit();
+    }
+
+    return ++value;
+}
+
+void *MetalContext::TextureOf(SkSurface *surface)
+{
+    if (!surface) {
+        return nullptr;
+    }
+
+    GrBackendTexture texture = SkSurfaces::GetBackendTexture(
+        surface, SkSurfaces::BackendHandleAccess::kFlushRead);
+    GrMtlTextureInfo info;
+
+    if (!texture.isValid() || !GrBackendTextures::GetMtlTextureInfo(texture, &info)) {
+        return nullptr;
+    }
+
+    /* Owned by the surface */
+    return const_cast<void *>(info.fTexture.get());
 }
 
 bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,

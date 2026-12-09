@@ -14,6 +14,8 @@
 #include "include/gpu/ganesh/SkImageGanesh.h"
 
 #include "Core/Utils.h"
+/* The types and the constants of OpenGL */
+#include "Graphics/GLHeader.h"
 #include "Graphics/SkiaContext.h"
 
 #ifdef NIDIUM_METAL
@@ -27,7 +29,6 @@
 
 #include "Graphics/GLContext.h"
 #include "Graphics/GLState.h"
-#include "Graphics/GLHeader.h"
 #endif
 
 #include <angle_entry_points.h>
@@ -39,6 +40,8 @@ namespace Graphics {
 static ANGLEContext *g_Current = nullptr;
 
 static EGLConfig g_Config = nullptr;
+/* One sample per pixel, no depth nor stencil buffer */
+static EGLConfig g_PlainConfig = nullptr;
 
 static EGLDisplay Display()
 {
@@ -51,10 +54,22 @@ static EGLDisplay Display()
 
     tried = true;
 
+#ifdef NIDIUM_METAL
+    /* The device Skia draws with : textures are shared with it */
+    uint64_t device = MetalContext::DeviceRegistryID();
+
+    const EGLAttrib displayAttributes[] = {
+        EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
+        EGL_PLATFORM_ANGLE_DEVICE_ID_HIGH_ANGLE, static_cast<EGLAttrib>(device >> 32),
+        EGL_PLATFORM_ANGLE_DEVICE_ID_LOW_ANGLE, static_cast<EGLAttrib>(device & 0xffffffff),
+        EGL_NONE
+    };
+#else
     const EGLAttrib displayAttributes[] = {
         EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
         EGL_NONE
     };
+#endif
 
     EGLDisplay dpy = EGL_GetPlatformDisplay(
         EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void *>(EGL_DEFAULT_DISPLAY),
@@ -83,12 +98,25 @@ static EGLDisplay Display()
         return EGL_NO_DISPLAY;
     }
 
+    const EGLint plainAttributes[] = {
+        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+        EGL_DEPTH_SIZE, 0, EGL_STENCIL_SIZE, 0,
+        EGL_SAMPLE_BUFFERS, 0,
+        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+        EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
+        EGL_NONE
+    };
+
+    if (!EGL_ChooseConfig(dpy, plainAttributes, &g_PlainConfig, 1, &count) || count < 1) {
+        g_PlainConfig = g_Config;
+    }
+
     display = dpy;
 
     return display;
 }
 
-ANGLEContext *ANGLEContext::Create(int width, int height)
+ANGLEContext *ANGLEContext::Create(int width, int height, bool plain)
 {
     EGLDisplay display = Display();
 
@@ -108,8 +136,8 @@ ANGLEContext *ANGLEContext::Create(int width, int height)
         EGL_NONE
     };
 
-    EGLContext context
-        = EGL_CreateContext(display, g_Config, EGL_NO_CONTEXT, contextAttributes);
+    EGLContext context = EGL_CreateContext(display, plain ? g_PlainConfig : g_Config,
+                                           EGL_NO_CONTEXT, contextAttributes);
 
     if (context == EGL_NO_CONTEXT) {
         ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a context (EGL error 0x%x)",
@@ -118,7 +146,9 @@ ANGLEContext *ANGLEContext::Create(int width, int height)
     }
 
     ANGLEContext *ctx = new ANGLEContext();
-    ctx->m_Context    = context;
+
+    ctx->m_Context = context;
+    ctx->m_Plain   = plain;
 
     if (!ctx->createSurface(width, height)) {
         delete ctx;
@@ -131,6 +161,13 @@ ANGLEContext *ANGLEContext::Create(int width, int height)
 ANGLEContext::~ANGLEContext()
 {
     EGLDisplay display = Display();
+
+#ifdef NIDIUM_METAL
+    if (m_WrappedImage && this->makeCurrent()) {
+        GL_DeleteTextures(1, &m_WrappedTexture);
+        EGL_DestroyImage(display, static_cast<EGLImage>(m_WrappedImage));
+    }
+#endif
 
     this->destroySurface();
 
@@ -174,8 +211,9 @@ bool ANGLEContext::createSurface(int width, int height)
         return false;
     }
 
-    EGLint target = EGL_TEXTURE_2D;
-    EGL_GetConfigAttrib(display, g_Config, EGL_BIND_TO_TEXTURE_TARGET_ANGLE, &target);
+    EGLConfig config = m_Plain ? g_PlainConfig : g_Config;
+    EGLint target    = EGL_TEXTURE_2D;
+    EGL_GetConfigAttrib(display, config, EGL_BIND_TO_TEXTURE_TARGET_ANGLE, &target);
 
     const EGLint surfaceAttributes[] = {
         EGL_WIDTH, width,
@@ -189,7 +227,7 @@ bool ANGLEContext::createSurface(int width, int height)
     };
 
     EGLSurface surface = EGL_CreatePbufferFromClientBuffer(
-        display, EGL_IOSURFACE_ANGLE, m_IOSurface, g_Config, surfaceAttributes);
+        display, EGL_IOSURFACE_ANGLE, m_IOSurface, config, surfaceAttributes);
 
     if (surface == EGL_NO_SURFACE) {
         ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)",
@@ -342,6 +380,75 @@ sk_sp<SkImage> ANGLEContext::image()
     return m_Image;
 #endif
 }
+
+#ifdef NIDIUM_METAL
+uint32_t ANGLEContext::wrapMetalTexture(void *texture)
+{
+    EGLDisplay display = Display();
+
+    if (texture == m_Wrapped && m_WrappedTexture) {
+        return m_WrappedTexture;
+    }
+
+    if (m_WrappedImage) {
+        GL_DeleteTextures(1, &m_WrappedTexture);
+        EGL_DestroyImage(display, static_cast<EGLImage>(m_WrappedImage));
+
+        m_WrappedImage   = nullptr;
+        m_WrappedTexture = 0;
+        m_Wrapped        = nullptr;
+    }
+
+    if (!texture) {
+        return 0;
+    }
+
+    EGLImage image = EGL_CreateImage(display, EGL_NO_CONTEXT, EGL_METAL_TEXTURE_ANGLE,
+                                     static_cast<EGLClientBuffer>(texture), nullptr);
+
+    if (image == EGL_NO_IMAGE) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't use a texture of Metal (EGL error 0x%x)",
+                 EGL_GetError());
+        return 0;
+    }
+
+    GL_GenTextures(1, &m_WrappedTexture);
+    GL_BindTexture(GL_TEXTURE_2D, m_WrappedTexture);
+    GL_EGLImageTargetTexture2DOES(GL_TEXTURE_2D, image);
+
+    m_WrappedImage = image;
+    m_Wrapped      = texture;
+
+    return m_WrappedTexture;
+}
+
+void ANGLEContext::waitEvent(void *event, uint64_t value)
+{
+    EGLDisplay display = Display();
+
+    const EGLAttrib attributes[] = {
+        EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, reinterpret_cast<EGLAttrib>(event),
+        EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_HI_ANGLE, static_cast<EGLAttrib>(value >> 32),
+        EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_LO_ANGLE,
+        static_cast<EGLAttrib>(value & 0xffffffff),
+        /* Nothing to signal : the event is the one of Skia */
+        EGL_SYNC_CONDITION, EGL_SYNC_METAL_SHARED_EVENT_SIGNALED_ANGLE,
+        EGL_NONE
+    };
+
+    EGLSync sync = EGL_CreateSync(display, EGL_SYNC_METAL_SHARED_EVENT_ANGLE, attributes);
+
+    if (sync == EGL_NO_SYNC) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't wait for an event (EGL error 0x%x)",
+                 EGL_GetError());
+        return;
+    }
+
+    /* Encoded in the commands of the context : the CPU doesn't wait */
+    EGL_WaitSync(display, sync, 0);
+    EGL_DestroySync(display, sync);
+}
+#endif
 
 } // namespace Graphics
 } // namespace Nidium

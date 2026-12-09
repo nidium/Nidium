@@ -25,6 +25,7 @@ import sys
 
 GLES_EXT = [
     "GL_BlitFramebufferANGLE",
+    "GL_EGLImageTargetTexture2DOES",
     "GL_RenderbufferStorageMultisampleANGLE",
     "GL_RequestExtensionANGLE",
 ]
@@ -64,6 +65,9 @@ def main(angle, out_file):
         "#include <EGL/egl.h>",
         "#include <EGL/eglext.h>",
         "#include <EGL/eglext_angle.h>",
+        "",
+        "/* The types of OpenGL come from the header of the system : it doesn't have this one */",
+        "typedef void *GLeglImageOES;",
         "",
         'extern "C" {',
     ]

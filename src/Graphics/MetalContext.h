@@ -78,6 +78,22 @@ public:
     static bool WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
                               int width, int height, GrBackendTexture *out);
 
+    /* The device : what ANGLE has to use to share textures with Skia */
+    static uint64_t DeviceRegistryID();
+
+    /*
+        To order what Skia draws and what another user of the device (ANGLE,
+        which has its own queue of commands) does with the result : Skia
+        signals an event once |surface| is drawn. Event() is the event, an
+        id<MTLSharedEvent>, and what is returned the value it then has (0 :
+        nothing to wait for).
+    */
+    static void *Event();
+    static uint64_t SignalWhenDrawn(GrDirectContext *gr, SkSurface *surface);
+
+    /* The id<MTLTexture> |surface| draws in, null if it has none */
+    static void *TextureOf(SkSurface *surface);
+
 private:
     MetalContext() = default;
 

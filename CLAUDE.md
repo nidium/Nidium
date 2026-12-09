@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 236 of the 240 frontend ones (with `NIDIUM_WEBGL_ANGLE` on or off). Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 237 of the 241 frontend ones (with `NIDIUM_WEBGL_ANGLE` on or off, and with `NIDIUM_METAL`). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -332,7 +332,7 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
   option that changes the public headers goes there, not in the `CMakeLists.txt` files.
 - Ganesh is built with its OpenGL backend and, on macOS, its Metal one (`SK_METAL`): the same Skia API for both.
-- `NIDIUM_METAL` (macOS, off by default until the shaders of the 2D canvases are ported) builds a frontend without
+- `NIDIUM_METAL` (macOS, off by default for now) builds a frontend without
   any OpenGL context: `Graphics::MetalContext` (Objective-C++ behind a C++ header) owns the device, the queue and
   the `CAMetalLayer` of the window. Each frame draws straight in the texture of the next drawable of the layer
   (`SkiaContext::useNextWindowSurface()`, then `UIInterface::present()`); the drawable is kept until the next one, so
@@ -340,7 +340,16 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
   are null in such a build: what is specific is under `#ifdef NIDIUM_METAL`, and nothing may call OpenGL.
   Build it next to the others: `cmake --preset release -B build/metal -DNIDIUM_METAL=ON -DNIDIUM_SERVER=OFF
-  -DNIDIUM_BIN_DIR=$PWD/bin-metal`. 231 of the 240 frontend tests pass (the 5 others use canvas shaders).
+  -DNIDIUM_BIN_DIR=$PWD/bin-metal`, and run the frontend tests with it too after changing what draws.
+  The shader (or the deformed vertices) of a 2D canvas is then a `Graphics::ShaderLayer`: a GLES program run by ANGLE
+  in its own context, which draws the texture of the Skia surface of the canvas (used as it is: an EGL image of the
+  Metal texture, ANGLE is created on the device of Skia) in an IOSurface that the compositor draws as the image of
+  the canvas (`Canvas2DContext::composeImage()`), like a WebGL canvas. Skia and ANGLE have each their queue of
+  commands: Skia signals a shared event once the canvas is drawn (`MetalContext::SignalWhenDrawn()`) and ANGLE waits
+  for it on the GPU (`ANGLEContext::waitEvent()`); the other way, `ANGLEContext::flush()` waits until the commands
+  are scheduled. A canvas that wasn't drawn again (`SkSurface::generationID()`) needs neither, and one whose program
+  didn't change either keeps its image. Differences with OpenGL: the shader is only run inside the canvas (vertices
+  moved out of it are cut), and `u_opacity` doesn't exist (Skia applies the opacity).
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL
@@ -448,9 +457,10 @@ Already hit once, worth checking first when something behaves differently than o
   doesn't depend on what Skia draws with.
   With `NIDIUM_METAL`, Skia (Ganesh) draws with Metal in a `CAMetalLayer`, and the video frames and the WebGL
   canvases are textures of Metal (see the Skia section).
-  Left: the shaders of the 2D canvases (`setShader()`, deformed vertices: `CanvasContext::preComposeOn()`), which
-  need OpenGL and are refused by a Metal build; they can go through ANGLE as WebGL does. Then `NIDIUM_METAL` can be
-  the default on macOS. Graphite could replace Ganesh once Linux has a Vulkan path.
+  The shaders of the 2D canvases go through ANGLE too in such a build (`Graphics::ShaderLayer`).
+  Left before `NIDIUM_METAL` is the default on macOS: `-[CAMetalLayer nextDrawable]` blocks the main thread about
+  2.5 ms per frame at 120 Hz (the 3 drawables of the layer are all in use when the frame starts), which OpenGL
+  doesn't. Graphite could replace Ganesh once Linux has a Vulkan path.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
 - Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.

@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include <memory.h>
 
+#include <memory>
+
 
 #include "Graphics/CanvasContext.h"
 #include "Graphics/Gradient.h"
@@ -26,6 +28,7 @@ namespace Graphics {
 struct Rect;
 class SkiaContext;
 class CanvasHandler;
+class ShaderLayer;
 }
 namespace Binding {
 
@@ -87,6 +90,11 @@ public:
     JSCanvasGLProgram(JSContext *cx, int32_t program);
     static JSFunctionSpec *ListMethods();
 
+#ifdef NIDIUM_METAL
+    /* What the program belongs to : it can outlive the context of its canvas */
+    std::shared_ptr<Graphics::ShaderLayer> m_Layer;
+#endif
+
 protected:
     NIDIUM_DECL_JSCALL(getUniformLocation);
     NIDIUM_DECL_JSCALL(getActiveUniforms);
@@ -134,6 +142,15 @@ public:
     void getSize(int *width, int *height) const override;
 
     uint32_t attachShader(const char *string);
+    /* Whether the canvas is drawn on the window by a program rather than as it is */
+    bool hasProgram() const
+    {
+#ifdef NIDIUM_METAL
+        return m_ShaderLayer != nullptr;
+#else
+        return this->hasOwnGLState();
+#endif
+    }
     void detachShader();
 
     void setVertexDeformation(uint32_t vertex, float x, float y);
@@ -270,6 +287,11 @@ protected:
 
 private:
     Graphics::SkiaContext *m_Skia;
+#ifdef NIDIUM_METAL
+    /* The shader or the deformed vertices of the canvas, if any */
+    std::shared_ptr<Graphics::ShaderLayer> m_ShaderLayer;
+    bool useShaderLayer();
+#endif
     Canvas2DContextState *m_CurrentState;
     bool m_CanBeRecycled = true;
 

@@ -26,6 +26,45 @@
 #include "Binding/JSDocument.h"
 #include "Binding/JSImage.h"
 
+#ifdef NIDIUM_METAL
+#include "Graphics/ShaderLayer.h"
+
+#include <angle_entry_points.h>
+
+/*
+    The program of a canvas is the one of the context of its ShaderLayer,
+    always in use there, with the names of the shader
+*/
+#define PROGRAM_GL(X)                             \
+    do {                                          \
+        if (m_Layer && m_Layer->makeCurrent()) {  \
+            GL_##X;                               \
+        }                                         \
+    } while (false)
+#define PROGRAM_GL_RET(X, RET)                    \
+    do {                                          \
+        if (m_Layer && m_Layer->makeCurrent()) {  \
+            (RET) = GL_##X;                       \
+        }                                         \
+    } while (false)
+#define PROGRAM_MAPPED_NAME(NAME) std::string(NAME)
+#define PROGRAM_ORIGINAL_NAME(NAME) std::string(NAME)
+#else
+/* A program of the main OpenGL context, with the names the translator gave */
+#define PROGRAM_GL(X)                           \
+    do {                                        \
+        AutoGLProgram autoProg(m_Program);      \
+        NIDIUM_GL_CALL_MAIN(X);                 \
+    } while (false)
+#define PROGRAM_GL_RET(X, RET)                  \
+    do {                                        \
+        AutoGLProgram autoProg(m_Program);      \
+        NIDIUM_GL_CALL_RET_MAIN(X, RET);        \
+    } while (false)
+#define PROGRAM_MAPPED_NAME(NAME) Graphics::ShaderMappedName(NAME)
+#define PROGRAM_ORIGINAL_NAME(NAME) Graphics::ShaderOriginalName(NAME)
+#endif
+
 using namespace Nidium::Graphics;
 using Nidium::Interface::UIInterface;
 
@@ -88,8 +127,9 @@ bool JSCanvasGLProgram::JS_getUniformLocation(JSContext *cx, JS::CallArgs &args)
     }
 
     JSAutoByteString clocation(cx, location);
-    ret = glGetUniformLocation(
-        m_Program, Graphics::ShaderMappedName(clocation.ptr()).c_str());
+    ret = -1;
+    PROGRAM_GL_RET(
+        GetUniformLocation(m_Program, PROGRAM_MAPPED_NAME(clocation.ptr()).c_str()), ret);
 
     args.rval().setInt32(ret);
 
@@ -101,7 +141,7 @@ bool JSCanvasGLProgram::JS_getActiveUniforms(JSContext *cx, JS::CallArgs &args)
     NIDIUM_LOG_2D_CALL();
     int nactives = 0;
 
-    NIDIUM_GL_CALL_MAIN(GetProgramiv(m_Program, GL_ACTIVE_UNIFORMS, &nactives));
+    PROGRAM_GL(GetProgramiv(m_Program, GL_ACTIVE_UNIFORMS, &nactives));
 
     JS::RootedObject arr(cx, JS::NewArrayObject(cx, nactives));
     args.rval().setObjectOrNull(arr);
@@ -112,15 +152,18 @@ bool JSCanvasGLProgram::JS_getActiveUniforms(JSContext *cx, JS::CallArgs &args)
         GLenum type = GL_ZERO;
         JS::RootedObject in(cx, JS_NewPlainObject(cx));
 
-        glGetActiveUniform(m_Program, i, sizeof(name) - 1, &length, &size, &type,
-                           name);
+        int location = -1;
+
+        PROGRAM_GL(GetActiveUniform(m_Program, i, sizeof(name) - 1, &length, &size, &type,
+                                    name));
         name[length] = '\0';
+        PROGRAM_GL_RET(GetUniformLocation(m_Program, name), location);
+
         // |name| is the one of the translated shader
-        std::string original = Graphics::ShaderOriginalName(name);
+        std::string original = PROGRAM_ORIGINAL_NAME(name);
         JS::RootedString nameStr(
             cx, JS_NewStringCopyN(cx, original.c_str(), original.length()));
-        JS::RootedValue locationVal(
-            cx, JS::Int32Value(glGetUniformLocation(m_Program, name)));
+        JS::RootedValue locationVal(cx, JS::Int32Value(location));
         JS::RootedValue inval(cx, JS::ObjectValue(*in));
         NIDIUM_JSOBJ_SET_PROP(in, "name", nameStr);
         NIDIUM_JSOBJ_SET_PROP(in, "location", locationVal);
@@ -145,9 +188,7 @@ bool JSCanvasGLProgram::JS_uniform1i(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    AutoGLProgram autoProg(m_Program);
-
-    NIDIUM_GL_CALL_MAIN(Uniform1i(location, val));
+    PROGRAM_GL(Uniform1i(location, val));
 
     return true;
 }
@@ -166,9 +207,7 @@ bool JSCanvasGLProgram::JS_uniform1f(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    AutoGLProgram autoProg(m_Program);
-
-    NIDIUM_GL_CALL_MAIN(Uniform1f(location, (float)val));
+    PROGRAM_GL(Uniform1f(location, (float)val));
 
     return true;
 }
@@ -207,20 +246,18 @@ bool JSCanvasGLProgram::uniformXiv(JSContext *cx, JS::CallArgs &args, int nb)
         return false;
     }
 
-    AutoGLProgram autoProg(m_Program);
-
     switch (nb) {
         case 1:
-            NIDIUM_GL_CALL_MAIN(Uniform1iv(location, length, carray));
+            PROGRAM_GL(Uniform1iv(location, length, carray));
             break;
         case 2:
-            NIDIUM_GL_CALL_MAIN(Uniform2iv(location, length / 2, carray));
+            PROGRAM_GL(Uniform2iv(location, length / 2, carray));
             break;
         case 3:
-            NIDIUM_GL_CALL_MAIN(Uniform3iv(location, length / 3, carray));
+            PROGRAM_GL(Uniform3iv(location, length / 3, carray));
             break;
         case 4:
-            NIDIUM_GL_CALL_MAIN(Uniform4iv(location, length / 4, carray));
+            PROGRAM_GL(Uniform4iv(location, length / 4, carray));
             break;
         default:
             break;
@@ -265,20 +302,18 @@ bool JSCanvasGLProgram::uniformXfv(JSContext *cx, JS::CallArgs &args, int nb)
         return false;
     }
 
-    AutoGLProgram autoProg(m_Program);
-
     switch (nb) {
         case 1:
-            NIDIUM_GL_CALL_MAIN(Uniform1fv(location, length, carray));
+            PROGRAM_GL(Uniform1fv(location, length, carray));
             break;
         case 2:
-            NIDIUM_GL_CALL_MAIN(Uniform2fv(location, length / 2, carray));
+            PROGRAM_GL(Uniform2fv(location, length / 2, carray));
             break;
         case 3:
-            NIDIUM_GL_CALL_MAIN(Uniform3fv(location, length / 3, carray));
+            PROGRAM_GL(Uniform3fv(location, length / 3, carray));
             break;
         case 4:
-            NIDIUM_GL_CALL_MAIN(Uniform4fv(location, length / 4, carray));
+            PROGRAM_GL(Uniform4fv(location, length / 4, carray));
             break;
     }
 
@@ -970,6 +1005,9 @@ bool Canvas2DContext::JS_attachFragmentShader(JSContext *cx, JS::CallArgs &args)
     }
 
     JSCanvasGLProgram *glProgram = new JSCanvasGLProgram(cx, program);
+#ifdef NIDIUM_METAL
+    glProgram->m_Layer = m_ShaderLayer;
+#endif
     JS::RootedObject canvasProgram(cx, glProgram->getJSObject());
 
     args.rval().setObjectOrNull(canvasProgram);
@@ -1591,7 +1629,7 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
 sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
 {
     /* A shader or deformed vertices need the texture of a surface */
-    if (this->hasOwnGLState()) {
+    if (this->hasProgram()) {
         m_Skia->useSurface();
 
         return nullptr;
@@ -1609,6 +1647,18 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
 
 sk_sp<SkImage> Canvas2DContext::composeImage()
 {
+#ifdef NIDIUM_METAL
+    /* A shader or deformed vertices : the image is what the program draws */
+    if (m_ShaderLayer) {
+        Graphics::CanvasHandler *handler = this->getHandler();
+        float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+        UIInterface *ui = Interface::__NidiumUI;
+
+        return m_ShaderLayer->render(m_Skia->getSurface().get(),
+                                     handler ? handler->p_Coating * ratio : 0,
+                                     ui->getWidth() * ratio, ui->getHeight() * ratio);
+    }
+#endif
     /* A shader or deformed vertices : drawn with the program of the canvas */
     if (this->hasOwnGLState()) {
         return nullptr;
@@ -1625,12 +1675,28 @@ sk_sp<SkImage> Canvas2DContext::composeImage()
     return m_Skia->getSurface()->makeImageSnapshot();
 }
 
+#ifdef NIDIUM_METAL
+bool Canvas2DContext::useShaderLayer()
+{
+    if (!m_ShaderLayer) {
+        m_ShaderLayer = Graphics::ShaderLayer::Create();
+    }
+
+    return m_ShaderLayer != nullptr;
+}
+#endif
+
 uint32_t Canvas2DContext::attachShader(const char *string)
 {
+#ifdef NIDIUM_METAL
+    /* No OpenGL : the program is run by ANGLE, see Graphics::ShaderLayer */
+    if (!this->useShaderLayer() || !m_ShaderLayer->setShader(string)) {
+        return 0;
+    }
+
+    return m_ShaderLayer->program();
+#endif
     if (!m_GLState) {
-        /* TODO : through ANGLE, as WebGL */
-        ndm_log(NDM_LOG_ERROR, "Canvas2DContext",
-                "The shaders of 2D canvases aren't available with Metal");
         return 0;
     }
 
@@ -1669,10 +1735,16 @@ void Canvas2DContext::detachShader()
 
 void Canvas2DContext::setVertexDeformation(uint32_t vertex, float x, float y)
 {
+#ifdef NIDIUM_METAL
+    if (this->useShaderLayer()) {
+        m_ShaderLayer->setVertexDeformation(vertex, x, y);
+    }
+
+    return;
+#endif
     GLState *state = m_GLState;
 
     if (!state) {
-        /* Metal : see attachShader() */
         return;
     }
 

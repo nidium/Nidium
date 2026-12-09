@@ -882,6 +882,85 @@ Tests.registerAsync("Canvas composition", function(next) {
     });
 }, 3000);
 
+Tests.registerAsync("Canvas shader, content and uniforms that change", function(next) {
+    var canvas = new Canvas(40, 40), ctx = canvas.getContext("2d");
+    var edge = new Canvas(40, 40), edgeCtx = edge.getContext("2d");
+    var coord = new Canvas(40, 40), coordCtx = coord.getContext("2d");
+
+    [canvas, edge, coord].forEach(function(c, i) {
+        c.position = "absolute";
+        c.left = 10 + i * 50;
+        c.top = 10;
+        document.canvas.add(c);
+    });
+
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 40, 40);
+    // What is drawn, with one channel replaced by a uniform
+    var program = ctx.attachFragmentShader(
+        "uniform float blue;" +
+        "void main(void) { vec4 c = texture2D(n_texture, n_TexCoord); gl_FragColor = vec4(c.rg, blue * c.a, c.a); }");
+    var blue = program.getUniformLocation("blue");
+
+    // Reads on the left of the canvas : nothing there, not its first column repeated
+    edgeCtx.fillStyle = "red";
+    edgeCtx.fillRect(0, 0, 40, 40);
+    edgeCtx.attachFragmentShader(
+        "void main(void) { gl_FragColor = texture2D(n_texture, n_TexCoord - vec2(0.5, 0.)); }");
+
+    // gl_FragCoord is relative to the canvas, from its bottom, in pixels
+    coordCtx.fillStyle = "red";
+    coordCtx.fillRect(0, 0, 40, 40);
+    coordCtx.attachFragmentShader(
+        "void main(void) { gl_FragColor = gl_FragCoord.y < n_Resolution.y * 0.25 ? vec4(0., 0., 1., 1.) : " +
+        "(gl_FragCoord.x < n_Resolution.x * 0.5 ? vec4(0., 1., 0., 1.) : texture2D(n_texture, n_TexCoord)); }");
+
+    var done = function() {
+        [canvas, edge, coord].forEach(function(c) { c.removeFromParent(); });
+        next();
+    };
+
+    readScreen(function(screen) {
+        try {
+            assertColor(screen(30, 30), RED, "shader over what was drawn");
+            assertColor(screen(70, 30), WHITE, "left half, read out of the canvas");
+            assertColor(screen(90, 30), RED, "right half, read from the left one");
+            assertColor(screen(120, 45), BLUE, "bottom quarter of the canvas");
+            assertColor(screen(120, 20), GREEN, "left half above");
+            assertColor(screen(140, 20), RED, "right half above");
+        } catch (e) {
+            done();
+            throw e;
+        }
+
+        // Something else is drawn : the shader runs over it
+        ctx.fillStyle = "#00ff00";
+        ctx.fillRect(0, 0, 40, 20);
+
+        readScreen(function(screen) {
+            try {
+                assertColor(screen(30, 20), GREEN, "shader over what was drawn after");
+                assertColor(screen(30, 40), RED, "what wasn't drawn again");
+            } catch (e) {
+                done();
+                throw e;
+            }
+
+            // Only a uniform changes
+            program.uniform1f(blue, 1);
+
+            readScreen(function(screen) {
+                try {
+                    assertColor(screen(30, 20), [0, 255, 255, 255], "uniform changed, top");
+                    assertColor(screen(30, 40), [255, 0, 255, 255], "uniform changed, bottom");
+                } finally {
+                    done();
+                }
+            });
+        });
+    });
+});
+
 Tests.registerAsync("Canvas composition order and clip", function(next) {
     var add = function(parent, color, left, top, size, position) {
         var canvas = new Canvas(size, size), ctx = canvas.getContext("2d");
