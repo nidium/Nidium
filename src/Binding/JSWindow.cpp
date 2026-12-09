@@ -46,10 +46,23 @@ static JSClass NMLEvent_class = { "NMLEvent", 0};
 // }}}
 
 // {{{ Implementation
+/*
+    The window is the global object, whose class has the tracer of the
+    engine : its listeners are traced as roots instead.
+*/
+static void JSWindow_TraceEvents(JSTracer *trc, void *data)
+{
+    static_cast<JSWindow *>(data)->traceEvents(trc);
+}
+
 JSWindow::~JSWindow()
 {
     if (m_Dragging) {
         /* cleanup drag files */
+    }
+
+    if (m_Cx) {
+        JS_RemoveExtraGCRootsTracer(m_Cx, JSWindow_TraceEvents, this);
     }
 };
 
@@ -1289,6 +1302,8 @@ JSWindow *JSWindow::RegisterObject(JSContext *cx,
 
     JSWindow::AssociateObject(cx, jwin, globalObj, true);
     jwin->setUniqueInstance();
+
+    JS_AddExtraGCRootsTracer(cx, JSWindow_TraceEvents, jwin);
 
     // Set the __nidium__ properties
     JS::RootedObject nidiumObj(cx, JS_NewPlainObject(cx));

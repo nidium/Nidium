@@ -130,9 +130,11 @@ public:
                 typename ClassMapper<T>::ExposeFlags flags =
                 ClassMapper<T>::kEmpty_ExposeFlag)
     {
+        /* The listeners are traced by their object : it needs a tracer */
         JS::RootedObject proto(cx,
             ClassMapper<T>::template ExposeClass<ctor_minarg>(cx, name,
-            jsflags, flags));
+            jsflags, static_cast<typename ClassMapper<T>::ExposeFlags>(
+                         flags | ClassMapper<T>::kJSTracer_ExposeFlag)));
 
 
         JS_DefineFunctions(cx, proto, GetJSEventsFunctions());
@@ -146,6 +148,29 @@ public:
         ClassMapper<T>::AssociateObject(cx, obj, jsobj, implement);
 
         JS_DefineFunctions(cx, jsobj, GetJSEventsFunctions());
+    }
+
+    /*
+        Keep the listeners alive. Called when the JS object is traced; an
+        object whose class has no tracer (the global one) has to call it
+        from somewhere else.
+    */
+    void traceEvents(class JSTracer *trc)
+    {
+        if (!m_Events) {
+            return;
+        }
+
+        for (ape_htable_item_t *item = m_Events->accessCStruct()->first;
+             item != NULL; item = item->lnext) {
+            static_cast<JSEvents *>(item->content.addrs)->trace(trc);
+        }
+    }
+
+    inline void jsTraceInternal(class JSTracer *trc) override
+    {
+        this->traceEvents(trc);
+        this->jsTrace(trc);
     }
 
     bool fireJSEvent(const char *name, JS::MutableHandleValue ev)

@@ -444,6 +444,12 @@ public:
 
     virtual inline void jsTrace(class JSTracer *trc) {}
 
+    /* What the mapper itself has to trace, then jsTrace() */
+    virtual inline void jsTraceInternal(class JSTracer *trc)
+    {
+        this->jsTrace(trc);
+    }
+
 protected:
     typedef bool (T::*JSCallback)(JSContext *, JS::CallArgs &);
     typedef bool (*JSCallbackStatic)(JSContext *, JS::CallArgs &);
@@ -504,7 +510,7 @@ protected:
         T *CppObj = T::UnWrap(JSUtils::GetPrivate(obj));
 
         if (CppObj) {
-            CppObj->jsTrace(trc);
+            CppObj->jsTraceInternal(trc);
         }
     }
 

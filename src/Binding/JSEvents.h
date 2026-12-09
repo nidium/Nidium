@@ -23,16 +23,14 @@ struct JSEventListener
         next = prev = NULL;
 
         m_Cx = cx;
-
-        NidiumLocalContext::RootObjectUntilShutdown(m_Function);
-    }
-
-    ~JSEventListener()
-    {
-        NidiumLocalContext::UnrootObject(m_Function);
     }
 
     JSContext *m_Cx;
+    /*
+        Not a root : it's traced by the object the listener was added to
+        (JSEvents::trace()), and lives as long as it. As a root, a listener
+        using its target would keep it alive forever.
+    */
     JS::Heap<JS::Value> m_Function;
 
     bool m_Once;
@@ -76,6 +74,14 @@ public:
             ev = tmpEv;
         }
         free(m_Name);
+    }
+
+    /* Called when the object owning the listeners is traced by the GC */
+    void trace(JSTracer *trc)
+    {
+        for (JSEventListener *ev = m_Head; ev != NULL; ev = ev->next) {
+            JS::TraceEdge(trc, &ev->m_Function, "event listener");
+        }
     }
 
     void add(JSEventListener *ev)
