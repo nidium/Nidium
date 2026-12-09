@@ -14,10 +14,10 @@ Nidium Socket API was designed to connect to:
 The underlying system is powered by a powerful, non-blocking event-driven engine.""",
     SeesDocs( "Http|HTTPServer|SocketClient|WebSocket|WebSocketClient" ),
     [ ExampleDoc( """//Client Example
-var socket = new Socket("nidium.com", 80).connect();
+var socket = new Socket("example.com", 80).connect();
 socket.onconnect = function() {
     this.write("GET / HTTP/1.1\\n");
-    this.write("Host: www.nidium.com\\n\\n");
+    this.write("Host: www.example.com\\n\\n");
 }
 socket.ondisconnect = function() {
     console.log("Disconnected");
@@ -228,7 +228,7 @@ FunctionDoc( "Socket.connect", """Starts a client.
 
 Connect the socket to the tuple host and port that were specified in the constructor.""",
     SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.SendTo|SocketClient.disconnect|HTTPServer" ),
-     [ExampleDoc("""var client = new Socket("nidium.com", 80).connect();"""),
+     [ExampleDoc("""var client = new Socket("example.com", 80).connect();"""),
     ExampleDoc("""var client = new Socket("google.com", 80).connect("ssl");""") ] ,
     IS_Dynamic, IS_Public, IS_Fast,
     [ParamDoc( "mode", "Conncection mode. Allowed values are: 'tcp'|'udp'|'ssl'|'unix'|'tcp-lz4'", "string", 'tcp', IS_Optional ),

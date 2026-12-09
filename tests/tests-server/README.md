@@ -16,4 +16,5 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python server.py --ssl
 ```
-then run the tests with `--local-tests-server`
+then run the tests: they use 127.0.0.1 with the ports 8888 and 8443 by default (`--tests-server`, `--tests-server-port` and
+`--tests-server-secure-port` change them)

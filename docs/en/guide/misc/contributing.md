@@ -152,7 +152,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
      <tr>
           <td><code>tests/tests-server/</code></td>
          <td>HTTP server used for network tests (Socket, HTTP, WebSocket). 
-         The public server (tests.nidium.com) doesn't exist anymore, run your own : check the <a href="https://github.com/nidium/Nidium/blob/master/tests/tests-server/README.md">README.md</a> file in the directory.</td>
+         There is no public server anymore, run your own : check the <a href="https://github.com/nidium/Nidium/blob/master/tests/tests-server/README.md">README.md</a> file in the directory.</td>
     </tr>
      <tr>
           <td><code>third-party/</code></td>

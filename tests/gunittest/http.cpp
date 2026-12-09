@@ -16,7 +16,7 @@ TEST(Http, Request)
     const char * cache = "no-cache";
     const char * key = "Pragma";
     const char * dat = "test=true";
-    Nidium::Net::HTTPRequest na("http://nidium.com/new.html");
+    Nidium::Net::HTTPRequest na("http://example.com/new.html");
 
     na.setHeader(key, cache);
     found = (char*) na.getHeader(key);
@@ -30,7 +30,7 @@ TEST(Http, Request)
     EXPECT_EQ(na.getPort(), 80);
     EXPECT_TRUE(na.isSSL() == false);
     EXPECT_TRUE(na.isValid() == true);
-    EXPECT_TRUE(strcmp(na.getHost(), "nidium.com") == 0);
+    EXPECT_TRUE(strcmp(na.getHost(), "example.com") == 0);
     EXPECT_TRUE(strcmp(na.getPath(), "/new.html") == 0);
 
     na.setPath("/newest.html");
@@ -40,8 +40,8 @@ TEST(Http, Request)
     EXPECT_TRUE(strcmp(na.getData(), dat) == 0);
     EXPECT_EQ(na.getDataLength(), strlen(dat));
 
-    na.resetURL("https://nidium.org:8080");
-    EXPECT_TRUE(strcmp(na.getHost(), "nidium.org") == 0);
+    na.resetURL("https://example.org:8080");
+    EXPECT_TRUE(strcmp(na.getHost(), "example.org") == 0);
     EXPECT_EQ(na.getPort(), 8080);
     EXPECT_TRUE(na.isSSL() == true);
     EXPECT_TRUE(na.isValid() == true);

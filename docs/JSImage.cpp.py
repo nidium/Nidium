@@ -20,7 +20,7 @@ img.addEventListener("error", function(ev) {
     console.log(ev.error);
 });
 
-img.src = "http://tests.nidium.com/http/image";""")],
+img.src = "http://www.example.com/image.png";""")],
     NO_Extends,
     NO_Inherrits,
     products=["Frontend"]
@@ -63,7 +63,7 @@ EventDoc( "Image.load", "Event triggered when the image is loaded.",
 img.addEventListener("load", function() {
     console.log("Image loaded ! ");
 });
-img.src = "http://tests.nidium.com/http/image";""")],
+img.src = "http://www.example.com/image.png";""")],
     [ParamDoc( "event", "Event object", ObjectDoc([]), NO_Default, IS_Obligated ) ]
 )
 
@@ -73,7 +73,7 @@ EventDoc( "Image.error", "Event triggered when an error happen during the loadin
 img.addEventListener("error", function() {
     console.log("Image loaded ! ");
 });
-img.src = "http://www.nidium.com/file_that_does_not_exist.png";""")],
+img.src = "http://www.example.com/file_that_does_not_exist.png";""")],
     [ParamDoc( "event", "Event object", ObjectDoc([
             ("error", "Description of the error", "string")
         ]), NO_Default, IS_Obligated)

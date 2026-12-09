@@ -5,7 +5,8 @@
 */
 
 var TestsRunner = require('../testrunner.js');
-var testsServerHost = "tests.nidium.com";
+// tests/tests-server, run locally (see its README) : there is no public one
+var testsServerHost = "127.0.0.1";
 var testsServerPort = 8888
 var testsServerSecurePort = 8443
 
@@ -54,9 +55,7 @@ if (args["tests-server-secure-port"]) {
     testsServerSecurePort = args["tests-server-secure-port"];
 }
 
-if (args["local-tests-server"]) {
-    testsServerHost = "127.0.0.1";
-}
+/* --local-tests-server is the default, the option is still accepted */
 
 const TESTS_SERVER_HOST = testsServerHost;
 const TESTS_SERVER_PORT = testsServerPort;

@@ -24,7 +24,7 @@
 #endif
 
 #define TEST_DIR_OUTSIDE "/foo/bar/"
-#define TEST_HOST "www.nidium.com"
+#define TEST_HOST "www.example.com"
 #define TEST_URL "http://" TEST_HOST "/"
 #define TEST_FILE "test_file"
 #define TEST_PREFIX "nvfs://"
@@ -413,7 +413,7 @@ TEST(Path, WithHttpComplex2)
 
 TEST(Path, WithHttpProtoTooMuchSlashes)
 {
-    Path path("http:///www.nidium.com/");
+    Path path("http:///www.example.com/");
 
     ASSERT_STREQ(TEST_HOST, path.host());
     ASSERT_STREQ(TEST_URL, path.dir());
@@ -422,7 +422,7 @@ TEST(Path, WithHttpProtoTooMuchSlashes)
 
 TEST(Path, WithHttpHostWithoutTrailingSlash)
 {
-    Path path("http://www.nidium.com");
+    Path path("http://www.example.com");
 
     ASSERT_STREQ(TEST_HOST, path.host());
     ASSERT_STREQ(TEST_URL, path.dir());

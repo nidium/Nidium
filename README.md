@@ -58,10 +58,6 @@ It also implements a simple HTML DOM compatility layer and is mature enough to r
 
 nidium uses its own high-performance library ([libapenetwork](https://github.com/nidium/libapenetwork)) which handles all the networking operations in a non-blocking, async way.
 
-## Download nidium
-
-You can download nidium binaries for Linux and OSX from the [download page](http://www.nidium.com/downloads/).
-
 ## Building nidium
 
 nidium is built with [CMake](https://cmake.org). `src/libapenetwork` is a git submodule, clone with `--recursive`.
@@ -112,7 +108,9 @@ $ apt-get install git cmake ninja-build clang make patch curl python3 pkg-config
 
 ## Documentation
 
-We strive to have excellent documentation, both for our [getting started guide](http://www.nidium.com/docs/guide/get-started/hello-world.html) and for the [API Reference](http://www.nidium.com/docs/api/).
+The documentation is in this repository: the [guides](docs/en/guide), starting with [hello world](docs/en/guide/getting-started/hello-world.md), and the API reference (`docs/*.py`, written as markdown in `docs/en/api` by `tools/doc2md.py`).
+
+There is no nidium website anymore: `nidium.com` doesn't belong to the project, don't download anything from it.
 
 ## Videos - nidium in action
 

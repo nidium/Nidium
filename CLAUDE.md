@@ -65,15 +65,16 @@ The frontend reads its framework from `src/Embed/` at runtime (`embed://`), so c
 
 ## Tests
 
-The JS tests are in `tests/jsunittest`, the list of suites in `unittests.js`. The network ones used `tests.nidium.com`,
-which doesn't exist anymore: run `tests/tests-server` locally first (see its README).
+The JS tests are in `tests/jsunittest`, the list of suites in `unittests.js`. The network ones need `tests/tests-server`
+running locally (see its README): 127.0.0.1, ports 8888 & 8443 unless the options below say otherwise.
+`nidium.com` and its subdomains don't belong to the project anymore: nothing (test, example, link) may use them.
 
 ```sh
 cd tests/jsunittest
-../../bin/nidium-server unittests.js --local-tests-server                 # ports 8888 & 8443
+../../bin/nidium-server unittests.js                                      # tests server on ports 8888 & 8443
 ../../bin/nidium-server unittests.js --tests-server 127.0.0.1 --tests-server-port 18888 --tests-server-secure-port 18443
 ../../bin/nidium-server unittests.js --file File/File.js                  # a single suite
-cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
+cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
 Expected on macOS: the 121 server tests pass, and 235 of the 239 frontend ones. Known frontend failures:

@@ -9,7 +9,7 @@ var IS_SERVER = typeof window == "undefined";
 // {{{ Constructor
 Tests.register("File (remote URL exception)", function() {
     Assert.throws(function() {
-        new File("http://www.nidium.com");
+        new File("http://www.example.com");
     });
 });
 

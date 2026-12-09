@@ -27,10 +27,10 @@ responseEventObject = [
 ClassDoc("HTTP", "Fetch a resource over HTTP",
     [SeeDoc("Socket" ), SeeDoc( "HTTPServer")],
     [
-        ExampleDoc( """new HTTP("http://www.nidium.com/", function(ev) {
+        ExampleDoc( """new HTTP("http://www.example.com/", function(ev) {
     console.log(ev.data);
 });""", title="Short hand mode"),
-        ExampleDoc( """var h = new HTTP("http://www.nidium.com/");
+        ExampleDoc( """var h = new HTTP("http://www.example.com/");
 
 h.addEventListener("error", function(ev) {
     console.log("Error " + ev.errorCode + " : " + ev.error);
@@ -69,7 +69,7 @@ FunctionDoc( "HTTP.request", """Perform the HTTP request
 
 Once a request is finished (`response` or `error` event has been fired), you can call the `request` method once again to run a new HTTP request. The options from the first request wil be reset.""",
     SeesDocs("HTTP.error|HTTP.progress|HTTP.response|HTTP.stop"),
-    [ExampleDoc( """var h = new HTTP("http://www.nidium.com/");
+    [ExampleDoc( """var h = new HTTP("http://www.example.com/");
 
 h.addEventListener("error", function(ev) {
     console.log("Error " + ev.errorCode + " : " + ev.error);
@@ -92,7 +92,7 @@ h.request({
 
 FunctionDoc("HTTP.stop", "Stop a pending request.\n\n If a request is pending the `error` event will be fired.",
     SeesDocs("HTTP.request"),
-    [ExampleDoc("""var h = new HTTP("http://www.nidium.com");
+    [ExampleDoc("""var h = new HTTP("http://www.example.com");
 
 h.addEventListener("error", function(ev) {
     console.log("Got an error", ev.error);
@@ -138,7 +138,7 @@ The received headers are analyzed and the value of 'event.data' and 'event.type'
 
 EventDoc("HTTP.headers", "Event called when all the headers has been received.",
     SeesDocs("HTTP.error|HTTP.progress"),
-    [ExampleDoc("""var h = new HTTP("http://www.nidium.com");
+    [ExampleDoc("""var h = new HTTP("http://www.example.com");
 h.addEventListener("headers", function(ev) {
     console.log("Received headers", JSON.stringify(ev.headers));
     console.log("Status code is ", ev.statusCode);

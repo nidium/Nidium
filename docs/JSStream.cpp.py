@@ -46,7 +46,7 @@ FunctionDoc( "Stream.getNextPacket", "Continue reading on a stream.",
 
 ConstructorDoc( "Stream", "Creates a new stream instance. A Stream is an IO interface that can perform operation like 'Stream.read' and 'Stream.getNextPacket'.",
     NO_Sees,
-    [ ExampleDoc("""var s = new Stream( "http://www.nidium.com" );
+    [ ExampleDoc("""var s = new Stream( "http://www.example.com" );
 s.onavailabledata = function( ) {
     s.seek( 80 );
     s.stop( );
