@@ -185,7 +185,8 @@ Other tools:
   is always drawn: the canvases drawn with `preComposeOn()` (shaders and WebGL of the OpenGL builds). With OpenGL the
   same picture is drawn twice before frames are skipped (two buffers). What makes the window lose its content calls
   `Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
-  `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame as before.
+  `NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
+  `NIDIUM_CONTINUOUS_FRAMES=1` runs and draws a frame at every refresh, as in 2018.
   On macOS the frames are paced by the display: a `CVDisplayLink` thread calls `UIInterface::displayTick()` at each
   refresh, which wakes the loop up to run `UIInterface::tick()` (events of the system, then a frame if needed), and the
   buffers are swapped without waiting (swap interval 0), so the loop is never blocked by the display.

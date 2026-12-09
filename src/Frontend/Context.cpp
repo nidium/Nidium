@@ -486,8 +486,13 @@ bool Context::needsFrame()
 
 bool Context::frame(bool draw)
 {
-    /* NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to */
-    static const bool continuous = getenv("NIDIUM_CONTINUOUS_FRAMES") != nullptr;
+    /*
+        NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to, and
+        NIDIUM_NO_FRAME_SKIP=1 every frame that is run, even when the window
+        already shows it (to compare)
+    */
+    static const bool continuous = getenv("NIDIUM_CONTINUOUS_FRAMES") != nullptr
+                                   || getenv("NIDIUM_NO_FRAME_SKIP") != nullptr;
 
     LayerizeContext ctx;
     Canvas2DContext *rootctx;
