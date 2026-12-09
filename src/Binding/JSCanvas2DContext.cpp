@@ -1591,7 +1591,7 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
 sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
 {
     /* A shader or deformed vertices need the texture of a surface */
-    if (!m_GLState || !m_GLState->isShared()) {
+    if (this->hasOwnGLState()) {
         m_Skia->useSurface();
 
         return nullptr;
@@ -1610,7 +1610,7 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
 sk_sp<SkImage> Canvas2DContext::composeImage()
 {
     /* A shader or deformed vertices : drawn with the program of the canvas */
-    if (!m_GLState || !m_GLState->isShared()) {
+    if (this->hasOwnGLState()) {
         return nullptr;
     }
 
@@ -1627,6 +1627,13 @@ sk_sp<SkImage> Canvas2DContext::composeImage()
 
 uint32_t Canvas2DContext::attachShader(const char *string)
 {
+    if (!m_GLState) {
+        /* TODO : through ANGLE, as WebGL */
+        ndm_log(NDM_LOG_ERROR, "Canvas2DContext",
+                "The shaders of 2D canvases aren't available with Metal");
+        return 0;
+    }
+
     uint32_t program = this->createProgram(string);
 
     if (program) {
@@ -1663,6 +1670,11 @@ void Canvas2DContext::detachShader()
 void Canvas2DContext::setVertexDeformation(uint32_t vertex, float x, float y)
 {
     GLState *state = m_GLState;
+
+    if (!state) {
+        /* Metal : see attachShader() */
+        return;
+    }
 
     /*
         If the GL state is shared among other Canvas, create a new one

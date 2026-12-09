@@ -204,10 +204,12 @@ void Context::setUIObject(Interface::UIInterface *ui)
     m_UI  = ui;
     m_NML = m_UI->m_Nml;
 
+#ifndef NIDIUM_METAL
     /* Used to compile the shaders of the GLState */
     this->initShaderLang();
 
     GLState::CreateForContext(this);
+#endif
 
     this->initStats();
     this->initHandlers(ui->getWidth(), ui->getHeight());
@@ -500,6 +502,10 @@ void Context::frame(bool draw)
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
 
     m_UI->makeMainGLCurrent();
+#ifdef NIDIUM_METAL
+    /* The image of the layer this frame is drawn in */
+    rootctx->getSkiaContext()->useNextWindowSurface();
+#endif
     rootctx->clear(0xffffffff);
 
     /*
@@ -604,6 +610,10 @@ void Context::frame(bool draw)
         canvasctx->flush();
         rootctx->flush();
         rootctx->resetGLContext();
+#ifdef NIDIUM_METAL
+        /* Nothing has an OpenGL program */
+        continue;
+#endif
         /* We draw on the UI fbo */
         glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
 
@@ -985,7 +995,9 @@ Context::~Context()
     ape_destroy_pool_ordered(m_CanvasEventsCanvas.head, NULL, NULL);
     m_InputHandler.clear();
 
+#ifndef NIDIUM_METAL
     sh::Finalize();
+#endif
 }
 
 } // namespace Frontend

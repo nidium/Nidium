@@ -243,6 +243,13 @@ public:
 
     static sk_sp<SkSurface> CreateGLSurface(int width, int height,
         Frontend::Context *fctx, int fbo = 0);
+#ifdef NIDIUM_METAL
+    /*
+        The context of the window draws in the next image of its layer.
+        Called at the beginning of each frame
+    */
+    bool useNextWindowSurface();
+#endif
     void flush();
 
     int readPixels(int top, int left, int width, int height, uint8_t *pixels);
@@ -406,7 +413,7 @@ private:
 
     }
 
-    static sk_sp<GrDirectContext> CreateGrContext(GLContext *glcontext);
+    static sk_sp<GrDirectContext> CreateGrContext(Frontend::Context *fctx);
 
     void initPaints();
 

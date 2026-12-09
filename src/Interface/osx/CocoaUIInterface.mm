@@ -80,7 +80,9 @@ static const char *drawRect_Associated_obj = "_UIInterface";
     Nidium::Frontend::Context *ctx = UI->getNidiumContext();
 
     if (ctx && ctx->isSizeDirty()) {
+#ifndef NIDIUM_METAL
         [(NSOpenGLContext *)UI->getGLContext() update];
+#endif
         ctx->sizeChanged(UI->getWidth(), UI->getHeight());
     }
 }

@@ -1431,7 +1431,8 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
             value.setInt32(24);
             break;
 
-        // The limits given to the shader translator
+#ifndef NIDIUM_WEBGL_ANGLE
+        // The limits given to the shader translator (ANGLE has them, as GLES does)
         case NGL_MAX_VERTEX_UNIFORM_VECTORS:
         case NGL_MAX_FRAGMENT_UNIFORM_VECTORS:
         case NGL_MAX_VARYING_VECTORS: {
@@ -1445,8 +1446,14 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
                                      : resources->MaxVaryingVectors);
             break;
         }
+#endif
 
         // int
+#ifdef NIDIUM_WEBGL_ANGLE
+        case NGL_MAX_VERTEX_UNIFORM_VECTORS:
+        case NGL_MAX_FRAGMENT_UNIFORM_VECTORS:
+        case NGL_MAX_VARYING_VECTORS:
+#endif
         case NGL_STENCIL_CLEAR_VALUE:
         case NGL_STENCIL_REF:
         case NGL_STENCIL_BACK_REF:

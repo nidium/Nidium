@@ -8,20 +8,27 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurface.h>
-#include <OpenGL/CGLIOSurface.h>
-#include <OpenGL/OpenGL.h>
 
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkImageGanesh.h"
+
+#include "Core/Utils.h"
+#include "Graphics/SkiaContext.h"
+
+#ifdef NIDIUM_METAL
+#include "Graphics/MetalContext.h"
+#else
+#include <OpenGL/CGLIOSurface.h>
+#include <OpenGL/OpenGL.h>
+
 #include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
 #include "include/gpu/ganesh/gl/GrGLTypes.h"
 
-#include "Core/Utils.h"
 #include "Graphics/GLContext.h"
 #include "Graphics/GLState.h"
 #include "Graphics/GLHeader.h"
-#include "Graphics/SkiaContext.h"
+#endif
 
 #include <angle_entry_points.h>
 
@@ -211,6 +218,7 @@ void ANGLEContext::destroySurface()
 
     m_Image.reset();
 
+#ifndef NIDIUM_METAL
     if (m_Texture) {
         NIDIUM_GL_CALL_MAIN(DeleteTextures(1, &m_Texture));
         m_Texture = 0;
@@ -219,6 +227,7 @@ void ANGLEContext::destroySurface()
             direct->resetContext(kTextureBinding_GrGLBackendState);
         }
     }
+#endif
 
     if (m_Surface) {
         EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surface));
@@ -278,6 +287,22 @@ sk_sp<SkImage> ANGLEContext::image()
         return m_Image;
     }
 
+#ifdef NIDIUM_METAL
+    /* A texture of Metal that is the IOSurface : it follows what is drawn in it */
+    GrBackendTexture texture;
+
+    if (!MetalContext::WrapIOSurface(m_IOSurface, 0, MetalContext::kBGRA8_Format,
+                                     m_Width, m_Height, &texture)) {
+        return nullptr;
+    }
+
+    /* The first row of the surface is the bottom one */
+    m_Image = SkImages::BorrowTextureFrom(direct, texture, kBottomLeft_GrSurfaceOrigin,
+                                          kBGRA_8888_SkColorType, kPremul_SkAlphaType,
+                                          nullptr);
+
+    return m_Image;
+#else
     /*
         OpenGL sees an IOSurface as a rectangle texture, which follows what
         is drawn in it
@@ -315,6 +340,7 @@ sk_sp<SkImage> ANGLEContext::image()
                                           nullptr);
 
     return m_Image;
+#endif
 }
 
 } // namespace Graphics

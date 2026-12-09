@@ -15,8 +15,6 @@
 #include "include/gpu/ganesh/GrRecordingContext.h"
 #include "include/gpu/ganesh/GrYUVABackendTextures.h"
 #include "include/gpu/ganesh/SkImageGanesh.h"
-#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
-#include "include/gpu/ganesh/gl/GrGLTypes.h"
 
 extern "C" {
 #include <libavutil/frame.h>
@@ -24,13 +22,20 @@ extern "C" {
 #include <libavutil/pixfmt.h>
 }
 
-#ifdef __APPLE__
+#if defined(NIDIUM_METAL)
+#include <CoreVideo/CoreVideo.h>
+
+#include "Graphics/MetalContext.h"
+#elif defined(__APPLE__)
 /* First : it silences the deprecation of OpenGL */
 #include "Graphics/GLHeader.h"
 
 #include <CoreVideo/CoreVideo.h>
 #include <OpenGL/CGLIOSurface.h>
 #include <OpenGL/OpenGL.h>
+
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+#include "include/gpu/ganesh/gl/GrGLTypes.h"
 
 #include "Frontend/Context.h"
 #include "Graphics/GLContext.h"
@@ -147,7 +152,9 @@ static sk_sp<SkImage> ImageFromPlanes(GrRecordingContext *context, const AVFrame
 namespace {
 struct SurfaceTextures
 {
+#ifndef NIDIUM_METAL
     GLuint m_Textures[2] = { 0, 0 };
+#endif
     CVPixelBufferRef m_Buffer = nullptr;
 
     /* Called by Skia once the GPU doesn't use the textures anymore */
@@ -155,9 +162,11 @@ struct SurfaceTextures
     {
         SurfaceTextures *self = static_cast<SurfaceTextures *>(arg);
 
+#ifndef NIDIUM_METAL
         if (self->m_Textures[0] || self->m_Textures[1]) {
             NIDIUM_GL_CALL_MAIN(DeleteTextures(2, self->m_Textures));
         }
+#endif
         /* VideoToolbox can now decode another frame in it */
         CVPixelBufferRelease(self->m_Buffer);
 
@@ -168,8 +177,8 @@ struct SurfaceTextures
 
 /*
     A frame decoded by VideoToolbox is an IOSurface with two planes (Y, then
-    CbCr) : each one becomes a rectangle texture referring to the memory of
-    the surface, without any copy.
+    CbCr) : each one becomes a texture referring to the memory of the surface,
+    without any copy (a texture of Metal, or a rectangle texture of OpenGL).
 */
 static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFrame *frame)
 {
@@ -199,6 +208,15 @@ static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFram
     GrBackendTexture backendTextures[SkYUVAInfo::kMaxPlanes];
     bool ok = true;
 
+#ifdef NIDIUM_METAL
+    for (int i = 0; i < 2 && ok; i++) {
+        ok = MetalContext::WrapIOSurface(
+            surface, i, i == 0 ? MetalContext::kR8_Format : MetalContext::kRG8_Format,
+            static_cast<int>(CVPixelBufferGetWidthOfPlane(buffer, i)),
+            static_cast<int>(CVPixelBufferGetHeightOfPlane(buffer, i)),
+            &backendTextures[i]);
+    }
+#else
     NIDIUM_GL_CALL_MAIN(GenTextures(2, textures->m_Textures));
 
     for (int i = 0; i < 2 && ok; i++) {
@@ -225,6 +243,7 @@ static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFram
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_RECTANGLE, 0));
     /* Skia tracks what is bound */
     direct->resetContext(kTextureBinding_GrGLBackendState);
+#endif
 
     if (!ok) {
         SurfaceTextures::Release(textures);

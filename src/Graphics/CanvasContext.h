@@ -77,7 +77,16 @@ public:
     */
     bool hasShader() const
     {
-        return (m_GLState->getProgram() != 0);
+        return m_GLState && m_GLState->getProgram() != 0;
+    }
+
+    /*
+        Whether the canvas is drawn on the window by its own OpenGL state (a
+        shader, deformed vertices) rather than by Skia
+    */
+    bool hasOwnGLState() const
+    {
+        return m_GLState && !m_GLState->isShared();
     }
 
     /*
@@ -85,7 +94,7 @@ public:
     */
     uint32_t getProgram() const
     {
-        return m_GLState->getProgram();
+        return m_GLState ? m_GLState->getProgram() : 0;
     }
 
     /* Null once the canvas is destroyed, or has another context */

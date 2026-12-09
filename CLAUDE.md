@@ -32,7 +32,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -331,7 +331,16 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
   option that changes the public headers goes there, not in the `CMakeLists.txt` files.
-- Ganesh is built with its OpenGL backend and, on macOS, its Metal one (`SK_METAL`). Only the OpenGL one is used so far.
+- Ganesh is built with its OpenGL backend and, on macOS, its Metal one (`SK_METAL`): the same Skia API for both.
+- `NIDIUM_METAL` (macOS, off by default until the shaders of the 2D canvases are ported) builds a frontend without
+  any OpenGL context: `Graphics::MetalContext` (Objective-C++ behind a C++ header) owns the device, the queue and
+  the `CAMetalLayer` of the window. Each frame draws straight in the texture of the next drawable of the layer
+  (`SkiaContext::useNextWindowSurface()`, then `UIInterface::present()`); the drawable is kept until the next one, so
+  the window can be read back (`readScreenPixel()`). The IOSurfaces of WebGL and of the video frames are wrapped as
+  textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
+  are null in such a build: what is specific is under `#ifdef NIDIUM_METAL`, and nothing may call OpenGL.
+  Build it next to the others: `cmake --preset release -B build/metal -DNIDIUM_METAL=ON -DNIDIUM_SERVER=OFF
+  -DNIDIUM_BIN_DIR=$PWD/bin-metal`. 231 of the 240 frontend tests pass (the 5 others use canvas shaders).
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL
@@ -437,9 +446,11 @@ Already hit once, worth checking first when something behaves differently than o
   `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of the system for the whole
   executable), and WebGL uses it (see the Skia section). What a context draws is shared through an IOSurface, which
   doesn't depend on what Skia draws with.
-  Left: the shaders of the 2D canvases (`setShader()`, deformed vertices: `CanvasContext::preComposeOn()`, the last
-  direct use of OpenGL in the compositor), then Skia itself (Graphite on Metal), the window (a `CAMetalLayer`), the
-  video frames (IOSurface as Metal textures) and the image of a WebGL canvas (`ANGLEContext::image()`).
+  With `NIDIUM_METAL`, Skia (Ganesh) draws with Metal in a `CAMetalLayer`, and the video frames and the WebGL
+  canvases are textures of Metal (see the Skia section).
+  Left: the shaders of the 2D canvases (`setShader()`, deformed vertices: `CanvasContext::preComposeOn()`), which
+  need OpenGL and are refused by a Metal build; they can go through ANGLE as WebGL does. Then `NIDIUM_METAL` can be
+  the default on macOS. Graphite could replace Ganesh once Linux has a Vulkan path.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
 - Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.

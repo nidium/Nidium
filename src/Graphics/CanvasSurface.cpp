@@ -114,6 +114,15 @@ void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
     }
 }
 
+void CanvasSurface::setSurface(sk_sp<SkSurface> newSurface)
+{
+    if (m_SkiaSurface) {
+        newSurface->getCanvas()->setMatrix(m_SkiaSurface->getCanvas()->getLocalToDevice());
+    }
+
+    m_SkiaSurface = newSurface;
+}
+
 bool CanvasSurface::canBeClaimed(int width, int height)
 {
     if (m_Width == width && m_Height == height) {

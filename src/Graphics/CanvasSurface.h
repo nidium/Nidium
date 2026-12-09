@@ -43,6 +43,12 @@ public:
         int height, bool addToCache = false);
 
     /*
+        Draw in |newSurface| from now on : nothing is copied, only the matrix
+        is kept. For the window, which has a new surface at each frame (Metal).
+    */
+    void setSurface(sk_sp<SkSurface> newSurface);
+
+    /*
         Let Skia use multisampling on this surface. Big paths are then drawn by the GPU
         rather than by the CPU (much faster), but that needs a lot of memory : ~40
         more bytes per pixel.

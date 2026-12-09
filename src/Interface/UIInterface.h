@@ -30,6 +30,9 @@ class NML;
 namespace Binding{
 class JSWindow;
 }
+namespace Graphics {
+class MetalContext;
+}
 
 namespace Interface {
 
@@ -323,6 +326,15 @@ public:
         return m_MainGLCtx;
     }
 
+    /* What draws the window in a build with NIDIUM_METAL, null otherwise */
+    Graphics::MetalContext *getMetalContext() const
+    {
+        return m_Metal;
+    }
+
+    /* Show the frame that was drawn */
+    void present();
+
     SDL_GLContext createSharedContext(bool webgl = false);
 
 
@@ -449,6 +461,9 @@ protected:
 
     UIConsole *m_Console;
     SDL_GLContext m_MainGLCtx;
+    Graphics::MetalContext *m_Metal = nullptr;
+    /* Size of m_FrameBuffer, in bytes */
+    size_t m_FrameBufferSize = 0;
     SystemMenu m_SystemMenu;
 
     bool m_CursorNeedsUpdate = false;

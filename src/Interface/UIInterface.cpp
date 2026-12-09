@@ -18,6 +18,14 @@
 #include "Frontend/Context.h"
 #include "Frontend/InputHandler.h"
 #include "Graphics/GLHeader.h"
+#ifdef NIDIUM_METAL
+#include "Binding/JSCanvas2DContext.h"
+#include "Graphics/CanvasHandler.h"
+#include "Graphics/MetalContext.h"
+#include "Graphics/SkiaContext.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
+#endif
 #include "Binding/JSWindow.h"
 #include "SDL_keycode_translate.h"
 
@@ -78,9 +86,15 @@ bool UIInterface::createWindow(int width, int height)
         /* Ignored by SDL if it isn't initialized */
         this->setGLContextAttribute();
 
+#ifdef NIDIUM_METAL
+        m_Win = SDL_CreateWindow(
+            "nidium", width, height,
+            SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+#else
         m_Win = SDL_CreateWindow(
             "nidium", width, height,
             SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+#endif
 
         if (m_Win == NULL) {
             ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't create window (SDL)");
@@ -92,10 +106,17 @@ bool UIInterface::createWindow(int width, int height)
         m_Width  = width;
         m_Height = height;
 
+#ifdef NIDIUM_METAL
+        /* No OpenGL context : the window is a layer of Metal */
+        if ((m_Metal = Graphics::MetalContext::Create(m_Win)) == NULL) {
+            return false;
+        }
+#else
         if ((m_MainGLCtx = SDL_GL_CreateContext(m_Win)) == NULL) {
             ndm_logf(NDM_LOG_ERROR, "UIInterface", "Failed to create OpenGL context : %s", SDL_GetError());
             return false;
         }
+#endif
 
         this->initControls();
 
@@ -105,6 +126,9 @@ bool UIInterface::createWindow(int width, int height)
         */
         SDL_StartTextInput(m_Win);
 
+#ifdef NIDIUM_METAL
+        m_Metal->setDisplaySync(!m_DisplayPaced);
+#else
         /*
             Enable vertical sync
         */
@@ -114,6 +138,7 @@ bool UIInterface::createWindow(int width, int height)
 
         // glViewport(0, 0, width*2, height*2);
         ndm_logf(NDM_LOG_INFO, "UIInterface", "OpenGL version : %s", glGetString(GL_VERSION));
+#endif
 
         this->onWindowCreated();
 
@@ -353,6 +378,11 @@ void UIInterface::startDisplayPacing()
         this->makeMainGLCurrent();
         SDL_GL_SetSwapInterval(0);
     }
+#ifdef NIDIUM_METAL
+    if (m_Metal) {
+        m_Metal->setDisplaySync(false);
+    }
+#endif
 }
 
 void UIInterface::stopDisplayPacing()
@@ -369,6 +399,11 @@ void UIInterface::stopDisplayPacing()
         this->makeMainGLCurrent();
         SDL_GL_SetSwapInterval(NIDIUM_VSYNC);
     }
+#ifdef NIDIUM_METAL
+    if (m_Metal) {
+        m_Metal->setDisplaySync(true);
+    }
+#endif
 }
 
 /* From the thread of the display link */
@@ -465,6 +500,7 @@ void UIInterface::tick(uint64_t frameTime)
         uii->m_NidiumCtx->frame(true);
     }
 
+#ifndef NIDIUM_METAL
     if (uii->getFBO() != 0 && uii->m_NidiumCtx) {
         glReadBuffer(GL_COLOR_ATTACHMENT0);
 
@@ -473,9 +509,10 @@ void UIInterface::tick(uint64_t frameTime)
         uint8_t *pdata = uii->getFrameBufferData();
 
         uii->m_NidiumCtx->rendered(pdata, uii->getWidth(), uii->getHeight());
-    } else {
-        uii->makeMainGLCurrent();
-        SDL_GL_SwapWindow(uii->m_Win);
+    } else
+#endif
+    {
+        uii->present();
     }
 
     ttfps++;
@@ -512,6 +549,18 @@ bool UIInterface::makeMainGLCurrent()
 {
     if (!m_MainGLCtx) return false;
     return SDL_GL_MakeCurrent(this->m_Win, m_MainGLCtx);
+}
+
+void UIInterface::present()
+{
+#ifdef NIDIUM_METAL
+    if (m_Metal) {
+        m_Metal->present(Graphics::SkiaContext::GetGrContext());
+    }
+#else
+    this->makeMainGLCurrent();
+    SDL_GL_SwapWindow(m_Win);
+#endif
 }
 
 SDL_GLContext UIInterface::getCurrentGLContext()
@@ -578,6 +627,13 @@ void UIInterface::quit()
 
 void UIInterface::refresh()
 {
+#ifdef NIDIUM_METAL
+    if (this->m_NidiumCtx) {
+        this->m_NidiumCtx->frame();
+    }
+
+    this->present();
+#else
     int oswap = 0;
 
     SDL_GL_GetSwapInterval(&oswap);
@@ -591,6 +647,7 @@ void UIInterface::refresh()
     SDL_GL_SwapWindow(this->m_Win);
 
     SDL_GL_SetSwapInterval(oswap);
+#endif
 }
 
 static void SignalHandler(int sig)
@@ -705,7 +762,7 @@ void UIInterface::setWindowFrame(int x, int y, int w, int h)
 
 void UIInterface::toggleOfflineBuffer(bool val)
 {
-#ifndef NIDIUM_OPENGLES
+#if !defined(NIDIUM_OPENGLES) && !defined(NIDIUM_METAL)
     if (val && !m_ReadPixelInBuffer) {
         this->initPBOs();
     } else if (!val && m_ReadPixelInBuffer) {
@@ -722,6 +779,10 @@ void UIInterface::initPBOs()
     if (m_ReadPixelInBuffer) {
         return;
     }
+
+#ifdef NIDIUM_METAL
+    return;
+#endif
 
     float pixelRatio = SystemInterface::GetInstance()->backingStorePixelRatio();
     uint32_t screenPixelSize = m_Width * pixelRatio * m_Height * pixelRatio * 4;
@@ -748,13 +809,32 @@ uint8_t *UIInterface::readScreenPixel()
     */
     this->makeMainGLCurrent();
 
-    if (!m_ReadPixelInBuffer) {
-        this->toggleOfflineBuffer(true);
-    }
-
     float pixelRatio = SystemInterface::GetInstance()->backingStorePixelRatio();
     int width = m_Width * pixelRatio;
     int height = m_Height * pixelRatio;
+
+#ifdef NIDIUM_METAL
+    /* The image the window shows is kept by the layer : read from its texture */
+    size_t size = static_cast<size_t>(width) * height * 4;
+
+    if (size != m_FrameBufferSize) {
+        free(m_FrameBuffer);
+        m_FrameBuffer     = static_cast<uint8_t *>(calloc(1, size));
+        m_FrameBufferSize = m_FrameBuffer ? size : 0;
+    }
+
+    if (!m_FrameBuffer || !m_Metal
+        || !m_Metal->readPixels(Graphics::SkiaContext::GetGrContext(),
+                                m_FrameBuffer, width, height)) {
+        ndm_log(NDM_LOG_ERROR, "UIInterface", "Failed to read the window");
+        return NULL;
+    }
+
+    return m_FrameBuffer;
+#else
+    if (!m_ReadPixelInBuffer) {
+        this->toggleOfflineBuffer(true);
+    }
 
     glReadBuffer(GL_COLOR_ATTACHMENT0);
 
@@ -786,10 +866,15 @@ uint8_t *UIInterface::readScreenPixel()
     m_PBOs.pbo[NUM_PBOS - 1] = temp;
 
     return m_FrameBuffer;
+#endif
 }
 
 int UIInterface::useOffScreenRendering(bool val)
 {
+#ifdef NIDIUM_METAL
+    /* Nothing uses it */
+    return 0;
+#endif
     if (!val && m_IsOffscreen) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         m_IsOffscreen = false;
@@ -878,11 +963,24 @@ void UIInterface::stopApplication()
 
     m_PendingRefresh = false;
 
+#ifdef NIDIUM_METAL
+    if (m_Metal) {
+        GrDirectContext *gr = Graphics::SkiaContext::GetGrContext();
+        /* The surfaces of the application that ended are gone : a new one */
+        sk_sp<SkSurface> surface = m_Metal->nextSurface(gr);
+
+        if (surface) {
+            surface->getCanvas()->clear(0xffffffff);
+            m_Metal->present(gr);
+        }
+    }
+#else
     glClearColor(1, 1, 1, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     /* Also clear the front buffer */
     SDL_GL_SwapWindow(this->m_Win);
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+#endif
 }
 
 void UIInterface::restartApplication(const char *path)
