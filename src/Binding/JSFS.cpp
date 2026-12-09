@@ -139,6 +139,7 @@ bool JSFS::JS_readDir(JSContext *cx, JS::CallArgs &args)
 
     Task *task = new Task();
     task->setFunction(JSFSAsyncHandler::readDirTask);
+    task->setDisposer([](Task *dropped) { free(dropped->m_Args[0].toPtr()); });
     task->m_Args[0].set(strdup(cpath.ptr()));
 
     handler->setCallback(0, args[1].toObjectOrNull());

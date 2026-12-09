@@ -87,7 +87,7 @@ The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests
 image of) one started before they were added.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (93 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (101 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -115,7 +115,11 @@ Other tools:
 ## Architecture
 
 - `src/Core`: context, messages between threads (`Messages`/`SharedMessages`), paths & URL schemes (`Path`), LevelDB (`DB`).
-  A class running tasks on the workers (`Managed`) calls `cancelTasks()` first in its destructor, and one that owns the
+  The tasks of a `Managed` object (`addTask()`) run one after the other, in order, on worker threads created when they
+  are needed (8 at most, `TaskManager`): an object with tasks waits in one list shared by the workers, which take one
+  task at a time, so a slow object doesn't delay the others. A task that is dropped (`cancelTasks()`, end of the
+  manager) gets its disposer called instead (`Task::setDisposer()`), to release what its arguments own.
+  A class running tasks calls `cancelTasks()` first in its destructor, and one that owns the
   payload of its messages (`onMessageLost()`) calls `cleanupMessages()` there: the base destructors run too late for both.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...

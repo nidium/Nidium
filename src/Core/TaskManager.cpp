@@ -9,7 +9,9 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include <atomic>
 
+#include "Core/Utils.h"
 
 namespace Nidium {
 namespace Core {
@@ -17,192 +19,173 @@ namespace Core {
 // {{{ Preamble
 static pthread_key_t gManager = 0;
 
-void *TaskManager_Worker(void *arg)
+struct TaskManager::Queue
 {
-    return static_cast<TaskManager::workerInfo *>(arg)->work();
-}
-// }}}
+    std::mutex lock;
+    /* Signaled each time a task of the object is done */
+    std::condition_variable done;
+    std::deque<Task *> tasks;
+    /* A worker is executing a task of the object, which is not in |tasks| */
+    bool running = false;
+    /* In the list of the manager, or held by a worker */
+    bool scheduled = false;
+    /* Tasks added and not done yet. Written with the lock held */
+    std::atomic<int> pending{0};
 
-// {{{ TaskManager::workerInfo
-void *TaskManager::workerInfo::work()
-{
-    for (;;) {
-        pthread_mutex_lock(&m_Lock);
-        while (!m_Stop && !m_Messages.hasPendingMessages()) {
-            pthread_cond_wait(&m_Cond, &m_Lock);
+    /* The tasks that didn't start will never do */
+    void dropTasks(std::unique_lock<std::mutex> &held)
+    {
+        std::deque<Task *> dropped;
+
+        dropped.swap(tasks);
+        pending -= static_cast<int>(dropped.size());
+
+        /* The disposers are not called with the lock held */
+        held.unlock();
+        for (Task *task : dropped) {
+            task->drop();
         }
-        bool stop = m_Stop;
-        pthread_mutex_unlock(&m_Lock);
-
-        if (stop) {
-            return NULL;
-        }
-
-        for (;;) {
-            Task *task       = nullptr;
-            Managed *managed = nullptr;
-
-            /*
-                Taking a task and locking its object is a single step for
-                cancelTasksFor() : a task is either still in the queue, or
-                its object is locked until the task is done.
-            */
-            pthread_mutex_lock(&m_DispatchLock);
-            SharedMessages::Message *msg = m_Messages.readMessage();
-            if (msg) {
-                task    = static_cast<Task *>(msg->dataPtr());
-                managed = task->getObject();
-                managed->lockTasks();
-            }
-            pthread_mutex_unlock(&m_DispatchLock);
-
-            if (!msg) {
-                break;
-            }
-
-            task->getFunction()(task);
-
-            managed->m_TaskQueued--;
-            /* |managed| can be deleted as soon as it's unlocked */
-            managed->unlockTasks();
-
-            delete task;
-            delete msg;
-        }
+        held.lock();
     }
-    return NULL;
-}
-
-void TaskManager::workerInfo::cancelTasksFor(Managed *obj)
-{
-    pthread_mutex_lock(&m_DispatchLock);
-    m_Messages.delMessagesForDest(obj);
-    pthread_mutex_unlock(&m_DispatchLock);
-
-    /* Wait for the task being executed, if any */
-    obj->lockTasks();
-    obj->unlockTasks();
-}
-
-void TaskManager::workerInfo::stop()
-{
-    if (m_Stop) {
-        return;
-    }
-    PthreadAutoLock npal(&m_Lock);
-    m_Stop = true;
-    pthread_cond_signal(&m_Cond);
-}
-
-void TaskManager::workerInfo::waitTerminate()
-{
-    pthread_join(m_Handle, NULL);
-}
-
-void TaskManager_workerInfo_MessageCleaner(const SharedMessages::Message &msg)
-{
-    Task *task = static_cast<Task *>(msg.dataPtr());
-    delete task;
-}
-
-TaskManager::workerInfo::workerInfo() : m_Stop(false), m_Manager(NULL)
-{
-    pthread_mutex_init(&m_Lock, NULL);
-    pthread_mutex_init(&m_DispatchLock, NULL);
-    pthread_cond_init(&m_Cond, NULL);
-
-    m_Messages.setCleaner(TaskManager_workerInfo_MessageCleaner);
-}
-
-TaskManager::workerInfo::~workerInfo()
-{
-    this->stop();
-    pthread_join(m_Handle, NULL);
-
-    m_Messages.delMessagesForDest(NULL);
-}
-
-void TaskManager::workerInfo::run()
-{
-    m_Stop = false;
-    pthread_create(&m_Handle, NULL, TaskManager_Worker, this);
-}
-
-void TaskManager::workerInfo::addTask(Task *task)
-{
-    SharedMessages::Message *msg = new SharedMessages::Message(task, 0);
-
-    /*
-        Set the caller as destination so that messages
-        can be deleted "per caller" in a worker
-        (in case a worker handle multiple caller/task)
-    */
-    msg->setDest(task->getObject());
-    m_Messages.postMessage(msg);
-
-    PthreadAutoLock npal(&m_Lock);
-    pthread_cond_signal(&m_Cond);
-}
+};
 // }}}
 
 // {{{ TaskManager
 TaskManager::TaskManager()
 {
-    m_Threadpool.count = 0;
-    m_Threadpool.size  = NIDIUM_TASKMANAGER_MAX_THREAD;
-
-    m_Threadpool.worker = new workerInfo[NIDIUM_TASKMANAGER_MAX_THREAD];
-
-    this->createWorker(NIDIUM_TASKMANAGER_MAX_IDLE_THREAD);
 }
 
-int TaskManager::createWorker(int count)
+bool TaskManager::RunOne(Queue &queue)
 {
-    int actualCount = count;
+    Task *task;
+
+    {
+        std::lock_guard<std::mutex> lock(queue.lock);
+
+        if (queue.tasks.empty()) {
+            /* Cancelled since the object was scheduled */
+            queue.scheduled = false;
+            return false;
+        }
+
+        task = queue.tasks.front();
+        queue.tasks.pop_front();
+        queue.running = true;
+    }
 
     /*
-        Thread pool is full
+        The object can't be destroyed while |running| is set : its
+        destructor waits in cancelTasks().
     */
-    if (m_Threadpool.size == m_Threadpool.count) {
-        return 0;
+    Managed *managed = task->getObject();
+
+    managed->lockTasks();
+    task->getFunction()(task);
+    managed->unlockTasks();
+
+    delete task;
+
+    std::lock_guard<std::mutex> lock(queue.lock);
+
+    /* From here the object may be gone : only the queue is used */
+    queue.running = false;
+    queue.pending--;
+
+    bool more = !queue.tasks.empty();
+    if (!more) {
+        queue.scheduled = false;
     }
+
+    queue.done.notify_all();
+
+    return more;
+}
+
+void TaskManager::work()
+{
+    std::unique_lock<std::mutex> lock(m_Lock);
+
+    for (;;) {
+        m_Cond.wait(lock, [this] { return m_Stop || !m_Ready.empty(); });
+
+        if (m_Stop) {
+            return;
+        }
+
+        std::shared_ptr<Queue> queue = std::move(m_Ready.front());
+        m_Ready.pop_front();
+        m_Busy++;
+
+        lock.unlock();
+        /* One task, then the object goes back to the end of the list */
+        bool more = RunOne(*queue);
+        lock.lock();
+
+        m_Busy--;
+
+        if (more) {
+            m_Ready.push_back(std::move(queue));
+        }
+    }
+}
+
+void TaskManager::schedule(const std::shared_ptr<Queue> &queue)
+{
+    std::lock_guard<std::mutex> lock(m_Lock);
+
+    if (m_Stop) {
+        /* The task stays in its queue until its object cancels it */
+        return;
+    }
+
+    m_Ready.push_back(queue);
+
     /*
-        Limit reached
+        Each worker that isn't executing a task takes one object of the
+        list : one more is needed when there are more objects than that.
     */
-    if (m_Threadpool.count + count > m_Threadpool.size) {
-        actualCount
-            = count - ((m_Threadpool.count + count) - m_Threadpool.size);
+    size_t available = m_Workers.size() - m_Busy;
+
+    if (m_Ready.size() > available
+        && m_Workers.size() < NIDIUM_TASKMANAGER_MAX_THREAD) {
+        m_Workers.emplace_back([this] { this->work(); });
     }
 
-    for (int i = 0; i < actualCount; i++) {
-
-        workerInfo *worker = &m_Threadpool.worker[m_Threadpool.count + i];
-
-        worker->setManager(this);
-        worker->run();
-    }
-
-    m_Threadpool.count += actualCount;
-
-    return actualCount;
+    m_Cond.notify_one();
 }
 
 void TaskManager::stopAll()
 {
-    int count = m_Threadpool.count, i;
-    for (i = 0; i < count; i++) {
-        m_Threadpool.worker[i].stop();
+    std::vector<std::thread> workers;
+    std::deque<std::shared_ptr<Queue>> ready;
+
+    {
+        std::lock_guard<std::mutex> lock(m_Lock);
+
+        m_Stop = true;
+        workers.swap(m_Workers);
+        ready.swap(m_Ready);
     }
 
-    for (i = 0; i < count; i++) {
-        m_Threadpool.worker[i].waitTerminate();
-        m_Threadpool.worker[i].getMessages()->delMessagesForDest(NULL);
+    m_Cond.notify_all();
+
+    for (std::thread &worker : workers) {
+        worker.join();
+    }
+
+    for (std::shared_ptr<Queue> &queue : ready) {
+        std::unique_lock<std::mutex> lock(queue->lock);
+
+        queue->scheduled = false;
+        queue->dropTasks(lock);
     }
 }
 
-TaskManager::workerInfo *TaskManager::getAvailableWorker()
+int TaskManager::workersCount()
 {
-    return &m_Threadpool.worker[rand() % m_Threadpool.count];
+    std::lock_guard<std::mutex> lock(m_Lock);
+
+    return static_cast<int>(m_Workers.size());
 }
 
 TaskManager *TaskManager::GetManager()
@@ -231,17 +214,27 @@ void TaskManager::CreateManager()
 
 TaskManager::~TaskManager()
 {
-    /*
-        It's faster to stop all the
-        worker at the same time
-    */
     this->stopAll();
-    delete[] m_Threadpool.worker;
-    pthread_setspecific(gManager, NULL);
+
+    if (GetManager() == this) {
+        pthread_setspecific(gManager, NULL);
+    }
 }
 // }}}
 
 // {{{ Managed
+Managed::Managed()
+{
+    m_Manager = TaskManager::GetManager();
+    pthread_mutex_init(&m_Lock, NULL);
+}
+
+Managed::~Managed()
+{
+    this->cancelTasks();
+    pthread_mutex_destroy(&m_Lock);
+}
+
 void Managed::lockTasks()
 {
     pthread_mutex_lock(&m_Lock);
@@ -252,28 +245,55 @@ void Managed::unlockTasks()
     pthread_mutex_unlock(&m_Lock);
 }
 
+int Managed::tasksQueued() const
+{
+    return m_Queue ? m_Queue->pending.load() : 0;
+}
+
 void Managed::cancelTasks()
 {
-    if (m_Worker) {
-        m_Worker->cancelTasksFor(this);
+    if (!m_Queue) {
+        return;
     }
+
+    std::unique_lock<std::mutex> lock(m_Queue->lock);
+
+    m_Queue->dropTasks(lock);
+
+    /* Wait for the task being executed, if any */
+    m_Queue->done.wait(lock, [this] { return !m_Queue->running; });
 }
 
 void Managed::addTask(Task *task)
 {
     if (m_Manager == NULL) {
         ndm_log(NDM_LOG_WARN, "TaskManager", "addTask() : Unknown manager");
+        task->drop();
         return;
     }
-    if (m_Worker == NULL) {
-        m_Worker = m_Manager->getAvailableWorker();
+
+    if (!m_Queue) {
+        m_Queue = std::make_shared<TaskManager::Queue>();
     }
 
     task->setObject(this);
 
-    m_TaskQueued++;
+    bool schedule;
 
-    m_Worker->addTask(task);
+    {
+        std::lock_guard<std::mutex> lock(m_Queue->lock);
+
+        m_Queue->tasks.push_back(task);
+        m_Queue->pending++;
+
+        /* Otherwise the worker that has the queue sees the new task */
+        schedule           = !m_Queue->scheduled;
+        m_Queue->scheduled = true;
+    }
+
+    if (schedule) {
+        m_Manager->schedule(m_Queue);
+    }
 }
 // }}}
 

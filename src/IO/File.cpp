@@ -158,6 +158,24 @@ File::~File()
 // {{{ Tasks implementation
 
 /*
+    A task that will never be executed : release what File_dispatchTask()
+    would have
+*/
+static void File_disposeTask(Task *task)
+{
+    switch (task->m_Args[0].toInt64()) {
+        case kFileTask_Open:
+            free(task->m_Args[1].toPtr());
+            break;
+        case kFileTask_Write:
+            free(task->m_Args[2].toPtr());
+            break;
+        default:
+            break;
+    }
+}
+
+/*
     /!\ Exec in a worker thread
 */
 void File_dispatchTask(Task *task)
@@ -405,6 +423,7 @@ void File::open(const char *mode, void *arg)
     task->m_Args[7].set(arg);
 
     task->setFunction(File_dispatchTask);
+    task->setDisposer(File_disposeTask);
 
     this->addTask(task);
 }
@@ -416,6 +435,7 @@ void File::close(void *arg)
     task->m_Args[7].set(arg);
 
     task->setFunction(File_dispatchTask);
+    task->setDisposer(File_disposeTask);
 
     this->addTask(task);
 }
@@ -428,6 +448,7 @@ void File::read(size_t size, void *arg)
     task->m_Args[7].set(arg);
 
     task->setFunction(File_dispatchTask);
+    task->setDisposer(File_disposeTask);
 
     this->addTask(task);
 }
@@ -444,6 +465,7 @@ void File::write(char *buf, size_t size, void *arg)
     task->m_Args[7].set(arg);
 
     task->setFunction(File_dispatchTask);
+    task->setDisposer(File_disposeTask);
 
     this->addTask(task);
 }
@@ -456,6 +478,7 @@ void File::seek(size_t pos, void *arg)
     task->m_Args[7].set(arg);
 
     task->setFunction(File_dispatchTask);
+    task->setDisposer(File_disposeTask);
 
     this->addTask(task);
 }
@@ -467,6 +490,7 @@ void File::listFiles(void *arg)
     task->m_Args[7].set(arg);
 
     task->setFunction(File_dispatchTask);
+    task->setDisposer(File_disposeTask);
 
     this->addTask(task);
 }
