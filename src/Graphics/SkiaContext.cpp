@@ -14,6 +14,9 @@
 #include <unistd.h>
 #include <math.h>
 
+#include <string>
+#include <unordered_map>
+
 #define NIDIUM_SKIA_CACHE_MAX_BYTES (256 * 1024 * 1024)
 
 /* Samples per pixel, for what is antialiased with multisampling */
@@ -1476,9 +1479,28 @@ void SkiaContext::setFontType(const char *str, JSDocument *doc)
         tf = doc->getFont(str);
     }
 
-    /* Returns the default font when there is no font named |str| */
     if (!tf) {
-        tf = GetFontMgr()->legacyMakeTypeface(str, SkFontStyle());
+        /*
+            Asking the system for a font by its name takes 0.1 ms on macOS,
+            and applications set the font before each text they draw.
+            (Contexts are only used by the main thread.)
+        */
+        static std::unordered_map<std::string, sk_sp<SkTypeface>> systemFonts;
+
+        auto found = systemFonts.find(str);
+
+        if (found != systemFonts.end()) {
+            tf = found->second;
+        } else {
+            /* Returns the default font when there is no font named |str| */
+            tf = GetFontMgr()->legacyMakeTypeface(str, SkFontStyle());
+
+            if (systemFonts.size() >= 256) {
+                systemFonts.clear();
+            }
+
+            systemFonts.emplace(str, tf);
+        }
     }
 
     if (tf) {
