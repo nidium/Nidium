@@ -1583,6 +1583,20 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
     NIDIUM_GL_CALL_MAIN(BindVertexArray(0));
 }
 
+sk_sp<SkImage> Canvas2DContext::composeImage()
+{
+    /* A shader or deformed vertices : drawn with the program of the canvas */
+    if (!m_GLState || !m_GLState->isShared()) {
+        return nullptr;
+    }
+
+    /*
+        Not a copy : the image shares the texture of the surface as long as
+        nothing else is drawn on it, and the surface keeps it until then.
+    */
+    return m_Skia->getSurface()->makeImageSnapshot();
+}
+
 uint32_t Canvas2DContext::attachShader(const char *string)
 {
     uint32_t program = this->createProgram(string);

@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 121 server tests pass, and 229 of the 233 frontend ones. Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 230 of the 234 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -151,7 +151,11 @@ Other tools:
   Only the main context has a loader: `import()` is rejected in a `Thread`.
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`) or WebGL (`Canvas3DContext`). `Frontend::Context` composes the
-  tree on screen.
+  tree on screen (`Context::frame()`): Skia draws the 2D canvases in the framebuffer of the window, each run of them
+  as one set of images (`CanvasContext::composeImage()` gives the texture of a canvas, not a copy; drawing them one
+  by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
+  program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
+  its state reset after.
   A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
   composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
   same size, or released after 1 to 2s (`SurfaceCache::sweep()`).

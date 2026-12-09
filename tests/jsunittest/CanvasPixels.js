@@ -802,6 +802,49 @@ Tests.registerAsync("Canvas composition", function(next) {
     });
 }, 3000);
 
+Tests.registerAsync("Canvas composition order and clip", function(next) {
+    var add = function(parent, color, left, top, size, position) {
+        var canvas = new Canvas(size, size), ctx = canvas.getContext("2d");
+        canvas.position = position || "absolute";
+        canvas.left = left;
+        canvas.top = top;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, size, size);
+        parent.add(canvas);
+        return canvas;
+    };
+    // A canvas drawn by its own program between two that aren't
+    var bottom = add(document.canvas, "red", 10, 10, 60);
+    var middle = add(document.canvas, "red", 30, 10, 60);
+    var top = add(document.canvas, "blue", 50, 10, 60);
+    // A parent hides what its children draw outside of it
+    var parent = add(document.canvas, "red", 150, 10, 40);
+    var child = add(parent, "blue", 20, 10, 40, "relative");
+    var translucentChild = add(parent, "blue", 0, 30, 10, "relative");
+
+    middle.getContext("2d").attachFragmentShader(
+        "void main(void) { gl_FragColor = texture2D(n_texture, n_TexCoord).grba; }");
+    parent.overflow = false;
+    parent.opacity = 0.5;
+
+    readScreen(function(screen) {
+        [bottom, middle, top, parent].forEach(function(canvas) { canvas.removeFromParent(); });
+
+        assertColor(screen(20, 40), RED, "first canvas");
+        assertColor(screen(40, 40), GREEN, "canvas with a shader, above the first");
+        assertColor(screen(60, 40), BLUE, "last canvas, above the shader");
+        assertColor(screen(100, 40), BLUE, "last canvas");
+
+        assertColor(screen(160, 15), [255, 127, 127, 255], "parent");
+        // The opacity of the parent is the one of its children too
+        assertColor(screen(180, 30), [127, 63, 191, 255], "child inside its parent");
+        assertColor(screen(200, 30), WHITE, "child outside its parent");
+        assertColor(screen(180, 55), WHITE, "child under its parent");
+        assertColor(screen(155, 45), [127, 63, 191, 255], "second child");
+        next();
+    });
+}, 3000);
+
 // The surface of a canvas is replaced when it draws a lot of big paths
 Tests.registerAsync("Canvas with a lot of big paths", function(next) {
     var canvases = [false, true].map(function(withClip, i) {

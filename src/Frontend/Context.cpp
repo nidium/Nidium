@@ -501,21 +501,94 @@ void Context::frame(bool draw)
 
     m_UI->makeMainGLCurrent();
     rootctx->clear(0xffffffff);
-    rootctx->flush();
 
     /*
-        Compose canvas eachother on the main framebuffer
+        Compose the canvases on the framebuffer of the window. Skia draws
+        them, each run of canvases as one set of images (one flush for the
+        frame), but for the ones with their own OpenGL program (a shader,
+        WebGL) that are drawn directly : Skia is flushed before and gets
+        its state back after.
     */
-    m_RootHandler->getContext()->flush();
-    m_RootHandler->getContext()->resetGLContext();
-    /* We draw on the UI fbo */
-    glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
+    SkCanvas *rootCanvas = rootctx->getSkiaContext()->getCanvas();
+    float ratio          = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+    bool rawGL           = false;
+
+    std::vector<SkCanvas::ImageSetEntry> images;
+    images.reserve(compList.size());
+
+    auto drawImages = [&]() {
+        if (images.empty()) {
+            return;
+        }
+
+        if (rawGL) {
+            /* The state of OpenGL isn't the one Skia left */
+            rootctx->getSkiaContext()->resetGrBackendContext();
+            rawGL = false;
+        }
+
+        rootCanvas->experimental_DrawEdgeAAImageSet(
+            images.data(), images.size(), nullptr, nullptr,
+            SkSamplingOptions(SkFilterMode::kLinear), nullptr,
+            SkCanvas::kFast_SrcRectConstraint);
+
+        images.clear();
+    };
+
+    rootCanvas->save();
+    /* The positions are in device pixels */
+    rootCanvas->resetMatrix();
 
     m_Stats.composed = 0;
     for (auto &com : compList) {
+        CanvasContext *canvasctx = com.handler->m_Context;
+
         m_Stats.composed++;
-        com.handler->m_Context->preComposeOn(rootctx, com.left,
-            com.top, com.opacity, com.zoom, com.needClip ? &com.clip : nullptr);
+
+        if (sk_sp<SkImage> image = canvasctx->composeImage()) {
+            SkRect src = SkRect::MakeIWH(image->width(), image->height());
+            SkRect dst = src.makeOffset(com.left * ratio, com.top * ratio);
+
+            if (com.needClip) {
+                SkRect visible = dst;
+
+                /* Whole pixels, as a scissor */
+                if (!visible.intersect(SkRect::MakeLTRB(
+                        roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
+                        roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio)))) {
+                    continue;
+                }
+
+                src = visible.makeOffset(-dst.left(), -dst.top());
+                dst = visible;
+            }
+
+            /* Between two pixels the edges are smoothed */
+            bool aligned = dst.left() == roundf(dst.left()) && dst.top() == roundf(dst.top());
+
+            images.emplace_back(std::move(image), src, dst, static_cast<float>(com.opacity),
+                                aligned ? SkCanvas::kNone_QuadAAFlags : SkCanvas::kAll_QuadAAFlags);
+
+            continue;
+        }
+
+        drawImages();
+
+        rootctx->flush();
+        rootctx->resetGLContext();
+        /* We draw on the UI fbo */
+        glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
+        rawGL = true;
+
+        canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
+                                com.zoom, com.needClip ? &com.clip : nullptr);
+    }
+
+    drawImages();
+    rootCanvas->restore();
+
+    if (!rawGL) {
+        rootctx->flush();
     }
 
     this->triggerEvents();
@@ -523,7 +596,7 @@ void Context::frame(bool draw)
 
     m_UI->makeMainGLCurrent();
     /* Skia context is dirty after a call to layerize */
-    (static_cast<Canvas2DContext *>(m_RootHandler->getContext()))->getSkiaContext()->resetGrBackendContext();
+    rootctx->getSkiaContext()->resetGrBackendContext();
 
     m_Stats.repaint = 0;
     m_Stats.resize  = 0;

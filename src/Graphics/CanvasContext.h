@@ -13,6 +13,7 @@
 #include "Binding/JSApi.h"
 
 #include "include/core/SkM44.h"
+#include "include/core/SkImage.h"
 
 #include "Graphics/GLResources.h"
 #include "Graphics/ShaderNames.h"
@@ -173,6 +174,21 @@ public:
     static uint32_t CreatePassThroughProgram(GLResources &resource);
 
 
+    /*
+        What the canvas displays, as an image Skia draws in the window : the
+        texture of the canvas, not a copy. Null when the context has to be
+        drawn with preComposeOn().
+    */
+    virtual sk_sp<SkImage> composeImage()
+    {
+        return nullptr;
+    }
+
+    /*
+        Draws the texture of the canvas with OpenGL and the program of the
+        context (a shader, deformed vertices, WebGL) : Skia has to be
+        flushed before, and its state reset after.
+    */
     void preComposeOn(Binding::Canvas2DContext *layer,
                       float left,
                       float top,
