@@ -576,7 +576,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             this->checkLoaded();
         }
 
-        if (draw && m_Context && willDraw) {
+        if (draw && willDraw) {
 
             ComposeContext compctx = {
                 .handler  = this,
@@ -588,8 +588,15 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect()
             };
 
-            m_Context->markFrame(frame);
+            if (m_Context) {
+                m_Context->markFrame(frame);
+            }
 
+            /*
+                A canvas has no context (and no surface) until something is
+                drawn on it : it still gets the mouse events, and the paint
+                event during which its context can be created.
+            */
             this->dispatchMouseEvents(layerContext);
 
             /* XXX: This could mutate the current state
@@ -608,9 +615,12 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 return;
             }
 
-            compList.push_back(std::move(compctx));
+            /* Nothing to compose without a context */
+            if (m_Context) {
+                m_Context->markFrame(frame);
 
-            assert(m_Context != nullptr);
+                compList.push_back(std::move(compctx));
+            }
         }
     }
 

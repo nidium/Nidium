@@ -138,4 +138,46 @@ Tests.registerAsync("setAnimation (one after the other)", function(next) {
     };
 }, 3000);
 
+// A framework element only has a 2D context (a surface on the GPU) once it has something to paint
+Tests.registerAsync("Element context (created when there is something to paint)", function(next) {
+    var plain = document.createElement("section");
+    var painted = document.createElement("section");
+
+    for (var el of [plain, painted]) {
+        el.style.position = "absolute";
+        el.style.left = 0;
+        el.style.top = 0;
+        el.style.width = 50;
+        el.style.height = 50;
+    }
+
+    painted.style.backgroundColor = "#ff0000";
+
+    document.canvas.add(plain);
+    document.canvas.add(painted);
+
+    // They are loaded and painted with the next frame
+    setTimeout(function() {
+        Assert.equal(plain.__ctx, undefined, "An element without anything to paint shouldn't have a context");
+        Assert.notEqual(painted.__ctx, undefined, "An element with a background should have a context");
+
+        var data = painted.__ctx.getImageData(10, 10, 1, 1).data;
+        Assert.equal(Array.from(data).join(","), "255,0,0,255", "The background should be painted");
+
+        // Something to paint : it gets its context with the next frame
+        plain.style.backgroundColor = "#0000ff";
+
+        setTimeout(function() {
+            Assert.notEqual(plain.__ctx, undefined, "The element now has a background, it should have a context");
+
+            data = plain.__ctx.getImageData(10, 10, 1, 1).data;
+            Assert.equal(Array.from(data).join(","), "0,0,255,255", "The new background should be painted");
+
+            plain.removeFromParent();
+            painted.removeFromParent();
+            next();
+        }, 80);
+    }, 80);
+}, 3000);
+
 })();

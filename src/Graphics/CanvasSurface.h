@@ -97,6 +97,8 @@ private:
     void touch();
 
     uint64_t m_LastMarkedFrame = 0;
+    /* See SurfaceCache::sweep() */
+    bool m_UnusedAtLastSweep = false;
     sk_sp<SkSurface> m_SkiaSurface;
     int m_Width = 0, m_Height = 0;
     bool m_Multisampling = false;

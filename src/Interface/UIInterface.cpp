@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 
 #include "Core/TaskManager.h"
+#include "Core/Utils.h"
 #include "Net/HTTPStream.h"
 #include "SystemInterface.h"
 #include "Frontend/Context.h"
@@ -355,6 +356,8 @@ int UIInterface::HandleEvents(void *arg)
 
     if (uii->isContextReady()) {
         uii->m_NidiumCtx->getNJS()->maybeGC();
+        /* The surfaces of the canvases that were collected */
+        uii->m_NidiumCtx->m_ContextCache.sweep(Core::Utils::GetTick(true));
     }
 
     if (uii->m_CursorNeedsUpdate) {

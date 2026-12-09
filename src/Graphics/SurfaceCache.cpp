@@ -27,13 +27,55 @@ std::shared_ptr<CanvasSurface> SurfaceCache::getCachedSurface(int width, int hei
 
     for (auto &surface : store) {
         CanvasSurface *cs = surface.get();
-        if (cs->canBeClaimed(width, height)) {
+
+        /* Only the cache has it : its canvas was destroyed */
+        bool unused = surface.use_count() == 1 && cs->width() == width
+                      && cs->height() == height;
+
+        if (unused || cs->canBeClaimed(width, height)) {
             cs->reclaim();
+            cs->m_UnusedAtLastSweep = false;
+
             return surface;
         }
     }
 
     return nullptr;
+}
+
+#define NIDIUM_SURFACE_SWEEP_PERIOD_MS 1000
+
+void SurfaceCache::sweep(uint64_t nowMs)
+{
+    if (nowMs - m_LastSweep < NIDIUM_SURFACE_SWEEP_PERIOD_MS) {
+        return;
+    }
+
+    m_LastSweep = nowMs;
+
+    for (auto it = m_Store.begin(); it != m_Store.end();) {
+        auto &store = it->second;
+
+        for (auto surface = store.begin(); surface != store.end();) {
+            if (surface->use_count() > 1) {
+                (*surface)->m_UnusedAtLastSweep = false;
+                ++surface;
+            } else if (!(*surface)->m_UnusedAtLastSweep) {
+                (*surface)->m_UnusedAtLastSweep = true;
+                ++surface;
+            } else {
+                /* Unused for a whole period : the memory of the GPU is released */
+                surface = store.erase(surface);
+                m_Counter--;
+            }
+        }
+
+        if (store.empty()) {
+            it = m_Store.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 }}

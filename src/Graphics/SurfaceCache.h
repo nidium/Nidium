@@ -28,12 +28,25 @@ public:
         m_Store.clear();
     }
 
+    /*
+        Release the surfaces that have no canvas anymore. They are kept for
+        one more period, so that a canvas of the same size created in the
+        meantime gets one of them.
+        Called at each tick of the loop, does nothing most of the time.
+    */
+    void sweep(uint64_t nowMs);
+
+    size_t count() const {
+        return m_Counter;
+    }
+
     void addToCache(int width, int height, std::shared_ptr<CanvasSurface> cs);
     std::shared_ptr<CanvasSurface> getCachedSurface(int width, int height);
 
 private:
     std::map< std::pair<int /* width */, int /* height */>, std::vector< std::shared_ptr<CanvasSurface> > > m_Store;
     uint32_t m_Counter = 0;
+    uint64_t m_LastSweep = 0;
 };
 
 }}

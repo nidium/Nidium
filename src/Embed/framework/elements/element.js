@@ -207,14 +207,49 @@
         }
 
         oncontextlost() {
-            this._ctx = undefined;
+            this.__ctx    = undefined;
+            this.__loaded = false;
         }
 
         onload() {
-            this._ctx = this.getContext("2d");
+            /* The context is created when it's needed, see |_ctx| */
+            this.__loaded = true;
+        }
+
+        /*
+            The 2D context of the element : a surface in the memory of the
+            GPU, composed at each frame. It's created the first time it's
+            used, once the element is displayed (after onload()), so the
+            elements that only lay out their children never have one.
+        */
+        get _ctx() {
+            if (!this.__ctx && this.__loaded) {
+                this.__ctx = this.getContext("2d");
+            }
+
+            return this.__ctx;
+        }
+
+        set _ctx(ctx) {
+            this.__ctx = ctx;
+        }
+
+        hasSomethingToPaint() {
+            let s = this.style;
+
+            /* Elements with their own paint() */
+            if (this.paint !== Elements.Element.prototype.paint) {
+                return true;
+            }
+
+            return !!(s.backgroundColor || (s.borderColor && s.borderWidth));
         }
 
         onpaint() {
+            if (!this.__ctx && !this.hasSomethingToPaint()) {
+                return;
+            }
+
             if (!this._ctx) {
                 return;
             }

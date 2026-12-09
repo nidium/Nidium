@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 108 server tests pass, and 207 of the 211 frontend ones. Known frontend failures:
+Expected on macOS: the 108 server tests pass, and 208 of the 212 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -122,6 +122,9 @@ Other tools:
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`) or WebGL (`Canvas3DContext`). `Frontend::Context` composes the
   tree on screen.
+  A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
+  composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
+  same size, or released after 1 to 2s (`SurfaceCache::sweep()`).
 - `src/Frontend`: NML loading (`NML`), assets, frame & input handling.
   A frame is only drawn when something may have changed (`Context::needsFrame()`): some JS ran, a message was
   delivered, an event of the window arrived or a `requestAnimationFrame()` callback waits. Native code changing what is
@@ -266,6 +269,8 @@ compare the rendering of a few apps, not only the tests.
 Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. Examples: `~/dev/nidium-demo/` (`kitchen/` and `hud/` are UIs
 built with NML, NSS and custom elements (`hud/` also has shaders on canvases and a WebGL globe); `showcase/` uses WebGL, canvas shaders and the audio thread).
 
+- An element only gets its 2D context (`this._ctx`, a surface of its size on the GPU) once it has something to paint: a
+  background, a border or its own `paint()`. Read `this._ctx` after `onload()` (call `super.onload()`), not before.
 - An element is a canvas. `<section>`/`<span>` have the defaults of Yoga (column, stretch). `<div>` and `<li>` force a centered
   row, whatever their class says. `<view>` fills its parent.
 - `position: "relative"` takes the element out of the flow (placed by `left`/`top` in its parent), `"absolute"` is relative to the
@@ -316,7 +321,6 @@ Already hit once, worth checking first when something behaves differently than o
 ## Ideas for what's next
 
 - **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
-- `SurfaceCache` never frees the surfaces of the deleted or resized canvases, it only reuses the ones of the same size.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
 - Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.
