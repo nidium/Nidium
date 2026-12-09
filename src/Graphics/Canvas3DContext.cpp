@@ -48,14 +48,6 @@ Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
     this->createFBO(m_Device.width, m_Device.height);
 }
 
-#if 0
-static bool nidium_Canvas3DContext_constructor(JSContext *cx,
-    unsigned argc, JS::Value *vp)
-{
-    JS_ReportErrorUTF8(cx, "Illegal constructor");
-    return false;
-}
-#endif
 
 void Canvas3DContext::translate(double x, double y)
 {
@@ -270,13 +262,11 @@ bool Canvas3DContext::createFBO(int width, int height)
 
     GL_CALL(Viewport(0, 0, width, height));
 
-#ifndef NIDIUM_OPENGLES2
     GL_CALL(Enable(GL_PROGRAM_POINT_SIZE));
 
     /* Vertex Array Buffer are required in GL3.0+ */
     GL_CALL(GenVertexArrays(1, &m_GLObjects.vao));
     GL_CALL(BindVertexArray(m_GLObjects.vao));
-#endif
 
     GL_CALL(FrontFace(GL_CCW));
 

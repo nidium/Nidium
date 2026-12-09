@@ -430,12 +430,6 @@ void Context::callFrame()
 
 void Context::rendered(uint8_t *pdata, int width, int height)
 {
-#if 0
-    if (m_WSClient) {
-        m_WSClient->write(static_cast<unsigned char *>(pdata),
-                          width * height * 4, true);
-    }
-#endif
 }
 
 /*
@@ -670,9 +664,6 @@ static int GetGLSLVersion()
 // From Mozilla dom/canvas/WebGLShaderValidator.cpp
 static ShShaderOutput GetShaderOutputVersion()
 {
-#ifdef NIDIUM_OPENGLES2
-    return SH_ESSL_OUTPUT;
-#else
     int version = GetGLSLVersion();
 
     // nidium asks for a core profile : there is no GLSL before 1.50
@@ -697,7 +688,6 @@ static ShShaderOutput GetShaderOutputVersion()
             ndm_logf(NDM_LOG_ERROR, "Context", "Unexpected GLSL version %d.", version);
             return SH_GLSL_150_CORE_OUTPUT;
     }
-#endif
 
 }
 
@@ -725,55 +715,15 @@ bool Context::initShaderLang()
     glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS,
                   &maxVertexTextureImageUnits);
 
-#ifdef NIDIUM_OPENGLES2
-    glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_VECTORS, &maxFragmentUniformVectors);
-    glGetIntegerv(GL_MAX_VERTEX_UNIFORM_VECTORS, &maxVertexUniformVectors);
-#else
     glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_COMPONENTS,
                   &maxFragmentUniformVectors);
     maxFragmentUniformVectors /= 4;
     glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &maxVertexUniformVectors);
     maxVertexUniformVectors /= 4;
-#endif
 
     m_ShShaderOutput = GetShaderOutputVersion();
 
 
-#if 0
-    GLint maxVaryingVectors;
-    GLenum error;
-
-    // we are now going to try to read GL_MAX_VERTEX_OUTPUT_COMPONENTS and GL_MAX_FRAGMENT_INPUT_COMPONENTS,
-    // however these constants only entered the OpenGL standard at OpenGL 3.2. So we will try reading,
-    // and check OpenGL error for INVALID_ENUM.
-
-    // before we start, we check that no error already occurred, to prevent hiding it in our subsequent error handling
-    error = glGetError();
-    if (error != GL_NO_ERROR) {
-        ndm_logf(NDM_LOG_ERROR, "Context", "GL error 0x%x occurred during initShaderLang context initialization!", error);
-        return false;
-    }
-
-    // On the public_webgl list, "problematic GetParameter pnames" thread, the following formula was given:
-    //   mGLMaxVaryingVectors = min (GL_MAX_VERTEX_OUTPUT_COMPONENTS, GL_MAX_FRAGMENT_INPUT_COMPONENTS) / 4
-    GLint maxVertexOutputComponents,
-          minFragmentInputComponents;
-    glGetIntegerv(GL_MAX_VERTEX_OUTPUT_COMPONENTS, &maxVertexOutputComponents);
-    glGetIntegerv(GL_MAX_FRAGMENT_INPUT_COMPONENTS, &minFragmentInputComponents);
-
-    error = glGetError();
-    switch (error) {
-        case GL_NO_ERROR:
-            maxVaryingVectors = std::min(maxVertexOutputComponents, minFragmentInputComponents) / 4;
-            break;
-        case GL_INVALID_ENUM:
-            maxVaryingVectors = 16; // = 64/4, 64 is the min value for maxVertexOutputComponents in OpenGL 3.2 spec
-            break;
-        default:
-            ndm_logf(NDM_LOG_ERROR, "Context", "GL error 0x%x occurred during WebGL context initialization!", error);
-            return false;
-    }
-#endif
 
     sh::Initialize();
 

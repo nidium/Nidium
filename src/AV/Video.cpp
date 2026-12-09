@@ -18,15 +18,8 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
-#ifdef __ANDROID__
-#include <libavcodec/jni.h>
-#endif
 }
 
-#ifdef __ANDROID__
-#include <SDL3/SDL.h>
-#include <jni.h>
-#endif
 
 using Nidium::Core::PthreadAutoLock;
 
@@ -34,19 +27,7 @@ namespace Nidium {
 namespace AV {
 
 #undef DPRINT
-#if 0
-#define DEBUG_PRINT
-#ifdef __ANDROID__
-#define DPRINT(...)\
-    __android_log_print(ANDROID_LOG_INFO, "Nidium", __VA_ARGS__)
-#else
-#define DPRINT(...)\
-    fprintf(stdout, ">[%d]%lld / ", (unsigned int)pthread_self(), av_gettime() / 1000); \
-    fprintf(stdout, __VA_ARGS__)
-#endif
-#else
 #define DPRINT(...) (void)0
-#endif
 
 // XXX : Well, Video need a better interaction with Audio.
 // There's a lot of little hack to work nicely with it.
@@ -173,12 +154,6 @@ int Video::openInitInternal()
     const AVCodec *codec;
     AVStream *stream;
 
-#ifdef __ANDROID__
-    JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
-    JavaVM *vm;
-    env->GetJavaVM(&vm);
-    av_jni_set_java_vm(vm, nullptr);
-#endif
 
     int ret
         = avformat_open_input(&m_Container, m_Filename, NULL, NULL);

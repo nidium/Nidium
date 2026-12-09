@@ -148,24 +148,9 @@ public:
 
         CanvasProperty(const char *name, T val, State state, CanvasHandlerBase *h) :
             m_Name(name), m_Canvas(h), m_Value(val), m_CachedValue(val) {
-#if 0
-                position = m_Canvas->m_PropertyList.size();
-                m_Canvas->m_PropertyList.push_back((void *)this);
-#endif
             };
 
         inline T get() const {
-#if 0
-            if (m_State == State::kInherit) {
-                if (m_Canvas->getParentBase()) {
-                    CanvasProperty<T> *ref =
-                        static_cast<CanvasProperty<T> *>
-                            (m_Canvas->getParentBase()->m_PropertyList.at(position));
-
-                    return ref->get();
-                }
-            }
-#endif
             return m_Value;
         }
 

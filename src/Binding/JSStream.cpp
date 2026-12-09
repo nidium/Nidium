@@ -36,24 +36,6 @@ JSStream::~JSStream()
     delete m_Stream;
 }
 
-#if 0
-void JSStream::onProgress(size_t buffered, size_t total)
-{
-    JS::RootedObject obj(cx, this->jsobj);
-    JS::Value onprogress_callback;
-
-    if (JS_GetProperty(this->cx, obj, "onProgress", &onprogress_callback) &&
-        JS_TypeOfValue(this->cx, onprogress_callback) == JSTYPE_FUNCTION) {
-
-        JS::RootedValue rval(this->cx);
-        JS::RootedValueArray<2>args(this->cx);
-        args[0] = JS::Int32Value(buffered);
-        args[1] = JS::Int32Value(total);
-
-        JSUtils::CallFunctionValue(this->cx, obj, onprogress_callback, args, &rval);
-    }
-}
-#endif
 
 void JSStream::onMessage(const Core::SharedMessages::Message &msg)
 {

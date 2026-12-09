@@ -93,8 +93,6 @@ public:
     static void
     SHA1(const unsigned char *buf, uint32_t buflen, unsigned char out[20]);
     static char *B64Encode(const unsigned char *buf, size_t len);
-    static int B64Decode(unsigned char *out, const char *in, int out_length);
-    static void BlowfishDecrypt(uint8_t *data, const uint8_t *key, int key_len);
     static int B16Decode(unsigned char *out, const char *in, int out_length);
 
     template <typename T>

@@ -717,20 +717,6 @@ AudioNodeReverb::AudioNodeReverb(int inCount, int outCount, Audio *audio)
 
 bool AudioNodeReverb::process()
 {
-#if 0
-    int delayMilliseconds = 3; // half a second
-    int delaySamples = static_cast<int>(static_cast<float>(delayMilliseconds) * 44.1f); // assumes 44100 Hz sample rate
-    float decay = 0.5f;
-    int length = m_Audio->m_OutputParameters->m_FramesPerBuffer;
-
-    for (int j = 0; j < m_InCount; j++) {
-        for (int i = 0; i < length - delaySamples; i++)
-        {
-            // WARNING: overflow potential
-            m_Frames[j][i + delaySamples] += static_cast<short>(static_cast<float>(m_Frames[j][i]) * decay);
-        }
-    }
-#endif
     return true;
 }
 // }}}

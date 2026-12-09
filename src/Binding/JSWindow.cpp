@@ -1325,17 +1325,6 @@ JSWindow *JSWindow::RegisterObject(JSContext *cx,
     val = JS::ObjectValue(*nidiumObj);
     JS_SetProperty(cx, windowObj, "__nidium__", val);
 
-#if 0
-    //@TODO: intented to be used in a future
-    JS::RootedObject titleBar(cx, JSCanvas::GenerateJSObject(cx, width, 35));
-    static_cast<CanvasHandler *>(JSUtils::GetPrivate(canvas))->translate(0, 35);
-
-    /* Set the newly generated CanvasHandler as first child of rootHandler */
-    NJS->rootHandler->addChild((CanvasHandler *)JSUtils::GetPrivate(titleBar));
-
-    JS::RootedValue titleVal(cx, JS::ObjectValue(*titleBar));
-    JS_DefineProperty(cx, NidiumObj, "titleBar", titleVal, JSPROP_READONLY | JSPROP_PERMANENT | JSPROP_PERMANENT | JSPROP_ENUMERATE);
-#endif
 
     return jwin;
 }

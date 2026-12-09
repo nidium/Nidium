@@ -25,13 +25,6 @@ namespace Interface {
 
 
 // {{{ Functions
-#if 0
-static Window *UIX11Interface(SDL_Window *m_Win)
-{
-    return static_cast<Window>(SDL_GetNumberProperty(
-        SDL_GetWindowProperties(m_Win), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
-}
-#endif
 // }}}
 
 // {{{ UIX11Interface
@@ -187,7 +180,6 @@ void UIX11Interface::processGtkPendingEvents()
     }
 }
 
-#if 1
 void UIX11Interface::setSystemCursor(CURSOR_TYPE cursorvalue)
 {
     int cursor;
@@ -237,7 +229,6 @@ void UIX11Interface::setSystemCursor(CURSOR_TYPE cursorvalue)
         XFreeCursor(d, c);
     }
 }
-#endif
 
 void tray_icon_on_click(GtkStatusIcon *status_icon, gpointer user_data)
 {
@@ -245,31 +236,6 @@ void tray_icon_on_click(GtkStatusIcon *status_icon, gpointer user_data)
 }
 void UIX11Interface::enableSysTray()
 {
-#if 0
-    SystemMenuItem *item = m_SystemMenu.items();
-    if (!item) {
-        return;
-    }
-
-    size_t icon_len, icon_width, icon_height;
-    const uint8_t *icon_custom = m_SystemMenu.getIcon(&icon_len,
-                                    &icon_width, &icon_height);
-
-    if (icon_custom) {
-        GBytes *bytes = g_bytes_new(icon_custom, icon_len);
-
-        GdkPixbuf *gicon = gdk_pixbuf_new_from_bytes(bytes, GDK_COLORSPACE_RGB,
-            TRUE, 8, icon_width, icon_height, 4*icon_width);
-
-        GtkStatusIcon *statusicon = gtk_status_icon_new();
-        g_signal_connect(G_OBJECT(statusicon), "activate",
-                         G_CALLBACK(tray_icon_on_click), NULL);
-        gtk_status_icon_set_from_pixbuf(statusicon, gicon);
-
-        gtk_status_icon_set_visible(statusicon, TRUE);
-
-    }
-#endif
 }
 
 void UIX11Interface::renderSystemTray()

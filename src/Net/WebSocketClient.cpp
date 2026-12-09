@@ -10,7 +10,7 @@
 #include <string.h>
 #include <array>
 
-#include <ape_base64.h>
+#include <openssl/evp.h>
 
 using Nidium::Core::Args;
 
@@ -75,8 +75,9 @@ WebSocketClient::WebSocketClient(uint16_t port,
 
     auto rdata = Core::Utils::RandBytes<NIDIUM_WEBSOCKET_KEY_BYTES>();
 
-    base64_encode_b_safe(&rdata[0],
-                         m_HandShakeKey, NIDIUM_WEBSOCKET_KEY_BYTES, 0);
+    /* 24 characters and the final 0 */
+    EVP_EncodeBlock(reinterpret_cast<unsigned char *>(m_HandShakeKey),
+                    &rdata[0], NIDIUM_WEBSOCKET_KEY_BYTES);
 
     m_ComputedKey = ape_ws_compute_key(m_HandShakeKey, strlen(m_HandShakeKey));
 }

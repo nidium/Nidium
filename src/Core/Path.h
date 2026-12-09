@@ -71,11 +71,6 @@ public:
                   bool allowAll = false,
                   bool noFilter = false);
 
-#if 0
-    operator const char *() {
-        return m_Path;
-    }
-#endif
     const char *path() const
     {
         return m_Path;

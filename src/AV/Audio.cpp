@@ -475,13 +475,6 @@ int Audio::paOutputCallbackMethod(const void *inputBuffer,
 
     PaUtil_ReadRingBuffer(m_rBufferOut, out, avail * channels);
 
-#if 0
-    //SPAM(("===========frames per buffer = %d avail = %ld processing = %ld left = %d\n",
-        //framesPerBuffer, PaUtil_GetRingBufferReadAvailable(m_rBufferOut), avail, left));
-    if (left > 0) {
-        SPAM(("WARNING DROPING %d\n", left));
-    }
-#endif
 
     for (unsigned int i = 0; i < left * channels; i++) {
         *out++ = 0.0f;

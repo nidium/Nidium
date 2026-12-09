@@ -318,7 +318,6 @@ void UICocoaInterface::openFileDialog(const char *files[],
 
     //[openDlg runModal];
 
-#if 1
     // TODO: set a flag so that nidium can't be refreshed and unset after the block is called
 
     [openDlg beginSheetModalForWindow:NidiumCocoaWindow(m_Win) completionHandler:^(NSInteger result) {
@@ -341,7 +340,6 @@ void UICocoaInterface::openFileDialog(const char *files[],
     }];
 
     this->makeMainGLCurrent();
-#endif
 }
 
 void UICocoaInterface::runLoop()
@@ -385,28 +383,7 @@ void UICocoaInterface::setWindowFrame(int x, int y, int w, int h)
     [pool drain];
 }
 
-#if 0
-bool UICocoaInterface::makeMainGLCurrent()
-{
-    [((NSOpenGLContext *)m_mainGLCtx) makeCurrentContext];
 
-    return true;
-}
-
-SDL_GLContext UICocoaInterface::getCurrentGLContext()
-{
-    return (SDL_GLContext)[NSOpenGLContext currentContext];
-}
-#endif
-
-#if 0
-bool UICocoaInterface::makeGLCurrent(SDL_GLContext ctx)
-{
-    [((NSOpenGLContext *)ctx) makeCurrentContext];
-
-    return true;
-}
-#endif
 
 void UICocoaInterface::patchSDLView(NSView *sdlview)
 {
@@ -428,33 +405,6 @@ void UICocoaInterface::patchSDLView(NSView *sdlview)
 void UICocoaInterface::enableSysTray(const void *imgData,
     size_t imageDataSize)
 {
-#if 0
-    m_StatusItem = [[[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength] retain];
-
-
-    NSImage *icon = [NSApp applicationIconImage];
-    [icon setScalesWhenResized:YES];
-    [icon setSize: NSMakeSize(20.0, 20.0)];
-
-    m_StatusItem.image = icon;
-    m_StatusItem.highlightMode = YES;
-
-    NSMenu *stackMenu = [[NSMenu alloc] initWithTitle:@""];
-
-    NSMenuItem *menuOpen =
-        [[NSMenuItem alloc] initWithTitle:@"Open" action:nil keyEquivalent:@""];
-    NSMenuItem *menuClose =
-        [[NSMenuItem alloc] initWithTitle:@"Close" action:nil keyEquivalent:@""];
-
-    [stackMenu addItem:menuOpen];
-    [stackMenu addItem:menuClose];
-
-    [menuOpen setEnabled:YES];
-    [menuClose setEnabled:YES];
-
-    [m_StatusItem setMenu:stackMenu];
-    m_StatusItem.title = @"";
-#endif
 
     this->renderSystemTray();
 }

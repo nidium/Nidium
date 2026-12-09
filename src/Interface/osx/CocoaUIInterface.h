@@ -52,11 +52,6 @@ public:
         CGRect minFrame;
     } controls;
 
-#if 0
-        virtual bool makeMainGLCurrent();
-        virtual bool makeGLCurrent(SDL_GLContext ctx);
-        virtual SDL_GLContext getCurrentGLContext();
-#endif
 protected:
     void setSystemCursor(CURSOR_TYPE cursor);
     void setupWindow();

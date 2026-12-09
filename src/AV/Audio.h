@@ -28,13 +28,7 @@ typedef int PaStreamCallback(const void *input,
 namespace Nidium {
 namespace AV {
 
-#if 0
-#define SPAM(a)                                      \
-    fprintf(stdout, ">%ld / ", av_gettime() / 1000); \
-    printf a
-#else
 #define SPAM(a) (void)0
-#endif
 
 #define NIDIUM_AUDIO_CHECK_EXIT_THREAD \
     if (audio->m_ThreadShutdown) {     \

@@ -53,15 +53,6 @@ void NFS::initRoot()
     m_Hash.set(m_Root.filename_utf8, &m_Root);
 }
 
-#if 0
-struct nfs_file_header_s {
-    uint64_t size; // describe the number of files in case it's a directory
-    uint32_t crc32;
-    uint16_t flags;
-    uint16_t filename_length;
-    /* filename utf8 */
-};
-#endif
 
 bool NFS::validateArchive()
 {

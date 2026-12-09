@@ -41,11 +41,7 @@ namespace Binding {
 typedef bool (*register_module_t)(JSContext *cx, JS::HandleObject exports);
 static const char *extensions[] = { NULL, ".js", DSO_EXTENSION, ".json", ".nc" };
 // {{{ Preamble
-#if 0
-#define DPRINT(...) ndm_logf(NDM_LOG_DEBUG, "JSModule", __VA_ARGS__)
-#else
 #define DPRINT(...) (void)0
-#endif
 
 static void Exports_Finalize(JS::GCContext *gcx, JSObject *obj);
 Core::Hash<void *> JSModules::m_EmbeddedModules;
@@ -70,13 +66,6 @@ static const JSClass nidium_modules_exports_class
 static const JSClass nidium_modules_class = { "Module",
                                         0 };
 
-#if 0
-static JSPropertySpec nidium_modules_exports_props[] = {
-    {"exports", 0, JSOP_NULLWRAPPER, JSOP_NULLWRAPPER},
-    {"module", 0, JSOP_NULLWRAPPER, JSOP_NULLWRAPPER},
-    JS_PS_END
-};
-#endif
 
 static bool nidium_modules_require(JSContext *cx, unsigned argc, JS::Value *vp);
 // }}}
@@ -226,14 +215,8 @@ bool JSModule::initJS()
 
     JS::RootedValue exportsVal(m_Cx, JS::ObjectValue(*exports));
     JS::RootedValue moduleVal(m_Cx, JS::ObjectValue(*module));
-#if 0
-    TRY_OR_DIE(JS_DefineProperties(m_Cx, gbl, nidium_modules_exports_props));
-#endif
     TRY_OR_DIE(JS_SetProperty(m_Cx, gbl, "exports", exportsVal));
 
-#if 0
-    //TRY_OR_DIE(JS_DefineProperties(m_Cx, module, nidium_modules_exports_props));
-#endif
     TRY_OR_DIE(JS_SetProperty(m_Cx, gbl, "module", moduleVal));
     TRY_OR_DIE(JS_SetProperty(m_Cx, module, "id", id));
     TRY_OR_DIE(JS_SetProperty(m_Cx, module, "exports", exportsVal));

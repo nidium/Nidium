@@ -278,49 +278,6 @@ public:
 };
 // }}}
 
-#if 0
-// {{{ AudioNodeMixer
-class AudioNodeMixer : public AudioNode
-{
-    public :
-        AudioNodeMixer(int m_InCount, int m_OutCount, AudioParameters *params) :
-          AudioNode(m_InCount, m_OutCount, params)
-        {
-        }
-
-        virtual bool process()
-        {
-            SPAM(("process called on mixer"));
-
-            if (m_OutCount == 2) {
-                for (int i = 0; i < 256; i++) {
-                    float tmpL, tmpR;
-
-                    tmpL = tmpR = 0;
-
-                    for (int j = 0; j < m_InCount; j += 2) {
-                        tmpL += m_Frames[j][i];
-                        tmpR += m_Frames[j+1][i];
-                    }
-                    m_Frames[0][i] = tmpL/(m_InCount/2);
-                    m_Frames[1][i] = tmpR/(m_InCount/2);
-                }
-            } else if (m_OutCount == 1) {
-                float tmpL, tmpR;
-
-                tmpL = tmpR = 0;
-                for (int i = 0; i < 256; i++) {
-                    for (int j = 0; j < m_InCount; j++) {
-                        tmpL += m_Frames[j][i];
-                    }
-                    m_Frames[0][i] = tmpL/(m_InCount);
-                }
-            }
-            return true;
-        }
-};
-// }}}
-#endif
 
 // {{{ AudioSource
 class AudioSource : public AudioNode, public AVSource

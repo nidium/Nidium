@@ -404,10 +404,6 @@ int Worker::run(int argc, char **argv, bool jsstrict)
     if (repl) {
         delete repl;
     }
-#if 0
-    TODO : heap use after free ?
-    APE_destroy(net);
-#endif
     return 0;
 }
 // }}}

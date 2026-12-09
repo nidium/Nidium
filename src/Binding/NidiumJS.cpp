@@ -42,9 +42,6 @@
 #include "Binding/JSVM.h"
 #include "Binding/JSEvents.h"
 
-#ifdef __ANDROID__
-#include "Binding/JSKeyboard.h"
-#endif
 
 #include "Binding/ThreadLocalContext.h"
 
@@ -460,12 +457,6 @@ void NidiumJS::DestroyJSContext(JSContext *cx)
     delete priv;
 }
 
-#if 0
-static void _gc_callback(JSRuntime *rt, JSGCStatus status, void *data)
-{
-    ndm_log(NDM_LOG_DEBUG, "Nidium", "Got gcd");
-}
-#endif
 
 void NidiumJS::Init()
 {
@@ -858,9 +849,6 @@ void NidiumJS::loadGlobalObjects()
     JSOS::RegisterObject(m_Cx);
     JSVM::RegisterObject(m_Cx);
     JSEvent::RegisterObject(m_Cx);
-#ifdef __ANDROID__
-    JSKeyboard::RegisterObject(m_Cx);
-#endif
 
     m_Modules = new JSModules(m_Cx);
     if (!m_Modules) {

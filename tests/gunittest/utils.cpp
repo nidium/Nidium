@@ -5,11 +5,9 @@
 */
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 
 #include "unittest.h"
-
-#include <ape_sha1.h>
-#include <ape_base64.h>
 
 #include <Core/Utils.h>
 
@@ -29,56 +27,58 @@ TEST(Utils, NativeTick)
     EXPECT_TRUE(tick > 10);
 }
 
+static std::string utils_hex(const unsigned char *data, size_t len)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string out;
+
+    for (size_t i = 0; i < len; i++) {
+        out += digits[data[i] >> 4];
+        out += digits[data[i] & 0xf];
+    }
+
+    return out;
+}
+
 TEST(Utils, SHA1hmac)
 {
-    char * key = strdup("dvorak");
-    char * buf = strdup("querty");
-    unsigned char out1[20], out2[20];
+    const char *key = "key";
+    const char *buf = "The quick brown fox jumps over the lazy dog";
+    unsigned char out[20];
 
-    sha1_hmac((unsigned char *)key, strlen(key), (unsigned char *)buf, strlen(buf), out1);
-    Nidium::Core::Utils::SHA1hmac((unsigned char*)key, strlen(key), (unsigned char*)buf, strlen(buf), out2);
-    EXPECT_TRUE(strncmp((char*)&out1[0], (char*)&out2[0], 20) == 0);
+    Nidium::Core::Utils::SHA1hmac((const unsigned char *)key, strlen(key),
+                                  (const unsigned char *)buf, strlen(buf), out);
 
-    free(key);
-    free(buf);
+    EXPECT_EQ(utils_hex(out, 20), "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9");
 }
 
 TEST(Utils, SHA1)
 {
-    char * buf = strdup("superman");
-    unsigned char out1[20], out2[20];
+    unsigned char out[20];
 
-    sha1_csum((unsigned char *)buf, strlen(buf), out1);
-    Nidium::Core::Utils::SHA1((unsigned char*)buf, strlen(buf), out2);
-    EXPECT_TRUE(strncmp((char*)&out1[0], (char*)&out2[0], 20) == 0);
+    Nidium::Core::Utils::SHA1((const unsigned char *)"abc", 3, out);
+    EXPECT_EQ(utils_hex(out, 20), "a9993e364706816aba3e25717850c26c9cd0d89d");
 
-    free(buf);
+    Nidium::Core::Utils::SHA1((const unsigned char *)"", 0, out);
+    EXPECT_EQ(utils_hex(out, 20), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
 }
 
 TEST(Utils, B64)
 {
-#define B64_OUT_LENGTH 32
-    char * buf = strdup("spiderman");
-    char *out1, *out2;
-    unsigned char out12[B64_OUT_LENGTH], out22[B64_OUT_LENGTH];
-    memset(out12, '\0', B64_OUT_LENGTH);
-    memset(out22, '\0', B64_OUT_LENGTH);
+    // RFC 4648
+    const char *tests[][2] = {
+        {"", ""}, {"f", "Zg=="}, {"fo", "Zm8="}, {"foo", "Zm9v"},
+        {"foob", "Zm9vYg=="}, {"fooba", "Zm9vYmE="}, {"foobar", "Zm9vYmFy"}};
 
-    out1 = out2 = NULL;
-    out1 = base64_encode((unsigned char *)buf, strlen(buf));
-    out2 = Nidium::Core::Utils::B64Encode((unsigned char*)buf, strlen(buf));
-    EXPECT_TRUE(out1 != NULL);
-    EXPECT_TRUE(strcmp(out1, out2) == 0);
+    for (auto &test : tests) {
+        char *out = Nidium::Core::Utils::B64Encode(
+            (const unsigned char *)test[0], strlen(test[0]));
 
-    base64_decode(&out12[0], out1, B64_OUT_LENGTH);
-    Nidium::Core::Utils::B64Decode(&out22[0], out2, B64_OUT_LENGTH);
-    EXPECT_TRUE(strcmp((char*)&out12[0], (char*)&out22[0]) == 0);
-    EXPECT_TRUE(strcmp(buf, (char*)&out22[0]) == 0);
+        ASSERT_TRUE(out != NULL);
+        EXPECT_STREQ(out, test[1]);
 
-#undef B64_OUT_LENGTH
-    free(out1);
-    free(out2);
-    free(buf);
+        free(out);
+    }
 }
 
 TEST(Utils, HttpTime)

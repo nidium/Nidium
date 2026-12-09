@@ -13,55 +13,6 @@ namespace Core {
 class Atomic
 {
 public:
-#if defined(_MSC_VER)
-// {{{ MSC Implementation
-#include <intrin.h>
-
-// MSDN says in order to declare an interlocked function for use as an
-// intrinsic, include intrin.h and put the function in a #pragma intrinsic
-// directive.
-// The pragma appears to be unnecessary, but doesn't hurt.
-#pragma intrinsic(_InterlockedIncrement, _InterlockedExchangeAdd, \
-                  _InterlockedDecrement)
-#pragma intrinsic(_InterlockedCompareExchange)
-
-    static inline int32_t Inc(int32_t *addr)
-    {
-        // InterlockedIncrement returns the new value, we want to return the
-        // old.
-        return _InterlockedIncrement(reinterpret_cast<long *>(addr)) - 1;
-    };
-
-    static inline int32_t Add(int32_t *addr, int32_t inc)
-    {
-        return _InterlockedExchangeAdd(reinterpret_cast<long *>(addr),
-                                       static_cast<long>(inc));
-    };
-
-    static inline int32_t Dec(int32_t *addr)
-    {
-        // InterlockedDecrement returns the new value, we want to return the
-        // old.
-        return _InterlockedDecrement(reinterpret_cast<long *>(addr)) + 1;
-    };
-
-    static inline void Membar_acquire__after_atomic_dec(){};
-
-    static inline bool Cas(int32_t *addr, int32_t before, int32_t after)
-    {
-        return _InterlockedCompareExchange(reinterpret_cast<long *>(addr),
-                                           after, before)
-               == before;
-    };
-
-    static inline void *Cas(void **addr, void *before, void *after)
-    {
-        return InterlockedCompareExchangePointer(addr, after, before);
-    };
-
-    static inline void Membar_acquire__after_atomic_conditional_inc(){};
-// }}}
-#else
     // {{{ *NIX Implementation
 
     static inline __attribute__((always_inline)) int32_t Inc(int32_t *addr)
@@ -98,7 +49,6 @@ public:
     static inline __attribute__((always_inline)) void
     Membar_acquire__after_atomic_conditional_inc(){};
 // }}}
-#endif
 };
 
 } // namespace Core

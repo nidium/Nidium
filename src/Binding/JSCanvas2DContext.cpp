@@ -34,23 +34,7 @@ namespace Binding {
 
 static const char *getCoopFragmentShader();
 
-#if 0 && DEBUG
-#define NIDIUM_LOG_2D_CALL()                                              \
-    JS::RootedObject calObj(cx, &args.callee());                          \
-    if (JS_ObjectIsFunction(calObj)) {                                    \
-        unsigned lineno;                                                  \
-        JS::AutoFilename filename;                                        \
-        JS::DescribeScriptedCaller(&filename, cx, &lineno);               \
-        JS::RootedValue calVal(cx, JS::ObjectValue(*calObj));              \
-        JS::RootedString _fun_name(                                       \
-            cx, JS_GetFunctionDisplayId(JS_ValueToFunction(cx, calVal))); \
-        JSAutoByteString _fun_namec(cx, _fun_name);                       \
-        ndm_printf("Canvas2D.%s()] called on %s:%d", _fun_namec.ptr(),       \
-                filename.get(), lineno);                                  \
-    }
-#else
 #define NIDIUM_LOG_2D_CALL()
-#endif
 // {{{ AutoGLProgram
 AutoGLProgram::AutoGLProgram(int32_t program)
     : m_Program(program)
@@ -1754,13 +1738,11 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
 {
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, textureID));
 
-#ifndef NIDIUM_OPENGLES2
     // FIXME : OpenGLES2 does not define GL_CLAMP_TO_BORDER
     NIDIUM_GL_CALL_MAIN(
         TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER));
     NIDIUM_GL_CALL_MAIN(
         TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER));
-#endif
 
     /* Anti Aliasing */
     NIDIUM_GL_CALL_MAIN(
@@ -1811,11 +1793,6 @@ uint32_t Canvas2DContext::attachShader(const char *string)
 
 void Canvas2DContext::detachShader()
 {
-#if 0
-    /* TODO : shaders must be deleted */
-    glDeleteProgram(m_GLObjects.program);
-    m_GLObjects.program = 0;
-#endif
 }
 
 void Canvas2DContext::setVertexDeformation(uint32_t vertex, float x, float y)
@@ -1952,28 +1929,6 @@ Canvas2DContext::~Canvas2DContext()
     }
 }
 
-#if 0
-Canvas2DContext *Canvas2DContext::UnWrap(void *ptr)
-{
-    if (!ptr) {
-        return nullptr;
-    }
-
-    auto sptr = (std::shared_ptr<Canvas2DContext> *)ptr;
-
-    return sptr->get();
-}
-
-void *Canvas2DContext::Wrap(Canvas2DContext *obj)
-{
-    return new std::shared_ptr<Canvas2DContext>(obj);
-}
-
-void Canvas2DContext::Delete(void *ptr)
-{
-    delete (std::shared_ptr<Canvas2DContext> *)ptr;
-}
-#endif
 
 // }}}
 

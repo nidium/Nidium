@@ -296,19 +296,6 @@ CanvasContext::~CanvasContext()
     }
 }
 
-#if DEBUG && 0
-static void dump_Matrix(float *matrix)
-{
-    int i = 4;
-
-    ndm_log(NDM_LOG_DEBUG, "CanvasContext", " = = = = = ");
-    for (i = 0; i < 4; i++) {
-        ndm_logf(NDM_LOG_DEBUG, "CanvasContext", "%f, %f, %f, %f", matrix[i * 4], matrix[i * 4 + 1],
-               matrix[i * 4 + 2], matrix[i * 4 + 3]);
-    }
-    ndm_log(NDM_LOG_DEBUG, "CanvasContext", " = = = = =");
-}
-#endif
 
 void CanvasContext::updateMatrix(
     float left, float top, float layerWidth, float layerHeight, GLState *glstate)
@@ -470,12 +457,10 @@ bool CanvasContext::validateCurrentFBO()
                        CheckFramebufferStatus(GL_FRAMEBUFFER), status);
 
     switch (status) {
-#ifndef NIDIUM_OPENGLES2
         // FIXME : GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE is not defined for OpenGLES2
         case GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE:
             ndm_logf(NDM_LOG_DEBUG, "CanvasContext", "fbo %x (incomplete multisample)", status);
             break;
-#endif
         case GL_FRAMEBUFFER_COMPLETE:
             break;
         case GL_FRAMEBUFFER_UNSUPPORTED:

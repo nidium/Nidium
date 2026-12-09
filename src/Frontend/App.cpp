@@ -280,19 +280,6 @@ int App::extractApp(const char *path,
         printf("extractApp : you need to call open() and runWorker() before\n");
         return 0;
     }
-#if 0
-#define NIDIUM_CACHE_DIR "./cache/"
-    if (mkdir(NIDIUM_CACHE_DIR, 0777) == -1 && errno != EEXIST) {
-        printf("Can't create cache directory\n");
-        return 0;
-    }
-    fullpath = static_cast<char *>(malloc(sizeof(char) *
-                (strlen(m_Path) + sizeof(NIDIUM_CACHE_DIR) + 16)));
-
-    sprintf(fullpath, NIDIUM_CACHE_DIR "%s", m_Path);
-
-#undef NIDIUM_CACHE_DIR
-#endif
     int ret = 0;
     if ((ret = mkdir(fullpath, 0777)) == -1 && errno != EEXIST) {
         printf("Can't create Application directory\n");

@@ -43,7 +43,7 @@ if(NIDIUM_ASAN)
 endif()
 
 add_library(apenetwork-deps INTERFACE)
-target_link_libraries(apenetwork-deps INTERFACE dep::c-ares dep::zlib dep::openssl)
+target_link_libraries(apenetwork-deps INTERFACE dep::c-ares dep::zlib dep::openssl dep::lz4)
 if(NIDIUM_UNIT_TESTS)
     set(APENETWORK_UNIT_TESTS ON)
     add_library(GTest::gtest_main ALIAS dep::gtest)
@@ -198,7 +198,6 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Binding/JSCanvas2DContext.cpp
     Binding/JSDocument.cpp
     Binding/JSImage.cpp
-    Binding/JSKeyboard.cpp
     Binding/JSNML.cpp
     Binding/JSWindow.cpp
 

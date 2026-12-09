@@ -12,9 +12,9 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 
-#include <ape_sha1.h>
-#include <ape_base64.h>
-#include <ape_blowfish.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/sha.h>
 
 namespace Nidium {
 namespace Core {
@@ -40,76 +40,6 @@ static __inline uint64_t monotonic_time_ns()
 #include <time.h>
 #include <arpa/inet.h>
 
-#ifdef __WIN32
-LARGE_INTEGER
-getFILETIMEoffset()
-{
-    SYSTEMTIME s;
-    FILETIME f;
-    LARGE_INTEGER t;
-
-    s.wYear         = 1970;
-    s.wMonth        = 1;
-    s.wDay          = 1;
-    s.wHour         = 0;
-    s.wMinute       = 0;
-    s.wSecond       = 0;
-    s.wMilliseconds = 0;
-    SystemTimeToFileTime(&s, &f);
-    t.QuadPart = f.dwHighDateTime;
-    t.QuadPart <<= 32;
-    t.QuadPart |= f.dwLowDateTime;
-    return (t);
-}
-
-int clock_gettime(int X, struct timeval *tv)
-{
-    LARGE_INTEGER t;
-    FILETIME f;
-    double microseconds;
-    static LARGE_INTEGER offset;
-    static double frequencyToMicroseconds;
-    static int initialized            = 0;
-    static BOOL usePerformanceCounter = 0;
-
-    if (!initialized) {
-        LARGE_INTEGER performanceFrequency;
-        initialized = 1;
-        usePerformanceCounter
-            = QueryPerformanceFrequency(&performanceFrequency);
-        if (usePerformanceCounter) {
-            QueryPerformanceCounter(&offset);
-            frequencyToMicroseconds
-                = static_cast<double>(performanceFrequency.QuadPart) / 1000000.;
-        } else {
-            offset                  = getFILETIMEoffset();
-            frequencyToMicroseconds = 10.;
-        }
-    }
-    if (usePerformanceCounter)
-        QueryPerformanceCounter(&t);
-    else {
-        GetSystemTimeAsFileTime(&f);
-        t.QuadPart = f.dwHighDateTime;
-        t.QuadPart <<= 32;
-        t.QuadPart |= f.dwLowDateTime;
-    }
-
-    t.QuadPart -= offset.QuadPart;
-    microseconds = static_cast<double>(t.QuadPart) / frequencyToMicroseconds;
-    t.QuadPart   = microseconds;
-    tv->tv_sec   = t.QuadPart / 1000000;
-    tv->tv_usec = t.QuadPart % 1000000;
-    return (0);
-}
-static __inline uint64_t monotonic_time_ns()
-{
-    struct timeval t;
-    clock_gettime(0, &t);
-
-    return ((uint64_t)t.tv_sec * 1000000 + (uint64_t)t.tv_usec) * 1000;
-}
-#else // !__WIN32
 static __inline uint64_t monotonic_time_ns()
 {
     struct timespec t;
@@ -123,7 +53,6 @@ static __inline uint64_t monotonic_time_ns()
     return static_cast<uint64_t>(t.tv_sec) * 1000000000
            + static_cast<uint64_t>(t.tv_nsec);
 }
-#endif
 #endif
 
 /* TODO: iOS :
@@ -261,28 +190,28 @@ void Utils::SHA1hmac(const unsigned char *key,
                      uint32_t buflen,
                      unsigned char out[20])
 {
-    // TODO: new style cast
-    sha1_hmac((unsigned char *)(key), keylen, (unsigned char *)(buf), buflen,
-              out);
+    unsigned int len = 20;
+
+    HMAC(EVP_sha1(), key, keylen, buf, buflen, out, &len);
 }
 
 void Utils::SHA1(const unsigned char *buf,
                  uint32_t buflen,
                  unsigned char out[20])
 {
-    // TODO: new style cast
-    sha1_csum((unsigned char *)(buf), buflen, out);
+    ::SHA1(buf, buflen, out);
 }
 
+/* The result is released with free() */
 char *Utils::B64Encode(const unsigned char *buf, size_t len)
 {
-    // TODO: new style cast
-    return base64_encode((unsigned char *)(buf), len);
-}
+    char *dst = static_cast<char *>(malloc(4 * ((len + 2) / 3) + 1));
 
-int Utils::B64Decode(unsigned char *out, const char *in, int out_length)
-{
-    return base64_decode(out, in, out_length);
+    if (dst) {
+        EVP_EncodeBlock(reinterpret_cast<unsigned char *>(dst), buf, len);
+    }
+
+    return dst;
 }
 
 int Utils::B16Decode(unsigned char *out, const char *in, int out_length)
@@ -301,24 +230,6 @@ int Utils::B16Decode(unsigned char *out, const char *in, int out_length)
     }
 
     return len;
-}
-
-void Utils::BlowfishDecrypt(uint8_t *data, const uint8_t *key, int key_len)
-{
-    struct APEBlowfish ctx;
-
-    uint32_t xl = data[0] << 24 | data[1] << 16 | data[2] << 8 | data[3];
-    uint32_t xr = data[4] << 24 | data[5] << 16 | data[6] << 8 | data[7];
-
-    APE_blowfish_init(&ctx, key, key_len);
-
-    APE_blowfish_crypt_ecb(&ctx, &xl, &xr, 1);
-
-    xl = ntohl(xl);
-    xr = ntohl(xr);
-
-    memcpy(data, &xl, sizeof(uint32_t));
-    memcpy(data + sizeof(uint32_t), &xr, sizeof(uint32_t));
 }
 
 int Utils::FFT(int dir, int nn, double *x, double *y)

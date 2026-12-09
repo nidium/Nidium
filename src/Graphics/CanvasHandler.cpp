@@ -394,12 +394,6 @@ void CanvasHandler::removeFromParent(bool willBeAdopted)
         inputHandler->setCurrentClickedHandler(nullptr);
     }
 
-#if 0
-    if (m_JsObj && JS::IsIncrementalBarrierNeeded(JS_GetRuntime(m_JsCx))) {
-        ndm_log(NDM_LOG_DEBUG, "CanvasHandler", "Barrier needed");
-        //JS::IncrementalReferenceBarrier(m_JsObj);
-    }
-#endif
     if (m_Parent->m_Children == this) {
         m_Parent->m_Children = m_Next;
     }
@@ -647,16 +641,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             memcpy(&tmpClip, layerContext.m_Clip, sizeof(Rect));
         }
 /* Occlusion culling */
-#if 0
-        CanvasHandler **culling = static_cast<CanvasHandler **>(malloc(
-                                        sizeof(CanvasHandler *)
-                                        * m_nChildren));
-
-        Rect culRect;
-        for (cur = last; cur != NULL; cur = cur->prev) {
-
-        }
-#endif
         for (cur = m_Children; cur != NULL; cur = cur->m_Next) {
             int offsetLeft = 0, offsetTop = 0;
             if (cur->m_CoordPosition != COORD_FIXED) {
@@ -962,22 +946,6 @@ bool CanvasHandler::containsPoint(float x, float y)
 
 void CanvasHandler::unrootHierarchy()
 {
-#if 0
-    CanvasHandler *cur;
-
-    for (cur = children; cur != NULL; cur = cur->next) {
-        cur->unrootHierarchy();
-        if (cur->context && cur->context->m_JsObj && cur->context->m_JsCx) {
-            JS::RemoveObjectRoot(cur->context->m_JsCx, &cur->context->m_JsObj);
-        }
-        if (cur->m_JsObj) {
-            JS::RemoveObjectRoot(cur->m_JsCx, &cur->m_JsObj);
-        }
-        cur->m_JsObj = NULL;
-        cur->context->m_JsObj = NULL;
-    }
-    children = NULL;
-#endif
 }
 
 bool CanvasHandler::checkLoaded(bool async)

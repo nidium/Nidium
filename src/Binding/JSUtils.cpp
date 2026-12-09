@@ -18,10 +18,6 @@
 #include "Core/Context.h"
 
 
-#ifdef __ANDROID__
-// Needed for isspace()
-#include <locale>
-#endif
 
 
 bool JS_ConvertArgumentsVA(JSContext *cx,

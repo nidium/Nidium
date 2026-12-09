@@ -538,20 +538,6 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
             break;
         }
 #endif
-#if 0
-        case HTTP::DATA_AUDIO:
-        {
-            JS::RootedObject arr(m_Cx,
-                JSUtils::NewArrayBufferWithCopiedContents(m_Cx,
-                    h->m_Data->used, h->m_Data->data));
-
-            eventBuilder.set("type", "audio");
-
-            jsdata.setObjectOrNull(arr);
-
-            break;
-        }
-#endif
         default: {
             JS::RootedObject arr(m_Cx,
                 JSUtils::NewArrayBufferWithCopiedContents(m_Cx,

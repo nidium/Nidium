@@ -1832,20 +1832,6 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
                 value.setInt32(i);
                 break;
             }
-#if 0
-        case NGL_FRAGMENT_SHADER_DERIVATIVE_HINT:
-            if (IsExtensionEnabled(OES_standard_derivatives)) {
-                GLint i = 0;
-                gl->fGetIntegerv(pname, &i);
-                return JS::Int32Value(i);
-            }
-            else {
-                ErrorInvalidEnum("getParameter: parameter", pname);
-                return JS::NullValue();
-            }
-            value.setNull();
-            break;
-#endif
         case NGL_COMPRESSED_TEXTURE_FORMATS: {
             GLint length;
             GLint *textures;
@@ -1894,19 +1880,6 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
         }
 
 // float
-#if 0
-        case NGL_MAX_TEXTURE_MAX_ANISOTROPY_EXT:
-            if (IsExtensionEnabled(EXT_texture_filter_anisotropic)) {
-                GLfloat f = 0.f;
-                gl->fGetFloatv(pname, &f);
-                return JS::DoubleValue(f);
-            } else {
-                ErrorInvalidEnumInfo("getParameter: parameter", pname);
-                return JS::NullValue();
-            }
-            value.setNull();
-            break;
-#endif
         case NGL_DEPTH_CLEAR_VALUE:
         case NGL_LINE_WIDTH:
         case NGL_POLYGON_OFFSET_FACTOR:
@@ -3108,11 +3081,6 @@ bool JSWebGLRenderingContext::JS_getError(JSContext *cx, JS::CallArgs &args)
 
 bool JSWebGLRenderingContext::JS_swapBuffer(JSContext *cx, JS::CallArgs &args)
 {
-#if 0
-    Context::GetObject(cx)->getUI()->swapGLBuffer();
-
-    return true;
-#endif
     return true;
 }
 

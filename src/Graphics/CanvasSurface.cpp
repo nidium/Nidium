@@ -111,9 +111,6 @@ void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
 
     if (addToCache) {
         Frontend::Context *nctx = Frontend::Context::GetObject<Frontend::Context>();
-#if 0
-        nctx->m_ContextCache.addToCache(width, height, std::shared_ptr<CanvasSurface>(this));
-#endif
     }
 }
 

@@ -146,16 +146,7 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
     [[NSUserNotificationCenter defaultUserNotificationCenter] setDelegate:self];
 
     NSUserDefaults *args = [NSUserDefaults standardUserDefaults];
-#if 0
-    BOOL noNML = ([args objectForKey:@"no-nml"] != nil);
-#endif
     int appWidth = 0, appHeight = 0;
-#if 0
-    if (noNML) {
-        appWidth  = [args integerForKey:@"width"];
-        appHeight = [args integerForKey:@"height"];
-    }
-#endif
     //[self setupWorkingDirectory:YES];
     _ape_seed = time(NULL) ^ (getpid() << 16);
     //Console *console = [[Console alloc] init];

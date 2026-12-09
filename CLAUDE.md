@@ -16,8 +16,8 @@ Two products share the same core:
 The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153 and
 Skia m159. Intel macs and Linux were **not** tested since: the Linux parts of the CMake files (GTK/X11 interface, Skia built
 with GN) were written without being run.
-Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it, and its build files were removed (the sources
-are still in `src/Interface/android` and `src/Frontend/app/android`).
+Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it, and its sources were removed (git has them, before
+December 2026). The Windows code of libapenetwork, which never built, was removed too.
 
 ## Build
 
@@ -83,7 +83,7 @@ Expected on macOS: the 108 server tests pass, and 207 of the 211 frontend ones. 
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (93 tests) and `network-unittests` (65 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (93 tests) and `network-unittests` (58 tests) in the directory of the executables, all pass.
 
 ## Architecture
 
@@ -173,6 +173,7 @@ as URL of a GitHub archive, only a commit.
 | OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way |
 | c-ares | 1.34.9 | |
 | zlib | 1.4 | SpiderMonkey has its own copy |
+| LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
 | SDL | 3.4.22 | |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
@@ -188,6 +189,7 @@ breakpad and the Android SDK aren't dependencies anymore (unused or dead recipes
 - OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
   key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
   connections, which gives "Disconnected" instead of a TLS error.
+- SHA-1, HMAC and Base64 are the ones of OpenSSL (`Core::Utils`, WebSocket handshake).
 - DNS (`ape_dns.c`) uses `ares_getaddrinfo()`, IPv4 only. A timer runs while queries are pending, so an unreachable resolver
   ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
 - llhttp stays in error after a parse error: `HTTPServer` closes the connection. An upgrade (WebSocket) is reported as
@@ -292,7 +294,7 @@ Already hit once, worth checking first when something behaves differently than o
 - **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
 - `SurfaceCache` never frees the surfaces of the deleted or resized canvases, it only reuses the ones of the same size.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
-- Android: no build files anymore, and SpiderMonkey 153 has to be ported to it first.
+- Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.
 - Native modules: `module_kreator.py` (NidiumTools) still generates gyp/konstructor files, there is no CMake way to
   build a module yet.

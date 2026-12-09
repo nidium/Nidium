@@ -70,6 +70,14 @@ nidium_dependency(zlib VERSION 1.4
     INCLUDES .
     LIBRARIES libz.a)
 
+# Compression of the "tcp-lz4" sockets
+nidium_dependency(lz4 VERSION 1.10.0
+    URL https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz
+    SHA256 537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b
+    BUILD "${make} -C lib liblz4.a"
+    INCLUDES lib
+    LIBRARIES lib/liblz4.a)
+
 nidium_dependency(c-ares VERSION 1.34.9
     URL https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz
     SHA256 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f

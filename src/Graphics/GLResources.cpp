@@ -48,11 +48,7 @@ GLResources::Resource::~Resource()
             glDeleteBuffers(1, &m_Glid);
             break;
         case GLResources::RVERTEX_ARRAY:
-#if NIDIUM_OPENGLES2
-            glDeleteVertexArraysOES(1, &m_Glid);
-#else
             glDeleteVertexArrays(1, &m_Glid);
-#endif
             break;
         default:
             break;
