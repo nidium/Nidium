@@ -126,9 +126,7 @@ bool UIInterface::createWindow(int width, int height)
         */
         SDL_StartTextInput(m_Win);
 
-#ifdef NIDIUM_METAL
-        m_Metal->setDisplaySync(!m_DisplayPaced);
-#else
+#ifndef NIDIUM_METAL
         /*
             Enable vertical sync
         */
@@ -378,11 +376,6 @@ void UIInterface::startDisplayPacing()
         this->makeMainGLCurrent();
         SDL_GL_SetSwapInterval(0);
     }
-#ifdef NIDIUM_METAL
-    if (m_Metal) {
-        m_Metal->setDisplaySync(false);
-    }
-#endif
 }
 
 void UIInterface::stopDisplayPacing()
@@ -399,11 +392,6 @@ void UIInterface::stopDisplayPacing()
         this->makeMainGLCurrent();
         SDL_GL_SetSwapInterval(NIDIUM_VSYNC);
     }
-#ifdef NIDIUM_METAL
-    if (m_Metal) {
-        m_Metal->setDisplaySync(true);
-    }
-#endif
 }
 
 /* From the thread of the display link */

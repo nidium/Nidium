@@ -5,8 +5,12 @@
 */
 #include "Graphics/MetalContext.h"
 
+#import <Foundation/Foundation.h>
+#import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
-#import <QuartzCore/CAMetalLayer.h>
+#import <QuartzCore/QuartzCore.h>
+
+#include <math.h>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_metal.h>
@@ -31,6 +35,9 @@
 
 namespace Nidium {
 namespace Graphics {
+
+/* More would mean the window server is several frames late */
+static const size_t kMaxBuffers = 4;
 
 /* The one of the window, for the textures made before or without it */
 static id<MTLDevice> g_Device = nil;
@@ -62,17 +69,31 @@ MetalContext *MetalContext::Create(SDL_Window *window)
             return nullptr;
         }
 
-        CAMetalLayer *layer = (CAMetalLayer *)SDL_Metal_GetLayer(view);
+        /*
+            The layer of the view SDL made is only where ours is : none of
+            its drawables is ever asked
+        */
+        CALayer *host  = (CALayer *)SDL_Metal_GetLayer(view);
+        CALayer *layer = [CALayer layer];
 
-        layer.device      = device;
-        layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-        /* The window is read back (screenshots, tests) */
-        layer.framebufferOnly = NO;
+        layer.frame            = host.bounds;
+        layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+        /* An image always fills the window : stretched while it's resized */
+        layer.contentsGravity = kCAGravityResize;
         layer.opaque          = YES;
+        /* Nothing is animated when the image or the size changes */
+        layer.actions = @{
+            @"contents" : [NSNull null],
+            @"bounds" : [NSNull null],
+            @"position" : [NSNull null]
+        };
+
+        [host addSublayer:layer];
 
         MetalContext *self = new MetalContext();
 
         self->m_View   = view;
+        self->m_Host   = [host retain];
         self->m_Layer  = [layer retain];
         self->m_Device = [device retain];
         self->m_Queue  = [device newCommandQueue];
@@ -87,11 +108,12 @@ MetalContext *MetalContext::Create(SDL_Window *window)
 MetalContext::~MetalContext()
 {
     m_Surface.reset();
+    this->releaseBuffers();
 
-    [(id)m_Drawable release];
     [(id)m_Queue release];
     [(id)m_Device release];
     [(id)m_Layer release];
+    [(id)m_Host release];
 
     if (m_View) {
         SDL_Metal_DestroyView(m_View);
@@ -108,50 +130,155 @@ sk_sp<GrDirectContext> MetalContext::createGrContext(const GrContextOptions &opt
     return GrDirectContexts::MakeMetal(backend, options);
 }
 
+void MetalContext::releaseBuffers()
+{
+    for (Buffer &buffer : m_Buffers) {
+        buffer.m_Surface.reset();
+
+        if (buffer.m_IOSurface) {
+            CFRelease(buffer.m_IOSurface);
+        }
+    }
+
+    m_Buffers.clear();
+    m_Current = -1;
+}
+
+bool MetalContext::createBuffer(GrDirectContext *gr, int width, int height, Buffer *out)
+{
+    NSDictionary *properties = @{
+        (id)kIOSurfaceWidth : @(width),
+        (id)kIOSurfaceHeight : @(height),
+        (id)kIOSurfaceBytesPerElement : @4,
+        (id)kIOSurfacePixelFormat : @((uint32_t)'BGRA')
+    };
+
+    IOSurfaceRef surface = IOSurfaceCreate((CFDictionaryRef)properties);
+
+    if (!surface) {
+        ndm_logf(NDM_LOG_ERROR, "MetalContext", "Can't create an IOSurface of %dx%d", width,
+                 height);
+        return false;
+    }
+
+    MTLTextureDescriptor *descriptor =
+        [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                           width:width
+                                                          height:height
+                                                       mipmapped:NO];
+
+    /* Read back too : screenshots, tests */
+    descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+
+    id<MTLTexture> texture = [(id<MTLDevice>)m_Device newTextureWithDescriptor:descriptor
+                                                                    iosurface:surface
+                                                                        plane:0];
+
+    if (!texture) {
+        CFRelease(surface);
+        return false;
+    }
+
+    GrMtlTextureInfo info;
+
+    /* Takes the reference of "new" */
+    info.fTexture.reset((GrMTLHandle)texture);
+
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+
+    out->m_Surface = SkSurfaces::WrapBackendRenderTarget(
+        gr, GrBackendRenderTargets::MakeMtl(width, height, info), kTopLeft_GrSurfaceOrigin,
+        kBGRA_8888_SkColorType, nullptr, &props);
+
+    if (!out->m_Surface) {
+        CFRelease(surface);
+        return false;
+    }
+
+    out->m_IOSurface   = surface;
+    out->m_Width       = width;
+    out->m_Height      = height;
+    out->m_PresentedAt = 0;
+
+    return true;
+}
+
 sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr)
 {
     if (!gr) {
         return nullptr;
     }
 
-    /* The loop of nidium has no pool of its own, and a drawable is autoreleased */
     @autoreleasepool {
-        id<CAMetalDrawable> drawable = [(CAMetalLayer *)m_Layer nextDrawable];
+        CALayer *host = (CALayer *)m_Host;
+        /* In pixels : SDL keeps the scale of the layer of its view */
+        CGSize size   = host.bounds.size;
+        CGFloat scale = host.contentsScale;
+        int width     = nidium_max(static_cast<int>(lround(size.width * scale)), 1);
+        int height    = nidium_max(static_cast<int>(lround(size.height * scale)), 1);
 
-        if (!drawable) {
+        if (!m_Buffers.empty()
+            && (m_Buffers[0].m_Width != width || m_Buffers[0].m_Height != height)) {
+            /* The window was resized. The layer keeps the one it shows */
+            m_Surface.reset();
+            this->releaseBuffers();
+        }
+
+        /*
+            The image the layer has is the last one presented. Any other
+            will do if the window server is done with it; if none is, a new
+            one while there are few, then the one presented the longest ago.
+        */
+        int found = -1, oldest = -1;
+        uint64_t last = 0;
+
+        for (const Buffer &buffer : m_Buffers) {
+            last = nidium_max(last, buffer.m_PresentedAt);
+        }
+
+        for (int i = 0; i < static_cast<int>(m_Buffers.size()); i++) {
+            const Buffer &buffer = m_Buffers[i];
+
+            if (buffer.m_PresentedAt == last && last != 0) {
+                continue;
+            }
+
+            if (i == m_Current || !IOSurfaceIsInUse(buffer.m_IOSurface)) {
+                found = i;
+                break;
+            }
+
+            if (oldest == -1 || buffer.m_PresentedAt < m_Buffers[oldest].m_PresentedAt) {
+                oldest = i;
+            }
+        }
+
+        if (found == -1) {
+            Buffer buffer;
+
+            if (m_Buffers.size() < kMaxBuffers && this->createBuffer(gr, width, height, &buffer)) {
+                m_Buffers.push_back(buffer);
+                found = static_cast<int>(m_Buffers.size()) - 1;
+            } else {
+                found = oldest;
+            }
+        }
+
+        if (found == -1) {
             return nullptr;
         }
 
-        id<MTLTexture> texture = drawable.texture;
-        GrMtlTextureInfo info;
-
-        info.fTexture.retain((GrMTLHandle)texture);
-
-        SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
-
-        sk_sp<SkSurface> surface = SkSurfaces::WrapBackendRenderTarget(
-            gr,
-            GrBackendRenderTargets::MakeMtl(static_cast<int>(texture.width),
-                                            static_cast<int>(texture.height), info),
-            kTopLeft_GrSurfaceOrigin, kBGRA_8888_SkColorType, nullptr, &props);
-
-        if (!surface) {
-            return nullptr;
-        }
-
-        [(id)m_Drawable release];
-
-        m_Drawable  = [drawable retain];
-        m_Surface   = surface;
+        m_Current   = found;
+        m_Surface   = m_Buffers[found].m_Surface;
         m_Presented = false;
 
-        return surface;
+        return m_Surface;
     }
 }
 
 void MetalContext::present(GrDirectContext *gr)
 {
-    if (!m_Drawable || m_Presented || !gr) {
+    if (m_Current == -1 || m_Presented || !gr) {
         return;
     }
 
@@ -160,17 +287,31 @@ void MetalContext::present(GrDirectContext *gr)
                   GrFlushInfo());
         gr->submit();
 
-        /* After the commands of Skia, in the same queue */
+        /*
+            The window server reads the IOSurface after what draws in it
+            only once these commands are scheduled : an empty buffer after
+            the ones of Skia, in the same queue, tells when (a wait far
+            shorter than a frame, it isn't the end of the drawing).
+        */
         id<MTLCommandBuffer> buffer = [(id<MTLCommandQueue>)m_Queue commandBuffer];
 
-        [buffer presentDrawable:(id<CAMetalDrawable>)m_Drawable];
         [buffer commit];
+        [buffer waitUntilScheduled];
+
+        Buffer &current = m_Buffers[m_Current];
+        CALayer *layer  = (CALayer *)m_Layer;
+
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        layer.contents = (id)current.m_IOSurface;
+        [CATransaction commit];
+        /* The loop of nidium never goes back to the one of AppKit, which would send it */
+        [CATransaction flush];
+
+        current.m_PresentedAt = ++m_Presents;
     }
 
-    /*
-        The drawable is kept until the next one : its texture is what the
-        window shows, and what readPixels() gives.
-    */
+    /* m_Surface stays the image the window shows : what readPixels() gives */
     m_Presented = true;
 }
 
@@ -185,11 +326,6 @@ bool MetalContext::readPixels(GrDirectContext *gr, uint8_t *pixels, int width, i
             SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType),
             pixels, static_cast<size_t>(width) * 4, 0, 0);
     }
-}
-
-void MetalContext::setDisplaySync(bool enabled)
-{
-    [(CAMetalLayer *)m_Layer setDisplaySyncEnabled:enabled ? YES : NO];
 }
 
 uint64_t MetalContext::DeviceRegistryID()

@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include <IOSurface/IOSurfaceRef.h>
 
 #include "include/core/SkRefCnt.h"
@@ -25,6 +27,13 @@ namespace Graphics {
     What draws the window when nidium is built with NIDIUM_METAL : the Metal
     device, its command queue and the layer of the window. There is no OpenGL
     context in such a build.
+
+    The images of the window are IOSurfaces, drawn by Skia as textures of
+    Metal and given one after the other to the layer as its content. The
+    drawables of a CAMetalLayer aren't used : waiting for one blocks the
+    thread (2.5 ms per frame on average at 120 Hz), and the loop of nidium
+    is never blocked by the display. An IOSurface is drawn again once the
+    window server doesn't use it anymore, which is asked, not waited for.
 
     The file is Objective-C++, this header isn't : the objects of Metal are
     kept as plain pointers.
@@ -46,10 +55,9 @@ public:
     sk_sp<GrDirectContext> createGrContext(const GrContextOptions &options);
 
     /*
-        The next image of the window : a surface drawing in the texture of
-        a drawable of the layer, without any copy. It replaces the previous
-        one, whether it was presented or not. Null when the layer has none
-        to give.
+        The next image of the window : a surface drawing in an IOSurface the
+        window server doesn't use, of the size of the layer. It replaces the
+        previous one, whether it was presented or not. Never waits.
     */
     sk_sp<SkSurface> nextSurface(GrDirectContext *gr);
 
@@ -67,9 +75,6 @@ public:
         RGBA pixels, from the top. What is out of the surface is left as it is.
     */
     bool readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height);
-
-    /* Whether the images wait for the display to be shown */
-    void setDisplaySync(bool enabled);
 
     /*
         A texture that is a plane of |surface| : the same memory, nothing is
@@ -97,12 +102,31 @@ public:
 private:
     MetalContext() = default;
 
-    /* SDL_MetalView, CAMetalLayer *, id<MTLDevice>, id<MTLCommandQueue>, id<CAMetalDrawable> */
-    void *m_View     = nullptr;
-    void *m_Layer    = nullptr;
-    void *m_Device   = nullptr;
-    void *m_Queue    = nullptr;
-    void *m_Drawable = nullptr;
+    /* An image of the window */
+    struct Buffer
+    {
+        IOSurfaceRef m_IOSurface = nullptr;
+        sk_sp<SkSurface> m_Surface;
+        int m_Width  = 0;
+        int m_Height = 0;
+        /* When it was given to the layer : m_Presents at that time */
+        uint64_t m_PresentedAt = 0;
+    };
+
+    bool createBuffer(GrDirectContext *gr, int width, int height, Buffer *out);
+    void releaseBuffers();
+
+    /* SDL_MetalView, CALayer * (the one of the view, then ours), id<MTLDevice>, id<MTLCommandQueue> */
+    void *m_View    = nullptr;
+    void *m_Host    = nullptr;
+    void *m_Layer   = nullptr;
+    void *m_Device  = nullptr;
+    void *m_Queue   = nullptr;
+
+    std::vector<Buffer> m_Buffers;
+    /* The one of m_Surface, -1 if none */
+    int m_Current = -1;
+    uint64_t m_Presents = 0;
 
     sk_sp<SkSurface> m_Surface;
     bool m_Presented = true;

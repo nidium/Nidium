@@ -334,9 +334,12 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
 - Ganesh is built with its OpenGL backend and, on macOS, its Metal one (`SK_METAL`): the same Skia API for both.
 - `NIDIUM_METAL` (macOS, off by default for now) builds a frontend without
   any OpenGL context: `Graphics::MetalContext` (Objective-C++ behind a C++ header) owns the device, the queue and
-  the `CAMetalLayer` of the window. Each frame draws straight in the texture of the next drawable of the layer
-  (`SkiaContext::useNextWindowSurface()`, then `UIInterface::present()`); the drawable is kept until the next one, so
-  the window can be read back (`readScreenPixel()`). The IOSurfaces of WebGL and of the video frames are wrapped as
+  the layer of the window. The images of the window are IOSurfaces (2 or 3, 4 at most): each frame draws straight in
+  one the window server doesn't use anymore (`SkiaContext::useNextWindowSurface()`), then gives it to the layer as
+  its content (`UIInterface::present()`). Nothing waits for the display, as with OpenGL: the drawables of a
+  `CAMetalLayer` aren't used, `nextDrawable` blocks the loop (2.5 ms per frame on average at 120 Hz). The last image
+  stays the surface of the root canvas until the next frame, so the window can be read back (`readScreenPixel()`).
+  The IOSurfaces of WebGL and of the video frames are wrapped as
   textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
   are null in such a build: what is specific is under `#ifdef NIDIUM_METAL`, and nothing may call OpenGL.
   Build it next to the others: `cmake --preset release -B build/metal -DNIDIUM_METAL=ON -DNIDIUM_SERVER=OFF
@@ -455,12 +458,12 @@ Already hit once, worth checking first when something behaves differently than o
   `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of the system for the whole
   executable), and WebGL uses it (see the Skia section). What a context draws is shared through an IOSurface, which
   doesn't depend on what Skia draws with.
-  With `NIDIUM_METAL`, Skia (Ganesh) draws with Metal in a `CAMetalLayer`, and the video frames and the WebGL
+  With `NIDIUM_METAL`, Skia (Ganesh) draws the window with Metal, and the video frames and the WebGL
   canvases are textures of Metal (see the Skia section).
   The shaders of the 2D canvases go through ANGLE too in such a build (`Graphics::ShaderLayer`).
-  Left before `NIDIUM_METAL` is the default on macOS: `-[CAMetalLayer nextDrawable]` blocks the main thread about
-  2.5 ms per frame at 120 Hz (the 3 drawables of the layer are all in use when the frame starts), which OpenGL
-  doesn't. Graphite could replace Ganesh once Linux has a Vulkan path.
+  Not tested with it: a window resized or moved to another display by the user (only resized by the application),
+  HDR and wide color displays (the IOSurfaces have no color space, as the OpenGL framebuffer), a Mac with two GPUs.
+  Graphite could replace Ganesh once Linux has a Vulkan path.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
 - Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.
