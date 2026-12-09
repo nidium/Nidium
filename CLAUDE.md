@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 121 server tests pass, and 230 of the 234 frontend ones. Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 235 of the 239 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -156,6 +156,17 @@ Other tools:
   by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
   program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
   its state reset after.
+  A 2D canvas with `ownSurface = false` has no surface: its
+  `SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
+  (`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
+  texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
+  drawn once in a texture (`cachePicture()`), dropped when the canvas is drawn again. What needs pixels gives the
+  context a surface for good (`useSurface()`: reading or writing pixels, `clearRect()` of a part, another blend mode,
+  a shader, 5 frames drawn over each other without `clear()`). The state of the SkCanvas is rebuilt on the new canvas
+  each time (`restoreCanvasState()`: `_State` keeps the clips and the matrix of each `save()`), so add what changes
+  the SkCanvas state there. A function of `SkiaContext` that draws calls `willDraw()`.
+  A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
+  it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
   A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
   composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
   same size, or released after 1 to 2s (`SurfaceCache::sweep()`).
@@ -350,8 +361,8 @@ compare the rendering of a few apps, not only the tests.
 Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. Examples: `~/dev/nidium-demo/` (`kitchen/` and `hud/` are UIs
 built with NML, NSS and custom elements (`hud/` also has shaders on canvases and a WebGL globe); `showcase/` uses WebGL, canvas shaders and the audio thread).
 
-- An element only gets its 2D context (`this._ctx`, a surface of its size on the GPU) once it has something to paint: a
-  background, a border or its own `paint()`. Read `this._ctx` after `onload()` (call `super.onload()`), not before.
+- An element only gets its 2D context (`this._ctx`) once it has something to paint: a background, a border or its own
+  `paint()`. Read `this._ctx` after `onload()` (call `super.onload()`), not before.
 - An element is a canvas. `<section>`/`<span>` have the defaults of Yoga (column, stretch). `<div>` and `<li>` force a centered
   row, whatever their class says. `<view>` fills its parent.
 - `position: "relative"` takes the element out of the flow (placed by `left`/`top` in its parent), `"absolute"` is relative to the

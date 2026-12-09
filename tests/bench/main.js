@@ -2,6 +2,8 @@
 //        | idle (static, and no script running : measures what an application at rest costs)
 const arg = (name, def) => { const a = process.argv.find(v => v.startsWith("--" + name + "=")); return a ? a.split("=")[1] : def; };
 const N = parseInt(arg("n", "200")), mode = arg("mode", "static"), size = parseInt(arg("size", "40"));
+// --surface=0 : the canvases record what is drawn instead of having a surface (canvas.ownSurface)
+const ownSurface = arg("surface", "1") != "0";
 window.addEventListener("ready", () => {
     // --secs=N : quit after N seconds (run.sh uses it)
     const secs = parseFloat(arg("secs", "0"));
@@ -14,6 +16,7 @@ window.addEventListener("ready", () => {
         c.left = (i % cols) * (size + 2);
         c.top = (Math.floor(i / cols) * (size + 2)) % 560;
         document.canvas.add(c);
+        c.ownSurface = ownSurface;
         const ctx = c.getContext("2d");
         ctx.fillStyle = `hsl(${(i * 7) % 360}, 70, 55)`;
         ctx.fillRect(0, 0, size, size);
@@ -30,7 +33,12 @@ window.addEventListener("ready", () => {
         const t0 = Date.now();
         t++;
         if (mode == "move") for (const it of items) it[0].left = it[2] + (t % 20);
-        if (mode == "paint") for (const it of items) { it[1].fillStyle = (t & 1) ? "#336699" : "#996633"; it[1].fillRect(0, 0, size, size); }
+        if (mode == "paint") for (const it of items) {
+            // A canvas that records is cleared first, as the elements do : it would get a surface otherwise
+            if (!ownSurface) it[0].clear();
+            it[1].fillStyle = (t & 1) ? "#336699" : "#996633";
+            it[1].fillRect(0, 0, size, size);
+        }
         js += Date.now() - t0;
         requestAnimationFrame(loop);
     };

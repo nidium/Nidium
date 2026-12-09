@@ -555,6 +555,33 @@ FieldDoc( "Canvas.visible", "Get or set the visibility of a canvas.",
     NO_Default
 )
 
+FieldDoc( "Canvas.ownSurface", """Whether the 2D context of the canvas has a surface of its own.
+
+A canvas keeps what is drawn on it in a surface, a texture in the memory of the GPU: it can be drawn bit by bit, read, and it's displayed at each frame without being drawn again.
+
+Set to `false` before the context is created, the canvas has no surface: what is drawn is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and drawn again as a whole when it changes (the elements of the framework do that). A record that is expensive to draw (paths, shadows) and doesn't change is kept as an image until it does.
+
+Such a canvas gets a surface, for good, when it needs its pixels: `getImageData()`, `putImageData()`, `clearRect()` of a part of it, a `globalCompositeOperation` other than `source-over`, a shader, or when it's drawn frame after frame without being cleared. Reading the property tells if the canvas has one.""",
+    SeesDocs( "Canvas.getContext|Canvas.clear|Canvas.opacity" ),
+    [ExampleDoc("""var canvas = new Canvas(200, 100);
+canvas.ownSurface = false;
+document.canvas.add(canvas);
+
+var ctx = canvas.getContext("2d");
+function draw(color) {
+    canvas.clear();
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 200, 100);
+}
+draw("red");
+console.log(canvas.ownSurface); // false
+ctx.getImageData(0, 0, 1, 1);
+console.log(canvas.ownSurface); // true """)],
+    IS_Dynamic, IS_Public, IS_ReadWrite,
+    "boolean",
+    "true"
+)
+
 FieldDoc( "Canvas.overflow", """Get or set the overflow of a canvas.
 
 This property defines whether children will be clipped inside the canvas boundaries or not.""",

@@ -10,6 +10,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "Graphics/SkiaContext.h"
 #include "Graphics/Canvas3DContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/YogaEnums.h"
@@ -396,7 +397,7 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                     m_CanvasHandler, cx,
                     width,
                     height,
-                    ui);
+                    ui, m_CanvasHandler->m_OwnSurface);
 
                 if (ctx2d->getSkiaContext() == NULL) {
                     delete ctx2d;
@@ -752,6 +753,45 @@ bool JSCanvas::JSSetter_opacity(JSContext *cx, JS::MutableHandleValue vp)
     }
 
     m_CanvasHandler->setPropOpacity(dval);
+
+    return true;
+}
+
+/*
+    false : the 2D context of the canvas has no surface, it records what is
+    drawn. Read, it tells if the canvas has (or will have) a surface : a
+    context that records gets one when it needs its pixels.
+*/
+bool JSCanvas::JSGetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
+{
+    CanvasContext *context = m_CanvasHandler->getContext();
+
+    if (context && context->getContextType() == CanvasContext::CONTEXT_2D) {
+        Graphics::SkiaContext *skia = static_cast<Canvas2DContext *>(context)->getSkiaContext();
+
+        vp.setBoolean(!skia || !skia->isRecording());
+    } else {
+        vp.setBoolean(context != nullptr || m_CanvasHandler->m_OwnSurface);
+    }
+
+    return true;
+}
+
+bool JSCanvas::JSSetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
+{
+    bool ownSurface = JS::ToBoolean(vp);
+    CanvasContext *context = m_CanvasHandler->getContext();
+
+    m_CanvasHandler->m_OwnSurface = ownSurface;
+
+    /* A surface is never taken back */
+    if (ownSurface && context && context->getContextType() == CanvasContext::CONTEXT_2D) {
+        Graphics::SkiaContext *skia = static_cast<Canvas2DContext *>(context)->getSkiaContext();
+
+        if (skia) {
+            skia->useSurface();
+        }
+    }
 
     return true;
 }
@@ -1392,6 +1432,7 @@ JSPropertySpec *JSCanvas::ListProperties()
     static JSPropertySpec props[] = {
         CLASSMAPPER_PROP_GS(JSCanvas, opacity),
         CLASSMAPPER_PROP_GS(JSCanvas, overflow),
+        CLASSMAPPER_PROP_GS(JSCanvas, ownSurface),
         CLASSMAPPER_PROP_GS(JSCanvas, scrollable),
         CLASSMAPPER_PROP_GS(JSCanvas, scrollableX),
         CLASSMAPPER_PROP_GS(JSCanvas, scrollableY),

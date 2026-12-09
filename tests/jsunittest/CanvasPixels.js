@@ -845,6 +845,344 @@ Tests.registerAsync("Canvas composition order and clip", function(next) {
     });
 }, 3000);
 
+// A canvas without surface records what is drawn : it's drawn on the window at each frame
+function createRecorded(width, height) {
+    var canvas = new Canvas(width || 100, height || 100);
+
+    canvas.ownSurface = false;
+
+    var ctx = canvas.getContext("2d");
+    ctx.canvas = canvas;
+
+    return ctx;
+}
+
+Tests.register("Canvas without surface", function() {
+    var canvas = new Canvas(100, 100);
+
+    Assert.strictEqual(canvas.ownSurface, true, "A canvas has a surface by default");
+    canvas.ownSurface = false;
+    Assert.strictEqual(canvas.ownSurface, false);
+
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "red";
+    ctx.fillRect(10, 10, 50, 50);
+    Assert.strictEqual(canvas.ownSurface, false, "Drawing doesn't need a surface");
+    Assert.equal(canvas.width, 100);
+
+    // Reading pixels does
+    assertPixel(ctx, 20, 20, RED, "what was recorded");
+    assertPixel(ctx, 80, 80, TRANSPARENT, "what was recorded");
+    Assert.strictEqual(canvas.ownSurface, true, "Reading pixels gives a surface");
+
+    ctx.fillStyle = "blue";
+    ctx.fillRect(60, 60, 20, 20);
+    assertPixel(ctx, 70, 70, BLUE, "drawn on the surface");
+
+    // Asked once the context exists
+    var later = createRecorded();
+    later.fillStyle = "red";
+    later.fillRect(0, 0, 10, 10);
+    later.canvas.ownSurface = true;
+    Assert.strictEqual(later.canvas.ownSurface, true);
+    assertPixel(later, 5, 5, RED);
+    later.canvas.ownSurface = false;
+    Assert.strictEqual(later.canvas.ownSurface, true, "A surface is kept");
+});
+
+// The same drawing on a canvas with a surface and on one that gets its surface while it's drawn
+Tests.register("Canvas without surface, state kept when it gets one", function() {
+    var draw = function(ctx, promote) {
+        ctx.fillStyle = "red";
+        ctx.save();
+        ctx.translate(10, 10);
+        ctx.beginPath();
+        ctx.rect(0, 0, 40, 40);
+        ctx.clip();
+        ctx.save();
+        ctx.fillStyle = "blue";
+        ctx.translate(20, 0);
+        ctx.scale(2, 2);
+        ctx.beginPath();
+        ctx.arc(10, 10, 10, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillRect(0, 0, 5, 5);
+        promote(ctx);
+        // Clipped by the circle and by the rectangle
+        ctx.fillRect(0, 5, 50, 50);
+        ctx.restore();
+        // Red, translated, clipped by the rectangle only
+        ctx.fillRect(0, 30, 100, 100);
+        ctx.restore();
+        ctx.fillRect(80, 80, 10, 10);
+    };
+    var reference = create(), recorded = createRecorded();
+
+    draw(reference, function() {});
+    draw(recorded, function(ctx) {
+        Assert.strictEqual(ctx.canvas.ownSurface, false);
+        ctx.getImageData(0, 0, 1, 1);
+        Assert.strictEqual(ctx.canvas.ownSurface, true);
+    });
+
+    for (var y = 2; y < 100; y += 4) {
+        for (var x = 2; x < 100; x += 4) {
+            assertColor(pixel(recorded, x, y), pixel(reference, x, y), "pixel at " + x + "x" + y);
+        }
+    }
+    // The drawing is what is expected
+    assertPixel(reference, 35, 25, BLUE);
+    assertPixel(reference, 45, 45, RED);
+    assertPixel(reference, 85, 85, RED);
+    assertPixel(reference, 60, 45, TRANSPARENT);
+});
+
+Tests.register("Canvas without surface, operations that need pixels", function() {
+    var filled = function() {
+        var ctx = createRecorded();
+        ctx.fillStyle = "red";
+        ctx.fillRect(0, 0, 100, 100);
+        return ctx;
+    };
+    var ctx = filled();
+
+    // Clearing everything forgets what was recorded
+    ctx.clearRect(0, 0, 100, 100);
+    Assert.strictEqual(ctx.canvas.ownSurface, false, "clearRect() of the whole canvas");
+    ctx.fillStyle = "blue";
+    ctx.fillRect(0, 0, 10, 10);
+    ctx.canvas.clear();
+    Assert.strictEqual(ctx.canvas.ownSurface, false, "clear()");
+    ctx.fillRect(50, 50, 10, 10);
+    assertPixel(ctx, 5, 5, TRANSPARENT, "cleared");
+    assertPixel(ctx, 55, 55, BLUE, "drawn after clear()");
+
+    // A part
+    ctx = filled();
+    ctx.clearRect(10, 10, 20, 20);
+    Assert.strictEqual(ctx.canvas.ownSurface, true, "clearRect() of a part");
+    assertPixel(ctx, 20, 20, TRANSPARENT);
+    assertPixel(ctx, 50, 50, RED);
+
+    // clear() inside a clip
+    ctx = filled();
+    ctx.beginPath();
+    ctx.rect(0, 0, 50, 50);
+    ctx.clip();
+    ctx.canvas.clear();
+    assertPixel(ctx, 20, 20, TRANSPARENT, "clear() in the clip");
+    assertPixel(ctx, 70, 70, RED, "clear() out of the clip");
+
+    ctx = filled();
+    ctx.globalCompositeOperation = "destination-out";
+    Assert.strictEqual(ctx.canvas.ownSurface, true, "globalCompositeOperation");
+    ctx.fillRect(0, 0, 50, 50);
+    assertPixel(ctx, 20, 20, TRANSPARENT, "destination-out");
+    assertPixel(ctx, 70, 70, RED, "destination-out");
+
+    ctx = filled();
+    var data = ctx.getImageData(0, 0, 10 * RATIO, 10 * RATIO);
+    var other = createRecorded();
+    other.putImageData(data, 20 * RATIO, 20 * RATIO);
+    Assert.strictEqual(other.canvas.ownSurface, true, "putImageData()");
+    assertPixel(other, 25, 25, RED, "putImageData()");
+    assertPixel(other, 5, 5, TRANSPARENT, "putImageData()");
+
+    // Drawn in another canvas
+    ctx = filled();
+    other = createRecorded();
+    other.drawImage(ctx.canvas, 10, 10, 20, 20);
+    Assert.strictEqual(other.canvas.ownSurface, false, "Drawing a canvas");
+    assertPixel(other, 20, 20, RED, "drawImage(canvas)");
+    assertPixel(other, 50, 50, TRANSPARENT, "drawImage(canvas)");
+
+    // Its size changes
+    ctx = filled();
+    ctx.canvas.width = 150;
+    Assert.strictEqual(ctx.canvas.ownSurface, false, "Resized");
+});
+
+Tests.registerAsync("Canvas without surface on the window", function(next) {
+    var add = function(parent, color, left, top, size, ownSurface, position) {
+        var canvas = new Canvas(size, size);
+        canvas.ownSurface = ownSurface;
+        var ctx = canvas.getContext("2d");
+        canvas.position = position || "absolute";
+        canvas.left = left;
+        canvas.top = top;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, size, size / 2);
+        parent.add(canvas);
+        return canvas;
+    };
+    // Between two canvases with a surface, and the other way
+    var canvases = [
+        add(document.canvas, "red", 10, 10, 60, true),
+        add(document.canvas, "#00ff00", 30, 10, 60, false),
+        add(document.canvas, "blue", 50, 10, 60, true),
+        add(document.canvas, "red", 130, 10, 60, false),
+        add(document.canvas, "#00ff00", 150, 10, 60, true),
+        add(document.canvas, "blue", 170, 10, 60, false)
+    ];
+    // Opacity : as a whole, what is drawn twice isn't more opaque
+    var translucent = add(document.canvas, "blue", 250, 10, 40, false);
+    translucent.getContext("2d").fillRect(0, 0, 20, 20);
+    translucent.opacity = 0.5;
+    // Clipped by its parent, and by its own size
+    var parent = add(document.canvas, "red", 310, 10, 40, false);
+    var child = add(parent, "blue", 20, 10, 40, false, "relative");
+    parent.overflow = false;
+    child.getContext("2d").fillRect(-10, 0, 100, 5);
+    // A shader needs the texture of a surface
+    var shader = add(document.canvas, "red", 370, 10, 40, false);
+    shader.getContext("2d").attachFragmentShader(
+        "void main(void) { gl_FragColor = texture2D(n_texture, n_TexCoord).grba; }");
+    // Cleared and drawn again at each frame : still no surface
+    var repainted = add(document.canvas, "red", 430, 10, 40, false), frames = 0;
+    // Drawn bit by bit without being cleared : it gets one
+    var appended = add(document.canvas, "red", 490, 10, 40, false);
+    var resized = add(document.canvas, "red", 550, 10, 40, false);
+    // Each frame draws what the previous one drew, plus this
+    (function frame() {
+        var ctx = repainted.getContext("2d");
+
+        frames++;
+        repainted.clear();
+        ctx.fillStyle = "blue";
+        ctx.fillRect(0, 0, 20, 20);
+
+        appended.getContext("2d").fillRect(frames, 30, 1, 10);
+
+        if (frames == 3) {
+            // The size changed with the first frame
+            resized.getContext("2d").fillRect(60, 0, 20, 20);
+        }
+
+        if (frames < 12) {
+            requestAnimationFrame(frame);
+        } else {
+            check();
+        }
+    })();
+
+    resized.width = 80;
+
+    canvases.push(translucent, parent, shader, repainted, appended, resized);
+
+    var check = () => readScreen(function(screen) {
+        var ownSurface = canvases.map(function(canvas) { return canvas.ownSurface; });
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+
+        assertColor(screen(20, 20), RED, "first canvas");
+        assertColor(screen(40, 20), GREEN, "canvas without surface above the first");
+        assertColor(screen(60, 20), BLUE, "last canvas");
+        assertColor(screen(140, 20), RED, "first canvas without surface");
+        assertColor(screen(160, 20), GREEN, "canvas above the first");
+        assertColor(screen(180, 20), BLUE, "last canvas without surface");
+        assertColor(screen(20, 50), WHITE, "bottom of a canvas");
+
+        assertColor(screen(260, 15), [127, 127, 255, 255], "opacity, drawn twice");
+        assertColor(screen(280, 15), [127, 127, 255, 255], "opacity");
+
+        assertColor(screen(320, 15), RED, "parent");
+        assertColor(screen(340, 25), BLUE, "child in its parent");
+        assertColor(screen(325, 22), RED, "the child doesn't draw out of its size");
+        assertColor(screen(360, 25), WHITE, "child out of its parent");
+
+        assertColor(screen(390, 20), GREEN, "fragment shader");
+        assertColor(screen(440, 20), BLUE, "drawn again at each frame");
+        assertColor(screen(460, 20), WHITE, "cleared at each frame");
+        assertColor(screen(500, 20), RED, "drawn bit by bit");
+        assertColor(screen(492, 45), RED, "drawn bit by bit, first frames");
+        assertColor(screen(570, 20), RED, "content kept after a resize");
+        assertColor(screen(620, 20), RED, "content drawn after a resize");
+
+        Assert.strictEqual(ownSurface[1], false, "No surface needed to be displayed");
+        Assert.strictEqual(ownSurface[6], false, "No surface needed for the opacity");
+        Assert.strictEqual(ownSurface[8], true, "A shader needs a surface");
+        Assert.strictEqual(ownSurface[9], false, "No surface needed when it's cleared");
+        Assert.strictEqual(ownSurface[10], true, "A canvas drawn bit by bit needs a surface");
+        Assert.strictEqual(ownSurface[11], false, "No surface needed after a resize");
+        next();
+    });
+}, 8000);
+
+// A record that costs to draw (a path, a shadow) and doesn't change is kept as an image
+Tests.registerAsync("Canvas without surface, record kept as an image", function(next) {
+    var add = function(left, opacity) {
+        var canvas = new Canvas(40, 40);
+        canvas.ownSurface = false;
+        canvas.position = "absolute";
+        canvas.left = left;
+        canvas.top = 10;
+        canvas.opacity = opacity || 1;
+        document.canvas.add(canvas);
+        return canvas;
+    };
+    var triangle = function(canvas, color) {
+        var ctx = canvas.getContext("2d");
+
+        canvas.clear();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(40, 0);
+        ctx.lineTo(0, 40);
+        ctx.fill();
+    };
+    var unchanged = add(10), changed = add(60), translucent = add(110, 0.5), shadow = add(160);
+    var canvases = [unchanged, changed, translucent, shadow];
+
+    triangle(unchanged, "red");
+    triangle(changed, "red");
+    // Two shapes over each other
+    var ctx = translucent.getContext("2d");
+    ctx.fillStyle = "blue";
+    ctx.fillRect(0, 0, 40, 40);
+    ctx.fillRect(0, 0, 20, 20);
+
+    ctx = shadow.getContext("2d");
+    ctx.fillStyle = "red";
+    ctx.shadowColor = "blue";
+    ctx.shadowBlur = 2;
+    ctx.shadowOffsetY = 20 * RATIO;
+    ctx.fillRect(0, 0, 40, 10);
+
+    // Frames are only drawn when something happens
+    var frames = 0;
+    (function frame() {
+        frames++;
+
+        if (frames == 10) {
+            // Once it's an image
+            triangle(changed, "blue");
+        }
+
+        if (frames < 20) {
+            requestAnimationFrame(frame);
+        } else {
+            check();
+        }
+    })();
+
+    var check = () => readScreen(function(screen) {
+        var ownSurface = canvases.map(function(canvas) { return canvas.ownSurface; });
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+
+        assertColor(screen(20, 20), RED, "path");
+        assertColor(screen(45, 45), WHITE, "out of the path");
+        assertColor(screen(70, 20), BLUE, "path drawn again");
+        assertColor(screen(115, 15), [127, 127, 255, 255], "translucent, drawn twice");
+        assertColor(screen(140, 40), [127, 127, 255, 255], "translucent");
+        assertColor(screen(180, 15), RED, "shape with a shadow");
+        assertColor(screen(180, 35), BLUE, "shadow");
+        ownSurface.forEach(function(value) {
+            Assert.strictEqual(value, false, "The canvas itself has no surface");
+        });
+        next();
+    });
+}, 8000);
+
 // The surface of a canvas is replaced when it draws a lot of big paths
 Tests.registerAsync("Canvas with a lot of big paths", function(next) {
     var canvases = [false, true].map(function(withClip, i) {

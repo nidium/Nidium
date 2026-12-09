@@ -511,7 +511,6 @@ void Context::frame(bool draw)
     */
     SkCanvas *rootCanvas = rootctx->getSkiaContext()->getCanvas();
     float ratio          = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
-    bool rawGL           = false;
 
     std::vector<SkCanvas::ImageSetEntry> images;
     images.reserve(compList.size());
@@ -519,12 +518,6 @@ void Context::frame(bool draw)
     auto drawImages = [&]() {
         if (images.empty()) {
             return;
-        }
-
-        if (rawGL) {
-            /* The state of OpenGL isn't the one Skia left */
-            rootctx->getSkiaContext()->resetGrBackendContext();
-            rawGL = false;
         }
 
         rootCanvas->experimental_DrawEdgeAAImageSet(
@@ -544,6 +537,39 @@ void Context::frame(bool draw)
         CanvasContext *canvasctx = com.handler->m_Context;
 
         m_Stats.composed++;
+
+        if (sk_sp<SkPicture> picture = canvasctx->composePicture(com.opacity)) {
+            /* A canvas without surface : what was drawn on it is drawn here */
+            SkRect bounds = picture->cullRect();
+
+            drawImages();
+
+            rootCanvas->save();
+
+            if (com.needClip) {
+                rootCanvas->clipRect(SkRect::MakeLTRB(
+                    roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
+                    roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio)));
+            }
+
+            rootCanvas->translate(com.left * ratio, com.top * ratio);
+            /* Nothing out of the surface it would have */
+            rootCanvas->clipRect(bounds);
+
+            if (com.opacity < 1.0) {
+                /* As a whole : what it draws can overlap */
+                SkPaint paint;
+
+                paint.setAlphaf(com.opacity);
+                rootCanvas->drawPicture(picture, nullptr, &paint);
+            } else {
+                rootCanvas->drawPicture(picture);
+            }
+
+            rootCanvas->restore();
+
+            continue;
+        }
 
         if (sk_sp<SkImage> image = canvasctx->composeImage()) {
             SkRect src = SkRect::MakeIWH(image->width(), image->height());
@@ -574,22 +600,24 @@ void Context::frame(bool draw)
 
         drawImages();
 
+        /* What Skia still has to draw : on the canvas, then on the window */
+        canvasctx->flush();
         rootctx->flush();
         rootctx->resetGLContext();
         /* We draw on the UI fbo */
         glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
-        rawGL = true;
 
         canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
                                 com.zoom, com.needClip ? &com.clip : nullptr);
+
+        /* The state of OpenGL isn't the one Skia left */
+        rootctx->getSkiaContext()->resetGrBackendContext();
     }
 
     drawImages();
     rootCanvas->restore();
 
-    if (!rawGL) {
-        rootctx->flush();
-    }
+    rootctx->flush();
 
     this->triggerEvents();
     m_InputHandler.clear();

@@ -231,6 +231,21 @@ SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface)
     : m_CanvasBindMode(SkiaContext::BIND_NO), m_State(new struct _State),
       m_CSurface(surface), m_FontSkew(-0.25)
 {
+    this->init();
+
+    surface.get()->attachToSkiaContext(this);
+}
+
+SkiaContext::SkiaContext(SkISize size)
+    : m_CanvasBindMode(SkiaContext::BIND_RECORD), m_State(new struct _State),
+      m_RecordSize(size), m_FontSkew(-0.25)
+{
+    this->beginRecording(nullptr);
+    this->init();
+}
+
+void SkiaContext::init()
+{
     float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
 
     scale(ratio, ratio);
@@ -238,9 +253,210 @@ SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface)
     initPaints();
 
     this->setSmooth(true);
-
-    surface.get()->attachToSkiaContext(this);
 }
+
+// {{{ Recording
+/*
+    A record that is given to the compositor too many times without having
+    been cleared is the one of a canvas drawn bit by bit : it needs a surface.
+*/
+#define NIDIUM_MAX_RECORD_APPENDS 4
+
+/*
+    A record is kept drawn in a texture when what it draws costs this much
+    (see willDraw() : a path or a shadow is enough) and when it was composed
+    this number of frames without any change.
+*/
+#define NIDIUM_RECORD_CACHE_COST 8
+#define NIDIUM_RECORD_CACHE_FRAMES 3
+#define NIDIUM_RECORD_COST_PATH 8
+#define NIDIUM_RECORD_COST_SHADOW 8
+
+SkiaContext *SkiaContext::CreateRecording(int width, int height)
+{
+    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+
+    return new SkiaContext(SkISize::Make(ceilf(nidium_max(width, 1) * ratio),
+                                         ceilf(nidium_max(height, 1) * ratio)));
+}
+
+void SkiaContext::beginRecording(sk_sp<SkPicture> content)
+{
+    m_Recorder     = std::make_unique<SkPictureRecorder>();
+    m_RecordCanvas = m_Recorder->beginRecording(SkRect::Make(m_RecordSize));
+
+    if (content) {
+        m_RecordCanvas->drawPicture(content);
+    }
+}
+
+void SkiaContext::restoreCanvasState(SkCanvas *canvas, const SkM44 &matrix)
+{
+    std::vector<struct _State *> states;
+
+    for (struct _State *state = m_State; state; state = state->next) {
+        states.push_back(state);
+    }
+
+    /* From the first state to the current one */
+    for (auto it = states.rbegin(); it != states.rend(); ++it) {
+        struct _State *state = *it;
+
+        /* The clips are in the coordinates of the surface */
+        canvas->resetMatrix();
+        for (size_t i = state->m_InheritedClips; i < state->m_Clips.size(); i++) {
+            canvas->clipPath(state->m_Clips[i], true);
+        }
+
+        if (state != m_State) {
+            /* restore() will give this matrix back */
+            canvas->setMatrix(state->m_SavedMatrix);
+            canvas->save();
+        }
+    }
+
+    canvas->setMatrix(matrix);
+}
+
+sk_sp<SkPicture> SkiaContext::picture()
+{
+    if (!m_Recorder) {
+        return nullptr;
+    }
+
+    if (m_RecordDirty || !m_Picture) {
+        if (m_Picture && ++m_RecordAppends > NIDIUM_MAX_RECORD_APPENDS) {
+            this->useSurface();
+
+            return nullptr;
+        }
+
+        SkM44 matrix = m_RecordCanvas->getLocalToDevice();
+
+        /*
+            A record can't be read while it's written : this one ends, and
+            the next one starts with it.
+        */
+        m_Picture     = m_Recorder->finishRecordingAsPicture();
+        m_RecordDirty = false;
+
+        m_PictureImage.reset();
+        m_PictureFrames = 0;
+
+        this->beginRecording(m_Picture);
+        this->restoreCanvasState(m_RecordCanvas, matrix);
+    }
+
+    return m_Picture;
+}
+
+sk_sp<SkImage> SkiaContext::cachePicture(bool translucent)
+{
+    if (!m_Picture || m_PictureImage) {
+        return m_PictureImage;
+    }
+
+    if (++m_PictureFrames <= NIDIUM_RECORD_CACHE_FRAMES) {
+        return nullptr;
+    }
+
+    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
+    if (m_RecordCost < NIDIUM_RECORD_CACHE_COST && !(translucent && m_RecordCost > 1)) {
+        return nullptr;
+    }
+
+    GrDirectContext *gr = GetGrContext();
+
+    if (!gr) {
+        return nullptr;
+    }
+
+    /* The image keeps the texture, which goes back to Skia with it */
+    sk_sp<SkSurface> surface = SkSurfaces::RenderTarget(
+        gr, skgpu::Budgeted::kYes, SkImageInfo::MakeN32Premul(m_RecordSize));
+
+    if (!surface) {
+        return nullptr;
+    }
+
+    surface->getCanvas()->clear(0x00000000);
+    surface->getCanvas()->drawPicture(m_Picture);
+
+    m_PictureImage = surface->makeImageSnapshot();
+
+    return m_PictureImage;
+}
+
+bool SkiaContext::useSurface()
+{
+    if (!m_Recorder) {
+        return true;
+    }
+
+    GrDirectContext *gr = GetGrContext();
+    std::shared_ptr<CanvasSurface> surface;
+
+    if (gr) {
+        surface = CanvasSurface::Create(m_RecordSize.width(), m_RecordSize.height(), gr);
+    }
+
+    if (!surface) {
+        ndm_logf(NDM_LOG_ERROR, "SkiaContext", "Failed to create a surface of %dx%d",
+                 m_RecordSize.width(), m_RecordSize.height());
+        return false;
+    }
+
+    SkM44 matrix             = m_RecordCanvas->getLocalToDevice();
+    sk_sp<SkPicture> content = m_Recorder->finishRecordingAsPicture();
+
+    m_RecordCanvas = nullptr;
+    m_Recorder.reset();
+    m_Picture.reset();
+    m_PictureImage.reset();
+    m_RecordDirty = false;
+
+    m_CSurface       = surface;
+    m_CanvasBindMode = BIND_ONSCREEN;
+    surface->attachToSkiaContext(this);
+
+    SkCanvas *canvas = getCanvas();
+
+    canvas->clear(0x00000000);
+    canvas->drawPicture(content);
+
+    this->restoreCanvasState(canvas, matrix);
+
+    return true;
+}
+
+void SkiaContext::clear(uint32_t color)
+{
+    if (m_Recorder) {
+        if (this->hasClip()) {
+            /* Only a part is cleared */
+            this->useSurface();
+        } else {
+            /* What was drawn is forgotten */
+            SkM44 matrix = m_RecordCanvas->getLocalToDevice();
+
+            this->beginRecording(nullptr);
+            this->restoreCanvasState(m_RecordCanvas, matrix);
+
+            m_Picture.reset();
+            m_PictureImage.reset();
+            m_RecordAppends = 0;
+            m_RecordCost    = 0;
+            m_RecordDirty   = true;
+
+            if (color == 0x00000000) {
+                return;
+            }
+        }
+    }
+
+    getCanvas()->clear(color);
+}
+// }}}
 
 SkColor
 makeRGBAFromHSLA(double hue, double saturation, double lightness, double alpha)
@@ -496,6 +712,27 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
     int rwidth = ceilf(width * ratio);
     int rheight = ceilf(height * ratio);
 
+    if (m_Recorder) {
+        SkISize size = SkISize::Make(rwidth, rheight);
+
+        if (size != m_RecordSize) {
+            /* A new record of this size, with what was drawn */
+            SkM44 matrix             = m_RecordCanvas->getLocalToDevice();
+            sk_sp<SkPicture> content = m_Recorder->finishRecordingAsPicture();
+
+            m_RecordSize = size;
+
+            this->beginRecording(content);
+            this->restoreCanvasState(m_RecordCanvas, matrix);
+
+            m_Picture.reset();
+            m_PictureImage.reset();
+            m_RecordDirty = true;
+        }
+
+        return true;
+    }
+
     sk_sp<SkSurface> newSurface;
 
     if (this->m_CanvasBindMode == BIND_GL) {
@@ -522,6 +759,19 @@ void SkiaContext::clearRect(double x, double y, double width, double height)
     clearPaint.setARGB(0, 0, 0, 0);
     clearPaint.setBlendMode(SkBlendMode::kClear);
 
+    if (m_Recorder) {
+        SkMatrix matrix = getMatrix();
+
+        /* The whole canvas is the same as clear(), a part needs pixels */
+        if (!this->hasClip() && matrix.rectStaysRect()
+            && matrix.mapRect(r).contains(SkRect::Make(m_RecordSize))) {
+            this->clear(0x00000000);
+            return;
+        }
+
+        this->useSurface();
+    }
+
     getCanvas()->drawRect(r, clearPaint);
 }
 
@@ -536,8 +786,12 @@ void SkiaContext::drawWithShadow(const SkPaint &paint, F draw)
     const Shadow_t &shadow = m_State->m_Shadow;
     SkCanvas *canvas       = getCanvas();
 
+    this->willDraw();
+
     if (shadow.m_Blur > 0 && SkColorGetA(shadow.m_Color) != 0) {
         SkPaint shadowPaint(paint);
+
+        this->willDraw(NIDIUM_RECORD_COST_SHADOW);
 
         shadowPaint.setColor(shadow.m_Color);
         shadowPaint.setAlphaf(shadowPaint.getAlphaf() * paint.getAlphaf());
@@ -622,6 +876,9 @@ void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow)
     SkPath path      = m_CurrentPath->snapshot();
     SkPaint devicePaint(paint);
 
+    /* Simple shapes have their own shaders, the others are drawn by the CPU */
+    this->willDraw(path.isRect(nullptr) || path.isOval(nullptr) ? 1 : NIDIUM_RECORD_COST_PATH);
+
     /* Simple shapes have their own shaders */
     SkRect bounds = path.getBounds();
     if (bounds.width() * bounds.height() > NIDIUM_BIG_PATH_AREA
@@ -691,10 +948,14 @@ void SkiaContext::clip()
     SkCanvas *canvas = getCanvas();
     SkM44 matrix     = canvas->getLocalToDevice();
 
+    SkPath path      = m_CurrentPath->snapshot();
+
     /* The matrix was already applied point by point. Don't use save(), it has the clip */
     canvas->resetMatrix();
-    canvas->clipPath(m_CurrentPath->snapshot(), true);
+    canvas->clipPath(path, true);
     canvas->setMatrix(matrix);
+
+    m_State->m_Clips.push_back(std::move(path));
 }
 
 void SkiaContext::rect(double x, double y, double width, double height)
@@ -817,10 +1078,13 @@ void SkiaContext::translate(double x, double y)
 
 void SkiaContext::save()
 {
+    m_State->m_SavedMatrix = getCanvas()->getLocalToDevice();
+
     struct _State *nstate = new struct _State(*m_State);
 
-    nstate->next = m_State;
-    m_State      = nstate;
+    nstate->m_InheritedClips = nstate->m_Clips.size();
+    nstate->next             = m_State;
+    m_State                  = nstate;
 
     getCanvas()->save();
 }
@@ -898,6 +1162,11 @@ int SkiaContext::readPixels(
 {
     const SkImageInfo &info = SkImageInfo::Make(
         width, height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
+
+    if (m_Recorder) {
+        /* There are no pixels to read without surface */
+        this->useSurface();
+    }
 
     if (!getCanvas()->readPixels(info, pixels, width * 4, left, top)) {
         ndm_log(NDM_LOG_DEBUG, "Canvas", "Failed to read pixels");
@@ -1030,6 +1299,8 @@ void SkiaContext::drawRect(
 
 void SkiaContext::drawLine(double x1, double y1, double x2, double y2)
 {
+    this->willDraw();
+
     getCanvas()->drawLine(SkDoubleToScalar(x1), SkDoubleToScalar(y1),
                        SkDoubleToScalar(x2), SkDoubleToScalar(y2),
                        *PAINT_STROKE);
@@ -1053,6 +1324,7 @@ void SkiaContext::drawRect(double x,
     };
 
     if (stroke) {
+        this->willDraw();
         draw(getCanvas(), *PAINT_STROKE);
     } else {
         drawWithShadow(*PAINT, draw);
@@ -1083,6 +1355,8 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
     if (!image->m_Image) {
         return;
     }
+
+    this->willDraw();
 
     /* DrawImage must not takes the paint alpha, nor its gradient or pattern */
     paint.setColor(SK_ColorBLACK);
@@ -1148,6 +1422,10 @@ void SkiaContext::drawImage(Image *image,
 void SkiaContext::drawPixels(
     uint8_t *pixels, int width, int height, int x, int y)
 {
+    if (m_Recorder) {
+        /* The pixels replace what was drawn */
+        this->useSurface();
+    }
 
     getCanvas()->writePixels(SkImageInfo::Make(width, height, kRGBA_8888_SkColorType,
                                        kUnpremul_SkAlphaType), pixels, width * 4, x, y);
@@ -1155,6 +1433,11 @@ void SkiaContext::drawPixels(
 
 void SkiaContext::flush()
 {
+    if (m_Recorder) {
+        /* Nothing is drawn until the record is */
+        return;
+    }
+
     skgpu::ganesh::FlushAndSubmit(getSurface());
 }
 // }}}
@@ -1369,6 +1652,12 @@ void SkiaContext::setGlobalComposite(const char *str)
     for (int i = 0; nidium_blend_mode[i].str != NULL; i++) {
         if (strcasecmp(nidium_blend_mode[i].str, str) == 0) {
             SkBlendMode mode = nidium_blend_mode[i].mode;
+
+            if (m_Recorder && mode != SkBlendMode::kSrcOver) {
+                /* What is drawn changes what was : not the window under it */
+                this->useSurface();
+            }
+
             PAINT->setBlendMode(mode);
             PAINT_STROKE->setBlendMode(mode);
             break;
@@ -1446,6 +1735,7 @@ void SkiaContext::drawText(const char *text, double x, double y, bool stroke)
     };
 
     if (stroke) {
+        this->willDraw();
         draw(getCanvas(), *PAINT_STROKE);
     } else {
         drawWithShadow(*PAINT, draw);

@@ -11,7 +11,8 @@
 | `paint` | every canvas is drawn again |
 | `idle` | no script runs at all: what an application at rest costs (nothing should be drawn) |
 
-`--n` is the number of canvases (default 200) and `--size` their size in pixels (default 40).
+`--n` is the number of canvases (default 200) and `--size` their size in pixels (default 40). `--surface=0` creates
+canvases without surface (`canvas.ownSurface = false`): what they draw is recorded and drawn on the window at each frame.
 
 The application prints a `BENCH` line every second, from the timestamps given to the `requestAnimationFrame()`
 callbacks: the average and maximum time between two frames, its standard deviation (`sd`), the number of frames

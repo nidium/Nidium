@@ -676,6 +676,8 @@ private:
     bool m_Loaded;
     int m_Cursor;
     bool m_NeedPaint = true;
+    /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
+    bool m_OwnSurface = true;
 
 
     /* Reference to the Yoga node */

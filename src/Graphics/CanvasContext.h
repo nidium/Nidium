@@ -14,6 +14,7 @@
 
 #include "include/core/SkM44.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkPicture.h"
 
 #include "Graphics/GLResources.h"
 #include "Graphics/ShaderNames.h"
@@ -192,6 +193,17 @@ public:
         drawn with preComposeOn().
     */
     virtual sk_sp<SkImage> composeImage()
+    {
+        return nullptr;
+    }
+
+    /*
+        What was drawn on a canvas without surface (see
+        SkiaContext::CreateRecording()), to draw it in the window. Asked
+        before composeImage() : null for the canvases that have a surface,
+        and for the ones whose record is kept as an image.
+    */
+    virtual sk_sp<SkPicture> composePicture(double opacity)
     {
         return nullptr;
     }

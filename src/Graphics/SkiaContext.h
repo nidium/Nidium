@@ -8,13 +8,19 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <memory>
+#include <vector>
 
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/CanvasSurface.h"
 
 #include "include/core/SkFont.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkM44.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkSamplingOptions.h"
 #include "include/core/SkSurface.h"
 
@@ -80,6 +86,17 @@ struct _State
     /* See setSmooth() */
     int m_Smooth = 0;
 
+    /*
+        What is needed to give the same state to another SkCanvas, see
+        SkiaContext::restoreCanvasState() : the clips (in the coordinates of
+        the surface), the ones before |m_InheritedClips| being the ones of
+        the previous state, and the matrix this state had when the next
+        one was saved.
+    */
+    std::vector<SkPath> m_Clips;
+    size_t m_InheritedClips = 0;
+    SkM44 m_SavedMatrix;
+
     struct _State *next = nullptr;
 };
 
@@ -107,6 +124,47 @@ public:
     static SkiaContext *CreateWithFBOBackend(Frontend::Context *fctx,
                                                int width, int height,
                                                uint32_t fbo = 0);
+
+    /*
+        Create a new SkiaContext without surface : what is drawn is recorded,
+        and picture() gives it to draw it somewhere else (the window, at
+        each frame). It costs no texture and drawing on it is cheap, but it
+        has no pixels : what needs them (reading, erasing a part, blending
+        with what was drawn, a shader...) gives it a surface, for good, see
+        useSurface(). So does being drawn again and again without being
+        cleared, the record would grow for ever.
+    */
+    static SkiaContext *CreateRecording(int width, int height);
+
+    bool isRecording() const
+    {
+        return m_Recorder != nullptr;
+    }
+
+    /* What was drawn, in the pixels of the surface the context doesn't have */
+    sk_sp<SkPicture> picture();
+
+    /*
+        For the compositor, once per frame after picture() : the record as an
+        image, when drawing it again at each frame costs more than keeping
+        it drawn (paths, shadows, a lot of shapes, or several shapes of a
+        translucent canvas) and it didn't change for a few frames. The image
+        is dropped when something is drawn.
+    */
+    sk_sp<SkImage> cachePicture(bool translucent);
+
+    sk_sp<SkImage> cachedPicture() const
+    {
+        return m_PictureImage;
+    }
+
+    /*
+        Stop recording : the context gets a surface with what was drawn, and
+        the same state.
+    */
+    bool useSurface();
+
+    void clear(uint32_t color);
 
     /*
         Returns the underlying OpenGL texture id
@@ -151,6 +209,10 @@ public:
 
     SkCanvas *getCanvas() const
     {
+        if (m_RecordCanvas) {
+            return m_RecordCanvas;
+        }
+
         if (!m_CSurface) {
             return nullptr;
         }
@@ -158,8 +220,13 @@ public:
         return m_CSurface.get()->getSkiaSurface()->getCanvas();
     }
 
+    /* A context that records gets a surface */
     sk_sp<SkSurface> getSurface()
     {
+        if (m_Recorder) {
+            this->useSurface();
+        }
+
         if (!m_CSurface) {
             return nullptr;
         }
@@ -298,7 +365,8 @@ public:
         BIND_NO,
         BIND_GL,
         BIND_OFFSCREEN,
-        BIND_ONSCREEN
+        BIND_ONSCREEN,
+        BIND_RECORD
     } m_CanvasBindMode;
 
     ~SkiaContext();
@@ -309,6 +377,29 @@ public:
 
 private:
     SkiaContext(std::shared_ptr<CanvasSurface> surface);
+    /* Recording, the size is in device pixels */
+    SkiaContext(SkISize size);
+
+    void init();
+
+    /* Start a record, with |content| already drawn */
+    void beginRecording(sk_sp<SkPicture> content);
+    /* Something is drawn. |cost| : what drawing it again costs, 1 for a rectangle */
+    void willDraw(int cost = 1)
+    {
+        m_RecordDirty = true;
+        m_RecordCost += cost;
+    }
+    /* No clip at all : what is cleared is the whole canvas */
+    bool hasClip() const
+    {
+        return !m_State->m_Clips.empty();
+    }
+    /*
+        Give |canvas| (a new one) the states saved by save(), their clips
+        and |matrix|.
+    */
+    void restoreCanvasState(SkCanvas *canvas, const SkM44 &matrix);
 
     void set2dContext(Binding::Canvas2DContext *ctx) {
         m_Attached2DContext = ctx;
@@ -345,6 +436,23 @@ private:
     /* Number of paths drawn by the CPU since the last frame */
     int m_BigPaths = 0;
     std::shared_ptr<CanvasSurface> m_CSurface;
+
+    /* A context that records has no surface */
+    std::unique_ptr<SkPictureRecorder> m_Recorder;
+    SkCanvas *m_RecordCanvas = nullptr;
+    /* The size of the surface it would have */
+    SkISize m_RecordSize = SkISize::MakeEmpty();
+    /* What was recorded when picture() was last called */
+    sk_sp<SkPicture> m_Picture;
+    /* Something was drawn since */
+    bool m_RecordDirty = false;
+    /* Times |m_Picture| was completed since the canvas was cleared */
+    int m_RecordAppends = 0;
+    /* What was drawn since the canvas was cleared, see willDraw() */
+    int m_RecordCost = 0;
+    /* |m_Picture| drawn in a texture, and the frames it was composed without */
+    sk_sp<SkImage> m_PictureImage;
+    int m_PictureFrames = 0;
 
     double m_FontSkew;
 

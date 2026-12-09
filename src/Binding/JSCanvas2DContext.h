@@ -149,6 +149,7 @@ public:
 
     void drawTexture(uint32_t textureID);
     sk_sp<SkImage> composeImage() override;
+    sk_sp<SkPicture> composePicture(double opacity) override;
 
 
     Canvas2DContextState *getCurrentState() const
@@ -192,11 +193,13 @@ public:
                     Interface::UIInterface *ui,
                     bool isGL = true);
 
+    /* Without surface of its own, the context records what is drawn */
     Canvas2DContext(Graphics::CanvasHandler *handler,
                     struct JSContext *cx,
                     int width,
                     int height,
-                    Interface::UIInterface *ui);
+                    Interface::UIInterface *ui,
+                    bool ownSurface = true);
 
     virtual ~Canvas2DContext();
 protected:

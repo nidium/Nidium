@@ -1460,7 +1460,7 @@ void Canvas2DContext::jsTrace(class JSTracer *trc)
 
 void Canvas2DContext::clear(uint32_t color)
 {
-    m_Skia->getCanvas()->clear(color);
+    m_Skia->clear(color);
 }
 
 char *Canvas2DContext::genModifiedFragmentShader(const char *data, const char *glslversion)
@@ -1588,11 +1588,34 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
     NIDIUM_GL_CALL_MAIN(BindVertexArray(0));
 }
 
+sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
+{
+    /* A shader or deformed vertices need the texture of a surface */
+    if (!m_GLState || !m_GLState->isShared()) {
+        m_Skia->useSurface();
+
+        return nullptr;
+    }
+
+    sk_sp<SkPicture> picture = m_Skia->picture();
+
+    if (picture && m_Skia->cachePicture(opacity < 1.0)) {
+        /* composeImage() has it */
+        return nullptr;
+    }
+
+    return picture;
+}
+
 sk_sp<SkImage> Canvas2DContext::composeImage()
 {
     /* A shader or deformed vertices : drawn with the program of the canvas */
     if (!m_GLState || !m_GLState->isShared()) {
         return nullptr;
+    }
+
+    if (m_Skia->isRecording()) {
+        return m_Skia->cachedPicture();
     }
 
     /*
@@ -1687,7 +1710,8 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
                                  JSContext *cx,
                                  int width,
                                  int height,
-                                 UIInterface *ui)
+                                 UIInterface *ui,
+                                 bool ownSurface)
     : CanvasContext(handler), m_SetterDisabled(false), m_CurrentState(NULL)
 {
     m_Mode = CONTEXT_2D;
@@ -1697,7 +1721,12 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
     width = nidium_max(width, 1);
     height = nidium_max(height, 1);
 
-    m_Skia = SkiaContext::CreateWithTextureBackend(ui->getNidiumContext(), width, height);
+    if (ownSurface) {
+        m_Skia = SkiaContext::CreateWithTextureBackend(ui->getNidiumContext(), width, height);
+    } else {
+        /* What is drawn is recorded, and drawn on the window at each frame */
+        m_Skia = SkiaContext::CreateRecording(width, height);
+    }
 
     if (!m_Skia) {
         return;
@@ -1705,10 +1734,10 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
 
     m_Skia->set2dContext(this);
 
-    assert(m_Skia != nullptr);
-
-    /* Vertex buffers were unbound by parent constructor */
-    m_Skia->resetGrBackendContext();
+    if (ownSurface) {
+        /* Vertex buffers were unbound by parent constructor */
+        m_Skia->resetGrBackendContext();
+    }
 }
 
 Canvas2DContext::Canvas2DContext(
