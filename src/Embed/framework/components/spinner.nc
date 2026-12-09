@@ -60,12 +60,25 @@
             }
 
             restart() {
+                this.scheduleFrame();
+            }
+
+            /*
+                The next frame of the animation. It's asked by paint(), which is
+                only called while the spinner is displayed : a spinner that is
+                hidden (or in something hidden) has no timer running, and starts
+                again by itself when it's shown. A timer running for nothing
+                would have the whole window drawn again each time.
+            */
+            scheduleFrame() {
                 var speed = this.style.speed,
                     ms = Math.max(16, Math.round(1000/speed));
 
-                clearInterval(this.timer);
+                clearTimeout(this.timer);
 
-                this.timer = setInterval(() => {
+                this.timer = setTimeout(() => {
+                    this.timer = null;
+
                     if (!this.playing) return false;
 
                     if (this.forward) {
@@ -76,16 +89,13 @@
 
                     this.requestPaint();
                 }, ms);
-
             }
 
             play() {
                 if (this.playing) return this;
-                if (!this.paused) {
-                    this.restart();
-                }
                 this.playing = true;
                 this.paused = false;
+                this.restart();
             }
 
             pause() {
@@ -98,7 +108,8 @@
                 this.frame = 0;
                 this.playing = false;
                 this.paused = false;
-                clearInterval(this.timer);
+                clearTimeout(this.timer);
+                this.timer = null;
                 return this;
             }
 
@@ -158,6 +169,10 @@
                 }
 
                 ctx.restore();
+
+                if (this.playing && !this.timer) {
+                    this.scheduleFrame();
+                }
             }
         }
     </script>
