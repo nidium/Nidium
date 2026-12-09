@@ -87,7 +87,7 @@ The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests
 image of) one started before they were added.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (101 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (108 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -121,6 +121,11 @@ Other tools:
   manager) gets its disposer called instead (`Task::setDisposer()`), to release what its arguments own.
   A class running tasks calls `cancelTasks()` first in its destructor, and one that owns the
   payload of its messages (`onMessageLost()`) calls `cleanupMessages()` there: the base destructors run too late for both.
+  A message isn't addressed to its `Messages` object but to the target of the object, a block that outlives it (each
+  message and each handle has a reference): `postMessage()` returns false once the object stopped accepting messages
+  (`cleanupMessages()`, destructor), the message is deleted and what it refers to is left to the caller. A thread whose
+  life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesHandle()`), never a pointer.
+  Messages are always given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...
   `HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
