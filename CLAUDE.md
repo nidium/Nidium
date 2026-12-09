@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
-Skia m159 on OpenGL 3.2 core (2D), ANGLE (WebGL: GLES on Metal on macOS, shader translation otherwise), Yoga 3 (layout), SDL3 (window/input), FFmpeg 9 + PortAudio
+Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL: GLES on Metal on macOS, shader translation otherwise), Yoga 3 (layout), SDL3 (window/input), FFmpeg 9 + PortAudio
 (audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with c-ares).
 
 Two products share the same core:
@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 237 of the 241 frontend ones (with `NIDIUM_WEBGL_ANGLE` on or off, and with `NIDIUM_METAL`). Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 237 of the 241 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -332,7 +332,7 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
   option that changes the public headers goes there, not in the `CMakeLists.txt` files.
 - Ganesh is built with its OpenGL backend and, on macOS, its Metal one (`SK_METAL`): the same Skia API for both.
-- `NIDIUM_METAL` (macOS, off by default for now) builds a frontend without
+- `NIDIUM_METAL` (macOS only, and the default there) builds a frontend without
   any OpenGL context: `Graphics::MetalContext` (Objective-C++ behind a C++ header) owns the device, the queue and
   the layer of the window. The images of the window are IOSurfaces (2 or 3, 4 at most): each frame draws straight in
   one the window server doesn't use anymore (`SkiaContext::useNextWindowSurface()`), then gives it to the layer as
@@ -342,8 +342,12 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   The IOSurfaces of WebGL and of the video frames are wrapped as
   textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
   are null in such a build: what is specific is under `#ifdef NIDIUM_METAL`, and nothing may call OpenGL.
-  Build it next to the others: `cmake --preset release -B build/metal -DNIDIUM_METAL=ON -DNIDIUM_SERVER=OFF
-  -DNIDIUM_BIN_DIR=$PWD/bin-metal`, and run the frontend tests with it too after changing what draws.
+  OpenGL is what Linux has, so it must keep building and working on macOS too. After changing what draws, also
+  build and run the frontend tests of the OpenGL one, next to the default build: `cmake --preset release -B build/gl
+  -DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (everything on the OpenGL of the system,
+  as on Linux: `NIDIUM_METAL` is then off by default), and the one with `-DNIDIUM_METAL=OFF` alone (Skia on OpenGL,
+  WebGL through ANGLE). A build directory configured before Metal was the default keeps `NIDIUM_METAL=OFF`
+  in its cache: `cmake --preset release -UNIDIUM_METAL`.
   The shader (or the deformed vertices) of a 2D canvas is then a `Graphics::ShaderLayer`: a GLES program run by ANGLE
   in its own context, which draws the texture of the Skia surface of the canvas (used as it is: an EGL image of the
   Metal texture, ANGLE is created on the device of Skia) in an IOSurface that the compositor draws as the image of
@@ -356,10 +360,10 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL
-  (`cmake --preset release -B build/gl -DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl`).
+  (the `build/gl` directory above).
   - On: a context is a GLES 2.0 context of ANGLE with the validation of WebGL, drawing with Metal
     (`Graphics::ANGLEContext`). Its framebuffer 0 is an IOSurface (4 samples, depth, stencil) that Skia composes as
-    an image (`Canvas3DContext::composeImage()`, a rectangle texture of its OpenGL context). The functions are the
+    an image (`Canvas3DContext::composeImage()`: a texture of Metal, or a rectangle texture of its OpenGL context). The functions are the
     `GL_Xxx()` ones of `<angle_entry_points.h>` (generated by `cmake/angle/entry_points.py`: add the extensions needed
     there), called through `GL_CALL()`, which makes the context current (`useANGLE()`): the current context of
     ANGLE has nothing to do with the one of OpenGL. Shaders are given as they are, ANGLE does what WebGL has and
@@ -451,17 +455,14 @@ Already hit once, worth checking first when something behaves differently than o
 
 ## Ideas for what's next
 
-- **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
-  Metal is an addition for macOS, chosen at build time: Linux stays a target, so the OpenGL path (Skia on OpenGL,
-  WebGL on the OpenGL of the system) must keep building and working (a Vulkan one could replace it there).
-  Done: `cmake/angle` builds libANGLE with its Metal backend as a static library (`ANGLE_METAL`), with only the
-  `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of the system for the whole
-  executable), and WebGL uses it (see the Skia section). What a context draws is shared through an IOSurface, which
-  doesn't depend on what Skia draws with.
-  With `NIDIUM_METAL`, Skia (Ganesh) draws the window with Metal, and the video frames and the WebGL
-  canvases are textures of Metal (see the Skia section).
-  The shaders of the 2D canvases go through ANGLE too in such a build (`Graphics::ShaderLayer`).
-  Not tested with it: a window resized or moved to another display by the user (only resized by the application),
+- **Metal**: OpenGL is deprecated on macOS, so nidium draws with Metal there since December 2026 (`NIDIUM_METAL`, see
+  the Skia section): Skia (Ganesh) for the window, ANGLE for WebGL and the shaders of the 2D canvases, and the
+  video frames as textures of Metal. `cmake/angle` builds libANGLE with its Metal backend as a static library
+  (`ANGLE_METAL`), with only the `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of
+  the system for the whole executable).
+  It's a choice made at build time: Linux stays a target, so the OpenGL path (Skia on OpenGL, WebGL on the OpenGL
+  of the system) must keep building and working (a Vulkan one could replace it there).
+  Not tested with Metal: a window resized or moved to another display by the user (only resized by the application),
   HDR and wide color displays (the IOSurfaces have no color space, as the OpenGL framebuffer), a Mac with two GPUs.
   Graphite could replace Ganesh once Linux has a Vulkan path.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
