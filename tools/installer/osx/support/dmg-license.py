@@ -1,4 +1,4 @@
-#! /usr/bin/env python
+#! /usr/bin/env python3
 """
 This script adds a license file to a DMG. Requires Xcode and a plain ascii text
 license file.
@@ -111,7 +111,7 @@ data 'styl' (5000, "English SLA") {
                 os.system('hdiutil convert %s.temp.dmg -format ' % dmgFile +
                           'UDZO -imagekey zlib-devel=9 -o %s' % dmgFile)
             os.remove('%s.temp.dmg' % dmgFile)
-    print "Successfully added license to '%s'" % dmgFile
+    print("Successfully added license to '%s'" % dmgFile)
 
 if __name__ == '__main__':
     parser = optparse.OptionParser()

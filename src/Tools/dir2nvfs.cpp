@@ -119,8 +119,6 @@ static int Embed(int argc, char **argv)
         fprintf(stderr, "Can't open dir %s\n", argv[1]);
     }
 
-    JS_BeginRequest(cx);
-
     JSNFS *nfs = new JSNFS(cx);
 
     bool ok;
@@ -138,8 +136,6 @@ static int Embed(int argc, char **argv)
     }
 
     nfs->save(DIR2NFS_OUTPUT);
-
-    JS_EndRequest(cx);
 
     delete ncx;
 

@@ -1,0 +1,35 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "release",
+            "displayName": "Release",
+            "description": "Optimized build with symbols, in build/release. The executables are in bin/",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/release",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+        },
+        {
+            "name": "debug",
+            "displayName": "Debug",
+            "description": "Debug build with a debug SpiderMonkey, in build/debug. The executables are in bin-debug/",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/debug",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+        },
+        {
+            "name": "server",
+            "displayName": "Server only",
+            "description": "nidium-server alone: no graphical dependency is downloaded",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/server",
+            "cacheVariables": { "NIDIUM_FRONTEND": "OFF" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "release", "configurePreset": "release" },
+        { "name": "debug", "configurePreset": "debug" },
+        { "name": "server", "configurePreset": "server" }
+    ]
+}

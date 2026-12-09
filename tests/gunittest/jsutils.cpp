@@ -16,7 +16,6 @@ NIDIUMJS_FIXTURE(JSUtils)
 
 TEST_F(JSUtils, String)
 {
-    char * cstr;
     const char *text = " .c89032 pg98u 2.dhu982 89";
     const char * te = text; //@TODO: encode as utf8;
     char target[32];
@@ -28,25 +27,29 @@ TEST_F(JSUtils, String)
     success = Nidium::Binding::JSUtils::StrToJsval(njs->m_Cx, text, strlen(text), &rval, "utf8");
     EXPECT_TRUE(success == true);
     JS::RootedString jstr(njs->m_Cx,  rval.toString());
-    cstr = JS_EncodeString(njs->m_Cx, jstr);
-    EXPECT_TRUE(strcmp(te, cstr) == 0);
-    free(cstr);
+    {
+        JSAutoByteString cstr(njs->m_Cx, jstr);
+        EXPECT_TRUE(strcmp(te, cstr.ptr()) == 0);
+    }
 
     success = Nidium::Binding::JSUtils::StrToJsval(njs->m_Cx, text, strlen(text), &rval, "asciiiiii");
     EXPECT_TRUE(success == true);
     jstr = rval.toString();
-    cstr = JS_EncodeString(njs->m_Cx, jstr);
-    EXPECT_TRUE(strcmp(te, cstr) == 0);
-    free(cstr);
+    {
+        JSAutoByteString cstr(njs->m_Cx, jstr);
+        EXPECT_TRUE(strcmp(te, cstr.ptr()) == 0);
+    }
 
     jstr = Nidium::Binding::JSUtils::NewStringWithEncoding(njs->m_Cx, text, strlen(text), "utf8");
-    cstr = JS_EncodeString(njs->m_Cx, jstr);
-    EXPECT_TRUE(strcmp(te, cstr) == 0);
-    free(cstr);
+    {
+        JSAutoByteString cstr(njs->m_Cx, jstr);
+        EXPECT_TRUE(strcmp(te, cstr.ptr()) == 0);
+    }
 
     jstr = Nidium::Binding::JSUtils::NewStringWithEncoding(njs->m_Cx, text, strlen(text), "asciiiiii");
-    cstr = JS_EncodeString(njs->m_Cx, jstr);
-    EXPECT_TRUE(strcmp(te, cstr) == 0);
-    free(cstr);
+    {
+        JSAutoByteString cstr(njs->m_Cx, jstr);
+        EXPECT_TRUE(strcmp(te, cstr.ptr()) == 0);
+    }
 }
 

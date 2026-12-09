@@ -3,14 +3,9 @@
 This directory contains nidium Socket/HTTP/WebSocket test server. It can be run trough Docker or in standalone mode
 
 ## Docker
-Run locally (with self signed HTTPS certificate and using Nginx as a proxy): 
+Run locally (HTTP on the port 8888, HTTPS with a self signed certificate on 8443):
 ```
-docker-compose up local_tests
-```
-
-Or in production mode (with letsencrypt HTTPS certificate):
-```
-docker-compose up tests
+docker compose up local_tests
 ```
 
 ## Standalone

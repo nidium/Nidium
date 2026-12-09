@@ -5,7 +5,7 @@
 */
 
 // Build options of skia that are visible from its public headers. Both skia
-// (cmake/skia/CMakeLists.txt) and nidium (gyp/libnidium.gyp) must see the same values.
+// (cmake/skia/CMakeLists.txt) and nidium (src/CMakeLists.txt) must see the same values.
 // The whole list is documented in skia/include/config/SkUserConfig.h
 #ifndef SkUserConfig_DEFINED
 #define SkUserConfig_DEFINED

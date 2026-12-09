@@ -20,38 +20,35 @@ If you are interested in contributing to nidium, drop us a message on [Slack](ht
 - **nidium server**: A version of nidium tailored for servers (headless nidium)
 - **libnidiumcore**: A library for spidermonkey embedders with all the core features of nidium (Timers, Sockets, Threading, Files)
 - **libapenetwork**: A fast cross-platform async network library. This library is used as the main event loop of nidium.
-- **Konstructor**: A python script that handles the building of third-party libraries and other usefull stuff.
 
 ## Building nidium
 
-To build nidium you need about 6GB of disk space. A build from scratch may take 30 min to a few hours, depending of the speed of your computer.
+To build nidium you need about 4GB of disk space. A build from scratch takes from 5 minutes to an hour, depending of the speed of your computer.
 
-On a debian based system, a few commands will get you started.
+See the [building guide](building.md) for the dependencies of each system.
 
 ```bash
-$ apt-get install libpci-dev python2.7 git make patch clang pkg-config libgtk2.0-dev libgtk-3-dev mesa-common-dev libglu1-mesa-dev libosmesa6-dev yasm libasound2 libasound2-dev libbz2-1.0
-$ git clone https://github.com/nidium/NidiumTools.git
 $ git clone --recursive https://github.com/nidium/Nidium.git
-$ export PYTHONPATH=$(pwd)/NidiumTools/src
 $ cd Nidium
-$ ./configure_frontend
-$ ./bin/nidium
+$ cmake --preset debug
+$ cmake --build --preset debug
+$ ./bin-debug/nidium.app/Contents/MacOS/nidium
 ```
-Three configure script are available for building the product of your choice :
- 
-- `configure_frontend`
-- `configure_server`
-- `configure_libnidiumcore` 
 
-Each of these configure script accept various options. The most useful one are : 
+Three presets are available :
 
-- `--debug` : Build nidium (and spidermonkey) in debug mode, when developping on nidium, you should always enable this flag as it will help you to catch errors sooner. 
+- `release` : Optimized build, the executables are in `bin/`.
+- `debug` : Build nidium (and spidermonkey) in debug mode, the executables are in `bin-debug/`. When developping on nidium, you should always use this preset as it will help you to catch errors sooner.
 > Note : debug build result in increased binary size and reduced performance.
 
-- `--asan` : Enable clang address sanitizer and leak sanitizer. 
-- `--cpu-profiling` : Enable CPU profiling trough `gperftools`.
-- `--unit-tests` : Build & Run unit-tests.
-- `--help` : Show all options & usage.
+- `server` : Only build nidium server.
+
+The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful one are :
+
+- `NIDIUM_ASAN` : Enable clang address sanitizer.
+- `NIDIUM_UNIT_TESTS` : Build the C++ unit-tests.
+- `NIDIUM_SERVER_NO_FORK` : Run the JavaScript in the main process of nidium server, to debug it.
+- `NIDIUM_EMBED` : Package the JavaScript files of `src/Embed/` in the executable.
 
 ## nidium directory structure
 <table>
@@ -65,15 +62,15 @@ Each of these configure script accept various options. The most useful one are :
     </tr>
     <tr>
           <td><code>build/</code></td>
-         <td>Build files for nidium and third party</td>
+         <td>Build directories (one for each preset) and third-party libraries (<code>build/deps/</code>), downloaded and built by cmake when it configures the build.</td>
     </tr>
     <tr>
           <td><code>docs/</code></td>
          <td>Documentation of JavaScript bindings using doukmentor</td>
     </tr>
     <tr>
-          <td><code>gyp/</code></td>
-         <td>Build files for nidium. We are using <a href="https://gyp.gsrc.io/">GYP</a> as a tool to generate the buildfiles for each platform.</td>
+          <td><code>cmake/</code></td>
+         <td>The third-party libraries and their versions (<code>Dependencies.cmake</code>), and the build files of the ones that are built with our own. The build files of nidium are <code>CMakeLists.txt</code> and <code>src/CMakeLists.txt</code>.</td>
     </tr>
     <tr>
           <td><code>patch/</code></td>
@@ -155,13 +152,11 @@ Each of these configure script accept various options. The most useful one are :
      <tr>
           <td><code>tests/tests-server/</code></td>
          <td>HTTP server used for network tests (Socket, HTTP, WebSocket). 
-         One pubic server is running at http://tests.nidium.com but you can run your own. Check the <a href="https://github.com/nidium/Nidium/blob/master/tests/tests-server/README.md">README.md</a> file in the directory.</td>
+         The public server (tests.nidium.com) doesn't exist anymore, run your own : check the <a href="https://github.com/nidium/Nidium/blob/master/tests/tests-server/README.md">README.md</a> file in the directory.</td>
     </tr>
      <tr>
           <td><code>third-party/</code></td>
-         <td>Third-party libraries downloaded by the <code>configure</code> script when they are needed in the build-process. <br/><br/>
-<em>Note : The extracted directories are symlinked to this directory depending of the configuration used during the <code>configure</code> script. The real files are stored in hidden directories (<code>.default</code> <code>.default-debug</code>, ...</em>)
-        </td>
+         <td>Third-party source code that is part of the repository.</td>
      <tr>
           <td><code>tools/</code></td>
          <td>Nidium Installer for each platform & various tools</td>

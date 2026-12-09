@@ -1,229 +1,182 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # Copyright 2016 Nidium Inc. All rights reserved.
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 
-import sys, os, imp
+"""
+Build and package nidium, in build/package :
+
+    tools/package.py frontend [--sign IDENTITY]     .dmg (macOS) or installer (Linux)
+    tools/package.py server                         .tar.gz
+
+The frontend is built with its framework (src/Embed) inside the executable.
+"""
+
+import argparse
+import os
+import platform
 import shutil
+import subprocess
+import sys
+import time
 
-from konstructor import Konstruct
-from konstructor import Builder
-from konstructor import Platform
-from konstructor import Utils
-from konstructor import Log
-from konstructor import Variables
-from konstructor import CommandLine
-from konstructor import Deps
-
-Gyp = Builder.Gyp
-
-Konstruct.setConfigs(["release"])
-Gyp.setConfiguration("Release")
-Variables.set("verbose", True)
-
-Gyp.set("native_enable_breakpad", 0)
-
-OUTPUT_BINARY = None
-SIGN_IDENTITY = None
-FLAVOUR = None
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PACKAGE_DIR = os.path.join(ROOT, "build", "package")
+SYSTEM = platform.system()
 
 LICENSE = """Nidium is released under MIT License. This software is provided as is without warranty of any kind.
 
 This Software includes third-party libraries released with various open source license. Please refer to https://github.com/nidium/Nidium/blob/master/LICENSE for more information.
 """
 
-@CommandLine.option("--server", help="Package Nidium Server", default=False)
-def server(server):
-    global FLAVOUR, OUTPUT_BINARY
 
-    if not server:
-        return
+def run(*cmd, **kwargs):
+    print("$ " + " ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True, **kwargs)
 
-    FLAVOUR = "server"
-    OUTPUT_BINARY = "bin/nidium-server"
 
-@CommandLine.option("--frontend", help="Package Nidium Frontend", default=False)
-def frontend(frontend):
-    global FLAVOUR, OUTPUT_BINARY
+def output(*cmd):
+    return subprocess.run(cmd, cwd=ROOT, check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, universal_newlines=True).stdout.strip()
 
-    if not frontend:
-        return
 
-    FLAVOUR = "frontend"
-
-    if Platform.system == "Darwin":
-        OUTPUT_BINARY = "bin/nidium.app/Contents/MacOS/nidium"
-    elif Platform.system == "Linux":
-        OUTPUT_BINARY = "bin/nidium"
-
-@CommandLine.option("--sign", help="Sign .dmg file with the identity providen")
-def sign(sign):
-    if not sign:
-        return
-
-    SIGN_IDENTITY = sign
-
-def signCode(path):
-    if SIGN_IDENTITY is None:
-        Log.info("No identity providen, not signing app")
-        return
-
-    Log.info("Signing nidium package...")
-
-    code, output = Utils.run(" ".join([
-        "codesign",
-        "--force",
-        "--sign",
-        "'Developer ID Application: %s '" % SIGN_IDENTITY,
-        path
-    ]), failExit=False)
-
-    if code != 0:
-        Log.error("WARNING : App signing failed with identity %s. Not signing app" % identity)
-        Log.error(output)
-
-    Log.info(path)
-
-def stripExecutable():
-    Log.info("Striping executable")
-    Utils.run("strip " + OUTPUT_BINARY)
-
-def getPackageName():
-    import time
-    import subprocess
-
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"]).strip()
-    tag = None
-    arch = ""
-    name = ""
-
+def package_name(flavour):
+    revision = output("git", "rev-parse", "HEAD")
     try:
-        tag = subprocess.check_output(["git", "describe",  "--exact-match", revision], stderr=subprocess.PIPE)
-        print "Tag is " + tag
-    except:
-        tag = None
+        version = output("git", "describe", "--exact-match", revision)
+    except subprocess.CalledProcessError:
+        version = "%s_%s" % (time.strftime("%Y%m%d_%H%M%S"), revision)
 
-    if Platform.wordSize == 64:
-        arch = "x86-64"
-    else:
-        arch = "i386"
+    return "Nidium_%s_%s_%s_%s" % (flavour, version, SYSTEM, platform.machine())
 
-    if tag is None:
-        datetime = time.strftime("%Y%m%d_%H%M%S")
-        name = "Nidium_%s_%s_%s_%s_%s" % (FLAVOUR, datetime, revision, Platform.system, arch)
-    else:
-        name = "Nidium_%s_%s_%s_%s" % (FLAVOUR, tag, Platform.system, arch)
 
-    return name
+def build(flavour):
+    """Build the product in its own directories, returns the one of the executables"""
+    build_dir = os.path.join(PACKAGE_DIR, flavour + "-build")
+    bin_dir = os.path.join(PACKAGE_DIR, flavour + "-bin")
+    frontend = flavour == "frontend"
 
-def packageServer():
-    name = getPackageName()
+    run("cmake", "-G", "Ninja", "-S", ROOT, "-B", build_dir,
+        "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+        "-DNIDIUM_BIN_DIR=" + bin_dir,
+        "-DNIDIUM_FRONTEND=" + ("ON" if frontend else "OFF"),
+        "-DNIDIUM_SERVER=" + ("OFF" if frontend else "ON"),
+        "-DNIDIUM_EMBED=" + ("ON" if frontend else "OFF"))
+    run("cmake", "--build", build_dir)
 
-    tmpDir = os.path.join("build", "package", "nidium-server")
+    return bin_dir
 
-    Utils.mkdir(tmpDir)
 
-    Utils.run("echo \"%s\" > %s/LICENSE" % (LICENSE, tmpDir))
+def sign(path, identity):
+    # Stripping the executable invalidates its signature, and arm64 macs only run
+    # signed code : without identity, the signature is an ad hoc one
+    run("codesign", "--force", "--sign",
+        "Developer ID Application: %s" % identity if identity else "-", path)
 
-    shutil.copy(OUTPUT_BINARY, tmpDir)
 
-    with Utils.Chdir("build/package/"):
-        Utils.run("tar -czvf %s.tar.gz nidium-server/" % (name))
+def write_license(directory):
+    path = os.path.join(directory, "LICENSE")
+    with open(path, "w") as f:
+        f.write(LICENSE)
+    return path
 
-    shutil.rmtree(tmpDir);
 
-def packageFrontend():
-    import tarfile 
+def package_server(bin_dir):
+    name = package_name("server")
+    tmp_dir = os.path.join(PACKAGE_DIR, "nidium-server")
+    executable = os.path.join(bin_dir, "nidium-server")
 
-    path = "bin/"
-    baseResources = "resources/"
+    run("strip", "-x" if SYSTEM == "Darwin" else "--strip-unneeded", executable)
+    if SYSTEM == "Darwin":
+        sign(executable, None)
 
-    name = getPackageName()
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    os.makedirs(tmp_dir)
+    write_license(tmp_dir)
+    shutil.copy(executable, tmp_dir)
 
-    tmpDir = os.path.join("build", "package", "nidium.tmp")
-    Utils.mkdir(tmpDir)
+    run("tar", "-czf", name + ".tar.gz", "nidium-server/", cwd=PACKAGE_DIR)
+    shutil.rmtree(tmp_dir)
 
-    Utils.run("echo \"%s\" > %s/LICENSE" % (LICENSE, tmpDir))
+    return os.path.join(PACKAGE_DIR, name + ".tar.gz")
 
-    if Platform.system == "Darwin":
-        signCode(path + "nidium.app")
 
-        Log.info("Create dmg...")
+def package_frontend(bin_dir, identity):
+    name = package_name("frontend")
+    resources = os.path.join(ROOT, "resources")
+    tmp_dir = os.path.join(PACKAGE_DIR, "nidium.tmp")
 
-        resources = "%s/osx/" % (baseResources)
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    os.makedirs(tmp_dir)
+
+    if SYSTEM == "Darwin":
+        app = os.path.join(bin_dir, "nidium.app")
+        # Keep the global symbols, the native modules use them
+        run("strip", "-x", os.path.join(app, "Contents", "MacOS", "nidium"))
+        sign(app, identity)
+
+        # create-dmg copies the whole directory
+        shutil.copytree(app, os.path.join(tmp_dir, "nidium.app"), symlinks=True)
+
         name += ".dmg"
-        cmd = [
-            "tools/installer/osx/create-dmg",
-            "--volname 'Nidium'",
+        package = os.path.join(PACKAGE_DIR, name)
+        if os.path.exists(package):
+            os.remove(package)
+        # No license in the image (--eula) : it needs "hdiutil flatten", which
+        # doesn't exist anymore
+        run(os.path.join(ROOT, "tools", "installer", "osx", "create-dmg"),
+            "--volname", "Nidium",
             "--no-internet-enable",
-            "--volicon " + resources + "/nidium.icns",
-            "--background " + resources + "/dmg-background.png",
-            "--window-size 555 418",
-            "--icon-size 96",
-            "--eula %s/LICENSE" % tmpDir,
-            "--app-drop-link 460 290",
-            "--icon 'nidium.app' 460 80",
-            "build/package/%s" % name,
-            path + "nidium.app/"
-        ]
-        code, output = Utils.run(" ".join(cmd))
-        if code != 0:
-            Utils.exit("Failed to build dmg")
-    elif Platform.system == "Linux":
-        resources = "%s/linux/" % (baseResources)
+            "--volicon", os.path.join(resources, "osx", "nidium.icns"),
+            "--background", os.path.join(resources, "osx", "dmg-background.png"),
+            "--window-size", "555", "418",
+            "--icon-size", "96",
+            "--app-drop-link", "460", "290",
+            "--icon", "nidium.app", "460", "80",
+            package, tmp_dir)
+    elif SYSTEM == "Linux":
         name += ".run"
+        package = os.path.join(PACKAGE_DIR, name)
+        executable = os.path.join(bin_dir, "nidium")
+        license_file = write_license(tmp_dir)
 
-        Utils.mkdir(tmpDir + "/dist/")
-        Utils.mkdir(tmpDir + "/resources/")
+        run("strip", "--strip-unneeded", executable)
 
-        shutil.copy(resources + "/nidium.desktop", tmpDir + "/resources/")
-        shutil.copy(resources + "/x-application-nidium.xml", tmpDir + "/resources/")
-        shutil.copy(baseResources + "/icons/nidium.iconset/nidium_32x32@2x.png", tmpDir + "/resources/nidium.png")
-        shutil.copy(resources + "/installer.sh", tmpDir)
-        shutil.copy(path + "nidium",  tmpDir + "/dist/")
+        os.makedirs(os.path.join(tmp_dir, "dist"))
+        os.makedirs(os.path.join(tmp_dir, "resources"))
+        shutil.copy(os.path.join(resources, "linux", "nidium.desktop"), os.path.join(tmp_dir, "resources"))
+        shutil.copy(os.path.join(resources, "linux", "x-application-nidium.xml"), os.path.join(tmp_dir, "resources"))
+        shutil.copy(os.path.join(resources, "icons", "nidium.iconset", "nidium_32x32@2x.png"),
+                    os.path.join(tmp_dir, "resources", "nidium.png"))
+        shutil.copy(os.path.join(resources, "linux", "installer.sh"), tmp_dir)
+        shutil.copy(executable, os.path.join(tmp_dir, "dist"))
 
-        # XXX : Uncomment once breakpad & landing net are back
-        #shutil.copy(path + "nidium-crash-reporter", tmpDir + "dist/")
-
-        Utils.run("tools/installer/linux/makeself.sh --license %s/LICENSE %s build/package/%s 'Nidium installer' ./installer.sh " % (tmpDir, tmpDir, name))
+        run(os.path.join(ROOT, "tools", "installer", "linux", "makeself.sh"),
+            "--license", license_file, tmp_dir, package, "Nidium installer", "./installer.sh")
     else:
-        # Window TODO
-        print("TODO")
+        sys.exit("Packaging the frontend isn't supported on %s" % SYSTEM)
 
-    shutil.rmtree(tmpDir);
+    shutil.rmtree(tmp_dir)
 
-def package():
-    stripExecutable()
+    return package
 
-    Log.info("Packaging %s" % FLAVOUR)
 
-    if FLAVOUR == "frontend":
-        packageFrontend()
-    elif FLAVOUR == "server":
-        packageServer()
+def main():
+    parser = argparse.ArgumentParser(description="Build and package nidium")
+    parser.add_argument("flavour", choices=["frontend", "server"])
+    parser.add_argument("--sign", metavar="IDENTITY",
+                        help="macOS: sign the application with this \"Developer ID Application\" identity")
+    args = parser.parse_args()
+
+    bin_dir = build(args.flavour)
+    if args.flavour == "frontend":
+        package = package_frontend(bin_dir, args.sign)
+    else:
+        package = package_server(bin_dir)
+
+    print("Package: " + package)
+
 
 if __name__ == '__main__':
-    # First, parse command line arguments, so we 
-    # can print the help message (if needed) and 
-    # exit before doing anything else
-    CommandLine.parse()
-
-    if FLAVOUR is None:
-        Utils.exit("Please specify a flavour to package with --frontend or --server");
-
-    if FLAVOUR == "frontend":
-        configure = imp.load_source("configure", "configure_frontend");
-
-        # Make sure we are using the correct deps for the 
-        # current configuration before building dir2nvfs
-        Deps._process()
-
-        # Build dir2nvfs and the embed file
-        configure.addEmbed()
-    else:
-        imp.load_source("configure", "configure_server");
-
-    Konstruct.start() 
-
-    package()
+    main()

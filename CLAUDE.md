@@ -14,34 +14,42 @@ Two products share the same core:
 - **server**: `bin/nidium-server`, headless, runs `.js` files (has a REPL with `-i`)
 
 The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153 and
-Skia m159. Intel macs and Linux were **not** tested since: the recipes of Skia and ANGLE (`configure_frontend`) were
-updated without being run on Linux.
-Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it.
+Skia m159. Intel macs and Linux were **not** tested since: the Linux parts of the CMake files (GTK/X11 interface, Skia built
+with GN) were written without being run.
+Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it, and its build files were removed (the sources
+are still in `src/Interface/android` and `src/Frontend/app/android`).
 
 ## Build
 
-The build tool, *konstructor*, is in another repository that has to be in the `PYTHONPATH`
-(https://github.com/nidium/NidiumTools, cloned next to this one). `src/libapenetwork` is a git submodule.
+CMake only (3.25+, with Ninja): no other repository, no `PYTHONPATH`. `src/libapenetwork` is a git submodule.
+On macOS this needs Xcode, `cmake`, `ninja`, `python3`, `rust` and `cbindgen`.
 
 ```sh
-export PYTHONPATH=$(pwd)/../NidiumTools/src
-./configure_frontend --assume-yes     # -> bin/nidium.app
-./configure_server --assume-yes       # -> bin/nidium-server
+cmake --preset release            # build/release, also downloads and builds the dependencies (once, ~4 min on 18 cores)
+cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
-On macOS this needs Xcode, `cmake`, `ninja`, `rust` and `cbindgen`. The scripts download, patch and build every dependency in `third-party/`,
-copy the libraries to `build/third-party/`, run gyp, then ninja.
-
-- After changing nidium sources only: `ninja -C build/out/Release` (it builds the product that was configured last).
-- Both products share `build/out/Release`: rerun the matching `configure_*` to switch from one to the other.
-- After changing a `.gyp`/`.gypi` file: rerun `configure_*`.
-- After changing `cmake/*`, `tools/mozjs/*` or a patch: rerun `configure_*` with `--force-build <dep>` (or `--force <dep>` to also download
-  it again). Konstructor only detects changes made to the dependency description, not to the files it refers to.
-- `--debug` uses `build/out/Debug` and a debug build of SpiderMonkey, see below. The rest is shared with the release build
-  (`build/third-party/`, `bin/`): always rerun `configure_*` to go from one to the other, `ninja` alone isn't enough.
-- Archives are checked with the `sha256` of their description. A patch that doesn't apply stops the build.
-- `./configure_server --no-fork` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted
+- Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
+  graphical dependency). The debug and release builds are independent, both can be built at any time.
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+  `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_ASAN`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
+- The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
+  libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
+  some of its files depend on `NIDIUM_PRODUCT_FRONTEND`.
+- The dependencies are described in `cmake/Dependencies.cmake` with `nidium_dependency()` (`cmake/NidiumDependency.cmake`):
+  an archive (URL + SHA-256) or a fetch command, patches, shell commands, and what nidium uses. They are downloaded and
+  built **when cmake configures**, in `build/deps` (shared by all the presets, `NIDIUM_DEPS_DIR`), and used through the
+  `dep::<name>` targets. Logs: `build/deps/.log/<name>.log`.
+- A dependency is fetched again when its description or one of its patches changes, and built again when its commands,
+  a dependency or a watched file (`cmake/skia`, `cmake/angle`, `cmake/yoga`, `tools/mozjs`) changes: the stamps in
+  `build/deps/.stamp` are hashes of all that, and ninja reruns cmake when one of these files changes. To force a
+  dependency: delete its `.stamp/<name>.build` (or `.fetch`) and rerun `cmake --preset ...`.
+- The frontend finds `src/Embed` relatively to its bundle (`<root>/<dir>/nidium.app`), so the executables must be in a
+  directory of the root of the sources, unless `NIDIUM_EMBED` is used.
+- `-DNIDIUM_SERVER_NO_FORK=ON` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
+- `build/<preset>/compile_commands.json` is generated for the editors.
+- `tools/package.py frontend|server` builds a package in `build/package` (the `.dmg` step wasn't run since it was ported).
 
 ## Run
 
@@ -74,7 +82,8 @@ Expected on macOS: the 101 server tests pass, and 196 of the 200 frontend ones. 
   `Layout.js`, which checks the geometry computed by Yoga.
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
-C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `--unit-tests`. Not tried since the port.
+C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
+`libnidiumcore-unittests` (92 tests) and `network-unittests` (59 tests) in the directory of the executables, all pass.
 
 ## Architecture
 
@@ -92,15 +101,16 @@ C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by 
 - `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers
-- `docs/*.py`: API reference, parsed by `dokumentor.py` (NidiumTools, still Python 2)
+- `docs/*.py`: API reference, parsed by `dokumentor.py` (https://github.com/nidium/NidiumTools, Python 3).
+  `tools/doc2md.py` writes it as markdown in `docs/en/api`
 
 `libnidiumcore` (Core, IO, Net, most of Binding) is used by both products, `libnidium` is the graphical part.
-A file has to be listed in `gyp/*.gyp` to be built.
+A file has to be listed in `src/CMakeLists.txt` to be built.
 
 ## SpiderMonkey
 
 `tools/mozjs/fetch.sh` extracts the JS engine from the sources of Firefox ESR, `tools/mozjs/build.sh` builds it with `mach`.
-To update it: change `MOZJS_VERSION` and `MOZJS_SHA256` in `configure_libnidiumcore`.
+To update it: change `MOZJS_VERSION` and `MOZJS_SHA256` in `cmake/Dependencies.cmake`.
 
 Rules for the code using it:
 
@@ -130,8 +140,8 @@ After changing bindings, run the tests with the debug engine, it detects most of
 compartment, missing roots). `JS_GC_ZEAL` forces collections:
 
 ```sh
-./configure_server --debug --no-fork --assume-yes
-JS_GC_ZEAL=2,200 ../../bin/nidium-server unittests.js ...     # also 7,10 (nursery) and 10,200 (incremental)
+cmake --preset debug -DNIDIUM_SERVER_NO_FORK=ON && cmake --build --preset debug
+JS_GC_ZEAL=2,200 ../../bin-debug/nidium-server unittests.js ...     # also 7,10 (nursery) and 10,200 (incremental)
 ```
 
 ## Other dependencies on macOS
@@ -139,8 +149,9 @@ JS_GC_ZEAL=2,200 ../../bin/nidium-server unittests.js ...     # also 7,10 (nurse
 `cmake/{skia,angle}` replace the build systems of Skia and ANGLE: no GN, depot_tools nor third party dependencies. They read
 the lists of files from the upstream `.gni`.
 
-Versions (December 2026), declared in `configure_frontend`, `configure_libnidiumcore` and `src/libapenetwork/configure`.
-To update one, change its version and `sha256` there: konstructor downloads and builds it again.
+Versions (December 2026), declared in `cmake/Dependencies.cmake`. To update one, change its URL (a release, or the
+archive of a commit on GitHub) and its `SHA256` there: cmake downloads and builds it again. Never use a branch or a tag
+as URL of a GitHub archive, only a commit.
 
 | | version | notes |
 |---|---|---|
@@ -148,15 +159,16 @@ To update one, change its version and `sha256` there: konstructor downloads and 
 | c-ares | 1.34.9 | |
 | zlib | 1.4 | SpiderMonkey has its own copy |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
-| SDL | 3.4.22 | Android still declares SDL2 2.0.5 (not buildable for now) |
-| FFmpeg | n9.1 | |
-| ANGLE | chromium/8154 | the branch of Chrome 159, like Skia. Only the translator (ESSL and GLSL outputs) is built |
+| SDL | 3.4.22 | |
+| FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
+| ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). Only the translator (ESSL and GLSL outputs) is built |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
-| PortAudio, gyp-next | v19.7.0, v0.22.4 | |
+| PortAudio | v19.7.0 | |
+| googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 
-Not updated: giflib 4.2.3, zita-resampler 1.3.0, rapidxml 1.13,
-gperftools 2.5 and libnotify 0.7.6 (Linux).
+Not updated: zita-resampler 1.3.0, rapidxml 1.13, basekit and libcoroutine (2009). giflib, gperftools, jemalloc,
+breakpad and the Android SDK aren't dependencies anymore (unused or dead recipes), libnotify is the one of the system (Linux).
 
 - OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
   key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
@@ -180,7 +192,7 @@ gperftools 2.5 and libnotify 0.7.6 (Linux).
 The sources are the unmodified `chrome/m159` branch. Include its headers from its root (`"include/core/SkCanvas.h"`).
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
-  option that changes the public headers goes there, not in `CMakeLists.txt` or the gyp files.
+  option that changes the public headers goes there, not in the `CMakeLists.txt` files.
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
 - WebGL canvases have their own GL context, and Skia expects its own to be current whenever it's used, GC included.
   `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in
@@ -200,11 +212,11 @@ OpenGL (compositor & WebGL):
 - ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function
   for OpenGL). Give the names to OpenGL through `ShaderMappedName()` and translate the ones it returns with
   `ShaderOriginalName()` (`Graphics/ShaderNames.h`), as `JSWebGL.cpp` does. A lookup with the plain name returns -1 silently.
-- The translator only has the 1.50 core and later outputs. To update ANGLE: change the branch in `configure_frontend`,
+- The translator only has the 1.50 core and later outputs. To update ANGLE: change the commit in `cmake/Dependencies.cmake`,
   and fix the lists of `cmake/angle/CMakeLists.txt` if CMake complains (they follow the `translator` target of `BUILD.gn`).
 - What WebGL has but not the core profile is emulated in `JSWebGL.cpp` (luminance & alpha textures, some parameters).
 
-To update Skia: change the branch in `configure_frontend`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
+To update Skia: change the commit in `cmake/Dependencies.cmake`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
 compare the rendering of a few apps, not only the tests.
 
 ## Writing apps with the framework (`src/Embed`)
@@ -262,10 +274,12 @@ Already hit once, worth checking first when something behaves differently than o
 - **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
 - `SurfaceCache` never frees the surfaces of the deleted or resized canvases, it only reuses the ones of the same size.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
-- Android: its gyp/cmake files still expect SDL2 and the old FFmpeg options, nothing was built since the port.
+- Android: no build files anymore, and SpiderMonkey 153 has to be ported to it first.
+- Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.
+- Native modules: `module_kreator.py` (NidiumTools) still generates gyp/konstructor files, there is no CMake way to
+  build a module yet.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.
 - Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
-- Build the debug and release configurations in separate directories.
 - `src/AV` doesn't drain the decoders at the end of a file. Video frames are converted to RGBA by swscale on the CPU.
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

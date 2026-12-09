@@ -6,10 +6,10 @@
 
 # Build SpiderMonkey. Must be executed from its sources.
 #
-# There is a build directory for each configuration, "obj" is a link to the last
-# one that was built. What is needed by nidium is copied in obj/nidium.
+# There is a build directory for each configuration, obj-release and obj-debug. What
+# is needed by nidium is copied in its "nidium" directory.
 #
-# usage: build.sh [debug]
+# usage: build.sh [release|debug]
 
 set -e
 
@@ -57,9 +57,6 @@ export MOZ_NOSPAM=1
 mkdir -p "$MOZBUILD_STATE_PATH"
 
 python3 ./mach --no-interactive build
-
-rm -rf obj
-ln -s "$OBJ" obj
 
 OUT=$SRC/$OBJ/nidium
 rm -rf "$OUT" && mkdir -p "$OUT"

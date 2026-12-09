@@ -1,0 +1,67 @@
+# Copyright 2016 Nidium Inc. All rights reserved.
+# Use of this source code is governed by a MIT license
+# that can be found in the LICENSE file.
+
+# The build of nidium :
+#
+#   cmake --preset release            Downloads and builds the dependencies (once)
+#   cmake --build --preset release    bin/nidium.app and bin/nidium-server
+#
+# See README.md.
+
+cmake_minimum_required(VERSION 3.25)
+
+# Before project() : it is also the one of the dependencies
+set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Minimum version of macOS")
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    # Optimized, with the symbols
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Debug or RelWithDebInfo" FORCE)
+endif()
+
+project(nidium VERSION 0.2 LANGUAGES C CXX)
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
+if(CMAKE_CONFIGURATION_TYPES)
+    message(FATAL_ERROR "Use a single configuration generator (Ninja), the debug and the "
+        "release builds don't have the same dependencies")
+endif()
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(debug ON)
+    set(bin bin-debug)
+else()
+    set(debug OFF)
+    set(bin bin)
+endif()
+
+option(NIDIUM_FRONTEND "Build the frontend (nidium.app)" ON)
+option(NIDIUM_SERVER "Build nidium-server" ON)
+option(NIDIUM_AUDIO "Frontend: audio and video" ON)
+option(NIDIUM_WEBGL "Frontend: WebGL" ON)
+option(NIDIUM_UI_CONSOLE "Frontend: console window" ON)
+option(NIDIUM_EMBED "Frontend: package src/Embed in the executable, instead of reading it at run time" OFF)
+option(NIDIUM_GL_DEBUG "Frontend: check the errors of OpenGL after each call" ${debug})
+option(NIDIUM_SERVER_NO_FORK "Server: run the JS in the main process, to debug it" OFF)
+option(NIDIUM_ASAN "Build nidium with the address sanitizer" OFF)
+option(NIDIUM_UNIT_TESTS "Build the C++ unit tests (gtest)" OFF)
+
+# The frontend looks for src/Embed next to the directory of its bundle : the
+# executables must be in a directory of the root of the sources
+set(NIDIUM_BIN_DIR "${CMAKE_SOURCE_DIR}/${bin}" CACHE PATH "Where the executables are built")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${NIDIUM_BIN_DIR}")
+
+# The one of SpiderMonkey
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_OBJCXX_STANDARD 20)
+set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+set(CMAKE_OBJCXX_EXTENSIONS OFF)
+
+include(cmake/Dependencies.cmake)
+add_subdirectory(src)
+if(NIDIUM_UNIT_TESTS)
+    add_subdirectory(tests/gunittest)
+endif()

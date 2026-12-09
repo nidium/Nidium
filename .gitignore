@@ -1,16 +1,9 @@
-konstruct*.log
-configure*c
-bin
+# Everything that is built : build/<preset>, and the dependencies in build/deps
 build
+bin
+bin-debug
 tests/jsautotest/autotests.js
-tools/pprof
-tools/android-toolchain
-third-party/
-!third-party/setproctitle/
-!third-party/rapidxml/
-!third-party/linenoise/
 **.pyc
 **.venv
 **.DS_Store
 .ctags
-scripts

@@ -1,0 +1,374 @@
+# Copyright 2016 Nidium Inc. All rights reserved.
+# Use of this source code is governed by a MIT license
+# that can be found in the LICENSE file.
+
+# The dependencies of nidium, see NidiumDependency.cmake. Each one is an archive of a
+# release or of a commit, checked with its SHA-256. To update one : change its version
+# (or commit) and the SHA-256 of the new archive (shasum -a 256), cmake does the rest.
+
+include(${CMAKE_CURRENT_LIST_DIR}/NidiumDependency.cmake)
+
+set(patches ${CMAKE_SOURCE_DIR}/patch)
+
+# --- Tools ---------------------------------------------------------------------------
+
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+
+set(programs sh make patch curl tar cargo cbindgen)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NIDIUM_FRONTEND)
+    # Assembler of FFmpeg
+    list(APPEND programs nasm)
+endif()
+set(missing "")
+foreach(program ${programs})
+    find_program(NIDIUM_PROGRAM_${program} ${program})
+    mark_as_advanced(NIDIUM_PROGRAM_${program})
+    if(NOT NIDIUM_PROGRAM_${program})
+        list(APPEND missing ${program})
+    endif()
+endforeach()
+if(missing)
+    list(JOIN missing ", " missing)
+    message(FATAL_ERROR
+        "Needed to build the dependencies of nidium, and not found: ${missing}\n"
+        "cargo and cbindgen are used by SpiderMonkey (macOS: brew install rust cbindgen)\n")
+endif()
+
+# --- Environment & commands ----------------------------------------------------------
+
+set(NIDIUM_DEPS_ENV CC=${CMAKE_C_COMPILER} CXX=${CMAKE_CXX_COMPILER})
+if(APPLE)
+    set(min_version -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
+    list(APPEND NIDIUM_DEPS_ENV
+        MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
+        CPPFLAGS=${min_version} CXXFLAGS=${min_version} LDFLAGS=${min_version})
+endif()
+
+set(make "make -j${NIDIUM_JOBS}")
+# The dependencies are always optimized, whatever the configuration of nidium is
+set(cmake_configure "'${CMAKE_COMMAND}' -G '${CMAKE_GENERATOR}' -DCMAKE_BUILD_TYPE=Release")
+if(CMAKE_MAKE_PROGRAM)
+    string(APPEND cmake_configure " -DCMAKE_MAKE_PROGRAM='${CMAKE_MAKE_PROGRAM}'")
+endif()
+set(cmake_build "'${CMAKE_COMMAND}' --build . --parallel ${NIDIUM_JOBS}")
+
+function(cmake_options out value)
+    set(options "")
+    foreach(option ${ARGN})
+        string(APPEND options " -D${option}=${value}")
+    endforeach()
+    set(${out} "${options}" PARENT_SCOPE)
+endfunction()
+
+# --- Network (src/libapenetwork) -----------------------------------------------------
+
+nidium_dependency(zlib VERSION 1.4
+    URL https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz
+    SHA256 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
+    BUILD "./configure --static"
+          "${make}"
+    INCLUDES .
+    LIBRARIES libz.a)
+
+nidium_dependency(c-ares VERSION 1.34.9
+    URL https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz
+    SHA256 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
+    BUILD "./configure --enable-shared=no --disable-tests"
+          "${make}"
+    INCLUDES include
+    LIBRARIES src/lib/.libs/libcares.a)
+if(APPLE)
+    target_link_libraries(dep::c-ares INTERFACE -lresolv)
+endif()
+
+# no-deprecated : only the current API is built, see OPENSSL_NO_DEPRECATED
+set(openssl_options "no-shared no-tests no-docs no-deprecated")
+if(NOT APPLE)
+    string(APPEND openssl_options " -fPIC")
+endif()
+nidium_dependency(openssl VERSION 4.1.1
+    URL https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+    SHA256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+    BUILD "./Configure ${openssl_options}"
+          "${make} build_libs"
+    INCLUDES include
+    LIBRARIES libssl.a libcrypto.a)
+
+# --- Core ----------------------------------------------------------------------------
+
+# SpiderMonkey isn't released alone : fetch.sh extracts it from the sources of Firefox
+# ESR, build.sh builds it with mach. The debug configuration of nidium needs a debug
+# build of the engine, because its headers depend on DEBUG.
+set(MOZJS_VERSION 153.9.0esr)
+set(MOZJS_SHA256 ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd56)
+set(mozjs ${CMAKE_SOURCE_DIR}/tools/mozjs)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(mozjs_variant debug)
+else()
+    set(mozjs_variant release)
+endif()
+set(mozjs_out obj-${mozjs_variant}/nidium)
+nidium_dependency(spidermonkey VERSION ${MOZJS_VERSION}
+    FETCH "'${mozjs}/fetch.sh' ${MOZJS_VERSION} ${MOZJS_SHA256} '${NIDIUM_DEPS_DIR}/.download'"
+    FETCH_WATCH ${mozjs}/fetch.sh
+    PATCHES ${patches}/mozilla_macos.patch
+    VARIANT ${mozjs_variant}
+    BUILD "'${mozjs}/build.sh' ${mozjs_variant}"
+    WATCH ${mozjs}/build.sh ${mozjs}/prerror.h ${mozjs}/prlink.h
+    INCLUDES obj-${mozjs_variant}/dist/include
+    # js-config.h must be included first by everything that uses the engine
+    FILES ${mozjs_out}/js-config.h
+    LIBRARIES ${mozjs_out}/libjs_static.a ${mozjs_out}/libjsrust.a ${mozjs_out}/libmozglue.a)
+set(NIDIUM_JS_CONFIG_H ${NIDIUM_DEPS_DIR}/spidermonkey/${mozjs_out}/js-config.h)
+if(APPLE)
+    # js-ctypes
+    target_link_libraries(dep::spidermonkey INTERFACE -lffi)
+else()
+    target_link_libraries(dep::spidermonkey INTERFACE -lpthread -lrt -ldl)
+endif()
+
+cmake_options(leveldb_options OFF
+    LEVELDB_BUILD_TESTS LEVELDB_BUILD_BENCHMARKS LEVELDB_INSTALL
+    HAVE_SNAPPY HAVE_CRC32C HAVE_TCMALLOC BUILD_SHARED_LIBS)
+nidium_dependency(leveldb VERSION 1.23
+    URL https://github.com/google/leveldb/archive/99b3c03b3284f5886f9ef9a4ef703d57373e61be.tar.gz
+    SHA256 bc87b9bbc5674c91246a89813355e78401759761342cc049e1c3d56350a8a9d1
+    BUILD_DIR out
+    BUILD "${cmake_configure} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ${leveldb_options} .."
+          "${cmake_build} --target leveldb"
+    INCLUDES include
+    LIBRARIES out/libleveldb.a)
+
+# The parser of HTTP : its release branch has the generated sources, which are
+# compiled in libnidiumcore
+nidium_dependency(llhttp VERSION 9.5.0
+    URL https://github.com/nodejs/llhttp/archive/ef74aca5c673d6f682214a63ec9f5d23aff977f4.tar.gz
+    SHA256 00f3865dca2eefc444a0ba8fa030bc91a0b314e1de79b0463429261f41252822
+    INCLUDES include
+    FILES src/api.c src/http.c src/llhttp.c)
+
+# Also compiled in libnidiumcore
+nidium_dependency(jsoncpp VERSION 1.9.8
+    URL https://github.com/open-source-parsers/jsoncpp/archive/8519b8381f3c741ad1421f88237b1deda0b11412.tar.gz
+    SHA256 d9008556c83a4be2827e126643e5037a09dede2f6c312bd6a8da7a7d3b1d0298
+    BUILD "'${Python3_EXECUTABLE}' amalgamate.py"
+    INCLUDES dist
+    FILES dist/jsoncpp.cpp)
+
+if(NIDIUM_UNIT_TESTS)
+    nidium_dependency(gtest VERSION 1.17.0
+        URL https://github.com/google/googletest/releases/download/v1.17.0/googletest-1.17.0.tar.gz
+        SHA256 65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c
+        BUILD_DIR out
+        BUILD "${cmake_configure} -DBUILD_GMOCK=OFF -DINSTALL_GTEST=OFF .."
+              "${cmake_build}"
+        INCLUDES googletest/include
+        LIBRARIES out/lib/libgtest_main.a out/lib/libgtest.a)
+endif()
+
+if(NOT NIDIUM_FRONTEND)
+    return()
+endif()
+
+# --- Frontend ------------------------------------------------------------------------
+
+nidium_dependency(rapidxml VERSION 1.13
+    URL https://downloads.sourceforge.net/project/rapidxml/rapidxml/rapidxml%201.13/rapidxml-1.13.zip
+    SHA256 c3f0b886374981bb20fabcf323d755db4be6dba42064599481da64a85f5b3571
+    PATCHES ${patches}/rapidxml.patch
+    INCLUDES .)
+
+# Skia and ANGLE : the same branch of Chrome (m159 is chromium/8154), from their mirrors
+# on GitHub because the archives of googlesource.com aren't stable.
+set(skia_url https://github.com/google/skia/archive/0cd6a16081498b2188f2ddb680e7d17f2e951fe5.tar.gz)
+set(skia_sha256 7b00ec4c7dfd46a070572df7a5b397a569641bceb36c7c009d1a800e8ee79480)
+if(APPLE)
+    # cmake/skia replaces GN : no depot_tools, no third party sources
+    nidium_dependency(skia VERSION m159
+        URL ${skia_url}
+        SHA256 ${skia_sha256}
+        BUILD_DIR out/Static
+        BUILD "${cmake_configure} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia' '${CMAKE_SOURCE_DIR}/cmake/skia'"
+              "${cmake_build}"
+        WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
+        LIBRARIES out/Static/libskia.a)
+else()
+    # Never built since Skia was updated
+    string(JOIN " " skia_args
+        "is_official_build=true" "skia_enable_pdf=false"
+        "skia_use_system_expat=false" "skia_use_system_icu=false" "skia_use_system_harfbuzz=false"
+        "skia_use_system_libjpeg_turbo=false" "skia_use_system_libpng=false"
+        "skia_use_system_libwebp=false" "skia_use_system_zlib=false"
+        "cc=\"${CMAKE_C_COMPILER}\"" "cxx=\"${CMAKE_CXX_COMPILER}\"")
+    nidium_dependency(skia VERSION m159
+        URL ${skia_url}
+        SHA256 ${skia_sha256}
+        BUILD "'${Python3_EXECUTABLE}' tools/git-sync-deps"
+              "'${Python3_EXECUTABLE}' bin/fetch-gn"
+              "bin/gn gen out/Static --args='${skia_args}'"
+              "ninja -C out/Static skia"
+        LIBRARIES out/Static/libskia.a)
+    target_link_libraries(dep::skia INTERFACE -lfreetype -lfontconfig)
+endif()
+# The first directory has the SkUserConfig.h of nidium, which replaces the one of Skia
+target_include_directories(dep::skia INTERFACE
+    ${CMAKE_SOURCE_DIR}/cmake/skia/config ${NIDIUM_DEPS_DIR}/skia)
+
+# Only the shader translator, see cmake/angle
+nidium_dependency(angle VERSION chromium/8154
+    URL https://github.com/google/angle/archive/a7c669049dfa4981aa817c3132148d7e765645e2.tar.gz
+    SHA256 7f361057b062512e26ab17a5b0a2f1b6d4a7003c76cbeab02fd504c28bec7090
+    BUILD_DIR out/Release
+    BUILD "${cmake_configure} -DANGLE_SRC='${NIDIUM_DEPS_DIR}/angle' '${CMAKE_SOURCE_DIR}/cmake/angle'"
+          "${cmake_build}"
+    WATCH ${CMAKE_SOURCE_DIR}/cmake/angle
+    INCLUDES include
+    LIBRARIES out/Release/libtranslator.a out/Release/libpreprocessor.a out/Release/libangle_common.a)
+
+# cmake/yoga : upstream builds with -Werror
+nidium_dependency(yoga VERSION 3.2.2
+    URL https://github.com/facebook/yoga/archive/8e31207cf5d5e6bd9ec06b55a5a5b2d492dde2d9.tar.gz
+    SHA256 7ca891c0e5a597c8a4f9c5963e903351f165e85ba678849a4bd06891f1582e88
+    BUILD_DIR out
+    BUILD "${cmake_configure} -DYOGA_SRC='${NIDIUM_DEPS_DIR}/yoga' '${CMAKE_SOURCE_DIR}/cmake/yoga'"
+          "${cmake_build}"
+    WATCH ${CMAKE_SOURCE_DIR}/cmake/yoga
+    INCLUDES .
+    LIBRARIES out/libyogacore.a)
+
+cmake_options(libzip_options OFF
+    BUILD_SHARED_LIBS BUILD_TOOLS BUILD_REGRESS BUILD_OSSFUZZ BUILD_EXAMPLES BUILD_DOC
+    ENABLE_BZIP2 ENABLE_LZMA ENABLE_ZSTD
+    ENABLE_COMMONCRYPTO ENABLE_GNUTLS ENABLE_MBEDTLS ENABLE_OPENSSL ENABLE_WINDOWS_CRYPTO)
+set(zlib ${NIDIUM_DEPS_DIR}/zlib)
+nidium_dependency(libzip VERSION 1.12.1
+    URL https://libzip.org/download/libzip-1.12.1.tar.gz
+        https://github.com/nih-at/libzip/releases/download/v1.12.1/libzip-1.12.1.tar.gz
+    SHA256 3b66fe92cbc768d8d4d16e1427bfb7399e15d9c2795c2fc482e7b30a6332a422
+    DEPENDS zlib
+    BUILD_DIR out
+    BUILD "${cmake_configure} ${libzip_options} -DZLIB_INCLUDE_DIR='${zlib}' -DZLIB_LIBRARY='${zlib}/libz.a' .."
+          "${cmake_build} --target zip"
+    INCLUDES lib out
+    LIBRARIES out/lib/libzip.a)
+
+# Window, events and OpenGL context only
+cmake_options(sdl_options OFF
+    SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL
+    SDL_AUDIO SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_SENSOR SDL_GPU)
+nidium_dependency(SDL3 VERSION 3.4.22
+    URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+    SHA256 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+    BUILD_DIR out
+    BUILD "${cmake_configure} -DSDL_STATIC=ON ${sdl_options} .."
+          "${cmake_build}"
+    INCLUDES include
+    LIBRARIES out/libSDL3.a)
+if(APPLE)
+    foreach(framework Carbon ForceFeedback UniformTypeIdentifiers Metal QuartzCore IOKit Cocoa)
+        target_link_libraries(dep::SDL3 INTERFACE "-framework ${framework}")
+    endforeach()
+    target_link_libraries(dep::SDL3 INTERFACE -liconv)
+endif()
+
+if(NOT NIDIUM_AUDIO)
+    return()
+endif()
+
+# --- Audio & video -------------------------------------------------------------------
+
+set(portaudio_options
+    "--disable-shared --enable-static --without-jack --without-asihpi --without-winapi")
+if(APPLE)
+    string(APPEND portaudio_options " --disable-mac-universal")
+endif()
+# pa_ringbuffer.c is compiled in libnidium
+nidium_dependency(portaudio VERSION 19.7.0
+    URL https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz
+    SHA256 47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def
+    BUILD "sed -i.bak 's/ -Werror//' configure"
+          "./configure ${portaudio_options}"
+          "make -j1 lib/libportaudio.la"
+    INCLUDES include src/common
+    FILES src/common/pa_ringbuffer.c
+    LIBRARIES lib/.libs/libportaudio.a)
+if(APPLE)
+    foreach(framework CoreAudio CoreAudioKit AudioToolbox AudioUnit)
+        target_link_libraries(dep::portaudio INTERFACE "-framework ${framework}")
+    endforeach()
+else()
+    target_link_libraries(dep::portaudio INTERFACE -lasound)
+endif()
+
+# Its site only has the last versions
+nidium_dependency(zita-resampler VERSION 1.3.0
+    URL https://snapshot.debian.org/archive/debian/20121027T152541Z/pool/main/z/zita-resampler/zita-resampler_1.3.0.orig.tar.bz2
+    SHA256 98034c8c77b03ad1093f7ca0a83ccdfad5a36040a5a95bd4dac80fa68bcf2a65
+    PATCHES ${patches}/zita.patch
+    BUILD_DIR libs
+    BUILD "${make} libzita-resampler.a"
+    INCLUDES libs
+    LIBRARIES libs/libzita-resampler.a)
+
+# Coroutines of the audio sources. Only the headers of basekit are used, and the
+# Makefile of libcoroutine expects it in ../basekit.
+nidium_dependency(basekit VERSION a3e54ba
+    URL https://github.com/stevedekorte/basekit/archive/a3e54ba83b85f530dc9442a33d2779240ed96189.tar.gz
+    SHA256 745a0e07de9f2afd5922d228621b1f4bfab44bcff5c5691272ebf281b45800f8
+    PATCHES ${patches}/basekit.patch
+    BUILD "make"
+    INCLUDES source)
+
+nidium_dependency(libcoroutine VERSION b0bf11d
+    URL https://github.com/stevedekorte/coroutine/archive/b0bf11d8a0ec70bc0f1f5043513d334e1eff15fc.tar.gz
+    SHA256 c16cb82852669cca82fc704439e0242c813cb86b4cc4878b952886f7f7ce9b41
+    PATCHES ${patches}/libcoroutine.patch ${patches}/libcoroutine_arm64_macos.patch
+    DEPENDS basekit
+    BUILD "make"
+    INCLUDES source
+    LIBRARIES _build/lib/liblibcoroutine.a
+    LINK dep::basekit)
+
+# Installed in out/ : the root of its sources can't be an include directory, its
+# VERSION file would be included as <version> by the C++ library.
+set(ffmpeg_decoders
+    ac3 aac mp3 vorbis
+    pcm_s16be_planar pcm_s16le pcm_s16le_planar pcm_s24be pcm_s24daud pcm_s24le pcm_s24le_planar
+    pcm_s32be pcm_s32le pcm_s32le_planar pcm_s8 pcm_s8_planar
+    pcm_u16be pcm_u16le pcm_u24be pcm_u24le pcm_u32be pcm_u32le pcm_u8
+    h264 mpeg4 mpeg2video
+    wmv1 wmv2 wmv3 wmv3image wmalossless wmapro wmav1 wmav2 wmavoice vc1 vc1image)
+set(ffmpeg_parsers vorbis mpegaudio mpegvideo mpeg4video h264 vp8 aac vc1)
+set(ffmpeg_demuxers
+    matroska mp3 ogg
+    pcm_alaw pcm_f32be pcm_f32le pcm_f64be pcm_f64le pcm_mulaw
+    pcm_s16be pcm_s16le pcm_s24be pcm_s24le pcm_s32be pcm_s32le pcm_s8
+    pcm_u16be pcm_u16le pcm_u24be pcm_u24le pcm_u32be pcm_u32le pcm_u8
+    h264 mpegvideo aac mov avi wav asf)
+list(JOIN ffmpeg_decoders "," ffmpeg_decoders)
+list(JOIN ffmpeg_parsers "," ffmpeg_parsers)
+list(JOIN ffmpeg_demuxers "," ffmpeg_demuxers)
+string(JOIN " " ffmpeg_options
+    "--prefix='${NIDIUM_DEPS_DIR}/ffmpeg/out'"
+    "--disable-shared --disable-programs --disable-doc --disable-avdevice --disable-avfilter"
+    "--disable-vaapi --disable-vdpau --disable-lzma --disable-bzlib"
+    "--enable-decoder=${ffmpeg_decoders}"
+    "--enable-parser=${ffmpeg_parsers}"
+    "--enable-demuxer=${ffmpeg_demuxers}")
+if(APPLE)
+    string(APPEND ffmpeg_options " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox")
+endif()
+nidium_dependency(ffmpeg VERSION 9.1
+    URL https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+    SHA256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+    BUILD "./configure ${ffmpeg_options}"
+          "${make}"
+          "make install"
+    INCLUDES out/include
+    LIBRARIES out/lib/libswresample.a out/lib/libswscale.a out/lib/libavformat.a
+              out/lib/libavcodec.a out/lib/libavutil.a)
+if(APPLE)
+    foreach(framework CoreVideo CoreMedia VideoToolbox AudioToolbox Security)
+        target_link_libraries(dep::ffmpeg INTERFACE "-framework ${framework}")
+    endforeach()
+endif()

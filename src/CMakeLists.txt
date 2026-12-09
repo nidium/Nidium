@@ -1,0 +1,321 @@
+# Copyright 2016 Nidium Inc. All rights reserved.
+# Use of this source code is governed by a MIT license
+# that can be found in the LICENSE file.
+
+# The targets of nidium :
+#
+#   apenetwork            libapenetwork/ : event loop, sockets, TLS, DNS
+#   nidiumcore-server     Core, IO, Net and most of Binding. It is built once for each
+#   nidiumcore-frontend   product, because a few files depend on it.
+#   nidiumfrontend        The graphical part : Frontend, Graphics, AV, the rest of Binding
+#   nidium                The application (Interface and Frontend/app)
+#   nidium-server
+#
+# A file has to be listed here to be built.
+
+set(third_party ${CMAKE_SOURCE_DIR}/third-party)
+
+if(APPLE)
+    set(platform mac)
+else()
+    set(platform linux)
+endif()
+
+# The revision that is built, given to the applications by JSWindow.cpp
+execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE revision OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT revision)
+    set(revision unknown)
+endif()
+
+# --- What everything is built with -----------------------------------------------------
+
+add_library(nidium-options INTERFACE)
+target_compile_definitions(nidium-options INTERFACE
+    NIDIUM_VERSION_STR="${PROJECT_VERSION}"
+    NIDIUM_PLATFORM="${platform}"
+    $<$<CONFIG:Debug>:NIDIUM_DEBUG>
+    $<$<CONFIG:Debug>:DEBUG>
+    $<$<CONFIG:Debug>:_DEBUG>)
+if(NIDIUM_ASAN)
+    target_compile_options(nidium-options INTERFACE -fsanitize=address)
+    target_link_options(nidium-options INTERFACE -fsanitize=address)
+endif()
+
+add_library(apenetwork-deps INTERFACE)
+target_link_libraries(apenetwork-deps INTERFACE dep::c-ares dep::zlib dep::openssl)
+if(NIDIUM_UNIT_TESTS)
+    set(APENETWORK_UNIT_TESTS ON)
+    add_library(GTest::gtest_main ALIAS dep::gtest)
+endif()
+add_subdirectory(libapenetwork)
+target_link_libraries(apenetwork PRIVATE nidium-options)
+
+# --- libnidiumcore ---------------------------------------------------------------------
+
+set(core_sources
+    Binding/JSConsole.cpp
+    Binding/JSDB.cpp
+    Binding/JSDebug.cpp
+    Binding/JSDebugger.cpp
+    Binding/JSEvents.cpp
+    Binding/JSFile.cpp
+    Binding/JSFS.cpp
+    Binding/JSGlobal.cpp
+    Binding/JSHTTP.cpp
+    Binding/JSHTTPServer.cpp
+    Binding/JSModules.cpp
+    Binding/JSNFS.cpp
+    Binding/JSOS.cpp
+    Binding/JSProcess.cpp
+    Binding/JSSocket.cpp
+    Binding/JSStream.cpp
+    Binding/JSThread.cpp
+    Binding/JSUtils.cpp
+    Binding/JSVM.cpp
+    Binding/JSWebSocket.cpp
+    Binding/JSWebSocketClient.cpp
+    Binding/NidiumJS.cpp
+    Binding/ThreadLocalContext.cpp
+
+    Core/Context.cpp
+    Core/DB.cpp
+    Core/Messages.cpp
+    Core/Path.cpp
+    Core/SharedMessages.cpp
+    Core/TaskManager.cpp
+    Core/Utils.cpp
+
+    IO/File.cpp
+    IO/FileStream.cpp
+    IO/NFS.cpp
+    IO/NFSStream.cpp
+    IO/Stream.cpp
+
+    Net/HTTP.cpp
+    Net/HTTPParser.cpp
+    Net/HTTPServer.cpp
+    Net/HTTPStream.cpp
+    Net/WebSocket.cpp
+    Net/WebSocketClient.cpp
+
+    # Dependencies that have no library
+    ${NIDIUM_DEPS_DIR}/jsoncpp/dist/jsoncpp.cpp
+    ${NIDIUM_DEPS_DIR}/llhttp/src/api.c
+    ${NIDIUM_DEPS_DIR}/llhttp/src/http.c
+    ${NIDIUM_DEPS_DIR}/llhttp/src/llhttp.c)
+
+# nidium_core(<target> <product define>)
+function(nidium_core target product)
+    add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
+    target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(${target} PUBLIC
+        nidium-options apenetwork dep::spidermonkey dep::leveldb dep::llhttp dep::jsoncpp)
+
+    target_compile_definitions(${target} PUBLIC
+        ${product}
+        __STDC_LIMIT_MACROS
+        # The platform, for the headers of SpiderMonkey
+        XP_UNIX)
+    if(APPLE)
+        target_compile_definitions(${target} PUBLIC XP_DARWIN XP_MACOSX PRIVATE DSO_EXTENSION=".dylib")
+    else()
+        target_compile_definitions(${target} PUBLIC XP_LINUX PRIVATE DSO_EXTENSION=".so")
+        target_compile_options(${target} PUBLIC -ffunction-sections -fdata-sections)
+        target_link_options(${target} PUBLIC -Wl,--gc-sections)
+    endif()
+
+    # What uses SpiderMonkey must be built like it : no RTTI, and with the js-config.h
+    # of its build, which has the defines its public headers depend on
+    set(cxx "$<COMPILE_LANGUAGE:CXX,OBJCXX>")
+    target_compile_options(${target} PUBLIC
+        "$<${cxx}:-fno-rtti>"
+        "$<${cxx}:-Wno-invalid-offsetof>"
+        "$<${cxx}:-Wno-mismatched-tags>"
+        "$<${cxx}:SHELL:-include ${NIDIUM_JS_CONFIG_H}>"
+        "$<${cxx}:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/Macros.h>")
+endfunction()
+
+# For nidium-server and the tools : no "window" global
+nidium_core(nidiumcore-server NIDIUM_PRODUCT_SERVER)
+target_compile_definitions(nidiumcore-server PRIVATE NIDIUM_DISABLE_WINDOW_GLOBAL)
+
+# --- Server ----------------------------------------------------------------------------
+
+if(NIDIUM_SERVER)
+    add_executable(nidium-server
+        Server/app/main.cpp
+        Server/Context.cpp
+        Server/REPL.cpp
+        Server/Server.cpp
+        ${third_party}/linenoise/linenoise.c
+        ${third_party}/setproctitle/setproctitle.c)
+    target_include_directories(nidium-server PRIVATE ${third_party}/linenoise)
+    target_compile_definitions(nidium-server PRIVATE LINENOISE_INTERRUPTIBLE)
+    if(NIDIUM_SERVER_NO_FORK)
+        target_compile_definitions(nidium-server PRIVATE NIDIUM_NO_FORK)
+    endif()
+    target_link_libraries(nidium-server PRIVATE nidiumcore-server)
+    # The symbols of the executable are used by the native modules
+    target_link_options(nidium-server PRIVATE -rdynamic)
+endif()
+
+# --- Frontend --------------------------------------------------------------------------
+
+if(NOT NIDIUM_FRONTEND)
+    return()
+endif()
+
+nidium_core(nidiumcore-frontend NIDIUM_PRODUCT_FRONTEND)
+# Some of its files use the headers of the frontend. Skia must stay after SpiderMonkey
+# when linking : they have symbols in common.
+target_link_libraries(nidiumcore-frontend PUBLIC dep::skia dep::rapidxml)
+
+if(NIDIUM_EMBED)
+    # src/Embed in a NFS image, included by IO/NFSStream.cpp as an array
+    add_executable(dir2nvfs Tools/dir2nvfs.cpp)
+    set_target_properties(dir2nvfs PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    target_compile_definitions(dir2nvfs PRIVATE DIR2NFS_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}/embed.bin")
+    target_link_libraries(dir2nvfs PRIVATE nidiumcore-server)
+
+    file(GLOB_RECURSE embed_files CONFIGURE_DEPENDS Embed/*)
+    set(embed_header ${CMAKE_CURRENT_BINARY_DIR}/nidium_embed_bin.h)
+    add_custom_command(
+        OUTPUT ${embed_header}
+        COMMAND dir2nvfs ${CMAKE_CURRENT_SOURCE_DIR}/Embed/
+        COMMAND sh -c "{ echo 'unsigned char embed_bin[] = {'; xxd -i < embed.bin; echo '};'; } > nidium_embed_bin.h"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+        DEPENDS dir2nvfs ${embed_files}
+        COMMENT "Packaging src/Embed"
+        VERBATIM)
+    target_sources(nidiumcore-frontend PRIVATE ${embed_header})
+    target_compile_definitions(nidiumcore-frontend PUBLIC
+        NIDIUM_PACKAGE_EMBED NIDIUM_EMBED_FILE="${embed_header}")
+endif()
+
+add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
+    Binding/JSCanvas.cpp
+    Binding/JSCanvas2DContext.cpp
+    Binding/JSDocument.cpp
+    Binding/JSImage.cpp
+    Binding/JSKeyboard.cpp
+    Binding/JSNML.cpp
+    Binding/JSWindow.cpp
+
+    Frontend/App.cpp
+    Frontend/Assets.cpp
+    Frontend/Context.cpp
+    Frontend/InputHandler.cpp
+    Frontend/NML.cpp
+
+    Graphics/Canvas3DContext.cpp
+    Graphics/CanvasContext.cpp
+    Graphics/CanvasHandler.cpp
+    Graphics/CanvasSurface.cpp
+    Graphics/GLContext.cpp
+    Graphics/GLResources.cpp
+    Graphics/GLState.cpp
+    Graphics/Gradient.cpp
+    Graphics/Image.cpp
+    Graphics/SkiaContext.cpp
+    Graphics/SurfaceCache.cpp
+
+    IO/SystemStream.cpp)
+set_source_files_properties(Binding/JSWindow.cpp PROPERTIES
+    COMPILE_DEFINITIONS NIDIUM_BUILD="${revision}")
+target_include_directories(nidiumfrontend PUBLIC Interface libapenetwork AV)
+target_compile_definitions(nidiumfrontend PUBLIC GL_GLEXT_PROTOTYPES)
+target_link_libraries(nidiumfrontend PUBLIC
+    nidiumcore-frontend
+    dep::skia dep::yoga dep::angle dep::SDL3 dep::libzip dep::rapidxml)
+
+if(NIDIUM_WEBGL)
+    target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp)
+    target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_WEBGL_ENABLED)
+endif()
+if(NIDIUM_GL_DEBUG)
+    target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_ENABLE_GL_ERROR)
+endif()
+if(NIDIUM_AUDIO)
+    target_sources(nidiumfrontend PRIVATE
+        AV/Audio.cpp
+        AV/AudioNode.cpp
+        AV/AudioNodeDelay.cpp
+        AV/AudioNodeGain.cpp
+        AV/AV.cpp
+        AV/Video.cpp
+
+        Binding/JSAudio.cpp
+        Binding/JSAudioContext.cpp
+        Binding/JSAudioNode.cpp
+        Binding/JSAV.cpp
+        Binding/JSVideo.cpp
+
+        ${NIDIUM_DEPS_DIR}/portaudio/src/common/pa_ringbuffer.c)
+    target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
+    target_link_libraries(nidiumfrontend PUBLIC
+        dep::libcoroutine dep::portaudio dep::zita-resampler dep::ffmpeg)
+endif()
+
+# The application : the window and the integration with the system
+set(app_sources Interface/UIInterface.cpp)
+if(APPLE)
+    list(APPEND app_sources
+        Frontend/app/osx/AppDelegate.mm
+        Frontend/app/osx/main.mm
+        Interface/osx/CocoaUIInterface.mm
+        Interface/osx/DragNSView.mm
+        Interface/osx/System.mm
+        Interface/osx/UIConsole.mm)
+    set(resources ${CMAKE_SOURCE_DIR}/resources/osx)
+    set(app_resources ${resources}/nidium.icns)
+    set(app_localized ${resources}/en.lproj/InfoPlist.strings)
+    set_source_files_properties(${app_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_source_files_properties(${app_localized} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/en.lproj)
+
+    add_executable(nidium MACOSX_BUNDLE ${app_sources} ${app_resources} ${app_localized})
+    target_include_directories(nidium PRIVATE Interface/osx)
+
+    # The variables of Xcode used by Info.plist
+    set(EXECUTABLE_NAME nidium)
+    set(MACOSX_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET})
+    configure_file(${resources}/Info.plist Info.plist)
+    set_target_properties(nidium PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
+
+    target_link_libraries(nidium PRIVATE nidiumfrontend "-framework OpenGL")
+    target_link_options(nidium PRIVATE -Wl,-dead_strip)
+
+    # The rest of the bundle : the interface (a directory once compiled) and the
+    # signature, which must be done last
+    add_custom_command(
+        OUTPUT nidium.app.stamp
+        COMMAND ${CMAKE_SOURCE_DIR}/tools/osx_bundle.sh
+                $<TARGET_BUNDLE_DIR:nidium> ${resources} ${CMAKE_OSX_DEPLOYMENT_TARGET}
+        COMMAND ${CMAKE_COMMAND} -E touch nidium.app.stamp
+        DEPENDS nidium ${CMAKE_SOURCE_DIR}/tools/osx_bundle.sh
+                ${resources}/en.lproj/MainMenu.xib ${resources}/Info.plist
+        COMMENT "Finishing nidium.app"
+        VERBATIM)
+    add_custom_target(nidium-app ALL DEPENDS nidium.app.stamp)
+else()
+    # Not built since the port to SDL3
+    list(APPEND app_sources
+        Frontend/app/linux/main.cpp
+        Interface/linux/System.cpp
+        Interface/linux/X11UIInterface.cpp)
+    add_executable(nidium ${app_sources})
+    target_include_directories(nidium PRIVATE Interface/linux)
+
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0 libnotify x11 fontconfig freetype2 gl)
+    target_compile_definitions(nidium PRIVATE NIDIUM_USE_GTK)
+    target_link_libraries(nidium PRIVATE nidiumfrontend PkgConfig::GTK -lrt -ldl)
+endif()
+
+set_source_files_properties(Frontend/app/osx/AppDelegate.mm PROPERTIES
+    COMPILE_DEFINITIONS NIDIUM_BUILD="${revision}")
+if(NOT NIDIUM_UI_CONSOLE)
+    target_compile_definitions(nidium PRIVATE NIDIUM_DISABLE_UI_CONSOLE)
+endif()
+# The symbols of the executable are used by the native modules
+target_link_options(nidium PRIVATE -rdynamic)

@@ -1,12 +1,21 @@
-#!/usr/bin/env python2.7
+#!/usr/bin/env python3
+
+# Generate the API reference (docs/en/api/*.md) from docs/*.py
+#
+# usage: PYTHONPATH=path/to/NidiumTools/src tools/doc2md.py
+#
+# dokumentor.py is in https://github.com/nidium/NidiumTools. Without PYTHONPATH,
+# it is searched in a NidiumTools directory next to the one of nidium.
+
 import json
-from pprint import pprint
 import os
-import sys
 import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.join(os.path.dirname(ROOT), "NidiumTools", "src"))
 
 import dokumentor
-import subprocess
 
 def parseParam(arg, indent=0, isReturn=False):
     out = ""
@@ -55,7 +64,7 @@ def parseMethod(method, isEvent=False):
     out = ""
 
     if isEvent:
-        out += "\n## Event: %s\n" % (re.sub("[A-Za-z_0-9]+\.", "", method["name"]))
+        out += "\n## Event: %s\n" % (re.sub(r"[A-Za-z_0-9]+\.", "", method["name"]))
     else:
         fnArgs = ""
 
@@ -149,19 +158,19 @@ def parse(klass, data):
         out += parseMethod(data["constructors"][klass])
 
     if data["methods"]:
-        for name, method in data["methods"].iteritems():
+        for name, method in data["methods"].items():
             out += parseMethod(method)
 
     if data["static_methods"]:
-        for name, method in data["static_methods"].iteritems():
+        for name, method in data["static_methods"].items():
             out += parseMethod(method)
 
     if data["properties"]:
-        for name, prop in data["properties"].iteritems():
+        for name, prop in data["properties"].items():
             out += parseProperty(prop)
 
     if data["events"]:
-        for evName, ev in data["events"].iteritems():
+        for evName, ev in data["events"].items():
             out += parseMethod(ev, isEvent=True)
 
     return out
@@ -179,14 +188,14 @@ class captureDokumentor:
         pass
 
 sys.stdout = captureDokumentor()
-dokumentor.process("../docs/")
+dokumentor.process(os.path.join(ROOT, "docs") + "/")
 docs = sys.modules['DOCC'].DOC
 dokumentor.report("json", docs)
 data = json.loads(sys.stdout.data)
 sys.stdout = sys.__stdout__
 
 hierarchy = {}
-for section, items in data["_sections"].iteritems():
+for section, items in data["_sections"].items():
     if section not in data:
         data[section] = {"base": { section: {"description": "", "sees":[], "examples": {}}}, "constructors": {}, "methods": [], "properties": [], "events":[], "static_methods": []}
     hierarchy[section] = {"data": parse(section, data[section])}
@@ -194,7 +203,7 @@ for section, items in data["_sections"].iteritems():
     for klass in items:
         hierarchy[section]["children"][klass] = parse(klass, data[klass])
 
-path = "../docs/en/api/"
+path = os.path.join(ROOT, "docs", "en", "api") + "/"
 try:
     os.mkdir(path)
 except:

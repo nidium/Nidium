@@ -7,7 +7,7 @@
 # SpiderMonkey isn't released alone : download the sources of Firefox ESR and only
 # extract what is needed by the JS engine, in the current directory.
 #
-# usage: fetch.sh VERSION SHA256
+# usage: fetch.sh VERSION SHA256 [DOWNLOAD_DIR]
 
 set -e
 
@@ -15,7 +15,8 @@ VERSION=$1
 SHA256=$2
 ARCHIVE=firefox-$VERSION.source.tar.xz
 URL=https://ftp.mozilla.org/pub/firefox/releases/$VERSION/source/$ARCHIVE
-CACHE=$(dirname "$(pwd -P)")/$ARCHIVE
+# The archive (800 MB) is kept, by default next to the current directory
+CACHE=${3:-$(dirname "$(pwd -P)")}/$ARCHIVE
 
 check() {
     echo "$SHA256  $CACHE" | shasum -a 256 -c - > /dev/null 2>&1

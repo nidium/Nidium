@@ -64,30 +64,50 @@ You can download nidium binaries for Linux and OSX from the [download page](http
 
 ## Building nidium
 
-To build nidium you need at least 5.7GB of disk space. A build from scratch may take 30 to 90 minutes, depending of the speed of your computer.
+nidium is built with [CMake](https://cmake.org). `src/libapenetwork` is a git submodule, clone with `--recursive`.
 
-On a debian based system, a few commands will get you started (not tested with the latest changes, python 2.7 is still needed by some dependencies).
-
-```
-$ apt-get install libpci-dev python2.7 git make patch clang pkg-config libgtk2.0-dev libgtk-3-dev mesa-common-dev libglu1-mesa-dev libosmesa6-dev yasm libasound2 libasound2-dev libbz2-1.0
-$ git clone https://github.com/nidium/NidiumTools.git
-$ git clone --recursive https://github.com/nidium/Nidium.git
-$ export PYTHONPATH=$(pwd)/NidiumTools/src
-$ cd Nidium
-$ ./configure_frontend
-$ ./bin/nidium
-```
-
-On macOS (Apple Silicon only) you need Xcode, python 3, cmake, ninja, rust and cbindgen.
+On macOS (Apple Silicon) you need Xcode, CMake 3.25 or later, Ninja, Python 3, Rust and cbindgen (both used by SpiderMonkey):
 
 ```
 $ brew install cmake ninja rust cbindgen
-$ git clone https://github.com/nidium/NidiumTools.git
 $ git clone --recursive https://github.com/nidium/Nidium.git
-$ export PYTHONPATH=$(pwd)/NidiumTools/src
 $ cd Nidium
-$ ./configure_frontend
+$ cmake --preset release
+$ cmake --build --preset release
 $ ./bin/nidium.app/Contents/MacOS/nidium
+```
+
+`cmake --preset release` downloads and builds the dependencies in `build/deps`, the first time only. Each one is an archive
+of a release or of a commit, checked with the SHA-256 written in [cmake/Dependencies.cmake](cmake/Dependencies.cmake):
+nothing else is downloaded. It needs about 4GB of disk space and from 5 minutes to an hour, depending on the computer.
+The log of each dependency is in `build/deps/.log`. `cmake --build` then builds `bin/nidium.app` and `bin/nidium-server`.
+
+| Preset | | Executables |
+|---|---|---|
+| `release` | Optimized, with symbols | `bin/` |
+| `debug` | Debug build, with a debug build of SpiderMonkey | `bin-debug/` |
+| `server` | `nidium-server` alone, without the graphical dependencies | `bin/` |
+
+Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
+
+| Option | Default | |
+|---|---|---|
+| `NIDIUM_FRONTEND`, `NIDIUM_SERVER` | `ON` | The products to build |
+| `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE` | `ON` | Features of the frontend |
+| `NIDIUM_EMBED` | `OFF` | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |
+| `NIDIUM_GL_DEBUG` | `ON` in debug | Check the errors of OpenGL after each call |
+| `NIDIUM_SERVER_NO_FORK` | `OFF` | Run the JS in the main process of the server, to debug it |
+| `NIDIUM_ASAN` | `OFF` | Address sanitizer |
+| `NIDIUM_UNIT_TESTS` | `OFF` | Build the C++ unit tests (`libnidiumcore-unittests`, `network-unittests`) |
+| `NIDIUM_DEPS_DIR` | `build/deps` | Where the dependencies are downloaded and built |
+
+`tools/package.py frontend` (or `server`) builds a package in `build/package`.
+
+Linux was not built since nidium was updated (SpiderMonkey 153, Skia m159, SDL3...): the CMake files have what it needs,
+but expect some work. On a Debian based system the dependencies should be:
+
+```
+$ apt-get install git cmake ninja-build clang make patch curl python3 pkg-config cargo cbindgen nasm libgtk-3-dev libnotify-dev libx11-dev libgl-dev libfontconfig1-dev libfreetype-dev libasound2-dev
 ```
 
 ## Documentation
