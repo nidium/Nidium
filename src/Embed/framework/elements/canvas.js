@@ -9,6 +9,13 @@
     const { StyleContainer, ElementStyle } = require("ElementsStyles");
 
     Elements.canvas = class extends Elements.Element {
+        constructor(attributes) {
+            super(attributes);
+
+            /* Drawn by the application, whenever it wants : it keeps its pixels */
+            this.ownSurface = true;
+        }
+
         onpaint() {}
     }
 

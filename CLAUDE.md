@@ -156,7 +156,7 @@ Other tools:
   by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
   program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
   its state reset after.
-  A 2D canvas with `ownSurface = false` has no surface: its
+  A 2D canvas with `ownSurface = false` (every element of the framework but `<canvas>`) has no surface: its
   `SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
   (`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
   texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
@@ -363,6 +363,9 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 
 - An element only gets its 2D context (`this._ctx`) once it has something to paint: a background, a border or its own
   `paint()`. Read `this._ctx` after `onload()` (call `super.onload()`), not before.
+- An element has no surface (`ownSurface` is false, but for `<canvas>`): what `paint()` draws is recorded and drawn on
+  the window at each frame, so draw everything in `paint()` and call `requestPaint()` when it changes. Drawing on
+  `this._ctx` from elsewhere, frame after frame, works but ends up giving the element a surface.
 - An element is a canvas. `<section>`/`<span>` have the defaults of Yoga (column, stretch). `<div>` and `<li>` force a centered
   row, whatever their class says. `<view>` fills its parent.
 - `position: "relative"` takes the element out of the flow (placed by `left`/`top` in its parent), `"absolute"` is relative to the

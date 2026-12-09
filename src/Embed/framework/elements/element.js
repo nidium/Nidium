@@ -21,6 +21,15 @@
         constructor(attributes = {}) {
             super(attributes);
 
+            /*
+                An element is painted again as a whole (onpaint()) : it
+                doesn't need to keep its pixels in a surface of its own.
+                What it paints is recorded, and drawn in the window at each
+                frame. It still gets a surface if it uses what needs one
+                (reading pixels, a shader, clearing a part of itself...).
+            */
+            this.ownSurface = false;
+
             if (attributes.opacity !== undefined) {
                 this.opacity = attributes.opacity;
             }
@@ -217,8 +226,7 @@
         }
 
         /*
-            The 2D context of the element : a surface in the memory of the
-            GPU, composed at each frame. It's created the first time it's
+            The 2D context of the element. It's created the first time it's
             used, once the element is displayed (after onload()), so the
             elements that only lay out their children never have one.
         */
