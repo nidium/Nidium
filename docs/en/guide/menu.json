@@ -15,6 +15,13 @@
     ]
 },
 {
+    "title": "JavaScript",
+    "folder": "javascript",
+    "pages": [
+        {"file": "modules", "title": "Modules"}
+    ]
+},
+{
     "title": "Misc",
     "folder": "misc",
     "pages": [

@@ -87,6 +87,7 @@ if (args["file"]) {
         'JS/JS_async.js',
         'JS/JS_events.js',
         'JS/JS_arguments.js',
+        'JS/JS_modules.js',
         'VM.js',
         'Socket/basic.js',
         'Socket/websocket-client.js',

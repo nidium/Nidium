@@ -28,6 +28,7 @@
 #include "Binding/JSHTTP.h"
 #include "Binding/JSFile.h"
 #include "Binding/JSModules.h"
+#include "Binding/JSModuleLoader.h"
 #include "Binding/JSStream.h"
 #include "Binding/JSWebSocket.h"
 #include "Binding/JSWebSocketClient.h"
@@ -460,6 +461,7 @@ JSContext *NidiumJS::CreateJSContext(NidiumJS *njs, void *data, JSRuntime *paren
     JS_SetContextPrivate(cx, priv);
     js::SetScriptEnvironmentPreparer(cx, &priv->preparer);
     JS::SetPromiseRejectionTrackerCallback(cx, promiseRejectionTracker, priv);
+    JSModuleLoader::InstallHooks(cx);
     JS::SetWarningReporter(cx, [](JSContext *cx, JSErrorReport *report) {
         reportError(cx, report->message().c_str(), report);
     });
@@ -645,6 +647,10 @@ NidiumJS::~NidiumJS()
     APE_timers_destroy_unprotected(net);
 
     JSThread::StopAll();
+
+    /* It has roots */
+    delete m_ModuleLoader;
+    m_ModuleLoader = nullptr;
 
     JS::LeaveRealm(m_Cx, m_OldRealm);
 
@@ -870,6 +876,26 @@ int NidiumJS::LoadScript(const char *filename)
     return ret;
 }
 
+int NidiumJS::LoadModule(const char *filename)
+{
+    return m_ModuleLoader && m_ModuleLoader->evaluateFile(filename) ? 1 : 0;
+}
+
+int NidiumJS::LoadModuleContent(const char *data,
+                                size_t len,
+                                const char *filename,
+                                bool isInline)
+{
+    if (!len) {
+        return 1;
+    }
+
+    return m_ModuleLoader
+                   && m_ModuleLoader->evaluate(data, len, filename, isInline)
+               ? 1
+               : 0;
+}
+
 void NidiumJS::loadGlobalObjects()
 {
     JSFile::RegisterObject(m_Cx);
@@ -900,6 +926,8 @@ void NidiumJS::loadGlobalObjects()
             JS_ClearPendingException(m_Cx);
         }
     }
+
+    m_ModuleLoader = new JSModuleLoader(m_Cx, m_Modules);
 }
 
 

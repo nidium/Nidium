@@ -33,6 +33,7 @@ class Context;
 namespace Binding {
 
 class JSModules;
+class JSModuleLoader;
 template<typename T>class ClassMapper;
 
 typedef struct _ape_global ape_global;
@@ -103,6 +104,18 @@ public:
                                         const char *filename);
     int LoadScript(const char *filename);
 
+    /* The same for ES modules (Binding/JSModuleLoader.h) */
+    int LoadModule(const char *filename);
+    int LoadModuleContent(const char *data,
+                          size_t len,
+                          const char *filename,
+                          bool isInline = false);
+
+    JSModuleLoader *getModuleLoader() const
+    {
+        return m_ModuleLoader;
+    }
+
     void gc();
     bool maybeGC();
     void bindNetObject(ape_global *net);
@@ -167,6 +180,7 @@ private:
                   JS::MutableHandleValue *rval);
 
     JSModules *m_Modules;
+    JSModuleLoader *m_ModuleLoader = nullptr;
     JS::Realm *m_OldRealm;
     bool m_JSStrictMode;
     /* State of the last collection asked by maybeGC() */

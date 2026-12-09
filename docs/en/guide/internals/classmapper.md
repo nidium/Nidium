@@ -144,6 +144,67 @@ JSPropertySpec *MyClass::ListProperties()
 }
 ```
 
+## Typed methods
+
+A method that only needs its arguments doesn't have to convert them by hand: declare it with C++ parameters, and
+list it with `CLASSMAPPER_FN_TYPED`. The arguments are converted from the types of the parameters, and what the
+method returns is the result of the call.
+
+```cpp
+class MyClass : public ClassMapper<MyClass>
+{
+protected:
+    void JS_moveTo(double x, double y);
+    bool JS_contains(double x, double y);
+    // |other| must be a MyClass object, |strict| can be left out
+    int32_t JS_compare(MyClass &other, std::optional<bool> strict);
+    // null and undefined are accepted, the context is given when it's the first parameter
+    JSObject *JS_wrap(JSContext *cx, MyClass *other, JS::HandleString label);
+};
+
+JSFunctionSpec *MyClass::ListMethods()
+{
+    static JSFunctionSpec funcs[] = {
+        CLASSMAPPER_FN_TYPED(MyClass, moveTo),
+        CLASSMAPPER_FN_TYPED(MyClass, contains),
+        CLASSMAPPER_FN_TYPED(MyClass, compare),
+        CLASSMAPPER_FN_TYPED(MyClass, wrap),
+        JS_FS_END
+    };
+
+    return funcs;
+}
+```
+
+| Parameter | Argument |
+|---|---|
+| `bool`, `int32_t`, `uint32_t`, `uint16_t`, `int64_t`, `float`, `double` | converted like JavaScript does (`"12"` is 12) |
+| `JS::HandleString`, `JS::HandleObject`, `JS::HandleValue` | the value, rooted during the call |
+| `MyClass &` | the native object of an instance of the class, "Invalid argument" for anything else |
+| `MyClass *` | the same, null for `null` and `undefined` |
+| `std::optional<T>` | an argument that can be left out, after the required ones |
+| `JSContext *` (first) | the context, not an argument |
+
+The method returns nothing, a `bool`, a number, a `JSObject *`, a `JSString *` or a `JS::Value`. A null object or
+string is `null` for the script, unless the method left an exception pending: the call then fails. A method that
+reports its own errors keeps the `JSContext *cx, JS::CallArgs &args` signature, and converts its arguments with
+`ConvertArgs()`, which also picks the conversion from the type of each variable:
+
+```cpp
+bool MyClass::JS_myMethod(JSContext *cx, JS::CallArgs &args)
+{
+    double x, y;
+    bool relative = false;
+    JS::RootedString name(cx);
+
+    // 3 arguments are required, |relative| keeps its value when it's not given
+    if (!ConvertArgs(cx, args, 3, &x, &y, &name, &relative)) {
+        return false;
+    }
+    ...
+}
+```
+
 ## GC Rooting and object lifetime
 
 ClassMapper provides two different ways to handle the lifetime of instantiated objects.  

@@ -84,6 +84,9 @@ TestsRunner = function() {
 
     this.currentFile = null;
     this.completionCallback = null;
+
+    // Set by a test while it expects an exception nobody catches
+    this.expectUncaught = false;
 };
 
 TestsRunner.prototype = {
@@ -142,6 +145,12 @@ TestsRunner.prototype = {
                 testRunner.lastException.trace.push(parseFrame(frame));
                 testRunner.lastException.exception = 
                     value ? value.unsafeDereference() : "No exception error :(";
+
+                if (frame.older == null && testRunner.expectUncaught) {
+                    // The test wants this exception : the one of a module that throws
+                    // when it's evaluated, which rejects the promise of import()
+                    return;
+                }
 
                 if (frame.older == null) {
                     // We have reached the last frame

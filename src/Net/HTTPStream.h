@@ -43,6 +43,7 @@ public:
     virtual void seek(size_t pos) override;
 
     virtual size_t getFileSize() const override;
+    int getStatusCode() const override;
     virtual bool hasDataAvailable() const override;
 
     virtual const char *getPath() const override;

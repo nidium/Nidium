@@ -23,6 +23,7 @@
 #endif
 
 #include "Binding/JSProcess.h"
+#include "Binding/JSModuleLoader.h"
 
 #include "Server/Server.h"
 #include "Server/Context.h"
@@ -389,7 +390,12 @@ int Worker::run(int argc, char **argv, bool jsstrict)
             ndm_log(NDM_LOG_ERROR, "Server", "Failed to get JS");
             return 0;
         }
-        ctx.getNJS()->LoadScript(argv[0]);
+        /* A .mjs file is an ES module */
+        if (Binding::JSModuleLoader::IsModuleFile(argv[0])) {
+            ctx.getNJS()->LoadModule(argv[0]);
+        } else {
+            ctx.getNJS()->LoadScript(argv[0]);
+        }
     }
 
     /* Heap allocated because we need to be

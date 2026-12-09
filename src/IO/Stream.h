@@ -111,6 +111,15 @@ public:
     virtual size_t getFileSize() const = 0;
 
     /*
+        Status of the response, for the streams that have one (HTTP) : the
+        content of a 404 is delivered like any other. 0 otherwise.
+    */
+    virtual int getStatusCode() const
+    {
+        return 0;
+    }
+
+    /*
         Set file position
     */
     virtual void seek(size_t pos) = 0;

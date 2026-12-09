@@ -76,12 +76,15 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 111 server tests pass, and 219 of the 223 frontend ones. Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 229 of the 233 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
   `Layout.js`, which checks the geometry computed by Yoga.
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
+
+The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server: restart (or rebuild the Docker
+image of) one started before they were added.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (93 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
@@ -129,6 +132,13 @@ Other tools:
   is the result (a null `JSObject *`/`JSString *` with a pending exception fails the call).
   The other natives convert with `ConvertArgs(cx, args, required, &a, &b...)`, also chosen by the type of each
   variable (a `JS::Rooted` for strings, objects and values); what isn't given is left untouched.
+  ES modules are loaded by `JSModuleLoader` (the load hook of the engine, used by static imports and `import()`):
+  a module is known by the location `Core::Path` gives, files are read at once when their scheme allows it and through
+  the messages of their `Stream` otherwise (each file once, every import of it waits in its `Fetch`). A `.mjs` file given
+  to the server and the `<script type="module">` of `<assets>` are main modules (`NidiumJS::LoadModule*()`); the errors
+  nobody handles are reported like any unhandled rejection. Plain names are what `require()` finds without a path
+  (as default export), then packages (`node_modules`, `package.json`). See `docs/en/guide/javascript/modules.md`.
+  Only the main context has a loader: `import()` is rejected in a `Thread`.
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`) or WebGL (`Canvas3DContext`). `Frontend::Context` composes the
   tree on screen.
@@ -385,7 +395,11 @@ Already hit once, worth checking first when something behaves differently than o
   build a module yet.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.
-- Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
+- The callbacks of `FinalizationRegistry` don't run, the hook isn't implemented. Threads can't import ES modules.
+- An application served over HTTP doesn't start: the framework fails to `require()` its embedded libraries
+  ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module scripts do run.
+- The body of an HTTP error (404...) is delivered by `HTTPStream` like any content (`getStatusCode()` tells): a
+  missing `<script src>` of an application served over HTTP is executed as a script.
 - Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped, and
   a seek in the last frame of a file reports "Failed to seek".
 - Audio graph: feedback loops (a node wired back to a node before it) are never processed, each node waits for the

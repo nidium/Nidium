@@ -56,6 +56,8 @@
 #include <js/Wrapper.h>
 #include <js/experimental/CTypes.h>
 #include <js/experimental/TypedData.h>
+#include <js/MapAndSet.h>
+#include <js/Modules.h>
 
 /*
     JSObject don't have a private pointer anymore. The first reserved slot is

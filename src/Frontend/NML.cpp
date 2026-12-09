@@ -447,7 +447,13 @@ void NML::onAssetsItemReady(Assets::Item *item)
 
         switch (item->m_FileType) {
             case Assets::Item::ITEM_SCRIPT: {
-                m_Njs->LoadScriptContent((char *)data, len, item->getName());
+                if (item->m_IsModule) {
+                    m_Njs->LoadModuleContent((char *)data, len, item->getName(),
+                                             item->m_IsInline);
+                } else {
+                    m_Njs->LoadScriptContent((char *)data, len,
+                                             item->getName());
+                }
 
                 if (strcmp(item->getTagName(), "__NidiumPreload__") == 0) {
                     JSContext *cx = m_Njs->getJSContext();
@@ -617,6 +623,7 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
         } else {
             item = new Assets::Item(NULL, Assets::Item::ITEM_UNKNOWN, m_Net);
             item->setName("inline"); /* TODO: NML name */
+            item->m_IsInline = true;
             m_Assets->addToPendingList(item);
             item->setContent(child->value(), child->value_size(), true);
         }
@@ -624,7 +631,10 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
         item->setTagName(child->name());
 
         if (!strncasecmp(child->name(), CONST_STR_LEN("script"))) {
+            xml_attribute<> *type = child->first_attribute("type");
+
             item->m_FileType = Assets::Item::ITEM_SCRIPT;
+            item->m_IsModule = type && strcasecmp(type->value(), "module") == 0;
         } else if (!strncasecmp(child->name(), CONST_STR_LEN("style"))) {
             item->m_FileType = Assets::Item::ITEM_NSS;
         }

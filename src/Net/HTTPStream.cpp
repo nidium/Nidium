@@ -63,6 +63,11 @@ size_t HTTPStream::getFileSize() const
     return m_Http->getFileSize();
 }
 
+int HTTPStream::getStatusCode() const
+{
+    return m_Http->getStatusCode();
+}
+
 int Nidium_HTTPStream_notifyAvailable(void *arg)
 {
     HTTPStream *http = static_cast<HTTPStream *>(arg);
@@ -306,12 +311,12 @@ void HTTPStream::onError(HTTP::HTTPError err)
         case HTTP::ERROR_HTTPCODE:
             this->errorSync(Stream::kErrors_Open, m_Http->getStatusCode());
             break;
-        case HTTP::ERROR_RESPONSE:
-        case HTTP::ERROR_SOCKET:
-        case HTTP::ERROR_TIMEOUT:
-            this->errorSync(Stream::kErrors_Open, -1);
-            break;
         default:
+            /*
+                Every other failure, a refused connection or an invalid
+                certificate included : the listener would wait for ever
+            */
+            this->errorSync(Stream::kErrors_Open, -1);
             break;
     }
 }

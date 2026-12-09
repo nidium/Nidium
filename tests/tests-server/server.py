@@ -42,7 +42,8 @@ class HTTPTests(Resource):
         return b"No tests named \"%s\"" % (self.test.encode("utf-8"))
 
     def _process(self, req):
-        return getattr(self, "test_%s" % (self.test.replace("-", "_")), self.testNotFound)(req)
+        name = self.test.replace("-", "_").replace(".", "_")
+        return getattr(self, "test_%s" % (name), self.testNotFound)(req)
 
     def test_hello(self, req):
         return b"Hello World !"
@@ -133,6 +134,21 @@ class HTTPTests(Resource):
         req.setHeader("Content-Type", "image/png")
         with open("./nidium_32x32.png", "rb") as f:
             return f.read()
+
+    # ES modules : the first one imports the second with a location relative to its own
+    def test_module_main_js(self, req):
+        req.setHeader("Content-Type", "text/javascript")
+        return (b'import { value } from "./module-dep.js";\n'
+                b'export default value + 1;\n'
+                b'export const url = import.meta.url;\n')
+
+    def test_module_dep_js(self, req):
+        req.setHeader("Content-Type", "text/javascript")
+        return b"export const value = 41;\n"
+
+    def test_module_broken_js(self, req):
+        req.setHeader("Content-Type", "text/javascript")
+        return b'import "./module-not-found.js";\n'
 
 class HTTPDispatcher(Resource):
     def getChild(self, path, req):

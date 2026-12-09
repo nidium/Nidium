@@ -35,6 +35,10 @@ public:
             ITEM_IMG
         } m_FileType;
 
+        /* <script type="module"> */
+        bool m_IsModule = false;
+        bool m_IsInline = false;
+
         Item(const char *url, FileType t, ape_global *net);
         ~Item();
         void download();
