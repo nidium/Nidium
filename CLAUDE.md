@@ -286,7 +286,7 @@ as URL of a GitHub archive, only a commit.
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
 | SDL | 3.4.22 | |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
-| ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). Only the translator (ESSL and GLSL outputs) is built |
+| ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, not used by nidium yet |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
 | PortAudio | v19.7.0 | |
@@ -417,6 +417,14 @@ Already hit once, worth checking first when something behaves differently than o
 ## Ideas for what's next
 
 - **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
+  Metal is an addition for macOS, chosen at build time: Linux stays a target, so the OpenGL path (Skia on OpenGL,
+  WebGL on the OpenGL of the system) must keep building and working (a Vulkan one could replace it there).
+  First step done: `cmake/angle` builds libANGLE with its Metal backend as a static library (`ANGLE_METAL`), with only
+  the `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of the system for the whole
+  executable). A context is created with `EGL_GetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, ...)` and
+  `EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE`, `EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE` gives the validation of WebGL, and
+  `EGL_CreatePbufferFromClientBuffer(EGL_IOSURFACE_ANGLE)` draws in an IOSurface (rows from bottom to top), which is
+  how its result can be given to Skia whatever Skia draws with.
 - IPv6: the DNS resolution only asks for IPv4 addresses.
 - Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.

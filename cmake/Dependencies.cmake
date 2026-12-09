@@ -247,16 +247,28 @@ endif()
 target_include_directories(dep::skia INTERFACE
     ${CMAKE_SOURCE_DIR}/cmake/skia/config ${NIDIUM_DEPS_DIR}/skia)
 
-# Only the shader translator, see cmake/angle
+# The shader translator, and on macOS the GLES implementation on Metal (EGL_Xxx() and
+# GL_Xxx() functions, with a WebGL mode), see cmake/angle
+if(APPLE)
+    set(angle_metal out/Release/libangle_metal.a)
+    set(angle_link LINK "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
+                        "-framework Cocoa" "-framework IOKit")
+else()
+    set(angle_metal)
+    set(angle_link)
+endif()
 nidium_dependency(angle VERSION chromium/8154
     URL https://github.com/google/angle/archive/a7c669049dfa4981aa817c3132148d7e765645e2.tar.gz
     SHA256 7f361057b062512e26ab17a5b0a2f1b6d4a7003c76cbeab02fd504c28bec7090
     BUILD_DIR out/Release
-    BUILD "${cmake_configure} -DANGLE_SRC='${NIDIUM_DEPS_DIR}/angle' '${CMAKE_SOURCE_DIR}/cmake/angle'"
+    BUILD "${cmake_configure} -DANGLE_SRC='${NIDIUM_DEPS_DIR}/angle' -DZLIB_INCLUDE='${NIDIUM_DEPS_DIR}/zlib' '${CMAKE_SOURCE_DIR}/cmake/angle'"
           "${cmake_build}"
+    DEPENDS zlib
     WATCH ${CMAKE_SOURCE_DIR}/cmake/angle
     INCLUDES include
-    LIBRARIES out/Release/libtranslator.a out/Release/libpreprocessor.a out/Release/libangle_common.a)
+    LIBRARIES ${angle_metal} out/Release/libtranslator.a out/Release/libpreprocessor.a
+              out/Release/libangle_common.a
+    ${angle_link})
 
 # cmake/yoga : upstream builds with -Werror
 nidium_dependency(yoga VERSION 3.2.2

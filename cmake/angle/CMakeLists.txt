@@ -2,11 +2,13 @@
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 
-# Build the shader translator of ANGLE (the only part used by nidium) without
-# gclient/depot_tools, which fetch most of chromium's toolchain. Only the ESSL
-# and GLSL outputs are built : no abseil, SPIR-V, Metal nor the Rust IR.
+# Build the shader translator of ANGLE (ESSL and GLSL outputs) and, on macOS, its
+# GLES implementation on Metal (ANGLE_METAL, see the end of this file), without
+# gclient/depot_tools, which fetch most of chromium's toolchain : no abseil,
+# SPIR-V nor the Rust IR.
 #
-# usage: cmake -G Ninja -DANGLE_SRC=path/to/angle path/to/this/dir
+# usage: cmake -G Ninja -DANGLE_SRC=path/to/angle [-DZLIB_INCLUDE=path/to/zlib]
+#              path/to/this/dir
 
 cmake_minimum_required(VERSION 3.20)
 
@@ -21,6 +23,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(ANGLE_SRC "" CACHE PATH "Root of the ANGLE sources")
+set(ZLIB_INCLUDE "" CACHE PATH "Directory of zlib.h, for ANGLE_METAL")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -56,15 +59,32 @@ function(angle_library NAME)
         OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
     target_compile_options(${NAME} PRIVATE -w -fno-exceptions -fno-rtti)
     target_compile_definitions(${NAME} PRIVATE
-        NDEBUG ANGLE_STANDALONE_BUILD ANGLE_ENABLE_ESSL ANGLE_ENABLE_GLSL)
+        NDEBUG ANGLE_STANDALONE_BUILD ANGLE_ENABLE_ESSL ANGLE_ENABLE_GLSL
+        ${ANGLE_DEFINITIONS})
     target_include_directories(${NAME} PRIVATE
         ${ANGLE_SRC}
         ${ANGLE_SRC}/src
         ${ANGLE_SRC}/include
         ${ANGLE_SRC}/src/common/base
         ${ANGLE_SRC}/src/common/third_party/xxhash/src
-        ${ANGLE_GEN})
+        ${ANGLE_GEN}
+        ${ANGLE_INCLUDES})
 endfunction()
+
+# The GLES implementation (libANGLE) on Metal, see the end of this file
+option(ANGLE_METAL "Build libANGLE with its Metal backend" ${APPLE})
+
+if(ANGLE_METAL)
+    # What the "angle_static_config", "libANGLE_config", "angle_frame_capture_disabled"
+    # and "angle_metal_backend_config" configs of BUILD.gn define
+    set(ANGLE_DEFINITIONS
+        ANGLE_ENABLE_METAL
+        ANGLE_STATIC=1 ANGLE_EXPORT= ANGLE_UTIL_EXPORT= EGLAPI= GL_APICALL= GL_API=
+        LIBANGLE_IMPLEMENTATION LIBGLESV2_IMPLEMENTATION
+        ANGLE_CAPTURE_ENABLED=0)
+    # compression_utils_portable.h : see compression_utils_portable.cc
+    set(ANGLE_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${ZLIB_INCLUDE})
+endif()
 
 # What src/libGLESv2.gni adds to libangle_common_sources for a platform
 if(APPLE)
@@ -107,3 +127,33 @@ angle_library(translator
         src/compiler.gni:angle_translator_glsl_base_sources
         src/compiler.gni:angle_translator_glsl_and_vulkan_base_sources
         ${ANGLE_TRANSLATOR_PLATFORM})
+
+# libANGLE with the Metal backend and the entry points of libGLESv2 and libEGL, as
+# one static library. Only the GL_Xxx() and EGL_Xxx() functions are built, not their
+# glXxx() and eglXxx() aliases (libGLESv2_autogen.cpp, libEGL) : a static glClear()
+# would replace the one of the OpenGL of the system for the whole executable.
+#
+# The shaders the backend needs are compiled from their source when the display is
+# created (mtl_internal_shaders_src_autogen.h), so the Metal toolchain, which
+# isn't installed with Xcode anymore, isn't needed to build.
+if(ANGLE_METAL)
+    angle_library(angle_metal
+        LISTS
+            src/libGLESv2.gni:libangle_sources
+            src/libGLESv2.gni:libangle_mac_sources
+            src/libGLESv2.gni:libangle_image_util_sources
+            src/libGLESv2.gni:libangle_gpu_info_util_sources
+            src/libGLESv2.gni:libangle_gpu_info_util_mac_sources
+            src/libGLESv2.gni:libglesv2_entry_point_sources
+            src/compiler.gni:angle_translator_lib_msl_sources
+            src/libANGLE/renderer/metal/metal_backend.gni:metal_backend_sources:src/libANGLE/renderer/metal
+        SOURCES
+            src/image_util/AstcDecompressorNoOp.cpp
+            src/common/gl_enum_utils.cpp
+            src/common/gl_enum_utils_autogen.cpp
+            src/libANGLE/capture/FrameCapture_mock.cpp
+            src/libANGLE/capture/serialize_mock.cpp)
+    target_sources(angle_metal PRIVATE compression_utils_portable.cc)
+    target_compile_options(angle_metal PRIVATE
+        $<$<COMPILE_LANGUAGE:OBJCXX>:-fno-objc-arc>)
+endif()
