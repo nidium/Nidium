@@ -43,10 +43,13 @@ char *CanvasContext::ProcessMultipleShader(const char *content[],
         return NULL;
     }
 
-    if (!sh::Compile(compiler, content, numcontent,
-                   SH_VARIABLES | SH_ENFORCE_PACKING_RESTRICTIONS 
-                   | SH_OBJECT_CODE | SH_LIMIT_CALL_STACK_DEPTH 
-                   | SH_INIT_GL_POSITION)) {
+    ShCompileOptions options = {};
+
+    options.objectCode          = true;
+    options.limitCallStackDepth = true;
+    options.initGLPosition      = true;
+
+    if (!sh::Compile(compiler, content, numcontent, options)) {
 
         std::string log = sh::GetInfoLog(compiler);
         ndm_logf(NDM_LOG_ERROR, "CanvasContext", "Shader error : %s", log.c_str());
@@ -254,13 +257,16 @@ uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
     NIDIUM_GL_CALL_MAIN(AttachShader(programHandle, fragmentshader));
 
     NIDIUM_GL_CALL_MAIN(BindAttribLocation(
-        programHandle, CanvasContext::SH_ATTR_POSITION, "Position"));
+        programHandle, CanvasContext::SH_ATTR_POSITION,
+        ShaderMappedName("Position").c_str()));
 
     NIDIUM_GL_CALL_MAIN(BindAttribLocation(
-        programHandle, CanvasContext::SH_ATTR_TEXCOORD, "TexCoordIn"));
+        programHandle, CanvasContext::SH_ATTR_TEXCOORD,
+        ShaderMappedName("TexCoordIn").c_str()));
 
     NIDIUM_GL_CALL_MAIN(BindAttribLocation(
-        programHandle, CanvasContext::SH_ATTR_MODIFIER, "Modifier"));
+        programHandle, CanvasContext::SH_ATTR_MODIFIER,
+        ShaderMappedName("Modifier").c_str()));
 
     NIDIUM_GL_CALL_MAIN(LinkProgram(programHandle));
 

@@ -104,7 +104,8 @@ bool JSCanvasGLProgram::JS_getUniformLocation(JSContext *cx, JS::CallArgs &args)
     }
 
     JSAutoByteString clocation(cx, location);
-    ret = glGetUniformLocation(m_Program, clocation.ptr());
+    ret = glGetUniformLocation(
+        m_Program, Graphics::ShaderMappedName(clocation.ptr()).c_str());
 
     args.rval().setInt32(ret);
 
@@ -130,7 +131,10 @@ bool JSCanvasGLProgram::JS_getActiveUniforms(JSContext *cx, JS::CallArgs &args)
         glGetActiveUniform(m_Program, i, sizeof(name) - 1, &length, &size, &type,
                            name);
         name[length] = '\0';
-        JS::RootedString nameStr(cx, JS_NewStringCopyN(cx, name, length));
+        // |name| is the one of the translated shader
+        std::string original = Graphics::ShaderOriginalName(name);
+        JS::RootedString nameStr(
+            cx, JS_NewStringCopyN(cx, original.c_str(), original.length()));
         JS::RootedValue locationVal(
             cx, JS::Int32Value(glGetUniformLocation(m_Program, name)));
         JS::RootedValue inval(cx, JS::ObjectValue(*in));
@@ -1681,11 +1685,11 @@ uint32_t Canvas2DContext::createProgram(const char *data)
 
     NIDIUM_GL_CALL(iface, BindAttribLocation(programHandle,
                                              CanvasContext::SH_ATTR_POSITION,
-                                             "Position"));
+                                             Graphics::ShaderMappedName("Position").c_str()));
 
     NIDIUM_GL_CALL(iface, BindAttribLocation(programHandle,
                                              CanvasContext::SH_ATTR_TEXCOORD,
-                                             "TexCoordIn"));
+                                             Graphics::ShaderMappedName("TexCoordIn").c_str()));
 
     NIDIUM_GL_CALL(iface, LinkProgram(programHandle));
 
@@ -1784,13 +1788,13 @@ uint32_t Canvas2DContext::attachShader(const char *string)
 
         GLContext *iface = m_GLState->getNidiumGLContext();
 
-        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, "n_Resolution"),
+        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, Graphics::ShaderMappedName("n_Resolution").c_str()),
                            m_GLState->m_GLObjects.uniforms.u_resolution);
 
-        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, "n_Position"),
+        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, Graphics::ShaderMappedName("n_Position").c_str()),
                            m_GLState->m_GLObjects.uniforms.u_position);
 
-        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, "n_Padding"),
+        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, Graphics::ShaderMappedName("n_Padding").c_str()),
                            m_GLState->m_GLObjects.uniforms.u_padding);
     }
 

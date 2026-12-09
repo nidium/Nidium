@@ -15,6 +15,7 @@
 #include "include/core/SkM44.h"
 
 #include "Graphics/GLResources.h"
+#include "Graphics/ShaderNames.h"
 #include "Graphics/GLState.h"
 #include "Graphics/GLContext.h"
 

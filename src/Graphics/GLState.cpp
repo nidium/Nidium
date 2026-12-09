@@ -130,11 +130,13 @@ bool GLState::initGLBase(bool withProgram)
         }
 
         NIDIUM_GL_CALL_RET_MAIN(
-            GetUniformLocation(m_GLObjects.program, "u_projectionMatrix"),
+            GetUniformLocation(m_GLObjects.program,
+                           ShaderMappedName("u_projectionMatrix").c_str()),
             m_GLObjects.uniforms.u_projectionMatrix);
 
         NIDIUM_GL_CALL_RET_MAIN(
-            GetUniformLocation(m_GLObjects.program, "u_opacity"),
+            GetUniformLocation(m_GLObjects.program,
+                           ShaderMappedName("u_opacity").c_str()),
             m_GLObjects.uniforms.u_opacity);
     }
 
@@ -148,10 +150,12 @@ void GLState::setProgram(uint32_t program)
     m_GLObjects.program = program;
 
     NIDIUM_GL_CALL_RET_MAIN(
-        GetUniformLocation(m_GLObjects.program, "u_projectionMatrix"),
+        GetUniformLocation(m_GLObjects.program,
+                           ShaderMappedName("u_projectionMatrix").c_str()),
         m_GLObjects.uniforms.u_projectionMatrix);
     NIDIUM_GL_CALL_RET_MAIN(
-        GetUniformLocation(m_GLObjects.program, "u_opacity"),
+        GetUniformLocation(m_GLObjects.program,
+                           ShaderMappedName("u_opacity").c_str()),
         m_GLObjects.uniforms.u_opacity);
 }
 

@@ -636,15 +636,8 @@ static ShShaderOutput GetShaderOutputVersion()
 #else
     int version = GetGLSLVersion();
 
+    // nidium asks for a core profile : there is no GLSL before 1.50
     switch (version) {
-        case 100:
-            return SH_GLSL_COMPATIBILITY_OUTPUT;
-        case 120:
-            return SH_GLSL_COMPATIBILITY_OUTPUT;
-        case 130:
-            return SH_GLSL_130_OUTPUT;
-        case 140:
-            return SH_GLSL_140_OUTPUT;
         case 150:
             return SH_GLSL_150_CORE_OUTPUT;
         case 330:
@@ -662,8 +655,8 @@ static ShShaderOutput GetShaderOutputVersion()
         case 450:
             return SH_GLSL_450_CORE_OUTPUT;
         default:
-            ndm_logf(NDM_LOG_ERROR, "Context", "Unexpected GLSL version.");
-            return SH_GLSL_COMPATIBILITY_OUTPUT;
+            ndm_logf(NDM_LOG_ERROR, "Context", "Unexpected GLSL version %d.", version);
+            return SH_GLSL_150_CORE_OUTPUT;
     }
 #endif
 

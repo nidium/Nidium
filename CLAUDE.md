@@ -14,8 +14,8 @@ Two products share the same core:
 - **server**: `bin/nidium-server`, headless, runs `.js` files (has a REPL with `-i`)
 
 The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153 and
-Skia m159. Intel macs and Linux were **not** tested since; on Linux ANGLE still needs Python 2.7, and the recipe of Skia
-(`configure_frontend`) was updated without being run.
+Skia m159. Intel macs and Linux were **not** tested since: the recipes of Skia and ANGLE (`configure_frontend`) were
+updated without being run on Linux.
 Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it.
 
 ## Build
@@ -67,7 +67,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 101 server tests pass, and 194 of the 198 frontend ones. Known frontend failures:
+Expected on macOS: the 101 server tests pass, and 196 of the 200 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -137,7 +137,7 @@ JS_GC_ZEAL=2,200 ../../bin/nidium-server unittests.js ...     # also 7,10 (nurse
 ## Other dependencies on macOS
 
 `cmake/{skia,angle}` replace the build systems of Skia and ANGLE: no GN, depot_tools nor third party dependencies. They read
-the lists of files from the upstream `.gni`/`.gypi`.
+the lists of files from the upstream `.gni`.
 
 Versions (December 2026), declared in `configure_frontend`, `configure_libnidiumcore` and `src/libapenetwork/configure`.
 To update one, change its version and `sha256` there: konstructor downloads and builds it again.
@@ -150,11 +150,12 @@ To update one, change its version and `sha256` there: konstructor downloads and 
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
 | SDL | 3.4.22 | Android still declares SDL2 2.0.5 (not buildable for now) |
 | FFmpeg | n9.1 | |
+| ANGLE | chromium/8154 | the branch of Chrome 159, like Skia. Only the translator (ESSL and GLSL outputs) is built |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
 | PortAudio, gyp-next | v19.7.0, v0.22.4 | |
 
-Not updated: ANGLE (chromium/3208, only used to translate shaders), giflib 4.2.3, zita-resampler 1.3.0, rapidxml 1.13,
+Not updated: giflib 4.2.3, zita-resampler 1.3.0, rapidxml 1.13,
 gperftools 2.5 and libnotify 0.7.6 (Linux).
 
 - OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
@@ -196,6 +197,11 @@ OpenGL (compositor & WebGL):
 
 - `Graphics/GLHeader.h` only declares the core profile. Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
 - Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
+- ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function
+  for OpenGL). Give the names to OpenGL through `ShaderMappedName()` and translate the ones it returns with
+  `ShaderOriginalName()` (`Graphics/ShaderNames.h`), as `JSWebGL.cpp` does. A lookup with the plain name returns -1 silently.
+- The translator only has the 1.50 core and later outputs. To update ANGLE: change the branch in `configure_frontend`,
+  and fix the lists of `cmake/angle/CMakeLists.txt` if CMake complains (they follow the `translator` target of `BUILD.gn`).
 - What WebGL has but not the core profile is emulated in `JSWebGL.cpp` (luminance & alpha textures, some parameters).
 
 To update Skia: change the branch in `configure_frontend`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then

@@ -711,7 +711,8 @@ bool JSWebGLRenderingContext::JS_bindAttribLocation(JSContext *cx,
 
     JSAutoByteString cname(cx, name);
 
-    GL_CALL(this, BindAttribLocation(webglProgram->id(), vertex, static_cast<GLchar *>(cname.ptr())));
+    GL_CALL(this, BindAttribLocation(webglProgram->id(), vertex,
+                                     Graphics::ShaderMappedName(cname.ptr()).c_str()));
 
     return true;
 }
@@ -1450,7 +1451,8 @@ bool JSWebGLRenderingContext::JS_getUniformLocation(JSContext *cx,
 
     JSAutoByteString cname(cx, name);
 
-    GL_CALL_RET(this, GetUniformLocation(webglProgram->id(), static_cast<GLchar *>(cname.ptr())), location);
+    GL_CALL_RET(this, GetUniformLocation(webglProgram->id(),
+                                         Graphics::ShaderMappedName(cname.ptr()).c_str()), location);
 
     if (location < 0) {
         args.rval().setNull();
@@ -1654,7 +1656,8 @@ bool JSWebGLRenderingContext::JS_getActiveAttrib(JSContext *cx,
 
     JSWebGLActiveInfo *webglActiveInfo = new JSWebGLActiveInfo();
     JS::RootedObject obj(cx,
-                         webglActiveInfo->createObject(cx, size, type, name));
+                         webglActiveInfo->createObject(cx, size, type,
+                             Graphics::ShaderOriginalName(name).c_str()));
 
     args.rval().setObjectOrNull(obj);
 
@@ -1696,7 +1699,8 @@ bool JSWebGLRenderingContext::JS_getActiveUniform(JSContext *cx,
 
     JSWebGLActiveInfo *webglActiveInfo = new JSWebGLActiveInfo();
     JS::RootedObject obj(cx,
-                         webglActiveInfo->createObject(cx, size, type, name));
+                         webglActiveInfo->createObject(cx, size, type,
+                             Graphics::ShaderOriginalName(name).c_str()));
 
     args.rval().setObjectOrNull(obj);
 
@@ -1724,7 +1728,8 @@ bool JSWebGLRenderingContext::JS_getAttribLocation(JSContext *cx,
 
     JSAutoByteString cattr(cx, attr);
 
-    GL_CALL_RET(this, GetAttribLocation(webglProgram->id(), static_cast<GLchar *>(cattr.ptr())), location);
+    GL_CALL_RET(this, GetAttribLocation(webglProgram->id(),
+                                        Graphics::ShaderMappedName(cattr.ptr()).c_str()), location);
 
     args.rval().setInt32(location);
 

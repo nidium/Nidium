@@ -198,22 +198,13 @@ def lss():
         "location": Deps.GitRepo("https://chromium.googlesource.com/linux-syscall-support", revision="348bdf8d32b37c8fb2627df7a0a977d1d640e1fc")
     }
 
-def fixAngleThinArchive():
-    # By default ANGLE libs are thin archive, and thus, not relocatable
-    # which breaks Konstructor way of dealing with archives. We need to
-    # update ninja build file, to create "normal" archive
-    if Platform.system == "Linux":
-        Utils.run("sed -i.bak \"s/$ar rcsT/$ar rcs/\" out/Release/build.ninja")
-
-ANGLE_REPO = Deps.GitRepo("https://chromium.googlesource.com/angle/angle", branch="chromium/3208")
-ANGLE_PATCHS = [os.path.join(CONFIGURE_PATH, "patch", "angle_names.patch")]
-
-def angleMac():
-    # See cmake/angle/CMakeLists.txt
+# The shader translator of ANGLE, see cmake/angle/CMakeLists.txt. chromium/8154 is the branch of Chrome 159,
+# like the one of Skia. Cross compiling it for Android isn't handled.
+@Deps.register("angle")
+def angle():
     return {
         "chdir": "out/Release",
-        "location": ANGLE_REPO,
-        "patchs": ANGLE_PATCHS,
+        "location": Deps.GitRepo("https://chromium.googlesource.com/angle/angle", branch="chromium/8154"),
         "build": [
             "cmake -G Ninja -DANGLE_SRC=%s %s" % (
                 os.path.join(Deps.getDir(), "angle"),
@@ -221,50 +212,6 @@ def angleMac():
             "ninja",
         ],
         "outputs": ["libpreprocessor.a", "libtranslator.a", "libangle_common.a"],
-    }
-
-@Deps.register("angle")
-def angle():
-    if Platform.system == "Darwin":
-        return angleMac()
-
-    env = Utils.Env()
-    buildSteps = [
-        "python scripts/bootstrap.py",
-        "gclient sync",
-        fixAngleThinArchive,
-        "ninja -C out/Release/ preprocessor translator angle_common"
-    ]
-
-    # Disable some errors for clang 3.5 & 3.7
-    env.append("CXXFLAGS", " -Wno-c++11-narrowing -Wno-sign-compare -Wno-error -Wno-zero-as-null-pointer-constant")
-
-    # Angle only build with ninja
-    env.set("GYP_GENERATORS", "ninja")
-
-    # Angle build script needs python 2.7
-    env.set("PATH", os.path.join(ROOT, "tools") + ":" + env.get("PATH"))
-
-    if Platform.wordSize == 32:
-        env.append("CXXFLAGS", " -msse -msse2 -msse3")
-
-    outPath = "out/Release/obj/src/"
-
-    if Konstruct.config("android"):
-        env.update(Variables.get("androidEnvClang"))
-        # Regenerate gyp files for android
-        buildSteps.insert(2, "python build/gyp_angle -Dis_android=1")
-
-    return {
-        "location": ANGLE_REPO,
-        "patchs": ANGLE_PATCHS,
-        "build": buildSteps,
-        "outputs": [
-            os.path.join(outPath, "libpreprocessor.a"),
-            os.path.join(outPath, "libtranslator.a"),
-            os.path.join(outPath, "libangle_common.a")
-        ],
-        "env": env
     }
 
 @Deps.register("breakpad")

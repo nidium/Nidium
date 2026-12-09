@@ -426,7 +426,7 @@ function createWebGL(left, fragment, vertex) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
-    return {canvas: canvas, gl: gl, texture: texture};
+    return {canvas: canvas, gl: gl, texture: texture, program: program};
 }
 
 Tests.registerAsync("WebGL texture formats", function(next) {
@@ -515,6 +515,85 @@ Tests.register("WebGL getParameter", function() {
         Assert(gl.getParameter(gl[name])[1] >= 1, name);
     });
     Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
+// The shaders are translated by ANGLE, which renames what they declare ("_u" prefix) : these names are valid in
+// WebGL but are keywords or functions of the GLSL of OpenGL. The API has to keep the names of the shader.
+Tests.registerAsync("WebGL names of the shader variables", function(next) {
+    var ctx = createWebGL(10, "precision mediump float;" +
+        "struct Light { vec3 color; float power; };" +
+        "uniform Light lights[2]; uniform float weights[3]; uniform float smooth; uniform sampler2D texture;" +
+        "varying float noperspective;" +
+        "float round(float v) { return v * 2.0; }" +
+        "void main() {" +
+        "    vec3 color = lights[0].color * lights[1].power * weights[2] * round(smooth) * noperspective;" +
+        "    gl_FragColor = vec4(color, 1.0) + texture2D(texture, vec2(0.5)) * 0.0;" +
+        "}",
+        "attribute vec2 pos; attribute float centroid; varying float noperspective;" +
+        "void main() { noperspective = centroid; gl_Position = vec4(pos, 0.0, 1.0); }");
+    var gl = ctx.gl, program = ctx.program;
+
+    Assert(gl.getProgramParameter(program, gl.LINK_STATUS), "The program doesn't link : " + gl.getProgramInfoLog(program));
+
+    ["lights[0].color", "lights[1].power", "weights", "weights[0]", "weights[2]", "smooth", "texture"].forEach(function(name) {
+        Assert(gl.getUniformLocation(program, name) !== null, "No location for the uniform " + name);
+    });
+    Assert.strictEqual(gl.getUniformLocation(program, "unknown"), null, "Location of an unknown uniform");
+    Assert(gl.getAttribLocation(program, "pos") >= 0, "No location for the attribute pos");
+    Assert(gl.getAttribLocation(program, "centroid") >= 0, "No location for the attribute centroid");
+    Assert.equal(gl.getAttribLocation(program, "unknown"), -1, "Location of an unknown attribute");
+
+    var uniforms = [], attributes = [];
+    for (var i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
+        uniforms.push(gl.getActiveUniform(program, i).name);
+    }
+    for (var i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES); i++) {
+        attributes.push(gl.getActiveAttrib(program, i).name);
+    }
+    ["lights[0].color", "lights[1].power", "weights[0]", "smooth", "texture"].forEach(function(name) {
+        Assert(uniforms.indexOf(name) != -1, name + " isn't in the active uniforms : " + uniforms);
+    });
+    Assert.equal(attributes.sort().join(), "centroid,pos", "Active attributes");
+
+    gl.uniform3f(gl.getUniformLocation(program, "lights[0].color"), 0, 1, 0);
+    gl.uniform1f(gl.getUniformLocation(program, "lights[1].power"), 2);
+    gl.uniform1fv(gl.getUniformLocation(program, "weights"), new Float32Array([0, 0, 0.5]));
+    gl.uniform1f(gl.getUniformLocation(program, "smooth"), 0.5);
+    gl.uniform1i(gl.getUniformLocation(program, "texture"), 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    gl.vertexAttrib1f(gl.getAttribLocation(program, "centroid"), 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+
+    // bindAttribLocation() takes the name of the shader too
+    gl.bindAttribLocation(program, 5, "centroid");
+    gl.linkProgram(program);
+    Assert.equal(gl.getAttribLocation(program, "centroid"), 5, "Location given by bindAttribLocation()");
+
+    readScreen(function(screen) {
+        ctx.canvas.removeFromParent();
+
+        assertColor(screen(40, 40), GREEN, "color given by the uniforms");
+        next();
+    });
+}, 3000);
+
+Tests.register("Canvas shader uniforms", function() {
+    var canvas = new Canvas(20, 20);
+    var program = canvas.getContext("2d").attachFragmentShader(
+        "uniform float smooth; uniform vec2 offsets[2];" +
+        "void main(void) { gl_FragColor = texture2D(n_texture, n_TexCoord + offsets[1]) * smooth; }");
+    var names = program.getActiveUniforms().map(function(uniform) { return uniform.name; });
+
+    Assert(program.getUniformLocation("smooth") >= 0, "No location for the uniform smooth");
+    Assert(program.getUniformLocation("offsets") >= 0, "No location for the uniform offsets");
+    Assert.equal(program.getUniformLocation("unknown"), -1, "Location of an unknown uniform");
+    ["smooth", "offsets[0]"].forEach(function(name) {
+        Assert(names.indexOf(name) != -1, name + " isn't in the active uniforms : " + names);
+    });
+    program.getActiveUniforms().forEach(function(uniform) {
+        Assert.equal(uniform.location, program.getUniformLocation(uniform.name), "Location of " + uniform.name);
+    });
 });
 
 Tests.registerAsync("Canvas composition", function(next) {
