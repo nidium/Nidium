@@ -18,6 +18,12 @@
 #include "Binding/JSCanvas.h"
 #include "Binding/JSCanvas2DContext.h"
 
+#ifdef NIDIUM_WEBGL_ANGLE
+#include <string>
+
+#include <angle_entry_points.h>
+#endif
+
 using Nidium::Frontend::Context;
 using Nidium::Interface::SystemInterface;
 using Nidium::Graphics::Image;
@@ -30,8 +36,35 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ Helper Macros
+#ifdef NIDIUM_WEBGL_ANGLE
+/*
+    The context is a GLES one of ANGLE (see Graphics::ANGLEContext) : its
+    functions are the GL_Xxx() ones, and it does by itself what WebGL has
+    and OpenGL doesn't (formats, limits, names of the shaders).
+*/
+#define GL_CALL(IFACE, FN)         \
+    do {                           \
+        if ((IFACE)->useANGLE()) { \
+            GL_##FN;               \
+        }                          \
+    } while (false);
+#define GL_CALL_RET(IFACE, FN, RET) \
+    do {                            \
+        if ((IFACE)->useANGLE()) {  \
+            (RET) = GL_##FN;        \
+        }                           \
+    } while (false);
+
+/* The names of a shader are the ones the application gave */
+#define SHADER_MAPPED_NAME(NAME) std::string(NAME)
+#define SHADER_ORIGINAL_NAME(NAME) std::string(NAME)
+#else
 #define GL_CALL(IFACE, FN) NIDIUM_GL_CALL((IFACE)->getGLContext(), FN);
 #define GL_CALL_RET(IFACE, FN, RET) NIDIUM_GL_CALL_RET((IFACE)->getGLContext(), FN, RET);
+
+#define SHADER_MAPPED_NAME(NAME) Graphics::ShaderMappedName(NAME)
+#define SHADER_ORIGINAL_NAME(NAME) Graphics::ShaderOriginalName(NAME)
+#endif
 
 #define NGL_JS_FN_DELETE_X(FUNC_NAME, RESOURCE_CLASS)                         \
     bool JSWebGLRenderingContext::JS_##FUNC_NAME(JSContext *cx,               \
@@ -503,7 +536,9 @@ WebGLResource::~WebGLResource()
             GL_CALL(m_WebGLCtx, DeleteBuffers(1, &m_GlIdentifier));
             break;
         case kVertexArray:
+#ifndef NIDIUM_WEBGL_ANGLE
             GL_CALL(m_WebGLCtx, DeleteVertexArrays(1, &m_GlIdentifier));
+#endif
             break;
         case kFramebuffer:
             GL_CALL(m_WebGLCtx, DeleteFramebuffers(1, &m_GlIdentifier));
@@ -663,7 +698,7 @@ void JSWebGLRenderingContext::JS_bindAttribLocation(JSContext *cx, JSWebGLProgra
     JSAutoByteString cname(cx, name);
 
     GL_CALL(this, BindAttribLocation(program.id(), vertex,
-                                     Graphics::ShaderMappedName(cname.ptr()).c_str()));
+                                     SHADER_MAPPED_NAME(cname.ptr()).c_str()));
 }
 
 void JSWebGLRenderingContext::JS_bindBuffer(JSContext *cx, GLenum target, JSWebGLBuffer *buffer)
@@ -832,7 +867,11 @@ void JSWebGLRenderingContext::JS_clearColor(double r, double g, double b, double
 
 void JSWebGLRenderingContext::JS_clearDepth(double clampd)
 {
+#ifdef NIDIUM_WEBGL_ANGLE
+    GL_CALL(this, ClearDepthf(clampd));
+#else
     GL_CALL(this, ClearDepth(clampd));
+#endif
 }
 
 void JSWebGLRenderingContext::JS_clearStencil(GLint s)
@@ -868,11 +907,21 @@ bool JSWebGLRenderingContext::JS_compileShader(JSContext *cx,
         return false;
     }
 
+#ifdef NIDIUM_WEBGL_ANGLE
+    /* ANGLE translates it, the errors are in the log of the shader */
+    if (!webglShader->getShaderSource()) {
+        JS_ReportErrorUTF8(cx, "The shader has no source");
+        return false;
+    }
+
+    shaderStr = strdup(webglShader->getShaderSource());
+#else
     if (!(shaderStr = CanvasContext::ProcessShader(
               webglShader->getShaderSource(), webglShader->getShaderType()))) {
         JS_ReportErrorUTF8(cx, "Failed to process the shader");
         return false;
     }
+#endif
 
     shaderLen = strlen(shaderStr);
 
@@ -1098,7 +1147,7 @@ JSObject * JSWebGLRenderingContext::JS_getUniformLocation(JSContext *cx, JSWebGL
     JSAutoByteString cname(cx, name);
 
     GL_CALL_RET(this, GetUniformLocation(program.id(),
-                                         Graphics::ShaderMappedName(cname.ptr()).c_str()), location);
+                                         SHADER_MAPPED_NAME(cname.ptr()).c_str()), location);
 
     if (location < 0) {
         return nullptr;
@@ -1242,16 +1291,16 @@ bool JSWebGLRenderingContext::JS_getActiveAttrib(JSContext *cx,
         return false;
     }
 
-    // FIXME : Missing GetActiveAttrib in skia interface
-    //
-    // Temporary workaround to make sure we are on the correct
-    // drawing context before calling a GL function
-    int err;
+    int err = 0;
+    int len;
+
+    name[0] = '\0';
+
+    // Drops the previous errors
     GL_CALL_RET(this, GetError(), err);
 
-    int len;
-    glGetActiveAttrib(webglProgram->id(), index, 2048, &len, &size, &type,
-                      name);
+    GL_CALL(this, GetActiveAttrib(webglProgram->id(), index, 2048, &len, &size, &type,
+                                  name));
 
     GL_CALL_RET(this, GetError(), err);
     if (err != 0) {
@@ -1263,7 +1312,7 @@ bool JSWebGLRenderingContext::JS_getActiveAttrib(JSContext *cx,
     JSWebGLActiveInfo *webglActiveInfo = new JSWebGLActiveInfo();
     JS::RootedObject obj(cx,
                          webglActiveInfo->createObject(cx, size, type,
-                             Graphics::ShaderOriginalName(name).c_str()));
+                             SHADER_ORIGINAL_NAME(name).c_str()));
 
     args.rval().setObjectOrNull(obj);
 
@@ -1288,15 +1337,15 @@ bool JSWebGLRenderingContext::JS_getActiveUniform(JSContext *cx,
 
     webglProgram = JSWebGLProgram::GetInstance(program);
 
-    // FIXME : Missing getActiveUniform in skia interface
-    //
-    // Temporary workaround to make sure we are on the correct
-    // drawing context before calling a GL function
-    int err;
+    int err = 0;
+
+    name[0] = '\0';
+
+    // Drops the previous errors
     GL_CALL_RET(this, GetError(), err);
 
-    glGetActiveUniform(webglProgram->id(), index, 2048, &length, &size, &type,
-                       name);
+    GL_CALL(this, GetActiveUniform(webglProgram->id(), index, 2048, &length, &size,
+                                   &type, name));
     GL_CALL_RET(this, GetError(), err);
     if (err != 0) {
         args.rval().setNull();
@@ -1306,7 +1355,7 @@ bool JSWebGLRenderingContext::JS_getActiveUniform(JSContext *cx,
     JSWebGLActiveInfo *webglActiveInfo = new JSWebGLActiveInfo();
     JS::RootedObject obj(cx,
                          webglActiveInfo->createObject(cx, size, type,
-                             Graphics::ShaderOriginalName(name).c_str()));
+                             SHADER_ORIGINAL_NAME(name).c_str()));
 
     args.rval().setObjectOrNull(obj);
 
@@ -1319,7 +1368,7 @@ int32_t JSWebGLRenderingContext::JS_getAttribLocation(JSContext *cx, JSWebGLProg
     JSAutoByteString cattr(cx, attr);
 
     GL_CALL_RET(this, GetAttribLocation(program.id(),
-                                        Graphics::ShaderMappedName(cattr.ptr()).c_str()), location);
+                                        SHADER_MAPPED_NAME(cattr.ptr()).c_str()), location);
 
     return location;
 }
@@ -1524,10 +1573,14 @@ bool JSWebGLRenderingContext::JS_getParameter(JSContext *cx, JS::CallArgs &args)
                 return false;
             }
 
+#ifdef NIDIUM_WEBGL_ANGLE
+            GL_CALL(this, GetFloatv(name, fv));
+#else
             // It has another name in the core profile
             GL_CALL(this, GetFloatv(name == NGL_ALIASED_POINT_SIZE_RANGE
                                         ? GL_POINT_SIZE_RANGE
                                         : name, fv));
+#endif
 
             bool shared;
             {
@@ -1773,6 +1826,7 @@ void JSWebGLRenderingContext::JS_shaderSource(JSWebGLShader &shader, JS::HandleS
     shader.setShaderSource(source);
 }
 
+#ifndef NIDIUM_WEBGL_ANGLE
 /*
     Textures with only a luminance and/or an alpha channel don't exist in the core
     profile. Store them in the red & green channels, and let the GPU read them from there.
@@ -1808,6 +1862,7 @@ static void ConvertTextureFormat(GLenum format,
     *uploadFormat = format;
     memcpy(swizzle, identity, sizeof(identity));
 }
+#endif
 
 bool JSWebGLRenderingContext::JS_texImage2D(JSContext *cx, JS::CallArgs &args)
 {
@@ -1835,6 +1890,11 @@ bool JSWebGLRenderingContext::JS_texImage2D(JSContext *cx, JS::CallArgs &args)
         }
 
         GLenum uploadFormat;
+
+#ifdef NIDIUM_WEBGL_ANGLE
+        /* GLES has the luminance and alpha formats */
+        uploadFormat = format;
+#else
         GLint swizzle[4];
 
         ConvertTextureFormat(format, &internalFormat, &uploadFormat, swizzle);
@@ -1842,6 +1902,7 @@ bool JSWebGLRenderingContext::JS_texImage2D(JSContext *cx, JS::CallArgs &args)
         GL_CALL(this, TexParameteriv(target == NGL_TEXTURE_2D ? GL_TEXTURE_2D
                                                               : GL_TEXTURE_CUBE_MAP,
                                      GL_TEXTURE_SWIZZLE_RGBA, swizzle));
+#endif
 
         JS::AutoCheckCannotGC nogc;
 

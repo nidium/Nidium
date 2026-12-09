@@ -9,6 +9,9 @@
 #include <stdint.h>
 
 #include "Graphics/CanvasContext.h"
+#ifdef NIDIUM_WEBGL_ANGLE
+#include "Graphics/ANGLEContext.h"
+#endif
 
 namespace Nidium {
 namespace Interface {
@@ -45,6 +48,22 @@ public:
     virtual void flush() override;
     virtual uint32_t getTextureID() const override;
 
+#ifdef NIDIUM_WEBGL_ANGLE
+    /* What was drawn, in the IOSurface of the context (see ANGLEContext) */
+    sk_sp<SkImage> composeImage() override;
+
+    /*
+        To call before the GL_Xxx() functions of ANGLE : makes the context
+        current. False if there is none, nothing can be called then.
+    */
+    bool useANGLE()
+    {
+        m_NeedsFlush = true;
+
+        return m_ANGLE && m_ANGLE->makeCurrent();
+    }
+#endif
+
     /* Returns the size in device pixel */
     virtual void getSize(int *width, int *height) const override;
 
@@ -54,7 +73,10 @@ public:
     */
     virtual uint8_t *getPixels() override;
 
-    /* The framebuffer to draw on, |m_GLObjects.fbo| is only a copy of it (see flush()) */
+    /*
+        The framebuffer to draw on. With OpenGL |m_GLObjects.fbo| is only a
+        copy of it (see flush()), with ANGLE it's the one of the surface (0).
+    */
     uint32_t getFrameBufferID() const
     {
         return m_GLObjects.fbo_sampled;
@@ -120,6 +142,12 @@ private:
 
         uint8_t *pixels;
     } m_CachedPixels;
+
+#ifdef NIDIUM_WEBGL_ANGLE
+    ANGLEContext *m_ANGLE = nullptr;
+    /* A function of ANGLE was called since flush() */
+    bool m_NeedsFlush = true;
+#endif
 };
 
 } // namespace Graphics

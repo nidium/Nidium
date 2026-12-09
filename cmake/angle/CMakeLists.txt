@@ -154,6 +154,12 @@ if(ANGLE_METAL)
             src/libANGLE/capture/FrameCapture_mock.cpp
             src/libANGLE/capture/serialize_mock.cpp)
     target_sources(angle_metal PRIVATE compression_utils_portable.cc)
+
+    # What nidium includes to call the library
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/entry_points.py
+                ${ANGLE_SRC} ${CMAKE_CURRENT_BINARY_DIR}/include/angle_entry_points.h
+        COMMAND_ERROR_IS_FATAL ANY)
     target_compile_options(angle_metal PRIVATE
         $<$<COMPILE_LANGUAGE:OBJCXX>:-fno-objc-arc>)
 endif()

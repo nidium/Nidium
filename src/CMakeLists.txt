@@ -232,6 +232,15 @@ target_link_libraries(nidiumfrontend PUBLIC
 if(NIDIUM_WEBGL)
     target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_WEBGL_ENABLED)
+
+    # Without it, WebGL uses a context of the OpenGL of the system
+    if(NIDIUM_WEBGL_ANGLE)
+        if(NOT APPLE)
+            message(FATAL_ERROR "NIDIUM_WEBGL_ANGLE needs the Metal backend of ANGLE")
+        endif()
+        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
+        target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ANGLE)
+    endif()
 endif()
 if(NIDIUM_GL_DEBUG)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_ENABLE_GL_ERROR)

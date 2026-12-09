@@ -557,6 +557,86 @@ Tests.registerAsync("WebGL render to texture", function(next) {
     });
 }, 3000);
 
+// Each context has its own state, depth buffer and antialiased surface
+Tests.registerAsync("WebGL contexts", function(next) {
+    var vertex = "attribute vec2 pos; uniform float z;" +
+        "void main() { gl_Position = vec4(pos, z, 1.0); }";
+    var fragment = "precision mediump float; uniform vec4 color;" +
+        "void main() { gl_FragColor = color; }";
+    var first = createWebGL(10, fragment, vertex);
+    var second = createWebGL(110, fragment, vertex);
+    var resized = createWebGL(210, fragment, vertex);
+    var translucent = createWebGL(310, fragment, vertex);
+    var canvases = [first, second, resized, translucent].map(function(ctx) { return ctx.canvas; });
+
+    var draw = function(ctx, z, color, count) {
+        var gl = ctx.gl;
+        gl.uniform1f(gl.getUniformLocation(ctx.program, "z"), z);
+        gl.uniform4fv(gl.getUniformLocation(ctx.program, "color"), new Float32Array(color));
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, count || 4);
+    };
+
+    // Calls to the two contexts, in turn
+    first.gl.enable(first.gl.DEPTH_TEST);
+    second.gl.clearColor(0, 0, 1, 1);
+    first.gl.clearColor(1, 1, 1, 1);
+    second.gl.clear(second.gl.COLOR_BUFFER_BIT);
+    first.gl.clear(first.gl.COLOR_BUFFER_BIT | first.gl.DEPTH_BUFFER_BIT);
+    // A triangle : the bottom left half
+    draw(second, 0, [1, 0, 0, 1], 3);
+    draw(first, 0, [0, 1, 0, 1]);
+    // Behind
+    draw(first, 0.5, [1, 0, 0, 1]);
+    Assert.equal(first.gl.getParameter(first.gl.DEPTH_TEST), true);
+    Assert.equal(second.gl.getParameter(second.gl.DEPTH_TEST), false);
+
+    // The new size is the one of the next frame : what was drawn is lost
+    draw(resized, 0, [1, 0, 0, 1]);
+    resized.canvas.width = 80;
+
+    draw(translucent, 0, [0, 0, 1, 1]);
+    translucent.canvas.opacity = 0.5;
+
+    [first, second, resized, translucent].forEach(function(ctx, i) {
+        Assert.equal(ctx.gl.getError(), 0, "Unexpected GL error in the context " + i);
+    });
+
+    var frames = 0;
+    (function frame() {
+        if (++frames < 3) {
+            requestAnimationFrame(frame);
+            return;
+        }
+
+        resized.gl.viewport(0, 0, 80, 60);
+        draw(resized, 0, [0, 1, 0, 1], 3);
+        Assert.equal(resized.gl.getError(), 0, "Unexpected GL error once resized");
+        check();
+    })();
+
+    var check = () => readScreen(function(screen) {
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+
+        assertColor(screen(40, 40), GREEN, "depth test");
+        assertColor(screen(120, 60), RED, "triangle");
+        assertColor(screen(160, 20), BLUE, "out of the triangle");
+
+        // The edge goes through the middle of these pixels : some of their samples are covered
+        for (var i = 10; i < 50; i += 10) {
+            var color = screen(110 + i, 10 + i);
+            Assert(color[0] > 40 && color[0] < 215 && color[2] > 40 && color[2] < 215,
+                "The edge of the triangle isn't antialiased : " + color);
+        }
+
+        assertColor(screen(220, 60), GREEN, "resized, triangle");
+        assertColor(screen(285, 15), WHITE, "resized, cleared by the new size");
+        assertColor(screen(285, 60), WHITE, "resized, out of the triangle");
+        assertColor(screen(215, 14), GREEN, "resized, top of the triangle");
+        assertColor(screen(340, 40), [127, 127, 255, 255], "opacity");
+        next();
+    });
+}, 3000);
+
 Tests.register("WebGL getParameter", function() {
     var gl = new Canvas(10, 10).getContext("webgl");
 
