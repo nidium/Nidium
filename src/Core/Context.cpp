@@ -60,7 +60,8 @@ int Context::Ping(void *arg)
 
     js->maybeGC();
 
-    return 8;
+    /* Nothing else needs this timer : the loop can sleep in between */
+    return 1000;
 }
 
 void Context::log(const char *str)

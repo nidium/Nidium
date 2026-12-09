@@ -12,6 +12,7 @@
 #include <assert.h>
 
 #include <ape_netlib.h>
+#include <ape_events_loop.h>
 
 #include "Core/Atomic.h"
 #include "Core/Events.h"
@@ -24,6 +25,8 @@ namespace Core {
 */
 static SharedMessages *g_MessagesList;
 static SharedMessages::Message *g_PostingSyncMsg = nullptr;
+/* The loop reading the messages, woken up when one is posted */
+static ape_global *g_MessagesLoop = nullptr;
 static std::atomic<uint64_t> g_HandledCount{0};
 
 uint64_t Messages::HandledCount()
@@ -31,7 +34,7 @@ uint64_t Messages::HandledCount()
     return g_HandledCount;
 }
 
-static int Messages_handle(void *arg)
+static void Messages_handle()
 {
 #define MAX_MSG_IN_ROW 256
     int nread        = 0;
@@ -61,7 +64,18 @@ static int Messages_handle(void *arg)
         }
     }
 
-    return 8;
+    /*
+        Let the loop handle its other events, then read the remaining
+        messages.
+    */
+    if (nread == MAX_MSG_IN_ROW && g_MessagesLoop) {
+        APE_loop_wakeup(g_MessagesLoop);
+    }
+}
+
+static void Messages_wakeup(ape_global *ape, void *arg)
+{
+    Messages_handle();
 }
 
 static void Messages_lost(const SharedMessages::Message &msg)
@@ -148,7 +162,7 @@ void Messages::postMessage(SharedMessages::Message *msg, bool forceAsync)
         // Ensure that we don't break the FIFO rule.
         // Post the message first and then read all pendings messages
         g_MessagesList->postMessage(msg);
-        (void)Messages_handle(nullptr);
+        Messages_handle();
 
         g_PostingSyncMsg = nullptr;
     } else {
@@ -157,6 +171,11 @@ void Messages::postMessage(SharedMessages::Message *msg, bool forceAsync)
         }
 
         g_MessagesList->postMessage(msg);
+
+        /* Read by the loop, which may be waiting for events */
+        if (g_MessagesLoop) {
+            APE_loop_wakeup(g_MessagesLoop);
+        }
     }
 }
 
@@ -166,9 +185,9 @@ void Messages::InitReader(ape_global *ape)
 
     g_MessagesList->setCleaner(Messages_lost);
 
-    ape_timer_t *timer = APE_timer_create(ape, 1, Messages_handle, NULL);
+    g_MessagesLoop = ape;
 
-    APE_timer_unprotect(timer);
+    APE_loop_set_wakeup_callback(ape, Messages_wakeup, nullptr);
 }
 
 void Messages::listenFor(Events *obj, bool enable)
@@ -187,9 +206,14 @@ void Messages::delMessages(int event)
 
 void Messages::DestroyReader()
 {
+    if (g_MessagesLoop) {
+        APE_loop_set_wakeup_callback(g_MessagesLoop, nullptr, nullptr);
+    }
+
     delete g_MessagesList;
 
     g_MessagesList = nullptr;
+    g_MessagesLoop = nullptr;
 }
 
 SharedMessages *Messages::getSharedMessages()

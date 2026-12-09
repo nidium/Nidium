@@ -75,7 +75,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 108 server tests pass, and 206 of the 210 frontend ones. Known frontend failures:
+Expected on macOS: the 108 server tests pass, and 207 of the 211 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -83,7 +83,7 @@ Expected on macOS: the 108 server tests pass, and 206 of the 210 frontend ones. 
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (93 tests) and `network-unittests` (62 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (93 tests) and `network-unittests` (65 tests) in the directory of the executables, all pass.
 
 ## Architecture
 
@@ -106,7 +106,10 @@ C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by 
 - `src/Interface`: window/OS integration, one directory per platform
 - `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
-- `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers
+- `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
+  `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
+  eventfd with epoll), which then calls the wake up callback. `Messages::postMessage()` uses it, so a message is
+  delivered at once and an idle server doesn't wake up. Nothing has to poll with a short timer anymore
 - `docs/*.py`: API reference, parsed by `dokumentor.py` (https://github.com/nidium/NidiumTools, Python 3).
   `tools/doc2md.py` writes it as markdown in `docs/en/api`
 
