@@ -55,7 +55,11 @@ repl:
         linenoiseHistoryAdd(line);
         linenoiseHistorySave(historyPath);
 
-        repl->postMessage(line, kReplMessage_Readline);
+        if (!repl->postMessage(line, kReplMessage_Readline)) {
+            /* Nobody reads the messages anymore, nor will answer */
+            free(line);
+            return NULL;
+        }
 
         sem_wait(repl->getReadLineLock());
     }

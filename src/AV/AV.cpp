@@ -149,7 +149,10 @@ bool AVStreamReader::streamMessage(AVStreamReader::StreamMessage ev, bool evenFi
 
     m_MessagePosted = false;
 
-    this->postMessage(this, ev);
+    if (!this->postMessage(this, ev)) {
+        /* Nobody will answer : the main thread doesn't read messages anymore */
+        return false;
+    }
 
     while (m_MessagePosted == false) {
         m_PostMessageCond.wait(lock);

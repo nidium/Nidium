@@ -46,7 +46,8 @@ public:
 
     static void RegisterObject(JSContext *cx);
     void onComplete(JS::HandleValue vp);
-    void onMessage(const Nidium::Core::SharedMessages::Message &msg);
+    void onMessage(const Nidium::Core::SharedMessages::Message &msg) override;
+    void onMessageLost(const Nidium::Core::SharedMessages::Message &msg) override;
     static JSThread *Constructor(JSContext *cx, JS::CallArgs &args,
         JS::HandleObject obj);
     static JSFunctionSpec *ListMethods();

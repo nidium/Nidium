@@ -212,7 +212,8 @@ void JSThread::onMessage(const Core::SharedMessages::Message &msg)
 
 void JSThread::onComplete(JS::HandleValue vp)
 {
-    struct nidium_thread_msg *msg = new struct nidium_thread_msg;
+    /* Without data when the value can't be cloned */
+    struct nidium_thread_msg *msg = new struct nidium_thread_msg{ nullptr, 0 };
 
     if (!JSUtils::WriteStructuredClone(m_JsCx, vp, &msg->data, &msg->nbytes)) {
         JSUtils::ReportPendingException(m_JsCx);
@@ -257,9 +258,20 @@ void JSThread::StopAll()
     }
 }
 
+void JSThread::onMessageLost(const Core::SharedMessages::Message &msg)
+{
+    struct nidium_thread_msg *ptr
+        = static_cast<struct nidium_thread_msg *>(msg.dataPtr());
+
+    free(ptr->data);
+    delete ptr;
+}
+
 JSThread::~JSThread()
 {
     this->stop();
+    /* What the thread sent and nobody will read */
+    this->cleanupMessages();
 
     if (m_CallerFileName) {
         free(m_CallerFileName);
