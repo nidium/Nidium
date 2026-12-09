@@ -63,7 +63,7 @@ public:
     {
         JS::RootedString name(cx);
 
-        if (!JS_ConvertArguments(cx, args, "S", name.address())) {
+        if (!ConvertArgs(cx, args, 1, &name)) {
             return false;
         }
 
@@ -82,7 +82,7 @@ public:
         JS::RootedString name(cx);
         JS::RootedValue cb(cx);
 
-        if (!JS_ConvertArguments(cx, args, "S", name.address())) {
+        if (!ConvertArgs(cx, args, 1, &name)) {
             return false;
         }
 
@@ -106,8 +106,7 @@ public:
         JS::RootedString name(cx);
         JS::RootedObject evobj(cx);
 
-        if (!JS_ConvertArguments(cx, args, "So", name.address(),
-                                 evobj.address())) {
+        if (!ConvertArgs(cx, args, 2, &name, &evobj)) {
             return false;
         }
 

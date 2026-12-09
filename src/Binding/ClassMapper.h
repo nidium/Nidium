@@ -26,6 +26,18 @@ namespace Binding {
     JS_FN(#name, (cclass::JSCall<&cclass::JS_##name, argc>), \
         argc, NIDIUM_JS_FNPROPS)
 
+/*
+    A typed native : the arguments are converted to the types of the
+    parameters of cclass::JS_name(), see Binding/JSArgs.h
+*/
+#define CLASSMAPPER_FN_TYPED(cclass, name) \
+    CLASSMAPPER_FN_TYPED_ALIAS(cclass, name, name)
+
+#define CLASSMAPPER_FN_TYPED_ALIAS(cclass, name, alias)                \
+    JS_FN(#name, (cclass::JSCallTyped<&cclass::JS_##alias>),           \
+          Nidium::Binding::typednative::Argc(&cclass::JS_##alias),     \
+          NIDIUM_JS_FNPROPS)
+
 #define CLASSMAPPER_FN_STATIC(cclass, name, argc) \
     JS_FN(#name, (cclass::JSCallStatic<&cclass::JSStatic_##name, argc>), \
         argc, NIDIUM_JS_FNPROPS)
@@ -506,6 +518,14 @@ protected:
         }
 
         return (CppObj->*U)(cx, args);
+    }
+
+    template <auto U>
+    static inline bool JSCallTyped(JSContext *cx, unsigned argc, JS::Value *vp)
+    {
+        CLASSMAPPER_PROLOGUE_CLASS(T);
+
+        return typednative::Call(cx, CppObj, U, args);
     }
 
     template <JSCallbackStatic U, int minarg>

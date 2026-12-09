@@ -57,53 +57,31 @@ static struct nidium_cursors
 // {{{ Implementation
 
 
-bool JSCanvas::JS_show(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_show()
 {
     m_CanvasHandler->setHidden(false);
-
-    return true;
 }
 
-bool JSCanvas::JS_hide(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_hide()
 {
     m_CanvasHandler->setHidden(true);
-
-    return true;
 }
 
-bool JSCanvas::JS_clear(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_clear()
 {
     if (m_CanvasHandler->m_Context) {
         m_CanvasHandler->m_Context->clear(0x00000000);
     }
-
-    return true;
 }
 
-bool JSCanvas::JS_setZoom(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_setZoom(double zoom)
 {
-    double zoom;
-
-    if (!JS_ConvertArguments(cx, args, "d", &zoom)) {
-        return false;
-    }
-
     m_CanvasHandler->setZoom(zoom);
-
-    return true;
 }
 
-bool JSCanvas::JS_setScale(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_setScale(double x, double y)
 {
-    double x, y;
-
-    if (!JS_ConvertArguments(cx, args, "dd", &x, &y)) {
-        return false;
-    }
-
     m_CanvasHandler->setScale(x, y);
-
-    return true;
 }
 
 bool JSCanvas::JS_getDimensions(JSContext *cx, JS::CallArgs &args)
@@ -138,38 +116,24 @@ bool JSCanvas::JS_getDimensions(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_setSize(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_setSize(double width, double height)
 {
-    double width, height;
-
-    if (!JS_ConvertArguments(cx, args, "dd", &width, &height)) {
-        return false;
-    }
-
     m_CanvasHandler->setSize(width, height);
-
-    return true;
 }
 
-bool JSCanvas::JS_removeFromParent(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_removeFromParent()
 {
     m_CanvasHandler->removeFromParent();
-
-    return true;
 }
 
-bool JSCanvas::JS_bringToFront(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_bringToFront()
 {
     m_CanvasHandler->bringToFront();
-
-    return true;
 }
 
-bool JSCanvas::JS_sendToBack(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_sendToBack()
 {
     m_CanvasHandler->sendToBack();
-
-    return true;
 }
 
 bool JSCanvas::JS_getParent(JSContext *cx, JS::CallArgs &args)
@@ -278,18 +242,10 @@ bool JSCanvas::JS_getVisibleRect(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_setCoordinates(JSContext *cx, JS::CallArgs &args)
+void JSCanvas::JS_setCoordinates(double left, double top)
 {
-    double left, top;
-
-    if (!JS_ConvertArguments(cx, args, "dd", &left, &top)) {
-        return false;
-    }
-
     m_CanvasHandler->p_Left = left;
     m_CanvasHandler->p_Top  = top;
-
-    return true;
 }
 
 bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
@@ -298,7 +254,7 @@ bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
     JSCanvas *csub;
 
     JS::RootedObject sub(cx);
-    if (!JS_ConvertArguments(cx, args, "o", sub.address())) {
+    if (!ConvertArgs(cx, args, 1, &sub)) {
         return false;
     }
 
@@ -328,7 +284,7 @@ bool JSCanvas::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
     JS::RootedObject ref(cx);
     JS::RootedObject insert(cx);
 
-    if (!JS_ConvertArguments(cx, args, "oo", insert.address(), ref.address())) {
+    if (!ConvertArgs(cx, args, 2, &insert, &ref)) {
         return false;
     }
 
@@ -364,7 +320,7 @@ bool JSCanvas::JS_insertAfter(JSContext *cx, JS::CallArgs &args)
     JS::RootedObject insert(cx);
     JS::RootedObject ref(cx);
 
-    if (!JS_ConvertArguments(cx, args, "oo", insert.address(), ref.address())) {
+    if (!ConvertArgs(cx, args, 2, &insert, &ref)) {
         return false;
     }
 
@@ -393,11 +349,9 @@ bool JSCanvas::JS_insertAfter(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_requestPaint(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_requestPaint()
 {
     m_CanvasHandler->invalidate();
-
-    args.rval().setBoolean(true);
 
     return true;
 }
@@ -1402,30 +1356,30 @@ JSCanvas *JSCanvas::Constructor(JSContext *cx, JS::CallArgs &args,
 JSFunctionSpec *JSCanvas::ListMethods()
 {
     static JSFunctionSpec funcs[] = {
-        CLASSMAPPER_FN(JSCanvas, requestPaint, 0),
+        CLASSMAPPER_FN_TYPED(JSCanvas, requestPaint),
         CLASSMAPPER_FN(JSCanvas, getContext, 1),
         CLASSMAPPER_FN(JSCanvas, setContext, 1),
         CLASSMAPPER_FN(JSCanvas, addSubCanvas, 1),
         CLASSMAPPER_FN_ALIAS(JSCanvas, add, 1, addSubCanvas),
         CLASSMAPPER_FN(JSCanvas, insertBefore, 2),
         CLASSMAPPER_FN(JSCanvas, insertAfter, 2),
-        CLASSMAPPER_FN(JSCanvas, removeFromParent, 0),
-        CLASSMAPPER_FN(JSCanvas, show, 0),
-        CLASSMAPPER_FN(JSCanvas, hide, 0),
-        CLASSMAPPER_FN(JSCanvas, bringToFront, 0),
-        CLASSMAPPER_FN(JSCanvas, sendToBack, 0),
+        CLASSMAPPER_FN_TYPED(JSCanvas, removeFromParent),
+        CLASSMAPPER_FN_TYPED(JSCanvas, show),
+        CLASSMAPPER_FN_TYPED(JSCanvas, hide),
+        CLASSMAPPER_FN_TYPED(JSCanvas, bringToFront),
+        CLASSMAPPER_FN_TYPED(JSCanvas, sendToBack),
         CLASSMAPPER_FN(JSCanvas, getParent, 0),
         CLASSMAPPER_FN(JSCanvas, getFirstChild, 0),
         CLASSMAPPER_FN(JSCanvas, getLastChild, 0),
         CLASSMAPPER_FN(JSCanvas, getNextSibling, 0),
         CLASSMAPPER_FN(JSCanvas, getPrevSibling, 0),
         CLASSMAPPER_FN(JSCanvas, getChildren, 0),
-        CLASSMAPPER_FN(JSCanvas, setCoordinates, 2),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setCoordinates),
         CLASSMAPPER_FN(JSCanvas, getVisibleRect, 0),
-        CLASSMAPPER_FN(JSCanvas, setSize, 2),
-        CLASSMAPPER_FN(JSCanvas, clear, 0),
-        CLASSMAPPER_FN(JSCanvas, setZoom, 1),
-        CLASSMAPPER_FN(JSCanvas, setScale, 2),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setSize),
+        CLASSMAPPER_FN_TYPED(JSCanvas, clear),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setZoom),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setScale),
         CLASSMAPPER_FN(JSCanvas, getDimensions, 0),
         JS_FS_END
     };

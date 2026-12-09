@@ -20,6 +20,13 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ WebGL Classes declaration
+class JSWebGLBuffer;
+class JSWebGLFramebuffer;
+class JSWebGLProgram;
+class JSWebGLRenderbuffer;
+class JSWebGLShader;
+class JSWebGLTexture;
+
 // {{{ JSWebGLRenderingContext
 class JSWebGLRenderingContext : public ClassMapper<JSWebGLRenderingContext>,
                                 public Graphics::Canvas3DContext
@@ -40,28 +47,28 @@ public:
     }
 
 protected:
-	NIDIUM_DECL_JSCALL(isContextLost);
+	bool JS_isContextLost();
 	NIDIUM_DECL_JSCALL(getExtension);
-	NIDIUM_DECL_JSCALL(activeTexture);
-	NIDIUM_DECL_JSCALL(attachShader);
-	NIDIUM_DECL_JSCALL(bindAttribLocation);
-	NIDIUM_DECL_JSCALL(bindBuffer);
-	NIDIUM_DECL_JSCALL(bindRenderbuffer);
-	NIDIUM_DECL_JSCALL(bindFramebuffer);
-	NIDIUM_DECL_JSCALL(bindTexture);
-	NIDIUM_DECL_JSCALL(copyTexImage2D);
-	NIDIUM_DECL_JSCALL(copyTexSubImage2D);
-	NIDIUM_DECL_JSCALL(blendEquation);
-	NIDIUM_DECL_JSCALL(blendEquationSeparate);
-	NIDIUM_DECL_JSCALL(blendFunc);
-	NIDIUM_DECL_JSCALL(blendFuncSeparate);
+	void JS_activeTexture(GLuint texture);
+	void JS_attachShader(JSWebGLProgram &program, JSWebGLShader &shader);
+	void JS_bindAttribLocation(JSContext *cx, JSWebGLProgram &program, GLuint vertex, JS::HandleString name);
+	void JS_bindBuffer(JSContext *cx, GLenum target, JSWebGLBuffer *buffer);
+	void JS_bindRenderbuffer(JSContext *cx, GLenum target, JSWebGLRenderbuffer *buffer);
+	void JS_bindFramebuffer(JSContext *cx, GLenum target, JSWebGLFramebuffer *buffer);
+	void JS_bindTexture(JSContext *cx, GLenum target, JSWebGLTexture *texture);
+	void JS_copyTexImage2D(GLenum target, GLint level, GLenum internalFormat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border);
+	void JS_copyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height);
+	void JS_blendEquation(GLuint mode);
+	void JS_blendEquationSeparate(GLuint modeRGB, GLenum modeAlpha);
+	void JS_blendFunc(GLenum sfactor, GLuint dfactor);
+	void JS_blendFuncSeparate(GLuint srcRGB, GLuint dstRGB, GLenum srcAlpha, GLenum dstAlpha);
 	NIDIUM_DECL_JSCALL(bufferData);
 	NIDIUM_DECL_JSCALL(bufferSubData);
-	NIDIUM_DECL_JSCALL(clear);
-	NIDIUM_DECL_JSCALL(clearColor);
-	NIDIUM_DECL_JSCALL(clearDepth);
-	NIDIUM_DECL_JSCALL(clearStencil);
-	NIDIUM_DECL_JSCALL(colorMask);
+	void JS_clear(GLbitfield bits);
+	void JS_clearColor(double r, double g, double b, double a);
+	void JS_clearDepth(double clampd);
+	void JS_clearStencil(GLint s);
+	void JS_colorMask(std::optional<bool> red, std::optional<bool> green, std::optional<bool> blue, std::optional<bool> alpha);
 	NIDIUM_DECL_JSCALL(compileShader);
 	NIDIUM_DECL_JSCALL(createBuffer);
 	NIDIUM_DECL_JSCALL(createFramebuffer);
@@ -69,47 +76,47 @@ protected:
 	NIDIUM_DECL_JSCALL(createProgram);
 	NIDIUM_DECL_JSCALL(createShader);
 	NIDIUM_DECL_JSCALL(createTexture);
-	NIDIUM_DECL_JSCALL(cullFace);
+	void JS_cullFace(GLuint mode);
 	NIDIUM_DECL_JSCALL(deleteBuffer);
 	NIDIUM_DECL_JSCALL(deleteFramebuffer);
 	NIDIUM_DECL_JSCALL(deleteProgram);
 	NIDIUM_DECL_JSCALL(deleteRenderbuffer);
 	NIDIUM_DECL_JSCALL(deleteShader);
 	NIDIUM_DECL_JSCALL(deleteTexture);
-	NIDIUM_DECL_JSCALL(depthFunc);
-	NIDIUM_DECL_JSCALL(depthMask);
+	void JS_depthFunc(GLenum func);
+	void JS_depthMask(bool flag);
 	NIDIUM_DECL_JSCALL(depthRange);
-	NIDIUM_DECL_JSCALL(detachShader);
-	NIDIUM_DECL_JSCALL(disable);
-	NIDIUM_DECL_JSCALL(disableVertexAttribArray);
-	NIDIUM_DECL_JSCALL(drawArrays);
+	void JS_detachShader(JS::HandleObject program, JS::HandleObject shader);
+	void JS_disable(GLenum cap);
+	void JS_disableVertexAttribArray(GLuint attr);
+	void JS_drawArrays(GLenum mode, GLint first, GLsizei count);
 	NIDIUM_DECL_JSCALL(drawElements);
-	NIDIUM_DECL_JSCALL(enable);
-	NIDIUM_DECL_JSCALL(enableVertexAttribArray);
-	NIDIUM_DECL_JSCALL(finish);
-	NIDIUM_DECL_JSCALL(flush);
-	NIDIUM_DECL_JSCALL(getUniformLocation);
+	void JS_enable(GLuint bits);
+	void JS_enableVertexAttribArray(GLuint attr);
+	void JS_finish();
+	void JS_flush();
+	JSObject * JS_getUniformLocation(JSContext *cx, JSWebGLProgram &program, JS::HandleString name);
 	NIDIUM_DECL_JSCALL(getShaderPrecisionFormat);
-	NIDIUM_DECL_JSCALL(framebufferRenderbuffer);
+	void JS_framebufferRenderbuffer(GLenum target, GLenum attachement, GLenum renderbuffertarget, JSWebGLRenderbuffer &renderbuffer);
 	NIDIUM_DECL_JSCALL(framebufferTexture2D);
-	NIDIUM_DECL_JSCALL(frontFace);
-	NIDIUM_DECL_JSCALL(generateMipmap);
+	void JS_frontFace(GLuint mode);
+	void JS_generateMipmap(GLenum target);
 	NIDIUM_DECL_JSCALL(getActiveAttrib);
 	NIDIUM_DECL_JSCALL(getActiveUniform);
-	NIDIUM_DECL_JSCALL(getAttribLocation);
+	int32_t JS_getAttribLocation(JSContext *cx, JSWebGLProgram &program, JS::HandleString attr);
 	NIDIUM_DECL_JSCALL(getParameter);
-	NIDIUM_DECL_JSCALL(getProgramParameter);
-	NIDIUM_DECL_JSCALL(getProgramInfoLog);
-	NIDIUM_DECL_JSCALL(getShaderParameter);
-	NIDIUM_DECL_JSCALL(getShaderInfoLog);
-	NIDIUM_DECL_JSCALL(lineWidth);
-	NIDIUM_DECL_JSCALL(linkProgram);
+	JS::Value JS_getProgramParameter(JSWebGLProgram &program, GLenum param);
+	JSString * JS_getProgramInfoLog(JSContext *cx, JSWebGLProgram &program);
+	int32_t JS_getShaderParameter(JSWebGLShader &shader, GLenum pname);
+	JSString * JS_getShaderInfoLog(JSContext *cx, JSWebGLShader &shader);
+	void JS_lineWidth(double width);
+	void JS_linkProgram(JSWebGLProgram &program);
 	NIDIUM_DECL_JSCALL(pixelStorei);
-	NIDIUM_DECL_JSCALL(renderbufferStorage);
-	NIDIUM_DECL_JSCALL(scissor);
-	NIDIUM_DECL_JSCALL(shaderSource);
+	void JS_renderbufferStorage(GLenum target, GLenum internalFormat, GLsizei width, GLsizei height);
+	void JS_scissor(GLint x, GLint y, GLsizei width, GLsizei height);
+	void JS_shaderSource(JSWebGLShader &shader, JS::HandleString source);
 	NIDIUM_DECL_JSCALL(texImage2D);
-	NIDIUM_DECL_JSCALL(texParameteri);
+	void JS_texParameteri(GLuint target, GLuint pname, GLuint param);
 	NIDIUM_DECL_JSCALL(uniform1f);
 	NIDIUM_DECL_JSCALL(uniform1fv);
 	NIDIUM_DECL_JSCALL(uniform1i);
@@ -138,10 +145,10 @@ protected:
 	NIDIUM_DECL_JSCALL(vertexAttrib4f);
 	NIDIUM_DECL_JSCALL(vertexAttrib4fv);
 	NIDIUM_DECL_JSCALL(vertexAttribPointer);
-	NIDIUM_DECL_JSCALL(viewport);
-	NIDIUM_DECL_JSCALL(useProgram);
-	NIDIUM_DECL_JSCALL(getError);
-	NIDIUM_DECL_JSCALL(swapBuffer);
+	void JS_viewport(GLint x, GLint y, GLint w, GLint h);
+	void JS_useProgram(JSContext *cx, JSWebGLProgram *program);
+	uint32_t JS_getError();
+	void JS_swapBuffer();
 };
 // }}}
 // {{{ WebGLResource

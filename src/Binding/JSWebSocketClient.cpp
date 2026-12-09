@@ -173,7 +173,7 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
     JS::RootedObject options(cx);
     bool verifyCertificate = true;
 
-    if (!JS_ConvertArguments(cx, args, "S", url.address())) {
+    if (!ConvertArgs(cx, args, 1, &url)) {
         return nullptr;
     }
 

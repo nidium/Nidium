@@ -109,7 +109,7 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
     JSAudioNode *node = nullptr;
     JS::RootedObject nodeObj(cx);
 
-    if (!JS_ConvertArguments(cx, args, "Suu", name.address(), &in, &out)) {
+    if (!ConvertArgs(cx, args, 3, &name, &in, &out)) {
         return false;
     }
 
@@ -287,8 +287,7 @@ bool JSAudioContext::JS_pFFT(JSContext *cx, JS::CallArgs &args)
 
     JS::RootedObject x(cx);
     JS::RootedObject y(cx);
-    if (!JS_ConvertArguments(cx, args, "ooii", x.address(), y.address(), &n,
-                             &dir)) {
+    if (!ConvertArgs(cx, args, 4, &x, &y, &n, &dir)) {
         return false;
     }
 

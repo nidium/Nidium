@@ -44,7 +44,7 @@ bool JSDebug::JS_unserialize(JSContext *cx, JS::CallArgs &args)
     JS::RootedObject objdata(cx);
     uint32_t offset = 0;
 
-    if (!JS_ConvertArguments(cx, args, "o/u", objdata.address(), &offset)) {
+    if (!ConvertArgs(cx, args, 1, &objdata, &offset)) {
         return false;
     }
 

@@ -63,7 +63,7 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx, JS::CallArgs &args,
     HTTP *nhttp;
     JSHTTP *jshttp;
 
-    if (!JS_ConvertArguments(cx, args, "S", url.address())) {
+    if (!ConvertArgs(cx, args, 1, &url)) {
         return nullptr;
     }
 

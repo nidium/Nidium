@@ -810,7 +810,7 @@ bool JSWindow::JS_setSize(JSContext *cx, JS::CallArgs &args)
 {
     double w, h;
 
-    if (!JS_ConvertArguments(cx, args, "dd", &w, &h)) {
+    if (!ConvertArgs(cx, args, 2, &w, &h)) {
         return false;
     }
 
@@ -822,7 +822,7 @@ bool JSWindow::JS_setSize(JSContext *cx, JS::CallArgs &args)
 bool JSWindow::JS_openURL(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString url(cx);
-    if (!JS_ConvertArguments(cx, args, "S", url.address())) {
+    if (!ConvertArgs(cx, args, 1, &url)) {
         return false;
     }
 
@@ -837,7 +837,7 @@ bool JSWindow::JS_exec(JSContext *cx, JS::CallArgs &args)
 {
 
     JS::RootedString url(cx);
-    if (!JS_ConvertArguments(cx, args, "S", url.address())) {
+    if (!ConvertArgs(cx, args, 1, &url)) {
         return false;
     }
 
@@ -854,7 +854,7 @@ bool JSWindow::JS_alert(JSContext *cx, JS::CallArgs &args)
 {
 
     JS::RootedString msg(cx);
-    if (!JS_ConvertArguments(cx, args, "S", msg.address())) {
+    if (!ConvertArgs(cx, args, 1, &msg)) {
         return false;
     }
 
@@ -867,7 +867,7 @@ bool JSWindow::JS_alert(JSContext *cx, JS::CallArgs &args)
 bool JSWindow::JS_openDirDialog(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedValue callback(cx);
-    if (!JS_ConvertArguments(cx, args, "v", callback.address())) {
+    if (!ConvertArgs(cx, args, 1, &callback)) {
         return false;
     }
 
@@ -888,8 +888,7 @@ bool JSWindow::JS_openFileDialog(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedObject types(cx);
     JS::RootedValue callback(cx);
-    if (!JS_ConvertArguments(cx, args, "ov", types.address(),
-                             callback.address())) {
+    if (!ConvertArgs(cx, args, 2, &types, &callback)) {
         return false;
     }
 
@@ -989,8 +988,7 @@ bool JSWindow::JS_notify(JSContext *cx, JS::CallArgs &args)
     JS::RootedString title(cx);
     JS::RootedString body(cx);
 
-    if (!JS_ConvertArguments(cx, args, "SS/b", title.address(), body.address(),
-                             &sound)) {
+    if (!ConvertArgs(cx, args, 2, &title, &body, &sound)) {
         return false;
     }
 

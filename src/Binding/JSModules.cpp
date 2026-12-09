@@ -863,7 +863,7 @@ static bool nidium_modules_require(JSContext *cx, unsigned argc, JS::Value *vp)
     JS::RootedString name(cx);
 
     JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-    if (!JS_ConvertArguments(cx, args, "S", name.address())) {
+    if (!ConvertArgs(cx, args, 1, &name)) {
         return false;
     }
 

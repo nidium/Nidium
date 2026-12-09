@@ -251,8 +251,7 @@ JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
     JS::RootedString url(cx);
     JS::RootedString protocol(cx);
 
-    if (!JS_ConvertArguments(cx, args, "S/S", url.address(),
-                             protocol.address())) {
+    if (!ConvertArgs(cx, args, 1, &url, &protocol)) {
         return nullptr;
     }
 

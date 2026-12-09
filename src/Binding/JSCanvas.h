@@ -78,15 +78,15 @@ public:
     void jsObjectMoved(JSObject *obj) override;
 protected:
 
-    NIDIUM_DECL_JSCALL(requestPaint);
+    bool JS_requestPaint();
     NIDIUM_DECL_JSCALL(getContext);
     NIDIUM_DECL_JSCALL(setContext);
     NIDIUM_DECL_JSCALL(addSubCanvas);
     NIDIUM_DECL_JSCALL(insertBefore);
     NIDIUM_DECL_JSCALL(insertAfter);
-    NIDIUM_DECL_JSCALL(removeFromParent);
-    NIDIUM_DECL_JSCALL(bringToFront);
-    NIDIUM_DECL_JSCALL(sendToBack);
+    void JS_removeFromParent();
+    void JS_bringToFront();
+    void JS_sendToBack();
     NIDIUM_DECL_JSCALL(getParent);
     NIDIUM_DECL_JSCALL(getFirstChild);
     NIDIUM_DECL_JSCALL(getLastChild);
@@ -94,13 +94,13 @@ protected:
     NIDIUM_DECL_JSCALL(getPrevSibling);
     NIDIUM_DECL_JSCALL(getChildren);
     NIDIUM_DECL_JSCALL(getVisibleRect);
-    NIDIUM_DECL_JSCALL(setCoordinates);
-    NIDIUM_DECL_JSCALL(show);
-    NIDIUM_DECL_JSCALL(hide);
-    NIDIUM_DECL_JSCALL(setSize);
-    NIDIUM_DECL_JSCALL(clear);
-    NIDIUM_DECL_JSCALL(setZoom);
-    NIDIUM_DECL_JSCALL(setScale);
+    void JS_setCoordinates(double left, double top);
+    void JS_show();
+    void JS_hide();
+    void JS_setSize(double width, double height);
+    void JS_clear();
+    void JS_setZoom(double zoom);
+    void JS_setScale(double x, double y);
     NIDIUM_DECL_JSCALL(getDimensions);
 
     NIDIUM_DECL_JSGETTERSETTER(opacity);

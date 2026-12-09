@@ -576,6 +576,113 @@ Tests.register("WebGL getParameter", function() {
     Assert.equal(gl.getError(), 0, "Unexpected GL error");
 });
 
+// Message of the exception a call throws
+function errorOf(callback) {
+    try {
+        callback();
+    } catch (e) {
+        return String(e.message || e);
+    }
+    return null;
+}
+
+// The arguments of these methods are converted by the types of their C++ parameters (Binding/JSArgs.h)
+Tests.register("Canvas2D arguments", function() {
+    var ctx = create();
+
+    Assert(/2 passed/.test(errorOf(() => ctx.fillRect(1, 2))), "Missing arguments : " + errorOf(() => ctx.fillRect(1, 2)));
+    Assert.equal(errorOf(() => ctx.fillRect(1, 2, 3, 4)), null);
+    Assert.equal(ctx.fillRect(1, 2, 3, 4), undefined);
+    Assert.equal(ctx.fillRect.length, 4, "Optional arguments aren't counted");
+    Assert.equal(ctx.arc.length, 5);
+
+    // Numbers are converted as JS does
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.fillStyle = "red";
+    ctx.fillRect("10", {valueOf: () => 10}, [20], true * 20);
+    assertPixel(ctx, 20, 20, RED, "converted arguments");
+    assertPixel(ctx, 35, 20, TRANSPARENT, "converted arguments");
+    Assert(/symbol/i.test(errorOf(() => ctx.fillRect(Symbol(), 0, 1, 1))), "A value that isn't a number is an error");
+
+    // The optional radius
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.fillRect(0, 0, 60, 60, 30);
+    assertPixel(ctx, 30, 30, RED, "rounded rectangle");
+    assertPixel(ctx, 3, 3, TRANSPARENT, "rounded rectangle");
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.fillRect(0, 0, 60, 60, 30, 0);
+    assertPixel(ctx, 3, 3, RED, "rectangle with a null vertical radius");
+
+    // Coordinates aren't truncated
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.beginPath();
+    ctx.arc(50.5, 50.5, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    Assert(pixel(ctx, 50, 50)[3] > 100, "arc() at 50.5x50.5 : " + pixel(ctx, 50, 50));
+
+    ctx.beginPath();
+    ctx.rect(10, 10, 20, 20);
+    // The point is in device pixels : these two give the same answer at 1x and 2x
+    Assert.strictEqual(ctx.isPointInPath(25, 25), true, "isPointInPath() inside");
+    Assert.strictEqual(ctx.isPointInPath(45, 15), false, "isPointInPath() outside");
+});
+
+Tests.register("WebGL arguments", function() {
+    var gl = new Canvas(10, 10).getContext("webgl");
+    var program = gl.createProgram(), shader = gl.createShader(gl.VERTEX_SHADER), buffer = gl.createBuffer();
+
+    Assert.equal(gl.getError(), 0);
+    Assert.equal(gl.isContextLost(), false);
+    Assert.equal(gl.clear.length, 1);
+    Assert.equal(gl.colorMask.length, 0);
+
+    // An object of another class isn't accepted
+    [() => gl.attachShader({}, shader), () => gl.attachShader(program, program), () => gl.attachShader(program, null),
+     () => gl.linkProgram(shader), () => gl.linkProgram(12), () => gl.useProgram({}), () => gl.useProgram(buffer),
+     () => gl.bindBuffer(gl.ARRAY_BUFFER, program), () => gl.bindTexture(gl.TEXTURE_2D, "texture"),
+     () => gl.getProgramParameter(shader, gl.LINK_STATUS), () => gl.getAttribLocation(null, "pos"),
+     () => gl.getUniformLocation(undefined, "pos"), () => gl.shaderSource({}, "void main() {}"),
+     () => gl.getShaderInfoLog(program)].forEach(function(call) {
+        Assert.equal(errorOf(call), "Invalid argument", String(call));
+    });
+    Assert(/1 passed/.test(errorOf(() => gl.attachShader(program))), "Missing argument");
+
+    // Null unbinds
+    [() => gl.useProgram(null), () => gl.useProgram(undefined), () => gl.bindBuffer(gl.ARRAY_BUFFER, null),
+     () => gl.bindFramebuffer(gl.FRAMEBUFFER, null), () => gl.bindRenderbuffer(gl.RENDERBUFFER, null),
+     () => gl.bindTexture(gl.TEXTURE_2D, null), () => gl.bindBuffer(gl.ARRAY_BUFFER, buffer)].forEach(function(call) {
+        Assert.equal(errorOf(call), null, String(call));
+    });
+
+    gl.shaderSource(shader, "attribute vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }");
+    gl.compileShader(shader);
+    Assert.strictEqual(gl.getShaderParameter(shader, gl.COMPILE_STATUS), 1);
+    Assert.strictEqual(gl.getShaderInfoLog(shader), "");
+    gl.attachShader(program, shader);
+
+    var fragment = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fragment, "precision mediump float; uniform vec4 color; void main() { gl_FragColor = color; }");
+    gl.compileShader(fragment);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+
+    Assert.strictEqual(gl.getProgramParameter(program, gl.LINK_STATUS), true);
+    gl.useProgram(program);
+    Assert.strictEqual(gl.getProgramParameter(program, gl.ATTACHED_SHADERS), 2);
+    Assert.strictEqual(typeof gl.getProgramInfoLog(program), "string");
+    Assert.strictEqual(gl.getAttribLocation(program, "pos"), 0);
+    Assert.strictEqual(gl.getAttribLocation(program, "none"), -1);
+    Assert.strictEqual(gl.getUniformLocation(program, "none"), null);
+    Assert.equal(typeof gl.getUniformLocation(program, "color"), "object");
+    Assert(gl.getUniformLocation(program, "color") !== null, "Location of a uniform");
+
+    gl.colorMask(true, false);
+    Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true", "What isn't given is written");
+    gl.colorMask();
+    Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,true,true,true");
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
 // The shaders are translated by ANGLE, which renames what they declare ("_u" prefix) : these names are valid in
 // WebGL but are keywords or functions of the GLSL of OpenGL. The API has to keep the names of the shader.
 Tests.registerAsync("WebGL names of the shader variables", function(next) {

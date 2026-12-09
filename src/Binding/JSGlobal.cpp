@@ -118,7 +118,7 @@ bool JSGlobal::JS_load(JSContext *cx, JS::CallArgs &args)
     char *content;
     size_t len;
 
-    if (!JS_ConvertArguments(cx, args, "S", script.address())) {
+    if (!ConvertArgs(cx, args, 1, &script)) {
         return false;
     }
 
@@ -311,7 +311,7 @@ bool JSGlobal::JS_clearTimeout(JSContext *cx, JS::CallArgs &args)
 {
     double identifier;
 
-    if (!JS_ConvertArguments(cx, args, "d", &identifier)) {
+    if (!ConvertArgs(cx, args, 1, &identifier)) {
         return false;
     }
 

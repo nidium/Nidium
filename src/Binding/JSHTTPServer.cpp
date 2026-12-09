@@ -165,8 +165,7 @@ JSHTTPServer *JSHTTPServer::Constructor(JSContext *cx, JS::CallArgs &args,
 
     NIDIUM_JS_INIT_OPT();
 
-    if (!JS_ConvertArguments(cx, args, "Sc/o", ip_bind.address(), &port,
-                             options.address())) {
+    if (!ConvertArgs(cx, args, 2, &ip_bind, &port, &options)) {
         return nullptr;
     }
 
@@ -269,7 +268,7 @@ bool JSHTTPResponse::JS_writeHead(JSContext *cx, JS::CallArgs &args)
 
     JS::RootedObject headers(cx);
 
-    if (!JS_ConvertArguments(cx, args, "c/o", &statuscode, headers.address())) {
+    if (!ConvertArgs(cx, args, 1, &statuscode, &headers)) {
         return false;
     }
 

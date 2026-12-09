@@ -102,7 +102,7 @@ bool JSStream::JS_stop(JSContext *cx, JS::CallArgs &args)
 bool JSStream::JS_seek(JSContext *cx, JS::CallArgs &args)
 {
     uint32_t pos;
-    if (!JS_ConvertArguments(cx, args, "u", &pos)) {
+    if (!ConvertArgs(cx, args, 1, &pos)) {
         return false;
     }
 
@@ -169,7 +169,7 @@ JSStream * JSStream::Constructor(JSContext *cx,  JS::CallArgs &args,
     JS::HandleObject obj)
 {
     JS::RootedString url(cx);
-    if (!JS_ConvertArguments(cx, args, "S", url.address())) {
+    if (!ConvertArgs(cx, args, 1, &url)) {
         return nullptr;
     }
 

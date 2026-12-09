@@ -12,9 +12,7 @@
 #include "Binding/JSInstancePtr.h"
 
 #include "Binding/JSMacros.h"
-
-bool JS_ConvertArguments(JSContext *cx, const JS::CallArgs &args, const char *format, ...);
-
+#include "Binding/JSArgs.h"
 
 namespace Nidium {
 namespace Binding {

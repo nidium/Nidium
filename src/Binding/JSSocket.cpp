@@ -508,7 +508,7 @@ JSSocket *JSSocket::Constructor(JSContext *cx, JS::CallArgs &args,
     unsigned int port;
     JSSocket *nsocket;
 
-    if (!JS_ConvertArguments(cx, args, "Su", host.address(), &port)) {
+    if (!ConvertArgs(cx, args, 2, &host, &port)) {
         return nullptr;
     }
 
@@ -900,7 +900,7 @@ bool JSSocketClientConnection::JS_sendFile(JSContext *cx, JS::CallArgs &args)
         args.rval().setInt32(-1);
         return true;
     }
-    if (!JS_ConvertArguments(cx, args, "S", file.address())) {
+    if (!ConvertArgs(cx, args, 1, &file)) {
         return false;
     }
 

@@ -66,7 +66,7 @@ static int nidium_document_restart(void *param)
 bool JSDocument::JS_run(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString location(cx);
-    if (!JS_ConvertArguments(cx, args, "S", location.address())) {
+    if (!ConvertArgs(cx, args, 1, &location)) {
         return false;
     }
 
@@ -89,7 +89,7 @@ bool JSDocument::JS_parseNML(JSContext *cx, JS::CallArgs &args)
 {
 
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "S", str.address())) {
+    if (!ConvertArgs(cx, args, 1, &str)) {
         return false;
     }
 
@@ -112,7 +112,7 @@ bool JSDocument::JS_addToRootCanvas(JSContext *cx, JS::CallArgs &args)
     CanvasHandler *rootHandler
         = Context::GetObject<Frontend::Context>(cx)->getRootHandler();
 
-    if (!JS_ConvertArguments(cx, args, "o", jsCanvas.address())) {
+    if (!ConvertArgs(cx, args, 1, &jsCanvas)) {
         return false;
     }
 
@@ -135,7 +135,7 @@ bool JSDocument::JS_addToRootCanvas(JSContext *cx, JS::CallArgs &args)
 bool JSDocument::JS_getCanvasById(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "S", str.address())) {
+    if (!ConvertArgs(cx, args, 1, &str)) {
         return false;
     }
 
@@ -284,7 +284,7 @@ bool JSDocument::JS_toDataArray(JSContext *cx, JS::CallArgs &args)
 bool JSDocument::JS_setPasteBuffer(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "S", str.address())) {
+    if (!ConvertArgs(cx, args, 1, &str)) {
         return false;
     }
 
@@ -328,7 +328,7 @@ bool JSDocument::JS_showFPS(JSContext *cx, JS::CallArgs &args)
 {
     bool show         = false;
 
-    if (!JS_ConvertArguments(cx, args, "b", &show)) {
+    if (!ConvertArgs(cx, args, 1, &show)) {
         return false;
     }
 
@@ -410,7 +410,7 @@ bool JSDocument::JS_loadFont(JSContext *cx, JS::CallArgs &args)
 
 
     JS::RootedObject fontdef(cx);
-    if (!JS_ConvertArguments(cx, args, "o", fontdef.address())) {
+    if (!ConvertArgs(cx, args, 1, &fontdef)) {
         return false;
     }
 

@@ -83,7 +83,7 @@ bool JSCanvasGLProgram::JS_getUniformLocation(JSContext *cx, JS::CallArgs &args)
     int ret;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "S", location.address())) {
+    if (!ConvertArgs(cx, args, 1, &location)) {
         return false;
     }
 
@@ -137,7 +137,7 @@ bool JSCanvasGLProgram::JS_uniform1i(JSContext *cx, JS::CallArgs &args)
     int location, val;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "ii", &location, &val)) {
+    if (!ConvertArgs(cx, args, 2, &location, &val)) {
         return false;
     }
 
@@ -158,7 +158,7 @@ bool JSCanvasGLProgram::JS_uniform1f(JSContext *cx, JS::CallArgs &args)
     double val;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "id", &location, &val)) {
+    if (!ConvertArgs(cx, args, 2, &location, &val)) {
         return false;
     }
 
@@ -182,7 +182,7 @@ bool JSCanvasGLProgram::uniformXiv(JSContext *cx, JS::CallArgs &args, int nb)
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedObject array(cx);
-    if (!JS_ConvertArguments(cx, args, "io", &location, array.address())) {
+    if (!ConvertArgs(cx, args, 2, &location, &array)) {
         return false;
     }
 
@@ -238,7 +238,7 @@ bool JSCanvasGLProgram::uniformXfv(JSContext *cx, JS::CallArgs &args, int nb)
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedObject array(cx);
-    if (!JS_ConvertArguments(cx, args, "io", &location, array.address())) {
+    if (!ConvertArgs(cx, args, 2, &location, &array)) {
         return false;
     }
 
@@ -327,64 +327,39 @@ bool JSCanvasGLProgram::JS_uniform4fv(JSContext *cx, JS::CallArgs &args)
 // }}}
 
 // {{{ Canvas2DContext
-bool Canvas2DContext::JS_onerror(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_onerror()
 {
     NIDIUM_LOG_2D_CALL();
 
-    return true;
 }
 
-bool Canvas2DContext::JS_fillRect(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_fillRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry)
 {
     NIDIUM_LOG_2D_CALL();
 
-    double x, y, width, height, rx = 0, ry = 0;
-
-    if (!JS_ConvertArguments(cx, args, "dddd/dd", &x, &y, &width, &height, &rx,
-                             &ry)) {
-        return false;
-    }
-
-    if (args.length() > 4) {
-        m_Skia->drawRect(x, y, width, height, rx, (args.length() == 5 ? rx : ry), 0);
+    /* One radius is used for both axes */
+    if (rx) {
+        m_Skia->drawRect(x, y, width, height, *rx, ry.value_or(*rx), 0);
     } else {
         m_Skia->drawRect(x, y, width, height, 0);
     }
-
-    return true;
 }
 
-bool Canvas2DContext::JS_strokeRect(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_strokeRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry)
 {
-    double x, y, width, height, rx = 0, ry = 0;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddd/dd", &x, &y, &width, &height, &rx,
-                             &ry)) {
-        return false;
-    }
 
-    if (args.length() > 4) {
-        m_Skia->drawRect(x, y, width, height, rx, (args.length() == 5 ? rx : ry), 1);
+    if (rx) {
+        m_Skia->drawRect(x, y, width, height, *rx, ry.value_or(*rx), 1);
     } else {
         m_Skia->drawRect(x, y, width, height, 1);
     }
-
-    return true;
 }
 
-bool Canvas2DContext::JS_clearRect(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_clearRect(double x, double y, double width, double height)
 {
-    double x, y, width, height;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddd", &x, &y, &width, &height)) {
-        return false;
-    }
-
     m_Skia->clearRect(x, y, width, height);
-
-    return true;
 }
 
 bool Canvas2DContext::JS_breakText(JSContext *cx, JS::CallArgs &args)
@@ -399,7 +374,7 @@ bool Canvas2DContext::JS_breakText(JSContext *cx, JS::CallArgs &args)
     int length = 0;
 
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "Sd", str.address(), &maxWidth)) {
+    if (!ConvertArgs(cx, args, 2, &str, &maxWidth)) {
         return false;
     }
 
@@ -454,8 +429,7 @@ bool Canvas2DContext::JS_fillText(JSContext *cx, JS::CallArgs &args)
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "Sdd/d", str.address(), &x, &y,
-                             &maxwidth)) {
+    if (!ConvertArgs(cx, args, 3, &str, &x, &y, &maxwidth)) {
         return false;
     }
 
@@ -473,8 +447,7 @@ bool Canvas2DContext::JS_strokeText(JSContext *cx, JS::CallArgs &args)
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedString str(cx);
-    if (!JS_ConvertArguments(cx, args, "Sdd/d", str.address(), &x, &y,
-                             &maxwidth)) {
+    if (!ConvertArgs(cx, args, 3, &str, &x, &y, &maxwidth)) {
         return false;
     }
 
@@ -486,266 +459,141 @@ bool Canvas2DContext::JS_strokeText(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool Canvas2DContext::JS_shadow(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_shadow()
 {
     // m_Skia->setShadow();
-    return true;
 }
 
-bool Canvas2DContext::JS_beginPath(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_beginPath()
 {
     NIDIUM_LOG_2D_CALL();
-
     m_Skia->beginPath();
-
-    return true;
 }
 
-bool Canvas2DContext::JS_moveTo(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_moveTo(double x, double y)
 {
-    double x, y;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dd", &x, &y)) {
-        return false;
-    }
-
     m_Skia->moveTo(x, y);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_lineTo(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_lineTo(double x, double y)
 {
-    double x, y;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dd", &x, &y)) {
-        return false;
-    }
-
     m_Skia->lineTo(x, y);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_fill(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_fill()
 {
     NIDIUM_LOG_2D_CALL();
     m_Skia->fill();
-
-    return true;
 }
 
-bool Canvas2DContext::JS_stroke(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_stroke()
 {
     NIDIUM_LOG_2D_CALL();
     m_Skia->stroke();
-
-    return true;
 }
-bool Canvas2DContext::JS_closePath(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_closePath()
 {
     NIDIUM_LOG_2D_CALL();
     m_Skia->closePath();
-
-    return true;
 }
 
-bool Canvas2DContext::JS_clip(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_clip()
 {
     NIDIUM_LOG_2D_CALL();
     m_Skia->clip();
-
-    return true;
 }
 
-bool Canvas2DContext::JS_rect(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_rect(double x, double y, double width, double height)
 {
-    double x, y, width, height;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddd", &x, &y, &width, &height)) {
-        return false;
-    }
-
     m_Skia->rect(x, y, width, height);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_arc(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW)
 {
-    double x, y, radius;
-    double startAngle, endAngle;
-    bool CCW = false;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "ddddd/b", &x, &y, &radius, &startAngle,
-                             &endAngle, &CCW)) {
-        return false;
-    }
 
-    m_Skia->arc(x, y, radius, startAngle, endAngle, CCW);
-
-    return true;
+    m_Skia->arc(x, y, radius, startAngle, endAngle, CCW.value_or(false));
 }
 
-bool Canvas2DContext::JS_arcTo(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_arcTo(double x1, double y1, double x2, double y2, double radius)
 {
-    double x1, y1, x2, y2, radius;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "ddddd", &x1, &y1, &x2, &y2, &radius)) {
-        return false;
-    }
-
     m_Skia->arcTo(x1, y1, x2, y2, radius);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_quadraticCurveTo(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_quadraticCurveTo(double cpx, double cpy, double x, double y)
 {
-    double x, y, cpx, cpy;
-    if (!JS_ConvertArguments(cx, args, "dddd", &cpx, &cpy, &x, &y)) {
-        return false;
-    }
-
     m_Skia->quadraticCurveTo(cpx, cpy, x, y);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_bezierCurveTo(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_bezierCurveTo(double cpx, double cpy, double cpx2, double cpy2, double x, double y)
 {
-    double x, y, cpx, cpy, cpx2, cpy2;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddddd", &cpx, &cpy, &cpx2, &cpy2, &x,
-                             &y)) {
-        return false;
-    }
-
     m_Skia->bezierCurveTo(cpx, cpy, cpx2, cpy2, x, y);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_rotate(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_rotate(double angle)
 {
-    double angle;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "d", &angle)) {
-        return false;
-    }
-
     m_Skia->rotate(angle);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_scale(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_scale(double x, double y)
 {
-    double x, y;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dd", &x, &y)) {
-        return false;
-    }
-
     m_Skia->scale(x, y);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_translate(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_translate(double x, double y)
 {
-    double x, y;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dd", &x, &y)) {
-        return false;
-    }
-
     m_Skia->translate(x, y);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_transform(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_transform(double scalex, double skewx, double skewy, double scaley, double translatex, double translatey, std::optional<double> rotate)
 {
-    double scalex, skewx, skewy, scaley, translatex, translatey, rotate;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddddd/d", &scalex, &skewx, &skewy,
-                             &scaley, &translatex, &translatey, &rotate)) {
-        return false;
-    }
 
     m_Skia->transform(scalex, skewx, skewy, scaley, translatex, translatey, 0);
 
-    if (args.length() == 7) {
-        m_Skia->rotate(rotate);
+    if (rotate) {
+        m_Skia->rotate(*rotate);
     }
-
-    return true;
 }
 
-bool Canvas2DContext::JS_iTransform(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_iTransform(double scalex, double skewx, double skewy, double scaley, double translatex, double translatey)
 {
-    double scalex, skewx, skewy, scaley, translatex, translatey;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddddd", &scalex, &skewx, &skewy,
-                             &scaley, &translatex, &translatey)) {
-        return false;
-    }
-
     m_Skia->itransform(scalex, skewx, skewy, scaley, translatex, translatey);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_setTransform(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_setTransform(double scalex, double skewx, double skewy, double scaley, double translatex, double translatey)
 {
-    double scalex, skewx, skewy, scaley, translatex, translatey;
-
-    if (!JS_ConvertArguments(cx, args, "dddddd", &scalex, &skewx, &skewy,
-                             &scaley, &translatex, &translatey)) {
-        NIDIUM_LOG_2D_CALL();
-        return false;
-    }
+    NIDIUM_LOG_2D_CALL();
 
     m_Skia->transform(scalex, skewx, skewy, scaley,
                        translatex + m_Handler->p_Coating,
                        translatey + m_Handler->p_Coating, 1);
-
-    return true;
 }
 
-bool Canvas2DContext::JS_save(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_save()
 {
     NIDIUM_LOG_2D_CALL();
-
     /*
         TODO: limit? (avoid while(1) ctx.save())
     */
     this->pushNewState();
     m_Skia->save();
-
-    return true;
 }
 
-bool Canvas2DContext::JS_restore(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_restore()
 {
     NIDIUM_LOG_2D_CALL();
-
     this->popState();
     m_Skia->restore();
-
-    return true;
 }
 
 bool Canvas2DContext::JS_createLinearGradient(JSContext *cx, JS::CallArgs &args)
@@ -753,7 +601,7 @@ bool Canvas2DContext::JS_createLinearGradient(JSContext *cx, JS::CallArgs &args)
     NIDIUM_LOG_2D_CALL();
     double x1, y1, x2, y2;
 
-    if (!JS_ConvertArguments(cx, args, "dddd", &x1, &y1, &x2, &y2)) {
+    if (!ConvertArgs(cx, args, 4, &x1, &y1, &x2, &y2)) {
         return false;
     }
 
@@ -772,7 +620,7 @@ bool Canvas2DContext::JS_getImageData(JSContext *cx, JS::CallArgs &args)
     uint8_t *data;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "iiii", &left, &top, &width, &height)) {
+    if (!ConvertArgs(cx, args, 4, &left, &top, &width, &height)) {
         return false;
     }
 
@@ -822,7 +670,7 @@ bool Canvas2DContext::JS_putImageData(JSContext *cx, JS::CallArgs &args)
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedObject dataObject(cx);
-    if (!JS_ConvertArguments(cx, args, "oii", dataObject.address(), &x, &y)) {
+    if (!ConvertArgs(cx, args, 3, &dataObject, &x, &y)) {
         return false;
     }
 
@@ -868,7 +716,7 @@ bool Canvas2DContext::JS_createImageData(JSContext *cx, JS::CallArgs &args)
     uint32_t x, y;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "uu", &x, &y)) {
+    if (!ConvertArgs(cx, args, 2, &x, &y)) {
         return false;
     }
 
@@ -910,8 +758,7 @@ bool Canvas2DContext::JS_createPattern(JSContext *cx, JS::CallArgs &args)
 
     JS::RootedObject jsimage(cx);
     JS::RootedString mode(cx);
-    if (!JS_ConvertArguments(cx, args, "oS", jsimage.address(),
-                             mode.address())) {
+    if (!ConvertArgs(cx, args, 2, &jsimage, &mode)) {
         return false;
     }
 
@@ -955,8 +802,7 @@ bool Canvas2DContext::JS_createRadialGradient(JSContext *cx, JS::CallArgs &args)
     double x1, y1, x2, y2, r1, r2;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dddddd", &x1, &y1, &r1, &x2, &y2,
-                             &r2)) {
+    if (!ConvertArgs(cx, args, 6, &x1, &y1, &r1, &x2, &y2, &r2)) {
         return false;
     }
 
@@ -979,14 +825,11 @@ bool Canvas2DContext::JS_drawImage(JSContext *cx, JS::CallArgs &args)
     NIDIUM_LOG_2D_CALL();
     JS::RootedObject jsimage(cx);
     if (args.length() == 9) {
-        if (!JS_ConvertArguments(cx, args, "oiiiidddd", jsimage.address(), &sx,
-                                 &sy, &swidth, &sheight, &x, &y, &width,
-                                 &height)) {
+        if (!ConvertArgs(cx, args, 9, &jsimage, &sx, &sy, &swidth, &sheight, &x, &y, &width, &height)) {
             return false;
         }
     } else {
-        if (!JS_ConvertArguments(cx, args, "odd/dd", jsimage.address(), &x, &y,
-                                 &width, &height)) {
+        if (!ConvertArgs(cx, args, 3, &jsimage, &x, &y, &width, &height)) {
             return false;
         }
     }
@@ -1045,7 +888,7 @@ bool Canvas2DContext::JS_measureText(JSContext *cx, JS::CallArgs &args)
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY)
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "S", text.address())) {
+    if (!ConvertArgs(cx, args, 1, &text)) {
         return false;
     }
 
@@ -1063,19 +906,11 @@ bool Canvas2DContext::JS_measureText(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool Canvas2DContext::JS_isPointInPath(JSContext *cx, JS::CallArgs &args)
+bool Canvas2DContext::JS_isPointInPath(double x, double y)
 {
-    double x, y;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dd", &x, &y)) {
-        args.rval().setBoolean(false);
-        return false;
-    }
 
-    args.rval().setBoolean(m_Skia->SkPathContainsPoint(x, y));
-
-    return true;
+    return m_Skia->SkPathContainsPoint(x, y);
 }
 
 /* TODO: return undefined if the path is invalid */
@@ -1103,28 +938,16 @@ bool Canvas2DContext::JS_getPathBounds(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool Canvas2DContext::JS_detachFragmentShader(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_detachFragmentShader()
 {
     NIDIUM_LOG_2D_CALL();
-
     this->detachShader();
-
-    return true;
 }
 
-bool Canvas2DContext::JS_setVertexOffset(JSContext *cx, JS::CallArgs &args)
+void Canvas2DContext::JS_setVertexOffset(uint32_t vertex, double x, double y)
 {
-    uint32_t vertex;
-    double x, y;
-
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "udd", &vertex, &x, &y)) {
-        return false;
-    }
-
     this->setVertexDeformation(vertex, x, y);
-
-    return true;
 }
 
 bool Canvas2DContext::JS_attachFragmentShader(JSContext *cx, JS::CallArgs &args)
@@ -1133,7 +956,7 @@ bool Canvas2DContext::JS_attachFragmentShader(JSContext *cx, JS::CallArgs &args)
 
     NIDIUM_LOG_2D_CALL();
     JS::RootedString glsl(cx);
-    if (!JS_ConvertArguments(cx, args, "S", glsl.address())) {
+    if (!ConvertArgs(cx, args, 1, &glsl)) {
         return false;
     }
 
@@ -1939,7 +1762,7 @@ bool JSGradient::JS_addColorStop(JSContext *cx, JS::CallArgs &args)
     double position;
 
     NIDIUM_LOG_2D_CALL();
-    if (!JS_ConvertArguments(cx, args, "dS", &position, color.address())) {
+    if (!ConvertArgs(cx, args, 2, &position, &color)) {
         return false;
     }
 
@@ -1987,33 +1810,33 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
 {
     static JSFunctionSpec funcs[] = {
         CLASSMAPPER_FN(Canvas2DContext, breakText, 2),
-        CLASSMAPPER_FN(Canvas2DContext, shadow, 0),
-        CLASSMAPPER_FN(Canvas2DContext, onerror, 0),
-        CLASSMAPPER_FN(Canvas2DContext, fillRect, 4),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, shadow),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, onerror),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, fillRect),
         CLASSMAPPER_FN(Canvas2DContext, fillText, 3),
         CLASSMAPPER_FN(Canvas2DContext, strokeText, 3),
-        CLASSMAPPER_FN(Canvas2DContext, strokeRect, 4),
-        CLASSMAPPER_FN(Canvas2DContext, clearRect, 4),
-        CLASSMAPPER_FN(Canvas2DContext, beginPath, 0),
-        CLASSMAPPER_FN(Canvas2DContext, moveTo, 2),
-        CLASSMAPPER_FN(Canvas2DContext, lineTo, 2),
-        CLASSMAPPER_FN(Canvas2DContext, fill, 0),
-        CLASSMAPPER_FN(Canvas2DContext, stroke, 0),
-        CLASSMAPPER_FN(Canvas2DContext, closePath, 0),
-        CLASSMAPPER_FN(Canvas2DContext, clip, 0),
-        CLASSMAPPER_FN(Canvas2DContext, arc, 5),
-        CLASSMAPPER_FN(Canvas2DContext, arcTo, 5),
-        CLASSMAPPER_FN(Canvas2DContext, rect, 4),
-        CLASSMAPPER_FN(Canvas2DContext, quadraticCurveTo, 4),
-        CLASSMAPPER_FN(Canvas2DContext, bezierCurveTo, 6),
-        CLASSMAPPER_FN(Canvas2DContext, rotate, 1),
-        CLASSMAPPER_FN(Canvas2DContext, scale, 2),
-        CLASSMAPPER_FN(Canvas2DContext, save, 0),
-        CLASSMAPPER_FN(Canvas2DContext, restore, 0),
-        CLASSMAPPER_FN(Canvas2DContext, translate, 2),
-        CLASSMAPPER_FN(Canvas2DContext, transform, 6),
-        CLASSMAPPER_FN(Canvas2DContext, iTransform, 6),
-        CLASSMAPPER_FN(Canvas2DContext, setTransform, 6),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, strokeRect),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, clearRect),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, beginPath),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, moveTo),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, lineTo),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, fill),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, stroke),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, closePath),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, clip),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, arc),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, arcTo),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, rect),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, quadraticCurveTo),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, bezierCurveTo),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, rotate),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, scale),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, save),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, restore),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, translate),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, transform),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, iTransform),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, setTransform),
         CLASSMAPPER_FN(Canvas2DContext, createLinearGradient, 4),
         CLASSMAPPER_FN(Canvas2DContext, createRadialGradient, 6),
         CLASSMAPPER_FN(Canvas2DContext, createImageData, 2),
@@ -2022,11 +1845,11 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
         CLASSMAPPER_FN(Canvas2DContext, getImageData, 4),
         CLASSMAPPER_FN(Canvas2DContext, drawImage, 3),
         CLASSMAPPER_FN(Canvas2DContext, measureText, 1),
-        CLASSMAPPER_FN(Canvas2DContext, isPointInPath, 2),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, isPointInPath),
         CLASSMAPPER_FN(Canvas2DContext, getPathBounds, 0),
         CLASSMAPPER_FN(Canvas2DContext, attachFragmentShader, 1),
-        CLASSMAPPER_FN(Canvas2DContext, detachFragmentShader, 0),
-        CLASSMAPPER_FN(Canvas2DContext, setVertexOffset, 3),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, detachFragmentShader),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, setVertexOffset),
         JS_FS_END
     };
 

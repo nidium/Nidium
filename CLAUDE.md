@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 111 server tests pass, and 217 of the 221 frontend ones. Known frontend failures:
+Expected on macOS: the 111 server tests pass, and 219 of the 223 frontend ones. Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -121,6 +121,14 @@ Other tools:
 - `src/Binding`: everything exposed to JS. `NidiumJS` owns the runtime. A class is exposed with `ClassMapper<T>`
   (`ClassMapperWithEvents<T>` for event targets): declare with `NIDIUM_DECL_JSCALL(foo)`, implement `JS_foo()`, list it with
   `CLASSMAPPER_FN`.
+  A method that only needs its arguments is a typed native (`Binding/JSArgs.h`): declare it with C++ parameters
+  (`void JS_drawArrays(GLenum mode, GLint first, GLsizei count)`) and list it with `CLASSMAPPER_FN_TYPED(cls, drawArrays)`.
+  The arguments are converted from the types of the parameters: numbers, `bool`, `JS::HandleString/Object/Value`,
+  `Foo &` for a native object that must be given and `Foo *` when null is accepted ("Invalid argument" otherwise),
+  `std::optional<>` for the last arguments that can be left out, and `JSContext *` first if needed. What it returns
+  is the result (a null `JSObject *`/`JSString *` with a pending exception fails the call).
+  The other natives convert with `ConvertArgs(cx, args, required, &a, &b...)`, also chosen by the type of each
+  variable (a `JS::Rooted` for strings, objects and values); what isn't given is left untouched.
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`) or WebGL (`Canvas3DContext`). `Frontend::Context` composes the
   tree on screen.

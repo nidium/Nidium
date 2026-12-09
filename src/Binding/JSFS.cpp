@@ -125,7 +125,7 @@ bool JSFS::JS_readDir(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString path(cx);
 
-    if (!JS_ConvertArguments(cx, args, "S", path.address())) {
+    if (!ConvertArgs(cx, args, 1, &path)) {
         return false;
     }
 

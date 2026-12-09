@@ -335,7 +335,7 @@ bool JSFile::JS_seek(JSContext *cx, JS::CallArgs &args)
 {
     double seek_pos;
 
-    if (!JS_ConvertArguments(cx, args, "d", &seek_pos)) {
+    if (!ConvertArgs(cx, args, 1, &seek_pos)) {
         return false;
     }
 
@@ -407,7 +407,7 @@ bool JSFile::JS_read(JSContext *cx, JS::CallArgs &args)
 {
     double read_size;
 
-    if (!JS_ConvertArguments(cx, args, "d", &read_size)) {
+    if (!ConvertArgs(cx, args, 1, &read_size)) {
         return false;
     }
 
@@ -438,7 +438,7 @@ bool JSFile::JS_open(JSContext *cx, JS::CallArgs &args)
 {
     JS::RootedString modes(cx);
 
-    if (!JS_ConvertArguments(cx, args, "S", modes.address())) {
+    if (!ConvertArgs(cx, args, 1, &modes)) {
         return false;
     }
 
@@ -472,8 +472,7 @@ bool JSFile::JSStatic_read(JSContext *cx, JS::CallArgs &args)
 
     char *cencoding   = NULL;
 
-    if (!JS_ConvertArguments(cx, args, "So", filename.address(),
-                             secondarg.address())) {
+    if (!ConvertArgs(cx, args, 2, &filename, &secondarg)) {
         return false;
     }
 
@@ -536,8 +535,7 @@ bool JSFile::JSStatic_readSync(JSContext *cx, JS::CallArgs &args)
 
     NIDIUM_JS_INIT_OPT();
 
-    if (!JS_ConvertArguments(cx, args, "S/o", filename.address(),
-                             opt.address())) {
+    if (!ConvertArgs(cx, args, 1, &filename, &opt)) {
         return false;
     }
 
@@ -758,7 +756,7 @@ JSFile *JSFile::Constructor(JSContext *cx,
     JS::RootedString url(cx);
     JS::RootedObject opt(cx);
 
-    if (!JS_ConvertArguments(cx, args, "S/o", url.address(), opt.address())) {
+    if (!ConvertArgs(cx, args, 1, &url, &opt)) {
         return nullptr;
     }
 

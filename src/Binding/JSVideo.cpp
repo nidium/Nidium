@@ -171,18 +171,14 @@ bool JSVideo::JS_getAudioNode(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSVideo::JS_nextFrame(JSContext *cx, JS::CallArgs &args)
+void JSVideo::JS_nextFrame()
 {
     this->m_Video->nextFrame();
-
-    return true;
 }
 
-bool JSVideo::JS_prevFrame(JSContext *cx, JS::CallArgs &args)
+void JSVideo::JS_prevFrame()
 {
     this->m_Video->prevFrame();
-
-    return true;
 }
 
 bool JSVideo::JS_frameAt(JSContext *cx, JS::CallArgs &args)
@@ -190,8 +186,8 @@ bool JSVideo::JS_frameAt(JSContext *cx, JS::CallArgs &args)
     double time;
     bool keyframe = false;
 
-    if (!JS_ConvertArguments(cx, args, "db", &time, keyframe)) {
-        return true;
+    if (!ConvertArgs(cx, args, 1, &time, &keyframe)) {
+        return false;
     }
 
     this->m_Video->frameAt(time, keyframe);
@@ -263,7 +259,7 @@ JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
                               JS::HandleObject obj)
 {
     JS::RootedObject canvas(cx);
-    if (!JS_ConvertArguments(cx, args, "o", canvas.address())) {
+    if (!ConvertArgs(cx, args, 1, &canvas)) {
         return nullptr;
     }
 
@@ -339,8 +335,8 @@ JSFunctionSpec *JSVideo::ListMethods()
 
                                       CLASSMAPPER_FN(JSVideo, close, 0),
                                       CLASSMAPPER_FN(JSVideo, getAudioNode, 0),
-                                      CLASSMAPPER_FN(JSVideo, nextFrame, 0),
-                                      CLASSMAPPER_FN(JSVideo, prevFrame, 0),
+                                      CLASSMAPPER_FN_TYPED(JSVideo, nextFrame),
+                                      CLASSMAPPER_FN_TYPED(JSVideo, prevFrame),
                                       CLASSMAPPER_FN(JSVideo, frameAt, 1),
                                       CLASSMAPPER_FN(JSVideo, setSize, 2),
                                       JS_FS_END };

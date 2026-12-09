@@ -49,8 +49,8 @@ public:
 
 protected:
     NIDIUM_DECL_JSCALL(getAudioNode);
-    NIDIUM_DECL_JSCALL(nextFrame);
-    NIDIUM_DECL_JSCALL(prevFrame);
+    void JS_nextFrame();
+    void JS_prevFrame();
     NIDIUM_DECL_JSCALL(frameAt);
     NIDIUM_DECL_JSCALL(setSize);
 
