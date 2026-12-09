@@ -164,14 +164,25 @@ nidium_dependency(jsoncpp VERSION 1.9.8
     FILES dist/jsoncpp.cpp)
 
 if(NIDIUM_UNIT_TESTS)
+    # googletest and the tests share the code of the standard containers (a std::vector<int> of a
+    # test is the one googletest uses), and the address sanitizer changes it : both are built with it.
+    set(gtest_out out)
+    set(gtest_variant "")
+    set(gtest_flags "")
+    if(NIDIUM_SANITIZE MATCHES "address")
+        set(gtest_out out-asan)
+        set(gtest_variant VARIANT asan)
+        set(gtest_flags " -DCMAKE_CXX_FLAGS=-fsanitize=address")
+    endif()
     nidium_dependency(gtest VERSION 1.17.0
         URL https://github.com/google/googletest/releases/download/v1.17.0/googletest-1.17.0.tar.gz
         SHA256 65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c
-        BUILD_DIR out
-        BUILD "${cmake_configure} -DBUILD_GMOCK=OFF -DINSTALL_GTEST=OFF .."
+        ${gtest_variant}
+        BUILD_DIR ${gtest_out}
+        BUILD "${cmake_configure}${gtest_flags} -DBUILD_GMOCK=OFF -DINSTALL_GTEST=OFF .."
               "${cmake_build}"
         INCLUDES googletest/include
-        LIBRARIES out/lib/libgtest_main.a out/lib/libgtest.a)
+        LIBRARIES ${gtest_out}/lib/libgtest_main.a ${gtest_out}/lib/libgtest.a)
 endif()
 
 if(NOT NIDIUM_FRONTEND)
