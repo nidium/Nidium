@@ -168,6 +168,9 @@ public:
     explicit JSAutoEntry(JSContext *cx);
     ~JSAutoEntry();
 
+    /* Number of times this thread called into JS (the nested calls don't count) */
+    static uint64_t Count();
+
 private:
     JSContext *m_Cx;
 };

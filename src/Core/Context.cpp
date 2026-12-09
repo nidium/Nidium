@@ -56,12 +56,9 @@ Context::Context(ape_global *ape) : m_APECtx(ape)
 
 int Context::Ping(void *arg)
 {
-    static uint64_t framecount = 0;
-    NidiumJS *js               = static_cast<NidiumJS *>(arg);
+    NidiumJS *js = static_cast<NidiumJS *>(arg);
 
-    if (++framecount % 1000 == 0) {
-        js->gc();
-    }
+    js->maybeGC();
 
     return 8;
 }

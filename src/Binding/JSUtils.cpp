@@ -137,6 +137,12 @@ namespace Binding {
 
 // {{{ JSAutoEntry
 static thread_local unsigned int g_EntryDepth = 0;
+static thread_local uint64_t g_EntryCount     = 0;
+
+uint64_t JSAutoEntry::Count()
+{
+    return g_EntryCount;
+}
 
 JSAutoEntry::JSAutoEntry(JSContext *cx) : m_Cx(cx)
 {
@@ -144,6 +150,8 @@ JSAutoEntry::JSAutoEntry(JSContext *cx) : m_Cx(cx)
         // JS can't be executed with a pending exception. There is one if some C++
         // code failed without reporting it.
         JSUtils::ReportPendingException(cx);
+
+        g_EntryCount++;
     }
 
     g_EntryDepth++;

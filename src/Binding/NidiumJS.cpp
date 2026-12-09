@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include "Core/Utils.h"
 #include "Binding/NidiumJS.h"
 
 #include <stdio.h>
@@ -109,6 +110,38 @@ struct ContextPrivate
 
 void NidiumJS::gc()
 {
+    JS_GC(m_Cx);
+}
+
+/*
+    Called by the main loop at each of its ticks.
+
+    The objects of nidium own things the engine knows nothing about (surfaces
+    on the GPU, sockets, files...) : they are only released by a collection,
+    which the engine wouldn't start before the JS heap itself grows a lot.
+    So one is forced regularly, unless no JS code ran since the last one : an
+    idle application has nothing new to collect.
+
+    It isn't incremental : ClassMapper::m_Instance is a weak pointer the
+    engine doesn't know, that would be used on objects it's about to sweep.
+*/
+void NidiumJS::maybeGC()
+{
+    uint64_t entryCount = JSAutoEntry::Count();
+
+    if (entryCount == m_GCEntryCount) {
+        return;
+    }
+
+    uint64_t now = Core::Utils::GetTick(true);
+
+    if (now - m_GCTime < NIDIUM_GC_PERIOD_MS) {
+        return;
+    }
+
+    m_GCTime       = now;
+    m_GCEntryCount = entryCount;
+
     JS_GC(m_Cx);
 }
 

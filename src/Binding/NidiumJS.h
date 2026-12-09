@@ -6,6 +6,9 @@
 #ifndef binding_nidiumjs_h__
 #define binding_nidiumjs_h__
 
+/* Time between two collections forced by NidiumJS::maybeGC() */
+#define NIDIUM_GC_PERIOD_MS 3000
+
 #include <stdint.h>
 #include <stddef.h>
 #include <unordered_map>
@@ -97,6 +100,7 @@ public:
     int LoadScript(const char *filename);
 
     void gc();
+    void maybeGC();
     void bindNetObject(ape_global *net);
 
     static JSStructuredCloneCallbacks *m_JsScc;
@@ -161,6 +165,9 @@ private:
     JSModules *m_Modules;
     JS::Realm *m_OldRealm;
     bool m_JSStrictMode;
+    /* State of the last collection asked by maybeGC() */
+    uint64_t m_GCEntryCount = 0;
+    uint64_t m_GCTime       = 0;
     Core::Context *m_Context;
 
     struct

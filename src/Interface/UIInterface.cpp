@@ -365,8 +365,8 @@ int UIInterface::HandleEvents(void *arg)
         uii->m_DoRefresh = false;
     }
 
-    if (ttfps % 300 == 0 && uii->isContextReady()) {
-        uii->m_NidiumCtx->getNJS()->gc();
+    if (uii->isContextReady()) {
+        uii->m_NidiumCtx->getNJS()->maybeGC();
     }
 
     if (uii->m_CursorNeedsUpdate) {
