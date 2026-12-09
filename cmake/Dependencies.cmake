@@ -224,7 +224,8 @@ if(APPLE)
         BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia' '${CMAKE_SOURCE_DIR}/cmake/skia'"
               "${cmake_build}"
         WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
-        LIBRARIES ${skia_out}/libskia.a)
+        LIBRARIES ${skia_out}/libskia.a
+        LINK "-framework Metal" "-framework Foundation")
 else()
     # Never built since Skia was updated
     string(JOIN " " skia_args

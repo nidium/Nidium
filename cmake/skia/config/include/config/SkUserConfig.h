@@ -22,6 +22,8 @@
 #define SK_CODEC_DECODES_WBMP
 
 #ifdef __APPLE__
+// The Metal backend of Ganesh, next to the OpenGL one
+#define SK_METAL
 #define SK_FONTMGR_CORETEXT_AVAILABLE
 #define SK_TYPEFACE_FACTORY_CORETEXT
 #endif

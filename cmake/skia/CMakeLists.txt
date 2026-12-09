@@ -5,7 +5,7 @@
 # Build libskia.a for macOS without GN, depot_tools nor skia's third party
 # dependencies. The lists of files come from skia's own .gni files, what is built is
 # skia_component("skia") of skia/BUILD.gn with :
-#   - Ganesh on OpenGL as the only GPU backend
+#   - Ganesh on OpenGL and, on Apple platforms, on Metal as GPU backends
 #   - CoreText for the fonts
 #   - CoreGraphics to decode & encode images (no libpng, libjpeg-turbo, libwebp, ...)
 #   - no PDF, SVG, XML, skottie, paragraph, ...
@@ -13,7 +13,11 @@
 # usage: cmake -G Ninja -DSKIA_SRC=path/to/skia path/to/this/dir
 
 cmake_minimum_required(VERSION 3.20)
-project(skia C CXX)
+if(APPLE)
+    project(skia C CXX OBJCXX)
+else()
+    project(skia C CXX)
+endif()
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
@@ -70,6 +74,17 @@ set(PORT_SOURCES
 list(TRANSFORM PORT_SOURCES PREPEND ${SKIA_SRC}/)
 
 add_library(skia STATIC SkPngEncoder_CG.cpp ${SOURCES} ${PORT_SOURCES})
+
+# The Metal backend of Ganesh (SK_METAL in SkUserConfig.h) : "skia_use_metal" in BUILD.gn
+if(APPLE)
+    gni_sources(METAL_SOURCES
+        gn/gpu.gni:skia_shared_mtl_sources:objc
+        gn/gpu.gni:skia_gpu_metal_private:objc
+        gn/gpu.gni:skia_gpu_metal_cpp:objc)
+    target_sources(skia PRIVATE ${METAL_SOURCES})
+    target_compile_options(skia PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+    set_target_properties(skia PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+endif()
 
 if(CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     target_compile_definitions(skia PRIVATE SKCMS_DISABLE_HSW SKCMS_DISABLE_SKX)

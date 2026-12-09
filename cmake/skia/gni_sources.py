@@ -17,7 +17,9 @@ import sys
 def main(skia, *lists):
     out = []
     for item in lists:
-        path, name = item.split(":")
+        # "file:list:objc" : the Objective-C(++) files of the list too
+        path, name, objc = (item.split(":") + [""])[:3]
+        extensions = (".c", ".cc", ".cpp") + ((".m", ".mm") if objc == "objc" else ())
         with open(os.path.join(skia, path)) as f:
             content = re.sub(r"#.*", "", f.read())
 
@@ -26,7 +28,7 @@ def main(skia, *lists):
             sys.exit("%s not found in %s" % (name, path))
 
         for source in re.findall(r'"([^"]+)"', match.group(1)):
-            if not source.endswith((".c", ".cc", ".cpp")):
+            if not source.endswith(extensions):
                 continue
             # "$_src/core/..." : every list is relative to a directory of the root
             source = re.sub(r"^\$_(\w+)/", lambda m: os.path.join(skia, m.group(1), ""), source)
