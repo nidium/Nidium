@@ -86,6 +86,11 @@ check("absolute child in percents", {paddingLeft: 10, paddingTop: 10, paddingRig
       [{position: "absolute", left: 0, top: 0, width: "100%", height: "50%"}, {}],
       ["0,0,200,50", "10,10,40,20"]);
 
+// Without left nor top, a child out of the flow starts at the edge of its parent, not after its padding
+check("child out of the flow without position", {paddingLeft: 10, paddingTop: 6, paddingRight: 10, paddingBottom: 6},
+      [{position: "relative"}, {}, {position: "relative", width: "100%", height: "100%"}],
+      ["0,0,40,20", "10,6,40,20", "0,0,200,100"]);
+
 Tests.register("Layout properties", function() {
     var canvas = new Canvas(10, 10);
 

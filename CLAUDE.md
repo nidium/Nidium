@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 240 of the 244 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 121 server tests pass, and 241 of the 245 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -329,8 +329,10 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
   ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
 - llhttp stays in error after a parse error: `HTTPServer` closes the connection. An upgrade (WebSocket) is reported as
   `HPE_PAUSED_UPGRADE`, the rest of the data starts at `llhttp_get_error_pos()`.
-- Yoga 3 follows the W3C behaviors (no errata set). The size in percents of an out of flow child (`position: "relative"`
-  or `"absolute"` in nidium) is relative to the padding box of its parent, it was the content box with the old Yoga.
+- Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
+  or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
+  with the Yoga of 2017 (the framework relies on it: the layer of a pressed button). Its size in percents is relative
+  to the padding box of its parent, it was the content box with the old Yoga.
 - SDL3 doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...). The X11 part was ported but never compiled (no Linux build yet).
 - FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. At the end of a

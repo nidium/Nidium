@@ -177,6 +177,13 @@ Context::Context(ape_global *net)
     this->requestFrame();
 
     m_YogaConfig = YGConfigNew();
+    /*
+        A child out of the flow that has no left (or top) starts at the edge
+        of its parent, not after its padding : what Yoga did until its
+        version 2, and what the applications and the framework expect (the
+        layer of a pressed button covers the button).
+    */
+    YGConfigSetErrata(m_YogaConfig, YGErrataAbsolutePositionWithoutInsetsExcludesPadding);
     YGConfigSetPointScaleFactor(m_YogaConfig,
         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
 
