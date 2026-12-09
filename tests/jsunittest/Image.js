@@ -51,7 +51,7 @@ Tests.registerAsync("Image.src (non existent file)", function(next) {
         next();
     });
 
-    img.src = "http://nidium.com/this_file_does_not_exists.png";
+    img.src = HTTP_TEST_URL + "/this_file_does_not_exists.png";
 }, 2000);
 
 Tests.registerAsync("Image.src (invalid file)", function(next) {
