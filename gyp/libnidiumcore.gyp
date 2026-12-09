@@ -9,7 +9,7 @@
         'direct_dependent_settings': {
             'include_dirs': [
                 '<(third_party_path)/mozilla-central/obj/dist/include/',
-                '<(third_party_path)/http-parser/',
+                '<(third_party_path)/llhttp/include/',
                 '<(third_party_path)/leveldb/include/',
                 '<(third_party_path)/jsoncpp/dist',
                 '<(third_party_path)/rapidxml',
@@ -79,7 +79,6 @@
                 ['target_os=="mac"', {
                     "link_settings": {
                         'libraries': [
-                            'libhttp_parser.a',
                             'libjs_static.a',
                             'libjsrust.a',
                             'libmozglue.a',
@@ -100,7 +99,6 @@
                             '-lpthread',
                             '-lrt',
                             '-ldl',
-                            '-lhttp_parser',
                             '-lleveldb',
                         ]
                     }
@@ -134,6 +132,9 @@
         ],
         'sources': [
             '<(third_party_path)/jsoncpp/dist/jsoncpp.cpp',
+            '<(third_party_path)/llhttp/src/api.c',
+            '<(third_party_path)/llhttp/src/http.c',
+            '<(third_party_path)/llhttp/src/llhttp.c',
             '../src/Net/HTTP.cpp',
             '../src/Net/HTTPParser.cpp',
             '../src/Net/HTTPServer.cpp',

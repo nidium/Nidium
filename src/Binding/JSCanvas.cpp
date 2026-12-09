@@ -12,6 +12,7 @@
 
 #include "Graphics/Canvas3DContext.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/YogaEnums.h"
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSWebGL.h"
 #include "Binding/JSEvents.h"
@@ -1021,7 +1022,7 @@ bool JSCanvas::JSGetter_alignContent(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-/* Flexbox items setter */
+/* Flexbox items getter */
 bool JSCanvas::JSGetter_flexGrow(JSContext *cx, JS::MutableHandleValue vp)
 {
     float val = YGNodeStyleGetFlexGrow(m_CanvasHandler->m_YogaRef);
@@ -1101,7 +1102,7 @@ bool JSCanvas::JSSetter_flexDirection(JSContext *cx, JS::MutableHandleValue vp)
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetFlexDirection(m_CanvasHandler->m_YogaRef,
-        YGFlexDirectionFromString(setstr.ptr()));
+        Graphics::YogaFlexDirectionFromString(setstr.ptr()));
 
     return true;
 }
@@ -1115,7 +1116,7 @@ bool JSCanvas::JSSetter_flexWrap(JSContext *cx, JS::MutableHandleValue vp)
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetFlexWrap(m_CanvasHandler->m_YogaRef,
-        YGWrapFromString(setstr.ptr()));
+        Graphics::YogaWrapFromString(setstr.ptr()));
 
     return true;
 }
@@ -1129,7 +1130,7 @@ bool JSCanvas::JSSetter_justifyContent(JSContext *cx, JS::MutableHandleValue vp)
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetJustifyContent(m_CanvasHandler->m_YogaRef,
-        YGJustifyFromString(setstr.ptr()));
+        Graphics::YogaJustifyFromString(setstr.ptr()));
 
     return true;
 }
@@ -1143,7 +1144,7 @@ bool JSCanvas::JSSetter_alignItems(JSContext *cx, JS::MutableHandleValue vp)
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetAlignItems(m_CanvasHandler->m_YogaRef,
-        YGAlignFromString(setstr.ptr()));
+        Graphics::YogaAlignFromString(setstr.ptr()));
 
     return true;
 }
@@ -1156,10 +1157,91 @@ bool JSCanvas::JSSetter_alignContent(JSContext *cx, JS::MutableHandleValue vp)
     JS::RootedString vpStr(cx, JS::ToString(cx, vp));
     JSAutoByteString setstr(cx, vpStr);
 
-    YGNodeStyleSetAlignItems(m_CanvasHandler->m_YogaRef,
-        YGAlignFromString(setstr.ptr()));
+    YGNodeStyleSetAlignContent(m_CanvasHandler->m_YogaRef,
+        Graphics::YogaAlignFromString(setstr.ptr()));
 
     return true;
+}
+
+/*
+    Space between the children of a flexbox container : a number, or a
+    percentage ("5%") of the size of the container
+*/
+static bool GetYogaGap(YGNodeRef node, YGGutter gutter,
+                       JS::MutableHandleValue vp)
+{
+    float val = YGNodeStyleGetGap(node, gutter);
+
+    if (isnan(val)) {
+        vp.setUndefined();
+    } else {
+        vp.setNumber(val);
+    }
+
+    return true;
+}
+
+static bool SetYogaGap(JSContext *cx, YGNodeRef node, YGGutter gutter,
+                       JS::MutableHandleValue vp)
+{
+    double dval;
+
+    if (vp.isNullOrUndefined()) {
+        YGNodeStyleSetGap(node, gutter, YGUndefined);
+        return true;
+    }
+
+    if (vp.isString()) {
+        JS::RootedString vpStr(cx, vp.toString());
+        JSAutoByteString setstr(cx, vpStr);
+        char *end;
+
+        dval = strtod(setstr.ptr(), &end);
+
+        if (end != setstr.ptr() && *end == '%') {
+            YGNodeStyleSetGapPercent(node, gutter, nidium_max(0, dval));
+            return true;
+        }
+    }
+
+    if (!JS::ToNumber(cx, vp, &dval)) {
+        return true;
+    }
+
+    YGNodeStyleSetGap(node, gutter, isnan(dval) ? YGUndefined
+                                                : nidium_max(0, dval));
+
+    return true;
+}
+
+bool JSCanvas::JSGetter_gap(JSContext *cx, JS::MutableHandleValue vp)
+{
+    return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterAll, vp);
+}
+
+bool JSCanvas::JSGetter_rowGap(JSContext *cx, JS::MutableHandleValue vp)
+{
+    return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterRow, vp);
+}
+
+bool JSCanvas::JSGetter_columnGap(JSContext *cx, JS::MutableHandleValue vp)
+{
+    return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterColumn, vp);
+}
+
+bool JSCanvas::JSSetter_gap(JSContext *cx, JS::MutableHandleValue vp)
+{
+    return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterAll, vp);
+}
+
+bool JSCanvas::JSSetter_rowGap(JSContext *cx, JS::MutableHandleValue vp)
+{
+    return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterRow, vp);
+}
+
+bool JSCanvas::JSSetter_columnGap(JSContext *cx, JS::MutableHandleValue vp)
+{
+    return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterColumn, vp);
 }
 
 /* Flexbox items setter */
@@ -1228,7 +1310,7 @@ bool JSCanvas::JSSetter_alignSelf(JSContext *cx, JS::MutableHandleValue vp)
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetAlignSelf(m_CanvasHandler->m_YogaRef,
-        YGAlignFromString(setstr.ptr()));
+        Graphics::YogaAlignFromString(setstr.ptr()));
 
     return true;
 }
@@ -1393,6 +1475,9 @@ JSPropertySpec *JSCanvas::ListProperties()
         CLASSMAPPER_PROP_GS(JSCanvas, justifyContent),
         CLASSMAPPER_PROP_GS(JSCanvas, alignItems),
         CLASSMAPPER_PROP_GS(JSCanvas, alignContent),
+        CLASSMAPPER_PROP_GS(JSCanvas, gap),
+        CLASSMAPPER_PROP_GS(JSCanvas, rowGap),
+        CLASSMAPPER_PROP_GS(JSCanvas, columnGap),
 
         /* Flexbox items */
         CLASSMAPPER_PROP_GS(JSCanvas, flexGrow),

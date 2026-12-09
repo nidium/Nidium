@@ -149,20 +149,46 @@ def skia():
         "outputs": ["out/Static/libskia.a"],
     }
 
+@Deps.register("yoga")
+def yoga():
+    # See cmake/yoga/CMakeLists.txt
+    return {
+        "chdir": "out",
+        "location": Deps.GitRepo("https://github.com/facebook/yoga.git", tag="v3.2.2"),
+        "build": [
+            "cmake -G Ninja -DYOGA_SRC=%s %s" % (
+                os.path.join(Deps.getDir(), "yoga"),
+                os.path.join(CONFIGURE_PATH, "cmake", "yoga")),
+            "ninja",
+        ],
+        "outputs": ["libyogacore.a"],
+    }
+
 @Deps.register("libzip")
 def libzip():
-    configureArgs = "--disable-shared --with-zlib=%s/zlib/" % (Deps.getDir())
     env = Utils.Env()
+    zlib = os.path.join(Deps.getDir(), "zlib")
 
     if Konstruct.config("android"):
-        configureArgs = " --host=%s" % (Variables.get("targetTriplet"))
         env.update(Variables.get("androidEnvClang"))
 
+    # Only the "deflate" compression (zlib) is needed to read the NVFS / zip packages
+    options = " ".join("-D%s=OFF" % (option) for option in (
+        "BUILD_SHARED_LIBS", "BUILD_TOOLS", "BUILD_REGRESS", "BUILD_OSSFUZZ", "BUILD_EXAMPLES", "BUILD_DOC",
+        "ENABLE_BZIP2", "ENABLE_LZMA", "ENABLE_ZSTD",
+        "ENABLE_COMMONCRYPTO", "ENABLE_GNUTLS", "ENABLE_MBEDTLS", "ENABLE_OPENSSL", "ENABLE_WINDOWS_CRYPTO"))
+
     return {
-        "location": "https://libzip.org/download/libzip-1.1.2.tar.gz",
-        "sha256": "59ac7c09b0aa9aa7e21849c236d0a66a97aa6d442d78335c2fdfe0ee16366221",
-        "build": ["./configure %s" % (configureArgs), "make"],
-        "outputs": ["lib/.libs/libzip.a"],
+        "chdir": "out",
+        "location": "https://libzip.org/download/libzip-1.12.1.tar.gz",
+        "sha256": "3b66fe92cbc768d8d4d16e1427bfb7399e15d9c2795c2fc482e7b30a6332a422",
+        "build": [
+            "cmake -G Ninja -DCMAKE_BUILD_TYPE=Release %s -DZLIB_INCLUDE_DIR=%s -DZLIB_LIBRARY=%s .." % (
+                options, zlib, os.path.join(zlib, "libz.a")),
+            "ninja zip"
+        ],
+        # zipconf.h is generated in out/
+        "outputs": ["lib/libzip.a"],
         "env": env
     }
 
@@ -249,22 +275,28 @@ def breakpad():
 
 @Deps.register("SDL2")
 def SDL2():
-    if Konstruct.config("android"):
-        # On Android SDL2 is built trough gyp (gyp/third-party/SDL2-android.gyp)
-        # because SDL2 build script only works with android NDK and the scripts
-        # does not match our toolchain
-        return {
-            "location": "https://www.libsdl.org/release/SDL2-2.0.5.tar.gz",
-            "patchs": [os.path.join(CONFIGURE_PATH, "patch", "SDL2_android.patch")],
-        }
-    else:
-        return {
-            "location": "https://www.libsdl.org/release/SDL2-2.32.10.tar.gz",
-            "sha256": "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165",
-            "chdir": "build",
-            "build": ["../configure --disable-shared", "make"],
-            "outputs": [r"build/.libs/libSDL2\.a$"]
-        }
+    # Android only, and not updated : SDL2 is built trough gyp (gyp/third-party/SDL2-android.gyp)
+    # because SDL2 build script only works with android NDK and the scripts
+    # does not match our toolchain
+    return {
+        "location": "https://www.libsdl.org/release/SDL2-2.0.5.tar.gz",
+        "patchs": [os.path.join(CONFIGURE_PATH, "patch", "SDL2_android.patch")],
+    }
+
+@Deps.register("SDL3")
+def SDL3():
+    # Only the window, the OpenGL context and the events are used
+    options = " ".join("-D%s=OFF" % (option) for option in (
+        "SDL_SHARED", "SDL_TEST_LIBRARY", "SDL_TESTS", "SDL_EXAMPLES", "SDL_INSTALL",
+        "SDL_AUDIO", "SDL_CAMERA", "SDL_JOYSTICK", "SDL_HAPTIC", "SDL_HIDAPI", "SDL_SENSOR", "SDL_GPU"))
+
+    return {
+        "chdir": "out",
+        "location": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz",
+        "sha256": "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427",
+        "build": ["cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_STATIC=ON %s .." % (options), "ninja"],
+        "outputs": [r"libSDL3\.a$"]
+    }
 
 @Deps.register("depot_tools")
 def depotTools():
@@ -342,15 +374,15 @@ def ffmpeg():
         configureArgs += " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox"
 
     return {
-        "location": Deps.GitRepo("https://github.com/FFmpeg/FFmpeg.git", branch="release/4.4"),
+        "location": Deps.GitRepo("https://github.com/FFmpeg/FFmpeg.git", tag="n9.1"),
         "patch": [],
         "build":
         [
             "./configure " + configureArgs + " --disable-shared \
-            --disable-vaapi --disable-avdevice --disable-postproc --disable-avfilter --disable-programs --disable-doc --disable-lzma --disable-bzlib --disable-vdpau\
-            --enable-decoder=ac3,aac,mp3,vorbis,pcm_s16be_planar,pcm_s16le,pcm_s16le_planar,pcm_s24be,pcm_s24daud,pcm_s24le,pcm_s24le_planar,pcm_s32be,pcm_s32le,pcm_s32le_planar,pcm_s8,pcm_s8_planar,pcm_u16be,pcm_u16le,pcm_u24be,pcm_u24le,pcm_u32be,pcm_u32le,pcm_u8,h264,mpeg4,mpeg2video,wmv1,wmv2,wmv3,wmv3_crystalhd,wmv3image,wmalossless,wmapro,wmav1,wmav2,wmavoice,vc1,vc1_crystalhd,vc1image\
+            --disable-vaapi --disable-avdevice --disable-avfilter --disable-programs --disable-doc --disable-lzma --disable-bzlib --disable-vdpau\
+            --enable-decoder=ac3,aac,mp3,vorbis,pcm_s16be_planar,pcm_s16le,pcm_s16le_planar,pcm_s24be,pcm_s24daud,pcm_s24le,pcm_s24le_planar,pcm_s32be,pcm_s32le,pcm_s32le_planar,pcm_s8,pcm_s8_planar,pcm_u16be,pcm_u16le,pcm_u24be,pcm_u24le,pcm_u32be,pcm_u32le,pcm_u8,h264,mpeg4,mpeg2video,wmv1,wmv2,wmv3,wmv3image,wmalossless,wmapro,wmav1,wmav2,wmavoice,vc1,vc1image\
             --enable-parser=vorbis,mpegaudio,mpegvideo,mpeg4video,h264,vp8,aac,vc1\
-            --enable-demuxer=matroska,mp3,ogg,vorbis,pcm_alaw,pcm_f32be,pcm_f32le,pcm_f64be,pcm_f64le,pcm_mulaw,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,pcm_s32be,pcm_s32le,pcm_s8,pcm_u16be,pcm_u16le,pcm_u24be,pcm_u24le,pcm_u32be,pcm_u32le,pcm_u8,h264,mpegvideo,aac,mov,avi,wav,asf",
+            --enable-demuxer=matroska,mp3,ogg,pcm_alaw,pcm_f32be,pcm_f32le,pcm_f64be,pcm_f64le,pcm_mulaw,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,pcm_s32be,pcm_s32le,pcm_s8,pcm_u16be,pcm_u16le,pcm_u24be,pcm_u24le,pcm_u32be,pcm_u32le,pcm_u8,h264,mpegvideo,aac,mov,avi,wav,asf",
             "make V=1"
         ],
         "outputs":
@@ -508,8 +540,9 @@ def setDependencies():
     Deps.append(
         "angle",
         "skia",
+        "yoga",
         "libzip",
-        "SDL2",
+        "SDL2" if Konstruct.config("android") else "SDL3",
         "rapidxml",
         #"breakpad",
     )

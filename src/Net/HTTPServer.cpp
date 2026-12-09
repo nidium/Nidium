@@ -76,24 +76,25 @@ static struct
 
 // {{{ HTTP parser callbacks
 
-static int message_begin_cb(http_parser *p);
-static int headers_complete_cb(http_parser *p);
-static int message_complete_cb(http_parser *p);
-static int header_field_cb(http_parser *p, const char *buf, size_t len);
-static int header_value_cb(http_parser *p, const char *buf, size_t len);
-static int request_url_cb(http_parser *p, const char *buf, size_t len);
-static int body_cb(http_parser *p, const char *buf, size_t len);
+static int message_begin_cb(llhttp_t *p);
+static int headers_complete_cb(llhttp_t *p);
+static int message_complete_cb(llhttp_t *p);
+static int header_field_cb(llhttp_t *p, const char *buf, size_t len);
+static int header_value_cb(llhttp_t *p, const char *buf, size_t len);
+static int request_url_cb(llhttp_t *p, const char *buf, size_t len);
+static int body_cb(llhttp_t *p, const char *buf, size_t len);
 
-static http_parser_settings settings
+/* In the order of their declaration (llhttp_settings_t) */
+static llhttp_settings_t settings
     = {.on_message_begin    = message_begin_cb,
+       .on_url              = request_url_cb,
        .on_header_field     = header_field_cb,
        .on_header_value     = header_value_cb,
-       .on_url              = request_url_cb,
-       .on_body             = body_cb,
        .on_headers_complete = headers_complete_cb,
+       .on_body             = body_cb,
        .on_message_complete = message_complete_cb };
 
-static int message_begin_cb(http_parser *p)
+static int message_begin_cb(llhttp_t *p)
 {
     HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
     HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
@@ -111,7 +112,7 @@ static int message_begin_cb(http_parser *p)
     return 0;
 }
 
-static int header_field_cb(http_parser *p, const char *buf, size_t len)
+static int header_field_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
     HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
@@ -141,7 +142,7 @@ static int header_field_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int header_value_cb(http_parser *p, const char *buf, size_t len)
+static int header_value_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
     HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
@@ -168,7 +169,7 @@ static int header_value_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int headers_complete_cb(http_parser *p)
+static int headers_complete_cb(llhttp_t *p)
 {
     HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
     HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
@@ -177,7 +178,7 @@ static int headers_complete_cb(http_parser *p)
         buffer_append_char(http_data->headers.tval, '\0');
     }
 
-    if (p->content_length >= UINT32_MAX) {
+    if (!(p->flags & F_CONTENT_LENGTH)) {
         http_data->contentlength = 0;
         con->onHeaderEnded();
         return 0;
@@ -196,7 +197,7 @@ static int headers_complete_cb(http_parser *p)
     return 0;
 }
 
-static int message_complete_cb(http_parser *p)
+static int message_complete_cb(llhttp_t *p)
 {
     HTTPClientConnection *client = static_cast<HTTPClientConnection *>(p->data);
 
@@ -217,7 +218,7 @@ static int message_complete_cb(http_parser *p)
     return 0;
 }
 
-static int body_cb(http_parser *p, const char *buf, size_t len)
+static int body_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPClientConnection *client = static_cast<HTTPClientConnection *>(p->data);
 
@@ -235,7 +236,7 @@ static int body_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int request_url_cb(http_parser *p, const char *buf, size_t len)
+static int request_url_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPClientConnection *client = static_cast<HTTPClientConnection *>(p->data);
     if (client->getHTTPState()->url == NULL) {
@@ -422,7 +423,7 @@ HTTPClientConnection::HTTPClientConnection(HTTPServer *httpserver,
 
     m_ClientTimeoutMs = 10000;
 
-    http_parser_init(&m_HttpState.parser, HTTP_REQUEST);
+    llhttp_init(&m_HttpState.parser, HTTP_REQUEST, &settings);
     m_HttpState.parser.data = this;
 
     ape_timer_t *timer = APE_timer_create(
@@ -440,10 +441,12 @@ void HTTPClientConnection::onRead(const char *data, size_t len, ape_global *ape)
 
     m_LastAcitivty = Utils::GetTick(true);
 
-    int nparsed
-        = http_parser_execute(&m_HttpState.parser, &settings, data, len);
+    llhttp_errno_t err = llhttp_execute(&m_HttpState.parser, data, len);
 
-    if (m_HttpState.parser.upgrade) {
+    if (err == HPE_PAUSED_UPGRADE) {
+        /* The parser stops after the request asking for another protocol */
+        const char *rest       = llhttp_get_error_pos(&m_HttpState.parser);
+        size_t nparsed         = rest ? rest - data : len;
         buffer *upgrade_header = REQUEST_HEADER("upgrade");
 
         if (upgrade_header) {
@@ -456,10 +459,17 @@ void HTTPClientConnection::onRead(const char *data, size_t len, ape_global *ape)
             /* Change the callback for the next on_read calls */
             m_SocketClient->callbacks.on_read
                 = nidium_socket_client_read_after_upgrade;
+        } else {
+            this->close();
         }
-    } else if (nparsed != len) {
-        ndm_logf(NDM_LOG_ERROR, "HTTPServer", "Http error : %s",
-                 http_errno_description(HTTP_PARSER_ERRNO(&m_HttpState.parser)));
+    } else if (err != HPE_OK) {
+        const char *reason = llhttp_get_error_reason(&m_HttpState.parser);
+
+        ndm_logf(NDM_LOG_ERROR, "HTTPServer", "Http error : %s (%s)",
+                 llhttp_errno_name(err), reason ? reason : "");
+
+        /* The parser doesn't accept anything after an error */
+        this->close();
     }
 #undef REQUEST_HEADER
 }

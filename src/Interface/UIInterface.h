@@ -19,6 +19,7 @@
 struct SDL_Window;
 typedef struct _ape_global ape_global;
 typedef union SDL_Event SDL_Event;
+typedef struct SDL_GLContextState *SDL_GLContext;
 
 namespace Nidium {
 namespace Frontend {
@@ -32,8 +33,6 @@ class JSWindow;
 namespace Interface {
 
 class UIInterface;
-
-typedef void *SDL_GLContext;
 
 // {{{ SystemMenuItem
 class SystemMenuItem
@@ -349,7 +348,7 @@ public:
     }
 
     static int HandleEvents(void *arg);
-    static int WatchEvents(void *arg, SDL_Event *event);
+    static bool WatchEvents(void *arg, SDL_Event *event);
 
     static void OnNMLLoaded(void *arg);
 

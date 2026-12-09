@@ -17,8 +17,7 @@
 #include "Frontend/InputHandler.h"
 #include "Graphics/Geometry.h"
 
-#include <Yoga.h>
-#include <YGStringEnums.h>
+#include <yoga/Yoga.h>
 
 #ifndef NAN
 static const unsigned long __nan[2] = {0xffffffff, 0x7fffffff};

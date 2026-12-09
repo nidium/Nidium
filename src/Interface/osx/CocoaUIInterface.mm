@@ -13,9 +13,8 @@
 #import <ape_netlib.h>
 
 #import "CocoaUIInterface.h"
-#import <SDL.h>
+#import <SDL3/SDL.h>
 #import "Graphics/GLHeader.h"
-#import <SDL_syswm.h>
 #import <Cocoa/Cocoa.h>
 #import <sys/stat.h>
 
@@ -154,11 +153,9 @@ static __inline__ void ConvertNSRect(NSRect *r)
 
 static NSWindow *NidiumCocoaWindow(SDL_Window *win)
 {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    SDL_GetWindowWMInfo(win, &info);
-
-    return (NSWindow *)info.info.cocoa.window;
+    return (NSWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(win), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+        NULL);
 }
 
 void UICocoaInterface::quitApplication()
@@ -413,7 +410,8 @@ bool UICocoaInterface::makeGLCurrent(SDL_GLContext ctx)
 
 void UICocoaInterface::patchSDLView(NSView *sdlview)
 {
-    Class SDLView = NSClassFromString(@"SDLView");
+    /* "SDL3View", the class of the content view of the windows of SDL */
+    Class SDLView = [sdlview class];
     Method drawRectNewMeth = class_getInstanceMethod([NidiumDrawRectResponder class], @selector(drawRect:));
     IMP drawRectNewImp = method_getImplementation(drawRectNewMeth);
     const char *types = method_getTypeEncoding(drawRectNewMeth);

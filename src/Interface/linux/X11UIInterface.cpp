@@ -13,10 +13,8 @@
 #include <ape_netlib.h>
 
 #include <X11/cursorfont.h>
-#include <../build/include/SDL_config.h>
 
-#include <SDL.h>
-#include <SDL_syswm.h>
+#include <SDL3/SDL.h>
 
 #include "System.h"
 
@@ -30,11 +28,8 @@ namespace Interface {
 #if 0
 static Window *UIX11Interface(SDL_Window *m_Win)
 {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    SDL_GetWindowWMInfo(m_Win, &info);
-
-    return static_cast<Window*>(info.info.x11.window);
+    return static_cast<Window>(SDL_GetNumberProperty(
+        SDL_GetWindowProperties(m_Win), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
 }
 #endif
 // }}}
@@ -196,7 +191,6 @@ void UIX11Interface::processGtkPendingEvents()
 void UIX11Interface::setSystemCursor(CURSOR_TYPE cursorvalue)
 {
     int cursor;
-    SDL_SysWMinfo info;
 
     if (cursorvalue != UIInterface::HIDDEN) {
         this->hideCursor(false);
@@ -228,13 +222,17 @@ void UIX11Interface::setSystemCursor(CURSOR_TYPE cursorvalue)
             break;
     }
 
-    SDL_VERSION(&info.version);
+    /* NULL with another video driver (Wayland) */
+    SDL_PropertiesID props = SDL_GetWindowProperties(m_Win);
+    Display *d = static_cast<Display *>(SDL_GetPointerProperty(
+        props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL));
+    Window win = static_cast<Window>(
+        SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
 
-    if (SDL_GetWindowWMInfo(m_Win, &info)) {
-        Cursor c   = XCreateFontCursor(info.info.x11.display, cursor);
-        Display *d = info.info.x11.display;
+    if (d != NULL) {
+        Cursor c = XCreateFontCursor(d, cursor);
 
-        XDefineCursor(d, info.info.x11.window, c);
+        XDefineCursor(d, win, c);
         XFlush(d);
         XFreeCursor(d, c);
     }

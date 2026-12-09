@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
-Skia m159 on OpenGL 3.2 core (2D), ANGLE (WebGL shader translation only), Yoga (layout), SDL2 (window/input), FFmpeg + PortAudio
-(audio/video) and libapenetwork (event loop, sockets, TLS).
+Skia m159 on OpenGL 3.2 core (2D), ANGLE (WebGL shader translation only), Yoga 3 (layout), SDL3 (window/input), FFmpeg 9 + PortAudio
+(audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with c-ares).
 
 Two products share the same core:
 
@@ -67,14 +67,12 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend --local-tests-server
 ```
 
-Expected on macOS: the 101 server tests pass, and 179 to 181 of the 185 frontend ones. Known frontend failures:
+Expected on macOS: the 101 server tests pass, and 194 of the 198 frontend ones. Known frontend failures:
 
-- `Canvas.*` compare screenshots with `skdiff`, which isn't built (the references are also 1x screenshots). Add new graphical
-  tests to `CanvasPixels.js`, which checks the color of some pixels.
+- `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
+  screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
+  `Layout.js`, which checks the geometry computed by Yoga.
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
-- `SourceNode seek`: 19.96 instead of 20, the audio latency is deduced from the position
-- `Video.position`/`nextFrame`: the position after a seek varies from one run to another, not investigated
-- `Image.src (non existent file)` depends on the content of nidium.com
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `--unit-tests`. Not tried since the port.
 
@@ -141,8 +139,40 @@ JS_GC_ZEAL=2,200 ../../bin/nidium-server unittests.js ...     # also 7,10 (nurse
 `cmake/{skia,angle}` replace the build systems of Skia and ANGLE: no GN, depot_tools nor third party dependencies. They read
 the lists of files from the upstream `.gni`/`.gypi`.
 
-- FFmpeg 4.4 is the last branch having the API used by `src/AV`. OpenSSL 1.1.1 and the rest are old and unmaintained:
-  don't expose this build to untrusted content.
+Versions (December 2026), declared in `configure_frontend`, `configure_libnidiumcore` and `src/libapenetwork/configure`.
+To update one, change its version and `sha256` there: konstructor downloads and builds it again.
+
+| | version | notes |
+|---|---|---|
+| OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way |
+| c-ares | 1.34.9 | |
+| zlib | 1.4 | SpiderMonkey has its own copy |
+| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
+| SDL | 3.4.22 | Android still declares SDL2 2.0.5 (not buildable for now) |
+| FFmpeg | n9.1 | |
+| llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
+| leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
+| PortAudio, gyp-next | v19.7.0, v0.22.4 | |
+
+Not updated: ANGLE (chromium/3208, only used to translate shaders), giflib 4.2.3, zita-resampler 1.3.0, rapidxml 1.13,
+gperftools 2.5 and libnotify 0.7.6 (Linux).
+
+- OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
+  key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
+  connections, which gives "Disconnected" instead of a TLS error.
+- DNS (`ape_dns.c`) uses `ares_getaddrinfo()`, IPv4 only. A timer runs while queries are pending, so an unreachable resolver
+  ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
+- llhttp stays in error after a parse error: `HTTPServer` closes the connection. An upgrade (WebSocket) is reported as
+  `HPE_PAUSED_UPGRADE`, the rest of the data starts at `llhttp_get_error_pos()`.
+- Yoga 3 follows the W3C behaviors (no errata set). The size in percents of an out of flow child (`position: "relative"`
+  or `"absolute"` in nidium) is relative to the padding box of its parent, it was the content box with the old Yoga.
+- SDL3 doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
+  properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...). The X11 part was ported but never compiled (no Linux build yet).
+- FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. The frames still in
+  the decoder at the end of a file aren't drained (a video with B-frames loses its last 2 frames). Durations and metadata
+  can differ from one FFmpeg version to another (`comment-eng`, start time of Ogg files): three tests have such values.
+- A seek of `Video` can be asked while the decode thread fills the buffer of frames: frames have the serial of their seek
+  (`m_SeekSerial`) and `display()` drops the old ones.
 
 ## Skia
 
@@ -189,7 +219,10 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - There is no hover event: `mousemove` on a parent gives the element under the mouse in `e.target`. Scroll events are named
   `scroll` and only sent to elements with `scrollableY`.
 - Colors: `hsl()` takes plain numbers, not percentages, and the parser doesn't read exponents (`1e-7`): use `toFixed()`.
-- Mouse clicks can't be simulated from outside (events posted to the process are ignored): tests call `element.emit()`.
+- Mouse clicks can't be simulated from outside (events posted to the process are ignored, the ones posted at the HID level
+  only work when the window is frontmost and move the real cursor): tests call `element.emit()`.
+- Layout: the flexbox properties of Yoga, including `gap`/`rowGap`/`columnGap` (a number or `"10%"`),
+  `justifyContent: "space-evenly"` and `alignContent` for wrapped lines.
 - Mouse events go from the canvas under the mouse up to its parents. `e.target` is that first canvas for all of them,
   `e.layerX`/`e.layerY` are relative to it.
 - Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
@@ -222,9 +255,11 @@ Already hit once, worth checking first when something behaves differently than o
 
 - **Metal**: OpenGL is deprecated on macOS. It needs a Metal compositor, and WebGL through the Metal backend of ANGLE.
 - `SurfaceCache` never frees the surfaces of the deleted or resized canvases, it only reuses the ones of the same size.
-- OpenSSL 1.1.1 is unmaintained, move to a supported version.
+- IPv6: the DNS resolution only asks for IPv4 addresses.
+- Android: its gyp/cmake files still expect SDL2 and the old FFmpeg options, nothing was built since the port.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
 - `hsl()` colors don't support percentages.
 - Dynamic `import()` and the callbacks of `FinalizationRegistry` don't work, their hooks aren't implemented.
 - Build the debug and release configurations in separate directories.
-- `src/AV` uses the decoding API removed by FFmpeg 5 (`avcodec_decode_*`).
+- `src/AV` doesn't drain the decoders at the end of a file. Video frames are converted to RGBA by swscale on the CPU.
+- `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

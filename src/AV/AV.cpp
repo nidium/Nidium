@@ -48,7 +48,8 @@ int AVBufferReader::read(void *opaque, uint8_t *buffer, int size)
         reader->m_Pos += size;
     }
 
-    return size;
+    /* 0 isn't a valid value : FFmpeg would call again, forever */
+    return size > 0 ? size : AVERROR_EOF;
 }
 
 int64_t AVBufferReader::seek(void *opaque, int64_t offset, int whence)

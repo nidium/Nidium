@@ -15,7 +15,7 @@
 
 #include "Graphics/Geometry.h"
 
-typedef int64_t SDL_FingerID;
+typedef uint64_t SDL_FingerID;
 
 namespace Nidium {
 namespace Graphics {

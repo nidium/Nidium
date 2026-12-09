@@ -72,7 +72,6 @@ Audio::Audio(ape_global *n,
     pthread_mutex_init(&m_SourcesLock, &mta);
     pthread_mutex_init(&m_RecurseLock, &mta);
 
-    av_register_all();
 
     Pa_Initialize();
 

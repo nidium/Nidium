@@ -17,7 +17,9 @@
 #include <Coro.h>
 
 extern "C" {
+#include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
 #include <libswresample/swresample.h>
 }
 
@@ -954,7 +956,8 @@ int AudioSource::initStream()
 
     // Find first audio stream
     for (unsigned int i = 0; i < m_Container->nb_streams; i++) {
-        if (m_Container->streams[i]->codec->codec_type == AVMEDIA_TYPE_AUDIO) {
+        if (m_Container->streams[i]->codecpar->codec_type
+            == AVMEDIA_TYPE_AUDIO) {
             m_AudioStream = i;
             break;
         }
@@ -969,23 +972,40 @@ int AudioSource::initStream()
 
 int AudioSource::initInternal()
 {
-    AVCodec *codec;
+    const AVCodec *codec;
+    AVStream *stream = m_Container->streams[m_AudioStream];
 
     m_NbChannel = m_OutCount;
 
-    m_TmpPacket = new AVPacket();
-    av_init_packet(m_TmpPacket);
+    m_TmpPacket      = new AVPacket();
+    m_TmpPacket->pts = AV_NOPTS_VALUE;
+    m_TmpPacket->dts = AV_NOPTS_VALUE;
+    m_TmpPacket->pos = -1;
 
     // Find the apropriate codec and open it
-    m_CodecCtx = m_Container->streams[m_AudioStream]->codec;
-    codec = avcodec_find_decoder(m_CodecCtx->codec_id);
+    codec = avcodec_find_decoder(stream->codecpar->codec_id);
     if (!codec) {
         return ERR_NO_CODEC;
     }
 
     PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+
+    /*
+        The context of the decoder belongs to the source,
+        it's released by AudioSource::closeInternal()
+    */
+    m_CodecCtx = avcodec_alloc_context3(codec);
+    if (!m_CodecCtx
+        || avcodec_parameters_to_context(m_CodecCtx, stream->codecpar) < 0) {
+        avcodec_free_context(&m_CodecCtx);
+        return ERR_NO_CODEC;
+    }
+
+    m_CodecCtx->pkt_timebase = stream->time_base;
+
     if (avcodec_open2(m_CodecCtx, codec, NULL) < 0) {
         fprintf(stderr, "Could not find or open the needed codec\n");
+        avcodec_free_context(&m_CodecCtx);
         return ERR_NO_CODEC;
     }
 
@@ -1027,22 +1047,28 @@ int AudioSource::initInternal()
         return ERR_OOM;
     }
 
+    AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+
     if (m_CodecCtx->sample_fmt != AV_SAMPLE_FMT_FLT
-        || m_CodecCtx->channel_layout != AV_CH_LAYOUT_STEREO) {
-        int64_t channelLayout;
+        || av_channel_layout_compare(&m_CodecCtx->ch_layout, &stereo) != 0) {
+        AVChannelLayout in = {}, out = AV_CHANNEL_LAYOUT_STEREO_DOWNMIX;
+        int ret;
 
         // Channel layout is not set, use default one
-        if (m_CodecCtx->channel_layout == 0) {
-            channelLayout = av_get_default_channel_layout(m_CodecCtx->channels);
+        if (m_CodecCtx->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC) {
+            av_channel_layout_default(&in, m_CodecCtx->ch_layout.nb_channels);
         } else {
-            channelLayout = m_CodecCtx->channel_layout;
+            av_channel_layout_copy(&in, &m_CodecCtx->ch_layout);
         }
 
-        m_SwrCtx = swr_alloc_set_opts(
-            NULL, AV_CH_LAYOUT_STEREO_DOWNMIX, AV_SAMPLE_FMT_FLT,
-            m_CodecCtx->sample_rate, channelLayout, m_CodecCtx->sample_fmt,
-            m_CodecCtx->sample_rate, 0, NULL);
-        if (!m_SwrCtx || swr_init(m_SwrCtx) < 0) {
+        ret = swr_alloc_set_opts2(&m_SwrCtx, &out, AV_SAMPLE_FMT_FLT,
+                                  m_CodecCtx->sample_rate, &in,
+                                  m_CodecCtx->sample_fmt,
+                                  m_CodecCtx->sample_rate, 0, NULL);
+
+        av_channel_layout_uninit(&in);
+
+        if (ret < 0 || !m_SwrCtx || swr_init(m_SwrCtx) < 0) {
             fprintf(stderr, "Failed to init sample resampling converter\n");
             return ERR_NO_RESAMPLING_CONVERTER;
         }
@@ -1206,7 +1232,7 @@ bool AudioSource::work()
 bool AudioSource::decode()
 {
 #define RETURN_WITH_ERROR(err)                      \
-    av_free(tmpFrame);                              \
+    av_frame_free(&tmpFrame);                       \
     this->sendEvent(SOURCE_EVENT_ERROR, err, true); \
     return false;
     if (m_Error) {
@@ -1222,9 +1248,8 @@ bool AudioSource::decode()
     }
 
     // No last frame, get a new one
-    // TODO : Test if last packet frame is not finished before getting a new one
     if (m_FrameConsumed) {
-        int gotFrame, len;
+        int ret, len;
         AVFrame *tmpFrame;
 
         if (!(tmpFrame = av_frame_alloc())) {
@@ -1235,38 +1260,48 @@ bool AudioSource::decode()
         // The packet is reset by av_packet_unref(), keep its timestamp
         int64_t pts = m_TmpPacket->pts;
 
-        // Decode packet
-        len = avcodec_decode_audio4(m_CodecCtx, tmpFrame, &gotFrame,
-                                    m_TmpPacket);
+        /*
+            Give the packet to the decoder. EAGAIN : it has frames
+            to give first, the packet is kept for the next call.
+        */
+        if (!m_PacketConsumed) {
+            ret = avcodec_send_packet(m_CodecCtx, m_TmpPacket);
 
-        if (len < 0) {
-            if (m_FailedDecoding > MAX_FAILED_DECODING) {
-                this->stop();
-                RETURN_WITH_ERROR(ERR_DECODING);
-            } else {
-                // Got an error, skip the packet
+            if (ret != AVERROR(EAGAIN)) {
                 m_PacketConsumed = true;
                 av_packet_unref(m_TmpPacket);
             }
+        } else {
+            ret = 0;
+        }
 
+        if (ret == 0 || ret == AVERROR(EAGAIN)) {
+            ret = avcodec_receive_frame(m_CodecCtx, tmpFrame);
+        }
+
+        // Didn't got a frame let's try next time
+        if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+            av_frame_free(&tmpFrame);
+            return true;
+        }
+
+        if (ret < 0) {
+            if (m_FailedDecoding > MAX_FAILED_DECODING) {
+                this->stop();
+                RETURN_WITH_ERROR(ERR_DECODING);
+            }
+
+            // Got an error, the packet is skipped
             m_FailedDecoding++;
-            av_free(tmpFrame);
+            av_frame_free(&tmpFrame);
 
             return true;
-        } else if (len < m_TmpPacket->size) {
-            m_TmpPacket->data += len;
-            m_TmpPacket->size -= len;
-        } else {
-            m_PacketConsumed = true;
-            av_packet_unref(m_TmpPacket);
         }
 
         m_FailedDecoding = 0;
 
-        // Didn't got a frame let's try next time
-        if (gotFrame == 0) {
-            av_free(tmpFrame);
-            return true;
+        if (tmpFrame->best_effort_timestamp != AV_NOPTS_VALUE) {
+            pts = tmpFrame->best_effort_timestamp;
         }
 
         if (pts != AV_NOPTS_VALUE) {
@@ -1308,7 +1343,7 @@ bool AudioSource::decode()
             m_fCvt->inp_data  = m_TmpFrame.data;
         }
 
-        av_free(tmpFrame);
+        av_frame_free(&tmpFrame);
 
         m_SamplesConsumed = 0;
         m_FrameConsumed   = false;
@@ -1602,14 +1637,23 @@ void AudioSource::closeInternal(bool reset)
     m_Audio->lockQueue();
     m_Audio->lockSources();
 
+    {
+        PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+
+        /*
+            Both are allocated by initInternal(), whoever owns the container.
+            These calls set the pointers to NULL.
+        */
+        avcodec_free_context(&m_CodecCtx);
+        swr_free(&m_SwrCtx);
+    }
+
     if (m_Opened) {
         if (!m_ExternallyManaged) {
             PthreadAutoLock lock(&AVSource::m_FfmpegLock);
 
-            avcodec_close(m_CodecCtx);
             av_free(m_Container->pb);
             avformat_close_input(&m_Container);
-            swr_free(&m_SwrCtx);
         }
 
         PaUtil_FlushRingBuffer(m_rBufferOut);

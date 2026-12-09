@@ -78,14 +78,22 @@ static const int32_t SDL_TO_DOM_KEYCODES[512] = {
     0,      0,      0,      0,      0,  0,   0
 };
 
-#if 1
-#define SDL_KEYCODE_TO_DOMCODE(X)                              \
-    (SDL_TO_DOM_KEYCODES[SDL_KEYCODE_TO_SCANCODE(X) - 1]       \
-         ? SDL_TO_DOM_KEYCODES[SDL_KEYCODE_TO_SCANCODE(X) - 1] \
-         : SDL_KEYCODE_TO_SCANCODE(X))
-#else
-#define SDL_KEYCODE_TO_DOMCODE(X) (X)
-#endif
+/*
+    The keys of the table are scancodes (keycodes having SDLK_SCANCODE_MASK) and
+    ASCII characters. Anything else is returned as is : unicode characters, and
+    the keycodes having SDLK_EXTENDED_MASK (1 << 29).
+*/
+static inline int32_t SDLKeycodeToDOMCode(uint32_t keycode)
+{
+    uint32_t idx = SDL_KEYCODE_TO_SCANCODE(keycode) - 1;
+
+    if (idx >= sizeof(SDL_TO_DOM_KEYCODES) / sizeof(SDL_TO_DOM_KEYCODES[0])) {
+        return keycode & 0x00FFFFFF;
+    }
+
+    return SDL_TO_DOM_KEYCODES[idx] ? SDL_TO_DOM_KEYCODES[idx]
+                                    : static_cast<int32_t>(idx + 1);
+}
 
 /* Get the location bit value */
 #define SDL_KEYCODE_GET_LOCATION(X) (X >> 24)

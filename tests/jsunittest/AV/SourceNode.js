@@ -79,7 +79,7 @@ Tests.registerAsync("SourceNode open file", function(next) {
 
 Tests.register("SourceNode MetaData", function() {
     Assert.equal(JSON.stringify(node.metadata), 
-                '{"title":"The Sound of Epicness (ID: 358232)","artist":"larrylarrybb","album":"Newgrounds Audio Portal - http://www.newgrounds.com/audio","track":"01/01","streams":[{}]}',
+                '{"title":"The Sound of Epicness (ID: 358232)","artist":"larrylarrybb","comment-eng":"This track can be found at: http://www.newgrounds.com/audio/listen/358232","album":"Newgrounds Audio Portal - http://www.newgrounds.com/audio","track":"01/01","streams":[{}]}',
                 "File MetaData does not match");
 });
 

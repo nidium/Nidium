@@ -8,7 +8,7 @@
 
 #include <stdio.h>
 
-#include <http_parser.h>
+#include <llhttp.h>
 
 #include <ape_netlib.h>
 #include <ape_array.h>
@@ -191,7 +191,7 @@ public:
     };
     struct HTTPData
     {
-        http_parser parser;
+        llhttp_t parser;
         struct
         {
             ape_array_t *list;

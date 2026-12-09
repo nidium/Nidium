@@ -24,7 +24,7 @@ extern "C" {
 }
 
 #ifdef __ANDROID__
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <jni.h>
 #endif
 
@@ -167,9 +167,9 @@ int Video::openInitInternal()
 {
     DPRINT("openInitInternal");
     // FFmpeg stuff
-    AVCodec *codec;
+    const AVCodec *codec;
+    AVStream *stream;
 
-    av_register_all();
 #ifdef __ANDROID__
     JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
     JavaVM *vm;
@@ -196,10 +196,10 @@ int Video::openInitInternal()
     av_dump_format(m_Container, 0, m_Filename, 0);
 
     for (unsigned int i = 0; i < m_Container->nb_streams; i++) {
-        if (m_Container->streams[i]->codec->codec_type == AVMEDIA_TYPE_VIDEO
+        if (m_Container->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO
             && m_VideoStream == -1) {
             m_VideoStream = i;
-        } else if (m_Container->streams[i]->codec->codec_type
+        } else if (m_Container->streams[i]->codecpar->codec_type
                        == AVMEDIA_TYPE_AUDIO
                    && m_AudioStream == -1) {
             m_AudioStream = i;
@@ -210,19 +210,31 @@ int Video::openInitInternal()
         return ERR_NO_VIDEO;
     }
 
-    m_CodecCtx = m_Container->streams[m_VideoStream]->codec;
-    // this->codecCtx->get_buffer = Video::getBuffer;
-    // this->codecCtx->release_buffer = Video::releaseBuffer;
+    stream = m_Container->streams[m_VideoStream];
 
-    codec = avcodec_find_decoder(m_CodecCtx->codec_id);
+    codec = avcodec_find_decoder(stream->codecpar->codec_id);
     //codec = avcodec_find_decoder_by_name ("h264_mediacodec");
     if (!codec) {
         DPRINT("Codec not found");
         return ERR_NO_CODEC;
     }
 
+    /*
+        The context of the decoder belongs to the video,
+        it's released by Video::closeFFMpeg()
+    */
+    m_CodecCtx = avcodec_alloc_context3(codec);
+    if (!m_CodecCtx
+        || avcodec_parameters_to_context(m_CodecCtx, stream->codecpar) < 0) {
+        avcodec_free_context(&m_CodecCtx);
+        return ERR_NO_CODEC;
+    }
+
+    m_CodecCtx->pkt_timebase = stream->time_base;
+
     if (avcodec_open2(m_CodecCtx, codec, NULL) < 0) {
         DPRINT("Could not find or open the needed codec\n");
+        avcodec_free_context(&m_CodecCtx);
         return ERR_NO_CODEC;
     }
 
@@ -358,6 +370,7 @@ void Video::seek(double time, uint32_t flags)
     }
 
     m_DoSeekTime = time < 0 ? 0 : time;
+    m_SeekSerial++;
     m_DoSemek    = true;
     m_SeekFlags  = flags;
 
@@ -433,9 +446,12 @@ void Video::seekInternal(double time)
     bool keyframe = false;
     bool frame    = false;
     Packet *p     = NULL;
-    AVPacket packet;
+    AVPacket packet = {};
 
     DPRINT("SeekInternal\n");
+
+    // The frames decoded from now on belong to this seek
+    m_DecodeSerial = m_SeekSerial;
 
     if (time > this->getDuration()) {
         time = this->getDuration();
@@ -613,8 +629,7 @@ void Video::seekInternal(double time)
                 }
 
                 DPRINT("[SEEK]  its a keyframe\n");
-                avcodec_decode_video2(m_CodecCtx, m_DecodedFrame, &gotFrame,
-                                      &packet);
+                gotFrame = this->decodePacket(&packet, m_DecodedFrame);
                 if (gotFrame) {
                     DPRINT("[SEEK] = = = = GOT FRAME\n");
                     if (!keyframe) {
@@ -738,8 +753,16 @@ int Video::display(void *custom)
         return 0;
     }
 
-    // Read frame from ring buffer
-    if (PaUtil_GetRingBufferReadAvailable(v->m_rBuff) < 1) {
+    // Read frame from ring buffer, dropping those decoded before the last seek
+    Frame frame;
+    bool haveFrame = false;
+
+    while (!haveFrame && PaUtil_GetRingBufferReadAvailable(v->m_rBuff) > 0) {
+        PaUtil_ReadRingBuffer(v->m_rBuff, (void *)&frame, 1);
+        haveFrame = (frame.serial == v->m_SeekSerial);
+    }
+
+    if (!haveFrame) {
         if (!v->m_Buffering && !v->m_Seeking) {
             NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
         }
@@ -756,9 +779,6 @@ int Video::display(void *custom)
 
         return 0;
     }
-
-    Frame frame;
-    PaUtil_ReadRingBuffer(v->m_rBuff, (void *)&frame, 1);
 
     double pts  = frame.pts;
     double diff = 0;
@@ -889,8 +909,7 @@ int Video::setSizeInternal()
             return ERR_NO_VIDEO_CONVERTER;
         }
 
-        AVPicture *picture = reinterpret_cast<AVPicture *>(m_ConvertedFrame);
-        int frameSize = av_image_fill_arrays(picture->data, picture->linesize,
+        int frameSize = av_image_fill_arrays(m_ConvertedFrame->data, m_ConvertedFrame->linesize,
                         NULL, AV_PIX_FMT_RGBA, m_CodecCtx->width, m_CodecCtx->height, 1);
 
         for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
@@ -935,7 +954,7 @@ void Video::buffer()
 void Video::bufferInternal()
 {
     DPRINT("hello buffer internal\n");
-    AVPacket packet;
+    AVPacket packet = {};
 
     bool loopCond = false;
 
@@ -1130,6 +1149,12 @@ bool Video::processVideo()
     while (PaUtil_GetRingBufferWriteAvailable(m_rBuff) > 0) {
         //DPRINT("in loop i=%d avail=%ld", i, PaUtil_GetRingBufferWriteAvailable(m_rBuff));
         int gotFrame;
+
+        if (m_DoSemek) {
+            // A seek is pending, these frames would be dropped
+            break;
+        }
+
         Packet *p = this->getPacket(m_VideoQueue);
 
         if (p == NULL) {
@@ -1143,7 +1168,7 @@ bool Video::processVideo()
         AVPacket packet = p->curr;
 
         //DPRINT("decode video");
-        avcodec_decode_video2(m_CodecCtx, m_DecodedFrame, &gotFrame, &packet);
+        gotFrame = this->decodePacket(&packet, m_DecodedFrame);
         //DPRINT("end decode video");
 
         if (gotFrame) {
@@ -1160,12 +1185,39 @@ bool Video::processVideo()
     return PaUtil_GetRingBufferWriteAvailable(m_rBuff) != 0;
 }
 
+/*
+    Decode a packet. Returns 1 if |frame| has been filled : the decoder
+    gives at most one frame per packet, sometimes with a delay.
+*/
+int Video::decodePacket(AVPacket *packet, AVFrame *frame)
+{
+    int ret = avcodec_send_packet(m_CodecCtx, packet);
+
+    if (ret == AVERROR(EAGAIN)) {
+        /* A frame has to be read before the decoder accepts the packet */
+        if (avcodec_receive_frame(m_CodecCtx, frame) != 0) {
+            return 0;
+        }
+
+        avcodec_send_packet(m_CodecCtx, packet);
+
+        return 1;
+    }
+
+    if (ret < 0 && ret != AVERROR_EOF) {
+        return 0;
+    }
+
+    return avcodec_receive_frame(m_CodecCtx, frame) == 0;
+}
+
 bool Video::processFrame(AVFrame *avFrame)
 {
     DPRINT("Processing video frame\n");
     Frame frame;
     frame.data = m_Frames[m_FramesIdx];
     frame.pts  = this->getPts(avFrame);
+    frame.serial = m_DecodeSerial;
 
     bool ret = this->convertFrame(avFrame, (uint8_t *)frame.data);
 
@@ -1217,7 +1269,7 @@ int64_t Video::syncVideo(int64_t pts)
 
 double Video::getPts(AVFrame *frame)
 {
-    uint64_t pts = av_frame_get_best_effort_timestamp(frame);
+    uint64_t pts = frame->best_effort_timestamp;
 
     return this->syncVideo(pts)
            * av_q2d(m_Container->streams[m_VideoStream]->time_base);
@@ -1383,20 +1435,6 @@ void Video::flushBuffers()
     PaUtil_FlushRingBuffer(m_rBuff);
 }
 
-#if 0
-int Video::getBuffer(struct AVCodecContext *c, AVFrame *pic) {
-    int ret = avcodec_default_get_buffer(c, pic);
-    uint64_t *pts = (uint64_t *)av_malloc(sizeof(uint64_t));
-    *pts = Video::pktPts;
-    pic->opaque = pts;
-    return ret;
-}
-void Video::releaseBuffer(struct AVCodecContext *c, AVFrame *pic) {
-    if(pic) av_freep(&pic->opaque);
-    avcodec_default_release_buffer(c, pic);
-}
-#endif
-
 void Video::lockDecodeThread()
 {
     pthread_mutex_lock(&m_DecodeThreadLock);
@@ -1411,9 +1449,11 @@ void Video::closeFFMpeg()
 {
     if (m_Opened) {
         PthreadAutoLock lock(&AVSource::m_FfmpegLock);
-        avcodec_close(m_CodecCtx);
+        avcodec_free_context(&m_CodecCtx);
         avformat_close_input(&m_Container);
     } else {
+        avcodec_free_context(&m_CodecCtx);
+
         if (m_Container) {
             av_free(m_Container->pb);
             avformat_free_context(m_Container);
@@ -1467,8 +1507,8 @@ void Video::closeInternal(bool reset)
 
     delete m_rBuff;
 
-    av_free(m_ConvertedFrame);
-    av_free(m_DecodedFrame);
+    av_frame_free(&m_ConvertedFrame);
+    av_frame_free(&m_DecodedFrame);
 
     sws_freeContext(m_SwsCtx);
 

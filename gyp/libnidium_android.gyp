@@ -42,6 +42,7 @@
             ],
             'libraries': [
                 "-lskia",
+                "-lyogacore",
                 "-lzip",
                 "-ltranslator",
                 "-lpreprocessor",

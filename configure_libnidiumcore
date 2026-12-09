@@ -23,7 +23,7 @@ from konstructor import ROOT, OUTPUT
 Deps.set(
     "mozilla-central",
     "leveldb",
-    "http-parser",
+    "llhttp",
     "jsoncpp",
     Deps.Konstruct("network", "src/libapenetwork/configure")
 )
@@ -50,15 +50,21 @@ def leveldb():
 
     if Konstruct.config("android"):
         env.update(Variables.get("androidEnvClang"))
-        env.set("TARGET_OS", "OS_ANDROID_CROSSCOMPILE")
+
+    # HAVE_* : don't use the libraries that happen to be installed on the system
+    options = " ".join("-D%s=OFF" % (option) for option in (
+        "LEVELDB_BUILD_TESTS", "LEVELDB_BUILD_BENCHMARKS", "LEVELDB_INSTALL",
+        "HAVE_SNAPPY", "HAVE_CRC32C", "HAVE_TCMALLOC", "BUILD_SHARED_LIBS"))
 
     return {
-        "location": Deps.GitRepo("https://github.com/google/leveldb.git", tag="v1.20"),
-        # leveldb make doest not detect CXXFLAGS changes, so we force "make clean"
-        "build": ["make clean","make"],
-        "patchs": [os.path.join(CONFIGURE_PATH, "patch", "leveldb.patch")],
+        "chdir": "out",
+        "location": Deps.GitRepo("https://github.com/google/leveldb.git", tag="1.23"),
+        "build": [
+            "cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 %s .." % (options),
+            "ninja leveldb"
+        ],
         "env": env,
-        "outputs": ["out-static/libleveldb(.a|.lib)"]
+        "outputs": ["libleveldb(.a|.lib)"]
     }
 
 @Konstruct.hook("start")
@@ -95,23 +101,18 @@ def mozilla():
         ],
     }
 
-@Deps.register("http-parser")
-def httpParser():
-    env = Utils.Env()
-    if Konstruct.config("android"):
-        env.update(Variables.get("androidEnvClang"))
-
+@Deps.register("llhttp")
+def llhttp():
+    # The successor of http-parser. The release tags have the generated C sources,
+    # which are built with nidium (gyp/libnidiumcore.gyp)
     return {
-        "location": Deps.GitRepo("https://github.com/nodejs/http-parser.git", tag="v2.6.2"),
-        "build": ["make package"],
-        "env": env,
-        "outputs": ["libhttp_parser.a"]
+        "location": Deps.GitRepo("https://github.com/nodejs/llhttp.git", tag="release/v9.5.0")
     }
 
 @Deps.register("jsoncpp")
 def jsoncpp():
     return {
-        "location": Deps.GitRepo("https://github.com/open-source-parsers/jsoncpp.git", tag="1.7.2"),
+        "location": Deps.GitRepo("https://github.com/open-source-parsers/jsoncpp.git", tag="1.9.8"),
         "build": ["%s amalgamate.py" % (sys.executable)]
     }
 

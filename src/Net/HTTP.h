@@ -8,7 +8,7 @@
 
 #include <string>
 
-#include <http_parser.h>
+#include <llhttp.h>
 
 #include <ape_netlib.h>
 #include <ape_array.h>
@@ -231,7 +231,7 @@ public:
 
     struct HTTPData
     {
-        http_parser parser;
+        llhttp_t parser;
         bool parser_rdy;
         struct
         {
@@ -364,7 +364,7 @@ private:
     bool createConnection();
 
     uint64_t m_FileSize;
-    bool m_isParsing; // http_parser_execute is working
+    bool m_isParsing; // llhttp_execute is working
     HTTPRequest *m_Request;
     bool m_CanDoRequest;
     HTTPError m_PendingError;

@@ -83,7 +83,6 @@ target_link_libraries( # Specifies the target library.
                        preprocessor
                        angle_common
                        cares
-                       http_parser
                        js_static
                        mozglue
                        leveldb

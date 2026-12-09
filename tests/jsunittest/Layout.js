@@ -1,0 +1,114 @@
+/*
+   Copyright 2016 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+// Flexbox layout (Yoga) : check the position and the size of the children of a container
+
+(function() {
+
+// |style| : properties of the container, |children| : properties of each child
+function layout(style, children, callback) {
+    var container = new Canvas(200, 100);
+    container.position = "absolute";
+    container.left = 0;
+    container.top = 0;
+    Object.assign(container, style);
+
+    var canvases = children.map(function(props) {
+        var canvas = new Canvas(40, 20);
+        Object.assign(canvas, props);
+        container.add(canvas);
+        return canvas;
+    });
+
+    document.canvas.add(container);
+
+    // The layout is computed with the next frame
+    setTimeout(function() {
+        var boxes = canvases.map(function(canvas) {
+            var d = canvas.getDimensions();
+            return [d.left, d.top, d.width, d.height].map(Math.round).join(",");
+        });
+        container.removeFromParent();
+        callback(boxes);
+    }, 80);
+}
+
+function check(name, style, children, expected) {
+    Tests.registerAsync("Layout " + name, function(next) {
+        layout(style, children, function(boxes) {
+            Assert.equal(boxes.join(" "), expected.join(" "), "Unexpected layout");
+            next();
+        });
+    }, 2000);
+}
+
+check("row", {flexDirection: "row"}, [{}, {}, {flexGrow: 1}],
+      ["0,0,40,20", "40,0,40,20", "80,0,120,20"]);
+
+check("column", {flexDirection: "column", alignItems: "center"}, [{}, {}],
+      ["80,0,40,20", "80,20,40,20"]);
+
+check("justifyContent", {flexDirection: "row", justifyContent: "space-between"}, [{}, {}, {}],
+      ["0,0,40,20", "80,0,40,20", "160,0,40,20"]);
+
+check("justifyContent space-evenly", {flexDirection: "row", justifyContent: "space-evenly"}, [{}, {}, {}],
+      ["20,0,40,20", "80,0,40,20", "140,0,40,20"]);
+
+check("gap", {flexDirection: "row", gap: 10}, [{}, {}, {flexGrow: 1}],
+      ["0,0,40,20", "50,0,40,20", "100,0,100,20"]);
+
+check("gap in percents", {flexDirection: "row", gap: "10%"}, [{}, {}],
+      ["0,0,40,20", "60,0,40,20"]);
+
+check("rowGap & columnGap", {flexDirection: "row", flexWrap: "wrap", rowGap: 6, columnGap: 20},
+      [{width: 90}, {width: 90}, {width: 90}],
+      ["0,0,90,20", "110,0,90,20", "0,26,90,20"]);
+
+check("flexWrap", {flexDirection: "row", flexWrap: "wrap"}, [{width: 120}, {width: 120}],
+      ["0,0,120,20", "0,20,120,20"]);
+
+check("flexWrap nowrap", {flexDirection: "row", flexWrap: "nowrap"}, [{width: 120}, {width: 120}],
+      ["0,0,120,20", "120,0,120,20"]);
+
+check("alignContent", {flexDirection: "row", flexWrap: "wrap", alignContent: "flex-end"},
+      [{width: 120}, {width: 120}],
+      ["0,60,120,20", "0,80,120,20"]);
+
+check("alignContent space-between", {flexDirection: "row", flexWrap: "wrap", alignContent: "space-between"},
+      [{width: 120}, {width: 120}],
+      ["0,0,120,20", "0,80,120,20"]);
+
+// The percentages of a child out of the flow are relative to the padding box of its parent, like in CSS
+check("absolute child in percents", {paddingLeft: 10, paddingTop: 10, paddingRight: 10, paddingBottom: 10},
+      [{position: "absolute", left: 0, top: 0, width: "100%", height: "50%"}, {}],
+      ["0,0,200,50", "10,10,40,20"]);
+
+Tests.register("Layout properties", function() {
+    var canvas = new Canvas(10, 10);
+
+    Assert.equal(canvas.gap, undefined, "gap isn't set by default");
+
+    canvas.gap = 4;
+    canvas.rowGap = 6;
+    Assert.equal(canvas.gap, 4);
+    Assert.equal(canvas.rowGap, 6);
+    Assert.equal(canvas.columnGap, undefined);
+
+    canvas.gap = undefined;
+    Assert.equal(canvas.gap, undefined, "gap can be unset");
+
+    canvas.alignContent = "space-around";
+    Assert.equal(canvas.alignContent, "space-around");
+    Assert.equal(canvas.alignItems, "stretch", "alignContent doesn't change alignItems");
+
+    canvas.justifyContent = "space-evenly";
+    Assert.equal(canvas.justifyContent, "space-evenly");
+
+    canvas.flexWrap = "wrap-reverse";
+    Assert.equal(canvas.flexWrap, "wrap-reverse");
+});
+
+})();

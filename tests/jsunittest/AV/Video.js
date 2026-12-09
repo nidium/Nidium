@@ -56,11 +56,12 @@ Tests.register("Video.width/height", function() {
 });
 
 Tests.register("Video.duration", function() {
-    Assert.strictEqual(video.duration, 6, "Video duration is incorrect");
+    // FFmpeg 9.1 reports this file as 7.00s starting at 0 (4.4 : 6.98s starting at 0.017)
+    Assert.strictEqual(video.duration, 7, "Video duration is incorrect");
 });
 
 Tests.register("Video.bitrate", function() {
-    Assert.strictEqual(video.bitrate, 671356, "Unexpected bitrate");
+    Assert.strictEqual(video.bitrate, 669693, "Unexpected bitrate");
 });
 
 Tests.register("Video.metadata", function() {

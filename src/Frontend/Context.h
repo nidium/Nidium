@@ -26,7 +26,7 @@
 
 #include "Graphics/SurfaceCache.h"
 
-#include <Yoga.h>
+#include <yoga/Yoga.h>
 
 class GrDirectContext;
 

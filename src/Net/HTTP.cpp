@@ -60,25 +60,26 @@ static struct nidium_http_mime
 // }}}
 
 // {{{ HTTP Parser callbacks
-static int message_begin_cb(http_parser *p);
-static int headers_complete_cb(http_parser *p);
-static int message_complete_cb(http_parser *p);
-static int header_field_cb(http_parser *p, const char *buf, size_t len);
-static int header_value_cb(http_parser *p, const char *buf, size_t len);
-static int request_url_cb(http_parser *p, const char *buf, size_t len);
-static int body_cb(http_parser *p, const char *buf, size_t len);
+static int message_begin_cb(llhttp_t *p);
+static int headers_complete_cb(llhttp_t *p);
+static int message_complete_cb(llhttp_t *p);
+static int header_field_cb(llhttp_t *p, const char *buf, size_t len);
+static int header_value_cb(llhttp_t *p, const char *buf, size_t len);
+static int request_url_cb(llhttp_t *p, const char *buf, size_t len);
+static int body_cb(llhttp_t *p, const char *buf, size_t len);
 
-static http_parser_settings settings
+/* In the order of their declaration (llhttp_settings_t) */
+static llhttp_settings_t settings
     = {.on_message_begin    = message_begin_cb,
+       .on_url              = request_url_cb,
        .on_header_field     = header_field_cb,
        .on_header_value     = header_value_cb,
-       .on_url              = request_url_cb,
-       .on_body             = body_cb,
        .on_headers_complete = headers_complete_cb,
+       .on_body             = body_cb,
        .on_message_complete = message_complete_cb };
 
 
-static int message_begin_cb(http_parser *p)
+static int message_begin_cb(llhttp_t *p)
 {
     HTTP *nhttp = static_cast<HTTP *>(p->data);
 
@@ -91,7 +92,7 @@ static int message_begin_cb(http_parser *p)
     return 0;
 }
 
-static int headers_complete_cb(http_parser *p)
+static int headers_complete_cb(llhttp_t *p)
 {
     HTTP *nhttp = static_cast<HTTP *>(p->data);
 
@@ -99,10 +100,17 @@ static int headers_complete_cb(http_parser *p)
         buffer_append_char(nhttp->m_HTTP.m_Headers.tval, '\0');
     }
 
-    if (p->content_length == ULLONG_MAX) {
+    /* A response to HEAD has the headers of the content, but not the content */
+    int ret = nhttp->getRequest()
+                      && nhttp->getRequest()->m_Method
+                             == HTTPRequest::kHTTPMethod_Head
+                  ? 1
+                  : 0;
+
+    if (!(p->flags & F_CONTENT_LENGTH)) {
         nhttp->m_HTTP.m_ContentLength = 0;
         nhttp->headerEnded();
-        return 0;
+        return ret;
     }
 
     if (p->content_length > HTTP_MAX_CL) {
@@ -112,10 +120,10 @@ static int headers_complete_cb(http_parser *p)
     nhttp->m_HTTP.m_ContentLength = p->content_length;
     nhttp->headerEnded();
 
-    return 0;
+    return ret;
 }
 
-static int message_complete_cb(http_parser *p)
+static int message_complete_cb(llhttp_t *p)
 {
     HTTP *nhttp = static_cast<HTTP *>(p->data);
 
@@ -124,7 +132,7 @@ static int message_complete_cb(http_parser *p)
     return 0;
 }
 
-static int header_field_cb(http_parser *p, const char *buf, size_t len)
+static int header_field_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTP *nhttp = static_cast<HTTP *>(p->data);
 
@@ -153,7 +161,7 @@ static int header_field_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int header_value_cb(http_parser *p, const char *buf, size_t len)
+static int header_value_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTP *nhttp = static_cast<HTTP *>(p->data);
 
@@ -180,12 +188,12 @@ static int header_value_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int request_url_cb(http_parser *p, const char *buf, size_t len)
+static int request_url_cb(llhttp_t *p, const char *buf, size_t len)
 {
     return 0;
 }
 
-static int body_cb(http_parser *p, const char *buf, size_t len)
+static int body_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTP *nhttp = static_cast<HTTP *>(p->data);
 
@@ -216,7 +224,7 @@ nidium_http_connected(ape_socket *s, ape_global *ape, void *socket_arg)
 
     if (nhttp == NULL) return;
 
-    http_parser_init(&nhttp->m_HTTP.parser, HTTP_RESPONSE);
+    llhttp_init(&nhttp->m_HTTP.parser, HTTP_RESPONSE, &settings);
     nhttp->m_HTTP.parser.data = nhttp;
     nhttp->m_HTTP.parser_rdy  = true;
 
@@ -256,7 +264,8 @@ nidium_http_disconnect(ape_socket *s, ape_global *ape, void *socket_arg)
     nhttp->clearTimeout();
 
     if (!nhttp->isParsing() && nhttp->m_HTTP.parser_rdy) {
-        http_parser_execute(&nhttp->m_HTTP.parser, &settings, NULL, 0);
+        /* End of the content, when its length isn't known */
+        llhttp_finish(&nhttp->m_HTTP.parser);
     }
 
     nhttp->m_CurrentSock = NULL;
@@ -278,7 +287,7 @@ static void nidium_http_read(ape_socket *s,
                              ape_global *ape,
                              void *socket_arg)
 {
-    size_t nparsed;
+    llhttp_errno_t err;
     HTTP *nhttp = static_cast<HTTP *>(s->ctx);
 
     if (nhttp == NULL || nhttp->m_HTTP.m_Ended) {
@@ -286,15 +295,16 @@ static void nidium_http_read(ape_socket *s,
     }
 
     nhttp->parsing(true);
-    nparsed = http_parser_execute(&nhttp->m_HTTP.parser, &settings,
-                                  reinterpret_cast<const char *>(data), len);
+    err = llhttp_execute(&nhttp->m_HTTP.parser,
+                         reinterpret_cast<const char *>(data), len);
     nhttp->parsing(false);
 
-    if (nparsed != len && !nhttp->m_HTTP.m_Ended) {
+    if (err != HPE_OK && !nhttp->m_HTTP.m_Ended) {
+        const char *reason = llhttp_get_error_reason(&nhttp->m_HTTP.parser);
+
         ndm_logf(NDM_LOG_ERROR, "HTTP",
-                 "(socket %p) Parser returned %ld with error %s", s,
-                 static_cast<unsigned long>(nparsed),
-                 http_errno_description(HTTP_PARSER_ERRNO(&nhttp->m_HTTP.parser)));
+                 "(socket %p) Parser returned the error %s (%s)", s,
+                 llhttp_errno_name(err), reason ? reason : "");
 
         nhttp->setPendingError(HTTP::ERROR_RESPONSE);
 
@@ -440,7 +450,7 @@ void HTTP::stopRequest(bool timeout)
         this->clearState();
 
         if (!m_isParsing && m_HTTP.parser_rdy) {
-            http_parser_execute(&m_HTTP.parser, &settings, NULL, 0);
+            llhttp_finish(&m_HTTP.parser);
         }
 
         m_CanDoRequest = true;

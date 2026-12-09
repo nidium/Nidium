@@ -11,7 +11,7 @@
         '<(third_party_path)/ffmpeg/',
         '<(third_party_path)/libcoroutine/source/',
         '<(third_party_path)/basekit/source/',
-        '<(third_party_path)/SDL2/include/',
+        '<(third_party_path)/SDL3/include/',
     ],
     'sources': [
         '<(nidium_av_path)AV.cpp',

@@ -6,7 +6,7 @@
 #ifndef net_httpparser_h__
 #define net_httpparser_h__
 
-#include <http_parser.h>
+#include <llhttp.h>
 #include <ape_array.h>
 
 namespace Nidium {
@@ -33,7 +33,7 @@ public:
         kPrevState_Value
     };
 
-    http_parser m_Parser;
+    llhttp_t m_Parser;
     struct
     {
         ape_array_t *list;

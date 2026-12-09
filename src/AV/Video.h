@@ -9,6 +9,8 @@
 #include <pthread.h>
 #include <stdint.h>
 
+#include <atomic>
+
 #include <ape_netlib.h>
 
 #include "Audio.h"
@@ -78,7 +80,9 @@ public:
     {
         uint8_t *data;
         double pts;
-        Frame() : data(NULL), pts(0){};
+        /* Value of m_SeekSerial when the frame was decoded */
+        int serial;
+        Frame() : data(NULL), pts(0), serial(0){};
     };
 
     TimerItem *m_Timers[NIDIUM_VIDEO_BUFFER_SAMPLES];
@@ -121,6 +125,13 @@ public:
     unsigned char *m_AvioBuffer;
     uint8_t *m_Frames[NIDIUM_VIDEO_BUFFER_SAMPLES];
     int m_FramesIdx;
+    /*
+        A seek can be requested (main thread) while the decode thread is
+        filling the frames buffer : every seek gets a serial, and the frames
+        decoded for an older one are dropped instead of being displayed.
+    */
+    std::atomic<int> m_SeekSerial{ 0 };
+    int m_DecodeSerial = 0;
     AVFrame *m_DecodedFrame;
     AVFrame *m_ConvertedFrame;
     char *m_Filename = nullptr;
@@ -186,6 +197,7 @@ private:
     bool processAudio();
     bool processVideo();
     bool processFrame(AVFrame *frame);
+    int decodePacket(AVPacket *packet, AVFrame *frame);
     bool convertFrame(AVFrame *frame, uint8_t *dst);
 
     int64_t syncVideo(int64_t pts);

@@ -15,7 +15,7 @@
             'interface.gypi',
         ],
         'include_dirs': [
-            '<(third_party_path)/SDL2/include/',
+            '<(third_party_path)/SDL3/include/',
         ],
         'conditions': [
             ['nidium_enable_breakpad==1', {
@@ -44,10 +44,11 @@
                 'link_settings': {
                     'libraries': [
                         '-lskia',
+                        '-lyogacore',
                         '-ltranslator',
                         '-lpreprocessor',
                         '-langle_common',
-                        '-lSDL2',
+                        '-lSDL3',
                         '-lGL',
                         '-lfreetype',
                         '-lrt',
@@ -95,9 +96,8 @@
                     'libraries': [
                         '$(SDKROOT)/System/Library/Frameworks/Carbon.framework',
                         '$(SDKROOT)/System/Library/Frameworks/ForceFeedback.framework',
-                        # Needed by SDL2
-                        '$(SDKROOT)/System/Library/Frameworks/CoreHaptics.framework',
-                        '$(SDKROOT)/System/Library/Frameworks/GameController.framework',
+                        # Needed by SDL3
+                        '$(SDKROOT)/System/Library/Frameworks/UniformTypeIdentifiers.framework',
                         '$(SDKROOT)/System/Library/Frameworks/Metal.framework',
                         '$(SDKROOT)/System/Library/Frameworks/QuartzCore.framework',
                         '$(SDKROOT)/System/Library/Frameworks/IOKit.framework',
@@ -108,10 +108,11 @@
                         # the link order)
                         'libjs_static.a',
                         'libskia.a',
+                        'libyogacore.a',
                         'libtranslator.a',
                         'libpreprocessor.a',
                         'libangle_common.a',
-                        'libSDL2.a',
+                        'libSDL3.a',
                         'libzip.a',
                         'libbz2.dylib',
                         'libiconv.dylib'

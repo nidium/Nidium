@@ -105,6 +105,7 @@ if (args["file"]) {
             'Image.js',
             'Canvas.js',
             'CanvasPixels.js',
+            'Layout.js',
             'DB.js', // Only for frontend, because server does not support "cache://"
         ]);
     }

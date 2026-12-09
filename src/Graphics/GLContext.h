@@ -13,7 +13,7 @@
 
 #include "Frontend/Context.h"
 
-typedef void *SDL_GLContext;
+typedef struct SDL_GLContextState *SDL_GLContext;
 struct GrGLInterface;
 
 namespace Nidium {

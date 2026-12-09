@@ -19,24 +19,25 @@ namespace Net {
 // }}}
 
 // {{{ Callbacks
-static int message_begin_cb(http_parser *p);
-static int headers_complete_cb(http_parser *p);
-static int message_complete_cb(http_parser *p);
-static int header_field_cb(http_parser *p, const char *buf, size_t len);
-static int header_value_cb(http_parser *p, const char *buf, size_t len);
-static int request_url_cb(http_parser *p, const char *buf, size_t len);
-static int body_cb(http_parser *p, const char *buf, size_t len);
+static int message_begin_cb(llhttp_t *p);
+static int headers_complete_cb(llhttp_t *p);
+static int message_complete_cb(llhttp_t *p);
+static int header_field_cb(llhttp_t *p, const char *buf, size_t len);
+static int header_value_cb(llhttp_t *p, const char *buf, size_t len);
+static int request_url_cb(llhttp_t *p, const char *buf, size_t len);
+static int body_cb(llhttp_t *p, const char *buf, size_t len);
 
-static http_parser_settings settings
+/* In the order of their declaration (llhttp_settings_t) */
+static llhttp_settings_t settings
     = {.on_message_begin    = message_begin_cb,
+       .on_url              = request_url_cb,
        .on_header_field     = header_field_cb,
        .on_header_value     = header_value_cb,
-       .on_url              = request_url_cb,
-       .on_body             = body_cb,
        .on_headers_complete = headers_complete_cb,
+       .on_body             = body_cb,
        .on_message_complete = message_complete_cb };
 
-static int message_begin_cb(http_parser *p)
+static int message_begin_cb(llhttp_t *p)
 {
     HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
 
@@ -47,7 +48,7 @@ static int message_begin_cb(http_parser *p)
     return 0;
 }
 
-static int message_complete_cb(http_parser *p)
+static int message_complete_cb(llhttp_t *p)
 {
     HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
 
@@ -56,7 +57,7 @@ static int message_complete_cb(http_parser *p)
     return 0;
 }
 
-static int body_cb(http_parser *p, const char *buf, size_t len)
+static int body_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
 
@@ -78,7 +79,7 @@ static int body_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int header_field_cb(http_parser *p, const char *buf, size_t len)
+static int header_field_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
 
@@ -107,7 +108,7 @@ static int header_field_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int header_value_cb(http_parser *p, const char *buf, size_t len)
+static int header_value_cb(llhttp_t *p, const char *buf, size_t len)
 {
     HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
 
@@ -133,12 +134,12 @@ static int header_value_cb(http_parser *p, const char *buf, size_t len)
     return 0;
 }
 
-static int request_url_cb(http_parser *p, const char *buf, size_t len)
+static int request_url_cb(llhttp_t *p, const char *buf, size_t len)
 {
     return 0;
 }
 
-static int headers_complete_cb(http_parser *p)
+static int headers_complete_cb(llhttp_t *p)
 {
     HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
 
@@ -146,7 +147,7 @@ static int headers_complete_cb(http_parser *p)
         buffer_append_char(nhttp->m_Headers.tval, '\0');
     }
 
-    if (p->content_length == ULLONG_MAX) {
+    if (!(p->flags & F_CONTENT_LENGTH)) {
         nhttp->m_Contentlength = 0;
         nhttp->HTTPHeaderEnded();
         return 0;
@@ -166,20 +167,23 @@ static int headers_complete_cb(http_parser *p)
 // {{{ Implementation
 bool HTTPParser::HTTPParse(const char *data, size_t len)
 {
-    size_t nparsed;
+    llhttp_errno_t err = llhttp_execute(&m_Parser, data, len);
 
-    nparsed = http_parser_execute(&m_Parser, &settings,
-                                  static_cast<const char *>(data), len);
+    if (err == HPE_PAUSED_UPGRADE) {
+        /* The parser stops after the response switching to another protocol */
+        const char *rest = llhttp_get_error_pos(&m_Parser);
+        size_t nparsed   = rest ? rest - data : len;
 
-    if (m_Parser.upgrade) {
         this->HTTPOnUpgrade();
 
         if (nparsed < len) {
             this->HTTPOnData(data + nparsed, len - nparsed);
         }
+
+        return true;
     }
 
-    return nparsed != 0;
+    return err == HPE_OK;
 }
 
 void HTTPParser::HTTPClearState()
@@ -194,7 +198,7 @@ void HTTPParser::HTTPClearState()
 
 HTTPParser::HTTPParser() : m_Data(NULL), m_Ended(0), m_Contentlength(0)
 {
-    http_parser_init(&m_Parser, HTTP_RESPONSE);
+    llhttp_init(&m_Parser, HTTP_RESPONSE, &settings);
     m_Parser.data = this;
 
     m_Headers.prevstate = kPrevState_Nothing;
