@@ -10,7 +10,6 @@
 #include <stdbool.h>
 #include <pthread.h>
 
-#include "Core/Atomic.h"
 
 namespace Nidium {
 namespace Core {
@@ -63,7 +62,7 @@ void *TaskManager::workerInfo::work()
 
             task->getFunction()(task);
 
-            Atomic::Dec(&managed->m_TaskQueued);
+            managed->m_TaskQueued--;
             /* |managed| can be deleted as soon as it's unlocked */
             managed->unlockTasks();
 
@@ -272,7 +271,7 @@ void Managed::addTask(Task *task)
 
     task->setObject(this);
 
-    Atomic::Inc(&m_TaskQueued);
+    m_TaskQueued++;
 
     m_Worker->addTask(task);
 }

@@ -259,8 +259,9 @@ JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
     JSAutoByteString curl(cx, url);
 
     char *durl = strdup(curl.ptr());
-    char *host = static_cast<char *>(calloc(curl.length(), sizeof(char)));
-    char *path = static_cast<char *>(calloc(curl.length(), sizeof(char)));
+    /* At least the final 0, for an empty URL */
+    char *host = static_cast<char *>(calloc(curl.length() + 1, sizeof(char)));
+    char *path = static_cast<char *>(calloc(curl.length() + 1, sizeof(char)));
 
     u_short port         = 80;
     u_short default_port = 80;

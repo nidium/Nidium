@@ -14,7 +14,6 @@
 #include <ape_netlib.h>
 #include <ape_events_loop.h>
 
-#include "Core/Atomic.h"
 #include "Core/Events.h"
 
 namespace Nidium {
@@ -46,7 +45,7 @@ static void Messages_handle()
 
         Messages *obj = static_cast<Messages *>(msg->dest());
 
-        Atomic::Dec(&obj->_m_CountMessagePending);
+        obj->_m_CountMessagePending--;
 
         g_HandledCount++;
 
@@ -146,7 +145,7 @@ void Messages::postMessage(SharedMessages::Message *msg, bool forceAsync)
 
     msg->setDest(this);
 
-    Atomic::Inc(&_m_CountMessagePending);
+    _m_CountMessagePending++;
 
     /*
        Check if the message can be posted synchronously :

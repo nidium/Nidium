@@ -191,15 +191,29 @@ nidium_dependency(rapidxml VERSION 1.13
 set(skia_url https://github.com/google/skia/archive/0cd6a16081498b2188f2ddb680e7d17f2e951fe5.tar.gz)
 set(skia_sha256 7b00ec4c7dfd46a070572df7a5b397a569641bceb36c7c009d1a800e8ee79480)
 if(APPLE)
+    # With the address sanitizer the headers of Skia add a member to its arrays
+    # (SK_SANITIZE_ADDRESS) : nidium needs a Skia built with it too, kept next to
+    # the normal one.
+    set(skia_out out/Static)
+    set(skia_variant "")
+    set(skia_flags "")
+    if(NIDIUM_SANITIZE MATCHES "address")
+        set(skia_out out/Static-asan)
+        set(skia_variant VARIANT asan)
+        foreach(lang C CXX OBJC OBJCXX)
+            string(APPEND skia_flags " -DCMAKE_${lang}_FLAGS=-fsanitize=address")
+        endforeach()
+    endif()
     # cmake/skia replaces GN : no depot_tools, no third party sources
     nidium_dependency(skia VERSION m159
         URL ${skia_url}
         SHA256 ${skia_sha256}
-        BUILD_DIR out/Static
-        BUILD "${cmake_configure} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia' '${CMAKE_SOURCE_DIR}/cmake/skia'"
+        ${skia_variant}
+        BUILD_DIR ${skia_out}
+        BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia' '${CMAKE_SOURCE_DIR}/cmake/skia'"
               "${cmake_build}"
         WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
-        LIBRARIES out/Static/libskia.a)
+        LIBRARIES ${skia_out}/libskia.a)
 else()
     # Never built since Skia was updated
     string(JOIN " " skia_args

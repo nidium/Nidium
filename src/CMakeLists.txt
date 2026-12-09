@@ -37,9 +37,9 @@ target_compile_definitions(nidium-options INTERFACE
     $<$<CONFIG:Debug>:NIDIUM_DEBUG>
     $<$<CONFIG:Debug>:DEBUG>
     $<$<CONFIG:Debug>:_DEBUG>)
-if(NIDIUM_ASAN)
-    target_compile_options(nidium-options INTERFACE -fsanitize=address)
-    target_link_options(nidium-options INTERFACE -fsanitize=address)
+if(NIDIUM_SANITIZE)
+    target_compile_options(nidium-options INTERFACE -fsanitize=${NIDIUM_SANITIZE} -fno-omit-frame-pointer)
+    target_link_options(nidium-options INTERFACE -fsanitize=${NIDIUM_SANITIZE})
 endif()
 
 add_library(apenetwork-deps INTERFACE)

@@ -30,9 +30,10 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
-  graphical dependency). The debug and release builds are independent, both can be built at any time.
+  graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
+  at any time.
 - Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
-  `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_ASAN`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
+  `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
   some of its files depend on `NIDIUM_PRODUCT_FRONTEND`.
@@ -84,6 +85,29 @@ Expected on macOS: the 108 server tests pass, and 207 of the 211 frontend ones. 
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (93 tests) and `network-unittests` (58 tests) in the directory of the executables, all pass.
+
+Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
+
+```sh
+cmake --preset sanitize && cmake --build --preset sanitize        # ASan + UBSan : build/sanitize/bin (server, gtest)
+cmake --preset sanitize -B build/tsan -DNIDIUM_SANITIZE=thread -DNIDIUM_BIN_DIR=$PWD/build/tsan/bin   # TSan
+cmake --preset sanitize-frontend && cmake --build --preset sanitize-frontend   # ASan + UBSan : bin-sanitize/nidium.app
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ../../build/sanitize/bin/nidium-server unittests.js ...
+```
+
+- The address sanitizer changes the layout of the classes of Skia (`SK_SANITIZE_ADDRESS` adds a member to `TArray`): the
+  frontend then needs a Skia built with it, which cmake builds next to the normal one (`out/Static-asan`). A crash in
+  `GrGLInterface::validate()` at startup means the two don't match.
+- Leaks aren't detected on macOS (`detect_leaks` isn't supported by the clang of Xcode).
+
+Other tools:
+
+- `.clang-format` describes the style, but the tree was never formatted in one pass: format the lines you change
+  (`git clang-format`), not whole files. `clang-format` is in Xcode (`xcrun clang-format`).
+- `.clang-tidy` has the checks worth reading (155 findings left in December 2026, mostly style and false positives of the
+  analyzer). `clang-tidy` isn't in Xcode: `brew install llvm`, then
+  `run-clang-tidy -p build/release -extra-arg=-isysroot -extra-arg=$(xcrun --show-sdk-path) 'src/(Core|IO|Net)/'`.
+- `tests/bench` is a benchmark application (N canvases; static, moving, repainted or idle), see its README.
 
 ## Architecture
 

@@ -2,6 +2,7 @@
 build
 bin
 bin-debug
+bin-sanitize
 tests/jsautotest/autotests.js
 **.pyc
 **.venv

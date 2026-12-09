@@ -1,0 +1,18 @@
+# Benchmark application
+
+`index.nml` creates N small canvases and measures the time between two frames.
+
+    tests/bench/run.sh --n=1000 --mode=static
+
+| mode | what runs at each frame |
+|---|---|
+| `static` | nothing changes, but a `requestAnimationFrame()` loop keeps the frames coming: the cost of composing N canvases |
+| `move` | the `left` of every canvas changes: layout and composition |
+| `paint` | every canvas is drawn again |
+| `idle` | no script runs at all: what an application at rest costs (nothing should be drawn) |
+
+`--n` is the number of canvases (default 200) and `--size` their size in pixels (default 40).
+
+The application prints a `BENCH` line every second (average and maximum time between frames, time spent in the
+script), `run.sh` adds the CPU used by the process. Compare the same mode before and after a change, on the same
+machine: the numbers mean nothing alone. `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame even when nothing changed.

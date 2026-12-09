@@ -8,6 +8,7 @@
 
 #include <pthread.h>
 #include <stdint.h>
+#include <atomic>
 
 #include "Core/Args.h"
 
@@ -135,8 +136,9 @@ public:
 private:
     struct
     {
-        int count;
-        int asyncCount;
+        /* Written with the lock held, read without it */
+        std::atomic<int> count;
+        std::atomic<int> asyncCount;
         Message *head;
         Message *queue;
         pthread_mutex_t lock;

@@ -44,7 +44,12 @@ option(NIDIUM_UI_CONSOLE "Frontend: console window" ON)
 option(NIDIUM_EMBED "Frontend: package src/Embed in the executable, instead of reading it at run time" OFF)
 option(NIDIUM_GL_DEBUG "Frontend: check the errors of OpenGL after each call" ${debug})
 option(NIDIUM_SERVER_NO_FORK "Server: run the JS in the main process, to debug it" OFF)
-option(NIDIUM_ASAN "Build nidium with the address sanitizer" OFF)
+option(NIDIUM_ASAN "Build nidium with the address sanitizer (same as NIDIUM_SANITIZE=address)" OFF)
+set(NIDIUM_SANITIZE "" CACHE STRING
+    "Sanitizers nidium is built with, as given to -fsanitize : address,undefined or thread. The dependencies aren't instrumented")
+if(NIDIUM_ASAN AND NOT NIDIUM_SANITIZE)
+    set(NIDIUM_SANITIZE address)
+endif()
 option(NIDIUM_UNIT_TESTS "Build the C++ unit tests (gtest)" OFF)
 
 # The frontend looks for src/Embed next to the directory of its bundle : the

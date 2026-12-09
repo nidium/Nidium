@@ -25,11 +25,38 @@
             "inherits": "release",
             "binaryDir": "${sourceDir}/build/server",
             "cacheVariables": { "NIDIUM_FRONTEND": "OFF" }
+        },
+        {
+            "name": "sanitize",
+            "displayName": "Sanitizers",
+            "description": "nidium-server and the unit tests with the address and undefined behavior sanitizers, in build/sanitize (executables in build/sanitize/bin). -DNIDIUM_SANITIZE=thread for the thread sanitizer",
+            "inherits": "server",
+            "binaryDir": "${sourceDir}/build/sanitize",
+            "cacheVariables": {
+                "NIDIUM_SANITIZE": "address,undefined",
+                "NIDIUM_UNIT_TESTS": "ON",
+                "NIDIUM_SERVER_NO_FORK": "ON",
+                "NIDIUM_BIN_DIR": "${sourceDir}/build/sanitize/bin"
+            }
+        },
+        {
+            "name": "sanitize-frontend",
+            "displayName": "Sanitizers (frontend)",
+            "description": "nidium.app with the address and undefined behavior sanitizers, in build/sanitize-frontend (executable in bin-sanitize/). Builds a second Skia, with the address sanitizer",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/sanitize-frontend",
+            "cacheVariables": {
+                "NIDIUM_SANITIZE": "address,undefined",
+                "NIDIUM_SERVER": "OFF",
+                "NIDIUM_BIN_DIR": "${sourceDir}/bin-sanitize"
+            }
         }
     ],
     "buildPresets": [
         { "name": "release", "configurePreset": "release" },
         { "name": "debug", "configurePreset": "debug" },
-        { "name": "server", "configurePreset": "server" }
+        { "name": "server", "configurePreset": "server" },
+        { "name": "sanitize", "configurePreset": "sanitize" },
+        { "name": "sanitize-frontend", "configurePreset": "sanitize-frontend" }
     ]
 }

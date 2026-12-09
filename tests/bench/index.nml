@@ -1,0 +1,9 @@
+<application>
+    <meta>
+        <title>nidium bench</title>
+        <viewport>960x600</viewport>
+        <identifier>com.nidium.bench</identifier>
+    </meta>
+    <assets><script src="main.js"></script></assets>
+    <layout></layout>
+</application>

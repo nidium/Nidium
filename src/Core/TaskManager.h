@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <pthread.h>
+#include <atomic>
 
 #include "Core/Messages.h"
 #include "Core/SharedMessages.h"
@@ -155,7 +156,7 @@ public:
     void addTask(Task *task);
     void lockTasks();
     void unlockTasks();
-    int32_t m_TaskQueued;
+    std::atomic<int32_t> m_TaskQueued;
 
 private:
     TaskManager *m_Manager;

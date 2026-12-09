@@ -25,7 +25,7 @@ public:
     ~SurfaceCache(){};
 
     void emptyCache() {
-        m_Store.empty();
+        m_Store.clear();
     }
 
     void addToCache(int width, int height, std::shared_ptr<CanvasSurface> cs);

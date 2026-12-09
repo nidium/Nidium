@@ -7,6 +7,7 @@
 #define core_messages_h__
 
 #include <pthread.h>
+#include <atomic>
 #include <set>
 
 #include "Core/SharedMessages.h"
@@ -66,7 +67,7 @@ public:
     SharedMessages *getSharedMessages();
 
 
-    int32_t _m_CountMessagePending = 0;
+    std::atomic<int32_t> _m_CountMessagePending{0};
 protected:
     void cleanupMessages();
 

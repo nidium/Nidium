@@ -77,11 +77,15 @@ CanvasHandler::CanvasHandler(float width,
     memset(&m_MousePosition, 0, sizeof(m_MousePosition));
 
     m_MousePosition.consumed = true;
-    m_Content.width  = p_Width;
-    m_Content.height = p_Height;
+    /* NaN when the size is left to the layout : not a valid int */
+    float contentWidth  = p_Width;
+    float contentHeight = p_Height;
 
-    m_Content._width  = p_Width;
-    m_Content._height = p_Height;
+    m_Content.width  = isnan(contentWidth) ? 0 : static_cast<int>(contentWidth);
+    m_Content.height = isnan(contentHeight) ? 0 : static_cast<int>(contentHeight);
+
+    m_Content._width  = m_Content.width;
+    m_Content._height = m_Content.height;
 
     m_Content.scrollLeft = 0;
     m_Content.scrollTop  = 0;

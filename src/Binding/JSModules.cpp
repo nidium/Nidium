@@ -364,7 +364,10 @@ JS::Value JSModule::require(char *name)
                     JS::RootedValue rval(m_Cx);
                     JS::RootedValueArray<2> args(m_Cx);
 
-                    JSUtils::StrToJsval(m_Cx, m_FilePath->path(), strlen(cmodule->m_FilePath->path()), &filename, "utf-8");
+                    /* The path of the component, not the one of the module requiring it */
+                    const char *componentPath = cmodule->m_FilePath->path();
+
+                    JSUtils::StrToJsval(m_Cx, componentPath, strlen(componentPath), &filename, "utf-8");
 
                     lst.set(Frontend::NML::BuildLST(m_Cx, data));
                     if (!lst || JS_IsExceptionPending(m_Cx)) {

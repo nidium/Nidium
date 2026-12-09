@@ -315,6 +315,11 @@ bool JSGlobal::JS_clearTimeout(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
+    /* Not the identifier of a timer (NaN, negative...) : nothing to clear */
+    if (!(identifier >= 1 && identifier < 9007199254740992.0)) {
+        return true;
+    }
+
     APE_timer_clearbyid(static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
                         static_cast<uint64_t>(identifier), 0);
 

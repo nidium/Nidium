@@ -8,6 +8,7 @@
 
 #include "Binding/JSApi.h"
 #include <assert.h>
+#include <mutex>
 #include <string>
 
 #include "Binding/JSMacros.h"
@@ -125,16 +126,24 @@ public:
         if (jsclass == ClassMapper<T>::GetJSClass()) {
             JSClassOps *ops = ClassMapper<T>::GetJSClassOps();
 
-            assert(jsclass->name == NULL || strcmp(jsclass->name, name) == 0);
+            /*
+                The class is shared by all the contexts : each Thread exposes
+                it again, possibly at the same time.
+            */
+            static std::once_flag initialized;
 
-            jsclass->name   = name;
-            jsclass->flags |= jsflags | JSCLASS_FOREGROUND_FINALIZE;
+            std::call_once(initialized, [&]() {
+                jsclass->name   = name;
+                jsclass->flags |= jsflags | JSCLASS_FOREGROUND_FINALIZE;
 
-            ops->finalize = ClassMapper<T>::JSFinalizer;
+                ops->finalize = ClassMapper<T>::JSFinalizer;
 
-            if (flags & kJSTracer_ExposeFlag) {
-                ops->trace = ClassMapper<T>::JSTrace;
-            }
+                if (flags & kJSTracer_ExposeFlag) {
+                    ops->trace = ClassMapper<T>::JSTrace;
+                }
+            });
+
+            assert(strcmp(jsclass->name, name) == 0);
         }
 
         JS::RootedObject sparent(cx);
@@ -166,7 +175,13 @@ public:
         JS::HandleObject parent = nullptr)
     {
         JSClass *jsclass = T::GetJSClass();
-        jsclass->name    = name;
+
+        /* Shared by all the contexts, see ExposeClass() */
+        static std::once_flag initialized;
+
+        std::call_once(initialized, [&]() {
+            jsclass->name = name;
+        });
 
         JS::RootedObject ret(cx, JS_NewObject(cx, jsclass));
 

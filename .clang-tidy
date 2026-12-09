@@ -1,0 +1,28 @@
+# Checks worth reading on this code base. Run on a file or on everything :
+#   clang-tidy -p build/release src/Core/Path.cpp
+#   run-clang-tidy -p build/release 'src/(Core|IO|Net|Binding|Graphics|Frontend|AV|Server)/'
+# (clang-tidy of LLVM : brew install llvm, it isn't in Xcode)
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-reserved-identifier,
+  -bugprone-macro-parentheses,
+  -bugprone-branch-clone,
+  -bugprone-switch-missing-default-case,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-casting-through-void,
+  -bugprone-signed-bitwise,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-assignment-in-selection-statement,
+  -bugprone-exception-escape,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-security.insecureAPI.strcpy,
+  performance-*,
+  -performance-enum-size,
+  misc-redundant-expression,
+  misc-unused-using-decls
+HeaderFilterRegex: 'src/(Core|IO|Net|Binding|Graphics|Frontend|AV|Server|Interface)/.*'
