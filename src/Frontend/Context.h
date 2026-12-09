@@ -145,6 +145,16 @@ public:
         new frame of a video, an event of the window) calls requestFrame().
     */
     void requestFrame();
+
+    /*
+        Time of the refresh of the display the next frame is drawn for, given
+        to the requestAnimationFrame() callbacks. Without it they get the
+        time the frame starts at.
+    */
+    void setFrameTime(uint64_t time)
+    {
+        m_FrameTime = time;
+    }
     bool needsFrame();
 
     // called during offline rendering
@@ -223,6 +233,7 @@ private:
 
     /* See needsFrame() */
     int m_FramesNeeded           = 0;
+    uint64_t m_FrameTime         = 0;
     uint64_t m_FrameEntryCount   = 0;
     uint64_t m_FrameMessageCount = 0;
 

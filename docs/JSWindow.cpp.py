@@ -210,11 +210,13 @@ FunctionDoc( "Window.openFileDialog", "Opens a file selection dialog.",
     NO_Returns
 )
 
-FunctionDoc( "Window.requestAnimationFrame", "Execute a callback for the next frame.",
+FunctionDoc( "Window.requestAnimationFrame", """Execute a callback for the next frame.
+
+Frames follow the refresh rate of the display. An application that has nothing to draw doesn't get any: a callback that always asks for the next frame keeps the application drawing.""",
     SeesDocs( "global.window|Window|Window.requestAnimationFrame|Window.setFrame" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
-    [ CallbackDoc( "fn", "The callback function", [ParamDoc( "list", "List of the selected items", "[string]", NO_Default, IS_Obligated ) ] ) ],
+    [ CallbackDoc( "fn", "The callback function", [ParamDoc( "timestamp", "Time of the frame in milliseconds (monotonic, with decimals). On macOS it is the time the frame will be displayed at, with regular steps (8.33ms at 120Hz); a longer step means that a refresh of the display was missed", "float", NO_Default, IS_Obligated ) ] ) ],
     NO_Returns
 )
 

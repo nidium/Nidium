@@ -108,7 +108,7 @@ bool UIInterface::createWindow(int width, int height)
         /*
             Enable vertical sync
         */
-        if (!SDL_GL_SetSwapInterval(NIDIUM_VSYNC)) {
+        if (!SDL_GL_SetSwapInterval(m_DisplayPaced ? 0 : NIDIUM_VSYNC)) {
             ndm_log(NDM_LOG_ERROR, "UIInterface", "Can't vsync");
         }
 
@@ -157,6 +157,9 @@ void UIInterface::handleEvent(const SDL_Event *event)
             if (window) {
                 window->windowBlur();
             }
+            break;
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+            this->onDisplayChanged();
             break;
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_DOWN:
@@ -332,9 +335,86 @@ void UIInterface::handleEvent(const SDL_Event *event)
     }
 }
 
+/* The display link stopped (display asleep...) if it didn't tick for this long */
+#define NIDIUM_DISPLAY_TICK_TIMEOUT_NS (100 * 1000000ULL)
+
+void UIInterface::startDisplayPacing()
+{
+    if (m_DisplayPaced
+        || !APE_loop_add_wakeup_callback(m_Gnet, UIInterface::DisplayWakeup,
+                                         this)) {
+        return;
+    }
+
+    m_DisplayPaced = true;
+
+    /* The frames are started by the display : the swap doesn't wait for it */
+    if (m_MainGLCtx) {
+        this->makeMainGLCurrent();
+        SDL_GL_SetSwapInterval(0);
+    }
+}
+
+void UIInterface::stopDisplayPacing()
+{
+    if (!m_DisplayPaced) {
+        return;
+    }
+
+    APE_loop_remove_wakeup_callback(m_Gnet, UIInterface::DisplayWakeup, this);
+
+    m_DisplayPaced = false;
+
+    if (m_MainGLCtx) {
+        this->makeMainGLCurrent();
+        SDL_GL_SetSwapInterval(NIDIUM_VSYNC);
+    }
+}
+
+/* From the thread of the display link */
+void UIInterface::displayTick(uint64_t time)
+{
+    m_DisplayTickTime.store(time);
+
+    /* Not handled yet (a long frame) : this refresh is skipped */
+    if (!m_DisplayTickPending.exchange(true)) {
+        APE_loop_wakeup(m_Gnet);
+    }
+}
+
+/* The loop was woken up, maybe by something else */
+void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
+{
+    UIInterface *uii = static_cast<UIInterface *>(arg);
+
+    if (!uii->m_DisplayTickPending.exchange(false)) {
+        return;
+    }
+
+    uii->m_LastDisplayTick = Core::Utils::GetTick();
+
+    uii->tick(uii->m_DisplayTickTime.load());
+}
+
 int UIInterface::HandleEvents(void *arg)
 {
     UIInterface *uii = static_cast<UIInterface *>(arg);
+
+    if (uii->m_DisplayPaced
+        && Core::Utils::GetTick() - uii->m_LastDisplayTick
+               < NIDIUM_DISPLAY_TICK_TIMEOUT_NS) {
+        /* The display runs tick(), this only watches that it goes on */
+        return 50;
+    }
+
+    uii->tick(0);
+
+    return 8;
+}
+
+void UIInterface::tick(uint64_t frameTime)
+{
+    UIInterface *uii = this;
 
     SDL_Event event;
     bool gotEvents = false;
@@ -377,10 +457,11 @@ int UIInterface::HandleEvents(void *arg)
 
         /* Nothing changed : what is displayed is kept */
         if (!uii->m_NidiumCtx->needsFrame()) {
-            return 8;
+            return;
         }
 
         uii->makeMainGLCurrent();
+        uii->m_NidiumCtx->setFrameTime(frameTime);
         uii->m_NidiumCtx->frame(true);
     }
 
@@ -398,7 +479,6 @@ int UIInterface::HandleEvents(void *arg)
     }
 
     ttfps++;
-    return 8;
 }
 
 bool UIInterface::isContextReady()

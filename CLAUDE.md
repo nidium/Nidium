@@ -84,7 +84,7 @@ Expected on macOS: the 111 server tests pass, and 211 of the 215 frontend ones. 
 - `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (93 tests) and `network-unittests` (66 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (93 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -131,13 +131,19 @@ Other tools:
   A frame is only drawn when something may have changed (`Context::needsFrame()`): some JS ran, a message was
   delivered, an event of the window arrived or a `requestAnimationFrame()` callback waits. Native code changing what is
   displayed without any of these calls `Context::requestFrame()` (see `JSVideo::frameCallback()`).
-  `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame as before
+  `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame as before.
+  On macOS the frames are paced by the display: a `CVDisplayLink` thread calls `UIInterface::displayTick()` at each
+  refresh, which wakes the loop up to run `UIInterface::tick()` (events of the system, then a frame if needed), and the
+  buffers are swapped without waiting (swap interval 0), so the loop is never blocked by the display.
+  `requestAnimationFrame()` callbacks get the time the frame will be displayed at. When the link doesn't tick (display
+  asleep, or `NIDIUM_NO_DISPLAY_LINK=1`), the `HandleEvents` timer runs `tick()` every 8ms as before
 - `src/Interface`: window/OS integration, one directory per platform
 - `src/AV`: audio graph & video. Audio sources are decoded in coroutines (libcoroutine), so their stream can be asynchronous
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
   `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
-  eventfd with epoll), which then calls the wake up callback. `Messages::postMessage()` uses it, so a message is
+  eventfd with epoll), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
+  if it has something to do). `Messages::postMessage()` and the display link use it, so a message is
   delivered at once and an idle server doesn't wake up. Nothing has to poll with a short timer anymore.
   Timers are in a binary heap (`ape_timers_next.c`); the ones created or executed during `ape_timers_process()` wait in
   a list until it ends, so each runs at most once per call. A timer keeping its interval is scheduled from the time it

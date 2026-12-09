@@ -397,7 +397,8 @@ void Context::callFrame()
 {
     assert(m_JSWindow != NULL);
 
-    uint64_t tmptime = Utils::GetTick();
+    uint64_t tmptime = m_FrameTime ? m_FrameTime : Utils::GetTick();
+    m_FrameTime      = 0;
     m_Stats.nframe++;
 
     m_Stats.lastdifftime     = tmptime - m_Stats.lastmeasuredtime;

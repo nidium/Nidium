@@ -9,6 +9,8 @@
 #import <objc/runtime.h>
 
 #import <Cocoa/Cocoa.h>
+#import <CoreVideo/CoreVideo.h>
+#import <mach/mach_time.h>
 
 #import <ape_netlib.h>
 
@@ -160,19 +162,103 @@ static NSWindow *NidiumCocoaWindow(SDL_Window *win)
 
 void UICocoaInterface::quitApplication()
 {
+    this->stopDisplayLink();
     [[NSApplication sharedApplication] terminate:nil];
 }
 
-static int ProcessSystemLoop(void *arg)
-{
-    SDL_PumpEvents();
-    UICocoaInterface *ui = (UICocoaInterface *)arg;
+/*
+    CVDisplayLink is deprecated since macOS 15, for a display link that needs
+    macOS 14 and the run loop of the main thread, which nidium doesn't run.
+*/
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
-    if (ui->getNidiumContext()) {
-        ui->makeMainGLCurrent();
-    }
-    return 4;
+/* Called on the thread of the display link */
+static CVReturn Nidium_displayLinkCallback(CVDisplayLinkRef link,
+                                           const CVTimeStamp *now,
+                                           const CVTimeStamp *outputTime,
+                                           CVOptionFlags flagsIn,
+                                           CVOptionFlags *flagsOut,
+                                           void *arg)
+{
+    static const mach_timebase_info_data_t timebase = [] {
+        mach_timebase_info_data_t info;
+        mach_timebase_info(&info);
+        return info;
+    }();
+
+    /*
+        The time the frame drawn now will be displayed at, in nanoseconds
+        like Utils::GetTick(). It's regular (8.33ms steps at 120Hz), which
+        |now| isn't : this thread is woken up within 1 or 2ms.
+    */
+    static_cast<UICocoaInterface *>(arg)->displayTick(
+        outputTime->hostTime * timebase.numer / timebase.denom);
+
+    return kCVReturnSuccess;
 }
+
+void UICocoaInterface::startDisplayLink()
+{
+    CVDisplayLinkRef link = NULL;
+
+    if (m_DisplayLink || getenv("NIDIUM_NO_DISPLAY_LINK") != nullptr) {
+        return;
+    }
+
+    if (CVDisplayLinkCreateWithActiveCGDisplays(&link) != kCVReturnSuccess
+        || link == NULL) {
+        return;
+    }
+
+    m_DisplayLink = link;
+
+    CVDisplayLinkSetOutputCallback(link, Nidium_displayLinkCallback, this);
+
+    this->onDisplayChanged();
+    this->startDisplayPacing();
+
+    if (!this->isPacedByDisplay()
+        || CVDisplayLinkStart(link) != kCVReturnSuccess) {
+        this->stopDisplayLink();
+    }
+}
+
+void UICocoaInterface::stopDisplayLink()
+{
+    CVDisplayLinkRef link = static_cast<CVDisplayLinkRef>(m_DisplayLink);
+
+    if (!link) {
+        return;
+    }
+
+    /* Returns once the callback isn't running anymore */
+    CVDisplayLinkStop(link);
+    CVDisplayLinkRelease(link);
+
+    m_DisplayLink = nullptr;
+
+    this->stopDisplayPacing();
+}
+
+/* The display link follows the refresh rate of the display the window is on */
+void UICocoaInterface::onDisplayChanged()
+{
+    CVDisplayLinkRef link = static_cast<CVDisplayLinkRef>(m_DisplayLink);
+
+    if (!link || !m_Win) {
+        return;
+    }
+
+    NSWindow *window = NidiumCocoaWindow(m_Win);
+    NSNumber *screen = [[[window screen] deviceDescription] objectForKey:@"NSScreenNumber"];
+
+    if (screen) {
+        CVDisplayLinkSetCurrentCGDisplay(link, [screen unsignedIntValue]);
+    }
+}
+
+#pragma clang diagnostic pop
 
 void UICocoaInterface::stopApplication()
 {
@@ -344,8 +430,13 @@ void UICocoaInterface::openFileDialog(const char *files[],
 
 void UICocoaInterface::runLoop()
 {
+    /*
+        The frames (and the events of the system, read at each of them) are
+        paced by the display. The timer takes over when it stops.
+    */
+    this->startDisplayLink();
+
     APE_timer_create(m_Gnet, 1, UIInterface::HandleEvents, static_cast<void *>(this));
-    APE_timer_create(m_Gnet, 1, ProcessSystemLoop, static_cast<void *>(this));
     APE_loop_run(m_Gnet);
 }
 
@@ -422,6 +513,7 @@ void UICocoaInterface::disableSysTray()
 
 void UICocoaInterface::quit()
 {
+    this->stopDisplayLink();
     this->stopApplication();
     SDL_Quit();
     [[NSApplication sharedApplication] terminate:nil];
@@ -436,6 +528,9 @@ void UICocoaInterface::hideWindow()
         /* Hide the Application (Dock, etc...) */
         [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
 
+        /* Nothing to draw : no need to wake up at each refresh */
+        this->stopDisplayLink();
+
         APE_timer_setlowresolution(this->m_Gnet, 1);
     }
 }
@@ -449,6 +544,8 @@ void UICocoaInterface::showWindow()
         [NSApp setActivationPolicy: NSApplicationActivationPolicyRegular];
 
         APE_timer_setlowresolution(this->m_Gnet, 0);
+
+        this->startDisplayLink();
     }
 }
 

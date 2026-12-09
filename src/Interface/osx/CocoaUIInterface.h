@@ -61,9 +61,15 @@ protected:
         return -4;
     }
     void hitRefresh() override;
+    void onDisplayChanged() override;
 
 private:
     void renderSystemTray();
+
+    /* Calls UIInterface::displayTick() at each refresh of the display */
+    void startDisplayLink();
+    void stopDisplayLink();
+    void *m_DisplayLink = nullptr; /* CVDisplayLinkRef */
 
     /*
         We need to patch SDLView in order to add NSView(drawRect:) method.

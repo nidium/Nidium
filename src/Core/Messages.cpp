@@ -186,7 +186,7 @@ void Messages::InitReader(ape_global *ape)
 
     g_MessagesLoop = ape;
 
-    APE_loop_set_wakeup_callback(ape, Messages_wakeup, nullptr);
+    APE_loop_add_wakeup_callback(ape, Messages_wakeup, nullptr);
 }
 
 void Messages::listenFor(Events *obj, bool enable)
@@ -206,7 +206,7 @@ void Messages::delMessages(int event)
 void Messages::DestroyReader()
 {
     if (g_MessagesLoop) {
-        APE_loop_set_wakeup_callback(g_MessagesLoop, nullptr, nullptr);
+        APE_loop_remove_wakeup_callback(g_MessagesLoop, Messages_wakeup, nullptr);
     }
 
     delete g_MessagesList;

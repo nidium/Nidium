@@ -20,11 +20,13 @@ window.addEventListener("ready", () => {
         items.push([c, ctx, c.left]);
     }
     if (mode == "idle") return;
-    let last = 0, n = 0, sum = 0, max = 0, js = 0, t = 0;
+    // Time between two frames, from the timestamps given to the requestAnimationFrame() callbacks.
+    // "late" counts the frames that came more than 1.5 times the median interval after the previous one
+    // (a missed refresh of the display), "sd" is the standard deviation of the intervals.
+    let last = 0, deltas = [], js = 0, t = 0;
     const loop = (ts) => {
-        const now = Date.now();
-        if (last) { const d = now - last; sum += d; n++; if (d > max) max = d; }
-        last = now;
+        if (last) deltas.push(ts - last);
+        last = ts;
         const t0 = Date.now();
         t++;
         if (mode == "move") for (const it of items) it[0].left = it[2] + (t % 20);
@@ -34,7 +36,15 @@ window.addEventListener("ready", () => {
     };
     requestAnimationFrame(loop);
     setInterval(() => {
-        if (n) console.log(`BENCH n=${N} mode=${mode} size=${size} frames=${n} avg=${(sum / n).toFixed(2)}ms max=${max}ms js=${(js / n).toFixed(3)}ms`);
-        n = 0; sum = 0; max = 0; js = 0;
+        const n = deltas.length;
+        if (n) {
+            const sum = deltas.reduce((a, b) => a + b, 0), avg = sum / n, max = Math.max(...deltas);
+            const median = deltas.slice().sort((a, b) => a - b)[n >> 1];
+            const late = deltas.filter(d => d > median * 1.5).length;
+            const sd = Math.sqrt(deltas.reduce((a, d) => a + (d - avg) * (d - avg), 0) / n);
+            console.log(`BENCH n=${N} mode=${mode} size=${size} frames=${n} avg=${avg.toFixed(2)}ms max=${max.toFixed(1)}ms`
+                + ` sd=${sd.toFixed(2)}ms late=${late} js=${(js / n).toFixed(3)}ms`);
+        }
+        deltas = []; js = 0;
     }, 1000);
 });

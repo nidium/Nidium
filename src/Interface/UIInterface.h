@@ -6,6 +6,7 @@
 #ifndef interface_uiinterface_h__
 #define interface_uiinterface_h__
 
+#include <atomic>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -348,6 +349,21 @@ public:
     }
 
     static int HandleEvents(void *arg);
+
+    /*
+        Frame pacing. A display link of the platform calls displayTick() at
+        each refresh of the display, from any thread : the loop is woken up
+        and runs tick() (events, then a frame if one is needed) for this
+        refresh. The buffers are then swapped without waiting for the
+        display, which would block the loop.
+        Without it (or when it stops, display asleep), the HandleEvents
+        timer runs tick() every 8ms and the swap waits for the display.
+    */
+    void displayTick(uint64_t time /* Utils::GetTick() clock */);
+    bool isPacedByDisplay() const
+    {
+        return m_DisplayPaced;
+    }
     static bool WatchEvents(void *arg, SDL_Event *event);
 
     static void OnNMLLoaded(void *arg);
@@ -400,6 +416,23 @@ protected:
     bool m_IsOffscreen;
     bool m_ReadPixelInBuffer;
     bool m_Hidden;
+
+    /* Events, then a frame if needed. |frameTime| : 0 if it's not known */
+    void tick(uint64_t frameTime);
+
+    /* Called by the platform once its display link exists (and before it's destroyed) */
+    void startDisplayPacing();
+    void stopDisplayPacing();
+    /* The window is on another display */
+    virtual void onDisplayChanged() {}
+
+    static void DisplayWakeup(ape_global *ape, void *arg);
+
+    std::atomic<uint64_t> m_DisplayTickTime{ 0 };
+    std::atomic<bool> m_DisplayTickPending{ false };
+    /* Time of the last tick handled by the loop */
+    uint64_t m_LastDisplayTick = 0;
+    bool m_DisplayPaced        = false;
     int m_FBO;
     uint8_t *m_FrameBuffer;
     bool m_PendingRefresh = false;

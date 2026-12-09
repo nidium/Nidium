@@ -23,6 +23,6 @@ sleep 5
 end=$(cpu)
 wait "$pid"
 
-grep -a "BENCH" "$log" | tail -3
+grep -a "BENCH" "$log" | tail -5
 awk -v a="$start" -v b="$end" 'BEGIN { printf "CPU: %.0f%% of a core\n", (b - a) / 5 * 100 }'
 rm -f "$log"
