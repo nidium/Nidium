@@ -54,7 +54,7 @@ const { s_Edit } = editing.symbols;
 const { valueOf, SUBTREE } = cascade;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
-const { s_Picture, s_Formats } = html.symbols;
+const { s_Picture, s_Formats, s_Surface } = html.symbols;
 
 const s_Box = Symbol("box");
 /* On a canvas that tells when the wheel scrolls it */
@@ -63,8 +63,10 @@ const s_Scrolls = Symbol("scrolls");
 let baseURL = "about:blank";
 /* The run of text a canvas draws */
 const s_Run = Symbol("run");
-/* On the canvas of a bar : the box it's the bar of */
-const s_BarOf = Symbol("barOf");
+/* On a canvas that is a part of a box (its bar, the surface of a <canvas>) : this box */
+const s_PartOf = Symbol("partOf");
+/* On the surface of a <canvas> : where it was put in its box */
+const s_Fit = Symbol("fit");
 /* How wide the side of a box where its bar is : the mouse there is on the bar */
 const LANE = 15;
 
@@ -466,6 +468,12 @@ function intrinsicSize(node, style) {
             }
 
             return [natural[0], natural[1], true];
+        }
+        case "canvas": {
+            /* The size of its bitmap : it keeps its proportions */
+            const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
+
+            return [width >= 0 ? width : 300, height >= 0 ? height : 150, true];
         }
         default:
             return null;
@@ -1002,6 +1010,8 @@ class Display {
         /* The box whose bar the mouse is over, and the bar that is dragged : { box, thumb, y, top } */
         this.barOver = null;
         this.barDrag = null;
+        /* Where the box of the last target of a mouse event is : { native, box, left, top } */
+        this.offsetAt = null;
         /* The canvas under the mouse, and the one that was given a cursor (its name) */
         this.over = null;
         this.pointed = null;
@@ -1079,6 +1089,8 @@ class Display {
             dirty: true, stale: false, dead: false,
             /* What it scrolls (see scrollOf()), and the canvas of its bar */
             scrolls: null, bar: null, barUntil: 0,
+            /* The canvas a <canvas> draws on, once it's in the one of its box */
+            surface: null,
             /* What its bar shows : where its thumb is and how high, wider under the mouse, and the size of the box */
             barTop: -1, barSize: 0, barWide: false, barWidth: -1, barHeight: -1,
             painter: false, opacity: 1, stamp: 0
@@ -1107,6 +1119,7 @@ class Display {
             canvas.ownSurface = false;
             canvas[s_Box] = box;
             box.bar = null;
+            box.surface = null;
             box.barWidth = -1;
             box.painter = false;
             box.dirty = true;
@@ -1155,6 +1168,13 @@ class Display {
     forget(box) {
         box.dead = true;
         box.node[s_Box] = undefined;
+
+        if (box.surface !== null) {
+            /* What the <canvas> draws on is kept by the element : it may be displayed again */
+            box.surface.removeFromParent();
+            box.surface[s_PartOf] = undefined;
+            box.surface = null;
+        }
         this.structure.delete(box);
 
         for (const run of box.runs) {
@@ -1166,6 +1186,36 @@ class Display {
             if (node[s_NodeType] === ELEMENT_NODE && node[s_Box] !== undefined) {
                 this.forget(node[s_Box]);
             }
+        }
+    }
+
+    /*
+        What a <canvas> draws on is a canvas of nidium the element has once a context was asked
+        (html.js) : it's displayed in the canvas of the box, over what is inside its paddings and
+        its borders. A bitmap that has its own size is stretched to it by nidium, one that follows
+        the box (autoSize) gets its size.
+    */
+    fitSurface(box) {
+        const surface = box.node[s_Surface];
+
+        if (surface === null || surface === undefined || box.canvas === null) {
+            return;
+        }
+
+        if (box.surface !== surface) {
+            box.canvas.add(surface);
+            box.surface = surface;
+            surface[s_PartOf] = box;
+        }
+
+        const insets = insetsOf(box.style);
+        const key = `${insets.left} ${insets.top} ${insets.right} ${insets.bottom}`;
+
+        if (surface[s_Fit] !== key) {
+            surface[s_Fit] = key;
+            surface.setLayout({
+                position: "absolute", left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom
+            });
         }
     }
 
@@ -1926,6 +1976,10 @@ class Display {
             canvas.setLayoutPosition(box.left, box.top);
         }
 
+        if (box.leaf && box.node[s_Local] === "canvas") {
+            this.fitSurface(box);
+        }
+
         const scrolls = box.leaf ? null : scrollOf(style);
 
         if (scrolls !== box.scrolls) {
@@ -2113,7 +2167,7 @@ class Display {
         if (bar === null) {
             bar = box.bar = new Canvas();
             bar.ownSurface = false;
-            bar[s_BarOf] = box;
+            bar[s_PartOf] = box;
 
             bar.addEventListener("paint", () => {
                 const ctx = bar.getContext("2d");
@@ -2405,8 +2459,8 @@ class Display {
         const box = element[s_Box];
 
         if (box !== undefined && box.canvas !== null) {
-            if (box.leaf && element[s_Local] === "img" && box.parent !== null) {
-                /* Its image is there : its size is the one of its box */
+            if (box.leaf && (element[s_Local] === "img" || element[s_Local] === "canvas") && box.parent !== null) {
+                /* Its image is there, or its bitmap has another size : its size is the one of its box */
                 this.layout(box, box.parent, box.itemOf);
             }
 
@@ -3171,8 +3225,8 @@ class Display {
                     node = run.owner.node;
                 }
             } else {
-                /* The bar of a box is a part of it */
-                const box = canvas[s_Box] || canvas[s_BarOf];
+                /* The bar of a box is a part of it, as the surface of a <canvas> */
+                const box = canvas[s_Box] || canvas[s_PartOf];
 
                 if (box !== undefined && !box.dead) {
                     node = box.node;
@@ -3239,10 +3293,31 @@ class Display {
             init.pointerType = "mouse";
             init.isPrimary = true;
 
-            return events.fire(target, new PointerEvent(type, init));
         }
 
-        return events.fire(target, new (type == "wheel" ? WheelEvent : MouseEvent)(type, init));
+        const event = new (init.pointerId === 1 ? PointerEvent : type == "wheel" ? WheelEvent : MouseEvent)(type, init);
+        const box = target[s_Box];
+
+        if (box !== undefined && box !== null && !box.dead && box.canvas !== null && native.x >= 0) {
+            /* Where the mouse is in the box of the target, from the inside of its borders */
+            let at = this.offsetAt;
+
+            if (at === null || at.native !== native || at.box !== box) {
+                const place = box.canvas.getDimensions();
+                const borders = box.style === null ? null : bordersOf(box.style);
+
+                at = this.offsetAt = {
+                    native, box, left: place.aleft + (borders === null ? 0 : borders.left),
+                    top: place.atop + (borders === null ? 0 : borders.top)
+                };
+            }
+
+            if (Number.isFinite(at.left) && Number.isFinite(at.top)) {
+                uievents.setOffset(event, native.x - at.left, native.y - at.top);
+            }
+        }
+
+        return events.fire(target, event);
     }
 
     /* The elements from |element| up to the root */

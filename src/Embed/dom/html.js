@@ -447,7 +447,6 @@ const HTMLParamElement = define("HTMLParamElement", ["param"]);
 const HTMLSourceElement = define("HTMLSourceElement", ["source"]);
 const HTMLTrackElement = define("HTMLTrackElement", ["track"]);
 const HTMLSlotElement = define("HTMLSlotElement", ["slot"]);
-const HTMLCanvasElement = define("HTMLCanvasElement", ["canvas"]);
 const HTMLFontElement = define("HTMLFontElement", ["font"]);
 const HTMLDirectoryElement = define("HTMLDirectoryElement", ["dir"]);
 const HTMLFrameElement = define("HTMLFrameElement", ["frame"]);
@@ -495,8 +494,6 @@ reflectBoolean(HTMLFieldSetElement, "disabled");
 reflectString(HTMLFieldSetElement, "name");
 reflectBoolean(HTMLOptGroupElement, "disabled");
 reflectString(HTMLOptGroupElement, "label");
-reflectInteger(HTMLCanvasElement, "width", 300, "width", 0);
-reflectInteger(HTMLCanvasElement, "height", 150, "height", 0);
 
 function reflectTokens(cls, property, attribute) {
     Object.defineProperty(cls.prototype, property, {
@@ -682,6 +679,187 @@ function loadPicture(element) {
 }
 
 define("HTMLImageElement", ["img", "image"], HTMLImageElement);
+
+/* {{{ <canvas> */
+/* The class of nidium : what a <canvas> draws on is one of its canvases */
+const NativeCanvas = typeof Canvas == "function" ? Canvas : null;
+
+/* The canvas of nidium a <canvas> draws on, once a context was asked : null before */
+const s_Surface = Symbol("surface");
+/* Its context, and what it is ("2d", "webgl") */
+const s_Context = Symbol("context");
+const s_ContextType = Symbol("contextType");
+/* Its surface follows its box (see autoSize), as it was when its context was made */
+const s_Fitted = Symbol("fitted");
+
+/*
+    A <canvas> is a bitmap of "width" by "height" pixels, as in HTML : what is drawn has these pixels
+    as units, and the bitmap is stretched to the box of the element (on a display that has two pixels
+    per point, a bitmap twice as big as its box is as sharp as the rest). With the "autosize"
+    attribute (of nidium, read when the first context is asked) the bitmap is the box instead : it
+    has the pixels of the display, follows the size of the box, and a unit is a point.
+*/
+class HTMLCanvasElement extends HTMLElement {
+    constructor() {
+        super();
+        this[s_Surface] = null;
+        this[s_Context] = null;
+        this[s_ContextType] = null;
+        this[s_Fitted] = false;
+    }
+
+    getContext(type) {
+        type = String(type);
+
+        if (type === "experimental-webgl") {
+            type = "webgl";
+        }
+
+        if ((type !== "2d" && type !== "webgl") || NativeCanvas === null) {
+            return null;
+        }
+
+        if (this[s_Context] !== null) {
+            return this[s_ContextType] === type ? this[s_Context] : null;
+        }
+
+        const surface = new NativeCanvas(this.width, this.height);
+        const fitted = getAttr(this, "autosize") !== null;
+
+        if (!fitted) {
+            surface.setSurfaceSize(this.width, this.height);
+        }
+
+        const context = surface.getContext(type);
+
+        if (context === null || context === undefined) {
+            return null;
+        }
+
+        /* What the libraries read on a context */
+        Object.defineProperty(context, "canvas", { value: this, enumerable: true, configurable: true });
+
+        if (type === "webgl") {
+            /* What viewport() takes to cover it : pixels of the bitmap, points when it follows its box */
+            Object.defineProperties(context, {
+                drawingBufferWidth: {
+                    get: () => (this[s_Fitted] ? Math.round(surface.layoutWidth || surface.width || 0) : this.width),
+                    enumerable: true, configurable: true
+                },
+                drawingBufferHeight: {
+                    get: () => (this[s_Fitted] ? Math.round(surface.layoutHeight || surface.height || 0) : this.height),
+                    enumerable: true, configurable: true
+                }
+            });
+        }
+
+        if (fitted) {
+            /* The box got another size : what was drawn has to be drawn again */
+            surface.addEventListener("resize", () => {
+                events.fire(this, new events.Event("resize"));
+            });
+        }
+
+        this[s_Surface] = surface;
+        this[s_Context] = context;
+        this[s_ContextType] = type;
+        this[s_Fitted] = fitted;
+        controlChanged(this);
+
+        return context;
+    }
+
+    [s_AttrChanged](name, oldValue, value) {
+        super[s_AttrChanged](name, oldValue, value);
+
+        if (name !== "width" && name !== "height") {
+            return;
+        }
+
+        const surface = this[s_Surface];
+
+        if (surface !== null && !this[s_Fitted]) {
+            /* Another bitmap, empty, even when it has the same size */
+            const width = this.width, height = this.height;
+
+            surface.setSurfaceSize(width, height);
+
+            if (this[s_ContextType] === "2d") {
+                const context = this[s_Context];
+
+                context.setTransform(1, 0, 0, 1, 0, 0);
+                context.clearRect(0, 0, Math.max(width, 1), Math.max(height, 1));
+            } else {
+                const gl = this[s_Context];
+                const color = gl.getParameter(gl.COLOR_CLEAR_VALUE);
+
+                gl.viewport(0, 0, Math.max(width, 1), Math.max(height, 1));
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+                gl.clearColor(color[0], color[1], color[2], color[3]);
+            }
+        }
+
+        controlChanged(this);
+    }
+}
+
+define("HTMLCanvasElement", ["canvas"], HTMLCanvasElement);
+
+reflectInteger(HTMLCanvasElement, "width", 300, "width", 0);
+reflectInteger(HTMLCanvasElement, "height", 150, "height", 0);
+reflectBoolean(HTMLCanvasElement, "autoSize");
+
+/* What a context of nidium is given for an element : its canvas or its image, undefined when it has none yet */
+function nativeSource(source) {
+    if (source instanceof HTMLCanvasElement) {
+        return source[s_Surface] === null ? undefined : source[s_Surface];
+    }
+
+    if (source instanceof HTMLImageElement) {
+        const picture = source[s_Picture];
+
+        return picture !== null && picture.state === images.READY ? picture.image : undefined;
+    }
+
+    return source;
+}
+
+/* The contexts of nidium take the elements where they take a canvas or an image */
+function wrapSources(cls, names) {
+    if (typeof cls != "function") {
+        return;
+    }
+
+    for (const [name, index] of names) {
+        const native = cls.prototype[name];
+
+        if (typeof native != "function") {
+            continue;
+        }
+
+        cls.prototype[name] = { [name](...args) {
+            /* The form that has a source where it's expected */
+            if (index < args.length && typeof args[index] == "object" && args[index] !== null
+                && (index === 0 || args.length === index + 1)) {
+                const source = nativeSource(args[index]);
+
+                if (source === undefined) {
+                    /* Nothing to draw yet */
+                    return name === "createPattern" ? null : undefined;
+                }
+
+                args[index] = source;
+            }
+
+            return native.apply(this, args);
+        } }[name];
+    }
+}
+
+wrapSources(globalThis.CanvasRenderingContext2D, [["drawImage", 0], ["createPattern", 0]]);
+wrapSources(globalThis.WebGLRenderingContext, [["texImage2D", 5], ["texSubImage2D", 6]]);
+/* }}} */
 
 reflectString(HTMLImageElement, "alt");
 reflectString(HTMLImageElement, "srcset");
@@ -1948,6 +2126,6 @@ function classOf(local) {
 }
 
 module.exports = {
-    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked, s_Picture, s_Formats },
+    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked, s_Picture, s_Formats, s_Surface },
     internals: { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner }
 };

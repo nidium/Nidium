@@ -524,8 +524,13 @@ Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on
 elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
 the window, 3. nodes, 4. events, 5. `querySelector` and markup, 6. styles (stylesheets, cascade, on the
 flexbox of Yoga), 7. text and inline layout, 8. focus and text fields; then, not started and not to be started
-without asking: geometry and observers, the other form controls (`<select>`, validation, submission), migration of
-NML and the components. Steps 1 to 8 are done.
+without asking: geometry and observers, the other form controls (`<select>`, validation, submission). Steps 1 to
+8 are done.
+The framework of 2016 (the rest of `src/Embed`: elements that are canvases, NSS, components) is to be retired
+(decided in December 2026): nothing is added to it, nor kept compatible with it. Before it's removed the DOM gets
+what a nidium application needs (`<canvas>`: done; `<video>` and `<audio>`: classes without anything behind),
+it becomes what an NML file gets by default, and what still uses the old one is ported or dropped
+(`default.nml`, the frontend tests, `tests/bench`, the demos).
 The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
@@ -702,6 +707,27 @@ count isn't a goal). Ask before adding what no target application uses.
     `naturalWidth`, `naturalHeight`, `complete`, `currentSrc`, `decode()`, and fires `load` or `error`.
   - Not done: `conic-gradient()`, gradients that repeat (drawn once), `background-attachment`, `border-image`,
     `srcset`/`<picture>`, `loading="lazy"`, one radius per corner, `filter`, `mask`, `clip-path`.
+- `<canvas>` (`HTMLCanvasElement` in `dom/html.js`): `getContext("2d")` and `getContext("webgl")` give the
+  contexts of nidium, of a canvas of nidium the element owns once one was asked (`s_Surface`): it's drawn
+  whether the element is displayed or not, and `fitSurface()` in `display.js` puts it in the canvas of the
+  box, inside its paddings and borders (the mouse there is on the element: `s_PartOf`, as for a bar).
+  - As in HTML, `width` and `height` are the pixels of its bitmap (`canvas.setSurfaceSize()`, see Graphics),
+    stretched to the box, whose size they are when CSS gives none (300 by 150 by default, the proportions are
+    kept when CSS gives one size). A unit of the context is a pixel of the bitmap: for a sharp one on a
+    display with a ratio of 2, the application makes it twice as big as its box and scales, as on the web.
+    Setting `width` or `height` gives another bitmap, empty (the state of the context is kept, but the
+    transform).
+  - `autosize` (attribute, `autoSize` property: of nidium, read when the first context is asked) is what the
+    canvases of the old framework did: the bitmap is the box, with the pixels of the display, a unit is a
+    point (also for `gl.viewport()`), and it follows the size of the box: the element then gets a `resize`
+    event, what was drawn has to be drawn again.
+  - `ctx.canvas` is the element, a WebGL context has `drawingBufferWidth`/`Height`, and `drawImage()`,
+    `createPattern()`, `texImage2D()` and `texSubImage2D()` take a `<canvas>` or an `<img>` (wrapped once on
+    the prototypes of nidium, `wrapSources()`).
+  - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).
+  - Not done: `toDataURL()`, `toBlob()`, a WebGL `<canvas>` as a source of `drawImage()`, the context
+    attributes, `object-fit`, the shader of a canvas (`attachFragmentShader()` is on the 2D context), and
+    what the 2D context of nidium doesn't have of the one of HTML (`font`, `setLineDash()`, `ellipse()`...).
 - Focus (`dom/focus.js`): `focus()`, `blur()` and `document.activeElement`, the events (`blur`, `focusout`,
   `focus`, `focusin`), `:focus`, `:focus-within` and `:focus-visible` (after a key, and always for a text field).
   What can have it: form controls that aren't disabled, links with a `href`, anything with a `tabindex`. A press

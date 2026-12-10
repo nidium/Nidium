@@ -597,6 +597,136 @@ window.addEventListener("load", async () => {
 
         check("and without them", `${area.textFormats.length} ${green}`, "0 false");
 
+        /* {{{ <canvas> */
+        const make = (attributes, style) => {
+            const element = document.createElement("canvas");
+
+            for (const name in attributes) {
+                element.setAttribute(name, attributes[name]);
+            }
+
+            element.style.cssText = `position: absolute; left: 300px; ${style}`;
+            document.body.appendChild(element);
+
+            return element;
+        };
+        const alpha = (ctx, x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data).join(",");
+
+        /* A bitmap of 20 by 10 pixels in a box of 100 by 50 */
+        const bitmap = make({ width: 20, height: 10 }, "top: 300px; width: 100px; height: 50px; border: 2px solid rgb(0, 0, 0); "
+                                                      + "padding: 3px; background: rgb(255, 255, 255)");
+        const natural = make({ width: 40, height: 30 }, "top: 0");
+        const unsized = make({}, "top: 0");
+        const ratio = make({ width: 40, height: 30 }, "top: 0; width: 80px");
+
+        await draw();
+        check("a <canvas> has the size of its bitmap", `${rect(natural)} | ${rect(unsized)} | ${rect(ratio)}`,
+              "300,0 40x30 | 300,0 300x150 | 300,0 80x60");
+        natural.remove();
+        unsized.remove();
+        ratio.remove();
+
+        const ctx = bitmap.getContext("2d");
+
+        check("its context", `${ctx.canvas === bitmap} ${bitmap.getContext("2d") === ctx} ${bitmap.getContext("webgl")} `
+                             + `${bitmap.getContext("bitmaprenderer")}`, "true true null null");
+        ctx.fillStyle = "rgb(255, 0, 0)";
+        ctx.fillRect(0, 0, 10, 10);
+        ctx.fillStyle = "rgb(0, 0, 255)";
+        ctx.fillRect(10, 0, 10, 10);
+        await draw();
+        check("the box of a <canvas>", rect(bitmap), "300,300 110x60");
+        check("its bitmap is stretched to what is inside its box",
+              `${pixel(330, 330)} | ${pixel(380, 330)} | ${pixel(403, 353)} | ${pixel(303, 330)} | ${pixel(301, 330)}`,
+              "255,0,0 | 0,0,255 | 0,0,255 | 255,255,255 | 0,0,0");
+        check("a unit is a pixel of the bitmap", `${alpha(ctx, 9, 9)} | ${alpha(ctx, 19, 9)}`, "255,0,0,255 | 0,0,255,255");
+
+        /* The mouse on it is on the element */
+        let got = null;
+
+        bitmap.addEventListener("mousedown", (ev) => {
+            got = `${ev.target === bitmap} ${ev.offsetX},${ev.offsetY}`;
+        });
+        viewport.fireEvent("mousedown", { x: 352, y: 322, target: boxOf(bitmap).surface, which: 1 });
+        viewport.fireEvent("mouseup", { x: 352, y: 322, target: boxOf(bitmap).surface, which: 1 });
+        check("the mouse on its bitmap", got, "true 50,20");
+
+        /* Another size : another bitmap, in the same box */
+        bitmap.width = 40;
+        check("a new bitmap is empty", `${bitmap.width} ${alpha(ctx, 5, 5)}`, "40 0,0,0,0");
+        ctx.fillStyle = "rgb(0, 255, 0)";
+        ctx.fillRect(20, 0, 20, 10);
+        await draw();
+        check("and has its own pixels", `${rect(bitmap)} ${pixel(330, 330)} | ${pixel(380, 330)}`,
+              "300,300 110x60 255,255,255 | 0,255,0");
+
+        /* What isn't displayed is drawn all the same, and is a source for the others */
+        const hidden = document.createElement("canvas");
+
+        hidden.width = 4;
+        hidden.height = 4;
+
+        const hiddenCtx = hidden.getContext("2d");
+
+        hiddenCtx.fillStyle = "rgb(255, 0, 255)";
+        hiddenCtx.fillRect(0, 0, 4, 4);
+        ctx.drawImage(hidden, 0, 0);
+        ctx.drawImage(document.createElement("canvas"), 8, 0);
+        ctx.drawImage(img, 0, 6, 4, 4);
+        check("a <canvas> and an <img> drawn on a <canvas>",
+              `${alpha(hiddenCtx, 3, 3)} | ${alpha(ctx, 3, 3)} | ${alpha(ctx, 9, 1)} | ${alpha(ctx, 2, 8).endsWith(",255")}`,
+              "255,0,255,255 | 255,0,255,255 | 0,0,0,0 | true");
+
+        bitmap.style.display = "none";
+        await draw();
+        got = pixel(380, 330);
+        bitmap.style.display = "";
+        await draw();
+        check("its bitmap is kept while it's not displayed", `${got !== "0,255,0"} ${pixel(380, 330)}`, "true 0,255,0");
+
+        /* autoSize : the bitmap is the box, a unit is a point */
+        const fitted = make({ autosize: "", width: 50, height: 20 }, "top: 380px");
+        const fittedCtx = fitted.getContext("2d");
+        let resized = 0;
+
+        fitted.addEventListener("resize", () => resized++);
+        fittedCtx.fillStyle = "rgb(255, 0, 0)";
+        fittedCtx.fillRect(0, 0, 25, 20);
+        await draw();
+        check("a <canvas> that follows its box", `${fitted.autoSize} ${rect(fitted)} ${pixel(312, 390)} ${pixel(337, 390) !== "255,0,0"}`,
+              "true 300,380 50x20 255,0,0 true");
+        fitted.style.width = "100px";
+        fitted.style.height = "40px";
+        await draw();
+        fittedCtx.fillStyle = "rgb(0, 0, 255)";
+        fittedCtx.fillRect(50, 0, 50, 40);
+        await draw();
+        check("gets its size", `${resized > 0} ${rect(fitted)} ${pixel(390, 410)}`, "true 300,380 100x40 0,0,255");
+
+        /* WebGL */
+        const scene = make({ width: 8, height: 8 }, "top: 440px; width: 40px; height: 40px");
+        const gl = scene.getContext("webgl");
+
+        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.clearColor(0, 0, 1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        await draw();
+        check("a WebGL <canvas>", `${gl.canvas === scene} ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} `
+                                  + `${Array.from(gl.getParameter(gl.VIEWPORT)).join(",")} ${pixel(305, 445)} ${pixel(335, 475)}`,
+              "true 8x8 0,0,8,8 0,0,255 0,0,255");
+        scene.width = 16;
+        gl.clearColor(0, 1, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        await draw();
+        check("with another size", `${gl.drawingBufferWidth} ${Array.from(gl.getParameter(gl.VIEWPORT)).join(",")} ${pixel(335, 475)}`,
+              "16 0,0,16,8 0,255,0");
+
+        bitmap.remove();
+        fitted.remove();
+        scene.remove();
+        await draw();
+        /* }}} */
+
         const loaded = new Promise((done) => img.addEventListener("error", () => done("error")));
 
         img.src = "missing.png";
