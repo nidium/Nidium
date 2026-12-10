@@ -241,16 +241,18 @@ void UIInterface::handleEvent(const SDL_Event *event)
             inputHandler->pushEvent(ev);
         } break;
         case SDL_EVENT_TEXT_EDITING:
-            if (window && event->edit.text
-                && strlen(event->edit.text) > 0) {
-                window->onCompositionStart();
-                window->onCompositionUpdate(event->edit.text);
-                window->onCompositionEnd();
+            if (window && event->edit.text) {
+                if (strlen(event->edit.text) > 0) {
+                    window->onCompositionStart();
+                    window->onCompositionUpdate(event->edit.text);
+                    window->onCompositionEnd();
+                }
 
-                // Legacy method
-                window->textEdit(event->edit.text);
+                /* The text being composed (a dead key, an input method), empty once it ends */
+                window->textEdit(event->edit.text, event->edit.start,
+                                 event->edit.length);
             }
-           break;
+            break;
         case SDL_EVENT_TEXT_INPUT:
             if (window && event->text.text
                 && strlen(event->text.text) > 0) {
@@ -598,6 +600,15 @@ const char *UIInterface::getWindowTitle() const
 void UIInterface::setClipboardText(const char *text)
 {
     SDL_SetClipboardText(text);
+}
+
+void UIInterface::setTextInputArea(int x, int y, int width, int height)
+{
+    SDL_Rect rect = { x, y, width, height };
+
+    if (m_Win) {
+        SDL_SetTextInputArea(m_Win, &rect, 0);
+    }
 }
 
 char *UIInterface::getClipboardText()

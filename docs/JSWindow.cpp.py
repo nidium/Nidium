@@ -105,6 +105,16 @@ EventDoc( "Window._ontextinput", """function that is called when the window gets
     [ ParamDoc( "event", "EventMessage", ObjectDoc([("val", "value (utf8)", "string")]), NO_Default, IS_Obligated ) ]
 )
 
+EventDoc( "Window._ontextedit", """Function that is called while a text is composed : after a dead key (the accent that waits for its letter), or with an input method (Japanese, Chinese...).
+
+The text isn't typed yet : it replaces the one of the previous call, and an empty text ends the composition. What is typed in the end comes in `_ontextinput`.""",
+    SeesDocs( "Window._ontextinput|Window.setTextInputArea" ),
+    NO_Examples,
+    [ ParamDoc( "event", "EventMessage", ObjectDoc([("val", "The text being composed, empty when the composition ends", "string"),
+                                                    ("start", "Where the caret is in this text, in characters", "integer"),
+                                                    ("length", "How many characters are selected after it", "integer")]), NO_Default, IS_Obligated ) ]
+)
+
 EventDoc( "Window._onsystemtrayclick", """Function that is called when the window gets an  " + i + " event.""",
     SeesDocs( "Window._onassetready|Window._onready|Window._onbeforeclose|Window._onfocus|Window._onblur|Window._onmousewheel|Window._onkeydown|Window._onkeyup|Window._ontextinput|Window._onsystemtrayclick|Window._onmousedown|Window._onmouseup|Window._onFileDragEnter|Window.onFileDragLeave|Window._onFileDrag|Window._onFileDrop|Window._onmousemove"),
     NO_Examples,
@@ -174,6 +184,17 @@ FunctionDoc( "Window.setSize", "Set the size of the window.",
     IS_Static, IS_Public, IS_Fast,
     [ParamDoc( "width", "The width to set to", "integer", NO_Default, IS_Obligated ),
     ParamDoc( "heigth", "The heigth to set to", "integer", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "Window.setTextInputArea", "Tells the system where the caret of the text being typed is : what an input method shows (the candidates of a composition, the emojis) is put next to it.",
+    SeesDocs( "Window._ontextinput|Window._ontextedit" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Fast,
+    [ParamDoc( "x", "Left of the caret in the window", "integer", NO_Default, IS_Obligated ),
+    ParamDoc( "y", "Top of the caret in the window", "integer", NO_Default, IS_Obligated ),
+    ParamDoc( "width", "Width of the caret", "integer", NO_Default, IS_Obligated ),
+    ParamDoc( "height", "Height of the caret", "integer", NO_Default, IS_Obligated ) ],
     NO_Returns
 )
 

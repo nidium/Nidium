@@ -263,6 +263,8 @@ public:
     setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a){};
     virtual void setWindowControlsOffset(double x, double y){};
     virtual void setClipboardText(const char *text);
+    /* Where text is typed in the window : the windows of the input methods open next to it */
+    virtual void setTextInputArea(int x, int y, int width, int height);
     virtual char *getClipboardText();
     virtual void
     openFileDialog(const char *files[],

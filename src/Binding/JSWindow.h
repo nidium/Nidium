@@ -66,7 +66,7 @@ public:
     void dragEnd();
 
     void textInput(const char *data);
-    void textEdit(const char *data);
+    void textEdit(const char *data, int start = -1, int length = -1);
     void keyupdown(int keycode, int mod, int state, int repeat, int location);
 
     void onKeyUpDown(int keyCode, int location, int mod, bool repeat, bool isUpKey);
@@ -116,6 +116,7 @@ protected:
     NIDIUM_DECL_JSCALL(open);
     NIDIUM_DECL_JSCALL(setSystemTray);
     NIDIUM_DECL_JSCALL(openURL);
+    void JS_setTextInputArea(JSContext *cx, double x, double y, double width, double height);
     NIDIUM_DECL_JSCALL(exec);
     NIDIUM_DECL_JSCALL(alert);
 

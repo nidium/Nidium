@@ -256,13 +256,19 @@ void JSWindow::keyupdown(
 #define EVENT_PROP(name, val)                 \
     JS_DefineProperty(m_Cx, event, name, val, \
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
-void JSWindow::textEdit(const char *data)
+/*
+    The text being composed : |start| is where its caret is and |length| what
+    is selected after it, in characters (-1 when the system doesn't tell)
+*/
+void JSWindow::textEdit(const char *data, int start, int length)
 {
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &TextEvent_class));
     JS::RootedString str(
         m_Cx, JSUtils::NewStringWithEncoding(m_Cx, data, strlen(data), "utf8"));
     EVENT_PROP("val", str);
+    EVENT_PROP("start", start);
+    EVENT_PROP("length", length);
 
     JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);
@@ -1140,6 +1146,17 @@ bool JSWindow::JS_setSystemTray(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
+/*
+    setTextInputArea(x, y, width, height) : where the caret of the text being
+    typed is in the window. The system puts what an input method shows (the
+    candidates of a composition, the emojis) next to it.
+*/
+void JSWindow::JS_setTextInputArea(JSContext *cx, double x, double y, double width, double height)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->setTextInputArea(
+        static_cast<int>(x), static_cast<int>(y), static_cast<int>(width), static_cast<int>(height));
+}
+
 bool JSWindow::JS_setFrame(JSContext *cx, JS::CallArgs &args)
 {
     int32_t x = 0, y = 0;
@@ -1354,6 +1371,7 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN(JSWindow, open, 0),
         CLASSMAPPER_FN(JSWindow, setSystemTray, 1),
         CLASSMAPPER_FN(JSWindow, openURL, 1),
+        CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
         CLASSMAPPER_FN(JSWindow, exec, 1),
         CLASSMAPPER_FN(JSWindow, alert, 1),
         JS_FS_END
