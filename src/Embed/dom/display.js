@@ -484,6 +484,12 @@ function layoutOf(style, itemOf, node) {
         out.columnGap = length(valueOf(style, "column-gap"));
     } else if (display === "table-row") {
         out.flexDirection = "row";
+    } else {
+        const align = blockAlign(style);
+
+        if (align !== null) {
+            out.justifyContent = align;
+        }
     }
 
     /* Its size */
@@ -606,12 +612,29 @@ function isPlain(style) {
     return plain;
 }
 
+/*
+    Where align-content puts what a block has, when it's higher than it : "center" or "flex-end" (what
+    Yoga calls them), null at its top. It's what centers the label of a button.
+*/
+function blockAlign(style) {
+    const display = style.display;
+
+    if (display === "flex" || display === "inline-flex" || display === "contents" || display === "table-row") {
+        return null;
+    }
+
+    const value = valueOf(style, "align-content").replace(/^(un)?safe\s+/, "");
+
+    return value === "center" ? "center" : (value === "end" || value === "flex-end" ? "flex-end" : null);
+}
+
 /* True when the canvas of a box can be the one of its text : what is around its text is known without Yoga */
 function ownsText(style) {
     let owns = style.ownsText;
 
     if (owns === undefined) {
-        owns = style.display !== "contents" && style.display !== "table-row";
+        /* A text that is moved in its box has its own canvas, that Yoga places */
+        owns = style.display !== "contents" && style.display !== "table-row" && blockAlign(style) === null;
 
         for (let i = 0; owns && i < 4; i++) {
             owns = !valueOf(style, `padding-${sides[i]}`).endsWith("%");

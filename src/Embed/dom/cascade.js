@@ -107,7 +107,7 @@ input, select, textarea {
 }
 button, input:is([type=button i], [type=submit i], [type=reset i], [type=file i], [type=color i]), select {
     background-color: buttonface; color: buttontext; border: 1px solid buttonborder; padding: 1px 6px;
-    text-align: center; cursor: default;
+    text-align: center; align-content: center; cursor: default;
 }
 input:is([type=checkbox i], [type=radio i]) {
     margin: 3px 3px 3px 4px; padding: 0; width: 13px; height: 13px; cursor: default;

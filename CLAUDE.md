@@ -577,7 +577,9 @@ count isn't a goal). Ask before adding what no target application uses.
   the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`, after the `requestAnimationFrame()`
   callbacks, before the layout): the elements the style engine queued get their style again (a style that is
   the same object changes nothing; children are computed again only if their parent's changed), then the boxes
-  whose children changed (`structure`) get their canvases in the order of the document. This is the flexbox of
+  whose children changed (`structure`) get their canvases in the order of the document. `align-content`
+  (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
+  has its label in its middle (default stylesheet). This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
   laid out, `position: fixed` is `absolute`, no `z-index`, transforms, scrolling.
   `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM

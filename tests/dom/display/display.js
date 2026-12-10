@@ -350,6 +350,14 @@ window.addEventListener("load", async () => {
               + " " + pixel(where.aleft + 38, where.atop + 10), "0,0,255 255,0,0 255,0,0");
         check("follow the round corners", pixel(where.aleft + 1, where.atop + 1) === pixel(where.aleft + 6, where.atop + 10), false);
 
+        /* What a button has is in its middle */
+        const tall = boxOf(document.getElementById("tall"));
+        const label = tall.runs[0].canvas.getDimensions();
+
+        where = tall.canvas.getDimensions();
+        check("the label of a button is in its middle", Math.abs((label.atop - where.atop) - (where.height - label.height) / 2) <= 1
+              && label.height < 30 && where.height === 60, true);
+
         /* Parts of a field that have a look of their own */
         area.value = "one two";
         area.textFormats = [{ start: 0, end: 3, background: "rgb(0, 255, 0)", bold: true }, { start: 4, end: 2 },
