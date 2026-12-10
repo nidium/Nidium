@@ -352,6 +352,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
 
         if (from != nullptr && from != m_CanvasHandler) {
             YGNodeCopyStyle(node, from->m_YogaRef);
+            m_CanvasHandler->setFixedInParent(false);
             m_CanvasHandler->setClipsContent(!from->canOverflow());
             m_CanvasHandler->m_ContentHasEdges = true;
         }
@@ -371,6 +372,8 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
     YGNodeStyleSetPositionType(node, keyword == "absolute" || keyword == "fixed" ? YGPositionTypeAbsolute
                                      : keyword == "relative" || keyword == "sticky" ? YGPositionTypeRelative
                                      : YGPositionTypeStatic);
+    /* Not scrolled with what its parent has */
+    m_CanvasHandler->setFixedInParent(keyword == "fixed");
 
     if (!ReadLayoutKeyword(cx, style, "display", &keyword)) {
         return false;

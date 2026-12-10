@@ -580,6 +580,20 @@ public:
     void setCursor(int cursor);
     int getCursor();
 
+    /*
+        What setLayout() says of a canvas placed by Yoga alone : fixed, it
+        stays where it is when what its parent has is scrolled, and isn't a
+        part of what is scrolled (the bar of a box that scrolls)
+    */
+    void setFixedInParent(bool fixed)
+    {
+        if (fixed) {
+            m_CoordPosition = COORD_FIXED;
+        } else if (m_CoordPosition == COORD_FIXED) {
+            m_CoordPosition = COORD_DEFAULT;
+        }
+    }
+
     bool isScrollable() {
         // XXX : Broken with yoga update, needs to be updated once ready
         /*

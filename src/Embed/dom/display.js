@@ -477,7 +477,10 @@ function layoutOf(style, itemOf, node) {
     const position = valueOf(style, "position");
     /* An atom is put where its text has its place */
     const absolute = position === "absolute" || position === "fixed" || itemOf === ATOM;
-    const out = { position: itemOf === ATOM ? "absolute" : position, boxSizing: valueOf(style, "box-sizing") };
+    /* "fixed" is for a canvas what isn't scrolled with the rest of its parent : such a box is only out of the flow */
+    const out = {
+        position: itemOf === ATOM || position === "fixed" ? "absolute" : position, boxSizing: valueOf(style, "box-sizing")
+    };
 
     if (display === "contents") {
         out.display = "contents";
@@ -2065,11 +2068,8 @@ class Display {
         const size = Math.max(Math.round(height * height / content), 28);
         const top = Math.min(canvas.scrollTop / (content - height), 1) * (height - size - 4);
 
-        /* It's scrolled with the rest */
-        bar.setLayout({
-            position: "absolute", left: canvas.scrollLeft + width - 9, top: canvas.scrollTop + 2 + Math.round(top),
-            width: 7, height: size
-        });
+        /* Not scrolled with the rest, nor a part of it : what is scrolled would never end */
+        bar.setLayout({ position: "fixed", left: width - 9, top: 2 + Math.round(top), width: 7, height: size });
         bar.opacity = 1;
         box.barUntil = performance.now() + 900;
 

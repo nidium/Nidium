@@ -623,7 +623,10 @@ count isn't a goal). Ask before adding what no target application uses.
   `scrollBy()`: the sizes are the ones of the last layout (nothing forces one), and a position that is set is
   clamped after the next, so `scrollTop = scrollHeight` goes to the end of what was just added. A box that
   scrolls isn't the canvas of its text (its text has its own), and what it scrolls ends after its padding
-  (`CanvasHandler::m_ContentHasEdges`). It's also where the absolutely positioned boxes it has are placed
+  (`CanvasHandler::m_ContentHasEdges`). The wheel stops where the native code says what is scrolled ends
+  (`CanvasHandler::scroll()`: the children of the canvas), which has to be what `contentOf()` finds: a canvas
+  added over a box that isn't a part of what it has (its bar) is `position: "fixed"` for `setLayout()`, which
+  is neither scrolled nor counted. A box with `position: fixed` in CSS is given as `absolute`. It's also where the absolutely positioned boxes it has are placed
   (`relative` for Yoga, even when it's `static` in CSS): its canvas scrolls and clips them anyway, and its bar
   is one of them. Not done: `scrollIntoView()`, `window.scrollY` and `scrollTo()`,
   smooth scrolling, bars that are dragged, `position: sticky`, the horizontal scrolling of a text that

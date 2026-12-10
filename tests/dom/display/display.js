@@ -375,6 +375,10 @@ window.addEventListener("load", async () => {
         await draw();
         await draw();
         check("not further than its end", `${scroller.scrollTop} ${scrolls > 0}`, "40 true");
+        /* Its bar is over what it scrolls, not a part of it : what the wheel can reach is what scrollTop can */
+        check("its bar isn't what it scrolls",
+              `${boxOf(scroller).bar !== null} ${boxOf(scroller).canvas.innerHeight - boxOf(scroller).canvas.layoutHeight}`,
+              `true ${scroller.scrollHeight - scroller.clientHeight}`);
         /* What it has out of the flow is placed in it, and scrolled with the rest */
         check("a box out of the flow in it", `${rect(document.getElementById("pin"))}`,
               `${where.aleft + 2 + 60},${where.atop + 2 + 10 - 40} 10x10`);
@@ -382,6 +386,14 @@ window.addEventListener("load", async () => {
         await draw();
         await draw();
         check("nor when what it has gets smaller", scroller.scrollTop, 10);
+        /* All of it is seen : the bar it had, which isn't shown anymore, leaves nothing to scroll */
+        document.getElementById("below").style.height = "5px";
+        await draw();
+        await draw();
+        check("nothing to scroll once it's all seen",
+              `${scroller.scrollTop} ${boxOf(scroller).canvas.innerHeight <= boxOf(scroller).canvas.layoutHeight}`, "0 true");
+        document.getElementById("below").style.height = "20px";
+        await draw();
         scroller.scrollTop = 0;
 
         /* Children added to a box whose rules look at their place : they are all looked at again, once */

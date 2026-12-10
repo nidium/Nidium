@@ -766,6 +766,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 in order to compute the contentHeight/Width
             */
             if (cur->m_CoordPosition != COORD_ABSOLUTE
+                && cur->m_CoordPosition != COORD_FIXED
                 && cur->m_Visibility == CANVAS_VISIBILITY_VISIBLE) {
 
                 int actualChildrenHeightPlusTop
