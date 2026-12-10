@@ -149,12 +149,10 @@ public:
     double m_FrameTimer;
     double m_LastPts;
     double m_VideoClock;
-    double m_AudioClock;
     double m_LastDelay;
 
     bool m_Playing;
     bool m_PlayWhenReady = false;
-    bool m_Stopped;
 
     int m_Width;
     int m_Height;
@@ -232,7 +230,6 @@ public:
     static int display(void *custom);
     void displayFrame();
     void setSize(int width, int height);
-    int setSizeInternal();
     void releaseAudioNode(bool del = true);
 
 
@@ -241,16 +238,11 @@ public:
 private:
     AVReader *m_Reader;
     Audio *m_Audio;
-    bool m_Buffering;
     bool m_ThreadCreated;
-    bool m_DoSetSize;
-    int m_NewWidth;
-    int m_NewHeight;
-    bool m_NoDisplay;
-    bool m_InDisplay;
     pthread_mutex_t m_AudioLock;
-    NIDIUM_PTHREAD_VAR_DECL(m_NotInDisplay);
     pthread_mutex_t m_DecodeThreadLock;
+
+    int allocFrames();
 
     void closeInternal(bool reset);
     void seekInternal(double time);

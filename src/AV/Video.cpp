@@ -41,17 +41,14 @@ Video::Video(ape_global *n)
     : m_TimerIdx(0), m_Net(n),
       m_AudioSource(NULL), m_FrameCbk(NULL), m_FrameCbkArg(NULL),
       m_Shutdown(false), m_FrameTimer(0),
-      m_LastPts(0), m_VideoClock(0.0f), m_AudioClock(0.0f), m_LastDelay(0),
-      m_Playing(false), m_Stopped(false), m_Width(0), m_Height(0),
+      m_LastPts(0), m_VideoClock(0.0f), m_LastDelay(0),
+      m_Playing(false), m_Width(0), m_Height(0),
       m_SwsCtx(NULL), m_CodecCtx(NULL), m_VideoStream(-1), m_AudioStream(-1),
       m_rBuff(NULL), m_AvioBuffer(NULL), m_FramesIdx(0),
       m_DecodedFrame(NULL), m_Reader(NULL),
-      m_Audio(NULL), m_Buffering(false), m_ThreadCreated(false),
-      m_DoSetSize(false), m_NewWidth(0),
-      m_NewHeight(0), m_NoDisplay(false), m_InDisplay(false)
+      m_Audio(NULL), m_ThreadCreated(false)
 {
     NIDIUM_PTHREAD_VAR_INIT(&m_BufferCond);
-    NIDIUM_PTHREAD_VAR_INIT(&m_NotInDisplay);
 
     pthread_mutex_init(&m_AudioLock, NULL);
     pthread_mutex_init(&m_FramesLock, NULL);
@@ -64,7 +61,6 @@ Video::Video(ape_global *n)
     m_ReadPacket = av_packet_alloc();
 
     m_DoSemek   = false;
-    m_Seeking   = false;
     m_SeekFlags = 0;
 
     for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
@@ -256,7 +252,7 @@ int Video::openInitInternal()
     }
 
     int err;
-    if ((err = this->setSizeInternal()) < 0) {
+    if ((err = this->allocFrames()) < 0) {
         return err;
     }
 
@@ -599,23 +595,6 @@ void Video::displayFrame()
         return;
     }
 
-    // Set pthread cond to false, so
-    // setSize will always wait for the signal
-    v->m_NotInDisplayCond = false;
-
-    v->m_InDisplay = true;
-
-    DPRINT("[DISPLAY] %d\n", v->m_NoDisplay);
-
-    if (v->m_NoDisplay) {
-        // Frames are going to be resized.
-        // Don't do anything
-        v->scheduleDisplay(1, true);
-        v->m_InDisplay = false;
-        NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
-        return;
-    }
-
     // Read frame from ring buffer, dropping those decoded before the last seek
     Frame frame;
     bool haveFrame = false;
@@ -634,9 +613,7 @@ void Video::displayFrame()
     }
 
     if (!haveFrame) {
-        if (!v->m_Buffering && !v->m_Seeking) {
-            NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
-        }
+        NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
         if (v->m_Eof) {
             DPRINT("No frame, eof reached\n");
             v->sendEvent(SOURCE_EVENT_EOF, 0, false);
@@ -645,8 +622,6 @@ void Video::displayFrame()
             v->scheduleDisplay(1, true);
         }
 
-        v->m_InDisplay = false;
-        NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
 
         return;
     }
@@ -721,8 +696,6 @@ void Video::displayFrame()
             v->m_DroppedFrames++;
             v->releaseFrame(frame.index);
             v->displayFrame();
-            v->m_InDisplay = false;
-            NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
             return;
         } else {
             DPRINT("Next display in %d\n", (int)(actualDelay * 1000));
@@ -749,60 +722,44 @@ void Video::displayFrame()
         NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
     }
 
-    v->m_InDisplay = false;
-    NIDIUM_PTHREAD_SIGNAL(&v->m_NotInDisplay);
 }
 
-int Video::setSizeInternal()
+/* The pool of frames, once per file (decode thread, before the video is opened for the others) */
+int Video::allocFrames()
 {
-    m_NoDisplay = true;
+    bool allocated = true;
 
-    if (m_InDisplay) {
-        NIDIUM_PTHREAD_WAIT(&m_NotInDisplay);
+    m_DecodedFrame  = av_frame_alloc();
+    m_TransferFrame = av_frame_alloc();
+    m_SkippedFrame  = av_frame_alloc();
+
+    for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
+        m_Frames[i] = av_frame_alloc();
+        allocated   = allocated && m_Frames[i];
     }
 
-    int width  = m_NewWidth == 0 ? m_CodecCtx->width : m_NewWidth;
-    int height = m_NewHeight == 0 ? m_CodecCtx->height : m_NewHeight;
-
-    if (!m_DecodedFrame) {
-        // First call to setSizeInternal, init frames
-        bool allocated = true;
-
-        m_DecodedFrame  = av_frame_alloc();
-        m_TransferFrame = av_frame_alloc();
-        m_SkippedFrame  = av_frame_alloc();
-
-        for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
-            m_Frames[i] = av_frame_alloc();
-            allocated   = allocated && m_Frames[i];
-        }
-
-        if (!m_DecodedFrame || !m_TransferFrame || !m_SkippedFrame || !allocated) {
-            DPRINT("Failed to alloc frame\n");
-            m_NoDisplay = false;
-            return ERR_OOM;
-        }
+    if (!m_DecodedFrame || !m_TransferFrame || !m_SkippedFrame || !allocated) {
+        DPRINT("Failed to alloc frame\n");
+        return ERR_OOM;
     }
 
-    m_Width  = width;
-    m_Height = height;
+    if (m_Width == 0 || m_Height == 0) {
+        m_Width  = m_CodecCtx->width;
+        m_Height = m_CodecCtx->height;
+    }
 
-    m_NoDisplay = false;
     return 0;
 }
 
+/*
+    The size the pictures are drawn at, for who draws them : nothing here
+    scales them (main thread). 0 is the size of the video : what a canvas
+    that wasn't laid out yet gives.
+*/
 void Video::setSize(int width, int height)
 {
-    if (width == m_Width && height == m_Height && m_DecodedFrame) {
-        return;
-    }
-
-    m_NewWidth  = width;
-    m_NewHeight = height;
-
-    m_DoSetSize = true;
-
-    // NIDIUM_PTHREAD_SIGNAL(&this->bufferCond);
+    m_Width  = width > 0 || !m_CodecCtx ? width : m_CodecCtx->width;
+    m_Height = height > 0 || !m_CodecCtx ? height : m_CodecCtx->height;
 }
 
 // {{{ Buffer
@@ -962,23 +919,18 @@ void *Video::decode(void *args)
         }
 
         if (v->m_Opened) {
-            DPRINT("opened buffering=%d\n", v->m_Buffering);
-            if (!v->m_Buffering && !v->m_Seeking) {
-                DPRINT("not buffering and seeking\n");
-                if (v->m_DoSemek == true) {
-                    DPRINT("seeking\n");
-                    v->seekInternal(v->m_DoSeekTime);
-                    v->m_DoSemek = false;
-                    /* Another one can be asked from now on */
-                    v->sendEvent(SOURCE_EVENT_SEEK, 0, true /* threaded */);
-                    DPRINT("done seeking\n");
-                } else {
-                    DPRINT("buffering\n");
-                    v->buffer();
-                }
+            if (v->m_DoSemek == true) {
+                DPRINT("seeking\n");
+                v->seekInternal(v->m_DoSeekTime);
+                v->m_DoSemek = false;
+                /* Another one can be asked from now on */
+                v->sendEvent(SOURCE_EVENT_SEEK, 0, true /* threaded */);
+                DPRINT("done seeking\n");
+            } else {
+                DPRINT("buffering\n");
+                v->buffer();
             }
 
-            DPRINT("doSeek=%d seeking=%d\n", v->m_DoSemek, v->m_Seeking);
             if (!v->m_DoSemek) {
                 DPRINT("processing\n");
                 bool videoFailed = !v->processVideo();
@@ -1063,14 +1015,6 @@ bool Video::processAudio()
 bool Video::processVideo()
 {
     DPRINT("process video\n");
-    if (m_DoSetSize) {
-        m_DoSetSize = false;
-        int ret     = this->setSizeInternal();
-
-        if (ret < 0) {
-            return false;
-        }
-    }
 
     while (static_cast<long>(m_rBuff->writeAvailable()) > 0) {
         if (m_DoSemek) {
