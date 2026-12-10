@@ -87,6 +87,9 @@ Expected on macOS: the 133 server tests pass, and 271 of the 275 frontend ones, 
 The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server: restart (or rebuild the Docker
 image of) one started before they were added.
 
+`NIDIUM_MUTE=1` makes the audio output silent (the graph runs as usual, the samples that go out are zeros): what runs
+tests or applications nobody listens to sets it, as `tests/dom/run.sh` does.
+
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (108 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 

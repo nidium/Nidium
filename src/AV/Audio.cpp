@@ -60,6 +60,10 @@ Audio::Audio(ape_global *n,
       m_QueueFreeLock(false), m_SharedMsgFlush(false),
       m_ThreadShutdown(false), m_Sources(NULL)
 {
+    const char *mute = getenv("NIDIUM_MUTE");
+
+    m_Muted = mute != nullptr && mute[0] != '\0' && mute[0] != '0';
+
     NIDIUM_PTHREAD_VAR_INIT(&m_QueueHaveData);
     NIDIUM_PTHREAD_VAR_INIT(&m_QueueHaveSpace);
     NIDIUM_PTHREAD_VAR_INIT(&m_QueueMessagesFlushed);
@@ -175,7 +179,8 @@ void *Audio::queueThread(void *args)
                      i < audio->m_OutputParameters->m_FramesPerBuffer; i++) {
                     for (int j = 0; j < audio->m_OutputParameters->m_Channels;
                          j++) {
-                        audio->m_Output->m_Frames[j][i] *= audio->m_volume;
+                        audio->m_Output->m_Frames[j][i]
+                            *= audio->m_Muted ? 0 : audio->m_volume;
                         PaUtil_WriteRingBuffer(audio->m_rBufferOut,
                                                &audio->m_Output->m_Frames[j][i],
                                                1);

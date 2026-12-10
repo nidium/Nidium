@@ -139,6 +139,8 @@ private:
     PaStream *m_OutputStream;
     float *m_rBufferOutData;
     float m_volume;
+    /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */
+    bool m_Muted = false;
     pthread_t m_ThreadQueue;
     NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveData)
     NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveSpace)
