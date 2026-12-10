@@ -112,6 +112,11 @@ if (args["file"]) {
             'Paragraph.js',
             'DB.js', // Only for frontend, because server does not support "cache://"
         ]);
+
+        // A build option (NIDIUM_WEBGPU)
+        if (__nidium__.gpu) {
+            Suites.push('WebGPU.js');
+        }
     }
 };
 

@@ -18,6 +18,9 @@
 #include "Binding/JSCanvas.h"
 #include "Binding/JSParagraph.h"
 #include "Binding/JSWindow.h"
+#ifdef NIDIUM_WEBGPU
+#include "Binding/JSWebGPU.h"
+#endif
 #include "Binding/JSProcess.h"
 #include "Binding/JSImageData.h"
 #include "Binding/JSNML.h"
@@ -291,6 +294,9 @@ void Context::loadNativeObjects(int width, int height)
 #endif
     JS::RootedObject docObj(cx, JSDocument::RegisterObject(cx));
     m_JSWindow = JSWindow::RegisterObject(cx, width, height, docObj);
+#ifdef NIDIUM_WEBGPU
+    JSWebGPU::RegisterObject(cx);
+#endif
 
     JSProcess::RegisterObject(cx, m_UI->m_Argv, m_UI->m_Argc, 0);
 

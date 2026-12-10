@@ -246,6 +246,26 @@ if(NIDIUM_WEBGL)
         target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ANGLE)
     endif()
 endif()
+# WebGPU : Dawn
+if(NIDIUM_WEBGPU)
+    # The bindings are generated from the IDL of the specification and the description Dawn has
+    # of its API : see tools/webgpu/generate.py, and Binding/JSWebGPU.cpp for what isn't
+    set(webgpu_gen ${CMAKE_CURRENT_BINARY_DIR}/gen)
+    set(webgpu_tool ${CMAKE_SOURCE_DIR}/tools/webgpu)
+    set(webgpu_inputs ${NIDIUM_DEPS_DIR}/dawn/third_party/gpuweb/webgpu.idl
+                      ${NIDIUM_DEPS_DIR}/dawn/src/dawn/dawn.json)
+    add_custom_command(
+        OUTPUT ${webgpu_gen}/Binding/JSWebGPUGenerated.cpp ${webgpu_gen}/Binding/JSWebGPUGenerated.h
+        COMMAND ${Python3_EXECUTABLE} -B ${webgpu_tool}/generate.py ${webgpu_inputs} ${webgpu_gen}/Binding
+        DEPENDS ${webgpu_tool}/generate.py ${webgpu_tool}/idl.py ${webgpu_tool}/rules.py ${webgpu_inputs}
+        COMMENT "Generating the WebGPU bindings"
+        VERBATIM)
+
+    target_sources(nidiumfrontend PRIVATE Binding/JSWebGPU.cpp ${webgpu_gen}/Binding/JSWebGPUGenerated.cpp)
+    target_include_directories(nidiumfrontend PRIVATE ${webgpu_gen})
+    target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
+    target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGPU)
+endif()
 # Skia draws with Metal, in a layer of Metal : no OpenGL context at all
 if(NIDIUM_METAL)
     if(NOT APPLE)
