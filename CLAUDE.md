@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 265 of the 269 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 267 of the 271 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -577,7 +577,7 @@ count isn't a goal). Ask before adding what no target application uses.
   the same object changes nothing; children are computed again only if their parent's changed), then the boxes
   whose children changed (`structure`) get their canvases in the order of the document. This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
-  laid out, `position: fixed` is `absolute`, no `z-index`, transforms, images, scrolling.
+  laid out, `position: fixed` is `absolute`, no `z-index`, transforms, scrolling.
   `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM
   (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
@@ -606,6 +606,24 @@ count isn't a goal). Ask before adding what no target application uses.
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
     `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
     `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
+- Paint (`dom/paint.js`): what a box draws behind its content, parsed once per computed style (`paintOf()` in
+  `display.js`) and drawn in this order: the shadows around it, its color, the layers of `background-image`
+  (the last one first), the shadows inside it, its borders.
+  - A layer is a tile (a `linear-gradient()`, a `radial-gradient()`, a `url()`) with its `background-size`
+    (`cover`, `contain`, lengths, `auto`), `background-position`, `background-repeat` (repeated or not, on each
+    axis), `background-origin` and `background-clip`, clipped to the round corners of the box
+    (`ctx.roundRect()`, native). A gradient is made once per size of tile and kept on the layer; a radial one
+    is a circle of radius 1 that is scaled when it's drawn, which gives the ellipses.
+  - `box-shadow`: any number of them, with spread, blur and `inset`. `ctx.boxShadow()` (native) draws one as
+    CSS has it: around the box only (nothing under it, a transparent box stays so) or inside it only. The
+    canvas of the box has a `coating` as wide as what its shadows and its outline need (`paint.reach`).
+  - Images (`dom/images.js`): each URL is loaded once with the `Image` of nidium and shared by what uses it;
+    a box that waits for one is painted again when it comes. `<img>` is a leaf box that has the size of its
+    image, or the one its `width`/`height` attributes give (one of them alone, or one CSS size alone, keeps
+    the proportions through `aspectRatio`), drawn where `object-fit` and `object-position` put it. It has
+    `naturalWidth`, `naturalHeight`, `complete`, `currentSrc`, `decode()`, and fires `load` or `error`.
+  - Not done: `conic-gradient()`, gradients that repeat (drawn once), `background-attachment`, `border-image`,
+    `srcset`/`<picture>`, `loading="lazy"`, one radius per corner, `filter`, `mask`, `clip-path`.
 - Focus (`dom/focus.js`): `focus()`, `blur()` and `document.activeElement`, the events (`blur`, `focusout`,
   `focus`, `focusin`), `:focus`, `:focus-within` and `:focus-visible` (after a key, and always for a text field).
   What can have it: form controls that aren't disabled, links with a `href`, anything with a `tabindex`. A press

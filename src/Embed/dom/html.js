@@ -16,6 +16,7 @@ const events = require("./events.js");
 const tree = require("./tree.js");
 const style = require("./style.js");
 const focusing = require("./focus.js");
+const images = require("./images.js");
 
 const { Element, DocumentFragment, HTMLCollection } = tree;
 const { defineEventHandler, finishInterface } = events;
@@ -569,7 +570,118 @@ Object.defineProperties(HTMLAnchorElement.prototype, {
     }
 });
 
-const HTMLImageElement = define("HTMLImageElement", ["img", "image"]);
+/* The image of an <img> : an entry of images.js, null without a "src" */
+const s_Picture = Symbol("picture");
+
+class HTMLImageElement extends HTMLElement {
+    constructor() {
+        super();
+        this[s_Picture] = null;
+    }
+
+    get naturalWidth() {
+        const picture = this[s_Picture];
+
+        return picture !== null && picture.state === images.READY ? picture.width : 0;
+    }
+
+    get naturalHeight() {
+        const picture = this[s_Picture];
+
+        return picture !== null && picture.state === images.READY ? picture.height : 0;
+    }
+
+    get complete() {
+        const picture = this[s_Picture];
+
+        return picture === null || picture.state !== images.LOADING;
+    }
+
+    get currentSrc() {
+        const picture = this[s_Picture];
+
+        return picture === null ? "" : picture.url;
+    }
+
+    decode() {
+        return new Promise((resolve, reject) => {
+            const check = () => {
+                const picture = this[s_Picture];
+
+                if (picture !== null && picture.state === images.READY) {
+                    resolve();
+                } else if (picture === null || picture.state === images.FAILED) {
+                    reject(new DOMException("The image can't be decoded", "EncodingError"));
+                } else {
+                    picture.waiting.push(check);
+                }
+            };
+
+            check();
+        });
+    }
+
+    [s_AttrChanged](name, oldValue, value) {
+        super[s_AttrChanged](name, oldValue, value);
+
+        if (name === "src") {
+            loadPicture(this);
+        } else if (name === "width" || name === "height") {
+            pictureChanged(this);
+        }
+    }
+
+    [s_Cloned](copy) {
+        if (copy[s_Picture] === null) {
+            loadPicture(copy);
+        }
+    }
+}
+
+/* What displays the document is told that the image of an <img> isn't the same */
+function pictureChanged(element) {
+    const observer = element[s_Doc][tree.symbols.s_Observer];
+
+    if (observer !== null && observer !== undefined && observer.control !== undefined) {
+        observer.control(element);
+    }
+}
+
+/* Loads the image the "src" of an <img> names : "load" or "error" is fired once it's known */
+function loadPicture(element) {
+    const src = getAttr(element, "src");
+    const url = src === null || src === "" ? null : URL.parse(src, element.baseURI);
+
+    if (url === null || !images.available) {
+        if (element[s_Picture] !== null) {
+            element[s_Picture] = null;
+            pictureChanged(element);
+        }
+
+        return;
+    }
+
+    const done = (entry) => {
+        if (element[s_Picture] !== entry) {
+            /* Another one was asked since */
+            return;
+        }
+
+        pictureChanged(element);
+        events.fire(element, new events.Event(entry.state === images.READY ? "load" : "error"));
+    };
+
+    const picture = images.get(url.href, done);
+
+    element[s_Picture] = picture;
+
+    if (picture.state !== images.LOADING) {
+        /* Already there : the events come later, as when it's loaded */
+        queueMicrotask(() => done(picture));
+    }
+}
+
+define("HTMLImageElement", ["img", "image"], HTMLImageElement);
 
 reflectString(HTMLImageElement, "alt");
 reflectString(HTMLImageElement, "srcset");
@@ -1770,6 +1882,6 @@ function classOf(local) {
 }
 
 module.exports = {
-    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked },
+    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked, s_Picture },
     internals: { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner }
 };

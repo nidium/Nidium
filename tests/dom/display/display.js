@@ -55,7 +55,7 @@ window.addEventListener("load", async () => {
         check("flex item with its class", pixel(200, 25), "255,200,0");
         check("border", pixel(22, 72), "200,0,0");
         check("background", pixel(30, 80), "0,160,0");
-        check("absolute box", pixel(380, 500), "128,0,128");
+        check("absolute box", pixel(380, 580), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
         check("block with margin, border and padding", rect(card), "20,70 360x48");
         check("inline-block keeps the width of its content", boxOf(button).canvas.getDimensions().width < 100, true);
@@ -320,6 +320,35 @@ window.addEventListener("load", async () => {
         send.focus();
         key(32);
         check("Enter in a field and the space bar on a button submit", seen.filter((name) => name.startsWith("submit")).length, 2);
+        /* }}} */
+
+        /* {{{ What a box paints : gradients, shadows, images */
+        const placeOf = (id) => boxOf(document.getElementById(id)).canvas.getDimensions();
+        const rgb = (x, y) => pixel(x, y).split(",").map(Number);
+        const img = document.getElementById("img");
+        let where = placeOf("grad");
+
+        await draw();
+
+        const start = rgb(where.aleft + 2, where.atop + 10), end = rgb(where.aleft + 37, where.atop + 10);
+
+        check("a gradient", start[0] > 220 && start[2] < 35 && end[0] < 35 && end[2] > 220, true);
+        where = placeOf("shadow");
+        check("a shadow around its box", pixel(where.aleft + 43, where.atop + 23), "0,255,0");
+        check("not under it", pixel(where.aleft + 20, where.atop + 12), "255,255,255");
+        check("a shadow inside", pixel(where.aleft + 20, where.atop + 2), "255,0,255");
+        where = placeOf("bg");
+        check("a background image, at the size it's given", pixel(where.aleft + 5, where.atop + 10) + " " + pixel(where.aleft + 35, where.atop + 10),
+              "255,0,0 0,0,255");
+        where = placeOf("img");
+        check("an image keeps its proportions", `${where.width}x${where.height} ${img.naturalWidth}x${img.naturalHeight} ${img.complete}`,
+              "40x20 4x2 true");
+        check("and is drawn", pixel(where.aleft + 5, where.atop + 10) + " " + pixel(where.aleft + 35, where.atop + 10), "255,0,0 0,0,255");
+
+        const loaded = new Promise((done) => img.addEventListener("error", () => done("error")));
+
+        img.src = "missing.png";
+        check("an image that doesn't exist", await loaded, "error");
         /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);

@@ -42,6 +42,8 @@ const events = require("./events.js");
 const uievents = require("./uievents.js");
 const focusing = require("./focus.js");
 const editing = require("./editing.js");
+const painting = require("./paint.js");
+const images = require("./images.js");
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
@@ -52,7 +54,11 @@ const { s_Edit } = editing.symbols;
 const { valueOf, SUBTREE } = cascade;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
+const { s_Picture } = html.symbols;
+
 const s_Box = Symbol("box");
+/* What the URLs of the styles are relative to : the document that is displayed */
+let baseURL = "about:blank";
 /* The run of text a canvas draws */
 const s_Run = Symbol("run");
 
@@ -425,6 +431,27 @@ function intrinsicSize(node, style) {
         }
         case "select":
             return [100, textStyleOf(style).lineHeight];
+        case "img": {
+            /* The size of its image, or the one its attributes give : the third value says it keeps its proportions */
+            const picture = node[s_Picture];
+            const ready = picture !== undefined && picture !== null && picture.state === images.READY;
+            const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
+            const natural = ready ? [picture.width, picture.height] : [0, 0];
+
+            if (width >= 0 && height >= 0) {
+                return [width, height, true];
+            }
+
+            if (width >= 0) {
+                return [width, natural[0] > 0 ? width * natural[1] / natural[0] : 0, true];
+            }
+
+            if (height >= 0) {
+                return [natural[1] > 0 ? height * natural[0] / natural[1] : 0, height, true];
+            }
+
+            return [natural[0], natural[1], true];
+        }
         default:
             return null;
     }
@@ -509,7 +536,15 @@ function layoutOf(style, itemOf, node) {
     if (node !== null) {
         const size = intrinsicSize(node, style);
 
-        if (size !== null) {
+        const autoWidth = out.width === undefined || out.width === "auto";
+        const autoHeight = out.height === undefined || out.height === "auto";
+
+        if (size !== null && size.length === 3 && autoWidth !== autoHeight && size[0] > 0 && size[1] > 0) {
+            /* An image that is given one of its sizes : the other follows */
+            if (out.aspectRatio === undefined) {
+                out.aspectRatio = size[0] / size[1];
+            }
+        } else if (size !== null) {
             const outer = out.boxSizing === "border-box";
 
             if (out.width === undefined || out.width === "auto") {
@@ -607,6 +642,19 @@ function insetsOf(style) {
     return insets;
 }
 
+function paddingOf(style) {
+    let padding = style.padding;
+
+    if (padding === undefined) {
+        padding = style.padding = {
+            top: pixels(valueOf(style, "padding-top")), right: pixels(valueOf(style, "padding-right")),
+            bottom: pixels(valueOf(style, "padding-bottom")), left: pixels(valueOf(style, "padding-left"))
+        };
+    }
+
+    return padding;
+}
+
 /* What the place of an atom in its text needs : its margins, and how it's aligned (see Paragraph.placeholder()) */
 function atomOf(style) {
     let atom = style.atom;
@@ -680,9 +728,15 @@ function paintOf(style) {
         }
 
         const outline = outlineOf(style);
+        const layers = painting.layersOf(style, valueOf, baseURL);
+        const shadows = painting.shadowsOf(valueOf(style, "box-shadow"), valueOf(style, "color"));
 
-        paint = style.paint = !visible || (background === null && borders === null && outline === null) ? null : {
-            background, borders, colors, outline,
+        paint = style.paint = !visible || (background === null && borders === null && outline === null && layers === null
+                                           && shadows === null) ? null : {
+            background, borders, colors, outline, layers, shadows,
+            /* How far around the box it draws */
+            reach: Math.max(outline === null ? 0 : Math.ceil(outline.width + Math.max(outline.offset, 0)),
+                            shadows === null ? 0 : painting.shadowReach(shadows)),
             radius: parseFloat(radius) || 0,
             radiusPercent: radius.indexOf("%") != -1,
             uniform: borders !== null && borders.top === borders.right && borders.top === borders.bottom
@@ -825,10 +879,10 @@ class Display {
         return canvas;
     }
 
-    /* The canvas of a box is drawn around it too, as far as its outline goes */
+    /* The canvas of a box is drawn around it too, as far as its outline and its shadows go */
     around(box) {
-        const outline = box.style === null ? null : outlineOf(box.style);
-        const coating = outline === null ? 0 : Math.ceil(outline.width + Math.max(outline.offset, 0));
+        const paint = box.style === null ? null : paintOf(box.style);
+        const coating = paint === null ? 0 : paint.reach;
 
         if (box.canvas !== null && box.canvas.coating !== coating) {
             box.canvas.coating = coating;
@@ -1612,6 +1666,11 @@ class Display {
         const box = element[s_Box];
 
         if (box !== undefined && box.canvas !== null) {
+            if (box.leaf && element[s_Local] === "img" && box.parent !== null) {
+                /* Its image is there : its size is the one of its box */
+                this.layout(box, box.parent, box.itemOf);
+            }
+
             box.canvas.requestPaint();
         }
     }
@@ -1909,12 +1968,29 @@ class Display {
 
             radius = Math.min(radius, width / 2, height / 2);
 
+            if (paint.shadows !== null) {
+                painting.drawShadows(ctx, paint.shadows, false, 0, 0, width, height, radius);
+            }
+
             if (paint.background !== null && box !== this.propagated) {
                 ctx.fillStyle = paint.background;
                 ctx.fillRect(0, 0, width, height, radius, radius);
             }
 
             const borders = paint.borders;
+
+            if (paint.layers !== null) {
+                painting.drawLayers(ctx, paint.layers, width, height, radius, borders, paddingOf(box.style),
+                                    () => this.repaint(box));
+            }
+
+            if (paint.shadows !== null) {
+                /* Inside the borders */
+                const inside = borders === null ? { top: 0, right: 0, bottom: 0, left: 0 } : borders;
+
+                painting.drawShadows(ctx, paint.shadows, true, inside.left, inside.top, width - inside.left - inside.right,
+                                     height - inside.top - inside.bottom, Math.max(radius - inside.left, 0));
+            }
 
             if (borders !== null) {
                 if (paint.uniform) {
@@ -1957,6 +2033,8 @@ class Display {
 
         if (box.leaf && focusing.isTextField(box.node)) {
             this.paintField(box, ctx);
+        } else if (box.leaf && box.node[s_Local] === "img") {
+            this.paintImage(box, ctx, width, height);
         } else if (box.leaf) {
             this.paintControl(box, ctx, width, height);
         } else if (box.own !== null) {
@@ -1966,6 +2044,50 @@ class Display {
 
             paragraph.layout(Math.max((canvas.layoutWidth || 0) - insets.left - insets.right, 0));
             ctx.drawParagraph(paragraph, insets.left, insets.top);
+        }
+    }
+
+    /* An image that wasn't loaded is : the box that shows it is drawn again */
+    repaint(box) {
+        if (!box.dead && box.canvas !== null) {
+            box.canvas.requestPaint();
+        }
+    }
+
+    /* The image of an <img>, where object-fit and object-position put it in its box */
+    paintImage(box, ctx, width, height) {
+        const picture = box.node[s_Picture];
+
+        if (picture === undefined || picture === null || picture.state !== images.READY) {
+            return;
+        }
+
+        const insets = insetsOf(box.style);
+        const inner = [Math.max(width - insets.left - insets.right, 0), Math.max(height - insets.top - insets.bottom, 0)];
+        const place = painting.fit(valueOf(box.style, "object-fit"), valueOf(box.style, "object-position"),
+                                   picture.width, picture.height, inner[0], inner[1]);
+
+        if (place === null) {
+            return;
+        }
+
+        const paint = paintOf(box.style);
+        let radius = paint === null ? 0 : (paint.radiusPercent ? Math.min(width, height) * paint.radius / 100 : paint.radius);
+
+        radius = Math.max(Math.min(radius, width / 2, height / 2) - insets.left, 0);
+
+        if (radius > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(insets.left, insets.top, inner[0], inner[1], radius);
+            ctx.clip();
+        }
+
+        ctx.drawImage(picture.image, place[0], place[1], place[2], place[3],
+                      insets.left + place[4], insets.top + place[5], place[6], place[7]);
+
+        if (radius > 0) {
+            ctx.restore();
         }
     }
 
@@ -2531,6 +2653,7 @@ let main = null;
 
 /* Displays |doc| in the window */
 function install(doc) {
+    baseURL = doc.baseURI || doc.URL;
     main = new Display(doc, cascade.engineOf(doc));
 
     /* What the focus and the text fields ask */
