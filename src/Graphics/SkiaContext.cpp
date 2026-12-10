@@ -1101,10 +1101,12 @@ void SkiaContext::drawBoxBorders(double x, double y, double width, double height
     SkPaint paint;
     paint.setAntiAlias(true);
 
-    SkCanvas *canvas = getCanvas();
-    const bool same  = colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3];
+    const bool same = colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3];
 
+    /* Before the canvas is asked for : it may be another one after */
     this->willDraw(r > 0 || !same ? NIDIUM_RECORD_COST_PATH : 1);
+
+    SkCanvas *canvas = getCanvas();
 
     if (same) {
         paint.setColor(colors[0]);
@@ -1285,15 +1287,18 @@ void SkiaContext::save()
 
 void SkiaContext::restore()
 {
-    if (m_State->next) {
-        struct _State *dstate = m_State->next;
-
-        delete m_State;
-
-        m_State = dstate;
-    } else {
+    if (!m_State->next) {
         ndm_logf(NDM_LOG_ERROR, "SkiaContext", "restore() without matching save()");
+
+        /* Nothing of this context to give back : what is under belongs to the surface */
+        return;
     }
+
+    struct _State *dstate = m_State->next;
+
+    delete m_State;
+
+    m_State = dstate;
 
     getCanvas()->restore();
 }

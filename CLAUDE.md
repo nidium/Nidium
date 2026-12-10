@@ -170,7 +170,10 @@ Other tools:
   it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
   A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
   composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
-  same size, or released after 1 to 2s (`SurfaceCache::sweep()`).
+  same size, or released after 1 to 2s (`SurfaceCache::sweep()`). What a context does to the SkCanvas of its
+  surface is above a `save()` the surface makes (`CanvasSurface::Guard()`): the first clips of a context have no
+  `save()` before them, and a clip can't be made bigger, so `reset()` drops everything down to this one for the
+  next canvas. Don't `restoreToCount(1)` such a canvas elsewhere.
 - `src/Frontend`: NML loading (`NML`), assets, frame & input handling.
   A frame is only drawn when something may have changed (`Context::needsFrame()`): some JS ran, a message was
   delivered, an event of the window arrived or a `requestAnimationFrame()` callback waits. Native code changing what is

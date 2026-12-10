@@ -57,6 +57,15 @@ std::shared_ptr<CanvasSurface> CanvasSurface::Create(int width,
     return cs;
 }
 
+void CanvasSurface::Guard(SkSurface *surface)
+{
+    SkCanvas *canvas = surface ? surface->getCanvas() : nullptr;
+
+    if (canvas && canvas->getSaveCount() == 1) {
+        canvas->save();
+    }
+}
+
 bool CanvasSurface::resize(int width, int height)
 {
     sk_sp<SkSurface> newSurface = m_SkiaSurface->makeSurface(SkImageInfo::MakeN32Premul(width, height));
@@ -104,6 +113,8 @@ void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
     // Blit the old surface into the new one
     m_SkiaSurface->draw(newSurface->getCanvas(), 0, 0);
 
+    Guard(newSurface.get());
+
     // Keep the old matrix in place
     newSurface->getCanvas()->setMatrix(m_SkiaSurface->getCanvas()->getLocalToDevice());
 
@@ -116,6 +127,9 @@ void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
 
 void CanvasSurface::setSurface(sk_sp<SkSurface> newSurface)
 {
+    /* The images of the window come back : they keep theirs */
+    Guard(newSurface.get());
+
     if (m_SkiaSurface) {
         newSurface->getCanvas()->setMatrix(m_SkiaSurface->getCanvas()->getLocalToDevice());
     }
@@ -147,8 +161,12 @@ void CanvasSurface::reset()
 
     SkCanvas *canvas = m_SkiaSurface.get()->getCanvas();
 
-    /* Also drops the clip of the previous user */
+    /*
+        Drops what the previous canvas left, its clips included : all of it is
+        above the save() of Guard(), which is done again for the next one
+    */
     canvas->restoreToCount(1);
+    canvas->save();
     canvas->resetMatrix();
     canvas->clear(0x00000000);
 }

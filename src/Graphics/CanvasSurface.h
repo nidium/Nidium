@@ -35,8 +35,16 @@ public:
     CanvasSurface(int width, int height, sk_sp<SkSurface> surface) :
         m_SkiaSurface(surface), m_Width(width), m_Height(height)
     {
-
+        Guard(surface.get());
     }
+
+    /*
+        What the context of a canvas does to the SkCanvas of its surface (its
+        clips, the first ones included, which no save() precedes) is above a
+        save() of the surface : reset() can then drop it for the next canvas.
+        A clip can't be made bigger otherwise.
+    */
+    static void Guard(SkSurface *surface);
 
     bool resize(int width, int height);
     void replaceSurface(sk_sp<SkSurface> newSurface, int width,
