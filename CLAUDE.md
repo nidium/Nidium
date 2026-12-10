@@ -907,45 +907,15 @@ Already hit once, worth checking first when something behaves differently than o
 - `va_list` is a `char *`: never overload a variadic function with a `va_list` version (see `Context::vlogArgs`)
 - variadic arguments are always on the stack: calling a variadic function through a non variadic prototype breaks
 
-## Ideas for what's next
+## What's next
 
-- **Metal**: OpenGL is deprecated on macOS, so nidium draws with Metal there since December 2026 (`NIDIUM_METAL`, see
-  the Skia section): Skia (Ganesh) for the window, ANGLE for WebGL and the shaders of the 2D canvases, and the
-  video frames as textures of Metal. `cmake/angle` builds libANGLE with its Metal backend as a static library
-  (`ANGLE_METAL`), with only the `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of
-  the system for the whole executable).
-  It's a choice made at build time: Linux stays a target, so the OpenGL path (Skia on OpenGL, WebGL on the OpenGL
-  of the system) must keep building and working (a Vulkan one could replace it there).
-  Not tested with Metal: a window resized or moved to another display by the user (only resized by the application),
-  HDR and wide color displays (the IOSurfaces have no color space, as the OpenGL framebuffer), a Mac with two GPUs.
-  Graphite could replace Ganesh once Linux has a Vulkan path.
-- IPv6: the DNS resolution only asks for IPv4 addresses.
-- Android: its sources were removed, and SpiderMonkey 153 has to be ported to it first.
-- Linux: build it once (Docker is enough for the server) and fix what the CMake files miss.
-- Native modules: `module_kreator.py` (NidiumTools) still generates gyp/konstructor files, there is no CMake way to
-  build a module yet.
-- The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
-- The callbacks of `FinalizationRegistry` don't run, the hook isn't implemented. Threads can't import ES modules.
-- An application served over HTTP doesn't start: the framework fails to `require()` its embedded libraries
-  ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module scripts do run.
-- The body of an HTTP error (404...) is delivered by `HTTPStream` like any content (`getStatusCode()` tells): a
-  missing `<script src>` of an application served over HTTP is executed as a script.
-- Video: a file is opened by FFmpeg from its path (`Video::open()`), not through a `Stream` as the audio sources
-  are: no video over HTTP. Times are the timestamps of the file, not counted from its start (`start_time`: a
-  file that starts at 10 s has its first picture at 10 s). Pictures are displayed by a timer of the loop, in
-  milliseconds, not chosen for each refresh of the display. A sound that starts after the pictures, in the
-  file, makes them wait for it. FFmpeg is built with every decoder and demuxer it has: the lists of
-  `cmake/Dependencies.cmake` enable what is already enabled (`--disable-everything` is missing).
-  A source that reads a file or a stream and has nothing to give keeps the whole graph waiting (`isReady()`):
-  a stream that stalls stops every other sound (only the sound of a video doesn't).
-  HDR is always drawn for a display that isn't, even when the display is (the surfaces of the window have no
-  color space). HLG isn't converted, nor the colors of a BT.2020 video that isn't HDR, and the metadata of
-  Dolby Vision and HDR10+ (a curve per scene) aren't used.
-  A seek decodes every picture from the keyframe before (0.6 s for 4K at 60 pictures per second with a keyframe
-  every 4 s): the ones nothing refers to could be skipped (`skip_frame`).
-- Audio: `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
-  the queue thread with a mutex and a condition (`NIDIUM_PTHREAD_SIGNAL`), which a real-time thread shouldn't
-  take. On Linux cubeb
-  would be built with its C backends (PulseAudio, ALSA): the one it maintains there is in Rust too
-  (cubeb-pulse-rs, see `cmake/Dependencies.cmake`).
-- `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.
+`ROADMAP.md` has what is planned, what waits for a decision and what was put aside, by area (audio and video, DOM,
+graphics, platforms, runtime). What is found and not done goes there, with its status, not here; what is done
+is removed from it and described in this file.
+
+Not there, because it describes what exists: Metal is the default on macOS since December 2026 (`NIDIUM_METAL`,
+see the Skia section): Skia (Ganesh) for the window, ANGLE for WebGL and the shaders of the 2D canvases, and the
+video frames as textures of Metal. `cmake/angle` builds libANGLE with its Metal backend as a static library
+(`ANGLE_METAL`), with only the `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of
+the system for the whole executable). It's a choice made at build time: Linux stays a target, so the OpenGL path
+must keep building and working.

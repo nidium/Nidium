@@ -1,0 +1,153 @@
+# Roadmap
+
+What is planned, what waits for a decision and what was put aside, by area. `CLAUDE.md` describes what exists;
+this file is what doesn't yet.
+
+How to use it:
+
+- Add an item where it belongs, with what it is, why it matters and, when known, where it is in the code and how
+  big it is. Remove it when it's done (what was done goes in `CLAUDE.md` and in the commit).
+- Each item has a status:
+  - **next**: agreed, to do when its turn comes
+  - **later**: worth doing, nothing decided
+  - **to decide**: needs a choice first, the question is in the item
+  - **on hold**: decided not to do for now, with the date
+- "Now" at the top is the short list of what is being worked on or comes first. Keep it short.
+
+## Now
+
+Nothing is in progress. The audio and video review ended on 2026-12-10 (see below for what it left).
+
+## Audio and video
+
+State in December 2026: cubeb output (Rust backend on macOS), a clock of what is heard, pictures displayed on
+it, exact seeks, 8 and 10 bits pictures drawn from the GPU, HDR (PQ) drawn for a display that isn't. Lip sync was
+checked by ear on a film. `CLAUDE.md` has the details (Architecture, `src/AV`).
+
+### Playing
+
+- **Video over HTTP** (on hold, 2026-12-10). A video is opened by FFmpeg from its path (`Video::open()`), not
+  through a `Stream` as the audio sources are (`AVStreamReader`): a `<video>` can't play a URL. The biggest gap
+  for an application. Moderate. To do with it: a source that reads a stream and has nothing to give keeps the
+  whole graph waiting (`isReady()`), so a stream that stalls stops every other sound; only the sound of a video
+  doesn't.
+- **Pictures chosen for each refresh of the display** (later). They are displayed by a timer of the loop, in
+  milliseconds (`Video::displayFrame()`): the count is right, but 24 pictures per second on a display of 60 or
+  120 Hz aren't evenly spaced. The frame loop would ask each video for the picture of the time the frame is
+  displayed at (`requestAnimationFrame()` callbacks already get that time). Small to moderate. Only worth it if
+  judder is seen.
+- **Faster seeks** (later). A seek decodes every picture from the keyframe before (0.6 s for 4K at 60 pictures
+  per second with a keyframe every 4 s): the ones nothing refers to could be skipped (`skip_frame`). Small.
+- **Times counted from the start of the file** (later). Times are the timestamps of the file: one that starts at
+  10 s (`start_time`) has its first picture at 10 s. Small, but every position (seek, clock, `currentTime`,
+  duration) has to agree.
+- **A sound that starts after the pictures** (later). In such a file the pictures wait for it. Small.
+
+### Tracks
+
+- **Choice of the audio track** (later). The first one is played; a film often has several languages. Needs a
+  list of tracks in the API (`audioTracks` on the media elements) and a switch that keeps the position. Small
+  to moderate.
+- **Subtitles** (to decide: wanted?). Text tracks in the file (SubRip, ASS...) and `<track>` files (WebVTT),
+  timed on the clock of the video and drawn over it. The paragraphs of Skia do the text. A feature of its own,
+  moderate to large.
+
+### Media elements (`src/Embed/dom/media.js`)
+
+All later, each one small and independent:
+
+- `playbackRate` (setting another speed throws). Needs the sound resampled, or dropped, at other speeds.
+- `controls`: an `<audio>` is never displayed, a `<video>` has no bar.
+- `<source>` (several files, the first that plays) and `preload` (everything is opened at once).
+- `progress` and what tells about the network: with video over HTTP.
+- A `<video>` whose file has no video stream fails.
+
+### Pictures and colors
+
+- **HDR on a display that is HDR** (to decide: wanted?). HDR is always converted for a display that isn't,
+  because the surfaces of the window have no color space. Doing it means giving them one (and extended range on
+  macOS), which touches the whole compositor, not only the video. Large.
+- **HLG** (later). Not converted (PQ is, `Graphics::VideoFrameColorFilter()`). Small: another curve in the same
+  filter.
+- **BT.2020 that isn't HDR** (later). The matrix is applied, the colors aren't converted to BT.709. Small.
+- **Metadata per scene** (later). Dolby Vision and HDR10+ say how to map each scene; only the static values of
+  HDR10 are used (the base layer of a Dolby Vision file plays). Large for Dolby Vision, moderate for HDR10+.
+
+### Robustness
+
+- **The callback of the device takes a mutex** (later). It signals the queue thread with a mutex and a
+  condition (`NIDIUM_PTHREAD_SIGNAL` in `Audio::OutputCallback()`), which a real-time thread shouldn't do. Small.
+- **A change of output device** (later). cubeb follows the default device when it changes; never tried
+  (headphones plugged in, a display turned off). PortAudio doesn't. To try before anything is written.
+- **One gap nobody explained** (later). "Video : the sound of a video with few pictures has no gap" counted one
+  underrun in 2 runs of the whole frontend suite on the OpenGL build (`build/gl`), then none in 10 runs with a
+  trace. If it comes back: what the queue thread was doing when the callback got nothing.
+- **`"reverb"` nodes do nothing** (later). `AudioNodeReverb::process()` is empty: write it or remove the node.
+
+### Build
+
+- **The codecs FFmpeg is built with** (to decide: which formats are kept?). Every decoder and demuxer is
+  compiled in: the lists of `cmake/Dependencies.cmake` enable what is already enabled (`--disable-everything` is
+  missing). A short list makes the executable smaller and drops formats.
+- **Linux** (with the Linux build, see Platforms). Nothing of this was built there: hardware decoding (VAAPI
+  instead of VideoToolbox, with its own textures), and the backend of cubeb that is maintained there, in Rust
+  too (cubeb-pulse-rs, see `cmake/Dependencies.cmake`); its C backends (PulseAudio, ALSA) otherwise.
+- **The private APIs of CoreAudio** are off in the Rust backend of cubeb (`NO_PRIVATE_APIS_IN_COREAUDIO`): what
+  they bring wasn't looked at.
+
+### API of nidium
+
+- A `Video` made before its canvas is laid out draws with the size of the file (4K: a corner of the picture);
+  the `<video>` element sizes its own canvas and isn't concerned.
+- The audio node of a video (`video.getAudioNode()`) has no `position`.
+
+## DOM
+
+Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
+
+- **Geometry and observers** (on hold: not to be started without asking). `getBoundingClientRect()`,
+  `ResizeObserver`, `IntersectionObserver`...
+- **The other form controls** (on hold: not to be started without asking). `<select>` (it only shows its value),
+  validation, submission.
+- **Retiring the framework of 2016** (decided 2026-12-10, each step to confirm before it starts):
+  1. the standard DOM is what an NML file gets by default, and `default.nml` uses it
+  2. what still uses the old one is ported or dropped: the frontend tests, `tests/bench`, the demos
+  3. the old framework is deleted (the rest of `src/Embed`: elements that are canvases, NSS, components)
+- What each part doesn't do yet is listed with it in `CLAUDE.md` ("Not done": layout, scrolling, text, paint,
+  `<canvas>`, text fields).
+
+## Graphics
+
+- **Metal, not tested** (later): a window resized or moved to another display by the user (only resized by the
+  application), HDR and wide color displays (the IOSurfaces have no color space, as the OpenGL framebuffer), a
+  Mac with two GPUs.
+- **Linux keeps a path** (decided). Metal is a choice made at build time: the OpenGL path (Skia on OpenGL, WebGL
+  on the OpenGL of the system) must keep building and working. A Vulkan one could replace it there, and Graphite
+  could then replace Ganesh.
+- **Partial redraw with OpenGL** (later). The window is always drawn entirely: `EGL_EXT_buffer_age` would tell
+  what the back buffer has, on Linux.
+
+## Platforms
+
+- **Linux** (later). Never built since the port of December 2026: build it once (Docker is enough for the
+  server) and fix what the CMake files miss (GTK/X11 interface, Skia built with GN, the X11 part of SDL3).
+- **Android** (on hold). Its sources were removed, and SpiderMonkey 153 has to be ported to it first.
+- **Intel macs** (later). Not tested since the port.
+- **Packages** (later). The `.dmg` step of `tools/package.py` wasn't run since the port.
+
+## Runtime and network
+
+- **IPv6** (later). The DNS resolution only asks for IPv4 addresses.
+- **Native modules** (later). `module_kreator.py` (NidiumTools) still generates gyp/konstructor files: there is
+  no CMake way to build a module.
+- **An application served over HTTP doesn't start** (later). The framework fails to `require()` its embedded
+  libraries ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module
+  scripts do run.
+- **The body of an HTTP error is delivered as content** (later). `HTTPStream` gives the body of a 404 like any
+  other (`getStatusCode()` tells): a missing `<script src>` of an application served over HTTP is executed as a
+  script.
+- **REPL** (later). It uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
+- **`FinalizationRegistry`** (later). Its callbacks don't run, the hook isn't implemented.
+- **ES modules in threads** (later). Only the main context has a loader: `import()` is rejected in a `Thread`.
+- **jsoncpp** (later). `Json::Reader` is deprecated upstream, `Json::CharReaderBuilder` replaces it.
+- **Continuous integration** (on hold: none for now).
