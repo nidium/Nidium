@@ -30,6 +30,8 @@
             #grad { background: linear-gradient(to right, rgb(255, 0, 0), rgb(0, 0, 255)); }
             #shadow { background: white; box-shadow: 6px 6px 0 rgb(0, 255, 0), inset 0 4px 0 rgb(255, 0, 255); }
             #bg { background: url(pixels.png) no-repeat; background-size: 100% 100%; }
+            #paints #sides { box-sizing: border-box; border-style: solid; border-width: 4px 4px 4px 12px; border-radius: 10px;
+                             border-color: rgb(255, 0, 0) rgb(255, 0, 0) rgb(255, 0, 0) rgb(0, 0, 255); }
         </style>
         <div class="bar"><div></div><div class="sel"></div><div></div></div>
         <div id="card"><p id="p">Hello <b>bold</b></p><span class="hidden">now shown</span></div>
@@ -41,7 +43,7 @@
         <p id="cut">a text that doesn't fit in its box</p>
         <form id="form"><input id="field" value="abc" /> <textarea id="area" rows="3">one
 two</textarea> <a id="link" href="#">link</a> <input id="send" type="submit" value="Send" /></form>
-        <div id="paints"><div id="grad"></div><div id="shadow"></div><div id="bg"></div><img id="img" src="pixels.png" width="40" /></div>
+        <div id="paints"><div id="grad"></div><div id="shadow"></div><div id="bg"></div><img id="img" src="pixels.png" width="40" /><div id="sides"></div></div>
         <div id="abs"></div>
     </layout>
 </application>

@@ -276,6 +276,25 @@ ctx.boxShadow(20, 20, 200, 100, 8, 0, 0, 0, 1, "rgba(0, 0, 0, 0.2)", true);""")]
     NO_Returns
 )
 
+FunctionDoc( "CanvasRenderingContext2D.boxBorders", """Draws the borders of a box, as CSS does : each side has its width and its color, they follow the round corners of the box, and two sides meet on the line that goes from the corner of the box to the corner of what is inside the borders.
+
+A side without color (`null`) or without width isn't drawn : borders of a box without size, three of them without color, draw a triangle.""",
+    SeesDocs( "CanvasRenderingContext2D.strokeRect|CanvasRenderingContext2D.boxShadow" ),
+    [ExampleDoc( """// A card with a thick blue side
+ctx.boxBorders(20, 20, 200, 100, 8, [1, 1, 1, 6], ["#cccccc", "#cccccc", "#cccccc", "#0080ff"]);""")],
+    IS_Dynamic, IS_Public, IS_Fast,
+    [
+        ParamDoc("x", "X position of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("y", "Y position of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("width", "Width of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("height", "Height of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("radius", "Radius of its corners", "float", NO_Default, IS_Obligated),
+        ParamDoc("widths", "Widths of the top, right, bottom and left borders", "[float]", NO_Default, IS_Obligated),
+        ParamDoc("colors", "Their colors", "[string]", NO_Default, IS_Obligated)
+    ],
+    NO_Returns
+)
+
 FunctionDoc( "CanvasRenderingContext2D.rect", "Create a rectangle.",
     SeesDocs( "CanvasRenderingContext2D.rect|CanvasRenderingContext2D.arc|CanvasRenderingContext.arcTo" ),
     NO_Examples,

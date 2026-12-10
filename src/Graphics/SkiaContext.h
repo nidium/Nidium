@@ -346,6 +346,13 @@ public:
     void drawBoxShadow(double x, double y, double width, double height, double radius,
                        double offsetX, double offsetY, double blur, double spread,
                        uint32_t color, bool inset);
+    /*
+        The borders of a box with round corners : |widths| and |colors| are
+        the ones of its top, right, bottom and left sides, which meet on the
+        line from the corner of the box to the one of what is inside
+    */
+    void drawBoxBorders(double x, double y, double width, double height, double radius,
+                        const double widths[4], const uint32_t colors[4]);
     void arc(double x, double y, double r, double startAngle, double endAngle, int CCW);
     void arcTo(double x1, double y1, double x2, double y2, double r);
     void quadraticCurveTo(double cpx, double cpy, double x, double y);

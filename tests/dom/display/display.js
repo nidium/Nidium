@@ -345,6 +345,11 @@ window.addEventListener("load", async () => {
               "40x20 4x2 true");
         check("and is drawn", pixel(where.aleft + 5, where.atop + 10) + " " + pixel(where.aleft + 35, where.atop + 10), "255,0,0 0,0,255");
 
+        where = placeOf("sides");
+        check("borders that differ", pixel(where.aleft + 6, where.atop + 10) + " " + pixel(where.aleft + 20, where.atop + 2)
+              + " " + pixel(where.aleft + 38, where.atop + 10), "0,0,255 255,0,0 255,0,0");
+        check("follow the round corners", pixel(where.aleft + 1, where.atop + 1) === pixel(where.aleft + 6, where.atop + 10), false);
+
         const loaded = new Promise((done) => img.addEventListener("error", () => done("error")));
 
         img.src = "missing.png";

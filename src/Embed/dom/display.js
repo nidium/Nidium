@@ -2003,17 +2003,9 @@ class Display {
                         ctx.strokeRect(line / 2, line / 2, width - line, height - line, inner, inner);
                     }
                 } else {
-                    const sides = [
-                        [borders.top, 0, 0, width, borders.top], [borders.right, width - borders.right, 0, borders.right, height],
-                        [borders.bottom, 0, height - borders.bottom, width, borders.bottom], [borders.left, 0, 0, borders.left, height]
-                    ];
-
-                    for (let i = 0; i < 4; i++) {
-                        if (sides[i][0] > 0 && paint.colors[i] !== null) {
-                            ctx.fillStyle = paint.colors[i];
-                            ctx.fillRect(sides[i][1], sides[i][2], sides[i][3], sides[i][4]);
-                        }
-                    }
+                    /* Sides that differ : they follow the corners, and meet on their diagonals */
+                    ctx.boxBorders(0, 0, width, height, radius, [borders.top, borders.right, borders.bottom, borders.left],
+                                   paint.colors);
                 }
             }
         }

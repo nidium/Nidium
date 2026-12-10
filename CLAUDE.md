@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 267 of the 271 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 268 of the 272 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -617,6 +617,10 @@ count isn't a goal). Ask before adding what no target application uses.
   - `box-shadow`: any number of them, with spread, blur and `inset`. `ctx.boxShadow()` (native) draws one as
     CSS has it: around the box only (nothing under it, a transparent box stays so) or inside it only. The
     canvas of the box has a `coating` as wide as what its shadows and its outline need (`paint.reach`).
+  - Borders that are the same on the four sides are one stroke. The others are drawn by `ctx.boxBorders()`
+    (native): what is between the round shape of the box and the one of what is inside, each side with its
+    color up to the diagonals of its corners (so borders of a box without size draw a triangle). Only
+    `solid` : the other styles (`dashed`, `dotted`, `double`...) are drawn as it.
   - Images (`dom/images.js`): each URL is loaded once with the `Image` of nidium and shared by what uses it;
     a box that waits for one is painted again when it comes. `<img>` is a leaf box that has the size of its
     image, or the one its `width`/`height` attributes give (one of them alone, or one CSS size alone, keeps

@@ -577,6 +577,48 @@ void Canvas2DContext::JS_boxShadow(JSContext *cx, double x, double y, double wid
                           SkiaContext::ParseColor(text.get()), inset.value_or(false));
 }
 
+void Canvas2DContext::JS_boxBorders(JSContext *cx, double x, double y, double width, double height, double radius,
+                                    JS::HandleObject widths, JS::HandleObject colors)
+{
+    NIDIUM_LOG_2D_CALL();
+
+    double lines[4];
+    uint32_t paints[4];
+
+    if (!widths || !colors) {
+        return;
+    }
+
+    /* Top, right, bottom, left */
+    for (uint32_t side = 0; side < 4; side++) {
+        JS::RootedValue line(cx), color(cx);
+
+        if (!JS_GetElement(cx, widths, side, &line) || !JS::ToNumber(cx, line, &lines[side])
+            || !JS_GetElement(cx, colors, side, &color)) {
+            /* A typed native that returns nothing can't fail */
+            JS_ClearPendingException(cx);
+            return;
+        }
+
+        /* No color : nothing is drawn on this side */
+        paints[side] = 0;
+
+        if (color.isString()) {
+            JS::RootedString str(cx, color.toString());
+            JS::UniqueChars text = JS_EncodeStringToUTF8(cx, str);
+
+            if (!text) {
+                JS_ClearPendingException(cx);
+                return;
+            }
+
+            paints[side] = SkiaContext::ParseColor(text.get());
+        }
+    }
+
+    m_Skia->drawBoxBorders(x, y, width, height, radius, lines, paints);
+}
+
 void Canvas2DContext::JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW)
 {
     NIDIUM_LOG_2D_CALL();
@@ -2005,6 +2047,7 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
         CLASSMAPPER_FN_TYPED(Canvas2DContext, rect),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, roundRect),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, boxShadow),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, boxBorders),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, quadraticCurveTo),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, bezierCurveTo),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, rotate),

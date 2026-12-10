@@ -243,6 +243,8 @@ protected:
     void JS_boxShadow(JSContext *cx, double x, double y, double width, double height, double radius,
                       double offsetX, double offsetY, double blur, double spread, JS::HandleString color,
                       std::optional<bool> inset);
+    void JS_boxBorders(JSContext *cx, double x, double y, double width, double height, double radius,
+                       JS::HandleObject widths, JS::HandleObject colors);
     void JS_quadraticCurveTo(double cpx, double cpy, double x, double y);
     void JS_bezierCurveTo(double cpx, double cpy, double cpx2, double cpy2, double x, double y);
     void JS_rotate(double angle);
