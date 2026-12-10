@@ -44,6 +44,7 @@
 #include "include/core/SkMatrix.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkTypeface.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
@@ -1025,11 +1026,22 @@ void SkiaContext::updateMultisampling()
     m_CSurface->setMultisampling(true);
 }
 
-void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow)
+void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow, bool stroked)
 {
     SkCanvas *canvas = getCanvas();
     SkPath path      = m_CurrentPath->snapshot();
     SkPaint devicePaint(paint);
+    SkMatrix inverse;
+
+    /*
+        A stroke has the transform of the time it's drawn (its width, its
+        dashes), not the one its points were added with : the path goes
+        back to the units of the context, and is drawn with its matrix.
+    */
+    if (stroked && !getMatrix().invert(&inverse)) {
+        /* A scale of 0 : nothing is drawn */
+        return;
+    }
 
     /* Simple shapes have their own shaders, the others are drawn by the CPU */
     this->willDraw(path.isRect(nullptr) || path.isOval(nullptr) ? 1 : NIDIUM_RECORD_COST_PATH);
@@ -1041,7 +1053,9 @@ void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow)
         m_BigPaths++;
     }
 
-    if (paint.getShader()) {
+    if (stroked) {
+        path = path.makeTransform(inverse);
+    } else if (paint.getShader()) {
         devicePaint.setShader(paint.getShader()->makeWithLocalMatrix(getMatrix()));
     }
 
@@ -1049,9 +1063,12 @@ void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow)
         canvas->drawPath(path, paint);
     };
 
-    /* The matrix was already applied point by point */
     canvas->save();
-    canvas->resetMatrix();
+
+    if (!stroked) {
+        /* The matrix was already applied point by point */
+        canvas->resetMatrix();
+    }
 
     if (shadow) {
         drawWithShadow(devicePaint, draw);
@@ -1077,12 +1094,7 @@ void SkiaContext::stroke()
         return;
     }
 
-    SkPaint paint(*PAINT_STROKE);
-    float ratio = m_Ratio;
-
-    paint.setStrokeWidth(ratio * paint.getStrokeWidth());
-
-    drawCurrentPath(paint, false);
+    drawCurrentPath(*PAINT_STROKE, false, true);
 }
 
 void SkiaContext::closePath()
@@ -1537,9 +1549,74 @@ double SkiaContext::getLineWidth() const
     return SkScalarToDouble(PAINT_STROKE->getStrokeWidth());
 }
 
+const char *SkiaContext::getTextAlign() const
+{
+    switch (m_State->m_TextAlign) {
+        case TEXT_ALIGN_CENTER:
+            return "center";
+        case TEXT_ALIGN_RIGHT:
+            return "right";
+        default:
+            return "left";
+    }
+}
+
+const char *SkiaContext::getTextBaseline() const
+{
+    switch (m_State->m_Baseline) {
+        case BASELINE_TOP:
+            return "top";
+        case BASELINE_HANGING:
+            return "hanging";
+        case BASELINE_MIDDLE:
+            return "middle";
+        case BASELINE_IDEOGRAPHIC:
+            return "ideographic";
+        case BASELINE_BOTTOM:
+            return "bottom";
+        default:
+            return "alphabetic";
+    }
+}
+
 void SkiaContext::setMiterLimit(double size)
 {
     PAINT_STROKE->setStrokeMiter(SkDoubleToScalar(size));
+}
+
+/* The paint of the strokes is saved with the state, and its dashes with it */
+static void ApplyLineDash(struct _State *state)
+{
+    const std::vector<SkScalar> &dash = state->m_LineDash;
+
+    state->m_PaintStroke.setPathEffect(
+        dash.empty() ? nullptr
+                     : SkDashPathEffect::Make(SkSpan<const SkScalar>(dash.data(), dash.size()),
+                                              state->m_LineDashOffset));
+}
+
+void SkiaContext::setLineDash(const std::vector<SkScalar> &dash)
+{
+    m_State->m_LineDash = dash;
+
+    ApplyLineDash(m_State);
+}
+
+const std::vector<SkScalar> &SkiaContext::getLineDash() const
+{
+    return m_State->m_LineDash;
+}
+
+void SkiaContext::setLineDashOffset(double offset)
+{
+    m_State->m_LineDashOffset = SkDoubleToScalar(offset);
+
+    ApplyLineDash(m_State);
+}
+
+double SkiaContext::getLineDashOffset() const
+{
+    return SkScalarToDouble(m_State->m_LineDashOffset);
 }
 
 double SkiaContext::getMiterLimit() const

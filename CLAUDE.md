@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 269 of the 273 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 271 of the 275 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -455,6 +455,12 @@ headers from its root (`"include/core/SkCanvas.h"`).
 - The path of a canvas (`m_CurrentPath`) is in device pixels: points are transformed when they are added. Reset the matrix
   before using it.
 - What `save()` must preserve goes in `_State`.
+- A stroke (`stroke()`) is drawn with the transform of the time it's drawn, as in HTML: its width and its dashes
+  (`setLineDash()`, `lineDashOffset`: a path effect of the paint of the strokes, saved with the state) are scaled
+  by it, while the points keep the transform they were added with (`drawCurrentPath()` brings the path back to the
+  units of the context). Before December 2026 the width only had the ratio of the display.
+- `window.devicePixelRatio` is the ratio of the display (it was always 1): what a standard application sizes the
+  bitmap of a `<canvas>` with.
 
 OpenGL (compositor & WebGL):
 

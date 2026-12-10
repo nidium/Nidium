@@ -1872,6 +1872,80 @@ Tests.register("Canvas2D colors of CSS", function() {
     assertColor(color("rgb(1e2, 0, 0)"), [100, 0, 0, 255], "an exponent");
 });
 
+Tests.register("Canvas2D dashes and strokes with a transform", function() {
+    var ctx = create(60, 30);
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "red";
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, 5);
+    ctx.lineTo(40, 5);
+    ctx.stroke();
+    assertPixel(ctx, 2, 5, RED, "first dash");
+    assertPixel(ctx, 6, 5, TRANSPARENT, "first gap");
+    assertPixel(ctx, 10, 5, RED, "second dash");
+    Assert.equal(ctx.getLineDash().join(), "4,4");
+
+    // An odd list is repeated, an invalid one is ignored, and the state keeps them
+    ctx.save();
+    ctx.setLineDash([3]);
+    ctx.setLineDash([2, -1]);
+    ctx.lineDashOffset = 4;
+    Assert.equal(ctx.getLineDash().join(), "3,3");
+    Assert.equal(ctx.lineDashOffset, 4);
+    ctx.restore();
+    Assert.equal(ctx.getLineDash().join(), "4,4");
+    Assert.equal(ctx.lineDashOffset, 0);
+    ctx.setLineDash([]);
+    Assert.equal(ctx.getLineDash().length, 0);
+
+    // strokeRect() is dashed too
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(0, 10, 40, 100);
+    assertPixel(ctx, 2, 10, RED, "dash of a rectangle");
+    assertPixel(ctx, 6, 10, TRANSPARENT, "gap of a rectangle");
+    ctx.setLineDash([]);
+
+    // The width of a stroke is the one of the transform it's drawn with
+    ctx.clearRect(0, 0, 60, 30);
+    ctx.save();
+    ctx.scale(2, 2);
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.lineTo(30, 8);
+    ctx.stroke();
+    ctx.restore();
+    assertPixel(ctx, 20, 12, TRANSPARENT, "above a line scaled twice");
+    assertPixel(ctx, 20, 15, RED, "top of a line scaled twice");
+    assertPixel(ctx, 20, 17, RED, "bottom of a line scaled twice");
+    assertPixel(ctx, 20, 20, TRANSPARENT, "under a line scaled twice");
+
+    // The points keep the transform they were added with
+    ctx.clearRect(0, 0, 60, 30);
+    ctx.beginPath();
+    ctx.save();
+    ctx.translate(20, 0);
+    ctx.moveTo(0, 5);
+    ctx.lineTo(20, 5);
+    ctx.restore();
+    ctx.stroke();
+    assertPixel(ctx, 10, 5, TRANSPARENT, "before a translated line");
+    assertPixel(ctx, 30, 5, RED, "a translated line");
+
+    // What is read is what was set
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fontText = "bold 12px Menlo";
+    ctx.save();
+    ctx.textAlign = "right";
+    ctx.fontText = "";
+    ctx.restore();
+    Assert.equal(ctx.textAlign, "center");
+    Assert.equal(ctx.textBaseline, "middle");
+    Assert.equal(ctx.fontText, "bold 12px Menlo");
+});
+
 Tests.registerAsync("Canvas.setSurfaceSize", function(next) {
     // 10x5 pixels stretched to 100x50 points
     var canvas = new Canvas(100, 50);

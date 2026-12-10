@@ -237,6 +237,8 @@ protected:
     void JS_closePath();
     void JS_clip();
     void JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW);
+    NIDIUM_DECL_JSCALL(setLineDash);
+    JSObject *JS_getLineDash(JSContext *cx);
     void JS_arcTo(double x1, double y1, double x2, double y2, double radius);
     void JS_rect(double x, double y, double width, double height);
     void JS_roundRect(double x, double y, double width, double height, std::optional<double> radius);
@@ -273,6 +275,8 @@ protected:
     NIDIUM_DECL_JSGETTERSETTER(strokeStyle);
     NIDIUM_DECL_JSGETTERSETTER(lineWidth);
     NIDIUM_DECL_JSGETTERSETTER(miterLimit);
+    NIDIUM_DECL_JSGETTERSETTER(lineDashOffset);
+    NIDIUM_DECL_JSGETTERSETTER(fontText);
     NIDIUM_DECL_JSGETTERSETTER(globalAlpha);
     NIDIUM_DECL_JSGETTERSETTER(globalCompositeOperation);
     NIDIUM_DECL_JSGETTERSETTER(fontSize);

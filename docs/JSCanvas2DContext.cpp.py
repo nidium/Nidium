@@ -783,6 +783,48 @@ FieldDoc( "CanvasRenderingContext2D.lineWidth", "Get or set the lineWidth.",
     NO_Default,
 )
 
+FunctionDoc( "CanvasRenderingContext2D.setLineDash", """Set the dashes of what is stroked from now on.
+
+The list has the lengths of the dashes and of the gaps, in turn, in the units of the context. An empty list gives plain lines again, a list with an odd number of lengths is used twice, and one with a negative length changes nothing.""",
+    SeesDocs( "CanvasRenderingContext2D.lineWidth|CanvasRenderingContext2D.setLineDash|CanvasRenderingContext2D.getLineDash|CanvasRenderingContext2D.lineDashOffset" ),
+    [ExampleDoc("""var ctx = new Canvas(200, 100).getContext("2d");
+ctx.setLineDash([8, 4]);
+ctx.beginPath();
+ctx.moveTo(10, 50);
+ctx.lineTo(190, 50);
+ctx.stroke();
+""")],
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc("segments", "Lengths of the dashes and of the gaps", "[float]", NO_Default, IS_Obligated) ],
+    NO_Returns
+)
+
+FunctionDoc( "CanvasRenderingContext2D.getLineDash", "Get the dashes of what is stroked : the list given to `setLineDash` (twice, if it had an odd number of lengths).",
+    SeesDocs( "CanvasRenderingContext2D.lineWidth|CanvasRenderingContext2D.setLineDash|CanvasRenderingContext2D.getLineDash|CanvasRenderingContext2D.lineDashOffset" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    NO_Params,
+    ReturnDoc( "Lengths of the dashes and of the gaps", "[float]" )
+)
+
+FieldDoc( "CanvasRenderingContext2D.lineDashOffset", "Get or set where the dashes start, in the units of the context.",
+    SeesDocs( "CanvasRenderingContext2D.lineWidth|CanvasRenderingContext2D.setLineDash|CanvasRenderingContext2D.getLineDash|CanvasRenderingContext2D.lineDashOffset" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_ReadWrite,
+    "float",
+    "0",
+)
+
+FieldDoc( "CanvasRenderingContext2D.fontText", """Get or set a text that is saved and restored with the state of the context.
+
+The context doesn't read it : its font is what `fontSize`, `fontFamily` and `fontStyle` say. A standard application (`<application dom="standard">`) has the `font` property of HTML instead, which sets them from a font of CSS and keeps its text here.""",
+    SeesDocs( "CanvasRenderingContext2D.fontSize|CanvasRenderingContext2D.fontFamily|CanvasRenderingContext2D.fontStyle" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_ReadWrite,
+    "string",
+    NO_Default,
+)
+
 FieldDoc( "CanvasRenderingContext2D.globalAlpha", "Get or set the globalAlpha.",
     SeesDocs( "CanvasRenderingContext2D.globalAlpha|CanvasRenderingContext2D.globalCompositionOperation" ),
     NO_Examples,

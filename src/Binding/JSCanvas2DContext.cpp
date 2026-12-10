@@ -1289,6 +1289,94 @@ bool Canvas2DContext::JSSetter_lineWidth(JSContext *cx,
     return true;
 }
 
+/*
+    setLineDash(segments) : the lengths of the dashes and of the gaps of
+    what is stroked, as in HTML : a list with a length that isn't a number
+    or is negative changes nothing, an odd number of them is the list
+    twice, none is a line.
+*/
+bool Canvas2DContext::JS_setLineDash(JSContext *cx, JS::CallArgs &args)
+{
+    JS::HandleValue segments = args[0];
+    std::vector<SkScalar> dash;
+    bool isArray = false;
+
+    args.rval().setUndefined();
+
+    if (!segments.isObject()) {
+        JS_ReportErrorUTF8(cx, "setLineDash() : a list of lengths is expected");
+        return false;
+    }
+
+    JS::RootedObject list(cx, &segments.toObject());
+    uint32_t length = 0;
+
+    if (!JS::IsArrayObject(cx, list, &isArray) || !isArray
+        || !JS::GetArrayLength(cx, list, &length)) {
+        if (!JS_IsExceptionPending(cx)) {
+            JS_ReportErrorUTF8(cx, "setLineDash() : a list of lengths is expected");
+        }
+        return false;
+    }
+
+    for (uint32_t i = 0; i < length; i++) {
+        JS::RootedValue item(cx);
+        double value;
+
+        if (!JS_GetElement(cx, list, i, &item) || !JS::ToNumber(cx, item, &value)) {
+            return false;
+        }
+
+        if (!std::isfinite(value) || value < 0) {
+            return true;
+        }
+
+        dash.push_back(SkDoubleToScalar(value));
+    }
+
+    if (dash.size() % 2) {
+        std::vector<SkScalar> once(dash);
+
+        dash.insert(dash.end(), once.begin(), once.end());
+    }
+
+    m_Skia->setLineDash(dash);
+
+    return true;
+}
+
+JSObject *Canvas2DContext::JS_getLineDash(JSContext *cx)
+{
+    const std::vector<SkScalar> &dash = m_Skia->getLineDash();
+    JS::RootedValueVector items(cx);
+
+    for (SkScalar value : dash) {
+        if (!items.append(JS::DoubleValue(SkScalarToDouble(value)))) {
+            return nullptr;
+        }
+    }
+
+    return JS::NewArrayObject(cx, items);
+}
+
+bool Canvas2DContext::JSSetter_lineDashOffset(JSContext *cx,
+    JS::MutableHandleValue vp)
+{
+    if (vp.isNumber() && std::isfinite(vp.toNumber())) {
+        m_Skia->setLineDashOffset(vp.toNumber());
+    }
+
+    return true;
+}
+
+bool Canvas2DContext::JSGetter_lineDashOffset(JSContext *cx,
+    JS::MutableHandleValue vp)
+{
+    vp.setDouble(m_Skia->getLineDashOffset());
+
+    return true;
+}
+
 bool Canvas2DContext::JSSetter_miterLimit(JSContext *cx,
     JS::MutableHandleValue vp)
 {
@@ -1504,8 +1592,51 @@ bool Canvas2DContext::JSGetter_fontSize(JSContext *cx,
 bool Canvas2DContext::JSGetter_textAlign(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS::WarnUTF8(cx, "Not implemented");
-    vp.setUndefined();
+    JSString *str = JS_NewStringCopyZ(cx, m_Skia->getTextAlign());
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
+
+    return true;
+}
+
+/*
+    fontText : a text, saved and restored with the rest of the state.
+    The context doesn't read it : what the font is comes from fontSize,
+    fontFamily and fontStyle. It's where the DOM keeps the "font" of CSS
+    a context was given, after it set them from it (dom/html.js).
+*/
+bool Canvas2DContext::JSSetter_fontText(JSContext *cx,
+    JS::MutableHandleValue vp)
+{
+    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+
+    if (!vpStr) {
+        return false;
+    }
+
+    JSAutoByteString font;
+
+    font.encodeUtf8(cx, vpStr);
+    m_Skia->setFontText(font.ptr() ? font.ptr() : "");
+
+    return true;
+}
+
+bool Canvas2DContext::JSGetter_fontText(JSContext *cx,
+    JS::MutableHandleValue vp)
+{
+    const std::string &font = m_Skia->getFontText();
+    JSString *str = JSUtils::NewStringWithEncoding(cx, font.c_str(), font.length(), "utf8");
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
 
     return true;
 }
@@ -1513,8 +1644,13 @@ bool Canvas2DContext::JSGetter_textAlign(JSContext *cx,
 bool Canvas2DContext::JSGetter_textBaseline(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    JS::WarnUTF8(cx, "Not implemented");
-    vp.setUndefined();
+    JSString *str = JS_NewStringCopyZ(cx, m_Skia->getTextBaseline());
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
 
     return true;
 }
@@ -2003,6 +2139,8 @@ JSPropertySpec *Canvas2DContext::ListProperties()
         CLASSMAPPER_PROP_GS(Canvas2DContext, strokeStyle),
         CLASSMAPPER_PROP_GS(Canvas2DContext, lineWidth),
         CLASSMAPPER_PROP_GS(Canvas2DContext, miterLimit),
+        CLASSMAPPER_PROP_GS(Canvas2DContext, lineDashOffset),
+        CLASSMAPPER_PROP_GS(Canvas2DContext, fontText),
         CLASSMAPPER_PROP_GS(Canvas2DContext, globalAlpha),
         CLASSMAPPER_PROP_GS(Canvas2DContext, globalCompositeOperation),
         CLASSMAPPER_PROP_GS(Canvas2DContext, fontSize),
@@ -2047,6 +2185,8 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
         CLASSMAPPER_FN_TYPED(Canvas2DContext, closePath),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, clip),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, arc),
+        CLASSMAPPER_FN(Canvas2DContext, setLineDash, 1),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, getLineDash),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, arcTo),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, rect),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, roundRect),

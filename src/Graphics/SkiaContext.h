@@ -85,6 +85,11 @@ struct _State
     uint8_t m_GlobalAlpha       = 255;
     /* See setSmooth() */
     int m_Smooth = 0;
+    /* The dashes of the strokes : lengths of dashes and gaps (none : a line), and where they start */
+    std::vector<SkScalar> m_LineDash;
+    SkScalar m_LineDashOffset = 0;
+    /* A text kept with the state, see Canvas2DContext::JSSetter_fontText() */
+    std::string m_FontText;
 
     /*
         What is needed to give the same state to another SkCanvas, see
@@ -340,6 +345,11 @@ public:
     void setStrokeColor(uint32_t color);
     void setLineWidth(double size);
     void setMiterLimit(double size);
+    /* The dashes of what is stroked from now on, as setLineDash() of HTML : lengths in units of the context */
+    void setLineDash(const std::vector<SkScalar> &dash);
+    const std::vector<SkScalar> &getLineDash() const;
+    void setLineDashOffset(double offset);
+    double getLineDashOffset() const;
     void setGlobalAlpha(double value);
     void setGlobalComposite(const char *str);
     void setLineCap(const char *capStyle);
@@ -403,6 +413,18 @@ public:
     getPathBounds(double *left, double *right, double *top, double *bottom);
     void textAlign(const char *mode);
     void textBaseline(const char *mode);
+    const char *getTextAlign() const;
+    const char *getTextBaseline() const;
+
+    void setFontText(const char *text)
+    {
+        m_State->m_FontText = text;
+    }
+
+    const std::string &getFontText() const
+    {
+        return m_State->m_FontText;
+    }
 
     enum BindMode
     {
@@ -475,7 +497,7 @@ private:
     */
     template <typename F>
     void drawWithShadow(const SkPaint &paint, F draw);
-    void drawCurrentPath(const SkPaint &paint, bool shadow);
+    void drawCurrentPath(const SkPaint &paint, bool shadow, bool stroked = false);
     template <typename F>
     void drawImageWithShadow(Image *image, F draw);
 
