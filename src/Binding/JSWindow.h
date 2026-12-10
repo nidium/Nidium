@@ -52,6 +52,7 @@ public:
     void assetReady(const Frontend::NMLTag &tag);
     void windowFocus();
     void windowBlur();
+    void windowMouseLeave();
     void resized(int width, int height);
     void mouseWheel(int xrel, int yrel, int x, int y);
     void mouseMove(int x, int y, int xrel, int yrel);

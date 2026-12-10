@@ -161,6 +161,19 @@ void JSWindow::windowBlur()
     }
 }
 
+/* The mouse left the window : the "_onmouseleave" function of the window, if it has one */
+void JSWindow::windowMouseLeave()
+{
+    JS::RootedValue onleave(m_Cx);
+    JS::RootedObject obj(m_Cx, m_Instance);
+    if (JS_GetProperty(m_Cx, obj, "_onmouseleave", &onleave) && onleave.isObject()
+        && JS::IsCallable(&onleave.toObject())) {
+        JS::RootedValue rval(m_Cx);
+        JSUtils::CallFunctionValue(m_Cx, nullptr, onleave,
+                             JS::HandleValueArray::empty(), &rval);
+    }
+}
+
 void JSWindow::mouseWheel(int xrel, int yrel, int x, int y)
 {
 #define EVENT_PROP(name, val)                 \

@@ -181,6 +181,12 @@ void UIInterface::handleEvent(const SDL_Event *event)
                 window->windowBlur();
             }
             break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            /* No mouse event comes anymore : what was under the mouse isn't */
+            if (window) {
+                window->windowMouseLeave();
+            }
+            break;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
             this->onDisplayChanged();
             [[fallthrough]];

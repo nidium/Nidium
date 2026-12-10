@@ -75,6 +75,12 @@ EventDoc( "Window._onblur", "Function that is called when the window looses the 
     NO_Params
 )
 
+EventDoc( "Window._onmouseleave", "Function that is called when the mouse leaves the window : no mouse event comes until it's back.",
+    SeesDocs( "global.window|Window|Window._onassetready|Window._onready|Window._onbeforeclose|Window._onfocus|Window._onblur|Window._onmousewheel|Window._onkeydown|Window._onkeyup|Window._ontextinput|Window._onsystemtrayclick|Window._onmousedown|Window._onmouseup|Window._onFileDragEnter|Window.onFileDragLeave|Window._onFileDrag|Window._onFileDrop|Window._onmousemove"),
+    NO_Examples,
+    NO_Params
+)
+
 EventDoc( "Window._onmousewheel", """Function that is called when the window gets an mouse wheel event.""",
     SeesDocs( "global.window|Window|Window._onassetready|Window._onready|Window._onbeforeclose|Window._onfocus|Window._onblur|Window._onmousewheel|Window._onkeydown|Window._onkeyup|Window._ontextinput|Window._onsystemtrayclick|Window._onmousedown|Window._onmouseup|Window._onFileDragEnter|Window.onFileDragLeave|Window._onFileDrag|Window._onFileDrop|Window._onmousemove"),
     NO_Examples,
