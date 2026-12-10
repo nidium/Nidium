@@ -315,6 +315,38 @@ nidium_dependency(angle VERSION chromium/8154
               ${angle_out}/libangle_common.a
     ${angle_link})
 
+# WebGPU : Dawn, at the head of its branch for the release of Chrome that Skia and ANGLE
+# are the ones of (chromium/8154, Chrome 159). Fetched with git (tools/dawn/fetch.sh) :
+# it has no archive, and its third party sources are other repositories. Built with its
+# own CMake files as one static library (Tint, the WGSL compiler, and abseil are in it),
+# with the Metal backend only : no SPIR-V, no other shading language, no tool.
+if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
+    if(NOT APPLE)
+        message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
+    endif()
+    cmake_options(dawn_off OFF
+        DAWN_ENABLE_NULL DAWN_ENABLE_VULKAN DAWN_ENABLE_DESKTOP_GL DAWN_ENABLE_OPENGLES
+        DAWN_ENABLE_WEBGPU_ON_WEBGPU DAWN_ENABLE_SPIRV_VALIDATION DAWN_BUILD_SAMPLES
+        DAWN_BUILD_TESTS DAWN_BUILD_PROTOBUF DAWN_USE_GLFW DAWN_ENABLE_INSTALL DAWN_ENABLE_PIC
+        DAWN_FETCH_DEPENDENCIES
+        TINT_BUILD_TESTS TINT_BUILD_CMD_TOOLS TINT_BUILD_SPV_READER TINT_BUILD_SPV_WRITER
+        TINT_BUILD_GLSL_WRITER TINT_BUILD_GLSL_VALIDATOR TINT_BUILD_HLSL_WRITER
+        TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
+    cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
+    set(dawn ${CMAKE_SOURCE_DIR}/tools/dawn)
+    nidium_dependency(dawn VERSION chromium/8154
+        FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
+        FETCH_WATCH ${dawn}/fetch.sh
+        BUILD_DIR out
+        BUILD "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
+              "${cmake_build} --target webgpu_dawn"
+        INCLUDES include out/gen/include
+        LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
+        FILES src/dawn/dawn.json third_party/gpuweb/webgpu.idl
+        LINK "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
+             "-framework Cocoa" "-framework IOKit")
+endif()
+
 # cmake/yoga : upstream builds with -Werror
 nidium_dependency(yoga VERSION 3.2.2
     URL https://github.com/facebook/yoga/archive/8e31207cf5d5e6bd9ec06b55a5a5b2d492dde2d9.tar.gz
