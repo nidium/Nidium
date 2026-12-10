@@ -65,7 +65,7 @@ let baseURL = "about:blank";
 const s_Run = Symbol("run");
 /* On a canvas that is a part of a box (its bar, the surface of a <canvas>) : this box */
 const s_PartOf = Symbol("partOf");
-/* On the surface of a <canvas> : where it was put in its box */
+/* On the surface of a <canvas> : it was given its layout */
 const s_Fit = Symbol("fit");
 /* How wide the side of a box where its bar is : the mouse there is on the bar */
 const LANE = 15;
@@ -582,7 +582,20 @@ function layoutOf(style, itemOf, node) {
 
         if (size !== null && size.length === 3 && autoWidth !== autoHeight && size[0] > 0 && size[1] > 0) {
             /* An image that is given one of its sizes : the other follows */
-            if (out.aspectRatio === undefined) {
+            const given = autoWidth ? out.height : out.width;
+
+            if (typeof given == "number" && out.aspectRatio === undefined) {
+                /* In pixels : the proportions are the ones of what is inside its paddings and its borders */
+                const outer = out.boxSizing === "border-box";
+                const across = pixels(out.paddingLeft) + pixels(out.paddingRight) + (borders === null ? 0 : borders.left + borders.right);
+                const along = pixels(out.paddingTop) + pixels(out.paddingBottom) + (borders === null ? 0 : borders.top + borders.bottom);
+
+                if (autoHeight) {
+                    out.height = Math.max(given - (outer ? across : 0), 0) * size[1] / size[0] + (outer ? along : 0);
+                } else {
+                    out.width = Math.max(given - (outer ? along : 0), 0) * size[0] / size[1] + (outer ? across : 0);
+                }
+            } else if (out.aspectRatio === undefined) {
                 out.aspectRatio = size[0] / size[1];
             }
         } else if (size !== null) {
@@ -1208,14 +1221,14 @@ class Display {
             surface[s_PartOf] = box;
         }
 
-        const insets = insetsOf(box.style);
-        const key = `${insets.left} ${insets.top} ${insets.right} ${insets.bottom}`;
-
-        if (surface[s_Fit] !== key) {
-            surface[s_Fit] = key;
-            surface.setLayout({
-                position: "absolute", left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom
-            });
+        if (surface[s_Fit] !== true) {
+            /*
+                The only child of the canvas of the box, which is a column : it takes what is inside
+                its paddings and its borders. (Out of the flow it would be placed in the closest
+                parent that is positioned, which isn't its box.)
+            */
+            surface[s_Fit] = true;
+            surface.setLayout({ position: "static", flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch", minWidth: 0, minHeight: 0 });
         }
     }
 

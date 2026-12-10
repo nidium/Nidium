@@ -17,6 +17,7 @@ const tree = require("./tree.js");
 const style = require("./style.js");
 const focusing = require("./focus.js");
 const images = require("./images.js");
+const values = require("./cssvalues.js");
 
 const { Element, DocumentFragment, HTMLCollection } = tree;
 const { defineEventHandler, finishInterface } = events;
@@ -739,6 +740,11 @@ class HTMLCanvasElement extends HTMLElement {
         /* What the libraries read on a context */
         Object.defineProperty(context, "canvas", { value: this, enumerable: true, configurable: true });
 
+        if (type === "2d") {
+            /* The font a context of HTML starts with */
+            context.font = "10px sans-serif";
+        }
+
         if (type === "webgl") {
             /* What viewport() takes to cover it : pixels of the bitmap, points when it follows its box */
             Object.defineProperties(context, {
@@ -857,6 +863,101 @@ function wrapSources(cls, names) {
     }
 }
 
+/* The fonts the names of CSS are for the 2D context, which has one font and no list : the ones of macOS */
+const contextFonts = {
+    "serif": "Times New Roman", "monospace": "Menlo", "ui-monospace": "Menlo", "cursive": "Apple Chancery",
+    "fantasy": "Papyrus", "sans-serif": "Helvetica Neue", "system-ui": "Helvetica Neue",
+    "ui-sans-serif": "Helvetica Neue", "-apple-system": "Helvetica Neue", "ui-serif": "Times New Roman",
+    "ui-rounded": "Helvetica Neue"
+};
+
+/* The size of a font of CSS in pixels : undefined for what isn't known without an element */
+function fontPixels(size) {
+    const match = /^([0-9.]+)(px|pt|pc|in|cm|mm|q|em|rem)?$/i.exec(size);
+    const factors = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, em: 16, rem: 16 };
+
+    if (match === null || (match[2] === undefined && Number(match[1]) !== 0)) {
+        return undefined;
+    }
+
+    return Number(match[1]) * factors[(match[2] || "px").toLowerCase()];
+}
+
+/*
+    What the 2D context of HTML has and the one of nidium doesn't : "font" (a font of CSS : its size,
+    its first family, bold and italic), resetTransform() and ellipse().
+*/
+function completeContext2D(cls) {
+    if (typeof cls != "function") {
+        return;
+    }
+
+    const proto = cls.prototype;
+
+    if (!("font" in proto)) {
+        Object.defineProperty(proto, "font", {
+            get() {
+                /* What it was set to : nidium keeps it with the state of the context */
+                return this.fontText || "10px sans-serif";
+            },
+            set(value) {
+                const parts = [];
+
+                value = String(value);
+
+                if (!values.expand("font", value, parts)) {
+                    /* Not a font : it stays what it was */
+                    return;
+                }
+
+                const font = {};
+
+                for (let i = 0; i < parts.length; i += 2) {
+                    font[parts[i]] = parts[i + 1];
+                }
+
+                const size = fontPixels(font["font-size"]);
+                const family = values.split(font["font-family"], ",")[0].trim().replace(/^(["'])(.*)\1$/, "$2");
+                const weight = font["font-weight"];
+                const bold = weight === "bold" || weight === "bolder" || Number(weight) >= 600;
+
+                if (size === undefined || family === "") {
+                    return;
+                }
+
+                this.fontSize = size;
+                this.fontFamily = contextFonts[family.toLowerCase()] || family;
+                this.fontStyle = `${bold ? "bold" : ""} ${font["font-style"] === "normal" ? "" : "italic"}`;
+                this.fontText = value;
+            },
+            enumerable: true, configurable: true
+        });
+    }
+
+    if (proto.resetTransform === undefined) {
+        proto.resetTransform = function resetTransform() {
+            this.setTransform(1, 0, 0, 1, 0, 0);
+        };
+    }
+
+    if (proto.ellipse === undefined) {
+        /* A circle of radius 1, scaled : the points of a path have the transform of the time they are added */
+        proto.ellipse = function ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {
+            if (!(radiusX >= 0) || !(radiusY >= 0)) {
+                throw new DOMException("The radius of an ellipse can't be negative", "IndexSizeError");
+            }
+
+            this.save();
+            this.translate(x, y);
+            this.rotate(rotation);
+            this.scale(radiusX, radiusY);
+            this.arc(0, 0, 1, start, end, counterclockwise);
+            this.restore();
+        };
+    }
+}
+
+completeContext2D(globalThis.CanvasRenderingContext2D);
 wrapSources(globalThis.CanvasRenderingContext2D, [["drawImage", 0], ["createPattern", 0]]);
 wrapSources(globalThis.WebGLRenderingContext, [["texImage2D", 5], ["texSubImage2D", 6]]);
 /* }}} */

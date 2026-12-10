@@ -547,7 +547,7 @@ count isn't a goal). Ask before adding what no target application uses.
 - Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
   `~/dev/nidium-demo/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
   long document that scrolls and is zoomed, elements animated at each frame, thousands of elements, what a
-  box paints; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
+  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
   and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
@@ -733,10 +733,19 @@ count isn't a goal). Ask before adding what no target application uses.
   - `ctx.canvas` is the element, a WebGL context has `drawingBufferWidth`/`Height`, and `drawImage()`,
     `createPattern()`, `texImage2D()` and `texSubImage2D()` take a `<canvas>` or an `<img>` (wrapped once on
     the prototypes of nidium, `wrapSources()`).
+  - What the 2D context of nidium doesn't have of the one of HTML is added to its prototype
+    (`completeContext2D()`): `font` (a font of CSS: its size, its first family, bold and italic set
+    `fontSize`, `fontFamily` and `fontStyle`; the text is kept by nidium with the state, `fontText`),
+    `resetTransform()` and `ellipse()`. The properties of the native classes can't be redefined (they are
+    permanent): what the DOM changes has to have another name there. `setShader()` (`additions/Context.js`,
+    loaded for standard applications too) puts a fragment shader over what a 2D context drew.
+  - The surface is the only child of the canvas of the box, in its flow: out of the flow Yoga would place it
+    in the closest parent that is positioned, which isn't its box.
   - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).
   - Not done: `toDataURL()`, `toBlob()`, a WebGL `<canvas>` as a source of `drawImage()`, the context
-    attributes, `object-fit`, the shader of a canvas (`attachFragmentShader()` is on the 2D context), and
-    what the 2D context of nidium doesn't have of the one of HTML (`font`, `setLineDash()`, `ellipse()`...).
+    attributes, `object-fit`, and in the 2D context: `getTransform()`, `Path2D`, `isPointInStroke()`,
+    `createConicGradient()`, `filter`, the metrics of `measureText()` but `width`, a list of fonts (the first
+    family is the font).
 - Focus (`dom/focus.js`): `focus()`, `blur()` and `document.activeElement`, the events (`blur`, `focusout`,
   `focus`, `focusin`), `:focus`, `:focus-within` and `:focus-visible` (after a key, and always for a text field).
   What can have it: form controls that aren't disabled, links with a `href`, anything with a `tabindex`. A press

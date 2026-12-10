@@ -626,6 +626,24 @@ window.addEventListener("load", async () => {
         unsized.remove();
         ratio.remove();
 
+        /* In the flow, in a box that isn't positioned : its bitmap is in it all the same */
+        const flowed = document.createElement("canvas");
+
+        flowed.width = 30;
+        flowed.height = 20;
+        flowed.style.cssText = "display: block; margin-left: 40px; width: 60px; border: 2px solid rgb(0, 0, 0); padding: 1px 3px";
+        flowed.getContext("2d");
+        card.appendChild(flowed);
+        await draw();
+        where = boxOf(flowed).canvas.getDimensions();
+
+        const inside = boxOf(flowed).surface.getDimensions();
+
+        check("the bitmap of a <canvas> in the flow", `${where.width}x${where.height} ${inside.aleft - where.aleft},${inside.atop - where.atop} `
+                                                     + `${inside.width}x${inside.height}`, "70x46 5,3 60x40");
+        flowed.remove();
+        await draw();
+
         const ctx = bitmap.getContext("2d");
 
         check("its context", `${ctx.canvas === bitmap} ${bitmap.getContext("2d") === ctx} ${bitmap.getContext("webgl")} `
@@ -676,6 +694,70 @@ window.addEventListener("load", async () => {
         check("a <canvas> and an <img> drawn on a <canvas>",
               `${alpha(hiddenCtx, 3, 3)} | ${alpha(ctx, 3, 3)} | ${alpha(ctx, 9, 1)} | ${alpha(ctx, 2, 8).endsWith(",255")}`,
               "255,0,255,255 | 255,0,255,255 | 0,0,0,0 | true");
+
+        /* What the context of HTML has */
+        const pad = document.createElement("canvas");
+
+        pad.width = 40;
+        pad.height = 20;
+
+        const padCtx = pad.getContext("2d");
+        const ink = (x, y) => padCtx.getImageData(x, y, 1, 1).data[3] > 128;
+        const wipe = () => {
+            padCtx.resetTransform();
+            padCtx.clearRect(0, 0, 40, 20);
+            padCtx.beginPath();
+        };
+
+        got = [padCtx.font];
+        padCtx.font = "bold 20px Menlo";
+        got.push(padCtx.font, Math.round(padCtx.measureText("mmmm").width));
+        padCtx.font = "not a font";
+        padCtx.save();
+        padCtx.font = "italic 10px 'Helvetica Neue', sans-serif";
+        got.push(padCtx.font, padCtx.measureText("mmmm").width < 40);
+        padCtx.restore();
+        got.push(padCtx.font);
+        padCtx.textAlign = "center";
+        padCtx.textBaseline = "middle";
+        got.push(padCtx.textAlign, padCtx.textBaseline);
+        check("the font of a context", got.join(" | "),
+              "10px sans-serif | bold 20px Menlo | 48 | italic 10px 'Helvetica Neue', sans-serif | true | bold 20px Menlo | center | middle");
+
+        padCtx.lineWidth = 2;
+        padCtx.setLineDash([4, 4]);
+        padCtx.moveTo(0, 5);
+        padCtx.lineTo(40, 5);
+        padCtx.stroke();
+        got = [padCtx.getLineDash().join(","), ink(1, 5), ink(5, 5), ink(9, 5), ink(13, 5)];
+        padCtx.save();
+        padCtx.setLineDash([3]);
+        padCtx.setLineDash([2, -1]);
+        padCtx.lineDashOffset = 4;
+        got.push(padCtx.getLineDash().join(","), padCtx.lineDashOffset);
+        wipe();
+        padCtx.moveTo(0, 5);
+        padCtx.lineTo(40, 5);
+        padCtx.stroke();
+        got.push(ink(1, 5), ink(4, 5));
+        padCtx.restore();
+        padCtx.setLineDash([]);
+        got.push(padCtx.getLineDash().length, padCtx.lineDashOffset);
+        check("dashes", got.join(" "), "4,4 true false true false 3,3 4 false true 0 0");
+
+        /* The width of a stroke is the one of the time it's drawn */
+        wipe();
+        padCtx.scale(2, 2);
+        padCtx.moveTo(0, 5);
+        padCtx.lineTo(20, 5);
+        padCtx.stroke();
+        check("a stroke has the scale of the context", `${ink(10, 6)} ${ink(10, 8)} ${ink(10, 11)} ${ink(10, 13)}`,
+              "false true true false");
+
+        wipe();
+        padCtx.ellipse(20, 10, 15, 5, 0, 0, Math.PI * 2);
+        padCtx.fill();
+        check("an ellipse", `${ink(33, 10)} ${ink(20, 6)} ${ink(20, 3)} ${ink(5, 5)}`, "true true false false");
 
         bitmap.style.display = "none";
         await draw();
