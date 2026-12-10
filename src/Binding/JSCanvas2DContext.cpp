@@ -480,7 +480,8 @@ bool Canvas2DContext::JS_fillText(JSContext *cx, JS::CallArgs &args)
 /* drawParagraph(paragraph, x, y) : the text as it was laid out, its top left corner at this point */
 void Canvas2DContext::JS_drawParagraph(JSParagraph &paragraph, double x, double y)
 {
-    m_Skia->willDraw();
+    /* Backgrounds and lines under the letters */
+    m_Skia->willDraw(1, false);
     paragraph.paragraph()->paint(m_Skia->getCanvas(), x, y);
 }
 
@@ -1699,7 +1700,7 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
     NIDIUM_GL_CALL_MAIN(BindVertexArray(0));
 }
 
-sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
+sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity, bool *flat)
 {
     /* A shader or deformed vertices need the texture of a surface */
     if (this->hasProgram()) {
@@ -1709,6 +1710,8 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity)
     }
 
     sk_sp<SkPicture> picture = m_Skia->picture();
+
+    *flat = !m_Skia->recordNeedsLayer();
 
     if (picture && m_Skia->cachePicture(opacity < 1.0)) {
         /* composeImage() has it */

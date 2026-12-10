@@ -49,6 +49,8 @@
 #include "Interface/UIInterface.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
+#include "include/core/SkPicture.h"
+#include "include/utils/SkPaintFilterCanvas.h"
 #ifdef NIDIUM_METAL
 #include "Graphics/MetalContext.h"
 #endif
@@ -63,6 +65,43 @@ using Nidium::Graphics::GLState;
 using namespace Nidium::Graphics;
 using namespace Nidium::Binding;
 using namespace Nidium::IO;
+
+namespace {
+
+/*
+    Draws on another canvas with paints that are more transparent : how a
+    record that draws one shape gets the opacity of its canvas without
+    being drawn in a layer first.
+*/
+class OpacityCanvas : public SkPaintFilterCanvas
+{
+public:
+    explicit OpacityCanvas(SkCanvas *canvas) : SkPaintFilterCanvas(canvas)
+    {
+    }
+
+    float m_Opacity = 1;
+
+protected:
+    bool onFilter(SkPaint &paint) const override
+    {
+        paint.setAlphaf(paint.getAlphaf() * m_Opacity);
+
+        return true;
+    }
+
+    void onDrawPicture(const SkPicture *picture, const SkMatrix *matrix, const SkPaint *paint) override
+    {
+        if (!matrix && !paint) {
+            /* A record inside the record (what was drawn before it was read) : not as a layer either */
+            picture->playback(this);
+        } else {
+            SkPaintFilterCanvas::onDrawPicture(picture, matrix, paint);
+        }
+    }
+};
+
+} // namespace
 
 namespace Nidium {
 namespace Frontend {
@@ -573,6 +612,8 @@ bool Context::frame(bool draw)
         SkIRect bounds = SkIRect::MakeEmpty();
         /* Nothing of it is in its clip */
         bool hidden = false;
+        /* A record that draws nothing over itself */
+        bool flat = false;
     };
 
     float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
@@ -607,7 +648,7 @@ bool Context::frame(bool draw)
                 roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio));
         }
 
-        if ((item.picture = canvasctx->composePicture(com.opacity))) {
+        if ((item.picture = canvasctx->composePicture(com.opacity, &item.flat))) {
             /* Another record each time something is drawn */
             key.kind |= 2;
             key.content = item.picture->uniqueID();
@@ -870,6 +911,8 @@ bool Context::frame(bool draw)
         auto compose = [&](SkCanvas *canvas, const SkIRect *area) {
             std::vector<SkCanvas::ImageSetEntry> images;
             images.reserve(compList.size());
+            /* Made when a translucent record is drawn, see below */
+            std::unique_ptr<OpacityCanvas> translucent;
 
             auto drawImages = [&]() {
                 if (images.empty()) {
@@ -906,6 +949,34 @@ bool Context::frame(bool draw)
                 }
 
                 m_Stats.composed++;
+
+                if (item.picture && com.opacity < 1.0 && item.flat) {
+                    /*
+                        One shape of a translucent canvas : its opacity is given
+                        to its paint. A layer for each such canvas is what costs
+                        the most when hundreds of them move (20 us each).
+                    */
+                    drawImages();
+
+                    if (!translucent) {
+                        /* It takes the clip and the matrix |canvas| has now, and follows what it's told */
+                        translucent = std::make_unique<OpacityCanvas>(canvas);
+                    }
+
+                    translucent->m_Opacity = static_cast<float>(com.opacity);
+                    translucent->save();
+
+                    if (com.needClip) {
+                        translucent->clipRect(item.clip);
+                    }
+
+                    translucent->translate(com.left * ratio, com.top * ratio);
+                    translucent->clipRect(item.picture->cullRect());
+                    item.picture->playback(translucent.get());
+                    translucent->restore();
+
+                    continue;
+                }
 
                 if (item.picture) {
                     /* A canvas without surface : what was drawn on it is drawn here */

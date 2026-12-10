@@ -226,9 +226,11 @@ public:
         What was drawn on a canvas without surface (see
         SkiaContext::CreateRecording()), to draw it in the window. Asked
         before composeImage() : null for the canvases that have a surface,
-        and for the ones whose record is kept as an image.
+        and for the ones whose record is kept as an image. |flat| : nothing
+        of it is drawn over something else of it, so a translucent canvas
+        doesn't need to be drawn as a whole.
     */
-    virtual sk_sp<SkPicture> composePicture(double opacity)
+    virtual sk_sp<SkPicture> composePicture(double opacity, bool *flat)
     {
         return nullptr;
     }

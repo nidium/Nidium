@@ -161,7 +161,10 @@ Other tools:
   `SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
   (`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
   texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
-  drawn once in a texture (`cachePicture()`), dropped when the canvas is drawn again. What needs pixels gives the
+  drawn once in a texture (`cachePicture()`), dropped when the canvas is drawn again. A translucent canvas
+  is drawn as a whole (in a layer, 20 us each) unless its record is one shape (`willDraw(cost, flat)`,
+  `recordNeedsLayer()`): the frame then plays it with paints that have its opacity (`OpacityCanvas` in
+  `Context.cpp`), which is what hundreds of translucent elements that move need. What needs pixels gives the
   context a surface for good (`useSurface()`: reading or writing pixels, `clearRect()` of a part, another blend mode,
   a shader, 5 frames drawn over each other without `clear()`). The state of the SkCanvas is rebuilt on the new canvas
   each time (`restoreCanvasState()`: `_State` keeps the clips and the matrix of each `save()`), so add what changes
@@ -201,7 +204,11 @@ Other tools:
   stays wrong on screen. `NIDIUM_VERIFY_REDRAW=1` checks it: each frame that drew a part of the window is compared,
   pixel by pixel, with the whole window drawn apart, and a difference prints a `[redraw] MISMATCH` line (also
   counted in `document.getFrameStats().mismatches`). Run the frontend tests and a few applications with it after
-  changing the composition; `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window, to compare. With OpenGL the
+  changing the composition; `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window, to compare. Known
+  differences, which aren't forgotten parts: a background with round corners that is a gradient or an image
+  (`dom/paint.js` clips to the round shape, then fills a rectangle) is smoothed differently by Skia when
+  another clip is there, so the pixels of such corners differ a little (`dom-showcase`, Animation page).
+  With OpenGL the
   window is always drawn entirely (the content of the back buffer after a swap isn't known; `EGL_EXT_buffer_age`
   would tell on Linux).
   On macOS the frames are paced by the display: a `CVDisplayLink` thread calls `UIInterface::displayTick()` at each

@@ -159,6 +159,16 @@ public:
     }
 
     /*
+        What was recorded draws things over each other : translucent, it
+        has to be drawn as a whole (in a layer). One shape doesn't : its
+        opacity is the one of its paint.
+    */
+    bool recordNeedsLayer() const
+    {
+        return m_RecordDraws > 1 || m_RecordLayered;
+    }
+
+    /*
         Stop recording : the context gets a surface with what was drawn, and
         the same state.
     */
@@ -408,11 +418,20 @@ private:
 
     /* Start a record, with |content| already drawn */
     void beginRecording(sk_sp<SkPicture> content);
-    /* Something is drawn. |cost| : what drawing it again costs, 1 for a rectangle */
-    void willDraw(int cost = 1)
+    /*
+        Something is drawn. |cost| : what drawing it again costs, 1 for a
+        rectangle. |flat| : nothing of it is drawn over something else of
+        it (one shape, an image; not a text with its background).
+    */
+    void willDraw(int cost = 1, bool flat = true)
     {
         m_RecordDirty = true;
         m_RecordCost += cost;
+        m_RecordDraws++;
+
+        if (!flat) {
+            m_RecordLayered = true;
+        }
     }
     /* No clip at all : what is cleared is the whole canvas */
     bool hasClip() const
@@ -474,6 +493,8 @@ private:
     int m_RecordAppends = 0;
     /* What was drawn since the canvas was cleared, see willDraw() */
     int m_RecordCost = 0;
+    int m_RecordDraws = 0;
+    bool m_RecordLayered = false;
     /* |m_Picture| drawn in a texture, and the frames it was composed without */
     sk_sp<SkImage> m_PictureImage;
     int m_PictureFrames = 0;

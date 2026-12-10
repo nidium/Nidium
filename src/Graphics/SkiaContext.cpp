@@ -368,7 +368,7 @@ sk_sp<SkImage> SkiaContext::cachePicture(bool translucent)
     }
 
     /* Translucent, it's drawn in a layer at each frame unless it's one shape */
-    if (m_RecordCost < NIDIUM_RECORD_CACHE_COST && !(translucent && m_RecordCost > 1)) {
+    if (m_RecordCost < NIDIUM_RECORD_CACHE_COST && !(translucent && this->recordNeedsLayer())) {
         return nullptr;
     }
 
@@ -453,6 +453,8 @@ void SkiaContext::clear(uint32_t color)
             m_PictureImage.reset();
             m_RecordAppends = 0;
             m_RecordCost    = 0;
+            m_RecordDraws   = 0;
+            m_RecordLayered = false;
             m_RecordDirty   = true;
 
             if (color == 0x00000000) {
@@ -1104,7 +1106,7 @@ void SkiaContext::drawBoxBorders(double x, double y, double width, double height
     const bool same = colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3];
 
     /* Before the canvas is asked for : it may be another one after */
-    this->willDraw(r > 0 || !same ? NIDIUM_RECORD_COST_PATH : 1);
+    this->willDraw(r > 0 || !same ? NIDIUM_RECORD_COST_PATH : 1, same);
 
     SkCanvas *canvas = getCanvas();
 
