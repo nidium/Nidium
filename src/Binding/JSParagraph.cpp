@@ -484,7 +484,25 @@ double JSParagraph::JS_offsetAt(double x, double y)
 {
     skia::textlayout::Paragraph *paragraph = m_Paragraph->get();
 
-    return paragraph ? paragraph->getGlyphPositionAtCoordinate(x, y).position : 0;
+    if (!paragraph) {
+        return 0;
+    }
+
+    size_t offset = paragraph->getGlyphPositionAtCoordinate(x, y).position;
+    size_t start = 0, end = 0;
+    SkRect bounds;
+    bool rtl = false;
+
+    /*
+        Skia gives code units : a caret isn't inside a character made of
+        several (an emoji and its variation selector), it's on the side of
+        it the point is the closest to
+    */
+    if (m_Paragraph->cluster(offset, &start, &end, &bounds, &rtl) && offset > start && offset < end) {
+        offset = (x < bounds.centerX()) != rtl ? start : end;
+    }
+
+    return static_cast<double>(offset);
 }
 
 #define PARAGRAPH_GETTER(name, expression)                                     \

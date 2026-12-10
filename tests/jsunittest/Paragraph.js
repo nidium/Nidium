@@ -143,6 +143,20 @@ Tests.register("Paragraph characters", function() {
     Assert.equal(p.rects(2, 5).length, 0, "A range that is only a part of a character has no rectangle");
     near(p.caret(4)[0], end[0], "An offset inside a character is the end of it");
 
+    // An emoji with its variation selector : a point in it is one of its sides, as for any character
+    p = paragraph("a\u263A\uFE0Fb");
+    p.layout(1000);
+
+    var face = p.cluster(2), sides = {};
+
+    Assert.equal(face.slice(0, 2).join(","), "1,3");
+
+    for (var x = face[2]; x <= face[2] + face[4]; x += 0.5) {
+        sides[p.offsetAt(x, 15)] = true;
+    }
+
+    Assert.equal(Object.keys(sides).join(","), "1,3", "Never between the emoji and its selector");
+
     p = paragraph("e\u0301a\nb");
     p.layout(1000);
     Assert.equal(p.cluster(1).slice(0, 2).join(","), "0,2", "A letter and its accent");

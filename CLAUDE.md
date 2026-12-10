@@ -409,7 +409,8 @@ headers from its root (`"include/core/SkCanvas.h"`).
   The 2D context keeps its own text functions (`fillText()`, `measureText()`: one font, no shaping).
   - Offsets are UTF-16 code units, as in JS. Skia only gives the geometry of whole characters (grapheme clusters: an
     emoji made of several, a letter and its accent): a range that cuts one has no rectangle. `Paragraph::cluster()`
-    gives the character of a code unit, `caret()` uses it.
+    gives the character of a code unit, `caret()` uses it, and `offsetAt()` (the offset at a point) gives a side
+    of the character there: Skia answers with code units (between an emoji and its variation selector).
   - The lines Skia gives are wrong after a last line break (the empty line that follows has the range of the
     one before): use `Paragraph::lines()`, which `caret()` and the `lines()` of JS do.
   - A paragraph that was laid out, drawn or asked for something is built: what is added after is ignored until
