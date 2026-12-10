@@ -46,11 +46,11 @@ function reflectString(cls, property, attribute = property.toLowerCase()) {
 function reflectBoolean(cls, property, attribute = property.toLowerCase()) {
     Object.defineProperty(cls.prototype, property, {
         get() {
-            return findAttr(this, attribute) !== null;
+            return getAttr(this, attribute) !== null;
         },
         set(value) {
             if (value) {
-                if (findAttr(this, attribute) === null) {
+                if (getAttr(this, attribute) === null) {
                     setAttr(this, attribute, "");
                 }
             } else {
@@ -1198,7 +1198,7 @@ class HTMLOptionElement extends HTMLElement {
             return selectedOption(select) === this;
         }
 
-        return this[s_Selected] !== null ? this[s_Selected] : findAttr(this, "selected") !== null;
+        return this[s_Selected] !== null ? this[s_Selected] : getAttr(this, "selected") !== null;
     }
 
     set selected(value) {
@@ -1281,13 +1281,13 @@ function selectedOption(select) {
     let selected = null;
 
     for (const option of options) {
-        if (option[s_Selected] !== null ? option[s_Selected] : findAttr(option, "selected") !== null) {
+        if (option[s_Selected] !== null ? option[s_Selected] : getAttr(option, "selected") !== null) {
             selected = option;
         }
     }
 
-    /* The first one, unless the list shows several lines */
-    if (selected === null && !select.multiple && !(parseInteger(getAttr(select, "size")) > 1)) {
+    /* The first one, unless the list shows several lines or a script asked for none (selectedIndex = -1) */
+    if (selected === null && !select[s_None] && !select.multiple && !(parseInteger(getAttr(select, "size")) > 1)) {
         selected = options.find((option) => !option.disabled) || null;
     }
 
@@ -1295,16 +1295,19 @@ function selectedOption(select) {
 }
 
 const s_Options = Symbol("options");
+const s_None = Symbol("noneSelected");
 
 class HTMLSelectElement extends HTMLElement {
     constructor() {
         super();
         this[s_Options] = null;
+        this[s_None] = false;
     }
 
     get type() {
         return this.multiple ? "select-multiple" : "select-one";
     }
+
 
     get options() {
         let options = this[s_Options];
@@ -1361,6 +1364,7 @@ class HTMLSelectElement extends HTMLElement {
             options[i][s_Selected] = i == index;
         }
 
+        this[s_None] = index < 0 || index >= options.length;
         controlChanged(this);
     }
 
@@ -1383,6 +1387,7 @@ class HTMLSelectElement extends HTMLElement {
             found = found || selected;
         }
 
+        this[s_None] = !found;
         controlChanged(this);
     }
 
@@ -1409,7 +1414,9 @@ class HTMLSelectElement extends HTMLElement {
         }
     }
 
+    /* Options that come or go make the list choose again */
     [s_ChildrenChanged]() {
+        this[s_None] = false;
         controlChanged(this);
     }
 }
@@ -1526,7 +1533,7 @@ class HTMLFormElement extends HTMLElement {
                 case "input":
                     element[s_Value] = null;
                     element[s_Dirty] = false;
-                    element[s_Checked] = findAttr(element, "checked") !== null;
+                    element[s_Checked] = getAttr(element, "checked") !== null;
                     controlChanged(element);
                     break;
                 case "textarea":

@@ -44,6 +44,8 @@ const s_TemplateDocument = tree.symbols.s_TemplateDocument;
 
 /* The element that has the focus : set by what handles it */
 const s_Active = Symbol("activeElement");
+/* Was the document written for the browsers of the 90s : only the parser says so */
+const s_Quirks = Symbol("quirks");
 
 /* {{{ Elements that aren't HTML */
 class SVGElement extends Element {
@@ -133,6 +135,7 @@ function initDocument(doc, options) {
     doc[s_Window] = null;
     doc[s_Implementation] = null;
     doc[s_ReadyState] = "complete";
+    doc[s_Quirks] = false;
 }
 
 class Document extends Node {
@@ -166,7 +169,7 @@ class Document extends Node {
     }
 
     get compatMode() {
-        return "CSS1Compat";
+        return this[s_Quirks] ? "BackCompat" : "CSS1Compat";
     }
 
     get characterSet() {
@@ -780,5 +783,5 @@ function populate(doc, title) {
 module.exports = {
     Document, HTMLDocument, XMLDocument, DOMImplementation, SVGElement,
     createDocument, populate,
-    symbols: { s_ContentType, s_URL, s_Window, s_ReadyState, s_Active }
+    symbols: { s_ContentType, s_URL, s_Window, s_ReadyState, s_Active, s_Quirks }
 };

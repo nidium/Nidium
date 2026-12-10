@@ -18,8 +18,7 @@ const html = require("./html.js");
 const documents = require("./document.js");
 const style = require("./style.js");
 const windows = require("./window.js");
-
-require("./markup.js");
+const markup = require("./markup.js");
 
 const { s_NodeType } = tree.symbols;
 const { s_URL, s_Window, s_ReadyState } = documents.symbols;
@@ -89,6 +88,8 @@ function install() {
     }
 
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
+    expose("DOMParser", markup.DOMParser);
+    expose("XMLSerializer", markup.XMLSerializer);
     expose("document", main);
 
     windows.install(main);

@@ -129,7 +129,7 @@ function nodeOrNull(value, what) {
 function toIndex(key) {
     const code = key.charCodeAt(0);
 
-    if (code < 48 || code > 57 || (code == 48 && key.length > 1)) {
+    if (!(code >= 48 && code <= 57) || (code == 48 && key.length > 1)) {
         return -1;
     }
 
@@ -3272,7 +3272,7 @@ module.exports = {
         preInsert, insert, remove, replace, replaceAll, adopt, clone, link, setDocument,
         createText, createFragment, createDoctype, createCharacterData, createAttr,
         isValidElementName, isValidAttributeName, validateAndExtract, invalidCharacter, reDoctype, lower, upper,
-        findAttr, findAttrNS, getAttr, setAttr, dropAttr, tokenList, parseTokens,
+        findAttr, findAttrNS, getAttr, setAttr, dropAttr, appendAttr, tokenList, parseTokens,
         elementsByTagName, elementsByTagNameNS, elementsByClassName, elementById, descendants,
         /* The next node to be constructed is one of |doc| */
         begin(doc) {
