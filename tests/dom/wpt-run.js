@@ -123,9 +123,6 @@ function parse(file) {
         return "";
     });
 
-    /* The whole document without its scripts, for the DOM that has an HTML parser */
-    ret.source = ret.markup;
-
     const body = /<body[^>]*>([\s\S]*)$/i.exec(ret.markup);
 
     ret.markup = (body ? body[1] : ret.markup)
@@ -139,6 +136,39 @@ function parse(file) {
 }
 
 /* Gives the file a document of its own, as far as the DOM allows : a test may have removed anything */
+/*
+    The markup of a test is HTML and nidium reads XML : what is simple to
+    write as XML is (attributes without quotes or without value, <br>,
+    <input>...), so that the tests that only need a few elements and a
+    <style> still have them. The rest isn't read.
+*/
+const voidTags = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+
+function asXML(markup) {
+    return markup.replace(/<!--[\s\S]*?-->/g, "").replace(/<([a-zA-Z][^\s>\/]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g,
+        (all, name, rest) => {
+            if (/^(meta|link|base)$/i.test(name)) {
+                return "";
+            }
+
+            const closed = /\/\s*$/.test(rest);
+            let attributes = "";
+
+            rest.replace(/\/\s*$/, "").replace(/([^\s=\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"']+))?/g, (a, key, value) => {
+                if (value === undefined) {
+                    value = '""';
+                } else if (value[0] != '"' && value[0] != "'") {
+                    value = '"' + value + '"';
+                }
+
+                attributes += " " + key + "=" + value.replace(/&(?![a-z#])/g, "&amp;").replace(/</g, "&lt;");
+                return "";
+            });
+
+            return "<" + name + attributes + (closed || voidTags.test(name) ? "/>" : ">");
+        });
+}
+
 function resetDocument(test) {
     try {
         if (typeof Document == "function" && document instanceof Document) {
@@ -160,51 +190,15 @@ function resetDocument(test) {
             body.replaceChildren();
         }
 
-        if (test.source && body && typeof DOMParser == "function") {
-            /*
-                The document as the parser of HTML reads it (with scripting,
-                which DOMParser doesn't have) : the content of its <html>
-                element, without what would load something
-            */
-            const html = document.documentElement;
-            const tag = /<html\b([^>]*)>/i.exec(test.source);
-
-            html.innerHTML = test.source;
-
-            if (tag && tag[1].trim()) {
-                const parsed = new DOMParser().parseFromString(`<html ${tag[1]}>`, "text/html");
-
-                for (const attribute of parsed.documentElement.attributes) {
-                    html.setAttribute(attribute.name, attribute.value);
-                }
+        /*
+            What the file has besides its scripts, when the XML parser of
+            nidium takes it : markup is HTML there, most of it isn't read
+        */
+        if (test.markup && body) {
+            try {
+                body.innerHTML = asXML(test.markup);
+            } catch (e) {
             }
-
-            for (const node of Array.from(document.head.childNodes)) {
-                if (node.nodeType != 1 || /^(title|meta|link|base)$/.test(node.localName)) {
-                    node.remove();
-                }
-            }
-
-            /* Without the spaces around the content, that the scripts taken out left */
-            const content = document.body;
-
-            while (content.firstChild && content.firstChild.nodeType == 3 && content.firstChild.data.trim() === "") {
-                content.firstChild.remove();
-            }
-
-            while (content.lastChild && content.lastChild.nodeType == 3 && content.lastChild.data.trim() === "") {
-                content.lastChild.remove();
-            }
-
-            if (content.firstChild && content.firstChild.nodeType == 3) {
-                content.firstChild.data = content.firstChild.data.replace(/^\s+/, "");
-            }
-
-            if (content.lastChild && content.lastChild.nodeType == 3) {
-                content.lastChild.data = content.lastChild.data.replace(/\s+$/, "");
-            }
-        } else if (test.markup && body) {
-            body.innerHTML = test.markup;
         }
 
         if ("title" in document) {

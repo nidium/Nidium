@@ -128,48 +128,11 @@ function install() {
 
         return css.createMediaQueryList(query);
     });
-    expose("DOMParser", markup.DOMParser);
-    expose("XMLSerializer", markup.XMLSerializer);
     expose("document", main);
 
     windows.install(main);
 
     return main;
-}
-
-/* The tree NML gives for <layout> : { type, attributes, children } and { type: "textNode", text } */
-function build(items, parent) {
-    for (const item of items) {
-        if (item.type == "textNode") {
-            parent.appendChild(main.createTextNode(item.text));
-            continue;
-        }
-
-        let element;
-
-        try {
-            element = main.createElement(item.type);
-        } catch (e) {
-            console.error(`<${item.type}> can't be created: ${e.message}`);
-            continue;
-        }
-
-        const attributes = item.attributes || {};
-
-        for (const name of Object.keys(attributes)) {
-            try {
-                element.setAttribute(name, attributes[name]);
-            } catch (e) {
-                console.error(`The "${name}" attribute of <${item.type}> can't be set: ${e.message}`);
-            }
-        }
-
-        parent.appendChild(element);
-
-        if (item.children) {
-            build(item.children, element);
-        }
-    }
 }
 
 function setReadyState(state) {
@@ -192,7 +155,7 @@ function ready(layout) {
             layout = layout[0].children || [];
         }
 
-        build(layout, main.body);
+        markup.build(layout, main.body);
     } catch (e) {
         events.report(e);
     }

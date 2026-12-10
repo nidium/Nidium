@@ -13,8 +13,6 @@ const tree = require("./tree.js");
 const html = require("./html.js");
 const documents = require("./document.js");
 const selectors = require("./selectors.js");
-const parser = require("./htmlparser.js");
-const xml = require("./xml.js");
 const DOMException = require("./DOMException.js");
 const { finishInterface } = require("./events.js");
 
@@ -100,21 +98,20 @@ selectors.hooks.isChecked = (element) => {
 };
 /* }}} */
 
-/* {{{ Serializing (https://html.spec.whatwg.org/multipage/parsing.html#serialising-html-fragments) */
+/* {{{ Serializing */
 const voidElements = new Set(["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img",
                               "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]);
 const rawTextElements = new Set(["style", "script", "xmp", "iframe", "noembed", "noframes", "plaintext"]);
 
 function escapeText(text) {
-    return /[& <>]/.test(text)
-        ? text.replace(/[& <>]/g, (c) => (c == "&" ? "&amp;" : (c == "<" ? "&lt;" : (c == ">" ? "&gt;" : "&nbsp;"))))
+    return /[&<>]/.test(text)
+        ? text.replace(/[&<>]/g, (c) => (c == "&" ? "&amp;" : (c == "<" ? "&lt;" : "&gt;")))
         : text;
 }
 
 function escapeAttribute(text) {
-    return /[& "<>]/.test(text)
-        ? text.replace(/[& "<>]/g, (c) => (c == "&" ? "&amp;" : (c == "\"" ? "&quot;"
-                                                : (c == "<" ? "&lt;" : (c == ">" ? "&gt;" : "&nbsp;")))))
+    return /[&"<>]/.test(text)
+        ? text.replace(/[&"<>]/g, (c) => (c == "&" ? "&amp;" : (c == "\"" ? "&quot;" : (c == "<" ? "&lt;" : "&gt;"))))
         : text;
 }
 
@@ -154,11 +151,12 @@ function serializeNode(node, parent) {
                 }
             }
 
-            out += ">";
-
+            /* What is written can be read again : by the parser of XML */
             if (node[s_NS] === HTML_NS && voidElements.has(node[s_Local])) {
-                return out;
+                return out + "/>";
             }
+
+            out += ">";
 
             return out + serializeChildren(node) + "</" + name + ">";
         }
@@ -205,13 +203,86 @@ function serializeChildren(node) {
 }
 /* }}} */
 
-/* {{{ innerHTML, outerHTML, insertAdjacentHTML() */
-function fragmentFor(context, markup) {
-    const doc = context[s_Doc];
+/* {{{ Reading markup */
+/*
+    Markup is read by the XML parser of nidium, the one of the NML files
+    (NML.parse()) : it has to be well formed (<br/>, quoted attributes, a
+    value for each attribute, and no other entity than &amp; &lt; &gt; &quot;
+    &apos; and &#...;). Nothing of what the parser of HTML does for the pages
+    of the web is done here : React and Vue create their nodes one by one,
+    markup is only what an application gives itself (v-html,
+    dangerouslySetInnerHTML).
 
-    return parser.parseFragment(doc, context, markup, hasScripting(doc));
+    The compiler of Vue writes the static parts of a template as HTML
+    (<br>, <input disabled>) and gives them to innerHTML : its "hoistStatic"
+    option has to be false.
+*/
+
+/* Adds to |parent| the tree NML.parse() gives : { type, attributes, children } and { type: "textNode", text } */
+function build(items, parent, ns = HTML_NS) {
+    const doc = parent[s_NodeType] === DOCUMENT_NODE ? parent : parent[s_Doc];
+
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+
+        if (item.type === "textNode") {
+            if (item.text !== "") {
+                parent.appendChild(doc.createTextNode(item.text));
+            }
+
+            continue;
+        }
+
+        const childNS = item.type === "svg" ? SVG_NS : (item.type === "math" ? MATHML_NS : ns);
+        const element = childNS === HTML_NS ? doc.createElement(item.type) : doc.createElementNS(childNS, item.type);
+        const attributes = item.attributes;
+
+        if (attributes) {
+            for (const name in attributes) {
+                element.setAttribute(name, attributes[name]);
+            }
+        }
+
+        parent.appendChild(element);
+
+        if (item.children && item.children.length > 0) {
+            build(item.children, childNS === HTML_NS && element[s_Local] === "template" ? element.content : element,
+                  item.type === "foreignObject" ? HTML_NS : childNS);
+        }
+    }
 }
 
+function fragmentFor(context, markup) {
+    const doc = context[s_Doc];
+    const fragment = doc.createDocumentFragment();
+
+    if (markup === "") {
+        return fragment;
+    }
+
+    /* Only text */
+    if (markup.indexOf("<") == -1 && markup.indexOf("&") == -1) {
+        fragment.appendChild(doc.createTextNode(markup));
+        return fragment;
+    }
+
+    /* The parser wants elements : the markup can start with text */
+    const parsed = NML.parse("<x>" + markup + "</x>");
+
+    if (!parsed || parsed.length != 1) {
+        throw new DOMException("The markup isn't well formed XML", "SyntaxError");
+    }
+
+    const ns = context[s_NodeType] === ELEMENT_NODE ? context[s_NS] : HTML_NS;
+
+    build(parsed[0].children || [], fragment,
+          (ns === SVG_NS && context[s_Local] !== "foreignObject") || ns === MATHML_NS ? ns : HTML_NS);
+
+    return fragment;
+}
+/* }}} */
+
+/* {{{ innerHTML, outerHTML, insertAdjacentHTML() */
 function setInner(element, markup) {
     const fragment = fragmentFor(element, markup);
 
@@ -300,75 +371,8 @@ define(Element, {
                 this[s_Parent].insertBefore(fragment, this[s_Next]);
                 break;
         }
-    },
-
-    setHTMLUnsafe(markup) {
-        need(arguments.length, 1, "Element.setHTMLUnsafe");
-        setInner(this, `${markup}`);
-    },
-
-    getHTML(options = undefined) {
-        return serializeChildren(this);
     }
 });
 /* }}} */
 
-/* {{{ DOMParser */
-function parseHTMLDocument(markup, url) {
-    const doc = documents.createDocument(documents.HTMLDocument, { html: true, contentType: "text/html", url });
-
-    doc[documents.symbols.s_Quirks] = parser.parseDocument(doc, markup, false);
-
-    return doc;
-}
-
-const supportedTypes = ["text/html", "text/xml", "application/xml", "application/xhtml+xml", "image/svg+xml"];
-
-class DOMParser {
-    parseFromString(string, type) {
-        need(arguments.length, 2, "DOMParser.parseFromString");
-
-        string = `${string}`;
-        type = `${type}`;
-
-        if (!supportedTypes.includes(type)) {
-            throw new TypeError(`DOMParser.parseFromString: "${type}" is not a type of document that is parsed`);
-        }
-
-        const url = typeof document == "object" && document !== null ? `${document.URL}` : "about:blank";
-
-        if (type == "text/html") {
-            return parseHTMLDocument(string, url);
-        }
-
-        return xml.parse(string, type, url);
-    }
-}
-
-finishInterface(DOMParser, "DOMParser");
-
-Object.defineProperty(Document, "parseHTMLUnsafe", {
-    value: function parseHTMLUnsafe(markup) {
-        need(arguments.length, 1, "Document.parseHTMLUnsafe");
-
-        return parseHTMLDocument(`${markup}`, "about:blank");
-    },
-    writable: true, enumerable: true, configurable: true
-});
-
-class XMLSerializer {
-    serializeToString(root) {
-        need(arguments.length, 1, "XMLSerializer.serializeToString");
-
-        if (root === null || typeof root != "object" || root[s_NodeType] === undefined) {
-            throw new TypeError("XMLSerializer.serializeToString: The argument is not a node");
-        }
-
-        return xml.serialize(root);
-    }
-}
-
-finishInterface(XMLSerializer, "XMLSerializer");
-/* }}} */
-
-module.exports = { DOMParser, XMLSerializer, serializeChildren, serializeNode, parseHTMLDocument };
+module.exports = { serializeChildren, serializeNode, build };

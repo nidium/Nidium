@@ -29,14 +29,9 @@ One after the other in the same application (`wpt.nml`), not one document each a
 
 - `wpt-harness.js` is the API of `testharness.js` written again without any use of the document, so that it runs
   whatever the state of the DOM. `selftest/harness.any.js` checks what it reports (5 tests of 10 pass).
-- `selftest/html5lib.window.js` runs the tree construction tests of html5lib (the `.dat` files of
-  `wpt/html/syntax/parsing/resources`, that the checkout only has as generated pages needing frames): documents
-  through `DOMParser`, fragments through `innerHTML`, compared with the expected trees. 1955 of 1959 pass, the
-  other 4 need the `<selectedcontent>` element. The tests marked `#script-on` aren't run.
 - `wpt-run.js` reads a file: a `.any.js`/`.window.js` with its `// META: script=` lines, or a document, from which it
-  takes the scripts in order. What is left of the document is parsed as the content of its `<html>` element before
-  the scripts run (all of it at once: a script doesn't see the document half parsed), without the `<link>`,
-  `<meta>` and `<base>` elements of its head.
+  takes the scripts in order. What is left of the document is given to `document.body.innerHTML` before the
+  scripts run, when it can be read as XML (see the numbers below).
 - The scripts of a file are the body of one function: what they declare isn't shared with the next file, but
   `var` and functions at the top level aren't properties of `window`. The properties a file adds to the window
   (a variable it didn't declare) are removed after it, and the classes it changed are put back as they were.
@@ -50,24 +45,20 @@ One after the other in the same application (`wpt.nml`), not one document each a
 
 ## Numbers
 
-| | 2026-12-10, before the new DOM | step 2: globals of the window | step 3: nodes | step 4: events | step 5: selectors | step 5: HTML parser | step 6: styles |
-|---|---|---|---|---|---|---|---|
-| web-platform-tests | 43 of 4830 tests, in 481 files | 9462 of 22084 | 12096 of 23787 | 12246 of 23787 | 16006 of 28255 | 22404 of 34665, in 557 files | 29736 of 43243, in 1177 files |
-| react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: the container isn't a DOM element | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 |
-| vue-todo | 0/7: `process.env` is undefined | 0/7: stops creating a `<template>` | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 |
-| bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | | | | | |
-| bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | | | | | |
+| | 2026-12-10, before the new DOM | step 2: globals of the window | step 3: nodes | step 4: events | step 5: selectors | step 5: HTML parser | step 6: styles | markup read as XML |
+|---|---|---|---|---|---|---|---|---|
+| web-platform-tests | 43 of 4830 tests, in 481 files | 9462 of 22084 | 12096 of 23787 | 12246 of 23787 | 16006 of 28255 | 22404 of 34665, in 557 files | 29736 of 43243, in 1177 files | 21610 of 35613, in 1102 files |
+| react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: the container isn't a DOM element | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 | 7/7 |
+| vue-todo | 0/7: `process.env` is undefined | 0/7: stops creating a `<template>` | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 | 7/7 |
+| bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | | | | | | |
+| bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | | | | | | |
 
-The column of the styles counts the directories of CSS that were added (`css/cssom`, `css-cascade`,
-`css-variables`, `css-nesting`, `css-conditional`, `mediaqueries`, `selectors`: 7319 tests of 9277 pass). The
-other files pass 22417 tests of 33966: fewer tests than before because of `wpt.skip`.
-
-The last column also counts the files added with the parser (`domparsing`, `html/syntax/parsing` and the html5lib
-data: 4666 tests, of which 4545 pass): the files of the column before pass 17859 tests of 29999.
-
-Most files of web-platform-tests are documents: their markup is given to `document.body.innerHTML`, so the count
-depends on the HTML parser as much as on what a file tests. `innerHTML` parses 1.2 MB of table rows (80000
-elements) in 78 ms and writes them back in 13 ms.
+The tests are there to catch regressions, not as a goal: the DOM is what React and Vue need, not the one of a
+browser. The numbers went down on purpose when the HTML parser was removed (the `dom-web-spec` branch keeps it,
+with the XML parser, `DOMParser` and `XMLSerializer`): markup is read by the XML parser of nidium, and the files
+of web-platform-tests are HTML. The runner rewrites what is simple to write as XML (attributes without quotes or
+value, `<br>`...) and gives it to `document.body.innerHTML`; a file whose markup still isn't XML runs with an
+empty body. Before the removal 29736 tests of 43243 passed, in 1177 files.
 
 Some tests read their data with `fetch()`, which nidium doesn't have: the harness defines one for these runs, that
 only reads the files of the checkout.
