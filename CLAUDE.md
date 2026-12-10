@@ -76,12 +76,11 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 272 of the 276 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 281 of the 283 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
   `Layout.js`, which checks the geometry computed by Yoga.
-- `SourceNode open in*` expect the error code 0 (`ERR_NONE`) but get 1 (`ERR_FAILED_OPEN`), like the `Video` tests do
 
 The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server: restart (or rebuild the Docker
 image of) one started before they were added.
@@ -256,7 +255,11 @@ Other tools:
   there plus what the device says it takes (`AudioContext.latency`; 0.11 s with the speakers of a display, most of
   it the device), and is what the clock of a source subtracts. `AudioContext.underruns` counts the times the
   device got less than it asked for while a source played: tests can tell a gap without hearing it.
-  cubeb follows the default device when it changes (not tried), PortAudio doesn't.
+  cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
+  share without a lock is atomic (the flags of a source, its clock). The tests of what is played
+  (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
+  After changing `src/AV`, also run its suites with the other output: `cmake --preset release -B build/portaudio
+  -DNIDIUM_AUDIO_BACKEND=portaudio -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-portaudio`.
   A source (a `source` node, a `Video`) does one seek at a time, in its decode thread: `position` set meanwhile
   is ignored, and its `seek` event tells when it's done (`SOURCE_EVENT_SEEK`). A `Video` shows a picture that is
   a few of them before the time asked, and none for a time in the last ones of a file (its `end` event comes
@@ -891,6 +894,8 @@ Already hit once, worth checking first when something behaves differently than o
   a seek shows a picture that is up to a few of them before the time asked (`Video::seekInternal()` stops at the
   first picture the decoder gives once it was fed the packet of that time), none in the last ones of a file.
 - Audio: the clock of a source moves by steps (what the device takes at once, 10 ms): the video is synchronized
-  on it. The flags of a source (`m_Playing`, `m_Error`...) are read and written by several threads without being
-  atomic. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty).
+  on it. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
+  the queue thread with a mutex and a condition (`NIDIUM_PTHREAD_SIGNAL`), which a real-time thread shouldn't
+  take. The packet of the audio source of a video (`VideoAudioSource`, `m_TmpPacket`) points into the queue of
+  the video and is also allocated by `initInternal()`, which leaks one. The Rust backends of cubeb.
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.
