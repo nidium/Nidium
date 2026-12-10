@@ -1414,9 +1414,15 @@ bool AudioSource::process()
             this->stop();
 
             this->sendEvent(SOURCE_EVENT_EOF, 0, true);
+        } else if (m_Error == 0) {
+            /*
+                Nothing decoded yet (a seek that just emptied the buffer, or
+                the sound of a video, which the graph doesn't wait for) :
+                what decodes may be asleep.
+            */
+            this->wakeup();
         }
 
-        /* The end of the file, or a seek that just emptied the buffer */
         return true;
     }
 

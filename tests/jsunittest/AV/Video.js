@@ -361,17 +361,20 @@ Tests.registerAsync("Video : the other sounds go on while a paused video seeks",
             song.play();
 
             video.player.addEventListener("seek", function() {
-                var before = song.position;
-
+                // The song just started : what is heard of it only moves once the device plays it
                 setTimeout(function() {
-                    var moved = song.position - before;
+                    var before = song.position;
 
-                    Assert(moved > 0.4 && moved < 0.7, "In half a second the other sound moved by " + moved + " s");
+                    setTimeout(function() {
+                        var moved = song.position - before;
 
-                    song.close();
-                    video.close();
-                    next();
-                }, 500);
+                        Assert(moved > 0.4 && moved < 0.7, "In half a second the other sound moved by " + moved + " s");
+
+                        song.close();
+                        video.close();
+                        next();
+                    }, 500);
+                }, 300);
             });
 
             video.player.position = 3;

@@ -494,9 +494,6 @@ void Video::seekInternal(double time)
     av_frame_unref(before);
 
     m_DoSemek = false;
-
-    this->processVideo();
-    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
 }
 #undef SEEK_FORWARD
 /// }}}
@@ -915,6 +912,9 @@ void *Video::decode(void *args)
 
     for (;;) {
         DPRINT("decode loop\n");
+        /* Something is left to do : it doesn't wait to be woken up */
+        bool more = false;
+
         v->lockDecodeThread();
 
         if (v->m_Shutdown) {
@@ -930,6 +930,8 @@ void *Video::decode(void *args)
                 /* Another one can be asked from now on */
                 v->sendEvent(SOURCE_EVENT_SEEK, 0, true /* threaded */);
                 DPRINT("done seeking\n");
+                /* The pictures after the one it gave */
+                more = true;
             } else {
                 DPRINT("buffering\n");
                 v->buffer();
@@ -937,15 +939,16 @@ void *Video::decode(void *args)
 
             if (!v->m_DoSemek) {
                 DPRINT("processing\n");
-                bool videoFailed = !v->processVideo();
-                bool audioFailed = !v->processAudio();
-#ifdef DEBUG_PRINT
-                DPRINT("audioFailed=%d videoFailed=%d videoAvail=%ld\n", audioFailed,
-                       videoFailed, static_cast<long>(v->m_rBuff->writeAvailable()));
-#else
-                (void)videoFailed;
-                (void)audioFailed;
-#endif
+                /*
+                    One picture, then the sound : pictures that take long
+                    to decode (more than they last, on a machine too slow
+                    for the file) leave the buffer as fast as they come,
+                    and the sound would wait for a buffer that never fills.
+                */
+                if (v->processVideo()) {
+                    more = true;
+                }
+                v->processAudio();
             }
         } else if (v->m_SourceDoOpen) {
             v->m_SourceDoOpen = false;
@@ -960,7 +963,7 @@ void *Video::decode(void *args)
 
         if (v->m_Shutdown) break;
 
-        if (!v->m_DoSemek) {
+        if (!v->m_DoSemek && !more) {
             DPRINT("wait bufferCond, no work needed\n");
             NIDIUM_PTHREAD_WAIT(&v->m_BufferCond);
             DPRINT("Waked up from bufferCond!");
@@ -1016,31 +1019,34 @@ bool Video::processAudio()
     return true;
 }
 
+/*
+    Decodes the next picture when the buffer has room for it. Returns false
+    when there is nothing more to do for now : the buffer is full, the
+    packets that were read gave no picture, or the file is over.
+*/
 bool Video::processVideo()
 {
     DPRINT("process video\n");
 
-    while (static_cast<long>(m_rBuff->writeAvailable()) > 0) {
-        if (m_DoSemek) {
-            // A seek is pending, these frames would be dropped
-            break;
-        }
-
-        int ret = this->decodeNextFrame();
-
-        if (ret <= 0) {
-            if (ret < 0) {
-                m_Eof = true;
-            }
-            return false;
-        }
-
-        m_DecodedPts = this->getPts(m_DecodedFrame);
-
-        this->processFrame(m_DecodedFrame, m_DecodedPts);
+    if (static_cast<long>(m_rBuff->writeAvailable()) <= 0) {
+        return false;
     }
 
-    return static_cast<long>(m_rBuff->writeAvailable()) != 0;
+    int ret = this->decodeNextFrame();
+
+    if (ret <= 0) {
+        if (ret < 0) {
+            m_Eof = true;
+        }
+
+        return false;
+    }
+
+    m_DecodedPts = this->getPts(m_DecodedFrame);
+
+    this->processFrame(m_DecodedFrame, m_DecodedPts);
+
+    return true;
 }
 
 /*
