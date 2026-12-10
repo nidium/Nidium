@@ -270,9 +270,12 @@ Other tools:
   After changing `src/AV`, also run its suites with the other output: `cmake --preset release -B build/portaudio
   -DNIDIUM_AUDIO_BACKEND=portaudio -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-portaudio`.
   A source (a `source` node, a `Video`) does one seek at a time, in its decode thread: `position` set meanwhile
-  is ignored, and its `seek` event tells when it's done (`SOURCE_EVENT_SEEK`). A `Video` shows a picture that is
-  a few of them before the time asked, and none for a time in the last ones of a file (its `end` event comes
-  instead). A `Video` that plays or is being opened is a root (`JSVideo::updateRoot()`); otherwise it's collected
+  is ignored, and its `seek` event tells when it's done (`SOURCE_EVENT_SEEK`). A `Video` then shows the picture
+  that is on screen at the time asked (`Video::seekInternal()`: the file is read from the keyframe before, and
+  the pictures before that one are decoded and left out; a time less than a second after what was decoded is
+  reached from there), the last one for a time after it. Its sound is paused from the time a seek is asked
+  until that picture is displayed: a source that plays and has no block keeps the whole graph waiting
+  (`isReady()`), and every other sound with it. A `Video` that plays or is being opened is a root (`JSVideo::updateRoot()`); otherwise it's collected
   with its canvas when nothing refers to it. Durations are in seconds with their decimals (they were truncated)
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
@@ -902,9 +905,9 @@ Already hit once, worth checking first when something behaves differently than o
   ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module scripts do run.
 - The body of an HTTP error (404...) is delivered by `HTTPStream` like any content (`getStatusCode()` tells): a
   missing `<script src>` of an application served over HTTP is executed as a script.
-- Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped, and
-  a seek shows a picture that is up to a few of them before the time asked (`Video::seekInternal()` stops at the
-  first picture the decoder gives once it was fed the packet of that time), none in the last ones of a file.
+- Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped.
+  A seek decodes every picture from the keyframe before (0.6 s for 4K at 60 pictures per second with a keyframe
+  every 4 s): the ones nothing refers to could be skipped (`skip_frame`).
 - Audio: the clock of a source moves by steps (what the device takes at once, 10 ms): the video is synchronized
   on it. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
   the queue thread with a mutex and a condition (`NIDIUM_PTHREAD_SIGNAL`), which a real-time thread shouldn't

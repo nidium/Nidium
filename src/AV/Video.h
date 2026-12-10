@@ -170,6 +170,10 @@ public:
     AVFrame *m_DecodedFrame;
     /* Copy in memory of a frame decoded by the hardware */
     AVFrame *m_TransferFrame = nullptr;
+    /* During a seek : the last picture that was before the time asked */
+    AVFrame *m_SkippedFrame = nullptr;
+    /* Time of the last picture the decoder gave (decode thread), -1 after a seek in the file */
+    double m_DecodedPts = -1;
     char *m_Filename = nullptr;
 
     pthread_t m_ThreadDecode;
@@ -224,9 +228,13 @@ private:
     pthread_mutex_t m_DecodeThreadLock;
 
     void closeInternal(bool reset);
-    int64_t seekTarget(double time, int *flags);
-    bool seekMethod(int64_t target, int flags);
     void seekInternal(double time);
+
+    enum { READ_NOTHING = 0, READ_VIDEO, READ_AUDIO };
+    int readPacket(double audioFrom);
+    void dropAudioBefore(double time);
+    int decodeNextFrame();
+    double frameDuration(const AVFrame *frame);
 
     void buffer();
     void bufferInternal();
@@ -268,6 +276,7 @@ public:
           m_FreePacket(NULL){};
 
     bool buffer();
+    void restart();
 
     ~VideoAudioSource()
     {

@@ -104,22 +104,25 @@ Tests.registerAsync("Video.pause", function(next) {
     video.pause();
 }, 5000);
 
-Tests.registerAsync("Video.position", function(next) {
-    video.position = 1;
-    setTimeout(function() {
-        // Seek is done to the closest keyframe, 1.240 for our video
-        Assert.strictEqual(video.position, 1.24, "Video position is invalid. Position :" + video.position + " (was expecting 1.24)");
+/*
+    The video of the file starts at 1.2 s (its sound at 0), has 25 pictures per second up to 6.96 s,
+    and keyframes at 1.2, 3.2, 3.88, 5 and 6 s.
+*/
+function VideoShows(what, expected, next) {
+    video.addEventListener("frame", function() {
+        video.removeEventListener("frame");
+        Assert.strictEqual(video.position, expected, "Wrong picture : " + video.position + " (expected " + expected + ")");
         next();
-    }, 500);
+    });
+    what();
+}
+
+Tests.registerAsync("Video.position before the first picture", function(next) {
+    VideoShows(() => { video.position = 1; }, 1.2, next);
 }, 5000);
 
 Tests.registerAsync("Video.nextFrame", function(next) {
-    video.nextFrame();
-    video.addEventListener("frame", function() {
-        video.removeEventListener("frame");
-        Assert.strictEqual(video.position, 1.28, "Video position is invalid. Position " + video.position + " (was expecting 1.28)");
-        next();
-    }, 500);
+    VideoShows(() => video.nextFrame(), 1.24, next);
 }, 5000);
 
 Tests.registerAsync("Video \"seek\" event", function(next) {
@@ -131,17 +134,34 @@ Tests.registerAsync("Video \"seek\" event", function(next) {
     video.position = 3;
 }, 5000);
 
-// XXX : prevFrame is jumping one frame :/
-/*
-Tests.registerAsync("Video.prevFrame", function(next) {
-    video.prevFrame();
-    video.addEventListener("frame", function() {
-        video.removeEventListener("frame");
-        Assert.strictEqual(video.position, 1.24, "Video position is invalid");
-        next();
-    }, 200);
+Tests.registerAsync("Video.position is the picture of that time", function(next) {
+    // Between two keyframes, and between two pictures : the one that is on screen then
+    VideoShows(() => { video.position = 4.51; }, 4.48, next);
 }, 5000);
-*/
+
+Tests.registerAsync("Video.position shortly after", function(next) {
+    VideoShows(() => { video.position = 4.72; }, 4.72, next);
+}, 5000);
+
+Tests.registerAsync("Video.position before", function(next) {
+    VideoShows(() => { video.position = 2; }, 2, next);
+}, 5000);
+
+Tests.registerAsync("Video.prevFrame", function(next) {
+    VideoShows(() => video.prevFrame(), 1.96, next);
+}, 5000);
+
+Tests.registerAsync("Video.frameAt, keyframe", function(next) {
+    VideoShows(() => video.frameAt(4.5, true), 3.88, next);
+}, 5000);
+
+Tests.registerAsync("Video.position after the last picture", function(next) {
+    VideoShows(() => { video.position = 6.99; }, 6.96, next);
+}, 5000);
+
+Tests.registerAsync("Video.position back from the end", function(next) {
+    VideoShows(() => { video.position = 5.2; }, 5.2, next);
+}, 5000);
 
 Tests.registerAsync("Video.stop", function(next) {
     video.addEventListener("stop", function() {
