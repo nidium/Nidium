@@ -13,6 +13,7 @@
 
 const DOMException = require("./DOMException.js");
 const tree = require("./tree.js");
+const values = require("./cssvalues.js");
 
 const { getAttr, setAttr } = tree.internals;
 
@@ -20,6 +21,11 @@ const s_Owner = Symbol("owner");
 const s_Declarations = Symbol("declarations");
 const s_Seen = Symbol("attribute");
 const s_Style = Symbol("style");
+/* Called when the declarations of a style that isn't the one of an element change (the one of a rule) */
+const s_Notify = Symbol("notify");
+/* The style getComputedStyle() returns : a function that gives the value of a property, and the names it lists */
+const s_Lookup = Symbol("lookup");
+const s_Names = Symbol("names");
 
 /* {{{ The properties of CSS that have an accessor */
 const properties = `
@@ -232,7 +238,57 @@ function changed(style) {
 
         style[s_Seen] = text;
         setAttr(owner, "style", text);
+    } else if (style[s_Notify] !== null) {
+        style[s_Notify]();
     }
+}
+
+function writable(style) {
+    if (style[s_Lookup] !== null) {
+        throw new DOMException("A computed style can't be changed", "NoModificationAllowedError");
+    }
+}
+
+/*
+    The value of a property that isn't declared under its name : a longhand
+    set by a shorthand ("margin-top" of "margin: 1px"), or a shorthand when
+    all its longhands are set
+*/
+function derivedValue(declarations, name) {
+    if (values.isShorthand(name)) {
+        return values.serializeShorthand(values.aliases.get(name) || name, (longhand) => {
+            const index = find(declarations, longhand);
+
+            return index != -1 ? declarations[index].value : longhandValue(declarations, longhand);
+        });
+    }
+
+    return longhandValue(declarations, values.aliases.get(name) || name);
+}
+
+function longhandValue(declarations, name) {
+    for (let i = declarations.length - 1; i >= 0; i--) {
+        const declaration = declarations[i];
+
+        if (declaration.name === name) {
+            return declaration.value;
+        }
+
+        if (declaration.name.charCodeAt(1) != 0x2d && (values.isShorthand(declaration.name)
+                                                      || values.aliases.has(declaration.name))) {
+            const longhands = [];
+
+            if (values.expand(declaration.name, declaration.value, longhands)) {
+                for (let j = 0; j < longhands.length; j += 2) {
+                    if (longhands[j] === name) {
+                        return longhands[j + 1];
+                    }
+                }
+            }
+        }
+    }
+
+    return "";
 }
 
 function propertyName(name) {
@@ -252,27 +308,38 @@ class CSSStyleDeclaration {
     }
 
     set cssText(value) {
+        writable(this);
         this[s_Declarations] = parseDeclarations(`${value}`);
         changed(this);
     }
 
     get length() {
-        return declarationsOf(this).length;
+        return this[s_Lookup] !== null ? this[s_Names].length : declarationsOf(this).length;
     }
 
     item(index) {
-        const declarations = declarationsOf(this);
-
         index >>>= 0;
+
+        if (this[s_Lookup] !== null) {
+            return index < this[s_Names].length ? this[s_Names][index] : "";
+        }
+
+        const declarations = declarationsOf(this);
 
         return index < declarations.length ? declarations[index].name : "";
     }
 
     getPropertyValue(name) {
-        const declarations = declarationsOf(this);
-        const index = find(declarations, propertyName(name));
+        name = propertyName(name);
 
-        return index == -1 ? "" : declarations[index].value;
+        if (this[s_Lookup] !== null) {
+            return this[s_Lookup](name);
+        }
+
+        const declarations = declarationsOf(this);
+        const index = find(declarations, name);
+
+        return index == -1 ? derivedValue(declarations, name) : declarations[index].value;
     }
 
     getPropertyPriority(name) {
@@ -283,6 +350,7 @@ class CSSStyleDeclaration {
     }
 
     setProperty(name, value, priority = "") {
+        writable(this);
         name = propertyName(name);
         value = value === null ? "" : `${value}`.trim();
         priority = priority === null ? "" : `${priority}`.toLowerCase();
@@ -311,6 +379,8 @@ class CSSStyleDeclaration {
     }
 
     removeProperty(name) {
+        writable(this);
+
         const declarations = declarationsOf(this);
         const index = find(declarations, propertyName(name));
 
@@ -375,12 +445,34 @@ for (const property of properties) {
     }
 }
 
-function createStyle(owner) {
+function createStyle(owner, notify = null) {
     const style = Object.create(CSSStyleDeclaration.prototype);
 
     style[s_Owner] = owner;
     style[s_Declarations] = [];
     style[s_Seen] = null;
+    style[s_Notify] = notify;
+    style[s_Lookup] = null;
+    style[s_Names] = null;
+
+    return style;
+}
+
+/* The style of a rule : |notify| is called when a script changes it */
+function createRuleStyle(declarations, notify) {
+    const style = createStyle(null, notify);
+
+    style[s_Declarations] = declarations;
+
+    return style;
+}
+
+/* What getComputedStyle() returns : |lookup| gives the value of a property when it's asked */
+function createComputedStyle(lookup, names) {
+    const style = createStyle(null);
+
+    style[s_Lookup] = lookup;
+    style[s_Names] = names;
 
     return style;
 }
@@ -423,5 +515,6 @@ function inlineDeclarations(element) {
 
 module.exports = {
     CSSStyleDeclaration, inlineStyle, inlineDeclarations, parseDeclarations, serialize, properties, supported,
-    symbols: { s_Style }
+    createRuleStyle, createComputedStyle,
+    symbols: { s_Style, s_Declarations }
 };

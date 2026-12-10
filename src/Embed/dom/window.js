@@ -11,6 +11,7 @@
 */
 
 const events = require("./events.js");
+const tree = require("./tree.js");
 const html = require("./html.js");
 const uievents = require("./uievents.js");
 const platform = require("./platform.js");
@@ -122,6 +123,39 @@ function install(doc) {
 
     Object.setPrototypeOf(globalThis, Window.prototype);
     globalThis[s_Listeners] = null;
+
+    /*
+        The elements that have an id are properties of the window, when nothing
+        else has their name : an object between Window.prototype and
+        EventTarget.prototype has them (the "named properties object" of HTML)
+    */
+    const named = (key) => (typeof key == "string" && key !== "" ? tree.internals.elementById(doc, key) : null);
+
+    Object.setPrototypeOf(Window.prototype, new Proxy(Object.create(EventTarget.prototype), {
+        get(target, key, receiver) {
+            if (!(key in target)) {
+                const element = named(key);
+
+                if (element !== null) {
+                    return element;
+                }
+            }
+
+            return Reflect.get(target, key, receiver);
+        },
+        has(target, key) {
+            return key in target || named(key) !== null;
+        },
+        getOwnPropertyDescriptor(target, key) {
+            const element = named(key);
+
+            return element === null ? undefined
+                                    : { value: element, writable: true, enumerable: false, configurable: true };
+        },
+        defineProperty() {
+            return false;
+        }
+    }));
 
     for (const name of ["addEventListener", "removeEventListener", "dispatchEvent"]) {
         globalThis[name] = EventTarget.prototype[name];

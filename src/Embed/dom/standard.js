@@ -19,6 +19,8 @@ const documents = require("./document.js");
 const style = require("./style.js");
 const windows = require("./window.js");
 const markup = require("./markup.js");
+const css = require("./css.js");
+const cascade = require("./cascade.js");
 
 const { s_NodeType } = tree.symbols;
 const { s_URL, s_Window, s_ReadyState } = documents.symbols;
@@ -88,6 +90,44 @@ function install() {
     }
 
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
+
+    for (const name of Object.keys(css.interfaces)) {
+        expose(name, css.interfaces[name]);
+    }
+
+    /* What media queries and the lengths relative to the window are computed with */
+    const nativeWindow = globalThis;
+
+    css.hooks.environment = () => ({
+        width: Number(nativeWindow.innerWidth) || 0, height: Number(nativeWindow.innerHeight) || 0,
+        resolution: Number(nativeWindow.devicePixelRatio) || 1, dark: false
+    });
+
+    /* The sheets of <link> and @import : only the files of the application */
+    css.hooks.read = (url) => {
+        const location = URL.parse(url);
+
+        if (location === null || location.protocol !== "file:" || typeof File != "function") {
+            return null;
+        }
+
+        try {
+            const content = File.readSync(decodeURIComponent(location.pathname), { encoding: "utf8" });
+
+            return typeof content == "string" ? content : null;
+        } catch (e) {
+            return null;
+        }
+    };
+
+    expose("getComputedStyle", cascade.getComputedStyle);
+    expose("matchMedia", function matchMedia(query) {
+        if (arguments.length < 1) {
+            throw new TypeError("matchMedia: 1 argument required");
+        }
+
+        return css.createMediaQueryList(query);
+    });
     expose("DOMParser", markup.DOMParser);
     expose("XMLSerializer", markup.XMLSerializer);
     expose("document", main);

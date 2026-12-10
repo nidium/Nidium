@@ -61,7 +61,7 @@ const simplePseudos = new Set([
     "target-within", "checked", "disabled", "enabled", "required", "optional", "read-only", "read-write",
     "placeholder-shown", "indeterminate", "default", "valid", "invalid", "in-range", "out-of-range", "defined",
     "user-valid", "user-invalid", "autofill", "fullscreen", "modal", "popover-open", "open", "playing", "paused",
-    "picture-in-picture", "host"
+    "picture-in-picture", "host", "heading"
 ]);
 
 /* {{{ Parser */
@@ -692,6 +692,36 @@ class Parser {
                     specificity += mostSpecific(pseudo.list);
                 }
                 break;
+            case "heading": {
+                /* The levels of the headings : integers separated by commas */
+                const levels = [];
+
+                for (;;) {
+                    this.skipSpaces();
+
+                    const start = this.pos;
+
+                    while (this.peek() >= 0x30 && this.peek() <= 0x39) {
+                        this.pos++;
+                    }
+
+                    if (this.pos == start) {
+                        this.fail();
+                    }
+
+                    levels.push(Number(this.text.substring(start, this.pos)));
+                    this.skipSpaces();
+
+                    if (this.peek() != 0x2c) {
+                        break;
+                    }
+
+                    this.pos++;
+                }
+
+                pseudo.value = levels;
+                break;
+            }
             case "lang":
             case "dir":
             case "state": {
@@ -971,7 +1001,8 @@ function indexAmong(element, pseudo, fromEnd, ofType, ctx) {
             continue;
         }
 
-        if (pseudo.list === null || matchList(node, pseudo.list, ctx)) {
+        /* ":first-of-type" and the like have no list */
+        if (pseudo.list === null || pseudo.list === undefined || matchList(node, pseudo.list, ctx)) {
             index++;
         }
     }
@@ -1170,6 +1201,17 @@ function matchPseudo(element, pseudo, ctx) {
             return element[s_NS] === HTML_NS && (disableable.has(element[s_Local]) || element[s_Local] == "form");
         case "defined":
             return element[s_NS] !== HTML_NS || !element[s_Local].includes("-");
+        case "heading": {
+            const local = element[s_Local];
+
+            if (element[s_NS] !== HTML_NS || local.length != 2 || local.charCodeAt(0) != 0x68
+                || !(local.charCodeAt(1) >= 0x31 && local.charCodeAt(1) <= 0x36)) {
+                return false;
+            }
+
+            return pseudo.value === undefined || pseudo.value === null
+                || pseudo.value.includes(local.charCodeAt(1) - 0x30);
+        }
         case "lang": {
             let lang = null;
 

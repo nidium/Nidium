@@ -123,6 +123,9 @@ function parse(file) {
         return "";
     });
 
+    /* The whole document without its scripts, for the DOM that has an HTML parser */
+    ret.source = ret.markup;
+
     const body = /<body[^>]*>([\s\S]*)$/i.exec(ret.markup);
 
     ret.markup = (body ? body[1] : ret.markup)
@@ -157,12 +160,55 @@ function resetDocument(test) {
             body.replaceChildren();
         }
 
-        if ("title" in document) {
-            document.title = test.title;
+        if (test.source && body && typeof DOMParser == "function") {
+            /*
+                The document as the parser of HTML reads it (with scripting,
+                which DOMParser doesn't have) : the content of its <html>
+                element, without what would load something
+            */
+            const html = document.documentElement;
+            const tag = /<html\b([^>]*)>/i.exec(test.source);
+
+            html.innerHTML = test.source;
+
+            if (tag && tag[1].trim()) {
+                const parsed = new DOMParser().parseFromString(`<html ${tag[1]}>`, "text/html");
+
+                for (const attribute of parsed.documentElement.attributes) {
+                    html.setAttribute(attribute.name, attribute.value);
+                }
+            }
+
+            for (const node of Array.from(document.head.childNodes)) {
+                if (node.nodeType != 1 || /^(title|meta|link|base)$/.test(node.localName)) {
+                    node.remove();
+                }
+            }
+
+            /* Without the spaces around the content, that the scripts taken out left */
+            const content = document.body;
+
+            while (content.firstChild && content.firstChild.nodeType == 3 && content.firstChild.data.trim() === "") {
+                content.firstChild.remove();
+            }
+
+            while (content.lastChild && content.lastChild.nodeType == 3 && content.lastChild.data.trim() === "") {
+                content.lastChild.remove();
+            }
+
+            if (content.firstChild && content.firstChild.nodeType == 3) {
+                content.firstChild.data = content.firstChild.data.replace(/^\s+/, "");
+            }
+
+            if (content.lastChild && content.lastChild.nodeType == 3) {
+                content.lastChild.data = content.lastChild.data.replace(/\s+$/, "");
+            }
+        } else if (test.markup && body) {
+            body.innerHTML = test.markup;
         }
 
-        if (test.markup && body) {
-            body.innerHTML = test.markup;
+        if ("title" in document) {
+            document.title = test.title;
         }
     } catch (e) {}
 }
@@ -205,7 +251,26 @@ function snapshot() {
     }
 }
 
+/* The properties of the window before the first file : what a file adds (a variable it didn't declare) is removed */
+let globalNames = null;
+
 function restore() {
+    for (const key of Reflect.ownKeys(globalThis)) {
+        if (!globalNames.has(key)) {
+            try {
+                delete globalThis[key];
+            } catch (e) {
+            }
+        }
+    }
+
+    if (typeof document == "object" && "adoptedStyleSheets" in document) {
+        try {
+            document.adoptedStyleSheets = [];
+        } catch (e) {
+        }
+    }
+
     for (const { object, properties } of pristine) {
         for (const key of Reflect.ownKeys(object)) {
             if (!properties.has(key)) {
@@ -239,6 +304,7 @@ async function runFile(file) {
 
     if (pristine.length == 0) {
         snapshot();
+        globalNames = new Set(Reflect.ownKeys(globalThis));
     } else {
         restore();
     }
