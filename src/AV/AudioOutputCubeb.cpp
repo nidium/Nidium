@@ -1,0 +1,200 @@
+/*
+   Copyright 2016 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#include "AudioOutput.h"
+
+#include <cubeb/cubeb.h>
+
+#include "Core/Utils.h"
+
+namespace Nidium {
+namespace AV {
+
+// {{{ CubebOutput
+/*
+    cubeb : the audio output of Firefox. It follows the default device of
+    the system when it changes (headphones plugged in), and converts when
+    the device doesn't have the rate of the stream.
+*/
+class CubebOutput : public AudioOutput
+{
+public:
+    CubebOutput()
+    {
+    }
+
+    bool init()
+    {
+        int error = cubeb_init(&m_Context, "nidium", nullptr);
+
+        if (error != CUBEB_OK) {
+            ndm_logf(NDM_LOG_ERROR, "Audio", "cubeb : no audio output (%d)",
+                     error);
+            m_Context = nullptr;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    ~CubebOutput() override
+    {
+        this->close();
+
+        if (m_Context) {
+            cubeb_destroy(m_Context);
+        }
+    }
+
+    int deviceSampleRate() override
+    {
+        uint32_t rate = 0;
+
+        if (cubeb_get_preferred_sample_rate(m_Context, &rate) != CUBEB_OK) {
+            return 0;
+        }
+
+        return static_cast<int>(rate);
+    }
+
+    bool open(int channels,
+              int sampleRate,
+              int latencyFrames,
+              Callback callback,
+              void *user) override
+    {
+        cubeb_stream_params params;
+        uint32_t lowest = 0;
+
+        if (m_Stream) {
+            return false;
+        }
+
+        m_Callback   = callback;
+        m_User       = user;
+        m_SampleRate = sampleRate;
+
+        memset(&params, 0, sizeof(params));
+
+        params.format   = CUBEB_SAMPLE_FLOAT32NE;
+        params.rate     = sampleRate;
+        params.channels = channels;
+        params.layout   = channels == 1 ? CUBEB_LAYOUT_MONO
+                          : channels == 2 ? CUBEB_LAYOUT_STEREO
+                                          : CUBEB_LAYOUT_UNDEFINED;
+        params.prefs    = CUBEB_STREAM_PREF_NONE;
+
+        /* Asking for less than the device can do is an error for some backends */
+        if (cubeb_get_min_latency(m_Context, &params, &lowest) == CUBEB_OK
+            && static_cast<int>(lowest) > latencyFrames) {
+            latencyFrames = static_cast<int>(lowest);
+        }
+
+        int error = cubeb_stream_init(m_Context, &m_Stream, "nidium", nullptr,
+                                      nullptr, nullptr, &params, latencyFrames,
+                                      &CubebOutput::OnData,
+                                      &CubebOutput::OnState, this);
+
+        if (error != CUBEB_OK) {
+            ndm_logf(NDM_LOG_ERROR, "Audio",
+                     "cubeb : failed to open the output (%d)", error);
+            m_Stream = nullptr;
+
+            return false;
+        }
+
+        error = cubeb_stream_start(m_Stream);
+
+        if (error != CUBEB_OK) {
+            ndm_logf(NDM_LOG_ERROR, "Audio",
+                     "cubeb : failed to start the output (%d)", error);
+            cubeb_stream_destroy(m_Stream);
+            m_Stream = nullptr;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    void close() override
+    {
+        if (m_Stream) {
+            cubeb_stream_stop(m_Stream);
+            cubeb_stream_destroy(m_Stream);
+            m_Stream = nullptr;
+        }
+    }
+
+    double latency() override
+    {
+        uint32_t frames = 0;
+
+        if (m_Stream == nullptr
+            || cubeb_stream_get_latency(m_Stream, &frames) != CUBEB_OK) {
+            return 0;
+        }
+
+        return static_cast<double>(frames) / m_SampleRate;
+    }
+
+private:
+    static long OnData(cubeb_stream *stream,
+                       void *user,
+                       const void *input,
+                       void *output,
+                       long frames)
+    {
+        CubebOutput *self = static_cast<CubebOutput *>(user);
+
+        (void)stream;
+        (void)input;
+
+        self->m_Callback(self->m_User, static_cast<float *>(output),
+                         static_cast<int>(frames));
+
+        /* Fewer frames than asked would end the stream */
+        return frames;
+    }
+
+    static void OnState(cubeb_stream *stream, void *user, cubeb_state state)
+    {
+        (void)stream;
+        (void)user;
+
+        if (state == CUBEB_STATE_ERROR) {
+            ndm_log(NDM_LOG_ERROR, "Audio",
+                    "cubeb : the output device stopped with an error");
+        }
+    }
+
+    cubeb *m_Context       = nullptr;
+    cubeb_stream *m_Stream = nullptr;
+    Callback m_Callback    = nullptr;
+    void *m_User           = nullptr;
+    int m_SampleRate       = 0;
+};
+// }}}
+
+AudioOutput *AudioOutput::Create()
+{
+    CubebOutput *output = new CubebOutput();
+
+    if (!output->init()) {
+        delete output;
+        return nullptr;
+    }
+
+    return output;
+}
+
+const char *AudioOutput::Backend()
+{
+    return "cubeb";
+}
+
+} // namespace AV
+} // namespace Nidium

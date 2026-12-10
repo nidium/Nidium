@@ -367,25 +367,53 @@ endif()
 
 # --- Audio & video -------------------------------------------------------------------
 
-set(portaudio_options
-    "--disable-shared --enable-static --without-jack --without-asihpi --without-winapi")
-if(APPLE)
-    string(APPEND portaudio_options " --disable-mac-universal")
-endif()
-nidium_dependency(portaudio VERSION 19.7.0
-    URL https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz
-    SHA256 47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def
-    BUILD "sed -i.bak 's/ -Werror//' configure"
-          "./configure ${portaudio_options}"
-          "make -j1 lib/libportaudio.la"
-    INCLUDES include
-    LIBRARIES lib/.libs/libportaudio.a)
-if(APPLE)
-    foreach(framework CoreAudio CoreAudioKit AudioToolbox AudioUnit)
-        target_link_libraries(dep::portaudio INTERFACE "-framework ${framework}")
-    endforeach()
+# What plays the sound, see src/AV/AudioOutput.h. Only the one that is chosen is fetched
+if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
+    # The audio output of Firefox. It has no release : a commit of its master branch (December 2026).
+    # Its Rust backends (BUILD_RUST_LIBS : submodules, and crates fetched by cargo) aren't built : on
+    # macOS it's its AudioUnit backend in C++, on Linux PulseAudio, ALSA, JACK or sndio, the ones whose
+    # headers are there, loaded when it starts (LAZY_LOAD_LIBS). The resampler of speex comes with it.
+    cmake_options(cubeb_off OFF BUILD_SHARED_LIBS BUILD_TESTS BUILD_TOOLS BUILD_RUST_LIBS USE_SANITIZERS)
+    cmake_options(cubeb_on ON BUNDLE_SPEEX LAZY_LOAD_LIBS)
+    nidium_dependency(cubeb VERSION a68c257
+        URL https://github.com/mozilla/cubeb/archive/a68c2574424a06f2058936b3e9aaca0c6cc655d3.tar.gz
+        SHA256 9fd956fccebeb1b89aa3f446ee4dc2e39a9da8d8649435745375892d142ae4f7
+        BUILD_DIR out
+        BUILD "${cmake_configure}${cubeb_off}${cubeb_on} .."
+              "${cmake_build} --target cubeb"
+        INCLUDES include out/exports
+        LIBRARIES out/libcubeb.a)
+    if(APPLE)
+        foreach(framework AudioUnit CoreAudio CoreServices)
+            target_link_libraries(dep::cubeb INTERFACE "-framework ${framework}")
+        endforeach()
+    else()
+        target_link_libraries(dep::cubeb INTERFACE ${CMAKE_DL_LIBS} -lpthread)
+    endif()
+    add_library(dep::audio-output ALIAS dep::cubeb)
 else()
-    target_link_libraries(dep::portaudio INTERFACE -lasound)
+    # Its last release is from 2021
+    set(portaudio_options
+        "--disable-shared --enable-static --without-jack --without-asihpi --without-winapi")
+    if(APPLE)
+        string(APPEND portaudio_options " --disable-mac-universal")
+    endif()
+    nidium_dependency(portaudio VERSION 19.7.0
+        URL https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz
+        SHA256 47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def
+        BUILD "sed -i.bak 's/ -Werror//' configure"
+              "./configure ${portaudio_options}"
+              "make -j1 lib/libportaudio.la"
+        INCLUDES include
+        LIBRARIES lib/.libs/libportaudio.a)
+    if(APPLE)
+        foreach(framework CoreAudio CoreAudioKit AudioToolbox AudioUnit)
+            target_link_libraries(dep::portaudio INTERFACE "-framework ${framework}")
+        endforeach()
+    else()
+        target_link_libraries(dep::portaudio INTERFACE -lasound)
+    endif()
+    add_library(dep::audio-output ALIAS dep::portaudio)
 endif()
 
 # Installed in out/ : the root of its sources can't be an include directory, its

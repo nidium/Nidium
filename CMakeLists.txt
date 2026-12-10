@@ -39,6 +39,12 @@ endif()
 option(NIDIUM_FRONTEND "Build the frontend (nidium.app)" ON)
 option(NIDIUM_SERVER "Build nidium-server" ON)
 option(NIDIUM_AUDIO "Frontend: audio and video" ON)
+# What plays the sound (src/AV/AudioOutput.h) : cubeb, or portaudio
+set(NIDIUM_AUDIO_BACKEND "cubeb" CACHE STRING "Frontend: the library of the audio output (cubeb, portaudio)")
+set_property(CACHE NIDIUM_AUDIO_BACKEND PROPERTY STRINGS cubeb portaudio)
+if(NOT NIDIUM_AUDIO_BACKEND MATCHES "^(cubeb|portaudio)$")
+    message(FATAL_ERROR "NIDIUM_AUDIO_BACKEND is cubeb or portaudio, not '${NIDIUM_AUDIO_BACKEND}'")
+endif()
 option(NIDIUM_WEBGL_ANGLE "WebGL contexts are GLES contexts of ANGLE, on Metal (macOS only)" ${APPLE})
 option(NIDIUM_WEBGL "Frontend: WebGL" ON)
 # The default on macOS. OpenGL (the only choice elsewhere) stays available there : -DNIDIUM_METAL=OFF,

@@ -263,7 +263,6 @@ endif()
 if(NIDIUM_AUDIO)
     target_sources(nidiumfrontend PRIVATE
         AV/Audio.cpp
-        AV/AudioOutputPortAudio.cpp
         AV/AudioNode.cpp
         AV/AudioNodeDelay.cpp
         AV/AudioNodeGain.cpp
@@ -277,9 +276,15 @@ if(NIDIUM_AUDIO)
         Binding/JSVideo.cpp
 
         Graphics/VideoFrameImage.cpp)
+    # The file of the library that plays the sound
+    if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
+        target_sources(nidiumfrontend PRIVATE AV/AudioOutputCubeb.cpp)
+    else()
+        target_sources(nidiumfrontend PRIVATE AV/AudioOutputPortAudio.cpp)
+    endif()
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
     target_link_libraries(nidiumfrontend PUBLIC
-        dep::portaudio dep::ffmpeg)
+        dep::audio-output dep::ffmpeg)
 endif()
 
 # The application : the window and the integration with the system

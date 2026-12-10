@@ -5,8 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
-Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL: GLES on Metal on macOS, shader translation otherwise), Yoga 3 (layout), HarfBuzz 13 (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 + PortAudio
-(audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with c-ares).
+Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL: GLES on Metal on macOS, shader translation otherwise), Yoga 3 (layout), HarfBuzz 13 (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 (audio/video), cubeb (audio output; PortAudio is an option) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with c-ares).
 
 Two products share the same core:
 
@@ -32,7 +31,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -240,6 +239,18 @@ Other tools:
   the nodes concerned each time a wire or a node is removed (`updateIsConnected()`), and a wire reads the current
   frame of its node (`NodeIO::frame()`): don't keep a frame pointer, they change with the graph.
   swresample converts the samples to what the graph uses (float, stereo, sample rate of the output).
+  The sound goes out through an `AudioOutput` (`AudioOutput.h`): the default device of the system, opened when the
+  `target` node is created, which asks for its samples in a callback of one of its threads. It's the only code
+  that knows the library behind, one file each (`AudioOutputCubeb.cpp`, `AudioOutputPortAudio.cpp`, chosen by
+  `NIDIUM_AUDIO_BACKEND`); the rest of `src/AV` builds without either (`RingBuffer.h` is nidium's). Between the
+  graph and the device, a ring buffer of interleaved samples: the queue thread writes a block while less than
+  what the device asks for at once plus one block waits there (`Audio::canWriteFrame()`), so a round that comes a
+  period late isn't a gap. A block is 1024 frames by default and the sample rate is the one of the device
+  (`Audio.getContext(bufferSize, channels, sampleRate)` chooses otherwise). `Audio::getLatency()` is what waits
+  there plus what the device says it takes (`AudioContext.latency`; 0.11 s with the speakers of a display, most of
+  it the device), and is what the clock of a source subtracts. `AudioContext.underruns` counts the times the
+  device got less than it asked for while a source played: tests can tell a gap without hearing it.
+  cubeb follows the default device when it changes (not tried), PortAudio doesn't.
   A source (a `source` node, a `Video`) does one seek at a time, in its decode thread: `position` set meanwhile
   is ignored, and its `seek` event tells when it's done (`SOURCE_EVENT_SEEK`). A `Video` shows a picture that is
   a few of them before the time asked, and none for a time in the last ones of a file (its `end` event comes
@@ -340,7 +351,8 @@ as URL of a GitHub archive, only a commit.
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
-| PortAudio | v19.7.0 | |
+| cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch. Its C++ AudioUnit backend on macOS: the Rust ones (`BUILD_RUST_LIBS`, what Firefox uses) need their submodules, cargo, crates and bindgen |
+| PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 
 Not updated: rapidxml 1.13. libcoroutine, basekit and zita-resampler were removed with the coroutines of the audio
@@ -359,7 +371,7 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
   with the Yoga of 2017 (the framework relies on it: the layer of a pressed button). Its size in percents is relative
   to the padding box of its parent, it was the content box with the old Yoga.
-- SDL3 doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
+- SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...). The X11 part was ported but never compiled (no Linux build yet).
 - FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. At the end of a
   file the decoders are drained (`m_Draining`): any seek has to flush them before they accept packets again. A source
@@ -874,5 +886,5 @@ Already hit once, worth checking first when something behaves differently than o
   first picture the decoder gives once it was fed the packet of that time), none in the last ones of a file.
 - Audio graph: feedback loops (a node wired back to a node before it) are never processed, each node waits for the
   other. A list of the nodes in processing order, rebuilt when the wires change, would replace the recursive
-  `AudioNode::processQueue()` and fix it. The output has no slack (one block), a late round is a gap.
+  `AudioNode::processQueue()` and fix it.
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.
