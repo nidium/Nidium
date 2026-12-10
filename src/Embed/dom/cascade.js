@@ -48,6 +48,8 @@ title, noscript, dialog:not([open]), [popover]:not(:popover-open), details:not([
     display: none;
 }
 input[type=hidden i] { display: none !important; }
+audio:not([controls]) { display: none !important; }
+video { object-fit: contain; }
 
 html, body, address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing,
 main, p, plaintext, pre, search, xmp, article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, dir, dd, dl, dt,
@@ -1977,6 +1979,13 @@ class StyleEngine {
         this.state(element, "checked");
         this.state(element, "placeholder-shown");
         this.state(element, "indeterminate");
+    }
+
+    /* A <video> has another picture, of the same size */
+    frame(element) {
+        if (this.listener !== null && this.listener.frame !== undefined) {
+            this.listener.frame(element);
+        }
     }
 
     /* A state the selectors can ask about changed for |element| : "hover", "focus", "checked"... */

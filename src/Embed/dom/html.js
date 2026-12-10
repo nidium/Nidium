@@ -18,6 +18,7 @@ const style = require("./style.js");
 const focusing = require("./focus.js");
 const images = require("./images.js");
 const values = require("./cssvalues.js");
+const media = require("./media.js");
 
 const { Element, DocumentFragment, HTMLCollection } = tree;
 const { defineEventHandler, finishInterface } = events;
@@ -454,11 +455,16 @@ const HTMLFrameElement = define("HTMLFrameElement", ["frame"]);
 const HTMLFrameSetElement = define("HTMLFrameSetElement", ["frameset"]);
 const HTMLMarqueeElement = define("HTMLMarqueeElement", ["marquee"]);
 
-class HTMLMediaElement extends HTMLElement {}
+/* <video> and <audio> : media.js */
+const { HTMLMediaElement, HTMLVideoElement, HTMLAudioElement } = media.create(HTMLElement);
 
 define("HTMLMediaElement", [], HTMLMediaElement);
-define("HTMLAudioElement", ["audio"], class HTMLAudioElement extends HTMLMediaElement {});
-define("HTMLVideoElement", ["video"], class HTMLVideoElement extends HTMLMediaElement {});
+define("HTMLAudioElement", ["audio"], HTMLAudioElement);
+define("HTMLVideoElement", ["video"], HTMLVideoElement);
+
+for (const name of Object.keys(media.interfaces)) {
+    interfaces[name] = media.interfaces[name];
+}
 
 reflectString(HTMLMetaElement, "name");
 reflectString(HTMLMetaElement, "content");
@@ -479,7 +485,7 @@ reflectString(HTMLIFrameElement, "name");
 reflectString(HTMLSourceElement, "src");
 reflectString(HTMLSourceElement, "type");
 reflectString(HTMLSlotElement, "name");
-reflectString(HTMLMediaElement, "src");
+reflectString(HTMLMediaElement, "preload");
 reflectBoolean(HTMLMediaElement, "controls");
 reflectBoolean(HTMLMediaElement, "autoplay");
 reflectBoolean(HTMLMediaElement, "loop");
@@ -547,6 +553,11 @@ function reflectURL(cls, property, attribute = property.toLowerCase()) {
 }
 
 reflectURL(HTMLAnchorElement, "href");
+reflectURL(HTMLMediaElement, "src");
+reflectURL(HTMLVideoElement, "poster");
+reflectBoolean(HTMLVideoElement, "playsInline");
+reflectInteger(HTMLVideoElement, "width", 0, "width", 0);
+reflectInteger(HTMLVideoElement, "height", 0, "height", 0);
 reflectTokens(HTMLAnchorElement, "relList", "rel");
 reflectURL(HTMLAreaElement, "href");
 
@@ -826,6 +837,11 @@ function nativeSource(source) {
         const picture = source[s_Picture];
 
         return picture !== null && picture.state === images.READY ? picture.image : undefined;
+    }
+
+    if (source instanceof HTMLVideoElement) {
+        /* The picture where it is */
+        return media.sourceOf(source);
     }
 
     return source;

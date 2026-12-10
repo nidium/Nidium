@@ -44,6 +44,7 @@ const focusing = require("./focus.js");
 const editing = require("./editing.js");
 const painting = require("./paint.js");
 const images = require("./images.js");
+const media = require("./media.js");
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
@@ -465,6 +466,25 @@ function intrinsicSize(node, style) {
 
             if (height >= 0) {
                 return [natural[1] > 0 ? height * natural[0] / natural[1] : 0, height, true];
+            }
+
+            return [natural[0], natural[1], true];
+        }
+        case "video": {
+            /* The size of the video, of its poster, or the one of HTML when neither is known */
+            const natural = media.sizeOf(node) || [300, 150];
+            const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
+
+            if (width >= 0 && height >= 0) {
+                return [width, height, true];
+            }
+
+            if (width >= 0) {
+                return [width, width * natural[1] / natural[0], true];
+            }
+
+            if (height >= 0) {
+                return [height * natural[0] / natural[1], height, true];
             }
 
             return [natural[0], natural[1], true];
@@ -2468,11 +2488,21 @@ class Display {
         }
     }
 
+    /* A <video> has another picture */
+    frame(element) {
+        const box = element[s_Box];
+
+        if (box !== undefined && box.canvas !== null) {
+            box.canvas.requestPaint();
+        }
+    }
+
     control(element) {
         const box = element[s_Box];
 
         if (box !== undefined && box.canvas !== null) {
-            if (box.leaf && (element[s_Local] === "img" || element[s_Local] === "canvas") && box.parent !== null) {
+            if (box.leaf && (element[s_Local] === "img" || element[s_Local] === "canvas" || element[s_Local] === "video")
+                && box.parent !== null) {
                 /* Its image is there, or its bitmap has another size : its size is the one of its box */
                 this.layout(box, box.parent, box.itemOf);
             }
@@ -2879,7 +2909,7 @@ class Display {
 
         if (box.leaf && focusing.isTextField(box.node)) {
             this.paintField(box, ctx);
-        } else if (box.leaf && box.node[s_Local] === "img") {
+        } else if (box.leaf && (box.node[s_Local] === "img" || box.node[s_Local] === "video")) {
             this.paintImage(box, ctx, width, height);
         } else if (box.leaf) {
             this.paintControl(box, ctx, width, height);
@@ -2900,12 +2930,22 @@ class Display {
         }
     }
 
-    /* The image of an <img>, where object-fit and object-position put it in its box */
+    /* The image of an <img>, or what a <video> shows, where object-fit and object-position put it in its box */
     paintImage(box, ctx, width, height) {
-        const picture = box.node[s_Picture];
+        let picture;
 
-        if (picture === undefined || picture === null || picture.state !== images.READY) {
-            return;
+        if (box.node[s_Local] === "video") {
+            picture = media.pictureOf(box.node);
+
+            if (picture === null) {
+                return;
+            }
+        } else {
+            picture = box.node[s_Picture];
+
+            if (picture === undefined || picture === null || picture.state !== images.READY) {
+                return;
+            }
         }
 
         const insets = insetsOf(box.style);

@@ -545,7 +545,7 @@ without asking: geometry and observers, the other form controls (`<select>`, val
 8 are done.
 The framework of 2016 (the rest of `src/Embed`: elements that are canvases, NSS, components) is to be retired
 (decided in December 2026): nothing is added to it, nor kept compatible with it. Before it's removed the DOM gets
-what a nidium application needs (`<canvas>`: done; `<video>` and `<audio>`: classes without anything behind),
+what a nidium application needs (`<canvas>`, `<video>` and `<audio>`: done),
 it becomes what an NML file gets by default, and what still uses the old one is ported or dropped
 (`default.nml`, the frontend tests, `tests/bench`, the demos).
 The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
@@ -555,7 +555,8 @@ count isn't a goal). Ask before adding what no target application uses.
 - Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
   `~/dev/nidium-demo/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
   long document that scrolls and is zoomed, elements animated at each frame, thousands of elements, what a
-  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
+  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader, a `<video>` with
+  controls made of elements, drawn by canvases, and an `<audio>`; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
   and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
@@ -754,6 +755,32 @@ count isn't a goal). Ask before adding what no target application uses.
     attributes, `object-fit`, and in the 2D context: `getTransform()`, `Path2D`, `isPointInStroke()`,
     `createConicGradient()`, `filter`, the metrics of `measureText()` but `width`, a list of fonts (the first
     family is the font).
+- `<video>` and `<audio>` (`dom/media.js`, the classes are made there for `html.js`): the media elements of HTML
+  over the player of nidium. A `<video>` has a `Video` of nidium that draws on a canvas the element owns, whose
+  bitmap has the size of the video (`setSurfaceSize()`); an `<audio>` has a `source` node of the audio graph. Their
+  sound goes to one `target` node through a `gain` node per element (`volume`, `muted`).
+  - What is there: `src`, `load()`, `play()` (a promise), `pause()`, `currentTime`, `duration`, `paused`, `ended`,
+    `seeking`, `readyState`, `networkState`, `error` (`MediaError`), `volume`, `muted`, `loop`, `autoplay`,
+    `buffered`/`seekable`/`played` (`TimeRanges`), `canPlayType()`, `videoWidth`/`videoHeight`, `poster`, and the
+    events (`loadstart`, `durationchange`, `resize`, `loadedmetadata`, `loadeddata`, `canplay`, `canplaythrough`,
+    `play`, `playing`, `waiting`, `pause`, `timeupdate` every 250 ms, `seeking`, `seeked`, `ended`, `volumechange`,
+    `error`, `abort`, `emptied`), fired later in the order of HTML (`later()`: a microtask). `new Audio(url)` makes
+    an `<audio>` (`standard.js`; `Audio.getContext()` of nidium stays on it).
+  - The state of an element is one record (`s_Media`). The events of the player of nidium are only what moves it
+    (`ready`, `frame`, `seek`, `end`, `error`); the ones of the element come from what the element was asked. Seeks
+    are given to nidium one at a time (`seek()`, `sought()`): the last time asked replaces the ones that wait.
+    While it's paused `currentTime` is the time it was paused at or sent to, not the clock of nidium.
+  - `display.js` draws what `media.pictureOf()` gives, as an `<img>` (`paintImage()`: `object-fit`, `contain` by
+    default, `object-position`, round corners): the poster until it's played or sought, then the canvas of the
+    video, at each `frame` event (`observer.frame()`: a repaint, nothing else). Its size is the one of the video
+    (of its poster before, 300 by 150 without), as an `<img>` has the one of its image. `drawImage()`,
+    `createPattern()` and `texImage2D()` take a `<video>` (`media.sourceOf()`).
+  - An element that plays is kept (`active` in `media.js`) whether a script refers to it or not; one that is
+    removed from its document is paused; the others are collected with their player.
+  - Files are opened by their path, and only the ones under the directory of the application (`Core::Path`).
+  - Not done: `controls` (an `<audio>` is never displayed, a `<video>` has no bar), `playbackRate` (setting
+    another speed throws), `<source>` and `<track>`, `preload` (everything is opened at once), `progress` and
+    what tells about the network, and a `<video>` whose file has no video stream fails.
 - Focus (`dom/focus.js`): `focus()`, `blur()` and `document.activeElement`, the events (`blur`, `focusout`,
   `focus`, `focusin`), `:focus`, `:focus-within` and `:focus-visible` (after a key, and always for a text field).
   What can have it: form controls that aren't disabled, links with a `href`, anything with a `tabindex`. A press

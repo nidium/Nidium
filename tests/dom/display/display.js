@@ -809,6 +809,220 @@ window.addEventListener("load", async () => {
         await draw();
         /* }}} */
 
+        /* {{{ <video> and <audio> */
+        /* colors.mp4 : 2 seconds of 320 by 240, without sound; its quarters are red, green, blue and gray */
+        /* An event that doesn't come fails the run instead of stopping it */
+        const once = (target, name) => new Promise((done, failed) => {
+            const timer = setTimeout(() => failed(new Error(`no "${name}" event after 5 seconds (${fired.join(",")})`)), 5000);
+
+            target.addEventListener(name, () => {
+                clearTimeout(timer);
+                done();
+            }, { once: true });
+        });
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        /* The colors of a video are near what was encoded */
+        const near = (x, y, expected) => {
+            const color = pixel(x, y).split(",").map(Number);
+
+            return color.every((value, i) => Math.abs(value - expected[i]) <= 8) ? "near" : color.join(",");
+        };
+        const video = document.createElement("video");
+        const fired = [];
+
+        for (const name of ["loadstart", "durationchange", "resize", "loadedmetadata", "loadeddata", "canplay", "canplaythrough",
+                            "play", "playing", "waiting", "pause", "ended", "seeking", "seeked", "error", "emptied", "abort",
+                            "volumechange"]) {
+            video.addEventListener(name, () => fired.push(name));
+        }
+
+        let updates = 0;
+
+        video.addEventListener("timeupdate", () => updates++);
+        video.style.cssText = "position: absolute; left: 190px; top: 300px; background: rgb(255, 255, 255)";
+        document.body.appendChild(video);
+        await draw();
+        check("a <video> without anything", `${rect(video)} ${video.readyState} ${video.networkState} ${video.paused} ${video.duration} `
+                                            + `${video.videoWidth}x${video.videoHeight} ${video.currentSrc === ""} ${video.error}`,
+              "190,300 300x150 0 0 true NaN 0x0 true null");
+        check("the types it may play", `${video.canPlayType("video/mp4; codecs=avc1")}|${video.canPlayType("text/plain")}`, "maybe|");
+
+        video.muted = true;
+        video.src = "colors.mp4";
+        check("a source is loaded once the script is done", `${video.networkState} ${video.readyState} ${fired.join(",")}`, "2 0 ");
+        await once(video, "canplaythrough");
+        check("the events of a <video> that is loaded", fired.join(","),
+              "volumechange,loadstart,durationchange,resize,loadedmetadata,loadeddata,canplay,canplaythrough");
+        check("what is known of it", `${video.readyState} ${video.networkState} ${video.paused} ${video.duration} `
+                                     + `${video.videoWidth}x${video.videoHeight} ${video.currentSrc.endsWith("/display/colors.mp4")} `
+                                     + `${video.currentTime} ${video.seekable.length} ${video.seekable.end(0)}`,
+              "4 1 true 2 320x240 true 0 1 2");
+        await draw();
+        check("a <video> has the size of its video", rect(video), "190,300 320x240");
+        video.style.width = "160px";
+        await draw();
+        check("and its proportions", rect(video), "190,300 160x120");
+        check("its first picture is shown", `${near(230, 330, [255, 0, 0])} ${near(310, 330, [0, 255, 0])} ${near(230, 390, [0, 0, 255])} `
+                                            + `${near(310, 390, [128, 128, 128])}`, "near near near near");
+
+        /* In a box that hasn't its proportions : 160 by 120 in 200 by 80 */
+        video.style.width = "200px";
+        video.style.height = "80px";
+        await draw();
+        check("a <video> is whole in its box", `${pixel(200, 340)} ${near(250, 310, [255, 0, 0])} ${near(330, 370, [128, 128, 128])} `
+                                               + `${pixel(380, 340)}`, "255,255,255 near near 255,255,255");
+        video.style.objectFit = "cover";
+        await draw();
+        check("object-fit: cover", `${near(195, 310, [255, 0, 0])} ${near(385, 310, [0, 255, 0])}`, "near near");
+        video.style.objectFit = "fill";
+        await draw();
+        check("object-fit: fill", `${near(195, 305, [255, 0, 0])} ${near(385, 375, [128, 128, 128])}`, "near near");
+        video.style.objectFit = "";
+        video.style.width = "160px";
+        video.style.height = "";
+
+        /* As a source of a 2D context */
+        const copy = document.createElement("canvas");
+
+        copy.width = 32;
+        copy.height = 24;
+        copy.getContext("2d").drawImage(video, 0, 0, 32, 24);
+
+        const copied = (x, y, expected) => {
+            const color = Array.from(copy.getContext("2d").getImageData(x, y, 1, 1).data);
+
+            return expected.every((value, i) => Math.abs(color[i] - value) <= 8) ? "near" : color.join(",");
+        };
+
+        check("a <video> is drawn by drawImage()", `${copied(8, 6, [255, 0, 0])} ${copied(24, 18, [128, 128, 128])}`, "near near");
+
+        /* Playing */
+        fired.length = 0;
+
+        const played = video.play();
+
+        check("play() before anything else runs", `${video.paused} ${fired.join(",")}`, "false ");
+        check("the promise of play()", await played, undefined);
+        check("the events of play()", fired.join(","), "play,playing");
+        await wait(600);
+        check("it plays", `${video.currentTime > 0.2 && video.currentTime < 1.2} ${updates > 0} ${video.ended} ${video.played.length}`,
+              "true true false 1");
+        fired.length = 0;
+        video.pause();
+        check("pause()", `${video.paused} ${fired.join(",")}`, "true ");
+        await once(video, "pause");
+
+        const paused = video.currentTime;
+
+        await wait(300);
+        check("a paused <video> stays where it is", `${video.currentTime === paused} ${fired.join(",")}`, "true pause");
+
+        /* Seeking. (The video of nidium shows a picture that is up to a few of them before the time asked.) */
+        fired.length = 0;
+        video.currentTime = 1.5;
+        check("a time that is set", `${video.seeking} ${video.currentTime}`, "true 1.5");
+        await once(video, "seeked");
+        check("the events of a seek", `${fired.join(",")} ${video.seeking} ${video.currentTime}`,
+              "seeking,seeked false 1.5");
+        /* Several in a row : the last one is where it ends */
+        video.currentTime = 0.2;
+        video.currentTime = 0.4;
+        video.currentTime = 1;
+        await once(video, "seeked");
+        await draw();
+        check("seeks in a row", `${video.seeking} ${video.currentTime} ${near(230, 330, [255, 0, 0])}`, "false 1 near");
+        video.currentTime = 5;
+        await once(video, "seeked");
+        check("a time after the end is the end", `${video.currentTime} ${video.ended}`, "2 false");
+        video.currentTime = 1;
+        await once(video, "seeked");
+
+        /* The end */
+        fired.length = 0;
+        video.play();
+        await once(video, "ended");
+        check("the end of a <video>", `${video.ended} ${video.paused} ${video.currentTime} ${fired.join(",")}`,
+              "true true 2 play,playing,pause,ended");
+        fired.length = 0;
+        await video.play();
+        check("play() after the end starts again", `${video.ended} ${video.currentTime < 1} ${fired.slice(0, 3).join(",")}`,
+              "false true seeking,play,playing");
+
+        /* In a loop : more than its 2 seconds */
+        video.loop = true;
+        video.currentTime = 1.4;
+        fired.length = 0;
+        await wait(1500);
+        check("a <video> that loops", `${video.ended} ${video.paused} ${video.currentTime < 1.4} ${fired.includes("ended")}`,
+              "false false true false");
+        video.loop = false;
+
+        /* Out of the document : it stops */
+        video.remove();
+        await once(video, "pause");
+        check("a <video> that is removed is paused", `${video.paused}`, "true");
+        document.body.appendChild(video);
+
+        /* A poster is what is shown until it's played */
+        fired.length = 0;
+        video.poster = "pixels.png";
+        video.load();
+        check("load()", `${video.readyState} ${video.networkState} ${video.videoWidth}`, "0 2 0");
+        await once(video, "canplaythrough");
+        await draw();
+        check("the events of load()", fired.slice(0, 3).join(","), "abort,emptied,loadstart");
+        /* pixels.png is red then blue : where the video is green */
+        check("the poster of a <video>", pixel(310, 330), "0,0,255");
+        video.currentTime = 0.5;
+        await once(video, "seeked");
+        await draw();
+        check("is replaced by the video", near(310, 330, [0, 255, 0]), "near");
+
+        /* What can't be played */
+        fired.length = 0;
+        video.src = "missing.mp4";
+        await once(video, "error");
+        check("a file that doesn't exist", `${video.error.code} ${video.error instanceof MediaError} ${video.networkState} `
+                                           + `${video.readyState} ${fired.join(",")}`, "4 true 3 0 abort,emptied,loadstart,error");
+        check("can't be played", await video.play().then(() => "played", (e) => e.name), "NotSupportedError");
+        video.remove();
+
+        /* Sound : sine.flac is 1.2 seconds. (Nothing is heard : muted, and NIDIUM_MUTE is set by run.sh.) */
+        const audio = new Audio("sine.flac");
+        const heard = [];
+
+        for (const name of ["loadedmetadata", "canplaythrough", "play", "playing", "pause", "ended", "volumechange", "error"]) {
+            audio.addEventListener(name, () => heard.push(name));
+        }
+
+        audio.muted = true;
+        audio.volume = 0.5;
+        check("new Audio()", `${audio instanceof HTMLAudioElement} ${audio.localName} ${audio.volume} ${audio.muted} `
+                             + `${typeof Audio.getContext}`, "true audio 0.5 true function");
+
+        let thrown = "";
+
+        try {
+            audio.volume = 2;
+        } catch (e) {
+            thrown = e.name;
+        }
+
+        check("a volume that isn't one", thrown, "IndexSizeError");
+        await audio.play();
+        check("an <audio> plays", `${audio.paused} ${audio.readyState} ${Math.abs(audio.duration - 1.2) < 0.05}`, "false 4 true");
+        await once(audio, "ended");
+        check("to its end", `${audio.ended} ${audio.paused} ${Math.abs(audio.currentTime - 1.2) < 0.05} ${heard.join(",")}`,
+              "true true true volumechange,volumechange,play,loadedmetadata,canplaythrough,playing,pause,ended");
+
+        const silent = document.createElement("audio");
+
+        document.body.appendChild(silent);
+        await draw();
+        check("an <audio> isn't displayed", getComputedStyle(silent).display, "none");
+        silent.remove();
+        /* }}} */
+
         const loaded = new Promise((done) => img.addEventListener("error", () => done("error")));
 
         img.src = "missing.png";

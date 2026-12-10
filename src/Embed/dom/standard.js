@@ -89,6 +89,42 @@ function install() {
         expose(name, html.interfaces[name]);
     }
 
+    /*
+        new Audio(url), as in HTML : an <audio> element. The Audio of nidium keeps
+        what it has (Audio.getContext(), its audio graph) on this one.
+    */
+    const NativeAudio = globalThis.Audio;
+    const HTMLAudioElement = html.interfaces.HTMLAudioElement;
+
+    function Audio(src) {
+        if (new.target === undefined) {
+            throw new TypeError("Audio is a constructor : new Audio()");
+        }
+
+        const element = main.createElement("audio");
+
+        element.setAttribute("preload", "auto");
+
+        if (src !== undefined) {
+            element.setAttribute("src", `${src}`);
+        }
+
+        return element;
+    }
+
+    Audio.prototype = HTMLAudioElement.prototype;
+
+    if (typeof NativeAudio == "object" && NativeAudio !== null) {
+        /* An object of nidium : its functions are the ones of its class */
+        for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(NativeAudio))) {
+            if (name != "constructor" && typeof NativeAudio[name] == "function" && !(name in Audio)) {
+                Audio[name] = NativeAudio[name].bind(NativeAudio);
+            }
+        }
+    }
+
+    expose("Audio", Audio);
+
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
 
     for (const name of Object.keys(css.interfaces)) {
