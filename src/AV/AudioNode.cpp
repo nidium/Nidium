@@ -610,6 +610,10 @@ void AudioSource::stopThread()
 /* There may be something to do : any thread */
 void AudioSource::wakeup()
 {
+    if (!m_ThreadCreated) {
+        return;
+    }
+
     {
         std::lock_guard<std::mutex> lock(m_WorkMutex);
         m_WorkRequested = true;
@@ -1168,14 +1172,18 @@ int AudioSource::resample(int destSamples)
         write = destSamples > avail ? avail : destSamples;
         write -= copied;
 
-        m_rBufferOut->write(m_TmpFrame.data + m_SamplesConsumed * channels,
-            write);
+        {
+            /* The clock is the end of what the buffer holds, see process() */
+            std::lock_guard<std::mutex> lock(m_RingMutex);
+
+            m_rBufferOut->write(m_TmpFrame.data + m_SamplesConsumed * channels,
+                write);
+            m_Clock = m_Clock
+                      + write * (1.0 / m_Audio->m_OutputParameters->m_SampleRate);
+        }
 
         copied += write;
         m_SamplesConsumed += write;
-
-        m_Clock
-            += write * (1.0 / m_Audio->m_OutputParameters->m_SampleRate);
 
         if (m_SamplesConsumed == m_TmpFrame.nbSamples) {
             m_FrameConsumed = true;
@@ -1190,50 +1198,61 @@ int AudioSource::resample(int destSamples)
     return 0;
 }
 
+/*
+    The time, in the file, of what is heard now.
+
+    While it plays : the last block the graph took is known in the file and
+    in what goes to the device (process()), and the device tells which of
+    its frames is heard now, at any time (Audio::getHeardFrame()). Counting
+    what waits in the buffers instead moves by steps, of a block or of what
+    the device takes at once.
+
+    A source that doesn't play is where it will go on from : nothing of it
+    is on its way to the device (but for the instant after it's paused).
+*/
 double AudioSource::getClock()
 {
     if (!m_Opened) return 0;
 
-    long decodedSamples
-        = static_cast<long>(m_rBufferOut->readAvailable());
-    double decodedDuration
-        = decodedSamples * (1.0 / m_Audio->m_OutputParameters->m_SampleRate);
+    double rate    = m_Audio->m_OutputParameters->m_SampleRate;
+    bool playing   = m_Playing;
+    double heard   = playing ? m_Audio->getHeardFrame() : 0;
+    double latency = playing ? m_Audio->getLatency() : 0;
+    double ret;
 
-    /*
-        What is heard now left the source a latency ago. A source that
-        doesn't play is where it will go on from : nothing of it is on its
-        way to the device (but for the instant after it's paused), and the
-        latency moves with what the others play.
-    */
-    double audioLatency = m_Playing ? m_Audio->getLatency() : 0;
+    {
+        std::lock_guard<std::mutex> lock(m_RingMutex);
 
-    double ret = m_Clock - decodedDuration - audioLatency;
-
-    SPAM(("source clock=%f decodingBuffer=%f originalClock=%f\n", ret,
-          decodedDuration, m_Clock));
+        if (playing && m_AnchorValid) {
+            ret = m_AnchorPts + (heard - static_cast<double>(m_AnchorFrame)) / rate;
+        } else {
+            /* No block was taken yet : the next one is heard a latency after it's taken */
+            ret = m_Clock - static_cast<double>(m_rBufferOut->readAvailable()) / rate
+                  - latency;
+        }
+    }
 
     return ret < 0 ? 0 : ret;
 }
 
-double AudioSource::drop(double sec)
+bool AudioSource::getHeardClock(double *clock)
 {
-    long drop
-        = ceil(sec / 1.0 * m_Audio->m_OutputParameters->m_SampleRate);
-    /* Not the thread that usually reads it, see flushRing() */
-    std::unique_lock<std::mutex> lock(m_RingMutex);
-    long avail      = static_cast<long>(m_rBufferOut->readAvailable());
-    long actualDrop = drop > avail ? avail : drop;
+    if (!m_Opened || !m_Playing || m_Error != 0) {
+        return false;
+    }
 
-    m_rBufferOut->skip(actualDrop);
-    lock.unlock();
+    double heard = m_Audio->getHeardFrame();
 
-    double actualDropDuration
-        = actualDrop * 1.0 / m_Audio->m_OutputParameters->m_SampleRate;
+    std::lock_guard<std::mutex> lock(m_RingMutex);
 
-    SPAM(("drop=%f nbSample=%ld actualDrop=%ld/%f\n", sec, drop, actualDrop,
-          actualDropDuration));
+    if (!m_AnchorValid) {
+        return false;
+    }
 
-    return actualDropDuration;
+    *clock = m_AnchorPts + (heard - static_cast<double>(m_AnchorFrame))
+                               / m_Audio->m_OutputParameters->m_SampleRate;
+
+    return true;
 }
 
 void AudioSource::seek(double time)
@@ -1323,6 +1342,7 @@ void AudioSource::flushRing()
     std::lock_guard<std::mutex> lock(m_RingMutex);
 
     m_rBufferOut->flush();
+    m_AnchorValid = false;
 }
 
 /* Drop the samples the converter holds, and let it start again after the end of a file */
@@ -1400,6 +1420,12 @@ bool AudioSource::process()
         return true;
     }
 
+    /* Where this block is in the file, and in what goes to the output */
+    m_AnchorPts   = m_Clock - static_cast<double>(avail)
+                                  / m_Audio->m_OutputParameters->m_SampleRate;
+    m_AnchorFrame = m_Audio->m_FramesQueued.load();
+    m_AnchorValid = true;
+
     int got = static_cast<int>(
         m_rBufferOut->read(m_Interleaved, avail < frames ? avail : frames));
 
@@ -1420,10 +1446,8 @@ bool AudioSource::process()
 
     m_NullFrames = false;
 
-    if (m_ThreadCreated) {
-        /* There is room for what its thread decodes next */
-        this->wakeup();
-    }
+    /* There is room for what is decoded next */
+    this->wakeup();
 
     return true;
 }
@@ -1521,6 +1545,12 @@ void AudioSource::play()
     if (!m_Opened) {
         m_PlayWhenReady = true;
         return;
+    }
+
+    {
+        /* What the graph read before it was paused tells nothing about now */
+        std::lock_guard<std::mutex> lock(m_RingMutex);
+        m_AnchorValid = false;
     }
 
     m_Playing       = true;

@@ -101,6 +101,17 @@ public:
     */
     double getLatency();
     /*
+        Which frame is heard now, counted from the first one the graph gave
+        to the output (m_FramesQueued counts them) : what the device took,
+        where it is in what it took last, minus what it says it needs to
+        play it. It moves with the time, not with the callbacks of the
+        device : a source tells from it what is heard of its file, see
+        AudioSource::getClock(). Any thread.
+    */
+    double getHeardFrame();
+    /* The frames the graph gave to the output (queue thread) */
+    std::atomic<uint64_t> m_FramesQueued{ 0 };
+    /*
         How many times the device asked for sound and got less than it
         wanted while a source was playing : each one is a gap that was
         heard.
@@ -155,6 +166,16 @@ private:
     /* A source was playing at the last round */
     std::atomic<bool> m_Feeding{ false };
     std::atomic<uint64_t> m_Underruns{ 0 };
+    /*
+        What the device took : the frames before its last callback, the ones
+        of that callback and its time (microseconds). Written by the
+        callback only ; m_PlayedSeq is odd while it does, and has another
+        value afterwards, so that who reads them knows they go together.
+    */
+    std::atomic<uint32_t> m_PlayedSeq{ 0 };
+    std::atomic<uint64_t> m_PlayedBefore{ 0 };
+    std::atomic<int> m_PlayedCount{ 0 };
+    std::atomic<int64_t> m_PlayedAt{ 0 };
     std::atomic<bool> m_QueueFreeLock;
     std::atomic<bool> m_SharedMsgFlush;
     std::atomic<bool> m_ThreadShutdown;

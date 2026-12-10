@@ -19,6 +19,7 @@
 #include <sys/socket.h>
 
 #include <algorithm>
+#include <chrono>
 
 #include "AudioOutput.h"
 #include "RingBuffer.h"
@@ -166,6 +167,7 @@ void *Audio::queueThread(void *args)
 
                 audio->m_rBufferOut->write(
                     audio->m_Block, static_cast<size_t>(frames) * channels);
+                audio->m_FramesQueued.fetch_add(frames);
             }
         }
 
@@ -365,12 +367,31 @@ int Audio::openOutput()
     The device asks for |frames| frames : what the graph has ready, then
     silence. The queue thread is told there is room for more.
 */
+/* Microseconds, on a clock that never goes back */
+static int64_t Audio_Now()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
 void Audio::OutputCallback(void *user, float *out, int frames)
 {
     Audio *audio = static_cast<Audio *>(user);
     size_t wanted
         = static_cast<size_t>(frames) * audio->m_OutputParameters->m_Channels;
     size_t got = audio->m_rBufferOut->read(out, wanted);
+
+    /* See getHeardFrame() */
+    uint32_t seq = audio->m_PlayedSeq.load(std::memory_order_relaxed);
+
+    audio->m_PlayedSeq.store(seq + 1);
+    audio->m_PlayedBefore.store(audio->m_PlayedBefore.load(std::memory_order_relaxed)
+                                + audio->m_PlayedCount.load(std::memory_order_relaxed));
+    audio->m_PlayedCount.store(
+        static_cast<int>(got / audio->m_OutputParameters->m_Channels));
+    audio->m_PlayedAt.store(Audio_Now());
+    audio->m_PlayedSeq.store(seq + 2);
 
     if (frames > audio->m_PeriodFrames.load(std::memory_order_relaxed)) {
         audio->m_PeriodFrames.store(frames, std::memory_order_relaxed);
@@ -414,6 +435,45 @@ double Audio::getLatency()
                     / m_OutputParameters->m_SampleRate;
 
     return queued + (m_DeviceOpened ? m_Device->latency() : 0);
+}
+
+double Audio::getHeardFrame()
+{
+    uint64_t before;
+    int64_t at;
+    int count;
+
+    for (;;) {
+        uint32_t seq = m_PlayedSeq.load();
+
+        if (seq & 1) {
+            continue;
+        }
+
+        before = m_PlayedBefore.load();
+        count  = m_PlayedCount.load();
+        at     = m_PlayedAt.load();
+
+        if (m_PlayedSeq.load() == seq) {
+            break;
+        }
+    }
+
+    if (at == 0) {
+        /* The device never asked for anything */
+        return 0;
+    }
+
+    /*
+        The first frame of its last callback is heard a latency after it.
+        Until then it's what it took before that is, and nothing after the
+        last frame it took.
+    */
+    double since = (Audio_Now() - at) / 1000000.0
+                   - (m_DeviceOpened ? m_Device->latency() : 0);
+    double frames = since * m_OutputParameters->m_SampleRate;
+
+    return static_cast<double>(before) + (frames > count ? count : frames);
 }
 
 AudioNode *Audio::addSource(AudioNode *source, bool externallyManaged)

@@ -320,3 +320,56 @@ Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
         next();
     }, 600);
 }, 5000);
+
+Tests.registerAsync("Graph : the position of a source moves with the time", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("source", 0, 2);
+    var listen = GraphListen(dsp, 2);
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], listen.meter.input[i]);
+    }
+
+    source.addEventListener("ready", function() {
+        source.play();
+
+        // Once the device plays it : what is heard is then known at any time, not only when the device asks for more
+        setTimeout(function() {
+            var readings = [];
+            var start = performance.now();
+
+            (function read() {
+                readings.push([performance.now() / 1000, source.position]);
+
+                if (performance.now() - start < 500) {
+                    return setTimeout(read, 2);
+                }
+
+                var steps = 0;
+
+                for (var i = 1; i < readings.length; i++) {
+                    var time = readings[i][0] - readings[i - 1][0];
+                    var moved = readings[i][1] - readings[i - 1][1];
+
+                    // It moved by what the device takes at once (10 ms), or not at all
+                    if (Math.abs(moved - time) > 0.004) steps++;
+                }
+
+                var pace = (readings[readings.length - 1][1] - readings[0][1])
+                           / (readings[readings.length - 1][0] - readings[0][0]);
+
+                Assert(readings.length > 50, "Only " + readings.length + " readings");
+                Assert(steps <= readings.length / 20, steps + " readings of " + readings.length + " are off by more than 4 ms");
+                Assert(Math.abs(pace - 1) < 0.02, "A second of sound in " + (1 / pace) + " s");
+                // What is heard is behind what was read from the file, never ahead
+                Assert(source.position > 0.3 && source.position < 0.9, "After 0.8 s the source is at " + source.position);
+
+                listen.meter.assignProcessor(null);
+                source.close();
+                next();
+            })();
+        }, 300);
+    });
+
+    source.open("AV/sine-48k.flac");
+}, 5000);

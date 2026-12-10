@@ -333,7 +333,14 @@ public:
     void flushRing();
     int resample(int destSamples);
     double getClock() override;
-    double drop(double ms);
+    /*
+        The same, only when it's known from what the device plays : false
+        for a source that doesn't play, has reached the end of its file, or
+        whose sound didn't get to the graph yet (it has none at this place
+        of the file). Who follows the clock of a source then has to go on
+        without it.
+    */
+    bool getHeardClock(double *clock);
     void closeInternal(bool reset);
 
     virtual ~AudioSource();
@@ -363,7 +370,8 @@ private:
     static void *decodeThread(void *arg);
     void startThread();
     void stopThread();
-    void wakeup();
+    /* There is room for what is decoded next (a source fed by something else tells it) */
+    virtual void wakeup();
 
     pthread_t m_DecodeThread;
     bool m_ThreadCreated = false;
@@ -377,8 +385,22 @@ private:
     /* One block read from the ring buffer : interleaved */
     float *m_Interleaved = nullptr;
 
-    /* Written by the thread that decodes */
+    /*
+        The time, in the file, of the end of what was decoded in the ring
+        buffer. Written by the thread that decodes, with m_RingMutex when
+        the buffer changes with it.
+    */
     std::atomic<double> m_Clock;
+    /*
+        With m_RingMutex : the last block the graph read from the ring
+        buffer starts at m_AnchorPts in the file, and is the frame
+        m_AnchorFrame of what the graph gave to the output
+        (Audio::m_FramesQueued). What is heard now is found from there, see
+        getClock(). Not valid until a block is read after play() or a seek.
+    */
+    double m_AnchorPts     = 0;
+    uint64_t m_AnchorFrame = 0;
+    bool m_AnchorValid     = false;
     bool m_FrameConsumed;
     bool m_PacketConsumed;
     int m_SamplesConsumed;
