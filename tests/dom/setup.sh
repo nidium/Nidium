@@ -15,7 +15,7 @@ fi
     cd wpt
     git sparse-checkout set --no-cone '/resources/testharness.js' '/dom/' '/url/' '/encoding/*.any.js' '/hr-time/' \
         '/html/webappapis/timers/' '/html/webappapis/microtask-queuing/' '/html/webappapis/structured-clone/' \
-        '/html/webappapis/atob/' '/common/' '/LICENSE.md' \
+        '/html/webappapis/atob/' '/domparsing/' '/html/syntax/parsing/' '/common/' '/LICENSE.md' \
         '/encoding/resources/' '/fetch/data-urls/resources/base64.json'
     git fetch --quiet --depth 1 origin "$WPT_COMMIT"
     git checkout --quiet "$WPT_COMMIT"

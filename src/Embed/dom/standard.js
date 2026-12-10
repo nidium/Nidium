@@ -19,6 +19,8 @@ const documents = require("./document.js");
 const style = require("./style.js");
 const windows = require("./window.js");
 
+require("./markup.js");
+
 const { s_NodeType } = tree.symbols;
 const { s_URL, s_Window, s_ReadyState } = documents.symbols;
 

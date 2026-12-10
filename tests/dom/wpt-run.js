@@ -170,11 +170,77 @@ function resetDocument(test) {
 /* What a file may replace on the window, and the next one expects */
 const windowEvent = Object.getOwnPropertyDescriptor(globalThis, "event");
 
+/*
+    Every file has a new window in a browser. Here they share one : the
+    classes are put back as they were when a file changed them (a few do,
+    to check that the DOM doesn't call what a page can replace).
+*/
+const pristine = [];
+
+function snapshot() {
+    const seen = new Set();
+    const add = (object) => {
+        if (object === null || (typeof object != "object" && typeof object != "function") || seen.has(object)) {
+            return;
+        }
+
+        seen.add(object);
+
+        const properties = new Map();
+
+        for (const key of Reflect.ownKeys(object)) {
+            properties.set(key, Object.getOwnPropertyDescriptor(object, key));
+        }
+
+        pristine.push({ object, properties });
+    };
+
+    for (const name of Object.getOwnPropertyNames(globalThis)) {
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+
+        if (typeof descriptor.value == "function" && /^[A-Z]/.test(name)) {
+            add(descriptor.value);
+            add(descriptor.value.prototype);
+        }
+    }
+}
+
+function restore() {
+    for (const { object, properties } of pristine) {
+        for (const key of Reflect.ownKeys(object)) {
+            if (!properties.has(key)) {
+                try {
+                    delete object[key];
+                } catch (e) {
+                }
+            }
+        }
+
+        for (const [key, descriptor] of properties) {
+            const current = Object.getOwnPropertyDescriptor(object, key);
+
+            if (current === undefined || current.value !== descriptor.value || current.get !== descriptor.get
+                || current.set !== descriptor.set) {
+                try {
+                    Object.defineProperty(object, key, descriptor);
+                } catch (e) {
+                }
+            }
+        }
+    }
+}
+
 async function runFile(file) {
     let test;
 
     if (windowEvent) {
         Object.defineProperty(globalThis, "event", windowEvent);
+    }
+
+    if (pristine.length == 0) {
+        snapshot();
+    } else {
+        restore();
     }
 
     try {

@@ -23,9 +23,18 @@ function report(name, passed, failure) {
     console.log(line);
 }
 
+function describe(value) {
+    if (value !== null && typeof value == "object" && typeof value.nodeType == "number") {
+        return `<${value.nodeName.toLowerCase()}${value.className ? "." + value.className : ""}>`
+             + (value.textContent === null ? "" : JSON.stringify(value.textContent));
+    }
+
+    return JSON.stringify(value);
+}
+
 function expect(what, got, expected) {
     if (got !== expected) {
-        throw new Error(`${what}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+        throw new Error(`${what}: got ${describe(got)}, expected ${describe(expected)}`);
     }
 }
 
@@ -122,7 +131,9 @@ export async function drive(name, load) {
             expect("removed", labels(), "eggs|milk");
             expect("removed node", before[1].parentNode, null);
 
+            /* Vue renders later : the button of the first item is the same one until then */
             click($("li .remove"));
+            await settle();
             click($("li .remove"));
             await settle();
             expect("no list", $("ul"), null);
