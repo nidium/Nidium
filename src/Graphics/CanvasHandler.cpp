@@ -328,10 +328,16 @@ void CanvasHandler::setPropCoating(float coating)
     p_Coating = nidium_max(coating, 0);
 
     if (m_Context) {
+        /* The size the layout gave : a canvas whose style has no size has no other */
+        float width  = p_Width.getCachedValue();
+        float height = p_Height.getCachedValue();
+
         m_Context->translate(-tmppadding, -tmppadding);
 
-        m_Context->setSize(p_Width + (p_Coating * 2),
-                           p_Height + (p_Coating * 2));
+        if (!std::isnan(width) && !std::isnan(height)) {
+            m_Context->setSize(width + (p_Coating * 2),
+                               height + (p_Coating * 2));
+        }
 
         m_Context->translate(p_Coating, p_Coating);
 
