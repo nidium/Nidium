@@ -31,7 +31,6 @@ namespace Nidium {
 namespace AV {
 
 #define NIDIUM_AVIO_BUFFER_SIZE 32768
-#define CORO_STACK_SIZE 4096
 /* Audio processing buffer multiplier (must be power of 2) */
 #define NIDIUM_AUDIO_BUFFER_MULTIPLIER 1
 /* Max size for the resampling buffer */
@@ -334,8 +333,9 @@ public:
 
     friend class AVStreamReader;
 
-    bool m_Opened = false;
-    bool m_Eof;
+    /* A source is used by its thread, the main one and the one of the graph : what they share is atomic */
+    std::atomic<bool> m_Opened{ false };
+    std::atomic<bool> m_Eof;
     static pthread_mutex_t m_FfmpegLock;
 
     virtual void play() = 0;
@@ -362,13 +362,13 @@ public:
 protected:
     AVFormatContext *m_Container;
 
-    bool m_Seeking;
-    bool m_DoSemek;
-    double m_DoSeekTime;
+    std::atomic<bool> m_Seeking;
+    std::atomic<bool> m_DoSemek;
+    std::atomic<double> m_DoSeekTime;
     int m_SeekFlags;
-    int m_Error;
+    std::atomic<int> m_Error;
 
-    bool m_SourceDoOpen;
+    std::atomic<bool> m_SourceDoOpen;
 
     /* The I/O context given to FFmpeg, when the source reads by itself */
     AVIOContext *m_IOContext = nullptr;

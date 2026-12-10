@@ -22,12 +22,6 @@ namespace AV {
 
 #define SPAM(a) (void)0
 
-#define NIDIUM_AUDIO_CHECK_EXIT_THREAD \
-    if (audio->m_ThreadShutdown) {     \
-        SPAM(("Exiting\n"));           \
-        return NULL;                   \
-    }
-
 class AudioSource;
 class AudioOutput;
 class RingBuffer;
@@ -138,7 +132,8 @@ private:
     /* The device. Null when the system has none */
     AudioOutput *m_Device;
     bool m_DeviceOpened = false;
-    float m_volume;
+    /* The members below that are atomic are set by one thread and read by others */
+    std::atomic<float> m_volume;
     /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */
     bool m_Muted = false;
     pthread_t m_ThreadQueue;
@@ -160,9 +155,9 @@ private:
     /* A source was playing at the last round */
     std::atomic<bool> m_Feeding{ false };
     std::atomic<uint64_t> m_Underruns{ 0 };
-    bool m_QueueFreeLock;
-    bool m_SharedMsgFlush;
-    bool m_ThreadShutdown;
+    std::atomic<bool> m_QueueFreeLock;
+    std::atomic<bool> m_SharedMsgFlush;
+    std::atomic<bool> m_ThreadShutdown;
     AudioSources *m_Sources;
 
     void readMessages();

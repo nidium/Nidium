@@ -488,8 +488,7 @@ bool AudioNodeCustom::process()
 
 // {{{ AudioSource
 AudioSource::AudioSource(int out, Audio *audio, bool external)
-    : AudioNode(0, out, audio), m_OutputParameters(NULL),
-      m_BufferNotEmpty(NULL), m_rBufferOut(NULL), m_Reader(NULL),
+    : AudioNode(0, out, audio), m_rBufferOut(NULL), m_Reader(NULL),
       m_ExternallyManaged(external), m_Playing(false), m_PlayWhenReady(false),
       m_Stopped(false), m_Loop(false), m_NbChannel(0), m_CodecCtx(NULL),
       m_TmpPacket(NULL), m_Clock(0), m_FrameConsumed(true),

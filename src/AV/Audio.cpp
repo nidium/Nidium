@@ -150,7 +150,7 @@ void *Audio::queueThread(void *args)
                 /* The block of the target node, interleaved, goes to the device */
                 int frames   = audio->m_OutputParameters->m_FramesPerBuffer;
                 int channels = audio->m_OutputParameters->m_Channels;
-                float volume = audio->m_Muted ? 0 : audio->m_volume;
+                float volume = audio->m_Muted ? 0.0f : audio->m_volume.load();
                 float *out   = audio->m_Block;
 
                 for (int i = 0; i < frames; i++) {

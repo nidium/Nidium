@@ -173,8 +173,8 @@ public:
     bool m_NullFrames;
     /* Went through the last round */
     bool m_Processed;
-    // true if the node is connected to a source and a target
-    bool m_IsConnected;
+    // true if the node is connected to a source and a target (also read by the thread of a video)
+    std::atomic<bool> m_IsConnected;
     NodeLink *m_Input[NIDIUM_AUDIO_NODE_CHANNEL_SIZE];
     NodeLink *m_Output[NIDIUM_AUDIO_NODE_CHANNEL_SIZE];
     int m_InCount;
@@ -189,7 +189,6 @@ public:
     void callback(NodeMessageCallback cbk, void *custom);
     void callback(NodeMessageCallback cbk, void *custom, bool block);
     bool set(const char *name, ArgType type, void *value, unsigned long size);
-    void get(const char *name);
     /*
         Add or remove the wire from the output |out| of a node to |in|, an
         input of this one. False when the input or the output has all the
@@ -230,7 +229,7 @@ public:
     virtual ~AudioNode() = 0;
 
 protected:
-    bool m_DoNotProcess;
+    std::atomic<bool> m_DoNotProcess;
     void silence();
 
 private:
@@ -298,15 +297,14 @@ public:
     friend class Video;
     friend class VideoAudioSource;
 
-    AudioParameters *m_OutputParameters;
-    pthread_cond_t *m_BufferNotEmpty;
     RingBuffer *m_rBufferOut;
     AVReader *m_Reader;
     bool m_ExternallyManaged;
-    bool m_Playing;
-    bool m_PlayWhenReady;
-    bool m_Stopped;
-    bool m_Loop;
+    /* Set by the main thread or the queue thread, read by the others */
+    std::atomic<bool> m_Playing;
+    std::atomic<bool> m_PlayWhenReady;
+    std::atomic<bool> m_Stopped;
+    std::atomic<bool> m_Loop;
     int m_NbChannel;
 
     void play() override;
@@ -380,7 +378,8 @@ private:
     /* One block read from the ring buffer : interleaved */
     float *m_Interleaved = nullptr;
 
-    double m_Clock;
+    /* Written by the thread that decodes */
+    std::atomic<double> m_Clock;
     bool m_FrameConsumed;
     bool m_PacketConsumed;
     int m_SamplesConsumed;
@@ -408,10 +407,10 @@ public:
                                  double ms,
                                  void *m_Custom);
 
-    bool m_Playing;
+    std::atomic<bool> m_Playing;
     SeekCallback m_SeekCallback;
     void *m_Custom;
-    double m_SeekTime;
+    std::atomic<double> m_SeekTime;
 
     void setSeek(SeekCallback cbk, void *custom);
 
