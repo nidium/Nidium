@@ -17,11 +17,13 @@ Object.defineProperty(window, "_onready", {
     writable: false,
     value: function(lst) {
         if (standardDocument !== null) {
+            /* Fires "ready" itself, as an event of the DOM */
             standardDocument.ready(lst);
-        } else {
-            document.canvas.inject(lst);
-            document.readyState = "complete";
+            return;
         }
+
+        document.canvas.inject(lst);
+        document.readyState = "complete";
 
         window.emit("ready", {});
     }
@@ -44,7 +46,6 @@ function __nidiumPreload(options, lst) {
         load("embed://additions/Context.js");
         load("embed://additions/HTTP.js");
         load("embed://additions/console.js");
-        load("embed://additions/window.js");
 
         return;
     }

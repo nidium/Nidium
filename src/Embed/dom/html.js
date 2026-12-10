@@ -680,6 +680,9 @@ const s_Checked = Symbol("checked");
 const s_Dirty = Symbol("dirtyChecked");
 const s_Selected = Symbol("selected");
 const s_Indeterminate = Symbol("indeterminate");
+const s_Before = Symbol("beforeActivation");
+
+const { s_Activation, s_PreActivation, s_CanceledActivation } = events.symbols;
 
 function formOwner(element) {
     const id = getAttr(element, "form");
@@ -773,6 +776,7 @@ class HTMLInputElement extends HTMLElement {
         this[s_Checked] = false;
         this[s_Dirty] = false;
         this[s_Indeterminate] = false;
+        this[s_Before] = null;
     }
 
     get value() {
@@ -891,6 +895,96 @@ class HTMLInputElement extends HTMLElement {
         copy[s_Checked] = this[s_Checked];
         copy[s_Dirty] = this[s_Dirty];
     }
+
+    /*
+        A click checks a checkbox before its listeners run (they read the
+        new state), and it's put back if one of them cancels the click
+    */
+    [s_PreActivation](event) {
+        const type = this.type;
+
+        if (type == "checkbox") {
+            this[s_Before] = { checked: this[s_Checked], indeterminate: this[s_Indeterminate], other: null };
+            this[s_Checked] = !this[s_Checked];
+            this[s_Indeterminate] = false;
+        } else if (type == "radio") {
+            this[s_Before] = { checked: this[s_Checked], indeterminate: false, other: checkedOfGroup(this) };
+            this[s_Checked] = true;
+            uncheckOthers(this);
+        } else {
+            return;
+        }
+
+        this[s_Dirty] = true;
+        controlChanged(this);
+    }
+
+    [s_CanceledActivation](event) {
+        const before = this[s_Before];
+
+        if (before === null) {
+            return;
+        }
+
+        this[s_Before] = null;
+        this[s_Checked] = before.checked;
+        this[s_Indeterminate] = before.indeterminate;
+
+        if (before.other !== null && before.other !== this) {
+            before.other[s_Checked] = true;
+            controlChanged(before.other);
+        }
+
+        controlChanged(this);
+    }
+
+    [s_Activation](event) {
+        const type = this.type;
+
+        if (this[s_Before] !== null) {
+            this[s_Before] = null;
+
+            if (isConnected(this)) {
+                events.fire(this, new events.Event("input", { bubbles: true, composed: true }));
+                events.fire(this, new events.Event("change", { bubbles: true }));
+            }
+
+            return;
+        }
+
+        if (this.disabled) {
+            return;
+        }
+
+        const form = formOwner(this);
+
+        if (form !== null && (type == "submit" || type == "image")) {
+            form.requestSubmit(this);
+        } else if (form !== null && type == "reset") {
+            form.reset();
+        }
+    }
+}
+
+/* The radio button of the group of |input| that is checked */
+function checkedOfGroup(input) {
+    const name = getAttr(input, "name");
+
+    if (input[s_Checked] || name === null || name === "") {
+        return input[s_Checked] ? input : null;
+    }
+
+    const form = formOwner(input);
+    const root = tree.internals.rootOf(input);
+
+    for (let node = root; node !== null; node = following(node, root)) {
+        if (node[s_NodeType] === ELEMENT_NODE && node[s_Local] === "input" && node[s_Checked] === true
+            && node.type == "radio" && getAttr(node, "name") === name && formOwner(node) === form) {
+            return node;
+        }
+    }
+
+    return null;
 }
 
 /* A radio button that is checked unchecks the ones of its group */
@@ -1041,6 +1135,24 @@ const HTMLButtonElement = define("HTMLButtonElement", ["button"]);
 control(HTMLButtonElement);
 reflectString(HTMLButtonElement, "value");
 reflectEnumerated(HTMLButtonElement, "type", "type", ["submit", "reset", "button"], "submit");
+
+/* A click on a button of a form submits or resets it */
+HTMLButtonElement.prototype[s_Activation] = function(event) {
+    const form = this.disabled ? null : formOwner(this);
+
+    if (form === null) {
+        return;
+    }
+
+    switch (this.type) {
+        case "submit":
+            form.requestSubmit(this);
+            break;
+        case "reset":
+            form.reset();
+            break;
+    }
+};
 
 class HTMLOptionElement extends HTMLElement {
     constructor() {
@@ -1332,6 +1444,23 @@ class HTMLLabelElement extends HTMLElement {
 
         return target === null ? null : formOwner(target);
     }
+
+    /* A click on a label is a click on what it labels */
+    [s_Activation](event) {
+        const target = this.control;
+
+        if (target === null || target.disabled === true) {
+            return;
+        }
+
+        const clicked = event.target;
+
+        if (clicked !== null && clicked[s_NodeType] !== undefined && tree.internals.isInclusiveAncestor(target, clicked)) {
+            return;
+        }
+
+        target.click();
+    }
 }
 
 const labelable = new Set(["button", "input", "meter", "output", "progress", "select", "textarea"]);
@@ -1365,7 +1494,24 @@ class HTMLFormElement extends HTMLElement {
     requestSubmit(submitter = null) {
         const SubmitEvent = globalThis.SubmitEvent || events.Event;
 
-        events.dispatch(this, new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter }));
+        if (submitter !== null && submitter !== undefined) {
+            if (!(submitter instanceof HTMLElement) || !["submit", "image"].includes(submitter.type)) {
+                throw new TypeError("HTMLFormElement.requestSubmit: The submitter is not a submit button");
+            }
+
+            if (formOwner(submitter) !== this) {
+                throw new DOMException("The submitter is not a button of this form", "NotFoundError");
+            }
+        } else {
+            submitter = null;
+        }
+
+        /* A form that isn't in a document can't be submitted */
+        if (!isConnected(this)) {
+            return;
+        }
+
+        events.fire(this, new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter }));
     }
 
     reset() {

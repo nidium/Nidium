@@ -478,7 +478,7 @@ Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on
 elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
 the window, 3. nodes, 4. events, 5. `querySelector` and the HTML parser, 6. styles (stylesheets, cascade, on the
 flexbox of Yoga); then, not started and not to be started without asking: geometry and observers, text and inline
-layout, focus and forms, migration of NML and the components. Steps 1 and 2 are done.
+layout, focus and forms, migration of NML and the components. Steps 1 to 4 are done.
 
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
@@ -503,7 +503,16 @@ layout, focus and forms, migration of NML and the components. Steps 1 and 2 are 
   A node is only created by the DOM (`construct()`, `createText()`...): the constructors throw otherwise.
 - `src/Embed/dom/events.js` has `Event`, `EventTarget` and the dispatch: the path of an event is built by calling
   the `s_GetParent` method of each target, that nodes override. Every class of the web is finished with
-  `finishInterface()` (enumerable members, `Symbol.toStringTag`).
+  `finishInterface()` (enumerable members, `Symbol.toStringTag`). `dom/uievents.js` has the other event classes
+  (`MouseEvent`, `KeyboardEvent`...), which only hold what their constructor is given. What a click does (a
+  checkbox, a submit button, a label) is the `s_Activation` method of the element, with `s_PreActivation` and
+  `s_CanceledActivation` for what changes before the listeners run; only a `MouseEvent` does it.
+- In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
+  the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
+  `ready` (also named `load`), keys on `document.activeElement`. Mouse events wait for the elements to be
+  displayed. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the
+  global object (`JSUtils::ReportPendingException()`), which fires `error` or `unhandledrejection` on the
+  window: it's only written on the console if no listener cancels the event.
 - Natives for every context (`JSGlobal.cpp`, `JSWeb.cpp`): `queueMicrotask`, `structuredClone`, `atob`/`btoa`,
   `performance`, `self`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only). The classes of
   `JSWeb.cpp` are JS over a few natives (`JSWebScript.h`), also registered in the threads.

@@ -40,13 +40,13 @@ One after the other in the same application (`wpt.nml`), not one document each a
 
 ## Numbers
 
-| | 2026-12-10, before the new DOM | step 2: globals of the window | step 3: nodes |
-|---|---|---|---|
-| web-platform-tests | 43 of 4830 tests, in 481 files | 9462 of 22084 | 12096 of 23787 |
-| react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: the container isn't a DOM element | 1/7: renders; the driver needs `querySelector` |
-| vue-todo | 0/7: `process.env` is undefined | 0/7: stops creating a `<template>` | 1/7: renders; the driver needs `querySelector` |
-| bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | |
-| bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | |
+| | 2026-12-10, before the new DOM | step 2: globals of the window | step 3: nodes | step 4: events |
+|---|---|---|---|---|
+| web-platform-tests | 43 of 4830 tests, in 481 files | 9462 of 22084 | 12096 of 23787 | 12246 of 23787 |
+| react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: the container isn't a DOM element | 1/7: renders; the driver needs `querySelector` | same |
+| vue-todo | 0/7: `process.env` is undefined | 0/7: stops creating a `<template>` | 1/7: renders; the driver needs `querySelector` | same |
+| bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | | |
+| bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | | |
 
 Most files of web-platform-tests are documents: their markup is given to `document.body.innerHTML`, so the count
 depends on the HTML parser as much as on what a file tests.

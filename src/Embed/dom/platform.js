@@ -60,23 +60,30 @@ function describeError(error) {
 let g_Reporting = false;
 
 /*
-    An exception nobody caught : an "error" event on the window, and the
-    console unless a listener cancels it
+    Fires the "error" event of an exception nobody caught on the window (the
+    "unhandledrejection" one for the reason of a promise). Returns true if
+    a listener canceled it : the error is then not written on the console.
 */
-function reportError(error) {
-    if (arguments.length == 0) {
-        throw new TypeError("reportError: At least 1 argument required, but only 0 passed");
-    }
-
+function fireError(error, promise = null) {
     /* The window is an EventTarget of this module once the document is the new one */
     const target = globalThis;
     let handled = false;
 
-    if (!g_Reporting && typeof target.dispatchEvent == "function" && target.dispatchEvent !== undefined) {
-        g_Reporting = true;
+    if (g_Reporting || !(target instanceof EventTarget)) {
+        return false;
+    }
 
-        try {
-            const event = new ErrorEvent("error", {
+    g_Reporting = true;
+
+    try {
+        if (promise !== null) {
+            const { PromiseRejectionEvent } = require("./uievents.js").interfaces;
+
+            handled = !fire(target, new PromiseRejectionEvent("unhandledrejection", {
+                cancelable: true, promise, reason: error
+            }));
+        } else {
+            handled = !fire(target, new ErrorEvent("error", {
                 cancelable: true,
                 message: error !== null && typeof error == "object" && "message" in error
                     ? String(error.message) : String(error),
@@ -84,16 +91,22 @@ function reportError(error) {
                 lineno: error && error.lineNumber ? error.lineNumber : 0,
                 colno: error && error.columnNumber ? error.columnNumber : 0,
                 error
-            });
-
-            handled = !fire(target, event);
-        } catch (e) {
-        } finally {
-            g_Reporting = false;
+            }));
         }
+    } catch (e) {
+    } finally {
+        g_Reporting = false;
     }
 
-    if (!handled) {
+    return handled;
+}
+
+function reportError(error) {
+    if (arguments.length == 0) {
+        throw new TypeError("reportError: At least 1 argument required, but only 0 passed");
+    }
+
+    if (!fireError(error)) {
         console.error(describeError(error));
     }
 }
@@ -356,5 +369,5 @@ function extendConsole(console) {
 
 module.exports = {
     ErrorEvent, MessageEvent, MessagePort, MessageChannel, Navigator,
-    reportError, requestIdleCallback, cancelIdleCallback, extendConsole
+    reportError, fireError, requestIdleCallback, cancelIdleCallback, extendConsole
 };

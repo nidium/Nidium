@@ -12,6 +12,7 @@
 const DOMException = require("./DOMException.js");
 const events = require("./events.js");
 const platform = require("./platform.js");
+const uievents = require("./uievents.js");
 
 function expose(name, value) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: false });
@@ -26,6 +27,10 @@ for (const name of ["Event", "CustomEvent", "EventTarget", "AbortController", "A
 for (const name of ["ErrorEvent", "MessageEvent", "MessagePort", "MessageChannel", "Navigator",
                     "reportError", "requestIdleCallback", "cancelIdleCallback"]) {
     expose(name, platform[name]);
+}
+
+for (const name of Object.keys(uievents.interfaces)) {
+    expose(name, uievents.interfaces[name]);
 }
 
 expose("navigator", new platform.Navigator());

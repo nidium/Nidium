@@ -18,6 +18,9 @@ const s_Listeners = Symbol("listeners");
 const s_Handlers = Symbol("handlers");
 const s_GetParent = Symbol("getParent");
 const s_Activation = Symbol("activationBehavior");
+const s_PreActivation = Symbol("legacyPreActivationBehavior");
+const s_CanceledActivation = Symbol("legacyCanceledActivationBehavior");
+const s_IsMouseEvent = Symbol("isMouseEvent");
 
 const s_Type = Symbol("type");
 const s_Target = Symbol("target");
@@ -450,8 +453,14 @@ function invoke(target, event, phase) {
 
         try {
             if (listener.handler) {
-                /* An "onxxx" attribute : returning false cancels the event */
-                if (callback.call(target, event) === false) {
+                if (target === globalThis && event[s_Type] == "error" && "lineno" in event) {
+                    /* window.onerror gets the error itself, and cancels the event by returning true */
+                    if (callback.call(target, event.message, event.filename, event.lineno, event.colno,
+                                      event.error) === true) {
+                        event.preventDefault();
+                    }
+                } else if (callback.call(target, event) === false) {
+                    /* An "onxxx" attribute : returning false cancels the event */
                     event.preventDefault();
                 }
             } else if (typeof callback == "function") {
@@ -492,17 +501,24 @@ function dispatch(target, event) {
     let parent = target[s_GetParent](event);
     let activation = null;
 
+    /* A click of the mouse does what the element clicked is for, unless a listener cancels it */
+    const isClick = event[s_Type] == "click" && event[s_IsMouseEvent] === true;
+
     if (parent === null) {
         /* The common case of an object that isn't in a tree : no path to build */
+        if (isClick && typeof target[s_Activation] == "function") {
+            activation = target;
+
+            if (typeof activation[s_PreActivation] == "function") {
+                activation[s_PreActivation](event);
+            }
+        }
+
         event[s_Path] = [target];
         event[s_Phase] = AT_TARGET;
 
         if (invoke(target, event, CAPTURING_PHASE)) {
             invoke(target, event, BUBBLING_PHASE);
-        }
-
-        if (typeof target[s_Activation] == "function") {
-            activation = target;
         }
     } else {
         const path = [target];
@@ -515,7 +531,7 @@ function dispatch(target, event) {
         event[s_Path] = path;
 
         /* The first target of the path with something to do once a click was dispatched */
-        if (event[s_Type] == "click") {
+        if (isClick) {
             for (let i = 0; i < path.length; i++) {
                 if (typeof path[i][s_Activation] == "function") {
                     if (i == 0 || (event[s_Flags] & F_BUBBLES)) {
@@ -523,6 +539,11 @@ function dispatch(target, event) {
                     }
                     break;
                 }
+            }
+
+            /* A checkbox is checked before the listeners run, and unchecked if they cancel the click */
+            if (activation !== null && typeof activation[s_PreActivation] == "function") {
+                activation[s_PreActivation](event);
             }
         }
 
@@ -555,8 +576,12 @@ function dispatch(target, event) {
 
     const canceled = (event[s_Flags] & F_CANCELED) != 0;
 
-    if (activation !== null && !canceled) {
-        activation[s_Activation](event);
+    if (activation !== null) {
+        if (!canceled) {
+            activation[s_Activation](event);
+        } else if (typeof activation[s_CanceledActivation] == "function") {
+            activation[s_CanceledActivation](event);
+        }
     }
 
     return !canceled;
@@ -569,10 +594,6 @@ function fire(target, event) {
     return dispatch(target, event);
 }
 
-/*
-    Defines the "on<type>" attribute of an interface : its value is a
-    listener that keeps the place it got when it was first set
-*/
 /* An event of document.createEvent() : it has to be given a type by initEvent() */
 function createUninitialized(constructor) {
     const event = new constructor("");
@@ -582,6 +603,10 @@ function createUninitialized(constructor) {
     return event;
 }
 
+/*
+    Defines the "on<type>" attribute of an interface : its value is a
+    listener that keeps the place it got when it was first set
+*/
 function defineEventHandler(proto, type) {
     Object.defineProperty(proto, "on" + type, {
         enumerable: true,
@@ -848,7 +873,7 @@ module.exports = {
     dispatch, fire, defineEventHandler, finishInterface, report, createUninitialized,
     currentEvent: () => g_CurrentEvent,
     symbols: {
-        s_Listeners, s_Handlers, s_GetParent, s_Activation, s_Type, s_Target, s_CurrentTarget, s_Flags, s_Trusted,
+        s_Listeners, s_Handlers, s_GetParent, s_Activation, s_PreActivation, s_CanceledActivation, s_IsMouseEvent, s_Type, s_Target, s_CurrentTarget, s_Flags, s_Trusted,
         s_AddAlgorithm
     }
 };

@@ -620,10 +620,7 @@ class Document extends Node {
 
     /* The events of a document go on to its window, but "load" */
     [s_GetParent](event) {
-        const view = this[s_Window];
-
-        /* The window of nidium isn't a target of these events yet */
-        return event.type == "load" || view === null || typeof view[s_GetParent] != "function" ? null : view;
+        return event.type == "load" ? null : this[s_Window];
     }
 
     /* A document of the same kind, for cloneNode() */

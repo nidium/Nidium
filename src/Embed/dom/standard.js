@@ -17,6 +17,7 @@ const tree = require("./tree.js");
 const html = require("./html.js");
 const documents = require("./document.js");
 const style = require("./style.js");
+const windows = require("./window.js");
 
 const { s_NodeType } = tree.symbols;
 const { s_URL, s_Window, s_ReadyState } = documents.symbols;
@@ -88,6 +89,8 @@ function install() {
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
     expose("document", main);
 
+    windows.install(main);
+
     return main;
 }
 
@@ -133,7 +136,20 @@ function setReadyState(state) {
 
 function ready(layout) {
     try {
-        build(layout || [], main.body);
+        layout = layout || [];
+
+        /* The content of <layout> : what it has itself is for the body */
+        if (layout.length == 1 && layout[0].type == "layout") {
+            const attributes = layout[0].attributes || {};
+
+            for (const name of Object.keys(attributes)) {
+                main.body.setAttribute(name, attributes[name]);
+            }
+
+            layout = layout[0].children || [];
+        }
+
+        build(layout, main.body);
     } catch (e) {
         events.report(e);
     }
@@ -141,6 +157,7 @@ function ready(layout) {
     setReadyState("interactive");
     events.fire(main, new events.Event("DOMContentLoaded", { bubbles: true }));
     setReadyState("complete");
+    windows.loaded(main);
 }
 
 module.exports = { install, ready };

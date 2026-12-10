@@ -372,7 +372,7 @@ void NidiumJS::ReportUnhandledRejections(JSContext *cx)
         JS::RootedValue reason(cx, JS::GetPromiseResult(promise));
 
         JS_SetPendingException(cx, reason);
-        JSUtils::ReportPendingException(cx);
+        JSUtils::ReportPendingException(cx, promise);
     }
 
     priv->rejections->clear();
