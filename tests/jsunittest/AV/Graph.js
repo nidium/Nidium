@@ -1,0 +1,245 @@
+/*
+   Copyright 2016 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+/*
+    What goes through the graph, heard by a custom node (nothing goes to the speakers : a gain of 0
+    comes after it). AV/sine-48k.flac is 1.2 seconds of a 440 Hz sine.
+*/
+
+/* Runs in the audio thread : counts the samples that aren't silence, and the sign changes */
+function GraphMeter(frames, scope) {
+    var data = frames.data[0];
+    var state = this.state || (this.state = {last: 0, crossings: 0, samples: 0, heard: 0});
+
+    for (var i = 0; i < frames.size; i++) {
+        var value = data[i];
+        if (value != 0) state.heard++;
+        if (value == 0 && state.last == 0) continue; // Nothing yet
+        if ((state.last < 0) != (value < 0)) state.crossings++;
+        state.last = value;
+        state.samples++;
+    }
+
+    this.send({crossings: state.crossings, samples: state.samples, heard: state.heard});
+}
+
+/* A meter of |channels| channels wired to the target through a gain of 0 */
+function GraphListen(dsp, channels) {
+    var meter = dsp.createNode("custom", channels, channels);
+    var mute = dsp.createNode("gain", channels, 2);
+    var target = dsp.createNode("target", 2, 0);
+    var self = {meter: meter, mute: mute, target: target, measured: null};
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(meter.output[Math.min(i, channels - 1)], mute.input[Math.min(i, channels - 1)]);
+        dsp.connect(mute.output[i], target.input[i]);
+    }
+
+    mute.set("gain", 0);
+    meter.assignProcessor(GraphMeter);
+    meter.addEventListener("message", function(msg) {
+        self.measured = msg.data;
+    });
+
+    self.frequency = function() {
+        return (self.measured.crossings / 2) / (self.measured.samples / dsp.sampleRate);
+    };
+
+    return self;
+}
+
+Tests.registerAsync("Graph : the last samples of a file are played", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("source", 0, 2);
+    var listen = GraphListen(dsp, 2);
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], listen.meter.input[i]);
+    }
+
+    source.addEventListener("ready", function() {
+        source.play();
+    });
+
+    source.addEventListener("end", function() {
+        // The messages of the last blocks are on their way
+        setTimeout(function() {
+            var expected = Math.round(1.2 * dsp.sampleRate);
+
+            Assert(listen.measured !== null, "Nothing was played");
+            // The end of a file is rarely a whole block : what was left of it was dropped
+            Assert(Math.abs(listen.measured.samples - expected) < 64,
+                   "Expected " + expected + " samples but heard " + listen.measured.samples);
+
+            listen.meter.assignProcessor(null);
+            source.close();
+            next();
+        }, 100);
+    });
+
+    source.open("AV/sine-48k.flac");
+}, 5000);
+
+Tests.registerAsync("Graph : a source with one channel", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("source", 0, 1);
+    var listen = GraphListen(dsp, 1);
+
+    dsp.connect(source.output[0], listen.meter.input[0]);
+
+    source.addEventListener("ready", function() {
+        source.play();
+    });
+
+    source.addEventListener("end", function() {
+        setTimeout(function() {
+            Assert(listen.measured !== null, "Nothing was played");
+
+            // The two channels of the file, read as one, would be an octave lower
+            var frequency = listen.frequency();
+            Assert(Math.abs(frequency - 440) < 3, "Expected 440 Hz but measured " + frequency.toFixed(1) + " Hz");
+
+            listen.meter.assignProcessor(null);
+            source.close();
+            next();
+        }, 100);
+    });
+
+    source.open("AV/sine-48k.flac");
+}, 5000);
+
+Tests.registerAsync("Graph : wires removed in the order they were added", function(next) {
+    var dsp = Audio.getContext();
+    var quiet = dsp.createNode("source", 0, 2);
+    var playing = dsp.createNode("source", 0, 2);
+    var listen = GraphListen(dsp, 2);
+    var ready = 0;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(quiet.output[i], listen.meter.input[i]);
+        dsp.connect(playing.output[i], listen.meter.input[i]);
+    }
+
+    // The first wire of each input, then the second : the second one used to stay
+    for (var i = 0; i < 2; i++) {
+        dsp.disconnect(quiet.output[i], listen.meter.input[i]);
+        dsp.disconnect(playing.output[i], listen.meter.input[i]);
+    }
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(quiet.output[i], listen.meter.input[i]);
+    }
+
+    var onReady = function() {
+        if (++ready < 2) return;
+
+        // Only the one that isn't wired anymore plays
+        playing.play();
+
+        setTimeout(function() {
+            Assert(listen.measured === null || listen.measured.heard == 0,
+                   "A source that was disconnected is heard");
+
+            listen.meter.assignProcessor(null);
+            playing.close();
+            quiet.close();
+            next();
+        }, 400);
+    };
+
+    quiet.addEventListener("ready", onReady);
+    playing.addEventListener("ready", onReady);
+
+    quiet.open("AV/sine-48k.flac");
+    playing.open("AV/sine-48k.flac");
+}, 5000);
+
+Tests.registerAsync("Graph : the same wire twice is one wire", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("source", 0, 2);
+    var listen = GraphListen(dsp, 2);
+    var loudest = 0;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], listen.meter.input[i]);
+        dsp.connect(source.output[i], listen.meter.input[i]);
+    }
+
+    listen.meter.assignProcessor(function(frames, scope) {
+        var data = frames.data[0];
+        var max = this.max || 0;
+
+        for (var i = 0; i < frames.size; i++) {
+            if (Math.abs(data[i]) > max) max = Math.abs(data[i]);
+        }
+
+        this.max = max;
+        this.send(max);
+    });
+
+    listen.meter.removeEventListener("message");
+    listen.meter.addEventListener("message", function(msg) {
+        loudest = msg.data;
+    });
+
+    source.addEventListener("ready", function() {
+        source.play();
+    });
+
+    source.addEventListener("end", function() {
+        setTimeout(function() {
+            Assert(loudest > 0, "Nothing was played");
+            Assert(loudest <= 1, "The source is heard twice : a peak of " + loudest.toFixed(2));
+
+            listen.meter.assignProcessor(null);
+            source.close();
+            next();
+        }, 100);
+    });
+
+    source.open("AV/sine-48k.flac");
+}, 5000);
+
+/*
+    A node wired back to a node before it. Each of the two used to wait for the other : nothing
+    after them was played.
+*/
+Tests.registerAsync("Graph : a feedback loop is played", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("source", 0, 2);
+    var mix = dsp.createNode("gain", 2, 2);
+    var echo = dsp.createNode("gain", 2, 2);
+    var listen = GraphListen(dsp, 2);
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], mix.input[i]);
+        dsp.connect(mix.output[i], listen.meter.input[i]);
+        // The loop : what the mix gives comes back to it, a block later and half as loud
+        dsp.connect(mix.output[i], echo.input[i]);
+        dsp.connect(echo.output[i], mix.input[i]);
+    }
+
+    echo.set("gain", 0.5);
+
+    source.addEventListener("ready", function() {
+        source.play();
+    });
+
+    source.addEventListener("end", function() {
+        setTimeout(function() {
+            Assert(listen.measured !== null && listen.measured.heard > 0, "Nothing was played");
+
+            var frequency = listen.frequency();
+            Assert(Math.abs(frequency - 440) < 3, "Expected 440 Hz but measured " + frequency.toFixed(1) + " Hz");
+
+            listen.meter.assignProcessor(null);
+            source.close();
+            next();
+        }, 100);
+    });
+
+    source.open("AV/sine-48k.flac");
+}, 5000);

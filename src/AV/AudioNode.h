@@ -42,34 +42,12 @@ enum ArgType
     DOUBLE
 };
 
-// {{{ NodeIO
-/*
-    One end of a wire : the node at the other end and its channel. The frame
-    of that channel is read from the node each time (frame()) : it changes
-    when the graph does.
-*/
-struct NodeIO
-{
-    AudioNode *m_Node;
-    bool m_Feedback;
-    int m_Channel;
-    NodeIO(AudioNode *node, int channel)
-        : m_Node(node), m_Feedback(false), m_Channel(channel){};
-
-    inline float *frame() const;
-};
-// }}}
-
-// {{{ Event
-struct NodeEvent
-{
-    float **data;
-    unsigned long size;
-    void *custom;
-};
-// }}}
-
 // {{{ NodeLink
+/*
+    An input or an output of a node : one channel, and the wires that end
+    there. A wire is in two lists : the one of the output it comes from and
+    the one of the input it goes to, each one naming the other end.
+*/
 class NodeLink
 {
 public:
@@ -79,20 +57,19 @@ public:
         kNodeLink_Output
     };
 
-    int m_Count;
+    /* The other end of a wire */
+    struct Wire
+    {
+        AudioNode *m_Node;
+        int m_Channel;
+    };
+
     int m_Channel;
-    bool m_HaveFeedback;
     AudioNode *m_Node;
-    NodeIO *wire[NIDIUM_AUDIO_NODE_WIRE_SIZE];
+    std::vector<Wire> m_Wires;
 
     NodeLink(Type type, int channel, AudioNode *node)
-        : m_Count(0), m_Channel(channel), m_HaveFeedback(false), m_Node(node),
-          m_Type(type)
-    {
-        for (int i = 0; i < NIDIUM_AUDIO_NODE_WIRE_SIZE; i++) {
-            wire[i] = NULL;
-        }
-    };
+        : m_Channel(channel), m_Node(node), m_Type(type){};
 
     bool isInput()
     {
@@ -104,8 +81,29 @@ public:
         return m_Type == kNodeLink_Output;
     }
 
+    /* The place of the wire to this channel of this node, -1 without */
+    int find(AudioNode *node, int channel) const
+    {
+        for (size_t i = 0; i < m_Wires.size(); i++) {
+            if (m_Wires[i].m_Node == node && m_Wires[i].m_Channel == channel) {
+                return static_cast<int>(i);
+            }
+        }
+
+        return -1;
+    }
+
 private:
     Type m_Type;
+};
+// }}}
+
+// {{{ Event
+struct NodeEvent
+{
+    float **data;
+    unsigned long size;
+    void *custom;
 };
 // }}}
 
@@ -164,14 +162,21 @@ public:
         {
         }
     };
+    /*
+        One block per channel, as many as the node has inputs or outputs,
+        whichever is more : they belong to the node. A round puts what
+        comes to input i in m_Frames[i], process() works there, and what
+        output i gives is read from m_Frames[i].
+    */
     float **m_Frames;
     // true if all the m_Frames are zeroed
     bool m_NullFrames;
+    /* Went through the last round */
     bool m_Processed;
     // true if the node is connected to a source and a target
     bool m_IsConnected;
-    NodeLink *m_Input[32];
-    NodeLink *m_Output[32];
+    NodeLink *m_Input[NIDIUM_AUDIO_NODE_CHANNEL_SIZE];
+    NodeLink *m_Output[NIDIUM_AUDIO_NODE_CHANNEL_SIZE];
     int m_InCount;
     int m_OutCount;
     // XXX : Should be private
@@ -185,19 +190,19 @@ public:
     void callback(NodeMessageCallback cbk, void *custom, bool block);
     bool set(const char *name, ArgType type, void *value, unsigned long size);
     void get(const char *name);
-    void updateFeedback(AudioNode *nOut);
-    void updateWiresFrame(int channel, float *frame);
-    void updateWiresFrame(int channel, float *frame, float *discardFrame);
-    bool queue(NodeLink *in, NodeLink *out);
-    bool unqueue(NodeLink *in, NodeLink *out);
-    bool recurseGetData(int *sourceFailed);
-    void processQueue();
     /*
-        Compute m_IsConnected again for this node and every node wired to
-        it, directly or not. Call it, with the queue locked, each time a
-        wire is added or removed.
+        Add or remove the wire from the output |out| of a node to |in|, an
+        input of this one. False when the input or the output has all the
+        wires it can (NIDIUM_AUDIO_NODE_WIRE_SIZE).
     */
-    bool updateIsConnected();
+    bool queue(NodeLink *out, NodeLink *in);
+    bool unqueue(NodeLink *out, NodeLink *in);
+    /*
+        Its turn in a round (Audio::processQueue()) : what its inputs are
+        wired to goes in its frames, then it works on them. False stops
+        the round.
+    */
+    bool run(float *scratch);
     virtual bool process() = 0;
     virtual bool isActive()
     {
@@ -217,45 +222,21 @@ public:
         return true;
     }
 
-    /* Mark this node and the ones after it as not processed, once per round */
-    void resetProcessed(uint64_t round);
+    /* Is there a way from this node up to a source, or down to a target ? */
+    bool reaches(bool source, std::vector<AudioNode *> &seen);
+    /* Adds the nodes this one needs before its turn, then itself : once each */
+    void order(std::vector<AudioNode *> &nodes, std::vector<AudioNode *> &seen);
 
     virtual ~AudioNode() = 0;
 
 protected:
     bool m_DoNotProcess;
-    float *newFrame();
     void silence();
 
 private:
     void post(int msg, ExportsArgs *arg, void *val, unsigned long size);
-    bool isFrameOwner(float *frame)
-    {
-        /* Stored after the samples by newFrame() */
-        void *owner;
-        memcpy(&owner, &frame[m_Audio->m_OutputParameters->m_FramesPerBuffer],
-               sizeof(void *));
-        return owner == static_cast<void *>(this);
-    }
-    uint64_t m_Round = 0;
-    void collectWired(std::vector<AudioNode *> &nodes);
-    bool reaches(bool source, std::vector<AudioNode *> &seen);
-    NodeIO **getWire(NodeLink *link)
-    {
-        for (int i = 0; i < NIDIUM_AUDIO_NODE_WIRE_SIZE; i++) {
-            if (link->wire[i] == NULL) {
-                return &link->wire[i];
-            }
-        }
-        return NULL;
-    }
 };
 // }}}
-
-inline float *NodeIO::frame() const
-{
-    return m_Node->m_Frames[m_Channel];
-}
 
 // {{{ AudioNodeTarget
 class AudioNodeTarget : public AudioNode
@@ -395,6 +376,9 @@ private:
     std::mutex m_WorkMutex;
     std::condition_variable m_WorkCond;
     bool m_WorkRequested = false;
+
+    /* One block read from the ring buffer : interleaved */
+    float *m_Interleaved = nullptr;
 
     double m_Clock;
     bool m_FrameConsumed;

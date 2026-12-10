@@ -25,7 +25,8 @@ Tests.registerAsync("SourceNode open inexistent file", function(next) {
         node.removeEventListener("error");
         node.removeEventListener("ready");
 
-        Assert.strictEqual(ev.errorCode, 0, "Invalid error code returned")
+        // ERR_FAILED_OPEN
+        Assert.strictEqual(ev.errorCode, 1, "Invalid error code returned")
 
         next();
     });
@@ -47,7 +48,8 @@ Tests.registerAsync("SourceNode open invalid file", function(next) {
         node.removeEventListener("error");
         node.removeEventListener("ready");
 
-        Assert.strictEqual(ev.errorCode, 0, "Invalid error code returned")
+        // ERR_FAILED_OPEN
+        Assert.strictEqual(ev.errorCode, 1, "Invalid error code returned")
 
         next();
     });

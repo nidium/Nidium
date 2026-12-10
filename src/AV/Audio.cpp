@@ -15,6 +15,8 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 
+#include <algorithm>
+
 #include "AudioOutput.h"
 #include "RingBuffer.h"
 
@@ -88,6 +90,7 @@ Audio::Audio(ape_global *n,
         Audio::FLOAT32, static_cast<size_t>(MAX_PERIOD + 2 * block) * channels);
     m_Block = static_cast<float *>(
         calloc(static_cast<size_t>(block) * channels, Audio::FLOAT32));
+    m_Scratch = static_cast<float *>(calloc(block, Audio::FLOAT32));
 
     pthread_create(&m_ThreadQueue, NULL, Audio::queueThread, this);
 }
@@ -278,29 +281,62 @@ void Audio::processQueue()
         return;
     }
 
-    /*
-        Every node starts the round as not processed : a node mixing
-        several sources then waits for all of them, and runs once.
-    */
-    m_Round++;
-
-    for (sources = m_Sources; sources != NULL; sources = sources->next) {
-        if (sources->curr != NULL && sources->curr->m_IsConnected) {
-            sources->curr->resetProcessed(m_Round);
+    for (AudioNode *node : m_Order) {
+        if (!node->run(m_Scratch)) {
+            return;
         }
     }
+}
 
-    sources = m_Sources;
+/*
+    The wires changed, or a node went (with the queue locked) : which nodes
+    are processed, and in which order. A node is, when samples can come to
+    it from a source and go from it to a target : one that isn't fed
+    anymore must not be mixed by the next one, its last block would be
+    played again and again.
+*/
+void Audio::updateGraph()
+{
+    std::vector<AudioNode *> seen;
 
-    while (sources != NULL) {
-        SPAM(("curr=%p connected=%d\n", m_Sources->curr,
-              m_Sources->curr->m_IsConnected));
-        if (sources->curr != NULL && sources->curr->m_IsConnected) {
-            sources->curr->processQueue();
-        }
-        sources = sources->next;
+    for (AudioNode *node : m_Nodes) {
+        seen.clear();
+        bool fed = node->reaches(true, seen);
+
+        seen.clear();
+        node->m_IsConnected = fed && node->reaches(false, seen);
+        node->m_Processed   = false;
     }
-    SPAM(("-------------------------- finished\n"));
+
+    m_Order.clear();
+    seen.clear();
+
+    for (AudioNode *node : m_Nodes) {
+        if (node->m_IsConnected) {
+            node->order(m_Order, seen);
+        }
+    }
+}
+
+void Audio::addNode(AudioNode *node)
+{
+    this->lockQueue();
+    m_Nodes.push_back(node);
+    this->unlockQueue();
+}
+
+void Audio::removeNode(AudioNode *node)
+{
+    this->lockQueue();
+
+    auto at = std::find(m_Nodes.begin(), m_Nodes.end(), node);
+
+    if (at != m_Nodes.end()) {
+        m_Nodes.erase(at);
+    }
+
+    this->updateGraph();
+    this->unlockQueue();
 }
 
 int Audio::openOutput()
@@ -494,14 +530,15 @@ const char *Audio::getBackend()
     return AudioOutput::Backend();
 }
 
-bool Audio::connect(NodeLink *input, NodeLink *output)
+/* |output| is an output of a node, |input| an input of another (or of the same) */
+bool Audio::connect(NodeLink *output, NodeLink *input)
 {
-    return output->m_Node->queue(input, output);
+    return input->m_Node->queue(output, input);
 }
 
-bool Audio::disconnect(NodeLink *input, NodeLink *output)
+bool Audio::disconnect(NodeLink *output, NodeLink *input)
 {
-    return output->m_Node->unqueue(input, output);
+    return input->m_Node->unqueue(output, input);
 }
 
 void Audio::setVolume(float volume)
@@ -614,6 +651,7 @@ Audio::~Audio()
     delete m_Device;
 
     free(m_Block);
+    free(m_Scratch);
     delete m_OutputParameters;
     delete m_rBufferOut;
     delete m_SharedMsg;

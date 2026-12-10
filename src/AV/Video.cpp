@@ -186,7 +186,6 @@ int Video::openInitInternal()
         return ERR_NO_INFORMATION;
     }
 
-    av_dump_format(m_Container, 0, m_Filename, 0);
 
     for (unsigned int i = 0; i < m_Container->nb_streams; i++) {
         if (m_Container->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO

@@ -10,6 +10,7 @@
 #include <pthread.h>
 
 #include <atomic>
+#include <vector>
 
 #include <ape_netlib.h>
 #include "Core/SharedMessages.h"
@@ -92,8 +93,12 @@ public:
     AudioNode *addSource(AudioNode *source, bool externallyManaged);
     void removeSource(AudioSource *source);
     AudioNode *createNode(Audio::Node node, int input, int ouput);
-    bool connect(NodeLink *input, NodeLink *output);
-    bool disconnect(NodeLink *input, NodeLink *output);
+    bool connect(NodeLink *output, NodeLink *input);
+    bool disconnect(NodeLink *output, NodeLink *input);
+    /* For the nodes : they tell when they come, go, and when their wires change */
+    void addNode(AudioNode *node);
+    void removeNode(AudioNode *node);
+    void updateGraph();
     void setVolume(float volume);
     float getVolume();
     /*
@@ -145,13 +150,17 @@ private:
     RingBuffer *m_rBufferOut;
     /* One block, interleaved, on its way there */
     float *m_Block = nullptr;
+    /* One channel of a block, to sum what comes to an input */
+    float *m_Scratch = nullptr;
+    /* Every node, and the ones a round goes through, in order : see updateGraph() */
+    std::vector<AudioNode *> m_Nodes;
+    std::vector<AudioNode *> m_Order;
     /* The most frames the device asked for at once */
     std::atomic<int> m_PeriodFrames{ 0 };
     /* A source was playing at the last round */
     std::atomic<bool> m_Feeding{ false };
     std::atomic<uint64_t> m_Underruns{ 0 };
     bool m_QueueFreeLock;
-    uint64_t m_Round = 0;
     bool m_SharedMsgFlush;
     bool m_ThreadShutdown;
     AudioSources *m_Sources;

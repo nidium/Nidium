@@ -234,11 +234,17 @@ Other tools:
   (`Video::display()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
   the queue of audio packets) is used under `m_AudioLock`.
   The graph is run by the queue thread (`Audio::processQueue()`), one block per round, and only when every source that
-  plays has a block (`isReady()`): a source that doesn't play gives silence. A node is processed once per round, when
-  all its connected inputs are. `m_IsConnected` (a way to a source and a way to the target) is computed again for all
-  the nodes concerned each time a wire or a node is removed (`updateIsConnected()`), and a wire reads the current
-  frame of its node (`NodeIO::frame()`): don't keep a frame pointer, they change with the graph.
-  swresample converts the samples to what the graph uses (float, stereo, sample rate of the output).
+  plays has a block (`isReady()`): a source that doesn't play gives silence, and one that ends gives what it has
+  left, which is rarely a block. Each node owns one block per channel (`m_Frames`): a round goes through the nodes
+  in order (`Audio::m_Order`), each one gets the sum of what its inputs are wired to in its frames (`AudioNode::run()`)
+  and works there (`process()`). A wire is two entries, in the list of the output it comes from and in the one of
+  the input it goes to (`NodeLink::m_Wires`). Each time a wire or a node comes or goes, with the queue locked,
+  `Audio::updateGraph()` computes which nodes are processed (`m_IsConnected`: a way to a source and a way to a
+  target) and their order: a node after the ones it's fed by. In a loop one of them goes first and reads the block
+  the other made at the round before: a feedback is a block late.
+  swresample converts the samples to what the graph uses (float, the channels of the source node, sample rate of
+  the output). The clock of a source (`getClock()`) is the time of the last sample it decoded, minus what waits in
+  its ring buffer, minus the latency of the output while it plays.
   The sound goes out through an `AudioOutput` (`AudioOutput.h`): the default device of the system, opened when the
   `target` node is created, which asks for its samples in a callback of one of its threads. It's the only code
   that knows the library behind, one file each (`AudioOutputCubeb.cpp`, `AudioOutputPortAudio.cpp`, chosen by
@@ -884,7 +890,7 @@ Already hit once, worth checking first when something behaves differently than o
 - Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped, and
   a seek shows a picture that is up to a few of them before the time asked (`Video::seekInternal()` stops at the
   first picture the decoder gives once it was fed the packet of that time), none in the last ones of a file.
-- Audio graph: feedback loops (a node wired back to a node before it) are never processed, each node waits for the
-  other. A list of the nodes in processing order, rebuilt when the wires change, would replace the recursive
-  `AudioNode::processQueue()` and fix it.
+- Audio: the clock of a source moves by steps (what the device takes at once, 10 ms): the video is synchronized
+  on it. The flags of a source (`m_Playing`, `m_Error`...) are read and written by several threads without being
+  atomic. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty).
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.
