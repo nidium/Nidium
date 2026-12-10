@@ -54,7 +54,7 @@ const { s_Edit } = editing.symbols;
 const { valueOf, SUBTREE } = cascade;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
-const { s_Picture } = html.symbols;
+const { s_Picture, s_Formats } = html.symbols;
 
 const s_Box = Symbol("box");
 /* What the URLs of the styles are relative to : the document that is displayed */
@@ -656,6 +656,121 @@ function paddingOf(style) {
 
     return padding;
 }
+
+/* {{{ The formats of a field */
+const formatNames = ["bold", "italic", "underline", "strike", "color", "background", "size"];
+
+/* The style of a part of a field : the one of the field (|look|) with what formats change, underlined when it's composed */
+function formatStyle(look, key, format, composed) {
+    if (look.formats === undefined) {
+        look.formats = new Map();
+    }
+
+    key = `${key}|${composed}`;
+
+    let style = look.formats.get(key);
+
+    if (style === undefined) {
+        const options = Object.assign({}, look.options);
+        let lines = composed ? 1 : 0;
+
+        if (format !== null) {
+            if (format.bold !== undefined) {
+                options.weight = format.bold ? 700 : 400;
+            }
+
+            if (format.italic !== undefined) {
+                options.italic = format.italic;
+            }
+
+            if (format.size !== undefined) {
+                options.size = format.size;
+            }
+
+            const color = format.color === undefined ? null : paintColor(format.color);
+            const background = format.background === undefined ? null : paintColor(format.background);
+
+            if (color !== null && !look.hidden) {
+                options.color = color;
+            }
+
+            if (background !== null && !look.hidden) {
+                options.background = background;
+            }
+
+            lines |= (format.underline ? 1 : 0) | (format.strike ? 4 : 0);
+        }
+
+        if (lines !== 0 && !look.hidden) {
+            options.decoration = lines;
+        }
+
+        if (look.formats.size > 512) {
+            look.formats.clear();
+        }
+
+        style = new TextStyle(options);
+        look.formats.set(key, style);
+    }
+
+    return style;
+}
+
+/* Adds the text of a field to its paragraph, each part with what the formats that cover it say */
+function formatted(paragraph, text, look, formats, from, to) {
+    const length = text.length;
+    const cuts = new Set([0, length]);
+
+    for (const format of formats) {
+        if (format.start < length) {
+            cuts.add(format.start);
+            cuts.add(Math.min(format.end, length));
+        }
+    }
+
+    if (from >= 0 && to > from) {
+        cuts.add(from);
+        cuts.add(to);
+    }
+
+    const stops = [...cuts].sort((a, b) => a - b);
+    /* The formats before this one end before the part : they are sorted by their start */
+    let first = 0;
+
+    for (let i = 0; i + 1 < stops.length; i++) {
+        const start = stops[i], end = stops[i + 1];
+        const composed = start >= from && end <= to;
+        let merged = null, key = "";
+
+        while (first < formats.length && formats[first].end <= start) {
+            first++;
+        }
+
+        for (let j = first; j < formats.length && formats[j].start <= start; j++) {
+            const format = formats[j];
+
+            if (format.end >= end) {
+                merged = merged === null ? Object.assign({}, format) : Object.assign(merged, format);
+            }
+        }
+
+        if (merged === null && !composed) {
+            paragraph.text(text.slice(start, end));
+            continue;
+        }
+
+        if (merged !== null) {
+            for (const name of formatNames) {
+                key += `${merged[name] === undefined ? "" : merged[name]},`;
+            }
+        }
+
+        paragraph.push(formatStyle(look, key, merged, composed));
+        paragraph.text(text.slice(start, end));
+        paragraph.pop();
+    }
+}
+/* }}} */
 
 /* What the place of an atom in its text needs : its margins, and how it's aligned (see Paragraph.placeholder()) */
 function atomOf(style) {
@@ -2108,7 +2223,7 @@ class Display {
 
         if (field === null) {
             field = box.field = {
-                paragraph: new Paragraph(), text: null, look: null, placeholder: false, from: -1, to: -1,
+                paragraph: new Paragraph(), text: null, look: null, placeholder: false, from: -1, to: -1, formats: null,
                 x: 0, y: 0, reveal: false
             };
         }
@@ -2132,9 +2247,11 @@ class Display {
         const composition = state === undefined || placeholder ? null : state.composition;
         const from = composition === null ? -1 : composition.start;
         const to = composition === null ? -1 : Math.min(composition.end, text.length);
+        /* How parts of it look, see textFormats */
+        const formats = placeholder || node.type === "password" ? null : (node[s_Formats] || null);
 
         if (field.text !== text || field.look !== look || field.placeholder !== placeholder || field.from !== from
-            || field.to !== to) {
+            || field.to !== to || field.formats !== formats) {
             const paragraph = field.paragraph;
             let base = nativeStyle(look, null, null, 0);
 
@@ -2150,13 +2267,11 @@ class Display {
 
             paragraph.begin(base, { align: options.align, rtl: options.rtl, wrap: multiline && options.wrap });
 
-            if (from >= 0 && to > from) {
-                if (look.composed === undefined) {
-                    look.composed = new TextStyle(Object.assign({}, look.options, { decoration: 1 }));
-                }
-
+            if (formats !== null) {
+                formatted(paragraph, text, look, formats, from, to);
+            } else if (from >= 0 && to > from) {
                 paragraph.text(text.slice(0, from));
-                paragraph.push(look.composed);
+                paragraph.push(formatStyle(look, "", null, true));
                 paragraph.text(text.slice(from, to));
                 paragraph.pop();
                 paragraph.text(text.slice(to));
@@ -2164,6 +2279,7 @@ class Display {
                 paragraph.text(text);
             }
 
+            field.formats = formats;
             field.text = text;
             field.look = look;
             field.placeholder = placeholder;

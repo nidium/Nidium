@@ -952,8 +952,74 @@ function needSelection(element) {
     }
 }
 
+/*
+    Not of the web : how parts of the text of a field look, a list of {start, end, bold, italic,
+    underline, strike, color, background, size} (offsets in the value, the later ones win). It's
+    what a rich text editor needs of a field that stays a plain one : the value, the selection
+    and what edits them don't know them, and who gives them moves them when the value changes.
+*/
+const s_Formats = Symbol("formats");
+
+function formatsOf(list) {
+    if (list === null || list === undefined) {
+        return null;
+    }
+
+    const formats = [];
+
+    for (const item of list) {
+        const start = Math.max(Math.trunc(Number(item.start)) || 0, 0);
+        const end = Math.trunc(Number(item.end)) || 0;
+
+        if (end <= start) {
+            continue;
+        }
+
+        const format = { start, end };
+
+        for (const name of ["bold", "italic", "underline", "strike"]) {
+            if (item[name] !== undefined && item[name] !== null) {
+                format[name] = Boolean(item[name]);
+            }
+        }
+
+        for (const name of ["color", "background"]) {
+            if (item[name] !== undefined && item[name] !== null) {
+                format[name] = `${item[name]}`;
+            }
+        }
+
+        if (Number(item.size) > 0) {
+            format.size = Number(item.size);
+        }
+
+        formats.push(Object.freeze(format));
+    }
+
+    /* Stable : the ones that start at the same place stay in their order */
+    formats.sort((a, b) => a.start - b.start);
+
+    return formats.length === 0 ? null : Object.freeze(formats);
+}
+
 function textControl(cls) {
     Object.defineProperties(cls.prototype, {
+        textFormats: {
+            get() {
+                const formats = this[s_Formats];
+
+                return formats === undefined || formats === null ? [] : formats;
+            },
+            set(value) {
+                if (value !== null && value !== undefined && typeof value[Symbol.iterator] != "function") {
+                    throw new TypeError("textFormats is a list of formats");
+                }
+
+                this[s_Formats] = formatsOf(value);
+                controlChanged(this);
+            },
+            enumerable: true, configurable: true
+        },
         selectionStart: {
             get() {
                 return hasSelection(this) ? selectionOf(this).start : null;
@@ -1882,6 +1948,6 @@ function classOf(local) {
 }
 
 module.exports = {
-    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked, s_Picture },
+    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked, s_Picture, s_Formats },
     internals: { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner }
 };

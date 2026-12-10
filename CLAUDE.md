@@ -513,8 +513,8 @@ The DOM and CSS are **what React and Vue need, not the ones of a browser**: simp
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
 
-- `~/dev/nidium-demo/dom-form` is a small standard application to try by hand: text fields, and what a box
-  paints (gradients, shadows, borders, an image).
+- `~/dev/nidium-demo/dom-form` is a small standard application to try by hand: text fields, a rich text
+  editor, and what a box paints (gradients, shadows, borders, an image).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
   applications driven through 8 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
@@ -657,6 +657,12 @@ count isn't a goal). Ask before adding what no target application uses.
     caret, with the selection and a caret that blinks (one timer, only while a field has the focus). What
     depends on the lines (up, down, the ends of a line, the place of the mouse) is asked to this paragraph
     through `editing.hooks`. A click puts the caret, the second selects the word, the third the line.
+  - `textFormats` (of nidium, not of the web) is what a rich text editor needs of a field: a list of
+    `{start, end, bold, italic, underline, strike, color, background, size}` (offsets in the value, the later
+    ones win over the ones before) that the paragraph of the field is built with, so the caret, the selection
+    and the mouse follow. The field stays a plain one: editing doesn't know the formats, who sets them moves
+    them when the value changes (in its `input` listener). `~/dev/nidium-demo/dom-form/rich.js` is such an
+    editor: a number per code unit for its look, and what was replaced found from the caret.
   - Tests give keys as nidium does: `window.fireEvent("keydown", { keyCode, shiftKey, metaKey... })`,
     `window.fireEvent("keypress", { char })`, `window._ontextedit({ val, start })`. One that copies or pastes
     replaces `document.setPasteBuffer` and `getPasteBuffer` first: they are the clipboard of who runs it.

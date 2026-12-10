@@ -350,6 +350,31 @@ window.addEventListener("load", async () => {
               + " " + pixel(where.aleft + 38, where.atop + 10), "0,0,255 255,0,0 255,0,0");
         check("follow the round corners", pixel(where.aleft + 1, where.atop + 1) === pixel(where.aleft + 6, where.atop + 10), false);
 
+        /* Parts of a field that have a look of their own */
+        area.value = "one two";
+        area.textFormats = [{ start: 0, end: 3, background: "rgb(0, 255, 0)", bold: true }, { start: 4, end: 2 },
+                            { start: 4, end: 99, color: "red", size: 20 }];
+        await draw();
+        where = boxOf(area).canvas.getDimensions();
+
+        let green = false;
+
+        for (let x = 0; x < 30 && !green; x++) {
+            green = pixel(where.aleft + x, where.atop + 12) === "0,255,0";
+        }
+
+        check("the formats of a field", `${area.textFormats.length} ${area.textFormats[0].bold} ${area.textFormats[1].size} ${green}`,
+              "2 true 20 true");
+        area.textFormats = null;
+        await draw();
+        green = false;
+
+        for (let x = 0; x < 30 && !green; x++) {
+            green = pixel(where.aleft + x, where.atop + 12) === "0,255,0";
+        }
+
+        check("and without them", `${area.textFormats.length} ${green}`, "0 false");
+
         const loaded = new Promise((done) => img.addEventListener("error", () => done("error")));
 
         img.src = "missing.png";
