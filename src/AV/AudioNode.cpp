@@ -752,12 +752,13 @@ int AudioSource::initInternal()
 
     m_NbChannel = m_OutCount;
 
-    /* Kept when another file is opened (closeInternal(true)) */
-    if (m_TmpPacket == nullptr || m_ExternallyManaged) {
-        m_TmpPacket      = new AVPacket();
-        m_TmpPacket->pts = AV_NOPTS_VALUE;
-        m_TmpPacket->dts = AV_NOPTS_VALUE;
-        m_TmpPacket->pos = -1;
+    /*
+        The packet being decoded : the source's, whoever fills it (the file,
+        or the video this is the sound of). Kept when another file is opened
+        (closeInternal(true)).
+    */
+    if (m_TmpPacket == nullptr && !(m_TmpPacket = av_packet_alloc())) {
+        return ERR_OOM;
     }
 
     // Find the apropriate codec and open it
@@ -915,14 +916,6 @@ bool AudioSource::bufferInternal()
     }
 
     return true;
-}
-
-// This method is used when the source is externally managed
-// (To fill a packet to the source)
-void AudioSource::buffer(AVPacket *pkt)
-{
-    m_TmpPacket      = pkt;
-    m_PacketConsumed = false;
 }
 
 bool AudioSource::work()
@@ -1309,11 +1302,6 @@ void AudioSource::seekInternal(double time)
         av_packet_unref(m_TmpPacket);
     }
 
-    if (m_ExternallyManaged) {
-        delete m_TmpPacket;
-        m_TmpPacket = NULL;
-    }
-
     m_PacketConsumed = true;
     m_FrameConsumed  = true;
 
@@ -1490,12 +1478,11 @@ void AudioSource::closeInternal(bool reset)
     delete m_Reader;
     m_Reader = NULL;
 
-    if (!m_PacketConsumed) {
+    if (m_TmpPacket && !m_PacketConsumed) {
         av_packet_unref(m_TmpPacket);
     }
-    if (!reset && !m_ExternallyManaged) {
-        delete m_TmpPacket;
-        m_TmpPacket = NULL;
+    if (!reset) {
+        av_packet_free(&m_TmpPacket);
     }
 
     if (m_TmpFrame.data != NULL) {

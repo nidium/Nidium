@@ -231,7 +231,10 @@ Other tools:
   it before joining a thread (the main thread would wait for a read that waits for it).
   A video has its decode thread, which fills a buffer of 16 frames; the main thread draws them with timers
   (`Video::display()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
-  the queue of audio packets) is used under `m_AudioLock`.
+  the queue of audio packets) is used under `m_AudioLock`. It reads packets in advance, 64 of each stream
+  (`Video::PacketQueue`, which owns them), and no more once one stream has 512 or 64 MB wait: the other may
+  have none in this part of the file. The audio source of a video takes its packets from there
+  (`VideoAudioSource::buffer()`), in a packet of its own like any source.
   The graph is run by the queue thread (`Audio::processQueue()`), one block per round, and only when every source that
   plays has a block (`isReady()`): a source that doesn't play gives silence, and one that ends gives what it has
   left, which is rarely a block. Each node owns one block per channel (`m_Frames`): a round goes through the nodes
@@ -911,8 +914,7 @@ Already hit once, worth checking first when something behaves differently than o
 - Audio: the clock of a source moves by steps (what the device takes at once, 10 ms): the video is synchronized
   on it. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
   the queue thread with a mutex and a condition (`NIDIUM_PTHREAD_SIGNAL`), which a real-time thread shouldn't
-  take. The packet of the audio source of a video (`VideoAudioSource`, `m_TmpPacket`) points into the queue of
-  the video and is also allocated by `initInternal()`, which leaks one. On Linux cubeb
+  take. On Linux cubeb
   would be built with its C backends (PulseAudio, ALSA): the one it maintains there is in Rust too
   (cubeb-pulse-rs, see `cmake/Dependencies.cmake`).
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

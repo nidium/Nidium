@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <atomic>
+#include <deque>
 
 #include <ape_netlib.h>
 
@@ -34,6 +35,14 @@ namespace AV {
 #define NIDIUM_VIDEO_SYNC_THRESHOLD 0.01
 #define NIDIUM_VIDEO_NOSYNC_THRESHOLD 10.0
 #define NIDIUM_VIDEO_PACKET_BUFFER 64
+/*
+    The packets read in advance are 64 of each stream. A file can have long
+    parts with one stream only (a sound that ends before the pictures), and
+    reading until the other has its 64 would read all of it in memory : no
+    more is read once a stream has this much waiting.
+*/
+#define NIDIUM_VIDEO_PACKET_BUFFER_MAX 512
+#define NIDIUM_VIDEO_PACKET_BUFFER_BYTES (64 * 1024 * 1024)
 
 #define NIDIUM_VIDEO_SEEK_KEYFRAME 0x1
 #define NIDIUM_VIDEO_SEEK_PREVIOUS 0x2
@@ -78,24 +87,38 @@ public:
         TimerItem() : id(-1), delay(-1), video(NULL){};
     };
 
-    struct Packet
+    /*
+        The packets of a stream that wait for its decoder. A packet that is
+        taken out belongs to who took it (av_packet_free()).
+    */
+    class PacketQueue
     {
-        AVPacket curr;
-        Packet *next;
-
-        Packet() : next(NULL)
+    public:
+        ~PacketQueue()
         {
+            this->clear();
         }
-    };
-
-    struct PacketQueue
-    {
-        Packet *head;
-        Packet *tail;
-        int count;
-        PacketQueue() : head(NULL), tail(NULL), count(0)
+        /* Takes what |packet| holds, which is left empty */
+        bool push(AVPacket *packet);
+        AVPacket *pop();
+        AVPacket *front() const
         {
+            return m_Packets.empty() ? nullptr : m_Packets.front();
         }
+        void clear();
+        int count() const
+        {
+            return static_cast<int>(m_Packets.size());
+        }
+        /* The size of what waits, in bytes */
+        size_t bytes() const
+        {
+            return m_Bytes;
+        }
+
+    private:
+        std::deque<AVPacket *> m_Packets;
+        size_t m_Bytes = 0;
     };
 
     struct Frame
@@ -109,8 +132,10 @@ public:
     };
 
     TimerItem *m_Timers[NIDIUM_VIDEO_BUFFER_SAMPLES];
-    PacketQueue *m_AudioQueue;
-    PacketQueue *m_VideoQueue;
+    PacketQueue m_AudioQueue;
+    PacketQueue m_VideoQueue;
+    /* What av_read_frame() fills (decode thread) */
+    AVPacket *m_ReadPacket = nullptr;
     int m_TimerIdx;
 
     ape_global *m_Net;
@@ -249,17 +274,11 @@ private:
     void setupHardwareDecoding(const AVCodec *codec);
 
     int64_t syncVideo(int64_t pts);
-    double getPts(AVPacket *packet);
     double getPts(AVFrame *frame);
-    double getSyncedPts(AVPacket *packet);
     void scheduleDisplay(int delay);
     void scheduleDisplay(int delay, bool force);
     int addTimer(TimerItem *item);
-    bool addPacket(PacketQueue *queue, AVPacket *pkt);
-    Packet *getPacket(PacketQueue *queue);
     void clearTimers(bool reset);
-    void clearAudioQueue();
-    void clearVideoQueue();
     void flushBuffers();
     void lockDecodeThread();
     void unlockDecodeThread();
@@ -272,28 +291,14 @@ class VideoAudioSource : public AudioSource
 {
 public:
     VideoAudioSource(int out, Video *video, bool external)
-        : AudioSource(out, video->m_Audio, external), m_Video(video),
-          m_FreePacket(NULL){};
+        : AudioSource(out, video->m_Audio, external), m_Video(video){};
 
+    /* Takes the next packet of sound the video read */
     bool buffer();
     void restart();
 
-    ~VideoAudioSource()
-    {
-        if (m_FreePacket != NULL) {
-            if (!m_PacketConsumed) {
-                // Free the packet here, otherwise the source destructor
-                // will do it after we delete it.
-                av_packet_unref(m_TmpPacket);
-                m_PacketConsumed = true;
-            }
-            delete m_FreePacket;
-        }
-    }
-
 private:
     Video *m_Video;
-    Video::Packet *m_FreePacket;
 };
 // }}}
 

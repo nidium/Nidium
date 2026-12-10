@@ -320,7 +320,6 @@ public:
 
     int avail();
     virtual bool buffer();
-    void buffer(AVPacket *pkt);
     bool bufferInternal();
 
     virtual bool process() override;

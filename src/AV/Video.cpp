@@ -61,8 +61,7 @@ Video::Video(ape_global *n)
     pthread_mutexattr_settype(&mta, PTHREAD_MUTEX_RECURSIVE);
     pthread_mutex_init(&m_DecodeThreadLock, &mta);
 
-    m_AudioQueue = new PacketQueue();
-    m_VideoQueue = new PacketQueue();
+    m_ReadPacket = av_packet_alloc();
 
     m_DoSemek   = false;
     m_Seeking   = false;
@@ -437,7 +436,7 @@ void Video::seekInternal(double time)
             return;
         }
 
-        this->clearVideoQueue();
+        m_VideoQueue.clear();
         avcodec_flush_buffers(m_CodecCtx);
 
         m_Draining   = false;
@@ -453,7 +452,7 @@ void Video::seekInternal(double time)
         if (forward) {
             this->dropAudioBefore(time);
         } else {
-            this->clearAudioQueue();
+            m_AudioQueue.clear();
         }
 
         if (m_AudioSource != NULL) {
@@ -570,7 +569,7 @@ VideoAudioSource *Video::getAudioNode(Audio *audio)
         }
 
         if (this->getClock() > 0) {
-            this->clearAudioQueue();
+            m_AudioQueue.clear();
         } else if (m_Playing && m_AudioSource) {
             m_AudioSource->play();
         }
@@ -821,7 +820,6 @@ void Video::buffer()
 void Video::bufferInternal()
 {
     DPRINT("hello buffer internal\n");
-    AVPacket packet = {};
 
     bool loopCond = false;
 
@@ -833,10 +831,10 @@ void Video::bufferInternal()
             PthreadAutoLock lock(&m_AudioLock);
 
             if (m_AudioSource != NULL && m_AudioSource->m_IsConnected) {
-                needAudio = NIDIUM_VIDEO_PACKET_BUFFER - m_AudioQueue->count;
+                needAudio = NIDIUM_VIDEO_PACKET_BUFFER - m_AudioQueue.count();
             }
         }
-        needVideo = NIDIUM_VIDEO_PACKET_BUFFER - m_VideoQueue->count;
+        needVideo = NIDIUM_VIDEO_PACKET_BUFFER - m_VideoQueue.count();
     } else {
         needVideo = 1;
     }
@@ -849,6 +847,13 @@ void Video::bufferInternal()
     while (loopCond) {
         DPRINT("    => buffering loop needAudio=%d / needVideo=%d\n", needAudio,
                needVideo);
+        if (m_VideoQueue.count() >= NIDIUM_VIDEO_PACKET_BUFFER_MAX
+            || m_AudioQueue.count() >= NIDIUM_VIDEO_PACKET_BUFFER_MAX
+            || m_VideoQueue.bytes() + m_AudioQueue.bytes() >= NIDIUM_VIDEO_PACKET_BUFFER_BYTES) {
+            /* The stream that needs packets has none in this part of the file */
+            break;
+        }
+
         int ret = this->readPacket(-1);
 
         // If a seek is asked while buffering. Return.
@@ -883,20 +888,20 @@ void Video::bufferInternal()
 */
 int Video::readPacket(double audioFrom)
 {
-    AVPacket packet = {};
-    int ret         = av_read_frame(m_Container, &packet);
+    AVPacket *packet = m_ReadPacket;
+    int ret          = packet ? av_read_frame(m_Container, packet) : AVERROR(ENOMEM);
 
     if (ret < 0) {
-        av_packet_unref(&packet);
-
         return this->readError(ret) != 0 ? -1 : READ_NOTHING;
     }
 
-    if (packet.stream_index == m_VideoStream) {
-        return this->addPacket(m_VideoQueue, &packet) ? READ_VIDEO : READ_NOTHING;
-    }
+    int read = READ_NOTHING;
 
-    if (packet.stream_index == m_AudioStream) {
+    if (packet->stream_index == m_VideoStream) {
+        if (m_VideoQueue.push(packet)) {
+            read = READ_VIDEO;
+        }
+    } else if (packet->stream_index == m_AudioStream) {
         /*
             The queue of audio packets and the source belong to this
             thread, but the main thread releases them when the audio
@@ -906,21 +911,22 @@ int Video::readPacket(double audioFrom)
         bool wanted = (m_AudioSource != NULL && m_AudioSource->m_IsConnected)
                       || this->getClock() == 0;
 
-        if (wanted && audioFrom >= 0 && packet.pts != AV_NOPTS_VALUE) {
-            double end = (packet.pts + packet.duration)
+        if (wanted && audioFrom >= 0 && packet->pts != AV_NOPTS_VALUE) {
+            double end = (packet->pts + packet->duration)
                          * av_q2d(m_Container->streams[m_AudioStream]->time_base);
 
             wanted = end > audioFrom;
         }
 
-        if (wanted && this->addPacket(m_AudioQueue, &packet)) {
-            return READ_AUDIO;
+        if (wanted && m_AudioQueue.push(packet)) {
+            read = READ_AUDIO;
         }
     }
 
-    av_packet_unref(&packet);
+    /* Empty when a queue took it */
+    av_packet_unref(packet);
 
-    return READ_NOTHING;
+    return read;
 }
 
 /* The sound of the queue that is over at |time| isn't played */
@@ -928,17 +934,16 @@ void Video::dropAudioBefore(double time)
 {
     double base = av_q2d(m_Container->streams[m_AudioStream]->time_base);
 
-    while (m_AudioQueue->head != NULL) {
-        AVPacket *packet = &m_AudioQueue->head->curr;
+    for (;;) {
+        AVPacket *packet = m_AudioQueue.front();
 
-        if (packet->pts == AV_NOPTS_VALUE || (packet->pts + packet->duration) * base > time) {
+        if (!packet || packet->pts == AV_NOPTS_VALUE
+            || (packet->pts + packet->duration) * base > time) {
             break;
         }
 
-        Packet *p = this->getPacket(m_AudioQueue);
-
-        av_packet_unref(&p->curr);
-        delete p;
+        packet = m_AudioQueue.pop();
+        av_packet_free(&packet);
     }
 }
 // }}}
@@ -1017,7 +1022,7 @@ void Video::releaseAudioNode(bool del)
 
     PthreadAutoLock lock(&m_AudioLock);
 
-    this->clearAudioQueue();
+    m_AudioQueue.clear();
 
     if (del) {
         delete m_AudioSource;
@@ -1097,9 +1102,9 @@ bool Video::processVideo()
 int Video::decodeNextFrame()
 {
     for (;;) {
-        Packet *p = this->getPacket(m_VideoQueue);
+        AVPacket *packet = m_VideoQueue.pop();
 
-        if (p == NULL) {
+        if (packet == NULL) {
             if (m_Error != AVERROR_EOF) {
                 return 0;
             }
@@ -1116,11 +1121,9 @@ int Video::decodeNextFrame()
             return avcodec_receive_frame(m_CodecCtx, m_DecodedFrame) == 0 ? 1 : -1;
         }
 
-        AVPacket packet = p->curr;
-        int gotFrame    = this->decodePacket(&packet, m_DecodedFrame);
+        int gotFrame = this->decodePacket(packet, m_DecodedFrame);
 
-        delete p;
-        av_packet_unref(&packet);
+        av_packet_free(&packet);
 
         if (gotFrame) {
             return 1;
@@ -1426,22 +1429,6 @@ double Video::getPts(AVFrame *frame)
            * av_q2d(m_Container->streams[m_VideoStream]->time_base);
 }
 
-double Video::getPts(AVPacket *packet)
-{
-    double pts;
-
-    if (packet->pts != AV_NOPTS_VALUE) {
-        pts = packet->pts;
-    } else if (packet->dts != AV_NOPTS_VALUE) {
-        pts = packet->dts;
-    } else {
-        pts = 0;
-    }
-
-    return this->syncVideo(pts)
-           * av_q2d(m_Container->streams[m_VideoStream]->time_base);
-}
-
 void Video::scheduleDisplay(int delay)
 {
     this->scheduleDisplay(delay, false);
@@ -1488,53 +1475,50 @@ int Video::addTimer(TimerItem *item)
         APE_timer_create(m_Net, item->delay, Video::display, item));
 }
 
-bool Video::addPacket(PacketQueue *queue, AVPacket *packet)
+bool Video::PacketQueue::push(AVPacket *packet)
 {
-    Packet *pkt = new Packet();
-    if (packet->buf) {
-        pkt->curr = *packet;
-    } else {
-        /* The queue outlives the buffer of the demuxer */
-        AVPacket *dst = av_packet_clone(packet);
-        if (!dst) {
-            delete pkt;
-            return false;
-        }
-        av_packet_move_ref(&pkt->curr, dst);
-        av_packet_free(&dst);
+    AVPacket *own = av_packet_alloc();
+
+    if (!own) {
+        return false;
     }
 
-    if (!queue->tail) {
-        queue->head = pkt;
-    } else {
-        queue->tail->next = pkt;
+    av_packet_move_ref(own, packet);
+
+    /* The queue outlives the buffer of a demuxer that lends its own */
+    if (av_packet_make_refcounted(own) < 0) {
+        av_packet_free(&own);
+        return false;
     }
 
-    queue->tail = pkt;
-    queue->count++;
+    m_Bytes += own->size;
+    m_Packets.push_back(own);
 
     return true;
 }
 
-Video::Packet *Video::getPacket(PacketQueue *queue)
+AVPacket *Video::PacketQueue::pop()
 {
-    if (queue->count == 0 || queue->head == NULL) {
-        return NULL;
+    if (m_Packets.empty()) {
+        return nullptr;
     }
 
-    Packet *pkt = queue->head;
+    AVPacket *packet = m_Packets.front();
 
-    queue->head = pkt->next;
+    m_Packets.pop_front();
+    m_Bytes -= packet->size;
 
-    if (!queue->head) {
-        queue->tail = NULL;
+    return packet;
+}
+
+void Video::PacketQueue::clear()
+{
+    for (AVPacket *packet : m_Packets) {
+        av_packet_free(&packet);
     }
 
-    if (pkt != NULL) {
-        queue->count--;
-    }
-
-    return pkt;
+    m_Packets.clear();
+    m_Bytes = 0;
 }
 
 void Video::clearTimers(bool reset)
@@ -1551,47 +1535,6 @@ void Video::clearTimers(bool reset)
             m_Timers[i] = NULL;
         }
     }
-}
-
-void Video::clearAudioQueue()
-{
-    /*
-    if (this->freePacket != NULL) {
-        if (this->audioSource != NULL) {
-            this->audioSource->packetConsumed = true;
-        }
-        av_packet_unref(&this->freePacket->curr);
-        delete this->freePacket;
-        this->freePacket = NULL;
-    }
-    */
-
-    Packet *pkt = m_AudioQueue->head;
-    Packet *next;
-    while (pkt != NULL) {
-        next = pkt->next;
-        av_packet_unref(&pkt->curr);
-        delete pkt;
-        pkt = next;
-    }
-    m_AudioQueue->head  = NULL;
-    m_AudioQueue->tail  = NULL;
-    m_AudioQueue->count = 0;
-}
-
-void Video::clearVideoQueue()
-{
-    Packet *pkt = m_VideoQueue->head;
-    Packet *next;
-    while (pkt != NULL) {
-        next = pkt->next;
-        av_packet_unref(&pkt->curr);
-        delete pkt;
-        pkt = next;
-    }
-    m_VideoQueue->head  = NULL;
-    m_VideoQueue->tail  = NULL;
-    m_VideoQueue->count = 0;
 }
 
 void Video::flushBuffers()
@@ -1674,15 +1617,11 @@ void Video::closeInternal(bool reset)
 
     m_FramesIdx = 0;
 
-    this->clearAudioQueue();
-    this->clearVideoQueue();
+    m_AudioQueue.clear();
+    m_VideoQueue.clear();
 
     if (!reset) {
-        delete m_AudioQueue;
-        delete m_VideoQueue;
-
-        m_AudioQueue = NULL;
-        m_VideoQueue = NULL;
+        av_packet_free(&m_ReadPacket);
     }
 
     delete m_rBuff;
@@ -1750,22 +1689,20 @@ void VideoAudioSource::restart()
 
 bool VideoAudioSource::buffer()
 {
-    if (m_Video->m_AudioQueue->count > 0) {
-        if (m_FreePacket != NULL) {
-            delete m_FreePacket;
-            m_FreePacket = NULL;
-            // Note : av_packet_unref is called by the audioSource
-        }
+    AVPacket *packet = m_Video->m_AudioQueue.pop();
 
-        Video::Packet *p = m_Video->getPacket(m_Video->m_AudioQueue);
-        m_TmpPacket      = &p->curr;
-        m_FreePacket     = p;
-        m_PacketConsumed = false;
-
-        return true;
-    } else {
+    if (!packet) {
         return false;
     }
+
+    /* The source has its own packet : what the one of the queue holds goes there */
+    av_packet_unref(m_TmpPacket);
+    av_packet_move_ref(m_TmpPacket, packet);
+    av_packet_free(&packet);
+
+    m_PacketConsumed = false;
+
+    return true;
 }
 
 } // namespace AV
