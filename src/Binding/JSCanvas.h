@@ -82,6 +82,7 @@ protected:
     NIDIUM_DECL_JSCALL(getContext);
     void JS_setMeasure(class JSParagraph *paragraph);
     void JS_setLayoutPosition(double left, double top);
+    void JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value);
     NIDIUM_DECL_JSGETTER(layoutWidth);
     NIDIUM_DECL_JSGETTER(layoutHeight);
     NIDIUM_DECL_JSGETTER(layoutLeft);

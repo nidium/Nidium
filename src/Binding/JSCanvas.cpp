@@ -97,6 +97,8 @@ struct LayoutLength
     float value = 0;
 };
 
+bool ToLayoutLength(JSContext *cx, JS::HandleValue val, LayoutLength *out);
+
 bool ReadLayoutLength(JSContext *cx, JS::HandleObject style, const char *name, LayoutLength *out)
 {
     JS::RootedValue val(cx);
@@ -106,6 +108,13 @@ bool ReadLayoutLength(JSContext *cx, JS::HandleObject style, const char *name, L
     if (!JS_GetProperty(cx, style, name, &val)) {
         return false;
     }
+
+    return ToLayoutLength(cx, val, out);
+}
+
+bool ToLayoutLength(JSContext *cx, JS::HandleValue val, LayoutLength *out)
+{
+    *out = LayoutLength();
 
     if (val.isNumber()) {
         if (!std::isnan(val.toNumber())) {
@@ -216,6 +225,73 @@ void JSCanvas::JS_setLayoutPosition(double left, double top)
 {
     YGNodeStyleSetPosition(m_CanvasHandler->m_YogaRef, YGEdgeLeft, left);
     YGNodeStyleSetPosition(m_CanvasHandler->m_YogaRef, YGEdgeTop, top);
+}
+
+/*
+    setLayoutLength(which, value) : one length of the style given by
+    setLayout(), alone, with the same values (a number of pixels, "50%",
+    "auto", undefined). |which| : 0 to 3 for "top", "right", "bottom" and
+    "left", 4 "width", 5 "height", 6 "minWidth", 7 "minHeight", 8 "maxWidth",
+    9 "maxHeight". What an animation changes at each frame : setLayout()
+    reads some forty properties.
+*/
+void JSCanvas::JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value)
+{
+    static const YGEdge edges[] = { YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft };
+    YGNodeRef node = m_CanvasHandler->m_YogaRef;
+    LayoutLength length;
+
+    if (!ToLayoutLength(cx, value, &length)) {
+        JS_ClearPendingException(cx);
+        return;
+    }
+
+    const bool points = length.kind == LayoutLength::kPoints, percent = length.kind == LayoutLength::kPercent;
+
+    switch (which) {
+        case 0: case 1: case 2: case 3:
+            if (points) {
+                YGNodeStyleSetPosition(node, edges[which], length.value);
+            } else if (percent) {
+                YGNodeStyleSetPositionPercent(node, edges[which], length.value);
+            } else {
+                YGNodeStyleSetPositionAuto(node, edges[which]);
+            }
+            break;
+        case 4:
+            if (points) {
+                YGNodeStyleSetWidth(node, length.value);
+            } else if (percent) {
+                YGNodeStyleSetWidthPercent(node, length.value);
+            } else {
+                YGNodeStyleSetWidthAuto(node);
+            }
+            break;
+        case 5:
+            if (points) {
+                YGNodeStyleSetHeight(node, length.value);
+            } else if (percent) {
+                YGNodeStyleSetHeightPercent(node, length.value);
+            } else {
+                YGNodeStyleSetHeightAuto(node);
+            }
+            break;
+#define LAYOUT_LIMIT(index, setter) \
+        case index: \
+            if (percent) { \
+                setter##Percent(node, length.value); \
+            } else { \
+                setter(node, points ? length.value : YGUndefined); \
+            } \
+            break;
+        LAYOUT_LIMIT(6, YGNodeStyleSetMinWidth)
+        LAYOUT_LIMIT(7, YGNodeStyleSetMinHeight)
+        LAYOUT_LIMIT(8, YGNodeStyleSetMaxWidth)
+        LAYOUT_LIMIT(9, YGNodeStyleSetMaxHeight)
+#undef LAYOUT_LIMIT
+        default:
+            break;
+    }
 }
 
 /*
@@ -1838,6 +1914,7 @@ JSFunctionSpec *JSCanvas::ListMethods()
         CLASSMAPPER_FN(JSCanvas, setLayout, 1),
         CLASSMAPPER_FN_TYPED(JSCanvas, setMeasure),
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutPosition),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutLength),
         JS_FS_END
     };
 
