@@ -16,7 +16,7 @@ Tests.register("AudioContext defaults", function() {
     Assert.equal(ctx.channels, 2);
     // The rate of the output device
     Assert(ctx.sampleRate >= 22050 && ctx.sampleRate <= 96000, "sample rate " + ctx.sampleRate);
-    Assert(ctx.backend == "cubeb" || ctx.backend == "portaudio", "backend " + ctx.backend);
+    Assert(ctx.backend.indexOf("cubeb/") == 0 || ctx.backend == "portaudio", "backend " + ctx.backend);
     // Nothing waits, only what the device takes if it's opened
     Assert(ctx.latency >= 0 && ctx.latency < 1, "latency " + ctx.latency);
     Assert.equal(ctx.underruns, 0);

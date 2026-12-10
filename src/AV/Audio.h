@@ -106,8 +106,8 @@ public:
         heard.
     */
     uint64_t getUnderruns();
-    /* The library that plays the sound, see AudioOutput */
-    static const char *getBackend();
+    /* The library that plays the sound, see AudioOutput::name() */
+    const char *getBackend();
     void wakeup(bool block = true);
     void shutdown();
     void lockSources();

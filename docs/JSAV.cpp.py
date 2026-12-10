@@ -556,7 +556,7 @@ FieldDoc( "AudioContext.underruns", """How many times the output device asked fo
     NO_Default
 )
 
-FieldDoc( "AudioContext.backend", """The library nidium was built with to play sound : `"cubeb"` or `"portaudio"`.""",
+FieldDoc( "AudioContext.backend", """What plays the sound : the library nidium was built with, `"portaudio"` or `"cubeb"`, the latter followed by the backend it picked on this machine (`"cubeb/audiounit-rust"` on macOS, `"cubeb/pulse"`, `"cubeb/alsa"`...).""",
     SeesDocs( "Audio|AudioContext|AudioContext.volume|AudioContext.bufferSize|AudioContext.channels|AudioContext.sampleRate" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Readonly,

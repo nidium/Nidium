@@ -526,7 +526,7 @@ uint64_t Audio::getUnderruns()
 
 const char *Audio::getBackend()
 {
-    return AudioOutput::Backend();
+    return m_Device ? m_Device->name() : AudioOutput::Backend();
 }
 
 /* |output| is an output of a node, |input| an input of another (or of the same) */

@@ -368,7 +368,7 @@ bool JSAudioContext::JSGetter_underruns(JSContext *cx,
 
 bool JSAudioContext::JSGetter_backend(JSContext *cx, JS::MutableHandleValue vp)
 {
-    JSString *name = JS_NewStringCopyZ(cx, Audio::getBackend());
+    JSString *name = JS_NewStringCopyZ(cx, m_Audio->getBackend());
 
     if (name == nullptr) {
         return false;

@@ -30,6 +30,12 @@ public:
     /* The library behind : "cubeb", "portaudio" */
     static const char *Backend();
 
+    /* The same, with what the library itself plays with : "cubeb/audiounit-rust" */
+    virtual const char *name()
+    {
+        return AudioOutput::Backend();
+    }
+
     virtual ~AudioOutput()
     {
     }

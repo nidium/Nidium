@@ -31,7 +31,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -255,6 +255,15 @@ Other tools:
   there plus what the device says it takes (`AudioContext.latency`; 0.11 s with the speakers of a display, most of
   it the device), and is what the clock of a source subtracts. `AudioContext.underruns` counts the times the
   device got less than it asked for while a source played: tests can tell a gap without hearing it.
+  On macOS cubeb plays with its backend in Rust (`AudioContext.backend` is `"cubeb/audiounit-rust"`), the one
+  Firefox uses and the only one that is maintained: a repository of its own, fetched as a dependency, copied
+  in the sources of cubeb and built by cargo with the crates its `Cargo.lock` names (downloaded when cmake
+  configures; bindgen needs the libclang of Xcode), without the private APIs of CoreAudio. The older one in
+  C++ is in the library too, and is the only one with `-DNIDIUM_CUBEB_RUST=OFF` (`"cubeb/audiounit"`; cubeb
+  says it will remove it). The executable then has two Rust libraries, this one and the one of SpiderMonkey,
+  each with its copy of the standard library: the linker warns about two duplicate symbols
+  (`rust_eh_personality`, `EMPTY_PANIC`) and keeps one, which is fine as long as both are built by the same
+  rustc.
   cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
   share without a lock is atomic (the flags of a source, its clock). The tests of what is played
   (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
@@ -360,7 +369,8 @@ as URL of a GitHub archive, only a commit.
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
-| cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch. Its C++ AudioUnit backend on macOS: the Rust ones (`BUILD_RUST_LIBS`, what Firefox uses) need their submodules, cargo, crates and bindgen |
+| cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch |
+| cubeb-coreaudio-rs | 840f69c | the macOS backend of cubeb, in Rust: the commit cubeb has as a submodule (`git ls-tree <commit> src/` in cubeb gives it), to update with it |
 | PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 
@@ -897,5 +907,7 @@ Already hit once, worth checking first when something behaves differently than o
   on it. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
   the queue thread with a mutex and a condition (`NIDIUM_PTHREAD_SIGNAL`), which a real-time thread shouldn't
   take. The packet of the audio source of a video (`VideoAudioSource`, `m_TmpPacket`) points into the queue of
-  the video and is also allocated by `initInternal()`, which leaks one. The Rust backends of cubeb.
+  the video and is also allocated by `initInternal()`, which leaks one. On Linux cubeb
+  would be built with its C backends (PulseAudio, ALSA): the one it maintains there is in Rust too
+  (cubeb-pulse-rs, see `cmake/Dependencies.cmake`).
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

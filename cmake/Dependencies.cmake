@@ -370,21 +370,53 @@ endif()
 # What plays the sound, see src/AV/AudioOutput.h. Only the one that is chosen is fetched
 if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
     # The audio output of Firefox. It has no release : a commit of its master branch (December 2026).
-    # Its Rust backends (BUILD_RUST_LIBS : submodules, and crates fetched by cargo) aren't built : on
-    # macOS it's its AudioUnit backend in C++, on Linux PulseAudio, ALSA, JACK or sndio, the ones whose
-    # headers are there, loaded when it starts (LAZY_LOAD_LIBS). The resampler of speex comes with it.
-    cmake_options(cubeb_off OFF BUILD_SHARED_LIBS BUILD_TESTS BUILD_TOOLS BUILD_RUST_LIBS USE_SANITIZERS)
+    # The resampler of speex comes with it.
+    #
+    # On macOS its backend is the one in Rust (NIDIUM_CUBEB_RUST), a repository of its own that cubeb
+    # has as a submodule : it's fetched at the commit cubeb names, copied where cubeb expects it and
+    # built by cargo, which downloads the crates its Cargo.lock names (one of them, coreaudio-sys,
+    # generates its bindings with bindgen : it needs the libclang of Xcode). Without private APIs of
+    # CoreAudio. The backend in C++, which cubeb says it will remove, is built too : cubeb falls back
+    # on it if the first one can't start, and it's the only one with -DNIDIUM_CUBEB_RUST=OFF.
+    #
+    # On Linux : PulseAudio, ALSA, JACK or sndio, the ones whose headers are there, loaded when it
+    # starts (LAZY_LOAD_LIBS). Its PulseAudio backend in Rust isn't built yet (never tried) :
+    # https://github.com/mozilla/cubeb-pulse-rs at e5e0b0ba8b02f1d017ee2f3e2ec47c33da865131, the same way.
+    cmake_options(cubeb_off OFF BUILD_SHARED_LIBS BUILD_TESTS BUILD_TOOLS USE_SANITIZERS)
     cmake_options(cubeb_on ON BUNDLE_SPEEX LAZY_LOAD_LIBS)
+    set(cubeb_steps "")
+    set(cubeb_depends "")
+    # The two builds are kept next to each other
+    set(cubeb_out out)
+    set(cubeb_libraries "")
+    if(NIDIUM_CUBEB_RUST AND APPLE)
+        nidium_dependency(cubeb-coreaudio-rs VERSION 840f69c
+            URL https://github.com/mozilla/cubeb-coreaudio-rs/archive/840f69c1b3f95accd582555e10abcef8ee67514b.tar.gz
+            SHA256 e80092c428a7d0bd4dc010f879d9e1d7352b7b92c72c3af95cf4fbe598098283)
+        set(cubeb_rust ../src/cubeb-coreaudio-rs)
+        # --locked : the versions and the checksums of Cargo.lock, or nothing
+        list(APPEND cubeb_steps
+            "rm -rf ${cubeb_rust} && cp -R '${NIDIUM_DEPS_DIR}/cubeb-coreaudio-rs' ${cubeb_rust}"
+            "cargo fetch --locked --manifest-path ${cubeb_rust}/Cargo.toml")
+        string(APPEND cubeb_on " -DBUILD_RUST_LIBS=ON -DNO_PRIVATE_APIS_IN_COREAUDIO=ON")
+        set(cubeb_depends DEPENDS cubeb-coreaudio-rs VARIANT rust)
+        set(cubeb_out out-rust)
+        list(APPEND cubeb_libraries src/cubeb-coreaudio-rs/target/release/libcubeb_coreaudio.a)
+    else()
+        string(APPEND cubeb_off " -DBUILD_RUST_LIBS=OFF")
+    endif()
     nidium_dependency(cubeb VERSION a68c257
         URL https://github.com/mozilla/cubeb/archive/a68c2574424a06f2058936b3e9aaca0c6cc655d3.tar.gz
         SHA256 9fd956fccebeb1b89aa3f446ee4dc2e39a9da8d8649435745375892d142ae4f7
-        BUILD_DIR out
-        BUILD "${cmake_configure}${cubeb_off}${cubeb_on} .."
+        BUILD_DIR ${cubeb_out}
+        BUILD ${cubeb_steps}
+              "${cmake_configure}${cubeb_off}${cubeb_on} .."
               "${cmake_build} --target cubeb"
-        INCLUDES include out/exports
-        LIBRARIES out/libcubeb.a)
+        ${cubeb_depends}
+        INCLUDES include ${cubeb_out}/exports
+        LIBRARIES ${cubeb_out}/libcubeb.a ${cubeb_libraries})
     if(APPLE)
-        foreach(framework AudioUnit CoreAudio CoreServices)
+        foreach(framework AudioUnit AudioToolbox CoreAudio CoreServices CoreFoundation)
             target_link_libraries(dep::cubeb INTERFACE "-framework ${framework}")
         endforeach()
     else()

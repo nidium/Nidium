@@ -42,6 +42,9 @@ option(NIDIUM_AUDIO "Frontend: audio and video" ON)
 # What plays the sound (src/AV/AudioOutput.h) : cubeb, or portaudio
 set(NIDIUM_AUDIO_BACKEND "cubeb" CACHE STRING "Frontend: the library of the audio output (cubeb, portaudio)")
 set_property(CACHE NIDIUM_AUDIO_BACKEND PROPERTY STRINGS cubeb portaudio)
+# cubeb has two backends for macOS : the one in Rust, which is the one Firefox uses and the one that is
+# maintained, and the older one in C++, which cubeb keeps for now and which needs neither cargo nor crates
+option(NIDIUM_CUBEB_RUST "cubeb: build its backend in Rust (macOS)" ${APPLE})
 if(NOT NIDIUM_AUDIO_BACKEND MATCHES "^(cubeb|portaudio)$")
     message(FATAL_ERROR "NIDIUM_AUDIO_BACKEND is cubeb or portaudio, not '${NIDIUM_AUDIO_BACKEND}'")
 endif()

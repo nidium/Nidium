@@ -5,6 +5,10 @@
 */
 #include "AudioOutput.h"
 
+#include <string.h>
+
+#include <string>
+
 #include <cubeb/cubeb.h>
 
 #include "Core/Utils.h"
@@ -37,7 +41,15 @@ public:
             return false;
         }
 
+        /* The backend it picked, among the ones it was built with */
+        m_Name = std::string("cubeb/") + cubeb_get_backend_id(m_Context);
+
         return true;
+    }
+
+    const char *name() override
+    {
+        return m_Name.c_str();
     }
 
     ~CubebOutput() override
@@ -176,6 +188,7 @@ private:
     Callback m_Callback    = nullptr;
     void *m_User           = nullptr;
     int m_SampleRate       = 0;
+    std::string m_Name;
 };
 // }}}
 
