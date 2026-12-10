@@ -16,7 +16,7 @@
 #include <sys/socket.h>
 
 #include <portaudio.h>
-#include "pa_ringbuffer.h"
+#include "RingBuffer.h"
 
 extern "C" {
 #include "libavformat/avformat.h"
@@ -56,7 +56,7 @@ Audio::Audio(ape_global *n,
              unsigned int sampleRate)
     : m_Net(n), m_SourcesCount(0), m_PlaybackStartTime(0),
       m_PlaybackConsumedFrame(0), m_Output(NULL), m_InputStream(NULL),
-      m_OutputStream(NULL), m_rBufferOutData(NULL), m_volume(1),
+      m_OutputStream(NULL), m_volume(1),
       m_QueueFreeLock(false), m_SharedMsgFlush(false),
       m_ThreadShutdown(false), m_Sources(NULL)
 {
@@ -104,18 +104,10 @@ Audio::Audio(ape_global *n,
     m_OutputParameters = new AudioParameters(
         bufferSize, actualBufferSize, channels, Audio::FLOAT32, sampleRate);
 
-    /*
-     * Portaudio ring buffer require a power of two
-     * for the number of elements in the ring buffer
-     */
     uint32_t count = upperPow2(actualBufferSize * NIDIUM_AUDIO_BUFFER_MULTIPLIER
                                * channels);
 
-    m_rBufferOut     = new PaUtilRingBuffer();
-    m_rBufferOutData = static_cast<float *>(calloc(count, Audio::FLOAT32));
-
-    PaUtil_InitializeRingBuffer(m_rBufferOut, Audio::FLOAT32,
-                                count / Audio::FLOAT32, m_rBufferOutData);
+    m_rBufferOut = new RingBuffer(Audio::FLOAT32, count / Audio::FLOAT32);
 
     pthread_create(&m_ThreadQueue, NULL, Audio::queueThread, this);
 }
@@ -181,8 +173,7 @@ void *Audio::queueThread(void *args)
                          j++) {
                         audio->m_Output->m_Frames[j][i]
                             *= audio->m_Muted ? 0 : audio->m_volume;
-                        PaUtil_WriteRingBuffer(audio->m_rBufferOut,
-                                               &audio->m_Output->m_Frames[j][i],
+                        audio->m_rBufferOut->write(&audio->m_Output->m_Frames[j][i],
                                                1);
                     }
                 }
@@ -425,8 +416,8 @@ int Audio::paOutputCallbackMethod(const void *inputBuffer,
 
     float *out   = static_cast<float *>(outputBuffer);
     int channels = m_OutputParameters->m_Channels;
-    ring_buffer_size_t avail
-        = PaUtil_GetRingBufferReadAvailable(m_rBufferOut) / channels;
+    long avail
+        = static_cast<long>(m_rBufferOut->readAvailable()) / channels;
     avail    = framesPerBuffer > avail ? avail : framesPerBuffer;
     int left = framesPerBuffer - avail;
 
@@ -443,7 +434,7 @@ int Audio::paOutputCallbackMethod(const void *inputBuffer,
         m_PlaybackConsumedFrame += framesPerBuffer;
     }
 
-    PaUtil_ReadRingBuffer(m_rBufferOut, out, avail * channels);
+    m_rBufferOut->read(out, avail * channels);
 
 
     for (unsigned int i = 0; i < left * channels; i++) {
@@ -489,8 +480,8 @@ bool Audio::haveSourceActive(bool excludeExternal)
 
 double Audio::getLatency()
 {
-    ring_buffer_size_t queuedAudio
-        = PaUtil_GetRingBufferReadAvailable(m_rBufferOut);
+    long queuedAudio
+        = static_cast<long>(m_rBufferOut->readAvailable());
     double nidiumAudioLatency
         = (((queuedAudio) * (1.0 / m_OutputParameters->m_SampleRate))
            / m_OutputParameters->m_Channels);
@@ -710,7 +701,7 @@ void Audio::postMessage(AudioMessageCallback cbk, void *custom)
 
 bool Audio::canWriteFrame()
 {
-    return PaUtil_GetRingBufferWriteAvailable(m_rBufferOut)
+    return static_cast<long>(m_rBufferOut->writeAvailable())
            >= m_OutputParameters->m_FramesPerBuffer
                   * m_OutputParameters->m_Channels;
 }
@@ -734,8 +725,6 @@ Audio::~Audio()
     }
 
     Pa_Terminate();
-
-    free(m_rBufferOutData);
 
     delete m_OutputParameters;
     delete m_rBufferOut;

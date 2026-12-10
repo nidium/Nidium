@@ -319,7 +319,7 @@ public:
 
     AudioParameters *m_OutputParameters;
     pthread_cond_t *m_BufferNotEmpty;
-    PaUtilRingBuffer *m_rBufferOut;
+    RingBuffer *m_rBufferOut;
     AVReader *m_Reader;
     bool m_ExternallyManaged;
     bool m_Playing;
@@ -406,7 +406,6 @@ private:
     SwrContext *m_SwrCtx;
 
     unsigned char *m_AvioBuffer;
-    void *m_rBufferOutData;
 };
 // }}}
 

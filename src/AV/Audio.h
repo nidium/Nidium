@@ -14,7 +14,6 @@
 
 #include "AV.h"
 
-struct PaUtilRingBuffer;
 struct PaStreamCallbackTimeInfo;
 typedef void PaStream;
 typedef unsigned long PaStreamCallbackFlags;
@@ -37,6 +36,7 @@ namespace AV {
     }
 
 class AudioSource;
+class RingBuffer;
 class AudioNode;
 class AudioNodeTarget;
 class NodeLink;
@@ -137,7 +137,6 @@ private:
 
     PaStream *m_InputStream;
     PaStream *m_OutputStream;
-    float *m_rBufferOutData;
     float m_volume;
     /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */
     bool m_Muted = false;
@@ -146,7 +145,7 @@ private:
     NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveSpace)
     NIDIUM_PTHREAD_VAR_DECL(m_QueueMessagesFlushed)
     pthread_mutex_t m_ShutdownLock, m_RecurseLock, m_SourcesLock;
-    PaUtilRingBuffer *m_rBufferOut;
+    RingBuffer *m_rBufferOut;
     bool m_HaveData, m_NotEmpty;
     bool m_QueueFreeLock;
     uint64_t m_Round = 0;

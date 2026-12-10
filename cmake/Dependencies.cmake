@@ -372,15 +372,13 @@ set(portaudio_options
 if(APPLE)
     string(APPEND portaudio_options " --disable-mac-universal")
 endif()
-# pa_ringbuffer.c is compiled in libnidium
 nidium_dependency(portaudio VERSION 19.7.0
     URL https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz
     SHA256 47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def
     BUILD "sed -i.bak 's/ -Werror//' configure"
           "./configure ${portaudio_options}"
           "make -j1 lib/libportaudio.la"
-    INCLUDES include src/common
-    FILES src/common/pa_ringbuffer.c
+    INCLUDES include
     LIBRARIES lib/.libs/libportaudio.a)
 if(APPLE)
     foreach(framework CoreAudio CoreAudioKit AudioToolbox AudioUnit)

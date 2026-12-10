@@ -12,7 +12,7 @@
 #include <math.h>
 #include <pthread.h>
 
-#include <pa_ringbuffer.h>
+#include "RingBuffer.h"
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -44,7 +44,7 @@ Video::Video(ape_global *n)
       m_LastPts(0), m_VideoClock(0.0f), m_AudioClock(0.0f), m_LastDelay(0),
       m_Playing(false), m_Stopped(false), m_Width(0), m_Height(0),
       m_SwsCtx(NULL), m_CodecCtx(NULL), m_VideoStream(-1), m_AudioStream(-1),
-      m_rBuff(NULL), m_Buff(NULL), m_AvioBuffer(NULL), m_FramesIdx(0),
+      m_rBuff(NULL), m_AvioBuffer(NULL), m_FramesIdx(0),
       m_DecodedFrame(NULL), m_Reader(NULL),
       m_Audio(NULL), m_Buffering(false), m_ThreadCreated(false),
       m_DoSetSize(false), m_NewWidth(0),
@@ -250,18 +250,10 @@ int Video::openInitInternal()
     m_LastDelay = 40e-3; // 40ms, default delay between frames a 30fps
 
     // Ringbuffer that hold reference to decoded frames
-    m_rBuff = new PaUtilRingBuffer();
-    m_Buff
-        = (uint8_t *)malloc(sizeof(Video::Frame) * NIDIUM_VIDEO_BUFFER_SAMPLES);
+    m_rBuff = new RingBuffer(sizeof(Video::Frame), NIDIUM_VIDEO_BUFFER_SAMPLES);
 
-    if (m_Buff == NULL) {
+    if (!m_rBuff->valid()) {
         DPRINT("Failed to alloc buffer\n");
-        return ERR_OOM;
-    }
-
-    if (0 > PaUtil_InitializeRingBuffer(m_rBuff, sizeof(Video::Frame),
-                                        NIDIUM_VIDEO_BUFFER_SAMPLES, m_Buff)) {
-        DPRINT("Failed to init ringbuffer\n");
         return ERR_OOM;
     }
 
@@ -800,8 +792,8 @@ void Video::displayFrame()
     {
         PthreadAutoLock lock(&v->m_FramesLock);
 
-        while (!haveFrame && PaUtil_GetRingBufferReadAvailable(v->m_rBuff) > 0) {
-            PaUtil_ReadRingBuffer(v->m_rBuff, (void *)&frame, 1);
+        while (!haveFrame && static_cast<long>(v->m_rBuff->readAvailable()) > 0) {
+            v->m_rBuff->read((void *)&frame, 1);
             haveFrame = (frame.serial == v->m_SeekSerial);
 
             if (!haveFrame) {
@@ -1106,7 +1098,7 @@ void *Video::decode(void *args)
                 bool audioFailed = !v->processAudio();
 #ifdef DEBUG_PRINT
                 DPRINT("audioFailed=%d videoFailed=%d videoAvail=%ld\n", audioFailed,
-                       videoFailed, PaUtil_GetRingBufferWriteAvailable(v->m_rBuff));
+                       videoFailed, static_cast<long>(v->m_rBuff->writeAvailable()));
 #else
                 (void)videoFailed;
                 (void)audioFailed;
@@ -1193,8 +1185,8 @@ bool Video::processVideo()
         }
     }
 
-    while (PaUtil_GetRingBufferWriteAvailable(m_rBuff) > 0) {
-        //DPRINT("in loop i=%d avail=%ld", i, PaUtil_GetRingBufferWriteAvailable(m_rBuff));
+    while (static_cast<long>(m_rBuff->writeAvailable()) > 0) {
+        //DPRINT("in loop i=%d avail=%ld", i, static_cast<long>(m_rBuff->writeAvailable()));
         int gotFrame;
 
         if (m_DoSemek) {
@@ -1243,7 +1235,7 @@ bool Video::processVideo()
     }
 
     //DPRINT("process video over");
-    return PaUtil_GetRingBufferWriteAvailable(m_rBuff) != 0;
+    return static_cast<long>(m_rBuff->writeAvailable()) != 0;
 }
 
 /*
@@ -1371,7 +1363,7 @@ bool Video::processFrame(AVFrame *avFrame)
 
     // Write frame to rBuff, the frame will be consumed
     // later by Video::display() (UI Thread)
-    if (PaUtil_WriteRingBuffer(m_rBuff, &frame, 1) != 1) {
+    if (m_rBuff->write(&frame, 1) != 1) {
         /* Full : the callers check that it isn't */
         this->releaseFrame(frame.index);
 
@@ -1705,8 +1697,8 @@ void Video::flushBuffers()
     PthreadAutoLock lock(&m_FramesLock);
     Frame frame;
 
-    while (PaUtil_GetRingBufferReadAvailable(m_rBuff) > 0) {
-        PaUtil_ReadRingBuffer(m_rBuff, (void *)&frame, 1);
+    while (static_cast<long>(m_rBuff->readAvailable()) > 0) {
+        m_rBuff->read((void *)&frame, 1);
         m_FrameUsed[frame.index] = false;
     }
 }
@@ -1792,7 +1784,6 @@ void Video::closeInternal(bool reset)
 
     sws_free_context(&m_SwsCtx);
 
-    free(m_Buff);
     free(m_Filename);
 
     m_rBuff          = NULL;
@@ -1800,7 +1791,6 @@ void Video::closeInternal(bool reset)
     m_TransferFrame  = NULL;
     m_DecodedFrame   = NULL;
     m_SwsCtx         = NULL;
-    m_Buff           = NULL;
     m_Container      = NULL;
     m_Reader         = NULL;
     m_AvioBuffer     = NULL;

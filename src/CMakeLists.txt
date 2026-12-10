@@ -275,9 +275,7 @@ if(NIDIUM_AUDIO)
         Binding/JSAV.cpp
         Binding/JSVideo.cpp
 
-        Graphics/VideoFrameImage.cpp
-
-        ${NIDIUM_DEPS_DIR}/portaudio/src/common/pa_ringbuffer.c)
+        Graphics/VideoFrameImage.cpp)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
     target_link_libraries(nidiumfrontend PUBLIC
         dep::portaudio dep::ffmpeg)

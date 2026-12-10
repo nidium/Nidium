@@ -26,7 +26,6 @@ extern "C" {
 struct AVFormatContext;
 struct AVIOContext;
 struct AVDictionary;
-struct PaUtilRingBuffer;
 
 namespace Nidium {
 namespace AV {

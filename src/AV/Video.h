@@ -20,7 +20,6 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 }
 
-struct PaUtilRingBuffer;
 struct AVFormatContext;
 struct AVCodecContext;
 struct AVFrame;
@@ -58,6 +57,7 @@ typedef void (*VideoCallback)(AVFrame *frame, void *custom);
 
 // {{{ Video
 class VideoAudioSource;
+class RingBuffer;
 class Video : public AVSource
 {
     friend class VideoAudioSource;
@@ -139,8 +139,7 @@ public:
     int m_VideoStream;
     int m_AudioStream;
 
-    PaUtilRingBuffer *m_rBuff;
-    uint8_t *m_Buff;
+    RingBuffer *m_rBuff;
     unsigned char *m_AvioBuffer;
     /*
         A frame of the pool refers to the buffers of the decoder (or holds

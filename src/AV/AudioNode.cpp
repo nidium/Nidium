@@ -12,7 +12,7 @@
 #include <stdbool.h>
 #include <math.h>
 
-#include <pa_ringbuffer.h>
+#include "RingBuffer.h"
 
 
 extern "C" {
@@ -898,7 +898,7 @@ AudioSource::AudioSource(int out, Audio *audio, bool external)
       m_TmpPacket(NULL), m_Clock(0), m_FrameConsumed(true),
       m_PacketConsumed(true), m_SamplesConsumed(0), m_AudioStream(-1),
       m_FailedDecoding(0), m_SwrCtx(NULL),
-      m_AvioBuffer(NULL), m_rBufferOutData(NULL)
+      m_AvioBuffer(NULL)
 {
     m_DoSemek = false;
     m_Seeking = false;
@@ -1189,18 +1189,9 @@ int AudioSource::initInternal()
 
     // Init output buffer
     int bufferSize = m_Audio->m_OutputParameters->m_BufferSize;
-    m_rBufferOut = new PaUtilRingBuffer();
-    if (!(m_rBufferOutData = calloc(bufferSize * NIDIUM_AUDIO_BUFFER_MULTIPLIER,
-                                    Audio::FLOAT32 * m_OutCount))) {
-        return ERR_OOM;
-    }
-
-    if (0 > PaUtil_InitializeRingBuffer(
-                static_cast<PaUtilRingBuffer *>(m_rBufferOut),
-                (Audio::FLOAT32 * m_OutCount),
-                bufferSize * NIDIUM_AUDIO_BUFFER_MULTIPLIER,
-                m_rBufferOutData)) {
-        fprintf(stderr, "Failed to init output ringbuffer\n");
+    m_rBufferOut   = new RingBuffer(Audio::FLOAT32 * m_OutCount,
+                                  bufferSize * NIDIUM_AUDIO_BUFFER_MULTIPLIER);
+    if (!m_rBufferOut->valid()) {
         return ERR_OOM;
     }
 
@@ -1252,7 +1243,7 @@ int AudioSource::initInternal()
 int AudioSource::avail()
 {
     return m_Opened ? static_cast<int>(
-                          PaUtil_GetRingBufferReadAvailable(m_rBufferOut))
+                          static_cast<long>(m_rBufferOut->readAvailable()))
                     : 0;
 }
 
@@ -1348,7 +1339,7 @@ bool AudioSource::work()
         return false;
     }
 
-    ring_buffer_size_t avail = PaUtil_GetRingBufferWriteAvailable(m_rBufferOut);
+    long avail = static_cast<long>(m_rBufferOut->writeAvailable());
 
     if (avail < m_Audio->m_OutputParameters->m_FramesPerBuffer) {
         SPAM(
@@ -1370,7 +1361,7 @@ bool AudioSource::work()
         return true;
     }
 
-    avail     = PaUtil_GetRingBufferWriteAvailable(m_rBufferOut);
+    avail     = static_cast<long>(m_rBufferOut->writeAvailable());
     int write = avail > m_Audio->m_OutputParameters->m_FramesPerBuffer
                     ? m_Audio->m_OutputParameters->m_FramesPerBuffer
                     : avail;
@@ -1569,8 +1560,7 @@ int AudioSource::resample(int destSamples)
         write = destSamples > avail ? avail : destSamples;
         write -= copied;
 
-        PaUtil_WriteRingBuffer(
-            m_rBufferOut, m_TmpFrame.data + m_SamplesConsumed * channels,
+        m_rBufferOut->write(m_TmpFrame.data + m_SamplesConsumed * channels,
             write);
 
         copied += write;
@@ -1596,8 +1586,8 @@ double AudioSource::getClock()
 {
     if (!m_Opened) return 0;
 
-    ring_buffer_size_t decodedSamples
-        = PaUtil_GetRingBufferReadAvailable(m_rBufferOut);
+    long decodedSamples
+        = static_cast<long>(m_rBufferOut->readAvailable());
     double decodedDuration
         = decodedSamples * (1.0 / m_Audio->m_OutputParameters->m_SampleRate);
 
@@ -1613,14 +1603,14 @@ double AudioSource::getClock()
 
 double AudioSource::drop(double sec)
 {
-    ring_buffer_size_t drop
+    long drop
         = ceil(sec / 1.0 * m_Audio->m_OutputParameters->m_SampleRate);
     /* Not the thread that usually reads it, see flushRing() */
     std::unique_lock<std::mutex> lock(m_RingMutex);
-    ring_buffer_size_t avail      = PaUtil_GetRingBufferReadAvailable(m_rBufferOut);
-    ring_buffer_size_t actualDrop = drop > avail ? avail : drop;
+    long avail      = static_cast<long>(m_rBufferOut->readAvailable());
+    long actualDrop = drop > avail ? avail : drop;
 
-    PaUtil_AdvanceRingBufferReadIndex(m_rBufferOut, actualDrop);
+    m_rBufferOut->skip(actualDrop);
     lock.unlock();
 
     double actualDropDuration
@@ -1723,7 +1713,7 @@ void AudioSource::flushRing()
 {
     std::lock_guard<std::mutex> lock(m_RingMutex);
 
-    PaUtil_FlushRingBuffer(m_rBufferOut);
+    m_rBufferOut->flush();
 }
 
 /* Drop the samples the converter holds, and let it start again after the end of a file */
@@ -1750,7 +1740,7 @@ bool AudioSource::isReady()
 
     std::lock_guard<std::mutex> lock(m_RingMutex);
 
-    return PaUtil_GetRingBufferReadAvailable(m_rBufferOut)
+    return static_cast<long>(m_rBufferOut->readAvailable())
            > m_Audio->m_OutputParameters->m_FramesPerBuffer;
 }
 
@@ -1776,7 +1766,7 @@ bool AudioSource::process()
 
     // Make sure enough data is available
     if (m_Audio->m_OutputParameters->m_FramesPerBuffer
-        >= PaUtil_GetRingBufferReadAvailable(m_rBufferOut)) {
+        >= static_cast<long>(m_rBufferOut->readAvailable())) {
         lock.unlock();
 
         this->silence();
@@ -1791,7 +1781,7 @@ bool AudioSource::process()
             this->sendEvent(SOURCE_EVENT_EOF, 0, true);
         }
         SPAM(("Not enough data to read %ld\n",
-              PaUtil_GetRingBufferReadAvailable(m_rBufferOut)));
+              static_cast<long>(m_rBufferOut->readAvailable())));
 
         /* The end of the file, or a seek that just emptied the buffer */
         return true;
@@ -1807,7 +1797,7 @@ bool AudioSource::process()
         tmp = static_cast<float *>(
             malloc(m_Audio->m_OutputParameters->m_BufferSize * m_OutCount));
 
-        PaUtil_ReadRingBuffer(m_rBufferOut, tmp,
+        m_rBufferOut->read(tmp,
                               m_Audio->m_OutputParameters->m_FramesPerBuffer);
 
         for (int i = 0; i < m_Audio->m_OutputParameters->m_FramesPerBuffer;
@@ -1820,7 +1810,7 @@ bool AudioSource::process()
 
         free(tmp);
     } else {
-        PaUtil_ReadRingBuffer(m_rBufferOut, m_Frames[0],
+        m_rBufferOut->read(m_Frames[0],
                               m_Audio->m_OutputParameters->m_FramesPerBuffer);
     }
 
@@ -1869,12 +1859,8 @@ void AudioSource::closeInternal(bool reset)
             this->freeIOContext();
         }
 
-        this->flushRing();
-        free(m_rBufferOutData);
-
-        m_CodecCtx       = NULL;
-        m_SwrCtx         = NULL;
-        m_rBufferOutData = NULL;
+        m_CodecCtx = NULL;
+        m_SwrCtx   = NULL;
     } else {
         if (!m_ExternallyManaged && m_Reader != NULL) {
             /* Null when FFmpeg failed to open it : it frees it then */
