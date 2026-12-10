@@ -205,6 +205,12 @@ nidium_dependency(rapidxml VERSION 1.13
     PATCHES ${patches}/rapidxml.patch
     INCLUDES .)
 
+# The text shaper used by Skia (skparagraph), at the commit Skia m159 uses. Only its
+# sources : cmake/skia compiles them in libskia.a
+nidium_dependency(harfbuzz VERSION 13.1.0
+    URL https://github.com/harfbuzz/harfbuzz/archive/9cb1fee51069b206effb4736e443b038d230789d.tar.gz
+    SHA256 3452a7e5d7297d8526ae4bcc59c9913b9141cc3bc45204d250016e5ba528e612)
+
 # Skia and ANGLE : the same branch of Chrome (m159 is chromium/8154), from their mirrors
 # on GitHub because the archives of googlesource.com aren't stable.
 set(skia_url https://github.com/google/skia/archive/0cd6a16081498b2188f2ddb680e7d17f2e951fe5.tar.gz)
@@ -223,21 +229,31 @@ if(APPLE)
             string(APPEND skia_flags " -DCMAKE_${lang}_FLAGS=-fsanitize=address")
         endforeach()
     endif()
-    # cmake/skia replaces GN : no depot_tools, no third party sources
+    # cmake/skia replaces GN : no depot_tools, no third party sources.
+    # The bidi files of ICU are the ones that come with SpiderMonkey (fetched above ;
+    # not a dependency of the build, which would build Skia again for each variant
+    # of SpiderMonkey)
+    string(CONCAT skia_text " -DHARFBUZZ_SRC='${NIDIUM_DEPS_DIR}/harfbuzz'"
+        " -DICU_SRC='${NIDIUM_DEPS_DIR}/spidermonkey/intl/icu/source'")
     nidium_dependency(skia VERSION m159
         URL ${skia_url}
         SHA256 ${skia_sha256}
+        PATCHES ${patches}/skia_tokenizer.patch
         ${skia_variant}
         BUILD_DIR ${skia_out}
-        BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia' '${CMAKE_SOURCE_DIR}/cmake/skia'"
+        BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"
               "${cmake_build}"
+        DEPENDS harfbuzz
         WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
         LIBRARIES ${skia_out}/libskia.a
         LINK "-framework Metal" "-framework Foundation")
 else()
-    # Never built since Skia was updated
+    # Never built since Skia was updated. The text modules (skparagraph, skshaper,
+    # skunicode with ICU) are libraries of their own with GN.
     string(JOIN " " skia_args
         "is_official_build=true" "skia_enable_pdf=false"
+        "skia_enable_skparagraph=true" "skia_enable_skshaper=true"
+        "skia_use_harfbuzz=true" "skia_use_icu=true"
         "skia_use_system_expat=false" "skia_use_system_icu=false" "skia_use_system_harfbuzz=false"
         "skia_use_system_libjpeg_turbo=false" "skia_use_system_libpng=false"
         "skia_use_system_libwebp=false" "skia_use_system_zlib=false"
@@ -248,8 +264,10 @@ else()
         BUILD "'${Python3_EXECUTABLE}' tools/git-sync-deps"
               "'${Python3_EXECUTABLE}' bin/fetch-gn"
               "bin/gn gen out/Static --args='${skia_args}'"
-              "ninja -C out/Static skia"
-        LIBRARIES out/Static/libskia.a)
+              "ninja -C out/Static skia skparagraph skshaper skunicode_core skunicode_icu"
+        LIBRARIES out/Static/libskparagraph.a out/Static/libskshaper.a out/Static/libskunicode_icu.a
+                  out/Static/libskunicode_core.a out/Static/libskia.a out/Static/libharfbuzz.a
+                  out/Static/libicu.a)
     target_link_libraries(dep::skia INTERFACE -lfreetype -lfontconfig)
 endif()
 # The first directory has the SkUserConfig.h of nidium, which replaces the one of Skia

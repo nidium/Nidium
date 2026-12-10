@@ -225,6 +225,7 @@ protected:
     void JS_onerror();
     void JS_fillRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry);
     NIDIUM_DECL_JSCALL(fillText);
+    void JS_drawParagraph(class JSParagraph &paragraph, double x, double y);
     NIDIUM_DECL_JSCALL(strokeText);
     void JS_strokeRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry);
     void JS_clearRect(double x, double y, double width, double height);

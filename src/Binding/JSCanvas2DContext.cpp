@@ -25,6 +25,7 @@
 #include "Binding/JSCanvas.h"
 #include "Binding/JSDocument.h"
 #include "Binding/JSImage.h"
+#include "Binding/JSParagraph.h"
 
 #ifdef NIDIUM_METAL
 #include "Graphics/ShaderLayer.h"
@@ -474,6 +475,13 @@ bool Canvas2DContext::JS_fillText(JSContext *cx, JS::CallArgs &args)
     m_Skia->drawText(text.ptr(), x, y);
 
     return true;
+}
+
+/* drawParagraph(paragraph, x, y) : the text as it was laid out, its top left corner at this point */
+void Canvas2DContext::JS_drawParagraph(JSParagraph &paragraph, double x, double y)
+{
+    m_Skia->willDraw();
+    paragraph.paragraph()->paint(m_Skia->getCanvas(), x, y);
 }
 
 bool Canvas2DContext::JS_strokeText(JSContext *cx, JS::CallArgs &args)
@@ -1958,6 +1966,7 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
         CLASSMAPPER_FN_TYPED(Canvas2DContext, onerror),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, fillRect),
         CLASSMAPPER_FN(Canvas2DContext, fillText, 3),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, drawParagraph),
         CLASSMAPPER_FN(Canvas2DContext, strokeText, 3),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, strokeRect),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, clearRect),

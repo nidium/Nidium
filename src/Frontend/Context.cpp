@@ -16,6 +16,7 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSDocument.h"
 #include "Binding/JSCanvas.h"
+#include "Binding/JSParagraph.h"
 #include "Binding/JSWindow.h"
 #include "Binding/JSProcess.h"
 #include "Binding/JSImageData.h"
@@ -238,6 +239,8 @@ void Context::loadNativeObjects(int width, int height)
     Canvas2DContext::RegisterObject(cx);
     JSCanvas::RegisterObject(cx);
     JSImage::RegisterObject(cx);
+    JSTextStyle::RegisterObject(cx);
+    JSParagraph::RegisterObject(cx);
     JSImageData::RegisterObject(cx);
     JSNML::RegisterObject(cx);
 #ifdef NIDIUM_AUDIO_ENABLED
@@ -540,6 +543,15 @@ bool Context::frame(bool draw)
     m_CanvasOrderedEvents.clear();
 
     m_RootHandler->computeLayoutPositions();
+
+    /*
+        What is placed from the result of the layout (the boxes inside the
+        lines of a text) : laid out again, until nothing moves
+    */
+    for (int pass = 0; pass < 4 && m_JSWindow->callAfterLayout(); pass++) {
+        m_RootHandler->computeLayoutPositions();
+    }
+
     /* Build the composition list */
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
 

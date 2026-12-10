@@ -14,6 +14,7 @@
 
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Graphics/Paragraph.h"
 
 using Nidium::Core::Args;
 using Nidium::Frontend::Context;
@@ -89,6 +90,73 @@ CanvasHandler::CanvasHandler(float width,
 
     m_Content.scrollLeft = 0;
     m_Content.scrollTop  = 0;
+}
+
+/* What Yoga calls for a canvas measured by its text */
+static YGSize MeasureParagraph(YGNodeConstRef node, float width, YGMeasureMode widthMode,
+                               float height, YGMeasureMode heightMode)
+{
+    CanvasHandler *handler = static_cast<CanvasHandler *>(YGNodeGetContext(node));
+    Paragraph *paragraph   = handler ? handler->getMeasure() : nullptr;
+
+    if (!paragraph) {
+        return { 0, 0 };
+    }
+
+    Paragraph::Fit fit = widthMode == YGMeasureModeExactly ? Paragraph::Fit::kExactly
+                         : widthMode == YGMeasureModeAtMost ? Paragraph::Fit::kAtMost
+                         : Paragraph::Fit::kUnbounded;
+
+    /*
+        Yoga applies a maximal width to the size it is given, but doesn't
+        ask again for the height of the text at that width when nothing else
+        bounds it (an absolute canvas)
+    */
+    const YGValue maxWidth = YGNodeStyleGetMaxWidth(node);
+
+    if (maxWidth.unit == YGUnitPoint && fit != Paragraph::Fit::kExactly
+        && (fit == Paragraph::Fit::kUnbounded || maxWidth.value < width)) {
+        width = maxWidth.value;
+        fit   = Paragraph::Fit::kAtMost;
+    }
+
+    const SkSize size = paragraph->measure(width, fit);
+
+    return { size.width(), size.height() };
+}
+
+/* The baseline of its first line, for what is aligned on baselines */
+static float BaselineOfParagraph(YGNodeConstRef node, float width, float height)
+{
+    CanvasHandler *handler = static_cast<CanvasHandler *>(YGNodeGetContext(node));
+    Paragraph *paragraph   = handler ? handler->getMeasure() : nullptr;
+    skia::textlayout::Paragraph *text = paragraph ? paragraph->get() : nullptr;
+
+    return text ? text->getAlphabeticBaseline() : height;
+}
+
+void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
+{
+    if (paragraph && m_nChildren != 0) {
+        /* Yoga only measures leaves */
+        return;
+    }
+
+    m_Measure = std::move(paragraph);
+
+    if (m_Measure) {
+        YGNodeSetMeasureFunc(m_YogaRef, MeasureParagraph);
+        YGNodeSetBaselineFunc(m_YogaRef, BaselineOfParagraph);
+        /* The sizes it is given are rounded up : a narrower box would break its last word */
+        YGNodeSetNodeType(m_YogaRef, YGNodeTypeText);
+        /* Its text changed : the sizes Yoga remembers are the ones of the old one */
+        YGNodeMarkDirty(m_YogaRef);
+    } else if (YGNodeHasMeasureFunc(m_YogaRef)) {
+        YGNodeMarkDirty(m_YogaRef);
+        YGNodeSetMeasureFunc(m_YogaRef, nullptr);
+        YGNodeSetBaselineFunc(m_YogaRef, nullptr);
+        YGNodeSetNodeType(m_YogaRef, YGNodeTypeDefault);
+    }
 }
 
 void CanvasHandler::computeLayoutPositions()

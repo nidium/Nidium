@@ -85,6 +85,7 @@ public:
         there what changed since the last frame.
     */
     void callBeforeLayout();
+    bool callAfterLayout();
     /* A callback of requestAnimationFrame() waits for the next frame */
     bool hasFrameCallbacks() const
     {

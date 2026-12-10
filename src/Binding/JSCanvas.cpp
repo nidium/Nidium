@@ -16,6 +16,7 @@
 #include "Graphics/YogaEnums.h"
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Binding/JSParagraph.h"
 #include "Binding/JSWebGL.h"
 #include "Binding/JSEvents.h"
 #include "Binding/JSUtils.h"
@@ -197,6 +198,45 @@ YGAlign LayoutAlign(const std::string &value, YGAlign fallback)
     the properties of the canvas ("position", "left"...), nothing here is
     kept by the canvas nor changed by what it knows of positions.
 */
+/*
+    setMeasure(paragraph) : the canvas gets the size of this text, for the
+    width its parent gives it. Called again when the text changed. null :
+    the canvas is sized by its style again.
+*/
+void JSCanvas::JS_setMeasure(JSParagraph *paragraph)
+{
+    m_CanvasHandler->setMeasure(paragraph ? paragraph->paragraph() : nullptr);
+}
+
+/*
+    setLayoutPosition(left, top) : the "left" and "top" of the style given by
+    setLayout(), alone (setLayout() replaces the whole style)
+*/
+void JSCanvas::JS_setLayoutPosition(double left, double top)
+{
+    YGNodeStyleSetPosition(m_CanvasHandler->m_YogaRef, YGEdgeLeft, left);
+    YGNodeStyleSetPosition(m_CanvasHandler->m_YogaRef, YGEdgeTop, top);
+}
+
+/*
+    layoutWidth, layoutHeight, layoutLeft, layoutTop : what the last layout
+    gave the canvas, in its parent (getDimensions() without an object). NaN
+    before the first layout.
+*/
+#define LAYOUT_GETTER(name, function)                                        \
+    bool JSCanvas::JSGetter_##name(JSContext *cx, JS::MutableHandleValue vp) \
+    {                                                                        \
+        vp.setNumber(static_cast<double>(function(m_CanvasHandler->m_YogaRef))); \
+                                                                             \
+        return true;                                                         \
+    }
+
+LAYOUT_GETTER(layoutWidth, YGNodeLayoutGetWidth)
+LAYOUT_GETTER(layoutHeight, YGNodeLayoutGetHeight)
+LAYOUT_GETTER(layoutLeft, YGNodeLayoutGetLeft)
+LAYOUT_GETTER(layoutTop, YGNodeLayoutGetTop)
+#undef LAYOUT_GETTER
+
 bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
 {
     if (!args[0].isObject()) {
@@ -1794,6 +1834,8 @@ JSFunctionSpec *JSCanvas::ListMethods()
         CLASSMAPPER_FN_TYPED(JSCanvas, setScale),
         CLASSMAPPER_FN(JSCanvas, getDimensions, 0),
         CLASSMAPPER_FN(JSCanvas, setLayout, 1),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setMeasure),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutPosition),
         JS_FS_END
     };
 
@@ -1855,6 +1897,10 @@ JSPropertySpec *JSCanvas::ListProperties()
         CLASSMAPPER_PROP_GS(JSCanvas, aspectRatio),
 
         CLASSMAPPER_PROP_G(JSCanvas, idx),
+        CLASSMAPPER_PROP_G(JSCanvas, layoutWidth),
+        CLASSMAPPER_PROP_G(JSCanvas, layoutHeight),
+        CLASSMAPPER_PROP_G(JSCanvas, layoutLeft),
+        CLASSMAPPER_PROP_G(JSCanvas, layoutTop),
         CLASSMAPPER_PROP_G(JSCanvas, clientWidth),
         CLASSMAPPER_PROP_G(JSCanvas, clientHeight),
         CLASSMAPPER_PROP_G(JSCanvas, clientTop),

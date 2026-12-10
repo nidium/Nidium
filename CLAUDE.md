@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
-Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL: GLES on Metal on macOS, shader translation otherwise), Yoga 3 (layout), SDL3 (window/input), FFmpeg 9 + PortAudio
+Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL: GLES on Metal on macOS, shader translation otherwise), Yoga 3 (layout), HarfBuzz 13 (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 + PortAudio
 (audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with c-ares).
 
 Two products share the same core:
@@ -309,6 +309,7 @@ as URL of a GitHub archive, only a commit.
 | zlib | 1.4 | SpiderMonkey has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
+| HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
 | ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
@@ -355,7 +356,8 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
 
 ## Skia
 
-The sources are the unmodified `chrome/m159` branch. Include its headers from its root (`"include/core/SkCanvas.h"`).
+The sources are the `chrome/m159` branch with one patch (`patch/skia_tokenizer.patch`, see the text below). Include its
+headers from its root (`"include/core/SkCanvas.h"`).
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
   option that changes the public headers goes there, not in the `CMakeLists.txt` files.
@@ -389,6 +391,28 @@ The sources are the unmodified `chrome/m159` branch. Include its headers from it
   The images of the window keep what was drawn in them: a frame only draws what changed (see the frames, in
   Architecture).
 - Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
+- Text: `Graphics::Paragraph` is the rich text of Skia (skparagraph: styles, line breaking, bidi, fonts with fallback,
+  placeholders, shaped by HarfBuzz), exposed to JS as `Paragraph` and `TextStyle` (`Binding/JSParagraph.cpp`,
+  documented in `docs/JSParagraph.cpp.py`, tested by `tests/jsunittest/Paragraph.js`). `ctx.drawParagraph()` draws
+  one, and `canvas.setMeasure(paragraph)` makes it the measure function of the Yoga node of a canvas, which must be a
+  leaf: the height of a text is known during the layout, and its first baseline is the one of the canvas.
+  The 2D context keeps its own text functions (`fillText()`, `measureText()`: one font, no shaping).
+  - Offsets are UTF-16 code units, as in JS. Skia only gives the geometry of whole characters (grapheme clusters: an
+    emoji made of several, a letter and its accent): a range that cuts one has no rectangle. `Paragraph::cluster()`
+    gives the character of a code unit, `caret()` uses it.
+  - A paragraph that was laid out, drawn or asked for something is built: what is added after is ignored until
+    `begin()`. `layout(width)` does nothing for the width it already has, so call it before reading any geometry
+    (the measure function may have laid it out for another width since).
+  - On macOS the boundaries (lines, words, graphemes) come from CoreFoundation (`SK_UNICODE_APPLE_IMPLEMENTATION`)
+    and only the bidi files of ICU are compiled, from the sources that come with SpiderMonkey: the SDK has no ICU
+    headers, and the data of the ICU of SpiderMonkey has no break rules. The patch: Skia created a
+    `CFStringTokenizer` for each paragraph, which loads these rules each time (20 us, three quarters of the layout
+    of a short text); each thread now keeps one per kind of boundary.
+  - The fonts are one `FontCollection` for all the paragraphs (`Paragraph::Fonts()`): the ones loaded with
+    `document.loadFont()` first, by their name, then the ones of the system, which also give the characters a font
+    doesn't have. A style that names no family gets "Helvetica Neue" on macOS: CoreText knows no "sans-serif", and
+    without a default each character would get the font the system finds for it alone.
+  - Linux (never built): the GN build has these modules as libraries of their own, with ICU (`SkUnicodes::ICU`).
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only there).
   Both must keep working: Linux only has the second one, so build and test it too after changing WebGL
   (the `build/gl` directory above).

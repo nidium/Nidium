@@ -8,9 +8,13 @@
 #   - Ganesh on OpenGL and, on Apple platforms, on Metal as GPU backends
 #   - CoreText for the fonts
 #   - CoreGraphics to decode & encode images (no libpng, libjpeg-turbo, libwebp, ...)
-#   - no PDF, SVG, XML, skottie, paragraph, ...
+#   - the text modules : skparagraph (layout of rich text), skshaper with HarfBuzz
+#     (built here from its single source file) and skunicode, on CoreFoundation for
+#     the boundaries (lines, words, graphemes) and on the bidi files of ICU
+#   - no PDF, SVG, XML, skottie, ...
 #
-# usage: cmake -G Ninja -DSKIA_SRC=path/to/skia path/to/this/dir
+# usage: cmake -G Ninja -DSKIA_SRC=path/to/skia -DHARFBUZZ_SRC=path/to/harfbuzz
+#              -DICU_SRC=path/to/icu/source path/to/this/dir
 
 cmake_minimum_required(VERSION 3.20)
 if(APPLE)
@@ -24,6 +28,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(SKIA_SRC "" CACHE PATH "Root of the skia sources")
+set(HARFBUZZ_SRC "" CACHE PATH "Root of the HarfBuzz sources")
+set(ICU_SRC "" CACHE PATH "The source directory of ICU (only its bidi files are built)")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -116,3 +122,71 @@ target_compile_definitions(skia PRIVATE
 target_include_directories(skia PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/config
     ${SKIA_SRC})
+
+# Text : what skia_component("skparagraph"), ("skshaper"), ("skunicode_core") and
+# ("skunicode_apple") of the modules build. The definitions the headers of the
+# modules read are in SkUserConfig.h.
+gni_sources(TEXT_SOURCES
+    modules/skparagraph/skparagraph.gni:skparagraph_core_sources
+    modules/skshaper/skshaper.gni:skia_shaper_primitive_sources
+    modules/skshaper/skshaper.gni:skia_shaper_harfbuzz_sources
+    modules/skshaper/skshaper.gni:skia_shaper_skunicode_sources
+    modules/skunicode/skunicode.gni:skia_unicode_sources
+    modules/skunicode/skunicode.gni:skia_unicode_icu_bidi_sources
+    modules/skunicode/skunicode.gni:skia_unicode_bidi_subset_sources)
+if(APPLE)
+    gni_sources(UNICODE_SOURCES modules/skunicode/skunicode.gni:skia_unicode_apple_sources)
+else()
+    message(FATAL_ERROR "No skunicode implementation chosen for this platform")
+endif()
+
+# The names of ICU get a suffix : SpiderMonkey has a whole ICU of its own
+set(ICU_DEFINES
+    U_USING_ICU_NAMESPACE=0
+    U_DISABLE_RENAMING=0
+    U_DISABLE_VERSION_SUFFIX=1
+    U_HAVE_LIB_SUFFIX=1
+    U_LIB_SUFFIX_C_NAME=_skia)
+
+add_library(skiatext OBJECT ${TEXT_SOURCES} ${UNICODE_SOURCES})
+target_compile_features(skiatext PRIVATE cxx_std_20)
+target_compile_options(skiatext PRIVATE -w -ffp-contract=off -fno-exceptions -fno-rtti
+    -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_definitions(skiatext PRIVATE
+    SKSHAPER_IMPLEMENTATION=1
+    SKUNICODE_IMPLEMENTATION=1
+    SK_USING_THIRD_PARTY_ICU
+    ${ICU_DEFINES})
+target_include_directories(skiatext PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/config
+    ${SKIA_SRC}
+    ${SKIA_SRC}/third_party/harfbuzz
+    ${HARFBUZZ_SRC}/src
+    ${ICU_SRC}/common)
+
+# third_party("icu_bidi") of skia/third_party/icu_bidi/BUILD.gn
+set(ICU_BIDI_SOURCES cmemory.cpp cstring.cpp ubidi.cpp ubidi_props.cpp ubidiln.cpp
+    ubidiwrt.cpp uchar.cpp ucptrie.cpp udataswp.cpp uinvchar.cpp ustring.cpp
+    ustrtrns.cpp utf_impl.cpp utrie2.cpp utypes.cpp)
+list(TRANSFORM ICU_BIDI_SOURCES PREPEND ${ICU_SRC}/common/)
+add_library(icu_bidi OBJECT ${ICU_BIDI_SOURCES})
+target_compile_features(icu_bidi PRIVATE cxx_std_17)
+target_compile_options(icu_bidi PRIVATE -w -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_definitions(icu_bidi PRIVATE
+    U_COMMON_IMPLEMENTATION U_STATIC_IMPLEMENTATION U_I18N_IMPLEMENTATION
+    ${ICU_DEFINES})
+target_include_directories(icu_bidi PRIVATE ${ICU_SRC}/common ${ICU_SRC}/i18n)
+
+# third_party("harfbuzz") of skia/third_party/harfbuzz/BUILD.gn : harfbuzz.cc includes
+# every source file
+add_library(harfbuzz OBJECT ${HARFBUZZ_SRC}/src/harfbuzz.cc)
+target_compile_features(harfbuzz PRIVATE cxx_std_17)
+target_compile_options(harfbuzz PRIVATE -w -fno-exceptions -fno-rtti
+    -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_definitions(harfbuzz PRIVATE
+    HAVE_OT HAVE_CONFIG_OVERRIDE_H HB_NO_FALLBACK_SHAPE HB_NO_WIN1256)
+target_include_directories(harfbuzz PRIVATE
+    ${SKIA_SRC}/third_party/harfbuzz ${HARFBUZZ_SRC}/src)
+
+target_sources(skia PRIVATE $<TARGET_OBJECTS:skiatext> $<TARGET_OBJECTS:icu_bidi>
+    $<TARGET_OBJECTS:harfbuzz>)

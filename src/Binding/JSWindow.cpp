@@ -1278,6 +1278,23 @@ void JSWindow::callBeforeLayout()
     }
 }
 
+/* True when the hook changed what was laid out : the layout is computed again */
+bool JSWindow::callAfterLayout()
+{
+    JS::RootedObject obj(m_Cx, m_Instance);
+    JS::RootedValue hook(m_Cx);
+
+    if (obj && JS_GetProperty(m_Cx, obj, "_onafterlayout", &hook) && hook.isObject()
+        && JS::IsCallable(&hook.toObject())) {
+        JS::RootedValue rval(m_Cx);
+
+        return JSUtils::CallFunctionValue(m_Cx, obj, hook, JS::HandleValueArray::empty(), &rval)
+               && JS::ToBoolean(rval);
+    }
+
+    return false;
+}
+
 JSWindow *JSWindow::GetObject(JSContext *cx)
 {
     return Context::GetObject<Frontend::Context>(cx)->getJSWindow();

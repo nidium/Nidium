@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <memory>
 #include <vector>
 
 #include "Binding/JSApi.h"
@@ -43,6 +44,7 @@ class Canvas2DContext;
 namespace Graphics {
 
 class CanvasHandler;
+class Paragraph;
 class SkiaContext;
 class CanvasContext;
 
@@ -471,6 +473,17 @@ public:
         return m_Overflow;
     }
 
+    /*
+        The size of the canvas is the one its text needs, for the width the
+        layout gives it : Yoga asks while it lays the tree out (a canvas
+        measured this way can't have children). Null : sized by its style.
+    */
+    void setMeasure(std::shared_ptr<Paragraph> paragraph);
+
+    Paragraph *getMeasure() const {
+        return m_Measure.get();
+    }
+
     void setPropCoating(float value) override;
 
     void setScale(double x, double y);
@@ -681,6 +694,7 @@ private:
     bool m_Loaded;
     int m_Cursor;
     bool m_NeedPaint = true;
+    std::shared_ptr<Paragraph> m_Measure;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 

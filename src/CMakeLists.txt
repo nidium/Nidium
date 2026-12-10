@@ -201,6 +201,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Binding/JSCanvas2DContext.cpp
     Binding/JSDocument.cpp
     Binding/JSImage.cpp
+    Binding/JSParagraph.cpp
     Binding/JSNML.cpp
     Binding/JSWindow.cpp
 
@@ -219,6 +220,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/GLState.cpp
     Graphics/Gradient.cpp
     Graphics/Image.cpp
+    Graphics/Paragraph.cpp
     Graphics/SkiaContext.cpp
     Graphics/SurfaceCache.cpp
 

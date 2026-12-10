@@ -1,0 +1,52 @@
+--- a/modules/skunicode/src/SkUnicode_apple.cpp	2026-12-10 13:20:17
++++ b/modules/skunicode/src/SkUnicode_apple.cpp	2026-12-10 13:20:17
+@@ -94,20 +94,43 @@
+     if (len16 <= 0 || !str) {
+         return true;
+     }
+-    SkUniqueCFRef<CFLocaleRef> cfLoc = MakeCFLocale(locale);
+-    SkUniqueCFRef<CFStringTokenizerRef> tokenizer(CFStringTokenizerCreate(
+-            kCFAllocatorDefault, str, CFRangeMake(0, len16), unit, cfLoc.get()));
++    // nidium: creating a tokenizer loads the break rules of ICU, which costs more than everything
++    // else a short paragraph needs (20 us). For the default locale, each thread keeps one per unit
++    // and gives it the next string.
++    SkUniqueCFRef<CFStringTokenizerRef> created;
++    CFStringTokenizerRef tokenizer = nullptr;
++    const bool shared = (locale == nullptr || locale[0] == '\0') && unit < 8;
++    if (shared) {
++        static thread_local CFStringTokenizerRef gTokenizers[8] = {};
++        CFStringTokenizerRef& slot = gTokenizers[unit];
++        if (slot) {
++            CFStringTokenizerSetString(slot, str, CFRangeMake(0, len16));
++        } else {
++            slot = CFStringTokenizerCreate(
++                    kCFAllocatorDefault, str, CFRangeMake(0, len16), unit, nullptr);
++        }
++        tokenizer = slot;
++    } else {
++        SkUniqueCFRef<CFLocaleRef> cfLoc = MakeCFLocale(locale);
++        created.reset(CFStringTokenizerCreate(
++                kCFAllocatorDefault, str, CFRangeMake(0, len16), unit, cfLoc.get()));
++        tokenizer = created.get();
++    }
+     if (!tokenizer) {
+         return false;
+     }
+ 
+-    CFStringTokenizerTokenType tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer.get());
++    CFStringTokenizerTokenType tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer);
+     // Bound iteration count so degenerate zero-length tokens cannot cause an infinite loop
+     CFIndex guard = 0;
+     const CFIndex maxSteps = 2 * len16 + 2;
+     while (tokenType != kCFStringTokenizerTokenNone && ++guard <= maxSteps) {
+-        callback(CFStringTokenizerGetCurrentTokenRange(tokenizer.get()));
+-        tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer.get());
++        callback(CFStringTokenizerGetCurrentTokenRange(tokenizer));
++        tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer);
++    }
++    if (shared) {
++        // The string doesn't own its characters : the tokenizer must not keep it
++        CFStringTokenizerSetString(tokenizer, CFSTR(""), CFRangeMake(0, 0));
+     }
+     return true;
+ }

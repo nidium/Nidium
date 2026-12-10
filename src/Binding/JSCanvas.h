@@ -80,6 +80,12 @@ protected:
 
     bool JS_requestPaint();
     NIDIUM_DECL_JSCALL(getContext);
+    void JS_setMeasure(class JSParagraph *paragraph);
+    void JS_setLayoutPosition(double left, double top);
+    NIDIUM_DECL_JSGETTER(layoutWidth);
+    NIDIUM_DECL_JSGETTER(layoutHeight);
+    NIDIUM_DECL_JSGETTER(layoutLeft);
+    NIDIUM_DECL_JSGETTER(layoutTop);
     NIDIUM_DECL_JSCALL(setContext);
     NIDIUM_DECL_JSCALL(addSubCanvas);
     NIDIUM_DECL_JSCALL(insertBefore);
