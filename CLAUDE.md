@@ -497,7 +497,10 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - Nidium fires a `change` event on an element when a layout property changes: don't use this name for your own events.
 - There is no hover event: `mousemove` on a parent gives the element under the mouse in `e.target`. Scroll events are named
   `scroll` and only sent to elements with `scrollableY`.
-- Colors: `hsl()` takes plain numbers, not percentages, and the parser doesn't read exponents (`1e-7`): use `toFixed()`.
+- Colors are the ones of CSS (`SkiaContext::ParseColor()`): `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` (the alpha is
+  last: 8 digits were read as `#aarrggbb` before December 2026), `rgb()` and `hsl()` with commas or spaces and an
+  alpha that is a number or a percentage, the names, `transparent`. Not `oklch()`, `color-mix()`... which only the
+  styles of the DOM read (`dom/cssvalues.js`).
 - Mouse clicks can't be simulated from outside (events posted to the process are ignored, the ones posted at the HID level
   only work when the window is frontmost and move the real cursor): tests call `element.emit()`.
 - Layout: the flexbox properties of Yoga, including `gap`/`rowGap`/`columnGap` (a number or `"10%"`),
@@ -811,7 +814,6 @@ Already hit once, worth checking first when something behaves differently than o
 - Native modules: `module_kreator.py` (NidiumTools) still generates gyp/konstructor files, there is no CMake way to
   build a module yet.
 - The REPL uses `sem_init()`, not implemented by macOS: the prompt can be printed before the result.
-- `hsl()` colors don't support percentages.
 - The callbacks of `FinalizationRegistry` don't run, the hook isn't implemented. Threads can't import ES modules.
 - An application served over HTTP doesn't start: the framework fails to `require()` its embedded libraries
   ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module scripts do run.

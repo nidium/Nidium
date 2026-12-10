@@ -1843,6 +1843,35 @@ Tests.registerAsync("Canvas with a lot of big paths", function(next) {
     }, 250);
 }, 4000);
 
+Tests.register("Canvas2D colors of CSS", function() {
+    var ctx = create(10, 10);
+    var color = function(text) {
+        ctx.clearRect(0, 0, 10, 10);
+        ctx.fillStyle = text;
+        ctx.fillRect(0, 0, 10, 10);
+        return pixel(ctx, 5, 5);
+    };
+
+    assertColor(color("#f00"), RED, "#rgb");
+    assertColor(color("#00ff00"), GREEN, "#rrggbb");
+    assertColor(color("#0000ffff"), BLUE, "#rrggbbaa");
+    assertColor(color("#ff000080"), [255, 0, 0, 128], "#rrggbbaa, translucent");
+    assertColor(color("#00f8"), [0, 0, 255, 136], "#rgba");
+    assertColor(color("rgb(255, 0, 0)"), RED, "rgb()");
+    assertColor(color("rgb(0 255 0)"), GREEN, "rgb() with spaces");
+    assertColor(color("rgb(0% 0% 100%)"), BLUE, "rgb() with percentages");
+    assertColor(color("rgba(0, 0, 255, 0.5)"), [0, 0, 255, 128], "rgba()");
+    assertColor(color("rgb(0 0 255 / 50%)"), [0, 0, 255, 128], "rgb() with an alpha in percents");
+    assertColor(color("hsl(0, 100%, 50%)"), RED, "hsl() with percentages");
+    assertColor(color("hsl(120, 100, 50)"), GREEN, "hsl() without");
+    assertColor(color("hsl(240deg 100% 50%)"), BLUE, "hsl() with spaces and a unit");
+    assertColor(color("hsla(-120, 100%, 50%, 0.5)"), [0, 0, 255, 128], "hsla(), negative hue");
+    assertColor(color("hsl(0, 0%, 100%)"), WHITE, "hsl() without saturation");
+    assertColor(color("blue"), BLUE, "a name");
+    assertColor(color("transparent"), TRANSPARENT, "transparent");
+    assertColor(color("rgb(1e2, 0, 0)"), [100, 0, 0, 255], "an exponent");
+});
+
 Tests.registerAsync("Canvas.setSurfaceSize", function(next) {
     // 10x5 pixels stretched to 100x50 points
     var canvas = new Canvas(100, 50);
