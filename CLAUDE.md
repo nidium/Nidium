@@ -513,6 +513,8 @@ The DOM and CSS are **what React and Vue need, not the ones of a browser**: simp
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
 
+- `~/dev/nidium-demo/dom-form` is a small standard application to try by hand: text fields, and what a box
+  paints (gradients, shadows, borders, an image).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
   applications driven through 8 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
