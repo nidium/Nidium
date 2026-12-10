@@ -516,8 +516,11 @@ The DOM and CSS are **what React and Vue need, not the ones of a browser**: simp
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
 
-- `~/dev/nidium-demo/dom-form` is a small standard application to try by hand: text fields, a rich text
-  editor, and what a box paints (gradients, shadows, borders, an image).
+- Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
+  `~/dev/nidium-demo/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
+  long document that scrolls and is zoomed, elements animated at each frame, thousands of elements, what a
+  box paints; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
+  and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
   applications driven through 8 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
@@ -568,7 +571,8 @@ count isn't a goal). Ask before adding what no target application uses.
   same values (`style.inh`), get the same object, so a style that changed is one that isn't the same object.
   The engine is the observer of its document: for each change it finds what may be styled differently from
   what the selectors read (`Index.*Features`: the element, its subtree, its siblings, everything for `:has()`)
-  and queues it (`pending`) for what displays the document. Not there: pseudo-elements are only computed
+  and queues it (`pending`, each element once per level: every child added under a rule like `:first-child`
+  asks for all of them, and what displays the document takes the queue with `take()`). Not there: pseudo-elements are only computed
   (`getComputedStyle(e, "::before")`), no `@scope`, `@container`, animations nor transitions, and a declaration
   is kept as written (`el.style.margin` isn't normalized).
 - Display: `dom/display.js` gives a canvas to each element that has a box (none for `display: none`, nor for
@@ -597,7 +601,9 @@ count isn't a goal). Ask before adding what no target application uses.
   `scrollBy()`: the sizes are the ones of the last layout (nothing forces one), and a position that is set is
   clamped after the next, so `scrollTop = scrollHeight` goes to the end of what was just added. A box that
   scrolls isn't the canvas of its text (its text has its own), and what it scrolls ends after its padding
-  (`CanvasHandler::m_ContentHasEdges`). Not done: `scrollIntoView()`, `window.scrollY` and `scrollTo()`,
+  (`CanvasHandler::m_ContentHasEdges`). It's also where the absolutely positioned boxes it has are placed
+  (`relative` for Yoga, even when it's `static` in CSS): its canvas scrolls and clips them anyway, and its bar
+  is one of them. Not done: `scrollIntoView()`, `window.scrollY` and `scrollTo()`,
   smooth scrolling, bars that are dragged, `position: sticky`, the horizontal scrolling of a text that
   doesn't wrap (its canvas is as wide as its box), and the clip follows the box, not its round corners.
 - Text is laid out by paragraphs (see Text in the Skia section). What a box has of text and inline boxes between
@@ -682,7 +688,7 @@ count isn't a goal). Ask before adding what no target application uses.
     ones win over the ones before) that the paragraph of the field is built with, so the caret, the selection
     and the mouse follow. The field stays a plain one: editing doesn't know the formats, who sets them moves
     them when the value changes (in its `input` listener). `~/dev/nidium-demo/dom-form/rich.js` is such an
-    editor: a number per code unit for its look, and what was replaced found from the caret.
+    editor (and `dom-showcase/text.js`): a number per code unit for its look, and what was replaced found from the caret.
   - Tests give keys as nidium does: `window.fireEvent("keydown", { keyCode, shiftKey, metaKey... })`,
     `window.fireEvent("keypress", { char })`, `window._ontextedit({ val, start })`. One that copies or pastes
     replaces `document.setPasteBuffer` and `getPasteBuffer` first: they are the clipboard of who runs it.

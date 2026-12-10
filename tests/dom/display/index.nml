@@ -13,6 +13,8 @@
             .bar div { flex: 1; height: 30px; background: rgb(255, 255, 255); border-radius: 6px; }
             .bar div.sel { background: rgb(255, 200, 0); flex: 2; }
             #card { margin: 20px; padding: 10px; border: 4px solid rgb(200, 0, 0); background: rgb(0, 160, 0); }
+            #rows div { height: 2px; }
+            #rows div:first-child { height: 5px; }
             #abs { position: absolute; right: 0; bottom: 0; width: 50px; height: 40px; background: rgb(128, 0, 128); }
             .hidden { display: none; }
             p { margin: 0; }
@@ -44,7 +46,8 @@
         <form id="form"><input id="field" value="abc" /> <textarea id="area" rows="3">one
 two</textarea> <a id="link" href="#">link</a> <input id="send" type="submit" value="Send" /></form>
         <div id="paints"><div id="grad"></div><div id="shadow"></div><div id="bg"></div><img id="img" src="pixels.png" width="40" /><div id="sides"></div><button id="tall" style="height: 60px">x</button></div>
-        <div id="scroller" style="width: 80px; height: 40px; overflow: auto; border: 2px solid black; padding: 3px"><div style="height: 30px; background: rgb(0, 255, 255)"></div><div id="below" style="height: 50px; background: rgb(255, 255, 0)"></div></div>
+        <div id="scroller" style="width: 80px; height: 40px; overflow: auto; border: 2px solid black; padding: 3px"><div style="height: 30px; background: rgb(0, 255, 255)"></div><div id="below" style="height: 50px; background: rgb(255, 255, 0)"></div><div id="pin" style="position: absolute; left: 60px; top: 10px; width: 10px; height: 10px; background: rgb(255, 0, 255)"></div></div>
+        <div id="rows"></div>
         <div id="abs"></div>
     </layout>
 </application>

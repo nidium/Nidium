@@ -549,6 +549,14 @@ function layoutOf(style, itemOf, node) {
     if (valueOf(style, "overflow-x") !== "visible" || valueOf(style, "overflow-y") !== "visible") {
         /* What scrolls isn't made smaller to fit */
         out.overflow = node === null && scrollOf(style) !== null ? "scroll" : "hidden";
+
+        if (out.overflow === "scroll" && out.position === "static") {
+            /*
+                The boxes it has that are out of the flow are placed in it : they are scrolled and
+                clipped by its canvas anyway, and its bar is one of them
+            */
+            out.position = "relative";
+        }
     }
 
     if (node !== null) {
@@ -2127,12 +2135,11 @@ class Display {
             return;
         }
 
-        const pending = engine.pending;
+        const pending = engine.take();
         const everything = engine.everything;
 
         this.moved = true;
 
-        engine.pending = [];
         engine.everything = false;
 
         if (everything) {

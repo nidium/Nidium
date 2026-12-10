@@ -375,11 +375,31 @@ window.addEventListener("load", async () => {
         await draw();
         await draw();
         check("not further than its end", `${scroller.scrollTop} ${scrolls > 0}`, "40 true");
+        /* What it has out of the flow is placed in it, and scrolled with the rest */
+        check("a box out of the flow in it", `${rect(document.getElementById("pin"))}`,
+              `${where.aleft + 2 + 60},${where.atop + 2 + 10 - 40} 10x10`);
         document.getElementById("below").style.height = "20px";
         await draw();
         await draw();
         check("nor when what it has gets smaller", scroller.scrollTop, 10);
         scroller.scrollTop = 0;
+
+        /* Children added to a box whose rules look at their place : they are all looked at again, once */
+        const rows = document.getElementById("rows");
+        const engine = document[Object.getOwnPropertySymbols(document).find((symbol) => symbol.description == "styleEngine")];
+
+        await draw();
+
+        for (let i = 0; i < 50; i++) {
+            rows.appendChild(document.createElement("div"));
+        }
+
+        check("children added, their parent queued once", engine.pending.filter((item) => item === rows).length, 1);
+        rows.insertBefore(document.createElement("div"), rows.firstChild);
+        await draw();
+        check("each has the style of its place", rect(rows).split(" ")[1],
+              `${rect(rows).split(" ")[1].split("x")[0]}x${5 + 50 * 2}`);
+        rows.textContent = "";
 
         /* Parts of a field that have a look of their own */
         area.value = "one two";
