@@ -88,19 +88,56 @@ static int nidium_timerng_wrapper(void *arg)
 
 // {{{ Implementation
 
+/*
+    Undefined for a script that has no file (code given to VM.run() or to
+    Function() without a name)
+*/
 bool JSGlobal::JSGetter___filename(JSContext *cx, JS::MutableHandleValue vp)
 {
     char *filename = JSUtils::CurrentJSCaller(cx);
-    vp.setString(JSUtils::NewString(cx, filename));
+
+    vp.setUndefined();
+
+    if (!filename) {
+        return true;
+    }
+
+    JSString *str = JSUtils::NewString(cx, filename);
     free(filename);
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
 
     return true;
 }
 
 bool JSGlobal::JSGetter___dirname(JSContext *cx, JS::MutableHandleValue vp)
 {
-    Path path(JSUtils::CurrentJSCaller(cx), false, true);
-    vp.setString(JSUtils::NewString(cx, path.dir()));
+    char *filename = JSUtils::CurrentJSCaller(cx);
+
+    vp.setUndefined();
+
+    if (!filename) {
+        return true;
+    }
+
+    Path path(filename, false, true);
+    free(filename);
+
+    if (!path.dir()) {
+        return true;
+    }
+
+    JSString *str = JSUtils::NewString(cx, path.dir());
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
 
     return true;
 }

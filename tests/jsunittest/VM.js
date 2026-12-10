@@ -11,6 +11,13 @@ Tests.register("VM.run", function() {
     VM.run("1 + 1");
 });
 
+// Code that has no file : both were a crash
+Tests.register("VM.run (__dirname and __filename without a file)", function() {
+    Assert.equal(VM.run("typeof __dirname"), "undefined");
+    Assert.equal(VM.run("typeof __filename"), "undefined");
+    Assert.equal(typeof __dirname, "string");
+});
+
 Tests.register("VM.run (capture args from current env)", function() {
     VM.run("Assert(VM_TEST_GLOBAL_VAR, 'VM_TEST_GLOBAL_VAR should be defined')");
 });
