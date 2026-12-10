@@ -239,6 +239,10 @@ protected:
     void JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW);
     void JS_arcTo(double x1, double y1, double x2, double y2, double radius);
     void JS_rect(double x, double y, double width, double height);
+    void JS_roundRect(double x, double y, double width, double height, std::optional<double> radius);
+    void JS_boxShadow(JSContext *cx, double x, double y, double width, double height, double radius,
+                      double offsetX, double offsetY, double blur, double spread, JS::HandleString color,
+                      std::optional<bool> inset);
     void JS_quadraticCurveTo(double cpx, double cpy, double x, double y);
     void JS_bezierCurveTo(double cpx, double cpy, double cpx2, double cpy2, double x, double y);
     void JS_rotate(double angle);

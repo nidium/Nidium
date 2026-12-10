@@ -42,6 +42,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkMaskFilter.h"
 #include "include/core/SkMatrix.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkTypeface.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
@@ -1014,6 +1015,64 @@ void SkiaContext::rect(double x, double y, double width, double height)
 
     m_CurrentPath->addPath(
         SkPath::Rect(SkRect::MakeXYWH(x, y, width, height)), getMatrix());
+}
+
+void SkiaContext::roundRect(double x, double y, double width, double height, double radius)
+{
+    if (!m_CurrentPath) {
+        beginPath();
+    }
+
+    radius = std::max(std::min({ radius, width / 2, height / 2 }), 0.0);
+
+    m_CurrentPath->addPath(
+        SkPath::RRect(SkRect::MakeXYWH(x, y, width, height), radius, radius), getMatrix());
+}
+
+void SkiaContext::drawBoxShadow(double x, double y, double width, double height, double radius,
+                                double offsetX, double offsetY, double blur, double spread,
+                                uint32_t color, bool inset)
+{
+    SkRect box = SkRect::MakeXYWH(x, y, width, height);
+    SkRRect shape = SkRRect::MakeRectXY(box, radius, radius);
+    SkPaint paint;
+
+    paint.setAntiAlias(true);
+    paint.setColor(color);
+
+    if (blur > 0) {
+        /* The blur radius of CSS is twice the standard deviation */
+        paint.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, blur / 2));
+    }
+
+    this->willDraw(blur > 0 ? NIDIUM_RECORD_COST_SHADOW : 1);
+
+    SkCanvas *canvas = getCanvas();
+
+    canvas->save();
+
+    if (inset) {
+        /* What is between the box and a hole of its shape, seen through the box */
+        SkRRect hole = shape;
+        SkScalar far = blur * 2 + fabs(offsetX) + fabs(offsetY) + fabs(spread) + 1;
+
+        hole.inset(spread, spread);
+        hole.offset(offsetX, offsetY);
+
+        canvas->clipRRect(shape, SkClipOp::kIntersect, true);
+        canvas->drawDRRect(SkRRect::MakeRect(box.makeOutset(far, far)), hole, paint);
+    } else {
+        /* The shape, bigger and moved, seen around the box */
+        SkRRect shadow = shape;
+
+        shadow.outset(spread, spread);
+        shadow.offset(offsetX, offsetY);
+
+        canvas->clipRRect(shape, SkClipOp::kDifference, true);
+        canvas->drawRRect(shadow, paint);
+    }
+
+    canvas->restore();
 }
 
 void SkiaContext::arc(

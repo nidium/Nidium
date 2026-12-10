@@ -554,6 +554,29 @@ void Canvas2DContext::JS_rect(double x, double y, double width, double height)
     m_Skia->rect(x, y, width, height);
 }
 
+void Canvas2DContext::JS_roundRect(double x, double y, double width, double height, std::optional<double> radius)
+{
+    NIDIUM_LOG_2D_CALL();
+    m_Skia->roundRect(x, y, width, height, radius.value_or(0));
+}
+
+void Canvas2DContext::JS_boxShadow(JSContext *cx, double x, double y, double width, double height, double radius,
+                                   double offsetX, double offsetY, double blur, double spread,
+                                   JS::HandleString color, std::optional<bool> inset)
+{
+    NIDIUM_LOG_2D_CALL();
+
+    JS::UniqueChars text = JS_EncodeStringToUTF8(cx, color);
+
+    if (!text) {
+        JS_ClearPendingException(cx);
+        return;
+    }
+
+    m_Skia->drawBoxShadow(x, y, width, height, radius, offsetX, offsetY, blur, spread,
+                          SkiaContext::ParseColor(text.get()), inset.value_or(false));
+}
+
 void Canvas2DContext::JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW)
 {
     NIDIUM_LOG_2D_CALL();
@@ -1980,6 +2003,8 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
         CLASSMAPPER_FN_TYPED(Canvas2DContext, arc),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, arcTo),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, rect),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, roundRect),
+        CLASSMAPPER_FN_TYPED(Canvas2DContext, boxShadow),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, quadraticCurveTo),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, bezierCurveTo),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, rotate),

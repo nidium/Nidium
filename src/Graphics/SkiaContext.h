@@ -338,6 +338,14 @@ public:
     void closePath();
     void clip();
     void rect(double x, double y, double width, double height);
+    void roundRect(double x, double y, double width, double height, double radius);
+    /*
+        The shadow of a box with round corners, as box-shadow of CSS has it :
+        around the box only (nothing under it), or inside it only with |inset|
+    */
+    void drawBoxShadow(double x, double y, double width, double height, double radius,
+                       double offsetX, double offsetY, double blur, double spread,
+                       uint32_t color, bool inset);
     void arc(double x, double y, double r, double startAngle, double endAngle, int CCW);
     void arcTo(double x1, double y1, double x2, double y2, double r);
     void quadraticCurveTo(double cpx, double cpy, double x, double y);

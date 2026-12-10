@@ -236,6 +236,46 @@ FunctionDoc( "CanvasRenderingContext2D.clip", "Clip a region of any shape or siz
     NO_Returns
 )
 
+FunctionDoc( "CanvasRenderingContext2D.roundRect", "Adds a rectangle with round corners to the path.",
+    SeesDocs( "CanvasRenderingContext2D.rect|CanvasRenderingContext2D.clip|CanvasRenderingContext2D.fill" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [
+        ParamDoc("x", "X position", "float", NO_Default, IS_Obligated),
+        ParamDoc("y", "Y position", "float", NO_Default, IS_Obligated),
+        ParamDoc("width", "Width", "float", NO_Default, IS_Obligated),
+        ParamDoc("height", "Height", "float", NO_Default, IS_Obligated),
+        ParamDoc("radius", "Radius of the corners", "float", 0, IS_Optional)
+    ],
+    NO_Returns
+)
+
+FunctionDoc( "CanvasRenderingContext2D.boxShadow", """Draws the shadow of a box, as `box-shadow` of CSS : only around the box (nothing is drawn under it, so a box that is transparent stays so), or only inside it with `inset`.
+
+The canvas has to be bigger than the box to show a shadow around it : see the `coating` of the canvas.""",
+    SeesDocs( "CanvasRenderingContext2D.shadowBlur|CanvasRenderingContext2D.fillRect|Canvas.coating" ),
+    [ExampleDoc( """// A card with a soft shadow under it, and a darker edge inside
+ctx.boxShadow(20, 20, 200, 100, 8, 0, 4, 12, 0, "rgba(0, 0, 0, 0.3)");
+ctx.fillStyle = "#ffffff";
+ctx.fillRect(20, 20, 200, 100, 8, 8);
+ctx.boxShadow(20, 20, 200, 100, 8, 0, 0, 0, 1, "rgba(0, 0, 0, 0.2)", true);""")],
+    IS_Dynamic, IS_Public, IS_Fast,
+    [
+        ParamDoc("x", "X position of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("y", "Y position of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("width", "Width of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("height", "Height of the box", "float", NO_Default, IS_Obligated),
+        ParamDoc("radius", "Radius of its corners", "float", NO_Default, IS_Obligated),
+        ParamDoc("offsetX", "How far to the right the shadow is", "float", NO_Default, IS_Obligated),
+        ParamDoc("offsetY", "How far down the shadow is", "float", NO_Default, IS_Obligated),
+        ParamDoc("blur", "Radius of the blur", "float", NO_Default, IS_Obligated),
+        ParamDoc("spread", "How much bigger than the box the shadow is (smaller, when negative)", "float", NO_Default, IS_Obligated),
+        ParamDoc("color", "Color of the shadow", "string", NO_Default, IS_Obligated),
+        ParamDoc("inset", "The shadow is inside the box", "boolean", "false", IS_Optional)
+    ],
+    NO_Returns
+)
+
 FunctionDoc( "CanvasRenderingContext2D.rect", "Create a rectangle.",
     SeesDocs( "CanvasRenderingContext2D.rect|CanvasRenderingContext2D.arc|CanvasRenderingContext.arcTo" ),
     NO_Examples,
