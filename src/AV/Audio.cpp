@@ -15,7 +15,7 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 
-#include <portaudio.h>
+#include "AudioOutput.h"
 #include "RingBuffer.h"
 
 extern "C" {
@@ -30,33 +30,15 @@ using Nidium::Core::SharedMessages;
 namespace Nidium {
 namespace AV {
 
-// {{{ Functions
-// Next power of 2
-// Taken from
-// http://graphics.stanford.edu/~seander/bithacks.html#RoundUpPowerOf2
-static uint32_t upperPow2(uint32_t num)
-{
-    uint32_t n = num > 0 ? num - 1 : 0;
-
-    n |= n >> 1;
-    n |= n >> 2;
-    n |= n >> 4;
-    n |= n >> 8;
-    n |= n >> 16;
-    n++;
-
-    return n;
-}
-// }}}
-
 // {{{ Audio
+/* The most frames a device is expected to ask for at once */
+#define MAX_PERIOD 16384
+
 Audio::Audio(ape_global *n,
              unsigned int bufferSize,
              unsigned int channels,
              unsigned int sampleRate)
-    : m_Net(n), m_SourcesCount(0), m_PlaybackStartTime(0),
-      m_PlaybackConsumedFrame(0), m_Output(NULL), m_InputStream(NULL),
-      m_OutputStream(NULL), m_volume(1),
+    : m_Net(n), m_Output(NULL), m_Device(NULL), m_volume(1),
       m_QueueFreeLock(false), m_SharedMsgFlush(false),
       m_ThreadShutdown(false), m_Sources(NULL)
 {
@@ -76,38 +58,36 @@ Audio::Audio(ape_global *n,
     pthread_mutex_init(&m_RecurseLock, &mta);
 
 
-    Pa_Initialize();
-
+    m_Device    = AudioOutput::Create();
     m_SharedMsg = new SharedMessages();
 
     if (channels == 0) channels = 2;
-    if (sampleRate == 0) sampleRate = 44100;
 
-    int actualBufferSize = bufferSize;
-    if (bufferSize == 0) {
-        AudioParameters tmp(0, 0, channels, Audio::FLOAT32, sampleRate);
-        actualBufferSize = Audio::GetOutputBufferSize(&tmp);
-        if (actualBufferSize == 0) {
-            ndm_log(NDM_LOG_ERROR, "Audio",
-                    "Failed to request optimal buffer size. Defaulting "
-                    "to 4096");
-            actualBufferSize = 4096;
-        } else {
-            /*
-             * Portaudio does not necessarily give us a power of 2 for the
-             * buffer size, which is not appropriate for audio processing
-             */
-            actualBufferSize = upperPow2(actualBufferSize) * Audio::FLOAT32;
-        }
+    if (sampleRate == 0) {
+        /* The rate of the device : what is played isn't converted a second time */
+        int rate = m_Device ? m_Device->deviceSampleRate() : 0;
+
+        sampleRate = rate >= 22050 && rate <= 96000 ? rate : 44100;
     }
+
+    /*
+        In bytes, for one channel. By default a block is 1024 frames : about
+        20 ms, which leaves time to the nodes written in JS. It has nothing
+        to do with the device, which is asked for the latency of one block
+        and does what it can.
+    */
+    int actualBufferSize = bufferSize ? bufferSize : 1024 * Audio::FLOAT32;
 
     m_OutputParameters = new AudioParameters(
         bufferSize, actualBufferSize, channels, Audio::FLOAT32, sampleRate);
 
-    uint32_t count = upperPow2(actualBufferSize * NIDIUM_AUDIO_BUFFER_MULTIPLIER
-                               * channels);
+    /* Room for what canWriteFrame() lets in, whatever the device asks for at once */
+    int block = m_OutputParameters->m_FramesPerBuffer;
 
-    m_rBufferOut = new RingBuffer(Audio::FLOAT32, count / Audio::FLOAT32);
+    m_rBufferOut = new RingBuffer(
+        Audio::FLOAT32, static_cast<size_t>(MAX_PERIOD + 2 * block) * channels);
+    m_Block = static_cast<float *>(
+        calloc(static_cast<size_t>(block) * channels, Audio::FLOAT32));
 
     pthread_create(&m_ThreadQueue, NULL, Audio::queueThread, this);
 }
@@ -164,19 +144,20 @@ void *Audio::queueThread(void *args)
                 wrote                        = true;
                 audio->m_Output->m_Processed = false;
 
-                // Copy output node frame data to output ring buffer
-                // XXX : Find a more efficient way to copy data to output right
-                // buffer
-                for (int i = 0;
-                     i < audio->m_OutputParameters->m_FramesPerBuffer; i++) {
-                    for (int j = 0; j < audio->m_OutputParameters->m_Channels;
-                         j++) {
-                        audio->m_Output->m_Frames[j][i]
-                            *= audio->m_Muted ? 0 : audio->m_volume;
-                        audio->m_rBufferOut->write(&audio->m_Output->m_Frames[j][i],
-                                               1);
+                /* The block of the target node, interleaved, goes to the device */
+                int frames   = audio->m_OutputParameters->m_FramesPerBuffer;
+                int channels = audio->m_OutputParameters->m_Channels;
+                float volume = audio->m_Muted ? 0 : audio->m_volume;
+                float *out   = audio->m_Block;
+
+                for (int i = 0; i < frames; i++) {
+                    for (int j = 0; j < channels; j++) {
+                        *out++ = audio->m_Output->m_Frames[j][i] * volume;
                     }
                 }
+
+                audio->m_rBufferOut->write(
+                    audio->m_Block, static_cast<size_t>(frames) * channels);
             }
 
             /*
@@ -291,6 +272,8 @@ void Audio::processQueue()
         }
     }
 
+    m_Feeding.store(playing, std::memory_order_relaxed);
+
     if (!playing) {
         return;
     }
@@ -320,142 +303,53 @@ void Audio::processQueue()
     SPAM(("-------------------------- finished\n"));
 }
 
-int Audio::InitPortAudioOutput(AudioParameters *params,
-                               PaStream **outputStream,
-                               PaStreamCallback *callback,
-                               void *userData)
+int Audio::openOutput()
 {
-    const PaDeviceInfo *infos;
-    PaDeviceIndex device;
-    PaError error;
-    PaStreamParameters paOutputParameters;
-
-    // TODO : Device should be defined by user
-    device = Pa_GetDefaultOutputDevice();
-    if (device == paNoDevice) {
+    if (m_Device == nullptr) {
+        ndm_log(NDM_LOG_ERROR, "Audio", "No audio output");
         return 1;
     }
 
-    infos = Pa_GetDeviceInfo(device);
-
-    // Set output parameters for PortAudio
-    paOutputParameters.device                    = device;
-    paOutputParameters.channelCount              = params->m_Channels;
-    paOutputParameters.suggestedLatency          = infos->defaultLowInputLatency;
-    paOutputParameters.hostApiSpecificStreamInfo = 0; /* no api specific data */
-    paOutputParameters.sampleFormat              = paFloat32;
-
-    int outputBufferSize = (params->m_FramesPerBuffer * params->m_Channels)/4;
-
-    // Try to open the output
-    error = Pa_OpenStream(
-        outputStream, 0, &paOutputParameters, params->m_SampleRate, outputBufferSize,
-        paPrimeOutputBuffersUsingStreamCallback, callback, userData);
-
-    if (error) {
-        ndm_logf(NDM_LOG_ERROR, "Audio", "Error opening output. Code = %i", error);
-        Pa_Terminate();
-        return error;
+    if (m_DeviceOpened) {
+        return 0;
     }
 
-    error = Pa_StartStream(*outputStream);
-    if (error) {
-        ndm_logf(NDM_LOG_ERROR, "Audio", "Failed to start PortAudio stream. Code=%i",
-                error);
+    if (!m_Device->open(m_OutputParameters->m_Channels,
+                        m_OutputParameters->m_SampleRate,
+                        m_OutputParameters->m_FramesPerBuffer,
+                        &Audio::OutputCallback, this)) {
         return 2;
     }
+
+    m_DeviceOpened = true;
 
     return 0;
 }
 
 /*
- * Return the number of *samples* per buffer. This method should only be used
- * when no portaudio
- * stream is running. It's intended  to get an estimation of the audio bufer
- * size selected by
- * portaudio before allocating the buffers for Audio
- */
-int Audio::GetOutputBufferSize(AudioParameters *params)
+    The device asks for |frames| frames : what the graph has ready, then
+    silence. The queue thread is told there is room for more.
+*/
+void Audio::OutputCallback(void *user, float *out, int frames)
 {
-    PaStream *outputStream = NULL;
+    Audio *audio = static_cast<Audio *>(user);
+    size_t wanted
+        = static_cast<size_t>(frames) * audio->m_OutputParameters->m_Channels;
+    size_t got = audio->m_rBufferOut->read(out, wanted);
 
-    Audio::InitPortAudioOutput(params, &outputStream, nullptr, nullptr);
-    if (outputStream == NULL) {
-        return 0;
+    if (frames > audio->m_PeriodFrames.load(std::memory_order_relaxed)) {
+        audio->m_PeriodFrames.store(frames, std::memory_order_relaxed);
     }
 
-    const PaStreamInfo *streamInfo = Pa_GetStreamInfo(outputStream);
+    if (got < wanted) {
+        memset(out + got, 0, (wanted - got) * sizeof(float));
 
-    double latency = streamInfo == nullptr ? 0 : streamInfo->outputLatency;
-
-    Pa_StopStream(outputStream);
-    Pa_CloseStream(outputStream);
-
-    if (latency > 0) {
-        return latency * params->m_SampleRate;
-    } else {
-        return 0;
-    }
-}
-
-int Audio::openOutput()
-{
-    return Audio::InitPortAudioOutput(m_OutputParameters, &m_OutputStream,
-                                      &Audio::paOutputCallback, (void *)this);
-}
-
-int Audio::paOutputCallbackMethod(const void *inputBuffer,
-                                  void *outputBuffer,
-                                  unsigned long framesPerBuffer,
-                                  const PaStreamCallbackTimeInfo *timeInfo,
-                                  PaStreamCallbackFlags statusFlags)
-{
-    (void)timeInfo;
-    (void)statusFlags;
-    (void)inputBuffer;
-
-    float *out   = static_cast<float *>(outputBuffer);
-    int channels = m_OutputParameters->m_Channels;
-    long avail
-        = static_cast<long>(m_rBufferOut->readAvailable()) / channels;
-    avail    = framesPerBuffer > avail ? avail : framesPerBuffer;
-    int left = framesPerBuffer - avail;
-
-    if (m_PlaybackStartTime == 0 || (statusFlags & paOutputUnderflow)) {
-        /*
-         * Reset in case of underflow, since it will
-         * break the calculation  of the buffer size
-         */
-        m_PlaybackStartTime     = av_gettime();
-        m_PlaybackConsumedFrame = 0;
+        if (audio->m_Feeding.load(std::memory_order_relaxed)) {
+            audio->m_Underruns.fetch_add(1, std::memory_order_relaxed);
+        }
     }
 
-    if (m_PlaybackStartTime > 0) {
-        m_PlaybackConsumedFrame += framesPerBuffer;
-    }
-
-    m_rBufferOut->read(out, avail * channels);
-
-
-    for (unsigned int i = 0; i < left * channels; i++) {
-        *out++ = 0.0f;
-    }
-
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveSpace);
-
-    return paContinue;
-}
-
-int Audio::paOutputCallback(const void *inputBuffer,
-                            void *outputBuffer,
-                            unsigned long framesPerBuffer,
-                            const PaStreamCallbackTimeInfo *timeInfo,
-                            PaStreamCallbackFlags statusFlags,
-                            void *userData)
-{
-    return (static_cast<Audio *>(userData))
-        ->paOutputCallbackMethod(inputBuffer, outputBuffer, framesPerBuffer,
-                                 timeInfo, statusFlags);
+    NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueHaveSpace);
 }
 
 bool Audio::haveSourceActive(bool excludeExternal)
@@ -480,27 +374,11 @@ bool Audio::haveSourceActive(bool excludeExternal)
 
 double Audio::getLatency()
 {
-    long queuedAudio
-        = static_cast<long>(m_rBufferOut->readAvailable());
-    double nidiumAudioLatency
-        = (((queuedAudio) * (1.0 / m_OutputParameters->m_SampleRate))
-           / m_OutputParameters->m_Channels);
-    double paLatency = 0;
+    double queued = static_cast<double>(m_rBufferOut->readAvailable())
+                    / m_OutputParameters->m_Channels
+                    / m_OutputParameters->m_SampleRate;
 
-    if (m_PlaybackStartTime != 0) {
-        int64_t now = av_gettime();
-        double playbackDuration
-            = ((1.0 / m_OutputParameters->m_SampleRate)
-               * static_cast<double>(m_PlaybackConsumedFrame));
-
-        paLatency = playbackDuration
-                    - static_cast<double>(now - m_PlaybackStartTime) / 1000000;
-    }
-
-    SPAM(("latency=%f nidium=%f pa=%f\n", paLatency + nidiumAudioLatency,
-          nidiumAudioLatency, paLatency));
-
-    return paLatency + nidiumAudioLatency;
+    return queued + (m_DeviceOpened ? m_Device->latency() : 0);
 }
 
 AudioNode *Audio::addSource(AudioNode *source, bool externallyManaged)
@@ -520,7 +398,6 @@ AudioNode *Audio::addSource(AudioNode *source, bool externallyManaged)
     }
 
     m_Sources = sources;
-    m_SourcesCount++;
 
     this->unlockSources();
     this->unlockQueue();
@@ -605,6 +482,16 @@ AudioNode *Audio::createNode(Audio::Node node, int input, int output)
     }
 
     return NULL;
+}
+
+uint64_t Audio::getUnderruns()
+{
+    return m_Underruns.load(std::memory_order_relaxed);
+}
+
+const char *Audio::getBackend()
+{
+    return AudioOutput::Backend();
 }
 
 bool Audio::connect(NodeLink *input, NodeLink *output)
@@ -699,11 +586,22 @@ void Audio::postMessage(AudioMessageCallback cbk, void *custom)
     this->postMessage(cbk, custom, false);
 }
 
+/*
+    A block is written while what waits for the device is less than what it
+    asks for at once (or a block, if that's more) and one block : a round
+    that comes a period late is then not a gap. It's about two blocks of
+    latency, which getLatency() counts.
+*/
 bool Audio::canWriteFrame()
 {
-    return static_cast<long>(m_rBufferOut->writeAvailable())
-           >= m_OutputParameters->m_FramesPerBuffer
-                  * m_OutputParameters->m_Channels;
+    int channels  = m_OutputParameters->m_Channels;
+    int block     = m_OutputParameters->m_FramesPerBuffer;
+    int period    = m_PeriodFrames.load(std::memory_order_relaxed);
+    size_t queued = m_rBufferOut->readAvailable() / channels;
+
+    return queued < static_cast<size_t>((period > block ? period : block) + block)
+           && m_rBufferOut->writeAvailable()
+                  >= static_cast<size_t>(block) * channels;
 }
 
 Audio::~Audio()
@@ -712,20 +610,10 @@ Audio::~Audio()
         this->shutdown();
     }
 
-    if (m_OutputStream != NULL) {
-        Pa_StopStream(m_OutputStream);
-        Pa_CloseStream(m_OutputStream);
-        m_OutputStream = nullptr;
-    }
+    /* Its callback reads the ring buffer : it goes first */
+    delete m_Device;
 
-    if (m_InputStream != NULL) {
-        Pa_StopStream(m_InputStream);
-        Pa_CloseStream(m_InputStream);
-        m_InputStream = nullptr;
-    }
-
-    Pa_Terminate();
-
+    free(m_Block);
     delete m_OutputParameters;
     delete m_rBufferOut;
     delete m_SharedMsg;

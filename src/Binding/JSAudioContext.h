@@ -95,6 +95,9 @@ protected:
     NIDIUM_DECL_JSGETTER(bufferSize);
     NIDIUM_DECL_JSGETTER(channels);
     NIDIUM_DECL_JSGETTER(sampleRate);
+    NIDIUM_DECL_JSGETTER(latency);
+    NIDIUM_DECL_JSGETTER(underruns);
+    NIDIUM_DECL_JSGETTER(backend);
 
 private:
     static JSAudioContext *m_Ctx;

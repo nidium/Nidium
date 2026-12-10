@@ -351,6 +351,34 @@ bool JSAudioContext::JSGetter_sampleRate(JSContext *cx,
     return true;
 }
 
+bool JSAudioContext::JSGetter_latency(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setNumber(m_Audio->getLatency());
+
+    return true;
+}
+
+bool JSAudioContext::JSGetter_underruns(JSContext *cx,
+                                        JS::MutableHandleValue vp)
+{
+    vp.setNumber(static_cast<double>(m_Audio->getUnderruns()));
+
+    return true;
+}
+
+bool JSAudioContext::JSGetter_backend(JSContext *cx, JS::MutableHandleValue vp)
+{
+    JSString *name = JS_NewStringCopyZ(cx, Audio::getBackend());
+
+    if (name == nullptr) {
+        return false;
+    }
+
+    vp.setString(name);
+
+    return true;
+}
+
 bool JSAudioContext::JSGetter_volume(JSContext *cx, JS::MutableHandleValue vp)
 {
     vp.setNumber(m_Audio->getVolume());
@@ -561,6 +589,9 @@ JSPropertySpec *JSAudioContext::ListProperties()
             CLASSMAPPER_PROP_G(JSAudioContext, bufferSize),
             CLASSMAPPER_PROP_G(JSAudioContext, channels),
             CLASSMAPPER_PROP_G(JSAudioContext, sampleRate),
+            CLASSMAPPER_PROP_G(JSAudioContext, latency),
+            CLASSMAPPER_PROP_G(JSAudioContext, underruns),
+            CLASSMAPPER_PROP_G(JSAudioContext, backend),
 
             JS_PS_END };
 

@@ -263,6 +263,7 @@ endif()
 if(NIDIUM_AUDIO)
     target_sources(nidiumfrontend PRIVATE
         AV/Audio.cpp
+        AV/AudioOutputPortAudio.cpp
         AV/AudioNode.cpp
         AV/AudioNodeDelay.cpp
         AV/AudioNodeGain.cpp

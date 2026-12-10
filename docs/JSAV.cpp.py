@@ -299,14 +299,16 @@ FunctionDoc( "AudioContext.pFFT", "Do a FastFourierTransformation.",
 
 FunctionDoc( "Audio.getContext", """Create or retrieve the current AudioContext.
 
-If an argument is 0 or none arguments are providen, the best values are selected.
+An argument that is 0 or isn't given gets its default : blocks of 1024 samples, 2 channels, and the sample rate of the output device (44100 when it can't be told), so that what is played isn't converted twice.
+
+The buffer size is how many samples the graph processes at once, per channel (a power of two, from 32 to 16384) : fewer is less latency (see `AudioContext.latency`) and more work, and gaps when a custom node takes too long (see `AudioContext.underruns`).
 > You can only have one `AudioContext`, if you call `getContext` multiple times with different parameters the previous `AudioContext` will become invalid. Calling `getContext` without arguments will return the current `AudioContext`""",
     SeesDocs( "Audio|AudioContext" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
-    [ParamDoc( "buffersize", "Buffer size", "integer", "0", IS_Optional ) ,
+    [ParamDoc( "buffersize", "Samples per block, per channel", "integer", "1024", IS_Optional ) ,
      ParamDoc( "channels", "Number of channels to use", "integer", "2", IS_Optional ) ,
-     ParamDoc( "sampleRate", "Sample rate", "integer", "44100", IS_Optional ) ],
+     ParamDoc( "sampleRate", "Sample rate (the one of the output device by default)", "integer", "0", IS_Optional ) ],
     ReturnDoc( "AudioContext instance", "AudioContext" )
 )
 
@@ -533,6 +535,32 @@ FieldDoc( "AudioContext.sampleRate", "Get the samplerate for the `AudioContext`.
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Readonly,
     "integer",
+    NO_Default
+)
+
+FieldDoc( "AudioContext.latency", """The time, in seconds, between a block of samples leaving the graph and its sound : what waits for the output device, and what the device says it takes.
+
+It's 0 until the output is opened (the `target` node is created), and it moves while sound plays.""",
+    SeesDocs( "Audio|AudioContext|AudioContext.volume|AudioContext.bufferSize|AudioContext.channels|AudioContext.sampleRate" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly,
+    "float",
+    NO_Default
+)
+
+FieldDoc( "AudioContext.underruns", """How many times the output device asked for sound and got less than it wanted while a source was playing, since the context exists. Each one is a gap that was heard : the audio thread was late (a custom node that takes too long, a machine that is too busy).""",
+    SeesDocs( "Audio|AudioContext|AudioContext.volume|AudioContext.bufferSize|AudioContext.channels|AudioContext.sampleRate" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly,
+    "integer",
+    NO_Default
+)
+
+FieldDoc( "AudioContext.backend", """The library nidium was built with to play sound : `"cubeb"` or `"portaudio"`.""",
+    SeesDocs( "Audio|AudioContext|AudioContext.volume|AudioContext.bufferSize|AudioContext.channels|AudioContext.sampleRate" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly,
+    "string",
     NO_Default
 )
 

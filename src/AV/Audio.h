@@ -9,20 +9,12 @@
 #include <stdint.h>
 #include <pthread.h>
 
+#include <atomic>
+
 #include <ape_netlib.h>
 #include "Core/SharedMessages.h"
 
 #include "AV.h"
-
-struct PaStreamCallbackTimeInfo;
-typedef void PaStream;
-typedef unsigned long PaStreamCallbackFlags;
-typedef int PaStreamCallback(const void *input,
-                             void *output,
-                             unsigned long frameCount,
-                             const PaStreamCallbackTimeInfo *timeInfo,
-                             PaStreamCallbackFlags statusFlags,
-                             void *userData);
 
 namespace Nidium {
 namespace AV {
@@ -36,6 +28,7 @@ namespace AV {
     }
 
 class AudioSource;
+class AudioOutput;
 class RingBuffer;
 class AudioNode;
 class AudioNodeTarget;
@@ -89,22 +82,13 @@ public:
     ape_global *m_Net;
 
     AudioParameters *m_OutputParameters;
-    AudioParameters *m_InputParameters;
     Core::SharedMessages *m_SharedMsg;
-    int m_SourcesCount;
-    int64_t m_PlaybackStartTime;
-    int64_t m_PlaybackConsumedFrame;
     AudioNodeTarget *m_Output;
 
     static void *queueThread(void *args);
     void bufferData();
-    static int InitPortAudioOutput(AudioParameters *params,
-                                   PaStream **outputStream,
-                                   PaStreamCallback *callback,
-                                   void *userData);
-    static int GetOutputBufferSize(AudioParameters *params);
+    /* Starts the output device. 0 when it plays */
     int openOutput();
-    int openInput();
     AudioNode *addSource(AudioNode *source, bool externallyManaged);
     void removeSource(AudioSource *source);
     AudioNode *createNode(Audio::Node node, int input, int ouput);
@@ -112,8 +96,19 @@ public:
     bool disconnect(NodeLink *input, NodeLink *output);
     void setVolume(float volume);
     float getVolume();
-    static int getOutputBufferSize();
+    /*
+        Seconds between a block of the graph and its sound : what waits
+        for the device, and what the device says it takes.
+    */
     double getLatency();
+    /*
+        How many times the device asked for sound and got less than it
+        wanted while a source was playing : each one is a gap that was
+        heard.
+    */
+    uint64_t getUnderruns();
+    /* The library that plays the sound, see AudioOutput */
+    static const char *getBackend();
     void wakeup(bool block = true);
     void shutdown();
     void lockSources();
@@ -135,8 +130,9 @@ private:
         AudioSources *prev;
     };
 
-    PaStream *m_InputStream;
-    PaStream *m_OutputStream;
+    /* The device. Null when the system has none */
+    AudioOutput *m_Device;
+    bool m_DeviceOpened = false;
     float m_volume;
     /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */
     bool m_Muted = false;
@@ -145,14 +141,20 @@ private:
     NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveSpace)
     NIDIUM_PTHREAD_VAR_DECL(m_QueueMessagesFlushed)
     pthread_mutex_t m_ShutdownLock, m_RecurseLock, m_SourcesLock;
+    /* What goes to the device : interleaved samples, written by the queue thread */
     RingBuffer *m_rBufferOut;
-    bool m_HaveData, m_NotEmpty;
+    /* One block, interleaved, on its way there */
+    float *m_Block = nullptr;
+    /* The most frames the device asked for at once */
+    std::atomic<int> m_PeriodFrames{ 0 };
+    /* A source was playing at the last round */
+    std::atomic<bool> m_Feeding{ false };
+    std::atomic<uint64_t> m_Underruns{ 0 };
     bool m_QueueFreeLock;
     uint64_t m_Round = 0;
     bool m_SharedMsgFlush;
     bool m_ThreadShutdown;
     AudioSources *m_Sources;
-    int m_QueueCount;
 
     void readMessages();
     void readMessages(bool flush);
@@ -160,18 +162,8 @@ private:
     bool canWriteFrame();
 
     inline bool haveSourceActive(bool excludeExternal);
-    static int paOutputCallback(const void *inputBuffer,
-                                void *outputBuffer,
-                                unsigned long framesPerBuffer,
-                                const PaStreamCallbackTimeInfo *timeInfo,
-                                PaStreamCallbackFlags statusFlags,
-                                void *userData);
-
-    int paOutputCallbackMethod(const void *inputBuffer,
-                               void *outputBuffer,
-                               unsigned long framesPerBuffer,
-                               const PaStreamCallbackTimeInfo *timeInfo,
-                               PaStreamCallbackFlags statusFlags);
+    /* Called by the device, see AudioOutput */
+    static void OutputCallback(void *user, float *out, int frames);
 };
 
 } // namespace AV
