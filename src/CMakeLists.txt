@@ -69,6 +69,7 @@ set(core_sources
     Binding/JSNFS.cpp
     Binding/JSOS.cpp
     Binding/JSProcess.cpp
+    Binding/JSWeb.cpp
     Binding/JSSocket.cpp
     Binding/JSStream.cpp
     Binding/JSThread.cpp
@@ -101,6 +102,7 @@ set(core_sources
     Net/WebSocketClient.cpp
 
     # Dependencies that have no library
+    ${NIDIUM_DEPS_DIR}/ada/ada.cpp
     ${NIDIUM_DEPS_DIR}/jsoncpp/dist/jsoncpp.cpp
     ${NIDIUM_DEPS_DIR}/llhttp/src/api.c
     ${NIDIUM_DEPS_DIR}/llhttp/src/http.c
@@ -111,7 +113,7 @@ function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PUBLIC
-        nidium-options apenetwork dep::spidermonkey dep::leveldb dep::llhttp dep::jsoncpp)
+        nidium-options apenetwork dep::spidermonkey dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
 
     target_compile_definitions(${target} PUBLIC
         ${product}

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints the files of the checkout that wpt.expected may list, with "0/0" (or "skip" for the ones that need
-# what the runner can't give : testdriver, workers, other documents). Usage : sh wpt-list.sh > wpt.expected
+# what the runner can't give : testdriver, the IDL harness, workers, other documents). Usage : sh wpt-list.sh > wpt.expected
 cd "$(dirname "$0")/wpt" || exit 1
 
 {
@@ -9,7 +9,7 @@ cd "$(dirname "$0")/wpt" || exit 1
     find url encoding hr-time html/webappapis/timers html/webappapis/microtask-queuing \
         html/webappapis/atob html/webappapis/structured-clone \( -name '*.any.js' -o -name '*.window.js' \)
 } | grep -v -E '/(resources|support|crashtests|scrolling)/|-ref\.html$|\.tentative\.|-manual\.|/moveBefore/' | sort | while read -r file; do
-    if grep -q -E 'testdriver|new Worker\(|importScripts|<iframe|createHTMLDocument\(\)\.open|window\.open\(|global=[a-z,]*worker[a-z,]*$' "$file" \
+    if grep -q -E 'testdriver|idlharness\.js|new Worker\(|importScripts|<iframe|createHTMLDocument\(\)\.open|window\.open\(|global=[a-z,]*worker[a-z,]*$' "$file" \
         && ! grep -q -E 'global=.*window' "$file"; then
         echo "skip $file"
     else

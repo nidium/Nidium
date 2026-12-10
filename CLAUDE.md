@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 121 server tests pass, and 241 of the 245 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 255 of the 259 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -313,6 +313,7 @@ as URL of a GitHub archive, only a commit.
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
 | ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
+| ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
 | PortAudio | v19.7.0 | |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
@@ -470,6 +471,34 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - A canvas shader reads what was drawn on its canvas in `n_texture` and can output transparent pixels (premultiplied).
 - A `new Canvas()` with a WebGL context can be added in an element. Leave its viewport alone: the default is right, and
   `gl.viewport()` with the size in device pixels (what `gl.getParameter(gl.VIEWPORT)` and `gl_FragCoord` use) draws twice too big.
+
+## DOM (work in progress, December 2026)
+
+Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on a standard DOM, in place of the
+elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
+the window, 3. nodes, 4. events, 5. `querySelector` and the HTML parser, 6. styles (stylesheets, cascade, on the
+flexbox of Yoga); then, not started and not to be started without asking: geometry and observers, text and inline
+layout, focus and forms, migration of NML and the components. Steps 1 and 2 are done.
+
+- `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
+  compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
+  applications driven through 7 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
+  `setup.sh` fetches the tests and the npm packages (not in the repository).
+- The new code is in `src/Embed/dom` (plain JS, loaded by `preload.js`), next to the old framework, which keeps
+  working until the migration. The DOM tree is JS: nodes are objects of the standard classes (`EventTarget` >
+  `Node` > `Element`...), an element will own a canvas instead of being one, and what has to be native (pixels,
+  layout, input, time) stays behind a small interface.
+- `src/Embed/dom/events.js` has `Event`, `EventTarget` and the dispatch: the path of an event is built by calling
+  the `s_GetParent` method of each target, that nodes override. Every class of the web is finished with
+  `finishInterface()` (enumerable members, `Symbol.toStringTag`).
+- Natives for every context (`JSGlobal.cpp`, `JSWeb.cpp`): `queueMicrotask`, `structuredClone`, `atob`/`btoa`,
+  `performance`, `self`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only). The classes of
+  `JSWeb.cpp` are JS over a few natives (`JSWebScript.h`), also registered in the threads.
+  `JSGlobal::ThrowDOMException()` throws a `DOMException` when the class exists (frontend), a `TypeError` otherwise.
+- npm packages: `require()` and `import` read `package.json` (`exports`, `main`), look in the `node_modules` of the
+  parent directories, and `import` takes CommonJS files (React). `process.env.NODE_ENV` is `"development"` unless set.
+- `requestAnimationFrame()` callbacks run in the order they were registered and get a time on the clock of
+  `performance.now()`.
 
 ## TLS
 

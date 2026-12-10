@@ -40,10 +40,13 @@ One after the other in the same application (`wpt.nml`), not one document each a
 
 ## Numbers
 
-| | 2026-12-10, before the new DOM | with the globals of the window (events, timers, packages) |
+| | 2026-12-10, before the new DOM | step 2: the globals of the window (events, timers, packages, URL, text encoding) |
 |---|---|---|
-| web-platform-tests | 43 of 4830 tests, in 481 files (most files stop at their first line: the count grows with the DOM) | 437 of 12070 |
+| web-platform-tests | 43 of 4830 tests, in 481 files (most files stop at their first line: the count grows with the DOM) | 9462 of 22084, in 478 files |
 | react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: loads, the container isn't a DOM element |
 | vue-todo | 0/7: `process.env` is undefined | 0/7: loads until it creates a `<template>` |
 | bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | |
 | bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | |
+
+Some tests read their data with `fetch()`, which nidium doesn't have: the harness defines one for these runs, that
+only reads the files of the checkout.

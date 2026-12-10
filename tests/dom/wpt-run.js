@@ -154,8 +154,15 @@ function resetDocument(test) {
     } catch (e) {}
 }
 
+/* What a file may replace on the window, and the next one expects */
+const windowEvent = Object.getOwnPropertyDescriptor(globalThis, "event");
+
 async function runFile(file) {
     let test;
+
+    if (windowEvent) {
+        Object.defineProperty(globalThis, "event", windowEvent);
+    }
 
     try {
         test = parse(file);

@@ -149,3 +149,113 @@ if (typeof requestAnimationFrame == "function") {
         }, 30);
     }, 1000);
 }
+
+Tests.register("URL", function() {
+    const url = new URL("../a/b?x=1&y=2#h", "https://user:pw@Example.COM:8080/base/dir/file");
+
+    Assert.equal(url.href, "https://user:pw@example.com:8080/base/a/b?x=1&y=2#h");
+    Assert.equal(url.origin, "https://example.com:8080");
+    Assert.equal(url.protocol + url.username + url.password + url.hostname + url.port, "https:userpwexample.com8080");
+    Assert.equal(url.pathname + url.search + url.hash, "/base/a/b?x=1&y=2#h");
+
+    url.port = "443";
+    url.hash = "";
+    url.pathname = "/a b";
+    Assert.equal(String(url), "https://user:pw@example.com/a%20b?x=1&y=2", "The default port isn't kept");
+    Assert.equal(JSON.stringify({url}), '{"url":"https://user:pw@example.com/a%20b?x=1&y=2"}');
+
+    url.protocol = "not valid";
+    Assert.equal(url.protocol, "https:", "An invalid value is ignored");
+
+    // The parameters and the URL follow each other
+    const params = url.searchParams;
+
+    Assert.strictEqual(params, url.searchParams);
+    params.append("z", "a b&c");
+    Assert.equal(url.search, "?x=1&y=2&z=a+b%26c");
+    url.search = "?only=1";
+    Assert.equal(params.get("only"), "1");
+    Assert.equal(params.has("x"), false);
+
+    Assert.equal(new URL("file:///tmp/a/../b.txt").pathname, "/tmp/b.txt");
+    Assert.equal(new URL("http://EXAMPLE.org/é").href, "http://example.org/%C3%A9");
+
+    Assert.equal(URL.canParse("nope"), false);
+    Assert.equal(URL.canParse("nope", "http://example.org"), true);
+    Assert.strictEqual(URL.parse("nope"), null);
+
+    let thrown = false;
+    try {
+        new URL("nope");
+    } catch (e) {
+        thrown = e instanceof TypeError;
+    }
+    Assert(thrown, "An invalid URL is a TypeError");
+});
+
+Tests.register("URLSearchParams", function() {
+    const params = new URLSearchParams("?a=1&b=%C3%A9+%2B&a=2&c");
+
+    Assert.equal(params.size, 4);
+    Assert.equal(params.get("a"), "1");
+    Assert.equal(params.getAll("a").join(), "1,2");
+    Assert.equal(params.get("b"), "é +");
+    Assert.equal(params.get("c"), "");
+    Assert.strictEqual(params.get("none"), null);
+
+    params.set("a", "3");
+    params.delete("c");
+    params.append("z", "~!'()* ");
+    Assert.equal(params.toString(), "a=3&b=%C3%A9+%2B&z=%7E%21%27%28%29*+");
+
+    params.sort();
+    Assert.equal([...params.keys()].join(), "a,b,z");
+    Assert.equal([...params].length, 3);
+
+    Assert.equal(new URLSearchParams({ a: "1", b: "x y" }).toString(), "a=1&b=x+y");
+    Assert.equal(new URLSearchParams([["a", "1"], ["a", "2"]]).toString(), "a=1&a=2");
+    Assert.equal(Object.prototype.toString.call(params), "[object URLSearchParams]");
+});
+
+Tests.register("TextEncoder and TextDecoder", function() {
+    const text = "héllo € 😀";
+    const bytes = new TextEncoder().encode(text);
+
+    Assert(bytes instanceof Uint8Array);
+    Assert.equal(bytes.length, 15);
+    Assert.equal(new TextDecoder().decode(bytes), text);
+    Assert.equal(new TextDecoder().decode(bytes.buffer), text, "An ArrayBuffer");
+    Assert.equal(new TextEncoder().encode("\ud800").join(), "239,191,189", "A lone surrogate is U+FFFD");
+
+    // A character is never cut
+    const into = new TextEncoder().encodeInto("a€b", new Uint8Array(3));
+    Assert.equal(into.read + "," + into.written, "1,1");
+
+    // Characters cut between two calls
+    const decoder = new TextDecoder();
+    let streamed = "";
+    for (let i = 0; i < bytes.length; i++) {
+        streamed += decoder.decode(bytes.subarray(i, i + 1), { stream: true });
+    }
+    Assert.equal(streamed + decoder.decode(), text);
+
+    Assert.equal(new TextDecoder().decode(new Uint8Array([0xff, 0x41, 0xe2, 0x82])), "�A�");
+    Assert.equal(new TextDecoder().decode(new Uint8Array([0xef, 0xbb, 0xbf, 0x41])), "A", "The BOM is removed");
+    Assert.equal(new TextDecoder("utf8", { ignoreBOM: true }).decode(new Uint8Array([0xef, 0xbb, 0xbf, 0x41])), "﻿A");
+
+    let error = null;
+    try {
+        new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array([0xff]));
+    } catch (e) {
+        error = e;
+    }
+    Assert(error instanceof TypeError, "fatal");
+
+    error = null;
+    try {
+        new TextDecoder("latin1");
+    } catch (e) {
+        error = e;
+    }
+    Assert(error instanceof RangeError, "Only UTF-8");
+});

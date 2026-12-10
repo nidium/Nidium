@@ -793,6 +793,22 @@ function fetch_json(resource) {
         }
     });
 }
+
+/*
+    Some tests read their data with fetch(), which nidium doesn't have yet :
+    a stand-in that only knows the files of the checkout, for these runs
+*/
+function fetch_local(resource) {
+    return new Promise((resolve, reject) => {
+        try {
+            const text = run.read(String(resource));
+
+            resolve({ ok: true, status: 200, text: async () => text, json: async () => JSON.parse(text) });
+        } catch (e) {
+            reject(new TypeError("fetch (of the tests) : " + e));
+        }
+    });
+}
 /* }}} */
 
 /* {{{ Run of one file */
@@ -901,6 +917,10 @@ Object.assign(global, {
     assert_unreached, assert_any, assert_implements, assert_implements_optional, assert_throws_js,
     assert_throws_dom, assert_throws_exactly, promise_rejects_js, promise_rejects_dom, promise_rejects_exactly
 });
+
+if (typeof global.fetch != "function") {
+    global.fetch = fetch_local;
+}
 
 global.__wptHarness = harness;
 

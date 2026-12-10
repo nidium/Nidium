@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSThread.h"
+#include "Binding/JSWeb.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,6 +94,11 @@ static void *nidium_thread(void *arg)
             JS::RootedValue rval(tcx, JS::NullValue());
 
             JSConsole::RegisterObject(tcx);
+
+            /* URL, URLSearchParams, TextEncoder, TextDecoder */
+            if (!JSWeb::RegisterObject(tcx, gbl)) {
+                JSUtils::ReportPendingException(tcx);
+            }
 
             /*
                 JS::CompileFunction takes a function body.

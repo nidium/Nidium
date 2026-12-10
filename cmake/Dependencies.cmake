@@ -155,6 +155,14 @@ nidium_dependency(llhttp VERSION 9.5.0
     INCLUDES include
     FILES src/api.c src/http.c src/llhttp.c)
 
+# The parser of URLs (the one of Node, https://github.com/ada-url/ada) : the
+# two files of its releases, also compiled in libnidiumcore
+nidium_dependency(ada VERSION 4.1.1
+    URL https://github.com/ada-url/ada/releases/download/v4.1.1/singleheader.zip
+    SHA256 d87de673260243306f2a20d3a761de7cca8119b9491ac6b4ccdb3c88d731ef5c
+    INCLUDES .
+    FILES ada.cpp)
+
 # Also compiled in libnidiumcore
 nidium_dependency(jsoncpp VERSION 1.9.8
     URL https://github.com/open-source-parsers/jsoncpp/archive/8519b8381f3c741ad1421f88237b1deda0b11412.tar.gz

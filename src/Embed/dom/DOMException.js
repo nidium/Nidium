@@ -40,6 +40,15 @@ const LEGACY = [
 
 const CODES = new Map(LEGACY.map(([name], index) => [name, index + 1]));
 
+// The accessors are only for the exceptions (DOMException.prototype.name throws)
+function slot(obj, symbol) {
+    if (obj === null || typeof obj != "object" || !(s_Name in obj)) {
+        throw new TypeError("Not a DOMException");
+    }
+
+    return obj[symbol];
+}
+
 class DOMException extends Error {
     constructor(message = "", name = "Error") {
         super();
@@ -49,15 +58,15 @@ class DOMException extends Error {
     }
 
     get name() {
-        return this[s_Name];
+        return slot(this, s_Name);
     }
 
     get message() {
-        return this[s_Message];
+        return slot(this, s_Message);
     }
 
     get code() {
-        return CODES.get(this[s_Name]) || 0;
+        return CODES.get(slot(this, s_Name)) || 0;
     }
 }
 

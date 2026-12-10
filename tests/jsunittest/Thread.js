@@ -92,3 +92,20 @@ Tests.registerAsync("Thread (console)", function(next) {
         console.log("log from the main thread");
     }
 }, 5000);
+
+Tests.registerAsync("Thread (URL and text encoding)", function(next) {
+    var t = new Thread(function(href) {
+        var url = new URL(href);
+
+        url.searchParams.set("n", new TextDecoder().decode(new TextEncoder().encode("é")));
+
+        return url.href;
+    });
+
+    t.oncomplete = function(e) {
+        Assert.equal(e.data, "http://example.org/a?n=%C3%A9");
+        next();
+    };
+
+    t.start("http://example.org/a");
+}, 1000);

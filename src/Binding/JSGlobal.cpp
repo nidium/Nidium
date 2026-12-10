@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSGlobal.h"
+#include "Binding/JSWeb.h"
 
 #include <ape_timers_next.h>
 
@@ -701,6 +702,11 @@ void JSGlobal::RegisterObject(JSContext *cx,
         && JS_DefineProperty(cx, performance, "timeOrigin", origin,
                              JSPROP_ENUMERATE | JSPROP_READONLY)) {
         JS_DefineProperty(cx, global, "performance", performance, 0);
+    }
+
+    /* URL, URLSearchParams, TextEncoder, TextDecoder */
+    if (!JSWeb::RegisterObject(cx, global)) {
+        JSUtils::ReportPendingException(cx);
     }
 }
 
