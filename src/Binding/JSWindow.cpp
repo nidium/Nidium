@@ -649,10 +649,12 @@ void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
 }
 
 
+/* The pixels of a point : what a <canvas> of a standard application sizes its bitmap with */
 bool JSWindow::JSGetter_devicePixelRatio(JSContext *cx,
     JS::MutableHandleValue vp)
 {
-    vp.setInt32(1);
+    vp.setNumber(static_cast<double>(
+        Interface::SystemInterface::GetInstance()->backingStorePixelRatio()));
 
     return true;
 }
