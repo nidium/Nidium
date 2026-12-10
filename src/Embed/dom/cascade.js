@@ -1172,6 +1172,8 @@ class StyleEngine {
         this.listener = null;
         /* The elements whose style may have changed : [element, level, element, level...] */
         this.pending = [];
+        /* The level each of them is there with : an element isn't queued twice for the same thing */
+        this.queued = new Map();
         this.everything = false;
     }
 
@@ -1538,11 +1540,33 @@ class StyleEngine {
             level = SUBTREE;
         }
 
+        /*
+            Each child added to an element may ask for all of them to be looked at again
+            (":first-child") : once is enough
+        */
+        const queued = this.queued.get(element);
+
+        if (queued !== undefined && queued >= level) {
+            return;
+        }
+
+        this.queued.set(element, level);
+
         if (this.pending.length == 0) {
             this.schedule();
         }
 
         this.pending.push(element, level);
+    }
+
+    /* What is queued, for who looks at it : nothing is after */
+    take() {
+        const pending = this.pending;
+
+        this.pending = [];
+        this.queued.clear();
+
+        return pending;
     }
 
     attribute(element, attr, oldValue, value) {
