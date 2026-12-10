@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 281 of the 283 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 294 of the 296 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -917,7 +917,15 @@ Already hit once, worth checking first when something behaves differently than o
   ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module scripts do run.
 - The body of an HTTP error (404...) is delivered by `HTTPStream` like any content (`getStatusCode()` tells): a
   missing `<script src>` of an application served over HTTP is executed as a script.
-- Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped.
+- Video: a file is opened by FFmpeg from its path (`Video::open()`), not through a `Stream` as the audio sources
+  are: no video over HTTP. Times are the timestamps of the file, not counted from its start (`start_time`: a
+  file that starts at 10 s has its first picture at 10 s). Pictures are displayed by a timer of the loop, in
+  milliseconds, not chosen for each refresh of the display. A sound that starts after the pictures, in the
+  file, makes them wait for it. FFmpeg is built with every decoder and demuxer it has: the lists of
+  `cmake/Dependencies.cmake` enable what is already enabled (`--disable-everything` is missing).
+  A source that reads a file or a stream and has nothing to give keeps the whole graph waiting (`isReady()`):
+  a stream that stalls stops every other sound (only the sound of a video doesn't).
+  10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped.
   A seek decodes every picture from the keyframe before (0.6 s for 4K at 60 pictures per second with a keyframe
   every 4 s): the ones nothing refers to could be skipped (`skip_frame`).
 - Audio: `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
