@@ -20,6 +20,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
 
@@ -1131,7 +1132,7 @@ int Video::decodePacket(AVPacket *packet, AVFrame *frame)
 
 /*
     A frame of VideoToolbox that can be drawn without leaving the GPU : an
-    IOSurface with a plane of luma and one of chroma, 8 bits.
+    IOSurface with a plane of luma and one of chroma, 8 or 10 bits.
 */
 static bool Video_IsDrawableHardwareFrame(const AVFrame *frame)
 {
@@ -1149,6 +1150,8 @@ static bool Video_IsDrawableHardwareFrame(const AVFrame *frame)
     switch (CVPixelBufferGetPixelFormatType(buffer)) {
         case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
         case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange:
+        case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange:
             return true;
         default:
             return false;
@@ -1279,6 +1282,12 @@ bool Video::IsDrawableFormat(int format)
         case AV_PIX_FMT_YUVJ444P:
         case AV_PIX_FMT_NV12:
         case AV_PIX_FMT_RGBA:
+        /* 16 bits per sample */
+        case AV_PIX_FMT_YUV420P16LE:
+        case AV_PIX_FMT_YUV422P16LE:
+        case AV_PIX_FMT_YUV444P16LE:
+        case AV_PIX_FMT_P010LE:
+        case AV_PIX_FMT_P016LE:
             return true;
         default:
             return false;
@@ -1286,9 +1295,13 @@ bool Video::IsDrawableFormat(int format)
 }
 
 /*
-    The formats that aren't drawn as they are (more than 8 bits, alpha,
-    palettes...) are converted to RGBA by the CPU, with the matrix and the
-    range of the frame.
+    The formats that aren't drawn as they are are converted by the CPU.
+
+    Planes of 9 to 14 bits per sample (what the decoders of the CPU give
+    for a video of 10 bits : the samples are in the low bits) become
+    planes of 16 bits, which the GPU draws : samples are only shifted, the
+    conversion to RGB stays for the GPU. The others (alpha, palettes, RGB...)
+    become RGBA, with the matrix and the range of the frame.
 */
 bool Video::convertFrame(const AVFrame *src, AVFrame *dst)
 {
@@ -1296,12 +1309,56 @@ bool Video::convertFrame(const AVFrame *src, AVFrame *dst)
         return false;
     }
 
-    dst->format = AV_PIX_FMT_RGBA;
+    const AVPixFmtDescriptor *desc
+        = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(src->format));
+    int format = AV_PIX_FMT_RGBA;
+
+    if (desc && desc->nb_components == 3 && desc->comp[0].depth > 8
+        && (desc->flags & AV_PIX_FMT_FLAG_PLANAR)
+        && !(desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA | AV_PIX_FMT_FLAG_PAL
+                            | AV_PIX_FMT_FLAG_FLOAT))) {
+        if (desc->log2_chroma_w == 1 && desc->log2_chroma_h == 1) {
+            format = AV_PIX_FMT_YUV420P16LE;
+        } else if (desc->log2_chroma_w == 1 && desc->log2_chroma_h == 0) {
+            format = AV_PIX_FMT_YUV422P16LE;
+        } else if (desc->log2_chroma_w == 0 && desc->log2_chroma_h == 0) {
+            format = AV_PIX_FMT_YUV444P16LE;
+        }
+    }
+
+    dst->format = format;
     dst->width  = src->width;
     dst->height = src->height;
 
+    /*
+        The same light and the same colors : swscale would convert them
+        to what |dst| says (a HDR frame to one that isn't, its way), and
+        what draws the frame does it, see Graphics::VideoFrameColorFilter().
+    */
+    dst->color_trc       = src->color_trc;
+    dst->color_primaries = src->color_primaries;
+
+    if (format != AV_PIX_FMT_RGBA) {
+        /* The same values, with more bits */
+        dst->colorspace  = src->colorspace;
+        dst->color_range = src->color_range;
+    }
+
     /* Allocates the buffer of |dst|, and follows the changes of format */
-    return sws_scale_frame(m_SwsCtx, dst, src) >= 0;
+    if (sws_scale_frame(m_SwsCtx, dst, src) < 0) {
+        return false;
+    }
+
+    for (AVFrameSideDataType type : { AV_FRAME_DATA_CONTENT_LIGHT_LEVEL,
+                                      AV_FRAME_DATA_MASTERING_DISPLAY_METADATA }) {
+        const AVFrameSideData *side = av_frame_get_side_data(src, type);
+
+        if (side && side->buf && !av_frame_get_side_data(dst, type)) {
+            av_frame_new_side_data_from_buf(dst, type, av_buffer_ref(side->buf));
+        }
+    }
+
+    return true;
 }
 
 #ifdef __APPLE__

@@ -133,9 +133,14 @@ void JSVideo::frameCallback(AVFrame *avFrame)
         surface->getCanvas()->recordingContext(), avFrame);
 
     if (frame) {
+        SkPaint paint;
+
+        /* HDR, for a display that isn't */
+        paint.setColorFilter(Graphics::VideoFrameColorFilter(avFrame));
+
         surface->getCanvas()->drawImageRect(
             frame, SkRect::MakeXYWH(m_Left, m_Top, m_Video->m_Width, m_Video->m_Height),
-            SkSamplingOptions(SkFilterMode::kLinear));
+            SkSamplingOptions(SkFilterMode::kLinear), &paint);
     }
 
     JS::RootedValue onframe(cx);

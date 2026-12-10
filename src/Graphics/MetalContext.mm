@@ -450,6 +450,12 @@ bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
         case kRG8_Format:
             pixelFormat = MTLPixelFormatRG8Unorm;
             break;
+        case kR16_Format:
+            pixelFormat = MTLPixelFormatR16Unorm;
+            break;
+        case kRG16_Format:
+            pixelFormat = MTLPixelFormatRG16Unorm;
+            break;
         default:
             return false;
     }

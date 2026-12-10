@@ -46,6 +46,9 @@ public:
         kBGRA8_Format,
         kR8_Format,
         kRG8_Format,
+        /* The planes of a video of more than 8 bits */
+        kR16_Format,
+        kRG16_Format,
     };
 
     /* Gives a Metal layer to |window|, created with SDL_WINDOW_METAL */

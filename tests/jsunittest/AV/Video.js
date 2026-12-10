@@ -187,10 +187,22 @@ Tests.registerAsync("Video.close", function(next) {
         [a][b]hstack[t];[c][d]hstack[u];[t][u]vstack,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
         -t 2 -r 25 -c:v libx264 -crf 10 -colorspace bt709 -color_range tv -an colors-709.mp4
 
-    They are converted to RGB by the GPU, with the matrix and the range of the file (a wrong one is off by 20 or more),
-    or by the CPU when the GPU can't draw the format (10 bits). On macOS the H.264 ones are decoded by VideoToolbox.
+    They are converted to RGB by the GPU, with the matrix and the range of the file (a wrong one is off by 20 or more).
+    On macOS H.264 of 8 bits and HEVC are decoded by VideoToolbox, the others by the CPU : the planes of 10 bits it
+    gives are drawn as planes of 16 bits.
+
+    The HEVC ones, 10 bits : the same with "format=yuv420p10le" and
+        -c:v libx265 -crf 10 -x265-params colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited -tag:v hvc1
+
+    colors-pq.mp4 is HDR (out_color_matrix=bt2020, colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc). Its
+    quadrants are 0x794D3C, 0x62794A, 0x6A6A6A and 0xC0C0C0 : the values of PQ, in the colors of BT.2020, of what a
+    video that isn't HDR has as (200, 40, 40), (40, 170, 40) and (128, 128, 128) when its white is 203 nits, and a
+    white of 1000 nits, the brightest such a file has unless it says otherwise, which becomes the white of the display.
+    Drawn without the conversion they are what the file has : (121, 77, 60), (98, 121, 74), (106, 106, 106), (192, 192, 192).
 */
-function testVideoColors(name, file) {
+function testVideoColors(name, file, expected) {
+    expected = expected || [[255, 0, 0], [0, 255, 0], [0, 0, 255], [128, 128, 128]];
+
     Tests.registerAsync("Video colors (" + name + ")", function(next) {
         var canvas = new Canvas(320, 240);
         var context = canvas.getContext("2d");
@@ -226,15 +238,15 @@ function testVideoColors(name, file) {
             if (checked) return;
             checked = true;
 
-            check(80, 60, [255, 0, 0]);
-            check(240, 60, [0, 255, 0]);
-            check(80, 180, [0, 0, 255]);
-            check(240, 180, [128, 128, 128]);
+            check(80, 60, expected[0]);
+            check(240, 60, expected[1]);
+            check(80, 180, expected[2]);
+            check(240, 180, expected[3]);
             // The borders : the planes of the decoder can be bigger than the picture
-            check(2, 2, [255, 0, 0]);
-            check(317, 2, [0, 255, 0]);
-            check(2, 237, [0, 0, 255]);
-            check(317, 237, [128, 128, 128]);
+            check(2, 2, expected[0]);
+            check(317, 2, expected[1]);
+            check(2, 237, expected[2]);
+            check(317, 237, expected[3]);
 
             setTimeout(function() {
                 player.close();
@@ -250,6 +262,9 @@ function testVideoColors(name, file) {
 testVideoColors("H.264, BT.709", "AV/colors-709.mp4");
 testVideoColors("H.264, BT.709 full range", "AV/colors-709-full.mp4");
 testVideoColors("H.264 10 bits, BT.709", "AV/colors-709-10bit.mp4");
+testVideoColors("HEVC 10 bits, BT.709", "AV/colors-709-10bit-hevc.mp4");
+testVideoColors("HEVC 10 bits, HDR", "AV/colors-pq.mp4",
+                [[200, 40, 40], [40, 170, 40], [128, 128, 128], [255, 255, 255]]);
 testVideoColors("VP9, BT.601", "AV/colors-601.webm");
 
 /*

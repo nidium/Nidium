@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 294 of the 296 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 296 of the 298 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -237,7 +237,9 @@ Other tools:
   `play()` or a seek is displayed at once and starts the sound: the next ones wait until it's heard (0.2 s with
   the speakers of a display). The sound of a video never keeps the graph waiting
   (`VideoAudioSource::isReady()`), and the graph wakes the decode thread when it took a block (`wakeup()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
-  the queue of audio packets) is used under `m_AudioLock`. It reads packets in advance, 64 of each stream
+  the queue of audio packets) is used under `m_AudioLock`. A round of this thread decodes one picture, then
+  the sound, and goes on without waiting while the buffer has room: pictures that take longer to decode than
+  they last never fill it, and the sound must not wait for that. It reads packets in advance, 64 of each stream
   (`Video::PacketQueue`, which owns them), and no more once one stream has 512 or 64 MB wait: the other may
   have none in this part of the file. The audio source of a video takes its packets from there
   (`VideoAudioSource::buffer()`), in a packet of its own like any source.
@@ -416,10 +418,21 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
 - Video frames aren't copied nor converted by the CPU: the frames of the pool (`Video::m_Frames`) refer to the buffers of
   the decoder, and `Graphics::VideoFrameImage()` makes a Skia YUV image of one (the GPU converts to RGB when it's
   drawn, with the matrix and the range of the frame: BT.601/709/2020, limited or full). On macOS, H.264/HEVC/VP9... are
-  decoded by VideoToolbox (`hw_device_ctx`) and the two planes of the IOSurface of a frame are bound as rectangle
-  textures (`CGLTexImageIOSurface2D`), so a frame never leaves the GPU. `NIDIUM_NO_HW_DECODING=1` decodes with the
-  CPU (several threads): its planes are uploaded as they are. Only what the GPU path doesn't draw (more than 8 bits,
-  alpha, 4:2:2 from the hardware...) is converted to RGBA by swscale.
+  decoded by VideoToolbox (`hw_device_ctx`) and the two planes of the IOSurface of a frame are textures of Metal
+  (`MetalContext::WrapIOSurface()`), or rectangle textures of OpenGL (`CGLTexImageIOSurface2D`), so a frame never
+  leaves the GPU. `NIDIUM_NO_HW_DECODING=1` decodes with the CPU (several threads): its planes are uploaded as
+  they are. A video of 10 bits is drawn the same way, with textures of 16 bits: the planes of VideoToolbox have
+  the 10 bits in the high ones, and the planes the decoders of the CPU give (the samples in the low bits) are
+  first made planes of 16 bits by swscale (`Video::convertFrame()`: a shift, 4K at 24 pictures per second was 6
+  when they were converted to RGBA). Only what is left (alpha, palettes, RGB, 4:2:2 from the hardware...) is
+  converted to RGBA by swscale. A frame given to swscale gets the transfer function and the primaries of its
+  source first: it would convert HDR its own way otherwise.
+- HDR (PQ: HDR10, and the base layer of Dolby Vision) is drawn for a display that isn't: the image of such a
+  frame is drawn with a color filter (`Graphics::VideoFrameColorFilter()`, a runtime effect of Skia, so on the
+  GPU) that brings what is brighter than the display back in its range with the curve of BT.2390 (white is
+  203 nits; the brightest of the file is what it says, `MaxCLL` or its mastering display, 1000 nits otherwise),
+  converts BT.2020 to BT.709 and encodes with a gamma of 2.4: what a video that isn't HDR has. Without it
+  the picture is gray and pale. `tests/jsunittest/AV/colors-pq.mp4` checks its numbers.
 - A frame of the pool is "used" (`m_FrameUsed`, under `m_FramesLock`) from the time the decode thread picks it until
   the main thread has drawn or dropped it. The buffer of frames is only read under this lock, a flush included.
   Each display timer gets its `TimerItem`: all are known until they fire, so none outlives the video.
@@ -925,7 +938,9 @@ Already hit once, worth checking first when something behaves differently than o
   `cmake/Dependencies.cmake` enable what is already enabled (`--disable-everything` is missing).
   A source that reads a file or a stream and has nothing to give keeps the whole graph waiting (`isReady()`):
   a stream that stalls stops every other sound (only the sound of a video doesn't).
-  10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped.
+  HDR is always drawn for a display that isn't, even when the display is (the surfaces of the window have no
+  color space). HLG isn't converted, nor the colors of a BT.2020 video that isn't HDR, and the metadata of
+  Dolby Vision and HDR10+ (a curve per scene) aren't used.
   A seek decodes every picture from the keyframe before (0.6 s for 4K at 60 pictures per second with a keyframe
   every 4 s): the ones nothing refers to could be skipped (`skip_frame`).
 - Audio: `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
