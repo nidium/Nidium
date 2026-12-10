@@ -843,9 +843,9 @@ Already hit once, worth checking first when something behaves differently than o
 - The body of an HTTP error (404...) is delivered by `HTTPStream` like any content (`getStatusCode()` tells): a
   missing `<script src>` of an application served over HTTP is executed as a script.
 - Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped, and
-  a seek in the last frame of a file reports "Failed to seek".
+  a seek shows a picture that is up to a few of them before the time asked (`Video::seekInternal()` stops at the
+  first picture the decoder gives once it was fed the packet of that time), none in the last ones of a file.
 - Audio graph: feedback loops (a node wired back to a node before it) are never processed, each node waits for the
   other. A list of the nodes in processing order, rebuilt when the wires change, would replace the recursive
   `AudioNode::processQueue()` and fix it. The output has no slack (one block), a late round is a gap.
-- A `Video` is rooted for ever (`JSVideo::Constructor`): it's never collected, nor is its canvas.
 - `Json::Reader` (jsoncpp) is deprecated upstream, `Json::CharReaderBuilder` replaces it.

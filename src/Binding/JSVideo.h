@@ -35,6 +35,8 @@ public:
 
     void releaseAudioNode();
     void setSize(int width, int height);
+    void getCanvasSize(float *width, float *height);
+    void updateRoot();
 
     static void RegisterObject(JSContext *cx);
     static void RegisterAllObjects(JSContext *cx);
@@ -55,7 +57,7 @@ protected:
     NIDIUM_DECL_JSCALL(setSize);
 
     NIDIUM_DECL_JSCALL(open);
-    JSAV_PASSTHROUGH_CALL(JSAVSourceBase, play)
+    NIDIUM_DECL_JSCALL(play);
     JSAV_PASSTHROUGH_CALL(JSAVSourceBase, pause)
     JSAV_PASSTHROUGH_CALL(JSAVSourceBase, stop)
     NIDIUM_DECL_JSCALL(close);
@@ -102,6 +104,8 @@ private:
     Canvas2DContext *m_CanvasCtx;
     JS::Heap<JSObject *> m_CanvasObj;
     bool m_IsReleased = false;
+    /* open() was called, neither "ready" nor "error" came yet */
+    bool m_Opening = false;
 };
 // }}}
 

@@ -47,11 +47,61 @@ void JSVideo::onSourceMessage(const SharedMessages::Message &msg)
     if (msg.event() == NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT)) {
         /* Also for a video with a fixed size : it's centered in the canvas */
         this->setSize(m_Width, m_Height);
-    } else {
-        if (msg.event() == SOURCE_EVENT_PLAY) {
-            this->setSize(m_Width, m_Height);
-        }
+        return;
     }
+
+    switch (msg.event()) {
+        case SOURCE_EVENT_PLAY:
+            this->setSize(m_Width, m_Height);
+            break;
+        case SOURCE_EVENT_READY:
+        case SOURCE_EVENT_ERROR:
+            m_Opening = false;
+            break;
+        default:
+            break;
+    }
+
+    this->updateRoot();
+}
+
+/*
+    A video that plays, or that is being opened, lives without anybody
+    referring to it : its events are waited for. One that is paused or
+    stopped is collected, with its canvas, when nothing refers to it.
+*/
+void JSVideo::updateRoot()
+{
+    if (m_Opening || m_Video->m_Playing) {
+        this->root();
+    } else {
+        this->unroot();
+    }
+}
+
+/* The size of what the video draws on, in the units of its context */
+void JSVideo::getCanvasSize(float *width, float *height)
+{
+    CanvasHandler *handler = m_CanvasCtx->getHandler();
+
+    if (!handler) {
+        *width = *height = 0;
+        return;
+    }
+
+    if (handler->hasSurfaceSize()) {
+        /* A surface of its own : the layout says nothing about it */
+        *width  = handler->m_SurfaceWidth;
+        *height = handler->m_SurfaceHeight;
+        return;
+    }
+
+    /* NaN until the canvas is laid out */
+    float computedWidth  = handler->getComputedWidth();
+    float computedHeight = handler->getComputedHeight();
+
+    *width  = std::isfinite(computedWidth) ? computedWidth : 0;
+    *height = std::isfinite(computedHeight) ? computedHeight : 0;
 }
 
 void JSVideo::FrameCallback(AVFrame *frame, void *custom)
@@ -62,15 +112,21 @@ void JSVideo::FrameCallback(AVFrame *frame, void *custom)
 
 void JSVideo::frameCallback(AVFrame *avFrame)
 {
-    CanvasHandler *handler = m_CanvasCtx->getHandler();
-    SkiaContext *surface   = m_CanvasCtx->getSkiaContext();
-    JSContext *cx          = m_Cx;
+    SkiaContext *surface = m_CanvasCtx->getSkiaContext();
+    JSContext *cx        = m_Cx;
+    float canvasWidth, canvasHeight;
+
+    if (!surface) {
+        return;
+    }
+
+    this->getCanvasSize(&canvasWidth, &canvasHeight);
 
     /* Drawn without any script involved */
     Core::Context::GetObject<Frontend::Context>(cx)->requestFrame();
 
     surface->setFillColor(0xFF000000);
-    surface->drawRect(0, 0, handler->getComputedWidth(), handler->getComputedHeight(), 0);
+    surface->drawRect(0, 0, canvasWidth, canvasHeight, 0);
 
     /* The GPU converts it to RGB, nothing refers to |avFrame| afterwards */
     sk_sp<SkImage> frame = Graphics::VideoFrameImage(
@@ -105,13 +161,15 @@ void JSVideo::setSize(int width, int height)
     }
 
     /*
-        NaN until the canvas is laid out : the video then has no size, and
+        Nothing until the canvas is laid out : the video then has no size, and
         this is called again when the canvas gets its own (RESIZE_EVENT).
     */
-    float computedWidth  = m_CanvasCtx->getHandler()->getComputedWidth();
-    float computedHeight = m_CanvasCtx->getHandler()->getComputedHeight();
-    int canvasWidth      = std::isfinite(computedWidth) ? computedWidth : 0;
-    int canvasHeight     = std::isfinite(computedHeight) ? computedHeight : 0;
+    float computedWidth, computedHeight;
+
+    this->getCanvasSize(&computedWidth, &computedHeight);
+
+    int canvasWidth  = computedWidth;
+    int canvasHeight = computedHeight;
 
     // Invalid dimension, force size to canvas
     if (width == 0) width = -1;
@@ -286,8 +344,6 @@ JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
 
     JSVideo *vid     = new JSVideo(static_cast<Canvas2DContext *>(ncc), cx);
     vid->m_CanvasObj = canvas;
-    vid->m_Instance  = obj;
-    vid->root();
 
     return vid;
 }
@@ -299,7 +355,25 @@ bool JSVideo::JS_open(JSContext *cx, JS::CallArgs &args)
     delete m_AudioNode;
     m_AudioNode = nullptr;
 
-    return JSAVSourceBase::JS__open(cx, args);
+    if (!JSAVSourceBase::JS__open(cx, args)) {
+        return false;
+    }
+
+    /* Until "ready" or "error" */
+    m_Opening = true;
+    this->updateRoot();
+
+    return true;
+}
+
+bool JSVideo::JS_play(JSContext *cx, JS::CallArgs &args)
+{
+    bool ok = JSAVSourceBase::JS__play(cx, args);
+
+    /* Also when it plays once it's opened (the event comes later) */
+    this->updateRoot();
+
+    return ok;
 }
 
 bool JSVideo::JS_close(JSContext *cx, JS::CallArgs &args)
@@ -308,7 +382,12 @@ bool JSVideo::JS_close(JSContext *cx, JS::CallArgs &args)
     delete m_AudioNode;
     m_AudioNode = nullptr;
 
-    return JSAVSourceBase::JS__close(cx, args);
+    bool ok = JSAVSourceBase::JS__close(cx, args);
+
+    m_Opening = false;
+    this->updateRoot();
+
+    return ok;
 }
 
 JSPropertySpec *JSVideo::ListProperties()

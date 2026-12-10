@@ -699,7 +699,9 @@ video.addEventListener("frame", function() {
     [ ParamDoc( "video", "Video instance", "Video", NO_Default, IS_Obligated ) ]
 )
 
-ConstructorDoc( "Video", "Create a new Video instance.",
+ConstructorDoc( "Video", """Create a new Video instance.
+
+A video that plays, or that is being opened, lives until it's paused, stopped or closed. Otherwise it's released, with its canvas, once nothing refers to it.""",
     [ SeeDoc( "Image" ), SeeDoc( "Audio" ) ],
     [ ExampleDoc("""var c = new Canvas(720, 400);
 var ctx = c.getContext("2d");
