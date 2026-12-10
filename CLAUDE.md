@@ -579,7 +579,17 @@ count isn't a goal). Ask before adding what no target application uses.
   The engine is the observer of its document: for each change it finds what may be styled differently from
   what the selectors read (`Index.*Features`: the element, its subtree, its siblings, everything for `:has()`)
   and queues it (`pending`, each element once per level: every child added under a rule like `:first-child`
-  asks for all of them, and what displays the document takes the queue with `take()`). Not there: pseudo-elements are only computed
+  asks for all of them, and what displays the document takes the queue with `take()`).
+  An element whose `style` attribute alone changes (an animation: `el.style.left = ...` at each frame) isn't
+  computed again: the engine remembers what the last style of each element came from (`s_Last`: the rules it
+  matched, its parent context, its declarations), and `derive()` makes the next one from it when the same
+  declarations have other values, for properties nothing else depends on (not inherited, no shorthand, no
+  `var()`, no `!important` rule, not `display`, `position`, the borders: see `derivableProperty()`). Such a
+  style is a copy with these values, says what it was made from (`style.delta`: the style before and the names
+  that differ) and is kept in no cache. `engine.shape` changes with anything that can change what an element
+  matches (the tree, an attribute that isn't `style`, a state): until then the rules of an element aren't
+  matched again. The styles of elements with a `style` attribute are in a cache of their own
+  (`context.inlined`), emptied when it has 2048 of them. Not there: pseudo-elements are only computed
   (`getComputedStyle(e, "::before")`), no `@scope`, `@container`, animations nor transitions, and a declaration
   is kept as written (`el.style.margin` isn't normalized).
 - Display: `dom/display.js` gives a canvas to each element that has a box (none for `display: none`, nor for
@@ -591,7 +601,12 @@ count isn't a goal). Ask before adding what no target application uses.
   the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`, after the `requestAnimationFrame()`
   callbacks, before the layout): the elements the style engine queued get their style again (a style that is
   the same object changes nothing; children are computed again only if their parent's changed), then the boxes
-  whose children changed (`structure`) get their canvases in the order of the document. `align-content`
+  whose children changed (`structure`) get their canvases in the order of the document. A style derived from
+  the one a box had (`style.delta`, see the styles) that only changes `left`, `top`, `right`, `bottom`, the
+  sizes, `opacity` or what is painted isn't looked at as a whole (`Display.adjust()`): what was worked out of
+  the style before is kept, each length is given alone to Yoga (`canvas.setLayoutLength(which, value)`,
+  native) and the box is only painted again if what it paints changed. 1,000 elements moved at each frame
+  cost 4 ms of JS (33 ms when each one got a new style, a template canvas and a `paint`). `align-content`
   (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
   has its label in its middle (default stylesheet). This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't

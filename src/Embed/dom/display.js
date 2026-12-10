@@ -924,6 +924,27 @@ function paintOf(style) {
 }
 /* }}} */
 
+/*
+    What Display.adjust() knows how to change alone : a length of Yoga (its number for
+    canvas.setLayoutLength()), the opacity, what is painted
+*/
+const LENGTHS = 16, OPACITY = 32, PAINTED = 64;
+const adjustable = new Map([
+    ["top", 0], ["right", 1], ["bottom", 2], ["left", 3], ["width", 4], ["height", 5], ["min-width", 6],
+    ["min-height", 7], ["max-width", 8], ["max-height", 9], ["opacity", OPACITY]
+]);
+
+for (const name of ["background-color", "background-image", "background-size", "background-position",
+                    "background-repeat", "background-origin", "background-clip", "box-shadow",
+                    "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
+                    "border-bottom-left-radius"]) {
+    adjustable.set(name, PAINTED);
+}
+
+/* The properties of a style where what is worked out of it is kept (paintOf(), insetsOf()...) */
+const keptPainted = ["borders", "decoration", "insets", "ownsText", "padding", "paragraph", "scrolls"];
+const kept = keptPainted.concat(["paint", "outline", "plain"]);
+
 class Display {
     constructor(doc, engine) {
         const canvas = new Canvas();
@@ -1144,6 +1165,70 @@ class Display {
     }
 
     /*
+        The style of a box is the one it had (|old|) but for the values of a few properties (|names|),
+        what an animation does at each frame : when these are only lengths Yoga takes, the opacity or
+        what is painted, they are given as they are. false when the box has to be looked at as a whole.
+    */
+    adjust(box, style, old, names) {
+        const canvas = box.canvas;
+
+        if (canvas === null || box.leaf || box.inline || box.inlineLevel || box.span || box.dirty
+            || style.display === "contents" || style.display === "table-cell") {
+            return false;
+        }
+
+        let kinds = 0;
+
+        for (let i = 0; i < names.length; i++) {
+            const kind = adjustable.get(names[i]);
+
+            if (kind === undefined) {
+                return false;
+            }
+
+            kinds |= kind < LENGTHS ? LENGTHS : kind;
+        }
+
+        /* What was worked out of the style it had and doesn't read these properties */
+        for (const key of kinds & PAINTED ? keptPainted : kept) {
+            if (old[key] !== undefined) {
+                style[key] = old[key];
+            }
+        }
+
+        box.style = style;
+
+        if (kinds & LENGTHS) {
+            const positioned = valueOf(style, "position") !== "static";
+
+            for (let i = 0; i < names.length; i++) {
+                const which = adjustable.get(names[i]);
+
+                /* "top", "left"... are nothing for a box that is static */
+                if (which < LENGTHS && (which >= 4 || positioned)) {
+                    canvas.setLayoutLength(which, length(valueOf(style, names[i])));
+                }
+            }
+        }
+
+        if (kinds & OPACITY) {
+            const opacity = parseFloat(valueOf(style, "opacity"));
+
+            if (opacity !== box.opacity) {
+                box.opacity = opacity;
+                canvas.opacity = opacity;
+            }
+        }
+
+        if ((kinds & PAINTED) && (box.painter || paintOf(style) !== null)) {
+            this.paints(box);
+            this.around(box);
+        }
+
+        return true;
+    }
+
+    /*
         Computes the style of an element and gives it a box, or takes its box away.
         |level| : 2 computes everything under it again, 0 only what depends on what changed.
         |fromSync| : called for the children of |parentBox|, which lays them out and orders them after.
@@ -1178,7 +1263,10 @@ class Display {
         box.stale = false;
         box.up = parentBox;
 
-        if (old !== style) {
+        if (old !== style && !created && !stale && style.delta !== undefined && style.delta.from === old
+            && this.adjust(box, style, old, style.delta.names)) {
+            /* Only where it is, how big, or what it paints : the rest of its style is the one it had */
+        } else if (old !== style) {
             const display = style.display;
             const position = valueOf(style, "position");
             const inlineLevel = inlineDisplays.has(display);

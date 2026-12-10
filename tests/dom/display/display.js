@@ -401,6 +401,82 @@ window.addEventListener("load", async () => {
               `${rect(rows).split(" ")[1].split("x")[0]}x${5 + 50 * 2}`);
         rows.textContent = "";
 
+        /*
+            An element whose style attribute changes at each frame : its style is the one it had with the
+            new values, and its canvas is only told what changed
+        */
+        const mover = document.createElement("div");
+        const moved = "position: absolute; left: 300px; top: 500px; width: 20px; height: 10px; "
+                      + "background-color: rgb(1, 2, 3); opacity: 1";
+
+        mover.setAttribute("style", moved);
+        document.body.appendChild(mover);
+        await draw();
+
+        let before = boxOf(mover).style;
+        /* What is under where it goes, and a color over it */
+        const under = pixel(215, 515);
+        const blended = (color, alpha) => color.map((c, i) => c * alpha + under.split(",")[i] * (1 - alpha));
+        const close = (color, expected) => color.split(",").every((c, i) => Math.abs(c - expected[i]) <= 2);
+
+        mover.style.left = "310px";
+        mover.style.top = "510px";
+        await draw();
+        check("moved by its style attribute", `${rect(mover)} ${pixel(320, 515)}`, "310,510 20x10 1,2,3");
+        check("its style is the one before with these values",
+              `${boxOf(mover).style.delta.from === before} ${boxOf(mover).style.delta.names} ${boxOf(mover).style.layouts}`,
+              "true left,top undefined");
+        check("which is its computed style", `${getComputedStyle(mover).left} ${getComputedStyle(mover).width}`, "310px 20px");
+        mover.style.width = "30px";
+        mover.style.height = "2em";
+        await draw();
+        check("resized, and painted as big", `${rect(mover)} ${pixel(337, 510 + parseFloat(getComputedStyle(mover).fontSize) * 2 - 3)}`,
+              `310,510 30x${parseFloat(getComputedStyle(mover).fontSize) * 2} 1,2,3`);
+        mover.style.left = "50%";
+        mover.style.height = "10px";
+        mover.style.backgroundColor = "rgb(9, 8, 7)";
+        await draw();
+        check("a percentage, another color", `${rect(mover)} ${pixel(215, 515)}`, "200,510 30x10 9,8,7");
+        before = boxOf(mover).style;
+        mover.style.opacity = "0.5";
+        await draw();
+        check("translucent", `${boxOf(mover).canvas.opacity} ${close(pixel(215, 515), blended([9, 8, 7], 0.5))} ${boxOf(mover).style.delta.from === before}`,
+              "0.5 true true");
+        /* What a translucent box draws over itself is translucent as a whole : its background isn't seen through its border */
+        mover.style.border = "4px solid rgb(0, 0, 200)";
+        mover.style.backgroundColor = "rgb(200, 0, 0)";
+        await draw();
+        check("translucent as a whole", `${close(pixel(202, 515), blended([0, 0, 200], 0.5))} ${close(pixel(215, 515), blended([200, 0, 0], 0.5))}`,
+              "true true");
+        mover.style.opacity = "1";
+        /* What can't be told from the values alone is computed as before */
+        mover.setAttribute("style", moved + "; --wide: 44px");
+        await draw();
+        mover.style.width = "var(--wide)";
+        await draw();
+        check("a variable", `${rect(mover)} ${boxOf(mover).style.delta}`, "300,500 44x10 undefined");
+        mover.setAttribute("style", moved + "; background: rgb(0, 9, 0)");
+        await draw();
+        mover.setAttribute("style", moved.replace("1, 2, 3", "200, 0, 0") + "; background: rgb(0, 9, 0)");
+        await draw();
+        check("a declaration that another one wins over", pixel(310, 505), "0,9,0");
+        mover.setAttribute("style", moved);
+        mover.className = "stuck";
+        await draw();
+        mover.style.left = "320px";
+        await draw();
+        check("a rule that is important", rect(mover), "350,500 20x10");
+        mover.className = "";
+        await draw();
+        check("without it", rect(mover), "320,500 20x10");
+        mover.style.position = "static";
+        await draw();
+        before = rect(mover);
+        mover.style.left = "10px";
+        await draw();
+        check("nothing for a box that is static", rect(mover), before);
+        mover.remove();
+
         /* Parts of a field that have a look of their own */
         area.value = "one two";
         area.textFormats = [{ start: 0, end: 3, background: "rgb(0, 255, 0)", bold: true }, { start: 4, end: 2 },

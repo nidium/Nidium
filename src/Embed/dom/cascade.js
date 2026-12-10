@@ -34,6 +34,8 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const s_Engine = Symbol("styleEngine");
 const s_Cached = Symbol("computedStyle");
+/* What the last style of an element was computed from : see StyleEngine.compute() */
+const s_Last = Symbol("lastStyle");
 const s_SheetOf = Symbol("sheet");
 const s_Adopted = Symbol("adoptedStyleSheets");
 
@@ -650,6 +652,74 @@ const HIDDEN = { value: undefined };
     "inh" of its parent, or the root context), |lists| the declarations that
     apply to it from the weakest to the strongest.
 */
+/*
+    The computed value of a property that is declared with |text| : undefined when it isn't one of its values.
+    |color| is the color of the element, |parent| what it inherits.
+*/
+function computeValue(name, text, property, lengthContext, color, parent) {
+    switch (property === undefined ? values.RAW : property.kind) {
+        case values.LENGTH: {
+            const lower = text.toLowerCase();
+
+            if (name.endsWith("-width") && borderWidths[lower] !== undefined) {
+                return borderWidths[lower];
+            }
+
+            return computeLengths(lower, lengthContext);
+        }
+        case values.COLOR: {
+            const computed = computeColor(text, color);
+
+            return computed === null ? (text.toLowerCase() === "auto" ? "auto" : undefined) : computed;
+        }
+        case values.KEYWORD:
+            return text.toLowerCase();
+        case values.NUMBER:
+            if (text.endsWith("%")) {
+                const number = Number(text.substring(0, text.length - 1));
+
+                return isNaN(number) ? undefined : String(number / 100);
+            }
+
+            if (text.includes("(")) {
+                const computed = values.calc(text, lengthContext);
+
+                return computed !== null && computed.unit === "" ? String(computed.px) : undefined;
+            }
+
+            return isNaN(Number(text)) ? undefined : String(Number(text));
+        default:
+            switch (name) {
+                case "font-weight":
+                    return String(computeFontWeight(text, Number(parent["font-weight"]) || 400));
+                case "line-height": {
+                    const lower = text.toLowerCase();
+
+                    if (lower === "normal" || /^[\d.]+$/.test(lower)) {
+                        return lower;
+                    }
+
+                    const parts = values.lengthParts(values.computeLength(lower, lengthContext));
+
+                    return parts === null ? undefined
+                                          : Math.round((parts.px + parts.percent * lengthContext.fontSize / 100) * 10000) / 10000 + "px";
+                }
+                case "letter-spacing": case "word-spacing":
+                    return values.computeLength(text.toLowerCase(), lengthContext);
+                case "z-index": case "cursor": case "text-decoration-line": case "text-overflow":
+                case "font-stretch": case "font-variant":
+                    return text.toLowerCase();
+                case "box-shadow": case "text-shadow": case "transform": case "translate": case "filter":
+                case "backdrop-filter":
+                    /* The lengths that depend on the font are replaced, the rest is kept as it is written */
+                    return text.replace(/(-?[\d.]+)(r?em)\b/gi, (match, number, unit) =>
+                        Math.round(Number(number) * values.unitToPx(unit.toLowerCase(), lengthContext) * 10000) / 10000 + "px");
+                default:
+                    return text;
+            }
+    }
+}
+
 function computeStyle(engine, context, lists, flags, defaults) {
     const index = engine.index;
     let specified = Object.create(null);
@@ -946,69 +1016,7 @@ function computeStyle(engine, context, lists, flags, defaults) {
         inheritedKey += "color:" + color + ";";
     }
 
-    const compute = (name, text, property) => {
-        switch (property === undefined ? values.RAW : property.kind) {
-            case values.LENGTH: {
-                const lower = text.toLowerCase();
-
-                if (name.endsWith("-width") && borderWidths[lower] !== undefined) {
-                    return borderWidths[lower];
-                }
-
-                return computeLengths(lower, lengthContext);
-            }
-            case values.COLOR: {
-                const computed = computeColor(text, color);
-
-                return computed === null ? (text.toLowerCase() === "auto" ? "auto" : undefined) : computed;
-            }
-            case values.KEYWORD:
-                return text.toLowerCase();
-            case values.NUMBER:
-                if (text.endsWith("%")) {
-                    const number = Number(text.substring(0, text.length - 1));
-
-                    return isNaN(number) ? undefined : String(number / 100);
-                }
-
-                if (text.includes("(")) {
-                    const computed = values.calc(text, lengthContext);
-
-                    return computed !== null && computed.unit === "" ? String(computed.px) : undefined;
-                }
-
-                return isNaN(Number(text)) ? undefined : String(Number(text));
-            default:
-                switch (name) {
-                    case "font-weight":
-                        return String(computeFontWeight(text, Number(parent["font-weight"]) || 400));
-                    case "line-height": {
-                        const lower = text.toLowerCase();
-
-                        if (lower === "normal" || /^[\d.]+$/.test(lower)) {
-                            return lower;
-                        }
-
-                        const parts = values.lengthParts(values.computeLength(lower, lengthContext));
-
-                        return parts === null ? undefined
-                                              : Math.round((parts.px + parts.percent * fontSize / 100) * 10000) / 10000 + "px";
-                    }
-                    case "letter-spacing": case "word-spacing":
-                        return values.computeLength(text.toLowerCase(), lengthContext);
-                    case "z-index": case "cursor": case "text-decoration-line": case "text-overflow":
-                    case "font-stretch": case "font-variant":
-                        return text.toLowerCase();
-                    case "box-shadow": case "text-shadow": case "transform": case "translate": case "filter":
-                    case "backdrop-filter":
-                        /* The lengths that depend on the font are replaced, the rest is kept as it is written */
-                        return text.replace(/(-?[\d.]+)(r?em)\b/gi, (match, number, unit) =>
-                            Math.round(Number(number) * values.unitToPx(unit.toLowerCase(), lengthContext) * 10000) / 10000 + "px");
-                    default:
-                        return text;
-                }
-        }
-    };
+    const compute = (name, text, property) => computeValue(name, text, property, lengthContext, color, parent);
 
     for (const name in specified) {
         if (name === "font-size" || name === "color" || name === "all") {
@@ -1156,12 +1164,89 @@ function inlineLists(text) {
 
 const noMatch = [];
 
+/* [name, value, name, value...] : null with a declaration that is important */
+function flatDeclarations(declarations) {
+    if (declarations === null) {
+        return null;
+    }
+
+    const flat = [];
+
+    for (let i = 0; i < declarations.length; i++) {
+        if (declarations[i].important) {
+            return null;
+        }
+
+        flat.push(declarations[i].name, declarations[i].value);
+    }
+
+    return flat;
+}
+
+/*
+    The properties whose value can be replaced in a computed style : their computed value depends on nothing
+    but the font and the color, and nothing is worked out from it (see the end of computeStyle())
+*/
+const derivable = new Map();
+const underivable = new Set(["display", "position", "float", "outline-style", "outline-width"]);
+
+for (const side of ["top", "right", "bottom", "left"]) {
+    underivable.add(`border-${side}-style`).add(`border-${side}-width`).add(`border-${side}-color`);
+}
+
+function derivableProperty(name) {
+    let property = derivable.get(name);
+
+    if (property === undefined) {
+        const found = values.longhands.get(name);
+
+        property = found !== undefined && !found.inherited && !underivable.has(name) && !values.aliases.has(name)
+                   && !values.shorthands.has(name) ? found : null;
+        derivable.set(name, property);
+    }
+
+    return property;
+}
+
+/* For each declaration : is it the only one that sets what it sets */
+function aloneDeclarations(declarations) {
+    const sets = [], counts = new Map();
+    let all = false;
+
+    for (let i = 0; i < declarations.length; i++) {
+        const name = declarations[i].name;
+        const out = [];
+
+        if (name === "all") {
+            all = true;
+        } else if (name.charCodeAt(0) != 0x2d || name.charCodeAt(1) != 0x2d) {
+            const shorthand = values.shorthands.get(values.aliases.get(name) || name);
+
+            if (shorthand !== undefined) {
+                out.push(...shorthand.names);
+            } else {
+                out.push(values.aliases.get(name) || name);
+            }
+        }
+
+        for (const longhand of out) {
+            counts.set(longhand, (counts.get(longhand) || 0) + 1);
+        }
+
+        sets.push(out);
+    }
+
+    return sets.map((out) => !all && out.length == 1 && counts.get(out[0]) == 1);
+}
+
 class StyleEngine {
     constructor(doc) {
         this.doc = doc;
         this.index = null;
         /* Changes with anything a computed style may depend on : what getComputedStyle() remembers is checked with it */
         this.version = 1;
+        /* Changes with anything but a style attribute : the rules an element matched are still the ones it matches */
+        this.shape = 1;
         this.environment = css.hooks.environment();
         this.root = createRootContext(this);
         this.rootFontSize = 16;
@@ -1243,6 +1328,7 @@ class StyleEngine {
         this.index = null;
         this.sheets = null;
         this.version++;
+        this.shape++;
         this.root = createRootContext(this);
         this.environment = css.hooks.environment();
         this.invalidateAll();
@@ -1250,6 +1336,7 @@ class StyleEngine {
 
     invalidateAll() {
         this.version++;
+        this.shape++;
 
         if (!this.everything) {
             this.everything = true;
@@ -1348,18 +1435,48 @@ class StyleEngine {
     /* The computed style of |element| given the one of its parent element (null for the root) */
     compute(element, parentStyle) {
         const index = this.ensureIndex();
-        const matched = this.match(element);
         const inline = getAttr(element, "style");
         const context = parentStyle === null ? this.root : parentStyle.inh;
         const item = parentStyle !== null && parentStyle.container;
         const root = parentStyle === null;
-        let key = "";
+        const last = element[s_Last];
+        let matched, rules;
 
-        for (let i = 0; i < matched.length; i++) {
-            key += matched[i].id + ",";
+        if (last !== undefined && last.shape === this.shape) {
+            /* Nothing but style attributes changed since its last style : it matches the same rules */
+            matched = last.matched;
+            rules = last.rules;
+        } else {
+            matched = this.match(element);
+            rules = "";
+
+            for (let i = 0; i < matched.length; i++) {
+                rules += matched[i].id + ",";
+            }
+
+            if (last !== undefined && last.rules === rules) {
+                last.shape = this.shape;
+            }
         }
 
-        if (inline !== null && inline !== "") {
+        if (last !== undefined && last.shape === this.shape && !root && last.context === context
+            && last.item === item && (last.parent === parentStyle || !last.usedParent)) {
+            /* The same rules under the same parent : its last style, or this one with what its attribute changes */
+            if (last.inline === inline) {
+                return last.style;
+            }
+
+            const derived = this.derive(element, last, inline);
+
+            if (derived !== null) {
+                return derived;
+            }
+        }
+
+        const inlined = inline !== null && inline !== "";
+        let key = rules;
+
+        if (inlined) {
             key += "|" + inline;
         }
 
@@ -1367,17 +1484,41 @@ class StyleEngine {
             key += "|item";
         }
 
-        let style = context.children.get(key);
+        /*
+            The styles of the elements that have a style attribute are kept apart, and not for ever : the
+            ones of an element that is animated are all different
+        */
+        let cache = context.children;
+
+        if (inlined) {
+            cache = context.inlined;
+
+            if (cache === undefined || cache.size >= 2048) {
+                cache = context.inlined = new Map();
+            }
+        }
+
+        const remember = (style, usedParent) => {
+            element[s_Last] = {
+                shape: this.shape, matched, rules, context, item, parent: parentStyle, usedParent, inline,
+                declarations: inlined ? flatDeclarations(styles.inlineDeclarations(element)) : null,
+                alone: null, blocked: undefined, style
+            };
+
+            return style;
+        };
+
+        let style = cache.get(key);
 
         if (style !== undefined) {
-            return style;
+            return remember(style, false);
         }
 
         /* A style that takes values of its parent that aren't inherited ("inherit") is the one of this parent only */
         const parentKey = parentStyle === null ? "" : key + "|parent" + parentStyle.id;
 
-        if (parentStyle !== null && (style = context.children.get(parentKey)) !== undefined) {
-            return style;
+        if (parentStyle !== null && (style = cache.get(parentKey)) !== undefined) {
+            return remember(style, true);
         }
 
         /* The declarations in the order of the cascade */
@@ -1459,9 +1600,129 @@ class StyleEngine {
             this.rootFontSize = style.inh.fontSize;
         }
 
-        context.children.set(flags.usedParent ? parentKey : key, style);
+        cache.set(flags.usedParent ? parentKey : key, style);
 
-        return style;
+        return remember(style, flags.usedParent);
+    }
+
+    /*
+        The style of an element whose style attribute alone changed, from its last one (|last|) : when the
+        same declarations have other values, for properties that nothing else depends on, the style is the
+        last one with these values. It's what an animation does at each frame : nothing is matched,
+        parsed nor cascaded again. null when the style has to be computed.
+
+        The new style says what it was made from (|delta| : the style and the names of what differs), for
+        what displays the document to do the same. It's kept nowhere else.
+    */
+    derive(element, last, inline) {
+        const before = last.declarations;
+
+        if (before === null || inline === null || inline === "") {
+            return null;
+        }
+
+        const declarations = styles.inlineDeclarations(element);
+
+        if (declarations === null || declarations.length * 2 !== before.length) {
+            return null;
+        }
+
+        if (last.blocked === undefined) {
+            /* A rule that is important wins over the attribute */
+            last.blocked = false;
+
+            for (const entry of last.matched) {
+                if (entry.lists === null) {
+                    entry.lists = this.index.declarationsOf(entry.rule);
+                }
+
+                if (entry.lists.important.length > 0) {
+                    last.blocked = true;
+                }
+            }
+        }
+
+        if (last.blocked) {
+            return null;
+        }
+
+        const base = last.style;
+        let own = null, names = null, lengthContext = null;
+
+        for (let i = 0; i < declarations.length; i++) {
+            const declaration = declarations[i];
+            const name = declaration.name;
+
+            if (declaration.important || name !== before[i * 2]) {
+                return null;
+            }
+
+            const text = declaration.value;
+
+            if (text === before[i * 2 + 1]) {
+                continue;
+            }
+
+            const property = derivableProperty(name);
+
+            if (property === null || text.includes("var(") || values.wide.has(text.toLowerCase())) {
+                return null;
+            }
+
+            if (last.alone === null) {
+                last.alone = aloneDeclarations(declarations);
+            }
+
+            if (!last.alone[i]) {
+                return null;
+            }
+
+            if (lengthContext === null) {
+                lengthContext = {
+                    fontSize: base.inh.fontSize, rootFontSize: this.rootFontSize,
+                    viewportWidth: this.environment.width, viewportHeight: this.environment.height, lineHeight: 0
+                };
+            }
+
+            const computed = computeValue(name, text, property, lengthContext, base.inh.color, last.context.values);
+
+            if (computed === undefined) {
+                return null;
+            }
+
+            if (computed !== base.values[name]) {
+                if (own === null) {
+                    own = Object.create(null);
+                    names = [];
+
+                    for (const key in base.values) {
+                        own[key] = base.values[key];
+                    }
+                }
+
+                own[name] = computed;
+                names.push(name);
+            }
+        }
+
+        /* Nothing was given up : this is the style of these declarations */
+        for (let i = 0; i < declarations.length; i++) {
+            before[i * 2 + 1] = declarations[i].value;
+        }
+
+        last.inline = inline;
+
+        if (own === null) {
+            return base;
+        }
+
+        /* The one before isn't kept by the ones that follow it */
+        base.delta = undefined;
+
+        return last.style = {
+            id: ++styleId, values: own, inh: base.inh, local: base.local, display: base.display,
+            container: base.container, lookup: base.lookup, declarations: null, delta: { from: base, names }
+        };
     }
 
     /* The computed style of an element of the document, as up to date as the document is */
@@ -1517,9 +1778,16 @@ class StyleEngine {
     /* }}} */
 
     /* {{{ What changes in the document */
-    /* The style of |element| may have changed, and at |level| the one of others around it */
-    invalidate(element, level) {
+    /*
+        The style of |element| may have changed, and at |level| the one of others around it.
+        |inline| : only because of its style attribute.
+    */
+    invalidate(element, level, inline = false) {
         this.version++;
+
+        if (!inline) {
+            this.shape++;
+        }
 
         if (this.everything) {
             return;
@@ -1593,6 +1861,7 @@ class StyleEngine {
         if (index === null) {
             /* Nothing was computed with the current sheets yet */
             this.version++;
+            this.shape++;
             return;
         }
 
@@ -1620,10 +1889,12 @@ class StyleEngine {
                              value === null ? 0 : index.idFeatures.get(value) || 0);
         }
 
-        level = Math.max(level, index.attributeFeatures.get(name) || 0);
+        const selected = index.attributeFeatures.get(name) || 0;
+
+        level = Math.max(level, selected);
 
         if (level > 0) {
-            this.invalidate(element, level);
+            this.invalidate(element, level, name === "style" && selected === 0);
         } else {
             this.version++;
         }
@@ -1664,6 +1935,9 @@ class StyleEngine {
 
             return;
         }
+
+        /* Where an element is tells what it matches : a text doesn't (":empty" is asked above) */
+        this.shape++;
 
         if (hasSheet(node)) {
             this.reset();
@@ -1711,6 +1985,7 @@ class StyleEngine {
 
         if (index === null) {
             this.version++;
+            this.shape++;
             return;
         }
 
