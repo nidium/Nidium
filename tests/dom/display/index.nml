@@ -1,7 +1,7 @@
 <application dom="standard">
     <meta>
         <title>dom display</title>
-        <viewport>400x600</viewport>
+        <viewport>400x660</viewport>
     </meta>
     <assets>
         <script src="display.js"></script>
@@ -44,6 +44,7 @@
         <form id="form"><input id="field" value="abc" /> <textarea id="area" rows="3">one
 two</textarea> <a id="link" href="#">link</a> <input id="send" type="submit" value="Send" /></form>
         <div id="paints"><div id="grad"></div><div id="shadow"></div><div id="bg"></div><img id="img" src="pixels.png" width="40" /><div id="sides"></div><button id="tall" style="height: 60px">x</button></div>
+        <div id="scroller" style="width: 80px; height: 40px; overflow: auto; border: 2px solid black; padding: 3px"><div style="height: 30px; background: rgb(0, 255, 255)"></div><div id="below" style="height: 50px; background: rgb(255, 255, 0)"></div></div>
         <div id="abs"></div>
     </layout>
 </application>

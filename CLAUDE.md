@@ -584,10 +584,22 @@ count isn't a goal). Ask before adding what no target application uses.
   (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
   has its label in its middle (default stylesheet). This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
-  laid out, `position: fixed` is `absolute`, no `z-index`, transforms, scrolling.
+  laid out, `position: fixed` is `absolute`, no `z-index`, transforms.
   `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM
   (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
+- Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`, what the old
+  framework uses: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
+  the window when the document is higher than it. `display.js` keeps the position in its limits after each
+  layout (`clampScroll()`), fires `scroll` once per frame (on the element; on the document for the window),
+  and shows a bar while it's scrolled (a canvas over what the box has, `showBar()`). Elements have
+  `scrollTop`, `scrollLeft`, `scrollHeight`, `scrollWidth`, `clientHeight`, `clientWidth`, `scrollTo()` and
+  `scrollBy()`: the sizes are the ones of the last layout (nothing forces one), and a position that is set is
+  clamped after the next, so `scrollTop = scrollHeight` goes to the end of what was just added. A box that
+  scrolls isn't the canvas of its text (its text has its own), and what it scrolls ends after its padding
+  (`CanvasHandler::m_ContentHasEdges`). Not done: `scrollIntoView()`, `window.scrollY` and `scrollTo()`,
+  smooth scrolling, bars that are dragged, `position: sticky`, the horizontal scrolling of a text that
+  doesn't wrap (its canvas is as wide as its box), and the clip follows the box, not its round corners.
 - Text is laid out by paragraphs (see Text in the Skia section). What a box has of text and inline boxes between
   two blocks is a run: one `Paragraph`, drawn by one canvas that Yoga measures with it. `collect()` goes through
   the children and writes what the paragraph is made of in a list (`ops`: a `TextStyle` to push, `POP`, a string,

@@ -691,6 +691,11 @@ private:
     bool m_Overflow;
     bool m_ScrollableX = false;
     bool m_ScrollableY = false;
+    /*
+        A box of CSS (laid out with setLayout()) : what it scrolls ends
+        after its padding and its border, as its content starts after them
+    */
+    bool m_ContentHasEdges = false;
     bool m_Loaded;
     int m_Cursor;
     bool m_NeedPaint = true;

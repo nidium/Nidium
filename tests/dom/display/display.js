@@ -55,7 +55,7 @@ window.addEventListener("load", async () => {
         check("flex item with its class", pixel(200, 25), "255,200,0");
         check("border", pixel(22, 72), "200,0,0");
         check("background", pixel(30, 80), "0,160,0");
-        check("absolute box", pixel(380, 580), "128,0,128");
+        check("absolute box", pixel(380, 640), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
         check("block with margin, border and padding", rect(card), "20,70 360x48");
         check("inline-block keeps the width of its content", boxOf(button).canvas.getDimensions().width < 100, true);
@@ -357,6 +357,29 @@ window.addEventListener("load", async () => {
         where = tall.canvas.getDimensions();
         check("the label of a button is in its middle", Math.abs((label.atop - where.atop) - (where.height - label.height) / 2) <= 1
               && label.height < 30 && where.height === 60, true);
+
+        /* A box that scrolls what it has */
+        const scroller = document.getElementById("scroller");
+        const sizes = () => `${scroller.scrollTop} ${scroller.scrollHeight} ${scroller.clientHeight} ${scroller.clientWidth}`;
+        let scrolls = 0;
+
+        scroller.addEventListener("scroll", () => scrolls++);
+        where = boxOf(scroller).canvas.getDimensions();
+        check("what a box scrolls", sizes(), "0 86 46 86");
+        check("its top", pixel(where.aleft + 20, where.atop + 10), "0,255,255");
+        scroller.scrollTop = 30;
+        await draw();
+        check("scrolled", sizes() + " " + pixel(where.aleft + 20, where.atop + 10), "30 86 46 86 255,255,0");
+        check("it's clipped", pixel(where.aleft + 20, where.atop - 3) === "255,255,0", false);
+        scroller.scrollTo({ top: 1000 });
+        await draw();
+        await draw();
+        check("not further than its end", `${scroller.scrollTop} ${scrolls > 0}`, "40 true");
+        document.getElementById("below").style.height = "20px";
+        await draw();
+        await draw();
+        check("nor when what it has gets smaller", scroller.scrollTop, 10);
+        scroller.scrollTop = 0;
 
         /* Parts of a field that have a look of their own */
         area.value = "one two";

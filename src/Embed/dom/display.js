@@ -57,6 +57,8 @@ const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 const { s_Picture, s_Formats } = html.symbols;
 
 const s_Box = Symbol("box");
+/* On a canvas that tells when the wheel scrolls it */
+const s_Scrolls = Symbol("scrolls");
 /* What the URLs of the styles are relative to : the document that is displayed */
 let baseURL = "about:blank";
 /* The run of text a canvas draws */
@@ -536,7 +538,8 @@ function layoutOf(style, itemOf, node) {
     }
 
     if (valueOf(style, "overflow-x") !== "visible" || valueOf(style, "overflow-y") !== "visible") {
-        out.overflow = "hidden";
+        /* What scrolls isn't made smaller to fit */
+        out.overflow = node === null && scrollOf(style) !== null ? "scroll" : "hidden";
     }
 
     if (node !== null) {
@@ -628,13 +631,28 @@ function blockAlign(style) {
     return value === "center" ? "center" : (value === "end" || value === "flex-end" ? "flex-end" : null);
 }
 
+/* The directions a box scrolls what it has in (overflow: auto or scroll) : {x, y}, null when it doesn't */
+function scrollOf(style) {
+    let scrolls = style.scrolls;
+
+    if (scrolls === undefined) {
+        const x = valueOf(style, "overflow-x"), y = valueOf(style, "overflow-y");
+        const horizontal = x === "auto" || x === "scroll", vertical = y === "auto" || y === "scroll";
+
+        scrolls = style.scrolls = horizontal || vertical ? { x: horizontal, y: vertical } : null;
+    }
+
+    return scrolls;
+}
+
 /* True when the canvas of a box can be the one of its text : what is around its text is known without Yoga */
 function ownsText(style) {
     let owns = style.ownsText;
 
     if (owns === undefined) {
         /* A text that is moved in its box has its own canvas, that Yoga places */
-        owns = style.display !== "contents" && style.display !== "table-row" && blockAlign(style) === null;
+        owns = style.display !== "contents" && style.display !== "table-row" && blockAlign(style) === null
+               && scrollOf(style) === null;
 
         for (let i = 0; owns && i < 4; i++) {
             owns = !valueOf(style, `padding-${sides[i]}`).endsWith("%");
@@ -925,13 +943,23 @@ class Display {
         this.blinker = null;
         this.windowActive = true;
 
+        /* The boxes that scroll, the ones that were since the last frame, and what hides their bars */
+        this.scrollers = new Set();
+        this.scrolled = new Set();
+        this.barTimer = null;
+
         canvas.ownSurface = false;
-        canvas.setLayout({ width: "100%", height: "100%", overflow: "hidden" });
+        /* A document that is higher than the window is scrolled */
+        canvas.setLayout({ width: "100%", height: "100%", overflow: "scroll" });
+        canvas.scrollableY = true;
         canvas.addEventListener("paint", () => this.paintViewport());
 
         /* The box of the document : the window */
         this.root = this.createBox(doc, canvas);
         this.root.holder = this.root;
+        this.root.scrolls = { x: false, y: true };
+        this.scrollers.add(this.root);
+        this.watchScroll(this.root, canvas);
 
         doc.addToRootCanvas(canvas);
 
@@ -979,6 +1007,8 @@ class Display {
             width: 0, height: 0, baseline: 0, left: 0, top: 0,
             /* The layout has to be given to the canvas, the box left the tree and may come back, or is gone */
             dirty: true, stale: false, dead: false,
+            /* What it scrolls (see scrollOf()), and the canvas of its bar */
+            scrolls: null, bar: null, barUntil: 0,
             painter: false, opacity: 1, stamp: 0
         };
 
@@ -1004,6 +1034,7 @@ class Display {
             canvas = box.canvas = new Canvas();
             canvas.ownSurface = false;
             canvas[s_Box] = box;
+            box.bar = null;
             box.painter = false;
             box.dirty = true;
 
@@ -1713,6 +1744,11 @@ class Display {
         }
 
         holder.children = list;
+
+        if (holder.bar) {
+            /* Over what it scrolls */
+            holder.bar.bringToFront();
+        }
     }
 
     /* Gives Yoga the style of a box, as a child of |parent| : one of its blocks or items, or an atom of its text */
@@ -1749,6 +1785,243 @@ class Display {
             /* Where its text put it */
             canvas.setLayoutPosition(box.left, box.top);
         }
+
+        const scrolls = box.leaf ? null : scrollOf(style);
+
+        if (scrolls !== box.scrolls) {
+            box.scrolls = scrolls;
+            canvas.scrollableX = scrolls !== null && scrolls.x;
+            canvas.scrollableY = scrolls !== null && scrolls.y;
+
+            if (scrolls !== null) {
+                this.scrollers.add(box);
+                this.watchScroll(box, canvas);
+            } else {
+                canvas.scrollTop = 0;
+                canvas.scrollLeft = 0;
+            }
+        }
+    }
+    /* }}} */
+
+    /* {{{ Scrolling */
+    /*
+        A box with overflow: auto or scroll is scrolled by its canvas, which the wheel moves : what is
+        left here is to keep it in its limits when what it has changes, the bar that shows where it is
+        and the "scroll" event.
+    */
+    watchScroll(box, canvas) {
+        if (canvas[s_Scrolls] === true) {
+            return;
+        }
+
+        canvas[s_Scrolls] = true;
+
+        canvas.addEventListener("scroll", (native) => {
+            try {
+                if (box.dead || box.scrolls === null) {
+                    return;
+                }
+
+                /* The wheel is for the text of the field under the mouse, when it has more than it shows */
+                const under = this.hover === null ? undefined : this.hover[s_Box];
+
+                if (under !== undefined && under !== box && !under.dead && under.field !== null && under.canvas !== null) {
+                    const place = this.fieldPlace(under);
+
+                    if (place.multiline && place.paragraph.height > place.height + 1) {
+                        if (typeof native.preventDefault == "function") {
+                            native.preventDefault();
+                        }
+
+                        return;
+                    }
+                }
+
+                this.scrolled.add(box);
+            } catch (e) {
+                events.report(e);
+            }
+        });
+    }
+
+    /* How high and wide what a box scrolls is, from where Yoga put what it has */
+    contentOf(box) {
+        const canvas = box.canvas;
+        const insets = box.style === null ? null : insetsOf(box.style);
+        let width = 0, height = 0;
+
+        for (const item of box.children) {
+            const child = item.canvas;
+
+            if (child !== null && child !== undefined && item.holder === box) {
+                width = Math.max(width, (child.layoutLeft || 0) + (child.layoutWidth || 0));
+                height = Math.max(height, (child.layoutTop || 0) + (child.layoutHeight || 0));
+            }
+        }
+
+        if (insets !== null) {
+            width += insets.right;
+            height += insets.bottom;
+        }
+
+        return [Math.max(Math.round(width), Math.round(canvas.layoutWidth || 0)),
+                Math.max(Math.round(height), Math.round(canvas.layoutHeight || 0))];
+    }
+
+    /* After the layout : what was scrolled further than what is left to scroll comes back */
+    clampScroll() {
+        for (const box of this.scrollers) {
+            const canvas = box.canvas;
+
+            if (box.dead || canvas === null || box.scrolls === null) {
+                this.scrollers.delete(box);
+                box.bar = null;
+                continue;
+            }
+
+            const top = canvas.scrollTop, left = canvas.scrollLeft;
+
+            if (top <= 0 && left <= 0) {
+                continue;
+            }
+
+            const [width, height] = this.contentOf(box);
+            const mostLeft = Math.max(width - Math.round(canvas.layoutWidth || 0), 0);
+            const mostTop = Math.max(height - Math.round(canvas.layoutHeight || 0), 0);
+
+            if (top > mostTop) {
+                canvas.scrollTop = mostTop;
+                this.scrolled.add(box);
+            }
+
+            if (left > mostLeft) {
+                canvas.scrollLeft = mostLeft;
+                this.scrolled.add(box);
+            }
+        }
+    }
+
+    /* Once per frame : the boxes that were scrolled show their bar and tell it */
+    scrollPass() {
+        if (this.scrolled.size === 0) {
+            return;
+        }
+
+        const list = [...this.scrolled];
+
+        this.scrolled.clear();
+
+        for (const box of list) {
+            if (box.dead || box.canvas === null || box.scrolls === null) {
+                continue;
+            }
+
+            this.showBar(box);
+
+            const target = box === this.root ? this.doc : box.node;
+
+            events.fire(target, new events.Event("scroll", { bubbles: box === this.root }));
+        }
+    }
+
+    /* The bar of a box that scrolls : over what it has, shown while it's scrolled and a moment after */
+    showBar(box) {
+        const canvas = box.canvas;
+        const height = canvas.layoutHeight || 0, width = canvas.layoutWidth || 0;
+        const content = this.contentOf(box)[1];
+
+        if (!box.scrolls.y || content <= height + 1 || height < 40) {
+            if (box.bar !== null) {
+                box.bar.opacity = 0;
+            }
+
+            return;
+        }
+
+        let bar = box.bar;
+
+        if (bar === null) {
+            bar = box.bar = new Canvas();
+            bar.ownSurface = false;
+
+            bar.addEventListener("paint", () => {
+                const ctx = bar.getContext("2d");
+                const size = bar.getDimensions();
+
+                bar.clear();
+                ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+                ctx.fillRect(0, 0, size.width, size.height, size.width / 2, size.width / 2);
+            });
+
+            canvas.add(bar);
+        }
+
+        const size = Math.max(Math.round(height * height / content), 28);
+        const top = Math.min(canvas.scrollTop / (content - height), 1) * (height - size - 4);
+
+        /* It's scrolled with the rest */
+        bar.setLayout({
+            position: "absolute", left: canvas.scrollLeft + width - 9, top: canvas.scrollTop + 2 + Math.round(top),
+            width: 7, height: size
+        });
+        bar.opacity = 1;
+        box.barUntil = performance.now() + 900;
+
+        if (this.barTimer === null) {
+            this.barTimer = setInterval(() => this.fadeBars(), 40);
+        }
+    }
+
+    fadeBars() {
+        const now = performance.now();
+        let shown = 0;
+
+        for (const box of this.scrollers) {
+            const bar = box.bar;
+
+            if (box.dead || bar === null || box.barUntil === 0) {
+                continue;
+            }
+
+            const opacity = Math.min(Math.max(1 - (now - box.barUntil) / 200, 0), 1);
+
+            if (opacity <= 0) {
+                box.barUntil = 0;
+            } else {
+                shown++;
+            }
+
+            if (bar.opacity !== opacity) {
+                bar.opacity = opacity;
+            }
+        }
+
+        if (shown === 0) {
+            clearInterval(this.barTimer);
+            this.barTimer = null;
+        }
+    }
+
+    /* What scrollTop, scrollLeft and scrollTo() of an element do : kept in its limits after the next layout */
+    scrollTo(box, left, top) {
+        const canvas = box.canvas;
+
+        if (box.scrolls === null || canvas === null) {
+            return;
+        }
+
+        if (left !== undefined && Number.isFinite(left)) {
+            canvas.scrollLeft = Math.max(Math.round(left), 0);
+        }
+
+        if (top !== undefined && Number.isFinite(top)) {
+            canvas.scrollTop = Math.max(Math.round(top), 0);
+        }
+
+        this.scrolled.add(box);
+        this.moved = true;
+        requestAnimationFrame(() => {});
     }
     /* }}} */
 
@@ -1824,6 +2097,7 @@ class Display {
         const width = globalThis.innerWidth, height = globalThis.innerHeight;
 
         this.passes = 0;
+        this.scrollPass();
 
         if (width !== this.width || height !== this.height) {
             const first = this.width == -1;
@@ -1892,6 +2166,8 @@ class Display {
         }
 
         let again = false;
+
+        this.clampScroll();
 
         this.passes++;
 
@@ -2793,10 +3069,114 @@ class Display {
 
 let main = null;
 
+/* {{{ What elements tell of how they are scrolled */
+/* The box that scrolls for an element : the window for the root element */
+function scrollerOf(element) {
+    if (main === null) {
+        return null;
+    }
+
+    const box = element === main.doc.documentElement ? main.root : element[s_Box];
+
+    return box === undefined || box.dead || box.canvas === null ? null : box;
+}
+
+/* The arguments of scrollTo() and scrollBy() : [left, top] */
+function scrollArguments(args) {
+    if (args.length === 1 && args[0] !== null && typeof args[0] == "object") {
+        return [args[0].left === undefined ? undefined : Number(args[0].left),
+                args[0].top === undefined ? undefined : Number(args[0].top)];
+    }
+
+    return [args.length > 0 ? Number(args[0]) : undefined, args.length > 1 ? Number(args[1]) : undefined];
+}
+
+/*
+    The sizes are the ones of the last layout : what changed since (an element that was added) is
+    only known at the next frame. A position that is set is kept in its limits after that layout,
+    so "scrollTop = scrollHeight" goes to the end of what was just added.
+*/
+function defineScrolling() {
+    /* Without its borders, as clientWidth and clientHeight */
+    const size = (index, before, after) => function () {
+        const box = scrollerOf(this);
+
+        if (box === null) {
+            return 0;
+        }
+
+        const borders = box.style === null ? null : bordersOf(box.style);
+
+        return Math.max(main.contentOf(box)[index] - (borders === null ? 0 : borders[before] + borders[after]), 0);
+    };
+
+    const client = (name, before, after) => function () {
+        const box = scrollerOf(this);
+
+        if (box === null) {
+            return 0;
+        }
+
+        const borders = box.style === null ? null : bordersOf(box.style);
+
+        return Math.max(Math.round(box.canvas[name] || 0) - (borders === null ? 0 : borders[before] + borders[after]), 0);
+    };
+
+    const position = (name, index) => ({
+        get() {
+            const box = scrollerOf(this);
+
+            return box === null ? 0 : box.canvas[name];
+        },
+        set(value) {
+            const box = scrollerOf(this);
+
+            if (box !== null) {
+                main.scrollTo(box, index === 0 ? Number(value) : undefined, index === 1 ? Number(value) : undefined);
+            }
+        },
+        enumerable: true, configurable: true
+    });
+
+    const scrollTo = function scrollTo(...args) {
+        const box = scrollerOf(this);
+
+        if (box !== null) {
+            main.scrollTo(box, ...scrollArguments(args));
+        }
+    };
+
+    Object.defineProperties(tree.Element.prototype, {
+        scrollTop: position("scrollTop", 1),
+        scrollLeft: position("scrollLeft", 0),
+        scrollWidth: { get: size(0, "left", "right"), enumerable: true, configurable: true },
+        scrollHeight: { get: size(1, "top", "bottom"), enumerable: true, configurable: true },
+        clientWidth: { get: client("layoutWidth", "left", "right"), enumerable: true, configurable: true },
+        clientHeight: { get: client("layoutHeight", "top", "bottom"), enumerable: true, configurable: true },
+        scrollTo: { value: scrollTo, writable: true, enumerable: true, configurable: true },
+        scroll: { value: scrollTo, writable: true, enumerable: true, configurable: true },
+        scrollBy: {
+            value: function scrollBy(...args) {
+                const box = scrollerOf(this);
+
+                if (box !== null) {
+                    const [left, top] = scrollArguments(args);
+
+                    main.scrollTo(box, left === undefined ? undefined : box.canvas.scrollLeft + left,
+                                  top === undefined ? undefined : box.canvas.scrollTop + top);
+                }
+            },
+            writable: true, enumerable: true, configurable: true
+        }
+    });
+}
+/* }}} */
+
 /* Displays |doc| in the window */
 function install(doc) {
     baseURL = doc.baseURI || doc.URL;
     main = new Display(doc, cascade.engineOf(doc));
+    defineScrolling();
 
     /* What the focus and the text fields ask */
     focusing.hooks.rendered = (element) => element[s_Box] !== undefined && !element[s_Box].dead;

@@ -277,6 +277,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
         if (from != nullptr && from != m_CanvasHandler) {
             YGNodeCopyStyle(node, from->m_YogaRef);
             m_CanvasHandler->setClipsContent(!from->canOverflow());
+            m_CanvasHandler->m_ContentHasEdges = true;
         }
 
         return true;
@@ -314,6 +315,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
 
     /* What is out of the box is drawn unless the canvas clips its content */
     m_CanvasHandler->setClipsContent(keyword == "hidden" || keyword == "scroll");
+    m_CanvasHandler->m_ContentHasEdges = true;
     YGNodeStyleSetOverflow(node, keyword == "hidden" ? YGOverflowHidden
                                  : keyword == "scroll" ? YGOverflowScroll : YGOverflowVisible);
 

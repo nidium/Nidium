@@ -623,6 +623,13 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
     int maxChildrenWidth  = p_Width.getCachedValue(),
         maxChildrenHeight = p_Height.getCachedValue();
+    /* What follows the children of a box of CSS, in what it scrolls : its padding and its border */
+    int edgeRight = 0, edgeBottom = 0;
+
+    if (m_ContentHasEdges) {
+        edgeRight  = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeRight) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeRight));
+        edgeBottom = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeBottom) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeBottom));
+    }
 
 
     /*
@@ -770,11 +777,11 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                                                         ? cur->m_Content._width
                                                         : cur->getComputedWidth());
 
-                if (actualChildrenHeightPlusTop > maxChildrenHeight) {
-                    maxChildrenHeight = actualChildrenHeightPlusTop;
+                if (actualChildrenHeightPlusTop + edgeBottom > maxChildrenHeight) {
+                    maxChildrenHeight = actualChildrenHeightPlusTop + edgeBottom;
                 }
-                if (actualChildrenWidthPlusLeft > maxChildrenWidth) {
-                    maxChildrenWidth = actualChildrenWidthPlusLeft;
+                if (actualChildrenWidthPlusLeft + edgeRight > maxChildrenWidth) {
+                    maxChildrenWidth = actualChildrenWidthPlusLeft + edgeRight;
                 }
             }
             /* restore the old clip (layerize could have altered it) */
