@@ -1523,4 +1523,329 @@ test("canvases that are dropped", async function() {
 });
 // }}}
 
+// {{{ Pictures as textures
+// A texture copyExternalImageToTexture() can write in, and that can be read
+function pictureTexture(device, width, height, format) {
+    return device.createTexture({
+        size: [width, height],
+        format: format || "rgba8unorm",
+        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC
+    });
+}
+
+// A file with an image of 24 bits, from rows of [r, g, b] : resolves with the Image
+function loadPicture(rows) {
+    const width = rows[0].length, height = rows.length, stride = (width * 3 + 3) & ~3;
+    const bmp = new DataView(new ArrayBuffer(54 + stride * height));
+
+    bmp.setUint16(0, 0x424D);
+    bmp.setUint32(2, bmp.byteLength, true);
+    bmp.setUint32(10, 54, true);
+    bmp.setUint32(14, 40, true);
+    bmp.setInt32(18, width, true);
+    bmp.setInt32(22, height, true);
+    bmp.setUint16(26, 1, true);
+    bmp.setUint16(28, 24, true);
+    rows.forEach(function(row, y) {
+        row.forEach(function(color, x) {
+            for (let c = 0; c < 3; c++) {
+                bmp.setUint8(54 + (height - 1 - y) * stride + x * 3 + c, color[2 - c]);
+            }
+        });
+    });
+
+    const file = new File("webgpu_test.bmp");
+
+    file.openSync("w+");
+    file.writeSync(bmp.buffer);
+    file.closeSync();
+
+    return new Promise(function(resolve, reject) {
+        const img = new Image();
+
+        img.onload = function() {
+            file.rm();
+            resolve(img);
+        };
+        img.onerror = function(ev) {
+            file.rm();
+            reject(new Error("Failed to load the image : " + ev.error));
+        };
+        img.src = "webgpu_test.bmp";
+    });
+}
+
+test("pictures as textures : pixels", async function() {
+    const device = await getDevice();
+    const RED = [255, 0, 0, 128], GREEN = [0, 255, 0, 255], BLUE = [0, 0, 255, 255], WHITE = [255, 255, 255, 0];
+    // Like an ImageData : 2x2, not premultiplied
+    const picture = {
+        width: 2,
+        height: 2,
+        data: new Uint8ClampedArray([].concat(RED, GREEN, BLUE, WHITE))
+    };
+
+    let texture = pictureTexture(device, 2, 2);
+
+    device.queue.copyExternalImageToTexture({ source: picture }, { texture: texture }, [2, 2]);
+
+    let pixel = await readTexture(device, texture);
+
+    assertPixel(pixel(0, 0), RED, "The first pixel, as it is");
+    assertPixel(pixel(1, 0), GREEN, "The second");
+    assertPixel(pixel(0, 1), BLUE, "The third");
+    assertPixel(pixel(1, 1), WHITE, "The fourth, transparent with its color");
+
+    // Premultiplied when asked
+    device.queue.copyExternalImageToTexture({ source: picture }, { texture: texture, premultipliedAlpha: true },
+                                            { width: 2, height: 2 });
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(0, 0), [128, 0, 0, 128], "Premultiplied");
+    assertPixel(pixel(1, 0), GREEN, "Opaque pixels don't change");
+    assertPixel(pixel(1, 1), [0, 0, 0, 0], "A transparent pixel has no color");
+
+    // The bottom row first
+    device.queue.copyExternalImageToTexture({ source: picture, flipY: true }, { texture: texture }, [2, 2]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(0, 0), BLUE, "flipY : the last row is the first");
+    assertPixel(pixel(0, 1), RED, "flipY : the first row is the last");
+    assertPixel(pixel(1, 1), GREEN, "flipY : the columns stay");
+
+    // A part of the source, to a place of the texture
+    texture.destroy();
+    texture = pictureTexture(device, 4, 4);
+    device.queue.copyExternalImageToTexture({ source: picture, origin: [1, 0] },
+                                            { texture: texture, origin: { x: 2, y: 1 } }, [1, 2]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(2, 1), GREEN, "The second column of the source, at 2,1");
+    assertPixel(pixel(2, 2), WHITE, "And its second row under it");
+    assertPixel(pixel(1, 1), [0, 0, 0, 0], "Nothing before");
+    assertPixel(pixel(3, 1), [0, 0, 0, 0], "Nothing after");
+    assertPixel(pixel(2, 0), [0, 0, 0, 0], "Nothing over");
+
+    device.queue.copyExternalImageToTexture({ source: picture, origin: { x: 0, y: 1 } }, { texture: texture }, [2, 1]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(0, 0), BLUE, "The second row of the source, origin as a dictionary");
+    assertPixel(pixel(1, 0), WHITE, "The second row of the source, its second pixel");
+
+    // To other formats : the bytes of the source are colors, not what the texture stores
+    const bgra = pictureTexture(device, 2, 2, "bgra8unorm");
+
+    device.queue.copyExternalImageToTexture({ source: picture }, { texture: bgra }, [2, 2]);
+    pixel = await readTexture(device, bgra);
+    assertPixel(pixel(0, 0), [0, 0, 255, 128], "bgra8unorm stores red last");
+
+    const srgb = pictureTexture(device, 2, 2, "rgba8unorm-srgb");
+    const gray = { width: 1, height: 1, data: new Uint8ClampedArray([128, 128, 128, 255]) };
+
+    device.queue.copyExternalImageToTexture({ source: gray }, { texture: srgb }, [1, 1]);
+    pixel = await readTexture(device, srgb);
+    assertPixel(pixel(0, 0), [128, 128, 128, 255], "An sRGB texture stores what the picture has");
+
+    // A mip level
+    const levels = device.createTexture({
+        size: [4, 4],
+        mipLevelCount: 2,
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC
+    });
+
+    device.queue.copyExternalImageToTexture({ source: picture }, { texture: levels, mipLevel: 1 }, [2, 2]);
+    await noError(device);
+
+    // Nothing to copy : checked, and nothing is done
+    device.queue.copyExternalImageToTexture({ source: picture, origin: [2, 2] }, { texture: texture }, [0, 0]);
+    device.queue.copyExternalImageToTexture({ source: picture }, { texture: texture }, [2]);
+    device.queue.copyExternalImageToTexture({ source: picture }, { texture: texture }, { width: 0 });
+    await noError(device);
+
+    // The ImageData of a 2D context
+    const canvas = new Canvas(4, 4);
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "rgb(0, 0, 255)";
+    ctx.fillRect(0, 0, 4, 4);
+
+    const data = ctx.getImageData(0, 0, 2, 2);
+
+    Assert(data instanceof ImageData, "An ImageData");
+    device.queue.copyExternalImageToTexture({ source: data }, { texture: texture }, [2, 2]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(1, 1), BLUE, "The pixels of an ImageData");
+    await noError(device);
+});
+
+test("pictures as textures : images and canvases", async function() {
+    const device = await getDevice();
+    const img = await loadPicture([[[255, 0, 0], [0, 255, 0], [0, 0, 255]],
+                                   [[255, 255, 0], [0, 255, 255], [255, 0, 255]]]);
+    let texture = pictureTexture(device, 3, 2);
+
+    // An image
+    device.queue.copyExternalImageToTexture({ source: img }, { texture: texture }, [img.width, img.height]);
+
+    let pixel = await readTexture(device, texture);
+
+    assertPixel(pixel(0, 0), [255, 0, 0, 255], "The first pixel of the image");
+    assertPixel(pixel(2, 0), [0, 0, 255, 255], "The end of its first row");
+    assertPixel(pixel(0, 1), [255, 255, 0, 255], "Its second row");
+    assertPixel(pixel(2, 1), [255, 0, 255, 255], "Its last pixel");
+
+    device.queue.copyExternalImageToTexture({ source: img, origin: [1, 1], flipY: true }, { texture: texture }, [2, 1]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(0, 0), [0, 255, 255, 255], "A part of the image");
+    assertPixel(pixel(1, 0), [255, 0, 255, 255], "A part of the image, its second pixel");
+    texture.destroy();
+
+    // A 2D canvas : its pixels are the ones of the display, premultiplied
+    const size = 8 * RATIO;
+    const canvas = new Canvas(8, 8);
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "rgb(255, 0, 0)";
+    ctx.fillRect(0, 0, 4, 8);
+    ctx.fillStyle = "rgba(0, 255, 0, 0.5)";
+    ctx.fillRect(4, 0, 4, 4);
+
+    texture = pictureTexture(device, size, size);
+    device.queue.copyExternalImageToTexture({ source: canvas }, { texture: texture }, [size, size]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(RATIO, RATIO), [255, 0, 0, 255], "The left of the canvas");
+    assertPixel(pixel(6 * RATIO, RATIO), [0, 255, 0, 128], "A translucent color, not premultiplied");
+    assertPixel(pixel(6 * RATIO, 6 * RATIO), [0, 0, 0, 0], "Where nothing was drawn");
+
+    device.queue.copyExternalImageToTexture({ source: canvas }, { texture: texture, premultipliedAlpha: true },
+                                            [size, size]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(6 * RATIO, RATIO), [0, 128, 0, 128], "A translucent color, premultiplied");
+
+    // Nothing of an image or of a canvas : checked, and nothing is done
+    device.queue.copyExternalImageToTexture({ source: canvas }, { texture: texture }, [0, size]);
+    device.queue.copyExternalImageToTexture({ source: img, origin: [3, 2] }, { texture: texture }, { width: 0, height: 0 });
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(6 * RATIO, RATIO), [0, 128, 0, 128], "An empty copy changes nothing");
+
+    // What is drawn after is in the next copy
+    ctx.fillStyle = "rgb(0, 0, 255)";
+    ctx.fillRect(0, 0, 8, 8);
+    device.queue.copyExternalImageToTexture({ source: canvas, origin: [size / 2, size / 2] }, { texture: texture },
+                                            [size / 2, size / 2]);
+    pixel = await readTexture(device, texture);
+    assertPixel(pixel(1, 1), [0, 0, 255, 255], "The canvas as it is now");
+    assertPixel(pixel(size - 1, 1), [0, 128, 0, 128], "The rest of the texture is left");
+    texture.destroy();
+
+    // A WebGL canvas : its first row is its top
+    const scene = new Canvas(8, 8);
+    const gl = scene.getContext("webgl");
+
+    if (gl) {
+        const w = gl.drawingBufferWidth || 8 * RATIO, h = gl.drawingBufferHeight || 8 * RATIO;
+
+        gl.clearColor(1, 0.5, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.SCISSOR_TEST);
+        // The bottom left quarter, in the coordinates of OpenGL
+        gl.scissor(0, 0, w / 2, h / 2);
+        gl.clearColor(0, 0, 1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
+
+        texture = pictureTexture(device, w, h);
+        device.queue.copyExternalImageToTexture({ source: scene }, { texture: texture }, [w, h]);
+        pixel = await readTexture(device, texture);
+        assertPixel(pixel(1, 1), [255, 128, 0, 255], "The top of a WebGL canvas");
+        assertPixel(pixel(1, h - 2), [0, 0, 255, 255], "Its bottom left");
+        assertPixel(pixel(w - 2, h - 2), [255, 128, 0, 255], "Its bottom right");
+        texture.destroy();
+    }
+
+    await noError(device);
+});
+
+test("pictures as textures : what is refused", async function() {
+    const device = await getDevice();
+    const picture = { width: 2, height: 2, data: new Uint8ClampedArray(16) };
+    const texture = pictureTexture(device, 2, 2);
+    const queue = device.queue;
+    let error;
+
+    // Not a picture
+    Assert(thrown(function() { queue.copyExternalImageToTexture({}, { texture: texture }, [1, 1]); })
+           instanceof TypeError, "A source is required");
+    Assert(thrown(function() { queue.copyExternalImageToTexture({ source: 12 }, { texture: texture }, [1, 1]); })
+           instanceof TypeError, "A number isn't a picture");
+    Assert(thrown(function() { queue.copyExternalImageToTexture({ source: {} }, { texture: texture }, [1, 1]); })
+           instanceof TypeError, "An object without pixels isn't a picture");
+    Assert(thrown(function() { queue.copyExternalImageToTexture({ source: picture }, {}, [1, 1]); })
+           instanceof TypeError, "A texture is required");
+    Assert(thrown(function() {
+        queue.copyExternalImageToTexture({ source: picture }, { texture: texture, colorSpace: "rec2020" }, [1, 1]);
+    }) instanceof TypeError, "A color space that doesn't exist");
+    Assert(thrown(function() {
+        queue.copyExternalImageToTexture({ source: picture, origin: [0, 0, 0] }, { texture: texture }, [1, 1]);
+    }) instanceof TypeError, "An origin has two values");
+    Assert(thrown(function() { queue.copyExternalImageToTexture({ source: picture }, { texture: texture }, []); })
+           instanceof TypeError, "A size has a width");
+
+    // Out of the source
+    error = thrown(function() { queue.copyExternalImageToTexture({ source: picture }, { texture: texture }, [3, 1]); });
+    Assert.equal(error && error.name, "OperationError", "Wider than the source");
+    error = thrown(function() {
+        queue.copyExternalImageToTexture({ source: picture, origin: [0, 2] }, { texture: texture }, [1, 1]);
+    });
+    Assert.equal(error && error.name, "OperationError", "Under the source");
+    error = thrown(function() {
+        queue.copyExternalImageToTexture({ source: picture }, { texture: texture }, [1, 1, 2]);
+    });
+    Assert.equal(error && error.name, "OperationError", "Two layers");
+    error = thrown(function() {
+        queue.copyExternalImageToTexture({ source: { width: 2, height: 2, data: new Uint8ClampedArray(15) } },
+                                         { texture: texture }, [2, 2]);
+    });
+    Assert.equal(error && error.name, "OperationError", "Less data than the size says");
+
+    // Sources that have nothing
+    error = thrown(function() {
+        queue.copyExternalImageToTexture({ source: new Image() }, { texture: texture }, [1, 1]);
+    });
+    Assert.equal(error && error.name, "InvalidStateError", "An image that isn't loaded");
+    error = thrown(function() {
+        queue.copyExternalImageToTexture({ source: new Canvas(4, 4) }, { texture: texture }, [1, 1]);
+    });
+    Assert.equal(error && error.name, "InvalidStateError", "A canvas without context");
+
+    const drawn = new Canvas(4, 4);
+
+    drawn.getContext("webgpu");
+    Assert(thrown(function() { queue.copyExternalImageToTexture({ source: drawn }, { texture: texture }, [1, 1]); })
+           instanceof TypeError, "A canvas with a webgpu context isn't a source yet");
+
+    await noError(device);
+
+    // What the device refuses : out of the texture, a texture that can't be a target
+    device.pushErrorScope("validation");
+    queue.copyExternalImageToTexture({ source: picture }, { texture: texture, origin: [1, 1] }, [2, 2]);
+    error = await device.popErrorScope();
+    Assert(error instanceof GPUValidationError, "Out of the texture");
+
+    const plain = device.createTexture({ size: [2, 2], format: "rgba8unorm", usage: GPUTextureUsage.COPY_DST });
+
+    device.pushErrorScope("validation");
+    queue.copyExternalImageToTexture({ source: picture }, { texture: plain }, [2, 2]);
+    error = await device.popErrorScope();
+    Assert(error instanceof GPUValidationError, "A texture without RENDER_ATTACHMENT");
+
+    const gone = pictureTexture(device, 2, 2);
+
+    gone.destroy();
+    device.pushErrorScope("validation");
+    queue.copyExternalImageToTexture({ source: picture }, { texture: gone }, [2, 2]);
+    error = await device.popErrorScope();
+    Assert(error instanceof GPUValidationError, "A destroyed texture");
+
+    await noError(device);
+});
+// }}}
+
 })();

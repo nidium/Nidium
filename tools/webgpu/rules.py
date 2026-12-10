@@ -31,6 +31,7 @@ STATES = {
     "GPUAdapter": "AdapterState",
     "GPUDevice": "DeviceState",
     "GPUBuffer": "BufferState",
+    "GPUQueue": "QueueState",
 }
 
 # Classes with addEventListener() and the others (ClassMapperWithEvents)
@@ -55,6 +56,8 @@ CUSTOM = {
     "GPUDevice.destroy",
     # Data given as a view, with an offset and a size counted in its elements
     "GPUQueue.writeBuffer", "GPUQueue.writeTexture", "GPUBindingCommandsMixin.setImmediates",
+    # Pictures of nidium (images, canvases) : read, then copied by Dawn as a browser does
+    "GPUQueue.copyExternalImageToTexture",
     # Several forms
     "GPUCommandEncoder.copyBufferToBuffer", "GPUBindingCommandsMixin.setBindGroup",
     # The event handler is a plain property (ClassMapperWithEvents reads it)
@@ -71,7 +74,6 @@ IGNORED = {
 UNSUPPORTED = {
     # Video frames as textures
     "GPUDevice.importExternalTexture",
-    "GPUQueue.copyExternalImageToTexture",
 }
 
 # Members of dictionaries converted by hand : "Dictionary.member" (the dictionary that declares it)

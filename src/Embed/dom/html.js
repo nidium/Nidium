@@ -981,6 +981,28 @@ function completeContext2D(cls) {
 completeContext2D(globalThis.CanvasRenderingContext2D);
 wrapSources(globalThis.CanvasRenderingContext2D, [["drawImage", 0], ["createPattern", 0]]);
 wrapSources(globalThis.WebGLRenderingContext, [["texImage2D", 5], ["texSubImage2D", 6]]);
+
+/* WebGPU : the picture is a member of the first argument */
+if (typeof globalThis.GPUQueue == "function") {
+    const native = GPUQueue.prototype.copyExternalImageToTexture;
+
+    GPUQueue.prototype.copyExternalImageToTexture = { copyExternalImageToTexture(source, ...rest) {
+        if (typeof source == "object" && source !== null && typeof source.source == "object" && source.source !== null) {
+            const picture = nativeSource(source.source);
+
+            if (picture === undefined) {
+                throw new DOMException("GPUQueue.copyExternalImageToTexture: the source has no picture yet",
+                                       "InvalidStateError");
+            }
+
+            if (picture !== source.source) {
+                source = { source: picture, origin: source.origin, flipY: source.flipY };
+            }
+        }
+
+        return native.call(this, source, ...rest);
+    } }.copyExternalImageToTexture;
+}
 /* }}} */
 
 reflectString(HTMLImageElement, "alt");

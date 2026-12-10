@@ -872,6 +872,54 @@ window.addEventListener("load", async () => {
             context.unconfigure();
             await draw();
             check("and nothing once it isn't configured", pixel(320, 460), "255,255,255");
+
+            /* Elements as the pictures of a texture : pixels.png is red then blue */
+            const drawn = document.createElement("canvas");
+
+            drawn.width = 2;
+            drawn.height = 1;
+
+            const drawnCtx = drawn.getContext("2d");
+
+            drawnCtx.fillStyle = "rgb(0, 255, 0)";
+            drawnCtx.fillRect(0, 0, 1, 1);
+
+            const loaded = document.createElement("img");
+
+            loaded.src = "pixels.png";
+            await loaded.decode();
+
+            const pictures = device.createTexture({
+                size: [2, 2],
+                format: "rgba8unorm",
+                usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC
+            });
+            const copy = device.createBuffer({ size: 512, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            const encoder = device.createCommandEncoder();
+
+            device.queue.copyExternalImageToTexture({ source: drawn }, { texture: pictures }, [2, 1]);
+            device.queue.copyExternalImageToTexture({ source: loaded, origin: [loaded.naturalWidth - 2, 0] },
+                                                    { texture: pictures, origin: [0, 1] }, [2, 1]);
+            encoder.copyTextureToBuffer({ texture: pictures }, { buffer: copy, bytesPerRow: 256 }, [2, 2]);
+            device.queue.submit([encoder.finish()]);
+            await copy.mapAsync(GPUMapMode.READ);
+
+            const bytes = new Uint8Array(copy.getMappedRange());
+
+            check("a <canvas> is the picture of a texture", `${bytes.slice(0, 4)} | ${bytes.slice(4, 8)}`,
+                  "0,255,0,255 | 0,0,0,0");
+            check("and so is an <img>", `${bytes.slice(260, 264)}`, "0,0,255,255");
+            copy.unmap();
+
+            let refused = "";
+
+            try {
+                device.queue.copyExternalImageToTexture({ source: document.createElement("img") }, { texture: pictures }, [1, 1]);
+            } catch (e) {
+                refused = e.name;
+            }
+
+            check("but not one that has no image", refused, "InvalidStateError");
             check("without an error of the device", problems.join(" | "), "");
 
             surface.remove();
@@ -966,6 +1014,41 @@ window.addEventListener("load", async () => {
         };
 
         check("a <video> is drawn by drawImage()", `${copied(8, 6, [255, 0, 0])} ${copied(24, 18, [128, 128, 128])}`, "near near");
+
+        /* And as the picture of a texture of WebGPU */
+        if (navigator.gpu) {
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+            const frame = device.createTexture({
+                size: [320, 240],
+                format: "rgba8unorm",
+                usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC
+            });
+            const read = device.createBuffer({ size: 1280 * 240, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            const encoder = device.createCommandEncoder();
+            let refused = "";
+
+            try {
+                device.queue.copyExternalImageToTexture({ source: video }, { texture: frame }, [video.videoWidth, video.videoHeight]);
+            } catch (e) {
+                refused = String(e);
+            }
+
+            encoder.copyTextureToBuffer({ texture: frame }, { buffer: read, bytesPerRow: 1280 }, [320, 240]);
+            device.queue.submit([encoder.finish()]);
+            await read.mapAsync(GPUMapMode.READ);
+
+            const bytes = new Uint8Array(read.getMappedRange());
+            const texel = (x, y, expected) => {
+                const color = Array.from(bytes.slice(y * 1280 + x * 4, y * 1280 + x * 4 + 4));
+
+                return expected.every((value, i) => Math.abs(color[i] - value) <= 8) ? "near" : color.join(",");
+            };
+
+            check("a <video> is the picture of a texture", `${refused} ${texel(80, 60, [255, 0, 0, 255])} ${texel(240, 60, [0, 255, 0, 255])} `
+                                                           + `${texel(240, 180, [128, 128, 128, 255])}`, " near near near");
+            read.unmap();
+            device.destroy();
+        }
 
         /* Playing */
         fired.length = 0;

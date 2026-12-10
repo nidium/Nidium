@@ -45,12 +45,22 @@
 #include <ape_events_loop.h>
 #include <ape_timers_next.h>
 
+#include "include/core/SkImage.h"
+#include "include/core/SkImageInfo.h"
+#include "include/core/SkSurface.h"
+
+#include "Binding/JSCanvas.h"
+#include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSGlobal.h"
+#include "Binding/JSImage.h"
 #include "Binding/JSWebGPUCanvas.h"
 #include "Binding/JSWebGPUGenerated.h"
 #include "Binding/JSWebGPUScript.h"
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
+#include "Graphics/CanvasHandler.h"
+#include "Graphics/Image.h"
+#include "Graphics/SkiaContext.h"
 
 namespace Nidium {
 namespace Binding {
@@ -1466,7 +1476,17 @@ bool JSGPUDevice::JSGetter_adapterInfo(JSContext *cx, JS::MutableHandleValue vp)
 
 bool JSGPUDevice::JSGetter_queue(JSContext *cx, JS::MutableHandleValue vp)
 {
-    return Cached(cx, m_Queue, vp, [&]() { return JSGPUQueue::New(cx, wgpuDeviceGetQueue(m_Handle)); });
+    return Cached(cx, m_Queue, vp, [&]() -> JSObject * {
+        JS::RootedObject obj(cx, JSGPUQueue::New(cx, wgpuDeviceGetQueue(m_Handle)));
+
+        if (obj) {
+            /* What it needs to make textures */
+            wgpuDeviceAddRef(m_Handle);
+            JSGPUQueue::GetInstance(obj)->m_Device = m_Handle;
+        }
+
+        return obj;
+    });
 }
 
 bool JSGPUDevice::JSGetter_lost(JSContext *cx, JS::MutableHandleValue vp)
@@ -2151,6 +2171,315 @@ bool JSGPUQueue::JS_writeTexture(JSContext *cx, JS::CallArgs &args)
     }
 
     return isData || Throw(s, "data is neither an ArrayBuffer nor a view");
+}
+
+/*
+    What copyExternalImageToTexture() takes as a picture : an Image or a
+    Canvas of nidium (which is what the <img>, <canvas> and <video> of the DOM
+    give), or pixels as an ImageData has them. Its pixels : RGBA, 8 bits, the
+    top row first, with the alpha the picture has.
+*/
+struct ExternalImage {
+    std::vector<uint8_t> pixels;
+    uint32_t width = 0, height = 0;
+    bool premultiplied = false;
+};
+
+/* The part of an image of Skia that starts at x, y : out->width and out->height say how much */
+static bool ReadImage(Scratch &s, SkImage *image, uint32_t x, uint32_t y, ExternalImage *out)
+{
+    out->premultiplied = image->alphaType() != kUnpremul_SkAlphaType;
+    out->pixels.resize(static_cast<size_t>(out->width) * out->height * 4);
+
+    if (out->pixels.empty()) {
+        /* Nothing is asked : Skia has no picture without pixels */
+        return true;
+    }
+
+    SkImageInfo info = SkImageInfo::Make(out->width, out->height, kRGBA_8888_SkColorType,
+                                         out->premultiplied ? kPremul_SkAlphaType : kUnpremul_SkAlphaType);
+
+    if (!image->readPixels(Graphics::SkiaContext::GetGrContext(), info, out->pixels.data(),
+                           static_cast<size_t>(out->width) * 4, x, y)) {
+        return ThrowDOM(s, "OperationError", "the pixels of the source can't be read");
+    }
+
+    return true;
+}
+
+/* |width| x |height| pixels of |source| from x, y. They have to be in it */
+static bool ReadExternalImage(Scratch &s, JS::HandleValue source, uint32_t x, uint32_t y, uint32_t width,
+                              uint32_t height, ExternalImage *out)
+{
+    JSContext *cx = s.cx;
+    const char *what = "GPUCopyExternalImageSourceInfo.source";
+
+    if (!source.isObject()) {
+        return Throw(s, "%s is not an image, a canvas nor an ImageData", what);
+    }
+
+    JS::RootedObject obj(cx, &source.toObject());
+    auto inside = [&](uint32_t sourceWidth, uint32_t sourceHeight) {
+        if (static_cast<uint64_t>(x) + width > sourceWidth || static_cast<uint64_t>(y) + height > sourceHeight) {
+            return ThrowDOM(s, "OperationError", "the copy (%ux%u at %u,%u) is out of the source (%ux%u)",
+                            width, height, x, y, sourceWidth, sourceHeight);
+        }
+
+        return true;
+    };
+
+    out->width  = width;
+    out->height = height;
+
+    if (JSImage::InstanceOf(obj)) {
+        Graphics::Image *image = JSImage::JSObjectToImage(obj);
+
+        if (!image || !image->m_Image) {
+            return ThrowDOM(s, "InvalidStateError", "%s: the image isn't loaded", what);
+        }
+
+        return inside(image->m_Image->width(), image->m_Image->height())
+               && ReadImage(s, image->m_Image.get(), x, y, out);
+    }
+
+    if (JSCanvas::InstanceOf(obj)) {
+        Graphics::CanvasHandler *handler = JSCanvas::GetInstance(obj)->getHandler();
+        Graphics::CanvasContext *context = handler ? handler->getContext() : nullptr;
+        sk_sp<SkImage> image;
+
+        if (!context) {
+            return ThrowDOM(s, "InvalidStateError", "%s: the canvas has no context", what);
+        }
+
+        switch (context->getContextType()) {
+            case Graphics::CanvasContext::CONTEXT_2D: {
+                sk_sp<SkSurface> surface
+                    = static_cast<Canvas2DContext *>(context)->getSkiaContext()->getSurface();
+
+                image = surface ? surface->makeImageSnapshot() : nullptr;
+                break;
+            }
+            case Graphics::CanvasContext::CONTEXT_WEBGL: {
+                /* The pixels of its framebuffer, the bottom row first */
+                int w = 0, h = 0;
+                uint8_t *pixels = context->getPixels();
+
+                context->getSize(&w, &h);
+
+                if (!pixels) {
+                    return ThrowDOM(s, "OperationError", "the pixels of the canvas can't be read");
+                }
+
+                if (!inside(w, h)) {
+                    return false;
+                }
+
+                out->premultiplied = true;
+                out->pixels.resize(static_cast<size_t>(width) * height * 4);
+
+                for (uint32_t row = 0; row < height; row++) {
+                    memcpy(&out->pixels[static_cast<size_t>(row) * width * 4],
+                           pixels + (static_cast<size_t>(h - 1 - (y + row)) * w + x) * 4,
+                           static_cast<size_t>(width) * 4);
+                }
+
+                return true;
+            }
+            default:
+                /* Its texture belongs to its device, which may be another one */
+                return NotSupported(s, "a canvas with a webgpu context as source");
+        }
+
+        if (!image) {
+            return ThrowDOM(s, "OperationError", "the pixels of the canvas can't be read");
+        }
+
+        return inside(image->width(), image->height()) && ReadImage(s, image.get(), x, y, out);
+    }
+
+    /* An ImageData : { data, width, height }, not premultiplied */
+    JS::RootedValue data(cx), v(cx);
+    uint32_t sourceWidth = 0, sourceHeight = 0;
+
+    if (!JS_GetProperty(cx, obj, "data", &data)) {
+        return false;
+    }
+
+    if (!data.isObject()
+        || !(JS_IsTypedArrayObject(&data.toObject()) || JS::IsArrayBufferObject(&data.toObject()))) {
+        return Throw(s, "%s is not an image, a canvas nor an ImageData", what);
+    }
+
+    if (!JS_GetProperty(cx, obj, "width", &v) || !ToInt(s, v, &sourceWidth, "the width of the source", kEnforceRange)
+        || !JS_GetProperty(cx, obj, "height", &v)
+        || !ToInt(s, v, &sourceHeight, "the height of the source", kEnforceRange) || !inside(sourceWidth, sourceHeight)) {
+        return false;
+    }
+
+    out->premultiplied = false;
+    out->pixels.resize(static_cast<size_t>(width) * height * 4);
+
+    bool enough = false;
+
+    {
+        /* Nothing is thrown while the data is used */
+        JS::AutoCheckCannotGC nogc(cx);
+        uint8_t *bytes;
+        size_t length, elementSize;
+
+        enough = GetBytes(s, data, &bytes, &length, &elementSize, "data", nogc)
+                 && length >= static_cast<size_t>(sourceWidth) * sourceHeight * 4;
+
+        for (uint32_t row = 0; enough && row < height; row++) {
+            memcpy(&out->pixels[static_cast<size_t>(row) * width * 4],
+                   bytes + (static_cast<size_t>(y + row) * sourceWidth + x) * 4, static_cast<size_t>(width) * 4);
+        }
+    }
+
+    return enough || ThrowDOM(s, "OperationError", "the data of the source is smaller than its size");
+}
+
+bool JSGPUQueue::JS_copyExternalImageToTexture(JSContext *cx, JS::CallArgs &args)
+{
+    Scratch s(cx, "GPUQueue.copyExternalImageToTexture");
+    JS::RootedObject source(cx), destination(cx);
+    JS::RootedValue picture(cx), v(cx);
+    WGPUTexelCopyTextureInfo target;
+    WGPUExtent3D size;
+    uint32_t x = 0, y = 0, colorSpace = 0;
+    bool flipY = false, premultiplied = false;
+
+    static const EnumName colorSpaces[] = { { "display-p3", 1 }, { "srgb", 0 } };
+
+    if (!ToDictionary(s, args.get(0), &source, "source")) {
+        return false;
+    }
+
+    if (!source) {
+        return Required(s, "source");
+    }
+
+    if (!GetMember(s, source, "source", &picture)) {
+        return false;
+    }
+
+    if (picture.isUndefined()) {
+        return Required(s, "GPUCopyExternalImageSourceInfo.source");
+    }
+
+    /* GPUOrigin2D : a list or a dictionary */
+    if (!GetMember(s, source, "origin", &v)) {
+        return false;
+    }
+
+    if (!v.isUndefined()) {
+        JS::RootedValueVector items(cx);
+        bool iterable = false;
+
+        if (!ToOptionalSequence(s, v, &items, &iterable, "GPUCopyExternalImageSourceInfo.origin")) {
+            return false;
+        }
+
+        if (iterable) {
+            if (items.length() > 2) {
+                return BadLength(s, "GPUCopyExternalImageSourceInfo.origin", items.length());
+            }
+
+            if ((items.length() > 0 && !ToInt(s, items[0], &x, "GPUOrigin2D.x", kEnforceRange))
+                || (items.length() > 1 && !ToInt(s, items[1], &y, "GPUOrigin2D.y", kEnforceRange))) {
+                return false;
+            }
+        } else {
+            JS::RootedObject origin(cx);
+            JS::RootedValue member(cx);
+
+            if (!ToDictionary(s, v, &origin, "GPUCopyExternalImageSourceInfo.origin")
+                || !GetMember(s, origin, "x", &member)
+                || (!member.isUndefined() && !ToInt(s, member, &x, "GPUOrigin2DDict.x", kEnforceRange))
+                || !GetMember(s, origin, "y", &member)
+                || (!member.isUndefined() && !ToInt(s, member, &y, "GPUOrigin2DDict.y", kEnforceRange))) {
+                return false;
+            }
+        }
+    }
+
+    if (!GetMember(s, source, "flipY", &v)) {
+        return false;
+    }
+
+    flipY = JS::ToBoolean(v);
+
+    /* GPUCopyExternalImageDestInfo : a GPUTexelCopyTextureInfo with two more members */
+    if (!From_GPUTexelCopyTextureInfo(s, args.get(1), &target, "destination")
+        || !ToDictionary(s, args.get(1), &destination, "destination")
+        || !GetMember(s, destination, "colorSpace", &v)
+        || (!v.isUndefined()
+            && !FindEnum(s, v, colorSpaces, 2, &colorSpace, "GPUCopyExternalImageDestInfo.colorSpace",
+                         "PredefinedColorSpace"))
+        || !GetMember(s, destination, "premultipliedAlpha", &v)) {
+        return false;
+    }
+
+    premultiplied = JS::ToBoolean(v);
+
+    if (!From_GPUExtent3D(s, args.get(2), &size, "copySize")) {
+        return false;
+    }
+
+    if (size.depthOrArrayLayers > 1) {
+        return ThrowDOM(s, "OperationError", "copySize: a picture has one layer, not %u", size.depthOrArrayLayers);
+    }
+
+    ExternalImage image;
+
+    /* Also for nothing : what the source is, and where the copy starts, are checked */
+    if (!ReadExternalImage(s, picture, x, y, size.width, size.height, &image)) {
+        return false;
+    }
+
+    if (size.width == 0 || size.height == 0 || size.depthOrArrayLayers == 0) {
+        return true;
+    }
+
+    /*
+        The pixels in a texture, that Dawn copies as a browser has to : to the
+        format of the destination, flipped, with the alpha that is asked for.
+    */
+    WGPUTextureDescriptor descriptor = WGPU_TEXTURE_DESCRIPTOR_INIT;
+
+    descriptor.usage  = WGPUTextureUsage_CopyDst | WGPUTextureUsage_CopySrc | WGPUTextureUsage_TextureBinding;
+    descriptor.size   = { size.width, size.height, 1 };
+    descriptor.format = WGPUTextureFormat_RGBA8Unorm;
+
+    WGPUTexture pixels = wgpuDeviceCreateTexture(m_Device, &descriptor);
+
+    if (!pixels) {
+        return ThrowDOM(s, "OperationError", "no texture for the pixels of the source");
+    }
+
+    WGPUTexelCopyTextureInfo from   = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+    WGPUExtent3D extent              = { size.width, size.height, 1 };
+
+    from.texture        = pixels;
+    layout.bytesPerRow  = size.width * 4;
+    layout.rowsPerImage = size.height;
+
+    wgpuQueueWriteTexture(m_Handle, &from, image.pixels.data(), image.pixels.size(), &layout, &extent);
+
+    WGPUCopyTextureForBrowserOptions options = WGPU_COPY_TEXTURE_FOR_BROWSER_OPTIONS_INIT;
+
+    options.flipY        = flipY;
+    options.srcAlphaMode = image.premultiplied ? WGPUAlphaMode_Premultiplied : WGPUAlphaMode_Unpremultiplied;
+    options.dstAlphaMode = premultiplied ? WGPUAlphaMode_Premultiplied : WGPUAlphaMode_Unpremultiplied;
+
+    wgpuQueueCopyTextureForBrowser(m_Handle, &from, &target, &extent, &options);
+
+    /* Freed once the copy is done */
+    wgpuTextureDestroy(pixels);
+    wgpuTextureRelease(pixels);
+
+    return true;
 }
 // }}}
 

@@ -435,6 +435,24 @@ public:
 
     std::vector<JS::Heap<JSObject *>> m_Ranges;
 };
+
+/* GPUQueue : its device, which Dawn doesn't tell */
+class QueueState
+{
+public:
+    ~QueueState()
+    {
+        if (m_Device) {
+            wgpuDeviceRelease(m_Device);
+        }
+    }
+
+    void traceState(JSTracer *trc)
+    {
+    }
+
+    WGPUDevice m_Device = nullptr;
+};
 // }}}
 
 // {{{ Events
