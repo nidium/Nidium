@@ -115,6 +115,8 @@ private:
     bool initJS(JSModule *cmodule);
 
     static std::string FindModuleInPath(JSModule *module, const char *path);
+    static std::string FindPackageInPath(JSModule *module,
+                                         const std::string &path);
     static bool LoadDirectoryModule(std::string &dir);
 
     static void DirName(std::string &source);

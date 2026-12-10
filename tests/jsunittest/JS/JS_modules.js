@@ -104,6 +104,23 @@ moduleTest("Packages", async function() {
     Assert(/Cannot find the module "unknown-package"/.test(await importError("unknown-package")));
 });
 
+moduleTest("CommonJS packages", async function() {
+    const all = await import("../ESM/commonjs.js");
+
+    // What the file exports is the default export, its properties are exports too
+    Assert.equal(all.lib.value, 1);
+    Assert.equal(all.value, 1);
+    Assert.equal(all.twice(21), 42);
+    Assert.equal(all.dep, "dep", "require() of the file is relative to it");
+    Assert.equal(all.sub(), "sub", "Sub path of \"exports\", a function as exports");
+    Assert.strictEqual(all.ns.default, all.lib);
+    Assert.equal(all.lib.default, "the default property");
+    Assert.equal(Object.keys(all.ns).sort().join(), "default,dep,twice,value", "Only the names that can be exported");
+
+    // The same object for require(), which looks in the node_modules of the parent directories
+    Assert.equal(require("../ESM/sub/require-parent.js"), "1sub");
+});
+
 moduleTest("import.meta, strict mode and require()", async function() {
     const m = await import("../ESM/meta.js");
 

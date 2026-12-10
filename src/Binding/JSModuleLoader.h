@@ -86,6 +86,15 @@ public:
         Kind kind = kKind_JavaScript;
     };
 
+    /*
+        The file require() gets for |sub| in the package of the directory
+        |dir| (its entry when |sub| is empty) : "exports" with the "require"
+        condition, then "main", then index.js
+    */
+    static bool ResolveForRequire(const std::string &dir,
+                                  const std::string &sub,
+                                  std::string *out);
+
 private:
     class Fetch;
     struct Request;
@@ -136,6 +145,8 @@ private:
                       size_t len,
                       const Location &location);
 
+    JSObject *loadCommonJS(JSContext *cx, const Location &location);
+
     JSObject *lookup(JSContext *cx, const std::string &key);
     bool remember(JSContext *cx,
                   const std::string &key,
@@ -146,6 +157,9 @@ private:
     /* A Map : location -> module */
     JS::PersistentRootedObject m_Registry;
     std::unordered_map<std::string, std::unique_ptr<Fetch>> m_Fetches;
+    /* What the CommonJS files that were imported export, by location */
+    std::unordered_map<std::string, std::unique_ptr<JS::PersistentRootedValue>>
+        m_CommonJS;
 };
 
 } // namespace Binding

@@ -5,6 +5,9 @@
 */
 #include "Binding/JSModuleLoader.h"
 
+#include <algorithm>
+#include <vector>
+
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -70,7 +73,7 @@ static int Probe(const std::string &location, std::string *resolved)
 /* A file, as it's named or with an extension */
 static bool ProbeFile(const std::string &base, std::string *out)
 {
-    static const char *extensions[] = { "", ".js", ".mjs" };
+    static const char *extensions[] = { "", ".js", ".mjs", ".cjs", ".json" };
 
     for (const char *extension : extensions) {
         std::string found;
@@ -140,11 +143,20 @@ static std::string DirOf(const std::string &referrer)
 // }}}
 
 // {{{ Packages
-/* The file a value of "exports" stands for : a string, or conditions */
-static bool PickCondition(const Json::Value &value, std::string *out)
+/*
+    The file a value of "exports" stands for : a string, or conditions.
+    |forRequire| : for require(), which takes CommonJS files
+*/
+static bool PickCondition(const Json::Value &value, std::string *out,
+                          bool forRequire)
 {
     /* The order of the keys is lost by the parser : ours is fixed */
-    static const char *conditions[] = { "nidium", "import", "module", "default" };
+    static const char *importConditions[]
+        = { "nidium", "browser", "import", "module", "default" };
+    static const char *requireConditions[]
+        = { "nidium", "browser", "require", "default", nullptr };
+    const char **conditions = forRequire ? requireConditions : importConditions;
+    size_t count            = forRequire ? 4 : 5;
 
     if (value.isString()) {
         *out = value.asString();
@@ -153,14 +165,14 @@ static bool PickCondition(const Json::Value &value, std::string *out)
 
     if (value.isArray()) {
         for (const Json::Value &item : value) {
-            if (PickCondition(item, out)) {
+            if (PickCondition(item, out, forRequire)) {
                 return true;
             }
         }
     } else if (value.isObject()) {
-        for (const char *condition : conditions) {
-            if (value.isMember(condition)
-                && PickCondition(value[condition], out)) {
+        for (size_t i = 0; i < count; i++) {
+            if (value.isMember(conditions[i])
+                && PickCondition(value[conditions[i]], out, forRequire)) {
                 return true;
             }
         }
@@ -175,7 +187,8 @@ static bool PickCondition(const Json::Value &value, std::string *out)
 */
 static bool ExportsTarget(const Json::Value &exports,
                           const std::string &key,
-                          std::string *out)
+                          std::string *out,
+                          bool forRequire)
 {
     std::string target;
     bool isMap = false;
@@ -190,11 +203,11 @@ static bool ExportsTarget(const Json::Value &exports,
     }
 
     if (!isMap) {
-        if (key != "." || !PickCondition(exports, &target)) {
+        if (key != "." || !PickCondition(exports, &target, forRequire)) {
             return false;
         }
     } else if (exports.isMember(key)) {
-        if (!PickCondition(exports[key], &target)) {
+        if (!PickCondition(exports[key], &target, forRequire)) {
             return false;
         }
     } else {
@@ -216,7 +229,7 @@ static bool ExportsTarget(const Json::Value &exports,
                 || key.size() < prefix.size() + suffix.size()
                 || key.compare(0, prefix.size(), prefix) != 0
                 || !EndsWith(key, suffix.c_str())
-                || !PickCondition(exports[name], &found)) {
+                || !PickCondition(exports[name], &found, forRequire)) {
                 continue;
             }
 
@@ -252,7 +265,8 @@ static bool ExportsTarget(const Json::Value &exports,
 /* The file of |sub| in the package of |dir|, its entry if |sub| is empty */
 static bool ResolveInPackage(const std::string &dir,
                              const std::string &sub,
-                             std::string *out)
+                             std::string *out,
+                             bool forRequire = false)
 {
     Json::Value package;
     std::string content;
@@ -277,7 +291,7 @@ static bool ResolveInPackage(const std::string &dir,
         std::string target;
 
         if (ExportsTarget(package["exports"], sub.empty() ? "." : "./" + sub,
-                          &target)
+                          &target, forRequire)
             && ProbeFile(dir + "/" + target, out)) {
             return true;
         }
@@ -290,7 +304,9 @@ static bool ResolveInPackage(const std::string &dir,
 
     if (package.isObject()) {
         for (const char *field : { "module", "main" }) {
-            if (!package[field].isString()) {
+            /* "module" is the ES build of a package */
+            if (!package[field].isString()
+                || (forRequire && strcmp(field, "module") == 0)) {
                 continue;
             }
 
@@ -316,6 +332,233 @@ static bool ProbeModule(const std::string &base, std::string *out)
 
     return Probe(base, &dir) == kProbe_Dir && ResolveInPackage(dir, "", out);
 }
+
+bool JSModuleLoader::ResolveForRequire(const std::string &dir,
+                                       const std::string &sub,
+                                       std::string *out)
+{
+    return ResolveInPackage(dir, sub, out, true);
+}
+
+/* {{{ CommonJS files */
+/*
+    "module" or "commonjs" : the "type" of the closest package.json above
+    the file, empty when it has none
+*/
+static std::string PackageTypeOf(const std::string &file)
+{
+    static std::unordered_map<std::string, std::string> cache;
+    std::string dir = file;
+    std::vector<std::string> visited;
+    std::string type;
+
+    while (true) {
+        size_t slash = dir.find_last_of('/');
+
+        if (slash == std::string::npos || slash == 0) {
+            break;
+        }
+
+        dir.erase(slash);
+
+        auto known = cache.find(dir);
+
+        if (known != cache.end()) {
+            type = known->second;
+            break;
+        }
+
+        visited.push_back(dir);
+
+        std::string found, content;
+
+        if (Probe(dir + "/package.json", &found) == kProbe_File
+            && ReadFile(found, &content)) {
+            Json::CharReaderBuilder builder;
+            std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+            Json::Value package;
+            std::string errors;
+
+            if (reader->parse(content.data(), content.data() + content.size(),
+                              &package, &errors)
+                && package.isObject() && package["type"].isString()) {
+                type = package["type"].asString();
+            }
+
+            break;
+        }
+    }
+
+    for (const std::string &name : visited) {
+        cache[name] = type;
+    }
+
+    return type;
+}
+
+/* True when a line of |source| starts with an import or an export */
+static bool HasModuleSyntax(const char *source, size_t len)
+{
+    bool lineStart = true;
+
+    for (size_t i = 0; i < len; i++) {
+        char c = source[i];
+
+        if (c == '\n') {
+            lineStart = true;
+            continue;
+        }
+
+        if (!lineStart || c == ' ' || c == '\t' || c == '\r' || c == ';') {
+            continue;
+        }
+
+        lineStart = false;
+
+        for (const char *word : { "import", "export" }) {
+            size_t wlen = strlen(word);
+
+            if (len - i > wlen && strncmp(source + i, word, wlen) == 0) {
+                char next = source[i + wlen];
+
+                /* Not import() nor import.meta, that scripts have too */
+                if (next == ' ' || next == '{' || next == '*' || next == '"'
+                    || next == '\'' || next == '\t' || next == '\n') {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+static bool Contains(const char *source, size_t len, const char *what)
+{
+    size_t wlen = strlen(what);
+
+    return std::search(source, source + len, what, what + wlen) != source + len;
+}
+
+/*
+    Packages still ship CommonJS files (React does), that import has to take
+    like the bundlers and Node do. A file of a package is one when its name
+    or its package.json says so, or, when they say nothing, when it reads
+    like one.
+*/
+static bool IsCommonJS(const std::string &file, const char *source, size_t len)
+{
+    if (EndsWith(file, ".cjs")) {
+        return true;
+    }
+
+    if (EndsWith(file, ".mjs")
+        || (file.find("/node_modules/") == std::string::npos
+            && file.find("/modules/") == std::string::npos)) {
+        return false;
+    }
+
+    std::string type = PackageTypeOf(file);
+
+    if (type == "module") {
+        return false;
+    }
+
+    if (HasModuleSyntax(source, len)) {
+        return false;
+    }
+
+    return type == "commonjs" || Contains(source, len, "module.exports")
+           || Contains(source, len, "exports.") || Contains(source, len, "require(");
+}
+
+/* A name that "export const { name }" accepts */
+static bool IsExportableName(const std::string &name)
+{
+    static const char *reserved[] = {
+        "default", "break", "case", "catch", "class", "const", "continue",
+        "debugger", "delete", "do", "else", "enum", "export", "extends",
+        "false", "finally", "for", "function", "if", "import", "in",
+        "instanceof", "new", "null", "return", "super", "switch", "this",
+        "throw", "true", "try", "typeof", "var", "void", "while", "with",
+        "yield", "let", "static", "await", "implements", "interface",
+        "package", "private", "protected", "public", "arguments", "eval"
+    };
+
+    if (name.empty() || (name[0] >= '0' && name[0] <= '9')) {
+        return false;
+    }
+
+    for (char c : name) {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+              || (c >= '0' && c <= '9') || c == '_' || c == '$')) {
+            return false;
+        }
+    }
+
+    for (const char *word : reserved) {
+        if (name == word) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/*
+    The module of a CommonJS file : the file is run by require(), what it
+    exports is the default export, and each of its properties is an export
+    too (import { useState } from "react").
+*/
+JSObject *JSModuleLoader::loadCommonJS(JSContext *cx, const Location &location)
+{
+    char *name = strdup(location.url.c_str());
+    JS::RootedValue exports(cx, m_Modules->m_Main->require(name));
+
+    free(name);
+
+    if (exports.isUndefined() && JS_IsExceptionPending(cx)) {
+        return nullptr;
+    }
+
+    std::string names;
+
+    if (exports.isObject()) {
+        JS::RootedObject obj(cx, &exports.toObject());
+        JS::Rooted<JS::IdVector> ids(cx, JS::IdVector(cx));
+
+        if (!JS_Enumerate(cx, obj, &ids)) {
+            return nullptr;
+        }
+
+        for (size_t i = 0; i < ids.length(); i++) {
+            if (!ids[i].isString()) {
+                continue;
+            }
+
+            JS::RootedString key(cx, ids[i].toString());
+            JSAutoByteString ckey(cx, key);
+
+            if (ckey.ptr() && IsExportableName(ckey.ptr())) {
+                names += (names.empty() ? "" : ", ") + std::string(ckey.ptr());
+            }
+        }
+    }
+
+    std::string source = "const __commonjs = import.meta.commonjs;\n"
+                         "export default __commonjs;\n";
+
+    if (!names.empty()) {
+        source += "export const { " + names + " } = __commonjs;\n";
+    }
+
+    /* Given to the module by MetadataHook() */
+    m_CommonJS[location.url]
+        = std::make_unique<JS::PersistentRootedValue>(cx, exports);
+
+    return this->compile(cx, source.data(), source.size(), location);
+}
+/* }}} */
 
 bool JSModuleLoader::resolvePackage(const std::string &name,
                                     const std::string &fromDir,
@@ -816,8 +1059,14 @@ bool JSModuleLoader::load(JSContext *cx,
                 return false;
             }
 
-            module = this->compile(cx, data, len, location);
-            free(data);
+            if (location.kind == kKind_JavaScript
+                && IsCommonJS(location.url, data ? data : "", data ? len : 0)) {
+                free(data);
+                module = this->loadCommonJS(cx, location);
+            } else {
+                module = this->compile(cx, data, len, location);
+                free(data);
+            }
         }
 
         if (!module || !this->remember(cx, key, module)) {
@@ -932,6 +1181,21 @@ bool JSModuleLoader::MetadataHook(JSContext *cx,
     JS::RootedString urlStr(cx, JSUtils::NewString(cx, url.c_str()));
     JS::RootedString dirStr(cx, JSUtils::NewString(cx, dir.c_str()));
 
+    /* The module made for a CommonJS file reads what the file exports */
+    JSModuleLoader *loader = LoaderOf(cx);
+
+    if (loader) {
+        auto commonjs = loader->m_CommonJS.find(filename.ptr());
+
+        if (commonjs != loader->m_CommonJS.end()) {
+            JS::RootedValue exports(cx, *commonjs->second);
+
+            if (!JS_DefineProperty(cx, meta, "commonjs", exports, 0)) {
+                return false;
+            }
+        }
+    }
+
     return urlStr && dirStr
            && JS_DefineProperty(cx, meta, "url", urlStr, JSPROP_ENUMERATE)
            && JS_DefineProperty(cx, meta, "filename", locationStr,
@@ -1038,6 +1302,7 @@ JSModuleLoader::~JSModuleLoader()
 {
     /* With what they keep alive, before the context goes */
     m_Fetches.clear();
+    m_CommonJS.clear();
     m_Registry.reset();
 }
 

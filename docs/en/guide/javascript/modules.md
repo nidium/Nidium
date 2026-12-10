@@ -47,9 +47,31 @@ A plain name is looked for:
 3. in the directories of the `NIDIUM_REQUIRE_PATH` environment variable.
 
 The entry of a package is given by its `package.json`: the `exports` field (a file, conditions, sub paths and
-`./dir/*` patterns; the `nidium`, `import`, `module` and `default` conditions are used, in that order), then
-`module`, then `main`, then `index.js`. It has to be an ES module: a CommonJS package is loaded with `require()`,
-which is also available in modules and is relative to their file.
+`./dir/*` patterns; the `nidium`, `browser`, `import`, `module` and `default` conditions are used, in that order),
+then `module`, then `main`, then `index.js`.
+
+## CommonJS packages
+
+Many packages of npm are still CommonJS files (`module.exports = ...`): React is. They can be imported: the file is
+run by `require()`, what it exports is the default export, and each of its properties is a named export.
+
+```javascript
+import React, { useState } from "react";
+import { createRoot } from "react-dom/client";
+```
+
+A file of a package (a path with `node_modules` or `modules`) is taken as CommonJS when its name ends with `.cjs`,
+when its `package.json` has `"type": "commonjs"`, or, when the package says nothing, when it has no `import` nor
+`export` statement and uses `module.exports`, `exports.` or `require()`. The named exports are the properties the
+object has once the file ran: one added later is only reachable through the default export.
+
+`require()` finds the same packages: it looks in the `modules` and `node_modules` of the directory of the script,
+then of each parent directory, and reads `exports` with the `nidium`, `browser`, `require` and `default` conditions,
+then `main`, then `index.js`. `require("/path/to/file.js")` is first relative to the directory of the application,
+then the path of a file of the system.
+
+`process.env.NODE_ENV`, that these packages read to choose between their development and production builds, is
+`"development"` in the frontend unless the environment says otherwise.
 
 ## import.meta
 

@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSModules.h"
+#include "Binding/JSModuleLoader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -579,6 +580,11 @@ bool JSModule::findModulePath()
         modulePath = JSModules::FindModuleInPath(this, m_Parent->m_AbsoluteDir);
     } else if (m_Name[0] == '/') {
         modulePath = JSModules::FindModuleInPath(this, topDir);
+
+        // Then as the path of a file of the system
+        if (modulePath.empty()) {
+            modulePath = JSModules::FindModuleInPath(this, "");
+        }
     } else {
         std::string path = m_Parent->m_AbsoluteDir;
 
@@ -595,24 +601,43 @@ bool JSModule::findModulePath()
             modulePath = m_Name;
         }
 
-        // Look for the module in all parent directory until it's found
-        // or if the top level working directory is reached
-        bool stop = false;
+        /*
+            Look for the module in the "modules" and "node_modules" of the
+            directory of the script, then of each of its parents : up to
+            the root for the files of the disk (as Node and import do),
+            up to the directory of the application otherwise.
+        */
+        bool local = !path.empty() && path[0] == '/';
+        bool stop  = false;
         do {
             // Try local search path
             for (int i = 0;
                  i < NIDIUM_MODULES_PATHS_COUNT && modulePath.empty(); i++) {
                 std::string currentPath = path;
+
+                if (!currentPath.empty() && currentPath.back() != '/') {
+                    currentPath += '/';
+                }
+
                 currentPath += modules->m_Paths[i];
 
                 DPRINT("Looking for module %s in %s", m_Name,
                        currentPath.c_str());
-                modulePath
-                    = JSModules::FindModuleInPath(this, currentPath.c_str());
+                modulePath = JSModules::FindPackageInPath(this, currentPath);
+
+                if (modulePath.empty()) {
+                    modulePath = JSModules::FindModuleInPath(
+                        this, currentPath.c_str());
+                }
                 DPRINT("module path is %s", modulePath.c_str());
             }
 
-            stop = (strcmp(topDir, path.c_str()) >= 0);
+            if (local) {
+                stop = path.size() <= 1;
+            } else {
+                stop = (strcmp(topDir, path.c_str()) >= 0);
+            }
+
             // Try again with parent directory
             if (!stop) {
                 DPRINT("  Getting parent dir for %s", path.c_str());
@@ -695,6 +720,57 @@ bool JSModules::GetFileContent(Path *p, char **content, size_t *size)
     delete stream;
 
     return ret;
+}
+
+/*
+    |module| as a package of the directory |path| ("react", "react-dom/client",
+    "@scope/name/sub") : what its package.json gives. Empty when there is no
+    such package, or when it doesn't say (the files are then looked for).
+*/
+std::string JSModules::FindPackageInPath(JSModule *module,
+                                         const std::string &path)
+{
+    std::string name = module->m_Name;
+    size_t slash     = name.find('/');
+
+    if (name[0] == '@' && slash != std::string::npos) {
+        slash = name.find('/', slash + 1);
+    }
+
+    std::string package = name.substr(0, slash);
+    std::string sub = slash == std::string::npos ? "" : name.substr(slash + 1);
+    std::string dir = path + "/" + package;
+    std::string found;
+
+    {
+        Path p((dir + "/package.json").c_str(), true);
+        PtrAutoDelete<Stream *> stream(p.path() ? Stream::Create(p.path())
+                                                : nullptr);
+
+        if (!stream.ptr() || !stream.ptr()->exists()) {
+            return std::string();
+        }
+    }
+
+    if (!JSModuleLoader::ResolveForRequire(dir, sub, &found)) {
+        return std::string();
+    }
+
+    size_t dot      = found.find_last_of('.');
+    std::string ext = dot == std::string::npos ? "" : found.substr(dot);
+
+    if (ext == ".json") {
+        module->m_ModuleType = JSModule::kModuleType_JSON;
+    } else if (ext == ".nc") {
+        module->m_ModuleType = JSModule::kModuleType_NidiumComponent;
+    } else if (ext == ".js" || ext == ".cjs" || ext == ".mjs" || ext.empty()) {
+        module->m_ModuleType = JSModule::kModuleType_JS;
+    } else {
+        /* A native module : the files are probed as before */
+        return std::string();
+    }
+
+    return found;
 }
 
 std::string JSModules::FindModuleInPath(JSModule *module, const char *path)
