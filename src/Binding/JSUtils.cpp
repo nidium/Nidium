@@ -178,6 +178,21 @@ JSFunction *JSUtils::CompileFunction(JSContext *cx,
                                source);
 }
 
+static const JSErrorFormatString g_TypeErrorFormat
+    = { "TypeError", "{0}", 1, JSEXN_TYPEERR };
+
+static const JSErrorFormatString *TypeErrorFormat(void *, const unsigned)
+{
+    return &g_TypeErrorFormat;
+}
+
+bool JSUtils::ThrowTypeError(JSContext *cx, const char *message)
+{
+    JS_ReportErrorNumberUTF8(cx, TypeErrorFormat, nullptr, 0, message);
+
+    return false;
+}
+
 bool JSUtils::WriteStructuredClone(JSContext *cx,
                                    JS::HandleValue val,
                                    uint64_t **data,

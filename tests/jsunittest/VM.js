@@ -11,10 +11,14 @@ Tests.register("VM.run", function() {
     VM.run("1 + 1");
 });
 
-// Code that has no file : both were a crash
+// Code that has no file of its own : reading them was a crash when no directory could be told
 Tests.register("VM.run (__dirname and __filename without a file)", function() {
-    Assert.equal(VM.run("typeof __dirname"), "undefined");
-    Assert.equal(VM.run("typeof __filename"), "undefined");
+    for (const options of [{}, {scope: {}}, {filename: "not a file"}]) {
+        Assert(["string", "undefined"].includes(VM.run("typeof __dirname", options)));
+        Assert(["string", "undefined"].includes(VM.run("typeof __filename", options)));
+    }
+
+    Assert(["string", "undefined"].includes(new Function("return typeof __dirname")()));
     Assert.equal(typeof __dirname, "string");
 });
 

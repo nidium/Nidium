@@ -11,6 +11,9 @@
 #include "Frontend/InputHandler.h"
 #include "Binding/JSGlobal.h"
 
+#include <memory>
+#include <vector>
+
 namespace Nidium {
 namespace Graphics {
   class CanvasHandler;
@@ -23,8 +26,7 @@ class JSWindow : public ClassMapperWithEvents<JSWindow>
 public:
 
     JSWindow(NidiumJS *njs)
-        : m_RequestedFrame(NULL),
-          m_Dragging(false){};
+        : m_Dragging(false){};
 
     virtual ~JSWindow();
 
@@ -73,12 +75,13 @@ public:
     void onCompositionUpdate(const char *data);
     void onCompositionEnd();
 
-    void addFrameCallback(JS::MutableHandleValue cb);
+    uint32_t addFrameCallback(JS::HandleValue cb);
+    void cancelFrameCallback(uint32_t id);
     void callFrameCallbacks(double ts, bool garbage = false);
     /* A callback of requestAnimationFrame() waits for the next frame */
     bool hasFrameCallbacks() const
     {
-        return m_RequestedFrame != NULL;
+        return !m_FrameCallbacks.empty();
     }
 
     void initDataBase();
@@ -92,6 +95,7 @@ public:
 protected:
 
     NIDIUM_DECL_JSCALL(requestAnimationFrame);
+    NIDIUM_DECL_JSCALL(cancelAnimationFrame);
     NIDIUM_DECL_JSCALL(openFileDialog);
     NIDIUM_DECL_JSCALL(openDirDialog);
     NIDIUM_DECL_JSCALL(setSize);
@@ -118,15 +122,26 @@ protected:
 private:
     bool dragEvent(const char *name, int x, int y);
 
-    struct _requestedFrame
+    /*
+        What requestAnimationFrame() registered : called in order by the
+        next frame, unless cancelAnimationFrame() was given its id
+    */
+    struct FrameCallback
     {
+        uint32_t m_Id;
+        bool m_Cancelled = false;
         JS::PersistentRootedValue m_Cb;
-        struct _requestedFrame *m_Next;
-        _requestedFrame(JSContext *cx) : m_Cb(cx)
+
+        FrameCallback(JSContext *cx, uint32_t id, JS::HandleValue cb)
+            : m_Id(id), m_Cb(cx, cb)
         {
-            m_Next = NULL;
         }
-    } * m_RequestedFrame;
+    };
+
+    std::vector<std::unique_ptr<FrameCallback>> m_FrameCallbacks;
+    /* The ones of the frame that is running */
+    std::vector<std::unique_ptr<FrameCallback>> *m_RunningFrameCallbacks = nullptr;
+    uint32_t m_LastFrameCallbackId = 0;
 
     bool m_Dragging;
     JS::Heap<JSObject *> m_DraggedFiles;

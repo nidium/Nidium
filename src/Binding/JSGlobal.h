@@ -38,6 +38,20 @@ public:
         since the global class has some special flags
     */
     static JSClass *GetJSClass();
+
+    /*
+        Milliseconds since the time origin : what performance.now() returns
+        and what the callbacks of requestAnimationFrame() get.
+        |ns| is a time of Utils::GetTick() (now when it's 0)
+    */
+    static double TimeSinceOrigin(uint64_t ns = 0);
+
+    /*
+        Throws the DOMException |name| (a TypeError when the class isn't
+        defined). Always returns false
+    */
+    static bool ThrowDOMException(JSContext *cx, const char *name,
+                                  const char *message);
 protected:
     NIDIUM_DECL_JSCALL(load);
     NIDIUM_DECL_JSCALL(setTimeout);
@@ -45,6 +59,9 @@ protected:
     NIDIUM_DECL_JSCALL(setInterval);
     NIDIUM_DECL_JSCALL(clearTimeout);
     NIDIUM_DECL_JSCALL(btoa);
+    NIDIUM_DECL_JSCALL(atob);
+    NIDIUM_DECL_JSCALL(queueMicrotask);
+    NIDIUM_DECL_JSCALL(structuredClone);
 
     NIDIUM_DECL_JSGETTER(__filename);
     NIDIUM_DECL_JSGETTER(__dirname);

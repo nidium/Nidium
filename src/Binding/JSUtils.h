@@ -96,6 +96,9 @@ public:
                                        size_t len,
                                        JS::HandleObject scope = nullptr);
 
+    /* Throws a TypeError with this message (UTF-8). Always returns false */
+    static bool ThrowTypeError(JSContext *cx, const char *message);
+
     /*
         Structured clone algorithm, see NidiumJS::m_JsScc.
         |data| is a contiguous buffer, that can be given to another thread or

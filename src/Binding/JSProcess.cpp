@@ -5,6 +5,9 @@
 */
 #include "Binding/JSProcess.h"
 
+#include <string>
+#include <string.h>
+
 #include <ape_netlib.h>
 
 #include <pwd.h>
@@ -16,6 +19,8 @@
 
 using Nidium::Core::Path;
 using Nidium::Binding::JSUtils;
+
+extern char **environ;
 
 namespace Nidium {
 namespace Binding {
@@ -280,6 +285,29 @@ void JSProcess::RegisterObject(JSContext *cx,
 
     JS::RootedValue workerid_v(cx, JS::Int32Value(workerId));
     JS_SetProperty(cx, ProcessObj, "workerId", workerid_v);
+
+    /* The environment, as it was when the process started */
+    JS::RootedObject jsenv(cx, JS_NewPlainObject(cx));
+
+    for (char **var = environ; jsenv && var && *var; var++) {
+        const char *sep = strchr(*var, '=');
+
+        if (!sep || sep == *var) {
+            continue;
+        }
+
+        std::string name(*var, sep - *var);
+        JS::RootedString jvalue(cx, JSUtils::NewString(cx, sep + 1));
+
+        if (jvalue) {
+            JS_DefineProperty(cx, jsenv, name.c_str(), jvalue, JSPROP_ENUMERATE);
+        }
+    }
+
+    if (jsenv) {
+        JS::RootedValue jsenv_v(cx, JS::ObjectValue(*jsenv));
+        JS_SetProperty(cx, ProcessObj, "env", jsenv_v);
+    }
 
     NidiumJS::GetNet()->kill_handler = ape_kill_handler;
     //jProcess->m_SignalFunction.set(JS::NullHandleValue);

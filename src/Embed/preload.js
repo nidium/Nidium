@@ -19,6 +19,11 @@ Object.defineProperty(window, "_onready", {
 });
 
 /*
+    What the window has whatever the document is : events, navigator...
+*/
+require("./dom/index.js");
+
+/*
     Load document.js first because it create document.canvas object
 */
 load("embed://additions/document.js");

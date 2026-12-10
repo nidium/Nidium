@@ -30,6 +30,16 @@ FieldDoc( "NidiumProcess.argv", "The arguments that were set upon construction."
     NO_Default
 )
 
+FieldDoc( "NidiumProcess.env", """The environment variables of the process, as they were when it started.
+
+The frontend sets `NODE_ENV` to `"development"` when the environment doesn't have it: the packages of npm read it to pick their build.""",
+    SeesDocs( "global.process|NidiumProcess" ),
+    [ExampleDoc("""console.log(process.env.HOME);""")],
+    IS_Dynamic, IS_Public, IS_Readonly,
+    ObjectDoc([]),
+    NO_Default
+)
+
 FieldDoc( "NidiumProcess.workerId", "The identifier for the current worker.",
     SeesDocs( "NidiumProcess|global.process|Threads" ),
     [ExampleDoc("""console.log(JSON.stringify(process));""")],

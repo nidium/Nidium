@@ -212,11 +212,19 @@ FunctionDoc( "Window.openFileDialog", "Opens a file selection dialog.",
 
 FunctionDoc( "Window.requestAnimationFrame", """Execute a callback for the next frame.
 
-Frames follow the refresh rate of the display. An application that has nothing to draw doesn't get any: a callback that always asks for the next frame keeps the application drawing.""",
-    SeesDocs( "global.window|Window|Window.requestAnimationFrame|Window.setFrame" ),
+Frames follow the refresh rate of the display. An application that has nothing to draw doesn't get any: a callback that always asks for the next frame keeps the application drawing. The callbacks of a frame are called in the order they were registered.""",
+    SeesDocs( "global.window|Window|Window.cancelAnimationFrame|Window.setFrame|global.performance" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
-    [ CallbackDoc( "fn", "The callback function", [ParamDoc( "timestamp", "Time of the frame in milliseconds (monotonic, with decimals). On macOS it is the time the frame will be displayed at, with regular steps (8.33ms at 120Hz); a longer step means that a refresh of the display was missed", "float", NO_Default, IS_Obligated ) ] ) ],
+    [ CallbackDoc( "fn", "The callback function", [ParamDoc( "timestamp", "Time of the frame in milliseconds (with decimals), on the clock of `performance.now()`. On macOS it is the time the frame will be displayed at, with regular steps (8.33ms at 120Hz); a longer step means that a refresh of the display was missed", "float", NO_Default, IS_Obligated ) ] ) ],
+    ReturnDoc( "An identifier for `cancelAnimationFrame()`", "integer" )
+)
+
+FunctionDoc( "Window.cancelAnimationFrame", "Cancel a callback registered with `requestAnimationFrame()` that wasn't called yet.",
+    SeesDocs( "global.window|Window|Window.requestAnimationFrame" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Fast,
+    [ ParamDoc( "id", "What `requestAnimationFrame()` returned", "integer", NO_Default, IS_Obligated ) ],
     NO_Returns
 )
 
