@@ -626,7 +626,12 @@ count isn't a goal). Ask before adding what no target application uses.
   framework uses: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
   the window when the document is higher than it. `display.js` keeps the position in its limits after each
   layout (`clampScroll()`), fires `scroll` once per frame (on the element; on the document for the window),
-  and shows a bar while it's scrolled (a canvas over what the box has, `showBar()`). Elements have
+  and shows a bar while it's scrolled (a canvas over the right side of the box, `showBar()`). The bar is
+  used with the mouse (`barMouse()`, before anything else in `Display.mouse()`): it comes when the mouse is
+  over the side where it is (`laneAt()`, from the place of the boxes: a bar that isn't shown gets no event),
+  wider and on a track as long as the mouse stays, its thumb is dragged, a press above or under it scrolls
+  by nearly what is seen. The document gets none of these events (no focus, no click), only the hover. The
+  window tells when the mouse leaves it (`_onmouseleave`, `Display.leave()`): nothing is hovered anymore. Elements have
   `scrollTop`, `scrollLeft`, `scrollHeight`, `scrollWidth`, `clientHeight`, `clientWidth`, `scrollTo()` and
   `scrollBy()`: the sizes are the ones of the last layout (nothing forces one), and a position that is set is
   clamped after the next, so `scrollTop = scrollHeight` goes to the end of what was just added. A box that
@@ -637,7 +642,7 @@ count isn't a goal). Ask before adding what no target application uses.
   is neither scrolled nor counted. A box with `position: fixed` in CSS is given as `absolute`. It's also where the absolutely positioned boxes it has are placed
   (`relative` for Yoga, even when it's `static` in CSS): its canvas scrolls and clips them anyway, and its bar
   is one of them. Not done: `scrollIntoView()`, `window.scrollY` and `scrollTo()`,
-  smooth scrolling, bars that are dragged, `position: sticky`, the horizontal scrolling of a text that
+  smooth scrolling, a bar for what is scrolled sideways, `position: sticky`, the horizontal scrolling of a text that
   doesn't wrap (its canvas is as wide as its box), and the clip follows the box, not its round corners.
 - Text is laid out by paragraphs (see Text in the Skia section). What a box has of text and inline boxes between
   two blocks is a run: one `Paragraph`, drawn by one canvas that Yoga measures with it. `collect()` goes through

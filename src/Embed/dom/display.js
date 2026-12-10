@@ -63,6 +63,10 @@ const s_Scrolls = Symbol("scrolls");
 let baseURL = "about:blank";
 /* The run of text a canvas draws */
 const s_Run = Symbol("run");
+/* On the canvas of a bar : the box it's the bar of */
+const s_BarOf = Symbol("barOf");
+/* How wide the side of a box where its bar is : the mouse there is on the bar */
+const LANE = 15;
 
 /* How a box lays out its children (BLOCK, FLEX), and what a box is in its parent : also an atom of its text */
 const BLOCK = 0, ATOM = 1, FLEX = 2;
@@ -995,6 +999,9 @@ class Display {
         /* Where the last press was */
         this.downX = 0;
         this.downY = 0;
+        /* The box whose bar the mouse is over, and the bar that is dragged : { box, thumb, y, top } */
+        this.barOver = null;
+        this.barDrag = null;
         /* The canvas under the mouse, and the one that was given a cursor (its name) */
         this.over = null;
         this.pointed = null;
@@ -1072,6 +1079,8 @@ class Display {
             dirty: true, stale: false, dead: false,
             /* What it scrolls (see scrollOf()), and the canvas of its bar */
             scrolls: null, bar: null, barUntil: 0,
+            /* What its bar shows : where its thumb is and how high, wider under the mouse, and the size of the box */
+            barTop: -1, barSize: 0, barWide: false, barWidth: -1, barHeight: -1,
             painter: false, opacity: 1, stamp: 0
         };
 
@@ -1098,6 +1107,7 @@ class Display {
             canvas.ownSurface = false;
             canvas[s_Box] = box;
             box.bar = null;
+            box.barWidth = -1;
             box.painter = false;
             box.dirty = true;
 
@@ -2055,13 +2065,41 @@ class Display {
         }
     }
 
-    /* The bar of a box that scrolls : over what it has, shown while it's scrolled and a moment after */
-    showBar(box) {
+    /*
+        Where the bar of a box is : null when all of what it has is seen. |room| is how far its thumb
+        goes, |range| how far the box scrolls.
+    */
+    barOf(box) {
         const canvas = box.canvas;
+
+        if (box.dead || canvas === null || box.scrolls === null || !box.scrolls.y) {
+            return null;
+        }
+
         const height = canvas.layoutHeight || 0, width = canvas.layoutWidth || 0;
         const content = this.contentOf(box)[1];
 
-        if (!box.scrolls.y || content <= height + 1 || height < 40) {
+        if (content <= height + 1 || height < 40) {
+            return null;
+        }
+
+        const size = Math.max(Math.round(height * height / content), 28);
+        const room = height - size - 4;
+
+        return {
+            width, height, size, room, range: content - height,
+            top: 2 + Math.round(Math.min(canvas.scrollTop / (content - height), 1) * room)
+        };
+    }
+
+    /*
+        The bar of a box that scrolls : a canvas over its right side, shown while it's scrolled and a
+        moment after, and as long as the mouse is over it or drags it : it's then wider, on a track.
+    */
+    showBar(box) {
+        const at = this.barOf(box);
+
+        if (at === null) {
             if (box.bar !== null) {
                 box.bar.opacity = 0;
             }
@@ -2069,34 +2107,192 @@ class Display {
             return;
         }
 
+        const held = this.barOver === box || (this.barDrag !== null && this.barDrag.box === box);
         let bar = box.bar;
 
         if (bar === null) {
             bar = box.bar = new Canvas();
             bar.ownSurface = false;
+            bar[s_BarOf] = box;
 
             bar.addEventListener("paint", () => {
                 const ctx = bar.getContext("2d");
                 const size = bar.getDimensions();
+                const wide = box.barWide ? 11 : 7;
 
                 bar.clear();
-                ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-                ctx.fillRect(0, 0, size.width, size.height, size.width / 2, size.width / 2);
+
+                if (box.barWide) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
+                    ctx.fillRect(0, 0, size.width, size.height);
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.1)";
+                    ctx.fillRect(0, 0, 1, size.height);
+                }
+
+                ctx.fillStyle = this.barDrag !== null && this.barDrag.box === box && this.barDrag.thumb
+                                ? "rgba(0, 0, 0, 0.6)" : "rgba(0, 0, 0, 0.45)";
+                ctx.fillRect(size.width - wide - 2, box.barTop, wide, box.barSize, wide / 2, wide / 2);
             });
 
-            canvas.add(bar);
+            box.canvas.add(bar);
         }
 
-        const size = Math.max(Math.round(height * height / content), 28);
-        const top = Math.min(canvas.scrollTop / (content - height), 1) * (height - size - 4);
+        if (box.barWidth !== at.width || box.barHeight !== at.height) {
+            /* Not scrolled with the rest, nor a part of it : what is scrolled would never end */
+            bar.setLayout({ position: "fixed", left: at.width - LANE, top: 0, width: LANE, height: at.height });
+            box.barWidth = at.width;
+            box.barHeight = at.height;
+        }
 
-        /* Not scrolled with the rest, nor a part of it : what is scrolled would never end */
-        bar.setLayout({ position: "fixed", left: width - 9, top: 2 + Math.round(top), width: 7, height: size });
+        box.barTop = at.top;
+        box.barSize = at.size;
+        box.barWide = held;
+        bar.requestPaint();
         bar.opacity = 1;
-        box.barUntil = performance.now() + 900;
 
-        if (this.barTimer === null) {
-            this.barTimer = setInterval(() => this.fadeBars(), 40);
+        if (held) {
+            /* Until the mouse leaves it */
+            box.barUntil = Infinity;
+        } else {
+            box.barUntil = performance.now() + 900;
+
+            if (this.barTimer === null) {
+                this.barTimer = setInterval(() => this.fadeBars(), 40);
+            }
+        }
+    }
+
+    /* The mouse is over the bar of |box| (null : of none) : it's wider, and stays */
+    overBar(box) {
+        const old = this.barOver;
+
+        if (old === box) {
+            return;
+        }
+
+        this.barOver = box;
+
+        if (old !== null && !old.dead && old.scrolls !== null) {
+            this.showBar(old);
+        }
+
+        if (box !== null) {
+            this.showBar(box);
+        }
+    }
+
+    /* The box that scrolls whose bar is at a point, from the element that is there : null when none is */
+    laneAt(target, native) {
+        for (let box = target[s_Box]; box !== undefined && box !== null; box = box.up) {
+            if (box.dead || box.canvas === null || box.scrolls === null || !box.scrolls.y) {
+                continue;
+            }
+
+            const at = box.canvas.getDimensions();
+
+            if (native.x >= at.aleft + at.width - LANE && native.x < at.aleft + at.width
+                && native.y >= at.atop && native.y < at.atop + at.height && this.barOf(box) !== null) {
+                return box;
+            }
+        }
+
+        return null;
+    }
+
+    /*
+        What the mouse does to a bar : its thumb is dragged, and a press above or under it scrolls
+        nearly as much as what is seen. True when the bar took the event : the document doesn't get
+        it (no focus, no click).
+    */
+    barMouse(type, native, target, button) {
+        const drag = this.barDrag;
+
+        if (drag !== null && type !== "mousedown") {
+            const box = drag.box;
+
+            if (type === "mousemove" && drag.thumb) {
+                const at = this.barOf(box);
+
+                if (at !== null && at.room > 0) {
+                    this.scrollTo(box, undefined,
+                                  Math.min(Math.max(drag.top + (native.y - drag.y) * at.range / at.room, 0), at.range));
+                }
+            } else if (type === "mouseup") {
+                this.barDrag = null;
+                this.overBar(this.laneAt(target, native));
+
+                if (!box.dead && box.scrolls !== null) {
+                    this.showBar(box);
+                }
+            }
+
+            return type !== "mousewheel";
+        }
+
+        /* A press while one is dragged : its release never came */
+        this.barDrag = null;
+
+        if (this.buttons !== 0 && type !== "mousedown") {
+            /* Something else is dragged over it */
+            this.overBar(null);
+
+            return false;
+        }
+
+        const box = this.laneAt(target, native);
+
+        this.overBar(box);
+
+        if (box === null || type === "mousewheel" || (button !== 0 && type !== "mousemove")) {
+            return false;
+        }
+
+        this.hoverTo(box === this.root ? this.doc.documentElement : box.node, native);
+
+        if (type === "mousedown") {
+            const at = this.barOf(box);
+            const y = native.y - box.canvas.getDimensions().atop;
+            const top = box.canvas.scrollTop;
+
+            if (y >= at.top && y < at.top + at.size) {
+                this.barDrag = { box, thumb: true, y: native.y, top };
+            } else {
+                this.barDrag = { box, thumb: false, y: native.y, top };
+                this.scrollTo(box, undefined,
+                              Math.min(Math.max(top + (y < at.top ? -1 : 1) * Math.round(at.height * 0.9), 0), at.range));
+            }
+
+            this.showBar(box);
+        }
+
+        return true;
+    }
+
+    /* The mouse left the window : nothing is under it anymore */
+    leave() {
+        if (this.barDrag === null) {
+            this.overBar(null);
+        }
+
+        const old = this.hover;
+
+        if (old === null) {
+            return;
+        }
+
+        const native = { x: -1, y: -1 };
+        const before = this.hovered;
+        const boundary = { bubbles: false, cancelable: false, relatedTarget: null };
+
+        this.hover = null;
+        this.hovered = new Set();
+        this.setState("hover", before, this.hovered);
+        this.fire(old, "pointerout", native, { relatedTarget: null });
+        this.fire(old, "mouseout", native, { relatedTarget: null });
+
+        for (const element of before) {
+            this.fire(element, "pointerleave", native, boundary);
+            this.fire(element, "mouseleave", native, boundary);
         }
     }
 
@@ -2107,7 +2303,8 @@ class Display {
         for (const box of this.scrollers) {
             const bar = box.bar;
 
-            if (box.dead || bar === null || box.barUntil === 0) {
+            /* Not the ones the mouse keeps */
+            if (box.dead || bar === null || box.barUntil === 0 || box.barUntil === Infinity) {
                 continue;
             }
 
@@ -2298,7 +2495,8 @@ class Display {
 
         let name = "default";
 
-        if (node !== null && node.isConnected) {
+        /* A bar has the arrow, whatever is under it */
+        if (this.barOver === null && this.barDrag === null && node !== null && node.isConnected) {
             const box = node[s_Box];
 
             if (box !== undefined && !box.dead && box.style !== null) {
@@ -2973,7 +3171,8 @@ class Display {
                     node = run.owner.node;
                 }
             } else {
-                const box = canvas[s_Box];
+                /* The bar of a box is a part of it */
+                const box = canvas[s_Box] || canvas[s_BarOf];
 
                 if (box !== undefined && !box.dead) {
                     node = box.node;
@@ -3146,6 +3345,11 @@ class Display {
         const button = Math.max((native.which | 0) - 1, 0);
 
         this.over = native.target || null;
+
+        if (this.barMouse(type, native, target, button)) {
+            return;
+        }
+
         this.hoverTo(target, native);
 
         switch (type) {
@@ -3361,6 +3565,15 @@ function install(doc) {
 
     globalThis.addEventListener("focus", () => main.activate(true));
     globalThis.addEventListener("blur", () => main.activate(false));
+
+    /* Called by nidium when the mouse leaves the window */
+    globalThis._onmouseleave = () => {
+        try {
+            main.leave();
+        } catch (e) {
+            events.report(e);
+        }
+    };
 
     Object.defineProperty(globalThis, "_onbeforelayout", {
         value: () => {

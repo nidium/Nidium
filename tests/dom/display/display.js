@@ -425,6 +425,58 @@ window.addEventListener("load", async () => {
               `${scroller.scrollTop} ${boxOf(scroller).canvas.innerHeight <= boxOf(scroller).canvas.layoutHeight}`, "0 true");
         document.getElementById("below").style.height = "20px";
         await draw();
+
+        /* The bar and the mouse : it comes under it, its thumb is dragged, a press beside it is a page */
+        const below = document.getElementById("below"), scrollBox = boxOf(scroller);
+        const taken = [];
+        const take = (ev) => taken.push(ev.type);
+
+        below.style.height = "150px";
+        scroller.scrollTop = 0;
+        await draw();
+        where = scrollBox.canvas.getDimensions();
+
+        const onBar = (type, y) => viewport.fireEvent(type, {
+            x: where.aleft + where.width - 5, y: where.atop + y, target: scrollBox.canvas, which: 1
+        });
+
+        for (const type of ["mousedown", "mouseup", "click"]) {
+            scroller.addEventListener(type, take);
+        }
+
+        onBar("mousemove", 10);
+        await draw();
+        check("the bar comes under the mouse, wider",
+              `${scrollBox.bar.opacity} ${scrollBox.barWide} ${scrollBox.barTop} ${scrollBox.barSize} ${scrollBox.canvas.cursor}`,
+              "1 true 2 28 default");
+        check("which is over the box", scroller.matches(":hover"), true);
+        onBar("mousedown", 10);
+        onBar("mousemove", 19);
+        await draw();
+        check("its thumb is dragged : half of its way", `${scroller.scrollTop} of ${scroller.scrollHeight - scroller.clientHeight}`,
+              "70 of 140");
+        onBar("mousemove", 300);
+        await draw();
+        check("not further than the end", scroller.scrollTop, 140);
+        onBar("mouseup", 300);
+        await draw();
+        check("released out of it : it's not kept anymore", scrollBox.barWide, false);
+        onBar("mousemove", 5);
+        onBar("mousedown", 5);
+        onBar("mouseup", 5);
+        await draw();
+        check("a press above its thumb goes back by what is seen", scroller.scrollTop, 140 - Math.round(where.height * 0.9));
+        check("the document got none of these", taken.join(","), "");
+        globalThis._onmouseleave();
+        await draw();
+        check("the mouse out of the window is over nothing", `${scrollBox.barWide} ${scroller.matches(":hover")}`, "false false");
+
+        for (const type of ["mousedown", "mouseup", "click"]) {
+            scroller.removeEventListener(type, take);
+        }
+
+        below.style.height = "20px";
+        await draw();
         scroller.scrollTop = 0;
 
         /* Children added to a box whose rules look at their place : they are all looked at again, once */
