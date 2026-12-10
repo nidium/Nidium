@@ -159,6 +159,13 @@ public:
         decoded for an older one are dropped instead of being displayed.
     */
     std::atomic<int> m_SeekSerial{ 0 };
+    /*
+        The pictures given to the callback, and the ones that weren't because
+        their time had passed when they came : what tells if a video plays
+        well without looking at it.
+    */
+    std::atomic<uint32_t> m_ShownFrames{ 0 };
+    std::atomic<uint32_t> m_DroppedFrames{ 0 };
     int m_DecodeSerial = 0;
     AVFrame *m_DecodedFrame;
     /* Copy in memory of a frame decoded by the hardware */

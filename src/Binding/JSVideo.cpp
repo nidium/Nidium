@@ -313,6 +313,20 @@ bool JSVideo::JSGetter_height(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
+bool JSVideo::JSGetter_shownFrames(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setNumber(m_Video->m_ShownFrames.load());
+
+    return true;
+}
+
+bool JSVideo::JSGetter_droppedFrames(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setNumber(m_Video->m_DroppedFrames.load());
+
+    return true;
+}
+
 JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
                               JS::HandleObject obj)
 {
@@ -395,6 +409,8 @@ JSPropertySpec *JSVideo::ListProperties()
     static JSPropertySpec props[] = { CLASSMAPPER_PROP_G(JSVideo, canvas),
                                       CLASSMAPPER_PROP_G(JSVideo, width),
                                       CLASSMAPPER_PROP_G(JSVideo, height),
+                                      CLASSMAPPER_PROP_G(JSVideo, shownFrames),
+                                      CLASSMAPPER_PROP_G(JSVideo, droppedFrames),
 
                                       CLASSMAPPER_PROP_GS(JSVideo, position),
                                       CLASSMAPPER_PROP_G(JSVideo, duration),

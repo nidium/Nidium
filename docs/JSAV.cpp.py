@@ -702,6 +702,26 @@ FieldDoc( "Video.width", "The width of the video.",
     NO_Default
 )
 
+FieldDoc( "Video.shownFrames", """The number of pictures of the video that were displayed since it was created.
+
+With `Video.droppedFrames` it tells how well a video plays : a video of 60 pictures per second that plays for 10 seconds shows 600 of them, or drops the ones it doesn't.""",
+    SeesDocs("Video.droppedFrames|Video.position" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly,
+    "integer",
+    NO_Default
+)
+
+FieldDoc( "Video.droppedFrames", """The number of pictures of the video that were decoded but not displayed while it played, because their time had passed.
+
+The pictures left out by a seek aren't counted.""",
+    SeesDocs("Video.shownFrames|Video.position" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly,
+    "integer",
+    NO_Default
+)
+
 FieldDoc( "Video.height", "The height of the video.",
     SeesDocs("Canvas|Image|Video.height|Video.width|Video.position|Video.duration|Video.metadata|Video.bitrate|Video.frame|Video.canvas" ),
     NO_Examples,

@@ -885,6 +885,7 @@ void Video::displayFrame()
     if (v->m_Playing) {
         if (actualDelay <= NIDIUM_VIDEO_SYNC_THRESHOLD && diff <= 0) {
             DPRINT("Droping video frame\n");
+            v->m_DroppedFrames++;
             v->releaseFrame(frame.index);
             v->displayFrame();
             v->m_InDisplay = false;
@@ -905,6 +906,7 @@ void Video::displayFrame()
         if (v->m_FrameCbk != NULL) {
             v->m_FrameCbk(v->m_Frames[frame.index], v->m_FrameCbkArg);
         }
+        v->m_ShownFrames++;
     }
 
     /* The decode thread can now decode another picture in it */

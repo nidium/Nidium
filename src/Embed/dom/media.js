@@ -315,6 +315,12 @@ function release(media) {
         unwire(media);
         media.player = null;
 
+        if (media.video) {
+            /* What getVideoPlaybackQuality() counts is the element's */
+            media.shownBefore += player.shownFrames;
+            media.droppedBefore += player.droppedFrames;
+        }
+
         try {
             player.close();
         } catch (e) {
@@ -1072,6 +1078,8 @@ function create(HTMLElement) {
             super();
             this[s_Media].video = true;
             this[s_Media].at = null;
+            this[s_Media].shownBefore = 0;
+            this[s_Media].droppedBefore = 0;
         }
 
         get videoWidth() {
@@ -1084,6 +1092,19 @@ function create(HTMLElement) {
             const media = this[s_Media];
 
             return media.ready >= HAVE_METADATA ? media.height : 0;
+        }
+
+        /* The pictures shown and dropped by the players this element had */
+        getVideoPlaybackQuality() {
+            const media = this[s_Media];
+            const player = media.player;
+            const dropped = media.droppedBefore + (player ? player.droppedFrames : 0);
+
+            return {
+                creationTime: performance.now(),
+                droppedVideoFrames: dropped,
+                totalVideoFrames: media.shownBefore + (player ? player.shownFrames : 0) + dropped
+            };
         }
     }
 

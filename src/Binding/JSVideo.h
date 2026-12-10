@@ -70,6 +70,8 @@ protected:
     NIDIUM_DECL_JSGETTER(canvas);
     NIDIUM_DECL_JSGETTER(width);
     NIDIUM_DECL_JSGETTER(height);
+    NIDIUM_DECL_JSGETTER(shownFrames);
+    NIDIUM_DECL_JSGETTER(droppedFrames);
 
     AV::AVSource *getSource() override
     {

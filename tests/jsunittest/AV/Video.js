@@ -90,6 +90,11 @@ Tests.registerAsync("Video.addEventListener(\"frame\")", function(next) {
     });
 }, 5000);
 
+Tests.register("Video.shownFrames, droppedFrames", function() {
+    Assert(video.shownFrames >= 1, "A picture was shown and none is counted : " + video.shownFrames);
+    Assert.strictEqual(video.droppedFrames, 0, "Pictures dropped at 25 per second");
+});
+
 Tests.registerAsync("Video.pause", function(next) {
     video.addEventListener("pause", function() {
         video.removeEventListener("pause");
