@@ -464,7 +464,7 @@ class Display {
             dirty: true, stale: false, dead: false,
             painter: false, opacity: 1,
             /* Text : what is displayed of the data of the node, on how many lines */
-            raw: null, edges: 0, text: "", textStyle: null, underline: false, width: 0, lines: 1
+            raw: null, edges: 0, text: "", textStyle: null, underline: 0, width: 0, lines: 1
         };
 
         canvas.ownSurface = false;
@@ -715,7 +715,9 @@ class Display {
     /* The box of a text node of the node of |box|, null when it displays nothing */
     textBox(node, box, mode, edges) {
         const style = textStyleOf(box.style);
-        const underline = valueOf(box.style, "text-decoration-line").indexOf("underline") != -1;
+        const decoration = valueOf(box.style, "text-decoration-line");
+        /* 1 : a line under the text, 2 : a line through it */
+        const underline = (decoration.indexOf("underline") != -1 ? 1 : 0) | (decoration.indexOf("line-through") != -1 ? 2 : 0);
         let child = node[s_Box];
 
         if (child !== undefined && child.raw === node[s_Data] && child.textStyle === style && child.edges === edges
@@ -1098,8 +1100,12 @@ class Display {
 
             ctx.fillText(lines[i], 0, y);
 
-            if (box.underline) {
+            if (box.underline & 1) {
                 ctx.fillRect(0, Math.round(y + style.size * 0.55), Math.min(width, textWidth(lines[i], style)), 1);
+            }
+
+            if (box.underline & 2) {
+                ctx.fillRect(0, Math.round(y + style.size * 0.1), Math.min(width, textWidth(lines[i], style)), 1);
             }
         }
     }
