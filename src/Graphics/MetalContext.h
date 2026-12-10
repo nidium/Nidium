@@ -44,6 +44,8 @@ class MetalContext
 public:
     enum Format {
         kBGRA8_Format,
+        kRGBA8_Format,
+        kRGBA16F_Format,
         kR8_Format,
         kRG8_Format,
         /* The planes of a video of more than 8 bits */
@@ -95,10 +97,12 @@ public:
 
     /*
         A texture that is a plane of |surface| : the same memory, nothing is
-        copied. The GrBackendTexture owns it.
+        copied. The GrBackendTexture owns it. |opaque| : its alpha is read as
+        one, whatever the surface has.
     */
     static bool WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
-                              int width, int height, GrBackendTexture *out);
+                              int width, int height, GrBackendTexture *out,
+                              bool opaque = false);
 
     /* The device : what ANGLE has to use to share textures with Skia */
     static uint64_t DeviceRegistryID();

@@ -698,7 +698,7 @@ const NativeCanvas = typeof Canvas == "function" ? Canvas : null;
 
 /* The canvas of nidium a <canvas> draws on, once a context was asked : null before */
 const s_Surface = Symbol("surface");
-/* Its context, and what it is ("2d", "webgl") */
+/* Its context, and what it is ("2d", "webgl", "webgpu") */
 const s_Context = Symbol("context");
 const s_ContextType = Symbol("contextType");
 /* Its surface follows its box (see autoSize), as it was when its context was made */
@@ -727,7 +727,10 @@ class HTMLCanvasElement extends HTMLElement {
             type = "webgl";
         }
 
-        if ((type !== "2d" && type !== "webgl") || NativeCanvas === null) {
+        /* WebGPU is an option of the build */
+        const known = type === "2d" || type === "webgl" || (type === "webgpu" && __nidium__.gpu !== undefined);
+
+        if (!known || NativeCanvas === null) {
             return null;
         }
 
@@ -801,7 +804,9 @@ class HTMLCanvasElement extends HTMLElement {
 
             surface.setSurfaceSize(width, height);
 
-            if (this[s_ContextType] === "2d") {
+            if (this[s_ContextType] === "webgpu") {
+                /* The context has other textures, of this size : nothing to clear */
+            } else if (this[s_ContextType] === "2d") {
                 const context = this[s_Context];
 
                 context.setTransform(1, 0, 0, 1, 0, 0);

@@ -1,0 +1,423 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#include "Binding/JSWebGPUCanvas.h"
+
+#include <math.h>
+
+#include <js/Array.h>
+
+#include "Binding/JSGlobal.h"
+#include "Binding/JSWebGPUGenerated.h"
+#include "Graphics/CanvasHandler.h"
+
+using Nidium::Graphics::CanvasHandler;
+using Nidium::Graphics::GPUSwapChain;
+using namespace Nidium::Binding::WebGPU;
+
+namespace Nidium {
+namespace Binding {
+
+JSGPUCanvasContext::JSGPUCanvasContext(CanvasHandler *handler, int width, int height)
+    : Graphics::CanvasContext(handler)
+{
+    m_Mode = CONTEXT_WEBGPU;
+
+    float ratio = this->getPixelRatio();
+
+    m_Width  = nidium_max(static_cast<int>(width * ratio), 1);
+    m_Height = nidium_max(static_cast<int>(height * ratio), 1);
+}
+
+JSGPUCanvasContext::~JSGPUCanvasContext()
+{
+    delete m_SwapChain;
+    delete m_Previous;
+}
+
+void JSGPUCanvasContext::jsTrace(class JSTracer *trc)
+{
+    this->traceHandler(trc);
+
+    TraceObject(trc, m_Device, "Device of a canvas");
+    TraceObject(trc, m_Texture, "Current texture of a canvas");
+}
+
+void JSGPUCanvasContext::getSize(int *width, int *height) const
+{
+    if (width) *width = m_Width;
+    if (height) *height = m_Height;
+}
+
+void JSGPUCanvasContext::setSize(float width, float height, bool redraw)
+{
+    float ratio = this->getPixelRatio();
+    int w = nidium_max(static_cast<int>(ceilf(width * ratio)), 1);
+    int h = nidium_max(static_cast<int>(ceilf(height * ratio)), 1);
+
+    if (w == m_Width && h == m_Height) {
+        return;
+    }
+
+    m_Width  = w;
+    m_Height = h;
+
+    /* "Replace the drawing buffer" : the configuration stays, what was drawn is lost */
+    if (m_SwapChain) {
+        this->replaceSwapChain();
+    }
+}
+
+void JSGPUCanvasContext::expireTexture()
+{
+    /*
+        The swap chain destroys the texture. Its JS object stays what it is :
+        one of a destroyed texture, for who still has it.
+    */
+    m_Texture = nullptr;
+}
+
+void JSGPUCanvasContext::dropSwapChains()
+{
+    this->expireTexture();
+
+    delete m_SwapChain;
+    delete m_Previous;
+
+    m_SwapChain = nullptr;
+    m_Previous  = nullptr;
+    m_Generation++;
+}
+
+/*
+    The canvas of nidium gets its size from the layout, during the frame, after
+    the application drew : what it drew is shown, at the size it had, until it
+    draws something at the new one. Showing nothing meanwhile would be a
+    frame without the canvas each time it's resized.
+*/
+void JSGPUCanvasContext::replaceSwapChain()
+{
+    GPUSwapChain::Config config = m_SwapChain->config();
+
+    config.width  = m_Width;
+    config.height = m_Height;
+
+    m_SwapChain->present();
+    this->expireTexture();
+
+    if (m_SwapChain->version() > 0) {
+        delete m_Previous;
+
+        m_Previous           = m_SwapChain;
+        m_PreviousGeneration = m_Generation;
+    } else {
+        /* Nothing was drawn at this size : what was shown before stays */
+        delete m_SwapChain;
+    }
+
+    m_SwapChain = new GPUSwapChain(config);
+    m_Generation++;
+}
+
+sk_sp<SkImage> JSGPUCanvasContext::composeImage(Composed *info)
+{
+    sk_sp<SkImage> image;
+
+    if (m_SwapChain) {
+        if (m_SwapChain->present()) {
+            this->expireTexture();
+        }
+
+        if ((image = m_SwapChain->image())) {
+            /* Something at the size it has now */
+            delete m_Previous;
+            m_Previous = nullptr;
+
+            info->content = (m_Generation << 40) + m_SwapChain->version();
+
+            return image;
+        }
+    }
+
+    if (m_Previous && (image = m_Previous->image())) {
+        info->content = (m_PreviousGeneration << 40) + m_Previous->version();
+
+        return image;
+    }
+
+    /* Not configured, or nothing was drawn yet : nothing is shown */
+    info->empty = true;
+
+    return nullptr;
+}
+
+// {{{ JS
+static const EnumName kAlphaModes[]   = { { "opaque", 0 }, { "premultiplied", 1 } };
+static const EnumName kColorSpaces[]  = { { "display-p3", 1 }, { "srgb", 0 } };
+static const EnumName kToneMappings[] = { { "extended", 1 }, { "standard", 0 } };
+
+bool JSGPUCanvasContext::JS_configure(JSContext *cx, JS::CallArgs &args)
+{
+    Scratch s(cx, "GPUCanvasContext.configure");
+    JS::RootedObject dict(cx);
+    JS::RootedValue v(cx);
+    GPUSwapChain::Config config;
+    uint32_t alphaMode = 0, colorSpace = 0, toneMapping = 0;
+
+    if (!ToDictionary(s, args.get(0), &dict, "configuration")) {
+        return false;
+    }
+
+    if (!dict) {
+        return Required(s, "configuration");
+    }
+
+    /* In the order of the dictionary (GPUCanvasConfiguration) */
+    if (!GetMember(s, dict, "device", &v)) {
+        return false;
+    }
+
+    if (v.isUndefined()) {
+        return Required(s, "GPUCanvasConfiguration.device");
+    }
+
+    JS::RootedValue device(cx, v);
+
+    if (!ToHandle<JSGPUDevice>(s, v, &config.device, "GPUCanvasConfiguration.device", false)
+        || !GetMember(s, dict, "format", &v)) {
+        return false;
+    }
+
+    if (v.isUndefined()) {
+        return Required(s, "GPUCanvasConfiguration.format");
+    }
+
+    if (!ToEnum(s, v, &config.format, "GPUCanvasConfiguration.format")) {
+        return false;
+    }
+
+    if (!GPUSwapChain::IsSupportedFormat(config.format)) {
+        return Throw(s, "GPUCanvasConfiguration.format: a canvas can't have the '%s' format "
+                        "(bgra8unorm, rgba8unorm or rgba16float)", FromEnum(config.format));
+    }
+
+    if (!GetMember(s, dict, "usage", &v)) {
+        return false;
+    }
+
+    if (!v.isUndefined()) {
+        uint32_t usage = 0;
+
+        if (!ToInt(s, v, &usage, "GPUCanvasConfiguration.usage", kEnforceRange)) {
+            return false;
+        }
+
+        config.usage = usage;
+    }
+
+    if (!GetMember(s, dict, "viewFormats", &v)) {
+        return false;
+    }
+
+    if (!v.isUndefined()) {
+        JS::RootedValueVector formats(cx);
+
+        if (!ToSequence(s, v, &formats, "GPUCanvasConfiguration.viewFormats")) {
+            return false;
+        }
+
+        for (size_t i = 0; i < formats.length(); i++) {
+            WGPUTextureFormat format;
+
+            if (!ToEnum(s, formats[i], &format, "GPUCanvasConfiguration.viewFormats")) {
+                return false;
+            }
+
+            config.viewFormats.push_back(format);
+        }
+    }
+
+    if (!GetMember(s, dict, "colorSpace", &v)
+        || (!v.isUndefined()
+            && !FindEnum(s, v, kColorSpaces, 2, &colorSpace, "GPUCanvasConfiguration.colorSpace",
+                         "PredefinedColorSpace"))
+        || !GetMember(s, dict, "toneMapping", &v)) {
+        return false;
+    }
+
+    if (!v.isNullOrUndefined()) {
+        JS::RootedObject tone(cx);
+
+        if (!ToDictionary(s, v, &tone, "GPUCanvasConfiguration.toneMapping")
+            || !GetMember(s, tone, "mode", &v)
+            || (!v.isUndefined()
+                && !FindEnum(s, v, kToneMappings, 2, &toneMapping, "GPUCanvasToneMapping.mode",
+                             "GPUCanvasToneMappingMode"))) {
+            return false;
+        }
+    }
+
+    if (!GetMember(s, dict, "alphaMode", &v)
+        || (!v.isUndefined()
+            && !FindEnum(s, v, kAlphaModes, 2, &alphaMode, "GPUCanvasConfiguration.alphaMode",
+                         "GPUCanvasAlphaMode"))) {
+        return false;
+    }
+
+    config.instance = Events::Instance();
+    config.opaque   = alphaMode == 0;
+    config.width    = m_Width;
+    config.height   = m_Height;
+
+    /* What was configured before, its texture and what it shows are no more */
+    this->dropSwapChains();
+
+    m_SwapChain = new GPUSwapChain(config);
+
+    m_Device = &device.toObject();
+    /* Kept to be told : nothing is converted for a color space, nor shown out of the range of the display */
+    m_ColorSpace  = colorSpace ? "display-p3" : "srgb";
+    m_ToneMapping = toneMapping ? "extended" : "standard";
+
+    return true;
+}
+
+bool JSGPUCanvasContext::JS_unconfigure(JSContext *cx, JS::CallArgs &args)
+{
+    this->dropSwapChains();
+
+    m_Device = nullptr;
+
+    return true;
+}
+
+bool JSGPUCanvasContext::JS_getConfiguration(JSContext *cx, JS::CallArgs &args)
+{
+    if (!m_SwapChain) {
+        args.rval().setNull();
+        return true;
+    }
+
+    const GPUSwapChain::Config &config = m_SwapChain->config();
+    JS::RootedObject obj(cx, JS_NewPlainObject(cx));
+    JS::RootedObject tone(cx, JS_NewPlainObject(cx));
+    JS::RootedValueVector formats(cx);
+    JS::RootedValue v(cx);
+
+    if (!obj || !tone) {
+        return false;
+    }
+
+    auto string = [&](JS::HandleObject target, const char *name, const char *text) {
+        JSString *str = JS_NewStringCopyZ(cx, text);
+
+        if (!str) {
+            return false;
+        }
+
+        v.setString(str);
+
+        return JS_DefineProperty(cx, target, name, v, JSPROP_ENUMERATE);
+    };
+
+    v.setObjectOrNull(m_Device);
+
+    if (!JS_DefineProperty(cx, obj, "device", v, JSPROP_ENUMERATE)
+        || !string(obj, "format", FromEnum(config.format))
+        || !JS_DefineProperty(cx, obj, "usage", static_cast<uint32_t>(config.usage), JSPROP_ENUMERATE)) {
+        return false;
+    }
+
+    for (WGPUTextureFormat format : config.viewFormats) {
+        JSString *str = JS_NewStringCopyZ(cx, FromEnum(format));
+
+        if (!str || !formats.append(JS::StringValue(str))) {
+            return false;
+        }
+    }
+
+    JS::RootedObject list(cx, JS::NewArrayObject(cx, formats));
+
+    if (!list || !JS_DefineProperty(cx, obj, "viewFormats", list, JSPROP_ENUMERATE)
+        || !string(obj, "colorSpace", m_ColorSpace.c_str())
+        || !string(tone, "mode", m_ToneMapping.c_str())
+        || !JS_DefineProperty(cx, obj, "toneMapping", tone, JSPROP_ENUMERATE)
+        || !string(obj, "alphaMode", config.opaque ? "opaque" : "premultiplied")) {
+        return false;
+    }
+
+    args.rval().setObject(*obj);
+
+    return true;
+}
+
+bool JSGPUCanvasContext::JS_getCurrentTexture(JSContext *cx, JS::CallArgs &args)
+{
+    if (!m_SwapChain) {
+        JSGlobal::ThrowDOMException(cx, "InvalidStateError",
+                                    "GPUCanvasContext.getCurrentTexture: the context isn't configured");
+        return false;
+    }
+
+    if (!m_Texture) {
+        WGPUTexture texture = m_SwapChain->acquire();
+
+        if (texture) {
+            /* One for the JS object */
+            wgpuTextureAddRef(texture);
+        }
+
+        JSObject *obj = JSGPUTexture::New(cx, texture);
+
+        if (!obj) {
+            return false;
+        }
+
+        m_Texture = obj;
+    }
+
+    args.rval().setObjectOrNull(m_Texture);
+
+    return true;
+}
+
+bool JSGPUCanvasContext::JSGetter_canvas(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setObjectOrNull(m_Handler ? m_Handler->m_JsObj.get() : nullptr);
+
+    return true;
+}
+
+JSFunctionSpec *JSGPUCanvasContext::ListMethods()
+{
+    static JSFunctionSpec funcs[] = {
+        CLASSMAPPER_FN(JSGPUCanvasContext, configure, 1),
+        CLASSMAPPER_FN(JSGPUCanvasContext, unconfigure, 0),
+        CLASSMAPPER_FN(JSGPUCanvasContext, getConfiguration, 0),
+        CLASSMAPPER_FN(JSGPUCanvasContext, getCurrentTexture, 0),
+        JS_FS_END
+    };
+
+    return funcs;
+}
+
+JSPropertySpec *JSGPUCanvasContext::ListProperties()
+{
+    static JSPropertySpec props[] = {
+        CLASSMAPPER_PROP_G(JSGPUCanvasContext, canvas),
+        JS_PS_END
+    };
+
+    return props;
+}
+
+void JSGPUCanvasContext::RegisterObject(JSContext *cx)
+{
+    JSGPUCanvasContext::ExposeClass(cx, "GPUCanvasContext");
+}
+// }}}
+
+} // namespace Binding
+} // namespace Nidium

@@ -139,6 +139,14 @@ class Navigator {
     }
 }
 
+if (__nidium__.gpu !== undefined) {
+    /* WebGPU, when nidium is built with it */
+    Object.defineProperty(Navigator.prototype, "gpu", {
+        get() { return __nidium__.gpu; },
+        enumerable: true, configurable: true
+    });
+}
+
 finishInterface(Navigator, "Navigator");
 /* }}} */
 

@@ -242,7 +242,7 @@ if(NIDIUM_WEBGL)
         if(NOT APPLE)
             message(FATAL_ERROR "NIDIUM_WEBGL_ANGLE needs the Metal backend of ANGLE")
         endif()
-        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
+        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/IOSurfaceImage.cpp)
         target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ANGLE)
     endif()
 endif()
@@ -261,7 +261,14 @@ if(NIDIUM_WEBGPU)
         COMMENT "Generating the WebGPU bindings"
         VERBATIM)
 
-    target_sources(nidiumfrontend PRIVATE Binding/JSWebGPU.cpp ${webgpu_gen}/Binding/JSWebGPUGenerated.cpp)
+    target_sources(nidiumfrontend PRIVATE Binding/JSWebGPU.cpp Binding/JSWebGPUCanvas.cpp
+                                          Graphics/GPUSwapChain.cpp
+                                          ${webgpu_gen}/Binding/JSWebGPUGenerated.cpp)
+
+    # What ANGLE draws is given to Skia the same way
+    if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
+        target_sources(nidiumfrontend PRIVATE Graphics/IOSurfaceImage.cpp)
+    endif()
     target_include_directories(nidiumfrontend PRIVATE ${webgpu_gen})
     target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGPU)

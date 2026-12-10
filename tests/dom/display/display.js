@@ -807,6 +807,77 @@ window.addEventListener("load", async () => {
         fitted.remove();
         scene.remove();
         await draw();
+
+        /* WebGPU, when nidium has it */
+        if (navigator.gpu) {
+            const adapter = await navigator.gpu.requestAdapter();
+            const device = await adapter.requestDevice();
+            const problems = [];
+
+            device.addEventListener("uncapturederror", (ev) => {
+                problems.push(ev.error.message);
+                ev.preventDefault();
+            });
+
+            /* Over white */
+            const surface = make({ width: 8, height: 8 }, "top: 440px; width: 40px; height: 40px; background: #fff");
+            const context = surface.getContext("webgpu");
+            const format = navigator.gpu.getPreferredCanvasFormat();
+            /* Clears the current texture of the canvas */
+            const clear = (color) => {
+                const encoder = device.createCommandEncoder();
+                const texture = context.getCurrentTexture();
+
+                encoder.beginRenderPass({
+                    colorAttachments: [{ view: texture.createView(), clearValue: color, loadOp: "clear", storeOp: "store" }]
+                }).end();
+                device.queue.submit([encoder.finish()]);
+
+                return texture;
+            };
+
+            check("a WebGPU <canvas>", `${context instanceof GPUCanvasContext} ${context.canvas === surface} `
+                                       + `${surface.getContext("webgpu") === context} ${surface.getContext("2d")}`,
+                  "true true true null");
+
+            context.configure({ device, format });
+
+            const first = clear([0, 0, 1, 1]);
+
+            await draw();
+            check("shows what was drawn in its texture", `${first.width}x${first.height} ${pixel(305, 445)} ${pixel(335, 475)}`,
+                  "8x8 0,0,255 0,0,255");
+            check("which is another one for the next image", context.getCurrentTexture() !== first, true);
+
+            /* Opaque by default : its alpha isn't one */
+            clear([0, 0.5, 0, 0.5]);
+            await draw();
+            check("its alpha is ignored", pixel(320, 460), "0,128,0");
+
+            context.configure({ device, format, alphaMode: "premultiplied" });
+            clear([0, 0.5, 0, 0.5]);
+            await draw();
+            /* Half of it over white, rounded as the GPU does */
+            check("unless it's asked for",
+                  pixel(320, 460).split(",").map((value, i) => Math.abs(value - [128, 255, 128][i]) <= 2).join(), "true,true,true");
+
+            surface.width = 16;
+
+            const wider = clear([1, 0, 0, 1]);
+
+            await draw();
+            check("with another size", `${wider.width}x${wider.height} ${rect(surface)} ${pixel(335, 475)}`,
+                  "16x8 300,440 40x40 255,0,0");
+
+            context.unconfigure();
+            await draw();
+            check("and nothing once it isn't configured", pixel(320, 460), "255,255,255");
+            check("without an error of the device", problems.join(" | "), "");
+
+            surface.remove();
+            device.destroy();
+            await draw();
+        }
         /* }}} */
 
         /* {{{ <video> and <audio> */

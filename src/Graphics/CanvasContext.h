@@ -54,7 +54,8 @@ public:
     enum mode
     {
         CONTEXT_2D,
-        CONTEXT_WEBGL
+        CONTEXT_WEBGL,
+        CONTEXT_WEBGPU
     } m_Mode;
 
     enum shaderType
@@ -226,6 +227,11 @@ public:
             can't tell, the window is then drawn again (see Context::frame()).
         */
         uint64_t content = 0;
+        /*
+            Set with a null image : the context has nothing to show yet (it
+            isn't to be drawn with preComposeOn() either)
+        */
+        bool empty = false;
     };
 
     virtual sk_sp<SkImage> composeImage(Composed *info)

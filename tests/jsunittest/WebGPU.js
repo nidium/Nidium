@@ -1140,4 +1140,387 @@ test("shader and pipeline errors", async function() {
 });
 // }}}
 
+// {{{ Canvases
+const RATIO = window.devicePixelRatio;
+
+// What the window shows, once the frames that follow were drawn : a function that gives the pixel at x, y
+function readScreen() {
+    return new Promise(function(resolve) {
+        // The first call only enables the readback
+        document.getScreenData();
+
+        setTimeout(function() {
+            const screen = document.getScreenData();
+
+            resolve(function(x, y) {
+                const at = (Math.round(y * RATIO) * screen.width + Math.round(x * RATIO)) * 4;
+                return Array.from(screen.data.slice(at, at + 4));
+            });
+        }, 150);
+    });
+}
+
+// A canvas of 60 by 40 on the window, at 10, 10 (the window is white)
+function createCanvas() {
+    const canvas = new Canvas(60, 40);
+
+    canvas.position = "absolute";
+    canvas.left = 10;
+    canvas.top = 10;
+    document.canvas.add(canvas);
+
+    return canvas;
+}
+
+// A pass that clears the current texture of a context, and draws what |draw| does
+function render(device, context, color, draw, view) {
+    const encoder = device.createCommandEncoder();
+    const texture = context.getCurrentTexture();
+    const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: texture.createView(view), clearValue: color, loadOp: "clear", storeOp: "store" }]
+    });
+
+    if (draw) {
+        draw(pass);
+    }
+
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+
+    return texture;
+}
+
+test("canvas context", async function() {
+    const device = await getDevice();
+    const canvas = new Canvas(60, 40);
+    const context = canvas.getContext("webgpu");
+
+    Assert(context instanceof GPUCanvasContext, "The webgpu context of a canvas");
+    Assert(context.canvas === canvas, "It knows its canvas");
+    Assert(canvas.getContext("webgpu") === context, "Always the same context");
+    Assert.equal(canvas.getContext("2d"), null, "And no other kind");
+    Assert.equal(context.getConfiguration(), null, "Not configured");
+
+    let error = thrown(function() { context.getCurrentTexture(); });
+
+    Assert(error !== null && error.name == "InvalidStateError", "No texture before it's configured");
+
+    Assert(thrown(function() { context.configure(); }) instanceof TypeError, "A configuration is required");
+    Assert(thrown(function() { context.configure({ format: "bgra8unorm" }); }) instanceof TypeError,
+           "With a device");
+    Assert(thrown(function() { context.configure({ device: device }); }) instanceof TypeError, "And a format");
+    Assert(thrown(function() { context.configure({ device: {}, format: "bgra8unorm" }); }) instanceof TypeError,
+           "A device that isn't one");
+    error = thrown(function() { context.configure({ device: device, format: "rgba32float" }); });
+    Assert(error instanceof TypeError && error.message.includes("rgba32float"), "A format a canvas can't have");
+    Assert(thrown(function() {
+        context.configure({ device: device, format: "bgra8unorm", alphaMode: "straight" });
+    }) instanceof TypeError, "An alpha mode that isn't one");
+    Assert(thrown(function() {
+        context.configure({ device: device, format: "bgra8unorm", viewFormats: ["bgra"] });
+    }) instanceof TypeError, "A view format that isn't one");
+    Assert.equal(context.getConfiguration(), null, "Nothing of this configured it");
+
+    context.configure({ device: device, format: "bgra8unorm" });
+
+    let configuration = context.getConfiguration();
+
+    Assert(configuration.device === device, "The device it was configured with");
+    Assert.equal(configuration.format, "bgra8unorm");
+    Assert.equal(configuration.usage, GPUTextureUsage.RENDER_ATTACHMENT, "A render attachment by default");
+    Assert.equal(configuration.viewFormats.length, 0);
+    Assert.equal(configuration.colorSpace, "srgb");
+    Assert.equal(configuration.toneMapping.mode, "standard");
+    Assert.equal(configuration.alphaMode, "opaque", "Opaque by default");
+
+    const texture = context.getCurrentTexture();
+
+    Assert(texture instanceof GPUTexture, "The current texture");
+    Assert(context.getCurrentTexture() === texture, "The same one until it's shown");
+    Assert.equal(texture.width, 60 * RATIO, "Its width is the one of the canvas, in pixels");
+    Assert.equal(texture.height, 40 * RATIO);
+    Assert.equal(texture.format, "bgra8unorm");
+    Assert.equal(texture.usage, GPUTextureUsage.RENDER_ATTACHMENT);
+    Assert.equal(texture.dimension, "2d");
+    Assert.equal(texture.mipLevelCount, 1);
+    Assert.equal(texture.sampleCount, 1);
+
+    // Another configuration : another texture, with what it says
+    context.configure({
+        device: device,
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+        viewFormats: ["rgba8unorm-srgb"],
+        colorSpace: "display-p3",
+        toneMapping: { mode: "extended" },
+        alphaMode: "premultiplied"
+    });
+    configuration = context.getConfiguration();
+    Assert.equal(configuration.format, "rgba8unorm");
+    Assert.equal(configuration.viewFormats.join(), "rgba8unorm-srgb");
+    Assert.equal(configuration.colorSpace, "display-p3");
+    Assert.equal(configuration.toneMapping.mode, "extended");
+    Assert.equal(configuration.alphaMode, "premultiplied");
+
+    const other = context.getCurrentTexture();
+
+    Assert(other !== texture, "Another texture");
+    Assert.equal(other.format, "rgba8unorm");
+    Assert.equal(other.usage, GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC);
+
+    // What is drawn in it can be read, before it's shown
+    render(device, context, [0, 1, 0, 1]);
+    assertPixel((await readTexture(device, context.getCurrentTexture()))(3, 3), [0, 255, 0, 255],
+                "What was drawn in the texture of a canvas");
+
+    // The texture before can't be used anymore
+    device.pushErrorScope("validation");
+
+    const encoder = device.createCommandEncoder();
+
+    encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), loadOp: "clear", storeOp: "store" }] }).end();
+    device.queue.submit([encoder.finish()]);
+    Assert((await device.popErrorScope()) instanceof GPUValidationError, "The texture of another configuration is destroyed");
+
+    context.unconfigure();
+    Assert.equal(context.getConfiguration(), null, "Not configured anymore");
+    Assert(thrown(function() { context.getCurrentTexture(); }) !== null, "And without a texture");
+
+    await noError(device);
+});
+
+test("canvas on the window", async function() {
+    const device = await getDevice();
+    const canvas = createCanvas();
+    const context = canvas.getContext("webgpu");
+    const module = device.createShaderModule({
+        code: `
+            @vertex fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+                // The left half
+                var corners = array(vec2f(-1, -1), vec2f(0, -1), vec2f(-1, 1), vec2f(-1, 1), vec2f(0, -1), vec2f(0, 1));
+                return vec4f(corners[index], 0, 1);
+            }
+            @fragment fn fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
+                // Green in the first rows, blue under
+                return select(vec4f(0, 0, 1, 1), vec4f(0, 1, 0, 1), position.y < 20.0 * ${RATIO}.0);
+            }`
+    });
+    const pipeline = device.createRenderPipeline({
+        layout: "auto",
+        vertex: { module: module },
+        fragment: { module: module, targets: [{ format: "bgra8unorm" }] }
+    });
+
+    let screen = await readScreen();
+
+    assertPixel(screen(40, 30), [255, 255, 255, 255], "A canvas that isn't configured shows nothing");
+
+    context.configure({ device: device, format: "bgra8unorm" });
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [255, 255, 255, 255], "Nor one nothing was drawn in");
+
+    const first = render(device, context, [1, 0, 0, 1], function(pass) {
+        pass.setPipeline(pipeline);
+        pass.draw(6);
+    });
+
+    screen = await readScreen();
+    assertPixel(screen(20, 15), [0, 255, 0, 255], "The top of what was drawn is the top of the canvas");
+    assertPixel(screen(20, 45), [0, 0, 255, 255], "And its bottom");
+    assertPixel(screen(38, 30), [0, 0, 255, 255], "Up to the middle");
+    assertPixel(screen(42, 30), [255, 0, 0, 255], "The color it was cleared with after");
+    assertPixel(screen(68, 48), [255, 0, 0, 255], "Up to its corner");
+    assertPixel(screen(72, 30), [255, 255, 255, 255], "Nothing out of it");
+    assertPixel(screen(40, 52), [255, 255, 255, 255], "Nor under");
+
+    Assert(context.getCurrentTexture() !== first, "Once shown, the current texture is another one");
+
+    // The one that was shown is destroyed
+    device.pushErrorScope("validation");
+
+    const encoder = device.createCommandEncoder();
+
+    encoder.beginRenderPass({ colorAttachments: [{ view: first.createView(), loadOp: "load", storeOp: "store" }] }).end();
+    device.queue.submit([encoder.finish()]);
+    Assert((await device.popErrorScope()) instanceof GPUValidationError, "The texture that was shown can't be used");
+
+    // The new one was asked, and nothing was drawn in it : transparent black, of a canvas that is opaque
+    screen = await readScreen();
+    assertPixel(screen(20, 15), [0, 0, 0, 255], "A texture nothing was drawn in is cleared");
+
+    // The image stays while no texture is asked, and the window isn't drawn again
+    render(device, context, [0, 0, 1, 1]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [0, 0, 255, 255], "Another image");
+
+    const drawn = document.getFrameStats().drawn;
+
+    await new Promise(function(resolve) { setTimeout(resolve, 200); });
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [0, 0, 255, 255], "It stays");
+    Assert(document.getFrameStats().drawn - drawn <= 2, "The window isn't drawn again for a canvas that doesn't change");
+
+    // Each image starts cleared, not with what the one before had
+    render(device, context, [0, 0, 0, 0], function(pass) {
+        pass.setPipeline(pipeline);
+        pass.draw(6);
+    });
+    screen = await readScreen();
+    assertPixel(screen(20, 15), [0, 255, 0, 255], "What is drawn");
+    assertPixel(screen(60, 30), [0, 0, 0, 255], "Over black : the alpha of an opaque canvas is ignored");
+
+    // Its size follows the one of the canvas, which the layout gives during the next frame :
+    // what is drawn before is shown as it is
+    canvas.width = 30;
+
+    const stale = render(device, context, [0, 1, 1, 1]);
+
+    Assert.equal(stale.width, 60 * RATIO, "The size of the canvas is the one of its last layout");
+    screen = await readScreen();
+    assertPixel(screen(35, 30), [0, 255, 255, 255], "What was drawn before the layout is shown");
+
+    const smaller = render(device, context, [1, 1, 0, 1]);
+
+    Assert.equal(smaller.width, 30 * RATIO, "The texture of a canvas that was resized");
+    Assert.equal(smaller.height, 40 * RATIO);
+    screen = await readScreen();
+    assertPixel(screen(35, 30), [255, 255, 0, 255], "What is drawn in it");
+    assertPixel(screen(45, 30), [255, 255, 255, 255], "Nothing where the canvas was");
+
+    // A canvas that is resized and not drawn again keeps what it shows
+    canvas.width = 50;
+    screen = await readScreen();
+    assertPixel(screen(35, 30), [255, 255, 0, 255], "What it showed stays until it's drawn again");
+    Assert.equal(context.getCurrentTexture().width, 50 * RATIO, "And its next texture has its size");
+
+    canvas.removeFromParent();
+    await noError(device);
+});
+
+test("canvas formats and alpha", async function() {
+    const device = await getDevice();
+    const canvas = createCanvas();
+    const context = canvas.getContext("webgpu");
+
+    // Premultiplied : over what is behind, the window
+    context.configure({ device: device, format: "bgra8unorm", alphaMode: "premultiplied" });
+    render(device, context, [0, 0, 0.5, 0.5]);
+
+    let screen = await readScreen();
+
+    assertPixel(screen(40, 30), [128, 128, 255, 255], "Half of blue over white");
+
+    render(device, context, [0, 0, 0, 0]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [255, 255, 255, 255], "Transparent");
+
+    // The other formats a canvas can have
+    context.configure({ device: device, format: "rgba8unorm" });
+    render(device, context, [1, 0.5, 0, 1]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [255, 128, 0, 255], "rgba8unorm");
+
+    context.configure({ device: device, format: "rgba16float" });
+    render(device, context, [0, 4, 0.25, 0.1]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [0, 255, 64, 255], "rgba16float, what is brighter than white is white");
+
+    context.configure({ device: device, format: "rgba16float", alphaMode: "premultiplied" });
+    render(device, context, [0.5, 0, 0, 0.5]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [255, 128, 128, 255], "rgba16float with an alpha");
+
+    // Drawn through a view of another format : what is written is encoded
+    context.configure({ device: device, format: "bgra8unorm", viewFormats: ["bgra8unorm-srgb"] });
+    render(device, context, [0.5, 0.5, 0.5, 1], null, { format: "bgra8unorm-srgb" });
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [188, 188, 188, 255], "A view in sRGB");
+
+    // What a canvas can be used for : written, and sampled
+    context.configure({
+        device: device,
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC
+    });
+
+    const texture = context.getCurrentTexture();
+    const pixels = new Uint8Array(texture.width * texture.height * 4);
+
+    // Magenta, without a list per pixel : collections forced at each allocation would take the time of the test
+    new Uint32Array(pixels.buffer).fill(0xffff00ff);
+
+    device.queue.writeTexture({ texture: texture }, pixels, { bytesPerRow: texture.width * 4 }, [texture.width, texture.height]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [255, 0, 255, 255], "Pixels written in the texture of a canvas");
+
+    canvas.removeFromParent();
+    await noError(device);
+});
+
+test("canvas of a device that is destroyed", async function() {
+    const adapter = await gpu.requestAdapter();
+    const device = await adapter.requestDevice();
+    const canvas = createCanvas();
+    const context = canvas.getContext("webgpu");
+
+    device.addEventListener("uncapturederror", function(event) { event.preventDefault(); });
+
+    context.configure({ device: device, format: "bgra8unorm" });
+    render(device, context, [0, 1, 0, 1]);
+
+    let screen = await readScreen();
+
+    assertPixel(screen(40, 30), [0, 255, 0, 255], "What was drawn");
+
+    render(device, context, [1, 0, 0, 1]);
+    device.destroy();
+    await device.lost;
+
+    // Nothing throws : what is done with a lost device does nothing
+    Assert(context.getCurrentTexture() instanceof GPUTexture, "A lost device still gives a texture");
+    render(device, context, [0, 0, 1, 1]);
+    screen = await readScreen();
+
+    const color = screen(40, 30);
+
+    Assert(color[2] == 0, "Nothing new is shown, got " + color);
+    Assert(context.getCurrentTexture() instanceof GPUTexture, "Frame after frame");
+
+    // Configured again with a device that works
+    const other = await getDevice();
+
+    context.configure({ device: other, format: "bgra8unorm" });
+    render(other, context, [0, 0, 1, 1]);
+    screen = await readScreen();
+    assertPixel(screen(40, 30), [0, 0, 255, 255], "Another device draws in it");
+
+    canvas.removeFromParent();
+    await noError(other);
+});
+
+test("canvases that are dropped", async function() {
+    const device = await getDevice();
+
+    // With a texture that waits, on the window or not
+    for (let i = 0; i < 40; i++) {
+        const canvas = i % 2 ? createCanvas() : new Canvas(32, 32);
+        const context = canvas.getContext("webgpu");
+
+        context.configure({ device: device, format: i % 4 < 2 ? "bgra8unorm" : "rgba16float" });
+        render(device, context, [1, 0, 0, 1]);
+
+        if (i % 2) {
+            if (i % 3 == 0) {
+                await new Promise(function(resolve) { requestAnimationFrame(resolve); });
+            }
+
+            canvas.removeFromParent();
+        }
+    }
+
+    await new Promise(function(resolve) { setTimeout(resolve, 50); });
+    await noError(device);
+});
+// }}}
+
 })();

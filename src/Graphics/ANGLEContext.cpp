@@ -183,28 +183,7 @@ bool ANGLEContext::createSurface(int width, int height)
     width  = nidium_max(width, 1);
     height = nidium_max(height, 1);
 
-    int32_t bytesPerElement = 4;
-    uint32_t pixelFormat    = kCVPixelFormatType_32BGRA;
-
-    CFNumberRef values[] = {
-        CFNumberCreate(nullptr, kCFNumberIntType, &width),
-        CFNumberCreate(nullptr, kCFNumberIntType, &height),
-        CFNumberCreate(nullptr, kCFNumberSInt32Type, &bytesPerElement),
-        CFNumberCreate(nullptr, kCFNumberSInt32Type, &pixelFormat),
-    };
-    const void *keys[] = { kIOSurfaceWidth, kIOSurfaceHeight,
-                           kIOSurfaceBytesPerElement, kIOSurfacePixelFormat };
-
-    CFDictionaryRef properties = CFDictionaryCreate(
-        nullptr, keys, reinterpret_cast<const void **>(values), 4,
-        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-
-    m_IOSurface = IOSurfaceCreate(properties);
-
-    CFRelease(properties);
-    for (CFNumberRef value : values) {
-        CFRelease(value);
-    }
+    m_IOSurface = IOSurfaceImage::CreateSurface(width, height, IOSurfaceImage::kBGRA8_Format);
 
     if (!m_IOSurface) {
         ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create an IOSurface of %dx%d", width, height);
@@ -256,17 +235,6 @@ void ANGLEContext::destroySurface()
 
     m_Image.reset();
 
-#ifndef NIDIUM_METAL
-    if (m_Texture) {
-        NIDIUM_GL_CALL_MAIN(DeleteTextures(1, &m_Texture));
-        m_Texture = 0;
-
-        if (GrDirectContext *direct = SkiaContext::GetGrContext()) {
-            direct->resetContext(kTextureBinding_GrGLBackendState);
-        }
-    }
-#endif
-
     if (m_Surface) {
         EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surface));
         m_Surface = nullptr;
@@ -315,70 +283,8 @@ void ANGLEContext::flush()
 
 sk_sp<SkImage> ANGLEContext::image()
 {
-    GrDirectContext *direct = SkiaContext::GetGrContext();
-
-    if (!direct || !m_IOSurface) {
-        return nullptr;
-    }
-
-    if (m_Image) {
-        return m_Image;
-    }
-
-#ifdef NIDIUM_METAL
-    /* A texture of Metal that is the IOSurface : it follows what is drawn in it */
-    GrBackendTexture texture;
-
-    if (!MetalContext::WrapIOSurface(m_IOSurface, 0, MetalContext::kBGRA8_Format,
-                                     m_Width, m_Height, &texture)) {
-        return nullptr;
-    }
-
-    /* The first row of the surface is the bottom one */
-    m_Image = SkImages::BorrowTextureFrom(direct, texture, kBottomLeft_GrSurfaceOrigin,
-                                          kBGRA_8888_SkColorType, kPremul_SkAlphaType,
-                                          nullptr);
-
-    return m_Image;
-#else
-    /*
-        OpenGL sees an IOSurface as a rectangle texture, which follows what
-        is drawn in it
-    */
-    NIDIUM_GL_CALL_MAIN(GenTextures(1, &m_Texture));
-    NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_RECTANGLE, m_Texture));
-
-    bool ok = CGLTexImageIOSurface2D(CGLGetCurrentContext(), GL_TEXTURE_RECTANGLE,
-                                     GL_RGBA, m_Width, m_Height, GL_BGRA,
-                                     GL_UNSIGNED_INT_8_8_8_8_REV, m_IOSurface, 0)
-              == kCGLNoError;
-
-    NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_RECTANGLE, 0));
-    /* Skia tracks what is bound */
-    direct->resetContext(kTextureBinding_GrGLBackendState);
-
-    if (!ok) {
-        NIDIUM_GL_CALL_MAIN(DeleteTextures(1, &m_Texture));
-        m_Texture = 0;
-
-        return nullptr;
-    }
-
-    GrGLTextureInfo info;
-    info.fTarget = GL_TEXTURE_RECTANGLE;
-    info.fID     = m_Texture;
-    info.fFormat = GL_RGBA8;
-
-    GrBackendTexture texture
-        = GrBackendTextures::MakeGL(m_Width, m_Height, skgpu::Mipmapped::kNo, info);
-
-    /* The first row of the IOSurface is the bottom of what GL drew */
-    m_Image = SkImages::BorrowTextureFrom(direct, texture, kBottomLeft_GrSurfaceOrigin,
-                                          kRGBA_8888_SkColorType, kPremul_SkAlphaType,
-                                          nullptr);
-
-    return m_Image;
-#endif
+    /* The first row of the surface is the bottom of what GL drew */
+    return m_Image.get(m_IOSurface, m_Width, m_Height, IOSurfaceImage::kBGRA8_Format, true);
 }
 
 #ifdef NIDIUM_METAL

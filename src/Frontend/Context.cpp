@@ -620,6 +620,8 @@ bool Context::frame(bool draw)
         bool hidden = false;
         /* A record that draws nothing over itself */
         bool flat = false;
+        /* A context that has nothing to show yet */
+        bool empty = false;
     };
 
     float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
@@ -719,6 +721,11 @@ bool Context::frame(bool draw)
                 }
 
                 area = item.dst;
+            } else if (info.empty) {
+                /* Known, and the same until it has an image */
+                item.empty  = true;
+                key.kind   |= 8;
+                key.content = 1;
             }
         }
 
@@ -1006,6 +1013,10 @@ bool Context::frame(bool draw)
                     item.picture->playback(translucent.get());
                     translucent->restore();
 
+                    continue;
+                }
+
+                if (item.empty) {
                     continue;
                 }
 

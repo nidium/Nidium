@@ -436,13 +436,19 @@ void *MetalContext::TextureOf(SkSurface *surface)
 }
 
 bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
-                                 int width, int height, GrBackendTexture *out)
+                                 int width, int height, GrBackendTexture *out, bool opaque)
 {
     MTLPixelFormat pixelFormat;
 
     switch (format) {
         case kBGRA8_Format:
             pixelFormat = MTLPixelFormatBGRA8Unorm;
+            break;
+        case kRGBA8_Format:
+            pixelFormat = MTLPixelFormatRGBA8Unorm;
+            break;
+        case kRGBA16F_Format:
+            pixelFormat = MTLPixelFormatRGBA16Float;
             break;
         case kR8_Format:
             pixelFormat = MTLPixelFormatR8Unorm;
@@ -473,7 +479,7 @@ bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
                                                               height:height
                                                            mipmapped:NO];
 
-        descriptor.usage = MTLTextureUsageShaderRead;
+        descriptor.usage = MTLTextureUsageShaderRead | (opaque ? MTLTextureUsagePixelFormatView : 0);
 
         id<MTLTexture> texture = [device newTextureWithDescriptor:descriptor
                                                         iosurface:surface
@@ -481,6 +487,24 @@ bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
 
         if (!texture) {
             return false;
+        }
+
+        if (opaque) {
+            /* A view of the same texture, that gives one for its alpha */
+            MTLTextureSwizzleChannels channels = MTLTextureSwizzleChannelsMake(
+                MTLTextureSwizzleRed, MTLTextureSwizzleGreen, MTLTextureSwizzleBlue,
+                MTLTextureSwizzleOne);
+            id<MTLTexture> view = [texture newTextureViewWithPixelFormat:pixelFormat
+                                                             textureType:MTLTextureType2D
+                                                                  levels:NSMakeRange(0, 1)
+                                                                  slices:NSMakeRange(0, 1)
+                                                                 swizzle:channels];
+
+            if (!view) {
+                return false;
+            }
+
+            texture = view;
         }
 
         GrMtlTextureInfo info;

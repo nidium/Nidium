@@ -46,6 +46,7 @@
 #include <ape_timers_next.h>
 
 #include "Binding/JSGlobal.h"
+#include "Binding/JSWebGPUCanvas.h"
 #include "Binding/JSWebGPUGenerated.h"
 #include "Binding/JSWebGPUScript.h"
 #include "Binding/NidiumJS.h"
@@ -591,6 +592,11 @@ WGPUInstance Events::Instance()
 {
     if (!g_Instance) {
         WGPUInstanceDescriptor descriptor = WGPU_INSTANCE_DESCRIPTOR_INIT;
+        /* What a canvas waits for when it shows what was drawn (GPUSwapChain::present()) */
+        static const WGPUInstanceFeatureName features[] = { WGPUInstanceFeatureName_TimedWaitAny };
+
+        descriptor.requiredFeatureCount = 1;
+        descriptor.requiredFeatures     = features;
 
         g_Instance = wgpuCreateInstance(&descriptor);
     }
@@ -1332,6 +1338,28 @@ bool JSGPUAdapter::JS_requestDevice(JSContext *cx, JS::CallArgs &args)
 
     if (!promise) {
         return false;
+    }
+
+    /*
+        What a canvas needs of its device, which aren't features of WebGPU : they have
+        no name, so the device doesn't list them.
+    */
+    {
+        size_t wanted           = descriptor.requiredFeatureCount;
+        WGPUFeatureName *names = s.alloc<WGPUFeatureName>(wanted + 2);
+
+        for (size_t i = 0; i < wanted; i++) {
+            names[i] = descriptor.requiredFeatures[i];
+        }
+
+        for (WGPUFeatureName feature : Graphics::GPUSwapChain::kFeatures) {
+            if (wgpuAdapterHasFeature(m_Handle, feature)) {
+                names[wanted++] = feature;
+            }
+        }
+
+        descriptor.requiredFeatures     = names;
+        descriptor.requiredFeatureCount = wanted;
     }
 
     /* One reference for who waits for the device (then the device), one for Device_Lost() */
@@ -2138,6 +2166,8 @@ bool JSWebGPU::RegisterObject(JSContext *cx)
     if (!RegisterGenerated(cx)) {
         return false;
     }
+
+    JSGPUCanvasContext::RegisterObject(cx);
 
     /* The classes that are JS, and what calls them */
     JS::CompileOptions options(cx);

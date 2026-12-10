@@ -9,6 +9,8 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
+#include "Graphics/IOSurfaceImage.h"
+
 typedef struct __IOSurface *IOSurfaceRef;
 
 namespace Nidium {
@@ -94,9 +96,8 @@ private:
     int m_Width  = 0;
     int m_Height = 0;
 
-    /* The IOSurface for the OpenGL context of Skia */
-    uint32_t m_Texture = 0;
-    sk_sp<SkImage> m_Image;
+    /* The IOSurface for Skia */
+    IOSurfaceImage m_Image;
     bool m_Plain = false;
 
     /* wrapMetalTexture() : the id<MTLTexture>, its EGLImage and its texture */

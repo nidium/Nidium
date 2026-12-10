@@ -18,6 +18,9 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSParagraph.h"
 #include "Binding/JSWebGL.h"
+#ifdef NIDIUM_WEBGPU
+#include "Binding/JSWebGPUCanvas.h"
+#endif
 #include "Binding/JSEvents.h"
 #include "Binding/JSUtils.h"
 
@@ -886,6 +889,10 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
         ctxmode = CanvasContext::CONTEXT_2D;
     } else if (strncmp(cmode.ptr(), "webgl", 5) == 0) {
         ctxmode = CanvasContext::CONTEXT_WEBGL;
+#ifdef NIDIUM_WEBGPU
+    } else if (strcmp(cmode.ptr(), "webgpu") == 0) {
+        ctxmode = CanvasContext::CONTEXT_WEBGPU;
+#endif
     } else {
         args.rval().setNull();
         return true;
@@ -937,7 +944,7 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
 
                 break;
             }
-            case CanvasContext::CONTEXT_WEBGL:
+            case CanvasContext::CONTEXT_WEBGL: {
                 JSWebGLRenderingContext *ctxWebGL = new JSWebGLRenderingContext(
                     m_CanvasHandler, cx,
                     width,
@@ -949,6 +956,17 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                 JSCanvasCtx = JSWebGLRenderingContext::CreateObject(cx, ctxWebGL);
 
                 break;
+            }
+            case CanvasContext::CONTEXT_WEBGPU: {
+#ifdef NIDIUM_WEBGPU
+                JSGPUCanvasContext *ctxGPU = new JSGPUCanvasContext(m_CanvasHandler, width, height);
+
+                m_CanvasHandler->setContext(ctxGPU);
+
+                JSCanvasCtx = JSGPUCanvasContext::CreateObject(cx, ctxGPU);
+#endif
+                break;
+            }
         }
 
         canvasctx = m_CanvasHandler->getContext();
