@@ -16,7 +16,20 @@ How to use it:
 
 ## Now
 
-Nothing is in progress. The audio and video review ended on 2026-12-10 (see below for what it left).
+**WebGPU, with Dawn** (started 2026-12-10). The steps, in order; `CLAUDE.md` has what is done (WebGPU section):
+
+1. ~~Dawn as a dependency, `NIDIUM_WEBGPU`~~ (done)
+2. ~~The API (`__nidium__.gpu`), generated from the IDL of the specification, tested without a window~~ (done)
+3. **Canvases** (next): `getContext("webgpu")` (`GPUCanvasContext`: `configure()`, `getCurrentTexture()`...),
+   what is drawn given to Skia as IOSurfaces, as WebGL through ANGLE is; the native canvas and the `<canvas>` of
+   the DOM; `navigator.gpu`; tests that read the window.
+4. **What applications need beyond** (next): `copyExternalImageToTexture()` (images, canvases, videos), a device
+   that is lost, the memory of the buffers and textures told to the collector.
+5. **three.js** (next): a scene drawn by `three/webgpu` as a test target (it falls back to WebGL 2 without
+   saying so: the test checks which backend it has), and a page of the showcase.
+6. **Hardening** (next): sanitizers, the API reference.
+
+The audio and video review ended on 2026-12-10 (see below for what it left).
 
 ## Audio and video
 
@@ -124,6 +137,15 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - **Linux keeps a path** (decided). Metal is a choice made at build time: the OpenGL path (Skia on OpenGL, WebGL
   on the OpenGL of the system) must keep building and working. A Vulkan one could replace it there, and Graphite
   could then replace Ganesh.
+- **WebGPU on Linux** (later). Dawn is built with its Metal backend only, and `NIDIUM_WEBGPU` is refused out of
+  macOS. Dawn has a Vulkan backend; what a canvas draws would be given to Skia as a dma-buf or a Vulkan image
+  instead of an IOSurface. To do with the Linux build.
+- **Skia on Dawn** (later, an idea). Graphite, the new backend of Skia, draws with Dawn: 2D, WebGL (ANGLE has no
+  Dawn backend, so through textures shared as now) and WebGPU would then be one device and one queue, with
+  nothing to synchronize. Ganesh has no Dawn backend. A big change: Graphite replaces Ganesh everywhere.
+- **WebGPU, not done** (later): external textures (`importExternalTexture()`, a video as a texture without a
+  copy: Dawn has them, the binding throws), the compatibility mode (`featureLevel: "compatibility"`, which
+  Metal doesn't need), `compilationHints`, workers (the API is only in the main context).
 - **Partial redraw with OpenGL** (later). The window is always drawn entirely: `EGL_EXT_buffer_age` would tell
   what the back buffer has, on Linux.
 

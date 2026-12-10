@@ -31,7 +31,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 296 of the 298 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 313 of the 315 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -383,6 +383,7 @@ as URL of a GitHub archive, only a commit.
 | SDL | 3.4.22 | |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
 | ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
+| Dawn | chromium/8154 | WebGPU (`NIDIUM_WEBGPU`), the branch of Chrome 159 too. No release, no archive, and no such branch on its GitHub mirror: `tools/dawn/fetch.sh` gets a commit from googlesource with git, and what its `DEPS` file names (abseil, the headers of SPIR-V and WebGPU, jinja2 for its generators, the IDL of the specification). Built by its own CMake files, Metal only, as one `libwebgpu_dawn.a` |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
@@ -542,6 +543,53 @@ OpenGL (compositor & WebGL):
 
 To update Skia: change the commit in `cmake/Dependencies.cmake`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
 compare the rendering of a few apps, not only the tests.
+
+## WebGPU (work in progress, December 2026)
+
+`NIDIUM_WEBGPU` (macOS only, on by default there) adds WebGPU, with Dawn on Metal. `ROADMAP.md` has the steps
+that are left: nothing is displayed yet, no canvas has a `webgpu` context.
+
+- `__nidium__.gpu` is the `GPU` object (what `navigator.gpu` is on the web), and the classes and constants of
+  the specification are globals (`GPUDevice`, `GPUBufferUsage`, `GPUValidationError`...). Only in the main
+  context, not in the threads. The instance of Dawn is made the first time an adapter is asked.
+- **The bindings are generated** when nidium is built, by `tools/webgpu/generate.py`, into
+  `build/<preset>/src/gen/Binding/JSWebGPUGenerated.{h,cpp}`, from two files that come with Dawn:
+  `third_party/gpuweb/webgpu.idl` (the interface of the specification: what JS sees) and `src/dawn/dawn.json`
+  (the C API of Dawn, the file its own headers are generated from). `idl.py` parses the Web IDL the
+  specification uses, and stops on what it doesn't know. The two descriptions are paired by their names
+  without case, spaces nor dashes (`canon()`) and by their types.
+  - `tools/webgpu/rules.py` has everything that isn't deduced: what is written by hand (`CUSTOM`,
+    `CUSTOM_MEMBERS`, `HANDWRITTEN`), what is left out and why (`IGNORED*`, `UNSUPPORTED*`: these throw), the
+    names that differ (`MEMBER_PATHS`, `TYPES`). Something of the IDL without a pair and without a rule stops
+    the generation with its name, and so does a rule nothing used: after an update of Dawn, the build says what
+    changed. `NIDIUM_WEBGPU_NOTES=1` prints what was left out silently (limits Dawn doesn't have).
+  - What is generated: `ToEnum()`/`FromEnum()` for each enum (the spellings of the IDL, sorted), a
+    `From_<Dictionary>()` function per dictionary (it starts from the `_INIT` macro of Dawn, sets the defaults
+    of the IDL, throws a `TypeError` that names the member), and a class per interface
+    (`JSGPUBuffer : GPUObject<JSGPUBuffer, WGPUBuffer>`: the handle, the label, the natives).
+  - `JSWebGPURuntime.h` is what the generated code and the code written by hand share: the conversions of Web
+    IDL (`ToInt<T>()` with `[EnforceRange]` and `[Clamp]`, sequences from anything iterable, the dictionaries
+    that are also lists like `GPUExtent3D`), `Scratch` (the memory of what a call converts, freed when it
+    returns, and the roots of the objects it refers to), `GPUObject`.
+  - `JSWebGPU.cpp` has what is written by hand: a method listed in `CUSTOM` is declared by the generator and
+    implemented there (`JSGPUBuffer::JS_mapAsync()`). `JSWebGPUScript.h` is JS: the error classes and
+    `GPUUncapturedErrorEvent`, which are plain classes of the specification with nothing native.
+  - To add what the IDL has and the binding doesn't: remove its rule and see what the generator says; write it
+    by hand only if it can't be deduced.
+- Promises: a method that returns one gives Dawn a `Request` (the promise as a root) with a callback in
+  `AllowProcessEvents` mode: Dawn only calls it from `wgpuInstanceProcessEvents()`, which a timer of 1 ms runs
+  while a request waits (`Events`, under a `JSAutoEntry`: the reactions run when it returns), and never
+  otherwise: an application that awaits nothing has no timer. What Dawn has to tell without a request (a
+  device lost by `destroy()`, an error no scope caught) calls `Events::Kick()`.
+- A device of Dawn belongs to the thread of the loop (it's built without `ImplicitDeviceSynchronization`).
+  The finalizers of the classes run there. The only thing freed elsewhere is the ArrayBuffer of a mapped
+  range (`getMappedRange()`: external memory, the one of the buffer, with a reference of it): its reference
+  is given to the loop to release (`Buffer_ReleaseRange()`).
+- Errors: what the conversions refuse throws a `TypeError` at once; what Dawn refuses (validation) goes to
+  the error scopes, then to the `uncapturederror` event of the device, then to the console
+  (`WebGPU: ...`). The label of an object is in the messages: set them.
+- Tests: `tests/jsunittest/WebGPU.js` (frontend suite, no window needed: what is drawn is read back). Its
+  tests are async functions (`test()` there explains what the runner needs for that).
 
 ## Writing apps with the framework (`src/Embed`)
 
