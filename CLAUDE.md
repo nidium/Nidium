@@ -229,8 +229,14 @@ Other tools:
   called by what gives it work (open, seek, play, a block read by the graph). The reads of FFmpeg block in
   `AVStreamReader::_read()` until the main thread has the data; `finish()` makes them fail at once, so always call
   it before joining a thread (the main thread would wait for a read that waits for it).
-  A video has its decode thread, which fills a buffer of 16 frames; the main thread draws them with timers
-  (`Video::display()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
+  A video has its decode thread, which fills a buffer of 16 frames; the main thread displays them with a timer
+  (`Video::displayFrame()`): the next picture stays in the buffer until the clock of the video reaches its time
+  (`Video::clockNow()`), and the ones that are late are dropped only when a later one is due too. The clock is
+  what is heard of its sound (`AudioSource::getHeardClock()`) while some gets to the device, and the time that
+  passed otherwise (no sound, none at this place of the file, a sound that ends first). The first picture after
+  `play()` or a seek is displayed at once and starts the sound: the next ones wait until it's heard (0.2 s with
+  the speakers of a display). The sound of a video never keeps the graph waiting
+  (`VideoAudioSource::isReady()`), and the graph wakes the decode thread when it took a block (`wakeup()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
   the queue of audio packets) is used under `m_AudioLock`. It reads packets in advance, 64 of each stream
   (`Video::PacketQueue`, which owns them), and no more once one stream has 512 or 64 MB wait: the other may
   have none in this part of the file. The audio source of a video takes its packets from there
@@ -245,8 +251,11 @@ Other tools:
   target) and their order: a node after the ones it's fed by. In a loop one of them goes first and reads the block
   the other made at the round before: a feedback is a block late.
   swresample converts the samples to what the graph uses (float, the channels of the source node, sample rate of
-  the output). The clock of a source (`getClock()`) is the time of the last sample it decoded, minus what waits in
-  its ring buffer, minus the latency of the output while it plays.
+  the output). The clock of a source (`getClock()`) is what is heard of its file now: each block the graph takes
+  from a source is known in the file and in what the graph gave to the output (`m_AnchorPts`, `m_AnchorFrame`,
+  `Audio::m_FramesQueued`), and `Audio::getHeardFrame()` tells which of these frames is heard, from what the
+  callback of the device took, when, and the latency of the device. It moves with the time (counting what waits
+  in the buffers moved by steps of 10 ms). A source that doesn't play is where it will go on from.
   The sound goes out through an `AudioOutput` (`AudioOutput.h`): the default device of the system, opened when the
   `target` node is created, which asks for its samples in a callback of one of its threads. It's the only code
   that knows the library behind, one file each (`AudioOutputCubeb.cpp`, `AudioOutputPortAudio.cpp`, chosen by
@@ -911,8 +920,7 @@ Already hit once, worth checking first when something behaves differently than o
 - Video: 10 bits frames are converted to RGBA by the CPU (they could be 16 bits textures), HDR isn't tone mapped.
   A seek decodes every picture from the keyframe before (0.6 s for 4K at 60 pictures per second with a keyframe
   every 4 s): the ones nothing refers to could be skipped (`skip_frame`).
-- Audio: the clock of a source moves by steps (what the device takes at once, 10 ms): the video is synchronized
-  on it. `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
+- Audio: `"reverb"` nodes do nothing (`AudioNodeReverb::process()` is empty). The callback of the device signals
   the queue thread with a mutex and a condition (`NIDIUM_PTHREAD_SIGNAL`), which a real-time thread shouldn't
   take. On Linux cubeb
   would be built with its C backends (PulseAudio, ALSA): the one it maintains there is in Rust too

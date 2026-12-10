@@ -251,3 +251,154 @@ testVideoColors("H.264, BT.709", "AV/colors-709.mp4");
 testVideoColors("H.264, BT.709 full range", "AV/colors-709-full.mp4");
 testVideoColors("H.264 10 bits, BT.709", "AV/colors-709-10bit.mp4");
 testVideoColors("VP9, BT.601", "AV/colors-601.webm");
+
+/*
+    A video with its sound, that nobody hears : it goes through a gain of 0. The files, made with :
+
+    ffmpeg -f lavfi -i "testsrc2=s=160x120:r=2:d=4" -f lavfi -i "sine=frequency=440:duration=4"
+        -c:v libx264 -preset veryslow -crf 30 -g 4 -c:a aac -b:a 32k -ac 1 -pix_fmt yuv420p slow.mp4
+    ffmpeg -f lavfi -i "testsrc2=s=160x120:r=25:d=4" -f lavfi -i "sine=frequency=440:duration=0.5"
+        -c:v libx264 -preset veryslow -crf 30 -g 50 -c:a aac -b:a 32k -ac 1 -pix_fmt yuv420p short-sound.mp4
+*/
+function VideoWithSound(file, onready) {
+    var dsp = Audio.getContext();
+    var canvas = new Canvas(160, 120);
+    var context = canvas.getContext("2d");
+    var player = new Video(canvas);
+    var mute = dsp.createNode("gain", 2, 2);
+    var out = dsp.createNode("target", 2, 0);
+    var self = {
+        player: player,
+        mute: mute,
+        close: function() {
+            player.close();
+            canvas.removeFromParent();
+        }
+    };
+
+    document.canvas.add(canvas);
+    mute.set("gain", 0);
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(mute.output[i], out.input[i]);
+    }
+
+    player.addEventListener("error", function(ev) {
+        Assert(false, "Failed to open " + file + " : " + ev.error);
+    });
+
+    player.addEventListener("ready", function() {
+        var node = player.getAudioNode();
+
+        Assert(node, "The video has no sound");
+
+        for (var i = 0; i < 2; i++) {
+            dsp.connect(node.output[i], mute.input[i]);
+        }
+
+        onready();
+    });
+
+    player.open(file);
+
+    return self;
+}
+
+Tests.registerAsync("Video : the sound of a video with few pictures has no gap", function(next) {
+    var dsp = Audio.getContext();
+    var underruns;
+
+    // 2 pictures per second : its sound was only decoded when one was displayed
+    var video = VideoWithSound("AV/slow.mp4", function() {
+        underruns = dsp.underruns;
+        video.player.play();
+
+        setTimeout(function() {
+            Assert.strictEqual(dsp.underruns - underruns, 0, "The device was left without sound");
+            Assert(video.player.position >= 0.5 && video.player.position <= 1.5,
+                   "After 1.5 s the video is at " + video.player.position);
+            Assert(video.player.shownFrames >= 2 && video.player.shownFrames <= 4,
+                   video.player.shownFrames + " pictures shown in 1.5 s at 2 per second");
+
+            video.close();
+            next();
+        }, 1500);
+    });
+}, 5000);
+
+Tests.registerAsync("Video : the pictures go on when the sound is over", function(next) {
+    var dsp = Audio.getContext();
+    var underruns;
+
+    // Half a second of sound for 4 seconds of pictures : they were shown at half the pace, and nothing else was heard
+    var video = VideoWithSound("AV/short-sound.mp4", function() {
+        underruns = dsp.underruns;
+        video.player.play();
+
+        setTimeout(function() {
+            Assert.strictEqual(dsp.underruns - underruns, 0, "The device was left without sound");
+            Assert(video.player.position >= 1.5 && video.player.position <= 2.05,
+                   "After 2 s the video is at " + video.player.position);
+            Assert.strictEqual(video.player.droppedFrames, 0, "Pictures dropped");
+
+            video.close();
+            next();
+        }, 2000);
+    });
+}, 5000);
+
+Tests.registerAsync("Video : the other sounds go on while a paused video seeks", function(next) {
+    var dsp = Audio.getContext();
+    var song = dsp.createNode("source", 0, 2);
+
+    // The sound of the video was started by the picture of the seek, then had nothing to play : the graph waited for it
+    var video = VideoWithSound("AV/video.ogg", function() {
+        for (var i = 0; i < 2; i++) {
+            dsp.connect(song.output[i], video.mute.input[i]);
+        }
+
+        song.addEventListener("ready", function() {
+            song.play();
+
+            video.player.addEventListener("seek", function() {
+                var before = song.position;
+
+                setTimeout(function() {
+                    var moved = song.position - before;
+
+                    Assert(moved > 0.4 && moved < 0.7, "In half a second the other sound moved by " + moved + " s");
+
+                    song.close();
+                    video.close();
+                    next();
+                }, 500);
+            });
+
+            video.player.position = 3;
+        });
+
+        song.open("AV/test.mp3");
+    });
+}, 5000);
+
+Tests.registerAsync("Video : plays from a place where the file has no sound", function(next) {
+    // The sound is over at 0.5 s : the pictures waited for a sound that never came
+    var video = VideoWithSound("AV/short-sound.mp4", function() {
+        video.player.addEventListener("seek", function() {
+            video.player.removeEventListener("seek");
+            video.player.play();
+
+            setTimeout(function() {
+                Assert(video.player.position >= 3.1 && video.player.position <= 3.55,
+                       "Half a second after 3 s the video is at " + video.player.position);
+            }, 500);
+        });
+
+        video.player.addEventListener("end", function() {
+            video.close();
+            next();
+        });
+
+        video.player.position = 3;
+    });
+}, 5000);

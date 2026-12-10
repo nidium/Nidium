@@ -84,6 +84,22 @@ public:
     }
 
     /* Returns how many elements were read : the ones that were there */
+    /* Copies the element that is |offset| after the next one to read, which stays. False : it isn't there */
+    bool peek(void *data, size_t offset = 0)
+    {
+        uint64_t read = m_Read.load(std::memory_order_relaxed);
+        size_t there  = static_cast<size_t>(
+            m_Written.load(std::memory_order_acquire) - read);
+
+        if (offset >= there) {
+            return false;
+        }
+
+        this->copy(read + offset, data, 1, false);
+
+        return true;
+    }
+
     size_t read(void *data, size_t count)
     {
         uint64_t read = m_Read.load(std::memory_order_relaxed);

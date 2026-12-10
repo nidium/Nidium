@@ -5,6 +5,8 @@
 */
 #include "Video.h"
 
+#include <chrono>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -38,10 +40,9 @@ namespace AV {
 // There's a lot of little hack to work nicely with it.
 
 Video::Video(ape_global *n)
-    : m_TimerIdx(0), m_Net(n),
+    : m_Net(n),
       m_AudioSource(NULL), m_FrameCbk(NULL), m_FrameCbkArg(NULL),
-      m_Shutdown(false), m_FrameTimer(0),
-      m_LastPts(0), m_VideoClock(0.0f), m_LastDelay(0),
+      m_Shutdown(false), m_LastPts(0),
       m_Playing(false), m_Width(0), m_Height(0),
       m_SwsCtx(NULL), m_CodecCtx(NULL), m_VideoStream(-1), m_AudioStream(-1),
       m_rBuff(NULL), m_AvioBuffer(NULL), m_FramesIdx(0),
@@ -62,11 +63,6 @@ Video::Video(ape_global *n)
 
     m_DoSemek   = false;
     m_SeekFlags = 0;
-
-    for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-        m_Timers[i]        = new TimerItem();
-        m_Timers[i]->video = this;
-    }
 
     for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
         m_Frames[i] = NULL;
@@ -240,8 +236,6 @@ int Video::openInitInternal()
         return ERR_NO_CODEC;
     }
 
-    // AV stuff
-    m_LastDelay = 40e-3; // 40ms, default delay between frames a 30fps
 
     // Ringbuffer that hold reference to decoded frames
     m_rBuff = new RingBuffer(sizeof(Video::Frame), NIDIUM_VIDEO_BUFFER_SAMPLES);
@@ -259,7 +253,8 @@ int Video::openInitInternal()
     m_Opened = true;
 
     if (m_PlayWhenReady) {
-        this->play();
+        /* By the main thread : play() makes a timer */
+        this->postMessage(this, AVSource::MSG_PLAY);
     }
 
     this->sendEvent(SOURCE_EVENT_READY, 0, false);
@@ -288,19 +283,10 @@ void Video::play()
 
     m_Playing       = true;
     m_PlayWhenReady = false;
-    m_FrameTimer    = 0;
+    /* The next picture starts the clock, and the sound */
+    m_ShowNext      = true;
 
-    bool haveTimer = false;
-    for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-        if (m_Timers[i]->id == -1 && m_Timers[i]->delay != -1) {
-            haveTimer       = true;
-            m_Timers[i]->id = this->addTimer(m_Timers[i]);
-        }
-    }
-
-    if (!haveTimer) {
-        this->scheduleDisplay(1);
-    }
+    this->scheduleDisplay(1);
 
     this->sendEvent(SOURCE_EVENT_PLAY, 0, false);
 }
@@ -309,7 +295,7 @@ void Video::pause()
 {
     m_Playing = false;
 
-    this->clearTimers(true);
+    this->clearTimer();
 
     if (m_AudioSource != NULL) {
         m_AudioSource->pause();
@@ -320,20 +306,16 @@ void Video::pause()
 
 void Video::close()
 {
-    m_Playing    = false;
-    m_VideoClock = 0;
-    m_LastDelay  = 40e-3;
-    m_Error      = 0;
+    m_Playing = false;
+    m_Error   = 0;
 
     this->closeInternal(true);
 }
 
 void Video::stop()
 {
-    m_Playing    = false;
-    m_VideoClock = 0;
-    m_LastDelay  = 40e-3;
-    m_Error      = 0;
+    m_Playing = false;
+    m_Error   = 0;
 
     if (m_AudioSource != NULL) {
         m_AudioSource->stop();
@@ -342,7 +324,7 @@ void Video::stop()
     this->seek(0);
 
     this->flushBuffers();
-    this->clearTimers(true);
+    this->clearTimer();
 
     NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
 
@@ -363,10 +345,15 @@ void Video::seek(double time, uint32_t flags)
         return;
     }
 
+    double duration = this->getDuration();
+
     m_DoSeekTime = time < 0 ? 0 : time;
     m_SeekSerial++;
     m_DoSemek    = true;
     m_SeekFlags  = flags;
+    /* Where it is, until the picture of that time is displayed */
+    m_LastPts    = duration > 0 && m_DoSeekTime > duration ? duration : m_DoSeekTime.load();
+    m_ShowNext   = true;
 
     /*
         Its sound stops until the picture of that time is displayed : a
@@ -377,12 +364,12 @@ void Video::seek(double time, uint32_t flags)
         m_AudioSource->pause();
     }
 
-    this->clearTimers(true);
+    this->clearTimer();
     this->flushBuffers();
 
     NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
 
-    this->scheduleDisplay(1, true);
+    this->scheduleDisplay(1);
 }
 
 /* How far ahead of what was decoded a time is reached by decoding, without looking for a keyframe */
@@ -452,13 +439,14 @@ void Video::seekInternal(double time)
         }
 
         if (m_AudioSource != NULL) {
-            m_AudioSource->restart();
+            m_AudioSource->restart(time);
         }
     }
 
     /* The last picture that was left out : the one to show when the file ends before |time| */
-    AVFrame *before = m_SkippedFrame;
-    bool found      = false;
+    AVFrame *before  = m_SkippedFrame;
+    double beforePts = 0;
+    bool found       = false;
 
     av_frame_unref(before);
 
@@ -476,7 +464,7 @@ void Video::seekInternal(double time)
         if (ret < 0) {
             /* The end of the file */
             if (before->buf[0] || before->data[0]) {
-                found = this->processFrame(before);
+                found = this->processFrame(before, beforePts);
             }
             break;
         }
@@ -489,23 +477,23 @@ void Video::seekInternal(double time)
         if (previous) {
             /* The one before the first that isn't before |time| */
             if (pts >= time - span * 0.01) {
-                found = this->processFrame(before->buf[0] ? before : m_DecodedFrame);
+                found = before->buf[0] ? this->processFrame(before, beforePts)
+                                       : this->processFrame(m_DecodedFrame, pts);
                 break;
             }
         } else if (keyframe || pts + span > time + span * 0.01) {
-            found = this->processFrame(m_DecodedFrame);
+            found = this->processFrame(m_DecodedFrame, pts);
             break;
         }
 
         av_frame_unref(before);
         av_frame_move_ref(before, m_DecodedFrame);
+        beforePts = pts;
     }
 
     av_frame_unref(before);
 
-    m_FrameTimer = 0; // frameTimer will be init at next display
-    m_LastPts    = time;
-    m_DoSemek    = false;
+    m_DoSemek = false;
 
     this->processVideo();
     NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
@@ -519,7 +507,8 @@ void Video::nextFrame()
     if (m_Playing || !m_Opened) {
         return;
     }
-    this->scheduleDisplay(1, true);
+    m_ShowNext = true;
+    this->scheduleDisplay(1);
 }
 
 void Video::prevFrame()
@@ -575,153 +564,168 @@ VideoAudioSource *Video::getAudioNode(Audio *audio)
 
 int Video::display(void *custom)
 {
-    TimerItem *item = static_cast<TimerItem *>(custom);
+    Video *video = static_cast<Video *>(custom);
 
     // The timer is over
-    item->id    = -1;
-    item->delay = -1;
-
-    item->video->displayFrame();
+    video->m_HasTimer = false;
+    video->displayFrame();
 
     return 0;
 }
 
+/* Seconds, on a clock that never goes back */
+static double Video_Now()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+               .count()
+           / 1000000.0;
+}
+
+/*
+    The time of the video while it plays : a picture is displayed when it
+    reaches its own.
+
+    It's the one of its sound, as long as some gets to the device : what is
+    heard now (AudioSource::getHeardClock()), so the picture waits for the
+    sound that starts and follows what the device does. Without sound (none
+    in the file or at this place of it, no node, a sound that is over
+    before the pictures) it's the time that passed since it last was known :
+    the first picture displayed after play() or a seek, or the last time the
+    sound gave it.
+*/
+double Video::clockNow()
+{
+    double now = Video_Now();
+    double heard;
+
+    if (m_AudioSource != NULL && m_AudioSource->m_IsConnected
+        && m_AudioSource->getHeardClock(&heard)) {
+        m_ClockBase = heard;
+        m_ClockTime = now;
+    }
+
+    return m_ClockBase + (now - m_ClockTime);
+}
+
+/*
+    The picture that is |offset| after the next one to display, which stays
+    in the buffer. The ones decoded before the last seek are dropped.
+*/
+bool Video::peekFrame(Frame *frame, int offset)
+{
+    PthreadAutoLock lock(&m_FramesLock);
+
+    while (m_rBuff->peek(frame, 0) && frame->serial != m_SeekSerial) {
+        m_rBuff->skip(1);
+        m_FrameUsed[frame->index] = false;
+    }
+
+    return m_rBuff->peek(frame, offset) && frame->serial == m_SeekSerial;
+}
+
+/* The next picture leaves the buffer. It stays used until releaseFrame() */
+void Video::takeFrame()
+{
+    PthreadAutoLock lock(&m_FramesLock);
+
+    m_rBuff->skip(1);
+}
+
+/*
+    Main thread, from a timer : displays the next picture if it's time for
+    it, and comes back for the one after.
+*/
 void Video::displayFrame()
 {
-    Video *v = this;
-
-    if (!v->m_Opened || !v->m_rBuff) {
+    if (!m_Opened || !m_rBuff) {
         // Closed since the timer was created
         return;
     }
 
-    // Read frame from ring buffer, dropping those decoded before the last seek
     Frame frame;
-    bool haveFrame = false;
 
-    {
-        PthreadAutoLock lock(&v->m_FramesLock);
+    if (!this->peekFrame(&frame, 0)) {
+        NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
 
-        while (!haveFrame && static_cast<long>(v->m_rBuff->readAvailable()) > 0) {
-            v->m_rBuff->read((void *)&frame, 1);
-            haveFrame = (frame.serial == v->m_SeekSerial);
-
-            if (!haveFrame) {
-                v->m_FrameUsed[frame.index] = false;
-            }
-        }
-    }
-
-    if (!haveFrame) {
-        NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
-        if (v->m_Eof) {
+        if (m_Eof) {
             DPRINT("No frame, eof reached\n");
-            v->sendEvent(SOURCE_EVENT_EOF, 0, false);
+            this->sendEvent(SOURCE_EVENT_EOF, 0, false);
         } else {
-            DPRINT("No frame, try again in 20ms\n");
-            v->scheduleDisplay(1, true);
+            /* Being decoded */
+            this->scheduleDisplay(2);
         }
-
 
         return;
     }
 
-    double pts  = frame.pts;
-    double diff = 0;
-    double delay, actualDelay;
+    /*
+        A video that doesn't play shows what it's asked (a seek,
+        nextFrame()), and one that plays its first picture : at once.
+    */
+    bool first = m_ShowNext;
 
-    if (v->m_FrameTimer == 0) {
-        v->m_FrameTimer = (av_gettime() / 1000.0);
-        /* Not for the picture a paused video shows after a seek */
-        if (v->m_AudioSource != NULL && v->m_Playing) {
-            v->m_AudioSource->play();
-        }
-    }
+    if (m_Playing && !first) {
+        double clock = this->clockNow();
+        double wait  = frame.pts - clock;
 
-    delay = pts - v->m_LastPts;
-    DPRINT("DELAY=%f\n", delay);
-    if (delay <= 0 || delay >= 1.0) {
-        DPRINT("USING LAST DELAY %f\n", v->m_LastDelay);
-        // Incorrect delay, use previous one
-        delay = v->m_LastDelay;
-    }
-
-    v->m_LastDelay = delay;
-    v->m_LastPts   = pts;
-
-    if (v->m_AudioSource != NULL && v->m_AudioSource->m_IsConnected) {
-        diff = pts - v->m_AudioSource->getClock();
-
-        DPRINT("Clocks audio=%f / video=%f / diff = %f\n",
-               v->m_AudioSource->getClock(), pts, diff);
-
-        if (diff > NIDIUM_VIDEO_AUDIO_SYNC_THRESHOLD
-            && v->m_AudioSource->avail() > 0) {
-            // Diff is too big an will be noticed
-            // Let's drop some audio sample
-            DPRINT("Dropping audio before=%f ", diff);
-            diff -= v->m_AudioSource->drop(diff);
-            DPRINT("after=%f sec)\n", diff);
-        } else {
-            double syncThreshold;
-
-            syncThreshold = (delay >= NIDIUM_VIDEO_SYNC_THRESHOLD)
-                                ? delay
-                                : NIDIUM_VIDEO_SYNC_THRESHOLD;
-
-            if (fabs(diff) < NIDIUM_VIDEO_NOSYNC_THRESHOLD) {
-                if (diff <= -syncThreshold) {
-                    DPRINT(" (diff < syncThreshold) ");
-                    delay = 0;
-                } else if (diff >= syncThreshold) {
-                    DPRINT(" (diff > syncThreshold) ");
-                    delay = 2 * delay;
-                }
-            }
-            DPRINT(" | after  %f\n", delay);
-        }
-    }
-
-    DPRINT("frameTimer=%f delay=%f videoClock=%f\n", v->m_FrameTimer, delay,
-           pts);
-    if (delay < 0) delay = 0;
-    v->m_FrameTimer += delay * 1000;
-    actualDelay = (v->m_FrameTimer - (av_gettime() / 1000.0)) / 1000;
-
-    DPRINT("Using delay %f diff=%f delay=%f\n", actualDelay, diff, delay);
-
-    if (v->m_Playing) {
-        if (actualDelay <= NIDIUM_VIDEO_SYNC_THRESHOLD && diff <= 0) {
-            DPRINT("Droping video frame\n");
-            v->m_DroppedFrames++;
-            v->releaseFrame(frame.index);
-            v->displayFrame();
+        if (wait > 0.001) {
+            /* Not yet. The clock is looked at again before long : it can change its pace */
+            this->scheduleDisplay(static_cast<int>(nidium_min(wait, 0.1) * 1000));
             return;
-        } else {
-            DPRINT("Next display in %d\n", (int)(actualDelay * 1000));
-            v->scheduleDisplay(((int)(actualDelay * 1000)));
+        }
+
+        /* The pictures whose time has passed too : the last of them is the one to show */
+        Frame next;
+
+        while (this->peekFrame(&next, 1) && next.pts <= clock) {
+            this->takeFrame();
+            this->releaseFrame(frame.index);
+            m_DroppedFrames++;
+
+            frame = next;
         }
     }
 
-    if (actualDelay > NIDIUM_VIDEO_SYNC_THRESHOLD || diff > 0
-        || !v->m_Playing) {
-        // If not playing, we can be here because user seeked
-        // while the video is paused, so send the frame anyway
+    this->takeFrame();
 
-        // Call the frame callback
-        if (v->m_FrameCbk != NULL) {
-            v->m_FrameCbk(v->m_Frames[frame.index], v->m_FrameCbkArg);
+    m_ShowNext = false;
+    m_LastPts  = frame.pts;
+
+    if (first) {
+        bool sound = m_AudioSource != NULL && m_Playing;
+
+        /*
+            Its sound starts with it (not for the picture a paused video
+            shows after a seek), and is heard a latency later : the next
+            pictures wait for it from now on, not only once the device
+            tells what it plays.
+        */
+        m_ClockBase = frame.pts
+                      - (sound && m_AudioSource->m_IsConnected ? m_Audio->getLatency() : 0);
+        m_ClockTime = Video_Now();
+
+        if (sound) {
+            m_AudioSource->play();
         }
-        v->m_ShownFrames++;
     }
+
+    if (m_FrameCbk != NULL) {
+        m_FrameCbk(m_Frames[frame.index], m_FrameCbkArg);
+    }
+    m_ShownFrames++;
 
     /* The decode thread can now decode another picture in it */
-    v->releaseFrame(frame.index);
+    this->releaseFrame(frame.index);
 
-    if (v->m_Playing) {
-        NIDIUM_PTHREAD_SIGNAL(&v->m_BufferCond);
+    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+
+    if (m_Playing) {
+        Frame next;
+        double wait = this->peekFrame(&next, 0) ? next.pts - this->clockNow() : 0.002;
+
+        this->scheduleDisplay(static_cast<int>(nidium_min(wait, 0.1) * 1000));
     }
-
 }
 
 /* The pool of frames, once per file (decode thread, before the video is opened for the others) */
@@ -1033,7 +1037,7 @@ bool Video::processVideo()
 
         m_DecodedPts = this->getPts(m_DecodedFrame);
 
-        this->processFrame(m_DecodedFrame);
+        this->processFrame(m_DecodedFrame, m_DecodedPts);
     }
 
     return static_cast<long>(m_rBuff->writeAvailable()) != 0;
@@ -1157,7 +1161,7 @@ static bool Video_IsDrawableHardwareFrame(const AVFrame *frame)
     decoded by the hardware, which then never leaves the GPU. The other
     frames of the hardware are first copied to memory.
 */
-bool Video::processFrame(AVFrame *avFrame)
+bool Video::processFrame(AVFrame *avFrame, double pts)
 {
     DPRINT("Processing video frame\n");
     Frame frame;
@@ -1165,7 +1169,7 @@ bool Video::processFrame(AVFrame *avFrame)
     bool ok;
 
     frame.index  = this->acquireFrame();
-    frame.pts    = this->getPts(avFrame);
+    frame.pts    = pts;
     frame.serial = m_DecodeSerial;
 
     if (frame.index < 0) {
@@ -1348,75 +1352,38 @@ void Video::setupHardwareDecoding(const AVCodec *codec)
 #endif
 }
 
-int64_t Video::syncVideo(int64_t pts)
+/* The time of a picture the decoder just gave. One that has none comes after the one before */
+double Video::getPts(const AVFrame *frame)
 {
-    double frameDelay;
+    int64_t pts = frame->best_effort_timestamp;
 
-    if (pts != 0 && pts != AV_NOPTS_VALUE) {
-        m_VideoClock = pts;
-    } else {
-        pts = m_VideoClock;
+    if (pts == AV_NOPTS_VALUE) {
+        return m_DecodedPts >= 0 ? m_DecodedPts + this->frameDuration(nullptr) : 0;
     }
 
-    frameDelay = av_q2d(m_Container->streams[m_VideoStream]->time_base);
-    frameDelay += m_DecodedFrame->repeat_pict * (frameDelay);
-    m_VideoClock += frameDelay;
-
-    return pts;
+    return pts * av_q2d(m_Container->streams[m_VideoStream]->time_base);
 }
 
-double Video::getPts(AVFrame *frame)
-{
-    uint64_t pts = frame->best_effort_timestamp;
-
-    return this->syncVideo(pts)
-           * av_q2d(m_Container->streams[m_VideoStream]->time_base);
-}
-
+/* displayFrame() in |delay| ms, instead of when it was to be called */
 void Video::scheduleDisplay(int delay)
-{
-    this->scheduleDisplay(delay, false);
-}
-
-void Video::scheduleDisplay(int delay, bool force)
 {
     if (!m_Opened) {
         return;
     }
 
-    /* An item that isn't waiting for anything */
-    TimerItem *item = nullptr;
+    this->clearTimer();
 
-    for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES && !item; i++) {
-        TimerItem *cur = m_Timers[(m_TimerIdx + i) % NIDIUM_VIDEO_BUFFER_SAMPLES];
-
-        if (cur->id == -1 && cur->delay == -1) {
-            item = cur;
-        }
-    }
-
-    if (!item) {
-        /* All are waiting : one more display wouldn't show anything else */
-        return;
-    }
-
-    m_TimerIdx = (m_TimerIdx + 1) % NIDIUM_VIDEO_BUFFER_SAMPLES;
-
-    item->delay = delay;
-
-    DPRINT("scheduleDisplay in %d\n", delay);
-
-    if (m_Playing || force) {
-        item->id = this->addTimer(item);
-    }
+    m_TimerId = APE_timer_getid(APE_timer_create(m_Net, delay < 1 ? 1 : delay,
+                                                 Video::display, this));
+    m_HasTimer = true;
 }
 
-int Video::addTimer(TimerItem *item)
+void Video::clearTimer()
 {
-    /* XXX timer is protected by default and will not be cleared upon refresh.
-        Is that the desired behaviour ? */
-    return APE_timer_getid(
-        APE_timer_create(m_Net, item->delay, Video::display, item));
+    if (m_HasTimer) {
+        APE_timer_clearbyid(m_Net, m_TimerId, 1);
+        m_HasTimer = false;
+    }
 }
 
 bool Video::PacketQueue::push(AVPacket *packet)
@@ -1463,22 +1430,6 @@ void Video::PacketQueue::clear()
 
     m_Packets.clear();
     m_Bytes = 0;
-}
-
-void Video::clearTimers(bool reset)
-{
-    for (int i = 0; i < NIDIUM_VIDEO_BUFFER_SAMPLES; i++) {
-        if (m_Timers[i]->id != -1) {
-            APE_timer_clearbyid(m_Net, m_Timers[i]->id, 1);
-        }
-        if (reset) {
-            m_Timers[i]->id    = -1;
-            m_Timers[i]->delay = -1;
-        } else {
-            delete m_Timers[i];
-            m_Timers[i] = NULL;
-        }
-    }
 }
 
 void Video::flushBuffers()
@@ -1528,7 +1479,7 @@ void Video::closeFFMpeg()
 
 void Video::closeInternal(bool reset)
 {
-    this->clearTimers(reset);
+    this->clearTimer();
 
     if (m_ThreadCreated) {
         this->lockDecodeThread();
@@ -1611,8 +1562,11 @@ Video::~Video()
     The video went elsewhere in its file : what was being decoded is dropped
     (decode thread of the video, with its m_AudioLock).
 */
-void VideoAudioSource::restart()
+void VideoAudioSource::restart(double time)
 {
+    /* Where it is, until something is decoded */
+    m_Clock = time;
+
     avcodec_flush_buffers(m_CodecCtx);
     this->resetConverter();
     this->flushRing();
@@ -1631,11 +1585,27 @@ void VideoAudioSource::restart()
     m_DoNotProcess  = false;
 }
 
+void VideoAudioSource::wakeup()
+{
+    NIDIUM_PTHREAD_SIGNAL(&m_Video->m_BufferCond);
+}
+
 bool VideoAudioSource::buffer()
 {
     AVPacket *packet = m_Video->m_AudioQueue.pop();
 
     if (!packet) {
+        /*
+            The file has nothing more : the decoder gives what it holds,
+            and decode() then tells that the sound is over.
+        */
+        if (m_Video->m_Error == AVERROR_EOF && !m_Draining
+            && avcodec_send_packet(m_CodecCtx, nullptr) == 0) {
+            m_Draining = true;
+
+            return true;
+        }
+
         return false;
     }
 

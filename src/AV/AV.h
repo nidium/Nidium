@@ -353,9 +353,11 @@ public:
     AVDictionary *getMetadata();
     AVFormatContext *getAVFormatContext();
 
+    /* What a source asks to itself from its threads, for the main one to do */
     enum
     {
-        MSG_CLOSE
+        MSG_CLOSE,
+        MSG_PLAY
     };
 
     virtual ~AVSource() {};

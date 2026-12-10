@@ -503,6 +503,9 @@ void AVSource::onMessage(const SharedMessages::Message &msg)
         case MSG_CLOSE:
             this->close();
             break;
+        case MSG_PLAY:
+            this->play();
+            break;
     }
 }
 // }}}

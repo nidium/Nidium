@@ -31,9 +31,6 @@ namespace Nidium {
 namespace AV {
 
 #define NIDIUM_VIDEO_BUFFER_SAMPLES 16
-#define NIDIUM_VIDEO_AUDIO_SYNC_THRESHOLD 0.1
-#define NIDIUM_VIDEO_SYNC_THRESHOLD 0.01
-#define NIDIUM_VIDEO_NOSYNC_THRESHOLD 10.0
 #define NIDIUM_VIDEO_PACKET_BUFFER 64
 /*
     The packets read in advance are 64 of each stream. A file can have long
@@ -73,19 +70,6 @@ class Video : public AVSource
 
 public:
     Video(ape_global *n);
-
-    /*
-        A call to display() : a timer (|id|), or one to create when the video
-        plays again (|delay| alone). The timer gets its item, so that every
-        timer is known until it fires and none outlives the video.
-    */
-    struct TimerItem
-    {
-        int id;
-        int delay;
-        Video *video;
-        TimerItem() : id(-1), delay(-1), video(NULL){};
-    };
 
     /*
         The packets of a stream that wait for its decoder. A packet that is
@@ -131,12 +115,10 @@ public:
         Frame() : index(0), pts(0), serial(0){};
     };
 
-    TimerItem *m_Timers[NIDIUM_VIDEO_BUFFER_SAMPLES];
     PacketQueue m_AudioQueue;
     PacketQueue m_VideoQueue;
     /* What av_read_frame() fills (decode thread) */
     AVPacket *m_ReadPacket = nullptr;
-    int m_TimerIdx;
 
     ape_global *m_Net;
     VideoAudioSource *m_AudioSource;
@@ -144,15 +126,12 @@ public:
     VideoCallback m_FrameCbk;
     void *m_FrameCbkArg;
 
-    bool m_Shutdown;
-
-    double m_FrameTimer;
-    double m_LastPts;
-    double m_VideoClock;
-    double m_LastDelay;
-
-    bool m_Playing;
-    bool m_PlayWhenReady = false;
+    /* Shared by the main thread and the one that decodes */
+    std::atomic<bool> m_Shutdown;
+    /* The time of the picture that is displayed, or of the seek that looks for one */
+    std::atomic<double> m_LastPts;
+    std::atomic<bool> m_Playing;
+    std::atomic<bool> m_PlayWhenReady{ false };
 
     int m_Width;
     int m_Height;
@@ -258,19 +237,32 @@ private:
 
     bool processAudio();
     bool processVideo();
-    bool processFrame(AVFrame *frame);
+    bool processFrame(AVFrame *frame, double pts);
     int acquireFrame();
     void releaseFrame(int index);
     int decodePacket(AVPacket *packet, AVFrame *frame);
     bool convertFrame(const AVFrame *frame, AVFrame *dst);
     void setupHardwareDecoding(const AVCodec *codec);
 
-    int64_t syncVideo(int64_t pts);
-    double getPts(AVFrame *frame);
+    double getPts(const AVFrame *frame);
+
+    /*
+        Main thread. The one timer that calls displayFrame(), the clock
+        pictures are displayed on (see clockNow()), and whether the next
+        picture is displayed whatever its time : the first one after
+        play(), the one of a seek, of nextFrame().
+    */
+    uint64_t m_TimerId = 0;
+    bool m_HasTimer    = false;
+    double m_ClockBase = 0;
+    double m_ClockTime = 0;
+    bool m_ShowNext    = false;
+
     void scheduleDisplay(int delay);
-    void scheduleDisplay(int delay, bool force);
-    int addTimer(TimerItem *item);
-    void clearTimers(bool reset);
+    void clearTimer();
+    double clockNow();
+    bool peekFrame(Frame *frame, int offset);
+    void takeFrame();
     void flushBuffers();
     void lockDecodeThread();
     void unlockDecodeThread();
@@ -286,11 +278,23 @@ public:
         : AudioSource(out, video->m_Audio, external), m_Video(video){};
 
     /* Takes the next packet of sound the video read */
-    bool buffer();
-    void restart();
+    bool buffer() override;
+    void restart(double time);
+    /*
+        Never keeps the graph waiting : the sound of a video that has none
+        for now (a file with pictures only for a while, a slow disk) is
+        silent, the others go on. Its picture follows what is heard anyway.
+    */
+    bool isReady() override
+    {
+        return true;
+    }
 
 private:
     Video *m_Video;
+
+    /* The graph took a block : the thread of the video decodes the next */
+    void wakeup() override;
 };
 // }}}
 
