@@ -132,6 +132,15 @@ const genericFonts = {
     "-apple-system": "Helvetica Neue", "blinkmacsystemfont": "Helvetica Neue"
 };
 
+if (["mac", "osx", "darwin"].includes(`${require("OS").platform}`.toLowerCase())) {
+    /* The font of the system (San Francisco) has no family that is listed : CoreText knows it by these names */
+    for (const name of ["system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont"]) {
+        genericFonts[name] = ".AppleSystemUIFont";
+    }
+
+    genericFonts["ui-monospace"] = ".AppleSystemUIFontMonospaced";
+}
+
 /* The fonts of a font-family, as the system (or document.loadFont()) names them */
 function fontFamilies(list) {
     const families = [];

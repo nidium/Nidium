@@ -619,6 +619,9 @@ count isn't a goal). Ask before adding what no target application uses.
     paragraph the sizes that changed and puts the atoms where the lines have them; when something moved it
     returns true and the layout is computed again (`Frontend::Context`, 4 times at most per frame). An atom
     doesn't break in lines.
+  - `system-ui`, `-apple-system`, `ui-sans-serif` are the font of macOS (San Francisco, `.AppleSystemUIFont`
+    for CoreText: it has no family that is listed) and `ui-monospace` its monospaced one; `sans-serif` stays
+    Helvetica Neue. The form controls use `system-ui` by default.
   - The text properties that are applied: `font-family` (the whole list), `font-size`, `font-weight`,
     `font-style`, `color`, `line-height`, `letter-spacing`, `word-spacing`, `text-align` (`justify` too),
     `direction`, `white-space`, `text-transform`, `text-decoration-*` (but the thickness), `text-shadow`,
