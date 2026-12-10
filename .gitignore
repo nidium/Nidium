@@ -8,3 +8,6 @@ tests/jsautotest/autotests.js
 **.venv
 **.DS_Store
 .ctags
+# Fetched by tests/dom/setup.sh
+tests/dom/wpt
+tests/dom/apps/node_modules

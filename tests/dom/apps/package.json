@@ -1,0 +1,10 @@
+{
+  "name": "nidium-dom-targets",
+  "private": true,
+  "description": "The frameworks the DOM of nidium has to run, unmodified",
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vue": "3.5.47"
+  }
+}

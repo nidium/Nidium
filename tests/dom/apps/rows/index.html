@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>dom rows benchmark</title>
+<style>
+    body { font: 15px sans-serif; margin: 0; }
+    #rows { display: flex; flex-direction: column; }
+    .row { display: flex; flex-direction: row; }
+    .row.selected { background: #cde; }
+    .id { width: 80px; }
+    .label { flex-grow: 1; }
+</style>
+<pre id="out"></pre>
+<div id="rows"></div>
+<script src="rows.js"></script>
+<script>
+    runRowsBench(document.getElementById("rows"), (line) => {
+        document.getElementById("out").textContent += line + "\n";
+        console.log(line);
+    }).then(() => { document.title = "done"; });
+</script>

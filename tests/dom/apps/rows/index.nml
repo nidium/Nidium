@@ -1,0 +1,22 @@
+<application>
+    <meta>
+        <title>dom rows benchmark</title>
+        <viewport>800x600</viewport>
+    </meta>
+    <assets>
+        <script src="rows.js"></script>
+        <script>
+            window.addEventListener("ready", () => {
+                runRowsBench(document.getElementById("rows"), (line) => console.log(line)).then(
+                    () => process.exit(0),
+                    (e) => {
+                        console.log("BENCH failed: " + e);
+                        process.exit(1);
+                    });
+            });
+        </script>
+    </assets>
+    <layout>
+        <div id="rows"></div>
+    </layout>
+</application>

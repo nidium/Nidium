@@ -1,0 +1,13 @@
+<application>
+    <meta>
+        <title>web-platform-tests</title>
+        <viewport>800x600</viewport>
+    </meta>
+    <assets>
+        <script src="wpt-harness.js"></script>
+        <script src="wpt-run.js"></script>
+    </assets>
+    <layout>
+        <div id="log"></div>
+    </layout>
+</application>

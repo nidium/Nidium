@@ -1,0 +1,12 @@
+<application>
+    <meta>
+        <title>dom target vue-todo</title>
+        <viewport>480x640</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+    <layout>
+        <div id="app"></div>
+    </layout>
+</application>
