@@ -18,26 +18,37 @@ AudioNodeDelay::AudioNodeDelay(int inCount, int outCount, Audio *audio)
     m_Args[2] = new ExportsArgs("feedback", DOUBLE, FEEDBACK,
                                 AudioNodeDelay::argCallback);
 
-    m_DelayProcessor = new AudioProcessorDelay(
-        m_Audio->m_OutputParameters->m_SampleRate, 2000);
+    /* A delay line per channel : one for all would have their samples in turn */
+    for (int i = 0; i < inCount; i++) {
+        m_DelayProcessors.push_back(new AudioProcessorDelay(
+            m_Audio->m_OutputParameters->m_SampleRate, 2000));
 
-    this->setProcessor(0, m_DelayProcessor);
-    this->setProcessor(1, m_DelayProcessor);
+        this->setProcessor(i, m_DelayProcessors.back());
+    }
+}
+
+AudioNodeDelay::~AudioNodeDelay()
+{
+    for (AudioProcessorDelay *processor : m_DelayProcessors) {
+        delete processor;
+    }
 }
 
 void AudioNodeDelay::argCallback(AudioNode *node, int id, void *tmp, int size)
 {
     AudioNodeDelay *thiz = static_cast<AudioNodeDelay *>(node);
-    switch (id) {
-        case DELAY:
-            thiz->m_DelayProcessor->setDelay(*static_cast<int *>(tmp));
-            break;
-        case WET:
-            thiz->m_DelayProcessor->setWet(*static_cast<double *>(tmp));
-            break;
-        case FEEDBACK:
-            thiz->m_DelayProcessor->setFeedback(*static_cast<double *>(tmp));
-            break;
+    for (AudioProcessorDelay *processor : thiz->m_DelayProcessors) {
+        switch (id) {
+            case DELAY:
+                processor->setDelay(*static_cast<int *>(tmp));
+                break;
+            case WET:
+                processor->setWet(*static_cast<double *>(tmp));
+                break;
+            case FEEDBACK:
+                processor->setFeedback(*static_cast<double *>(tmp));
+                break;
+        }
     }
 }
 

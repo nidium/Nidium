@@ -16,8 +16,15 @@ AudioNodeGain::AudioNodeGain(int inCount, int outCount, Audio *audio)
         = new ExportsArgs("gain", DOUBLE, GAIN, AudioNodeGain::argCallback);
     m_GainProcessor = new AudioProcessorGain();
 
-    this->setProcessor(0, m_GainProcessor);
-    this->setProcessor(1, m_GainProcessor);
+    /* It keeps nothing of what goes through : one for all the channels */
+    for (int i = 0; i < inCount; i++) {
+        this->setProcessor(i, m_GainProcessor);
+    }
+}
+
+AudioNodeGain::~AudioNodeGain()
+{
+    delete m_GainProcessor;
 }
 
 void AudioNodeGain::argCallback(AudioNode *node, int id, void *tmp, int size)

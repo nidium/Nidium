@@ -243,3 +243,80 @@ Tests.registerAsync("Graph : a feedback loop is played", function(next) {
 
     source.open("AV/sine-48k.flac");
 }, 5000);
+
+/*
+    A click on each channel, at different times, through a delay node : each one comes back on its
+    channel, 100 ms later. (The two channels used to share one delay line.)
+*/
+Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("custom-source", 0, 2);
+    var delay = dsp.createNode("delay", 2, 2);
+    var meter = dsp.createNode("custom", 2, 2);
+    var mute = dsp.createNode("gain", 2, 2);
+    var target = dsp.createNode("target", 2, 0);
+    var clicks = null;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], delay.input[i]);
+        dsp.connect(delay.output[i], meter.input[i]);
+        dsp.connect(meter.output[i], mute.input[i]);
+        dsp.connect(mute.output[i], target.input[i]);
+    }
+
+    mute.set("gain", 0);
+    delay.set("delay", 100);
+    delay.set("feedback", 0.5);
+    delay.set("wet", 1);
+
+    // One sample at 1 on the left at the very start, one on the right 1000 samples later
+    source.assignProcessor(function(frames, scope) {
+        var at = this.at || 0;
+
+        for (var c = 0; c < 2; c++) {
+            for (var i = 0; i < frames.size; i++) {
+                frames.data[c][i] = (at + i == c * 1000) ? 1 : 0;
+            }
+        }
+
+        this.at = at + frames.size;
+    });
+
+    // Where the samples that aren't silence are, on each channel
+    meter.assignProcessor(function(frames, scope) {
+        var at = this.at || 0;
+        var found = this.found || (this.found = [[], []]);
+
+        for (var c = 0; c < 2; c++) {
+            for (var i = 0; i < frames.size; i++) {
+                if (frames.data[c][i] != 0 && found[c].length < 4) found[c].push(at + i);
+            }
+        }
+
+        this.at = at + frames.size;
+        this.send(found);
+    });
+
+    meter.addEventListener("message", function(msg) {
+        clicks = msg.data;
+    });
+
+    source.play();
+
+    setTimeout(function() {
+        var after = Math.round(0.1 * dsp.sampleRate);
+
+        source.stop();
+        source.assignProcessor(null);
+        meter.assignProcessor(null);
+
+        Assert(clicks !== null, "Nothing was played");
+        // The click, then its echo
+        Assert.equal(clicks[0][0], 0);
+        Assert.equal(clicks[0][1], after, "The echo of the left channel");
+        Assert.equal(clicks[1][0], 1000);
+        Assert.equal(clicks[1][1], 1000 + after, "The echo of the right channel");
+
+        next();
+    }, 600);
+}, 5000);

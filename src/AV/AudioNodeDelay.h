@@ -10,6 +10,8 @@
 #include "Audio.h"
 #include "AudioNode.h"
 
+#include <vector>
+
 #include "processor/Delay.h"
 
 namespace Nidium {
@@ -31,10 +33,10 @@ public:
 
     static void argCallback(AudioNode *node, int id, void *val, int size);
 
-    ~AudioNodeDelay(){};
+    ~AudioNodeDelay();
 
 private:
-    AudioProcessorDelay *m_DelayProcessor;
+    std::vector<AudioProcessorDelay *> m_DelayProcessors;
 };
 
 } // namespace AV

@@ -21,11 +21,12 @@ public:
         : m_Buffer(NULL), m_Delay(0), m_Wet(1), m_Feedback(0), m_BuffIndex(0),
           m_Idx(0), m_MaxDelay(maxDelay), m_SamplRate(sampleRate)
     {
-        int size = ceil(m_MaxDelay / 1000) * sampleRate;
+        /* m_MaxDelay is in milliseconds */
+        int size = static_cast<int>(ceil(m_MaxDelay / 1000.0) * sampleRate);
 
         m_Buffer     = static_cast<float *>(calloc(size, Audio::FLOAT32));
         m_BufferSize = size;
-        m_MaxSamples = m_BufferSize * 0.5;
+        m_MaxSamples = m_BufferSize;
 
         this->setWet(1);
         this->setDelay(0);
@@ -47,12 +48,16 @@ public:
 
     void setDelay(int delay)
     {
-        int size = ceil(m_MaxDelay / 1000) * m_SamplRate * Audio::FLOAT32;
-        memset(m_Buffer, 0.0, size);
+        memset(m_Buffer, 0, m_BufferSize * sizeof(float));
 
         m_Idx       = 0;
         m_Delay     = nidium_max(nidium_min(delay, m_MaxDelay), 1);
-        m_BuffIndex = ceil((m_Delay / 1000) * m_MaxSamples);
+        /* In samples */
+        m_BuffIndex = static_cast<int>(ceil((m_Delay / 1000) * m_SamplRate));
+
+        if (m_BuffIndex >= m_MaxSamples) {
+            m_BuffIndex = m_MaxSamples - 1;
+        }
     }
 
     void setFeedback(double feedback)

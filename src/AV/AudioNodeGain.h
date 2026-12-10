@@ -26,7 +26,7 @@ public:
 
     static void argCallback(AudioNode *node, int id, void *val, int size);
 
-    ~AudioNodeGain(){};
+    ~AudioNodeGain();
 
 private:
     AudioProcessorGain *m_GainProcessor;
