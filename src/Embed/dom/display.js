@@ -977,6 +977,9 @@ class Display {
         this.buttons = 0;
         this.clicks = 0;
         this.lastClick = 0;
+        /* Where the last press was */
+        this.downX = 0;
+        this.downY = 0;
 
         /* Text fields : the one whose text the mouse selects, and the caret, which blinks */
         this.selecting = null;
@@ -3105,9 +3108,16 @@ class Display {
             case "mousedown": {
                 const now = performance.now();
 
-                /* How many clicks in a row */
-                this.clicks = now - this.lastClick < 500 && this.down === target ? this.clicks + 1 : 1;
+                /*
+                    How many clicks in a row : presses that follow each other at the same place. One a
+                    bit further starts something else (a selection made right after a click).
+                */
+                const near = Math.abs(native.x - this.downX) <= 4 && Math.abs(native.y - this.downY) <= 4;
+
+                this.clicks = now - this.lastClick < 500 && this.down === target && near ? this.clicks + 1 : 1;
                 this.lastClick = now;
+                this.downX = native.x;
+                this.downY = native.y;
                 this.buttons |= 1 << (button == 1 ? 2 : (button == 2 ? 1 : 0));
                 this.down = target;
 

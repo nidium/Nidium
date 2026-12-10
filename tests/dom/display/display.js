@@ -302,9 +302,14 @@ window.addEventListener("load", async () => {
         press(field, 4, 10);
         press(field, 4, 10, "mouseup");
         check("a click gives the focus and puts the caret", document.activeElement === field && state(field) == "abc!|0,0", true);
-        press(field, 12, 10);
-        press(field, 12, 10, "mouseup");
+        press(field, 6, 10);
+        press(field, 6, 10, "mouseup");
         check("a second click selects the word", state(field), "abc!|0,3");
+        press(field, 300, 10);
+        press(field, 300, 10, "mouseup");
+        check("a press further isn't a third click : the caret goes there", state(field), "abc!|4,4");
+        press(field, 4, 10);
+        press(field, 4, 10, "mouseup");
         press(area, 4, 4);
         press(area, 140, 4, "mousemove");
         press(area, 140, 4, "mouseup");

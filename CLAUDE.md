@@ -613,7 +613,8 @@ count isn't a goal). Ask before adding what no target application uses.
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
   laid out, `position: fixed` is `absolute`, no `z-index`, transforms.
   `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM
-  (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`.
+  (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`. Clicks
+  in a row (`detail`: a word, a line) are presses at the same place, 4 pixels at most from the one before.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
 - Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`, what the old
   framework uses: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
