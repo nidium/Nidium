@@ -13,6 +13,7 @@ const tree = require("./tree.js");
 const html = require("./html.js");
 const documents = require("./document.js");
 const selectors = require("./selectors.js");
+const focus = require("./focus.js");
 const DOMException = require("./DOMException.js");
 const { finishInterface } = require("./events.js");
 
@@ -77,7 +78,12 @@ Object.defineProperty(Element.prototype, "webkitMatchesSelector", {
 });
 
 /* The states that aren't in the attributes */
-selectors.hooks.isFocused = (element) => element[s_Doc][documents.symbols.s_Active] === element;
+selectors.hooks.isFocused = (element) => element[s_Doc][focus.symbols.s_Active] === element;
+selectors.hooks.isFocusVisible = (element) => {
+    const doc = element[s_Doc];
+
+    return doc[focus.symbols.s_Active] === element && doc[focus.symbols.s_Visible] === true;
+};
 
 selectors.hooks.isChecked = (element) => {
     if (element[s_NS] !== HTML_NS) {

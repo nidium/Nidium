@@ -15,6 +15,7 @@ const DOMException = require("./DOMException.js");
 const events = require("./events.js");
 const tree = require("./tree.js");
 const style = require("./style.js");
+const focusing = require("./focus.js");
 
 const { Element, DocumentFragment, HTMLCollection } = tree;
 const { defineEventHandler, finishInterface } = events;
@@ -272,6 +273,14 @@ class HTMLElement extends Element {
 
     set contentEditable(value) {
         setAttr(this, "contenteditable", `${value}`);
+    }
+
+    focus(options = undefined) {
+        focusing.focus(this);
+    }
+
+    blur() {
+        focusing.blur(this);
     }
 
     /* A click made by a script : the event, as if the user had clicked */
@@ -763,6 +772,186 @@ function control(cls) {
     });
 }
 
+/* {{{ The selection of a text control */
+/* {start, end, direction} in the value : undefined until something asks, the caret is then at the end */
+const s_Selection = Symbol("selection");
+
+/* The value of a control, whatever a script defined on the element (React wraps the property) */
+function rawValue(element) {
+    return (element[s_Local] === "textarea" ? textAreaValue : inputValue).call(element);
+}
+
+/* True for the controls that have a text to select */
+function hasSelection(element) {
+    return element[s_Local] === "textarea" || focusing.textTypes.has(element.type);
+}
+
+function selectionOf(element) {
+    const length = rawValue(element).length;
+    let selection = element[s_Selection];
+
+    if (selection === undefined) {
+        selection = element[s_Selection] = { start: length, end: length, direction: "none" };
+    } else if (selection.end > length) {
+        selection.end = length;
+        selection.start = Math.min(selection.start, length);
+    }
+
+    return selection;
+}
+
+function setSelection(element, start, end, direction = "none") {
+    const selection = selectionOf(element);
+    const length = rawValue(element).length;
+
+    end = Math.min(end, length);
+    start = Math.min(start, end);
+
+    if (direction !== "forward" && direction !== "backward") {
+        direction = "none";
+    }
+
+    if (selection.start !== start || selection.end !== end || selection.direction !== direction) {
+        selection.start = start;
+        selection.end = end;
+        selection.direction = direction;
+
+        controlChanged(element);
+    }
+}
+
+/* What the user typed : the value and where the caret is, without the events (see editing.js) */
+function setText(element, value, start, end, direction = "none") {
+    element[s_Value] = value;
+    element[s_Selection] = { start: Math.min(start, end, value.length), end: Math.min(end, value.length), direction };
+
+    controlChanged(element);
+}
+
+function toOffset(value) {
+    value = Number(value);
+
+    return Number.isNaN(value) || value < 0 ? 0 : (value > 0xFFFFFFFF ? 0xFFFFFFFF : Math.floor(value));
+}
+
+function needSelection(element) {
+    if (!hasSelection(element)) {
+        throw new DOMException("This control has no text to select", "InvalidStateError");
+    }
+}
+
+function textControl(cls) {
+    Object.defineProperties(cls.prototype, {
+        selectionStart: {
+            get() {
+                return hasSelection(this) ? selectionOf(this).start : null;
+            },
+            set(value) {
+                needSelection(this);
+
+                const selection = selectionOf(this);
+                const start = toOffset(value);
+
+                setSelection(this, start, Math.max(selection.end, start), selection.direction);
+            },
+            enumerable: true, configurable: true
+        },
+        selectionEnd: {
+            get() {
+                return hasSelection(this) ? selectionOf(this).end : null;
+            },
+            set(value) {
+                needSelection(this);
+
+                const selection = selectionOf(this);
+
+                setSelection(this, selection.start, toOffset(value), selection.direction);
+            },
+            enumerable: true, configurable: true
+        },
+        selectionDirection: {
+            get() {
+                return hasSelection(this) ? selectionOf(this).direction : null;
+            },
+            set(value) {
+                needSelection(this);
+
+                const selection = selectionOf(this);
+
+                setSelection(this, selection.start, selection.end, `${value}`);
+            },
+            enumerable: true, configurable: true
+        },
+        setSelectionRange: {
+            value: function setSelectionRange(start, end, direction = "none") {
+                needSelection(this);
+                setSelection(this, toOffset(start), toOffset(end), `${direction}`);
+            },
+            writable: true, enumerable: true, configurable: true
+        },
+        select: {
+            value: function select() {
+                if (hasSelection(this)) {
+                    setSelection(this, 0, 0xFFFFFFFF);
+                }
+            },
+            writable: true, enumerable: true, configurable: true
+        },
+        setRangeText: {
+            value: function setRangeText(replacement, start = undefined, end = undefined, mode = "preserve") {
+                needSelection(this);
+
+                const selection = selectionOf(this);
+                const value = rawValue(this);
+
+                replacement = `${replacement}`;
+
+                if (arguments.length < 2) {
+                    start = selection.start;
+                    end = selection.end;
+                } else {
+                    start = toOffset(start);
+                    end = toOffset(end);
+                }
+
+                if (start > end) {
+                    throw new DOMException("The start of the range is after its end", "IndexSizeError");
+                }
+
+                start = Math.min(start, value.length);
+                end = Math.min(end, value.length);
+
+                const after = start + replacement.length;
+                let from = selection.start, to = selection.end;
+
+                switch (`${mode}`) {
+                    case "select":
+                        from = start;
+                        to = after;
+                        break;
+                    case "start":
+                        from = to = start;
+                        break;
+                    case "end":
+                        from = to = after;
+                        break;
+                    default: {
+                        /* What was selected stays so, where it is now */
+                        const delta = replacement.length - (end - start);
+
+                        from = from > end ? from + delta : Math.min(from, start);
+                        to = to > end ? to + delta : (to > start ? after : to);
+                    }
+                }
+
+                setText(this, value.slice(0, start) + replacement + value.slice(end), from, to, selection.direction);
+            },
+            writable: true, enumerable: true, configurable: true
+        }
+    });
+}
+/* }}} */
+
 const inputTypes = ["hidden", "text", "search", "tel", "url", "email", "password", "date", "month", "week", "time",
                     "datetime-local", "number", "range", "color", "checkbox", "radio", "file", "submit", "image",
                     "reset", "button"];
@@ -809,9 +998,18 @@ class HTMLInputElement extends HTMLElement {
                     throw new DOMException("The value of a file input can only be emptied", "InvalidStateError");
                 }
                 break;
-            default:
+            default: {
+                const old = this.value;
+
                 this[s_Value] = value.replace(/[\r\n]/g, "");
+
+                if (old !== this[s_Value]) {
+                    /* The caret goes after the new text */
+                    this[s_Selection] = undefined;
+                }
+
                 controlChanged(this);
+            }
         }
     }
 
@@ -871,8 +1069,6 @@ class HTMLInputElement extends HTMLElement {
     get files() {
         return null;
     }
-
-    select() {}
 
     [s_AttrChanged](name, oldValue, value) {
         super[s_AttrChanged](name, oldValue, value);
@@ -1021,6 +1217,8 @@ function controlChanged(element) {
     }
 }
 
+const inputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get;
+
 define("HTMLInputElement", ["input"], HTMLInputElement);
 control(HTMLInputElement);
 reflectEnumerated(HTMLInputElement, "type", "type", inputTypes, "text");
@@ -1043,21 +1241,7 @@ reflectInteger(HTMLInputElement, "minLength", -1, "minlength", 0);
 reflectInteger(HTMLInputElement, "size", 20, "size", 1);
 reflectURL(HTMLInputElement, "src");
 
-/* The selection of the text, which only the edited control has */
-for (const name of ["selectionStart", "selectionEnd"]) {
-    Object.defineProperty(HTMLInputElement.prototype, name, {
-        get() {
-            return this.value.length;
-        },
-        set(value) {},
-        enumerable: true, configurable: true
-    });
-}
-
-Object.defineProperties(HTMLInputElement.prototype, {
-    selectionDirection: { value: "none", writable: true, enumerable: true, configurable: true },
-    setSelectionRange: { value: function setSelectionRange() {}, writable: true, enumerable: true, configurable: true }
-});
+textControl(HTMLInputElement);
 
 class HTMLTextAreaElement extends HTMLElement {
     constructor() {
@@ -1072,7 +1256,14 @@ class HTMLTextAreaElement extends HTMLElement {
     }
 
     set value(value) {
-        this[s_Value] = value === null ? "" : `${value}`;
+        const old = this.value;
+
+        this[s_Value] = (value === null ? "" : `${value}`).replace(/\r\n?/g, "\n");
+
+        if (old !== this[s_Value]) {
+            this[s_Selection] = undefined;
+        }
+
         controlChanged(this);
     }
 
@@ -1092,10 +1283,6 @@ class HTMLTextAreaElement extends HTMLElement {
         return "textarea";
     }
 
-    select() {}
-
-    setSelectionRange() {}
-
     [s_ChildrenChanged]() {
         if (this[s_Value] === null) {
             controlChanged(this);
@@ -1106,6 +1293,8 @@ class HTMLTextAreaElement extends HTMLElement {
         copy[s_Value] = this[s_Value];
     }
 }
+
+const textAreaValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").get;
 
 define("HTMLTextAreaElement", ["textarea"], HTMLTextAreaElement);
 control(HTMLTextAreaElement);
@@ -1120,15 +1309,7 @@ reflectInteger(HTMLTextAreaElement, "cols", 20, "cols", 1);
 reflectInteger(HTMLTextAreaElement, "maxLength", -1, "maxlength", 0);
 reflectInteger(HTMLTextAreaElement, "minLength", -1, "minlength", 0);
 
-for (const name of ["selectionStart", "selectionEnd"]) {
-    Object.defineProperty(HTMLTextAreaElement.prototype, name, {
-        get() {
-            return this.value.length;
-        },
-        set(value) {},
-        enumerable: true, configurable: true
-    });
-}
+textControl(HTMLTextAreaElement);
 
 const HTMLButtonElement = define("HTMLButtonElement", ["button"]);
 
@@ -1466,6 +1647,7 @@ class HTMLLabelElement extends HTMLElement {
             return;
         }
 
+        focusing.focus(target);
         target.click();
     }
 }
@@ -1587,4 +1769,7 @@ function classOf(local) {
     return local.includes("-") && /^[a-z]/.test(local) ? HTMLElement : interfaces.HTMLUnknownElement;
 }
 
-module.exports = { interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked } };
+module.exports = {
+    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked },
+    internals: { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner }
+};

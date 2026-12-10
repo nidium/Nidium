@@ -11,13 +11,18 @@
 */
 
 const events = require("./events.js");
+const tree = require("./tree.js");
 const html = require("./html.js");
 const uievents = require("./uievents.js");
 const platform = require("./platform.js");
+const focusing = require("./focus.js");
+const editing = require("./editing.js");
 
 const { EventTarget, Event, defineEventHandler, finishInterface, fire } = events;
 const { s_Listeners } = events.symbols;
 const { KeyboardEvent } = uievents.interfaces;
+const { s_Local, s_NS } = tree.symbols;
+const { HTML_NS } = tree.constants;
 
 class Window extends EventTarget {
     constructor() {
@@ -90,6 +95,63 @@ function fireKey(doc, type, native) {
         metaKey: Boolean(native.metaKey)
     }));
 }
+
+/* True when a key pressed on |target| is a click on it : Enter, or the space bar */
+function activates(target, space) {
+    if (target[s_NS] !== HTML_NS) {
+        return false;
+    }
+
+    switch (target[s_Local]) {
+        case "button": case "summary":
+            return true;
+        case "a": case "area":
+            return !space && target.hasAttribute("href");
+        case "input": {
+            const type = target.type;
+
+            return ["button", "submit", "reset", "image", "file", "color"].includes(type)
+                   || (space && (type == "checkbox" || type == "radio"));
+        }
+        default:
+            return false;
+    }
+}
+
+/* What is clicked when the space bar is released */
+let pressed = null;
+
+/* What a key does when no listener refused : true when it did something */
+function keyDefault(doc, native) {
+    const target = focusing.activeOf(doc);
+
+    if (target !== null && editing.keydown(target, native)) {
+        return true;
+    }
+
+    const plain = !native.ctrlKey && !native.metaKey && !native.altKey;
+    const code = native.keyCode | 0;
+
+    if (code == 9 && plain) {
+        return focusing.next(doc, Boolean(native.shiftKey));
+    }
+
+    if (target === null || !plain) {
+        return false;
+    }
+
+    if (code == 13 && activates(target, false)) {
+        target.click();
+        return true;
+    }
+
+    if (code == 32 && activates(target, true)) {
+        pressed = target;
+        return true;
+    }
+
+    return false;
+}
 /* }}} */
 
 function expose(name, value) {
@@ -102,22 +164,48 @@ function install(doc) {
 
     /* What nidium fires on its window, with its own events */
     listen.call(globalThis, "keydown", (native) => {
-        if (!fireKey(doc, "keydown", native) && typeof native.preventDefault == "function") {
+        focusing.usingKeyboard(true);
+
+        if ((!fireKey(doc, "keydown", native) || keyDefault(doc, native)) && typeof native.preventDefault == "function") {
             native.preventDefault();
         }
     });
 
     listen.call(globalThis, "keyup", (native) => {
-        fireKey(doc, "keyup", native);
+        const target = pressed;
+
+        pressed = null;
+
+        if (fireKey(doc, "keyup", native) && native.keyCode == 32 && target !== null
+            && focusing.activeOf(doc) === target) {
+            target.click();
+        }
     });
 
+    /* Text that was typed : it goes in the field that has the focus */
     listen.call(globalThis, "keypress", (native) => {
         const char = `${native.char}`;
+        const code = char.codePointAt(0) || 0;
 
-        fire(keyTarget(doc), new KeyboardEvent("keypress", {
+        const allowed = fire(keyTarget(doc), new KeyboardEvent("keypress", {
             bubbles: true, cancelable: true, composed: true, view: globalThis,
-            key: char, charCode: char.codePointAt(0) || 0, keyCode: char.codePointAt(0) || 0
+            key: char, charCode: code, keyCode: code
         }));
+
+        const target = focusing.activeOf(doc);
+
+        if (allowed && target !== null && code >= 32 && code != 127) {
+            editing.insert(target, char);
+        }
+    });
+
+    /* Text that is being composed (see editing.js) */
+    expose("_ontextedit", (native) => {
+        const target = focusing.activeOf(doc);
+
+        if (target !== null) {
+            editing.compose(target, `${native.val}`, typeof native.start == "number" ? native.start : -1);
+        }
     });
 
     Object.setPrototypeOf(globalThis, Window.prototype);

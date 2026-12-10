@@ -5,8 +5,8 @@ What tells how far the DOM of nidium (`src/Embed`) is from what the frameworks o
 - **web-platform-tests**: the tests the browsers share (https://github.com/web-platform-tests/wpt), for the parts
   nidium implements. `wpt.expected` lists the files that are run, with the number of tests each one passes today.
 - **targets** (`apps/react-todo`, `apps/vue-todo`): the same todo application written with React and with Vue, as
-  published on npm, driven through the DOM by `apps/drive.js` in 7 stages (load, render, attributes, click, list,
-  input, unmount).
+  published on npm, driven through the DOM by `apps/drive.js` in 8 stages (load, render, attributes, click, list,
+  input, keys, unmount). "keys" is the user typing: the focus, then what nidium gets from the keyboard.
 - **bench** (`apps/rows`): rows created, updated, swapped and removed with the DOM API alone. `index.html` runs the
   same file in a browser, to compare.
 
@@ -46,13 +46,13 @@ One after the other in the same application (`wpt.nml`), not one document each a
 
 ## Numbers
 
-| | 2026-12-10, before the new DOM | step 2: globals of the window | step 3: nodes | step 4: events | step 5: selectors | step 5: HTML parser | step 6: styles | markup read as XML |
-|---|---|---|---|---|---|---|---|---|
-| web-platform-tests | 43 of 4830 tests, in 481 files | 9462 of 22084 | 12096 of 23787 | 12246 of 23787 | 16006 of 28255 | 22404 of 34665, in 557 files | 29736 of 43243, in 1177 files | 21610 of 35613, in 1102 files |
-| react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: the container isn't a DOM element | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 | 7/7 |
-| vue-todo | 0/7: `process.env` is undefined | 0/7: stops creating a `<template>` | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 | 7/7 |
-| bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | | | | | | |
-| bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | | | | | | |
+| | 2026-12-10, before the new DOM | step 2: globals of the window | step 3: nodes | step 4: events | step 5: selectors | step 5: HTML parser | step 6: styles | markup read as XML | step 8: focus and text fields |
+|---|---|---|---|---|---|---|---|---|---|
+| web-platform-tests | 43 of 4830 tests, in 481 files | 9462 of 22084 | 12096 of 23787 | 12246 of 23787 | 16006 of 28255 | 22404 of 34665, in 557 files | 29736 of 43243, in 1177 files | 21610 of 35613, in 1102 files | 21623 of 35617 |
+| react-todo | 0/7: `require("react")` doesn't look in `node_modules` | 1/7: the container isn't a DOM element | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 | 7/7 | 8/8: a stage types in the field with the keyboard |
+| vue-todo | 0/7: `process.env` is undefined | 0/7: stops creating a `<template>` | 1/7: renders; the driver needs `querySelector` | same | 7/7 | 7/7 | 7/7 | 7/7 | 8/8: a stage types in the field with the keyboard |
+| bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | | | | | | | |
+| bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | | | | | | | |
 
 The tests are there to catch regressions, not as a goal: the DOM is what React and Vue need, not the one of a
 browser. The numbers went down on purpose when the HTML parser was removed (the `dom-web-spec` branch keeps it,

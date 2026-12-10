@@ -520,8 +520,8 @@ skip css/selectors/attribute-selectors/attribute-case/syntax.html
 5/5 css/selectors/first-child.html
 9/9 css/selectors/first-of-type.html
 0/2 css/selectors/focus-display-none-001.html
-0/1 css/selectors/focus-in-focus-event-001.html
-0/1 css/selectors/focus-in-focusin-event-001.html
+3/3 css/selectors/focus-in-focus-event-001.html
+3/3 css/selectors/focus-in-focusin-event-001.html
 skip css/selectors/focus-visible-001.html
 skip css/selectors/focus-visible-002.html
 skip css/selectors/focus-visible-003.html
@@ -566,12 +566,12 @@ skip css/selectors/focus-visible-script-focus-015.html
 skip css/selectors/focus-visible-script-focus-018.html
 skip css/selectors/focus-visible-script-focus-019.html
 skip css/selectors/focus-visible-script-focus-020.html
-3/12 css/selectors/focus-within-009.html
+1/12 css/selectors/focus-within-009.html
 0/2 css/selectors/focus-within-display-none-001.html
 0/0 css/selectors/focus-within-focus-move.html
 0/0 css/selectors/focus-within-removal.html
 0/3 css/selectors/focus-within-toplayer-001.html
-0/2 css/selectors/focus-within.html
+2/2 css/selectors/focus-within.html
 19/19 css/selectors/forgiving-selector-list-comma-in-block.html
 0/1 css/selectors/has-argument-with-explicit-scope.html
 0/2 css/selectors/has-basic.html
@@ -641,7 +641,7 @@ skip css/selectors/hover-toplayer-001.html
 0/2 css/selectors/invalidation/empty-pseudo-in-has.html
 0/2 css/selectors/invalidation/enabled-disabled.html
 0/2 css/selectors/invalidation/first-child-last-child.html
-0/5 css/selectors/invalidation/focus-pseudo-classes-when-ancestor-changes.html
+5/5 css/selectors/invalidation/focus-pseudo-classes-when-ancestor-changes.html
 skip css/selectors/invalidation/fullscreen-pseudo-class-in-has.html
 0/2 css/selectors/invalidation/has-complexity.html
 0/1 css/selectors/invalidation/has-css-nesting-shared.html
@@ -1095,7 +1095,7 @@ skip dom/nodes/Element-webkitMatchesSelector.html
 26/26 dom/nodes/getElementsByClassName-whitespace-class-names.html
 14/14 dom/nodes/insert-adjacent.html
 skip dom/nodes/insertBefore-iframe-crash.html
-0/2 dom/nodes/insertion-removing-steps/blur-event.window.js
+2/2 dom/nodes/insertion-removing-steps/blur-event.window.js
 skip dom/nodes/insertion-removing-steps/change-event.window.js
 0/4 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 0/4 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js

@@ -168,6 +168,18 @@ function ready(layout) {
     setReadyState("interactive");
     events.fire(main, new events.Event("DOMContentLoaded", { bubbles: true }));
     setReadyState("complete");
+
+    try {
+        /* The element of the layout that asks for the focus */
+        const first = main.querySelector("[autofocus]");
+
+        if (first !== null && typeof first.focus == "function") {
+            first.focus();
+        }
+    } catch (e) {
+        events.report(e);
+    }
+
     windows.loaded(main);
 }
 

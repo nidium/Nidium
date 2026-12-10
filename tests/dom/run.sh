@@ -38,9 +38,9 @@ if [ "$what" = all ] || [ "$what" = wpt ]; then
     run 900 wpt.nml "$@" || status=1
 fi
 
-# The stages each target is expected to pass (of 7) : raise them when the DOM gets better
+# The stages each target is expected to pass (of 8) : raise them when the DOM gets better
 if [ "$what" = all ] || [ "$what" = targets ]; then
-    for target in react-todo:7 vue-todo:7; do
+    for target in react-todo:8 vue-todo:8; do
         name=${target%:*}
         expected=${target#*:}
         line=$(run 60 "apps/$name/index.nml" | grep -a '^TARGET' | head -1)

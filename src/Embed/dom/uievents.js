@@ -398,6 +398,65 @@ const readFocus = attributes(FocusEvent, { relatedTarget: [null, toObject] });
 finishInterface(FocusEvent, "FocusEvent");
 /* }}} */
 
+/* {{{ ClipboardEvent */
+const s_Data = Symbol("data");
+
+function formatOf(format) {
+    format = `${format}`.toLowerCase();
+
+    return format == "text" ? "text/plain" : format;
+}
+
+/* What a "copy", "cut" or "paste" event carries : strings by their type, text is "text/plain" */
+class DataTransfer {
+    constructor() {
+        this[s_Data] = new Map();
+        this.dropEffect = "none";
+        this.effectAllowed = "none";
+    }
+
+    get types() {
+        return [...this[s_Data].keys()];
+    }
+
+    get files() {
+        return [];
+    }
+
+    getData(format) {
+        const data = this[s_Data].get(formatOf(format));
+
+        return data === undefined ? "" : data;
+    }
+
+    setData(format, data) {
+        this[s_Data].set(formatOf(format), `${data}`);
+    }
+
+    clearData(format = undefined) {
+        if (format === undefined) {
+            this[s_Data].clear();
+        } else {
+            this[s_Data].delete(formatOf(format));
+        }
+    }
+}
+
+finishInterface(DataTransfer, "DataTransfer");
+
+class ClipboardEvent extends Event {
+    constructor(type, init = undefined) {
+        need(arguments.length, "ClipboardEvent");
+        super(type, init);
+        readClipboard(this, init);
+    }
+}
+
+const readClipboard = attributes(ClipboardEvent, { clipboardData: [null, toObject] });
+
+finishInterface(ClipboardEvent, "ClipboardEvent");
+/* }}} */
+
 /* {{{ Touches */
 class Touch {
     constructor(init) {
@@ -529,6 +588,7 @@ function setOffset(event, x, y) {
 module.exports = {
     interfaces: {
         UIEvent, MouseEvent, WheelEvent, PointerEvent, KeyboardEvent, InputEvent, CompositionEvent, FocusEvent,
+        ClipboardEvent, DataTransfer,
         Touch, TouchEvent, SubmitEvent, ProgressEvent, AnimationEvent, TransitionEvent, PromiseRejectionEvent
     },
     setOffset

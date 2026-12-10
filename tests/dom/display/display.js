@@ -55,7 +55,7 @@ window.addEventListener("load", async () => {
         check("flex item with its class", pixel(200, 25), "255,200,0");
         check("border", pixel(22, 72), "200,0,0");
         check("background", pixel(30, 80), "0,160,0");
-        check("absolute box", pixel(380, 400), "128,0,128");
+        check("absolute box", pixel(380, 500), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
         check("block with margin, border and padding", rect(card), "20,70 360x48");
         check("inline-block keeps the width of its content", boxOf(button).canvas.getDimensions().width < 100, true);
@@ -170,6 +170,157 @@ window.addEventListener("load", async () => {
         bold.style.display = "";
         await draw();
         check("and a part of the text again", boxOf(inl).runs.length == 1 && boxOf(bold).canvas === null, true);
+
+        /* {{{ The focus and the text fields : what nidium gets from the keyboard */
+        const field = document.getElementById("field"), area = document.getElementById("area");
+        const link = document.getElementById("link"), send = document.getElementById("send");
+        const key = (keyCode, mods = {}) => {
+            window.fireEvent("keydown", Object.assign({ keyCode }, mods));
+            window.fireEvent("keyup", Object.assign({ keyCode }, mods));
+        };
+        const type = (char) => window.fireEvent("keypress", { char });
+        const state = (control) => `${control.value}|${control.selectionStart},${control.selectionEnd}`;
+        const seen = [];
+        let clipboard = "";
+
+        /* Not the clipboard of who runs the tests */
+        document.setPasteBuffer = (text) => { clipboard = text; };
+        document.getPasteBuffer = () => clipboard;
+
+        for (const name of ["focusin", "focusout", "input", "change", "submit", "compositionend"]) {
+            document.addEventListener(name, (ev) => {
+                seen.push(`${name} ${ev.target.id}${ev.inputType ? " " + ev.inputType : ""}`);
+
+                if (name == "submit") {
+                    ev.preventDefault();
+                }
+            });
+        }
+
+        field.focus();
+        check("focus()", document.activeElement === field && field.matches(":focus") && field.matches(":focus-visible")
+                         && document.getElementById("form").matches(":focus-within"), true);
+        check("the caret is after the value", state(field), "abc|3,3");
+
+        type("d");
+        type("👨‍👩‍👧");
+        check("typed text", state(field), "abcd👨‍👩‍👧|12,12");
+        key(8);
+        check("backspace deletes a whole emoji", state(field), "abcd|4,4");
+        key(37);
+        key(37, { shiftKey: true });
+        check("the arrows move the caret and select", state(field) + field.selectionDirection, "abcd|2,3backward");
+        type("X");
+        check("what is typed replaces the selection", state(field), "abXd|3,3");
+        key(90, { metaKey: true });
+        check("undo", state(field), "abcd|2,3");
+        key(65, { metaKey: true });
+        key(88, { metaKey: true });
+        check("select all and cut", state(field) + clipboard, "|0,0abcd");
+        key(86, { metaKey: true });
+        key(86, { metaKey: true });
+        check("paste", state(field), "abcdabcd|8,8");
+        key(8, { altKey: true });
+        type("é");
+        check("a word is deleted", state(field), "é|1,1");
+        window._ontextedit({ val: "´", start: 1, length: 0 });
+        check("a text that is composed", state(field), "é´|2,2");
+        window._ontextedit({ val: "", start: 0, length: 0 });
+        type("ê");
+        check("and what it gives", state(field), "éê|2,2");
+        check("the events of a field", seen.join(", "),
+              "focusout cb, focusin field, input field insertText, input field insertText, input field deleteContentBackward, "
+              + "input field insertText, input field historyUndo, input field deleteByCut, input field insertFromPaste, "
+              + "input field insertFromPaste, input field deleteWordBackward, input field insertText, "
+              + "input field insertCompositionText, input field insertCompositionText, compositionend field, "
+              + "input field insertText");
+        seen.length = 0;
+
+        /* What is drawn : the selection behind the text, the caret after it */
+        const shown = boxOf(field);
+        /* Its text is after its border and its padding (1 and 2 pixels), in the middle of its height */
+        const origin = () => {
+            const at = shown.canvas.getDimensions(), paragraph = shown.field.paragraph;
+
+            return { left: at.aleft + 3 - shown.field.x, top: at.atop + (at.height - paragraph.height) / 2, paragraph };
+        };
+
+        field.select();
+        await draw();
+
+        let from = origin();
+        let glyphs = from.paragraph.rects(0, 2);
+        let color = pixel(from.left + glyphs[0] + 1, from.top + glyphs[1] + 1).split(",").map(Number);
+
+        check("the selection is drawn", color[0] < 200 && color[2] > 240, true);
+        key(36);
+        key(39);
+        key(39);
+        await draw();
+        from = origin();
+
+        const caret = from.paragraph.caret(2);
+
+        check("the caret is drawn", pixel(from.left + caret[0], from.top + caret[1] + caret[2] / 2), "0,0,0");
+        field.value = "a value that is much longer than its field";
+        key(35);
+        await draw();
+        check("a field scrolls to its caret", shown.field.x > 100, true);
+        field.value = "abc";
+        type("!");
+        seen.length = 0;
+
+        /* Tab : the next element that takes the focus */
+        key(9);
+        check("the Tab key", document.activeElement === area && area.matches(":focus-visible"), true);
+        check("a field that was left", seen.join(", "), "change field, focusout field, focusin area");
+        key(38, { metaKey: true });
+        key(40);
+        type("2");
+        check("the caret goes down a line", state(area), "one\n2two|5,5");
+        key(35);
+        key(13);
+        type("3");
+        check("a line break", state(area), "one\n2two\n3|10,10");
+        key(9);
+        await draw();
+
+        const ring = boxOf(link).canvas.getDimensions();
+
+        check("the outline of what has the focus", document.activeElement === link
+              && pixel(ring.aleft - 2, ring.atop + ring.height / 2) == "255,0,255", true);
+        key(9, { shiftKey: true });
+        check("Tab with shift goes back", document.activeElement, area);
+
+        /* The mouse : the focus, the caret, a word */
+        const press = (node, x, y, type = "mousedown") => {
+            const at = boxOf(node).canvas.getDimensions();
+
+            viewport.fireEvent(type, { x: at.aleft + x, y: at.atop + y, target: boxOf(node).canvas, which: 1 });
+        };
+
+        press(field, 4, 10);
+        press(field, 4, 10, "mouseup");
+        check("a click gives the focus and puts the caret", document.activeElement === field && state(field) == "abc!|0,0", true);
+        press(field, 12, 10);
+        press(field, 12, 10, "mouseup");
+        check("a second click selects the word", state(field), "abc!|0,3");
+        press(area, 4, 4);
+        press(area, 140, 4, "mousemove");
+        press(area, 140, 4, "mouseup");
+        check("the mouse selects", state(area), "one\n2two\n3|0,3");
+        press(inl, 2, 2);
+        press(inl, 2, 2, "mouseup");
+        check("a click elsewhere takes the focus away", document.activeElement, document.body);
+
+        /* Keys that are clicks */
+        seen.length = 0;
+        field.focus();
+        key(13);
+        send.focus();
+        key(32);
+        check("Enter in a field and the space bar on a button submit", seen.filter((name) => name.startsWith("submit")).length, 2);
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

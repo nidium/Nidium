@@ -40,11 +40,15 @@ const cascade = require("./cascade.js");
 const selectors = require("./selectors.js");
 const events = require("./events.js");
 const uievents = require("./uievents.js");
+const focusing = require("./focus.js");
+const editing = require("./editing.js");
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
 const { getAttr } = tree.internals;
 const { s_Value, s_Checked } = html.symbols;
+const { rawValue, selectionOf } = html.internals;
+const { s_Edit } = editing.symbols;
 const { valueOf, SUBTREE } = cascade;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
@@ -368,15 +372,57 @@ function setFont(ctx, text) {
 
 /* {{{ Style to layout */
 /* The content size of what has no children to give it one */
+/* The text of an <input> that is a button, null for the others */
+function buttonLabel(node) {
+    const type = (getAttr(node, "type") || "text").toLowerCase();
+    const value = getAttr(node, "value");
+
+    switch (type) {
+        case "submit":
+            return value === null ? "Submit" : value;
+        case "reset":
+            return value === null ? "Reset" : value;
+        case "button":
+            return value === null ? "" : value;
+        default:
+            return null;
+    }
+}
+
+let ruler = null;
+
+/* The width of a text on one line */
+function textWidth(text, look) {
+    if (ruler === null) {
+        ruler = new Paragraph();
+    }
+
+    ruler.begin(nativeStyle(look, null, null, 0), { wrap: false });
+    ruler.text(text);
+    ruler.layout(100000);
+
+    return Math.ceil(ruler.maxWidth);
+}
+
 function intrinsicSize(node, style) {
     switch (node[s_Local]) {
         case "input": {
             const type = (getAttr(node, "type") || "text").toLowerCase();
+            const label = buttonLabel(node);
+
+            if (label !== null) {
+                return [textWidth(label, textStyleOf(style)), textStyleOf(style).lineHeight];
+            }
 
             return type === "checkbox" || type === "radio" ? null : [150, textStyleOf(style).lineHeight];
         }
-        case "textarea":
-            return [180, textStyleOf(style).lineHeight * 2];
+        case "textarea": {
+            /* Its "cols" and "rows" : characters of a monospace font, and lines */
+            const text = textStyleOf(style);
+            const cols = parseInt(getAttr(node, "cols"), 10), rows = parseInt(getAttr(node, "rows"), 10);
+
+            return [Math.ceil((cols > 0 ? cols : 20) * text.size * 0.6) + 20, text.lineHeight * (rows > 0 ? rows : 2)];
+        }
         case "select":
             return [100, textStyleOf(style).lineHeight];
         default:
@@ -513,7 +559,7 @@ function isPlain(style) {
 
     if (plain === undefined) {
         plain = bordersOf(style) === null && valueOf(style, "background-image") === "none"
-                && valueOf(style, "box-shadow") === "none";
+                && valueOf(style, "box-shadow") === "none" && outlineOf(style) === null;
 
         for (let i = 0; plain && i < 4; i++) {
             plain = !parseFloat(valueOf(style, `padding-${sides[i]}`)) && !parseFloat(valueOf(style, `margin-${sides[i]}`));
@@ -603,6 +649,22 @@ function bordersOf(style) {
 }
 
 /* What a box paints of itself, null for nothing */
+/* The line around a box (the one of the focus) : {width, offset, color}, null without any */
+function outlineOf(style) {
+    let outline = style.outline;
+
+    if (outline === undefined) {
+        const kind = valueOf(style, "outline-style");
+        const width = kind === "none" || kind === "hidden" ? 0 : pixels(valueOf(style, "outline-width"));
+        const value = valueOf(style, "outline-color");
+        const color = width > 0 ? paintColor(value === "auto" || value === "invert" ? valueOf(style, "color") : value) : null;
+
+        outline = style.outline = color === null ? null : { width, offset: pixels(valueOf(style, "outline-offset")), color };
+    }
+
+    return outline;
+}
+
 function paintOf(style) {
     let paint = style.paint;
 
@@ -617,8 +679,10 @@ function paintOf(style) {
             colors = ["top", "right", "bottom", "left"].map((side) => paintColor(valueOf(style, `border-${side}-color`)));
         }
 
-        paint = style.paint = !visible || (background === null && borders === null) ? null : {
-            background, borders, colors,
+        const outline = outlineOf(style);
+
+        paint = style.paint = !visible || (background === null && borders === null && outline === null) ? null : {
+            background, borders, colors, outline,
             radius: parseFloat(radius) || 0,
             radiusPercent: radius.indexOf("%") != -1,
             uniform: borders !== null && borders.top === borders.right && borders.top === borders.bottom
@@ -658,6 +722,12 @@ class Display {
         this.buttons = 0;
         this.clicks = 0;
         this.lastClick = 0;
+
+        /* Text fields : the one whose text the mouse selects, and the caret, which blinks */
+        this.selecting = null;
+        this.caretOn = true;
+        this.blinker = null;
+        this.windowActive = true;
 
         canvas.ownSurface = false;
         canvas.setLayout({ width: "100%", height: "100%", overflow: "hidden" });
@@ -703,7 +773,7 @@ class Display {
             up: null,
             /* The box, and what it is in it (BLOCK, FLEX, ATOM), the layout was made for */
             parent: null, itemOf: -1,
-            leaf: false, br: false, inlineLevel: false, outOfFlow: false,
+            leaf: false, br: false, inlineLevel: false, outOfFlow: false, field: null,
             /*
                 An inline box that only has text : a span, a part of the text of |up| without a canvas,
                 unless a block is in it. |level| : how its children have to be looked at with that text.
@@ -748,9 +818,21 @@ class Display {
             if (paintOf(box.style) !== null || box.leaf) {
                 this.paints(box);
             }
+
+            this.around(box);
         }
 
         return canvas;
+    }
+
+    /* The canvas of a box is drawn around it too, as far as its outline goes */
+    around(box) {
+        const outline = box.style === null ? null : outlineOf(box.style);
+        const coating = outline === null ? 0 : Math.ceil(outline.width + Math.max(outline.offset, 0));
+
+        if (box.canvas !== null && box.canvas.coating !== coating) {
+            box.canvas.coating = coating;
+        }
     }
 
     /* Takes the canvas of a box, or of a run, out of the one it's in */
@@ -886,6 +968,7 @@ class Display {
 
             if (box.canvas !== null && (box.painter || paintOf(style) !== null || box.leaf)) {
                 this.paints(box);
+                this.around(box);
             }
         } else if (stale && !fromSync) {
             this.restructure(parentBox);
@@ -1705,9 +1788,19 @@ class Display {
             if ((local === "input" || local === "textarea" || local === "select") && box.canvas !== null) {
                 const type = local === "input" ? (getAttr(box.node, "type") || "text").toLowerCase() : local;
 
+                if (local === "textarea") {
+                    /* Its bottom is on the line, as for what scrolls */
+                    return -1;
+                }
+
+                if (focusing.isTextField(box.node)) {
+                    const place = this.fieldPlace(box);
+
+                    return place.top + place.paragraph.baseline;
+                }
+
                 if (type !== "checkbox" && type !== "radio") {
-                    return local === "textarea" ? insetsOf(box.style).top + textStyleOf(box.style).size
-                           : Math.round((box.canvas.layoutHeight || 0) / 2 + textStyleOf(box.style).size * 0.36);
+                    return Math.round((box.canvas.layoutHeight || 0) / 2 + textStyleOf(box.style).size * 0.36);
                 }
             }
 
@@ -1849,7 +1942,22 @@ class Display {
             }
         }
 
-        if (box.leaf) {
+        if (paint !== null && paint.outline !== null) {
+            /* Around the box : the canvas is bigger for it, see around() */
+            const { width: line, offset, color } = paint.outline;
+            const out = offset + line / 2;
+            let radius = paint.radiusPercent ? Math.min(width, height) * paint.radius / 100 : paint.radius;
+
+            radius = Math.max(Math.min(radius, width / 2, height / 2) + out, 0);
+
+            ctx.lineWidth = line;
+            ctx.strokeStyle = color;
+            ctx.strokeRect(-out, -out, width + out * 2, height + out * 2, radius, radius);
+        }
+
+        if (box.leaf && focusing.isTextField(box.node)) {
+            this.paintField(box, ctx);
+        } else if (box.leaf) {
             this.paintControl(box, ctx, width, height);
         } else if (box.own !== null) {
             /* Its text, inside its paddings */
@@ -1861,12 +1969,246 @@ class Display {
         }
     }
 
-    /* The value of a form control : just enough to see it, until the controls are done */
+    /* {{{ Text fields */
+    /*
+        What a text field displays : the paragraph of its value (of its
+        placeholder when it has none), with the offsets of the value, and how
+        far it's scrolled.
+    */
+    fieldOf(box) {
+        const node = box.node;
+        const look = textStyleOf(box.style);
+        const multiline = node[s_Local] === "textarea";
+        let field = box.field;
+
+        if (field === null) {
+            field = box.field = {
+                paragraph: new Paragraph(), text: null, look: null, placeholder: false, from: -1, to: -1,
+                x: 0, y: 0, reveal: false
+            };
+        }
+
+        let text = rawValue(node);
+        const placeholder = text === "";
+
+        if (placeholder) {
+            text = getAttr(node, "placeholder") || "";
+
+            if (!multiline) {
+                text = text.replace(/[\r\n]+/g, "");
+            }
+        } else if (node.type === "password") {
+            /* One for each code unit : the offsets stay the ones of the value */
+            text = "•".repeat(text.length);
+        }
+
+        /* The text being composed is underlined */
+        const state = node[s_Edit];
+        const composition = state === undefined || placeholder ? null : state.composition;
+        const from = composition === null ? -1 : composition.start;
+        const to = composition === null ? -1 : Math.min(composition.end, text.length);
+
+        if (field.text !== text || field.look !== look || field.placeholder !== placeholder || field.from !== from
+            || field.to !== to) {
+            const paragraph = field.paragraph;
+            let base = nativeStyle(look, null, null, 0);
+
+            if (placeholder) {
+                if (look.placeholder === undefined) {
+                    look.placeholder = new TextStyle(Object.assign({}, look.options, { color: "rgba(117, 117, 117, 1)" }));
+                }
+
+                base = look.placeholder;
+            }
+
+            const options = paragraphOf(box.style).options;
+
+            paragraph.begin(base, { align: options.align, rtl: options.rtl, wrap: multiline && options.wrap });
+
+            if (from >= 0 && to > from) {
+                if (look.composed === undefined) {
+                    look.composed = new TextStyle(Object.assign({}, look.options, { decoration: 1 }));
+                }
+
+                paragraph.text(text.slice(0, from));
+                paragraph.push(look.composed);
+                paragraph.text(text.slice(from, to));
+                paragraph.pop();
+                paragraph.text(text.slice(to));
+            } else {
+                paragraph.text(text);
+            }
+
+            field.text = text;
+            field.look = look;
+            field.placeholder = placeholder;
+            field.from = from;
+            field.to = to;
+        }
+
+        return field;
+    }
+
+    /* Where the text of a field is in its canvas, its paragraph laid out for it */
+    fieldPlace(box) {
+        const canvas = box.canvas;
+        const insets = insetsOf(box.style);
+        const multiline = box.node[s_Local] === "textarea";
+        const width = Math.max((canvas.layoutWidth || 0) - insets.left - insets.right, 0);
+        const height = Math.max((canvas.layoutHeight || 0) - insets.top - insets.bottom, 0);
+        const field = this.fieldOf(box);
+        const paragraph = field.paragraph;
+
+        paragraph.layout(width);
+
+        return {
+            field, paragraph, multiline, left: insets.left, width, height,
+            /* One line is in the middle */
+            top: insets.top + (multiline ? 0 : (height - paragraph.height) / 2)
+        };
+    }
+
+    /* The offset in the value of a field of the place between two characters that is the closest to the mouse */
+    offsetIn(box, native) {
+        const place = this.fieldPlace(box);
+        const at = box.canvas.getDimensions();
+
+        if (place.field.placeholder) {
+            return 0;
+        }
+
+        const x = native.x - at.aleft - place.left + place.field.x;
+        const y = native.y - at.atop - place.top + place.field.y;
+
+        return place.paragraph.offsetAt(x, Math.max(Math.min(y, place.paragraph.height - 1), 0));
+    }
+
+    paintField(box, ctx) {
+        const node = box.node;
+        const place = this.fieldPlace(box);
+        const { field, paragraph, multiline } = place;
+        const selection = selectionOf(node);
+        const focused = this.windowActive && focusing.activeOf(this.doc) === node;
+        const caret = focused || field.reveal
+                      ? paragraph.caret(field.placeholder ? 0 : editing.focusOf(selection)) : null;
+
+        if (field.reveal) {
+            /* The caret moved : the text is scrolled to where it is */
+            field.reveal = false;
+
+            if (!focused && !multiline) {
+                field.x = 0;
+            } else if (multiline) {
+                if (caret[1] < field.y) {
+                    field.y = caret[1];
+                } else if (caret[1] + caret[2] > field.y + place.height) {
+                    field.y = caret[1] + caret[2] - place.height;
+                }
+            } else if (caret[0] < field.x) {
+                field.x = caret[0];
+            } else if (caret[0] + 1 > field.x + place.width) {
+                field.x = caret[0] + 1 - place.width;
+            }
+
+            if (focused && typeof globalThis.setTextInputArea == "function") {
+                /* Where the system shows what it has for the text that is typed */
+                const at = box.canvas.getDimensions();
+
+                globalThis.setTextInputArea(at.aleft + place.left - field.x + caret[0], at.atop + place.top - field.y + caret[1],
+                                            1, caret[2]);
+            }
+        }
+
+        field.x = multiline ? 0 : Math.max(Math.min(field.x, Math.ceil(paragraph.maxWidth) + 1 - place.width), 0);
+        field.y = multiline ? Math.max(Math.min(field.y, paragraph.height - place.height), 0) : 0;
+
+        const x = place.left - field.x, y = place.top - field.y;
+        const insets = insetsOf(box.style);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(place.left, multiline ? insets.top : 0, place.width, multiline ? place.height : box.canvas.layoutHeight || 0);
+        ctx.clip();
+
+        if (focused && !field.placeholder && selection.start < selection.end) {
+            const rects = paragraph.rects(selection.start, selection.end);
+
+            ctx.fillStyle = "rgba(10, 132, 255, 0.35)";
+
+            for (let i = 0; i < rects.length; i += 4) {
+                ctx.fillRect(x + rects[i], y + rects[i + 1], rects[i + 2], rects[i + 3]);
+            }
+        }
+
+        ctx.drawParagraph(paragraph, x, y);
+
+        if (focused && this.caretOn && selection.start === selection.end && editing.isEditable(node)) {
+            const color = valueOf(box.style, "caret-color");
+
+            ctx.fillStyle = (color === "auto" ? null : paintColor(color)) || textStyleOf(box.style).color || "rgba(0, 0, 0, 1)";
+            ctx.fillRect(Math.min(Math.round(x + caret[0]), place.left + place.width - 1), y + caret[1], 1, caret[2]);
+        }
+
+        ctx.restore();
+    }
+
+    /* The caret of a field moved, or its focus changed : it's shown, and blinks from now */
+    reveal(element) {
+        const box = element[s_Box];
+
+        this.caretOn = true;
+
+        if (this.blinker !== null) {
+            clearInterval(this.blinker);
+        }
+
+        this.blinker = setInterval(() => this.blink(), 530);
+
+        if (box !== undefined && !box.dead && box.canvas !== null) {
+            this.fieldOf(box).reveal = true;
+            box.canvas.requestPaint();
+        }
+    }
+
+    blink() {
+        const active = focusing.activeOf(this.doc);
+
+        if (active === null || !focusing.isTextField(active) || !this.windowActive) {
+            /* Nothing to blink */
+            clearInterval(this.blinker);
+            this.blinker = null;
+            this.caretOn = true;
+
+            return;
+        }
+
+        const box = active[s_Box];
+
+        this.caretOn = !this.caretOn;
+
+        if (box !== undefined && !box.dead && box.canvas !== null) {
+            box.canvas.requestPaint();
+        }
+    }
+
+    /* The window got the focus, or lost it : the caret is only there in the window that has it */
+    activate(active) {
+        const element = focusing.activeOf(this.doc);
+
+        this.windowActive = active;
+
+        if (element !== null && focusing.isTextField(element)) {
+            this.reveal(element);
+        }
+    }
+    /* }}} */
+
+    /* The value of the other form controls : just enough to see it, until they are done */
     paintControl(box, ctx, width, height) {
         const node = box.node;
         const local = node[s_Local];
 
-        if (local !== "input" && local !== "textarea" && local !== "select") {
+        if (local !== "input" && local !== "select") {
             return;
         }
 
@@ -1882,15 +2224,10 @@ class Display {
             return;
         }
 
-        let text = local === "select" ? (node.selectedOptions[0] ? node.selectedOptions[0].text : "") : `${node.value}`;
-        let color = style.color;
-
-        if (text === "" && local !== "select") {
-            text = getAttr(node, "placeholder") || "";
-            color = "rgba(117, 117, 117, 1)";
-        } else if (type === "password") {
-            text = "•".repeat(text.length);
-        }
+        const label = local === "input" ? buttonLabel(node) : null;
+        const text = local === "select" ? (node.selectedOptions[0] ? node.selectedOptions[0].text : "")
+                     : (label === null ? `${node.value}` : label);
+        const color = style.color;
 
         if (text === "" || color === null) {
             return;
@@ -1903,15 +2240,7 @@ class Display {
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
 
-        if (local === "textarea") {
-            const top = pixels(valueOf(box.style, "padding-top")) + (borders === null ? 0 : borders.top);
-
-            text.split("\n").forEach((line, i) => {
-                ctx.fillText(line, left, top + i * style.lineHeight + style.lineHeight / 2);
-            });
-        } else {
-            ctx.fillText(text, left, height / 2);
-        }
+        ctx.fillText(text, left, height / 2);
     }
     /* }}} */
 
@@ -2076,6 +2405,33 @@ class Display {
         }
     }
 
+    /* The button of the mouse was pressed on |target| : the focus goes there, and the caret when it's a text field */
+    press(target, native) {
+        const element = focusing.focusableFrom(target);
+
+        if (element === null) {
+            const active = focusing.activeOf(this.doc);
+
+            if (active !== null) {
+                focusing.blur(active);
+            }
+
+            return;
+        }
+
+        focusing.focus(element, "mouse");
+
+        const box = element[s_Box];
+
+        if (focusing.activeOf(this.doc) === element && focusing.isTextField(element) && box !== undefined && !box.dead
+            && box.canvas !== null) {
+            this.selecting = {
+                box, clicks: this.clicks,
+                anchor: editing.press(element, this.offsetIn(box, native), this.clicks, Boolean(native.shiftKey))
+            };
+        }
+    }
+
     mouse(type, native) {
         const target = this.targetOf(native);
 
@@ -2091,6 +2447,16 @@ class Display {
             case "mousemove":
                 this.fire(target, "pointermove", native);
                 this.fire(target, "mousemove", native);
+
+                if (this.selecting !== null) {
+                    const { box, anchor, clicks } = this.selecting;
+
+                    if (box.dead || box.canvas === null || !(this.buttons & 1)) {
+                        this.selecting = null;
+                    } else {
+                        editing.drag(box.node, anchor, this.offsetIn(box, native), clicks);
+                    }
+                }
                 break;
             case "mousedown": {
                 const now = performance.now();
@@ -2107,13 +2473,19 @@ class Display {
                 this.active = active;
 
                 this.fire(target, "pointerdown", native, { button, detail: this.clicks });
-                this.fire(target, "mousedown", native, { button, detail: this.clicks });
+
+                focusing.usingKeyboard(false);
+
+                if (this.fire(target, "mousedown", native, { button, detail: this.clicks }) && button == 0) {
+                    this.press(target, native);
+                }
                 break;
             }
             case "mouseup": {
                 const down = this.down;
 
                 this.buttons &= ~(1 << (button == 1 ? 2 : (button == 2 ? 1 : 0)));
+                this.selecting = null;
                 this.setState("active", this.active, new Set());
                 this.active = new Set();
 
@@ -2138,9 +2510,18 @@ class Display {
             case "dblclick":
                 this.fire(target, "dblclick", native, { detail: 2 });
                 break;
-            case "mousewheel":
-                this.fire(target, "wheel", native, { deltaX: -(native.xrel | 0), deltaY: -(native.yrel | 0), deltaMode: 0 });
+            case "mousewheel": {
+                const box = target[s_Box];
+
+                if (this.fire(target, "wheel", native, { deltaX: -(native.xrel | 0), deltaY: -(native.yrel | 0), deltaMode: 0 })
+                    && box !== undefined && box.field !== null && box.canvas !== null) {
+                    /* The text of a field is scrolled : paintField() keeps it in its limits */
+                    box.field.x -= native.xrel | 0;
+                    box.field.y -= native.yrel | 0;
+                    box.canvas.requestPaint();
+                }
                 break;
+            }
         }
     }
     /* }}} */
@@ -2151,6 +2532,18 @@ let main = null;
 /* Displays |doc| in the window */
 function install(doc) {
     main = new Display(doc, cascade.engineOf(doc));
+
+    /* What the focus and the text fields ask */
+    focusing.hooks.rendered = (element) => element[s_Box] !== undefined && !element[s_Box].dead;
+    editing.hooks.reveal = (element) => main.reveal(element);
+    editing.hooks.paragraph = (element) => {
+        const box = element[s_Box];
+
+        return box === undefined || box.dead || box.canvas === null ? null : main.fieldPlace(box).paragraph;
+    };
+
+    globalThis.addEventListener("focus", () => main.activate(true));
+    globalThis.addEventListener("blur", () => main.activate(false));
 
     Object.defineProperty(globalThis, "_onbeforelayout", {
         value: () => {

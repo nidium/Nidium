@@ -13,6 +13,7 @@ const DOMException = require("./DOMException.js");
 const events = require("./events.js");
 const tree = require("./tree.js");
 const html = require("./html.js");
+const focus = require("./focus.js");
 const style = require("./style.js");
 
 const { Node, Element, Text, CDATASection, Comment, ProcessingInstruction, Attr } = tree;
@@ -42,8 +43,8 @@ const s_Inert = Symbol("templateDocument");
 const s_IsInert = Symbol("isTemplateDocument");
 const s_TemplateDocument = tree.symbols.s_TemplateDocument;
 
-/* The element that has the focus : set by what handles it */
-const s_Active = Symbol("activeElement");
+/* The element that has the focus (see focus.js) */
+const s_Active = focus.symbols.s_Active;
 /* Was the document written for the browsers of the 90s : only the parser says so */
 const s_Quirks = Symbol("quirks");
 
@@ -549,9 +550,7 @@ class Document extends Node {
     }
 
     get activeElement() {
-        const active = this[s_Active];
-
-        return active !== undefined && active !== null && tree.internals.rootOf(active) === this ? active : bodyOf(this);
+        return focus.activeOf(this) || bodyOf(this);
     }
 
     hasFocus() {

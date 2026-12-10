@@ -11,7 +11,7 @@
         TARGET <name> <passed>/<total> [FAILED <stage>: <reason>]
 */
 
-const STAGES = ["load", "render", "attributes", "click", "list", "input", "unmount"];
+const STAGES = ["load", "render", "attributes", "click", "list", "input", "keys", "unmount"];
 
 function report(name, passed, failure) {
     let line = `TARGET ${name} ${passed}/${STAGES.length}`;
@@ -55,6 +55,16 @@ function type(input, text) {
     /* React tracks the value through the accessor of the prototype */
     descriptor.set.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/* What nidium gets from the keyboard : text that was typed, and a key (its code) pressed and released */
+function keys(text) {
+    window.fireEvent("keypress", { char: text });
+}
+
+function press(keyCode) {
+    window.fireEvent("keydown", { keyCode });
+    window.fireEvent("keyup", { keyCode });
 }
 
 /*
@@ -150,6 +160,38 @@ export async function drive(name, load) {
             click($(".add"));
             await settle();
             expect("added", labels(), "tea");
+            expect("field cleared", input.value, "");
+        });
+
+        await stage(async () => {
+            /* The user : the focus, the keyboard (only nidium lets a script be one) */
+            const input = $("input");
+
+            if (typeof window.fireEvent != "function") {
+                return;
+            }
+
+            input.focus();
+            expect("focus", document.activeElement, input);
+
+            for (const text of ["j", "a", "m", "s", "🍓"]) {
+                keys(text);
+            }
+
+            await settle();
+            expect("typed", input.value, "jams🍓");
+
+            /* The framework wrote the value it was given : the caret is still where it was */
+            expect("caret", input.selectionStart, 6);
+
+            press(8);
+            press(8);
+            await settle();
+            expect("deleted", input.value, "jam");
+
+            click($(".add"));
+            await settle();
+            expect("added", labels(), "tea|jam");
             expect("field cleared", input.value, "");
         });
 

@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 257 of the 261 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 265 of the 269 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -400,6 +400,8 @@ headers from its root (`"include/core/SkCanvas.h"`).
   - Offsets are UTF-16 code units, as in JS. Skia only gives the geometry of whole characters (grapheme clusters: an
     emoji made of several, a letter and its accent): a range that cuts one has no rectangle. `Paragraph::cluster()`
     gives the character of a code unit, `caret()` uses it.
+  - The lines Skia gives are wrong after a last line break (the empty line that follows has the range of the
+    one before): use `Paragraph::lines()`, which `caret()` and the `lines()` of JS do.
   - A paragraph that was laid out, drawn or asked for something is built: what is added after is ignored until
     `begin()`. `layout(width)` does nothing for the width it already has, so call it before reading any geometry
     (the measure function may have laid it out for another width since).
@@ -486,6 +488,9 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - Mouse events go from the canvas under the mouse up to its parents. `e.target` is that first canvas for all of them,
   `e.layerX`/`e.layerY` are relative to it.
 - Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
+  A text being composed (the accent of a dead key, an input method) comes in `window._ontextedit` (`e.val`, and
+  `e.start`: its caret) until it's typed; an empty one ends it. `window.setTextInputArea(x, y, w, h)` tells the
+  system where the caret is, for what it shows next to it.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size). The root canvas
   follows, the layout is computed again and a frame is drawn at each step of the resize. Elements get a `resize` event; a
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
@@ -501,15 +506,16 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on a standard DOM, in place of the
 elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
 the window, 3. nodes, 4. events, 5. `querySelector` and markup, 6. styles (stylesheets, cascade, on the
-flexbox of Yoga), 7. text and inline layout; then, not started and not to be started without asking: geometry and
-observers, focus and forms, migration of NML and the components. Steps 1 to 7 are done.
+flexbox of Yoga), 7. text and inline layout, 8. focus and text fields; then, not started and not to be started
+without asking: geometry and observers, the other form controls (`<select>`, validation, submission), migration of
+NML and the components. Steps 1 to 8 are done.
 The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
 
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
-  applications driven through 7 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
+  applications driven through 8 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
   `setup.sh` fetches the tests and the npm packages (not in the repository).
 - The new code is in `src/Embed/dom` (plain JS), next to the old framework, which keeps working until the
   migration. An application asks for it with `<application dom="standard">`: `preload.js` then loads neither the
@@ -572,7 +578,7 @@ count isn't a goal). Ask before adding what no target application uses.
   whose children changed (`structure`) get their canvases in the order of the document. This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
   laid out, `position: fixed` is `absolute`, no `z-index`, transforms, images, scrolling.
-  Inputs only show their value. The mouse events the canvases get become the ones of the DOM
+  `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM
   (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
 - Text is laid out by paragraphs (see Text in the Skia section). What a box has of text and inline boxes between
@@ -600,6 +606,36 @@ count isn't a goal). Ask before adding what no target application uses.
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
     `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
     `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
+- Focus (`dom/focus.js`): `focus()`, `blur()` and `document.activeElement`, the events (`blur`, `focusout`,
+  `focus`, `focusin`), `:focus`, `:focus-within` and `:focus-visible` (after a key, and always for a text field).
+  What can have it: form controls that aren't disabled, links with a `href`, anything with a `tabindex`. A press
+  of the mouse gives it to the closest such parent (to nothing otherwise), the Tab key to the next one in the
+  document (positive `tabindex` first), a label to its control, `autofocus` when the layout is ready. Enter and
+  the space bar click what has it (buttons, checkboxes, links). `outline` is drawn around the box: its canvas
+  has a `coating` as wide (`Display.around()`), and an inline box with an outline isn't a span anymore.
+- Text fields (`dom/editing.js`): `<input>` of the text types and `<textarea>` are edited. The value and the
+  selection are on the element (`selectionStart`, `setSelectionRange()`, `setRangeText()`, `select()` in
+  `html.js`); editing changes them as the user does, through `html.internals.setText()` and never through the
+  `value` property, which React replaces on the element to know what it wrote itself. Each change fires
+  `beforeinput` (cancelable) and `input` with its `inputType`; `change` comes when the field loses the focus
+  or on Enter, which also submits the form of an `<input>`.
+  - The caret stops between grapheme clusters (`Intl.Segmenter`, also for the words): an emoji is deleted at
+    once. Keys are the ones of macOS there (alt: words, cmd: lines and commands, the ctrl keys of Cocoa) and the
+    ones of the others elsewhere (ctrl). Copy, cut and paste use `document.setPasteBuffer()`/`getPasteBuffer()`
+    and fire `copy`, `cut`, `paste` (`ClipboardEvent`, text only). Undo keeps the value and the selection before
+    each group of edits (typing in a row, until a space).
+  - Composition (`window._ontextedit`): the text being composed is in the value, underlined, between
+    `compositionstart` and `compositionend`; SDL ends it (an empty text) before it sends what was typed.
+  - `display.js` draws a field from a `Paragraph` of its value (`Display.fieldOf()`: the placeholder when it's
+    empty, a bullet per code unit for a password, so that offsets are the ones of the value), scrolled to its
+    caret, with the selection and a caret that blinks (one timer, only while a field has the focus). What
+    depends on the lines (up, down, the ends of a line, the place of the mouse) is asked to this paragraph
+    through `editing.hooks`. A click puts the caret, the second selects the word, the third the line.
+  - Tests give keys as nidium does: `window.fireEvent("keydown", { keyCode, shiftKey, metaKey... })`,
+    `window.fireEvent("keypress", { char })`, `window._ontextedit({ val, start })`. One that copies or pastes
+    replaces `document.setPasteBuffer` and `getPasteBuffer` first: they are the clipboard of who runs it.
+  - Not done: `<select>`, `contenteditable`, the selection of the text of the page, `type="number"` as more
+    than text, scrollbars, the `cursor` property, drag and drop of text, spell checking.
 - In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
   the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
   `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the

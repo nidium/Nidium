@@ -1,7 +1,7 @@
 <application dom="standard">
     <meta>
         <title>dom display</title>
-        <viewport>400x420</viewport>
+        <viewport>400x520</viewport>
     </meta>
     <assets>
         <script src="display.js"></script>
@@ -23,6 +23,8 @@
             #mark { background: rgb(255, 255, 0); }
             #big { font-size: 40px; line-height: 40px; color: rgb(0, 0, 255); }
             #cut { width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            #field, #area { font: 16px sans-serif; background: white; color: black; width: 150px; }
+            #link:focus-visible { outline: 3px solid rgb(255, 0, 255); }
         </style>
         <div class="bar"><div></div><div class="sel"></div><div></div></div>
         <div id="card"><p id="p">Hello <b>bold</b></p><span class="hidden">now shown</span></div>
@@ -32,6 +34,8 @@
         <p id="inl">Text <b id="bold">bold</b> <span id="mark">mark</span> <button id="atom">Atom</button> end</p>
         <p id="big">&#9608;</p>
         <p id="cut">a text that doesn't fit in its box</p>
+        <form id="form"><input id="field" value="abc" /> <textarea id="area" rows="3">one
+two</textarea> <a id="link" href="#">link</a> <input id="send" type="submit" value="Send" /></form>
         <div id="abs"></div>
     </layout>
 </application>

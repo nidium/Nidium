@@ -31,6 +31,7 @@ const SUBSEQUENT = 4;
 /* What tells the state of an element that isn't in the tree : set by what knows it */
 const hooks = {
     isFocused: (element) => false,
+    isFocusVisible: (element) => false,
     isHovered: (element) => false,
     isActive: (element) => false,
     isChecked: (element) => false
@@ -1131,8 +1132,9 @@ function matchPseudo(element, pseudo, ctx) {
         case "active":
             return hooks.isActive(element);
         case "focus":
-        case "focus-visible":
             return hooks.isFocused(element);
+        case "focus-visible":
+            return hooks.isFocusVisible(element);
         case "focus-within":
             for (let node = element[s_First]; node !== null; node = following(node, element)) {
                 if (node[s_NodeType] === ELEMENT_NODE && hooks.isFocused(node)) {
@@ -1473,6 +1475,6 @@ function querySelectorAll(root, text) {
 /* }}} */
 
 module.exports = {
-    parse, matches, closest, querySelector, querySelectorAll, matchComplex, matchList, context, hooks,
+    parse, matches, closest, querySelector, querySelectorAll, matchComplex, matchList, context, hooks, isDisabled,
     DESCENDANT, CHILD, NEXT, SUBSEQUENT
 };
