@@ -431,13 +431,10 @@ JSObject *JSParagraph::JS_placeholders(JSContext *cx)
 /* [start, end, left, top, width, height, baseline, ...] : each line, |end| without the line break */
 JSObject *JSParagraph::JS_lines(JSContext *cx)
 {
-    skia::textlayout::Paragraph *paragraph = m_Paragraph->get();
     std::vector<LineMetrics> lines;
     std::vector<double> numbers;
 
-    if (paragraph) {
-        paragraph->getLineMetrics(lines);
-    }
+    m_Paragraph->lines(lines);
 
     for (const LineMetrics &line : lines) {
         numbers.push_back(line.fStartIndex);

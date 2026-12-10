@@ -105,6 +105,12 @@ public:
         return m_Revision;
     }
 
+    /*
+        The lines, with the ranges of text they have (without their line
+        break) : the one that is empty after a last line break included
+    */
+    void lines(std::vector<skia::textlayout::LineMetrics> &lines);
+
     /* Where the caret is drawn before the character at |offset| */
     bool caret(size_t offset, float *x, float *top, float *height);
 
@@ -119,6 +125,8 @@ private:
     std::unique_ptr<skia::textlayout::ParagraphBuilder> m_Builder;
     std::unique_ptr<skia::textlayout::Paragraph> m_Paragraph;
     size_t m_Length = 0;
+    /* The text ends with a line feed : its last line is empty */
+    bool m_EndsWithBreak = false;
     /* The width asked, and the one the text was laid out for (negative : not yet) */
     float m_Width    = 0;
     float m_LaidOut  = -1;

@@ -116,6 +116,7 @@ void Paragraph::begin(const ParagraphStyle &style, bool wrap)
     m_Paragraph.reset();
     m_Builder  = ParagraphBuilder::make(style, Fonts(), Unicode());
     m_Length   = 0;
+    m_EndsWithBreak = false;
     m_LaidOut  = -1;
     m_Wrap     = wrap;
     m_Ellipsis = style.ellipsized();
@@ -141,6 +142,7 @@ void Paragraph::addText(const char16_t *text, size_t length)
     if (m_Builder && length > 0) {
         m_Builder->addText(std::u16string(text, length));
         m_Length += length;
+        m_EndsWithBreak = text[length - 1] == u'\n';
     }
 }
 
@@ -155,6 +157,7 @@ void Paragraph::addPlaceholder(float width, float height, float baseline, Align 
             TextBaseline::kAlphabetic, baseline));
         /* The object replacement character it's laid out as */
         m_Length++;
+        m_EndsWithBreak = false;
     }
 }
 // }}}
@@ -251,6 +254,31 @@ void Paragraph::paint(SkCanvas *canvas, float x, float y)
     }
 }
 
+void Paragraph::lines(std::vector<LineMetrics> &lines)
+{
+    skia::textlayout::Paragraph *paragraph = this->get();
+
+    lines.clear();
+
+    if (!paragraph) {
+        return;
+    }
+
+    paragraph->getLineMetrics(lines);
+
+    size_t count = lines.size();
+
+    if (m_EndsWithBreak && count >= 2) {
+        /*
+            Skia gives the empty line that follows the last line break the
+            range of the line before, which then has its line break
+        */
+        lines[count - 1].fStartIndex = m_Length;
+        lines[count - 1].fEndIndex   = m_Length;
+        lines[count - 2].fEndIndex   = m_Length - 1;
+    }
+}
+
 bool Paragraph::caret(size_t offset, float *x, float *top, float *height)
 {
     skia::textlayout::Paragraph *paragraph = this->get();
@@ -261,7 +289,7 @@ bool Paragraph::caret(size_t offset, float *x, float *top, float *height)
 
     std::vector<LineMetrics> lines;
 
-    paragraph->getLineMetrics(lines);
+    this->lines(lines);
 
     if (lines.empty()) {
         *x      = 0;

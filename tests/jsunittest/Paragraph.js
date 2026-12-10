@@ -83,6 +83,29 @@ Tests.register("Paragraph line breaks", function() {
     Assert.equal(p.caret(0).join(","), "0,0,30");
 });
 
+Tests.register("Paragraph last line", function() {
+    // A text that ends with a line break has an empty line after it, where the caret goes
+    var p = paragraph("ab\n");
+    var lines, end;
+
+    p.layout(1000);
+    lines = p.lines();
+
+    Assert.equal(lines.length, 14, "Two lines");
+    Assert.equal(lines[0] + "," + lines[1], "0,2", "The first line, without its line break");
+    Assert.equal(lines[7] + "," + lines[8], "3,3", "The empty line starts after the line break");
+
+    end = p.caret(3);
+    Assert.equal(end[0], 0, "The caret is at the start of the empty line");
+    Assert(end[1] > p.caret(2)[1], "Under the first one");
+    Assert(p.caret(2)[0] > p.caret(1)[0], "Before the line break : at the end of the first line");
+
+    // Without any text : a line for the caret
+    p = paragraph("");
+    Assert.equal(p.layout(1000), 30);
+    Assert.equal(p.caret(0)[2], 30);
+});
+
 Tests.register("Paragraph characters", function() {
     // A family of 3 (5 code points, 8 code units) is one character
     var text = "a\u{1F468}‍\u{1F469}‍\u{1F467}b";
