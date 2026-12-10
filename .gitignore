@@ -11,3 +11,6 @@ tests/jsautotest/autotests.js
 # Fetched by tests/dom/setup.sh
 tests/dom/wpt
 tests/dom/apps/node_modules
+# Fetched by tests/webgl/setup.sh, and what run.sh writes
+tests/webgl/khronos
+tests/webgl/gen

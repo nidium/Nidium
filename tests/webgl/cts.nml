@@ -1,0 +1,10 @@
+<application dom="standard">
+    <meta>
+        <title>WebGL conformance</title>
+        <viewport>640x480</viewport>
+    </meta>
+    <assets>
+        <script src="cts-run.js"></script>
+    </assets>
+    <layout></layout>
+</application>

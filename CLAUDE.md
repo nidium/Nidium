@@ -90,7 +90,11 @@ tests or applications nobody listens to sets it, as `tests/dom/run.sh` does.
 `NIDIUM_HIDDEN_WINDOW=1` never shows the window, and on macOS the application has no icon and doesn't come to the
 front (`UIInterface::createWindow()`): everything else runs as usual, frames are drawn at each refresh and the
 window can be read back (`getScreenData()`), so the tests that read pixels pass with it. For test runs on a
-desktop somebody uses.
+desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them.
+
+`tests/webgl` runs the WebGL conformance tests of Khronos against the WebGL of nidium (see its README):
+`setup.sh` fetches them, `run.sh` runs the 940 pages of WebGL 1, each in its own hidden nidium, and compares
+with `cts.expected` as `tests/dom/run.sh wpt` does with `wpt.expected`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (108 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
