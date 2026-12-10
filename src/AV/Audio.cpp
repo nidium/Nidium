@@ -11,6 +11,9 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <pthread.h>
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -98,11 +101,17 @@ Audio::Audio(ape_global *n,
 void *Audio::queueThread(void *args)
 {
     Audio *audio = static_cast<Audio *>(args);
-    bool wrote;
-    bool needSpace;
+
+#ifdef __APPLE__
+    /* It feeds the device : before what can wait */
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    pthread_setname_np("nidium-audio");
+#endif
 
     while (true) {
         bool msgFlush = audio->m_SharedMsgFlush;
+        /* The round stopped because the device has all it can take (else : the sources have nothing) */
+        bool needSpace = false;
 
         audio->readMessages(msgFlush);
 
@@ -121,9 +130,6 @@ void *Audio::queueThread(void *args)
         int lockErr = pthread_mutex_trylock(&audio->m_RecurseLock);
 
         if (lockErr == 0 && audio->m_Output != NULL && msgFlush != true) {
-            wrote     = false;
-            needSpace = false;
-
             if (audio->m_ThreadShutdown) {
                 pthread_mutex_unlock(&audio->m_RecurseLock);
                 break;
@@ -144,7 +150,6 @@ void *Audio::queueThread(void *args)
                     break;
                 }
 
-                wrote                        = true;
                 audio->m_Output->m_Processed = false;
 
                 /* The block of the target node, interleaved, goes to the device */
@@ -162,12 +167,6 @@ void *Audio::queueThread(void *args)
                 audio->m_rBufferOut->write(
                     audio->m_Block, static_cast<size_t>(frames) * channels);
             }
-
-            /*
-                The sources are woken up by what was read from them, see
-                AudioSource::process().
-            */
-            (void)wrote;
         }
 
         if (lockErr == 0) {

@@ -622,6 +622,10 @@ void *AudioSource::decodeThread(void *arg)
     AudioSource *source = static_cast<AudioSource *>(arg);
     Audio *audio        = source->m_Audio;
 
+#ifdef __APPLE__
+    pthread_setname_np("nidium-audio-decode");
+#endif
+
     for (;;) {
         {
             std::unique_lock<std::mutex> lock(source->m_WorkMutex);
