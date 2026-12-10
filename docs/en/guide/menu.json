@@ -11,7 +11,8 @@
     "title": "Graphics",
     "folder": "graphics",
     "pages": [
-        {"file": "general-concepts", "title": "General concept"}
+        {"file": "general-concepts", "title": "General concept"},
+        {"file": "webgpu", "title": "WebGPU"}
     ]
 },
 {

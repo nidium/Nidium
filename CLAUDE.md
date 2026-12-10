@@ -76,7 +76,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 313 of the 315 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 321 of the 323 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -152,7 +152,7 @@ Other tools:
   (as default export), then packages (`node_modules`, `package.json`). See `docs/en/guide/javascript/modules.md`.
   Only the main context has a loader: `import()` is rejected in a `Thread`.
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
-  `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`) or WebGL (`Canvas3DContext`). `Frontend::Context` composes the
+  `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`), WebGL (`Canvas3DContext`) or WebGPU (`JSGPUCanvasContext`, see the WebGPU section). `Frontend::Context` composes the
   tree on screen (`Context::frame()`): Skia draws the 2D canvases in the framebuffer of the window, each run of them
   as one set of images (`CanvasContext::composeImage()` gives the texture of a canvas, not a copy; drawing them one
   by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
@@ -546,8 +546,9 @@ compare the rendering of a few apps, not only the tests.
 
 ## WebGPU (work in progress, December 2026)
 
-`NIDIUM_WEBGPU` (macOS only, on by default there) adds WebGPU, with Dawn on Metal. `ROADMAP.md` has the steps
-that are left: nothing is displayed yet, no canvas has a `webgpu` context.
+`NIDIUM_WEBGPU` (macOS only, on by default there) adds WebGPU, with Dawn on Metal: the API of the
+specification, canvases with a `webgpu` context, and three.js drawing with its WebGPU renderer (a test target).
+`ROADMAP.md` has what is left.
 
 - `__nidium__.gpu` is the `GPU` object (what `navigator.gpu` is on the web), and the classes and constants of
   the specification are globals (`GPUDevice`, `GPUBufferUsage`, `GPUValidationError`...). Only in the main
@@ -588,8 +589,56 @@ that are left: nothing is displayed yet, no canvas has a `webgpu` context.
 - Errors: what the conversions refuse throws a `TypeError` at once; what Dawn refuses (validation) goes to
   the error scopes, then to the `uncapturederror` event of the device, then to the console
   (`WebGPU: ...`). The label of an object is in the messages: set them.
-- Tests: `tests/jsunittest/WebGPU.js` (frontend suite, no window needed: what is drawn is read back). Its
-  tests are async functions (`test()` there explains what the runner needs for that).
+- Canvases: `canvas.getContext("webgpu")` gives a `GPUCanvasContext` (`Binding/JSWebGPUCanvas.cpp`, written
+  by hand; a `CanvasContext` of mode `CONTEXT_WEBGPU`), for the canvases of nidium and the `<canvas>` of the
+  DOM, where `navigator.gpu` is the `GPU` object.
+  - What a configured canvas shows is a `Graphics::GPUSwapChain`: two IOSurfaces, each imported in Dawn as
+    shared texture memory (the device gets the `SharedTextureMemoryIOSurface` and `SharedFenceMTLSharedEvent`
+    features of Dawn when it's asked for, without listing them: they have no name in WebGPU).
+    `getCurrentTexture()` begins an access to the surface that isn't shown and gives its texture
+    (`acquire()`), the same one until the frame. The frame (`composeImage()`) ends the access
+    (`present()`), waits until Metal has scheduled its commands (`wgpuInstanceWaitAny()` on the fence, 500 ms
+    at most; the instance has `TimedWaitAny` for this), destroys the texture and gives the surface to Skia as
+    an image (`Graphics::IOSurfaceImage`, also what `ANGLEContext` shows its surface with): a texture of
+    Metal, or a rectangle texture of OpenGL. Nothing is copied, and a canvas nothing was drawn in is the
+    same image (`Composed::content`), so it costs no frame.
+  - Formats: `bgra8unorm` (the preferred one), `rgba8unorm`, `rgba16float`; anything else is a `TypeError`.
+    Alpha modes: `opaque` (the default: the alpha of the texture is read as one, with a view of Metal whose
+    alpha is swizzled, or a color type of Skia without alpha with OpenGL; `kOpaque_SkAlphaType` alone isn't
+    enough, Skia still blends) and `premultiplied`. `colorSpace` and `toneMapping` are kept and given back
+    by `getConfiguration()`, nothing more.
+  - With OpenGL, `CGLTexImageIOSurface2D()` refuses the surfaces whose bytes are RGBA, and Skia has no
+    opaque type for 16 bits floats: these two are read by the CPU and given to Skia as a picture
+    (`IOSurfaceImage::copy()`, once per image drawn). `bgra8unorm` is never copied.
+  - A texture nothing was drawn in is cleared (the surface is zeroed by the CPU). A canvas that is
+    configured and has no image yet tells the frame it has nothing to show (`Composed::empty`): it isn't
+    a canvas to draw directly (`preComposeOn()`).
+  - Size: the texture has the size of the bitmap of the canvas. A canvas of nidium gets its size from the
+    layout, during the frame and after the `requestAnimationFrame()` callbacks: what was drawn before is
+    presented and stays shown (`m_Previous`, stretched) until something is drawn at the new size. The
+    `<canvas>` of the DOM has the size its `width` and `height` say, at once.
+  - A device that is destroyed, a context that is configured again or dropped with a texture that waits:
+    all tested (`canvas of a device that is destroyed`, `canvases that are dropped`).
+- Pictures as textures: `queue.copyExternalImageToTexture()` (by hand in `JSWebGPU.cpp`) takes an `Image`,
+  a canvas with a 2D or a WebGL context, or pixels as an `ImageData` has them (`{ data, width, height }`).
+  The pixels are read by the CPU (`ReadExternalImage()`), written in a temporary texture, and copied by
+  `wgpuQueueCopyTextureForBrowser()`, the function of Dawn Chrome uses: it converts to the format of the
+  destination, flips (`flipY`) and premultiplies or not (`premultipliedAlpha`; an image and an `ImageData`
+  aren't premultiplied, canvases are). As in the specification the destination needs the `COPY_DST` and
+  `RENDER_ATTACHMENT` usages. In a standard application the source can be an `<img>`, a `<canvas>` or a
+  `<video>` (`html.js` wraps the method, as it does for `drawImage()`); one that has no picture yet is an
+  `InvalidStateError`. The `GPUQueue` object keeps its device for this (`QueueState`).
+- three.js: `tests/dom/apps/three-scene` (in `tests/dom/run.sh targets`) is `three/webgpu` from npm, as
+  published, in a `<canvas>`: 9 stages that read the window (planes, a lit sphere, a data texture, a
+  `CanvasTexture` and a `TextureLoader`, an animation loop, a resize). Its renderer falls back to WebGL 2
+  without saying so when something of WebGPU is missing: the `backend` stage checks which one it has.
+  What it needed that the tests of nidium hadn't found: `img.width` without attribute is the width of
+  the image.
+- Tests: `tests/jsunittest/WebGPU.js` (frontend suite; what is drawn in textures is read back, and the
+  canvases are read on the window). Its tests are async functions (`test()` there explains what the runner
+  needs for that). `tests/dom/run.sh display` has the `<canvas>` and the elements as pictures. After a
+  change, also run the suite with the two OpenGL builds (the IOSurface paths differ) and the debug engine
+  with `JS_GC_ZEAL`.
 
 ## Writing apps with the framework (`src/Embed`)
 
@@ -662,12 +711,12 @@ count isn't a goal). Ask before adding what no target application uses.
 - Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
   `~/dev/nidium-demo/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
   long document that scrolls and is zoomed, elements animated at each frame, thousands of elements, what a
-  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader, a `<video>` with
+  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader, three.js on WebGPU (`three.js`: the package is in its `node_modules`, `npm install` there), a `<video>` with
   controls made of elements, drawn by canvases, and an `<audio>`; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
   and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
-  applications driven through 8 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
+  applications driven through 8 stages and a three.js scene drawn with WebGPU (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
   `setup.sh` fetches the tests and the npm packages (not in the repository).
 - The new code is in `src/Embed/dom` (plain JS), next to the old framework, which keeps working until the
   migration. An application asks for it with `<application dom="standard">`: `preload.js` then loads neither the
@@ -830,9 +879,11 @@ count isn't a goal). Ask before adding what no target application uses.
     image, or the one its `width`/`height` attributes give (one of them alone, or one CSS size alone, keeps
     the proportions through `aspectRatio`), drawn where `object-fit` and `object-position` put it. It has
     `naturalWidth`, `naturalHeight`, `complete`, `currentSrc`, `decode()`, and fires `load` or `error`.
+    `width` and `height` are the attributes, and the size of the image without them (not the one of its box).
   - Not done: `conic-gradient()`, gradients that repeat (drawn once), `background-attachment`, `border-image`,
     `srcset`/`<picture>`, `loading="lazy"`, one radius per corner, `filter`, `mask`, `clip-path`.
-- `<canvas>` (`HTMLCanvasElement` in `dom/html.js`): `getContext("2d")` and `getContext("webgl")` give the
+- `<canvas>` (`HTMLCanvasElement` in `dom/html.js`): `getContext("2d")`, `getContext("webgl")` and
+  `getContext("webgpu")` (see the WebGPU section) give the
   contexts of nidium, of a canvas of nidium the element owns once one was asked (`s_Surface`): it's drawn
   whether the element is displayed or not, and `fitSurface()` in `display.js` puts it in the canvas of the
   box, inside its paddings and borders (the mouse there is on the element: `s_PartOf`, as for a bar).

@@ -16,18 +16,14 @@ How to use it:
 
 ## Now
 
-**WebGPU, with Dawn** (started 2026-12-10). The steps, in order; `CLAUDE.md` has what is done (WebGPU section):
+**WebGPU, with Dawn** (started 2026-12-10). `CLAUDE.md` has what is done (WebGPU section): Dawn as a
+dependency, the API generated from the IDL of the specification, canvases with a `webgpu` context, pictures as
+textures, and three.js with its WebGPU renderer as a test target and a page of the showcase. What is left:
 
-1. ~~Dawn as a dependency, `NIDIUM_WEBGPU`~~ (done)
-2. ~~The API (`__nidium__.gpu`), generated from the IDL of the specification, tested without a window~~ (done)
-3. **Canvases** (next): `getContext("webgpu")` (`GPUCanvasContext`: `configure()`, `getCurrentTexture()`...),
-   what is drawn given to Skia as IOSurfaces, as WebGL through ANGLE is; the native canvas and the `<canvas>` of
-   the DOM; `navigator.gpu`; tests that read the window.
-4. **What applications need beyond** (next): `copyExternalImageToTexture()` (images, canvases, videos), a device
-   that is lost, the memory of the buffers and textures told to the collector.
-5. **three.js** (next): a scene drawn by `three/webgpu` as a test target (it falls back to WebGL 2 without
-   saying so: the test checks which backend it has), and a page of the showcase.
-6. **Hardening** (next): sanitizers, the API reference.
+1. **Hardening** (next): the tests with the sanitizers (`sanitize-frontend`: Dawn isn't instrumented, the
+   binding and the swap chain are), and the API reference (`docs/`): what nidium has that the specification
+   doesn't say (`__nidium__.gpu`, the formats of a canvas, what isn't supported).
+2. What is listed under "WebGPU, not done" in Graphics, when an application needs it.
 
 The audio and video review ended on 2026-12-10 (see below for what it left).
 
@@ -143,9 +139,23 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - **Skia on Dawn** (later, an idea). Graphite, the new backend of Skia, draws with Dawn: 2D, WebGL (ANGLE has no
   Dawn backend, so through textures shared as now) and WebGPU would then be one device and one queue, with
   nothing to synchronize. Ganesh has no Dawn backend. A big change: Graphite replaces Ganesh everywhere.
-- **WebGPU, not done** (later): external textures (`importExternalTexture()`, a video as a texture without a
-  copy: Dawn has them, the binding throws), the compatibility mode (`featureLevel: "compatibility"`, which
-  Metal doesn't need), `compilationHints`, workers (the API is only in the main context).
+- **WebGPU, not done** (later):
+  - External textures (`importExternalTexture()`, a video as a texture without a copy: Dawn has them, the
+    binding throws). A `<video>` is a source of `copyExternalImageToTexture()`, which copies.
+  - A canvas with a `webgpu` context as the source of `copyExternalImageToTexture()` (throws), of
+    `drawImage()` or of `texImage2D()`: its texture belongs to its device.
+  - `copyExternalImageToTexture()` reads the pixels of its source with the CPU, then Dawn copies them: an
+    image or a canvas could be given as a texture (the IOSurface of a WebGL canvas, the texture of Skia with
+    Metal). Fine for textures loaded once; a canvas copied at each frame pays for it.
+  - Color: the `colorSpace` and the `toneMapping` of a canvas are only kept (`display-p3`, `extended`), and
+    `copyExternalImageToTexture()` ignores its `colorSpace`. The window has no color space either (see
+    "Metal, not tested").
+  - The memory of buffers and textures isn't told to the collector: one that is dropped without
+    `destroy()` lives until the next collection, which nidium starts every 3 s when JS ran. Enough so far.
+  - A device lost by the system (the GPU is removed, the driver fails): `device.lost` is told, but nothing
+    was tried, and the canvases of such a device show their last image.
+  - The compatibility mode (`featureLevel: "compatibility"`, which Metal doesn't need), `compilationHints`,
+    workers (the API is only in the main context).
 - **Partial redraw with OpenGL** (later). The window is always drawn entirely: `EGL_EXT_buffer_age` would tell
   what the back buffer has, on Linux.
 
