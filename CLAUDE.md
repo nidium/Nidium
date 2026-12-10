@@ -484,10 +484,23 @@ layout, focus and forms, migration of NML and the components. Steps 1 and 2 are 
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
   applications driven through 7 stages (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
   `setup.sh` fetches the tests and the npm packages (not in the repository).
-- The new code is in `src/Embed/dom` (plain JS, loaded by `preload.js`), next to the old framework, which keeps
-  working until the migration. The DOM tree is JS: nodes are objects of the standard classes (`EventTarget` >
-  `Node` > `Element`...), an element will own a canvas instead of being one, and what has to be native (pixels,
-  layout, input, time) stays behind a small interface.
+- The new code is in `src/Embed/dom` (plain JS), next to the old framework, which keeps working until the
+  migration. An application asks for it with `<application dom="standard">`: `preload.js` then loads neither the
+  elements of the framework nor its components, and `dom/standard.js` replaces `document` by a `Document`
+  (`install()`, before the scripts of `<assets>`), then fills its `<body>` with the `<layout>` (`ready()`). The
+  functions of the document of nidium (`loadFont()`, `getFrameStats()`...) are copied on it. Nothing is displayed
+  yet: the elements get their canvases with the styles (step 6).
+- `dom/tree.js` has the nodes (`Node`, `Text`, `Element`, attributes, lists, what changes the tree), `dom/html.js`
+  the classes of the HTML elements (reflected attributes, state of the form controls, `<template>`),
+  `dom/document.js` `Document` and `DOMImplementation`, `dom/style.js` `CSSStyleDeclaration` (`element.style`,
+  kept in the `style` attribute). The state of a node is behind symbols exported by `tree.js` (`symbols`), and the
+  functions the other files need are in its `internals`. Children are a linked list; `childNodes`, `children` and
+  the `getElementsBy...` lists are proxies filled when they are read, again once a version counter changed.
+  Attributes are plain records (`{ns, prefix, local, name, value, owner, node}`), their `Attr` node only exists
+  once a script asks for it. A class reacts to its attributes and to the tree by overriding `s_AttrChanged`,
+  `s_Inserted`, `s_Removed`, `s_ChildrenChanged`, `s_Cloned`; what displays the document registers an observer
+  on it (`s_Observer`: `inserted`, `removed`, `text`, `attribute`, `control`).
+  A node is only created by the DOM (`construct()`, `createText()`...): the constructors throw otherwise.
 - `src/Embed/dom/events.js` has `Event`, `EventTarget` and the dispatch: the path of an event is built by calling
   the `s_GetParent` method of each target, that nodes override. Every class of the web is finished with
   `finishInterface()` (enumerable members, `Symbol.toStringTag`).

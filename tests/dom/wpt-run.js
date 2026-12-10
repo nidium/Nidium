@@ -135,9 +135,22 @@ function parse(file) {
     return ret;
 }
 
-/* Gives the file an empty document, as far as the DOM allows */
+/* Gives the file a document of its own, as far as the DOM allows : a test may have removed anything */
 function resetDocument(test) {
     try {
+        if (typeof Document == "function" && document instanceof Document) {
+            while (document.firstChild) {
+                document.removeChild(document.firstChild);
+            }
+
+            const html = document.createElement("html");
+
+            document.appendChild(document.implementation.createDocumentType("html", "", ""));
+            document.appendChild(html);
+            html.appendChild(document.createElement("head"));
+            html.appendChild(document.createElement("body"));
+        }
+
         const body = document.body;
 
         if (body && typeof body.replaceChildren == "function") {

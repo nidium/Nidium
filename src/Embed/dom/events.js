@@ -573,6 +573,15 @@ function fire(target, event) {
     Defines the "on<type>" attribute of an interface : its value is a
     listener that keeps the place it got when it was first set
 */
+/* An event of document.createEvent() : it has to be given a type by initEvent() */
+function createUninitialized(constructor) {
+    const event = new constructor("");
+
+    event[s_Flags] &= ~F_INITIALIZED;
+
+    return event;
+}
+
 function defineEventHandler(proto, type) {
     Object.defineProperty(proto, "on" + type, {
         enumerable: true,
@@ -836,7 +845,7 @@ finishInterface(AbortController, "AbortController");
 
 module.exports = {
     Event, CustomEvent, EventTarget, AbortController, AbortSignal,
-    dispatch, fire, defineEventHandler, finishInterface, report,
+    dispatch, fire, defineEventHandler, finishInterface, report, createUninitialized,
     currentEvent: () => g_CurrentEvent,
     symbols: {
         s_Listeners, s_Handlers, s_GetParent, s_Activation, s_Type, s_Target, s_CurrentTarget, s_Flags, s_Trusted,

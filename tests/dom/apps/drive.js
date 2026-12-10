@@ -53,6 +53,12 @@ function type(input, text) {
 */
 export async function drive(name, load) {
     let passed = 0;
+
+    /* The scripts of <assets> run before the <layout> is in the document */
+    if (document.readyState != "complete") {
+        await new Promise((resolve) => window.addEventListener("ready", resolve));
+    }
+
     let stage = async (fn) => {
         await fn();
         passed++;

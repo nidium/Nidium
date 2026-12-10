@@ -1,4 +1,4 @@
-<application>
+<application dom="standard">
     <meta>
         <title>dom target react-todo</title>
         <viewport>480x640</viewport>

@@ -1,4 +1,4 @@
-<application>
+<application dom="standard">
     <meta>
         <title>web-platform-tests</title>
         <viewport>800x600</viewport>

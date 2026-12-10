@@ -8,12 +8,21 @@
  * Defer creation of the layout once all assets are ready
  */
 document.readyState = "loading";
+
+/* <application dom="standard"> : the document is the one of src/Embed/dom */
+let standardDocument = null;
+
 Object.defineProperty(window, "_onready", {
     configurable: false,
     writable: false,
     value: function(lst) {
-        document.canvas.inject(lst);
-        document.readyState = "complete";
+        if (standardDocument !== null) {
+            standardDocument.ready(lst);
+        } else {
+            document.canvas.inject(lst);
+            document.readyState = "complete";
+        }
+
         window.emit("ready", {});
     }
 });
@@ -24,14 +33,27 @@ Object.defineProperty(window, "_onready", {
 require("./dom/index.js");
 
 /*
-    Load document.js first because it create document.canvas object
-*/
-load("embed://additions/document.js");
-
-/*
  * Preload and class extends
  */
 function __nidiumPreload(options, lst) {
+    if (options.dom == "standard") {
+        /* Neither the elements of the framework nor its components : they need its document */
+        standardDocument = require("./dom/standard.js");
+        standardDocument.install();
+
+        load("embed://additions/Context.js");
+        load("embed://additions/HTTP.js");
+        load("embed://additions/console.js");
+        load("embed://additions/window.js");
+
+        return;
+    }
+
+    /*
+        Load document.js first because it create document.canvas object
+    */
+    load("embed://additions/document.js");
+
     if (options.html5) load("embed://html5.js");
     if (options.debug) {
         console.log("[Remote Debug] loading");

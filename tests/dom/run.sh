@@ -39,7 +39,7 @@ fi
 
 # The stages each target is expected to pass (of 7) : raise them when the DOM gets better
 if [ "$what" = all ] || [ "$what" = targets ]; then
-    for target in react-todo:1 vue-todo:0; do
+    for target in react-todo:1 vue-todo:1; do
         name=${target%:*}
         expected=${target#*:}
         line=$(run 60 "apps/$name/index.nml" | grep -a '^TARGET' | head -1)

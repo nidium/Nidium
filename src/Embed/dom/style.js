@@ -1,0 +1,427 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+/*
+    CSSStyleDeclaration (https://drafts.csswg.org/cssom) : a list of
+    declarations, the "style" attribute of an element when it has an owner.
+    The declarations are kept as they are written : what they mean (the
+    shorthands, the values) is the business of what computes the styles.
+*/
+
+const DOMException = require("./DOMException.js");
+const tree = require("./tree.js");
+
+const { getAttr, setAttr } = tree.internals;
+
+const s_Owner = Symbol("owner");
+const s_Declarations = Symbol("declarations");
+const s_Seen = Symbol("attribute");
+const s_Style = Symbol("style");
+
+/* {{{ The properties of CSS that have an accessor */
+const properties = `
+accent-color align-content align-items align-self all animation animation-composition animation-delay
+animation-direction animation-duration animation-fill-mode animation-iteration-count animation-name
+animation-play-state animation-timing-function appearance aspect-ratio backdrop-filter backface-visibility
+background background-attachment background-blend-mode background-clip background-color background-image
+background-origin background-position background-position-x background-position-y background-repeat
+background-size block-size border border-block border-block-color border-block-end border-block-end-color
+border-block-end-style border-block-end-width border-block-start border-block-start-color border-block-start-style
+border-block-start-width border-block-style border-block-width border-bottom border-bottom-color
+border-bottom-left-radius border-bottom-right-radius border-bottom-style border-bottom-width border-collapse
+border-color border-end-end-radius border-end-start-radius border-image border-image-outset border-image-repeat
+border-image-slice border-image-source border-image-width border-inline border-inline-color border-inline-end
+border-inline-end-color border-inline-end-style border-inline-end-width border-inline-start
+border-inline-start-color border-inline-start-style border-inline-start-width border-inline-style
+border-inline-width border-left border-left-color border-left-style border-left-width border-radius border-right
+border-right-color border-right-style border-right-width border-spacing border-start-end-radius
+border-start-start-radius border-style border-top border-top-color border-top-left-radius border-top-right-radius
+border-top-style border-top-width border-width bottom box-decoration-break box-shadow box-sizing break-after
+break-before break-inside caption-side caret-color clear clip clip-path color color-scheme column-count
+column-fill column-gap column-rule column-rule-color column-rule-style column-rule-width column-span column-width
+columns contain container container-name container-type content content-visibility counter-increment
+counter-reset counter-set cursor direction display empty-cells fill fill-opacity fill-rule filter flex flex-basis
+flex-direction flex-flow flex-grow flex-shrink flex-wrap float font font-family font-feature-settings font-kerning
+font-optical-sizing font-size font-size-adjust font-stretch font-style font-synthesis font-variant
+font-variant-caps font-variant-ligatures font-variant-numeric font-variation-settings font-weight gap grid
+grid-area grid-auto-columns grid-auto-flow grid-auto-rows grid-column grid-column-end grid-column-gap
+grid-column-start grid-gap grid-row grid-row-end grid-row-gap grid-row-start grid-template grid-template-areas
+grid-template-columns grid-template-rows height hyphens image-rendering inline-size inset inset-block
+inset-block-end inset-block-start inset-inline inset-inline-end inset-inline-start isolation justify-content
+justify-items justify-self left letter-spacing line-break line-height list-style list-style-image
+list-style-position list-style-type margin margin-block margin-block-end margin-block-start margin-bottom
+margin-inline margin-inline-end margin-inline-start margin-left margin-right margin-top mask mask-image
+mask-position mask-repeat mask-size max-block-size max-height max-inline-size max-width min-block-size min-height
+min-inline-size min-width mix-blend-mode object-fit object-position offset opacity order orphans outline
+outline-color outline-offset outline-style outline-width overflow overflow-anchor overflow-wrap overflow-x
+overflow-y overscroll-behavior overscroll-behavior-x overscroll-behavior-y padding padding-block
+padding-block-end padding-block-start padding-bottom padding-inline padding-inline-end padding-inline-start
+padding-left padding-right padding-top page-break-after page-break-before page-break-inside paint-order
+perspective perspective-origin place-content place-items place-self pointer-events position quotes resize right
+rotate row-gap scale scroll-behavior scroll-margin scroll-padding scroll-snap-align scroll-snap-type
+scrollbar-color scrollbar-gutter scrollbar-width shape-outside stroke stroke-dasharray stroke-dashoffset
+stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width tab-size table-layout text-align
+text-align-last text-decoration text-decoration-color text-decoration-line text-decoration-style
+text-decoration-thickness text-indent text-overflow text-rendering text-shadow text-transform
+text-underline-offset top touch-action transform transform-box transform-origin transform-style transition
+transition-behavior transition-delay transition-duration transition-property transition-timing-function
+translate unicode-bidi user-select vertical-align view-transition-name visibility white-space widows width
+will-change word-break word-spacing word-wrap writing-mode z-index zoom
+-webkit-appearance -webkit-background-clip -webkit-box-orient -webkit-font-smoothing -webkit-line-clamp
+-webkit-mask -webkit-mask-image -webkit-overflow-scrolling -webkit-tap-highlight-color -webkit-text-fill-color
+-webkit-text-size-adjust -webkit-text-stroke -webkit-user-select -webkit-transform -webkit-transition
+-webkit-animation -webkit-filter -webkit-backdrop-filter -moz-appearance -moz-osx-font-smoothing -moz-user-select
+`.trim().split(/\s+/);
+
+const supported = new Set(properties);
+/* }}} */
+
+/* {{{ Reading and writing declarations */
+/* Splits "a: b; c: d !important" at the semicolons that aren't in a string, a block or a comment */
+function parseDeclarations(text) {
+    const declarations = [];
+    const length = text.length;
+    let start = 0, depth = 0, colon = -1, i = 0;
+
+    const push = (end) => {
+        if (colon == -1) {
+            return;
+        }
+
+        let name = text.substring(start, colon).trim();
+        let value = text.substring(colon + 1, end).trim();
+        let important = false;
+
+        if (name === "" || value === "" || !/^(--|-?[_a-zA-Z\u0080-￿])[\w\-\u0080-￿]*$/.test(name)) {
+            return;
+        }
+
+        const bang = /!\s*important$/i.exec(value);
+
+        if (bang !== null) {
+            important = true;
+            value = value.substring(0, bang.index).trim();
+
+            if (value === "") {
+                return;
+            }
+        }
+
+        if (!name.startsWith("--")) {
+            name = name.toLowerCase();
+        }
+
+        set(declarations, name, value, important);
+    };
+
+    while (i < length) {
+        const c = text.charCodeAt(i);
+
+        if (c == 0x5c) {
+            /* An escaped character */
+            i += 2;
+            continue;
+        }
+
+        if (c == 0x22 || c == 0x27) {
+            /* A string, up to its quote */
+            i++;
+
+            while (i < length && text.charCodeAt(i) != c) {
+                i += text.charCodeAt(i) == 0x5c ? 2 : 1;
+            }
+        } else if (c == 0x2f && text.charCodeAt(i + 1) == 0x2a) {
+            /* A comment, replaced by spaces */
+            const end = text.indexOf("*/", i + 2);
+            const stop = end == -1 ? length : end + 2;
+
+            text = text.substring(0, i) + " ".repeat(stop - i) + text.substring(stop);
+            i = stop;
+            continue;
+        } else if (c == 0x28 || c == 0x5b || c == 0x7b) {
+            depth++;
+        } else if (c == 0x29 || c == 0x5d || c == 0x7d) {
+            if (depth > 0) {
+                depth--;
+            }
+        } else if (c == 0x3a && colon == -1 && depth == 0) {
+            colon = i;
+        } else if (c == 0x3b && depth == 0) {
+            push(i);
+            start = i + 1;
+            colon = -1;
+        }
+
+        i++;
+    }
+
+    push(length);
+
+    return declarations;
+}
+
+function find(declarations, name) {
+    for (let i = 0; i < declarations.length; i++) {
+        if (declarations[i].name === name) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+/* Returns false when nothing changed */
+function set(declarations, name, value, important) {
+    const index = find(declarations, name);
+
+    if (index == -1) {
+        declarations.push({ name, value, important });
+
+        return true;
+    }
+
+    const declaration = declarations[index];
+
+    if (declaration.value === value && declaration.important === important) {
+        return false;
+    }
+
+    declaration.value = value;
+    declaration.important = important;
+
+    return true;
+}
+
+function serialize(declarations) {
+    let text = "";
+
+    for (let i = 0; i < declarations.length; i++) {
+        const declaration = declarations[i];
+
+        text += (i ? " " : "") + declaration.name + ": " + declaration.value
+              + (declaration.important ? " !important;" : ";");
+    }
+
+    return text;
+}
+
+/* The declarations of a style : the ones of the attribute, for the style of an element */
+function declarationsOf(style) {
+    const owner = style[s_Owner];
+
+    if (owner !== null) {
+        const attribute = getAttr(owner, "style");
+
+        if (attribute !== style[s_Seen]) {
+            style[s_Declarations] = attribute === null ? [] : parseDeclarations(attribute);
+            style[s_Seen] = attribute;
+        }
+    }
+
+    return style[s_Declarations];
+}
+
+function changed(style) {
+    const owner = style[s_Owner];
+
+    if (owner !== null) {
+        const text = serialize(style[s_Declarations]);
+
+        style[s_Seen] = text;
+        setAttr(owner, "style", text);
+    }
+}
+
+function propertyName(name) {
+    name = `${name}`;
+
+    return name.startsWith("--") ? name : name.toLowerCase();
+}
+/* }}} */
+
+class CSSStyleDeclaration {
+    constructor() {
+        throw new TypeError("Illegal constructor");
+    }
+
+    get cssText() {
+        return serialize(declarationsOf(this));
+    }
+
+    set cssText(value) {
+        this[s_Declarations] = parseDeclarations(`${value}`);
+        changed(this);
+    }
+
+    get length() {
+        return declarationsOf(this).length;
+    }
+
+    item(index) {
+        const declarations = declarationsOf(this);
+
+        index >>>= 0;
+
+        return index < declarations.length ? declarations[index].name : "";
+    }
+
+    getPropertyValue(name) {
+        const declarations = declarationsOf(this);
+        const index = find(declarations, propertyName(name));
+
+        return index == -1 ? "" : declarations[index].value;
+    }
+
+    getPropertyPriority(name) {
+        const declarations = declarationsOf(this);
+        const index = find(declarations, propertyName(name));
+
+        return index != -1 && declarations[index].important ? "important" : "";
+    }
+
+    setProperty(name, value, priority = "") {
+        name = propertyName(name);
+        value = value === null ? "" : `${value}`.trim();
+        priority = priority === null ? "" : `${priority}`.toLowerCase();
+
+        if (!name.startsWith("--") && !supported.has(name)) {
+            return;
+        }
+
+        if (value === "") {
+            this.removeProperty(name);
+            return;
+        }
+
+        if (priority !== "" && priority !== "important") {
+            return;
+        }
+
+        /* What couldn't be written in a style attribute can't be set either */
+        if (/!\s*important$/i.test(value) || parseDeclarations(`${name}: ${value}`).length != 1) {
+            return;
+        }
+
+        if (set(declarationsOf(this), name, value, priority === "important")) {
+            changed(this);
+        }
+    }
+
+    removeProperty(name) {
+        const declarations = declarationsOf(this);
+        const index = find(declarations, propertyName(name));
+
+        if (index == -1) {
+            return "";
+        }
+
+        const value = declarations[index].value;
+
+        declarations.splice(index, 1);
+        changed(this);
+
+        return value;
+    }
+
+    get parentRule() {
+        return null;
+    }
+
+    get cssFloat() {
+        return this.getPropertyValue("float");
+    }
+
+    set cssFloat(value) {
+        this.setProperty("float", value);
+    }
+}
+
+for (const key of Object.getOwnPropertyNames(CSSStyleDeclaration.prototype)) {
+    if (key != "constructor") {
+        Object.defineProperty(CSSStyleDeclaration.prototype, key, { enumerable: true });
+    }
+}
+
+Object.defineProperty(CSSStyleDeclaration.prototype, Symbol.toStringTag, {
+    value: "CSSStyleDeclaration", configurable: true
+});
+
+/* "background-color", "backgroundColor", and "webkitTransform" with "WebkitTransform" for the prefixed ones */
+for (const property of properties) {
+    const descriptor = {
+        get() {
+            return this.getPropertyValue(property);
+        },
+        set(value) {
+            this.setProperty(property, value);
+        },
+        enumerable: true, configurable: true
+    };
+
+    const camel = property.replace(/-([a-z])/g, (match, c) => c.toUpperCase());
+
+    if (property.includes("-")) {
+        Object.defineProperty(CSSStyleDeclaration.prototype, property, descriptor);
+    }
+
+    if (property.startsWith("-")) {
+        Object.defineProperty(CSSStyleDeclaration.prototype, camel, descriptor);
+        Object.defineProperty(CSSStyleDeclaration.prototype, camel[0].toLowerCase() + camel.substring(1), descriptor);
+    } else {
+        Object.defineProperty(CSSStyleDeclaration.prototype, camel, descriptor);
+    }
+}
+
+function createStyle(owner) {
+    const style = Object.create(CSSStyleDeclaration.prototype);
+
+    style[s_Owner] = owner;
+    style[s_Declarations] = [];
+    style[s_Seen] = null;
+
+    return style;
+}
+
+/* The "style" property of the elements that have one */
+function inlineStyle(cls) {
+    Object.defineProperty(cls.prototype, "style", {
+        get() {
+            let style = this[s_Style];
+
+            if (style === undefined || style === null) {
+                style = this[s_Style] = createStyle(this);
+            }
+
+            return style;
+        },
+        set(value) {
+            this.style.cssText = value;
+        },
+        enumerable: true, configurable: true
+    });
+}
+
+/* The declarations of the style attribute of an element : [{ name, value, important }] */
+function inlineDeclarations(element) {
+    const attribute = getAttr(element, "style");
+
+    if (attribute === null || attribute === "") {
+        return null;
+    }
+
+    let style = element[s_Style];
+
+    if (style === undefined || style === null) {
+        style = element[s_Style] = createStyle(element);
+    }
+
+    return declarationsOf(style);
+}
+
+module.exports = {
+    CSSStyleDeclaration, inlineStyle, inlineDeclarations, parseDeclarations, serialize, properties, supported,
+    symbols: { s_Style }
+};
