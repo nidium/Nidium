@@ -642,6 +642,8 @@ function insetsOf(style) {
     return insets;
 }
 
+const noPadding = { top: 0, right: 0, bottom: 0, left: 0 };
+
 function paddingOf(style) {
     let padding = style.padding;
 
@@ -767,6 +769,8 @@ class Display {
         this.height = -1;
         this.background = null;
         this.propagated = null;
+        /* The layers of this background (gradients, images), drawn in the whole window */
+        this.backgroundLayers = null;
 
         /* Mouse */
         this.hover = null;
@@ -1894,16 +1898,17 @@ class Display {
         const root = this.doc.documentElement;
         const body = this.doc.body;
         let from = null;
-        let color = null;
+        let color = null, layers = null;
 
         for (const element of [root, body]) {
             const box = element === null ? undefined : element[s_Box];
 
-            if (box !== undefined && !box.dead && color === null) {
+            if (box !== undefined && !box.dead && from === null) {
                 const paint = paintOf(box.style);
 
-                if (paint !== null && paint.background !== null) {
+                if (paint !== null && (paint.background !== null || paint.layers !== null)) {
                     color = paint.background;
+                    layers = paint.layers;
                     from = box;
                 }
             }
@@ -1917,8 +1922,9 @@ class Display {
             this.propagated = from;
         }
 
-        if (color !== this.background) {
+        if (color !== this.background || layers !== this.backgroundLayers) {
             this.background = color;
+            this.backgroundLayers = layers;
             this.root.canvas.requestPaint();
         }
     }
@@ -1933,6 +1939,11 @@ class Display {
         canvas.clear();
         ctx.fillStyle = this.background === null ? "#ffffff" : this.background;
         ctx.fillRect(0, 0, width, height);
+
+        if (this.backgroundLayers !== null) {
+            painting.drawLayers(ctx, this.backgroundLayers, width, height, 0, null, noPadding,
+                                () => this.root.canvas.requestPaint());
+        }
     }
 
     /* The text of a run that has its own canvas */
@@ -1979,7 +1990,7 @@ class Display {
 
             const borders = paint.borders;
 
-            if (paint.layers !== null) {
+            if (paint.layers !== null && box !== this.propagated) {
                 painting.drawLayers(ctx, paint.layers, width, height, radius, borders, paddingOf(box.style),
                                     () => this.repaint(box));
             }

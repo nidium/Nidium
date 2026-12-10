@@ -614,6 +614,8 @@ count isn't a goal). Ask before adding what no target application uses.
     axis), `background-origin` and `background-clip`, clipped to the round corners of the box
     (`ctx.roundRect()`, native). A gradient is made once per size of tile and kept on the layer; a radial one
     is a circle of radius 1 that is scaled when it's drawn, which gives the ellipses.
+  - The background of the root element, or of the body, is the one of the window: its color and its layers
+    are drawn by the viewport, at the size of the window (`Display.updateBackground()`).
   - `box-shadow`: any number of them, with spread, blur and `inset`. `ctx.boxShadow()` (native) draws one as
     CSS has it: around the box only (nothing under it, a transparent box stays so) or inside it only. The
     canvas of the box has a `coating` as wide as what its shadows and its outline need (`paint.reach`).
