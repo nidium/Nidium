@@ -2072,9 +2072,20 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             obj.set("layerX", msg.m_Args[6].toInt());
             obj.set("layerY", msg.m_Args[7].toInt());
             JS::RootedObject self(m_Cx, this->getJSObject());
-            obj.set("target", target->m_JsObj);
 
             int evtype = (InputEvent::Type)msg.m_Args[1].toInt();
+
+            /*
+                Something dragged over this canvas, or dropped on it : the canvas
+                is the target, and what is dragged the source. A property of an
+                event is defined once (it can't be changed).
+            */
+            if (evtype == InputEvent::kMouseDragOver_Type || evtype == InputEvent::kMouseDrop_Type) {
+                obj.set("source", target->m_JsObj);
+                obj.set("target", self);
+            } else {
+                obj.set("target", target->m_JsObj);
+            }
 
             switch (evtype) {
                 case InputEvent::kMouseMove_Type:
@@ -2098,11 +2109,6 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 case InputEvent::kMouseDragStart_Type:
                 case InputEvent::kMouseDragEnd_Type:
                     obj.set("source", self);
-                    break;
-                case InputEvent::kMouseDragOver_Type:
-                case InputEvent::kMouseDrop_Type:
-                    obj.set("source", target->m_JsObj);
-                    obj.set("target", self);
                     break;
                 default:
                     break;
