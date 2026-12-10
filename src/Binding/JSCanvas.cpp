@@ -43,14 +43,25 @@ static struct nidium_cursors
 } nidium_cursors_list[] = {
     { "default", UIInterface::ARROW },
     { "arrow", UIInterface::ARROW },
-    { "beam", UIInterface::BEAM },
+    /* The names of CSS first : they are what the cursor is read as */
     { "text", UIInterface::BEAM },
+    { "beam", UIInterface::BEAM },
     { "pointer", UIInterface::POINTING },
+    /* A name is found by its beginning : "grabbing" before "grab" */
     { "grabbing", UIInterface::CLOSEDHAND },
+    { "grab", UIInterface::OPENHAND },
     { "drag", UIInterface::CLOSEDHAND },
-    { "hidden", UIInterface::HIDDEN },
     { "none", UIInterface::HIDDEN },
+    { "hidden", UIInterface::HIDDEN },
+    { "crosshair", UIInterface::CROSS },
     { "col-resize", UIInterface::RESIZELEFTRIGHT },
+    { "ew-resize", UIInterface::RESIZELEFTRIGHT },
+    { "row-resize", UIInterface::RESIZEUPDOWN },
+    { "ns-resize", UIInterface::RESIZEUPDOWN },
+    { "w-resize", UIInterface::RESIZELEFT },
+    { "e-resize", UIInterface::RESIZERIGHT },
+    { "n-resize", UIInterface::RESIZEUP },
+    { "s-resize", UIInterface::RESIZEDOWN },
     { NULL, UIInterface::ARROW },
 };
 

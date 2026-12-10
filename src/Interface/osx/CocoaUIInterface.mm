@@ -607,36 +607,137 @@ void UICocoaInterface::setupWindow()
 #endif
 }
 
-void UICocoaInterface::setSystemCursor(CURSOR_TYPE cursorvalue)
+/*
+    A cursor of AppKit that SDL doesn't have (the hands), as a cursor of SDL :
+    its image at the two scales
+*/
+static SDL_Cursor *CursorOfAppKit(NSCursor *cursor)
 {
-    if (cursorvalue != UIInterface::HIDDEN) {
-        this->hideCursor(false);
+    NSImage *image    = [cursor image];
+    NSSize size       = [image size];
+    SDL_Surface *base = nullptr;
+
+    for (int scale = 1; scale <= 2; scale++) {
+        int width = static_cast<int>(size.width) * scale, height = static_cast<int>(size.height) * scale;
+
+        if (width <= 0 || height <= 0) {
+            return nullptr;
+        }
+
+        SDL_Surface *surface = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
+
+        if (!surface) {
+            break;
+        }
+
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+            pixelsWide:width pixelsHigh:height bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+            colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:width * 4 bitsPerPixel:32];
+
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
+        [image drawInRect:NSMakeRect(0, 0, width, height) fromRect:NSZeroRect
+                operation:NSCompositingOperationCopy fraction:1.0];
+        [NSGraphicsContext restoreGraphicsState];
+
+        /* The colors of AppKit are multiplied by their alpha, the ones of SDL aren't */
+        const uint8_t *from = [rep bitmapData];
+
+        for (int y = 0; y < height; y++) {
+            uint8_t *to = static_cast<uint8_t *>(surface->pixels) + y * surface->pitch;
+
+            for (int x = 0; x < width; x++, from += 4, to += 4) {
+                uint8_t alpha = from[3];
+
+                for (int c = 0; c < 3; c++) {
+                    to[c] = alpha ? static_cast<uint8_t>(nidium_min(from[c] * 255 / alpha, 255)) : 0;
+                }
+
+                to[3] = alpha;
+            }
+        }
+
+        [rep release];
+
+        if (!base) {
+            base = surface;
+        } else {
+            SDL_AddSurfaceAlternateImage(base, surface);
+            SDL_DestroySurface(surface);
+        }
     }
 
-    switch(cursorvalue) {
-        case UICocoaInterface::ARROW:
-            [[NSCursor arrowCursor] set];
-            break;
-        case UICocoaInterface::BEAM:
-            [[NSCursor IBeamCursor] set];
-            break;
-        case UICocoaInterface::CROSS:
-            [[NSCursor crosshairCursor] set];
-            break;
-        case UICocoaInterface::POINTING:
-            [[NSCursor pointingHandCursor] set];
-            break;
-        case UICocoaInterface::CLOSEDHAND:
-            [[NSCursor closedHandCursor] set];
-            break;
-        case UICocoaInterface::RESIZELEFTRIGHT:
-            [[NSCursor resizeLeftRightCursor] set];
-            break;
-        case UICocoaInterface::HIDDEN:
-            this->hideCursor(true);
-            break;
-        default:
-            break;
+    if (!base) {
+        return nullptr;
+    }
+
+    NSPoint hot = [cursor hotSpot];
+    SDL_Cursor *out = SDL_CreateColorCursor(base, static_cast<int>(hot.x), static_cast<int>(hot.y));
+
+    SDL_DestroySurface(base);
+
+    return out;
+}
+
+/*
+    The cursor is the one of SDL : its view has a cursor rectangle, so a
+    cursor that AppKit is given directly ([NSCursor set]) only lasts until
+    the rectangles are looked at again (the window resized, the mouse back
+    in it).
+*/
+void UICocoaInterface::setSystemCursor(CURSOR_TYPE cursorvalue)
+{
+    static SDL_Cursor *cursors[UIInterface::HIDDEN + 1] = {};
+
+    if (cursorvalue == UIInterface::HIDDEN) {
+        this->hideCursor(true);
+        return;
+    }
+
+    this->hideCursor(false);
+
+    SDL_Cursor *cursor = cursors[cursorvalue];
+
+    if (!cursor) {
+        switch(cursorvalue) {
+            case UICocoaInterface::BEAM:
+                cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+                break;
+            case UICocoaInterface::CROSS:
+                cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+                break;
+            case UICocoaInterface::POINTING:
+                cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+                break;
+            case UICocoaInterface::CLOSEDHAND:
+                cursor = CursorOfAppKit([NSCursor closedHandCursor]);
+                break;
+            case UICocoaInterface::OPENHAND:
+                cursor = CursorOfAppKit([NSCursor openHandCursor]);
+                break;
+            case UICocoaInterface::RESIZELEFT:
+            case UICocoaInterface::RESIZERIGHT:
+            case UICocoaInterface::RESIZELEFTRIGHT:
+                cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+                break;
+            case UICocoaInterface::RESIZEUP:
+            case UICocoaInterface::RESIZEDOWN:
+            case UICocoaInterface::RESIZEUPDOWN:
+                cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
+                break;
+            default:
+                break;
+        }
+
+        if (!cursor) {
+            cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+        }
+
+        cursors[cursorvalue] = cursor;
+    }
+
+    if (cursor) {
+        SDL_SetCursor(cursor);
     }
 }
 

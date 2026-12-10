@@ -155,6 +155,32 @@ window.addEventListener("load", async () => {
         viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
         check("the text around it", !bold.matches(":hover") && inl.matches(":hover"), true);
 
+        /* The cursor : the one of the element under the mouse, given to the canvas that is there */
+        const entry = document.getElementById("field");
+        const e = boxOf(entry).canvas.getDimensions();
+
+        bold.style.cursor = "pointer";
+        viewport.fireEvent("mousemove", { x: at.left + at.width / 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        await draw();
+        check("the cursor of a span", run.leaf.cursor, "pointer");
+        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        await draw();
+        check("not the one of the text around it", run.leaf.cursor, "default");
+        mouse("mousemove", entry, e.aleft + 5, e.atop + 5);
+        await draw();
+        check("the cursor of a text field", boxOf(entry).canvas.cursor, "text");
+        mouse("mousemove", button, b.aleft + 5, b.atop + 5);
+        await draw();
+        check("the one of a button, and the field has no cursor anymore",
+              `${boxOf(button).canvas.cursor} ${boxOf(entry).canvas.cursor}`, "default default");
+        button.style.cursor = "grab";
+        await draw();
+        check("a cursor that changes under the mouse", boxOf(button).canvas.cursor, "grab");
+        button.removeAttribute("style");
+        bold.removeAttribute("style");
+        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        await draw();
+
         /* The text changes : the atom follows, the box of a line that breaks is higher */
         bold.textContent = "a much bolder text";
         await draw();

@@ -948,6 +948,21 @@ for (const name of ["background-color", "background-image", "background-size", "
 const keptPainted = ["borders", "decoration", "insets", "ownsText", "padding", "paragraph", "scrolls"];
 const kept = keptPainted.concat(["paint", "outline", "plain"]);
 
+/*
+    The cursors of CSS that nidium has (canvas.cursor takes these names). "auto" is the default one :
+    the text of a page isn't selected, and the fields say "text" in the default stylesheet.
+*/
+const cursors = new Set(["default", "pointer", "text", "none", "grab", "grabbing", "crosshair", "col-resize",
+                         "row-resize", "ew-resize", "ns-resize", "e-resize", "w-resize", "n-resize", "s-resize"]);
+const cursorAliases = { "vertical-text": "text", cell: "crosshair", move: "grab", "all-scroll": "grab" };
+
+function cursorOf(value) {
+    /* The keyword that ends a list of images */
+    const name = value.substring(value.lastIndexOf(",") + 1).trim().toLowerCase();
+
+    return cursors.has(name) ? name : (cursorAliases[name] || "default");
+}
+
 class Display {
     constructor(doc, engine) {
         const canvas = new Canvas();
@@ -980,6 +995,10 @@ class Display {
         /* Where the last press was */
         this.downX = 0;
         this.downY = 0;
+        /* The canvas under the mouse, and the one that was given a cursor (its name) */
+        this.over = null;
+        this.pointed = null;
+        this.pointer = "default";
 
         /* Text fields : the one whose text the mouse selects, and the caret, which blinks */
         this.selecting = null;
@@ -2223,6 +2242,7 @@ class Display {
         }
 
         if (!engine.everything && engine.pending.length == 0 && this.structure.size == 0) {
+            this.updateCursor();
             return;
         }
 
@@ -2260,6 +2280,43 @@ class Display {
 
         this.structure.clear();
         this.updateBackground();
+        this.updateCursor();
+    }
+
+    /*
+        The cursor of the mouse is the "cursor" of the element it's over, once this element has the style
+        of what is hovered. A canvas has the cursor of its parent unless it has one : only the canvas
+        under the mouse is given a cursor, and the one before gets the default back.
+    */
+    updateCursor() {
+        const canvas = this.over;
+        const node = this.hover;
+
+        if (canvas === null) {
+            return;
+        }
+
+        let name = "default";
+
+        if (node !== null && node.isConnected) {
+            const box = node[s_Box];
+
+            if (box !== undefined && !box.dead && box.style !== null) {
+                name = cursorOf(valueOf(box.style, "cursor"));
+            }
+        }
+
+        if (canvas === this.pointed && name === this.pointer) {
+            return;
+        }
+
+        if (this.pointed !== null && this.pointed !== canvas) {
+            this.pointed.cursor = "default";
+        }
+
+        canvas.cursor = name;
+        this.pointed = canvas;
+        this.pointer = name;
     }
 
     /*
@@ -3088,6 +3145,7 @@ class Display {
 
         const button = Math.max((native.which | 0) - 1, 0);
 
+        this.over = native.target || null;
         this.hoverTo(target, native);
 
         switch (type) {

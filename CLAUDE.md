@@ -615,6 +615,12 @@ count isn't a goal). Ask before adding what no target application uses.
   `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM
   (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`. Clicks
   in a row (`detail`: a word, a line) are presses at the same place, 4 pixels at most from the one before.
+  The cursor is the `cursor` of the element under the mouse (`Display.updateCursor()`, after the styles of
+  what is hovered): `canvas.cursor` of the canvas that is there, which takes the names of CSS (`default`,
+  `pointer`, `text`, `grab`, `grabbing`, `crosshair`, `col-resize`, `row-resize`..., `none`). A canvas
+  without cursor has the one of its parent, so only the canvas under the mouse has one. On macOS a cursor is
+  one of SDL (`UICocoaInterface::setSystemCursor()`): its view has a cursor rectangle, what is given to
+  AppKit directly doesn't last.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
 - Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`, what the old
   framework uses: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
@@ -720,7 +726,7 @@ count isn't a goal). Ask before adding what no target application uses.
     `window.fireEvent("keypress", { char })`, `window._ontextedit({ val, start })`. One that copies or pastes
     replaces `document.setPasteBuffer` and `getPasteBuffer` first: they are the clipboard of who runs it.
   - Not done: `<select>`, `contenteditable`, the selection of the text of the page, `type="number"` as more
-    than text, scrollbars, the `cursor` property, drag and drop of text, spell checking.
+    than text, scrollbars, drag and drop of text, spell checking.
 - In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
   the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
   `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the
