@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 268 of the 272 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 269 of the 273 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -171,6 +171,12 @@ Other tools:
   the SkCanvas state there. A function of `SkiaContext` that draws calls `willDraw()`.
   A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
   it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
+  The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own
+  (`canvas.setSurfaceSize()`, `CanvasHandler::hasSurfaceSize()`, before its context is made): the layout then
+  leaves it alone, the frame stretches it to the canvas (`Context::frame()`, and `getComposedSize()` for the ones
+  drawn with `preComposeOn()`), and a unit of its contexts is a pixel of it. Each context therefore has its
+  pixel ratio (`CanvasContext::getPixelRatio()`, `SkiaContext::m_Ratio`): what a context draws or measures never
+  asks the system for the one of the display.
   A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
   composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
   same size, or released after 1 to 2s (`SurfaceCache::sweep()`). What a context does to the SkCanvas of its

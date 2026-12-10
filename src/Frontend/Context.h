@@ -293,6 +293,8 @@ private:
         int32_t x, y, width, height;
         /* The pixels of the window it can change : left, top, right, bottom */
         int32_t bounds[4];
+        /* The size an image is stretched to, when it's not its own */
+        float stretchWidth = 0, stretchHeight = 0;
 
         bool operator==(const Composition &) const = default;
     };

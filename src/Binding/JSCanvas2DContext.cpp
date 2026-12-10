@@ -1894,10 +1894,11 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
     height = nidium_max(height, 1);
 
     if (ownSurface) {
-        m_Skia = SkiaContext::CreateWithTextureBackend(ui->getNidiumContext(), width, height);
+        m_Skia = SkiaContext::CreateWithTextureBackend(ui->getNidiumContext(), width, height,
+                                                       this->getPixelRatio());
     } else {
         /* What is drawn is recorded, and drawn on the window at each frame */
-        m_Skia = SkiaContext::CreateRecording(width, height);
+        m_Skia = SkiaContext::CreateRecording(width, height, this->getPixelRatio());
     }
 
     if (!m_Skia) {

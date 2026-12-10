@@ -675,11 +675,36 @@ bool Context::frame(bool draw)
                 item.dst = item.src.makeOffset(com.left * ratio + info.origin.x(),
                                                com.top * ratio + info.origin.y());
 
-                if (com.needClip) {
+                /* How many pixels of the image a pixel of the window is */
+                float stretchX = 1, stretchY = 1;
+
+                if (com.handler->hasSurfaceSize()) {
+                    /* A surface with its own size is stretched to its canvas */
+                    item.dst = SkRect::MakeXYWH(com.left * ratio, com.top * ratio,
+                                                com.handler->getComputedWidth() * ratio,
+                                                com.handler->getComputedHeight() * ratio);
+
+                    key.stretchWidth  = item.dst.width();
+                    key.stretchHeight = item.dst.height();
+
+                    if (item.dst.isEmpty()) {
+                        item.hidden = true;
+                    } else {
+                        stretchX = item.src.width() / item.dst.width();
+                        stretchY = item.src.height() / item.dst.height();
+                    }
+                }
+
+                if (item.hidden) {
+                    item.dst.setEmpty();
+                } else if (com.needClip) {
                     SkRect visible = item.dst;
 
                     if (visible.intersect(item.clip)) {
-                        item.src = visible.makeOffset(-item.dst.left(), -item.dst.top());
+                        item.src = SkRect::MakeXYWH((visible.left() - item.dst.left()) * stretchX,
+                                                    (visible.top() - item.dst.top()) * stretchY,
+                                                    visible.width() * stretchX,
+                                                    visible.height() * stretchY);
                         item.dst = visible;
                     } else {
                         item.hidden = true;

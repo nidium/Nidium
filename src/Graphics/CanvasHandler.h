@@ -577,6 +577,26 @@ public:
 
     bool checkLoaded(bool async = false);
 
+    /*
+        Gives the surface of the canvas a size of its own, in pixels : the
+        layout doesn't change it anymore, what is drawn has these pixels as
+        units (not the points of the display) and the surface is stretched
+        to the canvas when it's composed, as the bitmap of a <canvas> of
+        HTML. Chosen before the canvas has a context (false otherwise).
+    */
+    bool setSurfaceSize(int width, int height);
+
+    bool hasSurfaceSize() const
+    {
+        return m_SurfaceWidth > 0;
+    }
+
+    /* How many pixels of its surface a unit of the contexts of the canvas is */
+    float getPixelRatio() const;
+
+    int m_SurfaceWidth  = 0;
+    int m_SurfaceHeight = 0;
+
     void setCursor(int cursor);
     int getCursor();
 

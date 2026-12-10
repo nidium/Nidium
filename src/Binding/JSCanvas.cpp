@@ -239,6 +239,18 @@ void JSCanvas::JS_setLayoutPosition(double left, double top)
 }
 
 /*
+    setSurfaceSize(width, height) : the surface of the canvas has this many
+    pixels, whatever its layout is, and is stretched to the canvas when
+    it's displayed : the bitmap of a <canvas> of HTML. A unit of its
+    contexts is then a pixel of the surface, not a point of the display.
+    False (and nothing changes) for a canvas that got a context before.
+*/
+bool JSCanvas::JS_setSurfaceSize(int32_t width, int32_t height)
+{
+    return m_CanvasHandler->setSurfaceSize(width, height);
+}
+
+/*
     setLayoutLength(which, value) : one length of the style given by
     setLayout(), alone, with the same values (a number of pixels, "50%",
     "auto", undefined). |which| : 0 to 3 for "top", "right", "bottom" and
@@ -895,6 +907,13 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                         + (m_CanvasHandler->p_Coating * 2);
         int height = m_CanvasHandler->p_Height.getCachedValue()
                         + (m_CanvasHandler->p_Coating * 2);
+
+        if (m_CanvasHandler->hasSurfaceSize()) {
+            /* Its own size, in pixels : the contexts have a ratio of 1 */
+            width  = m_CanvasHandler->m_SurfaceWidth;
+            height = m_CanvasHandler->m_SurfaceHeight;
+        }
+
         switch (ctxmode) {
             case CanvasContext::CONTEXT_2D: {
                 Canvas2DContext *ctx2d = new Canvas2DContext(
@@ -1929,6 +1948,7 @@ JSFunctionSpec *JSCanvas::ListMethods()
         CLASSMAPPER_FN_TYPED(JSCanvas, setMeasure),
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutPosition),
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutLength),
+        CLASSMAPPER_FN_TYPED(JSCanvas, setSurfaceSize),
         JS_FS_END
     };
 

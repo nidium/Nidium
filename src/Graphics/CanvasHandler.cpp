@@ -299,9 +299,42 @@ void CanvasHandler::setSize(float width, float height, bool redraw)
     setPropHeight(height);
 }
 
+bool CanvasHandler::setSurfaceSize(int width, int height)
+{
+    width  = nidium_max(width, 1);
+    height = nidium_max(height, 1);
+
+    if (m_Context && !this->hasSurfaceSize()) {
+        /* What it drew has the units of the display */
+        return false;
+    }
+
+    if (width == m_SurfaceWidth && height == m_SurfaceHeight) {
+        return true;
+    }
+
+    m_SurfaceWidth  = width;
+    m_SurfaceHeight = height;
+
+    if (m_Context) {
+        m_Context->setSize(width, height);
+        this->invalidate();
+    }
+
+    return true;
+}
+
+float CanvasHandler::getPixelRatio() const
+{
+    return this->hasSurfaceSize()
+               ? 1.f
+               : Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+}
+
 void CanvasHandler::deviceSetSize(float width, float height)
 {
-    if (m_Context) {
+    /* A surface with its own size doesn't follow the layout */
+    if (m_Context && !this->hasSurfaceSize()) {
         m_Context->setSize(width + (p_Coating * 2),
                            height + (p_Coating * 2));
 
@@ -327,7 +360,7 @@ void CanvasHandler::setPropCoating(float coating)
 
     p_Coating = nidium_max(coating, 0);
 
-    if (m_Context) {
+    if (m_Context && !this->hasSurfaceSize()) {
         /* The size the layout gave : a canvas whose style has no size has no other */
         float width  = p_Width.getCachedValue();
         float height = p_Height.getCachedValue();

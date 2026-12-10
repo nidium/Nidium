@@ -83,6 +83,7 @@ protected:
     void JS_setMeasure(class JSParagraph *paragraph);
     void JS_setLayoutPosition(double left, double top);
     void JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value);
+    bool JS_setSurfaceSize(int32_t width, int32_t height);
     NIDIUM_DECL_JSGETTER(layoutWidth);
     NIDIUM_DECL_JSGETTER(layoutHeight);
     NIDIUM_DECL_JSGETTER(layoutLeft);

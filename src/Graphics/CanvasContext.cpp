@@ -284,8 +284,25 @@ uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
 }
 
 CanvasContext::CanvasContext(CanvasHandler *handler)
-    : m_Mode(CONTEXT_2D), m_Handler(handler), m_GLState(NULL)
+    : m_Mode(CONTEXT_2D), m_Handler(handler),
+      m_PixelRatio(handler ? handler->getPixelRatio()
+                           : SystemInterface::GetInstance()->backingStorePixelRatio()),
+      m_GLState(NULL)
 {
+}
+
+void CanvasContext::getComposedSize(int *width, int *height) const
+{
+    if (m_Handler && m_Handler->hasSurfaceSize()) {
+        float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+
+        *width  = roundf(m_Handler->getComputedWidth() * ratio);
+        *height = roundf(m_Handler->getComputedHeight() * ratio);
+
+        return;
+    }
+
+    this->getSize(width, height);
 }
 
 CanvasContext::~CanvasContext()
@@ -325,8 +342,8 @@ void CanvasContext::updateMatrix(
           py = layerHeight;
     int w, h;
 
-    /* get the size in device pixels */
-    this->getSize(&w, &h);
+    /* The size in device pixels : the texture is stretched to it */
+    this->getComposedSize(&w, &h);
 
     m_Transform.setIdentity();
 

@@ -2554,7 +2554,7 @@ void JSWebGLRenderingContext::JS_useProgram(JSContext *cx, JSWebGLProgram *progr
 
 void JSWebGLRenderingContext::JS_viewport(GLint x, GLint y, GLint w, GLint h)
 {
-    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+    float ratio = this->getPixelRatio();
 
     GL_CALL(this, Viewport(x * ratio, y * ratio, w * ratio, h * ratio));
 }

@@ -113,7 +113,8 @@ public:
         A new texture is also created
     */
     static SkiaContext *CreateWithTextureBackend(Frontend::Context *fctx,
-                                                        int width, int height);
+                                                        int width, int height,
+                                                        float ratio = 0);
 
     /*
         Create a new SkiaContext backed by a Frame Buffer Object.
@@ -134,7 +135,16 @@ public:
         useSurface(). So does being drawn again and again without being
         cleared, the record would grow for ever.
     */
-    static SkiaContext *CreateRecording(int width, int height);
+    static SkiaContext *CreateRecording(int width, int height, float ratio = 0);
+
+    /*
+        The pixels of a unit : the ratio of the display, unless the canvas
+        has a surface with its own size (1, CanvasHandler::setSurfaceSize())
+    */
+    float getPixelRatio() const
+    {
+        return m_Ratio;
+    }
 
     bool isRecording() const
     {
@@ -410,9 +420,9 @@ public:
 
 
 private:
-    SkiaContext(std::shared_ptr<CanvasSurface> surface);
+    SkiaContext(std::shared_ptr<CanvasSurface> surface, float ratio);
     /* Recording, the size is in device pixels */
-    SkiaContext(SkISize size);
+    SkiaContext(SkISize size, float ratio);
 
     void init();
 
@@ -485,6 +495,7 @@ private:
     SkCanvas *m_RecordCanvas = nullptr;
     /* The size of the surface it would have */
     SkISize m_RecordSize = SkISize::MakeEmpty();
+    float m_Ratio        = 1;
     /* What was recorded when picture() was last called */
     sk_sp<SkPicture> m_Picture;
     /* Something was drawn since */

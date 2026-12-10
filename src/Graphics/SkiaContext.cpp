@@ -234,18 +234,24 @@ static inline bool isBreakable(const unsigned char c)
     return (c == ' ' || c == '.' || c == ',' || c == '-' /*|| c == 0xAD*/);
 }
 
-SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface)
+/* The ratio a context has when none is given : the one of the display */
+static float RatioOr(float ratio)
+{
+    return ratio > 0 ? ratio : SystemInterface::GetInstance()->backingStorePixelRatio();
+}
+
+SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface, float ratio)
     : m_CanvasBindMode(SkiaContext::BIND_NO), m_State(new struct _State),
-      m_CSurface(surface), m_FontSkew(-0.25)
+      m_CSurface(surface), m_Ratio(ratio), m_FontSkew(-0.25)
 {
     this->init();
 
     surface.get()->attachToSkiaContext(this);
 }
 
-SkiaContext::SkiaContext(SkISize size)
+SkiaContext::SkiaContext(SkISize size, float ratio)
     : m_CanvasBindMode(SkiaContext::BIND_RECORD), m_State(new struct _State),
-      m_RecordSize(size), m_FontSkew(-0.25)
+      m_RecordSize(size), m_Ratio(ratio), m_FontSkew(-0.25)
 {
     this->beginRecording(nullptr);
     this->init();
@@ -253,9 +259,7 @@ SkiaContext::SkiaContext(SkISize size)
 
 void SkiaContext::init()
 {
-    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
-
-    scale(ratio, ratio);
+    scale(m_Ratio, m_Ratio);
 
     initPaints();
 
@@ -279,12 +283,12 @@ void SkiaContext::init()
 #define NIDIUM_RECORD_COST_PATH 8
 #define NIDIUM_RECORD_COST_SHADOW 8
 
-SkiaContext *SkiaContext::CreateRecording(int width, int height)
+SkiaContext *SkiaContext::CreateRecording(int width, int height, float ratio)
 {
-    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+    ratio = RatioOr(ratio);
 
     return new SkiaContext(SkISize::Make(ceilf(nidium_max(width, 1) * ratio),
-                                         ceilf(nidium_max(height, 1) * ratio)));
+                                         ceilf(nidium_max(height, 1) * ratio)), ratio);
 }
 
 void SkiaContext::beginRecording(sk_sp<SkPicture> content)
@@ -588,9 +592,10 @@ void SkiaContext::initPaints()
 }
 
 SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
-                                                    int width, int height)
+                                                    int width, int height,
+                                                    float ratio)
 {
-    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+    ratio = RatioOr(ratio);
 
     GrDirectContext *gr = GetGrContext(fctx);
 
@@ -606,7 +611,7 @@ SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
         return nullptr;
     }
 
-    SkiaContext *skcontext = new SkiaContext(cs);
+    SkiaContext *skcontext = new SkiaContext(cs, ratio);
 
     /* New canvas are transparent */
     skcontext->getCanvas()->clear(0x00000000);
@@ -678,7 +683,7 @@ SkiaContext *SkiaContext::CreateWithFBOBackend(Frontend::Context *fctx,
 
     std::shared_ptr<CanvasSurface> cs = CanvasSurface::Wrap(width, height, surface);
 
-    SkiaContext *skcontext = new SkiaContext(cs);
+    SkiaContext *skcontext = new SkiaContext(cs, ratio);
 
     /* Base FBO is white */
     skcontext->getCanvas()->clear(0xffffffff);
@@ -750,7 +755,7 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
         ndm_logf(NDM_LOG_ERROR, "Canvas", "(BIND_GL) Can't create new surface of size %fx%f", width, height);
         return false;
     }
-    float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+    float ratio = m_Ratio;
 
     width = nidium_max(width, 1);
     height = nidium_max(height, 1);
@@ -974,7 +979,7 @@ void SkiaContext::stroke()
     }
 
     SkPaint paint(*PAINT_STROKE);
-    float ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+    float ratio = m_Ratio;
 
     paint.setStrokeWidth(ratio * paint.getStrokeWidth());
 
@@ -1343,7 +1348,7 @@ void SkiaContext::transform(double scalex,
 {
     float ratio = 1.0f;
     if (set) {
-        ratio = SystemInterface::GetInstance()->backingStorePixelRatio();
+        ratio = m_Ratio;
     }
 
     SkMatrix m = SkMatrix::MakeAll(

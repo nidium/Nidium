@@ -133,6 +133,25 @@ canvas.setSize(300, 300);
     NO_Returns
 )
 
+FunctionDoc( "Canvas.setSurfaceSize", """Gives the surface of the canvas a size of its own, in pixels.
+
+The layout doesn't change the surface anymore : it's stretched to the size the canvas has when it's displayed, as the bitmap of a `<canvas>` of HTML.
+A unit of the contexts of the canvas is then a pixel of the surface, whatever the display is (not a point, which is two pixels on a display with a ratio of 2).
+
+It has to be called before the first 'Canvas.getContext' (it can then be called again, with another size).""",
+    SeesDocs( "Canvas.setCoordinates|Canvas.setSize|Canvas.setZoom|Canvas.setScale" ),
+    [ExampleDoc("""var canvas = new Canvas(200, 100);
+canvas.setSurfaceSize(20, 10);
+var ctx = canvas.getContext("2d");
+// The left half of the canvas : 100x100 points on screen
+ctx.fillRect(0, 0, 10, 10);
+""")],
+    IS_Dynamic, IS_Public, IS_Slow,
+    [ ParamDoc( "width", "Width in pixels", "integer", NO_Default, IS_Obligated ),
+     ParamDoc( "height", "Height in pixels", "integer", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "false for a canvas that got a context before (nothing changes)", "boolean" )
+)
+
 FunctionDoc( "Canvas.removeFromParent", """Detach a canvas from it's parent canvas.
 
 If the canvas does not have a parent, this method does nothing.

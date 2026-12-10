@@ -1843,6 +1843,85 @@ Tests.registerAsync("Canvas with a lot of big paths", function(next) {
     }, 250);
 }, 4000);
 
+Tests.registerAsync("Canvas.setSurfaceSize", function(next) {
+    // 10x5 pixels stretched to 100x50 points
+    var canvas = new Canvas(100, 50);
+    canvas.position = "absolute";
+    canvas.left = 10;
+    canvas.top = 10;
+
+    Assert.equal(canvas.setSurfaceSize(10, 5), true, "Before its context");
+
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 5, 5);
+    ctx.fillStyle = "blue";
+    ctx.fillRect(5, 0, 5, 5);
+    document.canvas.add(canvas);
+
+    // Its units are its pixels, whatever the display is
+    assertColor(Array.from(ctx.getImageData(2, 2, 1, 1).data), RED, "left half of the surface");
+    assertColor(Array.from(ctx.getImageData(9, 4, 1, 1).data), BLUE, "last pixel of the surface");
+    Assert.equal(ctx.getImageData(0, 0, 100, 100).data.length > 0, true);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#00ff00";
+    ctx.fillRect(0, 4, 1, 1);
+    assertColor(Array.from(ctx.getImageData(0, 4, 1, 1).data), GREEN, "after setTransform()");
+    assertColor(Array.from(ctx.getImageData(1, 4, 1, 1).data), RED, "one pixel only");
+
+    // A canvas that follows its layout can't change once it drew
+    var other = new Canvas(10, 10);
+    other.getContext("2d");
+    Assert.equal(other.setSurfaceSize(4, 4), false, "After its context");
+
+    // WebGL : 4x4 pixels in 60x60 points
+    var canvas3d = new Canvas(60, 60);
+    canvas3d.position = "absolute";
+    canvas3d.left = 130;
+    canvas3d.top = 10;
+    canvas3d.setSurfaceSize(4, 4);
+
+    var gl = canvas3d.getContext("webgl");
+    document.canvas.add(canvas3d);
+    Assert.equal(Array.from(gl.getParameter(gl.VIEWPORT)).join(), "0,0,4,4", "viewport of the surface");
+    gl.viewport(0, 0, 4, 4);
+    Assert.equal(Array.from(gl.getParameter(gl.VIEWPORT)).join(), "0,0,4,4", "viewport in pixels");
+    gl.clearColor(0, 1, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    // The window is read once frames were drawn
+    setTimeout(function() {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        readScreen(function(screen) {
+            assertColor(screen(10 + 20, 10 + 20), RED, "left half, on screen");
+            assertColor(screen(10 + 80, 10 + 20), BLUE, "right half, on screen");
+            assertColor(screen(10 + 97, 10 + 3), BLUE, "top right corner, on screen");
+            assertColor(screen(130 + 5, 10 + 5), GREEN, "WebGL, on screen");
+            assertColor(screen(130 + 55, 10 + 55), GREEN, "WebGL stretched, on screen");
+
+            // More pixels : the same place
+            Assert.equal(canvas.setSurfaceSize(20, 10), true, "Another size");
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, 20, 10);
+            ctx.fillStyle = "blue";
+            ctx.fillRect(0, 0, 20, 5);
+            ctx.fillStyle = "red";
+            ctx.fillRect(0, 5, 20, 5);
+            assertColor(Array.from(ctx.getImageData(19, 9, 1, 1).data), RED, "last pixel of the new surface");
+
+            readScreen(function(screen) {
+                assertColor(screen(10 + 90, 10 + 10), BLUE, "top half, on screen");
+                assertColor(screen(10 + 90, 10 + 40), RED, "bottom half, on screen");
+                canvas.removeFromParent();
+                canvas3d.removeFromParent();
+                next();
+            });
+        });
+    }, 250);
+}, 4000);
+
 Tests.registerAsync("document.toDataArray", function(next) {
     var data = document.toDataArray().data;
 
