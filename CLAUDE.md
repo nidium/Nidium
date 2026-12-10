@@ -501,8 +501,8 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on a standard DOM, in place of the
 elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
 the window, 3. nodes, 4. events, 5. `querySelector` and markup, 6. styles (stylesheets, cascade, on the
-flexbox of Yoga); then, not started and not to be started without asking: geometry and observers, text and inline
-layout, focus and forms, migration of NML and the components. Steps 1 to 6 are done.
+flexbox of Yoga), 7. text and inline layout; then, not started and not to be started without asking: geometry and
+observers, focus and forms, migration of NML and the components. Steps 1 to 7 are done.
 The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
@@ -560,8 +560,8 @@ count isn't a goal). Ask before adding what no target application uses.
   and queues it (`pending`) for what displays the document. Not there: pseudo-elements are only computed
   (`getComputedStyle(e, "::before")`), no `@scope`, `@container`, animations nor transitions, and a declaration
   is kept as written (`el.style.margin` isn't normalized).
-- Display: `dom/display.js` gives a canvas to each element that has a box (none for `display: none`), and to
-  each text node. `canvas.setLayout(style)` (native) gives Yoga the style of a box with the names and the
+- Display: `dom/display.js` gives a canvas to each element that has a box (none for `display: none`, nor for
+  the inline boxes that are only text). `canvas.setLayout(style)` (native) gives Yoga the style of a box with the names and the
   meanings of CSS (static, relative and absolute positions, borders, `auto` margins, `box-sizing`), without the
   errata of the other canvases; given another canvas it copies its style, so boxes with the same computed style
   share one template canvas (`style.layouts`). A canvas only paints (a `paint` listener, so a context) when its
@@ -570,14 +570,36 @@ count isn't a goal). Ask before adding what no target application uses.
   callbacks, before the layout): the elements the style engine queued get their style again (a style that is
   the same object changes nothing; children are computed again only if their parent's changed), then the boxes
   whose children changed (`structure`) get their canvases in the order of the document. This is the flexbox of
-  Yoga, not the layout of CSS: a flex container is one; a block is a column, or a wrapping row when it only has
-  text and inline boxes (lines break between boxes; a block that mixes blocks and inline content puts each
-  inline box on its own line); grids, floats and tables aren't laid out, `position: fixed` is `absolute`,
-  no `z-index`, transforms, images, scrolling. Text is temporary, until the text library comes: one canvas per
-  text node, sized for one line, that breaks its text when it's painted narrower and gets its height one
-  frame later. Inputs only show their value. The mouse events the canvases get become the ones of the DOM
+  Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
+  laid out, `position: fixed` is `absolute`, no `z-index`, transforms, images, scrolling.
+  Inputs only show their value. The mouse events the canvases get become the ones of the DOM
   (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
+- Text is laid out by paragraphs (see Text in the Skia section). What a box has of text and inline boxes between
+  two blocks is a run: one `Paragraph`, drawn by one canvas that Yoga measures with it. `collect()` goes through
+  the children and writes what the paragraph is made of in a list (`ops`: a `TextStyle` to push, `POP`, a string,
+  the box of an atom); the paragraph is only built again when this list changed, so looking at a box again is
+  cheap. White space is collapsed there, as `white-space` says, across the text nodes of the run.
+  - A box that only has text is the canvas of its run (`box.own`): its paddings are added by Yoga. Otherwise a
+    run has its own canvas, in the order of the document among the blocks.
+  - An inline box without padding, border nor margin is a span: no canvas, a style pushed in the paragraph of
+    the box it's in, through any number of spans (`TextStyle` objects are shared: `nativeStyle()`). Its
+    `text-decoration` goes to the text of its children, its `background-color` is the one of its text. The mouse
+    finds it from the place of its characters (`spanAt()`), so `:hover` and the events of a link work. An inline
+    box that has a block inside is displayed as a block (`collect()` takes back what it added).
+  - The other inline boxes (`inline-block`, `inline-flex`, the controls, a span with a padding) are atoms: a
+    placeholder in the paragraph, and their canvas next to the one of the text in a canvas for both (the one
+    Yoga measures can't have children), placed out of the flow. A placeholder needs the size of its atom, which
+    the layout gives: after the layout, the `_onafterlayout` hook of the window (`Display.place()`) gives the
+    paragraph the sizes that changed and puts the atoms where the lines have them; when something moved it
+    returns true and the layout is computed again (`Frontend::Context`, 4 times at most per frame). An atom
+    doesn't break in lines.
+  - The text properties that are applied: `font-family` (the whole list), `font-size`, `font-weight`,
+    `font-style`, `color`, `line-height`, `letter-spacing`, `word-spacing`, `text-align` (`justify` too),
+    `direction`, `white-space`, `text-transform`, `text-decoration-*` (but the thickness), `text-shadow`,
+    `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
+    `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
+    `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
 - In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
   the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
   `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the

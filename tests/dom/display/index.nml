@@ -1,7 +1,7 @@
 <application dom="standard">
     <meta>
         <title>dom display</title>
-        <viewport>400x300</viewport>
+        <viewport>400x420</viewport>
     </meta>
     <assets>
         <script src="display.js"></script>
@@ -20,12 +20,18 @@
             button:hover { background: rgb(200, 0, 0); }
             button:active { background: rgb(0, 0, 200); }
             #long { width: 120px; }
+            #mark { background: rgb(255, 255, 0); }
+            #big { font-size: 40px; line-height: 40px; color: rgb(0, 0, 255); }
+            #cut { width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         </style>
         <div class="bar"><div></div><div class="sel"></div><div></div></div>
         <div id="card"><p id="p">Hello <b>bold</b></p><span class="hidden">now shown</span></div>
         <button id="btn">Click me</button>
         <p id="long">one two three four five six seven eight nine ten</p>
         <input id="cb" type="checkbox" />
+        <p id="inl">Text <b id="bold">bold</b> <span id="mark">mark</span> <button id="atom">Atom</button> end</p>
+        <p id="big">&#9608;</p>
+        <p id="cut">a text that doesn't fit in its box</p>
         <div id="abs"></div>
     </layout>
 </application>

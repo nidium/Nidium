@@ -1177,6 +1177,7 @@ declare(RAW, false, `
     filter none
     rotate none
     scale none
+    line-clamp none
     text-decoration-line none
     text-decoration-thickness auto
     text-overflow clip
@@ -1241,7 +1242,7 @@ const aliases = new Map(Object.entries({
     "-webkit-user-select": "user-select", "-moz-user-select": "user-select",
     "-webkit-transform": "transform", "-webkit-transition": "transition", "-webkit-animation": "animation",
     "-webkit-filter": "filter", "-webkit-backdrop-filter": "backdrop-filter",
-    "-webkit-box-sizing": "box-sizing", "-webkit-box-shadow": "box-shadow",
+    "-webkit-box-sizing": "box-sizing", "-webkit-box-shadow": "box-shadow", "-webkit-line-clamp": "line-clamp",
     "-webkit-border-radius": "border-radius", "-webkit-flex": "flex", "-webkit-align-items": "align-items",
     "-webkit-justify-content": "justify-content", "-webkit-flex-direction": "flex-direction",
     "-webkit-order": "order", "-webkit-opacity": "opacity"

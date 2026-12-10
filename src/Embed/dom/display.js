@@ -14,15 +14,22 @@
 
     This is not the layout of CSS, only what the flexbox of Yoga can do :
     - a flex container is one;
-    - a block is a column whose children are stretched, or, when it only
-      has text and inline boxes, a row that wraps : a line of text that
-      breaks between boxes, not inside them (but text, see below);
+    - a block is a column whose children are stretched;
     - grids, floats and tables aren't laid out (a table row is a row).
 
-    Text is temporary (a text library will replace it) : each text node is a
-    canvas of the size of its text on one line, which breaks its text in
-    lines when it's painted narrower than that, and gets its height then
-    (one frame later).
+    Text is laid out by the paragraphs of nidium (Paragraph, TextStyle) :
+    - what a box has of text and inline boxes, between two blocks, is a
+      "run" : one paragraph, drawn by one canvas that Yoga measures with it
+      (canvas.setMeasure()), so the height of the text is known by the
+      layout. A box that only has text is that canvas itself;
+    - an inline box that only has text (a "span" : no padding, border nor
+      margin) has no canvas : it's a style of the paragraph, and the mouse
+      finds it from the place of its text;
+    - the other inline boxes (inline-block, controls, a span with a padding)
+      are "atoms" : a place kept in the text (a placeholder), where their
+      canvas is put once the layout gave their size and the lines of the
+      text ("_onafterlayout" hook : place()). They don't break in lines;
+    - an inline box that has a block inside is displayed as a block.
 */
 
 const tree = require("./tree.js");
@@ -42,9 +49,13 @@ const { valueOf, SUBTREE } = cascade;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
 const s_Box = Symbol("box");
+/* The run of text a canvas draws */
+const s_Run = Symbol("run");
 
-/* How a box lays out its children */
-const BLOCK = 0, INLINE = 1, FLEX = 2;
+/* How a box lays out its children (BLOCK, FLEX), and what a box is in its parent : also an atom of its text */
+const BLOCK = 0, ATOM = 1, FLEX = 2;
+/* In a run : the style that was pushed ends */
+const POP = { pop: true };
 
 const inlineDisplays = new Set(["inline", "inline-block", "inline-flex", "inline-grid", "inline-table"]);
 /* The elements that display something else than their children */
@@ -97,11 +108,6 @@ function paintColor(text) {
     return color;
 }
 
-/* Where text-align puts what isn't stretched */
-function alignment(textAlign) {
-    return textAlign === "center" ? "center" : (textAlign === "right" || textAlign === "end" ? "flex-end" : "flex-start");
-}
-
 function keyword(value, fallback) {
     return value === "normal" || value === "auto" ? fallback : value;
 }
@@ -114,11 +120,19 @@ const genericFonts = {
     "-apple-system": "Helvetica Neue", "blinkmacsystemfont": "Helvetica Neue"
 };
 
-function fontFamily(list) {
-    const first = values.split(list, ",")[0] || "sans-serif";
-    const name = first.trim().replace(/^["']|["']$/g, "");
+/* The fonts of a font-family, as the system (or document.loadFont()) names them */
+function fontFamilies(list) {
+    const families = [];
 
-    return genericFonts[name.toLowerCase()] || name;
+    for (const item of values.split(list, ",")) {
+        const name = item.trim().replace(/^["']|["']$/g, "");
+
+        if (name !== "") {
+            families.push(genericFonts[name.toLowerCase()] || name);
+        }
+    }
+
+    return families;
 }
 
 /* What text needs of the style of its parent : all of it is inherited, so it's kept with the inherited values */
@@ -131,72 +145,224 @@ function textStyleOf(style) {
         const weight = valueOf(style, "font-weight");
         const height = valueOf(style, "line-height");
         const space = valueOf(style, "white-space");
-        const bold = weight === "bold" || weight === "bolder" || parseInt(weight) >= 600;
+        const number = weight === "bold" || weight === "bolder" ? 700 : (weight === "lighter" ? 300 : (parseInt(weight) || 400));
         const italic = valueOf(style, "font-style") !== "normal";
-        const family = fontFamily(valueOf(style, "font-family"));
-        let lineHeight;
+        const families = fontFamilies(valueOf(style, "font-family"));
+        const hidden = valueOf(style, "visibility") !== "visible";
+        const color = hidden ? null : paintColor(inh.color);
+        const options = { family: families, size, weight: number, italic, color: color === null ? 0 : color };
+        /* In pixels, 0 for the one of the font */
+        let lineHeight = 0;
 
         if (height.endsWith("px")) {
             lineHeight = parseFloat(height);
         } else if (height.endsWith("%")) {
             lineHeight = size * parseFloat(height) / 100;
-        } else {
-            lineHeight = size * (parseFloat(height) || 1.2);
+        } else if (height !== "normal") {
+            lineHeight = size * (parseFloat(height) || 0);
+        }
+
+        if (lineHeight > 0) {
+            options.lineHeight = lineHeight;
+        }
+
+        const letters = parseFloat(valueOf(style, "letter-spacing"));
+        const words = parseFloat(valueOf(style, "word-spacing"));
+
+        if (letters) {
+            options.letterSpacing = letters;
+        }
+
+        if (words) {
+            options.wordSpacing = words;
+        }
+
+        const shadow = valueOf(style, "text-shadow");
+
+        if (shadow !== "none" && !hidden) {
+            const shadows = textShadows(shadow, inh.color);
+
+            if (shadows.length > 0) {
+                options.shadows = shadows;
+            }
         }
 
         text = inh.text = {
-            size, family, lineHeight: Math.round(lineHeight),
-            fontStyle: bold ? (italic ? "bold italic" : "bold") : (italic ? "italic" : "normal"),
-            font: `${size}|${family}|${bold}|${italic}`,
-            color: paintColor(inh.color),
-            align: valueOf(style, "text-align"),
-            pre: space === "pre" || space === "pre-wrap" || space === "break-spaces",
+            size, family: families[0] || "Helvetica Neue",
+            lineHeight: Math.round(lineHeight > 0 ? lineHeight : size * 1.2),
+            fontStyle: number >= 600 ? (italic ? "bold italic" : "bold") : (italic ? "italic" : "normal"),
+            color, align: valueOf(style, "text-align"), hidden,
+            /* White spaces : several are one, a new line is kept, lines aren't broken */
+            collapse: space === "normal" || space === "nowrap" || space === "pre-line",
+            newlines: space === "pre-line",
+            nowrap: space === "nowrap" || space === "pre",
             transform: valueOf(style, "text-transform"),
-            hidden: valueOf(style, "visibility") !== "visible"
+            /* What TextStyle takes, and the ones made of it */
+            options, plain: null, natives: null
         };
     }
 
     return text;
 }
 
-let measurer = null;
-let measurerFont = "";
-const widths = new Map();
+/* A text-shadow as TextStyle takes it : x, y, blur and color of each */
+function textShadows(value, current) {
+    const out = [];
+
+    for (const item of values.split(value, ",")) {
+        const numbers = [];
+        let color = null;
+
+        for (const part of values.split(item, " ")) {
+            if (part === "") {
+                continue;
+            }
+
+            if (/^[-+.\d]/.test(part)) {
+                numbers.push(parseFloat(part) || 0);
+            } else {
+                color = paintColor(part);
+            }
+        }
+
+        if (numbers.length >= 2) {
+            out.push(numbers[0], numbers[1], numbers[2] || 0, color === null ? (paintColor(current) || 0) : color);
+        }
+    }
+
+    return out;
+}
+
+/* The lines an element draws on its text, null without any */
+function decorationOf(style) {
+    let decoration = style.decoration;
+
+    if (decoration === undefined) {
+        const line = valueOf(style, "text-decoration-line");
+        const lines = (line.indexOf("underline") != -1 ? 1 : 0) | (line.indexOf("overline") != -1 ? 2 : 0)
+                      | (line.indexOf("line-through") != -1 ? 4 : 0);
+
+        if (lines === 0) {
+            decoration = null;
+        } else {
+            const kind = valueOf(style, "text-decoration-style");
+            const color = paintColor(valueOf(style, "text-decoration-color")) || paintColor(style.inh.color) || 0;
+
+            decoration = { lines, color, kind, key: `${lines}/${color}/${kind}` };
+        }
+
+        style.decoration = decoration;
+    }
+
+    return decoration;
+}
+
+/* The lines of an element and the ones of what it's in : the text of its children has both */
+function mergeDecoration(outer, own) {
+    if (own === null || outer === null) {
+        return own === null ? outer : own;
+    }
+
+    const lines = outer.lines | own.lines;
+
+    return lines === own.lines ? own : { lines, color: own.color, kind: own.kind, key: `${lines}/${own.color}/${own.kind}` };
+}
+
+/* How far under its line the text of a box is : vertical-align */
+function shiftOf(style, text) {
+    const align = valueOf(style, "vertical-align");
+
+    if (align === "baseline") {
+        return 0;
+    }
+
+    return align === "super" ? -text.size * 0.4 : (align === "sub" ? text.size * 0.2 : (align.endsWith("px") ? -parseFloat(align) : 0));
+}
+
+/* The TextStyle of the text of a box, with the lines drawn on it, what is behind it and how far under its line it is */
+function nativeStyle(text, decoration, background, shift) {
+    if (decoration === null && background === null && shift === 0) {
+        if (text.plain === null) {
+            text.plain = new TextStyle(text.options);
+        }
+
+        return text.plain;
+    }
+
+    const key = `${decoration === null ? "" : decoration.key}|${background}|${shift}`;
+
+    if (text.natives === null) {
+        text.natives = new Map();
+    }
+
+    let native = text.natives.get(key);
+
+    if (native === undefined) {
+        const options = Object.assign({}, text.options);
+
+        if (decoration !== null && !text.hidden) {
+            options.decoration = decoration.lines;
+            options.decorationColor = decoration.color;
+            options.decorationStyle = decoration.kind;
+        }
+
+        if (background !== null && !text.hidden) {
+            options.background = background;
+        }
+
+        if (shift !== 0) {
+            options.baselineShift = shift;
+        }
+
+        native = new TextStyle(options);
+        text.natives.set(key, native);
+    }
+
+    return native;
+}
+
+/* What Paragraph.begin() takes for the text of a box, and what tells two of them apart */
+function paragraphOf(style) {
+    let paragraph = style.paragraph;
+
+    if (paragraph === undefined) {
+        const text = textStyleOf(style);
+        const align = text.align === "-webkit-center" ? "center" : (text.align === "match-parent" ? "start" : text.align);
+        const clamp = parseInt(valueOf(style, "line-clamp"));
+        const options = { align, rtl: valueOf(style, "direction") === "rtl", wrap: !text.nowrap };
+
+        if (clamp > 0) {
+            options.maxLines = clamp;
+            options.ellipsis = "…";
+        } else if (text.nowrap && valueOf(style, "overflow-x") !== "visible"
+                   && valueOf(style, "text-overflow").indexOf("ellipsis") != -1) {
+            options.maxLines = 1;
+            options.ellipsis = "…";
+        }
+
+        paragraph = style.paragraph = { options, key: `${align}|${options.rtl}|${options.wrap}|${options.maxLines}` };
+    }
+
+    return paragraph;
+}
+
+function transformText(text, kind) {
+    switch (kind) {
+        case "uppercase":
+            return text.toUpperCase();
+        case "lowercase":
+            return text.toLowerCase();
+        case "capitalize":
+            return text.replace(/(^|\s)\S/g, (match) => match.toUpperCase());
+        default:
+            return text;
+    }
+}
 
 function setFont(ctx, text) {
     ctx.fontSize = text.size;
     ctx.fontFamily = text.family;
     ctx.fontStyle = text.fontStyle;
-}
-
-function measurerFor(text) {
-    if (measurer === null) {
-        measurer = new Canvas(1, 1).getContext("2d");
-    }
-
-    if (measurerFont !== text.font) {
-        setFont(measurer, text);
-        measurerFont = text.font;
-    }
-
-    return measurer;
-}
-
-function textWidth(string, text) {
-    const key = text.font + "|" + string;
-    let width = widths.get(key);
-
-    if (width === undefined) {
-        width = measurerFor(text).measureText(string).width;
-
-        if (widths.size > 20000) {
-            widths.clear();
-        }
-
-        widths.set(key, width);
-    }
-
-    return width;
 }
 /* }}} */
 
@@ -219,14 +385,15 @@ function intrinsicSize(node, style) {
 }
 
 /*
-    What canvas.setLayout() takes, for a box that is a child of a box in the |itemOf| mode.
-    |align| : where the text-align of its parent puts it, when it's on a line of its own.
+    What canvas.setLayout() takes, for a box that is a child of a block (|itemOf| is BLOCK), an item of a
+    flex container (FLEX) or an atom of a text (ATOM).
 */
-function layoutOf(style, itemOf, mode, node, align) {
+function layoutOf(style, itemOf, node) {
     const display = style.display;
     const position = valueOf(style, "position");
-    const absolute = position === "absolute" || position === "fixed";
-    const out = { position, boxSizing: valueOf(style, "box-sizing") };
+    /* An atom is put where its text has its place */
+    const absolute = position === "absolute" || position === "fixed" || itemOf === ATOM;
+    const out = { position: itemOf === ATOM ? "absolute" : position, boxSizing: valueOf(style, "box-sizing") };
 
     if (display === "contents") {
         out.display = "contents";
@@ -234,7 +401,7 @@ function layoutOf(style, itemOf, mode, node, align) {
     }
 
     /* Its children */
-    if (mode === FLEX) {
+    if (display === "flex" || display === "inline-flex") {
         out.flexDirection = valueOf(style, "flex-direction");
         out.flexWrap = valueOf(style, "flex-wrap");
         out.justifyContent = valueOf(style, "justify-content");
@@ -242,11 +409,6 @@ function layoutOf(style, itemOf, mode, node, align) {
         out.alignContent = keyword(valueOf(style, "align-content"), "stretch");
         out.rowGap = length(valueOf(style, "row-gap"));
         out.columnGap = length(valueOf(style, "column-gap"));
-    } else if (mode === INLINE) {
-        out.flexDirection = "row";
-        out.flexWrap = "wrap";
-        out.alignItems = "baseline";
-        out.justifyContent = alignment(valueOf(style, "text-align"));
     } else if (display === "table-row") {
         out.flexDirection = "row";
     }
@@ -287,7 +449,7 @@ function layoutOf(style, itemOf, mode, node, align) {
         out.borderLeftWidth = borders.left;
     }
 
-    if (position !== "static") {
+    if (position !== "static" && itemOf !== ATOM) {
         out.top = length(valueOf(style, "top"));
         out.right = length(valueOf(style, "right"));
         out.bottom = length(valueOf(style, "bottom"));
@@ -337,18 +499,89 @@ function layoutOf(style, itemOf, mode, node, align) {
             if (out.width === undefined || out.width === "auto") {
                 out.flexBasis = 0;
             }
-        } else if (inlineDisplays.has(display)) {
-            out.alignSelf = align;
-        }
-    } else {
-        out.flexShrink = out.width === undefined || out.width === "auto" ? 1 : 0;
-
-        if (out.maxWidth === undefined) {
-            out.maxWidth = "100%";
         }
     }
 
     return out;
+}
+
+const sides = ["top", "right", "bottom", "left"];
+
+/* True for a box that has no padding, border nor margin, and paints nothing but a color : what a span can be */
+function isPlain(style) {
+    let plain = style.plain;
+
+    if (plain === undefined) {
+        plain = bordersOf(style) === null && valueOf(style, "background-image") === "none"
+                && valueOf(style, "box-shadow") === "none";
+
+        for (let i = 0; plain && i < 4; i++) {
+            plain = !parseFloat(valueOf(style, `padding-${sides[i]}`)) && !parseFloat(valueOf(style, `margin-${sides[i]}`));
+        }
+
+        style.plain = plain;
+    }
+
+    return plain;
+}
+
+/* True when the canvas of a box can be the one of its text : what is around its text is known without Yoga */
+function ownsText(style) {
+    let owns = style.ownsText;
+
+    if (owns === undefined) {
+        owns = style.display !== "contents" && style.display !== "table-row";
+
+        for (let i = 0; owns && i < 4; i++) {
+            owns = !valueOf(style, `padding-${sides[i]}`).endsWith("%");
+        }
+
+        style.ownsText = owns;
+    }
+
+    return owns;
+}
+
+/* How far inside a box its content is : its paddings and its borders */
+function insetsOf(style) {
+    let insets = style.insets;
+
+    if (insets === undefined) {
+        const borders = bordersOf(style);
+        const padding = (side) => pixels(valueOf(style, `padding-${side}`));
+
+        insets = style.insets = {
+            top: padding("top") + (borders === null ? 0 : borders.top),
+            right: padding("right") + (borders === null ? 0 : borders.right),
+            bottom: padding("bottom") + (borders === null ? 0 : borders.bottom),
+            left: padding("left") + (borders === null ? 0 : borders.left)
+        };
+    }
+
+    return insets;
+}
+
+/* What the place of an atom in its text needs : its margins, and how it's aligned (see Paragraph.placeholder()) */
+function atomOf(style) {
+    let atom = style.atom;
+
+    if (atom === undefined) {
+        const margin = (side) => {
+            const value = valueOf(style, `margin-${side}`);
+
+            return value.endsWith("px") ? parseFloat(value) || 0 : 0;
+        };
+        const align = valueOf(style, "vertical-align");
+        const top = margin("top");
+
+        atom = style.atom = {
+            top, width: margin("left") + margin("right"), height: top + margin("bottom"),
+            align: align === "middle" ? 1 : (align === "top" || align === "text-top" ? 2
+                   : (align === "bottom" || align === "text-bottom" ? 3 : 0))
+        };
+    }
+
+    return atom;
 }
 
 /* The widths of the borders that are drawn, null without any */
@@ -406,6 +639,12 @@ class Display {
         this.engine = engine;
         /* The boxes whose children have to be looked at again */
         this.structure = new Set();
+        /* The runs that have atoms, which are placed after the layout; something may have moved them */
+        this.atomic = new Set();
+        this.moved = false;
+        this.passes = 0;
+        this.unsettled = 0;
+        this.stamp = 0;
         this.width = -1;
         this.height = -1;
         this.background = null;
@@ -448,27 +687,40 @@ class Display {
     }
 
     /* {{{ Boxes */
-    createBox(node, canvas = new Canvas()) {
+    createBox(node, canvas = null) {
         const box = {
-            node, canvas,
-            /* The computed style of an element, null for text and for the document */
+            node, canvas, run: false,
+            /* The computed style of an element, null for the document */
             style: null,
-            /* The box whose canvas has this one, null when it isn't displayed */
+            /* What has its canvas : a box, or the run it's an atom of. Null when it isn't displayed */
             holder: null,
+            /* What its canvas has, in order : boxes and runs */
             children: [],
+            /* Its runs of text, and the one its own canvas draws when it has nothing else */
+            runs: [], own: null,
             mode: BLOCK,
-            /* The box of the parent, and its mode, the layout was made for */
+            /* The box of the parent of its node */
+            up: null,
+            /* The box, and what it is in it (BLOCK, FLEX, ATOM), the layout was made for */
             parent: null, itemOf: -1,
-            leaf: false, inlineLevel: false, outOfFlow: false,
+            leaf: false, br: false, inlineLevel: false, outOfFlow: false,
+            /*
+                An inline box that only has text : a span, a part of the text of |up| without a canvas,
+                unless a block is in it. |level| : how its children have to be looked at with that text.
+            */
+            inline: false, span: false, level: -1,
+            /* An atom : the size and the baseline its text keeps a place for, and where that place is */
+            width: 0, height: 0, baseline: 0, left: 0, top: 0,
             /* The layout has to be given to the canvas, the box left the tree and may come back, or is gone */
             dirty: true, stale: false, dead: false,
-            painter: false, opacity: 1,
-            /* Text : what is displayed of the data of the node, on how many lines */
-            raw: null, edges: 0, text: "", textStyle: null, underline: 0, width: 0, lines: 1
+            painter: false, opacity: 1, stamp: 0
         };
 
-        canvas.ownSurface = false;
-        canvas[s_Box] = box;
+        if (canvas !== null) {
+            canvas.ownSurface = false;
+            canvas[s_Box] = box;
+        }
+
         node[s_Box] = box;
 
         return box;
@@ -478,27 +730,61 @@ class Display {
         return node === this.doc ? this.root : node[s_Box];
     }
 
-    detach(box) {
-        if (box.holder !== null) {
-            box.canvas.removeFromParent();
-            box.holder = null;
+    /* The canvas of a box, created when something needs it : a span has none */
+    canvasOf(box) {
+        let canvas = box.canvas;
+
+        if (canvas === null) {
+            canvas = box.canvas = new Canvas();
+            canvas.ownSurface = false;
+            canvas[s_Box] = box;
+            box.painter = false;
+            box.dirty = true;
+
+            if (box.opacity !== 1) {
+                canvas.opacity = box.opacity;
+            }
+
+            if (paintOf(box.style) !== null || box.leaf) {
+                this.paints(box);
+            }
+        }
+
+        return canvas;
+    }
+
+    /* Takes the canvas of a box, or of a run, out of the one it's in */
+    detach(item) {
+        if (item.holder !== null) {
+            item.canvas.removeFromParent();
+            item.holder = null;
         }
     }
 
     /* The box and the ones inside are forgotten (display: none) */
     drop(box) {
-        this.detach(box);
+        if (box.canvas !== null) {
+            this.detach(box);
+        }
+
+        this.forget(box);
+    }
+
+    forget(box) {
         box.dead = true;
         box.node[s_Box] = undefined;
         this.structure.delete(box);
 
-        for (const child of box.children) {
-            if (!child.dead) {
-                this.drop(child);
-            }
+        for (const run of box.runs) {
+            run.dead = true;
+            this.atomic.delete(run);
         }
 
-        box.children = [];
+        for (let node = box.node[s_First]; node !== null; node = node[s_Next]) {
+            if (node[s_NodeType] === ELEMENT_NODE && node[s_Box] !== undefined) {
+                this.forget(node[s_Box]);
+            }
+        }
     }
 
     /* The canvas paints from now on */
@@ -509,6 +795,26 @@ class Display {
         }
 
         box.canvas.requestPaint();
+    }
+
+    /* The children of |box| have to be looked at again, by the box that has its text when it's a part of one */
+    restructure(box) {
+        while (box.span && box.up !== null) {
+            box = box.up;
+        }
+
+        if (box.inline && box.up !== null) {
+            /* An inline box that had a block inside may be a part of the text of its parent again */
+            let up = box.up;
+
+            while (up.span && up.up !== null) {
+                up = up.up;
+            }
+
+            this.structure.add(up);
+        }
+
+        this.structure.add(box);
     }
 
     /*
@@ -525,7 +831,7 @@ class Display {
                 this.drop(box);
 
                 if (!fromSync) {
-                    this.structure.add(parentBox);
+                    this.restructure(parentBox);
                 }
             }
 
@@ -537,60 +843,83 @@ class Display {
         if (created) {
             box = this.createBox(node);
             box.leaf = node[s_NS] !== HTML_NS || leaves.has(node[s_Local]);
+            box.br = node[s_NS] === HTML_NS && node[s_Local] === "br";
         }
 
         const old = box.style;
         const stale = box.stale;
 
         box.stale = false;
+        box.up = parentBox;
 
         if (old !== style) {
             const display = style.display;
             const position = valueOf(style, "position");
             const inlineLevel = inlineDisplays.has(display);
             const outOfFlow = position === "absolute" || position === "fixed";
-            const flex = display === "flex" || display === "inline-flex";
 
-            if (!fromSync && (created || inlineLevel !== box.inlineLevel || outOfFlow !== box.outOfFlow)) {
-                this.structure.add(parentBox);
+            /* What is in the text of its parent, or was, changes that text */
+            if (!fromSync && (created || inlineLevel || box.inlineLevel || outOfFlow !== box.outOfFlow)) {
+                this.restructure(parentBox);
             }
 
             box.style = style;
             box.inlineLevel = inlineLevel;
             box.outOfFlow = outOfFlow;
-            box.mode = flex ? FLEX : (box.mode === FLEX ? BLOCK : box.mode);
+            box.inline = display === "inline" && !box.leaf && !outOfFlow && isPlain(style);
+            box.mode = display === "flex" || display === "inline-flex" ? FLEX : BLOCK;
             box.dirty = true;
+
+            if (!box.inline) {
+                box.span = false;
+            }
 
             const opacity = parseFloat(valueOf(style, "opacity"));
 
             if (opacity !== box.opacity) {
-                box.canvas.opacity = box.opacity = opacity;
+                box.opacity = opacity;
+
+                if (box.canvas !== null) {
+                    box.canvas.opacity = opacity;
+                }
             }
 
-            if (box.painter || paintOf(style) !== null || box.leaf) {
+            if (box.canvas !== null && (box.painter || paintOf(style) !== null || box.leaf)) {
                 this.paints(box);
             }
         } else if (stale && !fromSync) {
-            this.structure.add(parentBox);
+            this.restructure(parentBox);
         }
 
         if (!box.leaf) {
-            if (level === 2 || stale) {
-                this.syncChildren(box, 2);
-            } else if (old !== style) {
-                this.syncChildren(box, created ? 0 : 1);
+            const sync = level === 2 || stale ? 2 : (old !== style ? (created ? 0 : 1) : -1);
+
+            if (sync >= 0) {
+                if (box.inline) {
+                    /* Its children are looked at with the text it's a part of : collect() */
+                    if (sync > box.level) {
+                        box.level = sync;
+                    }
+
+                    if (!fromSync) {
+                        this.restructure(parentBox);
+                    }
+                } else {
+                    this.syncChildren(box, sync);
+                }
             }
         }
 
-        if (box.dirty && !fromSync && !this.structure.has(parentBox)) {
-            this.layout(box, parentBox);
+        if (box.dirty && !fromSync && !box.inlineLevel && box.parent !== null && !this.structure.has(parentBox)) {
+            this.layout(box, box.parent, box.itemOf);
         }
 
         return box;
     }
 
     /*
-        The boxes of the children of the node of |box|, in the order of the document.
+        What the canvas of |box| has, in the order of the document : the boxes of the children of its node
+        and the runs of its text.
         |level| : 0 for the children that have no box yet, 1 computes the style of each child again,
         2 the styles of everything under it.
     */
@@ -601,88 +930,477 @@ class Display {
             return;
         }
 
-        const list = [];
-        let inline = true;
-        let texts = false;
+        const canvas = this.canvasOf(box);
+        const flex = box.mode === FLEX;
+        const pen = {
+            box, flex, list: [], runs: 0,
+            wrap: box.style === null || paragraphOf(box.style).options.wrap,
+            /* The run that is collected : see endRun() */
+            ops: [], spans: [], atoms: [], out: [], length: 0, last: 0, content: false, trim: -1, newline: -1
+        };
 
-        for (let node = box.node[s_First]; node !== null; node = node[s_Next]) {
-            const type = node[s_NodeType];
+        this.collect(box, level, pen, true, box.style === null ? null : decorationOf(box.style));
+        this.endRun(pen);
 
-            if (type === ELEMENT_NODE) {
-                let child = node[s_Box];
+        const runs = box.runs;
 
-                if (child === undefined || level > 0 || child.stale) {
-                    child = this.update(node, box, level === 2 ? 2 : 0, true);
-
-                    if (child === null) {
-                        continue;
-                    }
-                }
-
-                if (!child.outOfFlow && !child.inlineLevel) {
-                    inline = false;
-                }
-
-                list.push(child);
-            } else if (type === TEXT_NODE && box !== this.root) {
-                texts = true;
-                list.push(node);
-            }
+        for (let i = pen.runs; i < runs.length; i++) {
+            this.dropRun(runs[i]);
         }
 
-        let mode = box.mode;
-
-        if (box !== this.root && mode !== FLEX) {
-            mode = inline && list.length > 0 && box.style.display !== "table-row" ? INLINE : BLOCK;
-
-            if (mode !== box.mode) {
-                box.mode = mode;
-                box.dirty = true;
-            }
+        if (runs.length > pen.runs) {
+            runs.length = pen.runs;
         }
 
-        if (texts) {
-            let count = 0;
+        const list = pen.list;
+        const first = list.length === 1 ? list[0] : null;
+        /* A box that only has text is the canvas of that text */
+        const own = first !== null && first.run === true && first.atoms.length === 0 && !flex && ownsText(box.style)
+                    ? first : null;
 
-            for (let i = 0; i < list.length; i++) {
-                let item = list[i];
+        if (box.own !== null && box.own !== own) {
+            this.disown(box);
+        }
 
-                if (item[s_NodeType] === TEXT_NODE) {
-                    item = this.textBox(item, box, mode, (count == 0 ? 1 : 0) | (i == list.length - 1 ? 2 : 0));
-
-                    if (item === null) {
-                        continue;
-                    }
+        if (own !== null) {
+            if (box.own !== own) {
+                if (own.children.length > 0) {
+                    this.order(own, []);
                 }
 
-                list[count++] = item;
+                this.detach(own);
+                this.order(box, []);
+
+                own.self = true;
+                own.canvas = own.leaf = canvas;
+                own.changed = true;
+                box.own = own;
+                canvas[s_Run] = own;
             }
 
-            list.length = count;
+            if (own.changed) {
+                own.changed = false;
+                canvas.setMeasure(own.paragraph);
+                this.paints(box);
+            }
+
+            return;
         }
+
+        /* Text gets narrower in a row, never lower than its lines */
+        const shrink = flex && !valueOf(box.style, "flex-direction").startsWith("column") ? 1 : 0;
 
         for (let i = 0; i < list.length; i++) {
-            const child = list[i];
+            const item = list[i];
 
-            if (child.dirty || child.itemOf !== mode || child.parent !== box) {
-                this.layout(child, box);
+            if (item.run === true) {
+                this.settle(item, shrink);
+            } else if (item.dirty || item.itemOf !== box.mode || item.parent !== box) {
+                this.layout(item, box, box.mode);
             }
         }
 
         this.order(box, list);
     }
 
-    /* Puts the canvases of |list| in the one of |box|, in this order, moving as few as possible */
-    order(box, list) {
-        const old = box.children;
-        const canvas = box.canvas;
+    /*
+        Goes through the children of the node of |parent| : the box that is synchronized (|top|) or a span of
+        its text. Text, spans and atoms are added to the run of |pen|, a block ends it.
+        |decoration| : the lines drawn on the text of |parent|.
+        Returns false when a span has a block inside : it isn't one.
+    */
+    collect(parent, level, pen, top, decoration) {
+        const text = parent.style === null ? null : textStyleOf(parent.style);
+        /* The children of a flex container are its items, whatever they are */
+        const items = top && pen.flex;
+
+        for (let node = parent.node[s_First]; node !== null; node = node[s_Next]) {
+            const type = node[s_NodeType];
+
+            if (type === TEXT_NODE) {
+                if (text !== null) {
+                    this.addText(pen, node[s_Data], text);
+                }
+
+                continue;
+            }
+
+            if (type !== ELEMENT_NODE) {
+                continue;
+            }
+
+            let child = node[s_Box];
+
+            if (child === undefined || level > 0 || child.stale) {
+                child = this.update(node, parent, level === 2 ? 2 : 0, true);
+
+                if (child === null) {
+                    continue;
+                }
+            }
+
+            if (child.br) {
+                /* A line ends here */
+                pen.newline = pen.ops.length;
+                pen.ops.push("\n");
+                pen.length++;
+                pen.last = 0;
+                pen.content = true;
+                continue;
+            }
+
+            if (child.outOfFlow) {
+                pen.out.push(child);
+                continue;
+            }
+
+            if (child.inline) {
+                const sync = child.level;
+
+                child.level = -1;
+
+                if (!items) {
+                    const ops = pen.ops, spans = pen.spans, atoms = pen.atoms, out = pen.out;
+                    const mark = [ops.length, spans.length, atoms.length, out.length, pen.length, pen.last, pen.content,
+                                  pen.trim, pen.newline];
+                    const lines = mergeDecoration(decoration, decorationOf(child.style));
+                    const inner = textStyleOf(child.style);
+                    const start = pen.length;
+
+                    ops.push(nativeStyle(inner, lines, paintColor(valueOf(child.style, "background-color")),
+                                         shiftOf(child.style, inner)));
+
+                    if (this.collect(child, sync < 0 ? 0 : sync, pen, false, lines)) {
+                        ops.push(POP);
+                        spans.push(child, start, pen.length);
+
+                        if (!child.span) {
+                            this.toSpan(child);
+                            child.span = true;
+                        }
+
+                        continue;
+                    }
+
+                    /* It has a block : everything it added is taken back, it's a block too */
+                    ops.length = mark[0];
+                    spans.length = mark[1];
+                    atoms.length = mark[2];
+                    out.length = mark[3];
+                    pen.length = mark[4];
+                    pen.last = mark[5];
+                    pen.content = mark[6];
+                    pen.trim = mark[7];
+                    pen.newline = mark[8];
+
+                    if (!top) {
+                        child.level = sync;
+                        return false;
+                    }
+                }
+
+                if (child.span || child.canvas === null || sync >= 0) {
+                    child.span = false;
+                    this.syncChildren(child, sync < 0 ? 0 : sync);
+                }
+            } else if (child.inlineLevel && !items) {
+                /* An atom : a place is kept for it in the text */
+                pen.ops.push(child);
+                pen.atoms.push(child);
+                pen.length++;
+                pen.last = 1;
+                pen.content = true;
+                pen.newline = -1;
+                continue;
+            }
+
+            if (!top) {
+                return false;
+            }
+
+            this.endRun(pen);
+            pen.list.push(child);
+        }
+
+        return true;
+    }
+
+    /* Adds the data of a text node to the run of |pen|, as the white-space of its parent says */
+    addText(pen, data, text) {
+        let string = data;
+
+        if (text.collapse) {
+            string = text.newlines ? string.replace(/[ \t\r\f]*\n[ \t\r\f]*/g, "\n").replace(/[ \t\r\f]+/g, " ")
+                                   : string.replace(/[ \t\n\r\f]+/g, " ");
+
+            /* A space at the start of a line, or after another one, isn't displayed */
+            if (pen.last !== 1 && string.charCodeAt(0) === 32) {
+                string = string.substring(1);
+            }
+        }
+
+        if (string === "") {
+            return;
+        }
+
+        const end = string.charCodeAt(string.length - 1);
+
+        if (text.transform !== "none") {
+            string = transformText(string, text.transform);
+        }
+
+        if (text.nowrap && pen.wrap) {
+            /* Text that doesn't break in a text that does */
+            string = string.replace(/ /g, " ");
+        }
+
+        pen.last = text.collapse ? (end === 32 ? 2 : (end === 10 ? 0 : 1)) : 1;
+        pen.trim = pen.ops.length;
+        pen.newline = end === 10 ? pen.ops.length : -1;
+        pen.ops.push(string);
+        pen.length += string.length;
+        pen.content = true;
+    }
+
+    /*
+        The run of |pen| is complete : it's the next one of its box, which only makes its paragraph again if
+        something changed. A run is what Paragraph is given, in order (|ops|) : a TextStyle to push, POP,
+        a string, or the box of an atom.
+    */
+    endRun(pen) {
+        const list = pen.list;
+
+        if (pen.content) {
+            const ops = pen.ops;
+            const owner = pen.box;
+
+            if (pen.last === 2) {
+                /* The space that ends the last line isn't displayed */
+                ops[pen.trim] = ops[pen.trim].substring(0, ops[pen.trim].length - 1);
+                pen.length--;
+            }
+
+            if (pen.newline >= 0) {
+                /* A line that ends the text has no line after it, but is one even when it's empty */
+                const string = ops[pen.newline].substring(0, ops[pen.newline].length - 1);
+
+                ops[pen.newline] = string === "" && pen.length === 1 ? "​" : string;
+            }
+
+            const index = pen.runs++;
+            let run = owner.runs[index];
+
+            if (run === undefined) {
+                run = owner.runs[index] = {
+                    run: true, owner, paragraph: new Paragraph(),
+                    /* What is in the canvas of the owner, and the canvas that draws the text : the same one without atoms */
+                    canvas: null, leaf: null, holder: null,
+                    /* The canvas of the owner is both */
+                    self: false,
+                    ops: null, key: "", base: null,
+                    /* The spans, with the offsets of their text : box, start, end... (the ones inside first) */
+                    spans: [],
+                    atoms: [], children: [],
+                    /* The paragraph was made again; what the atoms were placed for */
+                    changed: false, revision: -1,
+                    shrink: -1, dead: false, stamp: 0
+                };
+            }
+
+            const key = paragraphOf(owner.style).key;
+            const base = nativeStyle(textStyleOf(owner.style), decorationOf(owner.style), null, 0);
+            const before = run.ops;
+            let same = before !== null && run.key === key && run.base === base && before.length === ops.length;
+
+            for (let i = 0; same && i < ops.length; i++) {
+                same = ops[i] === before[i];
+            }
+
+            run.spans = pen.spans;
+
+            if (!same) {
+                run.ops = ops;
+                run.key = key;
+                run.base = base;
+                run.atoms = pen.atoms;
+                run.changed = true;
+                this.build(run);
+            }
+
+            list.push(run);
+        }
+
+        for (const box of pen.out) {
+            list.push(box);
+        }
+
+        pen.ops = [];
+        pen.spans = [];
+        pen.atoms = [];
+        pen.out = [];
+        pen.length = 0;
+        pen.last = 0;
+        pen.content = false;
+        pen.trim = -1;
+        pen.newline = -1;
+    }
+
+    /* Makes the paragraph of a run */
+    build(run) {
+        const paragraph = run.paragraph;
+        const ops = run.ops;
+
+        paragraph.begin(run.base, paragraphOf(run.owner.style).options);
+
+        for (let i = 0; i < ops.length; i++) {
+            const op = ops[i];
+
+            if (typeof op === "string") {
+                if (op !== "") {
+                    paragraph.text(op);
+                }
+            } else if (op === POP) {
+                paragraph.pop();
+            } else if (op.node !== undefined) {
+                paragraph.placeholder(op.width, op.height, op.baseline, atomOf(op.style).align);
+            } else {
+                paragraph.push(op);
+            }
+        }
+
+        run.revision = -1;
+    }
+
+    /* Gives a run its canvases, and its atoms theirs. |shrink| : how it gets narrower in its box */
+    settle(run, shrink) {
+        const atoms = run.atoms;
+        let leaf = run.leaf;
+
+        if (leaf === null) {
+            leaf = run.leaf = run.canvas = new Canvas();
+            leaf.ownSurface = false;
+            leaf[s_Run] = run;
+            leaf.addEventListener("paint", () => this.paintRun(run));
+            run.shrink = -1;
+            run.changed = true;
+        }
+
+        if (atoms.length > 0 && run.canvas === leaf) {
+            /* The canvas that measures the text can't have children : both are in another one */
+            const container = new Canvas();
+
+            container.ownSurface = false;
+            container[s_Run] = run;
+            this.detach(run);
+            container.add(leaf);
+            leaf.setLayout({ flexShrink: 0 });
+            run.canvas = container;
+            run.shrink = -1;
+        }
+
+        if (run.shrink !== shrink) {
+            run.shrink = shrink;
+            run.canvas.setLayout(run.canvas === leaf ? { flexShrink: shrink } : { position: "relative", flexShrink: shrink });
+        }
+
+        if (run.changed) {
+            run.changed = false;
+            leaf.setMeasure(run.paragraph);
+            leaf.requestPaint();
+        }
+
+        if (atoms.length > 0 || run.children.length > 0) {
+            for (let i = 0; i < atoms.length; i++) {
+                const atom = atoms[i];
+
+                if (atom.dirty || atom.itemOf !== ATOM || atom.parent !== run.owner) {
+                    this.layout(atom, run.owner, ATOM);
+                }
+            }
+
+            this.order(run, atoms);
+
+            if (atoms.length > 0) {
+                this.atomic.add(run);
+            } else {
+                this.atomic.delete(run);
+            }
+        }
+    }
+
+    /* The canvas of a box isn't the one of its text anymore */
+    disown(box) {
+        const run = box.own;
+
+        box.canvas.setMeasure(null);
+        box.canvas[s_Run] = undefined;
+        box.canvas.requestPaint();
+        box.own = null;
+
+        run.self = false;
+        run.canvas = run.leaf = null;
+        run.shrink = -1;
+        run.changed = true;
+    }
+
+    dropRun(run) {
+        run.dead = true;
+        this.atomic.delete(run);
+
+        if (run.self) {
+            this.disown(run.owner);
+        } else if (run.canvas !== null) {
+            if (run.children.length > 0) {
+                this.order(run, []);
+            }
+
+            this.detach(run);
+        }
+    }
+
+    /* A box becomes a part of the text of its parent : it has no canvas anymore, nor what was in it */
+    toSpan(box) {
+        for (const run of box.runs) {
+            this.dropRun(run);
+        }
+
+        for (const child of box.children) {
+            if (child.run !== true && child.holder === box) {
+                this.detach(child);
+            }
+        }
+
+        box.runs = [];
+        box.children = [];
+        this.structure.delete(box);
+
+        if (box.canvas !== null) {
+            this.detach(box);
+            box.canvas = null;
+            box.painter = false;
+            box.parent = null;
+            box.itemOf = -1;
+            box.dirty = true;
+        }
+    }
+
+    /*
+        Puts the canvases of |list| in the one of |holder| (a box, or a run for its atoms), in this order,
+        moving as few as possible, and takes out the ones that aren't in the list anymore
+    */
+    order(holder, list) {
+        const old = holder.children;
+        const canvas = holder.canvas;
+        const stamp = ++this.stamp;
         let moved = null;
         let j = 0;
 
         for (let i = 0; i < list.length; i++) {
             const child = list[i];
 
-            while (j < old.length && (old[j].holder !== box || (moved !== null && moved.has(old[j])))) {
+            child.stamp = stamp;
+
+            while (j < old.length && (old[j].holder !== holder || (moved !== null && moved.has(old[j])))) {
                 j++;
             }
 
@@ -691,7 +1409,7 @@ class Display {
                 continue;
             }
 
-            if (child.holder === box) {
+            if (child.holder === holder) {
                 /* It was further in the list */
                 if (moved === null) {
                     moved = new Set();
@@ -706,142 +1424,52 @@ class Display {
                 canvas.add(child.canvas);
             }
 
-            child.holder = box;
+            child.holder = holder;
         }
 
-        box.children = list;
+        for (let i = 0; i < old.length; i++) {
+            if (old[i].stamp !== stamp && old[i].holder === holder) {
+                this.detach(old[i]);
+            }
+        }
+
+        holder.children = list;
     }
 
-    /* The box of a text node of the node of |box|, null when it displays nothing */
-    textBox(node, box, mode, edges) {
-        const style = textStyleOf(box.style);
-        const decoration = valueOf(box.style, "text-decoration-line");
-        /* 1 : a line under the text, 2 : a line through it */
-        const underline = (decoration.indexOf("underline") != -1 ? 1 : 0) | (decoration.indexOf("line-through") != -1 ? 2 : 0);
-        let child = node[s_Box];
-
-        if (child !== undefined && child.raw === node[s_Data] && child.textStyle === style && child.edges === edges
-            && child.itemOf === mode && child.underline === underline) {
-            return child;
-        }
-
-        let text = node[s_Data];
-
-        if (!style.pre) {
-            text = text.replace(/[ \t\n\r\f]+/g, " ");
-
-            if (mode !== INLINE) {
-                text = text.trim();
-            } else {
-                /* At the start and at the end of the line of its parent */
-                if ((edges & 1) && text.charCodeAt(0) === 32) {
-                    text = text.substring(1);
-                }
-
-                if ((edges & 2) && text.charCodeAt(text.length - 1) === 32) {
-                    text = text.substring(0, text.length - 1);
-                }
-            }
-        }
-
-        if (text === "") {
-            if (child !== undefined) {
-                this.detach(child);
-                child.dead = true;
-                node[s_Box] = undefined;
-            }
-
-            return null;
-        }
-
-        if (style.transform === "uppercase") {
-            text = text.toUpperCase();
-        } else if (style.transform === "lowercase") {
-            text = text.toLowerCase();
-        }
-
-        if (child === undefined) {
-            child = this.createBox(node);
-            child.leaf = true;
-            child.inlineLevel = true;
-        }
-
-        child.raw = node[s_Data];
-        child.edges = edges;
-        child.underline = underline;
-
-        if (child.text !== text || child.textStyle !== style) {
-            child.text = text;
-            child.textStyle = style;
-            child.lines = 1;
-
-            if (style.pre) {
-                const lines = text.split("\n");
-
-                child.lines = lines.length;
-                child.width = Math.max(...lines.map((line) => textWidth(line, style)));
-            } else {
-                child.width = textWidth(text, style);
-            }
-
-            child.dirty = true;
-        }
-
-        this.paints(child);
-
-        return child;
-    }
-
-    /* Gives Yoga the style of a box, as a child of |parent| */
-    layout(box, parent) {
+    /* Gives Yoga the style of a box, as a child of |parent| : one of its blocks or items, or an atom of its text */
+    layout(box, parent, itemOf) {
         const style = box.style;
-        const itemOf = parent.mode;
-        const align = parent.style === null ? "flex-start" : alignment(textStyleOf(parent.style).align);
+        const canvas = this.canvasOf(box);
 
         box.dirty = false;
         box.parent = parent;
         box.itemOf = itemOf;
 
-        if (style === null) {
-            /* Text */
-            const text = box.textStyle;
-
-            box.canvas.setLayout({
-                width: Math.ceil(box.width), height: box.lines * text.lineHeight, maxWidth: "100%",
-                flexShrink: itemOf === BLOCK ? 0 : 1, alignSelf: itemOf === BLOCK ? alignment(text.align) : undefined
-            });
-
-            return;
-        }
-
         if (box.leaf && leaves.has(box.node[s_Local])) {
             /* Its size also depends on the element */
-            if (box.node[s_Local] === "br" && style.display === "inline") {
-                box.canvas.setLayout({ width: "100%", height: 0 });
-            } else {
-                box.canvas.setLayout(layoutOf(style, itemOf, box.mode, box.node, align));
+            canvas.setLayout(layoutOf(style, itemOf, box.node));
+        } else {
+            /* Boxes that have the same style share what Yoga is given : it's read once, on a canvas kept for that */
+            let templates = style.layouts;
+
+            if (templates === undefined) {
+                templates = style.layouts = [];
             }
 
-            return;
+            let template = templates[itemOf];
+
+            if (template === undefined) {
+                template = templates[itemOf] = new Canvas();
+                template.setLayout(layoutOf(style, itemOf, null));
+            }
+
+            canvas.setLayout(template);
         }
 
-        /* Boxes that have the same style share what Yoga is given : it's read once, on a canvas kept for that */
-        const key = itemOf * 2 + (box.mode === INLINE ? 1 : 0)
-                    + (itemOf === BLOCK && box.inlineLevel ? (align === "center" ? 6 : (align === "flex-end" ? 12 : 0)) : 0);
-        let templates = style.layouts;
-
-        if (templates === undefined) {
-            templates = style.layouts = [];
+        if (itemOf === ATOM) {
+            /* Where its text put it */
+            canvas.setLayoutPosition(box.left, box.top);
         }
-
-        let template = templates[key];
-
-        if (template === undefined) {
-            template = templates[key] = new Canvas();
-            template.setLayout(layoutOf(style, itemOf, box.mode, null, align));
-        }
-
-        box.canvas.setLayout(template);
     }
     /* }}} */
 
@@ -853,7 +1481,7 @@ class Display {
         const box = this.boxOf(parent);
 
         if (box !== undefined) {
-            this.structure.add(box);
+            this.restructure(box);
         }
     }
 
@@ -862,14 +1490,17 @@ class Display {
 
         if (box !== undefined) {
             /* Kept with what it contains : a node that is moved comes back */
-            this.detach(box);
+            if (box.canvas !== null) {
+                this.detach(box);
+            }
+
             box.stale = true;
         }
 
         const parentBox = this.boxOf(parent);
 
         if (parentBox !== undefined) {
-            this.structure.add(parentBox);
+            this.restructure(parentBox);
         }
     }
 
@@ -878,16 +1509,16 @@ class Display {
         const box = parent === null ? undefined : this.boxOf(parent);
 
         if (box !== undefined) {
-            this.structure.add(box);
+            this.restructure(box);
         }
     }
 
     attribute(element, attr, oldValue, value) {
         const box = element[s_Box];
 
-        if (box !== undefined && box.leaf) {
+        if (box !== undefined && box.leaf && box.canvas !== null) {
             if (box.parent !== null) {
-                this.layout(box, box.parent);
+                this.layout(box, box.parent, box.itemOf);
             }
 
             box.canvas.requestPaint();
@@ -897,7 +1528,7 @@ class Display {
     control(element) {
         const box = element[s_Box];
 
-        if (box !== undefined) {
+        if (box !== undefined && box.canvas !== null) {
             box.canvas.requestPaint();
         }
     }
@@ -908,11 +1539,14 @@ class Display {
         const engine = this.engine;
         const width = globalThis.innerWidth, height = globalThis.innerHeight;
 
+        this.passes = 0;
+
         if (width !== this.width || height !== this.height) {
             const first = this.width == -1;
 
             this.width = width;
             this.height = height;
+            this.moved = true;
 
             if (!first) {
                 /* What depends on the size of the window : media queries, vw and vh */
@@ -928,6 +1562,8 @@ class Display {
 
         const pending = engine.pending;
         const everything = engine.everything;
+
+        this.moved = true;
 
         engine.pending = [];
         engine.everything = false;
@@ -948,17 +1584,157 @@ class Display {
 
         for (const box of this.structure) {
             /* A box that left the tree is looked at when it comes back */
-            if (!box.dead && !box.stale) {
+            if (!box.dead && !box.stale && !box.span) {
                 this.syncChildren(box, 0);
 
                 if (box.dirty && box.parent !== null) {
-                    this.layout(box, box.parent);
+                    this.layout(box, box.parent, box.itemOf);
                 }
             }
         }
 
         this.structure.clear();
         this.updateBackground();
+    }
+
+    /*
+        After the layout : the atoms get the place their text kept for them. A place is as big as its atom
+        was at the last layout, and the atom is put where the lines of the text have it : when one of them
+        changed, true is returned and the layout is computed again.
+    */
+    place() {
+        if (!this.moved) {
+            return false;
+        }
+
+        let again = false;
+
+        this.passes++;
+
+        for (const run of this.atomic) {
+            const atoms = run.atoms;
+            const leaf = run.leaf;
+
+            if (run.dead || run.owner.dead || leaf === null) {
+                this.atomic.delete(run);
+                continue;
+            }
+
+            let resized = false;
+
+            for (let i = 0; i < atoms.length; i++) {
+                const atom = atoms[i];
+                const canvas = atom.canvas;
+
+                if (canvas === null) {
+                    continue;
+                }
+
+                const margins = atomOf(atom.style);
+                const width = (canvas.layoutWidth || 0) + margins.width;
+                const height = (canvas.layoutHeight || 0) + margins.height;
+                let baseline = margins.align === 0 ? this.baselineOf(atom) : -1;
+
+                /* Without text, its bottom is on the line */
+                baseline = baseline < 0 ? height : baseline + margins.top;
+
+                if (width !== atom.width || height !== atom.height || baseline !== atom.baseline) {
+                    atom.width = width;
+                    atom.height = height;
+                    atom.baseline = baseline;
+                    resized = true;
+                }
+            }
+
+            if (resized) {
+                this.build(run);
+                leaf.setMeasure(run.paragraph);
+                leaf.requestPaint();
+                again = true;
+                continue;
+            }
+
+            const paragraph = run.paragraph;
+
+            paragraph.layout(leaf.layoutWidth || 0);
+
+            if (paragraph.revision !== run.revision) {
+                const rects = paragraph.placeholders();
+
+                run.revision = paragraph.revision;
+
+                for (let i = 0; i < atoms.length && i * 4 + 1 < rects.length; i++) {
+                    const atom = atoms[i];
+                    const left = Math.round(rects[i * 4]), top = Math.round(rects[i * 4 + 1]);
+
+                    if ((left !== atom.left || top !== atom.top) && atom.canvas !== null) {
+                        atom.left = left;
+                        atom.top = top;
+                        atom.canvas.setLayoutPosition(left, top);
+                        again = true;
+                    }
+                }
+            }
+        }
+
+        if (!again) {
+            this.moved = false;
+            this.unsettled = 0;
+        } else if (this.passes >= 4) {
+            /* Atoms in atoms in atoms : the next frame goes on, unless it never ends */
+            if (++this.unsettled > 8) {
+                this.moved = false;
+                this.unsettled = 0;
+            } else {
+                requestAnimationFrame(() => {});
+            }
+        }
+
+        return again;
+    }
+
+    /* How far under its top the baseline of a box is : the one of its first line of text, -1 without any */
+    baselineOf(box) {
+        if (box.own !== null) {
+            return insetsOf(box.style).top + box.own.paragraph.baseline;
+        }
+
+        if (box.leaf) {
+            const local = box.node[s_Local];
+
+            if ((local === "input" || local === "textarea" || local === "select") && box.canvas !== null) {
+                const type = local === "input" ? (getAttr(box.node, "type") || "text").toLowerCase() : local;
+
+                if (type !== "checkbox" && type !== "radio") {
+                    return local === "textarea" ? insetsOf(box.style).top + textStyleOf(box.style).size
+                           : Math.round((box.canvas.layoutHeight || 0) / 2 + textStyleOf(box.style).size * 0.36);
+                }
+            }
+
+            return -1;
+        }
+
+        const children = box.children;
+
+        for (let i = 0; i < children.length; i++) {
+            const item = children[i];
+
+            if (item.canvas === null || item.outOfFlow === true) {
+                continue;
+            }
+
+            if (item.run === true) {
+                return (item.canvas.layoutTop || 0) + item.paragraph.baseline;
+            }
+
+            const baseline = this.baselineOf(item);
+
+            if (baseline >= 0) {
+                return (item.canvas.layoutTop || 0) + baseline;
+            }
+        }
+
+        return -1;
     }
 
     /* The background of the root element (or of the body) is the one of the window */
@@ -982,7 +1758,7 @@ class Display {
         }
 
         if (from !== this.propagated) {
-            if (this.propagated !== null && !this.propagated.dead) {
+            if (this.propagated !== null && !this.propagated.dead && this.propagated.canvas !== null) {
                 this.propagated.canvas.requestPaint();
             }
 
@@ -1007,8 +1783,23 @@ class Display {
         ctx.fillRect(0, 0, width, height);
     }
 
+    /* The text of a run that has its own canvas */
+    paintRun(run) {
+        const canvas = run.leaf;
+
+        if (run.dead || run.self || canvas === null) {
+            return;
+        }
+
+        const ctx = canvas.getContext("2d");
+
+        canvas.clear();
+        run.paragraph.layout(canvas.layoutWidth || 0);
+        ctx.drawParagraph(run.paragraph, 0, 0);
+    }
+
     paint(box) {
-        if (box.dead) {
+        if (box.dead || box.canvas === null) {
             return;
         }
 
@@ -1017,11 +1808,6 @@ class Display {
         const { width, height } = canvas.getDimensions();
 
         canvas.clear();
-
-        if (box.style === null) {
-            this.paintText(box, ctx, width);
-            return;
-        }
 
         const paint = paintOf(box.style);
 
@@ -1065,48 +1851,13 @@ class Display {
 
         if (box.leaf) {
             this.paintControl(box, ctx, width, height);
-        }
-    }
+        } else if (box.own !== null) {
+            /* Its text, inside its paddings */
+            const insets = insetsOf(box.style);
+            const paragraph = box.own.paragraph;
 
-    paintText(box, ctx, width) {
-        const style = box.textStyle;
-        let lines;
-
-        if (style.pre) {
-            lines = box.text.split("\n");
-        } else if (width + 0.5 < box.width) {
-            /* Narrower than its text : on several lines, and as high from the next frame */
-            lines = measurerFor(style).breakText(box.text, width).lines;
-        } else {
-            lines = [box.text];
-        }
-
-        if (lines.length !== box.lines && !style.pre) {
-            box.lines = lines.length;
-            this.layout(box, box.parent);
-            requestAnimationFrame(() => {});
-        }
-
-        if (style.hidden || style.color === null) {
-            return;
-        }
-
-        setFont(ctx, style);
-        ctx.fillStyle = style.color;
-        ctx.textBaseline = "middle";
-
-        for (let i = 0; i < lines.length; i++) {
-            const y = i * style.lineHeight + style.lineHeight / 2;
-
-            ctx.fillText(lines[i], 0, y);
-
-            if (box.underline & 1) {
-                ctx.fillRect(0, Math.round(y + style.size * 0.55), Math.min(width, textWidth(lines[i], style)), 1);
-            }
-
-            if (box.underline & 2) {
-                ctx.fillRect(0, Math.round(y + style.size * 0.1), Math.min(width, textWidth(lines[i], style)), 1);
-            }
+            paragraph.layout(Math.max((canvas.layoutWidth || 0) - insets.left - insets.right, 0));
+            ctx.drawParagraph(paragraph, insets.left, insets.top);
         }
     }
 
@@ -1165,18 +1916,84 @@ class Display {
     /* }}} */
 
     /* {{{ Mouse */
-    /* The element under the mouse : the one of the canvas that got the event */
+    /* The element under the mouse : the one of the canvas that got the event, or the span of its text that is there */
     targetOf(native) {
-        const box = native.target ? native.target[s_Box] : undefined;
-        let node = box === undefined || box.dead ? this.doc.documentElement : box.node;
+        const canvas = native.target;
+        let node = null;
 
-        if (node === this.doc) {
+        if (canvas) {
+            const run = canvas[s_Run];
+
+            if (run !== undefined && !run.dead) {
+                if (run.spans.length > 0 && canvas === run.leaf) {
+                    if (typeof native.layerX === "number") {
+                        node = this.spanAt(run, native.layerX, native.layerY);
+                    } else {
+                        /* An event that nidium didn't make */
+                        const place = canvas.getDimensions();
+
+                        node = this.spanAt(run, native.x - place.aleft, native.y - place.atop);
+                    }
+                }
+
+                if (node === null) {
+                    node = run.owner.node;
+                }
+            } else {
+                const box = canvas[s_Box];
+
+                if (box !== undefined && !box.dead) {
+                    node = box.node;
+                }
+            }
+        }
+
+        if (node === null || node === this.doc) {
             node = this.doc.documentElement;
-        } else if (node !== null && node[s_NodeType] !== ELEMENT_NODE) {
-            node = node[s_Parent];
         }
 
         return node !== null && node.isConnected ? node : this.doc.documentElement;
+    }
+
+    /* The element of the span of |run| whose text is at a point of its canvas, null when none is */
+    spanAt(run, x, y) {
+        const paragraph = run.paragraph;
+        const spans = run.spans;
+        let width = run.leaf.layoutWidth || 0;
+
+        if (run.self) {
+            const insets = insetsOf(run.owner.style);
+
+            x -= insets.left;
+            y -= insets.top;
+            width -= insets.left + insets.right;
+        }
+
+        if (!(x === x && y === y)) {
+            return null;
+        }
+
+        paragraph.layout(Math.max(width, 0));
+
+        /* The closest place between two characters : the point is in the one before or the one after */
+        const offset = paragraph.offsetAt(x, y);
+        let index = -1;
+
+        for (let i = offset > 0 ? offset - 1 : 0; i <= offset && index < 0; i++) {
+            const at = paragraph.cluster(i);
+
+            if (at !== null && x >= at[2] && x < at[2] + at[4] && y >= at[3] && y < at[3] + at[5]) {
+                index = at[0];
+            }
+        }
+
+        for (let i = 0; index >= 0 && i < spans.length; i += 3) {
+            if (index >= spans[i + 1] && index < spans[i + 2] && !spans[i].dead) {
+                return spans[i].node;
+            }
+        }
+
+        return null;
     }
 
     fire(target, type, native, options = {}) {
@@ -1341,6 +2158,18 @@ function install(doc) {
                 main.flush();
             } catch (e) {
                 events.report(e);
+            }
+        },
+        writable: true, configurable: true, enumerable: false
+    });
+
+    Object.defineProperty(globalThis, "_onafterlayout", {
+        value: () => {
+            try {
+                return main.place();
+            } catch (e) {
+                events.report(e);
+                return false;
             }
         },
         writable: true, configurable: true, enumerable: false
