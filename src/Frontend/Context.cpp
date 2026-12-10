@@ -527,6 +527,8 @@ bool Context::frame(bool draw)
 
     /* Call requestAnimationFrame */
     this->callFrame();
+    /* Then what has something to prepare for the layout (the boxes of a document) */
+    m_JSWindow->callBeforeLayout();
     if (draw) {
         this->postDraw();
     }

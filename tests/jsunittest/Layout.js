@@ -91,6 +91,63 @@ check("child out of the flow without position", {paddingLeft: 10, paddingTop: 6,
       [{position: "relative"}, {}, {position: "relative", width: "100%", height: "100%"}],
       ["0,0,40,20", "10,6,40,20", "0,0,200,100"]);
 
+// A canvas inserted before another is laid out before it too (it was laid out last)
+Tests.registerAsync("Layout insertBefore", function(next) {
+    var container = new Canvas(200, 100);
+    var first = new Canvas(40, 20), second = new Canvas(40, 20), third = new Canvas(40, 20);
+
+    container.position = "absolute";
+    container.left = 0;
+    container.top = 0;
+    container.flexDirection = "row";
+    container.add(second);
+    container.insertBefore(first, second);
+    container.add(third);
+    document.canvas.add(container);
+
+    setTimeout(function() {
+        var lefts = [first, second, third].map(function(canvas) {
+            return Math.round(canvas.getDimensions().left);
+        });
+
+        container.removeFromParent();
+        Assert.equal(lefts.join(","), "0,40,80", "The canvases should be laid out in their order");
+        next();
+    }, 80);
+}, 1000);
+
+// The style Yoga gets with the names and the meanings of CSS : what the boxes of the DOM use
+Tests.registerAsync("Layout setLayout", function(next) {
+    var container = new Canvas();
+    var child = new Canvas(), copy = new Canvas(), absolute = new Canvas();
+
+    container.setLayout({
+        position: "absolute", left: 0, top: 0, width: 200, height: 100, boxSizing: "border-box",
+        paddingLeft: 10, paddingTop: 10, borderLeftWidth: 5, borderTopWidth: 5
+    });
+    child.setLayout({ width: "40%", height: 20, marginLeft: "auto", boxSizing: "border-box" });
+    // The style of another canvas
+    copy.setLayout(child);
+    // Without left nor top : after the padding of its parent, as CSS says
+    absolute.setLayout({ position: "absolute", width: 10, height: 10 });
+    container.add(child);
+    container.add(copy);
+    container.add(absolute);
+    document.canvas.add(container);
+
+    setTimeout(function() {
+        var boxes = [child, copy, absolute].map(function(canvas) {
+            var d = canvas.getDimensions();
+            return [d.left, d.top, d.width, d.height].map(Math.round).join(",");
+        });
+
+        container.removeFromParent();
+        Assert.equal(boxes.join(" "), "126,15,74,20 126,35,74,20 15,15,10,10",
+                     "The borders, the automatic margin and the copied style should be applied");
+        next();
+    }, 80);
+}, 1000);
+
 Tests.register("Layout properties", function() {
     var canvas = new Canvas(10, 10);
 

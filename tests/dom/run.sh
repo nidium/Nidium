@@ -1,7 +1,8 @@
 #!/bin/sh
-# Runs the DOM tests : the files of web-platform-tests listed in wpt.expected, then the target applications.
+# Runs the DOM tests : the files of web-platform-tests listed in wpt.expected, the target applications, then
+# what is displayed.
 #
-#   tests/dom/run.sh [wpt|targets|bench] [options of wpt-run.js : --filter <text> --verbose --update]
+#   tests/dom/run.sh [wpt|targets|display|bench] [options of wpt-run.js : --filter <text> --verbose --update]
 #
 # NIDIUM=<path of the executable> selects another build (default: bin/). Fails when a file of
 # web-platform-tests passes less tests than wpt.expected says, or when a target passes less stages than below.
@@ -11,7 +12,7 @@ what=all
 status=0
 
 case "$1" in
-    wpt|targets|bench) what=$1; shift ;;
+    wpt|targets|display|bench) what=$1; shift ;;
 esac
 
 # run <seconds> <nml> [args] : output of the application, without what macOS logs
@@ -47,6 +48,13 @@ if [ "$what" = all ] || [ "$what" = targets ]; then
         passed=$(echo "$line" | sed -n 's|^TARGET [^ ]* \([0-9]*\)/.*|\1|p')
         [ "${passed:--1}" -ge "$expected" ] || { echo "  expected $expected stages"; status=1; }
     done
+fi
+
+# What is displayed : every check has to pass
+if [ "$what" = all ] || [ "$what" = display ]; then
+    out=$(run 60 display/index.nml | grep -a -E '^DISPLAY|FAIL')
+    echo "${out:-DISPLAY did not report}"
+    echo "$out" | grep -a '^DISPLAY' | awk '{ split($2, n, "/"); exit !(n[1] > 0 && n[1] == n[2]) }' || status=1
 fi
 
 if [ "$what" = bench ]; then

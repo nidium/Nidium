@@ -1,0 +1,31 @@
+<application dom="standard">
+    <meta>
+        <title>dom display</title>
+        <viewport>400x300</viewport>
+    </meta>
+    <assets>
+        <script src="display.js"></script>
+    </assets>
+    <layout>
+        <style>
+            body { margin: 0; background: rgb(240, 240, 240); font: 16px sans-serif; }
+            .bar { display: flex; gap: 10px; padding: 10px; background: rgb(30, 60, 200); }
+            .bar div { flex: 1; height: 30px; background: rgb(255, 255, 255); border-radius: 6px; }
+            .bar div.sel { background: rgb(255, 200, 0); flex: 2; }
+            #card { margin: 20px; padding: 10px; border: 4px solid rgb(200, 0, 0); background: rgb(0, 160, 0); }
+            #abs { position: absolute; right: 0; bottom: 0; width: 50px; height: 40px; background: rgb(128, 0, 128); }
+            .hidden { display: none; }
+            p { margin: 0; }
+            button { background: rgb(0, 100, 0); color: white; border: 0; padding: 4px 10px; }
+            button:hover { background: rgb(200, 0, 0); }
+            button:active { background: rgb(0, 0, 200); }
+            #long { width: 120px; }
+        </style>
+        <div class="bar"><div></div><div class="sel"></div><div></div></div>
+        <div id="card"><p id="p">Hello <b>bold</b></p><span class="hidden">now shown</span></div>
+        <button id="btn">Click me</button>
+        <p id="long">one two three four five six seven eight nine ten</p>
+        <input id="cb" type="checkbox" />
+        <div id="abs"></div>
+    </layout>
+</application>

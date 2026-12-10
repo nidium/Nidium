@@ -462,6 +462,11 @@ public:
         YGNodeStyleSetOverflow(m_YogaRef, state ? YGOverflowScroll : YGOverflowHidden);
     }
 
+    /* What is out of the canvas isn't drawn : unlike setOverflow(), the style given to Yoga is left as it is */
+    void setClipsContent(bool clips) {
+        m_Overflow = !clips;
+    }
+
     bool canOverflow() const {
         return m_Overflow;
     }

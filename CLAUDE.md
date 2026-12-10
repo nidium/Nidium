@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 255 of the 259 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 257 of the 261 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -478,7 +478,7 @@ Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on
 elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
 the window, 3. nodes, 4. events, 5. `querySelector` and markup, 6. styles (stylesheets, cascade, on the
 flexbox of Yoga); then, not started and not to be started without asking: geometry and observers, text and inline
-layout, focus and forms, migration of NML and the components. Steps 1 to 5 are done.
+layout, focus and forms, migration of NML and the components. Steps 1 to 6 are done.
 The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
@@ -491,8 +491,7 @@ count isn't a goal). Ask before adding what no target application uses.
   migration. An application asks for it with `<application dom="standard">`: `preload.js` then loads neither the
   elements of the framework nor its components, and `dom/standard.js` replaces `document` by a `Document`
   (`install()`, before the scripts of `<assets>`), then fills its `<body>` with the `<layout>` (`ready()`). The
-  functions of the document of nidium (`loadFont()`, `getFrameStats()`...) are copied on it. Nothing is displayed
-  yet: the elements get their canvases with the styles (step 6).
+  functions of the document of nidium (`loadFont()`, `getFrameStats()`...) are copied on it.
 - `dom/tree.js` has the nodes (`Node`, `Text`, `Element`, attributes, lists, what changes the tree), `dom/html.js`
   the classes of the HTML elements (reflected attributes, state of the form controls, `<template>`),
   `dom/document.js` `Document` and `DOMImplementation`, `dom/style.js` `CSSStyleDeclaration` (`element.style`,
@@ -537,10 +536,27 @@ count isn't a goal). Ask before adding what no target application uses.
   and queues it (`pending`) for what displays the document. Not there: pseudo-elements are only computed
   (`getComputedStyle(e, "::before")`), no `@scope`, `@container`, animations nor transitions, and a declaration
   is kept as written (`el.style.margin` isn't normalized).
+- Display: `dom/display.js` gives a canvas to each element that has a box (none for `display: none`), and to
+  each text node. `canvas.setLayout(style)` (native) gives Yoga the style of a box with the names and the
+  meanings of CSS (static, relative and absolute positions, borders, `auto` margins, `box-sizing`), without the
+  errata of the other canvases; given another canvas it copies its style, so boxes with the same computed style
+  share one template canvas (`style.layouts`). A canvas only paints (a `paint` listener, so a context) when its
+  box has a background, a border or text. Changes are applied once per frame, in `Display.flush()`, called by
+  the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`, after the `requestAnimationFrame()`
+  callbacks, before the layout): the elements the style engine queued get their style again (a style that is
+  the same object changes nothing; children are computed again only if their parent's changed), then the boxes
+  whose children changed (`structure`) get their canvases in the order of the document. This is the flexbox of
+  Yoga, not the layout of CSS: a flex container is one; a block is a column, or a wrapping row when it only has
+  text and inline boxes (lines break between boxes; a block that mixes blocks and inline content puts each
+  inline box on its own line); grids, floats and tables aren't laid out, `position: fixed` is `absolute`,
+  no `z-index`, transforms, images, scrolling. Text is temporary, until the text library comes: one canvas per
+  text node, sized for one line, that breaks its text when it's painted narrower and gets its height one
+  frame later. Inputs only show their value. The mouse events the canvases get become the ones of the DOM
+  (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`.
+  `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
 - In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
   the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
-  `ready` (also named `load`), keys on `document.activeElement`. Mouse events wait for the elements to be
-  displayed. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the
+  `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the
   global object (`JSUtils::ReportPendingException()`), which fires `error` or `unhandledrejection` on the
   window: it's only written on the console if no listener cancels the event.
 - Natives for every context (`JSGlobal.cpp`, `JSWeb.cpp`): `queueMicrotask`, `structuredClone`, `atob`/`btoa`,

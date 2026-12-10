@@ -78,6 +78,13 @@ public:
     uint32_t addFrameCallback(JS::HandleValue cb);
     void cancelFrameCallback(uint32_t id);
     void callFrameCallbacks(double ts, bool garbage = false);
+    /*
+        Calls the "_onbeforelayout" function of the window, if it has one :
+        in each frame, after the requestAnimationFrame() callbacks and
+        before the layout is computed. What displays a document applies
+        there what changed since the last frame.
+    */
+    void callBeforeLayout();
     /* A callback of requestAnimationFrame() waits for the next frame */
     bool hasFrameCallbacks() const
     {

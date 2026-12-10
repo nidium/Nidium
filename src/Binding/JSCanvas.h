@@ -102,6 +102,7 @@ protected:
     void JS_setZoom(double zoom);
     void JS_setScale(double x, double y);
     NIDIUM_DECL_JSCALL(getDimensions);
+    NIDIUM_DECL_JSCALL(setLayout);
 
     NIDIUM_DECL_JSGETTERSETTER(opacity);
     NIDIUM_DECL_JSGETTERSETTER(overflow);

@@ -325,7 +325,14 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
     }
     ref->m_Prev = insert;
 
-    YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, m_nChildren);
+    /* At the same place for Yoga : it was added at the end, and laid out after its next siblings */
+    uint32_t index = 0;
+
+    for (CanvasHandler *cur = insert->m_Prev; cur != NULL; cur = cur->m_Prev) {
+        index++;
+    }
+
+    YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, index);
 
     insert->m_Parent = this;
     m_nChildren++;
@@ -377,7 +384,8 @@ void CanvasHandler::addChild(CanvasHandler *insert,
             break;
     }
 
-    YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, m_nChildren);
+    /* The first child of Yoga too, when it's the first canvas */
+    YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, position == POSITION_BACK ? 0 : m_nChildren);
 
     insert->m_Parent = this;
     m_nChildren++;

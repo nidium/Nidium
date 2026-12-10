@@ -132,6 +132,11 @@ function install() {
 
     windows.install(main);
 
+    /* The elements are displayed in the window (there is none for a script without one) */
+    if (typeof Canvas == "function" && typeof main.addToRootCanvas == "function") {
+        require("./display.js").install(main);
+    }
+
     return main;
 }
 

@@ -16,6 +16,7 @@ tests/dom/run.sh                   # web-platform-tests, then the targets
 tests/dom/run.sh wpt --filter dom/events --verbose      # some files, with the tests that fail
 tests/dom/run.sh wpt --update      # writes the new counts in wpt.expected
 tests/dom/run.sh targets
+tests/dom/run.sh display           # what is displayed : pixels, geometry of the boxes, mouse events
 tests/dom/run.sh bench
 ```
 

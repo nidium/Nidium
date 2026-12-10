@@ -1265,6 +1265,19 @@ void JSWindow::callFrameCallbacks(double ts, bool garbage)
     m_RunningFrameCallbacks = nullptr;
 }
 
+void JSWindow::callBeforeLayout()
+{
+    JS::RootedObject obj(m_Cx, m_Instance);
+    JS::RootedValue hook(m_Cx);
+
+    if (obj && JS_GetProperty(m_Cx, obj, "_onbeforelayout", &hook) && hook.isObject()
+        && JS::IsCallable(&hook.toObject())) {
+        JS::RootedValue rval(m_Cx);
+
+        JSUtils::CallFunctionValue(m_Cx, obj, hook, JS::HandleValueArray::empty(), &rval);
+    }
+}
+
 JSWindow *JSWindow::GetObject(JSContext *cx)
 {
     return Context::GetObject<Frontend::Context>(cx)->getJSWindow();
