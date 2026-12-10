@@ -44,6 +44,8 @@ namespace AV {
 #define SOURCE_EVENT_ERROR 0x05
 #define SOURCE_EVENT_BUFFERING 0x06
 #define SOURCE_EVENT_READY 0x07
+/* A seek ended (it may have failed : an error event came first) */
+#define SOURCE_EVENT_SEEK 0x08
 
 #define NIDIUM_PTHREAD_VAR_DECL(name) \
     pthread_cond_t name;              \

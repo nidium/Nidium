@@ -1090,6 +1090,8 @@ void *Video::decode(void *args)
                     DPRINT("seeking\n");
                     v->seekInternal(v->m_DoSeekTime);
                     v->m_DoSemek = false;
+                    /* Another one can be asked from now on */
+                    v->sendEvent(SOURCE_EVENT_SEEK, 0, true /* threaded */);
                     DPRINT("done seeking\n");
                 } else {
                     DPRINT("buffering\n");

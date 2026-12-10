@@ -1707,6 +1707,11 @@ void AudioSource::seekInternal(double time)
     m_FrameConsumed  = true;
 
     m_DoSemek = false;
+
+    if (!m_ExternallyManaged) {
+        /* Another one can be asked from now on (the video tells for its sound) */
+        this->sendEvent(SOURCE_EVENT_SEEK, 0, true);
+    }
 }
 
 /*

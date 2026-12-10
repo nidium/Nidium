@@ -226,6 +226,23 @@ node.addEventListener("ready", function() {
             [ParamDoc("dummy", "Empty parameter, set to 'undefined'", 'any', 'null', IS_Obligated)]
     )
 
+    EventDoc( klass + ".seek", """Event fired when a seek is done (`position` was set, or the source was stopped).
+
+A source does one seek at a time : `position` set before this event is ignored.""",
+            SeesDocs(klass + ".position|" + klass + ".play|" + klass + ".error|" + klass + ".ready|" + klass + ".end" ),
+            [ExampleDoc("""var dsp = Audio.getContext();
+var node = dsp.createNode("source", 0, 2);
+node.open("test.wav");
+node.addEventListener("ready", function() {
+    node.position = 10;
+});
+node.addEventListener("seek", function() {
+    console.log("Now at " + node.position);
+});
+    """)],
+            [ParamDoc("dummy", "Empty parameter, set to 'undefined'", 'any', 'null', IS_Obligated)]
+    )
+
     EventDoc( klass + ".pause", "Event fired when the source is put on pause.",
             SeesDocs(klass + ".play|"+ klass + ".stop|" + klass + ".error|" + klass + ".buffering|" + klass + ".ready|" + klass + ".end" ),
             NO_Examples,
@@ -741,11 +758,11 @@ src.position += 5; // seek 5 seconds forwards""")],
             NO_Default
     )
 
-    FieldDoc( i + ".duration", "The duration of the " + i + " in seconds." + more,
+    FieldDoc( i + ".duration", "The duration of the " + i + " in seconds (not a whole number)." + more,
             SeesDocs( i + ".position|" + i + ".metadata|" + i + ".bitrate" ),
             NO_Examples,
             IS_Dynamic, IS_Public, IS_Readonly,
-            "integer",
+            "float",
             NO_Default
     )
 

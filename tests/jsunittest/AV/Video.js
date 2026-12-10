@@ -117,6 +117,15 @@ Tests.registerAsync("Video.nextFrame", function(next) {
     }, 500);
 }, 5000);
 
+Tests.registerAsync("Video \"seek\" event", function(next) {
+    video.addEventListener("seek", function() {
+        video.removeEventListener("seek");
+        next();
+    });
+
+    video.position = 3;
+}, 5000);
+
 // XXX : prevFrame is jumping one frame :/
 /*
 Tests.registerAsync("Video.prevFrame", function(next) {

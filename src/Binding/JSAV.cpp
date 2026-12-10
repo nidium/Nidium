@@ -50,7 +50,7 @@ void JSAVSourceEventInterface::listenSourceEvents(
 /* The events of a source own their AVSourceEvent, the other messages don't */
 static bool IsSourceEvent(const SharedMessages::Message &msg)
 {
-    return msg.event() >= SOURCE_EVENT_PLAY && msg.event() <= SOURCE_EVENT_READY;
+    return msg.event() >= SOURCE_EVENT_PLAY && msg.event() <= SOURCE_EVENT_SEEK;
 }
 
 void JSAVSourceEventInterface::onMessageLost(const SharedMessages::Message &msg)
@@ -93,6 +93,9 @@ void JSAVSourceEventInterface::onMessage(const SharedMessages::Message &msg)
             break;
         case SOURCE_EVENT_READY:
             evName = "ready";
+            break;
+        case SOURCE_EVENT_SEEK:
+            evName = "seek";
             break;
         default:
             return;

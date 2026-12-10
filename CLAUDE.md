@@ -77,7 +77,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 271 of the 275 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 272 of the 276 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -239,7 +239,12 @@ Other tools:
   all its connected inputs are. `m_IsConnected` (a way to a source and a way to the target) is computed again for all
   the nodes concerned each time a wire or a node is removed (`updateIsConnected()`), and a wire reads the current
   frame of its node (`NodeIO::frame()`): don't keep a frame pointer, they change with the graph.
-  swresample converts the samples to what the graph uses (float, stereo, sample rate of the output)
+  swresample converts the samples to what the graph uses (float, stereo, sample rate of the output).
+  A source (a `source` node, a `Video`) does one seek at a time, in its decode thread: `position` set meanwhile
+  is ignored, and its `seek` event tells when it's done (`SOURCE_EVENT_SEEK`). A `Video` shows a picture that is
+  a few of them before the time asked, and none for a time in the last ones of a file (its `end` event comes
+  instead). A `Video` that plays or is being opened is a root (`JSVideo::updateRoot()`); otherwise it's collected
+  with its canvas when nothing refers to it. Durations are in seconds with their decimals (they were truncated)
 - `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
   `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
