@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fetches what the DOM tests run and that isn't in this repository :
 # - wpt/ : the directories of web-platform-tests listed below, at a pinned commit
-# - apps/node_modules/ : React and Vue, the versions of apps/package-lock.json (no install script is run)
+# - apps/node_modules/ : React, Vue and three.js, the versions of apps/package-lock.json (no install script is run)
 set -e
 cd "$(dirname "$0")"
 

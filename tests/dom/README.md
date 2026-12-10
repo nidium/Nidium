@@ -7,11 +7,15 @@ What tells how far the DOM of nidium (`src/Embed`) is from what the frameworks o
 - **targets** (`apps/react-todo`, `apps/vue-todo`): the same todo application written with React and with Vue, as
   published on npm, driven through the DOM by `apps/drive.js` in 8 stages (load, render, attributes, click, list,
   input, keys, unmount). "keys" is the user typing: the focus, then what nidium gets from the keyboard.
+  `apps/three-scene` is three.js with its WebGPU renderer in a `<canvas>`: 9 stages (load, backend, render, pixels,
+  lights, texture, pictures, animation, resize) that read what the window shows. "backend" checks that three.js
+  really draws with WebGPU: it tries WebGL 2 without saying so when something is missing. Skipped by a build
+  without WebGPU.
 - **bench** (`apps/rows`): rows created, updated, swapped and removed with the DOM API alone. `index.html` runs the
   same file in a browser, to compare.
 
 ```sh
-tests/dom/setup.sh                 # once : fetches web-platform-tests (wpt/) and the frameworks (apps/node_modules/)
+tests/dom/setup.sh                 # once : fetches web-platform-tests (wpt/) and the npm packages (apps/node_modules/)
 tests/dom/run.sh                   # web-platform-tests, then the targets
 tests/dom/run.sh wpt --filter dom/events --verbose      # some files, with the tests that fail
 tests/dom/run.sh wpt --update      # writes the new counts in wpt.expected

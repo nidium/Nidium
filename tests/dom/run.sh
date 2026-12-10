@@ -40,13 +40,15 @@ if [ "$what" = all ] || [ "$what" = wpt ]; then
     run 900 wpt.nml "$@" || status=1
 fi
 
-# The stages each target is expected to pass (of 8) : raise them when the DOM gets better
+# The stages each target is expected to pass (all of them) : raise them when the DOM gets better.
+# One that says SKIPPED needs what this build doesn't have (three-scene : WebGPU).
 if [ "$what" = all ] || [ "$what" = targets ]; then
-    for target in react-todo:8 vue-todo:8; do
+    for target in react-todo:8 vue-todo:8 three-scene:9; do
         name=${target%:*}
         expected=${target#*:}
         line=$(run 60 "apps/$name/index.nml" | grep -a '^TARGET' | head -1)
         echo "${line:-TARGET $name did not report}"
+        case "$line" in *SKIPPED*) continue ;; esac
         passed=$(echo "$line" | sed -n 's|^TARGET [^ ]* \([0-9]*\)/.*|\1|p')
         [ "${passed:--1}" -ge "$expected" ] || { echo "  expected $expected stages"; status=1; }
     done

@@ -1,0 +1,12 @@
+<application dom="standard">
+    <meta>
+        <title>dom target three-scene</title>
+        <viewport>480x360</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+    <layout>
+        <canvas id="view" width="240" height="160" style="position: absolute; left: 0; top: 0; width: 240px; height: 160px"/>
+    </layout>
+</application>

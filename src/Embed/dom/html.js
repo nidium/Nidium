@@ -1017,6 +1017,21 @@ reflectBoolean(HTMLImageElement, "isMap");
 reflectURL(HTMLImageElement, "src");
 reflectInteger(HTMLImageElement, "width", 0, "width", 0);
 reflectInteger(HTMLImageElement, "height", 0, "height", 0);
+
+/*
+    Without the attribute, the size of the image : what an <img> that isn't displayed has, and what tells the size
+    of a picture to who draws it elsewhere (a texture of three.js). Not the size of its box.
+*/
+for (const [property, natural] of [["width", "naturalWidth"], ["height", "naturalHeight"]]) {
+    const reflected = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, property);
+
+    Object.defineProperty(HTMLImageElement.prototype, property, {
+        get() {
+            return getAttr(this, property) !== null ? reflected.get.call(this) : this[natural];
+        },
+        set: reflected.set, enumerable: true, configurable: true
+    });
+}
 /* }}} */
 
 /* {{{ Scripts, styles, title, template */
