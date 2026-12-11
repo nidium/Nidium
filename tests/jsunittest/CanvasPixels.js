@@ -414,6 +414,9 @@ Tests.registerAsync("WebGL texImage2D (Image)", function(next) {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+            // Its size isn't a power of two : WebGL 1 only draws such a texture when it isn't repeated
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
             // Skia uses another GL context, which must not disturb this one
             var ctx = create();
@@ -711,10 +714,17 @@ Tests.register("WebGL arguments", function() {
     var gl = new Canvas(10, 10).getContext("webgl");
     var program = gl.createProgram(), shader = gl.createShader(gl.VERTEX_SHADER), buffer = gl.createBuffer();
 
+    // The binding generated from the IDL of WebGL (the builds with ANGLE) converts as Web IDL says ; the one
+    // written by hand (the OpenGL of the system) by the types of its C++ parameters
+    var standard = gl.colorMask.length == 4;
+
+    Assert.strictEqual(new Canvas(10, 10).getContext("webgl2"), null, "WebGL 2 isn't there : no context");
+    Assert(new Canvas(10, 10).getContext("experimental-webgl") instanceof WebGLRenderingContext);
+
     Assert.equal(gl.getError(), 0);
     Assert.equal(gl.isContextLost(), false);
     Assert.equal(gl.clear.length, 1);
-    Assert.equal(gl.colorMask.length, 0);
+    Assert.equal(gl.colorMask.length, standard ? 4 : 0);
 
     // An object of another class isn't accepted
     [() => gl.attachShader({}, shader), () => gl.attachShader(program, program), () => gl.attachShader(program, null),
@@ -723,9 +733,13 @@ Tests.register("WebGL arguments", function() {
      () => gl.getProgramParameter(shader, gl.LINK_STATUS), () => gl.getAttribLocation(null, "pos"),
      () => gl.getUniformLocation(undefined, "pos"), () => gl.shaderSource({}, "void main() {}"),
      () => gl.getShaderInfoLog(program)].forEach(function(call) {
-        Assert.equal(errorOf(call), "Invalid argument", String(call));
+        if (standard) {
+            Assert(/ is not a WebGL/.test(errorOf(call)), String(call) + " : " + errorOf(call));
+        } else {
+            Assert.equal(errorOf(call), "Invalid argument", String(call));
+        }
     });
-    Assert(/1 passed/.test(errorOf(() => gl.attachShader(program))), "Missing argument");
+    Assert(/1 (passed|given)/.test(errorOf(() => gl.attachShader(program))), "Missing argument");
 
     // Null unbinds
     [() => gl.useProgram(null), () => gl.useProgram(undefined), () => gl.bindBuffer(gl.ARRAY_BUFFER, null),
@@ -736,7 +750,7 @@ Tests.register("WebGL arguments", function() {
 
     gl.shaderSource(shader, "attribute vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }");
     gl.compileShader(shader);
-    Assert.strictEqual(gl.getShaderParameter(shader, gl.COMPILE_STATUS), 1);
+    Assert.strictEqual(gl.getShaderParameter(shader, gl.COMPILE_STATUS), standard ? true : 1);
     Assert.strictEqual(gl.getShaderInfoLog(shader), "");
     gl.attachShader(program, shader);
 
@@ -756,10 +770,17 @@ Tests.register("WebGL arguments", function() {
     Assert.equal(typeof gl.getUniformLocation(program, "color"), "object");
     Assert(gl.getUniformLocation(program, "color") !== null, "Location of a uniform");
 
-    gl.colorMask(true, false);
-    Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true", "What isn't given is written");
-    gl.colorMask();
-    Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,true,true,true");
+    if (standard) {
+        // As in WebGL : every argument is required
+        Assert(/4 arguments required/.test(errorOf(() => gl.colorMask(true, false))), "Missing arguments");
+        gl.colorMask(true, false, true, true);
+        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true");
+    } else {
+        gl.colorMask(true, false);
+        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true", "What isn't given is written");
+        gl.colorMask();
+        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,true,true,true");
+    }
     Assert.equal(gl.getError(), 0, "Unexpected GL error");
 });
 

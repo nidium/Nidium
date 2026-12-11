@@ -167,6 +167,27 @@
         event.preventDefault();
     });
 
+    /* window.postMessage() to itself : how the pages wait for nothing (setZeroTimeout) */
+    if (typeof globalThis.postMessage != "function") {
+        globalThis.postMessage = (data) => {
+            queueMicrotask(() => {
+                setTimeout(() => {
+                    globalThis.dispatchEvent(new MessageEvent("message", { data, source: globalThis, origin: "null" }));
+                }, 0);
+            });
+        };
+    }
+
+    /* The display, for the pages that compare it with what WebGL can draw */
+    if (globalThis.screen === undefined) {
+        globalThis.screen = { width: globalThis.innerWidth, height: globalThis.innerHeight, colorDepth: 24, pixelDepth: 24 };
+    }
+
+    /* The pictures the pages make of their canvases are for who looks at the page */
+    if (globalThis.HTMLCanvasElement && !HTMLCanvasElement.prototype.toDataURL) {
+        HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,";
+    }
+
     /* Files, read where the page is */
     class LocalRequest extends EventTarget {
         constructor() {

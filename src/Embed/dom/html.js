@@ -869,7 +869,14 @@ function wrapSources(cls, names) {
             /* The form that has a source where it's expected */
             if (index < args.length && typeof args[index] == "object" && args[index] !== null
                 && (index === 0 || args.length === index + 1)) {
-                const source = nativeSource(args[index]);
+                let source = nativeSource(args[index]);
+
+                if (source === undefined && args[index] instanceof HTMLCanvasElement && name.startsWith("tex")) {
+                    /* A canvas nothing was drawn in is a transparent picture, which a texture can be made of */
+                    const width = args[index].width, height = args[index].height;
+
+                    source = { data: new Uint8ClampedArray(width * height * 4), width, height };
+                }
 
                 if (source === undefined) {
                     /* Nothing to draw yet */

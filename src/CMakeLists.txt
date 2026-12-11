@@ -234,7 +234,6 @@ target_link_libraries(nidiumfrontend PUBLIC
     dep::skia dep::yoga dep::angle dep::SDL3 dep::libzip dep::rapidxml)
 
 if(NIDIUM_WEBGL)
-    target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_WEBGL_ENABLED)
 
     # Without it, WebGL uses a context of the OpenGL of the system
@@ -244,6 +243,29 @@ if(NIDIUM_WEBGL)
         endif()
         target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/IOSurfaceImage.cpp)
         target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ANGLE)
+
+        # The binding is generated from the IDL of WebGL (tools/webgl/idl) and the functions ANGLE
+        # has : see tools/webgl/generate.py, and Binding/JSWebGL.cpp for what is written by hand
+        set(webgl_gen ${CMAKE_CURRENT_BINARY_DIR}/gen)
+        set(webgl_tool ${CMAKE_SOURCE_DIR}/tools/webgl)
+        set(webgl_outputs ${webgl_gen}/Binding/JSWebGLGenerated.cpp ${webgl_gen}/Binding/JSWebGLMethods.inc
+                          ${webgl_gen}/Binding/JSWebGLConstants.h ${webgl_gen}/Binding/JSWebGLEntryPoints.h)
+        add_custom_command(
+            OUTPUT ${webgl_outputs}
+            COMMAND ${Python3_EXECUTABLE} -B ${webgl_tool}/generate.py ${webgl_tool}/idl ${NIDIUM_DEPS_DIR}/angle
+                    ${webgl_gen}/Binding
+            DEPENDS ${webgl_tool}/generate.py ${webgl_tool}/rules.py ${CMAKE_SOURCE_DIR}/tools/webidl/idl.py
+                    ${webgl_tool}/idl/webgl.idl ${webgl_tool}/idl/webgl2.idl ${webgl_tool}/idl/extensions.idl
+            COMMENT "Generating the WebGL bindings"
+            VERBATIM)
+        # Everything that includes Binding/JSWebGL.h needs what is generated
+        add_custom_target(nidium-webgl-bindings DEPENDS ${webgl_outputs})
+        add_dependencies(nidiumfrontend nidium-webgl-bindings)
+        target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp ${webgl_gen}/Binding/JSWebGLGenerated.cpp)
+        target_include_directories(nidiumfrontend PRIVATE ${webgl_gen})
+    else()
+        # On the OpenGL of the system : the binding of 2016, written by hand
+        target_sources(nidiumfrontend PRIVATE Binding/JSWebGLLegacy.cpp)
     endif()
 endif()
 # WebGPU : Dawn

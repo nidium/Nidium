@@ -25,6 +25,40 @@ textures, and three.js with its WebGPU renderer as a test target and a page of t
    doesn't say (`__nidium__.gpu`, the formats of a canvas, what isn't supported).
 2. What is listed under "WebGPU, not done" in Graphics, when an application needs it.
 
+**WebGL, from its IDL** (started 2026-12-11). `CLAUDE.md` has what is done (WebGL section): with ANGLE, the
+binding of WebGL 1 is generated from the IDL of Khronos, and their conformance tests measure it
+(`tests/webgl`: 840 of the 940 pages of WebGL 1 pass every check; 360 did with the binding written by hand).
+What is left, in order:
+
+1. **Context attributes** (next). `getContext("webgl", { alpha, depth, stencil, antialias,
+   premultipliedAlpha, preserveDrawingBuffer })` is ignored: the drawing buffer always has alpha, depth,
+   stencil and 4 samples, and keeps what was drawn (`getContextAttributes()` says so). About 25 pages of the
+   conformance tests are about them (`context/`, `canvas/buffer-*`, the clears of the rendering tests). To
+   decide with it: on the web a drawing buffer is cleared after it's shown unless `preserveDrawingBuffer` is
+   asked; a canvas of nidium always kept it, and the applications written for nidium may count on it.
+2. **Lost contexts** (next): `WEBGL_lose_context`, the `webglcontextlost` and `webglcontextrestored` events.
+   `isContextLost()` is there and every method does what the IDL says for a lost context, but nothing loses one.
+3. **The other extensions ANGLE has** (next): the ones `tools/webgl/rules.py` has as `LATER`
+   (`EXT_clip_control`, `EXT_depth_clamp`, `EXT_polygon_offset_clamp`, `EXT_texture_mirror_clamp_to_edge`,
+   `WEBGL_blend_func_extended`, `WEBGL_polygon_mode`, `WEBGL_multi_draw`), and `EXT_disjoint_timer_query`
+   (objects and queries of its own).
+4. **WebGL 2** (to decide: is it wanted?). The IDL is there (`tools/webgl/idl/webgl2.idl`, which the generator
+   reads and leaves out: `UNSUPPORTED_INTERFACES`), ANGLE has OpenGL ES 3.0 on Metal, and the natives are
+   methods of a class a second interface can share. What it adds: a context of ES 3.0, about 90 methods (most
+   of them pair with a function of ANGLE), 5 kinds of objects (queries, samplers, sync, transform feedback,
+   vertex arrays), and the conformance tests of version 2 (`run.sh --version 2`).
+5. **The OpenGL of the system** (to decide). Without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: Linux, and the `build/gl`
+   directory) WebGL is still the binding of 2016 (`JSWebGLLegacy.cpp`: 205 pages of the conformance tests
+   pass, with crashes). ANGLE also draws with OpenGL and with Vulkan, which `cmake/angle` doesn't build: with
+   one of them Linux would have the same WebGL, and the old binding, the translation of the shaders and the
+   emulation of what the core profile lacks could be removed.
+6. **What the conformance tests need of the DOM** (to decide, with the scope of the DOM): `canvas.toDataURL()`
+   (about 20 pages make a picture of a canvas and load it), a canvas with a WebGL context as the source of
+   `drawImage()` (8 pages), SVG images (9 pages). The tests of the origins of pictures don't apply.
+7. What is left in `tests/webgl/cts.expected` beside these: the pixels of a `<video>` as a texture (colors
+   that differ, 16 pages), the validation of a few calls (`copyTexImage2D()` from a buffer without alpha, the
+   stencil masks of the two faces), `__` in the names of a shader.
+
 The audio and video review ended on 2026-12-10 (see below for what it left).
 
 ## Audio and video

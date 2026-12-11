@@ -12,6 +12,7 @@
     "folder": "graphics",
     "pages": [
         {"file": "general-concepts", "title": "General concept"},
+        {"file": "webgl", "title": "WebGL"},
         {"file": "webgpu", "title": "WebGPU"}
     ]
 },

@@ -887,7 +887,8 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
     CanvasContext::mode ctxmode = CanvasContext::CONTEXT_2D;
     if (strncmp(cmode.ptr(), "2d", 2) == 0) {
         ctxmode = CanvasContext::CONTEXT_2D;
-    } else if (strncmp(cmode.ptr(), "webgl", 5) == 0) {
+    } else if (strcmp(cmode.ptr(), "webgl") == 0 || strcmp(cmode.ptr(), "experimental-webgl") == 0) {
+        /* Not "webgl2" : who asks for it and gets a context believes it has WebGL 2 */
         ctxmode = CanvasContext::CONTEXT_WEBGL;
 #ifdef NIDIUM_WEBGPU
     } else if (strcmp(cmode.ptr(), "webgpu") == 0) {

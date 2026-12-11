@@ -131,8 +131,8 @@ ANGLEContext *ANGLEContext::Create(int width, int height, bool plain)
         EGL_CONTEXT_BIND_GENERATES_RESOURCE_CHROMIUM, EGL_FALSE,
         /* Buffers and textures start filled with zeros */
         EGL_ROBUST_RESOURCE_INITIALIZATION_ANGLE, EGL_TRUE,
-        /* getExtension() doesn't exist yet : what the GPU has is enabled */
-        EGL_EXTENSIONS_ENABLED_ANGLE, EGL_TRUE,
+        /* WebGL enables the extensions that getExtension() is asked for ; a shader layer has what the GPU has */
+        EGL_EXTENSIONS_ENABLED_ANGLE, plain ? EGL_TRUE : EGL_FALSE,
         EGL_NONE
     };
 
