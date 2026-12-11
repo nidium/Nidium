@@ -93,8 +93,20 @@ void Assets::Item::download()
         return;
     }
 
-    /* Reset the name with the new location forged by Stream*/
-    this->setName(m_Stream->getLocation());
+    Path url(m_Url);
+
+    if (url.path() && url.GetScheme()->keepPrefix) {
+        /*
+            What is read in the executable (embed:// when it's packaged)
+            keeps its URL as a name : the location of its stream is a path
+            in the image, that a script would resolve its require() against
+            as if it was one of the disk.
+        */
+        this->setName(url.path());
+    } else {
+        /* Reset the name with the new location forged by Stream*/
+        this->setName(m_Stream->getLocation());
+    }
 
     m_Stream->setListener(this);
     m_Stream->getContent();
