@@ -13,8 +13,7 @@ Two products share the same core:
 - **server**: `bin/nidium-server`, headless, runs `.js` files (has a REPL with `-i`)
 
 The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153 and
-Skia m159. Intel macs and Linux were **not** tested since: the Linux parts of the CMake files (GTK/X11 interface, Skia built
-with GN) were written without being run.
+Skia m159, and built again on Linux (Ubuntu 26.04 arm64, see Build). Intel macs weren't tested since.
 Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it, and its sources were removed (git has them, before
 December 2026). The Windows code of libapenetwork, which never built, was removed too.
 
@@ -53,6 +52,22 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
 - `build/<preset>/compile_commands.json` is generated for the editors.
 - `tools/package.py frontend|server` builds a package in `build/package` (the `.dmg` step wasn't run since it was ported).
+- Linux (Ubuntu 26.04 arm64, clang 21): the packages are `build-essential clang lld llvm libclang-dev cmake
+  ninja-build python3 pkg-config git curl m4 rustc cargo libgtk-3-dev libnotify-dev libx11-dev libxext-dev
+  libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libfontconfig-dev
+  libfreetype-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpng-dev
+  libjpeg-dev libwebp-dev`, and `cargo install cbindgen` (SpiderMonkey wants 0.29.4 or later, Ubuntu has 0.29.2).
+  On the Mac the Linux build runs in the `ubuntu` machine of OrbStack (`orb -m ubuntu <command>`), on the sources
+  of this tree (the machine sees `/Users`), with its own build and dependency directories on its disk, and the
+  executables in `bin-linux/` (ignored by `.git/info/exclude`):
+  `. ~/nidium-build/env.sh && cmake -S /Users/antcatel/dev/Nidium -B ~/nidium-build/release -G Ninja
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNIDIUM_DEPS_DIR=$HOME/nidium-deps -DNIDIUM_BIN_DIR=/Users/antcatel/dev/Nidium/bin-linux`
+  (`env.sh` puts `~/.cargo/bin` first in the `PATH` and sets `CC=clang CXX=clang++`). An edit made on the Mac
+  doesn't always make ninja configure again there (the times of the files through the mount): run `cmake
+  ~/nidium-build/release` after changing a CMake file. The frontend runs under Xvfb (no display in the machine):
+  `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
+  the Mac is `host.orb.internal` from there. Expected: the 133 server tests, and 298 of the 308 frontend ones
+  (`ROADMAP.md` has the others). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 
 ## Run
 
@@ -375,10 +390,10 @@ cmake --preset debug -DNIDIUM_SERVER_NO_FORK=ON && cmake --build --preset debug
 JS_GC_ZEAL=2,200 ../../bin-debug/nidium-server unittests.js ...     # also 7,10 (nursery), 10,200 (incremental), 14,50 (compacting)
 ```
 
-## Other dependencies on macOS
+## Other dependencies
 
-`cmake/{skia,angle}` replace the build systems of Skia and ANGLE: no GN, depot_tools nor third party dependencies. They read
-the lists of files from the upstream `.gni`.
+`cmake/{skia,angle}` replace the build systems of Skia and ANGLE (on Linux too): no GN, depot_tools nor third party
+dependencies. They read the lists of files from the upstream `.gni`.
 
 Versions (December 2026), declared in `cmake/Dependencies.cmake`. To update one, change its URL (a release, or the
 archive of a commit on GitHub) and its `SHA256` there: cmake downloads and builds it again. Never use a branch or a tag
@@ -421,7 +436,7 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
   with the Yoga of 2017 (the framework relies on it: the layer of a pressed button). Its size in percents is relative
   to the padding box of its parent, it was the content box with the old Yoga.
 - SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
-  properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...). The X11 part was ported but never compiled (no Linux build yet).
+  properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...), and of X11 on Linux.
 - FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. At the end of a
   file the decoders are drained (`m_Draining`): any seek has to flush them before they accept packets again. A source
   reading through its own `AVIOContext` frees it with `freeIOContext()`, FFmpeg doesn't. Durations and metadata
@@ -486,7 +501,9 @@ headers from its root (`"include/core/SkCanvas.h"`).
   image starts (`Composed::origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
   The images of the window keep what was drawn in them: a frame only draws what changed (see the frames, in
   Architecture).
-- Images are decoded by CoreGraphics (`Image::CreateFromEncoded`) and PNG are encoded by it (`cmake/skia/SkPngEncoder_CG.cpp`).
+- Images are decoded by CoreGraphics on macOS (`Image::CreateFromEncoded`) and PNG are encoded by it
+  (`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg and libwebp of the system
+  (no GIF), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
 - Text: `Graphics::Paragraph` is the rich text of Skia (skparagraph: styles, line breaking, bidi, fonts with fallback,
   placeholders, shaped by HarfBuzz), exposed to JS as `Paragraph` and `TextStyle` (`Binding/JSParagraph.cpp`,
   documented in `docs/JSParagraph.cpp.py`, tested by `tests/jsunittest/Paragraph.js`). `ctx.drawParagraph()` draws
@@ -511,7 +528,10 @@ headers from its root (`"include/core/SkCanvas.h"`).
     `document.loadFont()` first, by their name, then the ones of the system, which also give the characters a font
     doesn't have. A style that names no family gets "Helvetica Neue" on macOS: CoreText knows no "sans-serif", and
     without a default each character would get the font the system finds for it alone.
-  - Linux (never built): the GN build has these modules as libraries of their own, with ICU (`SkUnicodes::ICU`).
+  - On Linux they come from the ICU of the system (`SkUnicodes::ICU`), which `cmake/skia/SkUnicode_icu_runtime_linux.cpp`
+    loads when the first paragraph is made (`libicuuc.so`, or the library of a version, and the symbols with
+    their suffix): the ICU of SpiderMonkey has no break iterators (it segments with ICU4X). The headers are the
+    ones that come with SpiderMonkey, for the types only. Nothing is linked to the system's, so the two never mix.
 - WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`): see the WebGL section.
 - With OpenGL, WebGL canvases have their own GL context, and Skia expects its own to be current whenever it's used, GC included.
   `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in

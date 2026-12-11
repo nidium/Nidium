@@ -6,6 +6,7 @@
 #ifndef graphics_canvashandler_h__
 #define graphics_canvashandler_h__
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>

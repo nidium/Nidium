@@ -2,15 +2,16 @@
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 
-# Build libskia.a for macOS without GN, depot_tools nor skia's third party
+# Build libskia.a for macOS and Linux without GN, depot_tools nor skia's third party
 # dependencies. The lists of files come from skia's own .gni files, what is built is
 # skia_component("skia") of skia/BUILD.gn with :
 #   - Ganesh on OpenGL and, on Apple platforms, on Metal as GPU backends
-#   - CoreText for the fonts
-#   - CoreGraphics to decode & encode images (no libpng, libjpeg-turbo, libwebp, ...)
+#   - the fonts of CoreText (macOS), or of FreeType and fontconfig (Linux)
+#   - images decoded and encoded by CoreGraphics (macOS), or by the libpng, libjpeg and
+#     libwebp of the system (Linux)
 #   - the text modules : skparagraph (layout of rich text), skshaper with HarfBuzz
-#     (built here from its single source file) and skunicode, on CoreFoundation for
-#     the boundaries (lines, words, graphemes) and on the bidi files of ICU
+#     (built here from its single source file) and skunicode, on CoreFoundation and the
+#     bidi files of ICU (macOS), or on the ICU of the system, loaded at run time (Linux)
 #   - no PDF, SVG, XML, skottie, ...
 #
 # usage: cmake -G Ninja -DSKIA_SRC=path/to/skia -DHARFBUZZ_SRC=path/to/harfbuzz
@@ -51,7 +52,6 @@ gni_sources(SOURCES
     gn/effects_imagefilters.gni:skia_effects_imagefilter_sources
     gn/pathops.gni:skia_pathops_sources
     gn/ports.gni:skia_ports_sources
-    gn/ports.gni:skia_ports_fontmgr_coretext_sources
     gn/utils.gni:skia_utils_private
     gn/utils.gni:skia_clipstack_utils_sources
     gn/sksl.gni:skia_sksl_core_sources
@@ -69,17 +69,53 @@ set(PORT_SOURCES
     src/codec/SkAndroidCodec.cpp
     src/codec/SkAndroidCodecAdapter.cpp
     src/codec/SkSampledCodec.cpp
-    src/gpu/ganesh/gl/mac/GrGLMakeNativeInterface_mac.cpp
     src/ports/SkDiscardableMemory_none.cpp
-    src/ports/SkImageGeneratorCG.cpp
     src/ports/SkLog_stdio.cpp
     src/ports/SkMemory_malloc.cpp
     src/ports/SkOSFile_posix.cpp
     src/sfnt/SkOTTable_name.cpp
     src/sfnt/SkOTUtils.cpp)
+if(APPLE)
+    gni_sources(PLATFORM_SOURCES gn/ports.gni:skia_ports_fontmgr_coretext_sources)
+    list(APPEND PORT_SOURCES
+        src/gpu/ganesh/gl/mac/GrGLMakeNativeInterface_mac.cpp
+        src/ports/SkImageGeneratorCG.cpp)
+else()
+    # What "skia_use_freetype", "skia_use_fontconfig", "skia_use_libpng_decode|encode",
+    # "skia_use_libjpeg_turbo_decode|encode" and "skia_use_libwebp_decode|encode" add
+    # (the defines they make public are in SkUserConfig.h)
+    gni_sources(PLATFORM_SOURCES
+        gn/ports.gni:skia_ports_freetype_sources
+        gn/ports.gni:skia_ports_fontmgr_fontconfig_sources
+        gn/ports.gni:skia_ports_typeface_proxy_sources
+        gn/codec.gni:skia_codec_png_base
+        gn/codec.gni:skia_codec_libpng_srcs
+        gn/core.gni:skia_encode_png_base
+        gn/core.gni:skia_encode_libpng_srcs
+        gn/core.gni:skia_encode_jpeg_srcs
+        gn/core.gni:skia_encode_webp_srcs)
+    list(APPEND PORT_SOURCES
+        src/codec/SkJpegCodec.cpp
+        src/codec/SkJpegDecoderMgr.cpp
+        src/codec/SkJpegMetadataDecoderImpl.cpp
+        src/codec/SkJpegSourceMgr.cpp
+        src/codec/SkJpegUtility.cpp
+        src/codec/SkWebpCodec.cpp
+        src/gpu/ganesh/gl/glx/GrGLMakeGLXInterface.cpp
+        src/gpu/ganesh/gl/glx/GrGLMakeNativeInterface_glx.cpp)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SYSTEM REQUIRED IMPORTED_TARGET
+        freetype2 fontconfig libpng libjpeg libwebp libwebpdemux libwebpmux gl)
+endif()
 list(TRANSFORM PORT_SOURCES PREPEND ${SKIA_SRC}/)
 
-add_library(skia STATIC SkPngEncoder_CG.cpp ${SOURCES} ${PORT_SOURCES})
+add_library(skia STATIC ${SOURCES} ${PLATFORM_SOURCES} ${PORT_SOURCES})
+if(APPLE)
+    target_sources(skia PRIVATE SkPngEncoder_CG.cpp)
+else()
+    target_include_directories(skia PRIVATE
+        $<TARGET_PROPERTY:PkgConfig::SYSTEM,INTERFACE_INCLUDE_DIRECTORIES>)
+endif()
 
 # The Metal backend of Ganesh (SK_METAL in SkUserConfig.h) : "skia_use_metal" in BUILD.gn
 if(APPLE)
@@ -92,7 +128,7 @@ if(APPLE)
     set_target_properties(skia PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
 endif()
 
-if(CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
     target_compile_definitions(skia PRIVATE SKCMS_DISABLE_HSW SKCMS_DISABLE_SKX)
 else()
     foreach(opt "gn/opts.gni:ml3|-march=x86-64-v3"
@@ -132,21 +168,29 @@ gni_sources(TEXT_SOURCES
     modules/skshaper/skshaper.gni:skia_shaper_harfbuzz_sources
     modules/skshaper/skshaper.gni:skia_shaper_skunicode_sources
     modules/skunicode/skunicode.gni:skia_unicode_sources
-    modules/skunicode/skunicode.gni:skia_unicode_icu_bidi_sources
-    modules/skunicode/skunicode.gni:skia_unicode_bidi_subset_sources)
+    modules/skunicode/skunicode.gni:skia_unicode_icu_bidi_sources)
 if(APPLE)
-    gni_sources(UNICODE_SOURCES modules/skunicode/skunicode.gni:skia_unicode_apple_sources)
+    # The boundaries of CoreFoundation, and the bidi files of ICU built below. Their
+    # names get a suffix : SpiderMonkey has a whole ICU of its own
+    gni_sources(UNICODE_SOURCES
+        modules/skunicode/skunicode.gni:skia_unicode_apple_sources
+        modules/skunicode/skunicode.gni:skia_unicode_bidi_subset_sources)
+    set(ICU_DEFINES
+        U_USING_ICU_NAMESPACE=0
+        U_DISABLE_RENAMING=0
+        U_DISABLE_VERSION_SUFFIX=1
+        U_HAVE_LIB_SUFFIX=1
+        U_LIB_SUFFIX_C_NAME=_skia)
 else()
-    message(FATAL_ERROR "No skunicode implementation chosen for this platform")
+    # The ICU of the system, loaded at run time (SkUnicode_icu_runtime_linux.cpp) : the
+    # one of SpiderMonkey has no break iterators, nor their rules. Only the headers
+    # of the sources that come with SpiderMonkey are used, for the types
+    gni_sources(UNICODE_SOURCES
+        modules/skunicode/skunicode.gni:skia_unicode_icu_sources
+        modules/skunicode/skunicode.gni:skia_unicode_bidi_full_sources)
+    list(APPEND UNICODE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/SkUnicode_icu_runtime_linux.cpp)
+    set(ICU_DEFINES U_USING_ICU_NAMESPACE=0)
 endif()
-
-# The names of ICU get a suffix : SpiderMonkey has a whole ICU of its own
-set(ICU_DEFINES
-    U_USING_ICU_NAMESPACE=0
-    U_DISABLE_RENAMING=0
-    U_DISABLE_VERSION_SUFFIX=1
-    U_HAVE_LIB_SUFFIX=1
-    U_LIB_SUFFIX_C_NAME=_skia)
 
 add_library(skiatext OBJECT ${TEXT_SOURCES} ${UNICODE_SOURCES})
 target_compile_features(skiatext PRIVATE cxx_std_20)
@@ -162,20 +206,23 @@ target_include_directories(skiatext PRIVATE
     ${SKIA_SRC}
     ${SKIA_SRC}/third_party/harfbuzz
     ${HARFBUZZ_SRC}/src
-    ${ICU_SRC}/common)
+    ${ICU_SRC}/common
+    ${ICU_SRC}/i18n)
 
-# third_party("icu_bidi") of skia/third_party/icu_bidi/BUILD.gn
-set(ICU_BIDI_SOURCES cmemory.cpp cstring.cpp ubidi.cpp ubidi_props.cpp ubidiln.cpp
-    ubidiwrt.cpp uchar.cpp ucptrie.cpp udataswp.cpp uinvchar.cpp ustring.cpp
-    ustrtrns.cpp utf_impl.cpp utrie2.cpp utypes.cpp)
-list(TRANSFORM ICU_BIDI_SOURCES PREPEND ${ICU_SRC}/common/)
-add_library(icu_bidi OBJECT ${ICU_BIDI_SOURCES})
-target_compile_features(icu_bidi PRIVATE cxx_std_17)
-target_compile_options(icu_bidi PRIVATE -w -fvisibility=hidden -fvisibility-inlines-hidden)
-target_compile_definitions(icu_bidi PRIVATE
-    U_COMMON_IMPLEMENTATION U_STATIC_IMPLEMENTATION U_I18N_IMPLEMENTATION
-    ${ICU_DEFINES})
-target_include_directories(icu_bidi PRIVATE ${ICU_SRC}/common ${ICU_SRC}/i18n)
+# third_party("icu_bidi") of skia/third_party/icu_bidi/BUILD.gn (macOS)
+if(APPLE)
+    set(ICU_BIDI_SOURCES cmemory.cpp cstring.cpp ubidi.cpp ubidi_props.cpp ubidiln.cpp
+        ubidiwrt.cpp uchar.cpp ucptrie.cpp udataswp.cpp uinvchar.cpp ustring.cpp
+        ustrtrns.cpp utf_impl.cpp utrie2.cpp utypes.cpp)
+    list(TRANSFORM ICU_BIDI_SOURCES PREPEND ${ICU_SRC}/common/)
+    add_library(icu_bidi OBJECT ${ICU_BIDI_SOURCES})
+    target_compile_features(icu_bidi PRIVATE cxx_std_17)
+    target_compile_options(icu_bidi PRIVATE -w -fvisibility=hidden -fvisibility-inlines-hidden)
+    target_compile_definitions(icu_bidi PRIVATE
+        U_COMMON_IMPLEMENTATION U_STATIC_IMPLEMENTATION U_I18N_IMPLEMENTATION
+        ${ICU_DEFINES})
+    target_include_directories(icu_bidi PRIVATE ${ICU_SRC}/common ${ICU_SRC}/i18n)
+endif()
 
 # third_party("harfbuzz") of skia/third_party/harfbuzz/BUILD.gn : harfbuzz.cc includes
 # every source file
@@ -188,5 +235,7 @@ target_compile_definitions(harfbuzz PRIVATE
 target_include_directories(harfbuzz PRIVATE
     ${SKIA_SRC}/third_party/harfbuzz ${HARFBUZZ_SRC}/src)
 
-target_sources(skia PRIVATE $<TARGET_OBJECTS:skiatext> $<TARGET_OBJECTS:icu_bidi>
-    $<TARGET_OBJECTS:harfbuzz>)
+target_sources(skia PRIVATE $<TARGET_OBJECTS:skiatext> $<TARGET_OBJECTS:harfbuzz>)
+if(APPLE)
+    target_sources(skia PRIVATE $<TARGET_OBJECTS:icu_bidi>)
+endif()

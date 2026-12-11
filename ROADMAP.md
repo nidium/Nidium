@@ -30,12 +30,14 @@ bindings of WebGL 1 and WebGL 2 are generated from the IDL of Khronos, and their
 (`tests/webgl`: 903 of the 940 pages of WebGL 1 pass every check, 360 did with the binding written by hand;
 1932 of the 2072 pages of WebGL 2). What is left, in order:
 
-1. **The OpenGL of the system** (decided 2026-12-11: ANGLE there too; waits for the Linux build, see
+1. **The OpenGL of the system** (decided 2026-12-11: ANGLE there too; Linux builds since 2026-12-11, see
    Platforms). Without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: Linux, and the `build/gl` directory) WebGL is still
    the binding of 2016 (`JSWebGLLegacy.cpp`: WebGL 1 only, 205 pages of the conformance tests pass, with
    crashes). ANGLE also draws with OpenGL and with Vulkan, which `cmake/angle` doesn't build: with one of
-   them Linux gets the generated bindings, and the old one, the translation of the shaders and the
-   emulation of what the core profile lacks are removed. Not started without a Linux to run it on: the
+   them Linux gets the generated bindings, and the old binding and the emulation of what the core profile
+   lacks are removed (the translator of the shaders stays: the compositor and the shaders of the 2D
+   canvases of the OpenGL path use it). Before removing the old binding, benchmark both on Linux (the
+   user wants the performance kept; on macOS the new one is faster). Not started without a Linux to run it on: the
    binding itself doesn't change, what is new is all specific to Linux (the display of ANGLE on EGL or GLX,
    and a drawing buffer Skia can draw, which on macOS is an IOSurface: a dma-buf, or a texture of a context
    that shares with the one of ANGLE), and the old binding is the only WebGL Linux has until that runs.
@@ -193,8 +195,21 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
 ## Platforms
 
-- **Linux** (later). Never built since the port of December 2026: build it once (Docker is enough for the
-  server) and fix what the CMake files miss (GTK/X11 interface, Skia built with GN, the X11 part of SDL3).
+- **Linux** (in progress, 2026-12-11). Both products build and run on Ubuntu 26.04 arm64 (an OrbStack
+  machine, see Build in CLAUDE.md): the 133 server tests pass, and 298 of the 308 frontend ones under
+  Xvfb with the OpenGL of Mesa (llvmpipe). Left:
+  - The frontend failures but the two known ones: `WebGL points & lines` (an INVALID_VALUE of the core
+    profile), `WebGL contexts` (an edge of a resized canvas), `WebGL names of the shader variables` (a
+    uniform not found), and four tests of the composition (`Canvas composition`, `Frames are drawn when
+    what is displayed changes`, `Window drawn again where it changed`, the two `Canvas without surface`
+    ones): the bottom of the window is magenta instead of white, and every frame is drawn when nothing
+    changed.
+  - `tests/dom/run.sh display`: 162 of 178. The text fields are tested with the keys of macOS (cmd), the
+    editing code uses ctrl elsewhere; the fonts differ (Menlo, the height of a line); a hover event and
+    two pixels to look at.
+  - Not tried: a real X display (only Xvfb), Wayland, the sound (cubeb with PulseAudio or ALSA), video
+    decoding by the hardware (VAAPI is disabled), x86_64, packages. GIF images aren't decoded (Skia's
+    decoder is wuffs, not built; CoreGraphics does it on macOS).
 - **Android** (on hold). Its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - **Intel macs** (later). Not tested since the port.
 - **Packages** (later). The `.dmg` step of `tools/package.py` wasn't run since the port.

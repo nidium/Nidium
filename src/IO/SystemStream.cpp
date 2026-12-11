@@ -26,6 +26,10 @@ const char *PrivateStream::GetBaseDir()
         m_BaseDir
             = Interface::SystemInterface::GetInstance()->getCacheDirectory();
 
+        if (m_BaseDir == nullptr) {
+            return nullptr;
+        }
+
         Frontend::NML *nml
             = Nidium::Interface::__NidiumUI->getNidiumContext()->getNML();
         if (nml) {

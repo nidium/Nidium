@@ -19,6 +19,7 @@
 #include <libnotify/notify.h>
 
 #include "System.h"
+#include "Core/Path.h"
 #include <libgen.h>
 #include <string>
 
@@ -113,19 +114,36 @@ const char *System::getEmbedDirectory()
     return m_EmbedPath;
 }
 
+/* $XDG_CACHE_HOME/nidium/, ~/.cache/nidium/ by default (the parents are created) */
 const char *System::getCacheDirectory()
 {
-    const char *homedir = getUserDirectory();
-    char nHome[4096];
+    static char *dir = NULL;
 
-    snprintf(nHome, 4096, "%s.config/nidium/", homedir);
+    if (dir) {
+        return dir;
+    }
 
-    if (mkdir(nHome, 0755) == -1 && errno != EEXIST) {
-        ndm_logf(NDM_LOG_ERROR, "System", "Can't create cache directory %s", nHome);
+    const char *cache = getenv("XDG_CACHE_HOME");
+    char path[4096];
+
+    if (cache && cache[0] == '/') {
+        snprintf(path, sizeof(path), "%s/nidium/", cache);
+    } else {
+        snprintf(path, sizeof(path), "%s.cache/nidium/", getUserDirectory());
+    }
+
+    Core::Path::Makedirs(path);
+
+    struct stat st;
+
+    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        ndm_logf(NDM_LOG_ERROR, "System", "Can't create cache directory %s", path);
         return NULL;
     }
 
-    return strdup(nHome);
+    dir = strdup(path);
+
+    return dir;
 }
 
 const char *System::getUserDirectory()

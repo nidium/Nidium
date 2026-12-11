@@ -36,8 +36,18 @@
 #define SK_FONTMGR_CORETEXT_AVAILABLE
 #define SK_TYPEFACE_FACTORY_CORETEXT
 #else
-// The ones of ICU (never built : Linux, with the GN build of Skia)
+// The boundaries and the bidi of ICU (the one of SpiderMonkey)
 #define SK_UNICODE_ICU_IMPLEMENTATION
+// The fonts of fontconfig, read by FreeType
+#define SK_FONTMGR_FONTCONFIG_AVAILABLE
+#define SK_TYPEFACE_FACTORY_FREETYPE
+// The images of libpng, libjpeg and libwebp
+#define SK_CODEC_DECODES_PNG_WITH_LIBPNG
+#define SK_CODEC_ENCODES_PNG_WITH_LIBPNG
+#define SK_CODEC_DECODES_JPEG
+#define SK_CODEC_ENCODES_JPEG
+#define SK_CODEC_DECODES_WEBP
+#define SK_CODEC_ENCODES_WEBP
 #endif
 
 #endif

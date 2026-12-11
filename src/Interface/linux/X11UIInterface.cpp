@@ -12,6 +12,7 @@
 
 #include <ape_netlib.h>
 
+#include <X11/Xlib.h>
 #include <X11/cursorfont.h>
 
 #include <SDL3/SDL.h>

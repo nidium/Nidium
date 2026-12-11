@@ -218,61 +218,48 @@ nidium_dependency(harfbuzz VERSION 13.1.0
 # on GitHub because the archives of googlesource.com aren't stable.
 set(skia_url https://github.com/google/skia/archive/0cd6a16081498b2188f2ddb680e7d17f2e951fe5.tar.gz)
 set(skia_sha256 7b00ec4c7dfd46a070572df7a5b397a569641bceb36c7c009d1a800e8ee79480)
-if(APPLE)
-    # With the address sanitizer the headers of Skia add a member to its arrays
-    # (SK_SANITIZE_ADDRESS) : nidium needs a Skia built with it too, kept next to
-    # the normal one.
-    set(skia_out out/Static)
-    set(skia_variant "")
-    set(skia_flags "")
-    if(NIDIUM_SANITIZE MATCHES "address")
-        set(skia_out out/Static-asan)
-        set(skia_variant VARIANT asan)
-        foreach(lang C CXX OBJC OBJCXX)
-            string(APPEND skia_flags " -DCMAKE_${lang}_FLAGS=-fsanitize=address")
-        endforeach()
-    endif()
-    # cmake/skia replaces GN : no depot_tools, no third party sources.
-    # The bidi files of ICU are the ones that come with SpiderMonkey (fetched above ;
-    # not a dependency of the build, which would build Skia again for each variant
-    # of SpiderMonkey)
-    string(CONCAT skia_text " -DHARFBUZZ_SRC='${NIDIUM_DEPS_DIR}/harfbuzz'"
-        " -DICU_SRC='${NIDIUM_DEPS_DIR}/spidermonkey/intl/icu/source'")
-    nidium_dependency(skia VERSION m159
-        URL ${skia_url}
-        SHA256 ${skia_sha256}
-        PATCHES ${patches}/skia_tokenizer.patch
-        ${skia_variant}
-        BUILD_DIR ${skia_out}
-        BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"
-              "${cmake_build}"
-        DEPENDS harfbuzz
-        WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
-        LIBRARIES ${skia_out}/libskia.a
-        LINK "-framework Metal" "-framework Foundation")
-else()
-    # Never built since Skia was updated. The text modules (skparagraph, skshaper,
-    # skunicode with ICU) are libraries of their own with GN.
-    string(JOIN " " skia_args
-        "is_official_build=true" "skia_enable_pdf=false"
-        "skia_enable_skparagraph=true" "skia_enable_skshaper=true"
-        "skia_use_harfbuzz=true" "skia_use_icu=true"
-        "skia_use_system_expat=false" "skia_use_system_icu=false" "skia_use_system_harfbuzz=false"
-        "skia_use_system_libjpeg_turbo=false" "skia_use_system_libpng=false"
-        "skia_use_system_libwebp=false" "skia_use_system_zlib=false"
-        "cc=\"${CMAKE_C_COMPILER}\"" "cxx=\"${CMAKE_CXX_COMPILER}\"")
-    nidium_dependency(skia VERSION m159
-        URL ${skia_url}
-        SHA256 ${skia_sha256}
-        BUILD "'${Python3_EXECUTABLE}' tools/git-sync-deps"
-              "'${Python3_EXECUTABLE}' bin/fetch-gn"
-              "bin/gn gen out/Static --args='${skia_args}'"
-              "ninja -C out/Static skia skparagraph skshaper skunicode_core skunicode_icu"
-        LIBRARIES out/Static/libskparagraph.a out/Static/libskshaper.a out/Static/libskunicode_icu.a
-                  out/Static/libskunicode_core.a out/Static/libskia.a out/Static/libharfbuzz.a
-                  out/Static/libicu.a)
-    target_link_libraries(dep::skia INTERFACE -lfreetype -lfontconfig)
+# With the address sanitizer the headers of Skia add a member to its arrays
+# (SK_SANITIZE_ADDRESS) : nidium needs a Skia built with it too, kept next to the
+# normal one.
+set(skia_out out/Static)
+set(skia_variant "")
+set(skia_flags "")
+if(NIDIUM_SANITIZE MATCHES "address")
+    set(skia_out out/Static-asan)
+    set(skia_variant VARIANT asan)
+    foreach(lang C CXX OBJC OBJCXX)
+        string(APPEND skia_flags " -DCMAKE_${lang}_FLAGS=-fsanitize=address")
+    endforeach()
 endif()
+if(APPLE)
+    set(skia_link "-framework Metal" "-framework Foundation")
+else()
+    # What cmake/skia builds it with on Linux : FreeType and fontconfig for the fonts,
+    # libpng, libjpeg and libwebp for the images, GLX for OpenGL, and the ICU of the
+    # system, which it loads (dlopen)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SKIA_SYSTEM REQUIRED IMPORTED_TARGET
+        freetype2 fontconfig libpng libjpeg libwebp libwebpdemux libwebpmux gl)
+    set(skia_link PkgConfig::SKIA_SYSTEM ${CMAKE_DL_LIBS})
+endif()
+# cmake/skia replaces GN : no depot_tools, no third party sources.
+# The bidi files of ICU are the ones that come with SpiderMonkey (fetched above ;
+# not a dependency of the build, which would build Skia again for each variant
+# of SpiderMonkey)
+string(CONCAT skia_text " -DHARFBUZZ_SRC='${NIDIUM_DEPS_DIR}/harfbuzz'"
+    " -DICU_SRC='${NIDIUM_DEPS_DIR}/spidermonkey/intl/icu/source'")
+nidium_dependency(skia VERSION m159
+    URL ${skia_url}
+    SHA256 ${skia_sha256}
+    PATCHES ${patches}/skia_tokenizer.patch
+    ${skia_variant}
+    BUILD_DIR ${skia_out}
+    BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"
+          "${cmake_build}"
+    DEPENDS harfbuzz
+    WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
+    LIBRARIES ${skia_out}/libskia.a
+    LINK ${skia_link})
 # The first directory has the SkUserConfig.h of nidium, which replaces the one of Skia
 target_include_directories(dep::skia INTERFACE
     ${CMAKE_SOURCE_DIR}/cmake/skia/config ${NIDIUM_DEPS_DIR}/skia)
@@ -511,6 +498,9 @@ string(JOIN " " ffmpeg_options
     "--enable-demuxer=${ffmpeg_demuxers}")
 if(APPLE)
     string(APPEND ffmpeg_options " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox")
+else()
+    # Nothing of the system it would find by itself (libdrm, xlib, ALSA...)
+    string(APPEND ffmpeg_options " --disable-autodetect")
 endif()
 nidium_dependency(ffmpeg VERSION 9.1
     URL https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
