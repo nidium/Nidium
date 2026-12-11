@@ -10,6 +10,10 @@
 #include "Core/Utils.h"
 
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
+#ifdef __linux__
+#include <SDL3/SDL.h>
+#include "include/gpu/ganesh/gl/GrGLAssembleInterface.h"
+#endif
 
 using Nidium::Interface::UIInterface;
 
@@ -71,7 +75,19 @@ void GLContext::createInterface()
 {
     this->makeCurrent();
 
+#ifdef __linux__
+    /*
+        The functions SDL finds for the context it made : GLX with X11 and
+        EGL with Wayland, where the native interface of Skia is only built
+        for one of them.
+    */
+    m_NativeInterface = GrGLMakeAssembledInterface(
+        nullptr, [](void *, const char name[]) -> GrGLFuncPtr {
+            return SDL_GL_GetProcAddress(name);
+        });
+#else
     m_NativeInterface = GrGLMakeNativeInterface();
+#endif
 
     if (!m_NativeInterface) {
         ndm_log(NDM_LOG_ERROR, "GLContext",

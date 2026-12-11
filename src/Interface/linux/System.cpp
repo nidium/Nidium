@@ -14,7 +14,6 @@
 #include <sys/stat.h>
 #include <sys/param.h>
 
-#include <X11/Xlib.h>
 #include <gtk/gtk.h>
 #include <libnotify/notify.h>
 
@@ -26,74 +25,31 @@
 namespace Nidium {
 namespace Interface {
 
-// {{{ Functions
-static void get_dpi(int *x, int *y)
-{
-    double xres, yres;
-    Display *dpy;
-    char *displayname = NULL;
-    int scr           = 0; /* Screen number */
-
-    if ((NULL == x) || (NULL == y)) {
-        return;
-    }
-
-    dpy = XOpenDisplay(displayname);
-    if (dpy == nullptr) {
-        *x = -1;
-        *y = -1;
-
-        ndm_log(NDM_LOG_ERROR, "System", "Failed to open X display");
-        return;
-    }
-
-    /*
-     * There are 2.54 centimeters to an inch; so there are 25.4 millimeters.
-     *
-     *     dpi = N pixels / (M millimeters / (25.4 millimeters / 1 inch))
-     *         = N pixels / (M inch / 25.4)
-     *         = N * 25.4 pixels / M inch
-     */
-    xres = (((static_cast<double>(DisplayWidth(dpy, scr))) * 25.4)
-            / (static_cast<double>(DisplayWidthMM(dpy, scr))));
-    yres = (((static_cast<double>(DisplayHeight(dpy, scr))) * 25.4)
-            / (static_cast<double>(DisplayHeightMM(dpy, scr))));
-
-    *x = static_cast<int>(xres + 0.5);
-    *y = static_cast<int>(yres + 0.5);
-
-    XCloseDisplay(dpy);
-}
-// }}}
-
 // {{{ System
-System::System() : m_SystemUIReady(false)
+System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
 {
-    int x, y;
-    get_dpi(&x, &y);
-    if (x == -1 && y == -1) {
-        exit(3);
-    }
-
-    m_fBackingStorePixelRatio = static_cast<float>(x) / 96.f;
+    /*
+        Nothing of the display here : this runs before main(), and the window
+        system is the one SDL picks later.
+        TODO: the scale of the display (the window is made of as many pixels
+        as points for now)
+    */
     m_fBackingStorePixelRatio = 1.0;
 
-    char procPath[PATH_MAX];
     char nidiumPath[PATH_MAX];
-    pid_t pid = getpid();
+    /* Not terminated by readlink() */
+    ssize_t len = readlink("/proc/self/exe", nidiumPath, sizeof(nidiumPath) - 1);
 
-    sprintf(procPath, "/proc/%d/exe", pid);
+    if (len > 0) {
+        nidiumPath[len] = '\0';
 
-    if (readlink(procPath, nidiumPath, PATH_MAX) == -1)
-        m_EmbedPath = nullptr;
-    else {
         const char *embed = "src/Embed/";
         char *dir         = dirname(dirname(nidiumPath));
-        size_t len        = strlen(dir) + strlen(embed) + 2;
+        size_t size       = strlen(dir) + strlen(embed) + 2;
 
-        m_EmbedPath = static_cast<char *>(malloc(sizeof(char) * len));
+        m_EmbedPath = static_cast<char *>(malloc(sizeof(char) * size));
 
-        snprintf(m_EmbedPath, len, "%s/%s", dir, embed);
+        snprintf(m_EmbedPath, size, "%s/%s", dir, embed);
     }
 
     notify_init("Nidium");
@@ -150,9 +106,12 @@ const char *System::getUserDirectory()
 {
     static char retHome[4096];
 
-    char *homedir = getenv("HOME");
-    if (!homedir) {
-        homedir = getpwuid(getuid())->pw_dir;
+    const char *homedir = getenv("HOME");
+    if (!homedir || homedir[0] == '\0') {
+        /* NULL when the user has no entry (a container given a bare uid) */
+        struct passwd *pw = getpwuid(getuid());
+
+        homedir = pw && pw->pw_dir ? pw->pw_dir : "/tmp";
     }
 
     snprintf(retHome, 4096, "%s/", homedir);
@@ -165,7 +124,10 @@ void System::alert(const char *message, AlertType type)
     // SystemUI (GTK/QT) must be initialized after SDL (or GTK crash)
     // Since System::alert() can be called before SDL is initialized
     // we initialize system UI on the fly if needed
-    this->initSystemUI();
+    if (!this->initSystemUI()) {
+        fprintf(stderr, "%s\n", message);
+        return;
+    }
 
     GtkMessageType gtkType = GTK_MESSAGE_INFO;
 
@@ -192,13 +154,32 @@ void System::alert(const char *message, AlertType type)
     gtk_widget_destroy(dialog);
 }
 
-void System::initSystemUI()
+/* False when GTK has no display to open : no dialog, no console window */
+bool System::initSystemUI()
 {
-    if (!m_SystemUIReady) {
-#ifdef NIDIUM_USE_GTK
-        gtk_init(0, NULL);
-#endif
+    if (m_SystemUIReady) {
+        return true;
     }
+
+    if (m_SystemUIFailed) {
+        return false;
+    }
+
+    /*
+        GTK would otherwise set every category of the locale from the
+        environment, LC_NUMERIC included (see main())
+    */
+    gtk_disable_setlocale();
+
+    /* Not gtk_init() : it ends the process when there's no display */
+    if (!gtk_init_check(0, NULL)) {
+        m_SystemUIFailed = true;
+        return false;
+    }
+
+    m_SystemUIReady = true;
+
+    return true;
 }
 
 
@@ -210,14 +191,42 @@ const char *System::cwd()
 
     return dir;
 }
+/*
+    The language of the messages as a BCP 47 tag ("fr-FR"), from the name of
+    the locale ("fr_FR.UTF-8@euro"). "en-US" when no language is set ("C").
+*/
 const char *System::getLanguage()
 {
+    static char tag[64];
 
-    const char *lang;
+    const char *locale = setlocale(LC_MESSAGES, NULL);
+    size_t i           = 0;
 
-    lang = setlocale(LC_IDENTIFICATION, NULL);
+    if (!locale) {
+        return "en-US";
+    }
 
-    return lang;
+    for (; locale[i] != '\0' && locale[i] != '.' && locale[i] != '@'
+           && i < sizeof(tag) - 1; i++) {
+        char c = locale[i];
+
+        if (c == '_') {
+            c = '-';
+        } else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                     || (c >= '0' && c <= '9'))) {
+            return "en-US";
+        }
+
+        tag[i] = c;
+    }
+
+    tag[i] = '\0';
+
+    if (i < 2 || strcmp(tag, "POSIX") == 0) {
+        return "en-US";
+    }
+
+    return tag;
 }
 
 void System::sendNotification(const char *title,

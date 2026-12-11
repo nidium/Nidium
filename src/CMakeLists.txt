@@ -378,7 +378,6 @@ if(APPLE)
         VERBATIM)
     add_custom_target(nidium-app ALL DEPENDS nidium.app.stamp)
 else()
-    # Not built since the port to SDL3
     list(APPEND app_sources
         Frontend/app/linux/main.cpp
         Interface/linux/System.cpp
@@ -387,7 +386,7 @@ else()
     target_include_directories(nidium PRIVATE Interface/linux)
 
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0 libnotify x11 fontconfig freetype2 gl)
+    pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0 libnotify fontconfig freetype2 gl)
     target_compile_definitions(nidium PRIVATE NIDIUM_USE_GTK)
     target_link_libraries(nidium PRIVATE nidiumfrontend PkgConfig::GTK -lrt -ldl)
 endif()

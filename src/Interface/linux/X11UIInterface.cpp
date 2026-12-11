@@ -12,13 +12,10 @@
 
 #include <ape_netlib.h>
 
-#include <X11/Xlib.h>
-#include <X11/cursorfont.h>
-
-#include "Core/Utils.h"
 #include <SDL3/SDL.h>
 
 #include "System.h"
+#include "Core/Utils.h"
 
 #include <gtk/gtk.h>
 
@@ -33,6 +30,11 @@ namespace Interface {
 UIX11Interface::UIX11Interface()
     : UIInterface(), m_Mainjs({ 0, 0, 0 }), m_Console(NULL)
 {
+}
+
+static bool SystemUIReady()
+{
+    return static_cast<System *>(SystemInterface::_interface)->systemUIReady();
 }
 
 void UIX11Interface::quitApplication()
@@ -64,6 +66,11 @@ void UIX11Interface::openFileDialog(const char *files[],
                                     int flags)
 {
     GtkWidget *dialog;
+
+    if (!SystemUIReady()) {
+        cb(arg, NULL, 0);
+        return;
+    }
 
     dialog = gtk_file_chooser_dialog_new(
         "Open File", nullptr, GTK_FILE_CHOOSER_ACTION_OPEN, "_Cancel",
@@ -163,7 +170,10 @@ static int ProcessSystemLoop(void *arg)
     }
     */
 
-    gtk_main_iteration_do(FALSE);
+    if (SystemUIReady()) {
+        gtk_main_iteration_do(FALSE);
+    }
+
     return 4;
 }
 
@@ -177,58 +187,63 @@ void UIX11Interface::runLoop()
 
 void UIX11Interface::processGtkPendingEvents()
 {
-    while (gtk_events_pending()) {
+    while (SystemUIReady() && gtk_events_pending()) {
         gtk_main_iteration();
     }
 }
 
+/* The cursors of SDL : the same with X11 and with Wayland */
 void UIX11Interface::setSystemCursor(CURSOR_TYPE cursorvalue)
 {
-    int cursor;
+    static SDL_Cursor *cursors[UIInterface::HIDDEN + 1] = {};
 
-    if (cursorvalue != UIInterface::HIDDEN) {
-        this->hideCursor(false);
+    if (cursorvalue == UIInterface::HIDDEN) {
+        this->hideCursor(true);
+        return;
     }
 
-    switch (cursorvalue) {
-        case UIX11Interface::ARROW:
-            cursor = XC_left_ptr;
-            ndm_log(NDM_LOG_DEBUG, "X11UI", "Normal cursor");
-            break;
-        case UIX11Interface::BEAM:
-            cursor = XC_xterm;
-            break;
-        case UIX11Interface::CROSS:
-            cursor = XC_crosshair;
-            break;
-        case UIX11Interface::POINTING:
-            cursor = XC_hand2;
-            break;
-        case UIX11Interface::CLOSEDHAND:
-            cursor = XC_hand1;
-            break;
-        case UIX11Interface::HIDDEN:
-            ndm_log(NDM_LOG_DEBUG, "X11UI", "Hide cursor");
-            this->hideCursor(true);
-            return;
-        default:
-            cursor = XC_left_ptr;
-            break;
+    this->hideCursor(false);
+
+    SDL_Cursor *cursor = cursors[cursorvalue];
+
+    if (!cursor) {
+        SDL_SystemCursor id = SDL_SYSTEM_CURSOR_DEFAULT;
+
+        switch (cursorvalue) {
+            case UIInterface::BEAM:
+                id = SDL_SYSTEM_CURSOR_TEXT;
+                break;
+            case UIInterface::CROSS:
+                id = SDL_SYSTEM_CURSOR_CROSSHAIR;
+                break;
+            case UIInterface::POINTING:
+                id = SDL_SYSTEM_CURSOR_POINTER;
+                break;
+            case UIInterface::CLOSEDHAND:
+            case UIInterface::OPENHAND:
+                /* SDL has no hand that grabs */
+                id = SDL_SYSTEM_CURSOR_MOVE;
+                break;
+            case UIInterface::RESIZELEFT:
+            case UIInterface::RESIZERIGHT:
+            case UIInterface::RESIZELEFTRIGHT:
+                id = SDL_SYSTEM_CURSOR_EW_RESIZE;
+                break;
+            case UIInterface::RESIZEUP:
+            case UIInterface::RESIZEDOWN:
+            case UIInterface::RESIZEUPDOWN:
+                id = SDL_SYSTEM_CURSOR_NS_RESIZE;
+                break;
+            default:
+                break;
+        }
+
+        cursor = SDL_CreateSystemCursor(id);
+        cursors[cursorvalue] = cursor;
     }
 
-    /* NULL with another video driver (Wayland) */
-    SDL_PropertiesID props = SDL_GetWindowProperties(m_Win);
-    Display *d = static_cast<Display *>(SDL_GetPointerProperty(
-        props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL));
-    Window win = static_cast<Window>(
-        SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
-
-    if (d != NULL) {
-        Cursor c = XCreateFontCursor(d, cursor);
-
-        XDefineCursor(d, win, c);
-        XFlush(d);
-        XFreeCursor(d, c);
+    if (cursor) {
+        SDL_SetCursor(cursor);
     }
 }
 
@@ -279,7 +294,7 @@ static void consoleHidden(GtkWidget *widget, GdkEvent *ev, gpointer priv)
 
 void UIX11Console::show()
 {
-    if (m_IsOpen) return;
+    if (m_IsOpen || !SystemUIReady()) return;
 
     if (!m_Window) {
         GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);

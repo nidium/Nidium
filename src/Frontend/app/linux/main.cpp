@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <libgen.h>
 #include <time.h>
+#include <locale.h>
 #include <sys/types.h>
 #include <linux/limits.h>
 
@@ -54,6 +55,15 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor &descriptor,
 
 int main(int argc, char **argv)
 {
+    /*
+        The locale of the user, but not for numbers : the C library would
+        then read and write them with the decimal separator of the language
+        ("0,5"), where what nidium parses and prints is CSS and JS ("0.5").
+        GTK is told not to set it again (System::initSystemUI()).
+    */
+    setlocale(LC_ALL, "");
+    setlocale(LC_NUMERIC, "C");
+
     Nidium::Interface::UIX11Interface UI;
 
 #ifdef NIDIUM_ENABLE_CRASHREPORTER

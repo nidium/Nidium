@@ -207,9 +207,42 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   - `tests/dom/run.sh display`: 162 of 178. The text fields are tested with the keys of macOS (cmd), the
     editing code uses ctrl elsewhere; the fonts differ (Menlo, the height of a line); a hover event and
     two pixels to look at.
-  - Not tried: a real X display (only Xvfb), Wayland, the sound (cubeb with PulseAudio or ALSA), video
-    decoding by the hardware (VAAPI is disabled), x86_64, packages. GIF images aren't decoded (Skia's
-    decoder is wuffs, not built; CoreGraphics does it on macOS).
+  - Not tried: a real desktop (only Xvfb, and Wayland in a headless weston: a window manager, a GPU
+    driver, an input method), the sound (cubeb with PulseAudio or ALSA), video decoding by the hardware
+    (VAAPI is disabled), x86_64, packages. GIF images aren't decoded (Skia's decoder is wuffs, not built;
+    CoreGraphics does it on macOS).
+  - Found by the review of 2026-12-11 and not fixed (the ones that stopped it from being used were: every
+    exit crashed, `window.quit()` did nothing, Wayland and a missing display crashed at startup, the
+    colors broke with a decimal comma, the keys, `NIDIUM_EMBED`):
+    - HiDPI: the pixel ratio is 1 and the window has no `SDL_WINDOW_HIGH_PIXEL_DENSITY`
+      (`SDL_GetWindowPixelDensity()` would tell; a Wayland compositor that scales enlarges the window).
+    - Wayland is only used when there's no X server: make it the default once it ran on a real desktop
+      (title bar: SDL needs libdecor for GNOME).
+    - The console window (`UIX11Console`): once shown then hidden, the logs don't go back to stdout
+      (`hide()` keeps `m_IsOpen`), `clear()` is empty, and the handler of `delete-event` returns nothing
+      where GTK reads a boolean.
+    - `Context.cpp` doesn't know GLSL 4.60 (Mesa): "Unexpected GLSL version 460", the shaders of WebGL
+      are translated for 1.50. Maybe what fails in the three WebGL tests.
+    - An emoji that the font of the text has (😀 in DejaVu Sans) is drawn with it, in black and white,
+      instead of with the color font.
+    - `alert()` and the file dialog block the loop (`gtk_dialog_run`): an NML that fails to load waits
+      for a click, also under a test harness. The file dialog ignores its flags.
+    - Not implemented: `openURLInBrowser()`, the tray and the menu of the system, the color of the
+      title bar, files dropped on the window, an icon for the window, a `.desktop` file and a MIME type
+      for `.nml`.
+    - Ctrl+R always reloads the application, which never gets the key (all platforms).
+    - No pacing by the display: an 8 ms timer and the vsync of the swap. A second timer runs GTK every
+      4 ms (250 wake-ups a second when idle).
+    - The text of a 2D canvas is fully hinted and the one of the DOM slightly.
+    - What SDL can do depends on the headers installed when it's built (Wayland, KMS, fcitx...): give
+      it a fixed configuration.
+    - Dead code: `src/Frontend/app/linux/CrashReporter.c` and the breakpad blocks of `main.cpp` (built
+      by nothing), `UIX11Interface::m_Mainjs`, a `m_Console` that shadows the one of `UIInterface`.
+    - `System::execute()` leaks its result.
+- **Keys** (later, all platforms). `keydown` only knows the key without its modifiers: `event.key` is
+  "/" for "?" (the character comes with `keypress`), and the punctuation of a layout that isn't the
+  American one has no `keyCode` (0) nor `code`. SDL gives the scancode too (`event->key.scancode`), which
+  is what `code` should be made from.
 - **Android** (on hold). Its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - **Intel macs** (later). Not tested since the port.
 - **Packages** (later). The `.dmg` step of `tools/package.py` wasn't run since the port.

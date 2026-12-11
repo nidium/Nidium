@@ -21,7 +21,11 @@ public:
     const char *getEmbedDirectory();
     const char *getUserDirectory();
     void alert(const char *message, AlertType type = ALERT_INFO);
-    void initSystemUI();
+    bool initSystemUI();
+    bool systemUIReady() const
+    {
+        return m_SystemUIReady;
+    }
     const char *cwd();
     const char *getLanguage();
     void sendNotification(const char *title, const char *content, bool sound);
@@ -29,6 +33,7 @@ public:
 
 private:
     bool m_SystemUIReady;
+    bool m_SystemUIFailed = false;
     char *m_EmbedPath;
 };
 

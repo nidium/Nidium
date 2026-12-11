@@ -94,6 +94,14 @@ bool UIInterface::createWindow(int width, int height)
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
         }
 
+#ifdef __linux__
+        /*
+            X11 when there's an X server (XWayland included), since that's
+            what is tested ; Wayland otherwise. SDL_VIDEODRIVER overrides it.
+        */
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+#endif
+
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
             ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't init SDL:  %s", SDL_GetError());
             return false;
@@ -107,13 +115,23 @@ bool UIInterface::createWindow(int width, int height)
             "nidium", width, height,
             SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
 #else
+#ifdef __linux__
+        /*
+            TODO: the scale of the display. Until then the window has one
+            pixel per point, and a compositor that scales (Wayland) enlarges
+            it.
+        */
+        m_Win = SDL_CreateWindow("nidium", width, height,
+                                 SDL_WINDOW_OPENGL | hidden);
+#else
         m_Win = SDL_CreateWindow(
             "nidium", width, height,
             SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
 #endif
+#endif
 
         if (m_Win == NULL) {
-            ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't create window (SDL)");
+            ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't create window (SDL) : %s", SDL_GetError());
             return false;
         }
 
@@ -652,6 +670,8 @@ void UIInterface::quit()
 {
     this->stopApplication();
     SDL_Quit();
+    /* Ends the process */
+    this->quitApplication();
 }
 
 void UIInterface::refresh()
@@ -666,8 +686,6 @@ void UIInterface::refresh()
 #else
     int oswap = 0;
 
-    /* Ends the process */
-    this->quitApplication();
     SDL_GL_GetSwapInterval(&oswap);
     SDL_GL_SetSwapInterval(0);
 

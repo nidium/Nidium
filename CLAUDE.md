@@ -47,7 +47,11 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   configured with the same `NIDIUM_DEPS_DIR` fetches SpiderMonkey again there, which removes what was built for
   the first one. Give a second checkout its own directory (the default), or build other commits in place.
 - The frontend finds `src/Embed` relatively to its bundle (`<root>/<dir>/nidium.app`), so the executables must be in a
-  directory of the root of the sources, unless `NIDIUM_EMBED` is used.
+  directory of the root of the sources, unless `NIDIUM_EMBED` is used: `src/Embed` is then an image in the
+  executable (packed by `dir2nvfs`), which runs from anywhere. A script read from it keeps its URL as a name
+  (`embed://preload.js`, `Assets::Item::download()`), so that its `require("./dom/index.js")` is looked for in
+  the image. Checked on Linux (2026-12-11: the DOM tests give the same results and `default.nml` starts), not on
+  macOS.
 - `-DNIDIUM_SERVER_NO_FORK=ON` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
 - `build/<preset>/compile_commands.json` is generated for the editors.
@@ -68,6 +72,23 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
   the Mac is `host.orb.internal` from there. Expected: the 133 server tests, and 298 of the 308 frontend ones
   (`ROADMAP.md` has the others). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+- What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
+  - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
+    the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
+    runs with X11 (GLX) and Wayland (EGL). SDL is asked for X11 first, then Wayland (`SDL_HINT_VIDEO_DRIVER`
+    in `UIInterface::createWindow()`): X11 is what the tests run with, `SDL_VIDEODRIVER=wayland` forces the
+    other (checked in a headless weston only). The window has one pixel per point (no
+    `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
+  - GTK (dialogs, the console window) is initialized with `gtk_init_check()` after the window exists; without a
+    display for it `System::initSystemUI()` returns false and an alert is written to stderr.
+  - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
+    (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
+    and write "0,5", and no `rgba()` color nor length would parse. `OS.language` is a BCP 47 tag made from
+    `LC_MESSAGES` ("fr_FR.UTF-8" gives "fr-FR").
+- A process never ends with `exit()` nor by returning from `main()` once the JS engine runs:
+  `Core::Utils::Exit()` (`_exit()` after a flush). `exit()` runs the destructors of the globals while the
+  helper threads of SpiderMonkey wait on one of its mutexes, which glibc refuses to destroy: every exit
+  crashed on Linux (the frontend, the server on SIGTERM and `dir2nvfs`). macOS only hit it once in a while.
 
 ## Run
 
@@ -436,7 +457,9 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
   with the Yoga of 2017 (the framework relies on it: the layer of a pressed button). Its size in percents is relative
   to the padding box of its parent, it was the content box with the old Yoga.
 - SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
-  properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...), and of X11 on Linux.
+  properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...); nothing asks for them on Linux.
+  Its video drivers are the ones whose headers were installed when it was built (X11, Wayland, KMS), loaded at
+  run time.
 - FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. At the end of a
   file the decoders are drained (`m_Draining`): any seek has to flush them before they accept packets again. A source
   reading through its own `AVIOContext` frees it with `freeIOContext()`, FFmpeg doesn't. Durations and metadata
@@ -878,6 +901,12 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
 - Mouse events go from the canvas under the mouse up to its parents. `e.target` is that first canvas for all of them,
   `e.layerX`/`e.layerY` are relative to it.
 - Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
+  The `keyCode` is the one of the DOM, made from the key of SDL by `SDLKeycodeToDOMCode()`
+  (`src/Interface/SDL_keycode_translate.h`), with `location` 1 and 2 for the left and right modifiers and 3 for
+  the keypad. A key of SDL is either the character it types without a modifier or a key number with
+  `SDLK_SCANCODE_MASK`: the two overlap once the mask is removed (Home is 'J', '9' is Caps Lock), so they aren't
+  looked up together. ASCII punctuation that has no code of its own gives 0 ('$' is the code of Home, which an
+  AZERTY keyboard types without shift), as do the keys that aren't listed.
   A text being composed (the accent of a dead key, an input method) comes in `window._ontextedit` (`e.val`, and
   `e.start`: its caret) until it's typed; an empty one ends it. `window.setTextInputArea(x, y, w, h)` tells the
   system where the caret is, for what it shows next to it.
