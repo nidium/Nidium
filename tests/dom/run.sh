@@ -42,11 +42,24 @@ fi
 
 # The stages each target is expected to pass (all of them) : raise them when the DOM gets better.
 # One that says SKIPPED needs what this build doesn't have (three-scene : WebGPU).
+# A target with a vite.config.ts is built by Vite first (vite-plugin-nidium, in tools/), after its types are
+# checked : it runs from its dist/ directory.
 if [ "$what" = all ] || [ "$what" = targets ]; then
-    for target in react-todo:8 vue-todo:8 three-scene:9; do
+    for target in react-todo:8 vue-todo:8 vue-sfc:8 three-scene:9; do
         name=${target%:*}
         expected=${target#*:}
-        line=$(run 60 "apps/$name/index.nml" | grep -a '^TARGET' | head -1)
+        nml="apps/$name/index.nml"
+        if [ -f "tests/dom/apps/$name/vite.config.ts" ]; then
+            nml="apps/$name/dist/index.nml"
+            check=tsc
+            [ -n "$(ls tests/dom/apps/$name/src/*.vue 2>/dev/null)" ] && check=vue-tsc
+            if ! (cd "tests/dom/apps/$name" && npx --no-install $check --noEmit -p . && npx --no-install vite build --logLevel error); then
+                echo "TARGET $name 0/$expected FAILED build"
+                status=1
+                continue
+            fi
+        fi
+        line=$(run 60 "$nml" | grep -a '^TARGET' | head -1)
         echo "${line:-TARGET $name did not report}"
         case "$line" in *SKIPPED*) continue ;; esac
         passed=$(echo "$line" | sed -n 's|^TARGET [^ ]* \([0-9]*\)/.*|\1|p')

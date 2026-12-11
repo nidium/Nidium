@@ -1,11 +1,20 @@
 {
   "name": "nidium-dom-targets",
   "private": true,
-  "description": "The frameworks the DOM of nidium has to run, unmodified",
+  "description": "The frameworks the DOM of nidium has to run, unmodified, and the tools that build applications for it",
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
     "vue": "3.5.47"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vite-plugin-nidium": "file:../../../tools/vite-plugin-nidium",
+    "vue-tsc": "3.4.1"
   }
 }

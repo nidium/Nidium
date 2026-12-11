@@ -1,0 +1,85 @@
+# vite-plugin-nidium
+
+Builds a [Vite](https://vite.dev) application into an application of nidium: `vite build` writes an NML file
+(`dist/index.nml`) next to the ES modules, the stylesheets and the files Vite made. Everything Vite compiles works
+as it does for a browser: TypeScript, the single file components of Vue (`<template>`, `<script setup lang="ts">`,
+`<style scoped>`), JSX, CSS imported by a module, pictures imported or referenced by the CSS, npm packages
+(CommonJS ones included: Vite makes ES modules of them, nidium has no `require()`).
+
+## Use
+
+The plugin isn't on npm: install it from the checkout of nidium.
+
+```sh
+npm create vite@latest my-app -- --template vue-ts     # or react-ts, vanilla-ts...
+cd my-app
+npm install
+npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
+```
+
+`vite.config.ts`:
+
+```ts
+import { defineConfig } from "vite";
+import vue from "@vitejs/plugin-vue";
+import nidium from "vite-plugin-nidium";
+
+export default defineConfig({
+    plugins: [vue(), nidium({ width: 1024, height: 768 })]
+});
+```
+
+```sh
+npx vite build
+/path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml     # macOS
+/path/to/nidium/bin-linux/nidium dist/index.nml                          # Linux
+```
+
+With `run: true` the build starts nidium itself, and `vite build --watch` starts it again after each build:
+a change of a source shows in a second, until nidium has the dev server of Vite. The executable is the
+`nidium` option, or `$NIDIUM`, or `nidium` in the `PATH` (`nidium.app` is accepted on macOS).
+
+```sh
+NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
+```
+
+## Options
+
+| Option | Default | |
+|---|---|---|
+| `width`, `height` | 1024, 768 | size of the window, in points |
+| `resizable` | `true` | the user can resize the window |
+| `title` | the `<title>` of the page | title of the window |
+| `identifier` | | `<identifier>` of the NML file |
+| `keepHtml` | `false` | keep `index.html` next to `index.nml` |
+| `run` | `false` | start nidium after each build |
+| `nidium` | `$NIDIUM`, then `nidium` | the executable for `run` |
+| `args` | `[]` | more arguments for nidium |
+
+## What it does
+
+- Each HTML page that is built becomes an NML file of the same name (`html.js`): `<title>` is the title of the
+  window, the scripts are the `<assets>` (a module script there waits until the layout is made, as in a
+  browser), and the stylesheets and the content of `<body>` are the `<layout>`, written as XML: nidium reads
+  its applications with an XML parser, and has no parser of HTML. Elements without end tag are closed
+  (`<br/>`), every attribute has a quoted value, the references XML doesn't know are numbers (`&nbsp;` is
+  `&#160;`). An `index.html` is read as an application writes it, not as any page of the web: a `<p>` isn't
+  closed by the next one.
+- `base` is `"./"`: the files are found next to the NML file. `build.target` is `"esnext"` (SpiderMonkey has
+  everything), and `build.modulePreload` is off (the modules are files of the disk). The ones the
+  configuration sets are kept.
+- The compiler of Vue writes the parts of a template that never change as HTML strings given to `innerHTML`,
+  which nidium reads as XML (`<br>` isn't): the plugin sets `hoistStatic: false` for `@vitejs/plugin-vue`, so that
+  every node is created one by one, unless the configuration says otherwise.
+
+## What nidium doesn't have
+
+What the DOM of nidium is (`docs/apps/dom`): the DOM and the CSS that React and Vue need, not a browser. No SVG,
+no grid, no floats, no `z-index`, no CSS animations nor transitions. The dev server of Vite (hot module
+replacement) doesn't work yet: `--watch` with `run: true` instead.
+
+## Tests
+
+`node --test tools/vite-plugin-nidium/test` checks the NML that is written. `tests/dom/run.sh targets` builds
+`tests/dom/apps/react-todo` (React with JSX and TypeScript) and `tests/dom/apps/vue-sfc` (Vue, single file
+components in TypeScript) with it, and drives them in nidium.

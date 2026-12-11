@@ -1,0 +1,4 @@
+/* A stylesheet the JS imports: Vite makes it a file of its own, given to the layout */
+body { margin: 0; font: 15px system-ui; }
+#app { padding: 16px; }
+.todo.done .label { text-decoration: line-through; }
