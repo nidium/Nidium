@@ -641,7 +641,22 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
             item->setName("inline"); /* TODO: NML name */
             item->m_IsInline = true;
             m_Assets->addToPendingList(item);
-            item->setContent(child->value(), child->value_size(), true);
+
+            /*
+                A script in a CDATA section can have what XML refuses (a < in
+                the code): the section is then its content
+            */
+            xml_node<> *cdata = child->first_node();
+
+            while (cdata && cdata->type() != node_cdata) {
+                cdata = cdata->next_sibling();
+            }
+
+            if (cdata && child->value_size() == 0) {
+                item->setContent(cdata->value(), cdata->value_size(), true);
+            } else {
+                item->setContent(child->value(), child->value_size(), true);
+            }
         }
 
         item->setTagName(child->name());

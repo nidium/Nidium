@@ -6,7 +6,7 @@
     </meta>
 
     <assets>
-        <script type="module">
+        <script type="module"><![CDATA[
             /* The logo falls in its place, with a bounce at the end */
             const logo = document.getElementById("logo");
             const start = performance.now(), from = -160, duration = 1600;
@@ -31,7 +31,7 @@
             }
 
             requestAnimationFrame(step);
-        </script>
+        ]]></script>
     </assets>
 
     <layout>
