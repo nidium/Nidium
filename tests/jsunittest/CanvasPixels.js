@@ -799,6 +799,90 @@ Tests.registerAsync("WebGL context attributes", function(next) {
     });
 }, 3000);
 
+Tests.registerAsync("Canvas.toDataURL, and a WebGL canvas drawn on a 2D one", function(next) {
+    // What a data: URL has : the bytes of a PNG, which an Image takes as an ArrayBuffer
+    function bytesOf(url) {
+        Assert.equal(url.slice(0, 22), "data:image/png;base64,");
+
+        var binary = atob(url.slice(22)), bytes = new Uint8Array(binary.length);
+
+        for (var i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+
+        Assert.equal(Array.from(bytes.slice(0, 4)).join(), "137,80,78,71", "A PNG");
+
+        return bytes.buffer;
+    }
+
+    function load(buffer, callback) {
+        var img = new Image();
+
+        img.onload = function() { callback(img); };
+        img.onerror = function(ev) { callback(null); };
+        img.src = buffer;
+    }
+
+    Assert.equal(new Canvas(10, 10).toDataURL(), "data:,", "Nothing to read without a context");
+
+    // A 2D canvas : red, with a blue square at its top left
+    var flatCanvas = new Canvas(20, 10), flat = flatCanvas.getContext("2d");
+
+    flat.fillStyle = "#ff0000";
+    flat.fillRect(0, 0, 20, 10);
+    flat.fillStyle = "#0000ff";
+    flat.fillRect(0, 0, 5, 5);
+
+    // A WebGL one : half transparent green, with an opaque blue square at its bottom left
+    var canvas = new Canvas(20, 10), gl = canvas.getContext("webgl"), target = create(40, 10);
+
+    gl.clearColor(0, 0.5, 0, 0.5);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 5 * RATIO, 5 * RATIO);
+    gl.clearColor(0, 0, 1, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    target.fillStyle = "#ffffff";
+    target.fillRect(0, 0, 40, 10);
+    target.drawImage(canvas, 0, 0, 20, 10);
+    assertPixel(target, 2, 8, [0, 0, 255, 255], "The bottom of the drawing buffer is the bottom of the picture");
+    assertPixel(target, 2, 2, [128, 255, 128, 255], "Its colors are multiplied by their alpha");
+    assertPixel(target, 30, 5, [255, 255, 255, 255], "Nothing out of the picture");
+    Assert.equal(gl.getError(), 0);
+
+    if (generatedWebGL()) {
+        // (the binding of 2016 has no isEnabled())
+        Assert.equal(gl.isEnabled(gl.SCISSOR_TEST), true, "The state of the context is left as it is");
+    }
+
+    var urls = [flatCanvas.toDataURL(), canvas.toDataURL()];
+
+    load(bytesOf(urls[1]), function(fromGL) {
+        load(bytesOf(urls[0]), function(from2D) {
+            load(new Uint8Array([1, 2, 3, 4]).buffer, function(broken) {
+                Assert(fromGL && from2D, "The pictures are loaded");
+                Assert.strictEqual(broken, null, "Bytes that aren't a picture : an error event");
+                Assert.equal(fromGL.width + "x" + fromGL.height, 20 * RATIO + "x" + 10 * RATIO);
+
+                var back = create(60, 10);
+
+                back.fillStyle = "#ffffff";
+                back.fillRect(0, 0, 60, 10);
+                back.drawImage(fromGL, 0, 0, 20, 10);
+                assertPixel(back, 2, 8, [0, 0, 255, 255], "WebGL canvas, as a PNG");
+                assertPixel(back, 12, 2, [128, 255, 128, 255], "The PNG has its alpha");
+
+                back.drawImage(from2D, 30, 0, 20, 10);
+                assertPixel(back, 32, 2, [0, 0, 255, 255], "2D canvas, as a PNG");
+                assertPixel(back, 45, 8, [255, 0, 0, 255], "2D canvas, as a PNG");
+
+                next();
+            });
+        });
+    });
+}, 4000);
+
 Tests.registerAsync("WebGL drawing buffer that isn't preserved", function(next) {
     if (!generatedWebGL()) {
         next();

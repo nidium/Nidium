@@ -6,6 +6,7 @@
 #include "Binding/JSImage.h"
 
 #include <stdio.h>
+#include <vector>
 
 #include <ape_netlib.h>
 
@@ -36,6 +37,14 @@ Image *JSImage::JSObjectToImage(JS::HandleObject obj)
 
     return jsimage->m_Image;
 }
+
+/*
+    The bytes of a file given as an ArrayBuffer (src = buffer) : a message of
+    the image to itself, so that "load" comes later as it does for a file
+*/
+enum {
+    kImage_EncodedData = (1 << 22) | 1
+};
 
 static int delete_stream(void *arg)
 {
@@ -68,6 +77,39 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
 
             break;
         }
+        case kImage_EncodedData: {
+            std::vector<uint8_t> *bytes = static_cast<std::vector<uint8_t> *>(msg.dataPtr());
+
+            if (--m_EncodedPending > 0) {
+                /* Other bytes were given since : theirs is the image */
+                delete bytes;
+                break;
+            }
+
+            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            JS::RootedValue eventValue(m_Cx, JS::ObjectOrNullValue(eventObj));
+            Image *image = bytes->empty() ? nullptr : Image::CreateFromEncoded(bytes->data(), bytes->size());
+
+            delete bytes;
+
+            if (image) {
+                delete m_Image;
+                m_Image = image;
+            }
+
+            this->unroot();
+
+            if (image) {
+                this->fireJSEvent("load", &eventValue);
+            } else {
+                JSObjectBuilder obj(m_Cx, eventObj);
+
+                obj.set("error", "Invalid data");
+                this->fireJSEvent("error", &eventValue);
+            }
+
+            break;
+        }
         case Stream::kEvents_ReadBuffer: {
             ape_global *ape = (ape_global *)NidiumJS::GetContextPrivate(m_Cx);
             JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
@@ -88,6 +130,13 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
 
             break;
         }
+    }
+}
+
+void JSImage::onMessageLost(const SharedMessages::Message &msg)
+{
+    if (msg.event() == kImage_EncodedData) {
+        delete static_cast<std::vector<uint8_t> *>(msg.dataPtr());
     }
 }
 
@@ -133,6 +182,7 @@ bool JSImage::JSSetter_src(JSContext *cx, JS::MutableHandleValue vp)
 {
     if (m_Path) {
         delete(m_Path);
+        m_Path = nullptr;
     }
     if (vp.isString()) {
         JS::RootedString vpStr(cx, JS::ToString(cx, vp));
@@ -153,6 +203,35 @@ bool JSImage::JSSetter_src(JSContext *cx, JS::MutableHandleValue vp)
 
         stream->setListener(this);
         stream->getContent();
+    } else if (vp.isObject() && JS::IsArrayBufferObject(&vp.toObject())) {
+        /* The bytes of an image file (PNG, JPEG...) : what a data: URL has */
+        JS::RootedObject buffer(cx, &vp.toObject());
+        std::vector<uint8_t> *bytes = new std::vector<uint8_t>();
+
+        {
+            bool shared;
+            JS::AutoCheckCannotGC nogc;
+            size_t length       = JS::GetArrayBufferByteLength(buffer);
+            const uint8_t *data = JS::GetArrayBufferData(buffer, &shared, nogc);
+
+            if (data != nullptr && length > 0) {
+                bytes->assign(data, data + length);
+            }
+        }
+
+        this->root();
+        m_EncodedPending++;
+
+        if (!this->postMessage(bytes, kImage_EncodedData, true)) {
+            /* Not accepted : the bytes are still ours */
+            delete bytes;
+
+            if (--m_EncodedPending == 0) {
+                this->unroot();
+            }
+        }
+
+        return true;
     } else if (vp.isObject()) {
         JS::RootedObject fileObj(cx, vp.toObjectOrNull());
         JSFile *jsfile = JSFile::GetInstance(fileObj);
@@ -228,6 +307,9 @@ JSImage::JSImage()
 
 JSImage::~JSImage()
 {
+    /* The bytes of the messages that weren't delivered are deleted (onMessageLost()) */
+    this->cleanupMessages();
+
     if (m_Path) {
         delete(m_Path);
     }

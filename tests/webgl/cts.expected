@@ -31,24 +31,24 @@
 52/52 conformance/canvas/drawingbuffer-hd-dpi-test.html
 6/6 conformance/buffers/buffer-data-dynamic-delay.html
 30/30 conformance/canvas/drawingbuffer-test.html
-3/4 conformance/canvas/canvas-test.html THREW
-1/2 conformance/canvas/draw-webgl-to-canvas-test.html THREW
-1/2 conformance/canvas/draw-static-webgl-to-multiple-canvas-test.html THREW
+16/16 conformance/canvas/canvas-test.html
+32/32 conformance/canvas/draw-webgl-to-canvas-test.html
+92/92 conformance/canvas/draw-static-webgl-to-multiple-canvas-test.html
 4/4 conformance/canvas/framebuffer-bindings-affected-by-to-data-url.html
 16/16 conformance/canvas/framebuffer-bindings-unaffected-on-resize.html
 11/11 conformance/canvas/render-after-resize-test.html
 8/8 conformance/canvas/texture-bindings-unaffected-on-resize.html
-0/0 conformance/canvas/to-data-url-test.html TIMEOUT
+49/49 conformance/canvas/to-data-url-test.html
 5/5 conformance/canvas/viewport-unchanged-upon-resize.html
-0/1 conformance/canvas/webgl-to-2d-canvas.html THREW
+9/9 conformance/canvas/webgl-to-2d-canvas.html
 4/4 conformance/context/constants-and-properties.html
 15/15 conformance/attribs/gl-enable-vertex-attrib.html
-0/1 conformance/context/context-attribute-preserve-drawing-buffer.html THREW
+4/4 conformance/context/context-attribute-preserve-drawing-buffer.html
 9/9 conformance/canvas/buffer-offscreen-test.html
 29/29 conformance/canvas/buffer-preserve-test.html
 6/6 conformance/context/context-attribute-preserve-drawing-buffer-antialias.html
 485/485 conformance/canvas/rapid-resizing.html
-0/0 conformance/canvas/to-data-url-after-composite.html TIMEOUT
+2/2 conformance/canvas/to-data-url-after-composite.html
 101/101 conformance/context/context-eviction-with-garbage-collection.html
 533/533 conformance/context/context-attributes-alpha-depth-stencil-antialias.html
 5/5 conformance/context/context-size-change.html
@@ -59,7 +59,7 @@
 51/51 conformance/context/context-creation.html
 94/94 conformance/context/incorrect-context-object-behaviour.html
 3/3 conformance/context/methods.html
-5/6 conformance/context/premultiplyalpha-test.html
+71/73 conformance/context/premultiplyalpha-test.html
 3/3 conformance/context/user-defined-properties-on-context.html
 10/10 conformance/context/zero-sized-canvas.html
 14/14 conformance/context/context-hidden-alpha.html
@@ -71,7 +71,7 @@
 23/23 conformance/extensions/ext-float-blend.html
 93/93 conformance/extensions/ext-texture-compression-bptc.html
 91/91 conformance/extensions/ext-texture-compression-rgtc.html
-160/168 conformance/extensions/angle-instanced-arrays.html
+168/168 conformance/extensions/angle-instanced-arrays.html
 3/3 conformance/extensions/ext-disjoint-timer-query.html
 27/27 conformance/extensions/ext-frag-depth.html
 23/23 conformance/extensions/ext-polygon-offset-clamp.html
@@ -84,7 +84,7 @@
 353/353 conformance/extensions/oes-texture-float-with-canvas.html
 227/227 conformance/extensions/oes-texture-float-with-image-data.html
 6/6 conformance/extensions/khr-parallel-shader-compile.html
-10/11 conformance/extensions/oes-texture-float-with-image.html
+123/123 conformance/extensions/oes-texture-float-with-image.html
 27/51 conformance/extensions/oes-texture-float-with-video.html
 119/119 conformance/extensions/oes-texture-float.html
 93/93 conformance/extensions/oes-vertex-array-object.html
@@ -95,7 +95,7 @@
 353/353 conformance/extensions/oes-texture-half-float-with-canvas.html
 0/0 conformance/context/context-release-upon-reload.html TIMEOUT
 227/227 conformance/extensions/oes-texture-half-float-with-image-data.html
-10/11 conformance/extensions/oes-texture-half-float-with-image.html
+123/123 conformance/extensions/oes-texture-half-float-with-image.html
 27/51 conformance/extensions/oes-texture-half-float-with-video.html
 89/89 conformance/extensions/oes-element-index-uint.html
 25/25 conformance/extensions/oes-fbo-render-mipmap.html
@@ -122,7 +122,7 @@
 4/4 conformance/glsl/bugs/array-of-struct-with-int-first-position.html
 31/31 conformance/glsl/bugs/bool-type-cast-bug-int-float.html
 50/50 conformance/glsl/bugs/character-set.html
-310/311 conformance/extensions/webgl-draw-buffers.html
+311/311 conformance/extensions/webgl-draw-buffers.html
 3/3 conformance/glsl/bugs/angle-ambiguous-function-call.html
 61/61 conformance/glsl/bugs/complex-glsl-does-not-crash.html
 2/2 conformance/glsl/bugs/assign-to-swizzled-twice-in-function.html
@@ -630,7 +630,7 @@
 43/43 conformance/renderbuffers/stencil-renderbuffer-initialization.html
 2/2 conformance/rendering/bind-framebuffer-flush-bug.html
 2/2 conformance/rendering/canvas-alpha-bug.html
-0/2 conformance/rendering/clear-default-framebuffer-with-scissor-test.html
+1/2 conformance/rendering/clear-default-framebuffer-with-scissor-test.html
 10/10 conformance/rendering/clipping-wide-points.html
 17/17 conformance/ogles/GL/vec/vec_001_to_008.html
 17/17 conformance/ogles/GL/vec/vec_009_to_016.html
@@ -682,7 +682,7 @@
 6/6 conformance/state/state-uneffected-after-compositing.html
 8/8 conformance/rendering/rendering-stencil-large-viewport.html
 90/90 conformance/textures/misc/compressed-tex-image.html
-0/1 conformance/rendering/draw-webgl-to-canvas-2d-repeatedly.html TIMEOUT
+2/2 conformance/rendering/draw-webgl-to-canvas-2d-repeatedly.html
 51/51 conformance/textures/misc/copy-tex-image-2d-formats.html
 1/1 conformance/textures/misc/copy-tex-image-crash.html
 21/21 conformance/textures/misc/copytexsubimage2d-large-partial-copy-corruption.html
@@ -693,7 +693,7 @@
 51/51 conformance/rendering/preservedrawingbuffer-leak.html
 11/11 conformance/rendering/scissor-rect-repeated-rendering.html
 51/51 conformance/textures/misc/gl-get-tex-parameter.html
-0/2 conformance/textures/misc/gl-pixelstorei.html
+29/29 conformance/textures/misc/gl-pixelstorei.html
 130/130 conformance/state/gl-object-get-calls.html
 1/1 conformance/textures/misc/image-decoder-to-texture.html
 5/5 conformance/textures/misc/mipmap-fbo.html
@@ -702,7 +702,7 @@
 8082/8082 conformance/textures/misc/tex-image-and-sub-image-2d-with-array-buffer-view.html
 6/6 conformance/textures/misc/tex-image-and-uniform-binding-bugs.html
 2/2 conformance/textures/misc/tex-image-canvas-corruption.html
-0/0 conformance/textures/misc/canvas-teximage-after-multiple-drawimages.html TIMEOUT
+5/5 conformance/textures/misc/canvas-teximage-after-multiple-drawimages.html
 6/6 conformance/textures/misc/tex-image-webgl.html
 503/503 conformance/textures/misc/copy-tex-image-and-sub-image-2d.html
 10/10 conformance/textures/misc/tex-image-with-invalid-data.html
@@ -731,11 +731,11 @@
 0/0 conformance/textures/misc/tex-image-svg-image-no-natural-width-and-height.html TIMEOUT
 362/362 conformance/textures/misc/texture-size-cube-maps.html
 1/1 conformance/textures/misc/texture-srgb-upload.html
-0/0 conformance/textures/misc/tex-image-with-format-and-type.html TIMEOUT
+73/73 conformance/textures/misc/tex-image-with-format-and-type.html
 38/38 conformance/textures/misc/texture-sub-image-cube-maps.html
 20/20 conformance/textures/misc/texture-upload-cube-maps.html
 1369/1369 conformance/textures/misc/texture-size-limit.html
-0/1 conformance/textures/misc/tex-video-using-tex-unit-non-zero.html TIMEOUT
+7/7 conformance/textures/misc/tex-video-using-tex-unit-non-zero.html
 5/5 conformance/textures/misc/texture-with-flip-y-and-premultiply-alpha.html
 1/1 conformance/textures/misc/upload-from-srcset-with-empty-data.html
 45/46 conformance/textures/misc/texture-upload-size.html
@@ -744,7 +744,7 @@
 3/3 conformance/textures/misc/texture-transparent-pixels-initialized.html
 0/1 conformance/textures/misc/texture-video-transparent.html TIMEOUT
 17/65 conformance/textures/misc/video-rotation.html
-0/1 conformance/textures/misc/png-image-types.html TIMEOUT
+81/81 conformance/textures/misc/png-image-types.html
 1122/1122 conformance/textures/canvas/tex-2d-rgb-rgb-unsigned_byte.html
 282/282 conformance/textures/canvas/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
 1122/1122 conformance/textures/canvas/tex-2d-rgba-rgba-unsigned_byte.html
@@ -759,15 +759,15 @@
 1/1 conformance/textures/canvas_sub_rectangle/tex-2d-alpha-alpha-unsigned_byte.html
 282/282 conformance/textures/canvas/tex-2d-rgba-rgba-unsigned_short_5_5_5_1.html
 282/282 conformance/textures/canvas/tex-2d-luminance-luminance-unsigned_byte.html
-9/10 conformance/textures/image/tex-2d-rgb-rgb-unsigned_byte.html
-9/10 conformance/textures/image/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
-9/10 conformance/textures/image/tex-2d-rgba-rgba-unsigned_byte.html
-9/10 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_4_4_4_4.html
-9/10 conformance/textures/image/tex-2d-luminance-luminance-unsigned_byte.html
-9/10 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_5_5_5_1.html
-9/10 conformance/textures/image/tex-2d-alpha-alpha-unsigned_byte.html
+122/122 conformance/textures/image/tex-2d-rgb-rgb-unsigned_byte.html
+122/122 conformance/textures/image/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
+122/122 conformance/textures/image/tex-2d-rgba-rgba-unsigned_byte.html
+122/122 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_4_4_4_4.html
+122/122 conformance/textures/image/tex-2d-luminance-luminance-unsigned_byte.html
+122/122 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_5_5_5_1.html
+122/122 conformance/textures/image/tex-2d-alpha-alpha-unsigned_byte.html
 226/226 conformance/textures/canvas/tex-2d-alpha-alpha-unsigned_byte.html
-9/10 conformance/textures/image/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html
+122/122 conformance/textures/image/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html
 226/226 conformance/textures/image_data/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
 226/226 conformance/textures/image_data/tex-2d-rgb-rgb-unsigned_byte.html
 282/282 conformance/textures/canvas/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html

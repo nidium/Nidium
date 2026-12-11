@@ -79,7 +79,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 329 of the 331 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 331 of the 333 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -815,7 +815,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
 - Tests: `tests/webgl` (the conformance tests of Khronos, see Tests). After a change of the binding:
   `tests/webgl/run.sh` and `tests/webgl/run.sh --version 2`, which fail when a page passes less checks than
   `cts.expected` (`cts2.expected`) says; `--update` records what got better, and the file is committed with the
-  change. 875 of the 940 pages of WebGL 1 and 1872 of the 2072 of WebGL 2 pass every check (`ROADMAP.md` has
+  change. 903 of the 940 pages of WebGL 1 and 1932 of the 2072 of WebGL 2 pass every check (`ROADMAP.md` has
   what the others miss); `CTS_VERSION=2` runs a page alone on a WebGL 2 context. A page alone, with what it prints:
   `CTS_PAGE=conformance/... CTS_VERBOSE=1 bin/nidium.app/Contents/MacOS/nidium tests/webgl/cts.nml`
   (with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`).
@@ -1092,7 +1092,12 @@ count isn't a goal). Ask before adding what no target application uses.
   - The surface is the only child of the canvas of the box, in its flow: out of the flow Yoga would place it
     in the closest parent that is positioned, which isn't its box.
   - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).
-  - Not done: `toDataURL()`, `toBlob()`, a WebGL `<canvas>` as a source of `drawImage()`,
+  - `toDataURL()` gives the bitmap as a PNG (`canvas.toDataURL()` of nidium, native: `JSCanvas::Snapshot()`
+    makes an image of what a 2D or a WebGL context has, the latter read by the CPU ; any other type asked
+    is a PNG too, as HTML allows), and an `<img>` loads a `data:` URL: `images.js` gives the bytes to the
+    `Image` of nidium (`image.src = arrayBuffer`). `drawImage()` takes a canvas with a WebGL context
+    (`Snapshot()` again): its drawing buffer, so nothing after a frame unless it's preserved.
+  - Not done: `toBlob()`, a JPEG from `toDataURL()`,
     `object-fit`, and in the 2D context: `getTransform()`, `Path2D`, `isPointInStroke()`,
     `createConicGradient()`, `filter`, the metrics of `measureText()` but `width`, a list of fonts (the first
     family is the font).

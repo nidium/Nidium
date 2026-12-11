@@ -643,6 +643,26 @@ window.addEventListener("load", async () => {
                                                      + `${inside.width}x${inside.height}`, "70x46 5,3 60x40");
         flowed.remove();
 
+        /* As a picture : toDataURL() gives a PNG, which an <img> loads from its URL */
+        const drawn = document.createElement("canvas"), reloaded = document.createElement("img");
+
+        drawn.width = 8;
+        drawn.height = 4;
+        check("a <canvas> nothing was drawn in, as a picture", `${drawn.toDataURL().slice(0, 22)} ${document.createElement("canvas").toDataURL().length > 30}`,
+              "data:image/png;base64, true");
+        drawn.getContext("2d").fillStyle = "rgb(0, 128, 255)";
+        drawn.getContext("2d").fillRect(0, 0, 4, 4);
+        await new Promise((resolve) => {
+            reloaded.onload = reloaded.onerror = resolve;
+            reloaded.src = drawn.toDataURL("image/png");
+        });
+
+        const pasted = document.createElement("canvas").getContext("2d");
+
+        pasted.drawImage(reloaded, 0, 0);
+        check("toDataURL() and an <img> of a data: URL", `${reloaded.naturalWidth}x${reloaded.naturalHeight} ${alpha(pasted, 1, 1)} ${alpha(pasted, 6, 1)}`,
+              "8x4 0,128,255,255 0,0,0,0");
+
         /* In a text (inline, as a <canvas> and an <img> are by default) : the sizes of CSS are the ones of its box */
         const line = document.createElement("p"), inText = document.createElement("canvas"), sized = document.createElement("canvas");
 

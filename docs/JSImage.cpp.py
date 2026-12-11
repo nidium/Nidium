@@ -42,7 +42,9 @@ FieldDoc( "Image.width", "Width of the image in pixels.",
     NO_Default
 )
 
-FieldDoc( "Image.src", "Path to the image files.",
+FieldDoc( "Image.src", """Path to the image file, or its bytes.
+
+An `ArrayBuffer` with the bytes of an image file (PNG, JPEG...) is decoded as the file would be: `load` or `error` comes later, as for a path.""",
     SeesDocs( "Image.src|Image.heigth|Image.width" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,

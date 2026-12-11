@@ -830,6 +830,30 @@ class HTMLCanvasElement extends HTMLElement {
         return context;
     }
 
+    /*
+        What the bitmap has, as a PNG in a data: URL : the type every canvas has, which is what any other
+        type gives too, as HTML says. A WebGL canvas gives its drawing buffer, which is empty after a
+        frame unless it's preserved ; a WebGPU one has nothing to read ("data:,").
+    */
+    toDataURL() {
+        const width = this.width, height = this.height;
+
+        if (NativeCanvas === null || !(width > 0 && height > 0)) {
+            return "data:,";
+        }
+
+        let surface = this[s_Surface];
+
+        if (surface === null) {
+            /* Nothing was drawn : a picture of this size with nothing in it */
+            surface = new NativeCanvas(width, height);
+            surface.setSurfaceSize(width, height);
+            surface.getContext("2d");
+        }
+
+        return surface.toDataURL();
+    }
+
     [s_AttrChanged](name, oldValue, value) {
         super[s_AttrChanged](name, oldValue, value);
 

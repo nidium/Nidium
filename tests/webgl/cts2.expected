@@ -39,9 +39,9 @@
 8/8 conformance/canvas/texture-bindings-unaffected-on-resize.html
 485/485 conformance/canvas/rapid-resizing.html
 5/5 conformance/canvas/viewport-unchanged-upon-resize.html
-3/4 conformance/canvas/canvas-test.html THREW
-1/2 conformance/canvas/draw-webgl-to-canvas-test.html THREW
-1/2 conformance/canvas/draw-static-webgl-to-multiple-canvas-test.html THREW
+16/16 conformance/canvas/canvas-test.html
+32/32 conformance/canvas/draw-webgl-to-canvas-test.html
+92/92 conformance/canvas/draw-static-webgl-to-multiple-canvas-test.html
 6/6 conformance/context/context-attribute-preserve-drawing-buffer-antialias.html
 5/5 conformance/context/context-size-change.html
 557/557 conformance/context/context-attributes-alpha-depth-stencil-antialias.html
@@ -50,14 +50,14 @@
 51/51 conformance/context/context-creation.html
 101/101 conformance/context/context-eviction-with-garbage-collection.html
 14/14 conformance/context/context-hidden-alpha.html
-0/1 conformance/canvas/webgl-to-2d-canvas.html THREW
+9/9 conformance/canvas/webgl-to-2d-canvas.html
 44/44 conformance/context/context-lost-restored.html
 195/195 conformance/context/context-lost.html
-0/1 conformance/context/context-attribute-preserve-drawing-buffer.html THREW
+4/4 conformance/context/context-attribute-preserve-drawing-buffer.html
 45/45 conformance/context/deleted-object-behavior.html
 94/94 conformance/context/incorrect-context-object-behaviour.html
 3/3 conformance/context/user-defined-properties-on-context.html
-5/6 conformance/context/premultiplyalpha-test.html
+71/73 conformance/context/premultiplyalpha-test.html
 10/10 conformance/context/zero-sized-canvas.html
 35/35 conformance/extensions/ext-clip-control.html
 31/31 conformance/extensions/ext-depth-clamp.html
@@ -133,9 +133,9 @@
 7/7 conformance/glsl/bugs/varying-arrays-should-not-be-reversed.html
 67/67 conformance/glsl/bugs/vector-matrix-constructor-scalarization.html
 4/4 conformance/glsl/bugs/vector-scalar-arithmetic-inside-loop.html
-0/0 conformance/canvas/to-data-url-test.html TIMEOUT
+49/49 conformance/canvas/to-data-url-test.html
 3/3 conformance/glsl/bugs/vector-scalar-arithmetic-inside-loop-complex.html
-0/0 conformance/canvas/to-data-url-after-composite.html TIMEOUT
+2/2 conformance/canvas/to-data-url-after-composite.html
 45/45 conformance/glsl/constructors/glsl-construct-vec2.html
 71/71 conformance/glsl/constructors/glsl-construct-vec3.html
 97/97 conformance/glsl/constructors/glsl-construct-vec4.html
@@ -592,7 +592,7 @@
 43/43 conformance/renderbuffers/depth-renderbuffer-initialization.html
 43/43 conformance/renderbuffers/stencil-renderbuffer-initialization.html
 2/2 conformance/rendering/bind-framebuffer-flush-bug.html
-0/2 conformance/rendering/clear-default-framebuffer-with-scissor-test.html
+1/2 conformance/rendering/clear-default-framebuffer-with-scissor-test.html
 2/2 conformance/rendering/canvas-alpha-bug.html
 3/3 conformance/rendering/color-mask-should-not-affect-antialiased-framebuffer-resolution.html
 17/17 conformance/rendering/culling.html
@@ -647,7 +647,7 @@
 2/2 conformance/textures/misc/cube-map-uploads-out-of-order.html
 109/109 conformance/textures/misc/format-filterable-renderable.html
 2/2 conformance/rendering/texture-switch-performance.html
-0/2 conformance/textures/misc/gl-pixelstorei.html
+29/29 conformance/textures/misc/gl-pixelstorei.html
 78/103 conformance/textures/misc/gl-teximage.html
 1/1 conformance/textures/misc/image-decoder-to-texture.html
 5/5 conformance/textures/misc/mipmap-fbo.html
@@ -660,7 +660,7 @@
 1/2 conformance/rendering/blending.html TIMEOUT
 10/10 conformance/textures/misc/tex-image-with-invalid-data.html
 33/33 conformance/textures/misc/tex-sub-image-2d-bad-args.html
-0/1 conformance/rendering/draw-webgl-to-canvas-2d-repeatedly.html TIMEOUT
+2/2 conformance/rendering/draw-webgl-to-canvas-2d-repeatedly.html
 2/2 conformance/textures/misc/tex-sub-image-2d.html
 6/6 conformance/textures/misc/texparameter-test.html
 7/7 conformance/textures/misc/texture-active-bind-2.html
@@ -671,7 +671,7 @@
 4/4 conformance/textures/misc/texture-copying-and-deletion.html
 9/9 conformance/textures/misc/texture-copying-feedback-loops.html
 16/16 conformance/textures/misc/texture-corner-case-videos.html
-0/0 conformance/textures/misc/canvas-teximage-after-multiple-drawimages.html TIMEOUT
+5/5 conformance/textures/misc/canvas-teximage-after-multiple-drawimages.html
 14/14 conformance/textures/misc/texture-cube-as-fbo-attachment.html
 6/6 conformance/textures/misc/texture-draw-with-2d-and-cube.html
 6/6 conformance/textures/misc/texture-hd-dpi.html
@@ -690,7 +690,7 @@
 17/65 conformance/textures/misc/video-rotation.html
 1122/1122 conformance/textures/canvas/tex-2d-rgb-rgb-unsigned_byte.html
 0/0 conformance/textures/misc/tex-image-svg-image-no-natural-width-and-height.html TIMEOUT
-0/0 conformance/textures/misc/tex-image-with-format-and-type.html TIMEOUT
+73/73 conformance/textures/misc/tex-image-with-format-and-type.html
 282/282 conformance/textures/canvas/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
 282/282 conformance/textures/canvas/tex-2d-rgba-rgba-unsigned_short_5_5_5_1.html
 282/282 conformance/textures/canvas/tex-2d-rgba-rgba-unsigned_short_4_4_4_4.html
@@ -706,14 +706,14 @@
 451/451 conformance/textures/canvas_sub_rectangle/tex-2d-alpha-alpha-unsigned_byte.html
 451/451 conformance/textures/canvas_sub_rectangle/tex-2d-luminance-luminance-unsigned_byte.html
 451/451 conformance/textures/canvas_sub_rectangle/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html
-25/26 conformance/textures/image/tex-2d-rgb-rgb-unsigned_byte.html
-25/26 conformance/textures/image/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
-25/26 conformance/textures/image/tex-2d-rgba-rgba-unsigned_byte.html
-25/26 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_4_4_4_4.html
-25/26 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_5_5_5_1.html
-25/26 conformance/textures/image/tex-2d-luminance-luminance-unsigned_byte.html
-25/26 conformance/textures/image/tex-2d-alpha-alpha-unsigned_byte.html
-25/26 conformance/textures/image/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html
+170/170 conformance/textures/image/tex-2d-rgb-rgb-unsigned_byte.html
+170/170 conformance/textures/image/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
+170/170 conformance/textures/image/tex-2d-rgba-rgba-unsigned_byte.html
+170/170 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_4_4_4_4.html
+170/170 conformance/textures/image/tex-2d-rgba-rgba-unsigned_short_5_5_5_1.html
+170/170 conformance/textures/image/tex-2d-luminance-luminance-unsigned_byte.html
+170/170 conformance/textures/image/tex-2d-alpha-alpha-unsigned_byte.html
+170/170 conformance/textures/image/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html
 674/674 conformance/textures/image_data/tex-2d-rgb-rgb-unsigned_byte.html
 674/674 conformance/textures/image_data/tex-2d-rgb-rgb-unsigned_short_5_6_5.html
 674/674 conformance/textures/image_data/tex-2d-rgba-rgba-unsigned_byte.html
@@ -722,9 +722,9 @@
 674/674 conformance/textures/image_data/tex-2d-luminance-luminance-unsigned_byte.html
 674/674 conformance/textures/image_data/tex-2d-alpha-alpha-unsigned_byte.html
 674/674 conformance/textures/image_data/tex-2d-luminance_alpha-luminance_alpha-unsigned_byte.html
-0/1 conformance/textures/misc/tex-video-using-tex-unit-non-zero.html TIMEOUT
+7/7 conformance/textures/misc/tex-video-using-tex-unit-non-zero.html
 0/1 conformance/textures/misc/texture-video-transparent.html TIMEOUT
-0/1 conformance/textures/misc/png-image-types.html TIMEOUT
+113/113 conformance/textures/misc/png-image-types.html
 0/0 conformance/textures/svg_image/tex-2d-rgb-rgb-unsigned_byte.html TIMEOUT
 0/0 conformance/textures/svg_image/tex-2d-rgb-rgb-unsigned_short_5_6_5.html TIMEOUT
 0/0 conformance/textures/svg_image/tex-2d-rgba-rgba-unsigned_byte.html TIMEOUT
@@ -1282,41 +1282,41 @@
 513/513 conformance2/textures/canvas_sub_rectangle/tex-3d-rgba16f-rgba-half_float.html
 513/513 conformance2/textures/canvas_sub_rectangle/tex-3d-rgba32f-rgba-float.html
 513/513 conformance2/textures/canvas_sub_rectangle/tex-3d-rgba16f-rgba-float.html
-25/26 conformance2/textures/image/tex-2d-r8-red-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-r8-red-unsigned_byte.html
 513/513 conformance2/textures/canvas_sub_rectangle/tex-3d-rgba8ui-rgba_integer-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-r16f-red-half_float.html
-25/26 conformance2/textures/image/tex-2d-r16f-red-float.html
-25/26 conformance2/textures/image/tex-2d-r32f-red-float.html
-25/26 conformance2/textures/image/tex-2d-r8ui-red_integer-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rg8-rg-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rg16f-rg-float.html
-25/26 conformance2/textures/image/tex-2d-rg16f-rg-half_float.html
-25/26 conformance2/textures/image/tex-2d-rg32f-rg-float.html
-25/26 conformance2/textures/image/tex-2d-rg8ui-rg_integer-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgb8-rgb-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-srgb8-rgb-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgb565-rgb-unsigned_short_5_6_5.html
-25/26 conformance2/textures/image/tex-2d-r11f_g11f_b10f-rgb-half_float.html
-25/26 conformance2/textures/image/tex-2d-r11f_g11f_b10f-rgb-unsigned_int_10f_11f_11f_rev.html
-25/26 conformance2/textures/image/tex-2d-rgb565-rgb-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-r11f_g11f_b10f-rgb-float.html
-25/26 conformance2/textures/image/tex-2d-rgb9_e5-rgb-half_float.html
-25/26 conformance2/textures/image/tex-2d-rgb16f-rgb-float.html
-25/26 conformance2/textures/image/tex-2d-rgb9_e5-rgb-float.html
-25/26 conformance2/textures/image/tex-2d-rgb16f-rgb-half_float.html
-25/26 conformance2/textures/image/tex-2d-rgb32f-rgb-float.html
-25/26 conformance2/textures/image/tex-2d-rgb8ui-rgb_integer-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgba8-rgba-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgb5_a1-rgba-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgb10_a2-rgba-unsigned_int_2_10_10_10_rev.html
-25/26 conformance2/textures/image/tex-2d-rgb5_a1-rgba-unsigned_short_5_5_5_1.html
-25/26 conformance2/textures/image/tex-2d-rgba4-rgba-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgba4-rgba-unsigned_short_4_4_4_4.html
-25/26 conformance2/textures/image/tex-2d-srgb8_alpha8-rgba-unsigned_byte.html
-25/26 conformance2/textures/image/tex-2d-rgba16f-rgba-half_float.html
-25/26 conformance2/textures/image/tex-2d-rgba32f-rgba-float.html
-25/26 conformance2/textures/image/tex-2d-rgba16f-rgba-float.html
-25/26 conformance2/textures/image/tex-2d-rgba8ui-rgba_integer-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-r16f-red-half_float.html
+170/170 conformance2/textures/image/tex-2d-r16f-red-float.html
+170/170 conformance2/textures/image/tex-2d-r32f-red-float.html
+170/170 conformance2/textures/image/tex-2d-r8ui-red_integer-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rg8-rg-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rg16f-rg-float.html
+170/170 conformance2/textures/image/tex-2d-rg16f-rg-half_float.html
+170/170 conformance2/textures/image/tex-2d-rg32f-rg-float.html
+170/170 conformance2/textures/image/tex-2d-rg8ui-rg_integer-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgb8-rgb-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-srgb8-rgb-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgb565-rgb-unsigned_short_5_6_5.html
+170/170 conformance2/textures/image/tex-2d-r11f_g11f_b10f-rgb-half_float.html
+170/170 conformance2/textures/image/tex-2d-r11f_g11f_b10f-rgb-unsigned_int_10f_11f_11f_rev.html
+170/170 conformance2/textures/image/tex-2d-rgb565-rgb-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-r11f_g11f_b10f-rgb-float.html
+170/170 conformance2/textures/image/tex-2d-rgb9_e5-rgb-half_float.html
+170/170 conformance2/textures/image/tex-2d-rgb16f-rgb-float.html
+170/170 conformance2/textures/image/tex-2d-rgb9_e5-rgb-float.html
+170/170 conformance2/textures/image/tex-2d-rgb16f-rgb-half_float.html
+170/170 conformance2/textures/image/tex-2d-rgb32f-rgb-float.html
+170/170 conformance2/textures/image/tex-2d-rgb8ui-rgb_integer-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgba8-rgba-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgb5_a1-rgba-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgb10_a2-rgba-unsigned_int_2_10_10_10_rev.html
+170/170 conformance2/textures/image/tex-2d-rgb5_a1-rgba-unsigned_short_5_5_5_1.html
+170/170 conformance2/textures/image/tex-2d-rgba4-rgba-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgba4-rgba-unsigned_short_4_4_4_4.html
+170/170 conformance2/textures/image/tex-2d-srgb8_alpha8-rgba-unsigned_byte.html
+170/170 conformance2/textures/image/tex-2d-rgba16f-rgba-half_float.html
+170/170 conformance2/textures/image/tex-2d-rgba32f-rgba-float.html
+170/170 conformance2/textures/image/tex-2d-rgba16f-rgba-float.html
+170/170 conformance2/textures/image/tex-2d-rgba8ui-rgba_integer-unsigned_byte.html
 218/218 conformance2/textures/image/tex-3d-r8-red-unsigned_byte.html
 218/218 conformance2/textures/image/tex-3d-r16f-red-half_float.html
 218/218 conformance2/textures/image/tex-3d-r16f-red-float.html

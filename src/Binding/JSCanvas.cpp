@@ -13,6 +13,7 @@
 #include "Graphics/SkiaContext.h"
 #include "Graphics/Canvas3DContext.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/Image.h"
 #include "Graphics/YogaEnums.h"
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
@@ -23,6 +24,7 @@
 #endif
 #include "Binding/JSEvents.h"
 #include "Binding/JSUtils.h"
+#include "Core/Utils.h"
 
 #include "Binding/JSApi.h"
 
@@ -251,6 +253,88 @@ void JSCanvas::JS_setLayoutPosition(double left, double top)
 bool JSCanvas::JS_setSurfaceSize(int32_t width, int32_t height)
 {
     return m_CanvasHandler->setSurfaceSize(width, height);
+}
+
+Graphics::Image *JSCanvas::Snapshot(Graphics::CanvasContext *context)
+{
+    if (context == nullptr) {
+        return nullptr;
+    }
+
+    switch (context->getContextType()) {
+        case CanvasContext::CONTEXT_2D: {
+            sk_sp<SkSurface> surface = static_cast<Canvas2DContext *>(context)->getSkiaContext()->getSurface();
+
+            return surface ? Graphics::Image::CreateFromSurface(surface) : nullptr;
+        }
+        case CanvasContext::CONTEXT_WEBGL: {
+            /*
+                The drawing buffer, as readPixels() gives it : the rows from
+                the bottom, and colors that are what the application wrote
+                (multiplied by their alpha unless it said otherwise)
+            */
+            Canvas3DContext *webgl = static_cast<Canvas3DContext *>(context);
+            int width = 0, height = 0;
+
+            webgl->getSize(&width, &height);
+
+            const uint8_t *pixels = width > 0 && height > 0 ? webgl->getPixels() : nullptr;
+
+            if (pixels == nullptr) {
+                return nullptr;
+            }
+
+            const Canvas3DContext::Attributes &attributes = webgl->getAttributes();
+            size_t rowBytes  = static_cast<size_t>(width) * 4;
+            sk_sp<SkData> data = SkData::MakeUninitialized(rowBytes * height);
+            uint8_t *rows    = static_cast<uint8_t *>(data->writable_data());
+
+            for (int row = 0; row < height; row++) {
+                memcpy(rows + row * rowBytes, pixels + (height - 1 - row) * rowBytes, rowBytes);
+            }
+
+            SkImageInfo info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType,
+                                                 !attributes.alpha ? kOpaque_SkAlphaType
+                                                 : attributes.premultipliedAlpha ? kPremul_SkAlphaType
+                                                                                 : kUnpremul_SkAlphaType);
+
+            return Graphics::Image::CreateFromSkImage(SkImages::RasterFromData(info, data, rowBytes));
+        }
+        default:
+            return nullptr;
+    }
+}
+
+/*
+    toDataURL() : what the canvas has, as a PNG in a data: URL (the one type
+    HTML asks for). "data:," when it has nothing to read.
+*/
+JSString *JSCanvas::JS_toDataURL(JSContext *cx)
+{
+    static const char kEmpty[]  = "data:,";
+    static const char kPrefix[] = "data:image/png;base64,";
+    Graphics::Image *image = Snapshot(m_CanvasHandler->getContext());
+    sk_sp<SkData> png      = image ? image->getPNG() : nullptr;
+
+    delete image;
+
+    if (!png || png->size() == 0) {
+        return JS_NewStringCopyZ(cx, kEmpty);
+    }
+
+    char *encoded = Core::Utils::B64Encode(png->bytes(), png->size());
+
+    if (encoded == nullptr) {
+        JS_ReportOutOfMemory(cx);
+        return nullptr;
+    }
+
+    std::string url(kPrefix);
+
+    url += encoded;
+    free(encoded);
+
+    return JS_NewStringCopyN(cx, url.data(), url.size());
 }
 
 /*
@@ -2018,6 +2102,7 @@ JSFunctionSpec *JSCanvas::ListMethods()
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutPosition),
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutLength),
         CLASSMAPPER_FN_TYPED(JSCanvas, setSurfaceSize),
+        CLASSMAPPER_FN_TYPED(JSCanvas, toDataURL),
         JS_FS_END
     };
 

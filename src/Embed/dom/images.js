@@ -54,7 +54,12 @@ function get(url, changed = null) {
             image.addEventListener("error", () => done(FAILED));
 
             try {
-                image.src = url;
+                if (/^data:/i.test(url)) {
+                    /* The file is in the URL : the Image of nidium takes its bytes */
+                    image.src = dataBytes(url).buffer;
+                } else {
+                    image.src = url;
+                }
             } catch (e) {
                 done(FAILED);
             }
@@ -66,6 +71,32 @@ function get(url, changed = null) {
     }
 
     return entry;
+}
+
+/*
+    The bytes of a data: URL (what canvas.toDataURL() gives) : in base64, or as text with what isn't
+    ASCII in percents. Throws when it's neither.
+*/
+function dataBytes(url) {
+    const comma = url.indexOf(",");
+
+    if (comma < 0) {
+        throw new TypeError("Not a data: URL");
+    }
+
+    const body = decodeURIComponent(url.slice(comma + 1));
+
+    if (!/;\s*base64\s*$/i.test(url.slice(5, comma))) {
+        return new TextEncoder().encode(body);
+    }
+
+    const binary = atob(body), bytes = new Uint8Array(binary.length);
+
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+
+    return bytes;
 }
 
 /* Forgets the images : the ones that changed on disk are read again */

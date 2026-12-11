@@ -945,22 +945,23 @@ bool Canvas2DContext::JS_drawImage(JSContext *cx, JS::CallArgs &args)
             return false;
         }
     }
-    /* The image is a Canvas */
-    /*
-        TODO: work with WebGL canvas
-    */
+    /* The image is a Canvas : what its context has now, 2D or WebGL */
     if (jsimage && JSCanvas::InstanceOf(jsimage)) {
         CanvasContext *drawctx = JSCanvas::GetInstanceUnsafe(jsimage)->getHandler()->getContext();
 
-        if (drawctx == NULL
-            || drawctx->getContextType() != CanvasContext::CONTEXT_2D) {
-            JS_ReportErrorUTF8(
-                cx, "Invalid image canvas (must be backed by a 2D context)");
+        if (drawctx == NULL || (drawctx->getContextType() != CanvasContext::CONTEXT_2D
+                                && drawctx->getContextType() != CanvasContext::CONTEXT_WEBGL)) {
+            JS_ReportErrorUTF8(cx, "Invalid image canvas (must be backed by a 2D or a WebGL context)");
             return false;
         }
-        image = Image::CreateFromSurface((static_cast<Canvas2DContext *>(drawctx))
-                              ->getSkiaContext()
-                              ->getSurface());
+
+        image = JSCanvas::Snapshot(drawctx);
+
+        if (image == NULL) {
+            /* Nothing to read : nothing to draw */
+            return true;
+        }
+
         need_free = 1;
     } else if (!jsimage || !JSImage::InstanceOf(jsimage)
                || (image = JSImage::JSObjectToImage(jsimage)) == NULL) {

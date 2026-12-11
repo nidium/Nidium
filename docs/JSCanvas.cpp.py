@@ -153,6 +153,23 @@ ctx.fillRect(0, 0, 10, 10);
     ReturnDoc( "false for a canvas that got a context before (nothing changes)", "boolean" )
 )
 
+FunctionDoc( "Canvas.toDataURL", """What the canvas has, as a PNG in a `data:` URL.
+
+A canvas with a 2D context gives its surface, one with a WebGL context its drawing buffer (which is empty after a frame when `preserveDrawingBuffer` is false). The picture has the pixels of the surface: twice the size of the canvas on a display with a ratio of 2, unless 'Canvas.setSurfaceSize' gave it its own.
+A canvas without context, or with a WebGPU one, has nothing to read: the result is `"data:,"`.""",
+    SeesDocs( "Canvas.getContext|Canvas.setSurfaceSize|Image.src" ),
+    [ExampleDoc("""var canvas = new Canvas(200, 100);
+var ctx = canvas.getContext("2d");
+ctx.fillStyle = "red";
+ctx.fillRect(0, 0, 100, 100);
+var url = canvas.toDataURL();
+console.log(url.slice(0, 22)); // data:image/png;base64,
+""")],
+    IS_Dynamic, IS_Public, IS_Slow,
+    NO_Params,
+    ReturnDoc( "The URL", "string" )
+)
+
 FunctionDoc( "Canvas.removeFromParent", """Detach a canvas from it's parent canvas.
 
 If the canvas does not have a parent, this method does nothing.

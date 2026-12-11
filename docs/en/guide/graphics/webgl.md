@@ -33,6 +33,9 @@ gl.clear(gl.COLOR_BUFFER_BIT);
   buffer again, and what it draws next is all the next frame shows. Either can ask for the other
   (`{ preserveDrawingBuffer: false }`, or `true`). While nothing is drawn the canvas keeps showing its last
   picture; `readPixels()` after a frame reads the empty buffer, as on the web.
+- `canvas.toDataURL()` gives the drawing buffer as a PNG, and a 2D context draws it with
+  `drawImage(canvas, ...)`: both read it with the CPU, and both read an empty buffer after a frame when it
+  isn't preserved (do it in the callback that drew).
 - Another size (the `width` or `height` of the canvas) gives another drawing buffer, empty. Nothing else
   changes, as in a browser: the viewport stays what it was, call `gl.viewport()`. A size the GPU can't have
   gives a smaller buffer: read `gl.drawingBufferWidth` and `gl.drawingBufferHeight`.
@@ -157,4 +160,4 @@ the objects made before are the ones of no context anymore.
 
 - `EXT_disjoint_timer_query` (and `EXT_disjoint_timer_query_webgl2`): timer queries tell about the GPU of who
   runs the application. `OVR_multiview2`, which ANGLE doesn't have on Metal.
-- A canvas with a WebGL context as the source of `drawImage()` in a standard application.
+- `toBlob()`, and anything but a PNG from `toDataURL()`.

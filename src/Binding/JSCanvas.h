@@ -15,6 +15,8 @@ class UIInterface;
 }
 namespace Graphics {
 class CanvasHandler;
+class CanvasContext;
+class Image;
 }
 namespace Binding {
 
@@ -72,6 +74,13 @@ public:
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
+    /*
+        What a context has now, as an image to delete : the surface of a 2D
+        context, the drawing buffer of a WebGL one (read by the CPU). Null
+        when there is nothing to read (no context, a WebGPU one).
+    */
+    static Graphics::Image *Snapshot(Graphics::CanvasContext *context);
+
     NIDIUM_DECL_JSTRACER();
 
     /* The handler has a copy of m_Instance */
@@ -84,6 +93,7 @@ protected:
     void JS_setLayoutPosition(double left, double top);
     void JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value);
     bool JS_setSurfaceSize(int32_t width, int32_t height);
+    JSString *JS_toDataURL(JSContext *cx);
     NIDIUM_DECL_JSGETTER(layoutWidth);
     NIDIUM_DECL_JSGETTER(layoutHeight);
     NIDIUM_DECL_JSGETTER(layoutLeft);
