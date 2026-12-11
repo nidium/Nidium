@@ -433,9 +433,22 @@ void Canvas3DContext::flush()
     GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, m_GLObjects.fbo_sampled));
     GL_CALL(BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_GLObjects.fbo));
 
+    /* The scissor of the application clips a blit too : only its part was copied */
+    GLboolean scissor = GL_FALSE;
+
+    GL_CALL_RET(IsEnabled(GL_SCISSOR_TEST), scissor);
+
+    if (scissor) {
+        GL_CALL(Disable(GL_SCISSOR_TEST));
+    }
+
     GL_CALL(BlitFramebuffer(0, 0, m_Device.width, m_Device.height, 0, 0,
                             m_Device.width, m_Device.height,
                             GL_COLOR_BUFFER_BIT, GL_NEAREST));
+
+    if (scissor) {
+        GL_CALL(Enable(GL_SCISSOR_TEST));
+    }
 
     /* Could be one created by the application */
     GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, current));
