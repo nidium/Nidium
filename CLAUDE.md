@@ -743,7 +743,8 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   False is two surfaces (`ANGLEContext::Attributes::preserve`): the one that is drawn in and the one that is
   shown. A frame that finds something was drawn (`Canvas3DContext::composeImage()`, `m_Drawn`) exchanges
   them (`ANGLEContext::present()`) and clears the one the application gets (`resetDrawingBuffer()`: color,
-  depth and stencil, its state left as it is). "Drawn" is what `rules.DRAWS` names (`clear()`, the draw
+  depth and stencil, its state left as it is); one that finds nothing drawn only flushes, so that what was
+  asked gets to the GPU (a sync object, a query). "Drawn" is what `rules.DRAWS` names (`clear()`, the draw
   calls, `blitFramebuffer()`) while the drawing buffer is the framebuffer (`WebGLContext::drew()`), not any
   call as for a buffer that is preserved: what only reads after a frame sees the empty buffer and the
   canvas keeps showing its picture, which the window can be drawn again from. Each surface has its depth,

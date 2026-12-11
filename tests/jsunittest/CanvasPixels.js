@@ -876,7 +876,19 @@ Tests.registerAsync("WebGL drawing buffer that isn't preserved", function(next) 
                 return;
             }
 
-            done();
+            // What draws nothing is sent to the GPU all the same : a sync object ends
+            var gl = contexts[1], sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+            readScreen(function() {
+                try {
+                    Assert.equal(gl.getSyncParameter(sync, gl.SYNC_STATUS), gl.SIGNALED, "A sync object, nothing drawn");
+                } catch (e) {
+                    done(e);
+                    return;
+                }
+
+                done();
+            });
         });
     });
 }, 4000);

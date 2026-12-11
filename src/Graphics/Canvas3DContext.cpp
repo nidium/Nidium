@@ -182,6 +182,13 @@ sk_sp<SkImage> Canvas3DContext::composeImage(Composed *info)
             if (m_ANGLE->present() && this->useANGLE()) {
                 this->resetDrawingBuffer();
             }
+        } else {
+            /*
+                Nothing to show, but what was asked goes to the GPU as it
+                does when the web gets back to its loop : a sync object or
+                a query nothing flushed would never be done
+            */
+            this->flush();
         }
 
         info->content = m_ContentVersion;
