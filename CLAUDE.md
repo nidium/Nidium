@@ -564,7 +564,7 @@ specification, canvases with a `webgpu` context, and three.js drawing with its W
 - **The bindings are generated** when nidium is built, by `tools/webgpu/generate.py`, into
   `build/<preset>/src/gen/Binding/JSWebGPUGenerated.{h,cpp}`, from two files that come with Dawn:
   `third_party/gpuweb/webgpu.idl` (the interface of the specification: what JS sees) and `src/dawn/dawn.json`
-  (the C API of Dawn, the file its own headers are generated from). `idl.py` parses the Web IDL the
+  (the C API of Dawn, the file its own headers are generated from). `tools/webidl/idl.py` parses the Web IDL the
   specification uses, and stops on what it doesn't know. The two descriptions are paired by their names
   without case, spaces nor dashes (`canon()`) and by their types.
   - `tools/webgpu/rules.py` has everything that isn't deduced: what is written by hand (`CUSTOM`,

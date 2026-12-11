@@ -1,9 +1,11 @@
 """
-    A parser for the part of Web IDL that webgpu.idl uses.
+    A parser for the part of Web IDL that the specifications nidium generates
+    bindings from use : webgpu.idl (tools/webgpu), webgl.idl, webgl2.idl and
+    the extensions of WebGL (tools/webgl).
 
     parse(text) returns an Idl : interfaces (their partial definitions and the
     mixins they include merged), dictionaries, enums, typedefs and namespaces.
-    Whatever isn't understood is a SyntaxError : a newer webgpu.idl that uses
+    Whatever isn't understood is a SyntaxError : a newer file that uses
     something else of the language must not be read wrong.
 """
 
@@ -111,7 +113,8 @@ class Idl:
 
 
 class Parser:
-    def __init__(self, text):
+    def __init__(self, text, source="idl"):
+        self.source = source
         self.tokens = []
         pos = 0
 
@@ -120,7 +123,7 @@ class Parser:
 
             if not match:
                 line = text.count("\n", 0, pos) + 1
-                raise SyntaxError("webgpu.idl:%d: unexpected %r" % (line, text[pos:pos + 20]))
+                raise SyntaxError("%s:%d: unexpected %r" % (source, line, text[pos:pos + 20]))
 
             if match.lastgroup != "space":
                 self.tokens.append((match.lastgroup, match.group(), text.count("\n", 0, pos) + 1))
@@ -139,9 +142,9 @@ class Parser:
     def fail(self, expected):
         if self.pos < len(self.tokens):
             kind, text, line = self.tokens[self.pos]
-            raise SyntaxError("webgpu.idl:%d: %s expected, got %r" % (line, expected, text))
+            raise SyntaxError("%s:%d: %s expected, got %r" % (self.source, line, expected, text))
 
-        raise SyntaxError("webgpu.idl: %s expected at the end" % expected)
+        raise SyntaxError("%s: %s expected at the end" % (self.source, expected))
 
     def next(self):
         if self.pos >= len(self.tokens):
@@ -397,7 +400,7 @@ class Parser:
         # The members of a mixin are the ones of what includes it
         for target, mixin in idl.includes:
             if mixin not in idl.mixins:
-                raise SyntaxError("webgpu.idl: %s includes %s, which isn't defined" % (target, mixin))
+                raise SyntaxError("%s: %s includes %s, which isn't defined" % (self.source, target, mixin))
 
             if target in idl.interfaces:
                 idl.interfaces[target].members += idl.mixins[mixin].members
@@ -406,5 +409,6 @@ class Parser:
     # }}}
 
 
-def parse(text):
-    return Parser(text).parse()
+def parse(text, source="idl"):
+    """ |source| : the name of the file, for the errors """
+    return Parser(text, source).parse()

@@ -257,7 +257,7 @@ if(NIDIUM_WEBGPU)
     add_custom_command(
         OUTPUT ${webgpu_gen}/Binding/JSWebGPUGenerated.cpp ${webgpu_gen}/Binding/JSWebGPUGenerated.h
         COMMAND ${Python3_EXECUTABLE} -B ${webgpu_tool}/generate.py ${webgpu_inputs} ${webgpu_gen}/Binding
-        DEPENDS ${webgpu_tool}/generate.py ${webgpu_tool}/idl.py ${webgpu_tool}/rules.py ${webgpu_inputs}
+        DEPENDS ${webgpu_tool}/generate.py ${CMAKE_SOURCE_DIR}/tools/webidl/idl.py ${webgpu_tool}/rules.py ${webgpu_inputs}
         COMMENT "Generating the WebGPU bindings"
         VERBATIM)
 

@@ -22,6 +22,8 @@ import os
 import sys
 
 sys.dont_write_bytecode = True
+# The parser of Web IDL, shared with tools/webgl
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "webidl"))
 
 import idl as webidl
 import rules
@@ -1160,7 +1162,7 @@ def main(argv):
         return 2
 
     with open(argv[1]) as f:
-        idl = webidl.parse(f.read())
+        idl = webidl.parse(f.read(), os.path.basename(argv[1]))
 
     with open(argv[2]) as f:
         dawn = json.load(f)
