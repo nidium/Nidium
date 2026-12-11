@@ -178,6 +178,11 @@
         };
     }
 
+    /* window.name : a script in strict mode that assigns "name" without declaring it counts on it */
+    if (!("name" in globalThis)) {
+        globalThis.name = "";
+    }
+
     /* The display, for the pages that compare it with what WebGL can draw */
     if (globalThis.screen === undefined) {
         globalThis.screen = { width: globalThis.innerWidth, height: globalThis.innerHeight, colorDepth: 24, pixelDepth: 24 };
@@ -338,6 +343,24 @@
 
     let building = false;
 
+    /*
+        An element with an id is a property of the window of its page (<canvas id="canvas"> is
+        "canvas" for the scripts), unless something has this name already
+    */
+    function named(element) {
+        const id = element.getAttribute("id");
+
+        if (id && !(id in globalThis)) {
+            Object.defineProperty(globalThis, id, {
+                configurable: true,
+                get: () => document.getElementById(id) || undefined,
+                set(value) {
+                    Object.defineProperty(globalThis, id, { value, writable: true, configurable: true, enumerable: true });
+                }
+            });
+        }
+    }
+
     function build(steps) {
         const stack = [document.body];
 
@@ -365,6 +388,7 @@
 
                     (parent || document.body).appendChild(element);
                     stack.push(element);
+                    named(element);
                     break;
                 }
                 case "close":

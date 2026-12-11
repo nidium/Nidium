@@ -108,7 +108,12 @@ class Page(HTMLParser):
             attrs, text = self.script
             self.script = None
 
-            if attrs.get("type", "").strip().lower() in SCRIPT_TYPES:
+            # A script that says another language isn't run either (language="x-shader/x-vertex")
+            language = attrs.get("language", "").strip().lower()
+            runs = attrs.get("type", "").strip().lower() in SCRIPT_TYPES and (
+                "type" in attrs or language == "" or language.startswith("javascript"))
+
+            if runs:
                 step = ["script", attrs, None]
 
                 if "src" not in attrs:
