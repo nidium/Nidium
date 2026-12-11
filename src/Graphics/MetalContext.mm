@@ -5,6 +5,7 @@
 */
 #include "Graphics/MetalContext.h"
 
+#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
@@ -343,8 +344,18 @@ void MetalContext::present(GrDirectContext *gr)
         [CATransaction setDisableActions:YES];
         layer.contents = (id)current.m_IOSurface;
         [CATransaction commit];
-        /* The loop of nidium never goes back to the one of AppKit, which would send it */
-        [CATransaction flush];
+
+        /*
+            The loop of nidium never goes back to the one of AppKit, which
+            would send it. But while the user resizes the window, this frame
+            is drawn from inside AppKit's loop, and AppKit sends it with the
+            new size of the window : sent before, the window server would
+            stretch it to the old size for a moment (the elements far from
+            the left edge would wobble).
+        */
+        if (!((NSView *)m_View).inLiveResize) {
+            [CATransaction flush];
+        }
 
         current.m_PresentedAt = ++m_Presents;
     }

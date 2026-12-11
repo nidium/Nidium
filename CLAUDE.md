@@ -862,7 +862,8 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
   `e.start`: its caret) until it's typed; an empty one ends it. `window.setTextInputArea(x, y, w, h)` tells the
   system where the caret is, for what it shows next to it.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size). The root canvas
-  follows, the layout is computed again and a frame is drawn at each step of the resize. Elements get a `resize` event; a
+  follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
+  it with the new size of the window: sent before, it was stretched for a moment and elements wobbled). Elements get a `resize` event; a
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
 - `getDimensions()` gives NaN after `bringToFront()` (or before the first layout), until the next frame: read it first.
 - Some names are taken on elements: `text` (read-only), `id`, `shader()`, `show()`, `hide()`, `clear()`...
