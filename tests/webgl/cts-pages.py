@@ -128,6 +128,24 @@ class Page(HTMLParser):
             self.steps.append(["text", data])
 
 
+def write(name, text):
+    """A file that has this text already is left alone, and another one is replaced at once : a run
+    that reads the pages while this one makes them again (two run.sh) always finds a whole file."""
+    try:
+        with open(name, encoding="utf-8") as current:
+            if current.read() == text:
+                return
+    except (OSError, UnicodeDecodeError):
+        pass
+
+    temporary = "%s.%d.tmp" % (name, os.getpid())
+
+    with open(temporary, "w", encoding="utf-8") as script:
+        script.write(text)
+
+    os.replace(temporary, name)
+
+
 def main():
     root, out, version = sys.argv[1], sys.argv[2], version_tuple(sys.argv[3])
     pages = []
@@ -144,8 +162,7 @@ def main():
             count[0] += 1
             name = "%s.%d.js" % (target, count[0])
 
-            with open(name, "w", encoding="utf-8") as script:
-                script.write(text)
+            write(name, text)
 
             return "%s.%d.js" % (page, count[0])
 
@@ -156,8 +173,8 @@ def main():
 
         parser.close()
 
-        with open(target + ".page.js", "w", encoding="utf-8") as script:
-            script.write("globalThis.__ctsPage = %s;\n" % json.dumps({"steps": parser.steps, "onload": parser.onload}))
+        write(target + ".page.js",
+              "globalThis.__ctsPage = %s;\n" % json.dumps({"steps": parser.steps, "onload": parser.onload}))
 
         print(page)
 

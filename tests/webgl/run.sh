@@ -46,17 +46,19 @@ esac
 
 case "$options" in *--verbose*) export CTS_VERBOSE=1 ;; esac
 
-rm -rf gen
+# gen/ is kept from one run to the next, and each run has its list : two runs at once (two builds) must
+# not take the pages of each other away
 mkdir -p gen
+pages=$(mktemp)
 # The pages are files of somebody else : read without the directory of the script nor the environment
-python3 -I cts-pages.py khronos/sdk/tests gen "$list" > gen/pages.txt || exit 1
+python3 -I cts-pages.py khronos/sdk/tests gen "$list" > "$pages" || exit 1
 
 results=$(mktemp)
 start=$(date +%s)
-grep -F -- "$filter" gen/pages.txt | xargs -P "$jobs" -n 1 ./cts-one.sh > "$results"
+grep -F -- "$filter" "$pages" | xargs -P "$jobs" -n 1 ./cts-one.sh > "$results"
 # In the order of the list, whatever ended first
 python3 -I cts-report.py "$results" "$expected" $options
 status=$?
 echo "CTS seconds=$(( $(date +%s) - start ))"
-rm -f "$results"
+rm -f "$results" "$pages"
 exit $status
