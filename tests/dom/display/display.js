@@ -375,6 +375,11 @@ window.addEventListener("load", async () => {
         check("an image keeps its proportions", `${where.width}x${where.height} ${img.naturalWidth}x${img.naturalHeight} ${img.complete}`,
               "40x20 4x2 true");
         check("and is drawn", pixel(where.aleft + 5, where.atop + 10) + " " + pixel(where.aleft + 35, where.atop + 10), "255,0,0 0,0,255");
+        where = placeOf("round");
+        check("an image that paints nothing else has its round corners", pixel(where.aleft + 5, where.atop + 10) + " " + pixel(where.aleft + 1, where.atop + 1),
+              "255,0,0 240,240,240");
+        where = placeOf("unseen");
+        check("an image that is hidden isn't drawn", pixel(where.aleft + 5, where.atop + 10), "240,240,240");
 
         where = placeOf("sides");
         check("borders that differ", pixel(where.aleft + 6, where.atop + 10) + " " + pixel(where.aleft + 20, where.atop + 2)

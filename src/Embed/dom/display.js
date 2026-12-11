@@ -2937,6 +2937,10 @@ class Display {
     paintImage(box, ctx, width, height) {
         let picture;
 
+        if (valueOf(box.style, "visibility") !== "visible") {
+            return;
+        }
+
         if (box.node[s_Local] === "video") {
             picture = media.pictureOf(box.node);
 
@@ -2960,8 +2964,13 @@ class Display {
             return;
         }
 
-        const paint = paintOf(box.style);
-        let radius = paint === null ? 0 : (paint.radiusPercent ? Math.min(width, height) * paint.radius / 100 : paint.radius);
+        /* Its corners are round whether the box paints something else or not */
+        const corner = valueOf(box.style, "border-top-left-radius");
+        let radius = parseFloat(corner) || 0;
+
+        if (corner.indexOf("%") != -1) {
+            radius = Math.min(width, height) * radius / 100;
+        }
 
         radius = Math.max(Math.min(radius, width / 2, height / 2) - insets.left, 0);
 
