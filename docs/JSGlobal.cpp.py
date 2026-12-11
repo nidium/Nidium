@@ -53,8 +53,10 @@ FunctionDoc( "global.load", """Load the specified script in a synchronous way.
 The given JavaScript file will be loaded in the global scope. That is, every variables defined in it will be defined on the global scope.
 
 This function is only available if the nidium application is running a NML file that was loaded from a local source (e.g. file://)
-The 'path' is relative to the NML file that run the current application.""",
-    [ SeeDoc( "global.require" )],
+The 'path' is relative to the NML file that run the current application.
+
+The script is a classic script, not a module: prefer `import`, nidium has no `require()`.""",
+    NO_Sees,
     [ExampleDoc( """try {
     load( '/nidium.js' );
 } catch(e) {

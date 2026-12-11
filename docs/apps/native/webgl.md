@@ -62,7 +62,7 @@ gl.clearColor(0, 0, 0.2, 1);
 gl.clear(gl.COLOR_BUFFER_BIT);
 ```
 
-On a `<canvas>` of a standard application (`<application dom="standard">`, see [../dom/README.md](../dom/README.md)):
+On a `<canvas>` of a standard application (see [../dom/README.md](../dom/README.md)):
 
 ```html
 <canvas id="view" width="800" height="600" style="width: 400px; height: 300px"/>

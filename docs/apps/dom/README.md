@@ -1,11 +1,11 @@
 # The standard DOM
 
-nidium can give an application a DOM like the one of a browser: `document`, elements, events, CSS stylesheets,
+nidium gives an application a DOM like the one of a browser: `document`, elements, events, CSS stylesheets,
 `querySelector()`, text fields, `<canvas>`, `<video>`. It's written in JS (`src/Embed/dom`, read from disk at run
 time) on top of the native parts of nidium: each element that has a box is a canvas of nidium, laid out by Yoga
 (flexbox), its text is a `Paragraph`, and everything is drawn by Skia. Its goal is to run React 19 and Vue 3, as
 published on npm, without changes. It's **what React and Vue need, not a browser**: what no such application uses
-isn't there, and the layout is the flexbox of Yoga, not the layout of CSS. This page says how to turn it on, what
+isn't there, and the layout is the flexbox of Yoga, not the layout of CSS. This page says when it's there, what
 an application looks like, and where the rest is documented.
 
 - [Turning it on](#turning-it-on)
@@ -18,16 +18,14 @@ an application looks like, and where the rest is documented.
 
 ## Turning it on
 
-Put `dom="standard"` on the `<application>` element of the NML file:
+Every NML file gets the standard DOM: nidium replaces `document` by a `Document` before the scripts of `<assets>`
+run, and the global object becomes a `Window`. `dom="standard"` on the `<application>` element, which older files
+have, is accepted and changes nothing. `<application dom="none">` is the only way to have no DOM: `document` is
+then the native one of nidium, with `document.canvas`, a native canvas that fills the window (see
+[native/canvas.md](../native/canvas.md)). The framework of 2016 (elements that were canvases, NSS, components) was
+removed in December 2026.
 
-```xml
-<application dom="standard">
-```
-
-Without it the application gets the framework of 2016 (elements that are canvases, NSS, components), which is
-being retired: write new applications with the standard DOM. With it, nidium loads neither the old elements nor
-their components; it replaces `document` by a `Document` before the scripts of `<assets>` run, and the global
-object becomes a `Window`. The native classes of nidium stay available (`Canvas`, `Paragraph`, `Video`, `HTTP`,
+In a standard application the native classes of nidium stay available (`Canvas`, `Paragraph`, `Video`, `HTTP`,
 `File`, `Socket`, `Thread`...), except `Image` (see [Pitfalls](#pitfalls)).
 
 Running is the same as for any NML file (see [getting-started.md](../getting-started.md)):
@@ -45,14 +43,14 @@ URLs (`<img src>`, `<link href>`, `url()` in CSS, `<video src>`) are relative to
 `index.nml`:
 
 ```xml
-<application dom="standard">
+<application>
     <meta>
         <title>Counter</title>
         <viewport>480x320</viewport>
         <resizable>true</resizable>
     </meta>
     <assets>
-        <script src="main.js"></script>
+        <script type="module" src="main.js"></script>
     </assets>
     <layout>
         <style>
@@ -75,37 +73,41 @@ URLs (`<img src>`, `<link href>`, `url()` in CSS, `<video src>`) are relative to
 `main.js`:
 
 ```js
-/* The scripts of <assets> run before the <layout> is in the document */
-document.addEventListener("DOMContentLoaded", () => {
-    const count = document.getElementById("count");
-    let n = 0;
+/* A module script of <assets> runs once the <layout> is in the document */
+const count = document.getElementById("count");
+let n = 0;
 
-    document.getElementById("plus").addEventListener("click", () => { count.textContent = ++n; });
-    document.getElementById("minus").addEventListener("click", () => { count.textContent = --n; });
-});
+document.getElementById("plus").addEventListener("click", () => { count.textContent = ++n; });
+document.getElementById("minus").addEventListener("click", () => { count.textContent = --n; });
 ```
 
 - `<layout>` is the content of `<body>`: its attributes go to `<body>`, its children are built as elements. It's
   XML: every tag is closed (`<br/>`, `<input/>`), attribute values are quoted.
 - `<style>` and `<link rel="stylesheet" href="..."/>` go in `<layout>` (or are added by a script). A `<script>` in
   `<layout>` is **not** run: scripts go in `<assets>` (`<script src>`, inline `<script>`, `<script type="module">`).
+  An inline script is XML text too: write `&lt;` for `<`, or put the script in a `<![CDATA[ ... ]]>` section.
 - `<meta>` gives the window: `<title>`, `<viewport>WxH</viewport>`, `<resizable>true</resizable>`.
 
-React and Vue applications: see [react-and-vue.md](react-and-vue.md).
+React and Vue applications: see [react-and-vue.md](react-and-vue.md). An application written for Vite is built
+into an NML file by `vite-plugin-nidium`: see [../vite.md](../vite.md).
 
 ## When things happen
 
-1. `document` is created (`readyState` is `"loading"`), then the scripts of `<assets>` run, in order. The body is
-   empty at that time.
-2. The `<layout>` is built in `<body>`. `readyState` becomes `"interactive"`, `DOMContentLoaded` fires on the
-   document, `readyState` becomes `"complete"`, the element with `autofocus` gets the focus.
-3. `ready` (the name nidium gives it) then `load` fire on `window`.
-4. From then on, each frame: the `requestAnimationFrame()` callbacks, then what changed in the document is applied
+1. `document` is created (`readyState` is `"loading"`), then the classic scripts of `<assets>` run, in order. The
+   body is empty at that time.
+2. The `<layout>` is built in `<body>`, and `readyState` becomes `"interactive"`.
+3. The module scripts (`type="module"`) of `<assets>` run, in order, as the deferred scripts of HTML: the elements
+   of the layout are there.
+4. `DOMContentLoaded` fires on the document, `readyState` becomes `"complete"`, the element with `autofocus` gets
+   the focus.
+5. `ready` (the name nidium gives it) then `load` fire on `window`.
+6. From then on, each frame: the `requestAnimationFrame()` callbacks, then what changed in the document is applied
    (styles, boxes), the layout is computed, and the window is drawn if something visible changed. See
    [performance.md](performance.md).
 
-Use `DOMContentLoaded` (or `ready`/`load`) to reach the elements of the layout. A module script
-(`type="module"`) runs at step 1 too.
+A module script reaches the elements of the layout at once; a classic script waits for `DOMContentLoaded` (or
+`ready`/`load`). A module that imports over HTTP, or awaits at its top level, may finish after
+`DOMContentLoaded`: nothing waits for it.
 
 ## What is there, what isn't
 
@@ -136,12 +138,14 @@ For the network and files, use the native classes of nidium: `HTTP`, `WebSocket`
   input methods, `textFormats` for rich text), buttons, checkboxes, forms.
 - [canvas-and-media.md](canvas-and-media.md): `<canvas>` with the 2D, WebGL and WebGPU contexts, `<video>` and
   `<audio>`.
-- [react-and-vue.md](react-and-vue.md): complete setups for React and Vue, npm packages without a bundler, what is
-  tested.
+- [react-and-vue.md](react-and-vue.md): complete setups for React and Vue, with Vite or from npm without a build,
+  what is tested.
 - [performance.md](performance.md): what a change costs, what to animate, numbers against Chrome.
 
-Working applications to read: `tests/dom/apps/react-todo`, `tests/dom/apps/vue-todo`, `tests/dom/apps/three-scene`
-(three.js on WebGPU), `tests/dom/display` (what is displayed, checked pixel by pixel).
+Working applications to read: `tests/dom/apps/react-todo` (React and TypeScript, built by Vite),
+`tests/dom/apps/vue-sfc` (Vue single file components, built by Vite), `tests/dom/apps/vue-todo` (Vue from npm,
+no build), `tests/dom/apps/three-scene` (three.js on WebGPU), `tests/dom/display` (what is displayed, checked
+pixel by pixel).
 
 ## Debugging
 
@@ -158,8 +162,8 @@ Working applications to read: `tests/dom/apps/react-todo`, `tests/dom/apps/vue-t
 
 ## Pitfalls
 
-- **The body is empty while the scripts of `<assets>` run.** `document.getElementById()` returns null there:
-  wait for `DOMContentLoaded`. React says "Target container is not a DOM element".
+- **The body is empty while the classic scripts of `<assets>` run.** `document.getElementById()` returns null
+  there: use a module script, or wait for `DOMContentLoaded`. React says "Target container is not a DOM element".
 - `<layout>` and `innerHTML` are XML: `<br>`, `<input disabled>` or an unquoted attribute is a parse error. Write
   `<br/>`, `<input disabled="disabled"/>`.
 - A `<script>` inside `<layout>` doesn't run, and an `onclick="..."` attribute does nothing: only `onclick`

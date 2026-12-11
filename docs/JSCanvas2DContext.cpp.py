@@ -817,7 +817,7 @@ FieldDoc( "CanvasRenderingContext2D.lineDashOffset", "Get or set where the dashe
 
 FieldDoc( "CanvasRenderingContext2D.fontText", """Get or set a text that is saved and restored with the state of the context.
 
-The context doesn't read it : its font is what `fontSize`, `fontFamily` and `fontStyle` say. A standard application (`<application dom="standard">`) has the `font` property of HTML instead, which sets them from a font of CSS and keeps its text here.""",
+The context doesn't read it : its font is what `fontSize`, `fontFamily` and `fontStyle` say. A standard application (an NML file without `dom="none"`) has the `font` property of HTML instead, which sets them from a font of CSS and keeps its text here.""",
     SeesDocs( "CanvasRenderingContext2D.fontSize|CanvasRenderingContext2D.fontFamily|CanvasRenderingContext2D.fontStyle" ),
     NO_Examples,
     IS_Static, IS_Public, IS_ReadWrite,

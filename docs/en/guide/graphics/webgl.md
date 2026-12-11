@@ -11,10 +11,11 @@ strict and has less of WebGL: WebGL 1 only, no extensions, arguments converted l
 ## A context
 
 A canvas gets a `WebGLRenderingContext` from `getContext("webgl")` and a `WebGL2RenderingContext` from
-`getContext("webgl2")`: a `Canvas` of nidium, or a `<canvas>` of a standard application
-(`<application dom="standard">`). A canvas has one context: asking for the other version gives `null`.
+`getContext("webgl2")`: a `Canvas` of nidium, or a `<canvas>` of a standard application (what an NML file
+is by default). A canvas has one context: asking for the other version gives `null`.
 
 ```javascript
+// <application dom="none">: document.canvas is a canvas that fills the window
 const canvas = new Canvas(400, 300);
 document.canvas.add(canvas);
 

@@ -4,8 +4,8 @@ This page covers what the frontend gives every application around its canvases: 
 (the global object: size, title, frames, dialogs, notifications, keyboard, text input, mouse, files
 dropped on the window), the native `document` object (fonts, frame statistics, the clipboard, reading the
 window back), the `Image` class, and the environment variables that change how the frontend runs. It
-describes the native objects. In a standard application (`<application dom="standard">`) the global object
-becomes a DOM `Window`, `document` a DOM `Document` (the native functions below are copied onto it), and
+describes the native objects, which an application with `<application dom="none">` has as they are. In a
+standard application (the default) the global object becomes a DOM `Window`, `document` a DOM `Document` (the native functions below are copied onto it), and
 `Image` is `HTMLImageElement`: input arrives there as DOM events, see [../dom/README.md](../dom/README.md).
 
 - [The window](#the-window)
@@ -170,6 +170,7 @@ The native `document` (class `NidiumDocument`):
 
 | Method | |
 |---|---|
+| `canvas` | With `<application dom="none">` only: a canvas that fills the window and follows its size, to add canvases to (`document.canvas.add(c)`). |
 | `addToRootCanvas(canvas)` | Adds a canvas to the root canvas of the window ([canvas.md](canvas.md)). Keep a reference to it. |
 | `loadFont({ file, name })` | Loads a font file under a name, for the 2D context and paragraphs. Returns `true` when loaded. See [text.md](text.md#fonts). |
 | `getFrameStats()` | See [Measuring frames](#measuring-frames). |
@@ -179,7 +180,7 @@ The native `document` (class `NidiumDocument`):
 | `getCanvasById(id)`, `getCanvasByIdx(idx)` | A canvas by its `id` or `idx`, or `null`. |
 | `showFPS(true)` | Shows a bar with the frame rate at the bottom of the window. |
 | `run(path)` | Stops the application and starts the NML file at `path` (or the same one again). |
-| `parseNML(string)` | The layout tree of an NML string, as the old framework reads it. |
+| `parseNML(string)` | The layout tree of an NML string, as nidium reads the `<layout>` of an NML file (XML). |
 
 ## Image
 
@@ -243,10 +244,10 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_NO_INCREMENTAL_GC` | Every garbage collection runs in one go. |
 | `NIDIUM_NO_HW_DECODING` | Videos are decoded by the CPU, not by VideoToolbox ([video.md](video.md)). |
 | `NIDIUM_WEBGL_DEBUG` | Prints each WebGL error when it happens ([webgl.md](webgl.md)). |
-| `NIDIUM_REQUIRE_PATH` | Directories (separated by `:`) where `require()` and `import` also look ([system.md](system.md)). |
+| `NIDIUM_MODULE_PATH` | Directories (separated by `:`) where `import` also looks for packages ([system.md](system.md#modules)). It was `NIDIUM_REQUIRE_PATH` before December 2026. |
 | `NIDIUM_VERBOSITY` | Log level of the network library (a number). |
 
-`NIDIUM_NO_INCREMENTAL_GC`, `NIDIUM_REQUIRE_PATH` and `NIDIUM_VERBOSITY` are also read by `nidium-server`.
+`NIDIUM_NO_INCREMENTAL_GC`, `NIDIUM_MODULE_PATH` and `NIDIUM_VERBOSITY` are also read by `nidium-server`.
 
 ## Pitfalls
 

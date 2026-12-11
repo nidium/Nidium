@@ -6,7 +6,7 @@ description: Contributing to nidium
 
 Depending of your skills you can help us on various areas : 
 - If you know **C/C++** by porting nidium to a new platform, fixing bugs or, adding new features.
-- If you know **JavaScript** help us to improve the [HTML5 compatibility layer](https://github.com/nidium/Nidium/blob/master/src/Embed/html5.js) for supporting more well-known JavaScript libraries. You can also build awesome applications or library unleashing the power of nidium.
+- If you know **JavaScript** help us to improve the [DOM](https://github.com/nidium/Nidium/tree/master/src/Embed/dom) for supporting more well-known JavaScript libraries. You can also build awesome applications or library unleashing the power of nidium.
 - If you know **Python** you can contribute to our build & documentation system
 -  Review & improve our [documentation](https://github.com/nidium/Nidium/tree/master/docs)
 - Test nidium on your computer/devices and report bugs.
@@ -98,7 +98,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>src/Embed/</code></td>
-         <td>JavaScript files bundled with nidium. Contains various additions to native JS class.</td>
+         <td>JavaScript files bundled with nidium: the standard DOM (<code>dom/</code>, ES modules) and additions to native JS classes.</td>
     </tr>
     <tr>
           <td><code>src/Frontend/</code></td>

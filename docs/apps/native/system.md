@@ -2,7 +2,7 @@
 
 What every script has, in the frontend and in the server: the language level, timers and the web globals
 (`URL`, `TextEncoder`, `structuredClone`...), `console`, `process`, the `OS`, `VM` and `DB` modules, `Thread`
-(JavaScript on another thread), modules (`import`, `require`, npm packages), and what the garbage collector does
+(JavaScript on another thread), modules (`import`, npm packages), and what the garbage collector does
 that an application can see. Files are in [files.md](files.md), the network in [network.md](network.md).
 
 - [The language](#the-language)
@@ -70,7 +70,7 @@ Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `crypto` (n
 `randomUUID()`: see [ctypes](#native-code-ctypes) for random bytes of the system), `localStorage`, `Worker`,
 `Buffer`, `EventSource`. See
 [from-the-browser.md](../from-the-browser.md) for what replaces them. Standard applications of the frontend
-(`<application dom="standard">`) have more: `Event`, `CustomEvent`, `EventTarget`, `AbortController`,
+(every NML file but the ones with `<application dom="none">`) have more: `Event`, `CustomEvent`, `EventTarget`, `AbortController`,
 `DOMException`, `matchMedia()`, `getComputedStyle()`... (see [the DOM](../dom/README.md)).
 
 `Debug.serialize(value)` gives the structured clone of a value as an `ArrayBuffer`, and
@@ -88,11 +88,13 @@ There is no `console.table()`, `console.time()`, `console.assert()`, `console.tr
 
 ## Script location and loading
 
+- In a module, `import.meta.url` is its location as a URL, `import.meta.filename` its path and
+  `import.meta.dirname` its directory: prefer them.
 - `__filename`: the path of the script that reads it (in the server, as given: `script.js` when started with a
   relative name); `__dirname`: its directory, absolute, with a trailing `/`. Both are `undefined` in code without
   a file (`VM.run()`, `new Function()`).
-- `load(location)`: runs another script synchronously in the global scope (like a `<script>`). Local schemes only
-  (`embed://`, files): `load("http://...")` throws. Prefer modules.
+- `load(location)`: runs another script synchronously in the global scope, as a classic script (like a
+  `<script>`). Local schemes only (`embed://`, files): `load("http://...")` throws. Prefer modules.
 
 ## process
 
@@ -111,7 +113,7 @@ There is no `console.table()`, `console.time()`, `console.assert()`, `console.tr
 ## OS
 
 ```javascript
-const OS = require("OS");
+import OS from "OS";        // or: import { platform, language } from "OS"
 OS.platform;    // "mac" or "linux"
 OS.language;    // frontend only: the language of the user, a BCP 47 tag ("en-US", "fr-FR")
 ```
@@ -120,28 +122,32 @@ OS.language;    // frontend only: the language of the user, a BCP 47 tag ("en-US
 
 ## Modules
 
-Both module systems work, side by side. The details are in `docs/en/guide/javascript/modules.md`; in short:
+nidium only has ES modules: there is no `require()`, no `module.exports`, no CommonJS. The details are in
+`docs/en/guide/javascript/modules.md`; in short:
 
-- **ES modules**: in the server, a file ending in `.mjs` given to `nidium-server` is a module. In the frontend,
-  `<script type="module" src="main.js">` in `<assets>`. `import()` works in any script and returns a promise.
-  `import.meta.url`, `import.meta.filename`, `import.meta.dirname`. JSON modules (`import data from "./x.json"`).
-  Top-level `await`.
-- **CommonJS**: `require(name)` in any script, `module.exports`/`exports` in the required file. `require()` loads
-  `.js`, `.json` and native modules (`.dylib`/`.so`).
+- **Where**: in the server, the file given to `nidium-server` is a module, whatever its extension (`.js` or
+  `.mjs`). In the frontend, `<script type="module" src="main.js">` in `<assets>` (deferred: it runs once the
+  layout is in the document). `import()` works in any script and returns a promise. `import.meta.url`,
+  `import.meta.filename`, `import.meta.dirname`. JSON modules (`import data from "./x.json"`). Top-level `await`.
+- **The modules of nidium** are imported by their name: `import OS from "OS"`, `import DB from "DB"`,
+  `import VM from "VM"`. The object is the default export, and each of its own properties, methods included, is
+  also a named export: `import OS, { platform } from "OS"`.
 - **Specifiers**: `./x.js` and `../x.js` are relative to the importing file; `/x.js`, `http://...`,
-  `embed://...` are locations; a missing extension tries `.js` and `.mjs`; a directory goes through its
-  `package.json` or `index.js`.
-- **Plain names** (`"react"`, `"@scope/pkg/sub"`): first the built-in modules (`"DB"`, `"OS"`, `"VM"`, and in the
-  frontend the libraries of the framework), then the `modules` and `node_modules` directories of the importing
-  file's directory and of each parent, then the directories of the `NIDIUM_REQUIRE_PATH` environment variable.
-  `package.json` is read: `exports` (with the conditions `nidium`, `browser`, `import`/`require`, `module`,
-  `default`), then `module`, then `main`, then `index.js`.
-- **npm packages as published**: a CommonJS package can be imported (React is): its `module.exports` is the
-  default export and its properties are named exports. `npm install` in the application's directory and import.
+  `embed://...` are locations; a missing extension tries `.js`, `.mjs` and `.json`; a directory goes
+  through its `package.json` or `index.js`.
+- **Plain names** (`"vue"`, `"@scope/pkg/sub"`): first the modules of nidium (`"DB"`, `"OS"`, `"VM"`), then the
+  `modules` and `node_modules` directories of the importing file's directory and of each parent, then the
+  directories of the `NIDIUM_MODULE_PATH` environment variable (separated by `:`). `package.json` is read:
+  `exports` (with the conditions `nidium`, `browser`, `import`, `module`, `default`), then `module`, then `main`,
+  then `index.js`.
+- **npm packages**: the ones published as ES modules (Vue, three.js) are imported as they are: `npm install` in
+  the application's directory and import. A CommonJS file is read as a module, where `module` and `require`
+  don't exist: a package that is only CommonJS (React) goes through a bundler, Vite with `vite-plugin-nidium`
+  ([../vite.md](../vite.md)).
 - Each location is evaluated once. `import` isn't confined to the application directory.
 
 ```javascript
-// main.mjs (server) or a <script type="module"> (frontend)
+// main.js (server) or a <script type="module"> (frontend)
 import { parse } from "./lib/parser.js";
 import config from "./config.json" with { type: "json" };
 import DB from "DB";
@@ -149,8 +155,9 @@ import DB from "DB";
 const db = new DB("data/cache");
 ```
 
-Native modules (a `.dylib` or `.so` exporting `registerModule`) are loaded by `require()`; they must be built
-against this version of nidium and SpiderMonkey.
+A shared library made with `NIDIUM_JS_REGISTER_MODULE()` (a `.dylib` on macOS, a `.so` on Linux) is imported by its
+path: `import { hello } from "./libhello.dylib"`, or `await import(...)`. What it registers is the default export, and
+its properties are named exports. It must be built against this version of nidium and SpiderMonkey.
 
 ## Thread
 
@@ -181,7 +188,7 @@ worker.start(bigArray, 2);                               // the arguments of the
 - Events: `message` (each `send(data)`; `ev.data`) and `complete` (when the function returns; `ev.data` is its
   result, `null` if it threw). Use `onmessage`/`oncomplete` or `addEventListener()`.
 - Inside the thread: the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`.
-  **No timers, no `require`, no `import()` (rejected), no files, no network, no DOM, no canvas.** The function runs
+  **No timers, no `import()` (rejected), no files, no network, no DOM, no canvas.** The function runs
   to its end; it can't wait for anything.
 - Communication is one way after `start()`: the main thread can't send messages to a running thread. To give it
   new work, start another `Thread`.
@@ -197,7 +204,7 @@ worker.start(bigArray, 2);                               // the arguments of the
 Runs code from a string, in the current global, in a given scope, or in a separate global (a sandbox).
 
 ```javascript
-const VM = require("VM");
+import VM from "VM";
 
 VM.run("1 + 2");                                           // 3
 VM.run("x * 2", { scope: { x: 21 } });                     // 42: names resolve in the object first
@@ -272,8 +279,9 @@ collector work more. Reuse arrays and objects in hot paths.
   `setImmediate()` for the next turn of the loop.
 - `console.error()` writes on stdout, and objects print as `[object Object]`.
 - `TextDecoder` is UTF-8 only.
-- `OS`, `DB` and `VM` are modules (`require("OS")`), not globals.
-- A `Thread` function can't use its closure, timers, `require` or the network, and can't receive messages after
+- `OS`, `DB` and `VM` are modules (`import OS from "OS"`), not globals.
+- There is no `require()`: a script written for CommonJS (or a package that is only CommonJS) has to be bundled.
+- A `Thread` function can't use its closure, timers, `import()` or the network, and can't receive messages after
   `start()`.
 - No `crypto.getRandomValues()`: don't use `Math.random()` for secrets; get bytes from the system with
   `ctypes`.

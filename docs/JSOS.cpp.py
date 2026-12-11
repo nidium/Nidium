@@ -12,7 +12,7 @@ NamespaceDoc( "OS", "Operating system-related utility method",
 
 FieldDoc("OS.language", "The language of the OS.",
     NO_Sees,
-    [ExampleDoc("var OS = require(\"OS\");\nconsole.log(OS.language)")],
+    [ExampleDoc("import OS from \"OS\";\nconsole.log(OS.language)")],
     IS_Static, IS_Public, IS_Readonly,
     'string',
     NO_Default,
@@ -29,7 +29,7 @@ Possible values are :
 * ios
 * bsd""",
     NO_Sees,
-    [ExampleDoc("var OS = require(\"OS\");\nconsole.log(OS.platform)")],
+    [ExampleDoc("import OS from \"OS\";\nconsole.log(OS.platform)")],
     IS_Static, IS_Public, IS_Readonly,
     'string',
     NO_Default

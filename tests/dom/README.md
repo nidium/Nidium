@@ -4,9 +4,19 @@ What tells how far the DOM of nidium (`src/Embed`) is from what the frameworks o
 
 - **web-platform-tests**: the tests the browsers share (https://github.com/web-platform-tests/wpt), for the parts
   nidium implements. `wpt.expected` lists the files that are run, with the number of tests each one passes today.
-- **targets** (`apps/react-todo`, `apps/vue-todo`): the same todo application written with React and with Vue, as
-  published on npm, driven through the DOM by `apps/drive.js` in 8 stages (load, render, attributes, click, list,
-  input, keys, unmount). "keys" is the user typing: the focus, then what nidium gets from the keyboard.
+- **targets**: the same todo application written three times, driven through the DOM by `apps/drive.js` in 8
+  stages (load, render, attributes, click, list, input, keys, unmount). "keys" is the user typing: the focus, then
+  what nidium gets from the keyboard.
+  - `apps/react-todo`: React with JSX and TypeScript (`src/main.tsx`, a stylesheet it imports), built by Vite with
+    `vite-plugin-nidium` (`tools/`): React from npm is CommonJS, which nidium doesn't read.
+  - `apps/vue-sfc`: Vue with single file components in TypeScript (`<script setup lang="ts">`, `<style scoped>`,
+    a static part the compiler would give to `innerHTML`), built by Vite too.
+  - `apps/vue-todo`: Vue from npm as published (ES modules), with render functions, and no build.
+
+  `run.sh targets` checks the types of the two Vite applications (`tsc`, or `vue-tsc` when there are `.vue`
+  files), builds them (`vite build`, into their `dist/`) and runs `dist/index.nml`: a build that fails is a target
+  that fails.
+
   `apps/three-scene` is three.js with its WebGPU renderer in a `<canvas>`: 9 stages (load, backend, render, pixels,
   lights, texture, pictures, animation, resize) that read what the window shows. "backend" checks that three.js
   really draws with WebGPU: it tries WebGL 2 without saying so when something is missing. Skipped by a build
@@ -15,7 +25,8 @@ What tells how far the DOM of nidium (`src/Embed`) is from what the frameworks o
   same file in a browser, to compare.
 
 ```sh
-tests/dom/setup.sh                 # once : fetches web-platform-tests (wpt/) and the npm packages (apps/node_modules/)
+tests/dom/setup.sh                 # once : fetches web-platform-tests (wpt/) and the npm packages (apps/node_modules/:
+                                   # React, Vue, three.js, and vite, typescript, vue-tsc to build the targets)
 tests/dom/run.sh                   # web-platform-tests, then the targets
 tests/dom/run.sh wpt --filter dom/events --verbose      # some files, with the tests that fail
 tests/dom/run.sh wpt --update      # writes the new counts in wpt.expected

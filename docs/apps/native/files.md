@@ -2,8 +2,8 @@
 
 How an application reads and writes files (`File`, `fs`), reads any location by packets (`Stream`), stores data
 (`DB`, a LevelDB key-value store), and how paths and URL schemes (`file://`, `embed://`, `user://`, `private://`,
-`system://`, `http://`...) are resolved in the frontend and in the server. Loading code (`require`, `import`,
-`load()`) is in [system.md](system.md).
+`system://`, `http://`...) are resolved in the frontend and in the server. Loading code (`import`, `load()`) is in
+[system.md](system.md).
 
 - [Paths and schemes](#paths-and-schemes)
 - [File](#file)
@@ -17,14 +17,14 @@ How an application reads and writes files (`File`, `fs`), reads any location by 
 ## Paths and schemes
 
 The APIs that read a location (`File`, `File.read()`, `Stream`, `DB`, images, `load()`) resolve it this way.
-`require()` and `import` have rules of their own on top (relative to the importing file, packages, and not
+`import` has rules of its own on top (relative to the importing file, packages, and not
 confined to the application's directory: see [system.md](system.md#modules)).
 
 | Location | Frontend | Server |
 |---|---|---|
 | `data/a.json` (relative) | relative to the directory of the NML file | relative to the current directory of the process |
 | `/abs/path`, `file:///abs/path` | only inside the directory of the NML file (see below) | any file |
-| `embed://x.js` | the framework of nidium (`src/Embed/`), read-only | not available |
+| `embed://x.js` | the files of nidium (`src/Embed/`: the DOM), read-only | not available |
 | `private://x` | a directory of the application in the user's cache (below), created when first used | not available |
 | `user://x` | the home directory of the user (`~/x`) | not available |
 | `system://etc/hosts` | the root of the disk (`/etc/hosts`) | not available |
@@ -37,7 +37,7 @@ of the NML file with its dots turned into slashes: `com.example.notes` gives
 directory is named `(null)` and is shared by every application without one.
 
 ```xml
-<application dom="standard">
+<application>
     <meta>
         <title>Notes</title>
         <identifier>com.example.notes</identifier>
@@ -198,7 +198,7 @@ A persistent key-value store (LevelDB), synchronous, for settings, caches and ap
 `localStorage` and IndexedDB.
 
 ```javascript
-const DB = require("DB");
+import DB from "DB";
 
 const db = new DB("private://state");          // a directory; created if missing
 db.set("settings", { theme: "dark", recent: ["a.txt", "b.txt"], updated: new Date() });
@@ -216,7 +216,7 @@ db.close();
 | `close()` | closes it; using it after throws |
 | `drop()` | deletes the whole database |
 
-`DB` is not a global: get it with `require("DB")` (or `import DB from "DB"`). In the frontend use a `private://`
+`DB` is not a global: it's a module, `import DB from "DB"` (or `await import("DB")` in a classic script). In the frontend use a `private://`
 path; in the server, a plain path (`new DB("data/state")`, its parent directory must exist).
 
 Writes are not synced to the disk one by one (LevelDB's default): a crash of the system can lose the last writes,

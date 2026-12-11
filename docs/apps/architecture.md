@@ -36,23 +36,24 @@ Two products share this core:
 - The **frontend** (`nidium.app` on macOS, `nidium` on Linux) opens a window and runs an `.nml` file: an XML
   file that lists the scripts and styles of the application and describes its first layout.
   See [getting-started.md](getting-started.md).
-- The **server** (`nidium-server`) is headless and runs a `.js` or `.mjs` file, like Node.js does. It has
+- The **server** (`nidium-server`) is headless and runs a JS file as an ES module, like Node.js does. It has
   what isn't graphical: files, sockets, HTTP client and server, WebSocket, threads, the database. Audio and video
   are frontend only. See [server.md](server.md).
 
 A frontend application is built in one of two ways:
 
-- **The standard DOM** (`<application dom="standard">`). `document` is a DOM with HTML elements, CSS stylesheets,
-  events and text fields: enough to run React 19 and Vue 3 as published on npm. It is written in JS on top of the
-  native canvases. This is the way to build new applications. See [dom/README.md](dom/README.md).
-- **Native canvases**. You build the tree of `Canvas` objects yourself, place them with flexbox properties and draw
-  them with the 2D context, WebGL or WebGPU. This is what the DOM is made of; use it directly for a game, a
-  visualization or a custom renderer. See [native/canvas.md](native/canvas.md).
+- **The standard DOM**, what an NML file gets by default. `document` is a DOM with HTML elements, CSS
+  stylesheets, events and text fields: enough to run React 19 and Vue 3. It is written in JS on top of the native
+  canvases. This is the way to build new applications. See [dom/README.md](dom/README.md).
+- **Native canvases** (`<application dom="none">`: no DOM, `document.canvas` fills the window). You build the tree
+  of `Canvas` objects yourself, place them with flexbox properties and draw them with the 2D context, WebGL or
+  WebGPU. This is what the DOM is made of; use it directly for a game, a visualization or a custom renderer. See
+  [native/canvas.md](native/canvas.md).
 
 Both can be mixed: a DOM `<canvas>` gives the same contexts as a native canvas.
 
-(The NML files of 2016 also had their own elements, styles in "NSS" and components. That framework is being
-retired: don't build on it.)
+(The NML files of 2016 also had their own elements, styles in "NSS" and components. That framework was removed in
+December 2026.)
 
 ## One thread, one loop
 

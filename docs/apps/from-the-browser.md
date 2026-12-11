@@ -41,7 +41,7 @@ from the network. `VM.run()` with a `sandbox` isolates names, not access.
 An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>`) run by the frontend:
 
 ```xml
-<application dom="standard">
+<application>
     <meta>
         <title>My app</title>
         <identifier>com.example.myapp</identifier>
@@ -61,15 +61,16 @@ An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml
 ```
 
-- **Standard DOM** (`<application dom="standard">`): `document` is a DOM with HTML elements, CSS stylesheets,
-  events, focus and text fields, laid out with flexbox. It's what unmodified React 19 and Vue 3 run on. Start
-  here for an interface. See [dom/README.md](dom/README.md).
-- **Native canvases**: the application builds a tree of `Canvas` objects and draws them with the 2D context,
-  WebGL or WebGPU, laid out by Yoga (flexbox). For games, visualizations and custom-drawn interfaces. See
-  [native/canvas.md](native/canvas.md). The two mix: a `<canvas>` of the DOM gives the same contexts.
+- **Standard DOM** (the default): `document` is a DOM with HTML elements, CSS stylesheets, events, focus and
+  text fields, laid out with flexbox. It's what unmodified React 19 and Vue 3 run on. Start here for an
+  interface. See [dom/README.md](dom/README.md).
+- **Native canvases** (`<application dom="none">`: no DOM, `document.canvas` fills the window): the application
+  builds a tree of `Canvas` objects and draws them with the 2D context, WebGL or WebGPU, laid out by Yoga
+  (flexbox). For games, visualizations and custom-drawn interfaces. See [native/canvas.md](native/canvas.md). The
+  two mix: a `<canvas>` of the DOM gives the same contexts.
 
-Without `dom="standard"`, an NML file gets the element framework of 2016 (where every element, text included, is
-a canvas): it's being retired, don't start anything new on it.
+An application written for Vite (TypeScript, JSX, Vue single file components, CommonJS packages such as React) is
+built into an NML file by `vite-plugin-nidium`: see [vite.md](vite.md).
 
 The server (`nidium-server`) runs `.js` files without any of this: no window, no DOM (see [server.md](server.md)).
 
@@ -86,21 +87,22 @@ There is **no HTML parser**. The `<layout>` of an NML file, and what `innerHTML`
 
 React and Vue create their nodes one by one, so this rarely matters. Two cases do: `dangerouslySetInnerHTML` and
 `v-html` must get XML, and the compiler of Vue turns static parts of templates into HTML strings: build Vue
-applications with `compilerOptions: { hoistStatic: false }`. There is no `DOMParser` nor `XMLSerializer`.
+applications with `compilerOptions: { hoistStatic: false }` (`vite-plugin-nidium` sets it). There is no
+`DOMParser` nor `XMLSerializer`.
 
 ## URLs and paths
 
 - The application's base is the directory of its NML file. In a standard application `location.href` is
   `file:///path/to/app/` and relative URLs (`<img src>`, `<script src>`, stylesheets, `new URL(x,
-  location.href)`) resolve against it, as in a browser. `import` is relative to the importing file, `require()`
-  to the script.
+  location.href)`) resolve against it, as in a browser. `import` is relative to the importing file.
 - Absolute paths and `file://` URLs are confined to the application's directory; the schemes `user://`,
   `system://`, `private://` (the application's own storage) and `embed://` (nidium's framework) reach the rest.
   `http://` and `https://` URLs work wherever a location is read (images, scripts, modules, media, `File.read()`).
 - There is no `history`, no `location.assign()`, no navigation between pages: an application is one document.
   Routers must use an in-memory mode (React Router's `MemoryRouter`, Vue Router's `createMemoryHistory()`).
-- npm packages are imported from `node_modules` as published, without a bundler (see
-  [native/system.md](native/system.md#modules)).
+- npm packages that are ES modules are imported from `node_modules` as published, without a bundler (see
+  [native/system.md](native/system.md#modules)). There is no `require()`: CommonJS packages go through Vite
+  ([vite.md](vite.md)).
 
 ## What exists and what doesn't
 
@@ -164,7 +166,7 @@ requests time out after 15 seconds without an answer, there is no cookie jar and
 
 | Browser | nidium |
 |---|---|
-| `localStorage`, `sessionStorage` | `DB` (`require("DB")`) on `private://`: synchronous `get`/`set`/`delete` of any cloneable value |
+| `localStorage`, `sessionStorage` | `DB` (`import DB from "DB"`) on `private://`: synchronous `get`/`set`/`delete` of any cloneable value |
 | IndexedDB | `DB` (LevelDB): a key-value store, no indexes nor transactions |
 | Cache API, files the app downloads | `File` on `private://` |
 | Downloads, "Save as" | `File` on `user://Downloads/...` or any path |
@@ -172,7 +174,7 @@ requests time out after 15 seconds without an answer, there is no cookie jar and
 | cookies | headers you set on `HTTP` requests yourself |
 
 ```javascript
-const DB = require("DB");
+import DB from "DB";
 const store = new DB("private://store");      // ~/Library/Caches/nidium/<identifier>/store on macOS
 store.set("prefs", { theme: "dark" });
 store.get("prefs").theme;                       // "dark"
@@ -195,9 +197,10 @@ See [native/system.md](native/system.md#thread).
 
 ## The page lifecycle
 
-- The scripts of `<assets>` run in order before the layout; they share one global scope (a top-level `const` in
-  two scripts collides, as in a browser). Module scripts don't share it.
-- `window` fires `ready` (also named `load`) once the layout is there.
+- The classic scripts of `<assets>` run in order before the layout; they share one global scope (a top-level
+  `const` in two scripts collides, as in a browser). Module scripts don't share it, and are deferred as in HTML:
+  they run once the layout is in the document, before `DOMContentLoaded`.
+- `window` fires `ready` (also named `load`) after the module scripts.
 - There is no reload: restart the application. There are no tabs and no back button.
 - Uncaught exceptions and unhandled rejections fire `error`/`unhandledrejection` on `window`, and are written on
   stdout unless a listener cancels the event; the application keeps running.

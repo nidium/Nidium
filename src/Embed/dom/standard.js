@@ -5,10 +5,10 @@
 */
 
 /*
-    The document of an application that asks for the DOM of the web
-    (<application dom="standard">) : install() replaces the document of nidium
-    by a Document, before the scripts of the application run, and ready()
-    fills its body with the <layout> of the NML file.
+    The document of an application (all of them but <application dom="none">) :
+    install() replaces the document of nidium by a Document, before the scripts
+    of the application run, ready() fills its body with the <layout> of the NML
+    file, and loaded() fires its events once the module scripts ran.
 */
 
 import DOMException from "./DOMException.js";

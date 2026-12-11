@@ -152,10 +152,15 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   `ResizeObserver`, `IntersectionObserver`...
 - **The other form controls** (on hold: not to be started without asking). `<select>` (it only shows its value),
   validation, submission.
-- **Retiring the framework of 2016** (decided 2026-12-10, each step to confirm before it starts):
-  1. the standard DOM is what an NML file gets by default, and `default.nml` uses it
-  2. what still uses the old one is ported or dropped: the frontend tests, `tests/bench`, the demos
-  3. the old framework is deleted (the rest of `src/Embed`: elements that are canvases, NSS, components)
+- **Text that overflows its line box is cut** (later). A line height smaller than the glyphs (the `h1` of the
+  template of `create-vite`: 36px of text in a line of 26px inherited from `:root`) shows the glyphs in a browser,
+  where they overflow the box; nidium draws the text in the canvas of its box, which clips them. The canvas of
+  a run of text would need a `coating` as tall as its glyphs (`Display.around()` does it for outlines).
+- **SVG** (to decide: out of scope until an application needs it). Neither `<svg>` nor SVG images (`<img src="x.svg">`,
+  `url(x.svg)`): the icons of most templates and component libraries are SVG.
+- **The demos of the framework of 2016** (to decide: port or drop). `~/dev/nidium-demo/kitchen`, `hud`,
+  `showcase`, `kitchen-loop` and the `index.nml` at its root used the elements, NSS and `require()` removed on
+  2026-12-11: they don't run anymore. Not in a repository.
 - What each part doesn't do yet is listed with it in `CLAUDE.md` ("Not done": layout, scrolling, text, paint,
   `<canvas>`, text fields).
 
@@ -247,14 +252,31 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - **Intel macs** (later). Not tested since the port.
 - **Packages** (later). The `.dmg` step of `tools/package.py` wasn't run since the port.
 
+## Building applications (Vite)
+
+`tools/vite-plugin-nidium` builds a Vite application (TypeScript, Vue, React) into an NML file (`CLAUDE.md`,
+Applications).
+
+- **The dev server of Vite, with hot module replacement** (later; the user asked for the build first,
+  2026-12-11). Nidium would load the modules from the server over HTTP (`index.html` read as NML from there, or
+  an NML file that points to it), and run the client of Vite: a `WebSocket` to the server, `import()` of the
+  modules that changed with a query (`?t=...`), and the `<style>` elements it replaces. The loader keeps a
+  module once per location: a new URL is a new module, which is what HMR needs. Until then `vite build --watch`
+  with `run: true` starts nidium again after each build.
+- **Types of the API of nidium for TypeScript** (later). The DOM has the types of `lib.dom.d.ts`, but what
+  nidium adds (`Canvas`, `File`, `Thread`, `OS`, `document.loadFont()`, `setShader()`, `__nidium__.gpu`...) has
+  none: `docs/*.py` describes it, a `.d.ts` could be generated from there, given by the plugin
+  (`vite-plugin-nidium/client`).
+- **The plugin on npm** (to decide: published, and under which name). It is installed from the checkout of
+  nidium (`npm install --save-dev /path/to/tools/vite-plugin-nidium`).
+
 ## Runtime and network
 
 - **IPv6** (later). The DNS resolution only asks for IPv4 addresses.
 - **Native modules** (later). `module_kreator.py` (NidiumTools) still generates gyp/konstructor files: there is
   no CMake way to build a module.
-- **An application served over HTTP doesn't start** (later). The framework fails to `require()` its embedded
-  libraries ("Failed to open module AnimationBlock", already so before December 2026). Its scripts and module
-  scripts do run.
+- **An application served over HTTP** (later): not tried since the framework of 2016, which failed to
+  `require()` its libraries there, was removed. Its scripts and module scripts did run.
 - **The body of an HTTP error is delivered as content** (later). `HTTPStream` gives the body of a 404 like any
   other (`getStatusCode()` tells): a missing `<script src>` of an application served over HTTP is executed as a
   script.

@@ -49,7 +49,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - The frontend finds `src/Embed` relatively to its bundle (`<root>/<dir>/nidium.app`), so the executables must be in a
   directory of the root of the sources, unless `NIDIUM_EMBED` is used: `src/Embed` is then an image in the
   executable (packed by `dir2nvfs`), which runs from anywhere. A script read from it keeps its URL as a name
-  (`embed://preload.js`, `Assets::Item::download()`), so that its `require("./dom/index.js")` is looked for in
+  (`embed://preload.js`, `Assets::Item::download()`), so that its `import "./dom/index.js"` is looked for in
   the image. Checked on Linux (2026-12-11: the DOM tests give the same results and `default.nml` starts), not on
   macOS.
 - `-DNIDIUM_SERVER_NO_FORK=ON` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted
@@ -101,11 +101,14 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
 Cocoa handles any argument that doesn't start with `-` as a file to open.
-The frontend reads its framework from `src/Embed/` at runtime (`embed://`), so changes to these files need no build.
+The frontend reads its JS (`preload.js`, the DOM) from `src/Embed/` at runtime (`embed://`), so changes to these files need no build.
 
 ## Tests
 
-The JS tests are in `tests/jsunittest`, the list of suites in `unittests.js`. The network ones need `tests/tests-server`
+The JS tests are in `tests/jsunittest`, the list of suites in `unittests.js`. The suites are ES modules, imported
+by the runner (`tests/testrunner.js`): what they share is on the global object (`Tests`, `Assert`, the locations
+of the tests server). The frontend runs them in `<application dom="none">`, on native canvases. Options are
+`--key value`, or `--key=value` for the frontend (Cocoa takes a value alone for a file to open). The network ones need `tests/tests-server`
 running locally (see its README): 127.0.0.1, ports 8888 & 8443 unless the options below say otherwise.
 `nidium.com` and its subdomains don't belong to the project anymore: nothing (test, example, link) may use them.
 
@@ -117,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 331 of the 333 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 329 of the 331 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -196,11 +199,18 @@ Other tools:
   variable (a `JS::Rooted` for strings, objects and values); what isn't given is left untouched.
   ES modules are loaded by `JSModuleLoader` (the load hook of the engine, used by static imports and `import()`):
   a module is known by the location `Core::Path` gives, files are read at once when their scheme allows it and through
-  the messages of their `Stream` otherwise (each file once, every import of it waits in its `Fetch`). A `.mjs` file given
-  to the server and the `<script type="module">` of `<assets>` are main modules (`NidiumJS::LoadModule*()`); the errors
-  nobody handles are reported like any unhandled rejection. Plain names are what `require()` finds without a path
-  (as default export), then packages (`node_modules`, `package.json`). See `docs/en/guide/javascript/modules.md`.
-  Only the main context has a loader: `import()` is rejected in a `Thread`.
+  the messages of their `Stream` otherwise (each file once, every import of it waits in its `Fetch`). The file given
+  to the server (whatever its extension), `preload.js` and the `<script type="module">` of `<assets>` are main modules
+  (`NidiumJS::LoadModule*()`); the errors nobody handles are reported like any unhandled rejection.
+  **There is no `require()` and no CommonJS** (removed in December 2026): a CommonJS file is read as a module, where
+  `module` doesn't exist, and a CommonJS package of npm (React) goes through a bundler (Vite, below). Plain names
+  are first the native modules of nidium (`JSModuleLoader::RegisterNative()`: `OS`, `VM`, `DB`): the object a
+  module makes is the default export, and each of its own properties, the methods included, a named export
+  (`import OS, { platform } from "OS"`, `loadNative()`). Then packages (`modules`, `node_modules`, `package.json`:
+  `exports` with the `nidium`, `browser`, `import`, `module` and `default` conditions, `module`, `main`), then the
+  directories of `NIDIUM_MODULE_PATH`. A shared library (`.dylib`, `.so`, `NIDIUM_JS_REGISTER_MODULE()`) is
+  imported by its path. `load()` still runs a classic script in the global scope. See
+  `docs/en/guide/javascript/modules.md`. Only the main context has a loader: `import()` is rejected in a `Thread`.
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`), WebGL (`Canvas3DContext`) or WebGPU (`JSGPUCanvasContext`, see the WebGPU section). `Frontend::Context` composes the
   tree on screen (`Context::frame()`): Skia draws the 2D canvases in the framebuffer of the window, each run of them
@@ -208,7 +218,7 @@ Other tools:
   by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
   program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
   its state reset after.
-  A 2D canvas with `ownSurface = false` (every element of the framework but `<canvas>`) has no surface: its
+  A 2D canvas with `ownSurface = false` has no surface: its
   `SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
   (`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
   texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
@@ -341,7 +351,8 @@ Other tools:
   until that picture is displayed: a source that plays and has no block keeps the whole graph waiting
   (`isReady()`), and every other sound with it. A `Video` that plays or is being opened is a root (`JSVideo::updateRoot()`); otherwise it's collected
   with its canvas when nothing refers to it. Durations are in seconds with their decimals (they were truncated)
-- `src/Embed`: JS part of the framework (elements, components, styles), starts with `preload.js`
+- `src/Embed`: the JS of the frontend, ES modules: `preload.js` (the first module of an application), the DOM
+  (`dom/`), and a few additions to the native classes (`additions/`)
 - `src/libapenetwork` (C): event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
   `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
   eventfd with epoll), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
@@ -456,7 +467,7 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
   `HPE_PAUSED_UPGRADE`, the rest of the data starts at `llhttp_get_error_pos()`.
 - Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
-  with the Yoga of 2017 (the framework relies on it: the layer of a pressed button). Its size in percents is relative
+  with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative
   to the padding box of its parent, it was the content box with the old Yoga.
 - SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...); nothing asks for them on Linux.
@@ -865,43 +876,51 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   `CTS_PAGE=conformance/... CTS_VERBOSE=1 bin/nidium.app/Contents/MacOS/nidium tests/webgl/cts.nml`
   (with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`).
 
-## Writing apps with the framework (`src/Embed`)
+## Applications (`src/Embed`)
 
-Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. Examples: `~/dev/nidium-demo/` (`kitchen/` and `hud/` are UIs
-built with NML, NSS and custom elements (`hud/` also has shaders on canvases and a WebGL globe); `showcase/` uses WebGL, canvas shaders and the audio thread).
+Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. An NML file gets the DOM of the web
+(see the DOM section): `<layout>` is HTML, `document` a `Document`. The framework of 2016 (elements that were
+canvases, NSS, components, `Elements`, `setAnimation()`) was removed on 2026-12-11. `<application dom="none">`
+gives no DOM: the document of nidium, with `document.canvas`, a native `Canvas` that fills the window, for what
+draws its canvases itself (the frontend tests, `tests/bench`). Examples: `~/dev/nidium-demo/` (`dom-showcase`,
+`dom-form`, `onde`, `vue`; `kitchen/`, `hud/` and `showcase/` were made with the old framework and don't run
+anymore).
 
-- An element only gets its 2D context (`this._ctx`) once it has something to paint: a background, a border or its own
-  `paint()`. Read `this._ctx` after `onload()` (call `super.onload()`), not before.
-- An element has no surface (`ownSurface` is false, but for `<canvas>`): what `paint()` draws is recorded and drawn on
-  the window at each frame, so draw everything in `paint()` and call `requestPaint()` when it changes. Drawing on
-  `this._ctx` from elsewhere, frame after frame, works but ends up giving the element a surface.
-- An element is a canvas. `<section>`/`<span>` have the defaults of Yoga (column, stretch). `<div>` and `<li>` force a centered
-  row, whatever their class says. `<view>` fills its parent.
-- `position: "relative"` takes the element out of the flow (placed by `left`/`top` in its parent), `"absolute"` is relative to the
-  window. In the flow, `top`/`left` are offsets.
-- Text nodes have no width of their own, they take the one given by their parent. `<button>` doesn't grow with its label.
-- A custom element is a class extending `Elements.Element`, registered with `Elements.name = cls` then `ElementStyle.Inherit(cls)`
-  (also needed for an intermediate base class). Define them in an `<assets>` script, it runs before the layout is created.
-- Scripts share one global scope: `const` at the top level of two scripts collide.
+- `preload.js` is a module (`NML::loadDefaultItems()`): it imports the DOM, then `__nidiumPreload()` (called with
+  the attributes of `<application>`) installs the document. The scripts of `<assets>` run in their order:
+  a classic one at once, before the layout exists; a module (`type="module"`) waits until the layout is in the
+  document, as the deferred scripts of HTML (`NML::onAssetsBlockReady()`: `_onready()` makes the layout,
+  `readyState` is "interactive", the modules run, then `_onloaded()` fires `DOMContentLoaded`, `ready` and
+  `load`). A module that imports over HTTP or awaits at its top level ends later: nothing waits for it.
+- An inline script can be a CDATA section (`<script type="module"><![CDATA[ ... ]]></script>`): what XML refuses
+  (a `<` in the code) is allowed there. Otherwise the NML file doesn't parse.
+- Classic scripts share one global scope: `const` at the top level of two scripts collide.
+- **Vite** builds applications for nidium: `tools/vite-plugin-nidium` (see its README) writes `dist/index.nml`
+  from the `index.html` Vite built (`html.js`: the scripts are the `<assets>`, the stylesheets and the body the
+  `<layout>`, as XML), next to the modules. TypeScript, the single file components of Vue, JSX, CSS imported by a
+  module and CommonJS packages work as they do for a browser. It sets `base: "./"`, `build.target: "esnext"`,
+  `build.modulePreload: false`, and `hoistStatic: false` for `@vitejs/plugin-vue` (the compiler writes the static
+  parts of templates as HTML for `innerHTML`, which nidium reads as XML). `run: true` starts nidium after each
+  build, again after each one of `vite build --watch`. The dev server of Vite (HMR) doesn't work yet. Tested by
+  `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
 - An application at rest draws nothing. A `requestAnimationFrame()` loop that never stops, or a timer, still runs
   its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
-  there is nothing to animate (as `AnimationBlock.js` does). `paint()` is only called while the element is
-  displayed: an animation that asks for its next step from `paint()` stops by itself when the element is hidden
-  (see the `<spinner>` component).
-- Create the canvases added by scripts in the `ready` event of `window`: the `<layout>` is added at that time, above what exists.
-- Nidium fires a `change` event on an element when a layout property changes: don't use this name for your own events.
-- There is no hover event: `mousemove` on a parent gives the element under the mouse in `e.target`. Scroll events are named
-  `scroll` and only sent to elements with `scrollableY`.
-- Colors are the ones of CSS (`SkiaContext::ParseColor()`): `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` (the alpha is
-  last: 8 digits were read as `#aarrggbb` before December 2026), `rgb()` and `hsl()` with commas or spaces and an
-  alpha that is a number or a percentage, the names, `transparent`. Not `oklch()`, `color-mix()`... which only the
-  styles of the DOM read (`dom/cssvalues.js`).
+  there is nothing to animate.
+- With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
+  Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
+  events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,
+  `e.layerX`/`e.layerY` are relative to it. `position: "relative"` takes a canvas out of the flow (placed by
+  `left`/`top` in its parent), `"absolute"` is relative to the window. `getDimensions()` gives NaN after
+  `bringToFront()` (or before the first layout), until the next frame. A canvas shader reads what was drawn on its
+  canvas in `n_texture` and can output transparent pixels (premultiplied). Layout: the flexbox properties of Yoga,
+  including `gap`/`rowGap`/`columnGap` (a number or `"10%"`), `justifyContent: "space-evenly"` and
+  `alignContent` for wrapped lines.
+- Colors of the native contexts are the ones of CSS (`SkiaContext::ParseColor()`): `#rgb`, `#rgba`, `#rrggbb`,
+  `#rrggbbaa` (the alpha is last: 8 digits were read as `#aarrggbb` before December 2026), `rgb()` and `hsl()` with
+  commas or spaces and an alpha that is a number or a percentage, the names, `transparent`. Not `oklch()`,
+  `color-mix()`... which only the styles of the DOM read (`dom/cssvalues.js`).
 - Mouse clicks can't be simulated from outside (events posted to the process are ignored, the ones posted at the HID level
-  only work when the window is frontmost and move the real cursor): tests call `element.emit()`.
-- Layout: the flexbox properties of Yoga, including `gap`/`rowGap`/`columnGap` (a number or `"10%"`),
-  `justifyContent: "space-evenly"` and `alignContent` for wrapped lines.
-- Mouse events go from the canvas under the mouse up to its parents. `e.target` is that first canvas for all of them,
-  `e.layerX`/`e.layerY` are relative to it.
+  only work when the window is frontmost and move the real cursor): tests dispatch events.
 - Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
   The `keyCode` is the one of the DOM, made from the key of SDL by `SDLKeycodeToDOMCode()`
   (`src/Interface/SDL_keycode_translate.h`), with `location` 1 and 2 for the left and right modifiers and 3 for
@@ -914,28 +933,19 @@ built with NML, NSS and custom elements (`hud/` also has shaders on canvases and
   system where the caret is, for what it shows next to it.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size). The root canvas
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
-  it with the new size of the window: sent before, it was stretched for a moment and elements wobbled). Elements get a `resize` event; a
+  it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
-- `getDimensions()` gives NaN after `bringToFront()` (or before the first layout), until the next frame: read it first.
-- Some names are taken on elements: `text` (read-only), `id`, `shader()`, `show()`, `hide()`, `clear()`...
-- `fontFamily` also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
-- A canvas shader reads what was drawn on its canvas in `n_texture` and can output transparent pixels (premultiplied).
-- A `new Canvas()` with a WebGL context can be added in an element. Leave its viewport alone: the default is right, and
-  `gl.viewport()` with the size in device pixels (what `gl.getParameter(gl.VIEWPORT)` and `gl_FragCoord` use) draws twice too big.
+- `fontFamily` of the native contexts also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
 
 ## DOM (work in progress, December 2026)
 
-Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on a standard DOM, in place of the
-elements of the framework (where every node, text included, is a canvas). Plan: 1. tests and targets, 2. globals of
+Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on a standard DOM, which replaced the
+elements of the framework of 2016 (where every node, text included, was a canvas). Plan: 1. tests and targets, 2. globals of
 the window, 3. nodes, 4. events, 5. `querySelector` and markup, 6. styles (stylesheets, cascade, on the
 flexbox of Yoga), 7. text and inline layout, 8. focus and text fields; then, not started and not to be started
 without asking: geometry and observers, the other form controls (`<select>`, validation, submission). Steps 1 to
 8 are done.
-The framework of 2016 (the rest of `src/Embed`: elements that are canvases, NSS, components) is to be retired
-(decided in December 2026): nothing is added to it, nor kept compatible with it. Before it's removed the DOM gets
-what a nidium application needs (`<canvas>`, `<video>` and `<audio>`: done),
-it becomes what an NML file gets by default, and what still uses the old one is ported or dropped
-(`default.nml`, the frontend tests, `tests/bench`, the demos).
+The framework of 2016 was removed on 2026-12-11: the DOM is what an NML file gets.
 The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
@@ -947,14 +957,16 @@ count isn't a goal). Ask before adding what no target application uses.
   controls made of elements, drawn by canvases, and an `<audio>`; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
   and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
-  compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), two todo
-  applications driven through 8 stages and a three.js scene drawn with WebGPU (`run.sh targets`), a benchmark with the numbers of Chrome (`run.sh bench`).
-  `setup.sh` fetches the tests and the npm packages (not in the repository).
-- The new code is in `src/Embed/dom` (plain JS), next to the old framework, which keeps working until the
-  migration. An application asks for it with `<application dom="standard">`: `preload.js` then loads neither the
-  elements of the framework nor its components, and `dom/standard.js` replaces `document` by a `Document`
-  (`install()`, before the scripts of `<assets>`), then fills its `<body>` with the `<layout>` (`ready()`). The
-  functions of the document of nidium (`loadFont()`, `getFrameStats()`...) are copied on it.
+  compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), a todo
+  application driven through 8 stages, written three times (`react-todo`: React with JSX and TypeScript, built by
+  Vite; `vue-sfc`: single file components of Vue in TypeScript, built by Vite; `vue-todo`: Vue from npm without a
+  build), and a three.js scene drawn with WebGPU (`run.sh targets`: the types of the Vite ones are checked and
+  they are built first), a benchmark with the numbers of Chrome (`run.sh bench`).
+  `setup.sh` fetches the tests and the npm packages (not in the repository; Vite, TypeScript and vue-tsc too).
+- The code is in `src/Embed/dom` (ES modules). `dom/standard.js` replaces `document` by a `Document` (`install()`,
+  before the scripts of `<assets>`), fills its `<body>` with the `<layout>` (`ready()`), then fires its events
+  once the module scripts ran (`loaded()`). The functions of the document of nidium (`loadFont()`,
+  `getFrameStats()`...) are copied on it.
 - `dom/tree.js` has the nodes (`Node`, `Text`, `Element`, attributes, lists, what changes the tree), `dom/html.js`
   the classes of the HTML elements (reflected attributes, state of the form controls, `<template>`),
   `dom/document.js` `Document` and `DOMImplementation`, `dom/style.js` `CSSStyleDeclaration` (`element.style`,
@@ -1043,8 +1055,8 @@ count isn't a goal). Ask before adding what no target application uses.
   one of SDL (`UICocoaInterface::setSystemCursor()`): its view has a cursor rectangle, what is given to
   AppKit directly doesn't last.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
-- Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`, what the old
-  framework uses: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
+- Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`, what the
+  framework of 2016 used: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
   the window when the document is higher than it. `display.js` keeps the position in its limits after each
   layout (`clampScroll()`), fires `scroll` once per frame (on the element; on the document for the window),
   and shows a bar while it's scrolled (a canvas over the right side of the box, `showBar()`). The bar is
@@ -1133,7 +1145,7 @@ count isn't a goal). Ask before adding what no target application uses.
     transform). With a WebGL context, only another size does, and the viewport stays what it was (see the
     WebGL section).
   - `autosize` (attribute, `autoSize` property: of nidium, read when the first context is asked) is what the
-    canvases of the old framework did: the bitmap is the box, with the pixels of the display, a unit is a
+    canvases of the framework of 2016 did: the bitmap is the box, with the pixels of the display, a unit is a
     point (also for `gl.viewport()`), and it follows the size of the box: the element then gets a `resize`
     event, what was drawn has to be drawn again.
   - `ctx.canvas` is the element, a WebGL context has `drawingBufferWidth`/`Height`, and `drawImage()`,
@@ -1230,8 +1242,9 @@ count isn't a goal). Ask before adding what no target application uses.
   `performance`, `self`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only). The classes of
   `JSWeb.cpp` are JS over a few natives (`JSWebScript.h`), also registered in the threads.
   `JSGlobal::ThrowDOMException()` throws a `DOMException` when the class exists (frontend), a `TypeError` otherwise.
-- npm packages: `require()` and `import` read `package.json` (`exports`, `main`), look in the `node_modules` of the
-  parent directories, and `import` takes CommonJS files (React). `process.env.NODE_ENV` is `"development"` unless set.
+- npm packages: `import` reads `package.json` (`exports`, `module`, `main`) and looks in the `node_modules` of the
+  parent directories; ES modules only (React, which is CommonJS, goes through Vite). `process.env.NODE_ENV` is
+  `"development"` unless set.
 - `requestAnimationFrame()` callbacks run in the order they were registered and get a time on the clock of
   `performance.now()`.
 

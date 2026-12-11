@@ -19,19 +19,20 @@ lacks compared to the frontend, and a small HTTP service.
 ## Running
 
 ```sh
-./bin/nidium-server app.js                 # a script
-./bin/nidium-server main.mjs               # an ES module (the .mjs extension decides)
+./bin/nidium-server app.js                 # a script: an ES module (main.mjs too)
 ./bin/nidium-server app.js --port 8080     # arguments for the script: process.argv
 ./bin/nidium-server                        # no script: the REPL
 ```
 
 On Linux the executable is `bin-linux/nidium-server` (or `bin/nidium-server` in a build made on Linux).
 
-- A file ending in `.mjs` is loaded as an ES module (static `import`, top-level `await`); any other file is a
-  classic script, where `require()` and `import()` work. See [native/system.md](native/system.md#modules).
-- Relative paths (files, `require`, `import`) are relative to the **current directory** of the process, not to
-  the directory of the script: start the server from the directory of the application, or build paths from
-  `__dirname`.
+- The file is loaded as an ES module, whatever its extension (`.js` or `.mjs`): static `import`, `import()`,
+  top-level `await`, strict mode. There is no `require()`; the modules of nidium are imported by their name
+  (`import DB from "DB"`). See [native/system.md](native/system.md#modules). `load()` still runs a classic
+  script in the global scope.
+- `import` is relative to the importing file. The other relative paths (`File`, `DB`, `fs`...) are relative to
+  the **current directory** of the process, not to the directory of the script: start the server from the
+  directory of the application, or build paths from `import.meta.dirname`.
 - The process **doesn't end when the script ends**: the event loop keeps running, as a server should, even if
   nothing is scheduled. A script that does a job and finishes must call `process.exit(code)`.
 - An uncaught exception, or a syntax error in the script, is printed and the process keeps running.
@@ -53,7 +54,9 @@ On Linux the executable is `bin-linux/nidium-server` (or `bin/nidium-server` in 
 
 Started when no script is given, or with `-i` after the script. The prompt is `nidium> ` (`... ` while an
 expression continues on the next line); each line is evaluated in the global scope and its result printed.
-The history is kept in `~/.nidium-repl-history`. Ctrl-C twice exits.
+The script is a module: what it declares isn't in the global scope, so put on `globalThis` what the REPL should
+reach. `import()` works in the REPL (`import("OS").then((m) => console.log(m.platform))`), `await` at the top of
+a line doesn't. The history is kept in `~/.nidium-repl-history`. Ctrl-C twice exits.
 
 ## Workers
 
@@ -142,10 +145,10 @@ of the socket, not the end of the process).
 
 ```javascript
 // notes.js: ./bin/nidium-server notes.js 8080
-const DB = require("DB");
+import DB from "DB";
 
 const port = Number(process.argv[1] || 8080);
-const db = new DB(__dirname + "notes-db");         // a directory next to the script
+const db = new DB(import.meta.dirname + "/notes-db");   // a directory next to the script
 
 const server = new HTTPServer("0.0.0.0", port);
 

@@ -12,7 +12,7 @@ NamespaceDoc("VM", """The VM object provides you an interface for running code i
 
 FunctionDoc("VM.run", """Compile and run JavaScript code.""",
     NO_Sees,
-    [ExampleDoc( """var VM = require("VM");
+    [ExampleDoc( """import VM from "VM";
 
 VM.run("console.log('Hello world');"); // Print "Hello world"
 
@@ -25,7 +25,7 @@ VM.run("console.log(str);"); // Print "Hello world"
     var x = 1;
     VM.run("console.log(x);"); // x is not defined
 })();""",
-), ExampleDoc( """var VM = require("VM");
+), ExampleDoc( """import VM from "VM";
 
 // The scope arguments, enable you to provide a custom object
 // that will expose all of his properties to the scope.
@@ -38,7 +38,7 @@ VM.run("console.log(`Hello ${name}`)", {"scope": myScope});
 // the execution (only var, no let or class)
 VM.run("var x = 15", {"scope": myScope});
 console.log(myScope.x);""",
-), ExampleDoc( """var VM = require("VM");
+), ExampleDoc( """import VM from "VM";
 // The sandbox option enable you to provide a custom javascript
 // environement. By default the sandbox is completely empty and
 // you do not have access to any object from the current environement

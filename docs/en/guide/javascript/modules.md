@@ -1,10 +1,11 @@
 # Modules
 
-Nidium runs ES modules (`import` / `export`) next to the CommonJS modules of `require()`.
+Nidium only runs ES modules (`import` / `export`). There is no `require()`, no `module.exports` and no CommonJS.
 
 ## Running a module
 
-- **Server**: a file whose name ends with `.mjs` is a module: `nidium-server main.mjs`.
+- **Server**: the file given to the server is a module, whatever its extension: `nidium-server main.js` (or
+  `main.mjs`).
 - **Frontend**: a script of `<assets>` with `type="module"`, a file or an inline script:
 
 ```html
@@ -23,9 +24,15 @@ Nidium runs ES modules (`import` / `export`) next to the CommonJS modules of `re
 import("./lib/math.js").then((math) => console.log(math.add(1, 2)));
 ```
 
-The modules of an application that are files of the disk are loaded as soon as they are imported: a module
-script has run when the next script of `<assets>` starts, unless it uses a top-level `await`. Modules served over
-HTTP are fetched in parallel, the scripts that follow don't wait for them.
+The module scripts of `<assets>` are deferred, as in HTML: the classic scripts run first, in order, then the
+`<layout>` is put in the document, then the module scripts run in order, then `DOMContentLoaded` and the `load`
+(`ready`) event of the window are fired. A module script finds the elements of the layout. The modules that are
+files of the disk are loaded as soon as they are imported: a module script has run when the next one starts,
+unless it uses a top-level `await`. Modules served over HTTP are fetched in parallel, and nothing waits for them:
+such a module may run after `DOMContentLoaded`.
+
+An inline script is the text of an XML element: write `&lt;` for `<`, or put the script in a CDATA section
+(`<script type="module"><![CDATA[ ... ]]></script>`).
 
 ## What can be imported
 
@@ -33,44 +40,66 @@ HTTP are fetched in parallel, the scripts that follow don't wait for them.
 |---|---|
 | `"./file.js"`, `"../file.js"` | relative to the file that imports |
 | `"/file.js"`, `"http://..."`, `"embed://..."` | a location, like the ones `load()` and `File` take |
+| `"OS"`, `"DB"`, `"VM"` | a module of nidium, see below |
 | `"name"`, `"name/sub/path"`, `"@scope/name"` | a package, see below |
 | `"./data.json"` | a JSON module: its content is the default export. `with { type: "json" }` does the same for any file |
+| `"./libfoo.dylib"`, `"./libfoo.so"` | a shared library, see below |
 
-A file that doesn't exist is also tried with the `.js` and `.mjs` extensions, and a directory is imported through its
-`package.json` or its `index.js`. Like `require()`, `import` is not confined to the directory of the application.
+A file that doesn't exist is also tried with the `.js`, `.mjs` and `.json` extensions, and a directory is
+imported through its `package.json` or its `index.js`. `import` is not confined to the directory of the
+application.
 
 A plain name is looked for:
 
-1. in what `require()` knows without a path: the native modules of nidium and the libraries of the framework
-   (`embed://lib/`). Their exports are the default export: `import Elements from "Elements"`.
+1. in the modules of nidium: `OS`, `DB` and `VM`.
 2. in the `modules` and `node_modules` directories of the directory of the importing file, then of its parents.
-3. in the directories of the `NIDIUM_REQUIRE_PATH` environment variable.
+3. in the directories of the `NIDIUM_MODULE_PATH` environment variable (separated by `:`; it was
+   `NIDIUM_REQUIRE_PATH` before December 2026).
 
 The entry of a package is given by its `package.json`: the `exports` field (a file, conditions, sub paths and
 `./dir/*` patterns; the `nidium`, `browser`, `import`, `module` and `default` conditions are used, in that order),
-then `module`, then `main`, then `index.js`.
+then `module`, then `main`, then `index.js`. A package is an ES module: there is no `require` condition, and a
+CommonJS file is read as a module, where `module`, `exports` and `require` don't exist.
 
-## CommonJS packages
+## The modules of nidium
 
-Many packages of npm are still CommonJS files (`module.exports = ...`): React is. They can be imported: the file is
-run by `require()`, what it exports is the default export, and each of its properties is a named export.
+`OS`, `DB` and `VM` are imported by their name. The object of the module is the default export, and each of its
+own properties, methods included, is also a named export:
 
 ```javascript
-import React, { useState } from "react";
-import { createRoot } from "react-dom/client";
+import OS, { platform } from "OS";
+import DB from "DB";
+import VM from "VM";
+
+console.log(platform == OS.platform);
 ```
 
-A file of a package (a path with `node_modules` or `modules`) is taken as CommonJS when its name ends with `.cjs`,
-when its `package.json` has `"type": "commonjs"`, or, when the package says nothing, when it has no `import` nor
-`export` statement and uses `module.exports`, `exports.` or `require()`. The named exports are the properties the
-object has once the file ran: one added later is only reachable through the default export.
+## Shared libraries
 
-`require()` finds the same packages: it looks in the `modules` and `node_modules` of the directory of the script,
-then of each parent directory, and reads `exports` with the `nidium`, `browser`, `require` and `default` conditions,
-then `main`, then `index.js`. `require("/path/to/file.js")` is first relative to the directory of the application,
-then the path of a file of the system.
+A shared library made with `NIDIUM_JS_REGISTER_MODULE()` is imported by its path: a `.dylib` on macOS, a `.so` on
+Linux. What it registers is the default export, and its properties are named exports.
 
-`process.env.NODE_ENV`, that these packages read to choose between their development and production builds, is
+```javascript
+import { hello } from "./libhello.dylib";     // what the library registered: a class named hello
+new hello("hi");
+```
+
+It must be built against the version of nidium and of SpiderMonkey that runs it.
+
+## npm packages
+
+The packages published as ES modules (Vue, three.js) are imported from `node_modules` as they are:
+
+```javascript
+import { createApp, h } from "vue";
+import * as THREE from "three/webgpu";
+```
+
+A package that is only CommonJS (React, as npm publishes it) can't be imported: build the application with a
+bundler that writes ES modules. `tools/vite-plugin-nidium` makes Vite write an application of nidium (an NML file
+and its modules), TypeScript, JSX and the single file components of Vue included: see its `README.md`.
+
+`process.env.NODE_ENV`, that packages read to choose between their development and production builds, is
 `"development"` in the frontend unless the environment says otherwise.
 
 ## import.meta
@@ -81,8 +110,14 @@ then the path of a file of the system.
 | `import.meta.filename` | the same without scheme for a file: `/path/to/module.js` |
 | `import.meta.dirname` | its directory |
 
+The `__filename` and `__dirname` globals are still there (the path of the script that reads them, and its
+directory), and `load(location)` still runs a classic script in the global scope: prefer `import.meta` and
+`import`.
+
 ## Limits
 
 - Threads (`new Thread()`) can't import modules: `import()` is rejected there.
 - A module is evaluated once per location: `./a.js` and a symbolic link to it are two modules.
-- The scripts of the `<layout>` of an NML file are not modules.
+- The scripts of the `<layout>` of an NML file are not run: scripts go in `<assets>`.
+- Node's built-in modules (`fs`, `path`, `http`...) don't exist: nidium has its own classes (`File`, `HTTP`,
+  `Socket`).

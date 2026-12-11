@@ -4,9 +4,10 @@ Everything nidium shows in its window is a tree of `Canvas` objects. A canvas is
 lays out (flexbox), that gets mouse events, and that shows what its context draws: a 2D context
 (Skia), WebGL ([webgl.md](webgl.md)) or WebGPU ([webgpu.md](webgpu.md)). This page covers the native
 `Canvas` class, its layout, its events, the 2D context, shaders on a canvas, and what each of these costs.
-A standard application (`<application dom="standard">`) uses `<canvas>` elements, which own a native
-canvas and give it the same contexts: see [../dom/README.md](../dom/README.md). The old framework of NML
-elements (`document.canvas`, NSS, components) is being retired and isn't covered here.
+A standard application (what an NML file is by default) uses `<canvas>` elements, which own a native
+canvas and give it the same contexts: see [../dom/README.md](../dom/README.md). An application that only
+draws native canvases asks for no DOM with `<application dom="none">`: `document` is then the native one,
+and `document.canvas` a canvas that fills the window and follows its size, to add canvases to.
 
 - [The tree of canvases](#the-tree-of-canvases)
 - [Layout](#layout)
@@ -38,7 +39,8 @@ ctx.fillRect(0, 0, 200, 100);
 the layout gives it. A new canvas has no context and no surface until `getContext()` is called.
 
 The window has a root canvas, which has no JS object: `document.addToRootCanvas(canvas)` adds a canvas
-to it. In a standard application the DOM already put its own viewport canvas there (the whole window):
+to it. With `dom="none"`, `document.canvas` is already there (the whole window): add your canvases to it
+(`document.canvas.add(box)`). In a standard application the DOM already put its own viewport canvas there:
 use a `<canvas>` element there rather than native canvases next to the DOM.
 
 | Method | What it does |
@@ -57,7 +59,8 @@ Children are drawn after (over) their parent, and a later sibling over an earlie
 
 A canvas keeps its children alive (the GC traces them through it), and the context of a canvas lives as
 long as the canvas. The root canvas doesn't: **a canvas added with `addToRootCanvas()` that no variable
-refers to is collected after a few seconds and disappears**. Keep a reference to the top canvases you add.
+refers to is collected after a few seconds and disappears**. Keep a reference to the top canvases you add
+(`document.canvas` is a property of the document: what is added to it is kept).
 
 ## Layout
 

@@ -21,7 +21,7 @@ From the root of a built checkout (the build itself is described in `CLAUDE.md`)
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml [arguments]    # macOS
 ./bin-linux/nidium path/to/index.nml [arguments]                        # Linux
-./bin/nidium-server script.js [arguments]                               # the server, .js or .mjs
+./bin/nidium-server script.js [arguments]                               # the server: the file is an ES module
 ./bin/nidium-server -i                                                  # the server's REPL
 ```
 
@@ -51,7 +51,7 @@ An application is a directory with an `.nml` file (usually `index.nml`) and its 
 NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
 
 ```xml
-<application dom="standard">
+<application>
     <meta>
         <title>My app</title>            <!-- window title -->
         <viewport>1100x720</viewport>    <!-- window size in points (default 980x700, max 8000x8000) -->
@@ -59,9 +59,10 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
         <identifier>org.example.myapp</identifier>  <!-- max 128 chars; names the private:// directory -->
     </meta>
     <assets>
-        <script src="lib.js"></script>                 <!-- classic script -->
-        <script type="module" src="main.js"></script>  <!-- ES module -->
+        <script src="lib.js"></script>                 <!-- classic script, runs at once -->
+        <script type="module" src="main.js"></script>  <!-- ES module, runs once the layout is made -->
         <script>console.log("inline");</script>
+        <script type="module"><![CDATA[ if (1 < 2) console.log("a < in a CDATA section"); ]]></script>
     </assets>
     <layout>
         <link rel="stylesheet" href="app.css"/>
@@ -71,39 +72,47 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
 </application>
 ```
 
-- `<application dom="standard">` asks for the standard DOM: `document` is a real `Document`, `<layout>` holds HTML
-  elements (written as XML) that become the children of `<body>`, `<style>` and `<link rel="stylesheet">` are CSS.
-  Without `dom="standard"` the application uses native canvases (and the legacy framework, which you shouldn't use).
+- An application gets the standard DOM: `document` is a real `Document`, `<layout>` holds HTML elements (written
+  as XML) that become the children of `<body>`, `<style>` and `<link rel="stylesheet">` are CSS. (`dom="standard"`,
+  which older files have, is accepted: it's the default.) `<application dom="none">` gives no DOM: `document` is
+  the native one of nidium, and `document.canvas` a native canvas that fills the window, for applications that draw
+  their own canvases (see [A native canvas application](#a-native-canvas-application)).
 - `<meta>` is required. `<viewport>` is in points: on a Retina display the window has twice as many pixels.
   Give an `<identifier>` if you store anything in `private://`: without one, every such application shares the same
   directory.
-- `<assets>` lists the scripts, run in order. A `type="module"` script is an ES module (it can `import`); the others
-  are classic scripts that **share one global scope** (two top-level `const x` in two scripts collide).
+- `<assets>` lists the scripts. A `type="module"` script is an ES module (it can `import`) and is deferred, as in
+  HTML: the module scripts run in order once the layout is in the document. The others are classic scripts, run in
+  order at once, before the layout exists, and they **share one global scope** (two top-level `const x` in two
+  scripts collide).
+- An inline script is XML text: `<` must be `&lt;`, or the whole script a `<![CDATA[ ... ]]>` section.
 - Paths are relative to the NML file. `<link>` and `@import` only read local files of the application.
 
 ## What runs when
 
 Verified order for a standard DOM application:
 
-1. The scripts of `<assets>`, in order. The document exists (`document.readyState == "loading"`) but `<body>` is
-   empty: the layout isn't built yet. Define your classes, components and stores here.
-2. The `<layout>` markup is turned into elements under `<body>`.
-3. `DOMContentLoaded` fires on the document, then `readyState` becomes `"complete"`.
-4. `ready`, then `load`, fire on `window`.
-5. The first frame: styles, layout, paint.
+1. The classic scripts of `<assets>`, in order. The document exists (`document.readyState == "loading"`) but
+   `<body>` is empty: the layout isn't built yet.
+2. The `<layout>` markup is turned into elements under `<body>`, and `readyState` becomes `"interactive"`.
+3. The module scripts of `<assets>`, in order: they find the elements of the layout, and can mount the application
+   at once.
+4. `DOMContentLoaded` fires on the document, then `readyState` becomes `"complete"`.
+5. `ready`, then `load`, fire on `window`.
+6. The first frame: styles, layout, paint.
 
-Mount your application (React, Vue, your own code) in `DOMContentLoaded` or later. A `<script>` written inside
-`<layout>` doesn't run: scripts go in `<assets>`.
+A module that imports over HTTP or awaits at its top level may finish after `DOMContentLoaded`: nothing waits for
+it. A classic script mounts the application in `DOMContentLoaded` or later. A `<script>` written inside `<layout>`
+doesn't run: scripts go in `<assets>`.
 
-For a native application, `window`'s `ready` event is where the root canvas is ready to receive your canvases
-(`document.addToRootCanvas(canvas)`).
+With `dom="none"`, `document.canvas` exists from the start, and `window`'s `ready` event comes after the module
+scripts.
 
 ## A standard DOM application
 
 `index.nml`:
 
 ```xml
-<application dom="standard">
+<application>
     <meta>
         <title>Counter</title>
         <viewport>360x200</viewport>
@@ -142,7 +151,7 @@ Everything about the DOM, CSS, text fields, `<canvas>`, `<video>` and React/Vue 
 `index.nml`:
 
 ```xml
-<application>
+<application dom="none">
     <meta>
         <title>Native</title>
         <viewport>400x300</viewport>
@@ -157,13 +166,11 @@ Everything about the DOM, CSS, text fields, `<canvas>`, `<video>` and React/Vue 
 `main.js`:
 
 ```js
-let box;                                     // keep a reference: the root doesn't keep its children alive
-
 window.addEventListener("ready", () => {
-    box = new Canvas(200, 100);              // width, height in points
+    const box = new Canvas(200, 100);        // width, height in points
     box.left = 20;
     box.top = 20;
-    document.addToRootCanvas(box);           // the root canvas fills the window
+    document.canvas.add(box);                // document.canvas fills the window, and keeps its children alive
 
     const ctx = box.getContext("2d");
     ctx.fillStyle = "#0a66e4";
@@ -193,14 +200,16 @@ The server process keeps running when the script ends: it's a server. A script t
 
 ## Modules and npm packages
 
-- `import` and `require()` both work, in the frontend and in the server. A `.mjs` file given to the server and a
+- nidium only has ES modules: there is no `require()`, no `module.exports`. The file given to the server and a
   `<script type="module">` are modules; `import()` works in any script.
+- The native modules of nidium are imported by their name: `import OS, { platform } from "OS"`, `import DB from
+  "DB"`, `import VM from "VM"`.
 - Packages are found in the `node_modules` directories of the importing file and its parents, through
-  `package.json` (`exports` with the `nidium`, `browser`, `import`/`require`, `default` conditions, then `module`,
-  `main`). `import` takes CommonJS packages (React): `import React, { useState } from "react"`.
-- No build step is needed: `npm install` in the application's directory and import what npm installed. Without a
-  bundler there is no JSX: use `React.createElement` (or a tagged template library such as `htm`) and Vue render
-  functions or templates compiled at run time. A bundle made by esbuild (IIFE or ESM, JSX included) runs as well.
+  `package.json` (`exports` with the `nidium`, `browser`, `import`, `module`, `default` conditions, then `module`,
+  `main`). Packages published as ES modules (Vue, three.js) are imported as they are: `npm install` in the
+  application's directory and import what npm installed.
+- A CommonJS package (React), JSX, TypeScript and Vue single file components need a build: Vite with
+  `vite-plugin-nidium` writes an NML file and ES modules ([vite.md](vite.md)).
 - Node's built-in modules (`fs`, `path`, `http`...) don't exist: nidium has its own APIs (`File`, `HTTP`, `Socket`).
 
 Details: [native/system.md](native/system.md), and [dom/react-and-vue.md](dom/react-and-vue.md) for the frameworks.
@@ -219,15 +228,16 @@ Details: [native/system.md](native/system.md), and [dom/react-and-vue.md](dom/re
 
 `tools/package.py frontend` builds a package of the frontend (in `build/package`). An executable built with
 `-DNIDIUM_EMBED=ON` carries `src/Embed` inside and runs from anywhere. Your application's files are read from its
-directory; nothing is bundled or minified for you.
+directory; nothing is bundled or minified for you, unless it's built with Vite ([vite.md](vite.md)).
 
 ## Pitfalls
 
 - The NML file and the `<layout>` markup are XML: an unclosed `<br>` or `<input>` is a parse error.
 - Classic scripts share their globals: use modules, or wrap each script in a block.
-- `document.body` is empty while the `<assets>` scripts run: wait for `load`/`ready`.
+- `document.body` is empty while the classic scripts of `<assets>` run: use a module script, or wait for
+  `load`/`ready`.
 - The server doesn't exit by itself: call `process.exit()`.
 - A canvas added with `document.addToRootCanvas()` that no variable refers to is collected after a few seconds and
-  disappears. Its own children are kept alive through it.
+  disappears. Its own children are kept alive through it, as are the children of `document.canvas`.
 - There is no `fetch()` and no `XMLHttpRequest`: use `HTTP` ([native/network.md](native/network.md)).
 - Don't run applications with sound for others to hear by accident: `NIDIUM_MUTE=1` while testing.

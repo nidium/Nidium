@@ -73,7 +73,7 @@ static int Probe(const std::string &location, std::string *resolved)
 /* A file, as it's named or with an extension */
 static bool ProbeFile(const std::string &base, std::string *out)
 {
-    static const char *extensions[] = { "", ".js", ".mjs", ".cjs", ".json" };
+    static const char *extensions[] = { "", ".js", ".mjs", ".json" };
 
     for (const char *extension : extensions) {
         std::string found;

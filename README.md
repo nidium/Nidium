@@ -13,7 +13,7 @@ It supports various common and well known APIs such as:
 * **WebGL**
 * **Canvas 2D Context**
 * **WebSocket** (client & server)
-* **Module loading** (require())
+* **ES modules** (`import`, npm packages)
 
 And some other non standard:
 
@@ -52,7 +52,7 @@ nidium ships with its own layout engine. That is, every element has its own memo
 
 The layout engine allows several "layout" operations to be made on each element (relative position, opacity, drag'n'drop, margin, scrolling, overflow, and so on).
 
-It also implements a simple HTML DOM compatility layer and is mature enough to run a MVVM framework like [Vue.js](https://github.com/vuejs/vue) and probably [React](https://github.com/facebook/react) with little to no effort.
+On top of it, an NML file gets a standard DOM with CSS, enough to run [Vue.js](https://github.com/vuejs/vue) and [React](https://github.com/facebook/react) unmodified. Applications written for Vite (TypeScript, JSX, Vue single file components) are built for nidium by `tools/vite-plugin-nidium`. See `docs/apps`.
 
 ## Network and event loop
 

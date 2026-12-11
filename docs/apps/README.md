@@ -22,20 +22,23 @@ the root of the repository does.
 
 | You are building | Use | Read |
 |---|---|---|
-| A UI: forms, lists, panels, documents, an app with React or Vue | the standard DOM: `<application dom="standard">` | [dom/](dom/README.md) |
-| A game, a visualization, a custom renderer | native `Canvas` objects with 2D, WebGL or WebGPU contexts | [native/canvas.md](native/canvas.md) |
+| A UI: forms, lists, panels, documents, an app with React or Vue | the standard DOM, what an NML file gets by default | [dom/](dom/README.md) |
+| A game, a visualization, a custom renderer | a `<canvas>` element, or native `Canvas` objects with 2D, WebGL or WebGPU contexts (`<application dom="none">`) | [native/canvas.md](native/canvas.md) |
 | A UI with a 3D view or a chart in it | the DOM, with a `<canvas>` element (same contexts as a native canvas) | [dom/canvas-and-media.md](dom/canvas-and-media.md) |
 | A server, a CLI tool, a network service | `nidium-server` | [server.md](server.md) |
 
-Don't use the elements, NSS styles and components of the 2016 framework (`src/Embed/framework`, NML files without
-`dom="standard"` that put `<button>`, `<view>`... in their layout): it is being retired.
+An application written with Vite (TypeScript, Vue single file components, JSX, React) is built into an NML file
+by `vite-plugin-nidium`: see [vite.md](vite.md).
+
+The framework of 2016 (elements that were canvases, NSS styles, `.nc` components) was removed in December 2026.
 
 ## Main features
 
 **Runtime** ([native/system.md](native/system.md))
 
 - Modern JavaScript (SpiderMonkey 153 ESR): ES modules, `import()`, top-level `await`, `Intl`, `WeakRef`...
-- `import` and `require()` of npm packages from `node_modules`, CommonJS included, no bundler.
+- ES modules only, no `require()`: `import` of the npm packages of `node_modules` that are ES modules, without a
+  bundler; CommonJS packages (React) through Vite ([vite.md](vite.md)).
 - Web globals: timers, `queueMicrotask`, `structuredClone`, `URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`,
   `atob`/`btoa`, `performance`, `console`.
 - `Thread`: JS in parallel, with its own context; arguments and results are copied.
@@ -85,6 +88,7 @@ Don't use the elements, NSS styles and components of the 2016 framework (`src/Em
 | [performance.md](performance.md) | rules and numbers |
 | [from-the-browser.md](from-the-browser.md) | differences from a browser, API equivalents |
 | [server.md](server.md) | `nidium-server`: scripts, REPL, workers, daemon |
+| [vite.md](vite.md) | building an application with Vite and `vite-plugin-nidium` |
 | [native/canvas.md](native/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
 | [native/text.md](native/text.md) | `Paragraph`, `TextStyle`, fonts |
 | [native/window.md](native/window.md) | `window`, `document`, `Image`, input, frame stats, environment variables |
@@ -101,12 +105,13 @@ Don't use the elements, NSS styles and components of the 2016 framework (`src/Em
 
 1. NML and `innerHTML` are **XML**: close every tag (`<br/>`, `<input/>`), quote every attribute.
 2. Classic `<script>`s share one global scope; prefer `<script type="module">`.
-3. Start your app on `window`'s `load`/`ready` event: the layout isn't built while the `<assets>` scripts run.
+3. A module script of `<assets>` is deferred: it runs once the layout is in the document. A classic script runs
+   before the layout exists: start it on `window`'s `load`/`ready` event.
 4. There is no `fetch()`, `XMLHttpRequest`, `localStorage`, `Worker`, `crypto` or Node `fs` module: use `HTTP`,
    `File`, `DB`, `Thread` ([from-the-browser.md](from-the-browser.md) has the equivalents).
-5. No build step needed: import React or Vue straight from `node_modules` and use `React.createElement` or Vue
-   render functions (Vue's runtime template compiler works too). A bundle made by esbuild (JSX included) also runs.
-   Templates precompiled in Node (Vite, compiler-sfc) need `compilerOptions: { hoistStatic: false }`.
+5. React (CommonJS on npm), JSX, TypeScript and Vue single file components need a build: Vite with
+   `vite-plugin-nidium` ([vite.md](vite.md)). Vue alone runs without a build, imported from `node_modules` (render
+   functions, or its runtime template compiler).
 6. The DOM's layout is **flexbox only** (a block is a flex column): no grid, floats, tables, `z-index` or transforms.
 7. An idle app must draw nothing: stop animation loops when there is nothing to animate.
 8. Animate `left`/`top`/sizes/`opacity` through `el.style`; it's an order of magnitude cheaper than changing classes.
@@ -116,8 +121,9 @@ Don't use the elements, NSS styles and components of the 2016 framework (`src/Em
 
 ## Examples
 
-- `tests/dom/apps`: the same todo application with React and with Vue, and a three.js scene on WebGPU, as tested.
-- `tests/bench`: a benchmark made of native canvases.
+- `tests/dom/apps`: the same todo application with React and TypeScript and with Vue single file components (both
+  built by Vite), and with Vue from npm (no build), and a three.js scene on WebGPU, as tested.
+- `tests/bench`: a benchmark made of native canvases (`<application dom="none">`).
 - `~/dev/nidium-demo` (a separate checkout, not in this repository): `dom-showcase` (every feature of the DOM, with
   the look of macOS), `dom-form` (a form and a rich text editor), `vue` (Vue 3), and older native demos.
 

@@ -13,7 +13,7 @@ It is not possible to create an instance of this class. 'global.document' is alr
 )
 
 FunctionDoc( "NidiumDocument.parse", "Parses a NML string and sets this as a document.",
-    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.stylesheet|NidiumDocument.loadFont" ),
+    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.loadFont" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
     [ ParamDoc( "ast", "A NML string", "string", NO_Default, IS_Obligated ) ],
@@ -89,16 +89,8 @@ FunctionDoc( "NidiumDocument.run", "Run the application.",
     NO_Returns
 )
 
-FieldDoc( "NidiumDocument.stylesheet", "The Native Style sheet (NSS) that belongs to this document.",
-    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.stylesheet|NidiumDocument.loadFont" ),
-    NO_Examples,
-    IS_Static, IS_Public, IS_ReadWrite,
-    ObjectDoc([]),
-    NO_Default
-)
-
 FunctionDoc( "NidiumDocument.loadFont", "Load a certain font.",
-    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.stylesheet|NidiumDocument.loadFont" ),
+    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.loadFont" ),
     [ExampleDoc("""document.loadFont({
     file: "private://assets/fonts/onesize.ttf",
     name: "OneSize"

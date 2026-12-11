@@ -10,7 +10,7 @@ It's a part of the frontend on macOS (Metal), when nidium is built with `NIDIUM_
 
 | | |
 |---|---|
-| `navigator.gpu` | in a standard application (`<application dom="standard">`), as on the web |
+| `navigator.gpu` | in a standard application (the default for an NML file), as on the web |
 | `__nidium__.gpu` | the same object, in any application. `undefined` when nidium was built without WebGPU |
 | `GPUDevice`, `GPUBufferUsage`, `GPUValidationError`... | the classes and the constants of the specification are globals |
 
@@ -27,7 +27,7 @@ const adapter = await gpu.requestAdapter();
 const device = await adapter.requestDevice();
 
 const canvas = new Canvas(400, 300);
-document.canvas.add(canvas);
+document.canvas.add(canvas);            // <application dom="none">: a canvas that fills the window
 
 const context = canvas.getContext("webgpu");
 const format = gpu.getPreferredCanvasFormat();

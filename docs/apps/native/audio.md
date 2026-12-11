@@ -289,10 +289,11 @@ In these functions:
   `message` event with `ev.data`.
 - `scope` is the global object of the audio thread. It is **shared by every JS node**: keep per-node state on `this`.
 - The globals are the standard classes of JavaScript (`Math`, typed arrays, `JSON`...), `console` and nothing else:
-  no `setTimeout`, `performance`, `require`, `__nidium__`, nor anything of the main script.
+  no `setTimeout`, `performance`, `import()`, `__nidium__`, nor anything of the main script.
 - **The functions are copied by their source text**, not shared: a closure loses its variables (reading one throws
   `ReferenceError`), and a bound function can't be given. Pass data with `set()`, or write the function in its own
-  module (`module.exports = function (frames, scope) {...}`) and give the result of `require()`.
+  module (`export default function (frames, scope) {...}`) and give what `import` gives (the function is still
+  copied by its text: it can't use the other names of its module).
 
 The processor runs on the thread that runs the whole graph. A block lasts `bufferSize / sampleRate` (21 ms at
 1024 frames and 48 kHz) and every node of the graph must be done within that time, or the device gets a gap

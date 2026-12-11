@@ -145,7 +145,7 @@ article costs 2 ms.
 - Long lists: thousands of rows are fine to create once (10,000 in under 300 ms to the frame); for more, or for
   lists that change constantly, show only what is visible, from `scroll` events, `scrollTop` and
   `clientHeight` (there is no `IntersectionObserver`).
-- Run React and Vue with `NODE_ENV=production` when measuring.
+- Run React and Vue with `NODE_ENV=production` when measuring (a Vite build is a production build already).
 - Images are loaded once per URL and kept: reusing a URL is free.
 
 ## Measuring
@@ -156,5 +156,4 @@ article costs 2 ms.
 - `document.getFrameStats()`: `frames` run, `drawn`, `partial` (drawn in part), `pixels` drawn: check that a
   screen at rest draws nothing.
 - `tests/dom/run.sh bench` runs the rows benchmark; `tests/dom/apps/rows/index.html` runs the same file in a
-  browser to compare. Its `index.nml` has no `dom="standard"` (December 2026): the numbers above were measured on
-  a copy that has it.
+  browser to compare.
