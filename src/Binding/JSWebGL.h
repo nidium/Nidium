@@ -193,7 +193,20 @@ public:
 /* The buffers a vertex array refers to : the one of the context, and each WebGLVertexArrayObjectOES */
 struct WebGLVertexArrayState {
     JS::Heap<JSObject *> elements;
+    /*
+        The buffer of each attribute. One that was deleted stays here, and stays
+        the buffer of the attribute for OpenGL, while its vertex array isn't the
+        one that is bound : its name is nobody's by then, so it's not asked.
+    */
     std::vector<JS::Heap<JSObject *>> attributes;
+    /* What vertexAttribPointer() was told : ANGLE answers false for the types that can't be */
+    std::vector<bool> normalized;
+
+    void resize(size_t count)
+    {
+        attributes.resize(count);
+        normalized.resize(count);
+    }
 
     void trace(JSTracer *trc);
 };
@@ -321,6 +334,7 @@ public:
     bool arrayBufferIsBound(int64_t offset, const char *function);
     bool uniformNameIsValid(JS::HandleString name, const char *function);
     /* The formats of WEBGL_depth_texture, which ANGLE always has, and with more than WebGL allows */
+    bool sizedFormat(GLint *internalformat, GLenum type);
     bool depthFormatIsValid(GLenum format, GLint level, bool data, bool sub, const char *function);
     /* The attachment points WEBGL_draw_buffers adds */
     bool attachmentIsValid(GLenum attachment, const char *function);
@@ -429,6 +443,9 @@ private:
     /* pixelStorei() : what WebGL adds, done here */
     bool m_UnpackFlipY            = false;
     bool m_UnpackPremultiplyAlpha = false;
+    /* A float texture is given its sized format, see sizedFormat() */
+    bool m_SizedFloatRGBA = false;
+    bool m_SizedFloatRGB  = false;
     GLenum m_UnpackColorspace     = WGL::BROWSER_DEFAULT_WEBGL;
     GLint m_UnpackAlignment       = 4;
     GLint m_PackAlignment         = 4;

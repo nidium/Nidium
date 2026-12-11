@@ -797,6 +797,74 @@ Tests.register("WebGL drawing buffer and size of the canvas", function() {
     Assert.equal(gl.getError(), 0, "Unexpected GL error");
 });
 
+Tests.register("WebGL vertex arrays and float textures", function() {
+    if (!generatedWebGL()) {
+        return;
+    }
+
+    var gl = new Canvas(10, 10).getContext("webgl"), ext = gl.getExtension("OES_vertex_array_object");
+
+    Assert(ext, "OES_vertex_array_object");
+
+    // A buffer that is deleted stays the one of the vertex arrays that aren't bound
+    var array = ext.createVertexArrayOES(), buffer = gl.createBuffer(), elements = gl.createBuffer();
+
+    ext.bindVertexArrayOES(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, 64, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, true, 16, 4);
+    gl.enableVertexAttribArray(2);
+    ext.bindVertexArrayOES(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+
+    gl.deleteBuffer(buffer);
+    gl.deleteBuffer(elements);
+    Assert.equal(gl.isBuffer(buffer), false);
+    Assert.strictEqual(gl.getVertexAttrib(2, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING), null, "Not the one bound");
+
+    ext.bindVertexArrayOES(array);
+    Assert.strictEqual(gl.getVertexAttrib(2, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING), buffer, "Kept by its array");
+    Assert.strictEqual(gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING), elements, "Elements kept by their array");
+    Assert.strictEqual(gl.getVertexAttrib(2, gl.VERTEX_ATTRIB_ARRAY_NORMALIZED), true, "What was asked");
+    Assert.equal(gl.getVertexAttrib(2, gl.VERTEX_ATTRIB_ARRAY_SIZE), 3);
+    Assert.equal(gl.getVertexAttrib(2, gl.VERTEX_ATTRIB_ARRAY_STRIDE), 16);
+    Assert.equal(gl.getVertexAttribOffset(2, gl.VERTEX_ATTRIB_ARRAY_POINTER), 4);
+    ext.bindVertexArrayOES(null);
+
+    // A float texture can be drawn in once its extension is enabled
+    function attached(type) {
+        var texture = gl.createTexture(), framebuffer = gl.createFramebuffer();
+
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, 4, 0, gl.RGBA, type, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+
+        var status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        return status;
+    }
+
+    Assert.notEqual(attached(gl.FLOAT), gl.FRAMEBUFFER_COMPLETE, "Not before getExtension()");
+    Assert.equal(gl.getError(), gl.INVALID_ENUM, "FLOAT isn't a type yet");
+
+    if (gl.getSupportedExtensions().indexOf("WEBGL_color_buffer_float") != -1) {
+        Assert(gl.getExtension("OES_texture_float"));
+        Assert.equal(attached(gl.FLOAT), gl.FRAMEBUFFER_COMPLETE, "RGBA and FLOAT");
+
+        gl.texImage2D(gl.TEXTURE_2D, 0, 0x8814 /* RGBA32F */, 4, 4, 0, gl.RGBA, gl.FLOAT, null);
+        Assert.equal(gl.getError(), gl.INVALID_VALUE, "A sized format isn't of WebGL 1");
+    }
+
+    // Cube faces are targets of what gives an image, of nothing else
+    gl.getTexParameter(gl.TEXTURE_CUBE_MAP_POSITIVE_X, gl.TEXTURE_MIN_FILTER);
+    Assert.equal(gl.getError(), gl.INVALID_ENUM);
+    Assert.equal(gl.getError(), 0);
+});
+
 function errorOf(callback) {
     try {
         callback();

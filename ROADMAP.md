@@ -27,7 +27,7 @@ textures, and three.js with its WebGPU renderer as a test target and a page of t
 
 **WebGL, from its IDL** (started 2026-12-11). `CLAUDE.md` has what is done (WebGL section): with ANGLE, the
 binding of WebGL 1 is generated from the IDL of Khronos, and their conformance tests measure it
-(`tests/webgl`: 867 of the 940 pages of WebGL 1 pass every check; 360 did with the binding written by hand).
+(`tests/webgl`: 875 of the 940 pages of WebGL 1 pass every check; 360 did with the binding written by hand).
 What is left, in order:
 
 1. **`preserveDrawingBuffer`** (to decide). The other context attributes are done. On the web a drawing

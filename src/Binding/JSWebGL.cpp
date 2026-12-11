@@ -475,7 +475,7 @@ WebGLContext::WebGLContext(CanvasHandler *handler, struct JSContext *cx, int wid
     GL(GetIntegerv(WGL::MAX_VERTEX_ATTRIBS, &m_MaxVertexAttribs));
     GL(GetIntegerv(WGL::MAX_COMBINED_TEXTURE_IMAGE_UNITS, &m_MaxTextureUnits));
 
-    m_DefaultVertexArray.attributes.resize(m_MaxVertexAttribs);
+    m_DefaultVertexArray.resize(m_MaxVertexAttribs);
     m_Textures.resize(static_cast<size_t>(m_MaxTextureUnits) * 2);
 
     Extensions(&count);
@@ -1038,7 +1038,7 @@ JSObject *WebGLContext::createVertexArrayOES(JSContext *cx)
     JS::RootedObject object(cx, this->wrap<JSWebGLVertexArrayObjectOES>(cx, id));
 
     if (object) {
-        JSWebGLVertexArrayObjectOES::GetInstance(object)->m_State.attributes.resize(m_MaxVertexAttribs);
+        JSWebGLVertexArrayObjectOES::GetInstance(object)->m_State.resize(m_MaxVertexAttribs);
     }
 
     return object;
@@ -1280,16 +1280,17 @@ void WebGLContext::framebufferTexture2D(JSContext *cx, GLenum target, GLenum att
 void WebGLContext::vertexAttribPointer(JSContext *cx, GLuint index, GLint size, GLenum type, bool normalized,
                                        GLsizei stride, int64_t offset)
 {
-    GL(VertexAttribPointer(index, size, type, normalized, stride,
-                           reinterpret_cast<const void *>(static_cast<intptr_t>(offset))));
+    if (!GL_TRY(VertexAttribPointer(index, size, type, normalized, stride,
+                                    reinterpret_cast<const void *>(static_cast<intptr_t>(offset))))) {
+        return;
+    }
 
     WebGLVertexArrayState &state = this->vertexArray();
 
     if (index < state.attributes.size()) {
-        GLint id = 0;
-
-        GL(GetVertexAttribiv(index, WGL::VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &id));
-        state.attributes[index] = this->objectOf(WebGLObject::kBuffer, id);
+        /* The attribute reads the buffer that is bound now */
+        state.attributes[index] = m_ArrayBuffer;
+        state.normalized[index] = normalized;
     }
 }
 // }}}
@@ -1305,12 +1306,19 @@ bool WebGLContext::textureIsBound(GLenum target, const char *function)
             slot = 0;
             break;
         case WGL::TEXTURE_CUBE_MAP:
+            slot = 1;
+            break;
         case WGL::TEXTURE_CUBE_MAP_POSITIVE_X:
         case WGL::TEXTURE_CUBE_MAP_NEGATIVE_X:
         case WGL::TEXTURE_CUBE_MAP_POSITIVE_Y:
         case WGL::TEXTURE_CUBE_MAP_NEGATIVE_Y:
         case WGL::TEXTURE_CUBE_MAP_POSITIVE_Z:
         case WGL::TEXTURE_CUBE_MAP_NEGATIVE_Z:
+            if (!strstr(function, "Image")) {
+                /* A face is a target for what gives an image (texImage2D()...), not for the others */
+                return true;
+            }
+
             slot = 1;
             break;
         default:
@@ -1577,7 +1585,8 @@ JS::Value WebGLContext::getParameter(JSContext *cx, GLenum pname)
         case WGL::ARRAY_BUFFER_BINDING:
             return ObjectOrNull(this->boundObject(WebGLObject::kBuffer, pname));
         case WGL::ELEMENT_ARRAY_BUFFER_BINDING:
-            return ObjectOrNull(this->boundObject(WebGLObject::kBuffer, pname));
+            /* The one of the vertex array : it can have been deleted while another array was bound */
+            return ObjectOrNull(this->vertexArray().elements);
         case WGL::CURRENT_PROGRAM:
             return ObjectOrNull(this->boundObject(WebGLObject::kProgram, pname));
         case WGL::FRAMEBUFFER_BINDING:
@@ -1805,12 +1814,22 @@ JS::Value WebGLContext::getVertexAttrib(JSContext *cx, GLuint index, GLenum pnam
     GLfloat floats[4] = {0, 0, 0, 0};
 
     switch (pname) {
-        case WGL::VERTEX_ATTRIB_ARRAY_BUFFER_BINDING:
-            return GL_TRY(GetVertexAttribiv(index, pname, &value))
-                       ? ObjectOrNull(this->objectOf(WebGLObject::kBuffer, value))
+        case WGL::VERTEX_ATTRIB_ARRAY_BUFFER_BINDING: {
+            /* What is kept, not the name OpenGL has : the one of a buffer that was deleted is nobody's */
+            WebGLVertexArrayState &state = this->vertexArray();
+
+            return GL_TRY(GetVertexAttribiv(index, pname, &value)) && value != 0 && index < state.attributes.size()
+                       ? ObjectOrNull(state.attributes[index])
                        : JS::NullValue();
+        }
+        case WGL::VERTEX_ATTRIB_ARRAY_NORMALIZED: {
+            WebGLVertexArrayState &state = this->vertexArray();
+
+            return GL_TRY(GetVertexAttribiv(index, pname, &value))
+                       ? JS::BooleanValue(index < state.normalized.size() && state.normalized[index])
+                       : JS::NullValue();
+        }
         case WGL::VERTEX_ATTRIB_ARRAY_ENABLED:
-        case WGL::VERTEX_ATTRIB_ARRAY_NORMALIZED:
             return GL_TRY(GetVertexAttribiv(index, pname, &value)) ? JS::BooleanValue(value != 0) : JS::NullValue();
         case WGL::CURRENT_VERTEX_ATTRIB:
             return GL_TRY(GetVertexAttribfv(index, pname, floats)) ? ObjectOrNull(NewFloat32Array(cx, floats, 4))
@@ -2749,8 +2768,38 @@ void WebGLContext::texImage2D(JSContext *cx, GLenum target, GLint level, GLint i
         return;
     }
 
+    if (!this->sizedFormat(&internalformat, type)) {
+        return;
+    }
+
     /* Checks that the data is long enough. Without data the texture is filled with zeros */
     GL(TexImage2DRobustANGLE(target, level, internalformat, width, height, border, format, type, length, data));
+}
+
+/*
+    WebGL 1 only has formats without size (RGBA with FLOAT), and OpenGL only
+    draws in a float texture that has one (RGBA32F), which ANGLE takes once
+    its extension for that is enabled (with OES_texture_float, when it can
+    be). Given for the other, as Chrome does : such a texture can then be
+    attached to a framebuffer, what WEBGL_color_buffer_float is about.
+    False : a sized format, which the application can't give itself.
+*/
+bool WebGLContext::sizedFormat(GLint *internalformat, GLenum type)
+{
+    if (*internalformat == static_cast<GLint>(WGL::RGBA32F) || *internalformat == static_cast<GLint>(WGL::RGB32F)) {
+        this->generateError(WGL::INVALID_VALUE, "not an internal format of WebGL 1");
+        return false;
+    }
+
+    if (type == WGL::FLOAT) {
+        if (*internalformat == static_cast<GLint>(WGL::RGBA) && m_SizedFloatRGBA) {
+            *internalformat = WGL::RGBA32F;
+        } else if (*internalformat == static_cast<GLint>(WGL::RGB) && m_SizedFloatRGB) {
+            *internalformat = WGL::RGB32F;
+        }
+    }
+
+    return true;
 }
 
 void WebGLContext::texImage2D(JSContext *cx, GLenum target, GLint level, GLint internalformat, GLenum format,
@@ -2760,7 +2809,8 @@ void WebGLContext::texImage2D(JSContext *cx, GLenum target, GLint level, GLint i
 
     if (!this->depthFormatIsValid(format, level, true, false, "texImage2D")
         || !this->readSource(cx, source, &pixels, "texImage2D")
-        || !this->convertPixels(&pixels, format, type, "texImage2D")) {
+        || !this->convertPixels(&pixels, format, type, "texImage2D")
+        || !this->sizedFormat(&internalformat, type)) {
         return;
     }
 
@@ -2912,6 +2962,10 @@ bool WebGLContext::enableExtension(int index)
         }
 
         m_Extensions[index].enabled = true;
+
+        GL_RET(GetString(kGL_EXTENSIONS), enabled);
+        m_SizedFloatRGBA = HasWord(reinterpret_cast<const char *>(enabled), "GL_CHROMIUM_color_buffer_float_rgba");
+        m_SizedFloatRGB  = HasWord(reinterpret_cast<const char *>(enabled), "GL_CHROMIUM_color_buffer_float_rgb");
     }
 
     return true;

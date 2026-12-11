@@ -79,7 +79,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 323 of the 325 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 324 of the 326 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -740,6 +740,14 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   than 16384 on a side, or than 64 millions of pixels) gives a smaller buffer of the same proportions
   (`ClampDrawingBuffer()`; Metal aborts otherwise), and a canvas without size a buffer of 1 by 1:
   `drawingBufferWidth` and `drawingBufferHeight` tell.
+- A vertex array keeps what was given to it (`WebGLVertexArrayState`): the buffer of each attribute, which
+  stays its buffer once deleted while the array isn't bound (OpenGL keeps it too, under a name that is
+  nobody's by then: `getVertexAttrib()` gives the object that is kept), its element buffer, and whether
+  each attribute is normalized (ANGLE answers false for the types that can't be).
+- Float textures: WebGL 1 only has formats without a size (`RGBA` with `FLOAT`), which ANGLE doesn't draw
+  in. Once `OES_texture_float` is enabled, with the extensions of ANGLE for it, `texImage2D()` gives such a
+  texture its sized format (`sizedFormat()`: `RGBA32F`, as Chrome does), so it can be attached to a
+  framebuffer (`WEBGL_color_buffer_float`). An application can't give a sized format itself.
 - Kept from the binding of 2016: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
   that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
 - `getContext("webgl")` and `"experimental-webgl"` only: `"webgl2"` is null (it gave a WebGL 1 context, and what
