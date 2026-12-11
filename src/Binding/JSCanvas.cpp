@@ -966,6 +966,7 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                     } members[] = {
                         {"alpha", &attributes.alpha}, {"antialias", &attributes.antialias},
                         {"depth", &attributes.depth}, {"premultipliedAlpha", &attributes.premultipliedAlpha},
+                        {"preserveDrawingBuffer", &attributes.preserveDrawingBuffer},
                         {"stencil", &attributes.stencil},
                     };
 

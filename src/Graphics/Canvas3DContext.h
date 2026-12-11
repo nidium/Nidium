@@ -33,6 +33,13 @@ struct WebGLAttributes
     bool stencil = false;
     bool antialias = true;
     bool premultipliedAlpha = true;
+    /*
+        A canvas of nidium keeps what was drawn in it, unless it's asked not
+        to. False is the default of the web, which the <canvas> of the DOM
+        gives : the buffer is cleared once it was shown (two surfaces, see
+        composeImage()).
+    */
+    bool preserveDrawingBuffer = true;
     /* 1 or 2 : getContext("webgl"), getContext("webgl2"). Not something an application gives */
     int version = 1;
 };
@@ -80,6 +87,12 @@ public:
         m_NeedsFlush = true;
 
         return m_ANGLE && m_ANGLE->makeCurrent();
+    }
+
+    /* Something was drawn in the drawing buffer : it's what the next frame shows */
+    void drawingBufferChanged()
+    {
+        m_Drawn = true;
     }
 #endif
 
@@ -196,6 +209,18 @@ private:
     bool m_NeedsFlush = true;
     /* Changes each time something was called since the last frame, see composeImage() */
     uint64_t m_ContentVersion = 0;
+    /* A drawing buffer that isn't preserved : something was drawn in it since it was shown */
+    bool m_Drawn = false;
+
+    /* What a drawing buffer of WebGL starts with, the state of the application is left as it is */
+    void resetDrawingBuffer();
+
+protected:
+    /* OES_draw_buffers_indexed is enabled : colorMask() isn't the mask of one buffer anymore */
+    virtual bool hasIndexedColorMasks() const
+    {
+        return false;
+    }
 #endif
 };
 

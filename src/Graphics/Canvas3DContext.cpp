@@ -22,6 +22,11 @@
 using Nidium::Interface::UIInterface;
 using Nidium::Interface::SystemInterface;
 
+#ifdef NIDIUM_WEBGL_ANGLE
+/* OES_draw_buffers_indexed, which <angle_entry_points.h> doesn't have */
+extern "C" void GL_ColorMaskiOES(GLuint index, GLboolean r, GLboolean g, GLboolean b, GLboolean a);
+#endif
+
 namespace Nidium {
 namespace Graphics {
 
@@ -162,6 +167,28 @@ sk_sp<SkImage> Canvas3DContext::composeImage(Composed *info)
         return nullptr;
     }
 
+    if (!m_Attributes.preserveDrawingBuffer) {
+        /*
+            As on the web : what was drawn since the last frame is what is
+            shown, and the application goes on in a buffer that is cleared.
+            Two surfaces that are exchanged : the one that is shown stays as
+            it is while nothing is drawn (the window can be drawn again from
+            it), whatever the application reads meanwhile.
+        */
+        if (m_Drawn) {
+            m_Drawn = false;
+            m_ContentVersion++;
+
+            if (m_ANGLE->present() && this->useANGLE()) {
+                this->resetDrawingBuffer();
+            }
+        }
+
+        info->content = m_ContentVersion;
+
+        return m_ANGLE->image();
+    }
+
     /* Any call may have changed what is displayed */
     if (m_NeedsFlush) {
         m_ContentVersion++;
@@ -259,6 +286,82 @@ bool Canvas3DContext::recreateContext()
     return this->createFBO(m_Device.width, m_Device.height);
 }
 
+/*
+    What a drawing buffer of WebGL starts with : nothing (opaque black when it
+    has no alpha), a depth of one, a stencil of zero. ANGLE fills what it
+    makes with zeros and nothing else : a depth of zero, so nothing passes the
+    depth test until the application clears, which it doesn't have to, and a
+    surface without alpha is opaque but for the samples it's resolved from
+    (antialias) : a first clear that doesn't write the alpha (colorMask())
+    left them at zero, which is what readPixels() read. It's also what a
+    buffer that isn't preserved is again once it was shown.
+
+    The state of the application is left as it is. With WebGL 2 (OpenGL ES
+    3) : the framebuffer that is drawn in, nothing is cleared while
+    discarding, and each color buffer can have its mask.
+*/
+void Canvas3DContext::resetDrawingBuffer()
+{
+    bool es3            = m_Attributes.version == 2;
+    bool indexed        = this->hasIndexedColorMasks();
+    GLenum target       = es3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER;
+    GLint framebuffer   = 0, stencil = 0, stencilMask = 0, stencilBackMask = 0;
+    GLboolean mask[4]   = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+    GLfloat color[4]    = { 0, 0, 0, 0 };
+    GLfloat depth       = 1;
+    GLboolean depthMask = GL_TRUE;
+    GLboolean scissor   = GL_IsEnabled(GL_SCISSOR_TEST);
+    GLboolean discard   = es3 ? GL_IsEnabled(GL_RASTERIZER_DISCARD) : GL_FALSE;
+    auto colorMask      = [indexed](GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
+        if (indexed) {
+            /* The first one is the only one of the drawing buffer */
+            GL_ColorMaskiOES(0, r, g, b, a);
+        } else {
+            GL_ColorMask(r, g, b, a);
+        }
+    };
+
+    GL_GetIntegerv(es3 ? GL_DRAW_FRAMEBUFFER_BINDING : GL_FRAMEBUFFER_BINDING, &framebuffer);
+    GL_GetBooleanv(GL_COLOR_WRITEMASK, mask);
+    GL_GetFloatv(GL_COLOR_CLEAR_VALUE, color);
+    GL_GetFloatv(GL_DEPTH_CLEAR_VALUE, &depth);
+    GL_GetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+    GL_GetIntegerv(GL_STENCIL_CLEAR_VALUE, &stencil);
+    GL_GetIntegerv(GL_STENCIL_WRITEMASK, &stencilMask);
+    GL_GetIntegerv(GL_STENCIL_BACK_WRITEMASK, &stencilBackMask);
+
+    GL_BindFramebuffer(target, 0);
+    GL_Disable(GL_SCISSOR_TEST);
+    if (discard) {
+        GL_Disable(GL_RASTERIZER_DISCARD);
+    }
+
+    colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    GL_ClearColor(0, 0, 0, m_Attributes.alpha ? 0 : 1);
+    GL_DepthMask(GL_TRUE);
+    GL_ClearDepthf(1);
+    GL_StencilMaskSeparate(GL_FRONT, 0xFFFFFFFF);
+    GL_StencilMaskSeparate(GL_BACK, 0xFFFFFFFF);
+    GL_ClearStencil(0);
+    GL_Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+    GL_ClearStencil(stencil);
+    GL_StencilMaskSeparate(GL_FRONT, static_cast<GLuint>(stencilMask));
+    GL_StencilMaskSeparate(GL_BACK, static_cast<GLuint>(stencilBackMask));
+    GL_ClearDepthf(depth);
+    GL_DepthMask(depthMask);
+    GL_ClearColor(color[0], color[1], color[2], color[3]);
+    colorMask(mask[0], mask[1], mask[2], mask[3]);
+
+    if (scissor) {
+        GL_Enable(GL_SCISSOR_TEST);
+    }
+    if (discard) {
+        GL_Enable(GL_RASTERIZER_DISCARD);
+    }
+    GL_BindFramebuffer(target, framebuffer);
+}
+
 bool Canvas3DContext::createFBO(int width, int height)
 {
     bool created = !m_ANGLE;
@@ -272,6 +375,7 @@ bool Canvas3DContext::createFBO(int width, int height)
         attributes.antialias          = m_Attributes.antialias;
         attributes.premultipliedAlpha = m_Attributes.premultipliedAlpha;
         attributes.version            = m_Attributes.version == 2 ? 3 : 2;
+        attributes.preserve           = m_Attributes.preserveDrawingBuffer;
 
         m_ANGLE = ANGLEContext::Create(width, height, attributes);
 
@@ -297,77 +401,14 @@ bool Canvas3DContext::createFBO(int width, int height)
     }
 
     if (this->useANGLE()) {
-        /*
-            What a drawing buffer of WebGL starts with : a depth of one, a
-            stencil of zero, and when it has no alpha, an alpha of one. ANGLE
-            fills what it makes with zeros and nothing else (a depth of zero :
-            nothing passes the depth test until the application clears, which
-            it doesn't have to), and a surface without alpha is opaque but for
-            the samples it's resolved from (antialias) : a first clear that
-            doesn't write the alpha (colorMask()) left them at zero, which is
-            what readPixels() read.
+        this->resetDrawingBuffer();
 
-            With WebGL 2 (OpenGL ES 3) : the framebuffer that is drawn in, and
-            nothing is cleared while discarding.
-        */
-        bool es3           = m_Attributes.version == 2;
-        GLenum target      = es3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER;
-        GLbitfield buffers = GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
-        GLint framebuffer  = 0, stencil = 0, stencilMask = 0, stencilBackMask = 0;
-        GLboolean mask[4]  = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
-        GLfloat color[4]   = { 0, 0, 0, 0 };
-        GLfloat depth      = 1;
-        GLboolean depthMask = GL_TRUE;
-        GLboolean scissor  = GL_IsEnabled(GL_SCISSOR_TEST);
-        GLboolean discard  = es3 ? GL_IsEnabled(GL_RASTERIZER_DISCARD) : GL_FALSE;
-
-        GL_GetIntegerv(es3 ? GL_DRAW_FRAMEBUFFER_BINDING : GL_FRAMEBUFFER_BINDING, &framebuffer);
-        GL_GetFloatv(GL_DEPTH_CLEAR_VALUE, &depth);
-        GL_GetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
-        GL_GetIntegerv(GL_STENCIL_CLEAR_VALUE, &stencil);
-        GL_GetIntegerv(GL_STENCIL_WRITEMASK, &stencilMask);
-        GL_GetIntegerv(GL_STENCIL_BACK_WRITEMASK, &stencilBackMask);
-
-        GL_BindFramebuffer(target, 0);
-        GL_Disable(GL_SCISSOR_TEST);
-        if (discard) {
-            GL_Disable(GL_RASTERIZER_DISCARD);
+        if (m_ANGLE->present() && this->useANGLE()) {
+            /* Two surfaces : the one that is shown first, then the one that is drawn in */
+            this->resetDrawingBuffer();
         }
 
-        if (!m_Attributes.alpha) {
-            /* The masks of the other color buffers (OES_draw_buffers_indexed) are the ones of a new context here */
-            GL_GetBooleanv(GL_COLOR_WRITEMASK, mask);
-            GL_GetFloatv(GL_COLOR_CLEAR_VALUE, color);
-            GL_ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            GL_ClearColor(0, 0, 0, 1);
-            buffers |= GL_COLOR_BUFFER_BIT;
-        }
-
-        GL_DepthMask(GL_TRUE);
-        GL_ClearDepthf(1);
-        GL_StencilMaskSeparate(GL_FRONT, 0xFFFFFFFF);
-        GL_StencilMaskSeparate(GL_BACK, 0xFFFFFFFF);
-        GL_ClearStencil(0);
-        GL_Clear(buffers);
-
-        if (!m_Attributes.alpha) {
-            GL_ClearColor(color[0], color[1], color[2], color[3]);
-            GL_ColorMask(mask[0], mask[1], mask[2], mask[3]);
-        }
-
-        GL_ClearStencil(stencil);
-        GL_StencilMaskSeparate(GL_FRONT, static_cast<GLuint>(stencilMask));
-        GL_StencilMaskSeparate(GL_BACK, static_cast<GLuint>(stencilBackMask));
-        GL_ClearDepthf(depth);
-        GL_DepthMask(depthMask);
-
-        if (scissor) {
-            GL_Enable(GL_SCISSOR_TEST);
-        }
-        if (discard) {
-            GL_Enable(GL_RASTERIZER_DISCARD);
-        }
-        GL_BindFramebuffer(target, framebuffer);
+        m_Drawn = false;
     }
 
     return true;

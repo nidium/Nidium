@@ -746,7 +746,17 @@ class HTMLCanvasElement extends HTMLElement {
             surface.setSurfaceSize(this.width, this.height);
         }
 
-        /* The context attributes of WebGL */
+        if (webgl) {
+            /*
+                The context attributes of WebGL. A canvas of nidium keeps what was drawn in it ; as on the web,
+                the one of the DOM is cleared once it was shown, unless it's asked not to be
+            */
+            const asked = (typeof attributes === "object" || typeof attributes === "function") && attributes !== null;
+
+            attributes = Object.assign({}, asked ? attributes : null,
+                                       { preserveDrawingBuffer: asked ? !!attributes.preserveDrawingBuffer : false });
+        }
+
         const context = surface.getContext(type, attributes);
 
         if (context === null || context === undefined) {

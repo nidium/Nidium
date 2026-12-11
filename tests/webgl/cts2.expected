@@ -26,11 +26,11 @@
 4/4 conformance/buffers/index-validation-verifies-too-many-indices.html
 8/8 conformance/buffers/index-validation-with-resized-buffer.html
 4/4 conformance/buffers/vertex-buffer-updated-after-draw.html
-6/9 conformance/canvas/buffer-offscreen-test.html
+9/9 conformance/canvas/buffer-offscreen-test.html
 3/3 conformance/canvas/canvas-zero-size.html
 20/20 conformance/canvas/drawingbuffer-static-canvas-test.html
 52/52 conformance/canvas/drawingbuffer-hd-dpi-test.html
-25/29 conformance/canvas/buffer-preserve-test.html
+29/29 conformance/canvas/buffer-preserve-test.html
 30/30 conformance/canvas/drawingbuffer-test.html
 4/4 conformance/canvas/framebuffer-bindings-affected-by-to-data-url.html
 16/16 conformance/canvas/framebuffer-bindings-unaffected-on-resize.html
@@ -85,7 +85,7 @@
 3/3 conformance/glsl/bugs/angle-ambiguous-function-call.html
 3/3 conformance/glsl/bugs/angle-constructor-invalid-parameters.html
 3/3 conformance/glsl/bugs/angle-d3d11-compiler-error.html
-7918/7930 conformance/extensions/webgl-multi-draw.html
+7930/7930 conformance/extensions/webgl-multi-draw.html
 3/3 conformance/glsl/bugs/angle-dx-variable-bug.html
 4/4 conformance/glsl/bugs/array-of-struct-with-int-first-position.html
 2/2 conformance/glsl/bugs/assign-to-swizzled-twice-in-function.html
@@ -964,7 +964,7 @@
 2/2 conformance2/glsl3/const-struct-from-array-as-function-parameter.html
 7/7 conformance2/glsl3/forbidden-operators.html
 8/8 conformance2/glsl3/float-parsing.html
-759/775 conformance2/extensions/webgl-multi-draw-instanced-base-vertex-base-instance.html
+775/775 conformance2/extensions/webgl-multi-draw-instanced-base-vertex-base-instance.html
 3/3 conformance2/glsl3/forward-declaration.html
 7/7 conformance2/glsl3/frag-depth.html
 2/2 conformance2/glsl3/fragment-shader-loop-crash.html
@@ -1093,7 +1093,7 @@
 37/37 conformance2/rendering/read-draw-when-missing-image.html
 23/23 conformance2/rendering/rgb-format-support.html
 35/35 conformance2/rendering/uniform-block-buffer-size.html
-4/19 conformance2/rendering/rasterizer-discard-and-implicit-clear.html
+19/19 conformance2/rendering/rasterizer-discard-and-implicit-clear.html
 69/69 conformance2/rendering/vertex-id.html
 5/5 conformance2/samplers/multi-context-sampler-test.html
 158/158 conformance2/samplers/samplers.html

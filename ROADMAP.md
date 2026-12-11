@@ -30,11 +30,6 @@ bindings of WebGL 1 and WebGL 2 are generated from the IDL of Khronos, and their
 (`tests/webgl`: 875 of the 940 pages of WebGL 1 pass every check, 360 did with the binding written by hand;
 1872 of the 2072 pages of WebGL 2). What is left, in order:
 
-1. **`preserveDrawingBuffer`** (to decide). The other context attributes are done. On the web a drawing
-   buffer is cleared after it's shown unless `preserveDrawingBuffer` is asked; a canvas of nidium always kept
-   it, and the applications written for nidium may count on it: it's always true, and reported so. 5 pages
-   of the conformance tests are about it (`canvas/buffer-*`, `context-attribute-preserve-drawing-buffer`,
-   two checks of the extensions).
 2. **WebGL 2, what is left** (when something needs it). In `tests/webgl/cts2.expected`, beside what the
    pages of WebGL 1 already miss (below): `new ImageData()` (one page), a picture of 10 bits per channel as a
    texture, a 2D canvas higher than 16384 pixels as the source of a 3D texture, and a framebuffer whose

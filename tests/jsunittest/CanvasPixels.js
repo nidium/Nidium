@@ -799,6 +799,88 @@ Tests.registerAsync("WebGL context attributes", function(next) {
     });
 }, 3000);
 
+Tests.registerAsync("WebGL drawing buffer that isn't preserved", function(next) {
+    if (!generatedWebGL()) {
+        next();
+        return;
+    }
+
+    // A canvas of nidium keeps what was drawn in it ; preserveDrawingBuffer: false is the web : what was
+    // drawn is shown, and the buffer the application has after that is a new one
+    var canvases = [], contexts = [];
+
+    Assert.equal(new Canvas(10, 10).getContext("webgl").getContextAttributes().preserveDrawingBuffer, true);
+
+    [["webgl", { preserveDrawingBuffer: false }], ["webgl2", { preserveDrawingBuffer: false, alpha: false }],
+     ["webgl", {}]].forEach(function(test, i) {
+        var canvas = new Canvas(40, 40), gl = canvas.getContext(test[0], test[1]);
+
+        canvas.position = "absolute";
+        canvas.left = 10 + i * 50;
+        canvas.top = 10;
+        document.canvas.add(canvas);
+        canvases.push(canvas);
+        contexts.push(gl);
+
+        Assert.equal(gl.getContextAttributes().preserveDrawingBuffer, i == 2);
+        gl.clearColor(1, 0, 0, 1);
+        gl.clearDepth(0.5);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        assertColor(readGL(gl, 2, 2), [255, 0, 0, 255], "What was drawn is there until it's shown");
+    });
+
+    function done(error) {
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+
+        if (error) {
+            throw error;
+        }
+
+        next();
+    }
+
+    readScreen(function(screen) {
+        try {
+            [0, 1, 2].forEach(function(i) {
+                assertColor(screen(30 + i * 50, 30), [255, 0, 0, 255], "What was drawn is shown, canvas " + i);
+            });
+
+            assertColor(readGL(contexts[0], 2, 2), [0, 0, 0, 0], "Shown : another buffer, empty");
+            assertColor(readGL(contexts[1], 2, 2), [0, 0, 0, 255], "Shown : another buffer, opaque without alpha");
+            assertColor(readGL(contexts[2], 2, 2), [255, 0, 0, 255], "A buffer that is preserved");
+            Assert.equal(Array.from(contexts[0].getParameter(contexts[0].COLOR_CLEAR_VALUE)).join(), "1,0,0,1",
+                         "The state of the application is left as it is");
+            Assert.equal(contexts[0].getParameter(contexts[0].DEPTH_CLEAR_VALUE), 0.5);
+
+            // What only reads changes nothing of what is shown ; what draws a part shows that part alone
+            var gl = contexts[1];
+
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, 0, 4, 4);
+            gl.clearColor(0, 1, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            Assert.equal(gl.getError(), 0);
+        } catch (e) {
+            done(e);
+            return;
+        }
+
+        readScreen(function(screen) {
+            try {
+                assertColor(screen(30, 30), [255, 0, 0, 255], "Nothing was drawn : what is shown stays");
+                assertColor(screen(80, 30), [0, 0, 0, 255], "A part was drawn : the rest is empty");
+                assertColor(screen(61, 48), [0, 255, 0, 255], "A part was drawn : the part");
+                assertColor(readGL(contexts[1], 1, 1), [0, 0, 0, 255], "And the buffer is empty again");
+            } catch (e) {
+                done(e);
+                return;
+            }
+
+            done();
+        });
+    });
+}, 4000);
+
 Tests.register("WebGL drawing buffer and size of the canvas", function() {
     if (!generatedWebGL()) {
         return;

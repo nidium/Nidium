@@ -223,16 +223,10 @@ ANGLEContext::~ANGLEContext()
 bool ANGLEContext::createSurface(int width, int height)
 {
     EGLDisplay display = Display();
+    int count          = m_Attributes.preserve ? 1 : 2;
 
     width  = nidium_max(width, 1);
     height = nidium_max(height, 1);
-
-    m_IOSurface = IOSurfaceImage::CreateSurface(width, height, IOSurfaceImage::kBGRA8_Format);
-
-    if (!m_IOSurface) {
-        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create an IOSurface of %dx%d", width, height);
-        return false;
-    }
 
     EGLConfig config = static_cast<EGLConfig>(m_Config);
     EGLint target    = EGL_TEXTURE_2D;
@@ -253,21 +247,33 @@ bool ANGLEContext::createSurface(int width, int height)
         EGL_NONE
     };
 
-    EGLSurface surface = EGL_CreatePbufferFromClientBuffer(
-        display, EGL_IOSURFACE_ANGLE, m_IOSurface, config, surfaceAttributes);
+    for (int i = 0; i < count; i++) {
+        m_IOSurfaces[i] = IOSurfaceImage::CreateSurface(width, height, IOSurfaceImage::kBGRA8_Format);
 
-    if (surface == EGL_NO_SURFACE) {
-        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)",
-                 width, height, EGL_GetError());
-        CFRelease(m_IOSurface);
-        m_IOSurface = nullptr;
+        if (!m_IOSurfaces[i]) {
+            ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create an IOSurface of %dx%d", width, height);
+            this->destroySurface();
 
-        return false;
+            return false;
+        }
+
+        m_Surfaces[i] = EGL_CreatePbufferFromClientBuffer(display, EGL_IOSURFACE_ANGLE, m_IOSurfaces[i], config,
+                                                          surfaceAttributes);
+
+        if (m_Surfaces[i] == EGL_NO_SURFACE) {
+            ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)",
+                     width, height, EGL_GetError());
+            m_Surfaces[i] = nullptr;
+            this->destroySurface();
+
+            return false;
+        }
     }
 
-    m_Surface = surface;
-    m_Width   = width;
-    m_Height  = height;
+    m_Back   = 0;
+    m_Front  = 0;
+    m_Width  = width;
+    m_Height = height;
 
     return true;
 }
@@ -281,16 +287,18 @@ void ANGLEContext::destroySurface()
         g_Current = nullptr;
     }
 
-    m_Image.reset();
+    for (int i = 0; i < 2; i++) {
+        m_Images[i].reset();
 
-    if (m_Surface) {
-        EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surface));
-        m_Surface = nullptr;
-    }
+        if (m_Surfaces[i]) {
+            EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surfaces[i]));
+            m_Surfaces[i] = nullptr;
+        }
 
-    if (m_IOSurface) {
-        CFRelease(m_IOSurface);
-        m_IOSurface = nullptr;
+        if (m_IOSurfaces[i]) {
+            CFRelease(m_IOSurfaces[i]);
+            m_IOSurfaces[i] = nullptr;
+        }
     }
 }
 
@@ -300,10 +308,9 @@ bool ANGLEContext::makeCurrent()
         return true;
     }
 
-    if (!m_Surface
-        || !EGL_MakeCurrent(Display(), static_cast<EGLSurface>(m_Surface),
-                            static_cast<EGLSurface>(m_Surface),
-                            static_cast<EGLContext>(m_Context))) {
+    EGLSurface surface = static_cast<EGLSurface>(m_Surfaces[m_Back]);
+
+    if (!surface || !EGL_MakeCurrent(Display(), surface, surface, static_cast<EGLContext>(m_Context))) {
         return false;
     }
 
@@ -329,11 +336,30 @@ void ANGLEContext::flush()
     EGL_WaitUntilWorkScheduledANGLE(Display());
 }
 
+bool ANGLEContext::present()
+{
+    if (!m_Surfaces[1]) {
+        return false;
+    }
+
+    /* What was drawn is on its way before the surface is somebody else's to read */
+    this->flush();
+
+    m_Front = m_Back;
+    m_Back  = 1 - m_Back;
+
+    if (g_Current == this) {
+        g_Current = nullptr;
+    }
+
+    return this->makeCurrent();
+}
+
 sk_sp<SkImage> ANGLEContext::image()
 {
     /* The first row of the surface is the bottom of what GL drew */
-    return m_Image.get(m_IOSurface, m_Width, m_Height, IOSurfaceImage::kBGRA8_Format, true, false, 0,
-                       m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
+    return m_Images[m_Front].get(m_IOSurfaces[m_Front], m_Width, m_Height, IOSurfaceImage::kBGRA8_Format, true,
+                                 false, 0, m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
 }
 
 #ifdef NIDIUM_METAL

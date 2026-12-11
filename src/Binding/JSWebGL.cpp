@@ -771,17 +771,14 @@ JSObject *WebGLContext::getContextAttributes(JSContext *cx)
     }
 
     JS::RootedObject attributes(cx, JS_NewPlainObject(cx));
-    /*
-        What the drawing buffer is : what was asked for, but for what is drawn
-        in it, which a canvas of nidium always keeps
-    */
+    /* What the drawing buffer is : what was asked for */
     const Attributes &has = this->getAttributes();
     const struct {
         const char *name;
         bool value;
     } values[] = {
         {"alpha", has.alpha}, {"depth", has.depth}, {"stencil", has.stencil}, {"antialias", has.antialias},
-        {"premultipliedAlpha", has.premultipliedAlpha}, {"preserveDrawingBuffer", true},
+        {"premultipliedAlpha", has.premultipliedAlpha}, {"preserveDrawingBuffer", has.preserveDrawingBuffer},
         {"failIfMajorPerformanceCaveat", false}, {"desynchronized", false},
     };
 

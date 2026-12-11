@@ -48,6 +48,12 @@ public:
         bool webgl = true;
         /* The version of OpenGL ES : 2 (WebGL 1), 3 (WebGL 2) */
         int version = 2;
+        /*
+            False : two surfaces, the one that is drawn in and the one that is
+            shown, exchanged by present() (a drawing buffer of WebGL that
+            isn't preserved)
+        */
+        bool preserve = true;
     };
 
     /* The size is in pixels. Null if the context can't be created. */
@@ -77,9 +83,18 @@ public:
 
     /*
         The IOSurface as an image of the Skia context of nidium. It follows
-        what is drawn (after flush()), until setSize().
+        what is drawn (after flush()), until setSize() ; with two surfaces
+        it's what was drawn when present() was called, and nothing before.
     */
     sk_sp<SkImage> image();
+
+    /*
+        With two surfaces (see Attributes::preserve) : what was drawn becomes
+        what is shown, and the context (made current) draws in the other
+        surface, which has what was shown before : to clear. False, and
+        nothing changes, with one surface.
+    */
+    bool present();
 
 #ifdef NIDIUM_METAL
     /*
@@ -118,16 +133,20 @@ private:
     void destroySurface();
 
     void *m_Context = nullptr; /* EGLContext */
-    void *m_Surface = nullptr; /* EGLSurface */
     void *m_Config  = nullptr; /* EGLConfig */
     Attributes m_Attributes;
-    IOSurfaceRef m_IOSurface = nullptr;
+
+    /* One surface, or two : the one that is drawn in (m_Back) and the one that is shown (m_Front) */
+    void *m_Surfaces[2]         = { nullptr, nullptr }; /* EGLSurface */
+    IOSurfaceRef m_IOSurfaces[2] = { nullptr, nullptr };
+    int m_Back  = 0;
+    int m_Front = 0;
 
     int m_Width  = 0;
     int m_Height = 0;
 
-    /* The IOSurface for Skia */
-    IOSurfaceImage m_Image;
+    /* The IOSurfaces for Skia */
+    IOSurfaceImage m_Images[2];
 
     /* wrapMetalTexture() : the id<MTLTexture>, its EGLImage and its texture */
     void *m_Wrapped         = nullptr;

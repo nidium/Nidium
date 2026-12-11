@@ -27,7 +27,12 @@ gl.clear(gl.COLOR_BUFFER_BIT);
 - `getContext("webgl", attributes)` takes the context attributes of the web, with the same defaults:
   `alpha` (true), `depth` (true: 24 bits), `stencil` (false; 8 bits when asked), `antialias` (true: 4 samples
   per pixel) and `premultipliedAlpha` (true). `getContextAttributes()` tells what the buffer has.
-  `preserveDrawingBuffer` is always true: the buffer keeps what was drawn in it from one frame to the next.
+- `preserveDrawingBuffer` is where a `Canvas` of nidium and a `<canvas>` differ. A `Canvas` keeps what was
+  drawn in it from one frame to the next (true by default). A `<canvas>` of a standard application is the
+  one of the web (false by default): once a frame showed what was drawn, the application has an empty
+  buffer again, and what it draws next is all the next frame shows. Either can ask for the other
+  (`{ preserveDrawingBuffer: false }`, or `true`). While nothing is drawn the canvas keeps showing its last
+  picture; `readPixels()` after a frame reads the empty buffer, as on the web.
 - Another size (the `width` or `height` of the canvas) gives another drawing buffer, empty. Nothing else
   changes, as in a browser: the viewport stays what it was, call `gl.viewport()`. A size the GPU can't have
   gives a smaller buffer: read `gl.drawingBufferWidth` and `gl.drawingBufferHeight`.
@@ -150,7 +155,6 @@ the objects made before are the ones of no context anymore.
 
 ## What isn't there
 
-- A drawing buffer that is cleared after each frame (`preserveDrawingBuffer: false`).
 - `EXT_disjoint_timer_query` (and `EXT_disjoint_timer_query_webgl2`): timer queries tell about the GPU of who
   runs the application. `OVR_multiview2`, which ANGLE doesn't have on Metal.
 - A canvas with a WebGL context as the source of `drawImage()` in a standard application.

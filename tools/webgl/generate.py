@@ -412,6 +412,9 @@ class Generator:
             if result == "void":
                 lines.append("GL_CALL(this, %s);" % expression)
 
+                if rules.DRAWS.match(operation.name):
+                    lines.append("this->drew();")
+
                 if after:
                     lines.append(rules.AFTER[after] + ";")
             else:
@@ -443,6 +446,9 @@ class Generator:
 
             if give is None:
                 lines.append(expression + ";")
+
+                if rules.DRAWS.match(operation.name):
+                    lines.append("this->drew();")
             elif cpp == "JS::Value":
                 lines += ["JS::RootedValue result(cx, %s);" % expression, ""]
             elif cpp in ("JSObject *", "JSString *"):

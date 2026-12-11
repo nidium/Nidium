@@ -9,6 +9,8 @@
     rule is for that one only. A rule nothing uses stops the generation.
 """
 
+import re
+
 # Every table of this file, for the check of the rules that aren't used
 TABLES = ("BY_HAND", "GL_FUNCTIONS", "LOST_RESULTS", "WHEN_LOST", "NO_VALIDATION", "PRECONDITIONS", "AFTER",
           "UNSUPPORTED", "ATTRIBUTES", "EXTENSIONS", "UNSUPPORTED_EXTENSIONS", "VALUES")
@@ -230,6 +232,10 @@ AFTER = {
     "vertexAttribI4i": "this->attribValueIs(index, WGL::INT)",
     "vertexAttribI4ui": "this->attribValueIs(index, WGL::UNSIGNED_INT)",
 }
+
+# The methods that draw in the framebuffer that is bound : when it's the drawing buffer, what the
+# next frame shows (a buffer that isn't preserved is only shown, and cleared, when it was drawn in)
+DRAWS = re.compile(r"^(clear|clearBuffer(fv|iv|uiv|fi)|blitFramebuffer|(multiDraw|draw)(Arrays|Elements|RangeElements)\w*)$")
 
 UNSUPPORTED = {
     "drawingBufferStorage": "the format of the drawing buffer is the one the window is drawn with",

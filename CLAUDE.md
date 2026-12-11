@@ -737,8 +737,17 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   but with antialiasing it forgets the alpha of the samples, so such a buffer is cleared once when it's made
   (`Canvas3DContext::createFBO()`). Without `premultipliedAlpha` the image given to Skia says its colors
   aren't multiplied (`IOSurfaceImage::get(..., straight)`), also when the canvas is the source of a texture
-  or of WebGPU. `preserveDrawingBuffer` is always true, and reported so: a buffer keeps what was drawn in
-  it (see `ROADMAP.md`). The binding of 2016 ignores the attributes.
+  or of WebGPU. The binding of 2016 ignores the attributes.
+- `preserveDrawingBuffer` is true by default for a canvas of nidium (a buffer keeps what was drawn in it,
+  as it always did) and false, the default of the web, for the `<canvas>` of the DOM (`html.js` gives it).
+  False is two surfaces (`ANGLEContext::Attributes::preserve`): the one that is drawn in and the one that is
+  shown. A frame that finds something was drawn (`Canvas3DContext::composeImage()`, `m_Drawn`) exchanges
+  them (`ANGLEContext::present()`) and clears the one the application gets (`resetDrawingBuffer()`: color,
+  depth and stencil, its state left as it is). "Drawn" is what `rules.DRAWS` names (`clear()`, the draw
+  calls, `blitFramebuffer()`) while the drawing buffer is the framebuffer (`WebGLContext::drew()`), not any
+  call as for a buffer that is preserved: what only reads after a frame sees the empty buffer and the
+  canvas keeps showing its picture, which the window can be drawn again from. Each surface has its depth,
+  stencil and samples (ANGLE makes them per surface): twice the memory of a preserved buffer.
 - The drawing buffer and the size of the canvas: another size is another buffer, empty, and nothing else
   of the context changes, the viewport included (it's set once, when the context is made), as WebGL says:
   the application calls `gl.viewport()`. The same size again changes nothing (`canvas.width = canvas.width`

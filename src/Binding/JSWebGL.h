@@ -428,6 +428,20 @@ public:
     bool validate(WebGLObject *object, const char *function);
     bool validate(JSWebGLUniformLocation *location, const char *function);
 
+    bool hasIndexedColorMasks() const override
+    {
+        /* A context that is being restored has no extension yet */
+        return m_Version == 2 && !m_Lost && this->extensionEnabled("OES_draw_buffers_indexed");
+    }
+
+    /* rules.DRAWS : what may have drawn in the drawing buffer, which is then what the next frame shows */
+    void drew()
+    {
+        if (m_Framebuffer == nullptr) {
+            this->drawingBufferChanged();
+        }
+    }
+
     /* rules.AFTER : what vertexAttrib4f() and vertexAttribI4i() gave is floats, or integers */
     void attribValueIs(GLuint index, GLenum type)
     {

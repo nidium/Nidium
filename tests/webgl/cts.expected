@@ -44,8 +44,8 @@
 4/4 conformance/context/constants-and-properties.html
 15/15 conformance/attribs/gl-enable-vertex-attrib.html
 0/1 conformance/context/context-attribute-preserve-drawing-buffer.html THREW
-6/9 conformance/canvas/buffer-offscreen-test.html
-25/29 conformance/canvas/buffer-preserve-test.html
+9/9 conformance/canvas/buffer-offscreen-test.html
+29/29 conformance/canvas/buffer-preserve-test.html
 6/6 conformance/context/context-attribute-preserve-drawing-buffer-antialias.html
 485/485 conformance/canvas/rapid-resizing.html
 0/0 conformance/canvas/to-data-url-after-composite.html TIMEOUT
@@ -166,7 +166,7 @@
 7/7 conformance/glsl/bugs/varying-arrays-should-not-be-reversed.html
 449/449 conformance/extensions/webgl-compressed-texture-size-limit.html
 2/2 conformance/glsl/bugs/struct-constructor-highp-bug.html
-7918/7930 conformance/extensions/webgl-multi-draw.html
+7930/7930 conformance/extensions/webgl-multi-draw.html
 2/2 conformance/glsl/bugs/unary-minus-operator-float-bug.html
 4/4 conformance/glsl/bugs/vector-scalar-arithmetic-inside-loop.html
 67/67 conformance/glsl/bugs/vector-matrix-constructor-scalarization.html
