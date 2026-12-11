@@ -539,6 +539,17 @@ OpenGL (compositor & WebGL):
 - The translator only has the 1.50 core and later outputs. To update ANGLE: change the commit in `cmake/Dependencies.cmake`,
   and fix the lists of `cmake/angle/CMakeLists.txt` if CMake complains (they follow the `translator` target of `BUILD.gn`).
 - What WebGL has but not the core profile is emulated in `JSWebGLLegacy.cpp` (luminance & alpha textures, some parameters).
+- A canvas drawn with `preComposeOn()` (`Canvas2DContext::drawTexture()`) is sampled with the parameters of
+  its texture: Skia leaves the sampler it last drew with on the unit, which wins over them, so it's unbound
+  for the draw and put back after (Skia remembers what it bound). A 2D canvas with a shader has a
+  transparent border (what its shader reads out of the canvas is nothing), a WebGL canvas is clamped to its
+  edge (one that is stretched would fade along its sides). In the shader of a 2D canvas `gl_FragCoord` is
+  relative to the canvas, from its bottom left corner, in pixels, as with Metal (`getCoopFragmentShader()`
+  defines it; from 2017 to December 2026 it was the one of the window).
+- An asynchronous test that cleans up after a failed assertion must not call `next()` before it throws
+  again: the runner then prints the test as a success and only logs the exception. Three tests of
+  `CanvasPixels.js` did (`done(true)` there removes what is displayed and leaves the result to the
+  exception), which hid the two bugs above on the OpenGL builds.
 
 To update Skia: change the commit in `cmake/Dependencies.cmake`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
 compare the rendering of a few apps, not only the tests.

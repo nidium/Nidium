@@ -1711,21 +1711,6 @@ void Canvas2DContext::clear(uint32_t color)
     m_Skia->clear(color);
 }
 
-char *Canvas2DContext::genModifiedFragmentShader(const char *data, const char *glslversion)
-{
-    const char *prologue =
-        "vec4 _nm_gl_FragCoord;\n"
-        "void main(void);\n"
-        "#define main _nm_main\n"
-        "#define gl_FragCoord _nm_gl_FragCoord\n";
-
-    char *ret;
-
-    asprintf(&ret, "%s\n%s%s", glslversion, prologue, data);
-
-    return ret;
-}
-
 uint32_t Canvas2DContext::createProgram(const char *data)
 {
 
@@ -1789,7 +1774,7 @@ static const char *getCoopFragmentShader()
 
         "void main(void) {\n"
         "_nm_gl_FragCoord = vec4(gl_FragCoord.x-n_Position.x-n_Padding, "
-        "gl_FragCoord.y-n_Position.y-n_Padding, gl_FragCoord.wz);\n"
+        "gl_FragCoord.y-n_Position.y-n_Padding, gl_FragCoord.zw);\n"
 
         "if (_nm_gl_FragCoord.x+n_Padding < n_Padding ||\n"
         "    _nm_gl_FragCoord.x > n_Resolution.x ||\n"
@@ -1800,7 +1785,9 @@ static const char *getCoopFragmentShader()
         "    user_redefined_main();\n"
         "}\n"
         "gl_FragColor = gl_FragColor * u_opacity;"
-        "}\n#define main user_redefined_main\n";
+        "}\n#define main user_redefined_main\n"
+        /* For the shader of the application, the pixels of its canvas, from its bottom left corner */
+        "#define gl_FragCoord _nm_gl_FragCoord\n";
 }
 
 uint32_t Canvas2DContext::compileCoopFragmentShader(const char *glslversion)
@@ -1810,15 +1797,26 @@ uint32_t Canvas2DContext::compileCoopFragmentShader(const char *glslversion)
     return this->CompileShader(&shader, 1, GL_FRAGMENT_SHADER);
 }
 
-void Canvas2DContext::drawTexture(uint32_t textureID)
+void Canvas2DContext::drawTexture(uint32_t textureID, bool border)
 {
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, textureID));
+    /*
+        Skia leaves the sampler it last drew with on the unit, and a sampler
+        wins over the parameters of the texture : what a shader read out of
+        its canvas depended on what was drawn before it. Put back after, Skia
+        remembers what it bound.
+    */
+    GLint unit = GL_TEXTURE0, sampler = 0;
+
+    NIDIUM_GL_CALL_MAIN(GetIntegerv(GL_ACTIVE_TEXTURE, &unit));
+    NIDIUM_GL_CALL_MAIN(GetIntegerv(GL_SAMPLER_BINDING, &sampler));
+    NIDIUM_GL_CALL_MAIN(BindSampler(unit - GL_TEXTURE0, 0));
 
     // FIXME : OpenGLES2 does not define GL_CLAMP_TO_BORDER
-    NIDIUM_GL_CALL_MAIN(
-        TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER));
-    NIDIUM_GL_CALL_MAIN(
-        TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER));
+    GLint wrap = border ? GL_CLAMP_TO_BORDER : GL_CLAMP_TO_EDGE;
+
+    NIDIUM_GL_CALL_MAIN(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap));
+    NIDIUM_GL_CALL_MAIN(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap));
 
     /* Anti Aliasing */
     NIDIUM_GL_CALL_MAIN(
@@ -1831,6 +1829,7 @@ void Canvas2DContext::drawTexture(uint32_t textureID)
                                      GL_UNSIGNED_INT, 0));
 
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, 0));
+    NIDIUM_GL_CALL_MAIN(BindSampler(unit - GL_TEXTURE0, sampler));
 
     /* Unbind vertex array bound by resetGLContext() */
     NIDIUM_GL_CALL_MAIN(BindVertexArray(0));

@@ -936,9 +936,10 @@ Tests.registerAsync("Canvas shader, content and uniforms that change", function(
         "void main(void) { gl_FragColor = gl_FragCoord.y < n_Resolution.y * 0.25 ? vec4(0., 0., 1., 1.) : " +
         "(gl_FragCoord.x < n_Resolution.x * 0.5 ? vec4(0., 1., 0., 1.) : texture2D(n_texture, n_TexCoord)); }");
 
-    var done = function() {
+    // After a failure : only what is displayed is removed, the exception ends the test
+    var done = function(failed) {
         [canvas, edge, coord].forEach(function(c) { c.removeFromParent(); });
-        next();
+        if (!failed) next();
     };
 
     readScreen(function(screen) {
@@ -950,7 +951,7 @@ Tests.registerAsync("Canvas shader, content and uniforms that change", function(
             assertColor(screen(120, 20), GREEN, "left half above");
             assertColor(screen(140, 20), RED, "right half above");
         } catch (e) {
-            done();
+            done(true);
             throw e;
         }
 
@@ -963,7 +964,7 @@ Tests.registerAsync("Canvas shader, content and uniforms that change", function(
                 assertColor(screen(30, 20), GREEN, "shader over what was drawn after");
                 assertColor(screen(30, 40), RED, "what wasn't drawn again");
             } catch (e) {
-                done();
+                done(true);
                 throw e;
             }
 
@@ -974,9 +975,11 @@ Tests.registerAsync("Canvas shader, content and uniforms that change", function(
                 try {
                     assertColor(screen(30, 20), [0, 255, 255, 255], "uniform changed, top");
                     assertColor(screen(30, 40), [255, 0, 255, 255], "uniform changed, bottom");
-                } finally {
-                    done();
+                } catch (e) {
+                    done(true);
+                    throw e;
                 }
+                done();
             });
         });
     });
@@ -1005,9 +1008,9 @@ Tests.registerAsync("Canvas vertices moved out of the canvas", function(next) {
         }
     }
 
-    var done = function() {
+    var done = function(failed) {
         canvas.removeFromParent();
-        next();
+        if (!failed) next();
     };
 
     readScreen(function(screen) {
@@ -1021,7 +1024,7 @@ Tests.registerAsync("Canvas vertices moved out of the canvas", function(next) {
             assertColor(screen(110, 80), WHITE, "on the right, where no vertex moved");
             assertColor(screen(80, 50), WHITE, "above, where no vertex moved");
         } catch (e) {
-            done();
+            done(true);
             throw e;
         }
 
@@ -1035,9 +1038,11 @@ Tests.registerAsync("Canvas vertices moved out of the canvas", function(next) {
                 assertColor(screen(80, 80), RED, "inside the canvas, vertices back");
                 assertColor(screen(48, 80), WHITE, "left of the canvas, vertices back");
                 assertColor(screen(80, 112), WHITE, "under the canvas, vertices back");
-            } finally {
-                done();
+            } catch (e) {
+                done(true);
+                throw e;
             }
+            done();
         });
     });
 });
@@ -1071,16 +1076,16 @@ Tests.registerAsync("Frames are drawn when what is displayed changes", function(
             }
         }, 20);
     };
-    var done = function() {
+    var done = function(failed) {
         [shown, hidden].forEach(function(canvas) { canvas.removeFromParent(); });
-        next();
+        if (!failed) next();
     };
     var check = function(fn) {
         try {
             fn();
             return true;
         } catch (e) {
-            done();
+            done(true);
             throw e;
         }
     };
@@ -1114,9 +1119,11 @@ Tests.registerAsync("Frames are drawn when what is displayed changes", function(
                     readScreen(function(screen) {
                         try {
                             assertColor(screen(30, 30), BLUE, "last color drawn");
-                        } finally {
-                            done();
+                        } catch (e) {
+                            done(true);
+                            throw e;
                         }
+                        done();
                     });
                 });
             });

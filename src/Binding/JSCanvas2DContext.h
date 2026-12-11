@@ -164,7 +164,7 @@ public:
 
     uint32_t createProgram(const char *data);
 
-    void drawTexture(uint32_t textureID);
+    void drawTexture(uint32_t textureID, bool border);
     sk_sp<SkImage> composeImage(Composed *info) override;
     sk_sp<SkPicture> composePicture(double opacity, bool *flat) override;
 
@@ -309,7 +309,6 @@ private:
     void contextIsGone();
     void initCopyTex();
     uint32_t compileCoopFragmentShader(const char *glslversion);
-    char *genModifiedFragmentShader(const char *data, const char *glslversion);
 };
 // }}}
 
