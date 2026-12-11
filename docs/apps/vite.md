@@ -77,6 +77,9 @@ The dev server of Vite (hot module replacement) doesn't work yet.
 - For `@vitejs/plugin-vue`, the plugin sets `hoistStatic: false`: the compiler of Vue would otherwise write the
   static parts of templates as HTML strings for `innerHTML`, which nidium reads as XML. Don't set it back.
 - A Vite build is a production build: `process.env.NODE_ENV` is `"production"` in it.
+- The modules of nidium (`import OS from "OS"`, `"DB"`, `"VM"`) stay imports in the build: nidium gives them when
+  the application runs. Their types are in `vite-plugin-nidium/client`: add it to `compilerOptions.types` of
+  `tsconfig.json` (`["vite/client", "vite-plugin-nidium/client"]`).
 
 ## Pitfalls
 

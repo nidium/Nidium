@@ -10,9 +10,18 @@
     ".": {
       "types": "./index.d.ts",
       "default": "./index.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     }
   },
-  "files": ["index.js", "index.d.ts", "html.js", "README.md"],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "client.d.ts",
+    "html.js",
+    "README.md"
+  ],
   "scripts": {
     "test": "node --test test/"
   },

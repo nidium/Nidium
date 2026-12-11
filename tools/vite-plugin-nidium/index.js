@@ -29,6 +29,9 @@ import path from "node:path";
 
 import { htmlToNML } from "./html.js";
 
+/* The modules of nidium itself (JSModuleLoader::RegisterNative()): nidium gives them when the application runs */
+const NATIVE_MODULES = new Set(["OS", "VM", "DB"]);
+
 /* The executable: the option, $NIDIUM, or "nidium" of the PATH. The bundle of macOS has it inside */
 function executable(option) {
     let file = option || process.env.NIDIUM || "nidium";
@@ -118,6 +121,14 @@ export default function nidium(options = {}) {
                     modulePreload: user.build?.modulePreload ?? false
                 }
             };
+        },
+
+        /* import OS from "OS" isn't a package of npm: it stays an import, for nidium */
+        resolveId: {
+            order: "pre",
+            handler(source) {
+                return NATIVE_MODULES.has(source) ? { id: source, external: true } : null;
+            }
         },
 
         configResolved(resolved) {

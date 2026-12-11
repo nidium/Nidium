@@ -883,7 +883,8 @@ Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. An N
 canvases, NSS, components, `Elements`, `setAnimation()`) was removed on 2026-12-11. `<application dom="none">`
 gives no DOM: the document of nidium, with `document.canvas`, a native `Canvas` that fills the window, for what
 draws its canvases itself (the frontend tests, `tests/bench`). Examples: `~/dev/nidium-demo/` (`dom-showcase`,
-`dom-form`, `onde`, `vue`; `kitchen/`, `hud/` and `showcase/` were made with the old framework and don't run
+`dom-form`, `onde`, `vue`, `vite-vue`: the hello world of Vite with Vue, TypeScript and single file components,
+see its README; `kitchen/`, `hud/` and `showcase/` were made with the old framework and don't run
 anymore).
 
 - `preload.js` is a module (`NML::loadDefaultItems()`): it imports the DOM, then `__nidiumPreload()` (called with
@@ -900,7 +901,8 @@ anymore).
   `<layout>`, as XML), next to the modules. TypeScript, the single file components of Vue, JSX, CSS imported by a
   module and CommonJS packages work as they do for a browser. It sets `base: "./"`, `build.target: "esnext"`,
   `build.modulePreload: false`, and `hoistStatic: false` for `@vitejs/plugin-vue` (the compiler writes the static
-  parts of templates as HTML for `innerHTML`, which nidium reads as XML). `run: true` starts nidium after each
+  parts of templates as HTML for `innerHTML`, which nidium reads as XML). `OS`, `DB` and `VM` stay imports
+  (`resolveId`, external), typed by `vite-plugin-nidium/client` (`client.d.ts`). `run: true` starts nidium after each
   build, again after each one of `vite build --watch`. The dev server of Vite (HMR) doesn't work yet. Tested by
   `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
 - An application at rest draws nothing. A `requestAnimationFrame()` loop that never stops, or a timer, still runs

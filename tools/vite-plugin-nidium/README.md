@@ -68,6 +68,9 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
 - `base` is `"./"`: the files are found next to the NML file. `build.target` is `"esnext"` (SpiderMonkey has
   everything), and `build.modulePreload` is off (the modules are files of the disk). The ones the
   configuration sets are kept.
+- The modules of nidium itself (`import OS from "OS"`, `"DB"`, `"VM"`) aren't packages of npm: they stay
+  imports in the build, nidium gives them when the application runs. `vite-plugin-nidium/client` has their
+  types: `"types": ["vite/client", "vite-plugin-nidium/client"]` in the `compilerOptions` of `tsconfig.json`.
 - The compiler of Vue writes the parts of a template that never change as HTML strings given to `innerHTML`,
   which nidium reads as XML (`<br>` isn't): the plugin sets `hoistStatic: false` for `@vitejs/plugin-vue`, so that
   every node is created one by one, unless the configuration says otherwise.
