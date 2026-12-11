@@ -2701,6 +2701,14 @@ class DOMTokenList {
     supports(token) {
     need(arguments.length, 1, "DOMTokenList.supports");
 
+    /*
+        What a <link> does here : a stylesheet. Bundlers ask for "modulepreload" before they
+        preload the modules of an import() (Vite), and must be told no, not get an exception
+    */
+    if (this[s_Name] === "rel" && this[s_Local].localName === "link") {
+        return `${token}`.toLowerCase() === "stylesheet";
+    }
+
     throw new TypeError("DOMTokenList.supports: This attribute has no supported tokens");
     }
 

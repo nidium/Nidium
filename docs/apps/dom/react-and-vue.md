@@ -300,8 +300,11 @@ What React and Vue need is there; what applications built with them often use ma
 - **Portals** work (they are plain DOM nodes elsewhere), but a portal on `document.body` is drawn above only if
   it comes last in the body.
 - **Icons**: inline `<svg>` draws nothing; use images or a font.
-- **Routing**: there is one document and no `history`: route with state (a variable, a hash in memory), not with
-  `history.pushState()`.
+- **Routing**: there is one document, and `history` only keeps a state: use the memory mode of the routers.
+  Vue Router works with `createMemoryHistory()` (`RouterLink`, `RouterView`, `router.back()`, `<KeepAlive>`),
+  not with `createWebHistory()`. Pinia works as it is.
+- **Parts loaded when they are needed** (`import()` of a component, the lazy routes of a router): Vite adds
+  their stylesheet as a `<link>` and waits for its `load` event before it imports them, which nidium fires.
 - **Packages**: a package that only has CommonJS files can't be imported without a build; Vite makes ES modules of
   them. Node's built-in modules (`fs`, `path`, `http`) don't exist: bundle for the browser.
 

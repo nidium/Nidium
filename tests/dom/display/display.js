@@ -1310,6 +1310,49 @@ window.addEventListener("load", async () => {
             wide.remove();
         }
         /* }}} */
+
+        /* {{{ Nodes that are moved : what a list that is sorted again does (insertBefore() of a node that is there) */
+        {
+            const row = document.createElement("div");
+            const colors = { A: "250,10,10", B: "10,150,10", C: "10,10,250", D: "250,150,10", E: "150,10,150", F: "10,150,150" };
+
+            row.style.cssText = "display: flex; position: absolute; left: 0; top: 0; width: 240px; height: 20px";
+
+            for (const name of "ABCDEF") {
+                const item = document.createElement("div");
+
+                item.id = `moved-${name}`;
+                item.style.cssText = `width: 40px; height: 20px; background: rgb(${colors[name]})`;
+                row.appendChild(item);
+            }
+
+            document.body.appendChild(row);
+
+            /* The names of the boxes from left to right, as the window shows them */
+            const shown = () => [0, 1, 2, 3, 4, 5].map((n) => Object.keys(colors).find((name) => colors[name] == pixel(n * 40 + 20, 10)) || "?").join("");
+            const item = (name) => document.getElementById(`moved-${name}`);
+
+            await draw();
+            check("a row of boxes", shown(), "ABCDEF");
+            row.insertBefore(item("C"), item("A"));
+            await draw();
+            check("one of them moved first", shown(), "CABDEF");
+            row.insertBefore(item("F"), item("A"));
+            await draw();
+            check("the last one moved in the middle", shown(), "CFABDE");
+            row.appendChild(item("C"));
+            await draw();
+            check("the first one moved last", shown(), "FABDEC");
+
+            for (const name of "ABCDEF") {
+                row.appendChild(item(name));
+            }
+
+            await draw();
+            check("all of them moved", shown(), "ABCDEF");
+            row.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

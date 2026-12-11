@@ -209,6 +209,9 @@ numbers.
 ## Pitfalls
 
 - `display: grid` lays out as a column, `float` does nothing, tables are rows of equal cells.
+- In a flex column of a bounded height (a page that scrolls: `flex: 1; min-height: 0; overflow-y: auto`), a child
+  that is itself a flex container is **shrunk** to make everything fit, and what it has overflows it: Yoga has
+  no `min-height: auto`. Give the children of such a column `flex-shrink: 0`.
 - `z-index` is ignored: order the document so that what is above comes last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.
 - `calc(100% - Npx)` is ignored for sizes.

@@ -1037,7 +1037,8 @@ count isn't a goal). Ask before adding what no target application uses.
   the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`, after the `requestAnimationFrame()`
   callbacks, before the layout): the elements the style engine queued get their style again (a style that is
   the same object changes nothing; children are computed again only if their parent's changed), then the boxes
-  whose children changed (`structure`) get their canvases in the order of the document. A style derived from
+  whose children changed (`structure`) get their canvases in the order of the document (`Display.order()`: a node
+  that is moved was taken out and put back, so it's still in the old list of its holder). A style derived from
   the one a box had (`style.delta`, see the styles) that only changes `left`, `top`, `right`, `bottom`, the
   sizes, `opacity` or what is painted isn't looked at as a whole (`Display.adjust()`): what was worked out of
   the style before is kept, each length is given alone to Yoga (`canvas.setLayoutLength(which, value)`,
@@ -1235,6 +1236,11 @@ count isn't a goal). Ask before adding what no target application uses.
     replaces `document.setPasteBuffer` and `getPasteBuffer` first: they are the clipboard of who runs it.
   - Not done: `<select>`, `contenteditable`, the selection of the text of the page, `type="number"` as more
     than text, scrollbars, drag and drop of text, spell checking.
+- What Vite and the routers ask of the window and of `<link>`, found with a Vue application that uses Pinia and
+  Vue Router (`~/dev/nidium-demo/onde-vue`): `history` only keeps a state (`dom/window.js`: no pages, which is
+  enough for `createMemoryHistory()`); `link.relList.supports()` answers ("stylesheet" only) instead of throwing;
+  `link.href` is resolved; and a stylesheet `<link>` fires `load` (or `error`) once it's read, which the code of
+  Vite waits for before a dynamic `import()` of a part that has styles.
 - In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
   the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
   `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the

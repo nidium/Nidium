@@ -121,7 +121,7 @@ A module script reaches the elements of the layout at once; a classic script wai
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |
 | Graphics | `<img>`, backgrounds, gradients, shadows, borders, round corners, outlines, `<canvas>` (2D, WebGL 1 and 2, WebGPU) | SVG (not drawn), `filter`, `mask`, `clip-path`, `conic-gradient()` |
 | Media | `<video>`, `<audio>`, `new Audio()`, the API and events of HTML | `controls`, `playbackRate`, `<source>`, `<track>` |
-| Window | `window`, `location` (read only), `navigator`, `matchMedia()`, `getComputedStyle()`, `requestIdleCallback()`, `MessageChannel`, `reportError()` | `fetch`, `XMLHttpRequest`, `localStorage`, `history`, `crypto`, `Blob`, `FormData` |
+| Window | `window`, `location` (read only), `history` (its state only), `navigator`, `matchMedia()`, `getComputedStyle()`, `requestIdleCallback()`, `MessageChannel`, `reportError()` | `fetch`, `XMLHttpRequest`, `localStorage`, navigation between pages, `crypto`, `Blob`, `FormData` |
 
 For the network and files, use the native classes of nidium: `HTTP`, `WebSocket`, `File`, `fs` (see
 [native/network.md](../native/network.md) and [native/files.md](../native/files.md)).

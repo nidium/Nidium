@@ -211,7 +211,11 @@ and the event classes, a standard application has:
   fired before the layout of the frame), `focus` and `blur` (the window got or lost the focus of the system),
   `error`, `unhandledrejection`.
 
-Not there: `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `indexedDB`, `history`, `crypto`, `Blob`,
+`history` only keeps the state it's given (`state`, `pushState()`, `replaceState()`; `length` is 1, `back()`,
+`forward()` and `go()` do nothing, no `popstate`): there are no pages to go back to. It's what a router that keeps
+its own entries reads (`createMemoryHistory()` of Vue Router).
+
+Not there: `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `indexedDB`, `crypto`, `Blob`,
 `FormData`, `Worker`, `MutationObserver`, `ResizeObserver`, `IntersectionObserver`, `customElements`. `File` is
 the file class of nidium, not the one of the web. Use `HTTP` for requests, `File`/`fs` or the `DB` class to keep
 data (see [native/network.md](../native/network.md), [native/files.md](../native/files.md)).

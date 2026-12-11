@@ -15,6 +15,7 @@
     That object being another one is how a change is seen.
 */
 
+import * as events from "./events.js";
 import * as tree from "./tree.js";
 import * as html from "./html.js";
 import * as documents from "./document.js";
@@ -2108,6 +2109,14 @@ function sheetOf(element) {
         } catch (e) {
             sheet = null;
         }
+
+        /*
+            Read at once, but what waits for a stylesheet waits for its event : the bundlers that
+            add the styles of a part of an application before they import it (Vite)
+        */
+        const loaded = sheet !== null;
+
+        setTimeout(() => events.fire(element, new events.Event(loaded ? "load" : "error")), 0);
     }
 
     element[s_SheetOf] = sheet;

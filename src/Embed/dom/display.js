@@ -1942,14 +1942,16 @@ class Display {
                 continue;
             }
 
-            if (child.holder === holder) {
-                /* It was further in the list */
-                if (moved === null) {
-                    moved = new Set();
-                }
-
-                moved.add(child);
+            /*
+                It may be further in the old list, to be skipped there : one that only changed its
+                place, and one that was taken out of the document and put back (a node that is
+                moved : its holder was forgotten, but the old list still has it)
+            */
+            if (moved === null) {
+                moved = new Set();
             }
+
+            moved.add(child);
 
             if (j < old.length) {
                 canvas.insertBefore(child.canvas, old[j].canvas);

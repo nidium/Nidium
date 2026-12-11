@@ -98,7 +98,8 @@ applications with `compilerOptions: { hoistStatic: false }` (`vite-plugin-nidium
 - Absolute paths and `file://` URLs are confined to the application's directory; the schemes `user://`,
   `system://`, `private://` (the application's own storage) and `embed://` (nidium's framework) reach the rest.
   `http://` and `https://` URLs work wherever a location is read (images, scripts, modules, media, `File.read()`).
-- There is no `history`, no `location.assign()`, no navigation between pages: an application is one document.
+- There is no navigation between pages, no `location.assign()`: an application is one document, and `history`
+  only keeps the state it's given.
   Routers must use an in-memory mode (React Router's `MemoryRouter`, Vue Router's `createMemoryHistory()`).
 - npm packages that are ES modules are imported from `node_modules` as published, without a bundler (see
   [native/system.md](native/system.md#modules)). There is no `require()`: CommonJS packages go through Vite
@@ -214,7 +215,7 @@ See [native/system.md](native/system.md#thread).
   above). Libraries that need them (data-fetching hooks, persisted stores) need a small adapter.
 - Markup must be well-formed XML, in the layout and in `innerHTML`.
 - Without `<identifier>`, `private://` is shared with every other application without one.
-- No `history`: use the memory mode of routers.
+- `history` goes nowhere: use the memory mode of routers.
 - `console.log(object)` prints `[object Object]`: log `JSON.stringify(object)`.
 - `TextDecoder` and `encoding` options are UTF-8 only (`"utf8"` is the spelling nidium's own APIs accept).
 - No sandbox: the application can do anything the user can. Treat everything from the network as untrusted.

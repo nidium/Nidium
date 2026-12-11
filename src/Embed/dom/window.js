@@ -294,6 +294,32 @@ function install(doc) {
     };
 
     expose("location", location);
+
+    /*
+        There are no pages to go back to : the history only keeps the state it's given, which
+        is what a router that keeps its own entries reads (createMemoryHistory() of Vue Router)
+    */
+    let state = null;
+    const history = {
+        get length() {
+            return 1;
+        },
+        get state() {
+            return state;
+        },
+        scrollRestoration: "auto",
+        pushState(data) {
+            state = data === undefined ? null : structuredClone(data);
+        },
+        replaceState(data) {
+            state = data === undefined ? null : structuredClone(data);
+        },
+        back() {},
+        forward() {},
+        go() {}
+    };
+
+    expose("history", history);
 }
 
 /* The document is complete : the events the scripts wait for */

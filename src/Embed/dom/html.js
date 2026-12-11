@@ -470,7 +470,6 @@ for (const name of Object.keys(media.interfaces)) {
 reflectString(HTMLMetaElement, "name");
 reflectString(HTMLMetaElement, "content");
 reflectString(HTMLMetaElement, "httpEquiv", "http-equiv");
-reflectString(HTMLLinkElement, "href");
 reflectString(HTMLLinkElement, "rel");
 reflectString(HTMLLinkElement, "type");
 reflectString(HTMLLinkElement, "media");
@@ -554,6 +553,8 @@ function reflectURL(cls, property, attribute = property.toLowerCase()) {
 }
 
 reflectURL(HTMLAnchorElement, "href");
+/* Resolved, as in HTML : what looks for a stylesheet that is already there compares it to a URL (Vite) */
+reflectURL(HTMLLinkElement, "href");
 reflectURL(HTMLMediaElement, "src");
 reflectURL(HTMLVideoElement, "poster");
 reflectBoolean(HTMLVideoElement, "playsInline");
