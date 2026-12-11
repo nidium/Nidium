@@ -79,7 +79,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 325 of the 327 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 326 of the 328 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -715,7 +715,10 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   WebGL says. An extension is supported when ANGLE has, or can enable, every extension it needs, and
   `getExtension()` enables them (`GL_RequestExtensionANGLE()`). Its object (`JSWebGLExtension`, the same one
   each time) has the constants and the methods of the IDL of the extension, generated like the ones of the
-  context (`JSExt_<extension>_<method>`).
+  context (`JSExt_<extension>_<method>`). What an extension adds to `getParameter()` is written by hand
+  there, behind `extensionEnabled()`. Every extension of the registry for WebGL 1 that ANGLE has on Metal is
+  there (38), but `EXT_disjoint_timer_query` (`rules.UNSUPPORTED_EXTENSIONS` says why for each one left out).
+  `WEBGL_multi_draw` reads each of its lists from an offset (`drawList()`), ANGLE draws.
 - Pixels: `texImage2D()` and `texSubImage2D()` take a typed array, or a picture: an `Image`, a canvas with a 2D
   or a WebGL context, pixels as an `ImageData` has them (and in a standard application an `<img>`, a `<canvas>`
   or a `<video>`, wrapped in `html.js`). A picture is read by the CPU as RGBA and converted to the format and

@@ -351,6 +351,7 @@ public:
     bool uniformNameIsValid(JS::HandleString name, const char *function);
     /* The formats of WEBGL_depth_texture, which ANGLE always has, and with more than WebGL allows */
     bool sizedFormat(GLint *internalformat, GLenum type);
+    const int32_t *drawList(const WebGL::List<int32_t> &list, uint64_t offset, GLsizei drawcount, const char *function);
     bool depthFormatIsValid(GLenum format, GLint level, bool data, bool sub, const char *function);
     /* The attachment points WEBGL_draw_buffers adds */
     bool attachmentIsValid(GLenum attachment, const char *function);

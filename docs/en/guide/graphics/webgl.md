@@ -62,15 +62,17 @@ It's the first thing to try when nothing is drawn. It asks for the errors after 
 extension adds isn't there until it's asked for: a float texture is refused before
 `getExtension("OES_texture_float")`. On a Mac with Apple silicon:
 
-`ANGLE_instanced_arrays`, `EXT_blend_minmax`, `EXT_color_buffer_half_float`, `EXT_float_blend`, `EXT_frag_depth`,
-`EXT_sRGB`, `EXT_shader_texture_lod`, `EXT_texture_compression_bptc`, `EXT_texture_compression_rgtc`,
-`EXT_texture_filter_anisotropic`, `KHR_parallel_shader_compile`, `OES_element_index_uint`,
-`OES_fbo_render_mipmap`, `OES_standard_derivatives`, `OES_texture_float`, `OES_texture_float_linear`,
-`OES_texture_half_float`, `OES_texture_half_float_linear`, `OES_vertex_array_object`, `WEBGL_color_buffer_float`,
+`ANGLE_instanced_arrays`, `EXT_blend_minmax`, `EXT_clip_control`, `EXT_color_buffer_half_float`,
+`EXT_depth_clamp`, `EXT_float_blend`, `EXT_frag_depth`, `EXT_polygon_offset_clamp`, `EXT_sRGB`,
+`EXT_shader_texture_lod`, `EXT_texture_compression_bptc`, `EXT_texture_compression_rgtc`,
+`EXT_texture_filter_anisotropic`, `EXT_texture_mirror_clamp_to_edge`, `KHR_parallel_shader_compile`,
+`OES_element_index_uint`, `OES_fbo_render_mipmap`, `OES_standard_derivatives`, `OES_texture_float`,
+`OES_texture_float_linear`, `OES_texture_half_float`, `OES_texture_half_float_linear`,
+`OES_vertex_array_object`, `WEBGL_blend_func_extended`, `WEBGL_color_buffer_float`,
 `WEBGL_compressed_texture_astc`, `WEBGL_compressed_texture_etc`, `WEBGL_compressed_texture_etc1`,
 `WEBGL_compressed_texture_pvrtc`, `WEBGL_compressed_texture_s3tc`, `WEBGL_compressed_texture_s3tc_srgb`,
 `WEBGL_debug_renderer_info`, `WEBGL_debug_shaders`, `WEBGL_depth_texture`, `WEBGL_draw_buffers`,
-`WEBGL_lose_context`.
+`WEBGL_lose_context`, `WEBGL_multi_draw`, `WEBGL_polygon_mode`.
 
 ## Pictures as textures
 
@@ -109,5 +111,5 @@ the objects made before are the ones of no context anymore.
 
 - WebGL 2: `getContext("webgl2")` is `null`, as in a browser that doesn't have it.
 - A drawing buffer that is cleared after each frame (`preserveDrawingBuffer: false`).
-- `EXT_disjoint_timer_query`, `WEBGL_multi_draw` and a few small extensions ANGLE has.
+- `EXT_disjoint_timer_query`: timer queries tell about the GPU of who runs the application.
 - A canvas with a WebGL context as the source of `drawImage()` in a standard application.

@@ -1838,6 +1838,37 @@ JS::Value WebGLContext::extensionParameter(JSContext *cx, GLenum pname)
                 return GL_TRY(GetIntegerv(pname, &value)) ? JS::Int32Value(value) : JS::NullValue();
             }
             break;
+        case WGL::CLIP_ORIGIN_EXT:
+        case WGL::CLIP_DEPTH_MODE_EXT:
+            if (enabled("EXT_clip_control")) {
+                return GL_TRY(GetIntegerv(pname, &value)) ? JS::NumberValue(static_cast<uint32_t>(value))
+                                                          : JS::NullValue();
+            }
+            break;
+        case WGL::POLYGON_MODE_WEBGL:
+            if (enabled("WEBGL_polygon_mode")) {
+                return GL_TRY(GetIntegerv(pname, &value)) ? JS::NumberValue(static_cast<uint32_t>(value))
+                                                          : JS::NullValue();
+            }
+            break;
+        case WGL::MAX_DUAL_SOURCE_DRAW_BUFFERS_WEBGL:
+            if (enabled("WEBGL_blend_func_extended")) {
+                return GL_TRY(GetIntegerv(pname, &value)) ? JS::Int32Value(value) : JS::NullValue();
+            }
+            break;
+        case WGL::POLYGON_OFFSET_CLAMP_EXT:
+            if (enabled("EXT_polygon_offset_clamp")) {
+                return GL_TRY(GetFloatv(pname, &number)) ? JS::NumberValue(number) : JS::NullValue();
+            }
+            break;
+        case WGL::DEPTH_CLAMP_EXT:
+        case WGL::POLYGON_OFFSET_LINE_WEBGL:
+            if (enabled(pname == WGL::DEPTH_CLAMP_EXT ? "EXT_depth_clamp" : "WEBGL_polygon_mode")) {
+                GLboolean flag = GL_FALSE;
+
+                return GL_TRY(GetBooleanv(pname, &flag)) ? JS::BooleanValue(flag != GL_FALSE) : JS::NullValue();
+            }
+            break;
         default:
             if (pname >= WGL::DRAW_BUFFER0_WEBGL && pname <= WGL::DRAW_BUFFER15_WEBGL && enabled("WEBGL_draw_buffers")) {
                 return GL_TRY(GetIntegerv(pname, &value)) ? JS::Int32Value(value) : JS::NullValue();
@@ -3237,6 +3268,107 @@ JSObject *WebGLContext::getSupportedProfiles(JSContext *cx)
 void WebGLContext::drawBuffersWEBGL(JSContext *cx, const std::vector<uint32_t> &buffers)
 {
     GL(DrawBuffersEXT(buffers.size(), buffers.data()));
+}
+
+/*
+    WEBGL_multi_draw : several draws in one call, each list read from an
+    offset. What the lists must have is checked here, ANGLE checks each draw.
+*/
+const int32_t *WebGLContext::drawList(const WebGL::List<int32_t> &list, uint64_t offset, GLsizei drawcount,
+                                      const char *function)
+{
+    if (drawcount < 0) {
+        this->generateError(WGL::INVALID_VALUE, "a negative number of draws");
+        return nullptr;
+    }
+
+    if (offset > list.length() || static_cast<uint64_t>(drawcount) > list.length() - offset) {
+        this->generateError(WGL::INVALID_OPERATION, "a list that is shorter than its offset and the number of draws");
+        return nullptr;
+    }
+
+    /* Never null : an empty list is a valid one */
+    static const int32_t none = 0;
+
+    return list.length() == 0 ? &none : list.data() + offset;
+}
+
+void WebGLContext::multiDrawArraysWEBGL(JSContext *cx, GLenum mode, const WebGL::List<int32_t> &firstsList,
+                                        uint64_t firstsOffset, const WebGL::List<int32_t> &countsList,
+                                        uint64_t countsOffset, GLsizei drawcount)
+{
+    const int32_t *firsts = this->drawList(firstsList, firstsOffset, drawcount, "multiDrawArraysWEBGL");
+    const int32_t *counts = firsts ? this->drawList(countsList, countsOffset, drawcount, "multiDrawArraysWEBGL")
+                                   : nullptr;
+
+    if (counts) {
+        GL(MultiDrawArraysANGLE(mode, firsts, counts, drawcount));
+    }
+}
+
+void WebGLContext::multiDrawArraysInstancedWEBGL(JSContext *cx, GLenum mode, const WebGL::List<int32_t> &firstsList,
+                                                 uint64_t firstsOffset, const WebGL::List<int32_t> &countsList,
+                                                 uint64_t countsOffset,
+                                                 const WebGL::List<int32_t> &instanceCountsList,
+                                                 uint64_t instanceCountsOffset, GLsizei drawcount)
+{
+    const char *function    = "multiDrawArraysInstancedWEBGL";
+    const int32_t *firsts   = this->drawList(firstsList, firstsOffset, drawcount, function);
+    const int32_t *counts   = firsts ? this->drawList(countsList, countsOffset, drawcount, function) : nullptr;
+    const int32_t *instances
+        = counts ? this->drawList(instanceCountsList, instanceCountsOffset, drawcount, function) : nullptr;
+
+    if (instances) {
+        GL(MultiDrawArraysInstancedANGLE(mode, firsts, counts, instances, drawcount));
+    }
+}
+
+/* The offsets in the element buffer, as the pointers OpenGL takes */
+static std::vector<const void *> ElementOffsets(const int32_t *offsets, GLsizei drawcount)
+{
+    std::vector<const void *> indices(drawcount);
+
+    for (GLsizei i = 0; i < drawcount; i++) {
+        indices[i] = reinterpret_cast<const void *>(static_cast<intptr_t>(offsets[i]));
+    }
+
+    return indices;
+}
+
+void WebGLContext::multiDrawElementsWEBGL(JSContext *cx, GLenum mode, const WebGL::List<int32_t> &countsList,
+                                          uint64_t countsOffset, GLenum type,
+                                          const WebGL::List<int32_t> &offsetsList, uint64_t offsetsOffset,
+                                          GLsizei drawcount)
+{
+    const int32_t *counts  = this->drawList(countsList, countsOffset, drawcount, "multiDrawElementsWEBGL");
+    const int32_t *offsets = counts ? this->drawList(offsetsList, offsetsOffset, drawcount, "multiDrawElementsWEBGL")
+                                    : nullptr;
+
+    if (offsets) {
+        std::vector<const void *> indices = ElementOffsets(offsets, drawcount);
+
+        GL(MultiDrawElementsANGLE(mode, counts, type, indices.data(), drawcount));
+    }
+}
+
+void WebGLContext::multiDrawElementsInstancedWEBGL(JSContext *cx, GLenum mode,
+                                                   const WebGL::List<int32_t> &countsList, uint64_t countsOffset,
+                                                   GLenum type, const WebGL::List<int32_t> &offsetsList,
+                                                   uint64_t offsetsOffset,
+                                                   const WebGL::List<int32_t> &instanceCountsList,
+                                                   uint64_t instanceCountsOffset, GLsizei drawcount)
+{
+    const char *function   = "multiDrawElementsInstancedWEBGL";
+    const int32_t *counts  = this->drawList(countsList, countsOffset, drawcount, function);
+    const int32_t *offsets = counts ? this->drawList(offsetsList, offsetsOffset, drawcount, function) : nullptr;
+    const int32_t *instances
+        = offsets ? this->drawList(instanceCountsList, instanceCountsOffset, drawcount, function) : nullptr;
+
+    if (instances) {
+        std::vector<const void *> indices = ElementOffsets(offsets, drawcount);
+
+        GL(MultiDrawElementsInstancedANGLE(mode, counts, type, indices.data(), instances, drawcount));
+    }
 }
 // }}}
 

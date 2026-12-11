@@ -72,6 +72,9 @@ BY_HAND = {
     "createVertexArrayOES": "makes an object", "deleteVertexArrayOES": "the object is marked",
     "isVertexArrayOES": "false for what isn't of this context", "bindVertexArrayOES": "the context keeps what is bound",
     "drawBuffersWEBGL": "a list",
+    "multiDrawArraysWEBGL": "lists read from an offset", "multiDrawElementsWEBGL": "lists read from an offset",
+    "multiDrawArraysInstancedWEBGL": "lists read from an offset",
+    "multiDrawElementsInstancedWEBGL": "lists read from an offset",
     "loseContext": "the state of the binding", "restoreContext": "the state of the binding",
     "getTranslatedShaderSource": "a string",
     "getSupportedProfiles": "a list of strings",
@@ -82,11 +85,14 @@ BY_HAND = {
 GL_BY_HAND = [
     "BindVertexArrayOES", "DeleteVertexArraysOES", "GenVertexArraysOES", "IsVertexArrayOES",
     "DrawBuffersEXT", "GetTranslatedShaderSourceANGLE",
+    "MultiDrawArraysANGLE", "MultiDrawArraysInstancedANGLE", "MultiDrawElementsANGLE",
+    "MultiDrawElementsInstancedANGLE",
     "ReadPixelsRobustANGLE", "TexImage2DRobustANGLE", "TexSubImage2DRobustANGLE",
 ]
 
 # The functions of OpenGL whose name isn't the one of the method
 GL_FUNCTIONS = {
+    "polygonModeWEBGL": "PolygonModeANGLE",
     "clearDepth": "ClearDepthf",
     "depthRange": "DepthRangef",
 }
@@ -203,15 +209,20 @@ EXTENSIONS = {
     "WEBGL_depth_texture": {"gl": ["GL_ANGLE_depth_texture"]},
     "WEBGL_draw_buffers": {"gl": ["GL_EXT_draw_buffers"]},
     "WEBGL_lose_context": {"gl": []},
+    "EXT_clip_control": {"gl": ["GL_EXT_clip_control"]},
+    "EXT_depth_clamp": {"gl": ["GL_EXT_depth_clamp"]},
+    "EXT_polygon_offset_clamp": {"gl": ["GL_EXT_polygon_offset_clamp"]},
+    "EXT_texture_mirror_clamp_to_edge": {"gl": ["GL_EXT_texture_mirror_clamp_to_edge"]},
+    "WEBGL_blend_func_extended": {"gl": ["GL_EXT_blend_func_extended"]},
+    "WEBGL_polygon_mode": {"gl": ["GL_ANGLE_polygon_mode"]},
+    # Its instanced calls are the ones of ANGLE_instanced_arrays, which it enables
+    "WEBGL_multi_draw": {"gl": ["GL_ANGLE_multi_draw", "GL_ANGLE_instanced_arrays"]},
 }
 
 LATER = "not written yet"
 WEBGL2 = "for WebGL 2, which isn't written yet"
 
 UNSUPPORTED_EXTENSIONS = {
-    "EXT_clip_control": LATER, "EXT_depth_clamp": LATER, "EXT_polygon_offset_clamp": LATER,
-    "EXT_texture_mirror_clamp_to_edge": LATER, "WEBGL_blend_func_extended": LATER, "WEBGL_polygon_mode": LATER,
-    "WEBGL_multi_draw": LATER,
     "EXT_disjoint_timer_query": "timer queries tell about the GPU of who runs the application",
     "WEBGL_blend_equation_advanced_coherent": "a draft",
     "EXT_color_buffer_float": WEBGL2, "EXT_conservative_depth": WEBGL2, "EXT_disjoint_timer_query_webgl2": WEBGL2,

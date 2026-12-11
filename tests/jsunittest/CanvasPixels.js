@@ -865,6 +865,104 @@ Tests.register("WebGL vertex arrays and float textures", function() {
     Assert.equal(gl.getError(), 0);
 });
 
+Tests.register("WebGL multi draw and the state of the small extensions", function() {
+    if (!generatedWebGL()) {
+        return;
+    }
+
+    var gl = new Canvas(10, 10).getContext("webgl"), program = gl.createProgram();
+
+    [[gl.VERTEX_SHADER, "attribute vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }"],
+     [gl.FRAGMENT_SHADER, "void main() { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); }"]].forEach(function(source) {
+        var shader = gl.createShader(source[0]);
+
+        gl.shaderSource(shader, source[1]);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+    });
+    gl.bindAttribLocation(program, 0, "pos");
+    gl.linkProgram(program);
+    gl.useProgram(program);
+
+    // Two triangles for the left half, two for the right one
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1, 0, -1, -1, 1, -1, 1, 0, -1, 0, 1,
+        0, -1, 1, -1, 0, 1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    // The drawing buffer has the pixels of the display
+    var left = gl.drawingBufferWidth / 4, right = left * 3, row = gl.drawingBufferHeight / 2;
+    var multi = gl.getExtension("WEBGL_multi_draw");
+
+    Assert(multi, "WEBGL_multi_draw");
+    multi.multiDrawArraysWEBGL(gl.TRIANGLES, [0, 6], 0, [6, 6], 0, 2);
+    assertColor(readGL(gl, left, row), [255, 0, 0, 255], "First draw");
+    assertColor(readGL(gl, right, row), [255, 0, 0, 255], "Second draw");
+
+    // The lists are read from their offsets
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    multi.multiDrawArraysWEBGL(gl.TRIANGLES, new Int32Array([99, 99, 6]), 2, [6], 0, 1);
+    assertColor(readGL(gl, left, row), [0, 0, 0, 0], "Not drawn");
+    assertColor(readGL(gl, right, row), [255, 0, 0, 255], "The draw at the offset");
+    Assert.equal(gl.getError(), 0);
+
+    multi.multiDrawArraysWEBGL(gl.TRIANGLES, [0, 6], 1, [6, 6], 0, 2);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "A list shorter than what is drawn");
+    multi.multiDrawArraysWEBGL(gl.TRIANGLES, [0], 0, [6], 0, -1);
+    Assert.equal(gl.getError(), gl.INVALID_VALUE, "A negative number of draws");
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), gl.STATIC_DRAW);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    // Counts, then the offsets in the element buffer, in bytes
+    multi.multiDrawElementsWEBGL(gl.TRIANGLES, [6], 0, gl.UNSIGNED_SHORT, [12], 0, 1);
+    assertColor(readGL(gl, left, row), [0, 0, 0, 0], "Elements : not drawn");
+    assertColor(readGL(gl, right, row), [255, 0, 0, 255], "Elements : from the offset");
+    Assert.equal(gl.getError(), 0);
+
+    // What an extension adds to the state isn't there before it's asked for
+    var supported = gl.getSupportedExtensions();
+
+    if (supported.indexOf("EXT_clip_control") != -1) {
+        Assert.strictEqual(gl.getParameter(0x935C), null, "CLIP_ORIGIN_EXT before the extension");
+        Assert.equal(gl.getError(), gl.INVALID_ENUM);
+
+        var clip = gl.getExtension("EXT_clip_control");
+
+        Assert.equal(gl.getParameter(clip.CLIP_ORIGIN_EXT), clip.LOWER_LEFT_EXT);
+        clip.clipControlEXT(clip.UPPER_LEFT_EXT, clip.ZERO_TO_ONE_EXT);
+        Assert.equal(gl.getParameter(clip.CLIP_ORIGIN_EXT), clip.UPPER_LEFT_EXT);
+        Assert.equal(gl.getParameter(clip.CLIP_DEPTH_MODE_EXT), clip.ZERO_TO_ONE_EXT);
+    }
+
+    if (supported.indexOf("WEBGL_polygon_mode") != -1) {
+        var mode = gl.getExtension("WEBGL_polygon_mode");
+
+        Assert.equal(gl.getParameter(mode.POLYGON_MODE_WEBGL), mode.FILL_WEBGL);
+        mode.polygonModeWEBGL(gl.FRONT_AND_BACK, mode.LINE_WEBGL);
+        Assert.equal(gl.getParameter(mode.POLYGON_MODE_WEBGL), mode.LINE_WEBGL);
+        Assert.strictEqual(gl.getParameter(mode.POLYGON_OFFSET_LINE_WEBGL), false);
+    }
+
+    if (supported.indexOf("EXT_polygon_offset_clamp") != -1) {
+        var offset = gl.getExtension("EXT_polygon_offset_clamp");
+
+        offset.polygonOffsetClampEXT(1, 2, 0.5);
+        Assert.equal(gl.getParameter(offset.POLYGON_OFFSET_CLAMP_EXT), 0.5);
+    }
+
+    if (supported.indexOf("EXT_depth_clamp") != -1) {
+        var clamp = gl.getExtension("EXT_depth_clamp");
+
+        gl.enable(clamp.DEPTH_CLAMP_EXT);
+        Assert.strictEqual(gl.getParameter(clamp.DEPTH_CLAMP_EXT), true);
+    }
+
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
 Tests.registerAsync("WebGL context that is lost and restored", function(next) {
     if (!generatedWebGL()) {
         next();

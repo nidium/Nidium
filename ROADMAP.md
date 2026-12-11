@@ -35,27 +35,23 @@ What is left, in order:
    it, and the applications written for nidium may count on it: it's always true, and reported so. 5 pages
    of the conformance tests are about it (`canvas/buffer-*`, `context-attribute-preserve-drawing-buffer`,
    two checks of the extensions).
-2. **The other extensions ANGLE has** (next): the ones `tools/webgl/rules.py` has as `LATER`
-   (`EXT_clip_control`, `EXT_depth_clamp`, `EXT_polygon_offset_clamp`, `EXT_texture_mirror_clamp_to_edge`,
-   `WEBGL_blend_func_extended`, `WEBGL_polygon_mode`, `WEBGL_multi_draw`), and `EXT_disjoint_timer_query`
-   (objects and queries of its own).
-3. **WebGL 2** (to decide: is it wanted?). The IDL is there (`tools/webgl/idl/webgl2.idl`, which the generator
+2. **WebGL 2** (to decide: is it wanted?). The IDL is there (`tools/webgl/idl/webgl2.idl`, which the generator
    reads and leaves out: `UNSUPPORTED_INTERFACES`), ANGLE has OpenGL ES 3.0 on Metal, and the natives are
    methods of a class a second interface can share. What it adds: a context of ES 3.0, about 90 methods (most
    of them pair with a function of ANGLE), 5 kinds of objects (queries, samplers, sync, transform feedback,
    vertex arrays), and the conformance tests of version 2 (`run.sh --version 2`).
-4. **The OpenGL of the system** (to decide). Without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: Linux, and the `build/gl`
+3. **The OpenGL of the system** (to decide). Without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: Linux, and the `build/gl`
    directory) WebGL is still the binding of 2016 (`JSWebGLLegacy.cpp`: 205 pages of the conformance tests
    pass, with crashes). ANGLE also draws with OpenGL and with Vulkan, which `cmake/angle` doesn't build: with
    one of them Linux would have the same WebGL, and the old binding, the translation of the shaders and the
    emulation of what the core profile lacks could be removed.
-5. **What the conformance tests need of the DOM** (to decide, with the scope of the DOM): `canvas.toDataURL()`
+4. **What the conformance tests need of the DOM** (to decide, with the scope of the DOM): `canvas.toDataURL()`
    (about 20 pages make a picture of a canvas and load it), a canvas with a WebGL context as the source of
    `drawImage()` (8 pages), SVG images (9 pages). The tests of the origins of pictures don't apply.
-6. What is left in `tests/webgl/cts.expected` beside these: the pixels of a `<video>` as a texture (colors
+5. What is left in `tests/webgl/cts.expected` beside these: the pixels of a `<video>` as a texture (colors
    that differ, 16 pages), `gl-teximage` (pictures with a color profile or 16 bits), `__` in the names of a
    shader, shaders that aren't ASCII (2 pages throw in the harness).
-7. **The API reference** (next): `docs/JSWebGL.cpp.py` is the text of 2016 ("Performs a uniform1f"), with the
+6. **The API reference** (next): `docs/JSWebGL.cpp.py` is the text of 2016 ("Performs a uniform1f"), with the
    methods of then. To generate from the IDL like the binding (names, parameters and types), with what is
    particular to nidium written by hand; `docs/en/guide/graphics/webgl.md` is what is true today.
 
