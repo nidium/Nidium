@@ -70,7 +70,9 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   doesn't always make ninja configure again there (the times of the files through the mount): run `cmake
   ~/nidium-build/release` after changing a CMake file. The frontend runs under Xvfb (no display in the machine):
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
-  the Mac is `host.orb.internal` from there. Expected: the 133 server tests, and 298 of the 308 frontend ones
+  the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
+  `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
+  is 127.0.0.1. Expected: the 133 server tests, and 298 of the 308 frontend ones
   (`ROADMAP.md` has the others). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
