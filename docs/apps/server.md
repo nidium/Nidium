@@ -43,7 +43,7 @@ On Linux the executable is `bin-linux/nidium-server` (or `bin/nidium-server` in 
 
 | Option | |
 |---|---|
-| `-s`, `--strict` | runs the main script in strict mode |
+| `-s`, `--strict` | runs the classic scripts (`load()`) in strict mode too; the script given is a module, always strict |
 | `-i`, `--interactive` | starts the REPL after the script (in worker 1 only) |
 | `-w N`, `--workers N` | runs N worker processes (1 by default, 64 at most), see [Workers](#workers) |
 | `-d`, `--daemon` | detaches from the terminal; needs a script |

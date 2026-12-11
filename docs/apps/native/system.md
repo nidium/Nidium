@@ -30,8 +30,10 @@ default. Checked to work: classes with private fields and static blocks, `using`
 `WeakRef`, `FinalizationRegistry`, `WebAssembly`. Not there: decorators (a syntax error), `SharedArrayBuffer`.
 
 Differences for code written for nidium before 2026 (SpiderMonkey 45): the Mozilla extensions are gone
-(`for each`, array comprehensions, `toSource()`...), `--strict`/`-s` makes the main script strict (it used to only
-add warnings), bound functions can't be given to a `Thread`, and native modules must be rebuilt.
+(`for each`, array comprehensions, `toSource()`...), there is no `require()` (see [Modules](#modules)), the file
+given to the server is a module and so always strict (`--strict`/`-s` now makes the classic scripts strict too, the
+ones `load()` runs; it used to only add warnings), bound functions can't be given to a `Thread`, and native
+modules must be rebuilt.
 
 ## Timers and tasks
 
@@ -69,9 +71,11 @@ Native and available in both products (inside a `Thread`, only `URL`, `URLSearch
 Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `crypto` (no `crypto.getRandomValues()` nor
 `randomUUID()`: see [ctypes](#native-code-ctypes) for random bytes of the system), `localStorage`, `Worker`,
 `Buffer`, `EventSource`. See
-[from-the-browser.md](../from-the-browser.md) for what replaces them. Standard applications of the frontend
-(every NML file but the ones with `<application dom="none">`) have more: `Event`, `CustomEvent`, `EventTarget`, `AbortController`,
-`DOMException`, `matchMedia()`, `getComputedStyle()`... (see [the DOM](../dom/README.md)).
+[from-the-browser.md](../from-the-browser.md) for what replaces them. Every application of the frontend, with
+`<application dom="none">` too, has more: `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,
+`MessageChannel`, `navigator`, `requestIdleCallback()`, `reportError()`. Standard applications (every NML file
+but the ones with `dom="none"`) add what needs a document: `location`, `matchMedia()`, `getComputedStyle()`, the
+classes of the nodes... (see [the DOM](../dom/README.md)).
 
 `Debug.serialize(value)` gives the structured clone of a value as an `ArrayBuffer`, and
 `Debug.unserialize(buffer)` reads it back: a binary format to save values to a file.
@@ -84,15 +88,18 @@ included, and objects print as `[object Object]`: log `JSON.stringify(value)`. `
 without a line feed. In the frontend `console.show()`, `console.hide()` and `console.clear()` act on the console
 window of nidium, when it was built with it.
 
-There is no `console.table()`, `console.time()`, `console.assert()`, `console.trace()` nor formatting with `%s`.
+There is no formatting with `%s`. The server has nothing else. The frontend adds simple versions of the rest of
+the console of the web: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
+(with the stack), `assert()`, `count()`/`countReset()`, `time()`/`timeLog()`/`timeEnd()`, and `group()`/`groupEnd()`
+(which don't indent).
 
 ## Script location and loading
 
 - In a module, `import.meta.url` is its location as a URL, `import.meta.filename` its path and
   `import.meta.dirname` its directory: prefer them.
-- `__filename`: the path of the script that reads it (in the server, as given: `script.js` when started with a
-  relative name); `__dirname`: its directory, absolute, with a trailing `/`. Both are `undefined` in code without
-  a file (`VM.run()`, `new Function()`).
+- `__filename`: the absolute path of the script that reads it, classic or module; `__dirname`: its directory,
+  with a trailing `/` (`import.meta.dirname` has none). In code without a file (`VM.run()`, `new Function()`,
+  `eval()`) `__dirname` is `undefined` and `__filename` is the name the engine gives that code.
 - `load(location)`: runs another script synchronously in the global scope, as a classic script (like a
   `<script>`). Local schemes only (`embed://`, files): `load("http://...")` throws. Prefer modules.
 
@@ -226,6 +233,8 @@ the last expression. A sandbox isolates names, not resources: it's not a securit
 C functions.
 
 ```javascript
+import OS from "OS";
+
 const libc = ctypes.open(OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6");
 const getpid = libc.declare("getpid", ctypes.default_abi, ctypes.int32_t);
 getpid();

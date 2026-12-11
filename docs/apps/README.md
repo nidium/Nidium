@@ -125,7 +125,9 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
   built by Vite), and with Vue from npm (no build), and a three.js scene on WebGPU, as tested.
 - `tests/bench`: a benchmark made of native canvases (`<application dom="none">`).
 - `~/dev/nidium-demo` (a separate checkout, not in this repository): `dom-showcase` (every feature of the DOM, with
-  the look of macOS), `dom-form` (a form and a rich text editor), `vue` (Vue 3), and older native demos.
+  the look of macOS), `dom-form` (a form and a rich text editor), `onde` (a music player: DOM, 2D canvases and WebGL), `vue` (Vue 3
+  without a build), `vite-vue` (Vue, TypeScript and single file components built by Vite). `kitchen`, `hud` and
+  `showcase` there were made with the framework of 2016 and don't run anymore.
 
 ## Versions
 
