@@ -22,6 +22,7 @@
 
 #import <Core/Messages.h>
 #import <Core/Path.h>
+#import "Frontend/InputHandler.h"
 #import <Binding/NidiumJS.h>
 
 #import <Frontend/Context.h>
@@ -301,6 +302,20 @@ void UICocoaInterface::onWindowCreated()
 
     this->patchSDLView([window contentView]);
 
+    if (m_ScrollMonitor == nullptr) {
+        m_ScrollMonitor = (void *)[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+                                                                        handler:^NSEvent *(NSEvent *event) {
+            if ([event window] != window) {
+                return event;
+            }
+
+            this->scrollWheelEvent(event);
+
+            /* Not for SDL: it would scroll again */
+            return nil;
+        }];
+    }
+
     [window setCollectionBehavior:
              NSWindowCollectionBehaviorFullScreenPrimary];
 
@@ -308,6 +323,65 @@ void UICocoaInterface::onWindowCreated()
     if (NIDIUM_TITLEBAR_HEIGHT != 0) {
         [window setStyleMask:NSTexturedBackgroundWindowMask|NSTitledWindowMask];
     }
+}
+
+/*
+    AppKit says everything a scroll view of the system knows: how far to scroll
+    in points (the acceleration of the system is in it), the gesture it's a
+    part of, and what follows it once the fingers left (the momentum, which the
+    system sends as more events). SDL keeps a tenth of the distance and none of
+    the rest, so the scrolls of the window are read here, before it gets them.
+*/
+void UICocoaInterface::scrollWheelEvent(void *nsevent)
+{
+    NSEvent *event = (NSEvent *)nsevent;
+    NSView *view   = [[event window] contentView];
+    NSPoint where  = [view convertPoint:[event locationInWindow] fromView:nil];
+    double x = where.x, y = [view isFlipped] ? where.y : [view bounds].size.height - where.y;
+    double dx, dy;
+
+    if ([event hasPreciseScrollingDeltas]) {
+        /* A trackpad, a Magic Mouse: points */
+        dx = -[event scrollingDeltaX];
+        dy = -[event scrollingDeltaY];
+    } else {
+        /* A wheel: what the system makes of its notches, in points too (10 for a line) */
+        CGEventRef cg = [event CGEvent];
+        double px = cg ? CGEventGetIntegerValueField(cg, kCGScrollWheelEventPointDeltaAxis2) : 0;
+        double py = cg ? CGEventGetIntegerValueField(cg, kCGScrollWheelEventPointDeltaAxis1) : 0;
+
+        if (px == 0 && py == 0) {
+            px = [event scrollingDeltaX] * 10;
+            py = [event scrollingDeltaY] * 10;
+        }
+
+        dx = -px;
+        dy = -py;
+    }
+
+    NSEventPhase phase = [event phase], momentum = [event momentumPhase];
+    int state = Frontend::InputEvent::kScrollState_move, flags = 0;
+
+    if (momentum != NSEventPhaseNone) {
+        flags = Frontend::InputEvent::kScrollFlag_Gesture | Frontend::InputEvent::kScrollFlag_Momentum;
+
+        if (momentum == NSEventPhaseEnded || momentum == NSEventPhaseCancelled) {
+            state = Frontend::InputEvent::kScrollState_end;
+        }
+    } else if (phase != NSEventPhaseNone) {
+        flags = Frontend::InputEvent::kScrollFlag_Gesture;
+
+        if (phase == NSEventPhaseMayBegin || phase == NSEventPhaseStationary) {
+            /* Fingers that rest on the trackpad: nothing to scroll */
+            return;
+        } else if (phase == NSEventPhaseBegan) {
+            state = Frontend::InputEvent::kScrollState_start;
+        } else if (phase == NSEventPhaseEnded || phase == NSEventPhaseCancelled) {
+            state = Frontend::InputEvent::kScrollState_end;
+        }
+    }
+
+    this->scrollWheel(x, y - NIDIUM_TITLEBAR_HEIGHT, dx, dy, state, flags);
 }
 
 void UICocoaInterface::hitRefresh()

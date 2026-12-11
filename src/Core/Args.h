@@ -61,11 +61,24 @@ public:
             m_Value = val;
         }
 
+        /* Not an overload of set(): an int would be either */
+        void setDouble(double val)
+        {
+            m_isSet  = true;
+            m_Double = val;
+        }
+
+        double toDouble() const
+        {
+            return m_Double;
+        }
+
     private:
         union
         {
             uint64_t m_Value;
             void *m_ValuePtr;
+            double m_Double;
         };
 
         bool m_isSet;

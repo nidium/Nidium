@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include <cmath>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,6 +195,39 @@ bool UIInterface::createWindow(int width, int height)
     return true;
 }
 
+/*
+    The wheel or the trackpad scrolls by (dx, dy) points (positive: to the right
+    and down), with the mouse at (x, y). The canvases get a scroll event, which
+    scrolls the one that can (CanvasHandler::handleScroll()), and a mousewheel
+    event, which is the "wheel" of the DOM.
+*/
+void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int flags)
+{
+    if (!m_NidiumCtx) {
+        return;
+    }
+
+    InputEvent ev(InputEvent::kScroll_type, x, y);
+
+    /* Along one axis at a time, the one that moves the most, as the scroll views of the system */
+    ev.m_ScrollX = fabs(dx) > fabs(dy) ? dx : 0;
+    ev.m_ScrollY = fabs(dx) > fabs(dy) ? 0 : dy;
+    ev.m_data[4] = state;
+    ev.m_data[6] = flags;
+
+    m_NidiumCtx->getInputHandler()->pushEvent(ev);
+
+    if (dx != 0 || dy != 0) {
+        JSWindow *window = JSWindow::GetObject(m_NidiumCtx->getNJS());
+
+        if (window) {
+            window->mouseWheel(-dx, -dy, x, y);
+        }
+    }
+
+    m_NidiumCtx->requestFrame();
+}
+
 void UIInterface::handleEvent(const SDL_Event *event)
 {
     float pixelRatio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
@@ -320,23 +354,16 @@ void UIInterface::handleEvent(const SDL_Event *event)
             }
             break;
         case SDL_EVENT_MOUSE_WHEEL: {
-            InputHandler *inputHandler = m_NidiumCtx->getInputHandler();
-            int wx = event->wheel.x * this->getScrollWheelMultiplier();
-            int wy = event->wheel.y * this->getScrollWheelMultiplier();
-            /* Position of the mouse, relative to the window */
-            int cx = event->wheel.mouse_x;
-            int cy = event->wheel.mouse_y;
+            /*
+                What SDL makes of the wheel: notches (parts of them with a wheel
+                that has no notches), positive away from the user and to the
+                right. macOS doesn't come here: its events say more, and
+                UICocoaInterface reads them itself.
+            */
+            double step = this->getScrollWheelStep();
 
-            InputEvent ev(InputEvent::kScroll_type, cx, cy);
-
-            ev.m_data[0] = wx;
-            ev.m_data[1] = wy;
-            ev.m_data[2] = 0; // velocityX
-            ev.m_data[3] = 0; // velocityY
-            ev.m_data[4] = InputEvent::kScrollState_move; // state
-            ev.m_data[5] = 0; // consumed
-
-            inputHandler->pushEvent(ev);
+            this->scrollWheel(event->wheel.mouse_x, event->wheel.mouse_y, event->wheel.x * step,
+                              -event->wheel.y * step, InputEvent::kScrollState_move, 0);
             break;
         }
         case SDL_EVENT_MOUSE_BUTTON_UP:

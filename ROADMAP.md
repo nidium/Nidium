@@ -164,6 +164,20 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - What each part doesn't do yet is listed with it in `CLAUDE.md` ("Not done": layout, scrolling, text, paint,
   `<canvas>`, text fields).
 
+## Input
+
+- **The bounce at the ends of what scrolls** (next: the user asked for it after the rest, 2026-12-11). Scrolling
+  is the one of the system but for the rubber band: at an end a canvas stops dead (`CanvasHandler::scroll()`
+  clamps). AppKit doesn't send it, `NSScrollView` does it: past the end the distance is resisted while the
+  fingers are down, the momentum is absorbed, and a spring brings the content back when the gesture ends.
+  The phases it needs are there (`InputEvent::ScrollFlags`, the state of the event). Moderate: the
+  position past the end has to be allowed and drawn (`m_AllowNegativeScroll` exists), and animated by frames.
+- **Cancelling `wheel` doesn't stop the scroll** (later). The two are separate events, and a gesture that goes
+  on is scrolled before its `wheel` event is fired. A page that scrolls with a zoom or a list of its own under
+  the mouse does both.
+- **Scrolling on Linux** (later). SDL gives notches, 64 points each, without gestures nor momentum: Wayland
+  has pixel distances and a stop event, libinput the fingers. Nothing was tried on a real display.
+
 ## Graphics
 
 - **Metal, not tested** (later): a window resized or moved to another display by the user (only resized by the

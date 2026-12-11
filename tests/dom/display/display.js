@@ -1353,6 +1353,71 @@ window.addEventListener("load", async () => {
             row.remove();
         }
         /* }}} */
+
+        /* {{{ The wheel and the trackpad : window.scrollWheel() is what the system does (points, gestures, momentum) */
+        {
+            const START = 0, MOVE = 1, END = 2, GESTURE = 1, MOMENTUM = 3;
+            const make = (css, inside) => {
+                const box = document.createElement("div"), content = document.createElement("div");
+
+                box.style.cssText = css;
+                content.style.cssText = inside;
+                box.appendChild(content);
+
+                return box;
+            };
+            /* Two boxes that scroll, one in the other, and one next to them */
+            const outer = make("position: absolute; left: 0; top: 0; width: 200px; height: 100px; overflow-y: auto", "height: 400px");
+            const inner = make("width: 100px; height: 50px; overflow-y: auto", "height: 200px");
+            const other = make("position: absolute; left: 220px; top: 0; width: 100px; height: 50px; overflow: auto",
+                               "width: 300px; height: 200px");
+            const wheels = [];
+            const wheel = (event) => wheels.push(`${event.deltaX},${event.deltaY}`);
+
+            outer.insertBefore(inner, outer.firstChild);
+            document.body.append(outer, other);
+            document.addEventListener("wheel", wheel);
+            await draw();
+
+            window.scrollWheel(50, 25, 0, 0.4, START, GESTURE);
+
+            for (let i = 0; i < 9; i++) {
+                window.scrollWheel(50, 25, 0, 0.4, MOVE, GESTURE);
+            }
+
+            await draw();
+            check("a slow drag adds up : ten times less than half a point", `${inner.scrollTop} ${outer.scrollTop}`, "4 0");
+            check("each one is a wheel event, with what the system said", `${wheels.length} ${wheels[0]}`, "10 0,0.4");
+
+            /* The momentum : the mouse is over another box, then out of the window */
+            for (let i = 0; i < 4; i++) {
+                window.scrollWheel(i < 2 ? 270 : -50, i < 2 ? 25 : -50, 0, 3, MOVE, MOMENTUM);
+            }
+
+            window.scrollWheel(-50, -50, 0, 0, END, MOMENTUM);
+            await draw();
+            check("a gesture and its momentum scroll what it started on", `${inner.scrollTop} ${other.scrollTop} ${outer.scrollTop}`, "16 0 0");
+
+            inner.scrollTop = 1000;
+            await draw();
+            window.scrollWheel(50, 25, 0, 6, START, GESTURE);
+            window.scrollWheel(50, 25, 0, 6, MOVE, GESTURE);
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await draw();
+            check("a box at its end lets the one around it scroll", `${inner.scrollTop} ${outer.scrollTop}`, "150 12");
+
+            /* A notch of a wheel : an event of its own, along the axis that moves the most */
+            window.scrollWheel(270, 25, 3, 20);
+            window.scrollWheel(270, 25, 30.5, -2);
+            await draw();
+            check("a wheel, one axis at a time", `${other.scrollTop} ${other.scrollLeft}`,
+                  `20 ${window.devicePixelRatio >= 2 ? 30.5 : 31}`);
+
+            document.removeEventListener("wheel", wheel);
+            outer.remove();
+            other.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

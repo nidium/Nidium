@@ -187,7 +187,14 @@ void JSWindow::windowMouseLeave()
     }
 }
 
-void JSWindow::mouseWheel(int xrel, int yrel, int x, int y)
+/*
+    The wheel turned by (xrel, yrel) points, positive away from the user and to
+    the left: the "mousewheel" event of the canvas under the mouse and of its
+    parents, which the DOM makes its "wheel" event of. Scrolling is another
+    event (kScroll_type): this one is for what does something else with the
+    wheel (a zoom, a list to flip through).
+*/
+void JSWindow::mouseWheel(double xrel, double yrel, int x, int y)
 {
 #define EVENT_PROP(name, val)                 \
     JS_DefineProperty(m_Cx, event, name, val, \
@@ -196,14 +203,14 @@ void JSWindow::mouseWheel(int xrel, int yrel, int x, int y)
 
     Context *nctx  = Context::GetObject<Frontend::Context>(m_Cx);
     InputEvent ev(InputEvent::kMouseWheel_Type, x, y);
-    ev.setData(0, xrel);
-    ev.setData(1, yrel);
+    ev.m_ScrollX = xrel;
+    ev.m_ScrollY = yrel;
 
     nctx->getInputHandler()->pushEvent(ev);
 
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &MouseEvent_class));
-    JS::RootedValue xrelv(m_Cx, JS::Int32Value(xrel));
-    JS::RootedValue yrelv(m_Cx, JS::Int32Value(yrel));
+    JS::RootedValue xrelv(m_Cx, JS::NumberValue(xrel));
+    JS::RootedValue yrelv(m_Cx, JS::NumberValue(yrel));
     JS::RootedValue xv(m_Cx, JS::Int32Value(x));
     JS::RootedValue yv(m_Cx, JS::Int32Value(y));
     EVENT_PROP("xrel", xrelv);
@@ -840,6 +847,19 @@ nidium_window_openfilecb(void *_nof, const char *lst[], uint32_t len)
     free(nof);
 }
 
+/*
+    What the wheel or the trackpad does, for tests (the system can't be asked to
+    scroll): with the mouse at (x, y), a scroll of (dx, dy) points. |state| is
+    0 for the start of a gesture, 1 while it moves (the default), 2 for its
+    end; |flags| 1 for a gesture, 3 for its momentum, 0 for a notch of a wheel.
+*/
+void JSWindow::JS_scrollWheel(JSContext *cx, double x, double y, double dx, double dy,
+                              std::optional<int32_t> state, std::optional<int32_t> flags)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->scrollWheel(
+        x, y, dx, dy, state.value_or(InputEvent::kScrollState_move), flags.value_or(0));
+}
+
 bool JSWindow::JS_setSize(JSContext *cx, JS::CallArgs &args)
 {
     double w, h;
@@ -1400,6 +1420,7 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN(JSWindow, setSystemTray, 1),
         CLASSMAPPER_FN(JSWindow, openURL, 1),
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
+        CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
         CLASSMAPPER_FN(JSWindow, exec, 1),
         CLASSMAPPER_FN(JSWindow, alert, 1),
         JS_FS_END

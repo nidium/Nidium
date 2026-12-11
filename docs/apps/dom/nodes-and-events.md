@@ -154,8 +154,11 @@ mouse (a span of text is found from the place of its characters):
 - `button` (0 left, 1 middle, 2 right), `buttons`, `detail`: the number of presses in a row at the same place
   (within 4 points and 500 ms), so `detail == 2` on the second `click`, 3 on the third.
 - Pointer events have `pointerId` 1, `pointerType` `"mouse"`, `isPrimary` true.
-- `wheel`: `deltaX`/`deltaY` in pixels (`deltaMode` 0, the opposite of what nidium calls `xrel`/`yrel`). Boxes
-  that scroll are scrolled by nidium itself; canceling `wheel` doesn't stop it.
+- `wheel`: `deltaX`/`deltaY` in points (`deltaMode` 0), as the system says them: not whole numbers, with its
+  acceleration, and one event for each step of the momentum of a trackpad. It fires on the element under the
+  mouse whether something scrolls or not. Boxes that scroll are scrolled by nidium itself; canceling `wheel`
+  doesn't stop it. Tests scroll with `window.scrollWheel(x, y, dx, dy)`
+  ([native/canvas.md](../native/canvas.md#scrolling)).
 - `:hover` and `:active` follow the element under the mouse and its parents. When the mouse leaves the window,
   nothing is hovered.
 - The cursor is the `cursor` of the element under the mouse (see [css.md](css.md#properties)).

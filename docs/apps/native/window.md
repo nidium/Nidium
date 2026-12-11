@@ -126,8 +126,9 @@ Mouse events go to canvases ([canvas.md](canvas.md#events)). The window also has
 | `window._onfocus()`, `_onblur()` | The window became, or stopped being, the active window. |
 | `window._onbeforeclose()` | The user closes the window or quits: return `false` to stay open. |
 
-The wheel has no window callback: it scrolls canvases with `scrollableX`/`scrollableY`
-([canvas.md](canvas.md#scrolling)). `_onmousewheel` is never called.
+The wheel scrolls canvases with `scrollableX`/`scrollableY`, and is a `mousewheel` event of the canvases under
+the mouse ([canvas.md](canvas.md#scrolling)). `window._onmousewheel(e)` is called first (`e.xrel`, `e.yrel`: points,
+positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` scrolls as the system does, for tests.
 
 ## Dialogs, notifications, system
 

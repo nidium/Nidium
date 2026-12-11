@@ -55,7 +55,7 @@ public:
     void windowBlur();
     void windowMouseLeave();
     void resized(int width, int height);
-    void mouseWheel(int xrel, int yrel, int x, int y);
+    void mouseWheel(double xrel, double yrel, int x, int y);
     void mouseMove(int x, int y, int xrel, int yrel);
     void mouseClick(int x, int y, int state, int button, int clicks);
     void systemMenuClicked(const char *id);
@@ -119,6 +119,8 @@ protected:
     NIDIUM_DECL_JSCALL(setSystemTray);
     NIDIUM_DECL_JSCALL(openURL);
     void JS_setTextInputArea(JSContext *cx, double x, double y, double width, double height);
+    void JS_scrollWheel(JSContext *cx, double x, double y, double dx, double dy,
+                        std::optional<int32_t> state, std::optional<int32_t> flags);
     NIDIUM_DECL_JSCALL(exec);
     NIDIUM_DECL_JSCALL(alert);
 

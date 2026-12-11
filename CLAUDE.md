@@ -917,6 +917,23 @@ anymore).
   canvas in `n_texture` and can output transparent pixels (premultiplied). Layout: the flexbox properties of Yoga,
   including `gap`/`rowGap`/`columnGap` (a number or `"10%"`), `justifyContent: "space-evenly"` and
   `alignContent` for wrapped lines.
+- **Scrolling** is what the system says, read as it is. On macOS `UICocoaInterface` listens to the scrolls of
+  the window before SDL (a local monitor of `NSEvent`: SDL keeps a tenth of the distance and nothing of the
+  gestures) and gives `UIInterface::scrollWheel()` the distance in points (`scrollingDeltaX/Y`: the
+  acceleration and the momentum of the system are these numbers; for a wheel, the point delta of the
+  `CGEvent`), the phase of the gesture and whether it's its momentum. That makes two events: `kScroll_type`
+  (what scrolls) and `kMouseWheel_Type` (the `mousewheel` of the canvases, the `wheel` of the DOM;
+  `JSWindow::mouseWheel()`, which nothing called from 2017 to December 2026). `CanvasHandler::handleScroll()`
+  scrolls the closest canvas, from the one under the mouse up, that can move that way
+  (`canScrollBy()`: one at its end lets the one around it scroll), along the axis that moves the most. A
+  gesture keeps the canvas it started on (`InputHandler::m_CurrentScrollHandler`) until its momentum ends:
+  its events are applied at the start of the frame (`Context::scrollLatched()`), without the canvas under
+  the mouse (which is only known once the canvases are drawn, a frame later), so they also go on with the
+  mouse out of the window. Distances and positions are doubles: `scrollTop` is kept on a pixel of the
+  display, what is left is added to the next scroll (`m_ScrollRestX/Y`). No bounce at the ends yet
+  (`ROADMAP.md`). On Linux the distance is the notches of SDL (`getScrollWheelStep()`), without gestures.
+  `window.scrollWheel(x, y, dx, dy, state, flags)` does what the system does, for tests
+  (`tests/dom/display`), since a real wheel can't be driven.
 - Colors of the native contexts are the ones of CSS (`SkiaContext::ParseColor()`): `#rgb`, `#rgba`, `#rrggbb`,
   `#rrggbbaa` (the alpha is last: 8 digits were read as `#aarrggbb` before December 2026), `rgb()` and `hsl()` with
   commas or spaces and an alpha that is a number or a percentage, the names, `transparent`. Not `oklch()`,
@@ -1058,9 +1075,9 @@ count isn't a goal). Ask before adding what no target application uses.
   one of SDL (`UICocoaInterface::setSystemCursor()`): its view has a cursor rectangle, what is given to
   AppKit directly doesn't last.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
-- Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`, what the
-  framework of 2016 used: the wheel and its inertia are native, and what is out of the box isn't drawn), and so is
-  the window when the document is higher than it. `display.js` keeps the position in its limits after each
+- Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`: what is out
+  of the box isn't drawn), and so is the window when the document is higher than it. The wheel and the trackpad
+  are native (see "Scrolling" in Applications); the `mousewheel` event of the canvases is the `wheel` of the DOM. `display.js` keeps the position in its limits after each
   layout (`clampScroll()`), fires `scroll` once per frame (on the element; on the document for the window),
   and shows a bar while it's scrolled (a canvas over the right side of the box, `showBar()`). The bar is
   used with the mouse (`barMouse()`, before anything else in `Display.mouse()`): it comes when the mouse is

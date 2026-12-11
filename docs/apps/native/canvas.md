@@ -191,8 +191,22 @@ name changes nothing.
 ## Scrolling
 
 `scrollableY = true` (and/or `scrollableX`, or `scrollable` for both) makes the wheel and the trackpad
-scroll the children of the canvas (with the native inertia on macOS). Set `overflow = false` too, or what
-is scrolled out stays visible.
+scroll the children of the canvas. Set `overflow = false` too, or what is scrolled out stays visible.
+
+On macOS a scroll is what AppKit says it is: the distance in points of each event (the acceleration of the
+system is in it, and so is the momentum: the system keeps sending events once the fingers left the
+trackpad), read as it is. So:
+
+- What is scrolled is the closest scrollable canvas, from the one under the mouse up, **that can move that
+  way**: one that is at its end lets the one around it scroll.
+- A gesture of the trackpad (or of a Magic Mouse) scrolls the canvas it started on until it ends, its momentum
+  included, wherever the mouse goes meanwhile. A notch of a wheel is an event of its own.
+- One axis at a time: the one the event moves the most.
+- Positions aren't whole numbers: `scrollTop` is kept on a pixel of the display (half a point with a ratio of
+  2), and what a slow scroll leaves is added to the next one.
+- There is no bounce at the ends yet.
+
+On Linux the distance is the notches SDL counts, 64 points each, without gestures nor momentum.
 
 - `scrollTop`, `scrollLeft`: read and set. The wheel stops at the size of the content (`innerHeight`,
   `innerWidth`) unless `allowNegativeScroll = true`. A value set by a script isn't clamped (only negative
@@ -201,7 +215,12 @@ is scrolled out stays visible.
 - The `scroll` event goes to the first scrollable canvas from the target up (it doesn't bubble further),
   before the scroll: `x`, `y` (the mouse), `relX`, `relY` (the amount), `velocityX`, `velocityY`, `state`
   (0 start, 1 move, 2 end). `preventDefault()` cancels the scroll.
-- A canvas that isn't scrollable gets no wheel event.
+- Every canvas under the mouse, from the first one up, also gets a `mousewheel` event (`xrel`, `yrel`: points,
+  positive away from the user and to the left; `x`, `y`), whether something scrolls or not: what a zoom or a
+  list of its own uses. Cancelling it doesn't stop the scroll.
+- `window.scrollWheel(x, y, dx, dy, state, flags)` does what the system does, for tests: a scroll of
+  (`dx`, `dy`) points with the mouse at (`x`, `y`); `state` 0 starts a gesture, 1 moves (the default), 2 ends;
+  `flags` 1 for a gesture, 3 for its momentum, 0 (the default) for a notch of a wheel.
 
 ## Surfaces and records: what a canvas costs
 

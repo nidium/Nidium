@@ -316,8 +316,9 @@ public:
     {
         int width;
         int height;
-        int scrollTop;
-        int scrollLeft;
+        /* On a pixel of the display, which isn't always a whole point */
+        double scrollTop;
+        double scrollLeft;
         int _width, _height;
     } m_Content;
 
@@ -553,8 +554,8 @@ public:
 
     void setSize(float width, float height, bool redraw = true);
     void setPositioning(CanvasHandler::COORD_POSITION mode);
-    void setScrollTop(int value);
-    void setScrollLeft(int value);
+    void setScrollTop(double value);
+    void setScrollLeft(double value);
     void computeAbsolutePosition();
     bool isOutOfBound();
     Rect getViewport();
@@ -628,7 +629,12 @@ public:
         return (m_ScrollableX || m_ScrollableY);
     }
 
-    void scroll(int x, int y);
+    void scroll(double x, double y);
+    /* True when scrolling by (x, y) would move it, along the axis that is scrolled the most */
+    bool canScrollBy(double x, double y);
+    /* Fires its scroll event, then scrolls unless a listener refused */
+    void scrollFromEvent(Frontend::InputEvent *ev);
+    void handleScroll(Frontend::InputEvent *ev);
 
     void invalidate()
     {
@@ -714,6 +720,8 @@ private:
 
     double m_ScaleX, m_ScaleY;
     bool m_AllowNegativeScroll;
+    /* What a scroll left that is less than a pixel of the display, added to the next one */
+    double m_ScrollRestX = 0, m_ScrollRestY = 0;
 
     Frontend::Context *m_NidiumContext;
 

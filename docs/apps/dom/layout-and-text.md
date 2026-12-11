@@ -79,14 +79,18 @@ What comes later in the document is drawn above. An overlay is the last child of
 ## Scrolling
 
 - A box with `overflow: auto` or `overflow: scroll` (or `overflow-y`) scrolls what it has: the wheel and the
-  trackpad move it, with the inertia of the system, and what is outside isn't drawn. `overflow: hidden` clips
+  trackpad move it as they move a view of the system (on macOS the distances, the acceleration and the momentum
+  are the ones AppKit gives, read as they are; see [native/canvas.md](../native/canvas.md#scrolling)). A box
+  at its end lets the one around it scroll, a gesture keeps the box it started on, and there is no bounce at
+  the ends yet. What is outside isn't drawn. `overflow: hidden` clips
   without scrolling. The window scrolls when the document is higher than it.
 - A bar shows while the box is scrolled (over its right side, it takes no room). When the mouse is over that
   side the bar widens on a track: its thumb can be dragged, a press above or below it scrolls by nearly a
   page.
 - `scroll` fires on the element (on the document for the window), at most once per frame.
 - `scrollTop`, `scrollLeft`, `scrollTo(x, y)` (or `{ left, top }`), `scroll()`, `scrollBy()`, `scrollHeight`,
-  `scrollWidth`, `clientHeight`, `clientWidth`. The window is `document.documentElement` (`document.
+  `scrollWidth`, `clientHeight`, `clientWidth`. `scrollTop` and `scrollLeft` aren't always whole numbers (half
+  points on a display with a ratio of 2), as in a browser. The window is `document.documentElement` (`document.
   documentElement.scrollTop = 0`). The sizes are those of the last layout; a position that is set is kept in
   bounds after the next layout, so `box.scrollTop = box.scrollHeight` right after adding rows goes to the end of
   them.

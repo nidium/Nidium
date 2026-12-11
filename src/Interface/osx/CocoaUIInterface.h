@@ -56,14 +56,15 @@ protected:
     void setSystemCursor(CURSOR_TYPE cursor);
     void setupWindow();
     void onWindowCreated();
-    int getScrollWheelMultiplier() override
-    {
-        return -4;
-    }
+    /* A scroll of the wheel or of the trackpad, as AppKit gives it (an NSEvent) */
+    void scrollWheelEvent(void *event);
     void hitRefresh() override;
     void onDisplayChanged() override;
 
 private:
+    /* What listens to the scrolls of the window, before SDL (an id) */
+    void *m_ScrollMonitor = nullptr;
+
     void renderSystemTray();
 
     /* Calls UIInterface::displayTick() at each refresh of the display */

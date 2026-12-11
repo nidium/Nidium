@@ -311,6 +311,8 @@ public:
     virtual void disableSysTray(){};
 
     virtual void handleEvent(const SDL_Event *ev);
+    /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
+    void scrollWheel(int x, int y, double dx, double dy, int state, int flags);
 
     virtual void quit();
 
@@ -410,9 +412,10 @@ protected:
     virtual void onWindowCreated(){};
     virtual void onNMLLoaded();
     virtual void setSystemCursor(CURSOR_TYPE cursor)=0;
-    virtual int getScrollWheelMultiplier()
+    /* How many points a notch of the wheel scrolls, where the system doesn't say */
+    virtual double getScrollWheelStep()
     {
-        return 1;
+        return 40;
     }
 
     /*

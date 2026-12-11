@@ -81,9 +81,9 @@ public:
 protected:
     void renderSystemTray();
     void setSystemCursor(CURSOR_TYPE cursor);
-    int getScrollWheelMultiplier() override
+    double getScrollWheelStep() override
     {
-        return -64;
+        return 64;
     }
     void hitRefresh();
     void onWindowCreated();

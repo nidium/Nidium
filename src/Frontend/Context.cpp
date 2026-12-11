@@ -551,6 +551,33 @@ bool Context::needsFrame()
 */
 #define NIDIUM_MAX_REDRAW_AREAS 8
 
+/*
+    The scrolls of a gesture that goes on are for the canvas it started on,
+    wherever the mouse is now (out of the window too): they don't wait for the
+    canvases to be drawn to know which one is under the mouse, and what they
+    scroll is drawn by this frame, not by the next one. The start of a
+    gesture, and the notches of a wheel, need the canvas under the mouse
+    (CanvasHandler::handleScroll()).
+*/
+void Context::scrollLatched()
+{
+    for (InputEvent &ev : *m_InputHandler.getEvents()) {
+        if (ev.getType() != InputEvent::kScroll_type || !(ev.m_data[6] & InputEvent::kScrollFlag_Gesture)) {
+            continue;
+        }
+
+        CanvasHandler *target = m_InputHandler.getCurrentScrollHandler();
+
+        /* What follows the start of another gesture is for what that one finds */
+        if (ev.m_data[4] == InputEvent::kScrollState_start || !target) {
+            break;
+        }
+
+        ev.m_data[5] = 1; // consumed
+        target->scrollFromEvent(&ev);
+    }
+}
+
 bool Context::frame(bool draw)
 {
     /*
@@ -572,6 +599,9 @@ bool Context::frame(bool draw)
     assert(m_UI != NULL);
 
     m_FrameCount++;
+
+    /* Before the callbacks: they see what was scrolled, and so does the layout */
+    this->scrollLatched();
 
     /* Call requestAnimationFrame */
     this->callFrame();

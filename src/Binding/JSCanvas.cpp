@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include <cmath>
 #include "Binding/JSCanvas.h"
 
 #include <stdio.h>
@@ -1156,9 +1157,11 @@ bool JSCanvas::JS_setContext(JSContext *cx, JS::CallArgs &args)
 
 bool JSCanvas::JSSetter_scrollLeft(JSContext *cx, JS::MutableHandleValue vp)
 {
-    int32_t dval;
+    double dval;
 
-    if (!JS::ToInt32(cx, vp, &dval)) {
+    /* A pixel of the display isn't always a whole point */
+    if (!JS::ToNumber(cx, vp, &dval) || !std::isfinite(dval)) {
+        JS_ClearPendingException(cx);
         return true;
     }
 
@@ -1169,9 +1172,11 @@ bool JSCanvas::JSSetter_scrollLeft(JSContext *cx, JS::MutableHandleValue vp)
 
 bool JSCanvas::JSSetter_scrollTop(JSContext *cx, JS::MutableHandleValue vp)
 {
-    int32_t dval;
+    double dval;
 
-    if (!JS::ToInt32(cx, vp, &dval)) {
+    /* A pixel of the display isn't always a whole point */
+    if (!JS::ToNumber(cx, vp, &dval) || !std::isfinite(dval)) {
+        JS_ClearPendingException(cx);
         return true;
     }
 
@@ -1548,14 +1553,14 @@ bool JSCanvas::JSSetter_scrollableY(JSContext *cx, JS::MutableHandleValue vp)
 
 bool JSCanvas::JSGetter_scrollLeft(JSContext *cx, JS::MutableHandleValue vp)
 {
-    vp.setInt32(m_CanvasHandler->m_Content.scrollLeft);
+    vp.setNumber(m_CanvasHandler->m_Content.scrollLeft);
 
     return true;
 }
 
 bool JSCanvas::JSGetter_scrollTop(JSContext *cx, JS::MutableHandleValue vp)
 {
-    vp.setInt32(m_CanvasHandler->m_Content.scrollTop);
+    vp.setNumber(m_CanvasHandler->m_Content.scrollTop);
 
     return true;
 }
@@ -2391,9 +2396,13 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 case InputEvent::kMouseMove_Type:
                 case InputEvent::kMouseDrag_Type:
                 case InputEvent::kMouseDragOver_Type:
-                case InputEvent::kMouseWheel_Type:
                     obj.set("xrel", msg.m_Args[4].toInt());
                     obj.set("yrel", msg.m_Args[5].toInt());
+                    break;
+                case InputEvent::kMouseWheel_Type:
+                    /* In points, as the system says it: not whole numbers */
+                    obj.set("xrel", msg.m_Args[4].toDouble());
+                    obj.set("yrel", msg.m_Args[5].toDouble());
                     break;
                 default:
                     break;
@@ -2424,8 +2433,8 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             JSObjectBuilder obj(m_Cx, eventObj);
             obj.set("x", msg.m_Args[2].toInt());
             obj.set("y", msg.m_Args[3].toInt());
-            obj.set("relX", msg.m_Args[4].toInt());
-            obj.set("relY", msg.m_Args[5].toInt());
+            obj.set("relX", msg.m_Args[4].toDouble());
+            obj.set("relY", msg.m_Args[5].toDouble());
             obj.set("velocityX", msg.m_Args[6].toInt());
             obj.set("velocityY", msg.m_Args[7].toInt());
             obj.set("state", msg.m_Args[8].toInt());

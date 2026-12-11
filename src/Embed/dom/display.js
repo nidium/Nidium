@@ -3572,11 +3572,14 @@ class Display {
             case "mousewheel": {
                 const box = target[s_Box];
 
-                if (this.fire(target, "wheel", native, { deltaX: -(native.xrel | 0), deltaY: -(native.yrel | 0), deltaMode: 0 })
+                /* In points, as the system says them (its acceleration, its momentum) : not whole numbers */
+                const dx = Number(native.xrel) || 0, dy = Number(native.yrel) || 0;
+
+                if (this.fire(target, "wheel", native, { deltaX: -dx, deltaY: -dy, deltaMode: 0 })
                     && box !== undefined && box.field !== null && box.canvas !== null) {
                     /* The text of a field is scrolled : paintField() keeps it in its limits */
-                    box.field.x -= native.xrel | 0;
-                    box.field.y -= native.yrel | 0;
+                    box.field.x -= dx;
+                    box.field.y -= dy;
                     box.canvas.requestPaint();
                 }
                 break;
