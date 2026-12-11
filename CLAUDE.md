@@ -888,6 +888,8 @@ count isn't a goal). Ask before adding what no target application uses.
     the proportions through `aspectRatio`), drawn where `object-fit` and `object-position` put it. It has
     `naturalWidth`, `naturalHeight`, `complete`, `currentSrc`, `decode()`, and fires `load` or `error`.
     `width` and `height` are the attributes, and the size of the image without them (not the one of its box).
+    `new Image(width, height)` makes an `<img>`, as in HTML (`standard.js`): the `Image` class of nidium, which
+    `images.js` loads the pictures with, isn't a global of a standard application.
   - Not done: `conic-gradient()`, gradients that repeat (drawn once), `background-attachment`, `border-image`,
     `srcset`/`<picture>`, `loading="lazy"`, one radius per corner, `filter`, `mask`, `clip-path`.
 - `<canvas>` (`HTMLCanvasElement` in `dom/html.js`): `getContext("2d")`, `getContext("webgl")` and

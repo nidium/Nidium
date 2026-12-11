@@ -125,6 +125,34 @@ function install() {
 
     expose("Audio", Audio);
 
+    /*
+        new Image(width, height), as in HTML : an <img> element. The Image class of nidium
+        (what loads the pictures, see images.js) isn't a global of a standard application.
+    */
+    const HTMLImageElement = html.interfaces.HTMLImageElement;
+
+    function Image(width = undefined, height = undefined) {
+        if (new.target === undefined) {
+            throw new TypeError("Image is a constructor : new Image()");
+        }
+
+        const element = main.createElement("img");
+
+        if (width !== undefined) {
+            element.setAttribute("width", `${width >>> 0}`);
+        }
+
+        if (height !== undefined) {
+            element.setAttribute("height", `${height >>> 0}`);
+        }
+
+        return element;
+    }
+
+    Image.prototype = HTMLImageElement.prototype;
+
+    expose("Image", Image);
+
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
 
     for (const name of Object.keys(css.interfaces)) {
