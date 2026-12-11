@@ -87,11 +87,13 @@ console.log("got Kill");
     NO_Returns
 )
 
-FunctionDoc("NidiumProcess.exit", "Attach a javascript callback to a signal.",
-    SeesDocs("global.process|NidiumProcess|Threads|NidiumProcess.setSignalHandler|NidiumProcess.exit"),
-    [ExampleDoc("""NidiumProcess.exit();""", run_code=False)],
+FunctionDoc("NidiumProcess.exit", """Ends the process at once, with an exit code.
+
+Nothing runs after it: what was written on the standard output is flushed, the timers and the requests that wait are dropped. `window.quit()` closes a frontend application in order.""",
+    SeesDocs("global.process|NidiumProcess|Threads|NidiumProcess.setSignalHandler"),
+    [ExampleDoc("""process.exit(1);""", run_code=False)],
     IS_Dynamic, IS_Public, IS_Fast,
-    NO_Params,
+    [ParamDoc("code", "The exit code of the process", "integer", 0, IS_Optional)],
     NO_Returns
 )
 
