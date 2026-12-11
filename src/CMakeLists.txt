@@ -64,7 +64,6 @@ set(core_sources
     Binding/JSGlobal.cpp
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
-    Binding/JSModules.cpp
     Binding/JSModuleLoader.cpp
     Binding/JSNFS.cpp
     Binding/JSOS.cpp

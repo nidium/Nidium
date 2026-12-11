@@ -3,9 +3,9 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
-VM_TEST_GLOBAL_VAR = true;
+globalThis.VM_TEST_GLOBAL_VAR = true;
 
-const VM = require("VM");
+import VM from "VM";
 
 Tests.register("VM.run", function() {
     VM.run("1 + 1");

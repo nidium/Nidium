@@ -4,8 +4,8 @@
    that can be found in the LICENSE file.
 */
 
-// ES modules (Binding/JSModuleLoader.cpp). The tests are classic scripts, so everything goes through import() :
-// the modules of ../ESM import each other statically.
+// ES modules (Binding/JSModuleLoader.cpp). The modules of ../ESM are imported with import() : they import each
+// other statically.
 
 // Runs an async function as a test. An exception of a resumed function has no caller : the debugger of the tests
 // runner reports it as the failure of the test, and makes the function return 42 instead
@@ -39,7 +39,7 @@ moduleTest("import() of a module", async function() {
     Assert.strictEqual(await import("../ESM/math.js"), math);
     Assert.strictEqual(await import("../ESM/./sub/../math.js"), math);
     Assert.strictEqual(await import("../ESM/math"), math, "Without extension");
-    Assert.strictEqual(await import(__dirname + "../ESM/math.js"), math, "Absolute path");
+    Assert.strictEqual(await import(import.meta.dirname + "/../ESM/math.js"), math, "Absolute path");
     Assert.equal(globalThis.__esmMathRuns, 1);
 
     // Frozen namespace
@@ -104,31 +104,37 @@ moduleTest("Packages", async function() {
     Assert(/Cannot find the module "unknown-package"/.test(await importError("unknown-package")));
 });
 
-moduleTest("CommonJS packages", async function() {
-    const all = await import("../ESM/commonjs.js");
+moduleTest("Native modules", async function() {
+    const OS = await import("OS");
 
-    // What the file exports is the default export, its properties are exports too
-    Assert.equal(all.lib.value, 1);
-    Assert.equal(all.value, 1);
-    Assert.equal(all.twice(21), 42);
-    Assert.equal(all.dep, "dep", "require() of the file is relative to it");
-    Assert.equal(all.sub(), "sub", "Sub path of \"exports\", a function as exports");
-    Assert.strictEqual(all.ns.default, all.lib);
-    Assert.equal(all.lib.default, "the default property");
-    Assert.equal(Object.keys(all.ns).sort().join(), "default,dep,twice,value", "Only the names that can be exported");
+    // What the module exports is the default export, its properties are exports too, the methods included
+    Assert.equal(typeof OS.default.platform, "string");
+    Assert.equal(OS.platform, OS.default.platform);
 
-    // The same object for require(), which looks in the node_modules of the parent directories
-    Assert.equal(require("../ESM/sub/require-parent.js"), "1sub");
+    const VM = await import("VM");
+    Assert.equal(typeof VM.run, "function");
+    Assert.strictEqual(VM.run, VM.default.run);
+    Assert.strictEqual(await import("VM"), VM, "One instance");
 });
 
-moduleTest("import.meta, strict mode and require()", async function() {
+moduleTest("No CommonJS", async function() {
+    Assert.equal(typeof require, "undefined");
+
+    // A CommonJS file is read as a module : |module| doesn't exist there
+    Tests.expectUncaught = true;
+    const error = await importError("../ESM/commonjs.js");
+    Tests.expectUncaught = false;
+
+    Assert(/ReferenceError: module is not defined/.test(error), error);
+});
+
+moduleTest("import.meta and strict mode", async function() {
     const m = await import("../ESM/meta.js");
 
-    Assert.equal(m.meta.filename, __dirname.replace(/JS\/$/, "ESM/meta.js"));
+    Assert.equal(m.meta.filename, import.meta.dirname.replace(/JS$/, "ESM/meta.js"));
     Assert.equal(m.meta.url, "file://" + m.meta.filename);
     Assert.equal(m.meta.dirname + "/meta.js", m.meta.filename);
     Assert.strictEqual(m.isStrict, true);
-    Assert.equal(m.required.kind, "commonjs", "require() is relative to the module");
 });
 
 moduleTest("Top-level await", async function() {

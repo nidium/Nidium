@@ -10,6 +10,6 @@
         <identifier>com.nidium.tests.unittests</identifier>
     </meta>
     <assets>
-        <script src="unittests.js"></script>
+        <script type="module" src="unittests.js"></script>
     </assets>
 </application>

@@ -4,7 +4,7 @@
    that can be found in the LICENSE file.
 */
 
-var DB = require("DB");
+import DB from "DB";
 
 Tests.register("DB", function() {
     var db = new DB("private://tests");

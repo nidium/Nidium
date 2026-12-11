@@ -99,7 +99,7 @@ void Assets::Item::download()
         /*
             What is read in the executable (embed:// when it's packaged)
             keeps its URL as a name : the location of its stream is a path
-            in the image, that a script would resolve its require() against
+            in the image, that a module would resolve its imports against
             as if it was one of the disk.
         */
         this->setName(url.path());

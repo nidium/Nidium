@@ -381,4 +381,4 @@ assert.doesNotThrow = function(block, /*optional*/message) {
 
 assert.ifError = function(err) { if (err) {throw err;}};
 
-module.exports = assert;
+export default assert;

@@ -5,7 +5,7 @@
 */
 #include "JSVM.h"
 #include "IO/Stream.h"
-#include "JSModules.h"
+#include "Binding/JSModuleLoader.h"
 #include "JSStream.h"
 #include "NidiumJS.h"
 
@@ -194,7 +194,7 @@ JSFunctionSpec *JSVM::ListStaticMethods()
 
 void JSVM::RegisterObject(JSContext *cx)
 {
-    JSModules::RegisterEmbedded("VM", JSVM::RegisterModule);
+    JSModuleLoader::RegisterNative("VM", JSVM::RegisterModule);
 }
 
 JSObject *JSVM::RegisterModule(JSContext *cx)

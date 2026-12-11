@@ -4,7 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSDB.h"
-#include "Binding/JSModules.h"
+#include "Binding/JSModuleLoader.h"
 
 #include <leveldb/db.h>
 #include "Binding/JSApi.h"
@@ -202,7 +202,7 @@ static JSObject *registerCallback(JSContext *cx)
 
 void JSDB::RegisterObject(JSContext *cx)
 {
-    JSModules::RegisterEmbedded("DB", registerCallback);
+    JSModuleLoader::RegisterNative("DB", registerCallback);
 }
 
 

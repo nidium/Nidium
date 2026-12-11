@@ -16,8 +16,6 @@
 namespace Nidium {
 namespace Binding {
 
-class JSModules;
-
 /*
     ES modules : static imports, import() and import.meta, for the main
     context (the threads have no loader).
@@ -27,14 +25,16 @@ class JSModules;
        locations with a scheme are what Core::Path makes of them. A file
        that doesn't exist is also tried with ".js" and ".mjs", a directory
        with its package.json or its index.js.
-     - a plain name is first what require() knows without a path (native
-       embedded modules, embed://lib/) : its exports are the default export
-       of the module. Then a package of the "modules" and "node_modules"
-       directories, from the directory of the importing file up to the
-       root, then of NIDIUM_REQUIRE_PATH. The entry of a package is the
-       "exports", "module" or "main" of its package.json : an ES module
-       (CommonJS packages are for require()).
+     - a plain name is first a native module of nidium ("OS",
+       RegisterNative()) : what it exports is the default export, and each
+       of its properties a named export. Then a package of the "modules" and
+       "node_modules" directories, from the directory of the importing file
+       up to the root, then of NIDIUM_MODULE_PATH. The entry of a package is
+       the "exports", "module" or "main" of its package.json : an ES module,
+       there is no CommonJS.
      - a ".json" file, or an import with { type: "json" }, is a JSON module.
+     - a shared library (".dylib", ".so") is a native module, made by
+       NIDIUM_JS_REGISTER_MODULE().
 
     Files are read at once when their scheme allows it (the import is then
     done when the call returns, unless a module awaits), through messages
@@ -44,7 +44,7 @@ class JSModules;
 class JSModuleLoader
 {
 public:
-    JSModuleLoader(JSContext *cx, JSModules *modules);
+    explicit JSModuleLoader(JSContext *cx);
     ~JSModuleLoader();
 
     /*
@@ -66,9 +66,6 @@ public:
     */
     static void InstallHooks(JSContext *cx);
 
-    /* True for the files that are modules by their name (.mjs) */
-    static bool IsModuleFile(const char *location);
-
     /* Called when a file read through messages is there (or failed) */
     void fetched(const std::string &key);
 
@@ -76,8 +73,8 @@ public:
     {
         kKind_JavaScript,
         kKind_JSON,
-        /* What require() returns, as default export */
-        kKind_CommonJS
+        /* A native module : what it exports, see loadNative() */
+        kKind_Native
     };
 
     struct Location
@@ -87,13 +84,12 @@ public:
     };
 
     /*
-        The file require() gets for |sub| in the package of the directory
-        |dir| (its entry when |sub| is empty) : "exports" with the "require"
-        condition, then "main", then index.js
+        A module of nidium that is imported by its name (import OS from "OS") :
+        |callback| makes the object it exports, once per context
     */
-    static bool ResolveForRequire(const std::string &dir,
-                                  const std::string &sub,
-                                  std::string *out);
+    typedef JSObject *(*NativeCallback)(JSContext *cx);
+    static void RegisterNative(const char *name, NativeCallback callback);
+    static NativeCallback FindNative(const std::string &name);
 
 private:
     class Fetch;
@@ -145,7 +141,10 @@ private:
                       size_t len,
                       const Location &location);
 
-    JSObject *loadCommonJS(JSContext *cx, const Location &location);
+    bool nativeExports(JSContext *cx,
+                       const Location &location,
+                       JS::MutableHandleValue exports);
+    JSObject *loadNative(JSContext *cx, const Location &location);
 
     JSObject *lookup(JSContext *cx, const std::string &key);
     bool remember(JSContext *cx,
@@ -153,13 +152,14 @@ private:
                   JS::Handle<JSObject *> module);
 
     JSContext *m_Cx;
-    JSModules *m_Modules;
     /* A Map : location -> module */
     JS::PersistentRootedObject m_Registry;
     std::unordered_map<std::string, std::unique_ptr<Fetch>> m_Fetches;
-    /* What the CommonJS files that were imported export, by location */
+    /* What the native modules that were imported export, by location */
     std::unordered_map<std::string, std::unique_ptr<JS::PersistentRootedValue>>
-        m_CommonJS;
+        m_Natives;
+    /* The shared libraries that were opened, closed with the loader */
+    std::vector<void *> m_Libraries;
 };
 
 } // namespace Binding

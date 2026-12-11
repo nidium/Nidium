@@ -6,7 +6,7 @@
 #include "JSOS.h"
 
 #include "JSUtils.h"
-#include "JSModules.h"
+#include "Binding/JSModuleLoader.h"
 #ifdef NIDIUM_PRODUCT_FRONTEND
 #include "Interface/SystemInterface.h"
 #endif
@@ -17,7 +17,7 @@ namespace Binding {
 
 void JSOS::RegisterObject(JSContext *cx)
 {
-    JSModules::RegisterEmbedded("OS", JSOS::RegisterModule);
+    JSModuleLoader::RegisterNative("OS", JSOS::RegisterModule);
 }
 
 JSObject *JSOS::RegisterModule(JSContext *cx)

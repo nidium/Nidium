@@ -27,7 +27,6 @@
 #include "Binding/JSThread.h"
 #include "Binding/JSHTTP.h"
 #include "Binding/JSFile.h"
-#include "Binding/JSModules.h"
 #include "Binding/JSModuleLoader.h"
 #include "Binding/JSStream.h"
 #include "Binding/JSWebSocket.h"
@@ -588,8 +587,6 @@ void reportError(JSContext *cx, const char *message, JSErrorReport *report)
 NidiumJS::NidiumJS(ape_global *net, Context *context)
     : m_JSStrictMode(false), m_Context(context)
 {
-    m_Modules = NULL;
-
     m_StructuredCloneAddition.read  = NULL;
     m_StructuredCloneAddition.write = NULL;
 
@@ -655,10 +652,6 @@ NidiumJS::~NidiumJS()
     JS::LeaveRealm(m_Cx, m_OldRealm);
 
     NidiumJS::DestroyJSContext(m_Cx);
-
-    if (m_Modules) {
-        delete m_Modules;
-    }
 
     pthread_setspecific(gJS, NULL);
 
@@ -915,19 +908,7 @@ void NidiumJS::loadGlobalObjects()
     JSVM::RegisterObject(m_Cx);
     JSEvent::RegisterObject(m_Cx);
 
-    m_Modules = new JSModules(m_Cx);
-    if (!m_Modules) {
-        JS_ReportOutOfMemory(m_Cx);
-        return;
-    }
-    if (!m_Modules->init()) {
-        JS_ReportErrorUTF8(m_Cx, "Failed to init require()");
-        if (!JSUtils::ReportPendingException(m_Cx)) {
-            JS_ClearPendingException(m_Cx);
-        }
-    }
-
-    m_ModuleLoader = new JSModuleLoader(m_Cx, m_Modules);
+    m_ModuleLoader = new JSModuleLoader(m_Cx);
 }
 
 

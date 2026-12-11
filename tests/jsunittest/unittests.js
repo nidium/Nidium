@@ -4,7 +4,7 @@
    that can be found in the LICENSE file.
 */
 
-var TestsRunner = require('../testrunner.js');
+import TestsRunner from '../testrunner.js';
 // tests/tests-server, run locally (see its README) : there is no public one
 var testsServerHost = "127.0.0.1";
 var testsServerPort = 8888
@@ -64,21 +64,24 @@ if (args["tests-server-secure-port"]) {
 
 /* --local-tests-server is the default, the option is still accepted */
 
-const TESTS_SERVER_HOST = testsServerHost;
-const TESTS_SERVER_PORT = testsServerPort;
-const TESTS_SERVER_SECURE_PORT = testsServerSecurePort;
+// What the suites read : they are modules, the globals are what they share
+Object.assign(globalThis, {
+    TESTS_SERVER_HOST: testsServerHost,
+    TESTS_SERVER_PORT: testsServerPort,
+    TESTS_SERVER_SECURE_PORT: testsServerSecurePort,
 
-const WS_TEST_URL = `ws://${TESTS_SERVER_HOST}:${TESTS_SERVER_PORT}/ws`;
-const WS_TEST_SECURE_URL = `wss://${TESTS_SERVER_HOST}:${TESTS_SERVER_SECURE_PORT}/ws`;
+    WS_TEST_URL: `ws://${testsServerHost}:${testsServerPort}/ws`,
+    WS_TEST_SECURE_URL: `wss://${testsServerHost}:${testsServerSecurePort}/ws`,
 
-const HTTP_TEST_URL = `http://${TESTS_SERVER_HOST}:${TESTS_SERVER_PORT}/http`
-const HTTP_TEST_SECURE_URL = `https://${TESTS_SERVER_HOST}:${TESTS_SERVER_SECURE_PORT}/http`
+    HTTP_TEST_URL: `http://${testsServerHost}:${testsServerPort}/http`,
+    HTTP_TEST_SECURE_URL: `https://${testsServerHost}:${testsServerSecurePort}/http`
+});
 
 if (args["file"]) {
     Suites.push(args["file"]);
 } else {
     Suites = [
-        'Global/Global_require.js',
+        'Global/Global_load.js',
         'File/File.js',
         'Process/process.js',
         'HTTP/HTTPServer.js',
@@ -127,8 +130,8 @@ if (args["file"]) {
     }
 };
 
-tr.load(Suites);
+await tr.load(Suites, import.meta.url);
 tr.run(function() {
-    tr.report(exit=true);
+    tr.report(true);
 });
 

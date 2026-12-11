@@ -32,7 +32,6 @@ class Context;
 }
 namespace Binding {
 
-class JSModules;
 class JSModuleLoader;
 template<typename T>class ClassMapper;
 
@@ -179,7 +178,6 @@ private:
                   JS::HandleObject scope,
                   JS::MutableHandleValue *rval);
 
-    JSModules *m_Modules;
     JSModuleLoader *m_ModuleLoader = nullptr;
     JS::Realm *m_OldRealm;
     bool m_JSStrictMode;

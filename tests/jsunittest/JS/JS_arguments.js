@@ -6,32 +6,33 @@
 
 // Unexpected values given to native functions : they must throw, or be converted.
 
-Tests.register("Non-ASCII file names", function() {
+Tests.registerAsync("Non-ASCII file names", function(next) {
     var name = "File/été →.js";
     var file = new File(name, {encoding: "utf8"});
 
     file.openSync("w+");
-    file.writeSync("module.exports = __filename;");
+    file.writeSync("export default import.meta.filename;");
     file.closeSync();
 
-    try {
-        Assert.equal(File.readSync(name, {encoding: "utf8"}), "module.exports = __filename;");
-        Assert(require("../" + name).endsWith("été →.js"), "Invalid __filename");
-    } finally {
+    Assert.equal(File.readSync(name, {encoding: "utf8"}), "export default import.meta.filename;");
+
+    import("../" + name).then(function(m) {
         file.rm();
-    }
+        Assert(m.default.endsWith("été →.js"), "Invalid import.meta.filename");
+        next();
+    }, function(e) {
+        file.rm();
+        throw e;
+    });
 });
 
-Tests.register("Non-ASCII error messages", function() {
-    var error;
-
-    try {
-        require("./inexistent-é→.js");
-    } catch (e) {
-        error = e;
-    }
-
-    Assert(error && error.message.includes("inexistent-é→.js"), "Unexpected error : " + error);
+Tests.registerAsync("Non-ASCII error messages", function(next) {
+    import("./inexistent-é→.js").then(function() {
+        throw new Error("No error");
+    }, function(error) {
+        Assert(error && error.message.includes("inexistent-é→.js"), "Unexpected error : " + error);
+        next();
+    });
 });
 
 Tests.register("Structured clone of functions", function() {

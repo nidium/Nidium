@@ -4,9 +4,11 @@
    that can be found in the LICENSE file.
 */
 
+import Assert from "./assert.js";
+import OS from "OS";
+
 // Make Assert object global for ease of use during the tests
-Assert = require("./assert");
-var OS = require("OS");
+globalThis.Assert = Assert;
 
 var log = {
     error: function(...args) {
@@ -38,7 +40,7 @@ var log = {
 function clear() {
     // Remove any added canvas
     var childrens = document.canvas.getChildren();
-    for (children of childrens) {
+    for (var children of childrens) {
         children.removeFromParent();
     }
 
@@ -59,7 +61,7 @@ function shot(path) {
     f.closeSync();
 }
 
-TestsRunner = function() {
+const TestsRunner = function() {
     this.tests = [];
     this.lastFile = null;
     this.counters = {
@@ -183,11 +185,11 @@ TestsRunner.prototype = {
     },
 
     registerAsync: function(name, fn, watchdogDelay) {
-        this.register(name, fn, watchdogDelay, async=true);
+        this.register(name, fn, watchdogDelay, true);
     },
 
     registerVisual: function(name, fn, watchdogDelay) {
-        this.register(name, fn, watchdogDelay, async=true, visual=true);
+        this.register(name, fn, watchdogDelay, true, true);
     },
 
     setTestRegex: function(regex) {
@@ -201,7 +203,8 @@ TestsRunner.prototype = {
         this.saveVisualDiff = enabled;
     },
 
-    load: function(suites, regex) {
+    // The suites are modules, relative to |base| (the import.meta.url of who asks)
+    load: async function(suites, base) {
         log.info("Loading tests...\n");
 
         for (var i = 0; i < suites.length; i++) {
@@ -212,10 +215,10 @@ TestsRunner.prototype = {
             this.counters.suites++;
 
             // Expose to tests the current instance of the TestsRunner
-            Tests = this;
+            globalThis.Tests = this;
 
             try {
-                load(includeName);
+                await import(new URL(includeName, base).href);
             } catch(e) {
                 log.error(e);
                 process.exit(2)
@@ -283,7 +286,7 @@ TestsRunner.prototype = {
     },
 
     _runSkDiff: function() {
-        var baseDir = __dirname + "jsunittest/";
+        var baseDir = import.meta.dirname + "/jsunittest/";
         var cmd = baseDir + "gr/skdiff " +
                     "--listfilenames ";
         if (this.testRegex) {
@@ -299,12 +302,12 @@ TestsRunner.prototype = {
         var results = {};
         var processReport = false;
 
-        for (line of lines) {
+        for (var line of lines) {
             if (/^\[/.test(line)) {
                 this.visualTestsReport += "    " + line + "\n";
 
                 var tmp = line.substr(line.indexOf(":") + 2).split(" ");
-                for (file of tmp) {
+                for (var file of tmp) {
                     if (!file) continue;
                     var name = file.replace(".png", "")
 
@@ -348,7 +351,7 @@ TestsRunner.prototype = {
         }
         // }}}
 
-        for (name in this.visualTests) {
+        for (var name in this.visualTests) {
             var test = this.visualTests[name];
             var state = results[name];
 
@@ -429,7 +432,7 @@ TestsRunner.prototype = {
                 }
                 success = true;
             } catch (err) {
-                sucess = false;
+                success = false;
             }
         }.bind(this))();
 
@@ -466,15 +469,15 @@ TestsRunner.prototype = {
         }
 
         reportLog("|");
-        reportLog("\r\033[35C |\n");
+        reportLog("\r\x1b[35C |\n");
         reportLog("| Tests\t\t: " + this.counters.total + " (" + this.counters.suites + " suites)");
-        reportLog("\r\033[35C |\n");
+        reportLog("\r\x1b[35C |\n");
         reportLog("| Success\t: " + this.counters.success);
-        reportLog("\r\033[35C |\n");
+        reportLog("\r\x1b[35C |\n");
         reportLog("| Failed\t: " + this.counters.fails);
-        reportLog("\r\033[35C |\n");
+        reportLog("\r\x1b[35C |\n");
         reportLog("|");
-        reportLog("\r\033[35C |\n");
+        reportLog("\r\x1b[35C |\n");
         reportLog("+-----------------------------------+\n");
 
         if (!success) {
@@ -501,5 +504,5 @@ TestsRunner.prototype = {
     }
 }
 
-module.exports = TestsRunner;
+export default TestsRunner;
 
