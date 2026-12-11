@@ -220,6 +220,16 @@ uint8_t *Canvas3DContext::getPixels()
     resolved in an IOSurface, with a depth and a stencil buffer. A surface
     starts cleared (EGL_ROBUST_RESOURCE_INITIALIZATION_ANGLE).
 */
+bool Canvas3DContext::recreateContext()
+{
+    delete m_ANGLE;
+    m_ANGLE = nullptr;
+    /* Another image, with nothing in it */
+    m_ContentVersion++;
+
+    return this->createFBO(m_Device.width, m_Device.height);
+}
+
 bool Canvas3DContext::createFBO(int width, int height)
 {
     bool created = !m_ANGLE;

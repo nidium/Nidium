@@ -359,7 +359,7 @@ class Generator:
         else:
             lines += ["", lost]
 
-        if extension is not None:
+        if extension is not None and not self.rule("WHEN_LOST", what, operation.name):
             # An extension that was disabled (a context that was lost and restored) does nothing
             lines += ["", "if (!this->extensionEnabled(%d)) {" % extension,
                       "    this->generateError(WGL::INVALID_OPERATION, \"%s: the extension isn't enabled\");" % operation.name,

@@ -79,7 +79,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 324 of the 326 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 325 of the 327 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -748,6 +748,18 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   in. Once `OES_texture_float` is enabled, with the extensions of ANGLE for it, `texImage2D()` gives such a
   texture its sized format (`sizedFormat()`: `RGBA32F`, as Chrome does), so it can be attached to a
   framebuffer (`WEBGL_color_buffer_float`). An application can't give a sized format itself.
+- Lost contexts (`WEBGL_lose_context`; nothing else loses one). `loseContext()` loses it at once: the
+  objects become the ones of no context (`m_Context` is null: `validate()` refuses them, `isBuffer()` is
+  false), nothing is bound, the objects of the other extensions are lost for good (`JSWebGLExtension::m_Lost`:
+  `getExtension()` makes others once restored), and each native returns what the IDL says for a lost context
+  (`rules.LOST_RESULTS`; `rules.WHEN_LOST` lists the methods that still run: `createXxx()` gives an object
+  of no context). The context of OpenGL stays, and its picture. The canvas is told later, by messages of
+  its handler (`WEBGLCONTEXTLOST_EVENT`, `JSCanvas::onMessage()`): `webglcontextlost`, whose
+  `preventDefault()` makes the context restorable; `restoreContext()` then asks for
+  `WEBGLCONTEXTRESTORED_EVENT`, where the context of ANGLE is replaced by a new one
+  (`Canvas3DContext::recreateContext()`, `WebGLContext::setup()`: what a constructor does) before
+  `webglcontextrestored` is fired. In a standard application the `<canvas>` gets them as
+  `WebGLContextEvent` (`html.js` relays the ones of its surface).
 - Kept from the binding of 2016: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
   that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
 - `getContext("webgl")` and `"experimental-webgl"` only: `"webgl2"` is null (it gave a WebGL 1 context, and what

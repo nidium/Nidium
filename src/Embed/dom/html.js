@@ -793,6 +793,23 @@ class HTMLCanvasElement extends HTMLElement {
             });
         }
 
+        if (type == "webgl" || type == "experimental-webgl") {
+            /*
+                A context that is lost (WEBGL_lose_context) : the canvas of nidium is told, and waits
+                for its listeners to say if it can be restored, which the ones of the element do
+            */
+            const { WebGLContextEvent } = require("./uievents.js").interfaces;
+
+            surface.addEventListener("webglcontextlost", (lost) => {
+                if (!events.fire(this, new WebGLContextEvent("webglcontextlost", { cancelable: true }))) {
+                    lost.preventDefault();
+                }
+            });
+            surface.addEventListener("webglcontextrestored", () => {
+                events.fire(this, new WebGLContextEvent("webglcontextrestored"));
+            });
+        }
+
         this[s_Surface] = surface;
         this[s_Context] = context;
         this[s_ContextType] = type;

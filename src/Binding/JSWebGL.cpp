@@ -251,6 +251,8 @@ WebGLContext *ContextOf(JSContext *cx, JS::HandleValue thisv)
 {
     if (thisv.isObject()) {
         if (JSWebGLRenderingContext *context = JSWebGLRenderingContext::GetInstance(&thisv.toObject())) {
+            context->calledFrom(nullptr);
+
             return context;
         }
     }
@@ -266,6 +268,8 @@ WebGLContext *ContextOfExtension(JSContext *cx, JS::HandleValue thisv, int exten
         JSWebGLExtension *object = JSWebGLExtension::GetInstance(&thisv.toObject());
 
         if (object && object->m_Index == extension) {
+            object->m_Context->calledFrom(object);
+
             return object->m_Context;
         }
     }
@@ -387,6 +391,11 @@ static bool DefineConstants(JSContext *cx, JS::HandleObject object, const WebGL:
 // {{{ Objects
 WebGLObject::WebGLObject(WebGLContext *context, Type type, GLuint id) : m_Context(context), m_Type(type), m_Id(id)
 {
+    /* Made by a lost context : the object of none */
+    if (!context) {
+        return;
+    }
+
     m_Next = context->m_Objects;
 
     if (m_Next) {
@@ -470,12 +479,20 @@ WebGLContext::WebGLContext(CanvasHandler *handler, struct JSContext *cx, int wid
                            Interface::UIInterface *ui, const Attributes &attributes, int version)
     : Graphics::Canvas3DContext(handler, cx, width, height, ui, attributes), m_Version(version)
 {
+    this->setup();
+}
+
+void WebGLContext::setup()
+{
     size_t count = 0;
 
     GL(GetIntegerv(WGL::MAX_VERTEX_ATTRIBS, &m_MaxVertexAttribs));
     GL(GetIntegerv(WGL::MAX_COMBINED_TEXTURE_IMAGE_UNITS, &m_MaxTextureUnits));
 
+    /* Also for a context that is restored : nothing of the one before is kept */
+    m_DefaultVertexArray = WebGLVertexArrayState();
     m_DefaultVertexArray.resize(m_MaxVertexAttribs);
+    m_Textures.clear();
     m_Textures.resize(static_cast<size_t>(m_MaxTextureUnits) * 2);
 
     Extensions(&count);
@@ -626,21 +643,22 @@ GLenum WebGLContext::getError(JSContext *cx)
 {
     GLenum error = 0;
 
-    if (m_Lost) {
-        if (m_LostErrorGiven) {
-            return 0;
-        }
-
+    if (m_Lost && !m_LostErrorGiven) {
         m_LostErrorGiven = true;
 
         return WGL::CONTEXT_LOST_WEBGL;
     }
 
+    /* The ones of the binding : a lost context has them too (loseContext() twice) */
     if (!m_Errors.empty()) {
         error = m_Errors.front();
         m_Errors.erase(m_Errors.begin());
 
         return error;
+    }
+
+    if (m_Lost) {
+        return 0;
     }
 
     GL_RET(GetError(), error);
@@ -651,6 +669,144 @@ GLenum WebGLContext::getError(JSContext *cx)
 bool WebGLContext::isContextLost(JSContext *cx)
 {
     return m_Lost;
+}
+
+/*
+    WEBGL_lose_context. The context is lost at once : its objects are the
+    ones of no context anymore, nothing is bound, no extension is enabled,
+    and every method does what the IDL says for a lost context. The context
+    of OpenGL stays until another one replaces it (the canvas shows what it
+    had). The canvas is told later, from the loop (JSCanvas::onMessage()) :
+    its webglcontextlost event, which a listener cancels to say that the
+    context can be restored, then restoreContext() asks for it, and the
+    canvas gets webglcontextrestored once it is.
+*/
+void WebGLContext::loseContext(JSContext *cx)
+{
+    if (m_Lost) {
+        this->generateError(WGL::INVALID_OPERATION, "loseContext: the context is lost already");
+        return;
+    }
+
+    for (WebGLObject *object = m_Objects; object != nullptr;) {
+        WebGLObject *next = object->m_Next;
+
+        object->m_Context  = nullptr;
+        object->m_Previous = nullptr;
+        object->m_Next     = nullptr;
+        object             = next;
+    }
+
+    m_Objects = nullptr;
+    m_Zombies.clear();
+
+    for (auto &names : m_Names) {
+        names.clear();
+    }
+
+    m_ArrayBuffer  = nullptr;
+    m_Framebuffer  = nullptr;
+    m_Renderbuffer = nullptr;
+    m_Program      = nullptr;
+    m_VertexArray  = nullptr;
+
+    for (auto &texture : m_Textures) {
+        texture = nullptr;
+    }
+
+    m_DefaultVertexArray = WebGLVertexArrayState();
+    m_DefaultVertexArray.resize(m_MaxVertexAttribs);
+
+    /*
+        The objects of the extensions are lost for good, getExtension() makes
+        others once the context is restored. But the one of this extension,
+        which is what restores it.
+    */
+    size_t count = 0;
+    const WebGL::ExtensionInfo *extensions = Extensions(&count);
+
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(extensions[i].name, "WEBGL_lose_context") == 0) {
+            continue;
+        }
+
+        if (m_Extensions[i].object) {
+            if (JSWebGLExtension *extension = JSWebGLExtension::GetInstance(m_Extensions[i].object)) {
+                extension->m_Lost = true;
+            }
+        }
+
+        m_Extensions[i].object  = nullptr;
+        m_Extensions[i].enabled = false;
+    }
+
+    m_Errors.clear();
+    m_Lost           = true;
+    m_LostErrorGiven = false;
+    m_Restorable     = false;
+    m_Restoring      = false;
+
+    if (m_Handler) {
+        Core::Args args;
+
+        m_Handler->fireEvent<CanvasHandler>(CanvasHandler::WEBGLCONTEXTLOST_EVENT, args, true);
+    }
+}
+
+void WebGLContext::contextLostEventFired(bool prevented)
+{
+    m_Restorable = m_Lost && prevented;
+}
+
+void WebGLContext::restoreContext(JSContext *cx)
+{
+    if (!m_Lost) {
+        this->generateError(WGL::INVALID_OPERATION, "restoreContext: the context isn't lost");
+        return;
+    }
+
+    /* Asked twice : once is enough, and no error */
+    if (m_Restoring) {
+        return;
+    }
+
+    if (!m_Restorable) {
+        this->generateError(WGL::INVALID_OPERATION,
+                            "restoreContext: no listener of webglcontextlost called preventDefault()");
+        return;
+    }
+
+    m_Restoring = true;
+
+    if (m_Handler) {
+        Core::Args args;
+
+        m_Handler->fireEvent<CanvasHandler>(CanvasHandler::WEBGLCONTEXTRESTORED_EVENT, args, true);
+    }
+}
+
+bool WebGLContext::restoreLostContext()
+{
+    if (!m_Lost || !this->recreateContext()) {
+        return false;
+    }
+
+    m_Lost                   = false;
+    m_LostErrorGiven         = false;
+    m_Restorable             = false;
+    m_Restoring              = false;
+    m_UnpackFlipY            = false;
+    m_UnpackPremultiplyAlpha = false;
+    m_SizedFloatRGBA         = false;
+    m_SizedFloatRGB          = false;
+    m_UnpackColorspace       = WGL::BROWSER_DEFAULT_WEBGL;
+    m_UnpackAlignment        = 4;
+    m_PackAlignment          = 4;
+    m_Errors.clear();
+
+    this->setup();
+
+    return true;
 }
 
 JSObject *WebGLContext::getContextAttributes(JSContext *cx)
@@ -727,8 +883,9 @@ int WebGLContext::drawingBufferHeight()
 template <typename T, typename... Args>
 JSObject *WebGLContext::wrap(JSContext *cx, GLuint id, Args... args)
 {
-    if (id == 0) {
-        return nullptr;
+    /* A lost context makes objects too, which are nothing */
+    if (m_Lost || id == 0) {
+        return m_Lost ? T::CreateObject(cx, new T(nullptr, 0, args...)) : nullptr;
     }
 
     return T::CreateObject(cx, new T(this, id, args...));
@@ -978,7 +1135,9 @@ JSObject *WebGLContext::createBuffer(JSContext *cx)
 {
     GLuint id = 0;
 
-    GL(GenBuffers(1, &id));
+    if (!m_Lost) {
+        GL(GenBuffers(1, &id));
+    }
 
     return this->wrap<JSWebGLBuffer>(cx, id);
 }
@@ -987,7 +1146,9 @@ JSObject *WebGLContext::createFramebuffer(JSContext *cx)
 {
     GLuint id = 0;
 
-    GL(GenFramebuffers(1, &id));
+    if (!m_Lost) {
+        GL(GenFramebuffers(1, &id));
+    }
 
     return this->wrap<JSWebGLFramebuffer>(cx, id);
 }
@@ -996,7 +1157,9 @@ JSObject *WebGLContext::createProgram(JSContext *cx)
 {
     GLuint id = 0;
 
-    GL_RET(CreateProgram(), id);
+    if (!m_Lost) {
+        GL_RET(CreateProgram(), id);
+    }
 
     return this->wrap<JSWebGLProgram>(cx, id);
 }
@@ -1005,7 +1168,9 @@ JSObject *WebGLContext::createRenderbuffer(JSContext *cx)
 {
     GLuint id = 0;
 
-    GL(GenRenderbuffers(1, &id));
+    if (!m_Lost) {
+        GL(GenRenderbuffers(1, &id));
+    }
 
     return this->wrap<JSWebGLRenderbuffer>(cx, id);
 }
@@ -1015,7 +1180,9 @@ JSObject *WebGLContext::createShader(JSContext *cx, GLenum type)
     GLuint id = 0;
 
     /* INVALID_ENUM, and null, for what isn't a kind of shader */
-    GL_RET(CreateShader(type), id);
+    if (!m_Lost) {
+        GL_RET(CreateShader(type), id);
+    }
 
     return this->wrap<JSWebGLShader>(cx, id, type);
 }
@@ -1024,7 +1191,9 @@ JSObject *WebGLContext::createTexture(JSContext *cx)
 {
     GLuint id = 0;
 
-    GL(GenTextures(1, &id));
+    if (!m_Lost) {
+        GL(GenTextures(1, &id));
+    }
 
     return this->wrap<JSWebGLTexture>(cx, id);
 }
@@ -1032,6 +1201,15 @@ JSObject *WebGLContext::createTexture(JSContext *cx)
 JSObject *WebGLContext::createVertexArrayOES(JSContext *cx)
 {
     GLuint id = 0;
+
+    /*
+        Called on a lost context, and on the object of an extension that was
+        lost with it (the context that is restored doesn't have the extension
+        until it's asked for again) : an object, which is the one of no context
+    */
+    if (m_Lost || m_FromLostExtension || !this->extensionEnabled("OES_vertex_array_object")) {
+        return JSWebGLVertexArrayObjectOES::CreateObject(cx, new JSWebGLVertexArrayObjectOES(nullptr, 0));
+    }
 
     GL(GenVertexArraysOES(1, &id));
 

@@ -804,6 +804,32 @@ window.addEventListener("load", async () => {
         check("with another size", `${gl.drawingBufferWidth} ${Array.from(gl.getParameter(gl.VIEWPORT)).join(",")} ${pixel(335, 475)}`,
               "16 0,0,8,8 0,255,0");
 
+        // A context that is lost : the element gets the events of WebGL (not with the OpenGL of the system)
+        const loser = gl.getExtension("WEBGL_lose_context");
+
+        if (loser) {
+            const seen = [];
+            const restored = new Promise((resolve) => {
+                scene.addEventListener("webglcontextlost", (event) => {
+                    seen.push(`${event.type} ${event instanceof WebGLContextEvent} ${event.cancelable} ${gl.isContextLost()}`);
+                    event.preventDefault();
+                    setTimeout(() => loser.restoreContext(), 0);
+                });
+                scene.addEventListener("webglcontextrestored", (event) => {
+                    seen.push(`${event.type} ${gl.isContextLost()}`);
+                    resolve();
+                });
+            });
+
+            loser.loseContext();
+            await restored;
+            gl.clearColor(1, 0, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            await draw();
+            check("a context that is lost and restored", `${seen.join(", ")} ${pixel(335, 475)}`,
+                  "webglcontextlost true true true, webglcontextrestored false 255,0,0");
+        }
+
         bitmap.remove();
         fitted.remove();
         scene.remove();

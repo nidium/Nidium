@@ -72,6 +72,7 @@ BY_HAND = {
     "createVertexArrayOES": "makes an object", "deleteVertexArrayOES": "the object is marked",
     "isVertexArrayOES": "false for what isn't of this context", "bindVertexArrayOES": "the context keeps what is bound",
     "drawBuffersWEBGL": "a list",
+    "loseContext": "the state of the binding", "restoreContext": "the state of the binding",
     "getTranslatedShaderSource": "a string",
     "getSupportedProfiles": "a list of strings",
 }
@@ -95,6 +96,9 @@ LOST_RESULTS = {
     "getAttribLocation": "setInt32(-1)",
     "checkFramebufferStatus": "setNumber(uint32_t(0x8CDD))",   # FRAMEBUFFER_UNSUPPORTED
     "getError": "setInt32(0)",
+    # KHR_parallel_shader_compile : who waits for a shader must not wait for ever
+    "getShaderParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? JS::TrueValue() : JS::NullValue())",
+    "getProgramParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? JS::TrueValue() : JS::NullValue())",
 }
 
 # The methods that are called on a lost context too
@@ -105,6 +109,12 @@ WHEN_LOST = {
     # Objects can be deleted, and nothing says so
     "isBuffer": "false", "isFramebuffer": "false", "isProgram": "false", "isRenderbuffer": "false",
     "isShader": "false", "isTexture": "false", "isVertexArrayOES": "false",
+    # WEBGL_lose_context : what restores a context is called on a lost one, and a second loss is an error
+    "loseContext": "INVALID_OPERATION", "restoreContext": "what it's for",
+    # An object, which is the one of no context
+    "createBuffer": "an object", "createFramebuffer": "an object", "createProgram": "an object",
+    "createRenderbuffer": "an object", "createShader": "an object", "createTexture": "an object",
+    "createVertexArrayOES": "an object",
 }
 
 # The methods that check the objects they are given themselves
@@ -192,6 +202,7 @@ EXTENSIONS = {
     "WEBGL_debug_shaders": {"gl": ["GL_ANGLE_translated_shader_source"]},
     "WEBGL_depth_texture": {"gl": ["GL_ANGLE_depth_texture"]},
     "WEBGL_draw_buffers": {"gl": ["GL_EXT_draw_buffers"]},
+    "WEBGL_lose_context": {"gl": []},
 }
 
 LATER = "not written yet"
@@ -200,7 +211,7 @@ WEBGL2 = "for WebGL 2, which isn't written yet"
 UNSUPPORTED_EXTENSIONS = {
     "EXT_clip_control": LATER, "EXT_depth_clamp": LATER, "EXT_polygon_offset_clamp": LATER,
     "EXT_texture_mirror_clamp_to_edge": LATER, "WEBGL_blend_func_extended": LATER, "WEBGL_polygon_mode": LATER,
-    "WEBGL_multi_draw": LATER, "WEBGL_lose_context": LATER,
+    "WEBGL_multi_draw": LATER,
     "EXT_disjoint_timer_query": "timer queries tell about the GPU of who runs the application",
     "WEBGL_blend_equation_advanced_coherent": "a draft",
     "EXT_color_buffer_float": WEBGL2, "EXT_conservative_depth": WEBGL2, "EXT_disjoint_timer_query_webgl2": WEBGL2,

@@ -547,6 +547,19 @@ const readAnimation = attributes(AnimationEvent, {
 
 finishInterface(AnimationEvent, "AnimationEvent");
 
+/* The events of a <canvas> whose WebGL context is lost or restored */
+class WebGLContextEvent extends Event {
+    constructor(type, init = undefined) {
+        need(arguments.length, "WebGLContextEvent");
+        super(type, init);
+        readContextEvent(this, init);
+    }
+}
+
+const readContextEvent = attributes(WebGLContextEvent, { statusMessage: ["", toString] });
+
+finishInterface(WebGLContextEvent, "WebGLContextEvent");
+
 class TransitionEvent extends Event {
     constructor(type, init = undefined) {
         need(arguments.length, "TransitionEvent");
@@ -589,7 +602,8 @@ module.exports = {
     interfaces: {
         UIEvent, MouseEvent, WheelEvent, PointerEvent, KeyboardEvent, InputEvent, CompositionEvent, FocusEvent,
         ClipboardEvent, DataTransfer,
-        Touch, TouchEvent, SubmitEvent, ProgressEvent, AnimationEvent, TransitionEvent, PromiseRejectionEvent
+        Touch, TouchEvent, SubmitEvent, ProgressEvent, AnimationEvent, TransitionEvent, PromiseRejectionEvent,
+        WebGLContextEvent
     },
     setOffset
 };

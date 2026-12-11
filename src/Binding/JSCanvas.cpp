@@ -2165,6 +2165,41 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             this->fireJSEvent("contextlost", &eventValue);
             break;
         }
+        case NIDIUM_EVENT(CanvasHandler, WEBGLCONTEXTLOST_EVENT): {
+            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            JS::RootedValue eventValue(m_Cx);
+            JS::RootedValue prevented(m_Cx);
+
+            eventValue.setObjectOrNull(eventObj);
+            this->fireJSEvent("webglcontextlost", &eventValue);
+
+            /* A listener that calls preventDefault() says that it can handle a context that is restored */
+            if (eventObj && !JS_GetProperty(m_Cx, eventObj, "defaultPrevented", &prevented)) {
+                JS_ClearPendingException(m_Cx);
+            }
+
+            CanvasContext *context = m_CanvasHandler ? m_CanvasHandler->getContext() : nullptr;
+
+            if (context && context->m_Mode == CanvasContext::CONTEXT_WEBGL) {
+                static_cast<Canvas3DContext *>(context)->contextLostEventFired(prevented.isTrue());
+            }
+            break;
+        }
+        case NIDIUM_EVENT(CanvasHandler, WEBGLCONTEXTRESTORED_EVENT): {
+            CanvasContext *context = m_CanvasHandler ? m_CanvasHandler->getContext() : nullptr;
+
+            if (!context || context->m_Mode != CanvasContext::CONTEXT_WEBGL
+                || !static_cast<Canvas3DContext *>(context)->restoreLostContext()) {
+                break;
+            }
+
+            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            JS::RootedValue eventValue(m_Cx);
+
+            eventValue.setObjectOrNull(eventObj);
+            this->fireJSEvent("webglcontextrestored", &eventValue);
+            break;
+        }
         case NIDIUM_EVENT(CanvasHandler, LOADED_EVENT): {
             JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
             JS::RootedValue eventValue(m_Cx);

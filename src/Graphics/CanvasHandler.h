@@ -279,7 +279,10 @@ public:
         PAINT_EVENT,
         MOUNT_EVENT,
         UNMOUNT_EVENT,
-        CONTEXTLOST_EVENT
+        CONTEXTLOST_EVENT,
+        /* WEBGL_lose_context : the events of WebGL, see WebGLContext::loseContext() */
+        WEBGLCONTEXTLOST_EVENT,
+        WEBGLCONTEXTRESTORED_EVENT
     };
 
     enum Position

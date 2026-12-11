@@ -129,6 +129,27 @@ public:
     {
         return m_Flags & flag;
     }
+    /*
+        A context that was lost (WEBGL_lose_context), called by its canvas
+        from the loop : its webglcontextlost event was fired (and canceled
+        or not, which tells if it can be restored), then the time to restore
+        it came (false : it wasn't)
+    */
+    virtual void contextLostEventFired(bool prevented)
+    {
+    }
+
+    virtual bool restoreLostContext()
+    {
+        return false;
+    }
+
+protected:
+#ifdef NIDIUM_WEBGL_ANGLE
+    /* Another context of OpenGL, as a new one : nothing is left of the state nor of the objects */
+    bool recreateContext();
+#endif
+
 private:
     /*
         width and height are in device pixel

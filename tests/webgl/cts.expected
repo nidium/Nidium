@@ -5,7 +5,7 @@
 5/5 conformance/attribs/gl-bindAttribLocation-repeated.html
 18/18 conformance/attribs/gl-disabled-vertex-attrib.html
 1241/1241 conformance/attribs/gl-vertex-attrib.html
-57/57 conformance/attribs/gl-get-attrib-location-errors.html
+118/118 conformance/attribs/gl-get-attrib-location-errors.html
 1760/1760 conformance/attribs/gl-matrix-attributes.html
 2904/2904 conformance/attribs/gl-vertexattribpointer.html
 156/156 conformance/attribs/gl-bindAttribLocation-matrix.html
@@ -54,7 +54,7 @@
 5/5 conformance/context/context-size-change.html
 5/5 conformance/context/context-no-alpha-fbo-with-alpha.html
 51/51 conformance/context/context-creation-and-destruction.html
-1/1 conformance/context/context-lost-restored.html
+57/57 conformance/context/context-lost-restored.html
 6/6 conformance/context/context-type-test.html
 51/51 conformance/context/context-creation.html
 94/94 conformance/context/incorrect-context-object-behaviour.html
@@ -78,7 +78,7 @@
 43/43 conformance/extensions/ext-shader-texture-lod.html
 23/23 conformance/extensions/ext-texture-filter-anisotropic.html
 12/12 conformance/extensions/ext-texture-mirror-clamp-to-edge.html
-211/211 conformance/extensions/get-extension.html
+218/218 conformance/extensions/get-extension.html
 61/61 conformance/extensions/ext-sRGB.html
 79/79 conformance/extensions/oes-standard-derivatives.html
 353/353 conformance/extensions/oes-texture-float-with-canvas.html
@@ -110,7 +110,7 @@
 66/66 conformance/extensions/webgl-compressed-texture-pvrtc.html
 476/476 conformance/extensions/webgl-compressed-texture-s3tc-srgb.html
 414/414 conformance/extensions/webgl-depth-texture.html
-11/11 conformance/context/context-lost.html
+189/189 conformance/context/context-lost.html
 22/22 conformance/extensions/webgl-draw-buffers-broadcast-return.html
 12/12 conformance/extensions/webgl-draw-buffers-framebuffer-unsupported.html
 45/45 conformance/context/deleted-object-behavior.html
@@ -854,7 +854,7 @@
 7/7 conformance/typedarrays/array-large-array-tests.html
 111/111 conformance/uniforms/gl-uniform-arrays.html
 2/2 conformance/uniforms/gl-uniform-bool.html
-57/57 conformance/uniforms/gl-get-uniform-location-errors.html
+118/118 conformance/uniforms/gl-get-uniform-location-errors.html
 8/8 conformance/uniforms/gl-get-uniform-non-current-program.html
 22/22 conformance/uniforms/gl-uniformmatrix4fv.html
 5/5 conformance/uniforms/gl-unknown-uniform.html

@@ -69,7 +69,8 @@ extension adds isn't there until it's asked for: a float texture is refused befo
 `OES_texture_half_float`, `OES_texture_half_float_linear`, `OES_vertex_array_object`, `WEBGL_color_buffer_float`,
 `WEBGL_compressed_texture_astc`, `WEBGL_compressed_texture_etc`, `WEBGL_compressed_texture_etc1`,
 `WEBGL_compressed_texture_pvrtc`, `WEBGL_compressed_texture_s3tc`, `WEBGL_compressed_texture_s3tc_srgb`,
-`WEBGL_debug_renderer_info`, `WEBGL_debug_shaders`, `WEBGL_depth_texture`, `WEBGL_draw_buffers`.
+`WEBGL_debug_renderer_info`, `WEBGL_debug_shaders`, `WEBGL_depth_texture`, `WEBGL_draw_buffers`,
+`WEBGL_lose_context`.
 
 ## Pictures as textures
 
@@ -83,10 +84,30 @@ extension adds isn't there until it's asked for: a float texture is refused befo
 `gl.pixelStorei()` has `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL`. As in WebGL 1, a texture
 whose size isn't a power of two is only drawn with `CLAMP_TO_EDGE` and without mipmaps.
 
+## A context that is lost
+
+Nothing loses a context but the application itself, with the `WEBGL_lose_context` extension, which is how
+what an application does about it is tested:
+
+```js
+const lose = gl.getExtension("WEBGL_lose_context");
+
+canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();          // "I can make everything again"
+    setTimeout(() => lose.restoreContext(), 1000);
+});
+canvas.addEventListener("webglcontextrestored", () => {
+    // A new context : every buffer, texture, program and extension has to be made again
+});
+lose.loseContext();
+```
+
+As in a browser the context is lost at once and the events come later, `gl.isContextLost()` tells, and
+the objects made before are the ones of no context anymore.
+
 ## What isn't there
 
 - WebGL 2: `getContext("webgl2")` is `null`, as in a browser that doesn't have it.
-- A drawing buffer that is cleared after each frame (`preserveDrawingBuffer: false`), a context that is
-  lost (`WEBGL_lose_context`, the `webglcontextlost` event).
+- A drawing buffer that is cleared after each frame (`preserveDrawingBuffer: false`).
 - `EXT_disjoint_timer_query`, `WEBGL_multi_draw` and a few small extensions ANGLE has.
 - A canvas with a WebGL context as the source of `drawImage()` in a standard application.

@@ -865,6 +865,87 @@ Tests.register("WebGL vertex arrays and float textures", function() {
     Assert.equal(gl.getError(), 0);
 });
 
+Tests.registerAsync("WebGL context that is lost and restored", function(next) {
+    if (!generatedWebGL()) {
+        next();
+        return;
+    }
+
+    var canvas = new Canvas(10, 10), gl = canvas.getContext("webgl");
+    var ext = gl.getExtension("WEBGL_lose_context"), arrays = gl.getExtension("OES_vertex_array_object");
+    var buffer = gl.createBuffer(), events = [];
+
+    Assert(ext, "WEBGL_lose_context");
+    gl.clearColor(1, 0, 0, 1);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+
+    ext.restoreContext();
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "Nothing to restore");
+
+    canvas.addEventListener("webglcontextlost", function(e) {
+        events.push("lost");
+        // Not yet : the listeners say first if the context can be restored
+        ext.restoreContext();
+        Assert.equal(gl.getError(), gl.INVALID_OPERATION, "restoreContext() in the listener");
+        e.preventDefault();
+
+        setTimeout(function() {
+            ext.restoreContext();
+            ext.restoreContext();
+            Assert.equal(gl.getError(), 0, "restoreContext(), twice");
+            Assert.equal(gl.isContextLost(), true, "Restored later");
+        }, 0);
+    });
+
+    canvas.addEventListener("webglcontextrestored", function() {
+        events.push("restored");
+        Assert.equal(events.join(), "lost,restored");
+        Assert.equal(gl.isContextLost(), false);
+        Assert.equal(gl.getError(), 0);
+
+        // As a new context : its state, its objects, its extensions
+        Assert.equal(Array.from(gl.getParameter(gl.COLOR_CLEAR_VALUE)).join(), "0,0,0,0");
+        Assert.equal(gl.isEnabled(gl.SCISSOR_TEST), false);
+        Assert.strictEqual(gl.getParameter(gl.ARRAY_BUFFER_BINDING), null);
+        Assert.equal(gl.isBuffer(buffer), false, "An object of before");
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        Assert.equal(gl.getError(), gl.INVALID_OPERATION, "An object of before can't be used");
+        Assert.strictEqual(gl.getExtension("WEBGL_lose_context"), ext, "The same object");
+        Assert.notStrictEqual(gl.getExtension("OES_vertex_array_object"), arrays, "Another object");
+        Assert.equal(arrays.isVertexArrayOES(arrays.createVertexArrayOES()), false, "The one of before is lost");
+        assertColor(readGL(gl, 2, 2), [0, 0, 0, 0], "An empty drawing buffer");
+
+        var made = gl.createBuffer();
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, made);
+        Assert.strictEqual(gl.getParameter(gl.ARRAY_BUFFER_BINDING), made);
+        gl.clearColor(0, 1, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        assertColor(readGL(gl, 2, 2), [0, 255, 0, 255], "It draws");
+        Assert.equal(gl.getError(), 0);
+        next();
+    });
+
+    ext.loseContext();
+
+    // Lost at once, the events come later
+    Assert.equal(events.length, 0);
+    Assert.equal(gl.isContextLost(), true);
+    Assert.equal(gl.getError(), gl.CONTEXT_LOST_WEBGL);
+    Assert.equal(gl.getError(), 0, "Told once");
+    ext.loseContext();
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "Lost twice");
+    Assert.strictEqual(gl.getParameter(gl.VIEWPORT), null);
+    Assert.strictEqual(gl.getExtension("OES_vertex_array_object"), null);
+    Assert.equal(gl.isBuffer(buffer), false);
+    Assert.equal(gl.checkFramebufferStatus(gl.FRAMEBUFFER), gl.FRAMEBUFFER_UNSUPPORTED);
+    // What a lost context makes is an object, of no context
+    Assert(gl.createTexture() !== null && gl.isTexture(gl.createTexture()) === false);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    Assert.equal(gl.getError(), 0, "Nothing is done, nothing is said");
+}, 3000);
+
 function errorOf(callback) {
     try {
         callback();

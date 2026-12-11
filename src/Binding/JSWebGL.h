@@ -287,6 +287,8 @@ public:
     /* An extension keeps its context */
     JS::Heap<JSObject *> m_ContextObject;
     int m_Index;
+    /* Its context was lost : getExtension() gives another object once it's restored, this one stays lost */
+    bool m_Lost = false;
 };
 // }}}
 
@@ -311,12 +313,26 @@ public:
         return m_Lost;
     }
 
+    /* WEBGL_lose_context : see Canvas3DContext */
+    void contextLostEventFired(bool prevented) override;
+    bool restoreLostContext() override;
+
     /* An error of the binding : getError() gives it before the ones of OpenGL */
     void generateError(GLenum error, const char *message);
 
     bool extensionEnabled(int index) const
     {
-        return !m_Lost && m_Extensions[index].enabled;
+        return !m_Lost && !m_FromLostExtension && m_Extensions[index].enabled;
+    }
+
+    /*
+        The object a method is called on, told by each native : the context
+        (null), or the object of an extension, and one of before the context
+        was lost does nothing
+    */
+    void calledFrom(const JSWebGLExtension *extension)
+    {
+        m_FromLostExtension = extension && extension->m_Lost;
     }
     /* By its name in WebGL ("OES_texture_float") */
     bool extensionEnabled(const char *name) const;
@@ -404,6 +420,8 @@ private:
 
     void updateExtensions();
     bool enableExtension(int index);
+    /* What a context of OpenGL that was just made is asked and told */
+    void setup();
 
     /* The pixels of a call of texImage2D() and the like, as OpenGL takes them */
     struct Pixels;
@@ -417,6 +435,9 @@ private:
     bool m_LostErrorGiven     = false;
     /* A lost context that can be restored : restoreContext() */
     bool m_Restorable         = false;
+    /* restoreContext() was called, the canvas will restore it */
+    bool m_Restoring          = false;
+    bool m_FromLostExtension  = false;
     std::vector<GLenum> m_Errors;
     /* NIDIUM_WEBGL_DEBUG : the method that runs, and the last thing ANGLE said */
     std::string m_DebugFunction;
