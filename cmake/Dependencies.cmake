@@ -128,6 +128,9 @@ nidium_dependency(spidermonkey VERSION ${MOZJS_VERSION}
     FILES ${mozjs_out}/js-config.h
     LIBRARIES ${mozjs_out}/libjs_static.a ${mozjs_out}/libjsrust.a ${mozjs_out}/libmozglue.a)
 set(NIDIUM_JS_CONFIG_H ${NIDIUM_DEPS_DIR}/spidermonkey/${mozjs_out}/js-config.h)
+# The engine decompresses its sources with zlib : after it on the command line, for the
+# linker of Linux, which only looks for a symbol in the libraries that follow
+target_link_libraries(dep::spidermonkey INTERFACE dep::zlib)
 if(APPLE)
     # js-ctypes
     target_link_libraries(dep::spidermonkey INTERFACE -lffi)
