@@ -351,11 +351,7 @@ void UIInterface::handleEvent(const SDL_Event *event)
 
                 break;
             }
-            if (event->key.key >= 97 && event->key.key <= 122) {
-                keyCode = event->key.key - 32;
-            } else {
-                keyCode = SDLKeycodeToDOMCode(event->key.key);
-            }
+            keyCode = SDLKeycodeToDOMCode(event->key.key);
 
             if (event->key.mod & SDL_KMOD_SHIFT
                 || SDL_KEYCODE_GET_CODE(keyCode) == 16) {

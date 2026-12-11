@@ -49,18 +49,39 @@ const keys = new Map([
     [20, ["CapsLock", "CapsLock"]], [27, ["Escape", "Escape"]], [32, [" ", "Space"]], [33, ["PageUp", "PageUp"]],
     [34, ["PageDown", "PageDown"]], [35, ["End", "End"]], [36, ["Home", "Home"]], [37, ["ArrowLeft", "ArrowLeft"]],
     [38, ["ArrowUp", "ArrowUp"]], [39, ["ArrowRight", "ArrowRight"]], [40, ["ArrowDown", "ArrowDown"]],
-    [45, ["Insert", "Insert"]], [46, ["Delete", "Delete"]], [91, ["Meta", "MetaLeft"]], [93, ["Meta", "MetaRight"]],
+    [44, ["PrintScreen", "PrintScreen"]], [45, ["Insert", "Insert"]], [46, ["Delete", "Delete"]],
+    [91, ["Meta", "MetaLeft"]], [93, ["ContextMenu", "ContextMenu"]], [144, ["NumLock", "NumLock"]],
+    [145, ["ScrollLock", "ScrollLock"]],
     [186, [";", "Semicolon"]], [187, ["=", "Equal"]], [188, [",", "Comma"]], [189, ["-", "Minus"]],
     [190, [".", "Period"]], [191, ["/", "Slash"]], [192, ["`", "Backquote"]], [219, ["[", "BracketLeft"]],
     [220, ["\\", "Backslash"]], [221, ["]", "BracketRight"]], [222, ["'", "Quote"]]
 ]);
 
+/* The keys of the numeric keypad (location 3) */
+const keypad = new Map([
+    [13, ["Enter", "NumpadEnter"]], [106, ["*", "NumpadMultiply"]], [107, ["+", "NumpadAdd"]],
+    [109, ["-", "NumpadSubtract"]], [110, [".", "NumpadDecimal"]], [111, ["/", "NumpadDivide"]]
+]);
+
 /* The names of a key code, as far as the code tells : the character typed comes with "keypress" */
-function keyNames(code, shift) {
+function keyNames(code, shift, location) {
+    if (location == 3) {
+        if (code >= 96 && code <= 105) {
+            return [String(code - 96), "Numpad" + (code - 96)];
+        }
+
+        const named = keypad.get(code);
+
+        if (named !== undefined) {
+            return named;
+        }
+    }
+
     const named = keys.get(code);
 
     if (named !== undefined) {
-        return named;
+        /* The modifier on the right */
+        return location == 2 && named[1].endsWith("Left") ? [named[0], named[0] + "Right"] : named;
     }
 
     if (code >= 65 && code <= 90) {
@@ -86,7 +107,7 @@ function keyTarget(doc) {
 }
 
 function fireKey(doc, type, native) {
-    const [key, code] = keyNames(native.keyCode, native.shiftKey);
+    const [key, code] = keyNames(native.keyCode, native.shiftKey, native.location | 0);
 
     return fire(keyTarget(doc), new KeyboardEvent(type, {
         bubbles: true, cancelable: true, composed: true, view: globalThis,
