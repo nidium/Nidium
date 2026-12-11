@@ -475,6 +475,15 @@ window.addEventListener("load", async () => {
             scroller.removeEventListener(type, take);
         }
 
+        /* The box is resized while its bar is shown : the bar stays along its right edge, inside its border */
+        scroller.scrollTop = 20;
+        scroller.style.width = "120px";
+        await draw();
+        check("a box made wider keeps its bar on its right edge",
+              `${scrollBox.bar.layoutLeft + scrollBox.bar.layoutWidth} ${scrollBox.bar.layoutTop} ${scrollBox.bar.layoutHeight}`,
+              `${scrollBox.canvas.layoutWidth - 2} 2 ${scrollBox.canvas.layoutHeight - 4}`);
+        scroller.style.width = "80px";
+
         below.style.height = "20px";
         await draw();
         scroller.scrollTop = 0;

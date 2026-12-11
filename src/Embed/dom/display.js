@@ -1124,8 +1124,8 @@ class Display {
             scrolls: null, bar: null, barUntil: 0,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
             surface: null,
-            /* What its bar shows : where its thumb is and how high, wider under the mouse, and the size of the box */
-            barTop: -1, barSize: 0, barWide: false, barWidth: -1, barHeight: -1,
+            /* Where the thumb of its bar was last drawn and how high, wider under the mouse */
+            barTop: -1, barSize: 0, barWide: false,
             painter: false, opacity: 1, stamp: 0
         };
 
@@ -1153,7 +1153,6 @@ class Display {
             canvas[s_Box] = box;
             box.bar = null;
             box.surface = null;
-            box.barWidth = -1;
             box.painter = false;
             box.dirty = true;
 
@@ -2206,8 +2205,14 @@ class Display {
                 const ctx = bar.getContext("2d");
                 const size = bar.getDimensions();
                 const wide = box.barWide ? 11 : 7;
+                /* Where the thumb is now : the box may have been resized since it was shown */
+                const now = this.barOf(box);
 
                 bar.clear();
+
+                if (now === null) {
+                    return;
+                }
 
                 if (box.barWide) {
                     ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
@@ -2218,21 +2223,19 @@ class Display {
 
                 ctx.fillStyle = this.barDrag !== null && this.barDrag.box === box && this.barDrag.thumb
                                 ? "rgba(0, 0, 0, 0.6)" : "rgba(0, 0, 0, 0.45)";
-                ctx.fillRect(size.width - wide - 2, box.barTop, wide, box.barSize, wide / 2, wide / 2);
+                ctx.fillRect(size.width - wide - 2, now.top, wide, now.size, wide / 2, wide / 2);
+                box.barTop = now.top;
+                box.barSize = now.size;
             });
 
+            /*
+                Not scrolled with the rest, nor a part of it : what is scrolled would never end. Along
+                the right edge, which the layout keeps it on when the box is resized
+            */
+            bar.setLayout({ position: "fixed", right: 0, top: 0, bottom: 0, width: LANE });
             box.canvas.add(bar);
         }
 
-        if (box.barWidth !== at.width || box.barHeight !== at.height) {
-            /* Not scrolled with the rest, nor a part of it : what is scrolled would never end */
-            bar.setLayout({ position: "fixed", left: at.width - LANE, top: 0, width: LANE, height: at.height });
-            box.barWidth = at.width;
-            box.barHeight = at.height;
-        }
-
-        box.barTop = at.top;
-        box.barSize = at.size;
         box.barWide = held;
         bar.requestPaint();
         bar.opacity = 1;
