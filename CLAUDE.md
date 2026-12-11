@@ -44,6 +44,9 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   a dependency or a watched file (`cmake/skia`, `cmake/angle`, `cmake/yoga`, `tools/mozjs`) changes: the stamps in
   `build/deps/.stamp` are hashes of all that, and ninja reruns cmake when one of these files changes. To force a
   dependency: delete its `.stamp/<name>.build` (or `.fetch`) and rerun `cmake --preset ...`.
+- The stamps have the paths of the sources (the scripts of `tools/`): another checkout (a git worktree)
+  configured with the same `NIDIUM_DEPS_DIR` fetches SpiderMonkey again there, which removes what was built for
+  the first one. Give a second checkout its own directory (the default), or build other commits in place.
 - The frontend finds `src/Embed` relatively to its bundle (`<root>/<dir>/nidium.app`), so the executables must be in a
   directory of the root of the sources, unless `NIDIUM_EMBED` is used.
 - `-DNIDIUM_SERVER_NO_FORK=ON` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted

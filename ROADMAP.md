@@ -137,6 +137,10 @@ All later, each one small and independent:
   too (cubeb-pulse-rs, see `cmake/Dependencies.cmake`); its C backends (PulseAudio, ALSA) otherwise.
 - **The private APIs of CoreAudio** are off in the Rust backend of cubeb (`NO_PRIVATE_APIS_IN_COREAUDIO`): what
   they bring wasn't looked at.
+- **Dependencies shared by two checkouts** (idea). The keys of the stamps of `nidium_dependency()` have the
+  paths of the sources, so two checkouts can't share a `NIDIUM_DEPS_DIR` (see Build in `CLAUDE.md`). Keys
+  without the path of the checkout would let a git worktree build with the dependencies of the first one;
+  changing them builds everything again once.
 
 ### API of nidium
 
