@@ -538,8 +538,8 @@ function layoutOf(style, itemOf, node) {
         }
     }
 
-    /* Its size */
-    if (display !== "inline") {
+    /* Its size, which an inline box only has when it's a picture or a control (a replaced element of CSS) */
+    if (display !== "inline" || (node !== null && intrinsicSize(node, style) !== null)) {
         out.width = length(valueOf(style, "width"));
         out.height = length(valueOf(style, "height"));
         out.minWidth = length(valueOf(style, "min-width"));

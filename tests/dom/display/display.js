@@ -642,6 +642,24 @@ window.addEventListener("load", async () => {
         check("the bitmap of a <canvas> in the flow", `${where.width}x${where.height} ${inside.aleft - where.aleft},${inside.atop - where.atop} `
                                                      + `${inside.width}x${inside.height}`, "70x46 5,3 60x40");
         flowed.remove();
+
+        /* In a text (inline, as a <canvas> and an <img> are by default) : the sizes of CSS are the ones of its box */
+        const line = document.createElement("p"), inText = document.createElement("canvas"), sized = document.createElement("canvas");
+
+        inText.width = 30;
+        inText.height = 20;
+        inText.style.cssText = "width: 60px; height: 10px";
+        sized.width = 30;
+        sized.height = 20;
+        line.append("a ", inText, " b ", sized);
+        card.appendChild(line);
+        await draw();
+        sized.style.width = "15px";
+        await draw();
+        where = boxOf(inText).canvas.getDimensions();
+        check("a <canvas> in a text has the size CSS gives it", `${where.width}x${where.height} ${inText.clientWidth}x${inText.clientHeight} `
+                                                                + `${sized.clientWidth}x${sized.clientHeight}`, "60x10 60x10 15x10");
+        line.remove();
         await draw();
 
         const ctx = bitmap.getContext("2d");
