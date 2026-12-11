@@ -199,6 +199,8 @@ class Index {
         this.structural = false;
         this.siblings = false;
         this.hasMedia = false;
+        /* The media queries the rules were chosen with, and their result : { text, matches } */
+        this.queries = [];
         /* The custom properties declared by @property and CSS.registerProperty() */
         this.properties = new Map(css.registered);
         this.keyframes = new Map();
@@ -267,9 +269,12 @@ class Index {
             return true;
         }
 
-        this.hasMedia = true;
+        const matches = css.matchMedia(text, env);
 
-        return css.matchMedia(text, env);
+        this.hasMedia = true;
+        this.queries.push({ text, matches });
+
+        return matches;
     }
 
     addRules(rules, origin, layer, env) {
@@ -1325,8 +1330,26 @@ class StyleEngine {
         return index;
     }
 
-    /* A sheet, the list of sheets or the window changed : every style is computed again */
+    /*
+        The window was resized. Only a media query whose result changed, or a length relative to the
+        window, makes the styles computed again : otherwise every paragraph would be shaped again
+    */
+    resized() {
+        const env = css.hooks.environment();
+        const index = this.index;
+
+        this.environment = env;
+
+        if (values.usage.viewport
+            || (index !== null && index.queries.some((query) => css.matchMedia(query.text, env) !== query.matches))) {
+            this.reset();
+        }
+    }
+
+    /* A sheet, the list of sheets or what depends on the size of the window changed : every style is computed again */
     reset() {
+        /* Set again by the styles computed after, if one has such a length */
+        values.usage.viewport = false;
         this.index = null;
         this.sheets = null;
         this.version++;

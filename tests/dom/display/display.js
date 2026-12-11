@@ -1256,6 +1256,55 @@ window.addEventListener("load", async () => {
         img.src = "missing.png";
         check("an image that doesn't exist", await loaded, "error");
         /* }}} */
+
+        /* {{{ The window resized */
+        {
+            const begin = Paragraph.prototype.begin;
+            const size = [innerWidth, innerHeight];
+            let built = 0;
+
+            Paragraph.prototype.begin = function (...args) {
+                built++;
+
+                return begin.apply(this, args);
+            };
+
+            window.setSize(size[0] + 40, size[1]);
+            await draw();
+            check("a resized window, nothing depends on its size : no text is made again", `${innerWidth} ${built}`, `${size[0] + 40} 0`);
+
+            const sized = document.createElement("style");
+            const wide = document.createElement("div");
+
+            /* A media query alone first : a length in vw would make every style computed again anyway */
+            sized.textContent = `#wide { width: 100px; height: 10px } @media (min-width: ${size[0] + 20}px) { #wide { height: 20px } }`;
+            wide.id = "wide";
+            document.body.append(sized, wide);
+            await draw();
+
+            const sizeOf = () => {
+                const d = boxOf(wide).canvas.getDimensions();
+
+                return `${d.width}x${d.height}`;
+            };
+
+            check("a media query", sizeOf(), "100x20");
+            window.setSize(size[0], size[1]);
+            await draw();
+            check("is evaluated again when the window is resized", sizeOf(), "100x10");
+            sized.textContent = "#wide { width: 25vw; height: 10px }";
+            await draw();
+            check("a length in vw", sizeOf(), `${size[0] / 4}x10`);
+            window.setSize(size[0] + 40, size[1]);
+            await draw();
+            check("follows the width of the window", sizeOf(), `${(size[0] + 40) / 4}x10`);
+            window.setSize(size[0], size[1]);
+            await draw();
+            Paragraph.prototype.begin = begin;
+            sized.remove();
+            wide.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

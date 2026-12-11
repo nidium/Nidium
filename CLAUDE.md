@@ -947,6 +947,10 @@ count isn't a goal). Ask before adding what no target application uses.
   what the selectors read (`Index.*Features`: the element, its subtree, its siblings, everything for `:has()`)
   and queues it (`pending`, each element once per level: every child added under a rule like `:first-child`
   asks for all of them, and what displays the document takes the queue with `take()`).
+  A resized window makes every style computed again (`StyleEngine.resized()`) only when the result of a media
+  query of the rules changed (`Index.queries`) or a style has a length in `vw`, `vh`... (`cssvalues.usage`):
+  new styles are new text styles, and every paragraph is then made and shaped again (32 ms a frame for the
+  long text of `dom-showcase`, 2 ms without).
   An element whose `style` attribute alone changes (an animation: `el.style.left = ...` at each frame) isn't
   computed again: the engine remembers what the last style of each element came from (`s_Last`: the rules it
   matched, its parent context, its declarations), and `derive()` makes the next one from it when the same

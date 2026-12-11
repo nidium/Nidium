@@ -2532,7 +2532,7 @@ class Display {
 
             if (!first) {
                 /* What depends on the size of the window : media queries, vw and vh */
-                engine.reset();
+                engine.resized();
                 css.updateMediaQueryLists();
                 events.fire(globalThis, new events.Event("resize"));
             }

@@ -696,16 +696,19 @@ function serializeColor(color) {
 /* {{{ Lengths */
 const reLength = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([a-z%]*)$/i;
 
+/* A length relative to the size of the window was computed : the styles depend on it (see StyleEngine.resized()) */
+const usage = { viewport: false };
+
 /* The pixels of one |unit|, NaN if it isn't an absolute or relative length */
 function unitToPx(unit, ctx) {
     switch (unit) {
         case "px": return 1;
         case "em": return ctx.fontSize;
         case "rem": return ctx.rootFontSize;
-        case "vw": case "svw": case "lvw": case "dvw": case "vi": return ctx.viewportWidth / 100;
-        case "vh": case "svh": case "lvh": case "dvh": case "vb": return ctx.viewportHeight / 100;
-        case "vmin": return Math.min(ctx.viewportWidth, ctx.viewportHeight) / 100;
-        case "vmax": return Math.max(ctx.viewportWidth, ctx.viewportHeight) / 100;
+        case "vw": case "svw": case "lvw": case "dvw": case "vi": usage.viewport = true; return ctx.viewportWidth / 100;
+        case "vh": case "svh": case "lvh": case "dvh": case "vb": usage.viewport = true; return ctx.viewportHeight / 100;
+        case "vmin": usage.viewport = true; return Math.min(ctx.viewportWidth, ctx.viewportHeight) / 100;
+        case "vmax": usage.viewport = true; return Math.max(ctx.viewportWidth, ctx.viewportHeight) / 100;
         case "pt": return 96 / 72;
         case "pc": return 16;
         case "in": return 96;
@@ -1757,7 +1760,7 @@ function serializeShorthand(name, get) {
 /* }}} */
 
 module.exports = {
-    tokens, split, call, parseColor, serializeColor, CURRENT, calc, computeLength, lengthParts, unitToPx,
+    tokens, split, call, parseColor, serializeColor, CURRENT, calc, computeLength, lengthParts, unitToPx, usage,
     longhands, shorthands, aliases, inheritedNames, expand, isShorthand, serializeShorthand, borderStyles, wide,
     RAW, LENGTH, COLOR, KEYWORD, NUMBER, INHERITED
 };
