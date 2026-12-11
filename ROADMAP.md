@@ -53,9 +53,6 @@ bindings of WebGL 1 and WebGL 2 are generated from the IDL of Khronos, and their
 5. What is left in `tests/webgl/cts.expected` beside these: the pixels of a `<video>` as a texture (colors
    that differ, 16 pages), `gl-teximage` (pictures with a color profile or 16 bits), `__` in the names of a
    shader, shaders that aren't ASCII (2 pages throw in the harness).
-6. **The API reference** (next): `docs/JSWebGL.cpp.py` is the text of 2016 ("Performs a uniform1f"), with the
-   methods of then. To generate from the IDL like the binding (names, parameters and types), with what is
-   particular to nidium written by hand; `docs/en/guide/graphics/webgl.md` is what is true today.
 
 The audio and video review ended on 2026-12-10 (see below for what it left).
 

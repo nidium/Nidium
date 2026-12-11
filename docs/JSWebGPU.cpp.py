@@ -159,6 +159,14 @@ FieldDoc("GPUCanvasContext.canvas", "The canvas of the context.",
     NO_Default
 )
 
+ClassDoc("GPUQueue", "The queue of a device (`device.queue`), with the methods of the specification: `submit()`, `writeBuffer()`, `writeTexture()`, `onSubmittedWorkDone()`... Only what is particular to nidium is described here.",
+    SeesDocs("GPU|GPUCanvasContext"),
+    NO_Examples,
+    NO_Extends,
+    NO_Inherrits,
+    products=["Frontend"]
+)
+
 FunctionDoc("GPUQueue.copyExternalImageToTexture", """Copies a picture in a texture, which needs the `COPY_DST` and `RENDER_ATTACHMENT` usages. The colors are converted to the format of the texture.
 
 The picture is an `Image`, a canvas with a 2D or a WebGL context (as it is now), or pixels as an `ImageData` has them: an object with `data` (RGBA bytes, not premultiplied), `width` and `height`. In a standard application it can be an `<img>`, a `<canvas>` or a `<video>`.

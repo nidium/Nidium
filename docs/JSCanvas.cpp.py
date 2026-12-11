@@ -13,12 +13,13 @@ By default, canvas are exposed without any context (container-only canvas), but 
 Nidium is currently supporting the following context types:
 
 * 2D Context is based on the [2DContext API](http://www.w3.org/html/wg/drafts/2dcontext/html5_canvas/).
-* A WebGL Context is based on the [WebGL API](https://www.khronos.org/registry/webgl/specs/1.0/).
+* WebGL contexts (`webgl`, `webgl2`) are the ones of the [WebGL specifications](https://registry.khronos.org/webgl/specs/latest/).
+* A WebGPU context (`webgpu`).
 
 The 'document' object has a 2D canvas (`document.canvas`) created by default. This is called the "the root canvas".
 Every canvas, except the root canvas, has a parent canvas. Only canvas instances that are descendents of the root canvas are visible on the screen.
 The parent of a canvas can be set by using methods like `Canvas.add`.""",
-    SeesDocs( "global|Window|NativeDocument|WebGL|global.document.canvas|Canvas.add" ),
+    SeesDocs( "global|Window|NativeDocument|WebGLRenderingContext|global.document.canvas|Canvas.add" ),
     [ExampleDoc("""// Create a new 200x100 canvas (logical pixels)
 var canvas = new Canvas(200, 100);
 
@@ -355,18 +356,20 @@ A context object includes information about colors, line widths, fonts, and othe
 Nidium is currently supporting the following context types:
 
 * 2D Context is based on the [2DContext API](http://www.w3.org/html/wg/drafts/2dcontext/html5_canvas/).
-* A WebGL Context is based on the [WebGL API](https://www.khronos.org/registry/webgl/specs/1.0/).
+* WebGL contexts are the ones of the [WebGL specifications](https://registry.khronos.org/webgl/specs/latest/): `webgl` (WebGL 1) and `webgl2` (WebGL 2), with the context attributes of the web as second argument.
+* `webgpu` gives a `GPUCanvasContext`.
 
 >Info :
-This operation is slow the first time the method is called, and the context can't be changed once it's created.""",
+This operation is slow the first time the method is called, and the context can't be changed once it's created: asking for another kind gives `null`.""",
     SeesDocs( "document.canvas|Canvas|Canvas.getContext|Canvas.setContext|Canvas.clear" ),
     [ExampleDoc("""var canvas = new Canvas(200, 100);
     var context = canvas.getContext("2d");
 context.fillStyle = "red";
 context.fillRect(0, 0, 200, 100);""")],
     IS_Dynamic, IS_Public, IS_Slow,
-    [ ParamDoc( "mode", "Context mode: `2d` or `webgl`", "string", NO_Default, IS_Obligated) ],
-    ReturnDoc( "The context or null", "CanvasRenderingContext2D|WebGLRenderingContext", nullable=True )
+    [ ParamDoc( "mode", "Context mode: `2d`, `webgl`, `webgl2` or `webgpu`", "string", NO_Default, IS_Obligated),
+      ParamDoc( "attributes", "For WebGL: `alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`", "object", NO_Default, IS_Optional) ],
+    ReturnDoc( "The context or null", "CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|GPUCanvasContext", nullable=True )
 )
 
 FunctionDoc( "Canvas.setContext", "Sets the canvas context.",
