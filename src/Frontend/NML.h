@@ -13,6 +13,7 @@
 #include "Frontend/Assets.h"
 #include "Binding/JSStream.h"
 #include "Binding/NidiumJS.h"
+#include <string>
 #include <vector>
 #include <utility>
 
@@ -130,6 +131,18 @@ private:
                        { NULL, &NML::parseNode, false} };
 
     Binding::NidiumJS *m_Njs;
+
+    /*
+        The module scripts of <assets> wait until the layout is made, as the
+        deferred scripts of HTML (onAssetsBlockReady())
+    */
+    struct DeferredModule
+    {
+        std::string source;
+        std::string name;
+        bool isInline;
+    };
+    std::vector<DeferredModule> m_DeferredModules;
 
     struct
     {

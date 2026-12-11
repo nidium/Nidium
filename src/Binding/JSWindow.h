@@ -48,6 +48,7 @@ public:
     }
 
     void onReady(JS::HandleObject layout);
+    void onLoaded();
     bool onClose();
     void assetReady(const Frontend::NMLTag &tag);
     void windowFocus();

@@ -14,10 +14,10 @@
     of the document.
 */
 
-const tree = require("./tree.js");
-const events = require("./events.js");
-const uievents = require("./uievents.js");
-const selectors = require("./selectors.js");
+import * as tree from "./tree.js";
+import * as events from "./events.js";
+import * as uievents from "./uievents.js";
+import * as selectors from "./selectors.js";
 
 const { s_NodeType, s_Doc, s_Parent, s_Local, s_NS, s_Observer } = tree.symbols;
 const { ELEMENT_NODE, HTML_NS } = tree.constants;
@@ -262,7 +262,7 @@ function next(doc, backward) {
     return true;
 }
 
-module.exports = {
-    focus, blur, move, activeOf, isFocusable, isTextField, focusableFrom, next, usingKeyboard, hooks, textTypes,
-    symbols: { s_Active, s_Visible }
-};
+const symbols = { s_Active, s_Visible };
+
+export { focus, blur, move, activeOf, isFocusable, isTextField, focusableFrom, next, usingKeyboard, hooks,
+    textTypes, symbols };

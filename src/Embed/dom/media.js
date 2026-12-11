@@ -17,10 +17,10 @@
     data comes as nidium reads it (no "progress", nothing about the network).
 */
 
-const DOMException = require("./DOMException.js");
-const events = require("./events.js");
-const tree = require("./tree.js");
-const images = require("./images.js");
+import DOMException from "./DOMException.js";
+import * as events from "./events.js";
+import * as tree from "./tree.js";
+import * as images from "./images.js";
 
 const { finishInterface } = events;
 const { s_Doc, s_AttrChanged, s_Removed, s_Observer } = tree.symbols;
@@ -1114,4 +1114,6 @@ function create(HTMLElement) {
 }
 /* }}} */
 
-module.exports = { create, pictureOf, sizeOf, sourceOf, interfaces: { MediaError, TimeRanges }, native: NativeAudio };
+const interfaces = { MediaError, TimeRanges };
+
+export { create, pictureOf, sizeOf, sourceOf, interfaces, NativeAudio as native };

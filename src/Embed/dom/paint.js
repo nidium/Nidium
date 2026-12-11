@@ -14,8 +14,8 @@
     repeated or not in the part of the box that shows it.
 */
 
-const values = require("./cssvalues.js");
-const images = require("./images.js");
+import * as values from "./cssvalues.js";
+import * as images from "./images.js";
 
 /* {{{ Values */
 /* "10px", "50%" or "0" : {px, percent}, null for anything else */
@@ -208,19 +208,19 @@ function linearOf(args, current) {
     let angle = Math.PI, corner = null, from = 1;
 
     if (first.startsWith("to ")) {
-        const where = first.substring(3).trim().replace(/\s+/g, " ");
+    const where = first.substring(3).trim().replace(/\s+/g, " ");
 
-        if (corners[where] !== undefined) {
-            corner = corners[where];
-        } else if (sides[where] !== undefined) {
-            angle = sides[where];
-        } else {
-            return null;
-        }
-    } else if (!Number.isNaN(angleOf(first))) {
-        angle = angleOf(first);
+    if (corners[where] !== undefined) {
+        corner = corners[where];
+    } else if (sides[where] !== undefined) {
+        angle = sides[where];
     } else {
-        from = 0;
+        return null;
+    }
+    } else if (!Number.isNaN(angleOf(first))) {
+    angle = angleOf(first);
+    } else {
+    from = 0;
     }
 
     const stops = stopsOf(args.slice(from), current);
@@ -236,42 +236,42 @@ function radialOf(args, current) {
     let shape = tokens.length > 0;
 
     for (let i = 0; shape && i < tokens.length; i++) {
-        const token = tokens[i];
+    const token = tokens[i];
 
-        if (token === "circle" || token === "ellipse") {
-            circle = token === "circle";
-        } else if (extents.has(token)) {
-            extent = token;
-        } else if (token === "at") {
-            at = positionOf(tokens.slice(i + 1));
-            break;
-        } else if (lengthOf(token) !== null && colorOf(token, current) === null) {
-            size.push(lengthOf(token));
-        } else {
-            /* The first color */
-            shape = false;
-        }
+    if (token === "circle" || token === "ellipse") {
+        circle = token === "circle";
+    } else if (extents.has(token)) {
+        extent = token;
+    } else if (token === "at") {
+        at = positionOf(tokens.slice(i + 1));
+        break;
+    } else if (lengthOf(token) !== null && colorOf(token, current) === null) {
+        size.push(lengthOf(token));
+    } else {
+        /* The first color */
+        shape = false;
+    }
     }
 
     if (shape) {
-        from = 1;
+    from = 1;
     } else {
-        circle = null;
-        extent = "farthest-corner";
-        size = [];
-        at = { x: CENTER, y: CENTER };
+    circle = null;
+    extent = "farthest-corner";
+    size = [];
+    at = { x: CENTER, y: CENTER };
     }
 
     if (at === null) {
-        return null;
+    return null;
     }
 
     const stops = stopsOf(args.slice(from), current);
 
     return stops === null ? null : {
-        kind: "radial", circle: circle === null ? size.length === 1 : circle, extent, radius: size, at, stops,
-        made: null, width: -1, height: -1, radii: null
-    };
+    kind: "radial", circle: circle === null ? size.length === 1 : circle, extent, radius: size, at, stops,
+    made: null, width: -1, height: -1, radii: null
+};
 }
 
 /* The center and the radii of a radial gradient in a tile : [cx, cy, rx, ry] */
@@ -694,4 +694,4 @@ function fit(mode, position, imageWidth, imageHeight, width, height) {
 }
 /* }}} */
 
-module.exports = { layersOf, drawLayers, shadowsOf, shadowReach, drawShadows, fit, colorOf };
+export { layersOf, drawLayers, shadowsOf, shadowReach, drawShadows, fit, colorOf };

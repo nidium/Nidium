@@ -19,13 +19,13 @@
     asked to what displays the field : its paragraph, see hooks.
 */
 
-const tree = require("./tree.js");
-const events = require("./events.js");
-const uievents = require("./uievents.js");
-const html = require("./html.js");
-const focusing = require("./focus.js");
-const selectors = require("./selectors.js");
-const OS = require("OS");
+import * as tree from "./tree.js";
+import * as events from "./events.js";
+import * as uievents from "./uievents.js";
+import * as html from "./html.js";
+import * as focusing from "./focus.js";
+import * as selectors from "./selectors.js";
+import OS from "OS";
 
 const { s_Doc, s_Local } = tree.symbols;
 const { getAttr } = tree.internals;
@@ -829,6 +829,6 @@ focusing.hooks.leaving = (element) => {
 };
 /* }}} */
 
-module.exports = {
-    hooks, keydown, insert, compose, press, drag, selectAll, isEditable, focusOf, symbols: { s_Edit }
-};
+const symbols = { s_Edit };
+
+export { hooks, keydown, insert, compose, press, drag, selectAll, isEditable, focusOf, symbols };

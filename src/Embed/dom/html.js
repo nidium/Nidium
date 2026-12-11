@@ -11,14 +11,15 @@
     used is not here.
 */
 
-const DOMException = require("./DOMException.js");
-const events = require("./events.js");
-const tree = require("./tree.js");
-const style = require("./style.js");
-const focusing = require("./focus.js");
-const images = require("./images.js");
-const values = require("./cssvalues.js");
-const media = require("./media.js");
+import DOMException from "./DOMException.js";
+import * as events from "./events.js";
+import * as tree from "./tree.js";
+import * as style from "./style.js";
+import * as focusing from "./focus.js";
+import * as images from "./images.js";
+import * as values from "./cssvalues.js";
+import * as media from "./media.js";
+import * as uievents from "./uievents.js";
 
 const { Element, DocumentFragment, HTMLCollection } = tree;
 const { defineEventHandler, finishInterface } = events;
@@ -143,85 +144,85 @@ const s_Element = Symbol("element");
 
 const datasetHandler = {
     get(target, key) {
-        if (typeof key == "string" && !(key in target)) {
-            const value = /-[a-z]/.test(key) ? null : getAttr(target[s_Element], dataAttribute(key));
+    if (typeof key == "string" && !(key in target)) {
+        const value = /-[a-z]/.test(key) ? null : getAttr(target[s_Element], dataAttribute(key));
 
-            return value === null ? undefined : value;
-        }
+        return value === null ? undefined : value;
+    }
 
-        return Reflect.get(target, key, target);
+    return Reflect.get(target, key, target);
     },
 
     has(target, key) {
-        if (typeof key == "string" && !/-[a-z]/.test(key) && getAttr(target[s_Element], dataAttribute(key)) !== null) {
-            return true;
-        }
+    if (typeof key == "string" && !/-[a-z]/.test(key) && getAttr(target[s_Element], dataAttribute(key)) !== null) {
+        return true;
+    }
 
-        return Reflect.has(target, key);
+    return Reflect.has(target, key);
     },
 
     set(target, key, value) {
-        if (typeof key != "string") {
-            return Reflect.set(target, key, value, target);
-        }
+    if (typeof key != "string") {
+        return Reflect.set(target, key, value, target);
+    }
 
-        const name = dataAttribute(key);
+    const name = dataAttribute(key);
 
-        value = `${value}`;
+    value = `${value}`;
 
-        if (!/^[^\t\n\f\r \0/=>]+$/.test(name)) {
-            throw new DOMException(`"${key}" is not a valid property name`, "InvalidCharacterError");
-        }
+    if (!/^[^\t\n\f\r \0/=>]+$/.test(name)) {
+        throw new DOMException(`"${key}" is not a valid property name`, "InvalidCharacterError");
+    }
 
-        setAttr(target[s_Element], name, value);
+    setAttr(target[s_Element], name, value);
 
-        return true;
+    return true;
     },
 
     defineProperty(target, key, descriptor) {
-        if (typeof key != "string") {
-            return Reflect.defineProperty(target, key, descriptor);
-        }
+    if (typeof key != "string") {
+        return Reflect.defineProperty(target, key, descriptor);
+    }
 
-        if (!("value" in descriptor)) {
-            return false;
-        }
+    if (!("value" in descriptor)) {
+        return false;
+    }
 
-        return datasetHandler.set(target, key, descriptor.value);
+    return datasetHandler.set(target, key, descriptor.value);
     },
 
     deleteProperty(target, key) {
-        if (typeof key == "string" && !/-[a-z]/.test(key)) {
-            dropAttr(target[s_Element], dataAttribute(key));
+    if (typeof key == "string" && !/-[a-z]/.test(key)) {
+        dropAttr(target[s_Element], dataAttribute(key));
 
-            return true;
-        }
+        return true;
+    }
 
-        return Reflect.deleteProperty(target, key);
+    return Reflect.deleteProperty(target, key);
     },
 
     ownKeys(target) {
-        const keys = [];
+    const keys = [];
 
-        for (const name of target[s_Element].getAttributeNames()) {
-            if (name.startsWith("data-") && !/[A-Z]/.test(name)) {
-                keys.push(dataProperty(name));
-            }
+    for (const name of target[s_Element].getAttributeNames()) {
+        if (name.startsWith("data-") && !/[A-Z]/.test(name)) {
+            keys.push(dataProperty(name));
         }
+    }
 
-        return keys;
+    return keys;
     },
 
     getOwnPropertyDescriptor(target, key) {
-        if (typeof key == "string" && !/-[a-z]/.test(key)) {
-            const value = getAttr(target[s_Element], dataAttribute(key));
+    if (typeof key == "string" && !/-[a-z]/.test(key)) {
+        const value = getAttr(target[s_Element], dataAttribute(key));
 
-            if (value !== null) {
-                return { value, writable: true, enumerable: true, configurable: true };
-            }
+        if (value !== null) {
+            return { value, writable: true, enumerable: true, configurable: true };
         }
+    }
 
-        return undefined;
+    return undefined;
     }
 };
 /* }}} */
@@ -231,71 +232,71 @@ const s_Dataset = Symbol("dataset");
 
 class HTMLElement extends Element {
     constructor() {
-        super();
-        this[s_Dataset] = null;
-        this[style.symbols.s_Style] = null;
+    super();
+    this[s_Dataset] = null;
+    this[style.symbols.s_Style] = null;
     }
 
     get dataset() {
-        let dataset = this[s_Dataset];
+    let dataset = this[s_Dataset];
 
-        if (dataset === null) {
-            const target = Object.create(DOMStringMap.prototype);
+    if (dataset === null) {
+        const target = Object.create(DOMStringMap.prototype);
 
-            target[s_Element] = this;
-            dataset = this[s_Dataset] = new Proxy(target, datasetHandler);
-        }
+        target[s_Element] = this;
+        dataset = this[s_Dataset] = new Proxy(target, datasetHandler);
+    }
 
-        return dataset;
+    return dataset;
     }
 
     get innerText() {
-        return textOf(this);
+    return textOf(this);
     }
 
     set innerText(value) {
-        value = value === null ? "" : `${value}`;
+    value = value === null ? "" : `${value}`;
 
-        replaceAll(value === "" ? null : createText(this[s_Doc], value), this);
+    replaceAll(value === "" ? null : createText(this[s_Doc], value), this);
     }
 
     get outerText() {
-        return textOf(this);
+    return textOf(this);
     }
 
     get isContentEditable() {
-        return false;
+    return false;
     }
 
     get contentEditable() {
-        const value = getAttr(this, "contenteditable");
+    const value = getAttr(this, "contenteditable");
 
-        return value === null ? "inherit" : (value === "" || value.toLowerCase() == "true" ? "true"
-                                                : (value.toLowerCase() == "false" ? "false" : "inherit"));
+    return value === null ? "inherit" : (value === "" || value.toLowerCase() == "true" ? "true"
+                                            : (value.toLowerCase() == "false" ? "false" : "inherit"));
     }
 
     set contentEditable(value) {
-        setAttr(this, "contenteditable", `${value}`);
+    setAttr(this, "contenteditable", `${value}`);
     }
 
     focus(options = undefined) {
-        focusing.focus(this);
+    focusing.focus(this);
     }
 
     blur() {
-        focusing.blur(this);
+    focusing.blur(this);
     }
 
     /* A click made by a script : the event, as if the user had clicked */
     click() {
-        if (this.disabled === true) {
-            return;
-        }
+    if (this.disabled === true) {
+        return;
+    }
 
-        const MouseEvent = globalThis.MouseEvent || events.Event;
-        const event = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: globalThis });
+    const MouseEvent = globalThis.MouseEvent || events.Event;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: globalThis });
 
-        events.dispatch(this, event);
+    events.dispatch(this, event);
     }
 }
 
@@ -311,37 +312,37 @@ reflectEnumerated(HTMLElement, "dir", "dir", ["ltr", "rtl", "auto"], "", "");
 
 Object.defineProperty(HTMLElement.prototype, "tabIndex", {
     get() {
-        const value = parseInteger(getAttr(this, "tabindex"));
+    const value = parseInteger(getAttr(this, "tabindex"));
 
-        /* The elements that take the focus by themselves */
-        return Number.isNaN(value) ? (focusable.has(this[s_Local]) ? 0 : -1) : value;
+    /* The elements that take the focus by themselves */
+    return Number.isNaN(value) ? (focusable.has(this[s_Local]) ? 0 : -1) : value;
     },
     set(value) {
-        setAttr(this, "tabindex", String(value | 0));
+    setAttr(this, "tabindex", String(value | 0));
     },
     enumerable: true, configurable: true
 });
 
 Object.defineProperty(HTMLElement.prototype, "draggable", {
     get() {
-        const value = getAttr(this, "draggable");
+    const value = getAttr(this, "draggable");
 
-        return value !== null && value.toLowerCase() == "true";
+    return value !== null && value.toLowerCase() == "true";
     },
     set(value) {
-        setAttr(this, "draggable", value ? "true" : "false");
+    setAttr(this, "draggable", value ? "true" : "false");
     },
     enumerable: true, configurable: true
 });
 
 Object.defineProperty(HTMLElement.prototype, "spellcheck", {
     get() {
-        const value = getAttr(this, "spellcheck");
+    const value = getAttr(this, "spellcheck");
 
-        return value === null || value.toLowerCase() != "false";
+    return value === null || value.toLowerCase() != "false";
     },
     set(value) {
-        setAttr(this, "spellcheck", value ? "true" : "false");
+    setAttr(this, "spellcheck", value ? "true" : "false");
     },
     enumerable: true, configurable: true
 });
@@ -378,14 +379,14 @@ const interfaces = { HTMLElement, DOMStringMap };
 /* Declares the class of some elements */
 function define(name, tags, cls = null) {
     if (cls === null) {
-        cls = { [name]: class extends HTMLElement {} }[name];
+    cls = { [name]: class extends HTMLElement {} }[name];
     }
 
     finishInterface(cls, name);
     interfaces[name] = cls;
 
     for (const tag of tags) {
-        classes.set(tag, cls);
+    classes.set(tag, cls);
     }
 
     return cls;
@@ -393,10 +394,10 @@ function define(name, tags, cls = null) {
 
 /* The elements that are an HTMLElement */
 for (const tag of ["abbr", "address", "article", "aside", "b", "bdi", "bdo", "cite", "code", "dd", "dfn", "dt", "em",
-                   "figcaption", "figure", "footer", "header", "hgroup", "i", "kbd", "main", "mark", "nav",
-                   "noscript", "rp", "rt", "ruby", "s", "samp", "search", "section", "small", "strong", "sub",
-                   "summary", "sup", "u", "var", "wbr", "acronym", "basefont", "big", "center", "nobr", "noembed",
-                   "noframes", "plaintext", "rb", "rtc", "strike", "tt"]) {
+               "figcaption", "figure", "footer", "header", "hgroup", "i", "kbd", "main", "mark", "nav",
+               "noscript", "rp", "rt", "ruby", "s", "samp", "search", "section", "small", "strong", "sub",
+               "summary", "sup", "u", "var", "wbr", "acronym", "basefont", "big", "center", "nobr", "noembed",
+               "noframes", "plaintext", "rb", "rtc", "strike", "tt"]) {
     classes.set(tag, HTMLElement);
 }
 
@@ -504,13 +505,13 @@ reflectString(HTMLOptGroupElement, "label");
 
 function reflectTokens(cls, property, attribute) {
     Object.defineProperty(cls.prototype, property, {
-        get() {
-            return tokenList(this, attribute);
-        },
-        set(value) {
-            setAttr(this, attribute, `${value}`);
-        },
-        enumerable: true, configurable: true
+    get() {
+        return tokenList(this, attribute);
+    },
+    set(value) {
+        setAttr(this, attribute, `${value}`);
+    },
+    enumerable: true, configurable: true
     });
 }
 
@@ -534,21 +535,21 @@ reflectString(HTMLAnchorElement, "name");
 /* The attribute as an absolute URL, when it is one */
 function reflectURL(cls, property, attribute = property.toLowerCase()) {
     Object.defineProperty(cls.prototype, property, {
-        get() {
-            const value = getAttr(this, attribute);
+    get() {
+        const value = getAttr(this, attribute);
 
-            if (value === null) {
-                return "";
-            }
+        if (value === null) {
+            return "";
+        }
 
-            const url = URL.parse(value, this.baseURI);
+        const url = URL.parse(value, this.baseURI);
 
-            return url === null ? value : url.href;
-        },
-        set(value) {
-            setAttr(this, attribute, `${value}`);
-        },
-        enumerable: true, configurable: true
+        return url === null ? value : url.href;
+    },
+    set(value) {
+        setAttr(this, attribute, `${value}`);
+    },
+    enumerable: true, configurable: true
     });
 }
 
@@ -563,19 +564,19 @@ reflectURL(HTMLAreaElement, "href");
 
 Object.defineProperties(HTMLAnchorElement.prototype, {
     text: {
-        get() {
-            return textOf(this);
-        },
-        set(value) {
-            this.textContent = value;
-        },
-        enumerable: true, configurable: true
+    get() {
+        return textOf(this);
+    },
+    set(value) {
+        this.textContent = value;
+    },
+    enumerable: true, configurable: true
     },
     toString: {
-        value: function toString() {
-            return this.href;
-        },
-        writable: true, enumerable: true, configurable: true
+    value: function toString() {
+        return this.href;
+    },
+    writable: true, enumerable: true, configurable: true
     }
 });
 
@@ -584,66 +585,66 @@ const s_Picture = Symbol("picture");
 
 class HTMLImageElement extends HTMLElement {
     constructor() {
-        super();
-        this[s_Picture] = null;
+    super();
+    this[s_Picture] = null;
     }
 
     get naturalWidth() {
-        const picture = this[s_Picture];
+    const picture = this[s_Picture];
 
-        return picture !== null && picture.state === images.READY ? picture.width : 0;
+    return picture !== null && picture.state === images.READY ? picture.width : 0;
     }
 
     get naturalHeight() {
-        const picture = this[s_Picture];
+    const picture = this[s_Picture];
 
-        return picture !== null && picture.state === images.READY ? picture.height : 0;
+    return picture !== null && picture.state === images.READY ? picture.height : 0;
     }
 
     get complete() {
-        const picture = this[s_Picture];
+    const picture = this[s_Picture];
 
-        return picture === null || picture.state !== images.LOADING;
+    return picture === null || picture.state !== images.LOADING;
     }
 
     get currentSrc() {
-        const picture = this[s_Picture];
+    const picture = this[s_Picture];
 
-        return picture === null ? "" : picture.url;
+    return picture === null ? "" : picture.url;
     }
 
     decode() {
-        return new Promise((resolve, reject) => {
-            const check = () => {
-                const picture = this[s_Picture];
+    return new Promise((resolve, reject) => {
+        const check = () => {
+            const picture = this[s_Picture];
 
-                if (picture !== null && picture.state === images.READY) {
-                    resolve();
-                } else if (picture === null || picture.state === images.FAILED) {
-                    reject(new DOMException("The image can't be decoded", "EncodingError"));
-                } else {
-                    picture.waiting.push(check);
-                }
-            };
+            if (picture !== null && picture.state === images.READY) {
+                resolve();
+            } else if (picture === null || picture.state === images.FAILED) {
+                reject(new DOMException("The image can't be decoded", "EncodingError"));
+            } else {
+                picture.waiting.push(check);
+            }
+        };
 
-            check();
-        });
+        check();
+    });
     }
 
     [s_AttrChanged](name, oldValue, value) {
-        super[s_AttrChanged](name, oldValue, value);
+    super[s_AttrChanged](name, oldValue, value);
 
-        if (name === "src") {
-            loadPicture(this);
-        } else if (name === "width" || name === "height") {
-            pictureChanged(this);
-        }
+    if (name === "src") {
+        loadPicture(this);
+    } else if (name === "width" || name === "height") {
+        pictureChanged(this);
+    }
     }
 
     [s_Cloned](copy) {
-        if (copy[s_Picture] === null) {
-            loadPicture(copy);
-        }
+    if (copy[s_Picture] === null) {
+        loadPicture(copy);
+    }
     }
 }
 
@@ -652,7 +653,7 @@ function pictureChanged(element) {
     const observer = element[s_Doc][tree.symbols.s_Observer];
 
     if (observer !== null && observer !== undefined && observer.control !== undefined) {
-        observer.control(element);
+    observer.control(element);
     }
 }
 
@@ -662,23 +663,23 @@ function loadPicture(element) {
     const url = src === null || src === "" ? null : URL.parse(src, element.baseURI);
 
     if (url === null || !images.available) {
-        if (element[s_Picture] !== null) {
-            element[s_Picture] = null;
-            pictureChanged(element);
-        }
+    if (element[s_Picture] !== null) {
+        element[s_Picture] = null;
+        pictureChanged(element);
+    }
 
-        return;
+    return;
     }
 
     const done = (entry) => {
-        if (element[s_Picture] !== entry) {
-            /* Another one was asked since */
-            return;
-        }
+    if (element[s_Picture] !== entry) {
+        /* Another one was asked since */
+        return;
+    }
 
-        pictureChanged(element);
-        events.fire(element, new events.Event(entry.state === images.READY ? "load" : "error"));
-    };
+    pictureChanged(element);
+    events.fire(element, new events.Event(entry.state === images.READY ? "load" : "error"));
+};
 
     const picture = images.get(url.href, done);
 
@@ -809,7 +810,7 @@ class HTMLCanvasElement extends HTMLElement {
                 A context that is lost (WEBGL_lose_context) : the canvas of nidium is told, and waits
                 for its listeners to say if it can be restored, which the ones of the element do
             */
-            const { WebGLContextEvent } = require("./uievents.js").interfaces;
+            const { WebGLContextEvent } = uievents.interfaces;
 
             surface.addEventListener("webglcontextlost", (lost) => {
                 if (!events.fire(this, new WebGLContextEvent("webglcontextlost", { cancelable: true }))) {
@@ -2364,7 +2365,7 @@ function classOf(local) {
     return local.includes("-") && /^[a-z]/.test(local) ? HTMLElement : interfaces.HTMLUnknownElement;
 }
 
-module.exports = {
-    interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols: { s_Value, s_Checked, s_Picture, s_Formats, s_Surface },
-    internals: { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner }
-};
+const symbols = { s_Value, s_Checked, s_Picture, s_Formats, s_Surface };
+const internals = { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner };
+
+export { interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols, internals };

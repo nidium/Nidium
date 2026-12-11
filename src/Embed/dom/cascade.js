@@ -15,13 +15,13 @@
     That object being another one is how a change is seen.
 */
 
-const tree = require("./tree.js");
-const html = require("./html.js");
-const documents = require("./document.js");
-const selectors = require("./selectors.js");
-const styles = require("./style.js");
-const css = require("./css.js");
-const values = require("./cssvalues.js");
+import * as tree from "./tree.js";
+import * as html from "./html.js";
+import * as documents from "./document.js";
+import * as selectors from "./selectors.js";
+import * as styles from "./style.js";
+import * as css from "./css.js";
+import * as values from "./cssvalues.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Doc, s_Observer } = tree.symbols;
 const { getAttr } = tree.internals;
@@ -181,259 +181,259 @@ const pseudoAttributes = {
 };
 
 const structuralPseudos = new Set(["first-child", "last-child", "only-child", "nth-child", "nth-last-child",
-                                   "first-of-type", "last-of-type", "only-of-type", "nth-of-type",
-                                   "nth-last-of-type", "empty"]);
+                               "first-of-type", "last-of-type", "only-of-type", "nth-of-type",
+                               "nth-last-of-type", "empty"]);
 
 class Index {
     constructor() {
-        this.ids = new Map();
-        this.classes = new Map();
-        this.tags = new Map();
-        this.universal = [];
-        this.pseudoElements = [];
-        /* What the selectors look at : name -> SELF, SUBTREE... */
-        this.classFeatures = new Map();
-        this.idFeatures = new Map();
-        this.attributeFeatures = new Map();
-        this.pseudoFeatures = new Map();
-        this.structural = false;
-        this.siblings = false;
-        this.hasMedia = false;
-        /* The media queries the rules were chosen with, and their result : { text, matches } */
-        this.queries = [];
-        /* The custom properties declared by @property and CSS.registerProperty() */
-        this.properties = new Map(css.registered);
-        this.keyframes = new Map();
-        this.fontFaces = [];
-        this.layers = { name: "", children: new Map(), rank: 0 };
-        this.anonymous = 0;
-        this.order = 0;
-        this.declarations = new Map();
+    this.ids = new Map();
+    this.classes = new Map();
+    this.tags = new Map();
+    this.universal = [];
+    this.pseudoElements = [];
+    /* What the selectors look at : name -> SELF, SUBTREE... */
+    this.classFeatures = new Map();
+    this.idFeatures = new Map();
+    this.attributeFeatures = new Map();
+    this.pseudoFeatures = new Map();
+    this.structural = false;
+    this.siblings = false;
+    this.hasMedia = false;
+    /* The media queries the rules were chosen with, and their result : { text, matches } */
+    this.queries = [];
+    /* The custom properties declared by @property and CSS.registerProperty() */
+    this.properties = new Map(css.registered);
+    this.keyframes = new Map();
+    this.fontFaces = [];
+    this.layers = { name: "", children: new Map(), rank: 0 };
+    this.anonymous = 0;
+    this.order = 0;
+    this.declarations = new Map();
     }
 
     layer(parent, name) {
-        let node = parent;
+    let node = parent;
 
-        for (const part of name.split(".")) {
-            const key = part.trim() === "" ? `(anonymous ${++this.anonymous})` : part.trim();
-            let child = node.children.get(key);
+    for (const part of name.split(".")) {
+        const key = part.trim() === "" ? `(anonymous ${++this.anonymous})` : part.trim();
+        let child = node.children.get(key);
 
-            if (child === undefined) {
-                child = { name: key, children: new Map(), rank: 0 };
-                node.children.set(key, child);
-            }
-
-            node = child;
+        if (child === undefined) {
+            child = { name: key, children: new Map(), rank: 0 };
+            node.children.set(key, child);
         }
 
-        return node;
+        node = child;
+    }
+
+    return node;
     }
 
     /* The layers that come first give way to the next ones, and all of them to what is in no layer */
     rankLayers() {
-        let rank = 0;
+    let rank = 0;
 
-        const visit = (node) => {
-            for (const child of node.children.values()) {
-                visit(child);
-            }
+    const visit = (node) => {
+        for (const child of node.children.values()) {
+            visit(child);
+        }
 
-            node.rank = ++rank;
-        };
+        node.rank = ++rank;
+    };
 
-        visit(this.layers);
+    visit(this.layers);
     }
 
     /* The declarations of a rule : { normal, important }, lists of name, value, name, value... */
     declarationsOf(rule) {
-        let lists = this.declarations.get(rule);
+    let lists = this.declarations.get(rule);
 
-        if (lists === undefined) {
-            lists = expandDeclarations(rule[s_Style][styles.symbols.s_Declarations]);
-            this.declarations.set(rule, lists);
-        }
+    if (lists === undefined) {
+        lists = expandDeclarations(rule[s_Style][styles.symbols.s_Declarations]);
+        this.declarations.set(rule, lists);
+    }
 
-        return lists;
+    return lists;
     }
 
     addSheet(sheet, origin, layer, env) {
-        if (sheet[s_Disabled] || !this.media(sheet[s_Media].mediaText, env)) {
-            return;
-        }
+    if (sheet[s_Disabled] || !this.media(sheet[s_Media].mediaText, env)) {
+        return;
+    }
 
-        this.addRules(sheet[s_Rules], origin, layer, env);
+    this.addRules(sheet[s_Rules], origin, layer, env);
     }
 
     media(text, env) {
-        if (text === "") {
-            return true;
-        }
+    if (text === "") {
+        return true;
+    }
 
-        const matches = css.matchMedia(text, env);
+    const matches = css.matchMedia(text, env);
 
-        this.hasMedia = true;
-        this.queries.push({ text, matches });
+    this.hasMedia = true;
+    this.queries.push({ text, matches });
 
-        return matches;
+    return matches;
     }
 
     addRules(rules, origin, layer, env) {
-        const { CSSStyleRule, CSSMediaRule, CSSSupportsRule, CSSLayerBlockRule, CSSLayerStatementRule,
-                CSSImportRule, CSSPropertyRule, CSSKeyframesRule, CSSFontFaceRule } = css.interfaces;
+    const { CSSStyleRule, CSSMediaRule, CSSSupportsRule, CSSLayerBlockRule, CSSLayerStatementRule,
+            CSSImportRule, CSSPropertyRule, CSSKeyframesRule, CSSFontFaceRule } = css.interfaces;
 
-        for (const rule of rules) {
-            if (rule instanceof CSSStyleRule) {
-                this.addStyleRule(rule, origin, layer);
+    for (const rule of rules) {
+        if (rule instanceof CSSStyleRule) {
+            this.addStyleRule(rule, origin, layer);
 
-                if (rule[s_Rules].length > 0) {
-                    this.addRules(rule[s_Rules], origin, layer, env);
-                }
-            } else if (rule instanceof CSSMediaRule) {
-                if (this.media(rule[s_Media].mediaText, env)) {
-                    this.addRules(rule[s_Rules], origin, layer, env);
-                }
-            } else if (rule instanceof CSSSupportsRule) {
-                if (rule[s_Matches]) {
-                    this.addRules(rule[s_Rules], origin, layer, env);
-                }
-            } else if (rule instanceof CSSLayerBlockRule) {
-                this.addRules(rule[s_Rules], origin, this.layer(layer, rule[s_Name]), env);
-            } else if (rule instanceof CSSLayerStatementRule) {
-                for (const name of rule[s_Name]) {
-                    this.layer(layer, name);
-                }
-            } else if (rule instanceof CSSImportRule) {
-                if (rule[s_Condition] !== null && !css.supportsCondition(rule[s_Condition])) {
-                    continue;
-                }
-
-                if (!this.media(rule[s_Media].mediaText, env)) {
-                    continue;
-                }
-
-                const sheet = css.importedSheet(rule);
-
-                if (sheet !== null) {
-                    this.addSheet(sheet, origin, rule[s_Name] === null ? layer : this.layer(layer, rule[s_Name]), env);
-                }
-            } else if (rule instanceof CSSPropertyRule) {
-                this.properties.set(rule[s_Name], { inherits: rule.inherits, initialValue: rule.initialValue });
-            } else if (rule instanceof CSSKeyframesRule) {
-                this.keyframes.set(rule[s_Name], rule);
-            } else if (rule instanceof CSSFontFaceRule) {
-                this.fontFaces.push(rule);
+            if (rule[s_Rules].length > 0) {
+                this.addRules(rule[s_Rules], origin, layer, env);
             }
-        }
-    }
-
-    addStyleRule(rule, origin, layer) {
-        const list = rule[s_Parsed];
-
-        for (let i = 0; i < list.length; i++) {
-            const complex = list[i];
-            const entry = {
-                id: ++entryId, complex, specificity: complex.specificity, order: ++this.order, layer, origin, rule,
-                lists: null
-            };
-            const subject = complex.compounds[complex.compounds.length - 1];
-
-            this.features(complex);
-
-            if (complex.pseudoElement !== null) {
-                this.pseudoElements.push(entry);
-            } else if (subject.id !== null) {
-                addTo(this.ids, subject.id, entry);
-            } else if (subject.classes !== null) {
-                addTo(this.classes, subject.classes[0], entry);
-            } else if (subject.tagLower !== null && subject.tagLower !== "*") {
-                addTo(this.tags, subject.tagLower, entry);
-            } else {
-                this.universal.push(entry);
+        } else if (rule instanceof CSSMediaRule) {
+            if (this.media(rule[s_Media].mediaText, env)) {
+                this.addRules(rule[s_Rules], origin, layer, env);
             }
-        }
-    }
-
-    features(complex) {
-        const compounds = complex.compounds;
-        let level = SELF;
-
-        /* From the subject to its ancestors : what is on the other side of a sibling combinator concerns siblings */
-        for (let i = compounds.length - 1; i >= 0; i--) {
-            this.compoundFeatures(compounds[i], level);
-
-            if (i > 0) {
-                const combinator = complex.combinators[i - 1];
-
-                if (combinator !== DESCENDANT && combinator !== CHILD) {
-                    this.siblings = true;
-                    level = Math.max(level, SIBLINGS);
-                } else {
-                    level = Math.max(level, SUBTREE);
-                }
+        } else if (rule instanceof CSSSupportsRule) {
+            if (rule[s_Matches]) {
+                this.addRules(rule[s_Rules], origin, layer, env);
             }
-        }
-    }
-
-    compoundFeatures(compound, level) {
-        if (compound.id !== null) {
-            note(this.idFeatures, compound.id, level);
-        }
-
-        if (compound.classes !== null) {
-            for (const name of compound.classes) {
-                note(this.classFeatures, name, level);
+        } else if (rule instanceof CSSLayerBlockRule) {
+            this.addRules(rule[s_Rules], origin, this.layer(layer, rule[s_Name]), env);
+        } else if (rule instanceof CSSLayerStatementRule) {
+            for (const name of rule[s_Name]) {
+                this.layer(layer, name);
             }
-        }
-
-        if (compound.attrs !== null) {
-            for (const attr of compound.attrs) {
-                note(this.attributeFeatures, `${attr.name}`.toLowerCase(), level);
-            }
-        }
-
-        if (compound.pseudos === null) {
-            return;
-        }
-
-        for (const pseudo of compound.pseudos) {
-            if (pseudo.type === "id") {
-                note(this.idFeatures, pseudo.id, level);
+        } else if (rule instanceof CSSImportRule) {
+            if (rule[s_Condition] !== null && !css.supportsCondition(rule[s_Condition])) {
                 continue;
             }
 
-            note(this.pseudoFeatures, pseudo.type, level);
-
-            if (structuralPseudos.has(pseudo.type)) {
-                this.structural = true;
+            if (!this.media(rule[s_Media].mediaText, env)) {
+                continue;
             }
 
-            const attributes = pseudoAttributes[pseudo.type];
+            const sheet = css.importedSheet(rule);
 
-            if (attributes !== undefined) {
-                for (const name of attributes) {
-                    note(this.attributeFeatures, name, level);
-                }
+            if (sheet !== null) {
+                this.addSheet(sheet, origin, rule[s_Name] === null ? layer : this.layer(layer, rule[s_Name]), env);
             }
+        } else if (rule instanceof CSSPropertyRule) {
+            this.properties.set(rule[s_Name], { inherits: rule.inherits, initialValue: rule.initialValue });
+        } else if (rule instanceof CSSKeyframesRule) {
+            this.keyframes.set(rule[s_Name], rule);
+        } else if (rule instanceof CSSFontFaceRule) {
+            this.fontFaces.push(rule);
+        }
+    }
+    }
 
-            if (pseudo.list !== null && pseudo.list !== undefined) {
-                /* :has() looks anywhere around the element : whatever it reads concerns everything */
-                const inner = pseudo.type === "has" ? EVERYTHING : level;
+    addStyleRule(rule, origin, layer) {
+    const list = rule[s_Parsed];
 
-                for (const complex of pseudo.list) {
-                    const compounds = complex.compounds;
+    for (let i = 0; i < list.length; i++) {
+        const complex = list[i];
+        const entry = {
+            id: ++entryId, complex, specificity: complex.specificity, order: ++this.order, layer, origin, rule,
+            lists: null
+        };
+        const subject = complex.compounds[complex.compounds.length - 1];
 
-                    for (let i = compounds.length - 1; i >= 0; i--) {
-                        this.compoundFeatures(compounds[i], i == compounds.length - 1
-                                                             ? inner : Math.max(inner, SUBTREE));
+        this.features(complex);
 
-                        if (i > 0 && complex.combinators[i - 1] !== DESCENDANT
-                            && complex.combinators[i - 1] !== CHILD) {
-                            this.siblings = true;
-                        }
+        if (complex.pseudoElement !== null) {
+            this.pseudoElements.push(entry);
+        } else if (subject.id !== null) {
+            addTo(this.ids, subject.id, entry);
+        } else if (subject.classes !== null) {
+            addTo(this.classes, subject.classes[0], entry);
+        } else if (subject.tagLower !== null && subject.tagLower !== "*") {
+            addTo(this.tags, subject.tagLower, entry);
+        } else {
+            this.universal.push(entry);
+        }
+    }
+    }
+
+    features(complex) {
+    const compounds = complex.compounds;
+    let level = SELF;
+
+    /* From the subject to its ancestors : what is on the other side of a sibling combinator concerns siblings */
+    for (let i = compounds.length - 1; i >= 0; i--) {
+        this.compoundFeatures(compounds[i], level);
+
+        if (i > 0) {
+            const combinator = complex.combinators[i - 1];
+
+            if (combinator !== DESCENDANT && combinator !== CHILD) {
+                this.siblings = true;
+                level = Math.max(level, SIBLINGS);
+            } else {
+                level = Math.max(level, SUBTREE);
+            }
+        }
+    }
+    }
+
+    compoundFeatures(compound, level) {
+    if (compound.id !== null) {
+        note(this.idFeatures, compound.id, level);
+    }
+
+    if (compound.classes !== null) {
+        for (const name of compound.classes) {
+            note(this.classFeatures, name, level);
+        }
+    }
+
+    if (compound.attrs !== null) {
+        for (const attr of compound.attrs) {
+            note(this.attributeFeatures, `${attr.name}`.toLowerCase(), level);
+        }
+    }
+
+    if (compound.pseudos === null) {
+        return;
+    }
+
+    for (const pseudo of compound.pseudos) {
+        if (pseudo.type === "id") {
+            note(this.idFeatures, pseudo.id, level);
+            continue;
+        }
+
+        note(this.pseudoFeatures, pseudo.type, level);
+
+        if (structuralPseudos.has(pseudo.type)) {
+            this.structural = true;
+        }
+
+        const attributes = pseudoAttributes[pseudo.type];
+
+        if (attributes !== undefined) {
+            for (const name of attributes) {
+                note(this.attributeFeatures, name, level);
+            }
+        }
+
+        if (pseudo.list !== null && pseudo.list !== undefined) {
+            /* :has() looks anywhere around the element : whatever it reads concerns everything */
+            const inner = pseudo.type === "has" ? EVERYTHING : level;
+
+            for (const complex of pseudo.list) {
+                const compounds = complex.compounds;
+
+                for (let i = compounds.length - 1; i >= 0; i--) {
+                    this.compoundFeatures(compounds[i], i == compounds.length - 1
+                                                         ? inner : Math.max(inner, SUBTREE));
+
+                    if (i > 0 && complex.combinators[i - 1] !== DESCENDANT
+                        && complex.combinators[i - 1] !== CHILD) {
+                        this.siblings = true;
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -447,31 +447,31 @@ function expandDeclarations(declarations) {
     const normal = [], important = [];
 
     for (let i = 0; i < declarations.length; i++) {
-        const declaration = declarations[i];
-        const out = declaration.important ? important : normal;
-        const name = declaration.name;
+    const declaration = declarations[i];
+    const out = declaration.important ? important : normal;
+    const name = declaration.name;
 
-        if (name.charCodeAt(0) == 0x2d && name.charCodeAt(1) == 0x2d) {
-            out.push(name, declaration.value);
-            continue;
+    if (name.charCodeAt(0) == 0x2d && name.charCodeAt(1) == 0x2d) {
+        out.push(name, declaration.value);
+        continue;
+    }
+
+    if (name === "all") {
+        out.push(name, declaration.value.toLowerCase());
+        continue;
+    }
+
+    if (declaration.value.includes("var(") && values.isShorthand(name)) {
+        const pending = { shorthand: values.aliases.get(name) || name, value: declaration.value };
+
+        for (const longhand of values.shorthands.get(pending.shorthand).names) {
+            out.push(longhand, pending);
         }
 
-        if (name === "all") {
-            out.push(name, declaration.value.toLowerCase());
-            continue;
-        }
+        continue;
+    }
 
-        if (declaration.value.includes("var(") && values.isShorthand(name)) {
-            const pending = { shorthand: values.aliases.get(name) || name, value: declaration.value };
-
-            for (const longhand of values.shorthands.get(pending.shorthand).names) {
-                out.push(longhand, pending);
-            }
-
-            continue;
-        }
-
-        values.expand(name, declaration.value, out);
+    values.expand(name, declaration.value, out);
     }
 
     return { normal, important };
@@ -479,15 +479,15 @@ function expandDeclarations(declarations) {
 
 function compareEntries(a, b) {
     if (a.origin !== b.origin) {
-        return a.origin - b.origin;
+    return a.origin - b.origin;
     }
 
     if (a.layer !== b.layer) {
-        return a.layer.rank - b.layer.rank;
+    return a.layer.rank - b.layer.rank;
     }
 
     if (a.specificity !== b.specificity) {
-        return a.specificity - b.specificity;
+    return a.specificity - b.specificity;
     }
 
     return a.order - b.order;
@@ -514,9 +514,9 @@ function createRootContext(engine) {
     const inherited = Object.create(null);
 
     return {
-        values: inherited, custom: Object.create(null), fontSize: 16, color: "rgb(0, 0, 0)", children: new Map(),
-        derived: new Map(), engine
-    };
+    values: inherited, custom: Object.create(null), fontSize: 16, color: "rgb(0, 0, 0)", children: new Map(),
+    derived: new Map(), engine
+};
 }
 
 /*
@@ -2359,10 +2359,9 @@ function resolved(element, style, name, pseudoName) {
 }
 /* }}} */
 
-module.exports = {
-    StyleEngine, engineOf, getComputedStyle, valueOf, sheetOf, computedNames,
-    setResolver(fn) {
+function setResolver(fn) {
         resolver = fn;
-    },
-    SELF, SUBTREE, SIBLINGS, EVERYTHING
-};
+    }
+
+export { StyleEngine, engineOf, getComputedStyle, valueOf, sheetOf, computedNames, setResolver, SELF, SUBTREE,
+    SIBLINGS, EVERYTHING };

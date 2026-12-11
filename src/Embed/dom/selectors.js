@@ -13,8 +13,8 @@
     last compound, the one of the element itself, to the first.
 */
 
-const DOMException = require("./DOMException.js");
-const tree = require("./tree.js");
+import DOMException from "./DOMException.js";
+import * as tree from "./tree.js";
 
 const {
     s_NodeType, s_Doc, s_Parent, s_First, s_Prev, s_Next, s_Local, s_NS, s_Attrs, s_IsHTML, s_Data
@@ -1474,7 +1474,5 @@ function querySelectorAll(root, text) {
 }
 /* }}} */
 
-module.exports = {
-    parse, matches, closest, querySelector, querySelectorAll, matchComplex, matchList, context, hooks, isDisabled,
-    DESCENDANT, CHILD, NEXT, SUBSEQUENT
-};
+export { parse, matches, closest, querySelector, querySelectorAll, matchComplex, matchList, context, hooks,
+    isDisabled, DESCENDANT, CHILD, NEXT, SUBSEQUENT };

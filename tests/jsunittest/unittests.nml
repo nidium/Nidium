@@ -1,5 +1,5 @@
 <!-- Native Markup Language Draft 0.1 -->
-<application version="0.1">
+<application version="0.1" dom="none">
     <meta>
         <title>Autotest</title>
         <description>This is a test run for manual designed testcases</description>

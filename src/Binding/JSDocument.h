@@ -43,18 +43,7 @@ public:
     static JSFunctionSpec *ListMethods();
 
     static bool m_ShowFPS;
-    bool populateStyle(JSContext *cx,
-                       const char *data,
-                       size_t len,
-                       const char *filename);
     static JSObject *RegisterObject(JSContext *cx);
-
-    JS::Heap<JSObject *> m_Stylesheet;
-
-    NIDIUM_DECL_JSTRACER()
-    {
-        JS::TraceEdge(trc, &m_Stylesheet, "JSDocument stylesheet");
-    }
 
     Core::Hash<NidiumFont *> m_Fonts{64000};
 

@@ -12,7 +12,7 @@
     path of an event with it.
 */
 
-const DOMException = require("./DOMException.js");
+import DOMException from "./DOMException.js";
 
 const s_Listeners = Symbol("listeners");
 const s_Handlers = Symbol("handlers");
@@ -868,12 +868,11 @@ class AbortController {
 finishInterface(AbortController, "AbortController");
 /* }}} */
 
-module.exports = {
-    Event, CustomEvent, EventTarget, AbortController, AbortSignal,
-    dispatch, fire, defineEventHandler, finishInterface, report, createUninitialized,
-    currentEvent: () => g_CurrentEvent,
-    symbols: {
-        s_Listeners, s_Handlers, s_GetParent, s_Activation, s_PreActivation, s_CanceledActivation, s_IsMouseEvent, s_Type, s_Target, s_CurrentTarget, s_Flags, s_Trusted,
-        s_AddAlgorithm
-    }
+const currentEvent = () => g_CurrentEvent;
+const symbols = {
+    s_Listeners, s_Handlers, s_GetParent, s_Activation, s_PreActivation, s_CanceledActivation, s_IsMouseEvent, s_Type, s_Target, s_CurrentTarget, s_Flags, s_Trusted,
+    s_AddAlgorithm
 };
+
+export { Event, CustomEvent, EventTarget, AbortController, AbortSignal, dispatch, fire, defineEventHandler,
+    finishInterface, report, createUninitialized, currentEvent, symbols };

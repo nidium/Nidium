@@ -31,7 +31,6 @@ public:
         {
             ITEM_UNKNOWN,
             ITEM_SCRIPT,
-            ITEM_NSS,
             ITEM_IMG
         } m_FileType;
 

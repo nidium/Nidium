@@ -32,19 +32,20 @@
     - an inline box that has a block inside is displayed as a block.
 */
 
-const tree = require("./tree.js");
-const html = require("./html.js");
-const css = require("./css.js");
-const values = require("./cssvalues.js");
-const cascade = require("./cascade.js");
-const selectors = require("./selectors.js");
-const events = require("./events.js");
-const uievents = require("./uievents.js");
-const focusing = require("./focus.js");
-const editing = require("./editing.js");
-const painting = require("./paint.js");
-const images = require("./images.js");
-const media = require("./media.js");
+import OS from "OS";
+import * as tree from "./tree.js";
+import * as html from "./html.js";
+import * as css from "./css.js";
+import * as values from "./cssvalues.js";
+import * as cascade from "./cascade.js";
+import * as selectors from "./selectors.js";
+import * as events from "./events.js";
+import * as uievents from "./uievents.js";
+import * as focusing from "./focus.js";
+import * as editing from "./editing.js";
+import * as painting from "./paint.js";
+import * as images from "./images.js";
+import * as media from "./media.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
@@ -139,10 +140,10 @@ const genericFonts = {
     "-apple-system": "Helvetica Neue", "blinkmacsystemfont": "Helvetica Neue"
 };
 
-if (["mac", "osx", "darwin"].includes(`${require("OS").platform}`.toLowerCase())) {
+if (["mac", "osx", "darwin"].includes(`${OS.platform}`.toLowerCase())) {
     /* The font of the system (San Francisco) has no family that is listed : CoreText knows it by these names */
     for (const name of ["system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont"]) {
-        genericFonts[name] = ".AppleSystemUIFont";
+    genericFonts[name] = ".AppleSystemUIFont";
     }
 
     genericFonts["ui-monospace"] = ".AppleSystemUIFontMonospaced";
@@ -153,11 +154,11 @@ function fontFamilies(list) {
     const families = [];
 
     for (const item of values.split(list, ",")) {
-        const name = item.trim().replace(/^["']|["']$/g, "");
+    const name = item.trim().replace(/^["']|["']$/g, "");
 
-        if (name !== "") {
-            families.push(genericFonts[name.toLowerCase()] || name);
-        }
+    if (name !== "") {
+        families.push(genericFonts[name.toLowerCase()] || name);
+    }
     }
 
     return families;
@@ -169,65 +170,65 @@ function textStyleOf(style) {
     let text = inh.text;
 
     if (text === undefined) {
-        const size = inh.fontSize;
-        const weight = valueOf(style, "font-weight");
-        const height = valueOf(style, "line-height");
-        const space = valueOf(style, "white-space");
-        const number = weight === "bold" || weight === "bolder" ? 700 : (weight === "lighter" ? 300 : (parseInt(weight) || 400));
-        const italic = valueOf(style, "font-style") !== "normal";
-        const families = fontFamilies(valueOf(style, "font-family"));
-        const hidden = valueOf(style, "visibility") !== "visible";
-        const color = hidden ? null : paintColor(inh.color);
-        const options = { family: families, size, weight: number, italic, color: color === null ? 0 : color };
-        /* In pixels, 0 for the one of the font */
-        let lineHeight = 0;
+    const size = inh.fontSize;
+    const weight = valueOf(style, "font-weight");
+    const height = valueOf(style, "line-height");
+    const space = valueOf(style, "white-space");
+    const number = weight === "bold" || weight === "bolder" ? 700 : (weight === "lighter" ? 300 : (parseInt(weight) || 400));
+    const italic = valueOf(style, "font-style") !== "normal";
+    const families = fontFamilies(valueOf(style, "font-family"));
+    const hidden = valueOf(style, "visibility") !== "visible";
+    const color = hidden ? null : paintColor(inh.color);
+    const options = { family: families, size, weight: number, italic, color: color === null ? 0 : color };
+    /* In pixels, 0 for the one of the font */
+    let lineHeight = 0;
 
-        if (height.endsWith("px")) {
-            lineHeight = parseFloat(height);
-        } else if (height.endsWith("%")) {
-            lineHeight = size * parseFloat(height) / 100;
-        } else if (height !== "normal") {
-            lineHeight = size * (parseFloat(height) || 0);
+    if (height.endsWith("px")) {
+        lineHeight = parseFloat(height);
+    } else if (height.endsWith("%")) {
+        lineHeight = size * parseFloat(height) / 100;
+    } else if (height !== "normal") {
+        lineHeight = size * (parseFloat(height) || 0);
+    }
+
+    if (lineHeight > 0) {
+        options.lineHeight = lineHeight;
+    }
+
+    const letters = parseFloat(valueOf(style, "letter-spacing"));
+    const words = parseFloat(valueOf(style, "word-spacing"));
+
+    if (letters) {
+        options.letterSpacing = letters;
+    }
+
+    if (words) {
+        options.wordSpacing = words;
+    }
+
+    const shadow = valueOf(style, "text-shadow");
+
+    if (shadow !== "none" && !hidden) {
+        const shadows = textShadows(shadow, inh.color);
+
+        if (shadows.length > 0) {
+            options.shadows = shadows;
         }
+    }
 
-        if (lineHeight > 0) {
-            options.lineHeight = lineHeight;
-        }
-
-        const letters = parseFloat(valueOf(style, "letter-spacing"));
-        const words = parseFloat(valueOf(style, "word-spacing"));
-
-        if (letters) {
-            options.letterSpacing = letters;
-        }
-
-        if (words) {
-            options.wordSpacing = words;
-        }
-
-        const shadow = valueOf(style, "text-shadow");
-
-        if (shadow !== "none" && !hidden) {
-            const shadows = textShadows(shadow, inh.color);
-
-            if (shadows.length > 0) {
-                options.shadows = shadows;
-            }
-        }
-
-        text = inh.text = {
-            size, family: families[0] || "Helvetica Neue",
-            lineHeight: Math.round(lineHeight > 0 ? lineHeight : size * 1.2),
-            fontStyle: number >= 600 ? (italic ? "bold italic" : "bold") : (italic ? "italic" : "normal"),
-            color, align: valueOf(style, "text-align"), hidden,
-            /* White spaces : several are one, a new line is kept, lines aren't broken */
-            collapse: space === "normal" || space === "nowrap" || space === "pre-line",
-            newlines: space === "pre-line",
-            nowrap: space === "nowrap" || space === "pre",
-            transform: valueOf(style, "text-transform"),
-            /* What TextStyle takes, and the ones made of it */
-            options, plain: null, natives: null
-        };
+    text = inh.text = {
+        size, family: families[0] || "Helvetica Neue",
+        lineHeight: Math.round(lineHeight > 0 ? lineHeight : size * 1.2),
+        fontStyle: number >= 600 ? (italic ? "bold italic" : "bold") : (italic ? "italic" : "normal"),
+        color, align: valueOf(style, "text-align"), hidden,
+        /* White spaces : several are one, a new line is kept, lines aren't broken */
+        collapse: space === "normal" || space === "nowrap" || space === "pre-line",
+        newlines: space === "pre-line",
+        nowrap: space === "nowrap" || space === "pre",
+        transform: valueOf(style, "text-transform"),
+        /* What TextStyle takes, and the ones made of it */
+        options, plain: null, natives: null
+    };
     }
 
     return text;
@@ -238,24 +239,24 @@ function textShadows(value, current) {
     const out = [];
 
     for (const item of values.split(value, ",")) {
-        const numbers = [];
-        let color = null;
+    const numbers = [];
+    let color = null;
 
-        for (const part of values.split(item, " ")) {
-            if (part === "") {
-                continue;
-            }
-
-            if (/^[-+.\d]/.test(part)) {
-                numbers.push(parseFloat(part) || 0);
-            } else {
-                color = paintColor(part);
-            }
+    for (const part of values.split(item, " ")) {
+        if (part === "") {
+            continue;
         }
 
-        if (numbers.length >= 2) {
-            out.push(numbers[0], numbers[1], numbers[2] || 0, color === null ? (paintColor(current) || 0) : color);
+        if (/^[-+.\d]/.test(part)) {
+            numbers.push(parseFloat(part) || 0);
+        } else {
+            color = paintColor(part);
         }
+    }
+
+    if (numbers.length >= 2) {
+        out.push(numbers[0], numbers[1], numbers[2] || 0, color === null ? (paintColor(current) || 0) : color);
+    }
     }
 
     return out;
@@ -266,20 +267,20 @@ function decorationOf(style) {
     let decoration = style.decoration;
 
     if (decoration === undefined) {
-        const line = valueOf(style, "text-decoration-line");
-        const lines = (line.indexOf("underline") != -1 ? 1 : 0) | (line.indexOf("overline") != -1 ? 2 : 0)
-                      | (line.indexOf("line-through") != -1 ? 4 : 0);
+    const line = valueOf(style, "text-decoration-line");
+    const lines = (line.indexOf("underline") != -1 ? 1 : 0) | (line.indexOf("overline") != -1 ? 2 : 0)
+                  | (line.indexOf("line-through") != -1 ? 4 : 0);
 
-        if (lines === 0) {
-            decoration = null;
-        } else {
-            const kind = valueOf(style, "text-decoration-style");
-            const color = paintColor(valueOf(style, "text-decoration-color")) || paintColor(style.inh.color) || 0;
+    if (lines === 0) {
+        decoration = null;
+    } else {
+        const kind = valueOf(style, "text-decoration-style");
+        const color = paintColor(valueOf(style, "text-decoration-color")) || paintColor(style.inh.color) || 0;
 
-            decoration = { lines, color, kind, key: `${lines}/${color}/${kind}` };
-        }
+        decoration = { lines, color, kind, key: `${lines}/${color}/${kind}` };
+    }
 
-        style.decoration = decoration;
+    style.decoration = decoration;
     }
 
     return decoration;
@@ -288,7 +289,7 @@ function decorationOf(style) {
 /* The lines of an element and the ones of what it's in : the text of its children has both */
 function mergeDecoration(outer, own) {
     if (own === null || outer === null) {
-        return own === null ? outer : own;
+    return own === null ? outer : own;
     }
 
     const lines = outer.lines | own.lines;
@@ -301,7 +302,7 @@ function shiftOf(style, text) {
     const align = valueOf(style, "vertical-align");
 
     if (align === "baseline") {
-        return 0;
+    return 0;
     }
 
     return align === "super" ? -text.size * 0.4 : (align === "sub" ? text.size * 0.2 : (align.endsWith("px") ? -parseFloat(align) : 0));
@@ -310,40 +311,40 @@ function shiftOf(style, text) {
 /* The TextStyle of the text of a box, with the lines drawn on it, what is behind it and how far under its line it is */
 function nativeStyle(text, decoration, background, shift) {
     if (decoration === null && background === null && shift === 0) {
-        if (text.plain === null) {
-            text.plain = new TextStyle(text.options);
-        }
+    if (text.plain === null) {
+        text.plain = new TextStyle(text.options);
+    }
 
-        return text.plain;
+    return text.plain;
     }
 
     const key = `${decoration === null ? "" : decoration.key}|${background}|${shift}`;
 
     if (text.natives === null) {
-        text.natives = new Map();
+    text.natives = new Map();
     }
 
     let native = text.natives.get(key);
 
     if (native === undefined) {
-        const options = Object.assign({}, text.options);
+    const options = Object.assign({}, text.options);
 
-        if (decoration !== null && !text.hidden) {
-            options.decoration = decoration.lines;
-            options.decorationColor = decoration.color;
-            options.decorationStyle = decoration.kind;
-        }
+    if (decoration !== null && !text.hidden) {
+        options.decoration = decoration.lines;
+        options.decorationColor = decoration.color;
+        options.decorationStyle = decoration.kind;
+    }
 
-        if (background !== null && !text.hidden) {
-            options.background = background;
-        }
+    if (background !== null && !text.hidden) {
+        options.background = background;
+    }
 
-        if (shift !== 0) {
-            options.baselineShift = shift;
-        }
+    if (shift !== 0) {
+        options.baselineShift = shift;
+    }
 
-        native = new TextStyle(options);
-        text.natives.set(key, native);
+    native = new TextStyle(options);
+    text.natives.set(key, native);
     }
 
     return native;
@@ -354,21 +355,21 @@ function paragraphOf(style) {
     let paragraph = style.paragraph;
 
     if (paragraph === undefined) {
-        const text = textStyleOf(style);
-        const align = text.align === "-webkit-center" ? "center" : (text.align === "match-parent" ? "start" : text.align);
-        const clamp = parseInt(valueOf(style, "line-clamp"));
-        const options = { align, rtl: valueOf(style, "direction") === "rtl", wrap: !text.nowrap };
+    const text = textStyleOf(style);
+    const align = text.align === "-webkit-center" ? "center" : (text.align === "match-parent" ? "start" : text.align);
+    const clamp = parseInt(valueOf(style, "line-clamp"));
+    const options = { align, rtl: valueOf(style, "direction") === "rtl", wrap: !text.nowrap };
 
-        if (clamp > 0) {
-            options.maxLines = clamp;
-            options.ellipsis = "…";
-        } else if (text.nowrap && valueOf(style, "overflow-x") !== "visible"
-                   && valueOf(style, "text-overflow").indexOf("ellipsis") != -1) {
-            options.maxLines = 1;
-            options.ellipsis = "…";
-        }
+    if (clamp > 0) {
+        options.maxLines = clamp;
+        options.ellipsis = "…";
+    } else if (text.nowrap && valueOf(style, "overflow-x") !== "visible"
+               && valueOf(style, "text-overflow").indexOf("ellipsis") != -1) {
+        options.maxLines = 1;
+        options.ellipsis = "…";
+    }
 
-        paragraph = style.paragraph = { options, key: `${align}|${options.rtl}|${options.wrap}|${options.maxLines}` };
+    paragraph = style.paragraph = { options, key: `${align}|${options.rtl}|${options.wrap}|${options.maxLines}` };
     }
 
     return paragraph;
@@ -376,14 +377,14 @@ function paragraphOf(style) {
 
 function transformText(text, kind) {
     switch (kind) {
-        case "uppercase":
-            return text.toUpperCase();
-        case "lowercase":
-            return text.toLowerCase();
-        case "capitalize":
-            return text.replace(/(^|\s)\S/g, (match) => match.toUpperCase());
-        default:
-            return text;
+    case "uppercase":
+        return text.toUpperCase();
+    case "lowercase":
+        return text.toLowerCase();
+    case "capitalize":
+        return text.replace(/(^|\s)\S/g, (match) => match.toUpperCase());
+    default:
+        return text;
     }
 }
 
@@ -402,14 +403,14 @@ function buttonLabel(node) {
     const value = getAttr(node, "value");
 
     switch (type) {
-        case "submit":
-            return value === null ? "Submit" : value;
-        case "reset":
-            return value === null ? "Reset" : value;
-        case "button":
-            return value === null ? "" : value;
-        default:
-            return null;
+    case "submit":
+        return value === null ? "Submit" : value;
+    case "reset":
+        return value === null ? "Reset" : value;
+    case "button":
+        return value === null ? "" : value;
+    default:
+        return null;
     }
 }
 
@@ -418,7 +419,7 @@ let ruler = null;
 /* The width of a text on one line */
 function textWidth(text, look) {
     if (ruler === null) {
-        ruler = new Paragraph();
+    ruler = new Paragraph();
     }
 
     ruler.begin(nativeStyle(look, null, null, 0), { wrap: false });
@@ -430,73 +431,73 @@ function textWidth(text, look) {
 
 function intrinsicSize(node, style) {
     switch (node[s_Local]) {
-        case "input": {
-            const type = (getAttr(node, "type") || "text").toLowerCase();
-            const label = buttonLabel(node);
+    case "input": {
+        const type = (getAttr(node, "type") || "text").toLowerCase();
+        const label = buttonLabel(node);
 
-            if (label !== null) {
-                return [textWidth(label, textStyleOf(style)), textStyleOf(style).lineHeight];
-            }
-
-            return type === "checkbox" || type === "radio" ? null : [150, textStyleOf(style).lineHeight];
+        if (label !== null) {
+            return [textWidth(label, textStyleOf(style)), textStyleOf(style).lineHeight];
         }
-        case "textarea": {
-            /* Its "cols" and "rows" : characters of a monospace font, and lines */
-            const text = textStyleOf(style);
-            const cols = parseInt(getAttr(node, "cols"), 10), rows = parseInt(getAttr(node, "rows"), 10);
 
-            return [Math.ceil((cols > 0 ? cols : 20) * text.size * 0.6) + 20, text.lineHeight * (rows > 0 ? rows : 2)];
+        return type === "checkbox" || type === "radio" ? null : [150, textStyleOf(style).lineHeight];
+    }
+    case "textarea": {
+        /* Its "cols" and "rows" : characters of a monospace font, and lines */
+        const text = textStyleOf(style);
+        const cols = parseInt(getAttr(node, "cols"), 10), rows = parseInt(getAttr(node, "rows"), 10);
+
+        return [Math.ceil((cols > 0 ? cols : 20) * text.size * 0.6) + 20, text.lineHeight * (rows > 0 ? rows : 2)];
+    }
+    case "select":
+        return [100, textStyleOf(style).lineHeight];
+    case "img": {
+        /* The size of its image, or the one its attributes give : the third value says it keeps its proportions */
+        const picture = node[s_Picture];
+        const ready = picture !== undefined && picture !== null && picture.state === images.READY;
+        const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
+        const natural = ready ? [picture.width, picture.height] : [0, 0];
+
+        if (width >= 0 && height >= 0) {
+            return [width, height, true];
         }
-        case "select":
-            return [100, textStyleOf(style).lineHeight];
-        case "img": {
-            /* The size of its image, or the one its attributes give : the third value says it keeps its proportions */
-            const picture = node[s_Picture];
-            const ready = picture !== undefined && picture !== null && picture.state === images.READY;
-            const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
-            const natural = ready ? [picture.width, picture.height] : [0, 0];
 
-            if (width >= 0 && height >= 0) {
-                return [width, height, true];
-            }
-
-            if (width >= 0) {
-                return [width, natural[0] > 0 ? width * natural[1] / natural[0] : 0, true];
-            }
-
-            if (height >= 0) {
-                return [natural[1] > 0 ? height * natural[0] / natural[1] : 0, height, true];
-            }
-
-            return [natural[0], natural[1], true];
+        if (width >= 0) {
+            return [width, natural[0] > 0 ? width * natural[1] / natural[0] : 0, true];
         }
-        case "video": {
-            /* The size of the video, of its poster, or the one of HTML when neither is known */
-            const natural = media.sizeOf(node) || [300, 150];
-            const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
 
-            if (width >= 0 && height >= 0) {
-                return [width, height, true];
-            }
-
-            if (width >= 0) {
-                return [width, width * natural[1] / natural[0], true];
-            }
-
-            if (height >= 0) {
-                return [height * natural[0] / natural[1], height, true];
-            }
-
-            return [natural[0], natural[1], true];
+        if (height >= 0) {
+            return [natural[1] > 0 ? height * natural[0] / natural[1] : 0, height, true];
         }
-        case "canvas": {
-            /* The size of its bitmap : it keeps its proportions */
-            const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
 
-            return [width >= 0 ? width : 300, height >= 0 ? height : 150, true];
+        return [natural[0], natural[1], true];
+    }
+    case "video": {
+        /* The size of the video, of its poster, or the one of HTML when neither is known */
+        const natural = media.sizeOf(node) || [300, 150];
+        const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
+
+        if (width >= 0 && height >= 0) {
+            return [width, height, true];
         }
-        default:
-            return null;
+
+        if (width >= 0) {
+            return [width, width * natural[1] / natural[0], true];
+        }
+
+        if (height >= 0) {
+            return [height * natural[0] / natural[1], height, true];
+        }
+
+        return [natural[0], natural[1], true];
+    }
+    case "canvas": {
+        /* The size of its bitmap : it keeps its proportions */
+        const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
+
+        return [width >= 0 ? width : 300, height >= 0 ? height : 150, true];
+    }
+    default:
+        return null;
     }
 }
 
@@ -511,8 +512,8 @@ function layoutOf(style, itemOf, node) {
     const absolute = position === "absolute" || position === "fixed" || itemOf === ATOM;
     /* "fixed" is for a canvas what isn't scrolled with the rest of its parent : such a box is only out of the flow */
     const out = {
-        position: itemOf === ATOM || position === "fixed" ? "absolute" : position, boxSizing: valueOf(style, "box-sizing")
-    };
+    position: itemOf === ATOM || position === "fixed" ? "absolute" : position, boxSizing: valueOf(style, "box-sizing")
+};
 
     if (display === "contents") {
         out.display = "contents";
@@ -3741,4 +3742,4 @@ function install(doc) {
     return main;
 }
 
-module.exports = { install, Display, s_Box };
+export { install, Display, s_Box };

@@ -83,4 +83,4 @@ for (const name of ["name", "message", "code"]) {
 
 Object.defineProperty(DOMException.prototype, Symbol.toStringTag, { value: "DOMException", configurable: true });
 
-module.exports = DOMException;
+export default DOMException;

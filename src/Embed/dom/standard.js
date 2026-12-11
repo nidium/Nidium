@@ -11,16 +11,17 @@
     fills its body with the <layout> of the NML file.
 */
 
-const DOMException = require("./DOMException.js");
-const events = require("./events.js");
-const tree = require("./tree.js");
-const html = require("./html.js");
-const documents = require("./document.js");
-const style = require("./style.js");
-const windows = require("./window.js");
-const markup = require("./markup.js");
-const css = require("./css.js");
-const cascade = require("./cascade.js");
+import DOMException from "./DOMException.js";
+import * as events from "./events.js";
+import * as tree from "./tree.js";
+import * as html from "./html.js";
+import * as documents from "./document.js";
+import * as style from "./style.js";
+import * as windows from "./window.js";
+import * as markup from "./markup.js";
+import * as css from "./css.js";
+import * as cascade from "./cascade.js";
+import * as display from "./display.js";
 
 const { s_NodeType } = tree.symbols;
 const { s_URL, s_Window, s_ReadyState } = documents.symbols;
@@ -198,7 +199,7 @@ function install() {
 
     /* The elements are displayed in the window (there is none for a script without one) */
     if (typeof Canvas == "function" && typeof main.addToRootCanvas == "function") {
-        require("./display.js").install(main);
+        display.install(main);
     }
 
     return main;
@@ -229,7 +230,12 @@ function ready(layout) {
         events.report(e);
     }
 
+    /* The module scripts of <assets> run now, as the deferred scripts of HTML, then loaded() */
     setReadyState("interactive");
+}
+
+/* After the module scripts */
+function loaded() {
     events.fire(main, new events.Event("DOMContentLoaded", { bubbles: true }));
     setReadyState("complete");
 
@@ -247,4 +253,4 @@ function ready(layout) {
     windows.loaded(main);
 }
 
-module.exports = { install, ready };
+export { install, ready, loaded };

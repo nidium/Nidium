@@ -1,4 +1,4 @@
-<application dom="standard">
+<application>
     <meta>
         <title>dom target three-scene</title>
         <viewport>480x360</viewport>

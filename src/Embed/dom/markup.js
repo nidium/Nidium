@@ -9,13 +9,13 @@
     matches(), closest()) and markup (innerHTML, outerHTML...).
 */
 
-const tree = require("./tree.js");
-const html = require("./html.js");
-const documents = require("./document.js");
-const selectors = require("./selectors.js");
-const focus = require("./focus.js");
-const DOMException = require("./DOMException.js");
-const { finishInterface } = require("./events.js");
+import * as tree from "./tree.js";
+import * as html from "./html.js";
+import * as documents from "./document.js";
+import * as selectors from "./selectors.js";
+import * as focus from "./focus.js";
+import DOMException from "./DOMException.js";
+import { finishInterface } from "./events.js";
 
 const { Element, DocumentFragment } = tree;
 const { Document } = documents;
@@ -381,4 +381,4 @@ define(Element, {
 });
 /* }}} */
 
-module.exports = { serializeChildren, serializeNode, build };
+export { serializeChildren, serializeNode, build };

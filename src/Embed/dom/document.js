@@ -9,12 +9,12 @@
     creates the nodes.
 */
 
-const DOMException = require("./DOMException.js");
-const events = require("./events.js");
-const tree = require("./tree.js");
-const html = require("./html.js");
-const focus = require("./focus.js");
-const style = require("./style.js");
+import DOMException from "./DOMException.js";
+import * as events from "./events.js";
+import * as tree from "./tree.js";
+import * as html from "./html.js";
+import * as focus from "./focus.js";
+import * as style from "./style.js";
 
 const { Node, Element, Text, CDATASection, Comment, ProcessingInstruction, Attr } = tree;
 const { defineEventHandler, finishInterface } = events;
@@ -779,8 +779,6 @@ function populate(doc, title) {
 }
 /* }}} */
 
-module.exports = {
-    Document, HTMLDocument, XMLDocument, DOMImplementation, SVGElement,
-    createDocument, populate,
-    symbols: { s_ContentType, s_URL, s_Window, s_ReadyState, s_Active, s_Quirks }
-};
+const symbols = { s_ContentType, s_URL, s_Window, s_ReadyState, s_Active, s_Quirks };
+
+export { Document, HTMLDocument, XMLDocument, DOMImplementation, SVGElement, createDocument, populate, symbols };

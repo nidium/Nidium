@@ -20,6 +20,13 @@ for (var i = 0; i < process.argv.length; i++) {
         args["_file"] = value;
     } else if (value[0] == "-") {
         var skip = value[1] == "-" ? 2 : 1;
+        var eq = value.indexOf("=");
+        /* --key=value : what the frontend needs, Cocoa takes a value alone for a file to open */
+        if (eq > 0) {
+            args[value.substring(skip, eq)] = value.substring(eq + 1);
+            gotKey = null;
+            continue;
+        }
         gotKey = value.substr(skip, value.length);
         args[gotKey] = true;
     } else if (gotKey) {

@@ -86,6 +86,19 @@ void JSWindow::onReady(JS::HandleObject layout)
     }
 }
 
+/* After the module scripts of <assets> (NML::onAssetsBlockReady()) */
+void JSWindow::onLoaded()
+{
+    JS::RootedObject obj(m_Cx, m_Instance);
+    JS::RootedValue onloaded(m_Cx);
+    if (JS_GetProperty(m_Cx, obj, "_onloaded", &onloaded)
+        && onloaded.isObject() && JS::IsCallable(&onloaded.toObject())) {
+        JS::RootedValue rval(m_Cx);
+        JSUtils::CallFunctionValue(m_Cx, obj, onloaded,
+                                   JS::HandleValueArray::empty(), &rval);
+    }
+}
+
 bool JSWindow::onClose()
 {
     JS::RootedValue onclose(m_Cx);

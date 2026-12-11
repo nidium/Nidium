@@ -1759,8 +1759,6 @@ function serializeShorthand(name, get) {
 }
 /* }}} */
 
-module.exports = {
-    tokens, split, call, parseColor, serializeColor, CURRENT, calc, computeLength, lengthParts, unitToPx, usage,
-    longhands, shorthands, aliases, inheritedNames, expand, isShorthand, serializeShorthand, borderStyles, wide,
-    RAW, LENGTH, COLOR, KEYWORD, NUMBER, INHERITED
-};
+export { tokens, split, call, parseColor, serializeColor, CURRENT, calc, computeLength, lengthParts, unitToPx,
+    usage, longhands, shorthands, aliases, inheritedNames, expand, isShorthand, serializeShorthand, borderStyles,
+    wide, RAW, LENGTH, COLOR, KEYWORD, NUMBER, INHERITED };

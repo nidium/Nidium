@@ -20,8 +20,8 @@
     attribute changes.
 */
 
-const DOMException = require("./DOMException.js");
-const events = require("./events.js");
+import DOMException from "./DOMException.js";
+import * as events from "./events.js";
 
 const { EventTarget, finishInterface } = events;
 const { s_GetParent } = events.symbols;
@@ -256,122 +256,122 @@ function collectionNames(list) {
 */
 const liveHandler = {
     get(target, key, receiver) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                return itemsOf(target)[index];
-            }
-
-            if (target instanceof HTMLCollection && !(key in target)) {
-                const named = target.namedItem(key);
-
-                return named === null ? undefined : named;
-            }
+        if (index != -1) {
+            return itemsOf(target)[index];
         }
 
-        return Reflect.get(target, key, target);
+        if (target instanceof HTMLCollection && !(key in target)) {
+            const named = target.namedItem(key);
+
+            return named === null ? undefined : named;
+        }
+    }
+
+    return Reflect.get(target, key, target);
     },
 
     has(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                return index < itemsOf(target).length;
-            }
-
-            if (target instanceof HTMLCollection && target.namedItem(key) !== null) {
-                return true;
-            }
+        if (index != -1) {
+            return index < itemsOf(target).length;
         }
 
-        return Reflect.has(target, key);
+        if (target instanceof HTMLCollection && target.namedItem(key) !== null) {
+            return true;
+        }
+    }
+
+    return Reflect.has(target, key);
     },
 
     ownKeys(target) {
-        const keys = itemsOf(target).map((item, index) => String(index));
+    const keys = itemsOf(target).map((item, index) => String(index));
 
-        if (target instanceof HTMLCollection) {
-            for (const name of collectionNames(target)) {
-                if (!keys.includes(name)) {
-                    keys.push(name);
-                }
+    if (target instanceof HTMLCollection) {
+        for (const name of collectionNames(target)) {
+            if (!keys.includes(name)) {
+                keys.push(name);
             }
         }
+    }
 
-        for (const key of Reflect.ownKeys(target)) {
-            if (typeof key == "string" && !keys.includes(key)) {
-                keys.push(key);
-            }
+    for (const key of Reflect.ownKeys(target)) {
+        if (typeof key == "string" && !keys.includes(key)) {
+            keys.push(key);
         }
+    }
 
-        return keys;
+    return keys;
     },
 
     getOwnPropertyDescriptor(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                const items = itemsOf(target);
+        if (index != -1) {
+            const items = itemsOf(target);
 
-                return index < items.length
-                    ? { value: items[index], writable: false, enumerable: true, configurable: true } : undefined;
-            }
-
-            if (target instanceof HTMLCollection && !Reflect.has(target, key)) {
-                const named = target.namedItem(key);
-
-                if (named !== null) {
-                    return { value: named, writable: false, enumerable: false, configurable: true };
-                }
-            }
+            return index < items.length
+                ? { value: items[index], writable: false, enumerable: true, configurable: true } : undefined;
         }
 
-        return typeof key == "symbol" ? undefined : Reflect.getOwnPropertyDescriptor(target, key);
+        if (target instanceof HTMLCollection && !Reflect.has(target, key)) {
+            const named = target.namedItem(key);
+
+            if (named !== null) {
+                return { value: named, writable: false, enumerable: false, configurable: true };
+            }
+        }
+    }
+
+    return typeof key == "symbol" ? undefined : Reflect.getOwnPropertyDescriptor(target, key);
     },
 
     set(target, key, value) {
-        if (typeof key == "string" && toIndex(key) != -1) {
-            return false;
-        }
+    if (typeof key == "string" && toIndex(key) != -1) {
+        return false;
+    }
 
-        if (typeof key == "string" && target instanceof HTMLCollection && !Reflect.has(target, key)
-            && target.namedItem(key) !== null) {
-            return false;
-        }
+    if (typeof key == "string" && target instanceof HTMLCollection && !Reflect.has(target, key)
+        && target.namedItem(key) !== null) {
+        return false;
+    }
 
-        return Reflect.set(target, key, value, target);
+    return Reflect.set(target, key, value, target);
     },
 
     defineProperty(target, key, descriptor) {
-        if (typeof key == "string" && toIndex(key) != -1) {
-            return false;
-        }
+    if (typeof key == "string" && toIndex(key) != -1) {
+        return false;
+    }
 
-        if (typeof key == "string" && target instanceof HTMLCollection && !Reflect.has(target, key)
-            && target.namedItem(key) !== null) {
-            return false;
-        }
+    if (typeof key == "string" && target instanceof HTMLCollection && !Reflect.has(target, key)
+        && target.namedItem(key) !== null) {
+        return false;
+    }
 
-        return Reflect.defineProperty(target, key, descriptor);
+    return Reflect.defineProperty(target, key, descriptor);
     },
 
     deleteProperty(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                return index >= itemsOf(target).length;
-            }
-
-            if (target instanceof HTMLCollection && !Reflect.has(target, key) && target.namedItem(key) !== null) {
-                return false;
-            }
+        if (index != -1) {
+            return index >= itemsOf(target).length;
         }
 
-        return Reflect.deleteProperty(target, key);
+        if (target instanceof HTMLCollection && !Reflect.has(target, key) && target.namedItem(key) !== null) {
+            return false;
+        }
+    }
+
+    return Reflect.deleteProperty(target, key);
     }
 };
 
@@ -382,16 +382,16 @@ function liveList(cls, version, fill) {
 
     target[s_Items] = [];
     target[s_Update] = () => {
-        const current = version();
+    const current = version();
 
-        if (current !== seen) {
-            const items = target[s_Items];
+    if (current !== seen) {
+        const items = target[s_Items];
 
-            items.length = 0;
-            fill(items);
-            seen = current;
-        }
-    };
+        items.length = 0;
+        fill(items);
+        seen = current;
+    }
+};
 
     return new Proxy(target, liveHandler);
 }
@@ -830,15 +830,15 @@ finishInterface(Node, "Node");
 
 function nodeName(node) {
     switch (node[s_NodeType]) {
-        case ELEMENT_NODE: return tagName(node);
-        case ATTRIBUTE_NODE: return node[s_Record].name;
-        case TEXT_NODE: return "#text";
-        case CDATA_SECTION_NODE: return "#cdata-section";
-        case PROCESSING_INSTRUCTION_NODE: return node[s_Target];
-        case COMMENT_NODE: return "#comment";
-        case DOCUMENT_NODE: return "#document";
-        case DOCUMENT_TYPE_NODE: return node[s_Name];
-        default: return "#document-fragment";
+    case ELEMENT_NODE: return tagName(node);
+    case ATTRIBUTE_NODE: return node[s_Record].name;
+    case TEXT_NODE: return "#text";
+    case CDATA_SECTION_NODE: return "#cdata-section";
+    case PROCESSING_INSTRUCTION_NODE: return node[s_Target];
+    case COMMENT_NODE: return "#comment";
+    case DOCUMENT_NODE: return "#document";
+    case DOCUMENT_TYPE_NODE: return node[s_Name];
+    default: return "#document-fragment";
     }
 }
 
@@ -847,19 +847,19 @@ function textOf(node) {
     const first = node[s_First];
 
     if (first === null) {
-        return "";
+    return "";
     }
 
     if (first === node[s_Last] && first[s_NodeType] === TEXT_NODE) {
-        return first[s_Data];
+    return first[s_Data];
     }
 
     let text = "";
 
     for (let current = first; current !== null; current = following(current, node)) {
-        if (isText(current[s_NodeType])) {
-            text += current[s_Data];
-        }
+    if (isText(current[s_NodeType])) {
+        text += current[s_Data];
+    }
     }
 
     return text;
@@ -869,61 +869,61 @@ function equals(a, b) {
     const type = a[s_NodeType];
 
     if (type !== b[s_NodeType]) {
-        return false;
+    return false;
     }
 
     switch (type) {
-        case DOCUMENT_TYPE_NODE:
-            if (a[s_Name] !== b[s_Name] || a[s_PublicId] !== b[s_PublicId] || a[s_SystemId] !== b[s_SystemId]) {
-                return false;
-            }
-            break;
-        case ELEMENT_NODE: {
-            if (a[s_NS] !== b[s_NS] || a[s_Prefix] !== b[s_Prefix] || a[s_Local] !== b[s_Local]) {
-                return false;
-            }
-
-            const attrsA = a[s_Attrs] || [], attrsB = b[s_Attrs] || [];
-
-            if (attrsA.length != attrsB.length) {
-                return false;
-            }
-
-            for (const attr of attrsA) {
-                if (!attrsB.some((o) => o.ns === attr.ns && o.local === attr.local && o.value === attr.value)) {
-                    return false;
-                }
-            }
-            break;
+    case DOCUMENT_TYPE_NODE:
+        if (a[s_Name] !== b[s_Name] || a[s_PublicId] !== b[s_PublicId] || a[s_SystemId] !== b[s_SystemId]) {
+            return false;
         }
-        case ATTRIBUTE_NODE: {
-            const ra = a[s_Record], rb = b[s_Record];
-
-            return ra.ns === rb.ns && ra.local === rb.local && ra.value === rb.value;
+        break;
+    case ELEMENT_NODE: {
+        if (a[s_NS] !== b[s_NS] || a[s_Prefix] !== b[s_Prefix] || a[s_Local] !== b[s_Local]) {
+            return false;
         }
-        case PROCESSING_INSTRUCTION_NODE:
-            if (a[s_Target] !== b[s_Target] || a[s_Data] !== b[s_Data]) {
+
+        const attrsA = a[s_Attrs] || [], attrsB = b[s_Attrs] || [];
+
+        if (attrsA.length != attrsB.length) {
+            return false;
+        }
+
+        for (const attr of attrsA) {
+            if (!attrsB.some((o) => o.ns === attr.ns && o.local === attr.local && o.value === attr.value)) {
                 return false;
             }
-            break;
-        case TEXT_NODE:
-        case CDATA_SECTION_NODE:
-        case COMMENT_NODE:
-            if (a[s_Data] !== b[s_Data]) {
-                return false;
-            }
-            break;
+        }
+        break;
+    }
+    case ATTRIBUTE_NODE: {
+        const ra = a[s_Record], rb = b[s_Record];
+
+        return ra.ns === rb.ns && ra.local === rb.local && ra.value === rb.value;
+    }
+    case PROCESSING_INSTRUCTION_NODE:
+        if (a[s_Target] !== b[s_Target] || a[s_Data] !== b[s_Data]) {
+            return false;
+        }
+        break;
+    case TEXT_NODE:
+    case CDATA_SECTION_NODE:
+    case COMMENT_NODE:
+        if (a[s_Data] !== b[s_Data]) {
+            return false;
+        }
+        break;
     }
 
     let childA = a[s_First], childB = b[s_First];
 
     while (childA !== null && childB !== null) {
-        if (!equals(childA, childB)) {
-            return false;
-        }
+    if (!equals(childA, childB)) {
+        return false;
+    }
 
-        childA = childA[s_Next];
-        childB = childB[s_Next];
+    childA = childA[s_Next];
+    childB = childB[s_Next];
     }
 
     return childA === null && childB === null;
@@ -931,60 +931,60 @@ function equals(a, b) {
 
 function comparePosition(self, other) {
     if (self === other) {
-        return 0;
+    return 0;
     }
 
     let node1 = other, node2 = self;
     let attr1 = null, attr2 = null;
 
     if (node1[s_NodeType] === ATTRIBUTE_NODE) {
-        attr1 = node1[s_Record];
-        node1 = attr1.owner;
+    attr1 = node1[s_Record];
+    node1 = attr1.owner;
     }
 
     if (node2[s_NodeType] === ATTRIBUTE_NODE) {
-        attr2 = node2[s_Record];
-        node2 = attr2.owner;
+    attr2 = node2[s_Record];
+    node2 = attr2.owner;
 
-        if (attr1 !== null && node1 !== null && node2 === node1) {
-            for (const attr of node2[s_Attrs]) {
-                if (attr === attr1) {
-                    return 32 | 2;
-                }
+    if (attr1 !== null && node1 !== null && node2 === node1) {
+        for (const attr of node2[s_Attrs]) {
+            if (attr === attr1) {
+                return 32 | 2;
+            }
 
-                if (attr === attr2) {
-                    return 32 | 4;
-                }
+            if (attr === attr2) {
+                return 32 | 4;
             }
         }
     }
+    }
 
     if (node1 === null || node2 === null || rootOf(node1) !== rootOf(node2)) {
-        /* Any order, as long as it is always the same : here, the order of the first comparison */
-        return 1 | 32 | (orderOf(other) < orderOf(self) ? 2 : 4);
+    /* Any order, as long as it is always the same : here, the order of the first comparison */
+    return 1 | 32 | (orderOf(other) < orderOf(self) ? 2 : 4);
     }
 
     if ((isInclusiveAncestor(node1, node2) && attr1 === null && node1 !== node2)
-        || (node1 === node2 && attr2 !== null && attr1 === null)) {
-        return 8 | 2;
+    || (node1 === node2 && attr2 !== null && attr1 === null)) {
+    return 8 | 2;
     }
 
     if ((isInclusiveAncestor(node2, node1) && attr2 === null && node1 !== node2)
-        || (node1 === node2 && attr1 !== null && attr2 === null)) {
-        return 16 | 4;
+    || (node1 === node2 && attr1 !== null && attr2 === null)) {
+    return 16 | 4;
     }
 
     /* Is node1 before node2 in tree order ? */
     const root = rootOf(node1);
 
     for (let node = root; node !== null; node = following(node, root)) {
-        if (node === node1) {
-            return 2;
-        }
+    if (node === node1) {
+        return 2;
+    }
 
-        if (node === node2) {
-            return 4;
-        }
+    if (node === node2) {
+        return 4;
+    }
     }
 
     return 4;
@@ -997,8 +997,8 @@ function orderOf(node) {
     let order = orders.get(node);
 
     if (order === undefined) {
-        order = ++lastOrder;
-        orders.set(node, order);
+    order = ++lastOrder;
+    orders.set(node, order);
     }
 
     return order;
@@ -1007,43 +1007,43 @@ function orderOf(node) {
 /* The element whose namespaces are the ones of the node */
 function namespaceElement(node) {
     switch (node[s_NodeType]) {
-        case ELEMENT_NODE:
-            return node;
-        case DOCUMENT_NODE:
-            for (let child = node[s_First]; child !== null; child = child[s_Next]) {
-                if (child[s_NodeType] === ELEMENT_NODE) {
-                    return child;
-                }
+    case ELEMENT_NODE:
+        return node;
+    case DOCUMENT_NODE:
+        for (let child = node[s_First]; child !== null; child = child[s_Next]) {
+            if (child[s_NodeType] === ELEMENT_NODE) {
+                return child;
             }
-            return null;
-        case DOCUMENT_TYPE_NODE:
-        case DOCUMENT_FRAGMENT_NODE:
-            return null;
-        case ATTRIBUTE_NODE:
-            return node[s_Record].owner;
-        default: {
-            const parent = node[s_Parent];
-
-            return parent !== null && parent[s_NodeType] === ELEMENT_NODE ? parent : null;
         }
+        return null;
+    case DOCUMENT_TYPE_NODE:
+    case DOCUMENT_FRAGMENT_NODE:
+        return null;
+    case ATTRIBUTE_NODE:
+        return node[s_Record].owner;
+    default: {
+        const parent = node[s_Parent];
+
+        return parent !== null && parent[s_NodeType] === ELEMENT_NODE ? parent : null;
+    }
     }
 }
 
 function locatePrefix(element, namespace) {
     for (; element !== null; element = parentElementOf(element)) {
-        if (element[s_NS] === namespace && element[s_Prefix] !== null) {
-            return element[s_Prefix];
-        }
+    if (element[s_NS] === namespace && element[s_Prefix] !== null) {
+        return element[s_Prefix];
+    }
 
-        const attrs = element[s_Attrs];
+    const attrs = element[s_Attrs];
 
-        if (attrs !== null) {
-            for (const attr of attrs) {
-                if (attr.prefix === "xmlns" && attr.value === namespace) {
-                    return attr.local;
-                }
+    if (attrs !== null) {
+        for (const attr of attrs) {
+            if (attr.prefix === "xmlns" && attr.value === namespace) {
+                return attr.local;
             }
         }
+    }
     }
 
     return null;
@@ -1059,29 +1059,29 @@ function locateNamespace(node, prefix) {
     let element = namespaceElement(node);
 
     if (prefix === "xml") {
-        return element === null ? null : XML_NS;
+    return element === null ? null : XML_NS;
     }
 
     if (prefix === "xmlns") {
-        return element === null ? null : XMLNS_NS;
+    return element === null ? null : XMLNS_NS;
     }
 
     for (; element !== null; element = parentElementOf(element)) {
-        if (element[s_NS] !== null && element[s_Prefix] === prefix) {
-            return element[s_NS];
-        }
+    if (element[s_NS] !== null && element[s_Prefix] === prefix) {
+        return element[s_NS];
+    }
 
-        const attrs = element[s_Attrs];
+    const attrs = element[s_Attrs];
 
-        if (attrs !== null) {
-            for (const attr of attrs) {
-                if (attr.ns === XMLNS_NS
-                    && ((attr.prefix === "xmlns" && attr.local === prefix)
-                        || (prefix === null && attr.prefix === null && attr.local === "xmlns"))) {
-                    return attr.value === "" ? null : attr.value;
-                }
+    if (attrs !== null) {
+        for (const attr of attrs) {
+            if (attr.ns === XMLNS_NS
+                && ((attr.prefix === "xmlns" && attr.local === prefix)
+                    || (prefix === null && attr.prefix === null && attr.local === "xmlns"))) {
+                return attr.value === "" ? null : attr.value;
             }
         }
+    }
     }
 
     return null;
@@ -1095,9 +1095,9 @@ function hierarchy(message) {
 
 function hasElementChild(parent, except) {
     for (let child = parent[s_First]; child !== null; child = child[s_Next]) {
-        if (child[s_NodeType] === ELEMENT_NODE && child !== except) {
-            return true;
-        }
+    if (child[s_NodeType] === ELEMENT_NODE && child !== except) {
+        return true;
+    }
     }
 
     return false;
@@ -1105,9 +1105,9 @@ function hasElementChild(parent, except) {
 
 function hasDoctypeChild(parent, except) {
     for (let child = parent[s_First]; child !== null; child = child[s_Next]) {
-        if (child[s_NodeType] === DOCUMENT_TYPE_NODE && child !== except) {
-            return true;
-        }
+    if (child[s_NodeType] === DOCUMENT_TYPE_NODE && child !== except) {
+        return true;
+    }
     }
 
     return false;
@@ -1115,9 +1115,9 @@ function hasDoctypeChild(parent, except) {
 
 function hasFollowing(node, type) {
     for (node = node === null ? null : node[s_Next]; node !== null; node = node[s_Next]) {
-        if (node[s_NodeType] === type) {
-            return true;
-        }
+    if (node[s_NodeType] === type) {
+        return true;
+    }
     }
 
     return false;
@@ -1125,9 +1125,9 @@ function hasFollowing(node, type) {
 
 function hasPreceding(node, type) {
     for (node = node[s_Prev]; node !== null; node = node[s_Prev]) {
-        if (node[s_NodeType] === type) {
-            return true;
-        }
+    if (node[s_NodeType] === type) {
+        return true;
+    }
     }
 
     return false;
@@ -1141,51 +1141,51 @@ function checkDocumentChild(node, parent, child, replacing, all) {
     const type = node[s_NodeType];
 
     if (type === DOCUMENT_FRAGMENT_NODE) {
-        let elements = 0;
+    let elements = 0;
 
-        for (let item = node[s_First]; item !== null; item = item[s_Next]) {
-            if (isText(item[s_NodeType])) {
-                throw hierarchy("A document can't have a text as child");
-            }
-
-            if (item[s_NodeType] === ELEMENT_NODE) {
-                elements++;
-            }
+    for (let item = node[s_First]; item !== null; item = item[s_Next]) {
+        if (isText(item[s_NodeType])) {
+            throw hierarchy("A document can't have a text as child");
         }
 
-        if (elements > 1) {
-            throw hierarchy("A document can only have one element");
+        if (item[s_NodeType] === ELEMENT_NODE) {
+            elements++;
         }
+    }
 
-        if (elements == 0) {
-            return;
-        }
+    if (elements > 1) {
+        throw hierarchy("A document can only have one element");
+    }
+
+    if (elements == 0) {
+        return;
+    }
     }
 
     /* Every child is replaced : nothing of what the document has is in the way */
     if (all) {
-        return;
+    return;
     }
 
     if (type === ELEMENT_NODE || type === DOCUMENT_FRAGMENT_NODE) {
-        if (hasElementChild(parent, replacing ? child : null)) {
-            throw hierarchy("A document can only have one element");
-        }
+    if (hasElementChild(parent, replacing ? child : null)) {
+        throw hierarchy("A document can only have one element");
+    }
 
-        if (replacing ? hasFollowing(child, DOCUMENT_TYPE_NODE)
-                      : child !== null && (child[s_NodeType] === DOCUMENT_TYPE_NODE
-                                           || hasFollowing(child, DOCUMENT_TYPE_NODE))) {
-            throw hierarchy("The element of a document comes after its doctype");
-        }
+    if (replacing ? hasFollowing(child, DOCUMENT_TYPE_NODE)
+                  : child !== null && (child[s_NodeType] === DOCUMENT_TYPE_NODE
+                                       || hasFollowing(child, DOCUMENT_TYPE_NODE))) {
+        throw hierarchy("The element of a document comes after its doctype");
+    }
     } else if (type === DOCUMENT_TYPE_NODE) {
-        if (hasDoctypeChild(parent, replacing ? child : null)) {
-            throw hierarchy("A document can only have one doctype");
-        }
+    if (hasDoctypeChild(parent, replacing ? child : null)) {
+        throw hierarchy("A document can only have one doctype");
+    }
 
-        if (replacing ? hasPreceding(child, ELEMENT_NODE)
-                      : (child !== null ? hasPreceding(child, ELEMENT_NODE) : hasElementChild(parent, null))) {
-            throw hierarchy("The doctype of a document comes before its element");
-        }
+    if (replacing ? hasPreceding(child, ELEMENT_NODE)
+                  : (child !== null ? hasPreceding(child, ELEMENT_NODE) : hasElementChild(parent, null))) {
+        throw hierarchy("The doctype of a document comes before its element");
+    }
     }
 }
 
@@ -1193,33 +1193,33 @@ function ensureValid(node, parent, child, replacing, all = false) {
     const parentType = parent[s_NodeType];
 
     if (parentType !== ELEMENT_NODE && parentType !== DOCUMENT_FRAGMENT_NODE && parentType !== DOCUMENT_NODE) {
-        throw hierarchy("This node can't have children");
+    throw hierarchy("This node can't have children");
     }
 
     /* A node without children is only an ancestor of itself */
     if (node === parent || (node[s_First] !== null && isHostIncludingInclusiveAncestor(node, parent))) {
-        throw hierarchy("The new child is an ancestor of the parent");
+    throw hierarchy("The new child is an ancestor of the parent");
     }
 
     if (child !== null && child[s_Parent] !== parent) {
-        throw new DOMException("The reference node is not a child of this node", "NotFoundError");
+    throw new DOMException("The reference node is not a child of this node", "NotFoundError");
     }
 
     const type = node[s_NodeType];
 
     if (type !== ELEMENT_NODE && type !== TEXT_NODE && type !== DOCUMENT_FRAGMENT_NODE && type !== COMMENT_NODE
-        && type !== DOCUMENT_TYPE_NODE && type !== PROCESSING_INSTRUCTION_NODE && type !== CDATA_SECTION_NODE) {
-        throw hierarchy("This node can't be the child of another");
+    && type !== DOCUMENT_TYPE_NODE && type !== PROCESSING_INSTRUCTION_NODE && type !== CDATA_SECTION_NODE) {
+    throw hierarchy("This node can't be the child of another");
     }
 
     if (parentType === DOCUMENT_NODE) {
-        if (isText(type)) {
-            throw hierarchy("A document can't have a text as child");
-        }
+    if (isText(type)) {
+        throw hierarchy("A document can't have a text as child");
+    }
 
-        checkDocumentChild(node, parent, child, replacing, all);
+    checkDocumentChild(node, parent, child, replacing, all);
     } else if (type === DOCUMENT_TYPE_NODE) {
-        throw hierarchy("A doctype is the child of a document");
+    throw hierarchy("A doctype is the child of a document");
     }
 }
 
@@ -1234,33 +1234,33 @@ function preInsert(node, parent, child) {
 /* Sets the document of a node and of what it contains */
 function setDocument(node, doc) {
     for (let current = node; current !== null; current = following(current, node)) {
-        current[s_Doc] = doc;
+    current[s_Doc] = doc;
 
-        if (current[s_NodeType] !== ELEMENT_NODE) {
-            continue;
-        }
+    if (current[s_NodeType] !== ELEMENT_NODE) {
+        continue;
+    }
 
-        /* In uppercase in an HTML document only */
-        current[s_TagName] = null;
-        current[s_Adopted](doc);
+    /* In uppercase in an HTML document only */
+    current[s_TagName] = null;
+    current[s_Adopted](doc);
 
-        if (current[s_Attrs] !== null) {
-            for (const attr of current[s_Attrs]) {
-                if (attr.node !== null) {
-                    attr.node[s_Doc] = doc;
-                }
+    if (current[s_Attrs] !== null) {
+        for (const attr of current[s_Attrs]) {
+            if (attr.node !== null) {
+                attr.node[s_Doc] = doc;
             }
         }
+    }
     }
 }
 
 function adopt(node, doc) {
     if (node[s_Parent] !== null) {
-        remove(node);
+    remove(node);
     }
 
     if (node[s_Doc] !== doc) {
-        setDocument(node, doc);
+    setDocument(node, doc);
     }
 }
 
@@ -1272,15 +1272,15 @@ function link(node, parent, child) {
     node[s_Next] = child;
 
     if (prev === null) {
-        parent[s_First] = node;
+    parent[s_First] = node;
     } else {
-        prev[s_Next] = node;
+    prev[s_Next] = node;
     }
 
     if (child === null) {
-        parent[s_Last] = node;
+    parent[s_Last] = node;
     } else {
-        child[s_Prev] = node;
+    child[s_Prev] = node;
     }
 }
 
@@ -1288,15 +1288,15 @@ function unlink(node, parent) {
     const prev = node[s_Prev], next = node[s_Next];
 
     if (prev === null) {
-        parent[s_First] = next;
+    parent[s_First] = next;
     } else {
-        prev[s_Next] = next;
+    prev[s_Next] = next;
     }
 
     if (next === null) {
-        parent[s_Last] = prev;
+    parent[s_Last] = prev;
     } else {
-        next[s_Prev] = prev;
+    next[s_Prev] = prev;
     }
 
     node[s_Parent] = null;
@@ -1309,15 +1309,15 @@ function connect(node) {
     const doc = node[s_Doc];
 
     for (let current = node; current !== null; current = following(current, node)) {
-        if (current[s_NodeType] === ELEMENT_NODE) {
-            const id = getAttr(current, "id");
+    if (current[s_NodeType] === ELEMENT_NODE) {
+        const id = getAttr(current, "id");
 
-            if (id !== null && id !== "") {
-                addId(doc, id, current);
-            }
+        if (id !== null && id !== "") {
+            addId(doc, id, current);
         }
+    }
 
-        current[s_Inserted]();
+    current[s_Inserted]();
     }
 }
 
@@ -1325,15 +1325,15 @@ function disconnect(node, parent) {
     const doc = node[s_Doc];
 
     for (let current = node; current !== null; current = following(current, node)) {
-        if (current[s_NodeType] === ELEMENT_NODE) {
-            const id = getAttr(current, "id");
+    if (current[s_NodeType] === ELEMENT_NODE) {
+        const id = getAttr(current, "id");
 
-            if (id !== null && id !== "") {
-                removeId(doc, id, current);
-            }
+        if (id !== null && id !== "") {
+            removeId(doc, id, current);
         }
+    }
 
-        current[s_Removed](current === node ? parent : current[s_Parent]);
+    current[s_Removed](current === node ? parent : current[s_Parent]);
     }
 }
 
@@ -1343,64 +1343,64 @@ function insert(node, parent, child) {
     const observer = doc[s_Observer];
 
     if (node[s_NodeType] !== DOCUMENT_FRAGMENT_NODE) {
-        adopt(node, doc);
-        link(node, parent, child);
+    adopt(node, doc);
+    link(node, parent, child);
 
-        parent[s_ChildVersion]++;
-        treeVersion++;
+    parent[s_ChildVersion]++;
+    treeVersion++;
 
-        if (connected) {
-            connect(node);
-        }
+    if (connected) {
+        connect(node);
+    }
 
-        if (observer !== null) {
-            observer.inserted(node, parent);
-        }
+    if (observer !== null) {
+        observer.inserted(node, parent);
+    }
 
-        parent[s_ChildrenChanged]();
+    parent[s_ChildrenChanged]();
 
-        return true;
+    return true;
     }
 
     /* The children of a fragment, which is left empty */
     const first = node[s_First];
 
     if (first === null) {
-        return false;
+    return false;
     }
 
     const nodes = [];
 
     for (let current = first; current !== null; current = current[s_Next]) {
-        nodes.push(current);
+    nodes.push(current);
     }
 
     for (const current of nodes) {
-        unlink(current, node);
+    unlink(current, node);
     }
 
     node[s_ChildVersion]++;
     node[s_ChildrenChanged]();
 
     for (const current of nodes) {
-        if (current[s_Doc] !== doc) {
-            setDocument(current, doc);
-        }
+    if (current[s_Doc] !== doc) {
+        setDocument(current, doc);
+    }
 
-        link(current, parent, child);
+    link(current, parent, child);
     }
 
     parent[s_ChildVersion]++;
     treeVersion++;
 
     for (const current of nodes) {
-        if (connected) {
-            connect(current);
-        }
+    if (connected) {
+        connect(current);
+    }
 
-        if (observer !== null) {
-            observer.inserted(current, parent);
-        }
+    if (observer !== null) {
+        observer.inserted(current, parent);
+    }
     }
 
     parent[s_ChildrenChanged]();
@@ -1420,21 +1420,21 @@ function remove(node, silent = false) {
     treeVersion++;
 
     if (connected) {
-        disconnect(node, parent);
+    disconnect(node, parent);
     }
 
     if (observer !== null) {
-        observer.removed(node, parent);
+    observer.removed(node, parent);
     }
 
     if (!silent) {
-        parent[s_ChildrenChanged]();
+    parent[s_ChildrenChanged]();
     }
 }
 
 function preRemove(child, parent) {
     if (child[s_Parent] !== parent) {
-        throw new DOMException("The node to remove is not a child of this node", "NotFoundError");
+    throw new DOMException("The node to remove is not a child of this node", "NotFoundError");
     }
 
     remove(child);
@@ -1448,13 +1448,13 @@ function replace(child, node, parent) {
     let reference = child[s_Next];
 
     if (reference === node) {
-        reference = node[s_Next];
+    reference = node[s_Next];
     }
 
     remove(child, true);
 
     if (!insert(node, parent, reference)) {
-        parent[s_ChildrenChanged]();
+    parent[s_ChildrenChanged]();
     }
 
     return child;
@@ -1465,31 +1465,31 @@ function replaceAll(node, parent) {
     let child = parent[s_First];
 
     while (child !== null) {
-        const next = child[s_Next];
+    const next = child[s_Next];
 
-        remove(child, true);
-        child = next;
+    remove(child, true);
+    child = next;
     }
 
     if (node === null || !insert(node, parent, null)) {
-        parent[s_ChildrenChanged]();
+    parent[s_ChildrenChanged]();
     }
 }
 
 /* The node that nodes and strings given to append(), before()... stand for */
 function nodesToNode(doc, items, what) {
     if (items.length == 1) {
-        const item = items[0];
+    const item = items[0];
 
-        return item !== null && typeof item == "object" && item[s_NodeType] !== undefined
-            ? item : createText(doc, `${item}`);
+    return item !== null && typeof item == "object" && item[s_NodeType] !== undefined
+        ? item : createText(doc, `${item}`);
     }
 
     const fragment = createFragment(doc);
 
     for (const item of items) {
-        preInsert(item !== null && typeof item == "object" && item[s_NodeType] !== undefined
-                      ? item : createText(doc, `${item}`), fragment, null);
+    preInsert(item !== null && typeof item == "object" && item[s_NodeType] !== undefined
+                  ? item : createText(doc, `${item}`), fragment, null);
     }
 
     return fragment;
@@ -1499,88 +1499,88 @@ function nodesToNode(doc, items, what) {
 /* {{{ Clones */
 function clone(node, doc, deep) {
     if (doc === null) {
-        doc = node[s_Doc];
+    doc = node[s_Doc];
     }
 
     let copy;
 
     switch (node[s_NodeType]) {
-        case ELEMENT_NODE: {
-            copy = doc[s_CreateElement](node[s_Local], node[s_NS], node[s_Prefix]);
+    case ELEMENT_NODE: {
+        copy = doc[s_CreateElement](node[s_Local], node[s_NS], node[s_Prefix]);
 
-            const attrs = node[s_Attrs];
+        const attrs = node[s_Attrs];
 
-            if (attrs !== null) {
-                const copies = [];
+        if (attrs !== null) {
+            const copies = [];
 
-                for (const attr of attrs) {
-                    copies.push({ ns: attr.ns, prefix: attr.prefix, local: attr.local, name: attr.name,
-                                  value: attr.value, owner: copy, node: null });
-                }
+            for (const attr of attrs) {
+                copies.push({ ns: attr.ns, prefix: attr.prefix, local: attr.local, name: attr.name,
+                              value: attr.value, owner: copy, node: null });
+            }
 
-                copy[s_Attrs] = copies;
+            copy[s_Attrs] = copies;
 
-                /* The attributes that a class keeps a state for */
-                for (const attr of copies) {
-                    if (attr.ns === null) {
-                        copy[s_AttrChanged](attr.local, null, attr.value);
-                    }
+            /* The attributes that a class keeps a state for */
+            for (const attr of copies) {
+                if (attr.ns === null) {
+                    copy[s_AttrChanged](attr.local, null, attr.value);
                 }
             }
-            break;
         }
-        case TEXT_NODE:
-            copy = createText(doc, node[s_Data]);
-            break;
-        case CDATA_SECTION_NODE:
-            copy = createCharacterData(CDATASection, doc, node[s_Data]);
-            break;
-        case COMMENT_NODE:
-            copy = createCharacterData(Comment, doc, node[s_Data]);
-            break;
-        case PROCESSING_INSTRUCTION_NODE:
-            copy = createCharacterData(ProcessingInstruction, doc, node[s_Data]);
-            copy[s_Target] = node[s_Target];
-            break;
-        case DOCUMENT_TYPE_NODE:
-            copy = createDoctype(doc, node[s_Name], node[s_PublicId], node[s_SystemId]);
-            break;
-        case DOCUMENT_FRAGMENT_NODE:
-            copy = createFragment(doc);
-            break;
-        case ATTRIBUTE_NODE: {
-            const record = node[s_Record];
+        break;
+    }
+    case TEXT_NODE:
+        copy = createText(doc, node[s_Data]);
+        break;
+    case CDATA_SECTION_NODE:
+        copy = createCharacterData(CDATASection, doc, node[s_Data]);
+        break;
+    case COMMENT_NODE:
+        copy = createCharacterData(Comment, doc, node[s_Data]);
+        break;
+    case PROCESSING_INSTRUCTION_NODE:
+        copy = createCharacterData(ProcessingInstruction, doc, node[s_Data]);
+        copy[s_Target] = node[s_Target];
+        break;
+    case DOCUMENT_TYPE_NODE:
+        copy = createDoctype(doc, node[s_Name], node[s_PublicId], node[s_SystemId]);
+        break;
+    case DOCUMENT_FRAGMENT_NODE:
+        copy = createFragment(doc);
+        break;
+    case ATTRIBUTE_NODE: {
+        const record = node[s_Record];
 
-            copy = createAttr(doc, { ns: record.ns, prefix: record.prefix, local: record.local, name: record.name,
-                                     value: record.value, owner: null, node: null });
-            break;
-        }
-        case DOCUMENT_NODE:
-            copy = node[s_Cloned](null, deep);
-            doc = copy;
-            break;
+        copy = createAttr(doc, { ns: record.ns, prefix: record.prefix, local: record.local, name: record.name,
+                                 value: record.value, owner: null, node: null });
+        break;
+    }
+    case DOCUMENT_NODE:
+        copy = node[s_Cloned](null, deep);
+        doc = copy;
+        break;
     }
 
     if (node[s_NodeType] !== DOCUMENT_NODE) {
-        node[s_Cloned](copy, deep);
+    node[s_Cloned](copy, deep);
     }
 
     if (deep) {
-        for (let child = node[s_First]; child !== null; child = child[s_Next]) {
-            const childCopy = clone(child, doc, true);
+    for (let child = node[s_First]; child !== null; child = child[s_Next]) {
+        const childCopy = clone(child, doc, true);
 
-            link(childCopy, copy, null);
+        link(childCopy, copy, null);
 
-            /* What a document contains is in a document */
-            if (copy[s_NodeType] === DOCUMENT_NODE) {
-                connect(childCopy);
-            }
+        /* What a document contains is in a document */
+        if (copy[s_NodeType] === DOCUMENT_NODE) {
+            connect(childCopy);
         }
+    }
 
-        if (copy[s_First] !== null) {
-            copy[s_ChildVersion]++;
-            copy[s_ChildrenChanged]();
-        }
+    if (copy[s_First] !== null) {
+        copy[s_ChildVersion]++;
+        copy[s_ChildrenChanged]();
+    }
     }
 
     return copy;
@@ -1590,9 +1590,9 @@ function clone(node, doc, deep) {
 /* {{{ ChildNode, ParentNode */
 function viablePrevious(node, nodes) {
     for (let prev = node[s_Prev]; prev !== null; prev = prev[s_Prev]) {
-        if (!nodes.includes(prev)) {
-            return prev;
-        }
+    if (!nodes.includes(prev)) {
+        return prev;
+    }
     }
 
     return null;
@@ -1600,9 +1600,9 @@ function viablePrevious(node, nodes) {
 
 function viableNext(node, nodes) {
     for (let next = node[s_Next]; next !== null; next = next[s_Next]) {
-        if (!nodes.includes(next)) {
-            return next;
-        }
+    if (!nodes.includes(next)) {
+        return next;
+    }
     }
 
     return null;
@@ -1610,59 +1610,59 @@ function viableNext(node, nodes) {
 
 const childNodeMembers = {
     before(...nodes) {
-        const parent = this[s_Parent];
+    const parent = this[s_Parent];
 
-        if (parent === null) {
-            return;
-        }
+    if (parent === null) {
+        return;
+    }
 
-        const previous = viablePrevious(this, nodes);
-        const node = nodesToNode(this[s_Doc], nodes);
+    const previous = viablePrevious(this, nodes);
+    const node = nodesToNode(this[s_Doc], nodes);
 
-        preInsert(node, parent, previous === null ? parent[s_First] : previous[s_Next]);
+    preInsert(node, parent, previous === null ? parent[s_First] : previous[s_Next]);
     },
 
     after(...nodes) {
-        const parent = this[s_Parent];
+    const parent = this[s_Parent];
 
-        if (parent === null) {
-            return;
-        }
+    if (parent === null) {
+        return;
+    }
 
-        const next = viableNext(this, nodes);
+    const next = viableNext(this, nodes);
 
-        preInsert(nodesToNode(this[s_Doc], nodes), parent, next);
+    preInsert(nodesToNode(this[s_Doc], nodes), parent, next);
     },
 
     replaceWith(...nodes) {
-        const parent = this[s_Parent];
+    const parent = this[s_Parent];
 
-        if (parent === null) {
-            return;
-        }
+    if (parent === null) {
+        return;
+    }
 
-        const next = viableNext(this, nodes);
-        const node = nodesToNode(this[s_Doc], nodes);
+    const next = viableNext(this, nodes);
+    const node = nodesToNode(this[s_Doc], nodes);
 
-        if (this[s_Parent] === parent) {
-            replace(this, node, parent);
-        } else {
-            preInsert(node, parent, next);
-        }
+    if (this[s_Parent] === parent) {
+        replace(this, node, parent);
+    } else {
+        preInsert(node, parent, next);
+    }
     },
 
     remove() {
-        if (this[s_Parent] !== null) {
-            remove(this);
-        }
+    if (this[s_Parent] !== null) {
+        remove(this);
+    }
     }
 };
 
 function nextElement(node) {
     for (node = node[s_Next]; node !== null; node = node[s_Next]) {
-        if (node[s_NodeType] === ELEMENT_NODE) {
-            return node;
-        }
+    if (node[s_NodeType] === ELEMENT_NODE) {
+        return node;
+    }
     }
 
     return null;
@@ -1670,9 +1670,9 @@ function nextElement(node) {
 
 function previousElement(node) {
     for (node = node[s_Prev]; node !== null; node = node[s_Prev]) {
-        if (node[s_NodeType] === ELEMENT_NODE) {
-            return node;
-        }
+    if (node[s_NodeType] === ELEMENT_NODE) {
+        return node;
+    }
     }
 
     return null;
@@ -1680,79 +1680,79 @@ function previousElement(node) {
 
 const siblingMembers = {
     get previousElementSibling() {
-        return previousElement(this);
+    return previousElement(this);
     },
 
     get nextElementSibling() {
-        return nextElement(this);
+    return nextElement(this);
     }
 };
 
 const parentNodeMembers = {
     get children() {
-        let list = this[s_Collection];
+    let list = this[s_Collection];
 
-        if (list === undefined || list === null) {
-            list = liveList(HTMLCollection, () => this[s_ChildVersion], (items) => {
-                for (let child = this[s_First]; child !== null; child = child[s_Next]) {
-                    if (child[s_NodeType] === ELEMENT_NODE) {
-                        items.push(child);
-                    }
+    if (list === undefined || list === null) {
+        list = liveList(HTMLCollection, () => this[s_ChildVersion], (items) => {
+            for (let child = this[s_First]; child !== null; child = child[s_Next]) {
+                if (child[s_NodeType] === ELEMENT_NODE) {
+                    items.push(child);
                 }
-            });
+            }
+        });
 
-            this[s_Collection] = list;
-        }
+        this[s_Collection] = list;
+    }
 
-        return list;
+    return list;
     },
 
     get firstElementChild() {
-        const first = this[s_First];
+    const first = this[s_First];
 
-        return first === null || first[s_NodeType] === ELEMENT_NODE ? first : nextElement(first);
+    return first === null || first[s_NodeType] === ELEMENT_NODE ? first : nextElement(first);
     },
 
     get lastElementChild() {
-        const last = this[s_Last];
+    const last = this[s_Last];
 
-        return last === null || last[s_NodeType] === ELEMENT_NODE ? last : previousElement(last);
+    return last === null || last[s_NodeType] === ELEMENT_NODE ? last : previousElement(last);
     },
 
     get childElementCount() {
-        let count = 0;
+    let count = 0;
 
-        for (let child = this[s_First]; child !== null; child = child[s_Next]) {
-            if (child[s_NodeType] === ELEMENT_NODE) {
-                count++;
-            }
+    for (let child = this[s_First]; child !== null; child = child[s_Next]) {
+        if (child[s_NodeType] === ELEMENT_NODE) {
+            count++;
         }
+    }
 
-        return count;
+    return count;
     },
 
     prepend(...nodes) {
-        preInsert(nodesToNode(this[s_Doc], nodes), this, this[s_First]);
+    preInsert(nodesToNode(this[s_Doc], nodes), this, this[s_First]);
     },
 
     append(...nodes) {
-        preInsert(nodesToNode(this[s_Doc], nodes), this, null);
+    preInsert(nodesToNode(this[s_Doc], nodes), this, null);
     },
 
     replaceChildren(...nodes) {
-        const node = nodesToNode(this[s_Doc], nodes);
+    const node = nodesToNode(this[s_Doc], nodes);
 
-        ensureValid(node, this, null, false, true);
-        replaceAll(node, this);
+    ensureValid(node, this, null, false, true);
+    replaceAll(node, this);
     }
 };
 
 function mixin(cls, members) {
     for (const key of Object.keys(members)) {
-        const descriptor = Object.getOwnPropertyDescriptor(members, key);
+    const descriptor = Object.getOwnPropertyDescriptor(members, key);
 
-        descriptor.enumerable = false;
-        Object.defineProperty(cls.prototype, key, descriptor);
+    descriptor.enumerable = false;
+    Object.defineProperty(cls.prototype, key, descriptor);
     }
 }
 
@@ -1763,55 +1763,55 @@ const parentUnscopables = { __proto__: null, prepend: true, append: true, replac
 /* {{{ CharacterData, Text, Comment, ProcessingInstruction */
 class CharacterData extends Node {
     constructor() {
-        super();
-        this[s_Data] = "";
+    super();
+    this[s_Data] = "";
     }
 
     get data() {
-        return this[s_Data];
+    return this[s_Data];
     }
 
     set data(value) {
-        replaceData(this, 0, this[s_Data].length, value === null ? "" : `${value}`);
+    replaceData(this, 0, this[s_Data].length, value === null ? "" : `${value}`);
     }
 
     get length() {
-        return this[s_Data].length;
+    return this[s_Data].length;
     }
 
     substringData(offset, count) {
-        need(arguments.length, 2, "CharacterData.substringData");
+    need(arguments.length, 2, "CharacterData.substringData");
 
-        const data = this[s_Data];
+    const data = this[s_Data];
 
-        offset >>>= 0;
-        count >>>= 0;
+    offset >>>= 0;
+    count >>>= 0;
 
-        if (offset > data.length) {
-            throw new DOMException("The offset is after the end of the data", "IndexSizeError");
-        }
+    if (offset > data.length) {
+        throw new DOMException("The offset is after the end of the data", "IndexSizeError");
+    }
 
-        return data.substring(offset, offset + count);
+    return data.substring(offset, offset + count);
     }
 
     appendData(data) {
-        need(arguments.length, 1, "CharacterData.appendData");
-        replaceData(this, this[s_Data].length, 0, `${data}`);
+    need(arguments.length, 1, "CharacterData.appendData");
+    replaceData(this, this[s_Data].length, 0, `${data}`);
     }
 
     insertData(offset, data) {
-        need(arguments.length, 2, "CharacterData.insertData");
-        replaceData(this, offset >>> 0, 0, `${data}`);
+    need(arguments.length, 2, "CharacterData.insertData");
+    replaceData(this, offset >>> 0, 0, `${data}`);
     }
 
     deleteData(offset, count) {
-        need(arguments.length, 2, "CharacterData.deleteData");
-        replaceData(this, offset >>> 0, count >>> 0, "");
+    need(arguments.length, 2, "CharacterData.deleteData");
+    replaceData(this, offset >>> 0, count >>> 0, "");
     }
 
     replaceData(offset, count, data) {
-        need(arguments.length, 3, "CharacterData.replaceData");
-        replaceData(this, offset >>> 0, count >>> 0, `${data}`);
+    need(arguments.length, 3, "CharacterData.replaceData");
+    replaceData(this, offset >>> 0, count >>> 0, `${data}`);
     }
 }
 
@@ -1820,26 +1820,26 @@ function replaceData(node, offset, count, data) {
     const length = current.length;
 
     if (offset > length) {
-        throw new DOMException("The offset is after the end of the data", "IndexSizeError");
+    throw new DOMException("The offset is after the end of the data", "IndexSizeError");
     }
 
     if (offset + count > length) {
-        count = length - offset;
+    count = length - offset;
     }
 
     node[s_Data] = offset == 0 && count == length ? data
-                                                  : current.substring(0, offset) + data + current.substring(offset + count);
+                                              : current.substring(0, offset) + data + current.substring(offset + count);
 
     const observer = node[s_Doc][s_Observer];
 
     if (observer !== null) {
-        observer.text(node);
+    observer.text(node);
     }
 
     const parent = node[s_Parent];
 
     if (parent !== null) {
-        parent[s_ChildrenChanged]();
+    parent[s_ChildrenChanged]();
     }
 }
 
@@ -1858,55 +1858,55 @@ function createCharacterData(cls, doc, data) {
 
 class Text extends CharacterData {
     constructor(data = "") {
-        const internal = constructing !== null;
+    const internal = constructing !== null;
 
-        if (!internal) {
-            constructing = mainDocument;
-        }
+    if (!internal) {
+        constructing = mainDocument;
+    }
 
-        super();
-        this[s_Data] = internal ? data : `${data}`;
+    super();
+    this[s_Data] = internal ? data : `${data}`;
     }
 
     splitText(offset) {
-        need(arguments.length, 1, "Text.splitText");
+    need(arguments.length, 1, "Text.splitText");
 
-        offset >>>= 0;
+    offset >>>= 0;
 
-        const data = this[s_Data];
+    const data = this[s_Data];
 
-        if (offset > data.length) {
-            throw new DOMException("The offset is after the end of the text", "IndexSizeError");
-        }
+    if (offset > data.length) {
+        throw new DOMException("The offset is after the end of the text", "IndexSizeError");
+    }
 
-        const count = data.length - offset;
-        const node = createCharacterData(this.constructor === CDATASection ? CDATASection : Text, this[s_Doc],
-                                         data.substring(offset));
-        const parent = this[s_Parent];
+    const count = data.length - offset;
+    const node = createCharacterData(this.constructor === CDATASection ? CDATASection : Text, this[s_Doc],
+                                     data.substring(offset));
+    const parent = this[s_Parent];
 
-        if (parent !== null) {
-            insert(node, parent, this[s_Next]);
-        }
+    if (parent !== null) {
+        insert(node, parent, this[s_Next]);
+    }
 
-        replaceData(this, offset, count, "");
+    replaceData(this, offset, count, "");
 
-        return node;
+    return node;
     }
 
     get wholeText() {
-        let first = this;
+    let first = this;
 
-        while (first[s_Prev] !== null && isText(first[s_Prev][s_NodeType])) {
-            first = first[s_Prev];
-        }
+    while (first[s_Prev] !== null && isText(first[s_Prev][s_NodeType])) {
+        first = first[s_Prev];
+    }
 
-        let text = "";
+    let text = "";
 
-        for (let node = first; node !== null && isText(node[s_NodeType]); node = node[s_Next]) {
-            text += node[s_Data];
-        }
+    for (let node = first; node !== null && isText(node[s_NodeType]); node = node[s_Next]) {
+        text += node[s_Data];
+    }
 
-        return text;
+    return text;
     }
 }
 
@@ -1920,11 +1920,11 @@ function createText(doc, data) {
 
 class CDATASection extends Text {
     constructor() {
-        if (constructing === null) {
-            throw illegal();
-        }
+    if (constructing === null) {
+        throw illegal();
+    }
 
-        super(arguments[0]);
+    super(arguments[0]);
     }
 }
 
@@ -1932,14 +1932,14 @@ finishInterface(CDATASection, "CDATASection");
 
 class Comment extends CharacterData {
     constructor(data = "") {
-        const internal = constructing !== null;
+    const internal = constructing !== null;
 
-        if (!internal) {
-            constructing = mainDocument;
-        }
+    if (!internal) {
+        constructing = mainDocument;
+    }
 
-        super();
-        this[s_Data] = internal ? data : `${data}`;
+    super();
+    this[s_Data] = internal ? data : `${data}`;
     }
 }
 
@@ -1947,13 +1947,13 @@ finishInterface(Comment, "Comment");
 
 class ProcessingInstruction extends CharacterData {
     constructor(data) {
-        super();
-        this[s_Data] = data;
-        this[s_Target] = "";
+    super();
+    this[s_Data] = data;
+    this[s_Target] = "";
     }
 
     get target() {
-        return this[s_Target];
+    return this[s_Target];
     }
 }
 
@@ -1968,31 +1968,31 @@ ProcessingInstruction.prototype[s_NodeType] = PROCESSING_INSTRUCTION_NODE;
 /* {{{ DocumentFragment, DocumentType */
 class DocumentFragment extends Node {
     constructor() {
-        if (constructing === null) {
-            constructing = mainDocument;
-        }
+    if (constructing === null) {
+        constructing = mainDocument;
+    }
 
-        super();
-        this[s_Host] = null;
-        this[s_Collection] = null;
+    super();
+    this[s_Host] = null;
+    this[s_Collection] = null;
     }
 
     getElementById(id) {
-        need(arguments.length, 1, "DocumentFragment.getElementById");
+    need(arguments.length, 1, "DocumentFragment.getElementById");
 
-        id = `${id}`;
+    id = `${id}`;
 
-        if (id === "") {
-            return null;
-        }
-
-        for (let node = this[s_First]; node !== null; node = following(node, this)) {
-            if (node[s_NodeType] === ELEMENT_NODE && getAttr(node, "id") === id) {
-                return node;
-            }
-        }
-
+    if (id === "") {
         return null;
+    }
+
+    for (let node = this[s_First]; node !== null; node = following(node, this)) {
+        if (node[s_NodeType] === ELEMENT_NODE && getAttr(node, "id") === id) {
+            return node;
+        }
+    }
+
+    return null;
     }
 }
 
@@ -2009,22 +2009,22 @@ function createFragment(doc) {
 
 class DocumentType extends Node {
     constructor() {
-        super();
-        this[s_Name] = "";
-        this[s_PublicId] = "";
-        this[s_SystemId] = "";
+    super();
+    this[s_Name] = "";
+    this[s_PublicId] = "";
+    this[s_SystemId] = "";
     }
 
     get name() {
-        return this[s_Name];
+    return this[s_Name];
     }
 
     get publicId() {
-        return this[s_PublicId];
+    return this[s_PublicId];
     }
 
     get systemId() {
-        return this[s_SystemId];
+    return this[s_SystemId];
     }
 }
 
@@ -2068,9 +2068,9 @@ function isValidAttributeName(name) {
 /* The namespace, prefix and local name a qualified name stands for */
 function validateAndExtract(namespace, qualifiedName, forElement) {
     if (namespace === "" || namespace === undefined) {
-        namespace = null;
+    namespace = null;
     } else if (namespace !== null) {
-        namespace = `${namespace}`;
+    namespace = `${namespace}`;
     }
 
     qualifiedName = qualifiedName === null && forElement ? "" : `${qualifiedName}`;
@@ -2079,23 +2079,23 @@ function validateAndExtract(namespace, qualifiedName, forElement) {
     const colon = qualifiedName.indexOf(":");
 
     if (colon != -1) {
-        prefix = qualifiedName.substring(0, colon);
-        local = qualifiedName.substring(colon + 1);
+    prefix = qualifiedName.substring(0, colon);
+    local = qualifiedName.substring(colon + 1);
 
-        if (!rePrefix.test(prefix)) {
-            throw invalidCharacter("namespace prefix", prefix);
-        }
+    if (!rePrefix.test(prefix)) {
+        throw invalidCharacter("namespace prefix", prefix);
+    }
     }
 
     if (forElement ? !isValidElementName(local) : !isValidAttributeName(local)) {
-        throw invalidCharacter(forElement ? "element name" : "attribute name", qualifiedName);
+    throw invalidCharacter(forElement ? "element name" : "attribute name", qualifiedName);
     }
 
     if ((prefix !== null && namespace === null)
-        || (prefix === "xml" && namespace !== XML_NS)
-        || ((qualifiedName === "xmlns" || prefix === "xmlns") && namespace !== XMLNS_NS)
-        || (namespace === XMLNS_NS && qualifiedName !== "xmlns" && prefix !== "xmlns")) {
-        throw new DOMException(`The namespace of "${qualifiedName}" is not the one its prefix needs`, "NamespaceError");
+    || (prefix === "xml" && namespace !== XML_NS)
+    || ((qualifiedName === "xmlns" || prefix === "xmlns") && namespace !== XMLNS_NS)
+    || (namespace === XMLNS_NS && qualifiedName !== "xmlns" && prefix !== "xmlns")) {
+    throw new DOMException(`The namespace of "${qualifiedName}" is not the one its prefix needs`, "NamespaceError");
     }
 
     return { namespace, prefix, local, name: qualifiedName };
@@ -2122,11 +2122,11 @@ function findAttr(element, name) {
     const attrs = element[s_Attrs];
 
     if (attrs !== null) {
-        for (let i = 0; i < attrs.length; i++) {
-            if (attrs[i].name === name) {
-                return attrs[i];
-            }
+    for (let i = 0; i < attrs.length; i++) {
+        if (attrs[i].name === name) {
+            return attrs[i];
         }
+    }
     }
 
     return null;
@@ -2136,11 +2136,11 @@ function findAttrNS(element, namespace, local) {
     const attrs = element[s_Attrs];
 
     if (attrs !== null) {
-        for (let i = 0; i < attrs.length; i++) {
-            if (attrs[i].local === local && attrs[i].ns === namespace) {
-                return attrs[i];
-            }
+    for (let i = 0; i < attrs.length; i++) {
+        if (attrs[i].local === local && attrs[i].ns === namespace) {
+            return attrs[i];
         }
+    }
     }
 
     return null;
@@ -2151,13 +2151,13 @@ function getAttr(element, name) {
     const attrs = element[s_Attrs];
 
     if (attrs !== null) {
-        for (let i = 0; i < attrs.length; i++) {
-            const attr = attrs[i];
+    for (let i = 0; i < attrs.length; i++) {
+        const attr = attrs[i];
 
-            if (attr.name === name && attr.ns === null) {
-                return attr.value;
-            }
+        if (attr.name === name && attr.ns === null) {
+            return attr.value;
         }
+    }
     }
 
     return null;
@@ -2167,13 +2167,13 @@ function attrChanged(element, attr, oldValue, value) {
     treeVersion++;
 
     if (attr.ns === null) {
-        element[s_AttrChanged](attr.local, oldValue, value);
+    element[s_AttrChanged](attr.local, oldValue, value);
     }
 
     const observer = element[s_Doc][s_Observer];
 
     if (observer !== null) {
-        observer.attribute(element, attr, oldValue, value);
+    observer.attribute(element, attr, oldValue, value);
     }
 }
 
@@ -2181,9 +2181,9 @@ function appendAttr(element, attr) {
     const attrs = element[s_Attrs];
 
     if (attrs === null) {
-        element[s_Attrs] = [attr];
+    element[s_Attrs] = [attr];
     } else {
-        attrs.push(attr);
+    attrs.push(attr);
     }
 
     attr.owner = element;
@@ -2210,9 +2210,9 @@ function setAttr(element, name, value) {
     const attr = findAttr(element, name);
 
     if (attr === null) {
-        appendAttr(element, { ns: null, prefix: null, local: name, name, value, owner: null, node: null });
+    appendAttr(element, { ns: null, prefix: null, local: name, name, value, owner: null, node: null });
     } else {
-        changeAttr(element, attr, value);
+    changeAttr(element, attr, value);
     }
 }
 
@@ -2220,46 +2220,46 @@ function dropAttr(element, name) {
     const attr = findAttr(element, name);
 
     if (attr !== null) {
-        removeAttr(element, attr);
+    removeAttr(element, attr);
     }
 }
 
 class Attr extends Node {
     constructor() {
-        super();
-        this[s_Record] = null;
+    super();
+    this[s_Record] = null;
     }
 
     get namespaceURI() {
-        return this[s_Record].ns;
+    return this[s_Record].ns;
     }
 
     get prefix() {
-        return this[s_Record].prefix;
+    return this[s_Record].prefix;
     }
 
     get localName() {
-        return this[s_Record].local;
+    return this[s_Record].local;
     }
 
     get name() {
-        return this[s_Record].name;
+    return this[s_Record].name;
     }
 
     get value() {
-        return this[s_Record].value;
+    return this[s_Record].value;
     }
 
     set value(value) {
-        setAttrNodeValue(this, `${value}`);
+    setAttrNodeValue(this, `${value}`);
     }
 
     get ownerElement() {
-        return this[s_Record].owner;
+    return this[s_Record].owner;
     }
 
     get specified() {
-        return true;
+    return true;
     }
 }
 
@@ -2270,9 +2270,9 @@ function setAttrNodeValue(node, value) {
     const record = node[s_Record];
 
     if (record.owner === null) {
-        record.value = value;
+    record.value = value;
     } else {
-        changeAttr(record.owner, record, value);
+    changeAttr(record.owner, record, value);
     }
 }
 
@@ -2293,7 +2293,7 @@ function attrNode(element, record) {
 
 function attrArg(value, what) {
     if (value === null || typeof value != "object" || value[s_NodeType] !== ATTRIBUTE_NODE) {
-        throw new TypeError(`${what}: The argument is not an Attr`);
+    throw new TypeError(`${what}: The argument is not an Attr`);
     }
 
     return value;
@@ -2303,23 +2303,23 @@ function setAttrNode(element, node) {
     const record = node[s_Record];
 
     if (record.owner !== null && record.owner !== element) {
-        throw new DOMException("The attribute is the one of another element", "InUseAttributeError");
+    throw new DOMException("The attribute is the one of another element", "InUseAttributeError");
     }
 
     const old = findAttrNS(element, record.ns, record.local);
 
     if (old === record) {
-        return node;
+    return node;
     }
 
     if (node[s_Doc] !== element[s_Doc]) {
-        node[s_Doc] = element[s_Doc];
+    node[s_Doc] = element[s_Doc];
     }
 
     if (old === null) {
-        appendAttr(element, record);
+    appendAttr(element, record);
 
-        return null;
+    return null;
     }
 
     /* Takes the place of the old one */
@@ -2336,82 +2336,82 @@ function setAttrNode(element, node) {
 
 class NamedNodeMap {
     constructor() {
-        throw illegal();
+    throw illegal();
     }
 
     get length() {
-        const attrs = this[s_Local][s_Attrs];
+    const attrs = this[s_Local][s_Attrs];
 
-        return attrs === null ? 0 : attrs.length;
+    return attrs === null ? 0 : attrs.length;
     }
 
     item(index) {
-        need(arguments.length, 1, "NamedNodeMap.item");
+    need(arguments.length, 1, "NamedNodeMap.item");
 
-        const element = this[s_Local];
-        const attrs = element[s_Attrs];
+    const element = this[s_Local];
+    const attrs = element[s_Attrs];
 
-        index >>>= 0;
+    index >>>= 0;
 
-        return attrs !== null && index < attrs.length ? attrNode(element, attrs[index]) : null;
+    return attrs !== null && index < attrs.length ? attrNode(element, attrs[index]) : null;
     }
 
     getNamedItem(name) {
-        need(arguments.length, 1, "NamedNodeMap.getNamedItem");
+    need(arguments.length, 1, "NamedNodeMap.getNamedItem");
 
-        return this[s_Local].getAttributeNode(name);
+    return this[s_Local].getAttributeNode(name);
     }
 
     getNamedItemNS(namespace, local) {
-        need(arguments.length, 2, "NamedNodeMap.getNamedItemNS");
+    need(arguments.length, 2, "NamedNodeMap.getNamedItemNS");
 
-        return this[s_Local].getAttributeNodeNS(namespace, local);
+    return this[s_Local].getAttributeNodeNS(namespace, local);
     }
 
     setNamedItem(attr) {
-        need(arguments.length, 1, "NamedNodeMap.setNamedItem");
+    need(arguments.length, 1, "NamedNodeMap.setNamedItem");
 
-        return setAttrNode(this[s_Local], attrArg(attr, "NamedNodeMap.setNamedItem"));
+    return setAttrNode(this[s_Local], attrArg(attr, "NamedNodeMap.setNamedItem"));
     }
 
     setNamedItemNS(attr) {
-        need(arguments.length, 1, "NamedNodeMap.setNamedItemNS");
+    need(arguments.length, 1, "NamedNodeMap.setNamedItemNS");
 
-        return setAttrNode(this[s_Local], attrArg(attr, "NamedNodeMap.setNamedItemNS"));
+    return setAttrNode(this[s_Local], attrArg(attr, "NamedNodeMap.setNamedItemNS"));
     }
 
     removeNamedItem(name) {
-        need(arguments.length, 1, "NamedNodeMap.removeNamedItem");
+    need(arguments.length, 1, "NamedNodeMap.removeNamedItem");
 
-        const element = this[s_Local];
-        const attr = findAttr(element, attrName(element, `${name}`));
+    const element = this[s_Local];
+    const attr = findAttr(element, attrName(element, `${name}`));
 
-        if (attr === null) {
-            throw new DOMException(`There is no "${name}" attribute`, "NotFoundError");
-        }
+    if (attr === null) {
+        throw new DOMException(`There is no "${name}" attribute`, "NotFoundError");
+    }
 
-        const node = attrNode(element, attr);
+    const node = attrNode(element, attr);
 
-        removeAttr(element, attr);
+    removeAttr(element, attr);
 
-        return node;
+    return node;
     }
 
     removeNamedItemNS(namespace, local) {
-        need(arguments.length, 2, "NamedNodeMap.removeNamedItemNS");
+    need(arguments.length, 2, "NamedNodeMap.removeNamedItemNS");
 
-        const element = this[s_Local];
-        const attr = findAttrNS(element, namespace === "" || namespace === undefined ? null : namespace, `${local}`);
+    const element = this[s_Local];
+    const attr = findAttrNS(element, namespace === "" || namespace === undefined ? null : namespace, `${local}`);
 
-        if (attr === null) {
-            throw new DOMException(`There is no "${local}" attribute`, "NotFoundError");
-        }
+    if (attr === null) {
+        throw new DOMException(`There is no "${local}" attribute`, "NotFoundError");
+    }
 
-        const node = attrNode(element, attr);
+    const node = attrNode(element, attr);
 
-        removeAttr(element, attr);
+    removeAttr(element, attr);
 
-        return node;
+    return node;
     }
 }
 
@@ -2420,130 +2420,130 @@ arrayIteration(NamedNodeMap, false);
 
 const attributesHandler = {
     get(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                const item = target.item(index);
+        if (index != -1) {
+            const item = target.item(index);
 
-                return item === null ? undefined : item;
-            }
-
-            if (!(key in target)) {
-                const element = target[s_Local];
-                const attr = findAttr(element, attrName(element, key));
-
-                return attr === null ? undefined : attrNode(element, attr);
-            }
+            return item === null ? undefined : item;
         }
 
-        return Reflect.get(target, key, target);
+        if (!(key in target)) {
+            const element = target[s_Local];
+            const attr = findAttr(element, attrName(element, key));
+
+            return attr === null ? undefined : attrNode(element, attr);
+        }
+    }
+
+    return Reflect.get(target, key, target);
     },
 
     has(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                return index < target.length;
-            }
-
-            const element = target[s_Local];
-
-            if (findAttr(element, attrName(element, key)) !== null) {
-                return true;
-            }
+        if (index != -1) {
+            return index < target.length;
         }
 
-        return Reflect.has(target, key);
+        const element = target[s_Local];
+
+        if (findAttr(element, attrName(element, key)) !== null) {
+            return true;
+        }
+    }
+
+    return Reflect.has(target, key);
     },
 
     ownKeys(target) {
-        const element = target[s_Local];
-        const attrs = element[s_Attrs] || [];
-        const keys = attrs.map((attr, index) => String(index));
-        const html = element[s_NS] === HTML_NS && element[s_Doc][s_IsHTML];
+    const element = target[s_Local];
+    const attrs = element[s_Attrs] || [];
+    const keys = attrs.map((attr, index) => String(index));
+    const html = element[s_NS] === HTML_NS && element[s_Doc][s_IsHTML];
 
-        for (const attr of attrs) {
-            /* An attribute with an uppercase letter can't be found by its name */
-            if (!keys.includes(attr.name) && !(html && reUpper.test(attr.name))) {
-                keys.push(attr.name);
-            }
+    for (const attr of attrs) {
+        /* An attribute with an uppercase letter can't be found by its name */
+        if (!keys.includes(attr.name) && !(html && reUpper.test(attr.name))) {
+            keys.push(attr.name);
         }
+    }
 
-        for (const key of Reflect.ownKeys(target)) {
-            if (typeof key == "string" && !keys.includes(key)) {
-                keys.push(key);
-            }
+    for (const key of Reflect.ownKeys(target)) {
+        if (typeof key == "string" && !keys.includes(key)) {
+            keys.push(key);
         }
+    }
 
-        return keys;
+    return keys;
     },
 
     getOwnPropertyDescriptor(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                const item = target.item(index);
+        if (index != -1) {
+            const item = target.item(index);
 
-                return item === null ? undefined
-                                     : { value: item, writable: false, enumerable: true, configurable: true };
-            }
-
-            if (!Reflect.has(target, key)) {
-                const element = target[s_Local];
-                const attr = findAttr(element, attrName(element, key));
-
-                if (attr !== null) {
-                    return { value: attrNode(element, attr), writable: false, enumerable: false, configurable: true };
-                }
-            }
+            return item === null ? undefined
+                                 : { value: item, writable: false, enumerable: true, configurable: true };
         }
 
-        return typeof key == "symbol" ? undefined : Reflect.getOwnPropertyDescriptor(target, key);
+        if (!Reflect.has(target, key)) {
+            const element = target[s_Local];
+            const attr = findAttr(element, attrName(element, key));
+
+            if (attr !== null) {
+                return { value: attrNode(element, attr), writable: false, enumerable: false, configurable: true };
+            }
+        }
+    }
+
+    return typeof key == "symbol" ? undefined : Reflect.getOwnPropertyDescriptor(target, key);
     },
 
     set(target, key, value) {
-        if (typeof key == "string" && toIndex(key) != -1) {
-            return false;
-        }
+    if (typeof key == "string" && toIndex(key) != -1) {
+        return false;
+    }
 
-        return Reflect.set(target, key, value, target);
+    return Reflect.set(target, key, value, target);
     },
 
     defineProperty(target, key, descriptor) {
-        if (typeof key == "string" && toIndex(key) != -1) {
+    if (typeof key == "string" && toIndex(key) != -1) {
+        return false;
+    }
+
+    if (typeof key == "string" && !Reflect.has(target, key)) {
+        const element = target[s_Local];
+
+        if (findAttr(element, attrName(element, key)) !== null) {
             return false;
         }
+    }
 
-        if (typeof key == "string" && !Reflect.has(target, key)) {
-            const element = target[s_Local];
-
-            if (findAttr(element, attrName(element, key)) !== null) {
-                return false;
-            }
-        }
-
-        return Reflect.defineProperty(target, key, descriptor);
+    return Reflect.defineProperty(target, key, descriptor);
     },
 
     deleteProperty(target, key) {
-        if (typeof key == "string") {
-            const index = toIndex(key);
+    if (typeof key == "string") {
+        const index = toIndex(key);
 
-            if (index != -1) {
-                return index >= target.length;
-            }
-
-            const element = target[s_Local];
-
-            if (!Reflect.has(target, key) && findAttr(element, attrName(element, key)) !== null) {
-                return false;
-            }
+        if (index != -1) {
+            return index >= target.length;
         }
 
-        return Reflect.deleteProperty(target, key);
+        const element = target[s_Local];
+
+        if (!Reflect.has(target, key) && findAttr(element, attrName(element, key)) !== null) {
+            return false;
+        }
+    }
+
+    return Reflect.deleteProperty(target, key);
     }
 };
 
@@ -2561,11 +2561,11 @@ function parseTokens(value) {
     const tokens = [];
 
     if (value !== null && value !== "") {
-        for (const token of value.split(reSpaces)) {
-            if (token !== "" && !tokens.includes(token)) {
-                tokens.push(token);
-            }
+    for (const token of value.split(reSpaces)) {
+        if (token !== "" && !tokens.includes(token)) {
+            tokens.push(token);
         }
+    }
     }
 
     return tokens;
@@ -2575,11 +2575,11 @@ function tokenArg(token) {
     token = `${token}`;
 
     if (token === "") {
-        throw new DOMException("The token is empty", "SyntaxError");
+    throw new DOMException("The token is empty", "SyntaxError");
     }
 
     if (reSpace.test(token)) {
-        throw new DOMException("The token has spaces", "InvalidCharacterError");
+    throw new DOMException("The token has spaces", "InvalidCharacterError");
     }
 
     return token;
@@ -2587,135 +2587,135 @@ function tokenArg(token) {
 
 class DOMTokenList {
     constructor() {
-        throw illegal();
+    throw illegal();
     }
 
     get length() {
-        return itemsOf(this).length;
+    return itemsOf(this).length;
     }
 
     item(index) {
-        need(arguments.length, 1, "DOMTokenList.item");
+    need(arguments.length, 1, "DOMTokenList.item");
 
-        const tokens = itemsOf(this);
+    const tokens = itemsOf(this);
 
-        index >>>= 0;
+    index >>>= 0;
 
-        return index < tokens.length ? tokens[index] : null;
+    return index < tokens.length ? tokens[index] : null;
     }
 
     contains(token) {
-        need(arguments.length, 1, "DOMTokenList.contains");
+    need(arguments.length, 1, "DOMTokenList.contains");
 
-        return itemsOf(this).includes(`${token}`);
+    return itemsOf(this).includes(`${token}`);
     }
 
     add(...tokens) {
-        tokens = tokens.map(tokenArg);
+    tokens = tokens.map(tokenArg);
 
-        const current = itemsOf(this);
+    const current = itemsOf(this);
 
-        for (const token of tokens) {
-            if (!current.includes(token)) {
-                current.push(token);
-            }
+    for (const token of tokens) {
+        if (!current.includes(token)) {
+            current.push(token);
         }
+    }
 
-        updateTokens(this, current);
+    updateTokens(this, current);
     }
 
     remove(...tokens) {
-        tokens = tokens.map(tokenArg);
+    tokens = tokens.map(tokenArg);
 
-        updateTokens(this, itemsOf(this).filter((token) => !tokens.includes(token)));
+    updateTokens(this, itemsOf(this).filter((token) => !tokens.includes(token)));
     }
 
     toggle(token, force = undefined) {
-        need(arguments.length, 1, "DOMTokenList.toggle");
+    need(arguments.length, 1, "DOMTokenList.toggle");
 
-        token = tokenArg(token);
+    token = tokenArg(token);
 
-        const current = itemsOf(this);
-        const index = current.indexOf(token);
+    const current = itemsOf(this);
+    const index = current.indexOf(token);
 
-        if (index != -1) {
-            if (force === undefined || !force) {
-                current.splice(index, 1);
-                updateTokens(this, current);
-
-                return false;
-            }
-
-            return true;
-        }
-
-        if (force === undefined || force) {
-            current.push(token);
+    if (index != -1) {
+        if (force === undefined || !force) {
+            current.splice(index, 1);
             updateTokens(this, current);
 
-            return true;
-        }
-
-        return false;
-    }
-
-    replace(token, newToken) {
-        need(arguments.length, 2, "DOMTokenList.replace");
-
-        token = `${token}`;
-        newToken = `${newToken}`;
-
-        if (token === "" || newToken === "") {
-            throw new DOMException("The token is empty", "SyntaxError");
-        }
-
-        if (reSpace.test(token) || reSpace.test(newToken)) {
-            throw new DOMException("The token has spaces", "InvalidCharacterError");
-        }
-
-        const current = itemsOf(this);
-        const index = current.indexOf(token);
-
-        if (index == -1) {
             return false;
         }
 
-        const existing = current.indexOf(newToken);
+        return true;
+    }
 
-        if (existing == index) {
-            /* Replaced by itself */
-        } else if (existing == -1) {
-            current[index] = newToken;
-        } else if (existing < index) {
-            current.splice(index, 1);
-        } else {
-            current[index] = newToken;
-            current.splice(existing, 1);
-        }
-
+    if (force === undefined || force) {
+        current.push(token);
         updateTokens(this, current);
 
         return true;
     }
 
-    supports(token) {
-        need(arguments.length, 1, "DOMTokenList.supports");
+    return false;
+    }
 
-        throw new TypeError("DOMTokenList.supports: This attribute has no supported tokens");
+    replace(token, newToken) {
+    need(arguments.length, 2, "DOMTokenList.replace");
+
+    token = `${token}`;
+    newToken = `${newToken}`;
+
+    if (token === "" || newToken === "") {
+        throw new DOMException("The token is empty", "SyntaxError");
+    }
+
+    if (reSpace.test(token) || reSpace.test(newToken)) {
+        throw new DOMException("The token has spaces", "InvalidCharacterError");
+    }
+
+    const current = itemsOf(this);
+    const index = current.indexOf(token);
+
+    if (index == -1) {
+        return false;
+    }
+
+    const existing = current.indexOf(newToken);
+
+    if (existing == index) {
+        /* Replaced by itself */
+    } else if (existing == -1) {
+        current[index] = newToken;
+    } else if (existing < index) {
+        current.splice(index, 1);
+    } else {
+        current[index] = newToken;
+        current.splice(existing, 1);
+    }
+
+    updateTokens(this, current);
+
+    return true;
+    }
+
+    supports(token) {
+    need(arguments.length, 1, "DOMTokenList.supports");
+
+    throw new TypeError("DOMTokenList.supports: This attribute has no supported tokens");
     }
 
     get value() {
-        const value = getAttr(this[s_Local], this[s_Name]);
+    const value = getAttr(this[s_Local], this[s_Name]);
 
-        return value === null ? "" : value;
+    return value === null ? "" : value;
     }
 
     set value(value) {
-        setAttr(this[s_Local], this[s_Name], `${value}`);
+    setAttr(this[s_Local], this[s_Name], `${value}`);
     }
 
     toString() {
-        return this.value;
+    return this.value;
     }
 
 }
@@ -2728,7 +2728,7 @@ function updateTokens(list, tokens) {
 
     /* Nothing to remove from an attribute that isn't there */
     if (tokens.length == 0 && findAttr(element, name) === null) {
-        return;
+    return;
     }
 
     setAttr(element, name, tokens.join(" "));
@@ -2739,29 +2739,29 @@ function tokenList(element, name) {
     let lists = element[s_Lists];
 
     if (lists === null) {
-        lists = element[s_Lists] = new Map();
+    lists = element[s_Lists] = new Map();
     }
 
     let list = lists.get(name);
 
     if (list === undefined) {
-        const target = Object.create(DOMTokenList.prototype);
-        let seen;
+    const target = Object.create(DOMTokenList.prototype);
+    let seen;
 
-        target[s_Local] = element;
-        target[s_Name] = name;
-        target[s_Items] = [];
-        target[s_Update] = () => {
-            const value = getAttr(element, name);
+    target[s_Local] = element;
+    target[s_Name] = name;
+    target[s_Items] = [];
+    target[s_Update] = () => {
+        const value = getAttr(element, name);
 
-            if (value !== seen) {
-                target[s_Items] = parseTokens(value);
-                seen = value;
-            }
-        };
+        if (value !== seen) {
+            target[s_Items] = parseTokens(value);
+            seen = value;
+        }
+    };
 
-        list = new Proxy(target, liveHandler);
-        lists.set(name, list);
+    list = new Proxy(target, liveHandler);
+    lists.set(name, list);
     }
 
     return list;
@@ -2771,309 +2771,309 @@ function tokenList(element, name) {
 /* {{{ Element */
 class Element extends Node {
     constructor() {
-        super();
+    super();
 
-        this[s_Local] = "";
-        this[s_NS] = null;
-        this[s_Prefix] = null;
-        this[s_Name] = "";
-        this[s_TagName] = null;
-        this[s_Attrs] = null;
-        this[s_AttrMap] = null;
-        this[s_Lists] = null;
-        this[s_Collection] = null;
+    this[s_Local] = "";
+    this[s_NS] = null;
+    this[s_Prefix] = null;
+    this[s_Name] = "";
+    this[s_TagName] = null;
+    this[s_Attrs] = null;
+    this[s_AttrMap] = null;
+    this[s_Lists] = null;
+    this[s_Collection] = null;
     }
 
     get namespaceURI() {
-        return this[s_NS];
+    return this[s_NS];
     }
 
     get prefix() {
-        return this[s_Prefix];
+    return this[s_Prefix];
     }
 
     get localName() {
-        return this[s_Local];
+    return this[s_Local];
     }
 
     get tagName() {
-        return tagName(this);
+    return tagName(this);
     }
 
     get id() {
-        const value = getAttr(this, "id");
+    const value = getAttr(this, "id");
 
-        return value === null ? "" : value;
+    return value === null ? "" : value;
     }
 
     set id(value) {
-        setAttr(this, "id", `${value}`);
+    setAttr(this, "id", `${value}`);
     }
 
     get className() {
-        const value = getAttr(this, "class");
+    const value = getAttr(this, "class");
 
-        return value === null ? "" : value;
+    return value === null ? "" : value;
     }
 
     set className(value) {
-        setAttr(this, "class", `${value}`);
+    setAttr(this, "class", `${value}`);
     }
 
     get classList() {
-        return tokenList(this, "class");
+    return tokenList(this, "class");
     }
 
     set classList(value) {
-        setAttr(this, "class", `${value}`);
+    setAttr(this, "class", `${value}`);
     }
 
     get slot() {
-        const value = getAttr(this, "slot");
+    const value = getAttr(this, "slot");
 
-        return value === null ? "" : value;
+    return value === null ? "" : value;
     }
 
     set slot(value) {
-        setAttr(this, "slot", `${value}`);
+    setAttr(this, "slot", `${value}`);
     }
 
     hasAttributes() {
-        const attrs = this[s_Attrs];
+    const attrs = this[s_Attrs];
 
-        return attrs !== null && attrs.length > 0;
+    return attrs !== null && attrs.length > 0;
     }
 
     get attributes() {
-        let map = this[s_AttrMap];
+    let map = this[s_AttrMap];
 
-        if (map === null) {
-            const target = Object.create(NamedNodeMap.prototype);
+    if (map === null) {
+        const target = Object.create(NamedNodeMap.prototype);
 
-            target[s_Local] = this;
-            map = this[s_AttrMap] = new Proxy(target, attributesHandler);
-        }
+        target[s_Local] = this;
+        map = this[s_AttrMap] = new Proxy(target, attributesHandler);
+    }
 
-        return map;
+    return map;
     }
 
     getAttributeNames() {
-        const attrs = this[s_Attrs];
+    const attrs = this[s_Attrs];
 
-        return attrs === null ? [] : attrs.map((attr) => attr.name);
+    return attrs === null ? [] : attrs.map((attr) => attr.name);
     }
 
     getAttribute(name) {
-        need(arguments.length, 1, "Element.getAttribute");
+    need(arguments.length, 1, "Element.getAttribute");
 
-        const attr = findAttr(this, attrName(this, `${name}`));
+    const attr = findAttr(this, attrName(this, `${name}`));
 
-        return attr === null ? null : attr.value;
+    return attr === null ? null : attr.value;
     }
 
     getAttributeNS(namespace, local) {
-        need(arguments.length, 2, "Element.getAttributeNS");
+    need(arguments.length, 2, "Element.getAttributeNS");
 
-        const attr = findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
-                                          ? null : `${namespace}`, `${local}`);
+    const attr = findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
+                                      ? null : `${namespace}`, `${local}`);
 
-        return attr === null ? null : attr.value;
+    return attr === null ? null : attr.value;
     }
 
     setAttribute(name, value) {
-        need(arguments.length, 2, "Element.setAttribute");
+    need(arguments.length, 2, "Element.setAttribute");
 
-        name = `${name}`;
-        value = `${value}`;
+    name = `${name}`;
+    value = `${value}`;
 
-        if (!isValidAttributeName(name)) {
-            throw invalidCharacter("attribute name", name);
-        }
+    if (!isValidAttributeName(name)) {
+        throw invalidCharacter("attribute name", name);
+    }
 
-        name = attrName(this, name);
+    name = attrName(this, name);
 
-        const attr = findAttr(this, name);
+    const attr = findAttr(this, name);
 
-        if (attr === null) {
-            appendAttr(this, { ns: null, prefix: null, local: name, name, value, owner: null, node: null });
-        } else {
-            changeAttr(this, attr, value);
-        }
+    if (attr === null) {
+        appendAttr(this, { ns: null, prefix: null, local: name, name, value, owner: null, node: null });
+    } else {
+        changeAttr(this, attr, value);
+    }
     }
 
     setAttributeNS(namespace, name, value) {
-        need(arguments.length, 3, "Element.setAttributeNS");
+    need(arguments.length, 3, "Element.setAttributeNS");
 
-        const names = validateAndExtract(namespace, name, false);
+    const names = validateAndExtract(namespace, name, false);
 
-        value = `${value}`;
+    value = `${value}`;
 
-        const attr = findAttrNS(this, names.namespace, names.local);
+    const attr = findAttrNS(this, names.namespace, names.local);
 
-        if (attr === null) {
-            appendAttr(this, { ns: names.namespace, prefix: names.prefix, local: names.local, name: names.name,
-                               value, owner: null, node: null });
-        } else {
-            changeAttr(this, attr, value);
-        }
+    if (attr === null) {
+        appendAttr(this, { ns: names.namespace, prefix: names.prefix, local: names.local, name: names.name,
+                           value, owner: null, node: null });
+    } else {
+        changeAttr(this, attr, value);
+    }
     }
 
     removeAttribute(name) {
-        need(arguments.length, 1, "Element.removeAttribute");
+    need(arguments.length, 1, "Element.removeAttribute");
 
-        const attr = findAttr(this, attrName(this, `${name}`));
+    const attr = findAttr(this, attrName(this, `${name}`));
 
-        if (attr !== null) {
-            removeAttr(this, attr);
-        }
+    if (attr !== null) {
+        removeAttr(this, attr);
+    }
     }
 
     removeAttributeNS(namespace, local) {
-        need(arguments.length, 2, "Element.removeAttributeNS");
+    need(arguments.length, 2, "Element.removeAttributeNS");
 
-        const attr = findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
-                                          ? null : `${namespace}`, `${local}`);
+    const attr = findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
+                                      ? null : `${namespace}`, `${local}`);
 
-        if (attr !== null) {
-            removeAttr(this, attr);
-        }
+    if (attr !== null) {
+        removeAttr(this, attr);
+    }
     }
 
     toggleAttribute(name, force = undefined) {
-        need(arguments.length, 1, "Element.toggleAttribute");
+    need(arguments.length, 1, "Element.toggleAttribute");
 
-        name = `${name}`;
+    name = `${name}`;
 
-        if (!isValidAttributeName(name)) {
-            throw invalidCharacter("attribute name", name);
+    if (!isValidAttributeName(name)) {
+        throw invalidCharacter("attribute name", name);
+    }
+
+    name = attrName(this, name);
+
+    const attr = findAttr(this, name);
+
+    if (attr === null) {
+        if (force === undefined || force) {
+            appendAttr(this, { ns: null, prefix: null, local: name, name, value: "", owner: null, node: null });
+
+            return true;
         }
 
-        name = attrName(this, name);
+        return false;
+    }
 
-        const attr = findAttr(this, name);
+    if (force === undefined || !force) {
+        removeAttr(this, attr);
 
-        if (attr === null) {
-            if (force === undefined || force) {
-                appendAttr(this, { ns: null, prefix: null, local: name, name, value: "", owner: null, node: null });
+        return false;
+    }
 
-                return true;
-            }
-
-            return false;
-        }
-
-        if (force === undefined || !force) {
-            removeAttr(this, attr);
-
-            return false;
-        }
-
-        return true;
+    return true;
     }
 
     hasAttribute(name) {
-        need(arguments.length, 1, "Element.hasAttribute");
+    need(arguments.length, 1, "Element.hasAttribute");
 
-        return findAttr(this, attrName(this, `${name}`)) !== null;
+    return findAttr(this, attrName(this, `${name}`)) !== null;
     }
 
     hasAttributeNS(namespace, local) {
-        need(arguments.length, 2, "Element.hasAttributeNS");
+    need(arguments.length, 2, "Element.hasAttributeNS");
 
-        return findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
-                                    ? null : `${namespace}`, `${local}`) !== null;
+    return findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
+                                ? null : `${namespace}`, `${local}`) !== null;
     }
 
     getAttributeNode(name) {
-        need(arguments.length, 1, "Element.getAttributeNode");
+    need(arguments.length, 1, "Element.getAttributeNode");
 
-        const attr = findAttr(this, attrName(this, `${name}`));
+    const attr = findAttr(this, attrName(this, `${name}`));
 
-        return attr === null ? null : attrNode(this, attr);
+    return attr === null ? null : attrNode(this, attr);
     }
 
     getAttributeNodeNS(namespace, local) {
-        need(arguments.length, 2, "Element.getAttributeNodeNS");
+    need(arguments.length, 2, "Element.getAttributeNodeNS");
 
-        const attr = findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
-                                          ? null : `${namespace}`, `${local}`);
+    const attr = findAttrNS(this, namespace === "" || namespace === undefined || namespace === null
+                                      ? null : `${namespace}`, `${local}`);
 
-        return attr === null ? null : attrNode(this, attr);
+    return attr === null ? null : attrNode(this, attr);
     }
 
     setAttributeNode(attr) {
-        need(arguments.length, 1, "Element.setAttributeNode");
+    need(arguments.length, 1, "Element.setAttributeNode");
 
-        return setAttrNode(this, attrArg(attr, "Element.setAttributeNode"));
+    return setAttrNode(this, attrArg(attr, "Element.setAttributeNode"));
     }
 
     setAttributeNodeNS(attr) {
-        need(arguments.length, 1, "Element.setAttributeNodeNS");
+    need(arguments.length, 1, "Element.setAttributeNodeNS");
 
-        return setAttrNode(this, attrArg(attr, "Element.setAttributeNodeNS"));
+    return setAttrNode(this, attrArg(attr, "Element.setAttributeNodeNS"));
     }
 
     removeAttributeNode(attr) {
-        need(arguments.length, 1, "Element.removeAttributeNode");
+    need(arguments.length, 1, "Element.removeAttributeNode");
 
-        const record = attrArg(attr, "Element.removeAttributeNode")[s_Record];
+    const record = attrArg(attr, "Element.removeAttributeNode")[s_Record];
 
-        if (record.owner !== this) {
-            throw new DOMException("The attribute is not one of this element", "NotFoundError");
-        }
+    if (record.owner !== this) {
+        throw new DOMException("The attribute is not one of this element", "NotFoundError");
+    }
 
-        removeAttr(this, record);
+    removeAttr(this, record);
 
-        return attr;
+    return attr;
     }
 
     getElementsByTagName(name) {
-        need(arguments.length, 1, "Element.getElementsByTagName");
+    need(arguments.length, 1, "Element.getElementsByTagName");
 
-        return elementsByTagName(this, `${name}`);
+    return elementsByTagName(this, `${name}`);
     }
 
     getElementsByTagNameNS(namespace, local) {
-        need(arguments.length, 2, "Element.getElementsByTagNameNS");
+    need(arguments.length, 2, "Element.getElementsByTagNameNS");
 
-        return elementsByTagNameNS(this, namespace, `${local}`);
+    return elementsByTagNameNS(this, namespace, `${local}`);
     }
 
     getElementsByClassName(names) {
-        need(arguments.length, 1, "Element.getElementsByClassName");
+    need(arguments.length, 1, "Element.getElementsByClassName");
 
-        return elementsByClassName(this, `${names}`);
+    return elementsByClassName(this, `${names}`);
     }
 
     insertAdjacentElement(where, element) {
-        need(arguments.length, 2, "Element.insertAdjacentElement");
+    need(arguments.length, 2, "Element.insertAdjacentElement");
 
-        if (element === null || typeof element != "object" || element[s_NodeType] !== ELEMENT_NODE) {
-            throw new TypeError("Element.insertAdjacentElement: The argument is not an Element");
-        }
+    if (element === null || typeof element != "object" || element[s_NodeType] !== ELEMENT_NODE) {
+        throw new TypeError("Element.insertAdjacentElement: The argument is not an Element");
+    }
 
-        return insertAdjacent(this, `${where}`, element);
+    return insertAdjacent(this, `${where}`, element);
     }
 
     insertAdjacentText(where, data) {
-        need(arguments.length, 2, "Element.insertAdjacentText");
+    need(arguments.length, 2, "Element.insertAdjacentText");
 
-        insertAdjacent(this, `${where}`, createText(this[s_Doc], `${data}`));
+    insertAdjacent(this, `${where}`, createText(this[s_Doc], `${data}`));
     }
 
     /* An attribute without namespace was set (|value|), changed or removed (null) */
     [s_AttrChanged](name, oldValue, value) {
-        if (name === "id" && oldValue !== value && isConnected(this)) {
-            const doc = this[s_Doc];
+    if (name === "id" && oldValue !== value && isConnected(this)) {
+        const doc = this[s_Doc];
 
-            if (oldValue !== null && oldValue !== "") {
-                removeId(doc, oldValue, this);
-            }
-
-            if (value !== null && value !== "") {
-                addId(doc, value, this);
-            }
+        if (oldValue !== null && oldValue !== "") {
+            removeId(doc, oldValue, this);
         }
+
+        if (value !== null && value !== "") {
+            addId(doc, value, this);
+        }
+    }
     }
 }
 
@@ -3090,13 +3090,13 @@ function tagName(element) {
     let name = element[s_TagName];
 
     if (name === null) {
-        name = element[s_Name];
+    name = element[s_Name];
 
-        if (element[s_NS] === HTML_NS && element[s_Doc][s_IsHTML]) {
-            name = upper(name);
-        }
+    if (element[s_NS] === HTML_NS && element[s_Doc][s_IsHTML]) {
+        name = upper(name);
+    }
 
-        element[s_TagName] = name;
+    element[s_TagName] = name;
     }
 
     return name;
@@ -3106,16 +3106,16 @@ function insertAdjacent(element, where, node) {
     const parent = element[s_Parent];
 
     switch (lower(where)) {
-        case "beforebegin":
-            return parent === null ? null : preInsert(node, parent, element);
-        case "afterbegin":
-            return preInsert(node, element, element[s_First]);
-        case "beforeend":
-            return preInsert(node, element, null);
-        case "afterend":
-            return parent === null ? null : preInsert(node, parent, element[s_Next]);
-        default:
-            throw new DOMException(`"${where}" is not a position`, "SyntaxError");
+    case "beforebegin":
+        return parent === null ? null : preInsert(node, parent, element);
+    case "afterbegin":
+        return preInsert(node, element, element[s_First]);
+    case "beforeend":
+        return preInsert(node, element, null);
+    case "afterend":
+        return parent === null ? null : preInsert(node, parent, element[s_Next]);
+    default:
+        throw new DOMException(`"${where}" is not a position`, "SyntaxError");
     }
 }
 
@@ -3137,9 +3137,9 @@ function construct(cls, doc) {
 
 function descendants(root, items, test) {
     for (let node = root[s_First]; node !== null; node = following(node, root)) {
-        if (node[s_NodeType] === ELEMENT_NODE && test(node)) {
-            items.push(node);
-        }
+    if (node[s_NodeType] === ELEMENT_NODE && test(node)) {
+        items.push(node);
+    }
     }
 }
 
@@ -3149,13 +3149,13 @@ function subtreeList(root, test) {
 
 function elementsByTagName(root, name) {
     if (name === "*") {
-        return subtreeList(root, () => true);
+    return subtreeList(root, () => true);
     }
 
     const lowered = lower(name);
 
     return subtreeList(root, (element) => {
-        return element[s_Name] === (element[s_NS] === HTML_NS && element[s_Doc][s_IsHTML] ? lowered : name);
+    return element[s_Name] === (element[s_NS] === HTML_NS && element[s_Doc][s_IsHTML] ? lowered : name);
     });
 }
 
@@ -3163,7 +3163,7 @@ function elementsByTagNameNS(root, namespace, local) {
     namespace = namespace === "" || namespace === null || namespace === undefined ? null : `${namespace}`;
 
     return subtreeList(root, (element) => {
-        return (namespace === "*" || element[s_NS] === namespace) && (local === "*" || element[s_Local] === local);
+    return (namespace === "*" || element[s_NS] === namespace) && (local === "*" || element[s_Local] === local);
     });
 }
 
@@ -3171,19 +3171,19 @@ function elementsByClassName(root, names) {
     const classes = parseTokens(names);
 
     if (classes.length == 0) {
-        return subtreeList(root, () => false);
+    return subtreeList(root, () => false);
     }
 
     return subtreeList(root, (element) => {
-        const value = getAttr(element, "class");
+    const value = getAttr(element, "class");
 
-        if (value === null) {
-            return false;
-        }
+    if (value === null) {
+        return false;
+    }
 
-        const tokens = value.split(reSpaces);
+    const tokens = value.split(reSpaces);
 
-        return classes.every((name) => tokens.includes(name));
+    return classes.every((name) => tokens.includes(name));
     });
 }
 /* }}} */
@@ -3195,13 +3195,13 @@ function addId(doc, id, element) {
     const current = ids.get(id);
 
     if (current === undefined) {
-        ids.set(id, element);
+    ids.set(id, element);
     } else if (Array.isArray(current)) {
-        if (!current.includes(element)) {
-            current.push(element);
-        }
+    if (!current.includes(element)) {
+        current.push(element);
+    }
     } else if (current !== element) {
-        ids.set(id, [current, element]);
+    ids.set(id, [current, element]);
     }
 }
 
@@ -3210,17 +3210,17 @@ function removeId(doc, id, element) {
     const current = ids.get(id);
 
     if (current === element) {
-        ids.delete(id);
+    ids.delete(id);
     } else if (Array.isArray(current)) {
-        const index = current.indexOf(element);
+    const index = current.indexOf(element);
 
-        if (index != -1) {
-            current.splice(index, 1);
-        }
+    if (index != -1) {
+        current.splice(index, 1);
+    }
 
-        if (current.length == 1) {
-            ids.set(id, current[0]);
-        }
+    if (current.length == 1) {
+        ids.set(id, current[0]);
+    }
     }
 }
 
@@ -3228,64 +3228,59 @@ function elementById(doc, id) {
     const current = doc[s_Ids].get(id);
 
     if (current === undefined) {
-        return null;
+    return null;
     }
 
     if (!Array.isArray(current)) {
-        return current;
+    return current;
     }
 
     /* The first one in the tree */
     let first = current[0];
 
     for (let i = 1; i < current.length; i++) {
-        if (comparePosition(first, current[i]) & 2) {
-            first = current[i];
-        }
+    if (comparePosition(first, current[i]) & 2) {
+        first = current[i];
+    }
     }
 
     return first;
 }
 /* }}} */
 
-module.exports = {
-    Node, NodeList, HTMLCollection, CharacterData, Text, CDATASection, Comment, ProcessingInstruction,
-    DocumentFragment, DocumentType, Attr, NamedNodeMap, DOMTokenList, Element,
-
-    symbols: {
-        s_NodeType, s_Doc, s_Parent, s_First, s_Last, s_Prev, s_Next, s_ChildVersion, s_Data, s_Target, s_Local, s_NS,
-        s_Prefix, s_Name, s_TagName, s_Attrs, s_Record, s_PublicId, s_SystemId, s_Host, s_IsHTML, s_Ids, s_Observer,
-        s_AttrChanged, s_Inserted, s_Removed, s_ChildrenChanged, s_Cloned, s_CreateElement, s_Collection, s_Items,
-        s_TemplateDocument, s_Adopted
+const symbols = {
+    s_NodeType, s_Doc, s_Parent, s_First, s_Last, s_Prev, s_Next, s_ChildVersion, s_Data, s_Target, s_Local, s_NS,
+    s_Prefix, s_Name, s_TagName, s_Attrs, s_Record, s_PublicId, s_SystemId, s_Host, s_IsHTML, s_Ids, s_Observer,
+    s_AttrChanged, s_Inserted, s_Removed, s_ChildrenChanged, s_Cloned, s_CreateElement, s_Collection, s_Items,
+    s_TemplateDocument, s_Adopted
+};
+const constants = {
+    ELEMENT_NODE, ATTRIBUTE_NODE, TEXT_NODE, CDATA_SECTION_NODE, PROCESSING_INSTRUCTION_NODE, COMMENT_NODE,
+    DOCUMENT_NODE, DOCUMENT_TYPE_NODE, DOCUMENT_FRAGMENT_NODE, HTML_NS, SVG_NS, MATHML_NS, XML_NS, XMLNS_NS
+};
+const internals = {
+    initNode, construct, nameElement, illegal, need, nodeArg, nodeOrNull, mixin, parentNodeMembers,
+    parentUnscopables, liveList, staticList, itemsOf, liveHandler, toIndex,
+    following, followingSkip, rootOf, isConnected, isInclusiveAncestor, indexOf, countChildren, textOf,
+    preInsert, insert, remove, replace, replaceAll, adopt, clone, link, setDocument,
+    createText, createFragment, createDoctype, createCharacterData, createAttr,
+    isValidElementName, isValidAttributeName, validateAndExtract, invalidCharacter, reDoctype, lower, upper,
+    findAttr, findAttrNS, getAttr, setAttr, dropAttr, appendAttr, tokenList, parseTokens,
+    elementsByTagName, elementsByTagNameNS, elementsByClassName, elementById, descendants,
+    /* The next node to be constructed is one of |doc| */
+    begin(doc) {
+        constructing = doc;
     },
-
-    constants: {
-        ELEMENT_NODE, ATTRIBUTE_NODE, TEXT_NODE, CDATA_SECTION_NODE, PROCESSING_INSTRUCTION_NODE, COMMENT_NODE,
-        DOCUMENT_NODE, DOCUMENT_TYPE_NODE, DOCUMENT_FRAGMENT_NODE, HTML_NS, SVG_NS, MATHML_NS, XML_NS, XMLNS_NS
+    setMainDocument(doc) {
+        mainDocument = doc;
     },
-
-    /* For the classes of the documents and of the elements */
-    internals: {
-        initNode, construct, nameElement, illegal, need, nodeArg, nodeOrNull, mixin, parentNodeMembers,
-        parentUnscopables, liveList, staticList, itemsOf, liveHandler, toIndex,
-        following, followingSkip, rootOf, isConnected, isInclusiveAncestor, indexOf, countChildren, textOf,
-        preInsert, insert, remove, replace, replaceAll, adopt, clone, link, setDocument,
-        createText, createFragment, createDoctype, createCharacterData, createAttr,
-        isValidElementName, isValidAttributeName, validateAndExtract, invalidCharacter, reDoctype, lower, upper,
-        findAttr, findAttrNS, getAttr, setAttr, dropAttr, appendAttr, tokenList, parseTokens,
-        elementsByTagName, elementsByTagNameNS, elementsByClassName, elementById, descendants,
-        /* The next node to be constructed is one of |doc| */
-        begin(doc) {
-            constructing = doc;
-        },
-        setMainDocument(doc) {
-            mainDocument = doc;
-        },
-        treeVersion() {
-            return treeVersion;
-        },
-        changed() {
-            treeVersion++;
-        }
+    treeVersion() {
+        return treeVersion;
+    },
+    changed() {
+        treeVersion++;
     }
 };
+
+export { Node, NodeList, HTMLCollection, CharacterData, Text, CDATASection, Comment, ProcessingInstruction,
+    DocumentFragment, DocumentType, Attr, NamedNodeMap, DOMTokenList, Element, symbols, constants, internals };

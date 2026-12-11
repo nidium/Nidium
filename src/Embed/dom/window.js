@@ -10,13 +10,13 @@
     window (keys, focus) becomes events of the DOM.
 */
 
-const events = require("./events.js");
-const tree = require("./tree.js");
-const html = require("./html.js");
-const uievents = require("./uievents.js");
-const platform = require("./platform.js");
-const focusing = require("./focus.js");
-const editing = require("./editing.js");
+import * as events from "./events.js";
+import * as tree from "./tree.js";
+import * as html from "./html.js";
+import * as uievents from "./uievents.js";
+import * as platform from "./platform.js";
+import * as focusing from "./focus.js";
+import * as editing from "./editing.js";
 
 const { EventTarget, Event, defineEventHandler, finishInterface, fire } = events;
 const { s_Listeners } = events.symbols;
@@ -303,4 +303,4 @@ function loaded(doc) {
     fire(globalThis, new Event("load"));
 }
 
-module.exports = { Window, install, loaded };
+export { Window, install, loaded };

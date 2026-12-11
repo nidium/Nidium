@@ -1,79 +1,89 @@
 /*
- * Copyright 2017 Nidium Inc. All rights reserved.
- * Use of this source code is governed by a MIT license
- * that can be found in the LICENSE file.
- */
+   Copyright 2017 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
 
-/**
- * Defer creation of the layout once all assets are ready
- */
-document.readyState = "loading";
+/*
+    The first module of an application (NML::loadDefaultItems()), before the
+    scripts of its <assets>.
 
-/* <application dom="standard"> : the document is the one of src/Embed/dom */
+    The document is the one of the web (src/Embed/dom), filled with the
+    <layout> of the NML file once the assets are loaded. <application dom="none">
+    gives none: the document of nidium alone, with a canvas that fills the
+    window (document.canvas), for what draws its canvases itself.
+*/
+
+/* What the window has whatever the document is : events, navigator... */
+import "./dom/index.js";
+import * as standard from "./dom/standard.js";
+
+import "./additions/Context.js";
+import "./additions/HTTP.js";
+import "./additions/console.js";
+
 let standardDocument = null;
 
+/*
+    The assets are loaded : the layout is made (NML::onAssetsBlockReady()), then the module scripts of
+    <assets> run, as the deferred scripts of HTML do, then the document is loaded
+*/
 Object.defineProperty(window, "_onready", {
     configurable: false,
     writable: false,
     value: function(lst) {
         if (standardDocument !== null) {
-            /* Fires "ready" itself, as an event of the DOM */
             standardDocument.ready(lst);
+        }
+    }
+});
+
+Object.defineProperty(window, "_onloaded", {
+    configurable: false,
+    writable: false,
+    value: function() {
+        if (standardDocument !== null) {
+            /* Fires "ready" itself, as an event of the DOM */
+            standardDocument.loaded();
             return;
         }
 
-        document.canvas.inject(lst);
         document.readyState = "complete";
 
         window.emit("ready", {});
     }
 });
 
-/*
-    What the window has whatever the document is : events, navigator...
-*/
-require("./dom/index.js");
+/* A canvas of the size of the window, which follows it : what an application without DOM draws in */
+function bare() {
+    const root = new Canvas(window.innerWidth, window.innerHeight);
 
-/*
- * Preload and class extends
- */
-function __nidiumPreload(options, lst) {
-    if (options.dom == "standard") {
-        /* Neither the elements of the framework nor its components : they need its document */
-        standardDocument = require("./dom/standard.js");
-        standardDocument.install();
+    root.position = "absolute";
+    root.left = 0;
+    root.top = 0;
+    root.right = 0;
+    root.bottom = 0;
 
-        load("embed://additions/Context.js");
-        load("embed://additions/HTTP.js");
-        load("embed://additions/console.js");
+    document.addToRootCanvas(root);
+    document.readyState = "loading";
 
-        return;
-    }
-
-    /*
-        Load document.js first because it create document.canvas object
-    */
-    load("embed://additions/document.js");
-
-    if (options.html5) load("embed://html5.js");
-    if (options.debug) {
-        console.log("[Remote Debug] loading");
-        const rdebug = require("RemoteDebug");
-        rdebug.run();
-    }
-
-    /**
-     * Additions
-     */
-    load("embed://additions/Canvas.js");
-    load("embed://additions/Context.js");
-    load("embed://additions/NML.js");
-    load("embed://additions/HTTP.js");
-    load("embed://additions/console.js");
-    load("embed://additions/window.js");
-
-    /*
-     * Native UI Controls and NML tags
-     */
-    load("embed://framework/index.js");
+    Object.defineProperty(document, "canvas", {
+        enumerable: false, configurable: false, writable: false, value: root
+    });
 }
+
+/* Called by NML.cpp once this module ran, with the attributes of <application> */
+Object.defineProperty(globalThis, "__nidiumPreload", {
+    configurable: false,
+    writable: false,
+    enumerable: false,
+    value: function(options, lst) {
+        if (options.dom == "none") {
+            bare();
+            return;
+        }
+
+        standardDocument = standard;
+        standardDocument.install();
+    }
+});

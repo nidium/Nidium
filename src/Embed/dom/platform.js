@@ -10,9 +10,10 @@
     methods of console that nidium doesn't have natively.
 */
 
-const { Event, EventTarget, fire, defineEventHandler, finishInterface } = require("./events.js");
-const DOMException = require("./DOMException.js");
-const OS = require("OS");
+import { Event, EventTarget, fire, defineEventHandler, finishInterface } from "./events.js";
+import DOMException from "./DOMException.js";
+import OS from "OS";
+import * as uievents from "./uievents.js";
 
 /* {{{ ErrorEvent, reportError() */
 const s_Error = Symbol("error");
@@ -77,7 +78,7 @@ function fireError(error, promise = null) {
 
     try {
         if (promise !== null) {
-            const { PromiseRejectionEvent } = require("./uievents.js").interfaces;
+            const { PromiseRejectionEvent } = uievents.interfaces;
 
             handled = !fire(target, new PromiseRejectionEvent("unhandledrejection", {
                 cancelable: true, promise, reason: error
@@ -375,7 +376,5 @@ function extendConsole(console) {
 }
 /* }}} */
 
-module.exports = {
-    ErrorEvent, MessageEvent, MessagePort, MessageChannel, Navigator,
-    reportError, fireError, requestIdleCallback, cancelIdleCallback, extendConsole
-};
+export { ErrorEvent, MessageEvent, MessagePort, MessageChannel, Navigator, reportError, fireError,
+    requestIdleCallback, cancelIdleCallback, extendConsole };

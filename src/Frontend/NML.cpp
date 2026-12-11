@@ -104,6 +104,8 @@ void NML::loadDefaultItems()
     Assets::Item *preload = new Assets::Item("embed://preload.js",
                                              Assets::Item::ITEM_SCRIPT, m_Net);
     preload->setTagName("__NidiumPreload__");
+    /* A module: it imports the DOM (src/Embed/dom) */
+    preload->m_IsModule = true;
 
     m_Assets->addToPendingList(preload);
 }
@@ -270,8 +272,7 @@ JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
                 }
 
                 if (!strncasecmp(child->name(), CONST_STR_LEN("script"))
-                        || !strncasecmp(child->name(), CONST_STR_LEN("template"))
-                        || !strncasecmp(child->name(), CONST_STR_LEN("nss"))) {
+                        || !strncasecmp(child->name(), CONST_STR_LEN("template"))) {
                     JS::RootedObject objChildren(cx, JS_NewPlainObject(cx));
                     JS::RootedObject childrenArray(cx, JS::NewArrayObject(cx, 1));
                     JS::RootedString typeStr(cx, NODE_STR("textNode", 8));
@@ -448,7 +449,14 @@ void NML::onAssetsItemReady(Assets::Item *item)
 
         switch (item->m_FileType) {
             case Assets::Item::ITEM_SCRIPT: {
-                if (item->m_IsModule) {
+                const bool preload
+                    = strcmp(item->getTagName(), "__NidiumPreload__") == 0;
+
+                if (item->m_IsModule && !preload) {
+                    m_DeferredModules.push_back({ std::string((const char *)data, len),
+                                                  item->getName(),
+                                                  item->m_IsInline });
+                } else if (item->m_IsModule) {
                     m_Njs->LoadModuleContent((char *)data, len, item->getName(),
                                              item->m_IsInline);
                 } else {
@@ -456,7 +464,7 @@ void NML::onAssetsItemReady(Assets::Item *item)
                                              item->getName());
                 }
 
-                if (strcmp(item->getTagName(), "__NidiumPreload__") == 0) {
+                if (preload) {
                     JSContext *cx = m_Njs->getJSContext();
                     JS::RootedObject gbl(cx, JS::CurrentGlobalOrNull(cx));
                     JS::RootedValueArray<2> args(cx);
@@ -483,16 +491,6 @@ void NML::onAssetsItemReady(Assets::Item *item)
 
                 break;
             }
-            case Assets::Item::ITEM_NSS: {
-                JSDocument *jdoc = JSDocument::GetInstanceSingleton();
-                if (jdoc == NULL) {
-                    return;
-                }
-                // TODO: new style cast
-                jdoc->populateStyle(m_Njs->m_Cx, (const char *)(data), len,
-                                    item->getName());
-                break;
-            }
             default:
                 break;
         }
@@ -512,7 +510,24 @@ static void NML_onAssetsItemRead(Assets::Item *item, void *arg)
 void NML::onAssetsBlockReady(Assets *asset)
 {
     JS::RootedObject lstObj(m_Njs->m_Cx, m_JSObjectLST);
-    JSWindow::GetObject(m_Njs)->onReady(lstObj);
+    JSWindow *window = JSWindow::GetObject(m_Njs);
+
+    /* The layout is made */
+    window->onReady(lstObj);
+
+    /*
+        Then the module scripts run, in order. The ones that import over HTTP
+        or wait (top-level await) end later: nothing waits for them.
+    */
+    std::vector<DeferredModule> modules;
+    modules.swap(m_DeferredModules);
+
+    for (DeferredModule &module : modules) {
+        m_Njs->LoadModuleContent(module.source.data(), module.source.size(),
+                                 module.name.c_str(), module.isInline);
+    }
+
+    window->onLoaded();
 }
 
 static void NML_onAssetsReady(Assets *assets, void *arg)
@@ -636,8 +651,6 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
 
             item->m_FileType = Assets::Item::ITEM_SCRIPT;
             item->m_IsModule = type && strcasecmp(type->value(), "module") == 0;
-        } else if (!strncasecmp(child->name(), CONST_STR_LEN("style"))) {
-            item->m_FileType = Assets::Item::ITEM_NSS;
         }
         // ndm_logf(NDM_LOG_DEBUG, "NML", "Node : %s", child->name());
     }

@@ -104,4 +104,6 @@ function clear() {
     cache.clear();
 }
 
-module.exports = { get, clear, available: NativeImage !== null, LOADING, READY, FAILED };
+const available = NativeImage !== null;
+
+export { get, clear, available, LOADING, READY, FAILED };

@@ -10,7 +10,7 @@
     constructor is given. What fires them is elsewhere.
 */
 
-const events = require("./events.js");
+import * as events from "./events.js";
 
 const { Event, finishInterface } = events;
 const { s_Flags } = events.symbols;
@@ -157,11 +157,11 @@ function readModifiers(event, init) {
     const states = [];
 
     if (init !== undefined && init !== null) {
-        for (const member of Object.keys(modifierStates)) {
-            if (init[member]) {
-                states.push(modifierStates[member]);
-            }
+    for (const member of Object.keys(modifierStates)) {
+        if (init[member]) {
+            states.push(modifierStates[member]);
         }
+    }
     }
 
     event[s_Modifiers] = states;
@@ -169,17 +169,17 @@ function readModifiers(event, init) {
 
 function getModifierState(key) {
     if (arguments.length == 0) {
-        throw new TypeError("getModifierState: At least 1 argument required, but only 0 passed");
+    throw new TypeError("getModifierState: At least 1 argument required, but only 0 passed");
     }
 
     const values = this[s_Values];
 
     switch (`${key}`) {
-        case "Control": return values.ctrlKey;
-        case "Shift": return values.shiftKey;
-        case "Alt": return values.altKey;
-        case "Meta": return values.metaKey;
-        default: return this[s_Modifiers].includes(`${key}`);
+    case "Control": return values.ctrlKey;
+    case "Shift": return values.shiftKey;
+    case "Alt": return values.altKey;
+    case "Meta": return values.metaKey;
+    default: return this[s_Modifiers].includes(`${key}`);
     }
 }
 /* }}} */
@@ -187,63 +187,63 @@ function getModifierState(key) {
 /* {{{ MouseEvent, WheelEvent, PointerEvent */
 class MouseEvent extends UIEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "MouseEvent");
-        super(type, init);
-        readMouse(this, init);
-        readModifiers(this, init);
+    need(arguments.length, "MouseEvent");
+    super(type, init);
+    readMouse(this, init);
+    readModifiers(this, init);
     }
 
     get pageX() {
-        return this[s_Values].clientX;
+    return this[s_Values].clientX;
     }
 
     get pageY() {
-        return this[s_Values].clientY;
+    return this[s_Values].clientY;
     }
 
     get x() {
-        return this[s_Values].clientX;
+    return this[s_Values].clientX;
     }
 
     get y() {
-        return this[s_Values].clientY;
+    return this[s_Values].clientY;
     }
 
     /* Relative to the target : set by what fires the event when it knows where the target is */
     get offsetX() {
-        const offset = this[s_Values].offsetX;
+    const offset = this[s_Values].offsetX;
 
-        return offset === undefined ? this[s_Values].clientX : offset;
+    return offset === undefined ? this[s_Values].clientX : offset;
     }
 
     get offsetY() {
-        const offset = this[s_Values].offsetY;
+    const offset = this[s_Values].offsetY;
 
-        return offset === undefined ? this[s_Values].clientY : offset;
+    return offset === undefined ? this[s_Values].clientY : offset;
     }
 
     get layerX() {
-        return this.offsetX;
+    return this.offsetX;
     }
 
     get layerY() {
-        return this.offsetY;
+    return this.offsetY;
     }
 
     initMouseEvent(type, bubbles = false, cancelable = false, view = null, detail = 0, screenX = 0, screenY = 0,
-                   clientX = 0, clientY = 0, ctrlKey = false, altKey = false, shiftKey = false, metaKey = false,
-                   button = 0, relatedTarget = null) {
-        if (this[s_Flags] & 256) {
-            return;
-        }
+               clientX = 0, clientY = 0, ctrlKey = false, altKey = false, shiftKey = false, metaKey = false,
+               button = 0, relatedTarget = null) {
+    if (this[s_Flags] & 256) {
+        return;
+    }
 
-        this.initUIEvent(type, bubbles, cancelable, view, detail);
+    this.initUIEvent(type, bubbles, cancelable, view, detail);
 
-        Object.assign(this[s_Values], {
-            screenX: screenX | 0, screenY: screenY | 0, clientX: clientX | 0, clientY: clientY | 0,
-            ctrlKey: Boolean(ctrlKey), altKey: Boolean(altKey), shiftKey: Boolean(shiftKey),
-            metaKey: Boolean(metaKey), button: button | 0, relatedTarget
-        });
+    Object.assign(this[s_Values], {
+        screenX: screenX | 0, screenY: screenY | 0, clientX: clientX | 0, clientY: clientY | 0,
+        ctrlKey: Boolean(ctrlKey), altKey: Boolean(altKey), shiftKey: Boolean(shiftKey),
+        metaKey: Boolean(metaKey), button: button | 0, relatedTarget
+    });
     }
 }
 
@@ -260,9 +260,9 @@ finishInterface(MouseEvent, "MouseEvent");
 
 class WheelEvent extends MouseEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "WheelEvent");
-        super(type, init);
-        readWheel(this, init);
+    need(arguments.length, "WheelEvent");
+    super(type, init);
+    readWheel(this, init);
     }
 }
 
@@ -279,17 +279,17 @@ finishInterface(WheelEvent, "WheelEvent");
 
 class PointerEvent extends MouseEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "PointerEvent");
-        super(type, init);
-        readPointer(this, init);
+    need(arguments.length, "PointerEvent");
+    super(type, init);
+    readPointer(this, init);
     }
 
     getCoalescedEvents() {
-        return [];
+    return [];
     }
 
     getPredictedEvents() {
-        return [];
+    return [];
     }
 }
 
@@ -306,24 +306,24 @@ finishInterface(PointerEvent, "PointerEvent");
 /* {{{ KeyboardEvent, InputEvent, CompositionEvent, FocusEvent */
 class KeyboardEvent extends UIEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "KeyboardEvent");
-        super(type, init);
-        readKeyboard(this, init);
-        readModifiers(this, init);
+    need(arguments.length, "KeyboardEvent");
+    super(type, init);
+    readKeyboard(this, init);
+    readModifiers(this, init);
     }
 
     initKeyboardEvent(type, bubbles = false, cancelable = false, view = null, key = "", location = 0,
-                      ctrlKey = false, altKey = false, shiftKey = false, metaKey = false) {
-        if (this[s_Flags] & 256) {
-            return;
-        }
+                  ctrlKey = false, altKey = false, shiftKey = false, metaKey = false) {
+    if (this[s_Flags] & 256) {
+        return;
+    }
 
-        this.initUIEvent(type, bubbles, cancelable, view, 0);
+    this.initUIEvent(type, bubbles, cancelable, view, 0);
 
-        Object.assign(this[s_Values], {
-            key: `${key}`, location: location >>> 0, ctrlKey: Boolean(ctrlKey), altKey: Boolean(altKey),
-            shiftKey: Boolean(shiftKey), metaKey: Boolean(metaKey)
-        });
+    Object.assign(this[s_Values], {
+        key: `${key}`, location: location >>> 0, ctrlKey: Boolean(ctrlKey), altKey: Boolean(altKey),
+        shiftKey: Boolean(shiftKey), metaKey: Boolean(metaKey)
+    });
     }
 }
 
@@ -335,7 +335,7 @@ const readKeyboard = attributes(KeyboardEvent, {
 });
 
 for (const [name, value] of [["DOM_KEY_LOCATION_STANDARD", 0], ["DOM_KEY_LOCATION_LEFT", 1],
-                             ["DOM_KEY_LOCATION_RIGHT", 2], ["DOM_KEY_LOCATION_NUMPAD", 3]]) {
+                         ["DOM_KEY_LOCATION_RIGHT", 2], ["DOM_KEY_LOCATION_NUMPAD", 3]]) {
     Object.defineProperty(KeyboardEvent, name, { value, enumerable: true });
     Object.defineProperty(KeyboardEvent.prototype, name, { value, enumerable: true });
 }
@@ -344,17 +344,17 @@ finishInterface(KeyboardEvent, "KeyboardEvent");
 
 class InputEvent extends UIEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "InputEvent");
-        super(type, init);
-        readInput(this, init);
+    need(arguments.length, "InputEvent");
+    super(type, init);
+    readInput(this, init);
     }
 
     get dataTransfer() {
-        return null;
+    return null;
     }
 
     getTargetRanges() {
-        return [];
+    return [];
     }
 }
 
@@ -366,18 +366,18 @@ finishInterface(InputEvent, "InputEvent");
 
 class CompositionEvent extends UIEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "CompositionEvent");
-        super(type, init);
-        readComposition(this, init);
+    need(arguments.length, "CompositionEvent");
+    super(type, init);
+    readComposition(this, init);
     }
 
     initCompositionEvent(type, bubbles = false, cancelable = false, view = null, data = "") {
-        if (this[s_Flags] & 256) {
-            return;
-        }
+    if (this[s_Flags] & 256) {
+        return;
+    }
 
-        this.initUIEvent(type, bubbles, cancelable, view, 0);
-        this[s_Values].data = `${data}`;
+    this.initUIEvent(type, bubbles, cancelable, view, 0);
+    this[s_Values].data = `${data}`;
     }
 }
 
@@ -387,9 +387,9 @@ finishInterface(CompositionEvent, "CompositionEvent");
 
 class FocusEvent extends UIEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "FocusEvent");
-        super(type, init);
-        readFocus(this, init);
+    need(arguments.length, "FocusEvent");
+    super(type, init);
+    readFocus(this, init);
     }
 }
 
@@ -410,35 +410,35 @@ function formatOf(format) {
 /* What a "copy", "cut" or "paste" event carries : strings by their type, text is "text/plain" */
 class DataTransfer {
     constructor() {
-        this[s_Data] = new Map();
-        this.dropEffect = "none";
-        this.effectAllowed = "none";
+    this[s_Data] = new Map();
+    this.dropEffect = "none";
+    this.effectAllowed = "none";
     }
 
     get types() {
-        return [...this[s_Data].keys()];
+    return [...this[s_Data].keys()];
     }
 
     get files() {
-        return [];
+    return [];
     }
 
     getData(format) {
-        const data = this[s_Data].get(formatOf(format));
+    const data = this[s_Data].get(formatOf(format));
 
-        return data === undefined ? "" : data;
+    return data === undefined ? "" : data;
     }
 
     setData(format, data) {
-        this[s_Data].set(formatOf(format), `${data}`);
+    this[s_Data].set(formatOf(format), `${data}`);
     }
 
     clearData(format = undefined) {
-        if (format === undefined) {
-            this[s_Data].clear();
-        } else {
-            this[s_Data].delete(formatOf(format));
-        }
+    if (format === undefined) {
+        this[s_Data].clear();
+    } else {
+        this[s_Data].delete(formatOf(format));
+    }
     }
 }
 
@@ -446,9 +446,9 @@ finishInterface(DataTransfer, "DataTransfer");
 
 class ClipboardEvent extends Event {
     constructor(type, init = undefined) {
-        need(arguments.length, "ClipboardEvent");
-        super(type, init);
-        readClipboard(this, init);
+    need(arguments.length, "ClipboardEvent");
+    super(type, init);
+    readClipboard(this, init);
     }
 }
 
@@ -460,23 +460,23 @@ finishInterface(ClipboardEvent, "ClipboardEvent");
 /* {{{ Touches */
 class Touch {
     constructor(init) {
-        if (arguments.length == 0 || init === null || typeof init != "object") {
-            throw new TypeError("Touch constructor: The argument is not a dictionary");
-        }
+    if (arguments.length == 0 || init === null || typeof init != "object") {
+        throw new TypeError("Touch constructor: The argument is not a dictionary");
+    }
 
-        if (init.identifier === undefined || init.target === undefined) {
-            throw new TypeError("Touch constructor: identifier and target are required");
-        }
+    if (init.identifier === undefined || init.target === undefined) {
+        throw new TypeError("Touch constructor: identifier and target are required");
+    }
 
-        readTouch(this, init);
+    readTouch(this, init);
     }
 
     get pageX() {
-        return this[s_Values].clientX;
+    return this[s_Values].clientX;
     }
 
     get pageY() {
-        return this[s_Values].clientY;
+    return this[s_Values].clientY;
     }
 }
 
@@ -490,10 +490,10 @@ finishInterface(Touch, "Touch");
 
 class TouchEvent extends UIEvent {
     constructor(type, init = undefined) {
-        need(arguments.length, "TouchEvent");
-        super(type, init);
-        readTouches(this, init);
-        readModifiers(this, init);
+    need(arguments.length, "TouchEvent");
+    super(type, init);
+    readTouches(this, init);
+    readModifiers(this, init);
     }
 }
 
@@ -509,9 +509,9 @@ finishInterface(TouchEvent, "TouchEvent");
 /* {{{ Others */
 class SubmitEvent extends Event {
     constructor(type, init = undefined) {
-        need(arguments.length, "SubmitEvent");
-        super(type, init);
-        readSubmit(this, init);
+    need(arguments.length, "SubmitEvent");
+    super(type, init);
+    readSubmit(this, init);
     }
 }
 
@@ -521,9 +521,9 @@ finishInterface(SubmitEvent, "SubmitEvent");
 
 class ProgressEvent extends Event {
     constructor(type, init = undefined) {
-        need(arguments.length, "ProgressEvent");
-        super(type, init);
-        readProgress(this, init);
+    need(arguments.length, "ProgressEvent");
+    super(type, init);
+    readProgress(this, init);
     }
 }
 
@@ -535,9 +535,9 @@ finishInterface(ProgressEvent, "ProgressEvent");
 
 class AnimationEvent extends Event {
     constructor(type, init = undefined) {
-        need(arguments.length, "AnimationEvent");
-        super(type, init);
-        readAnimation(this, init);
+    need(arguments.length, "AnimationEvent");
+    super(type, init);
+    readAnimation(this, init);
     }
 }
 
@@ -550,9 +550,9 @@ finishInterface(AnimationEvent, "AnimationEvent");
 /* The events of a <canvas> whose WebGL context is lost or restored */
 class WebGLContextEvent extends Event {
     constructor(type, init = undefined) {
-        need(arguments.length, "WebGLContextEvent");
-        super(type, init);
-        readContextEvent(this, init);
+    need(arguments.length, "WebGLContextEvent");
+    super(type, init);
+    readContextEvent(this, init);
     }
 }
 
@@ -562,9 +562,9 @@ finishInterface(WebGLContextEvent, "WebGLContextEvent");
 
 class TransitionEvent extends Event {
     constructor(type, init = undefined) {
-        need(arguments.length, "TransitionEvent");
-        super(type, init);
-        readTransition(this, init);
+    need(arguments.length, "TransitionEvent");
+    super(type, init);
+    readTransition(this, init);
     }
 }
 
@@ -576,12 +576,12 @@ finishInterface(TransitionEvent, "TransitionEvent");
 
 class PromiseRejectionEvent extends Event {
     constructor(type, init) {
-        if (arguments.length < 2 || init === null || typeof init != "object" || init.promise === undefined) {
-            throw new TypeError("PromiseRejectionEvent constructor: A promise is required");
-        }
+    if (arguments.length < 2 || init === null || typeof init != "object" || init.promise === undefined) {
+        throw new TypeError("PromiseRejectionEvent constructor: A promise is required");
+    }
 
-        super(type, init);
-        readRejection(this, init);
+    super(type, init);
+    readRejection(this, init);
     }
 }
 
@@ -598,12 +598,11 @@ function setOffset(event, x, y) {
     event[s_Values].offsetY = y;
 }
 
-module.exports = {
-    interfaces: {
-        UIEvent, MouseEvent, WheelEvent, PointerEvent, KeyboardEvent, InputEvent, CompositionEvent, FocusEvent,
-        ClipboardEvent, DataTransfer,
-        Touch, TouchEvent, SubmitEvent, ProgressEvent, AnimationEvent, TransitionEvent, PromiseRejectionEvent,
-        WebGLContextEvent
-    },
-    setOffset
+const interfaces = {
+    UIEvent, MouseEvent, WheelEvent, PointerEvent, KeyboardEvent, InputEvent, CompositionEvent, FocusEvent,
+    ClipboardEvent, DataTransfer,
+    Touch, TouchEvent, SubmitEvent, ProgressEvent, AnimationEvent, TransitionEvent, PromiseRejectionEvent,
+    WebGLContextEvent
 };
+
+export { interfaces, setOffset };

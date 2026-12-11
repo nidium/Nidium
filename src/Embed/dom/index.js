@@ -9,10 +9,10 @@
     window what doesn't depend on the document : it is always loaded.
 */
 
-const DOMException = require("./DOMException.js");
-const events = require("./events.js");
-const platform = require("./platform.js");
-const uievents = require("./uievents.js");
+import DOMException from "./DOMException.js";
+import * as events from "./events.js";
+import * as platform from "./platform.js";
+import * as uievents from "./uievents.js";
 
 function expose(name, value) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: false });

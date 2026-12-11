@@ -11,9 +11,9 @@
     shorthands, the values) is the business of what computes the styles.
 */
 
-const DOMException = require("./DOMException.js");
-const tree = require("./tree.js");
-const values = require("./cssvalues.js");
+import DOMException from "./DOMException.js";
+import * as tree from "./tree.js";
+import * as values from "./cssvalues.js";
 
 const { getAttr, setAttr } = tree.internals;
 
@@ -513,8 +513,7 @@ function inlineDeclarations(element) {
     return declarationsOf(style);
 }
 
-module.exports = {
-    CSSStyleDeclaration, inlineStyle, inlineDeclarations, parseDeclarations, serialize, properties, supported,
-    createRuleStyle, createComputedStyle,
-    symbols: { s_Style, s_Declarations }
-};
+const symbols = { s_Style, s_Declarations };
+
+export { CSSStyleDeclaration, inlineStyle, inlineDeclarations, parseDeclarations, serialize, properties, supported,
+    createRuleStyle, createComputedStyle, symbols };

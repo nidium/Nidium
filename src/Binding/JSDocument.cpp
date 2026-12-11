@@ -370,27 +370,6 @@ bool JSDocument::JS_showFPS(JSContext *cx, JS::CallArgs &args)
 }
 
 
-bool JSDocument::populateStyle(JSContext *cx,
-                               const char *data,
-                               size_t len,
-                               const char *filename)
-{
-    if (!m_Stylesheet) {
-        return false;
-    }
-
-    JS::RootedValue ret(cx);
-    if (!NidiumJS::LoadScriptReturn(cx, data, len, filename, &ret)) {
-        return false;
-    }
-
-    JS::RootedObject style(cx, m_Stylesheet);
-    JS::RootedObject jret(cx, ret.toObjectOrNull());
-    NidiumJS::CopyProperties(cx, jret, &style);
-
-    return true;
-}
-
 // todo destroy with Hash cleaner
 bool JSDocument::loadFont(const char *path,
                           const char *name,
@@ -527,24 +506,11 @@ JSFunctionSpec *JSDocument::ListMethods()
 // {{{ Registration
 JSObject *JSDocument::RegisterObject(JSContext *cx)
 {
-    JSDocument::ExposeClass(cx, "NidiumDocument",
-        NIDIUM_JSCLASS_HAS_SLOTS(1));
+    JSDocument::ExposeClass(cx, "NidiumDocument");
 
     JSDocument *jdoc = new JSDocument();
     JS::RootedObject documentObj(cx,
         JSDocument::CreateUniqueInstance(cx, jdoc, "document"));
-
-    JS::RootedObject styleObj(
-        cx, JS_NewPlainObject(cx));
-
-    jdoc->m_Stylesheet = styleObj;
-
-    JS::RootedValue objV(cx, JS::ObjectOrNullValue(jdoc->m_Stylesheet));
-
-    /* implicitly root m_Stylesheet */
-    JSUtils::SetSlot(documentObj, 0, objV);
-
-    JS_SetProperty(cx, documentObj, "stylesheet", objV);
 
     return documentObj;
 }
