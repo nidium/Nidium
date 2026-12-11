@@ -41,7 +41,7 @@ interface EXT_blend_minmax {
 
 // }}}
 
-// {{{ EXT_clip_control (extension, WebGL 1.0)
+// {{{ EXT_clip_control (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_clip_control {
     const GLenum LOWER_LEFT_EXT = 0x8CA1;
@@ -64,7 +64,7 @@ interface EXT_color_buffer_float {
 }; // interface EXT_color_buffer_float
 // }}}
 
-// {{{ EXT_color_buffer_half_float (extension, WebGL 1.0)
+// {{{ EXT_color_buffer_half_float (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_color_buffer_half_float {
   const GLenum RGBA16F_EXT = 0x881A;
@@ -82,7 +82,7 @@ interface EXT_conservative_depth {
 
 // }}}
 
-// {{{ EXT_depth_clamp (extension, WebGL 1.0)
+// {{{ EXT_depth_clamp (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_depth_clamp {
     const GLenum DEPTH_CLAMP_EXT = 0x864F;
@@ -90,7 +90,7 @@ interface EXT_depth_clamp {
 
 // }}}
 
-// {{{ EXT_disjoint_timer_query (extension, WebGL 1.0)
+// {{{ EXT_disjoint_timer_query (extension, WebGL 1.0, 2.0)
 typedef unsigned long long GLuint64EXT;
 
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
@@ -132,7 +132,7 @@ interface EXT_disjoint_timer_query_webgl2 {
 
 // }}}
 
-// {{{ EXT_float_blend (extension, WebGL 1.0)
+// {{{ EXT_float_blend (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_float_blend {
 }; // interface EXT_float_blend
@@ -145,7 +145,7 @@ interface EXT_float_blend {
 
 // }}}
 
-// {{{ EXT_polygon_offset_clamp (extension, WebGL 1.0)
+// {{{ EXT_polygon_offset_clamp (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_polygon_offset_clamp {
     const GLenum POLYGON_OFFSET_CLAMP_EXT = 0x8E1B;
@@ -180,7 +180,7 @@ interface EXT_render_snorm {
 
 // }}}
 
-// {{{ EXT_texture_compression_bptc (extension, WebGL 1.0)
+// {{{ EXT_texture_compression_bptc (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_texture_compression_bptc {
     const GLenum COMPRESSED_RGBA_BPTC_UNORM_EXT = 0x8E8C;
@@ -191,7 +191,7 @@ interface EXT_texture_compression_bptc {
 
 // }}}
 
-// {{{ EXT_texture_compression_rgtc (extension, WebGL 1.0)
+// {{{ EXT_texture_compression_rgtc (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_texture_compression_rgtc {
     const GLenum COMPRESSED_RED_RGTC1_EXT = 0x8DBB;
@@ -202,7 +202,7 @@ interface EXT_texture_compression_rgtc {
 
 // }}}
 
-// {{{ EXT_texture_filter_anisotropic (ratified, WebGL 1.0)
+// {{{ EXT_texture_filter_anisotropic (ratified, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_texture_filter_anisotropic {
   const GLenum TEXTURE_MAX_ANISOTROPY_EXT       = 0x84FE;
@@ -211,7 +211,7 @@ interface EXT_texture_filter_anisotropic {
 
 // }}}
 
-// {{{ EXT_texture_mirror_clamp_to_edge (extension, WebGL 1.0)
+// {{{ EXT_texture_mirror_clamp_to_edge (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface EXT_texture_mirror_clamp_to_edge {
     const GLenum MIRROR_CLAMP_TO_EDGE_EXT = 0x8743;
@@ -234,7 +234,7 @@ interface EXT_texture_norm16 {
 
 // }}}
 
-// {{{ KHR_parallel_shader_compile (extension, WebGL 1.0)
+// {{{ KHR_parallel_shader_compile (extension, WebGL 1.0, 2.0)
     [Exposed=(Window,Worker), LegacyNoInterfaceObject]
     interface KHR_parallel_shader_compile {
       const GLenum COMPLETION_STATUS_KHR                = 0x91B1;
@@ -318,7 +318,7 @@ interface OES_standard_derivatives {
 interface OES_texture_float { };
 // }}}
 
-// {{{ OES_texture_float_linear (ratified, WebGL 1.0)
+// {{{ OES_texture_float_linear (ratified, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface OES_texture_float_linear { };
 // }}}
@@ -365,7 +365,7 @@ interface OVR_multiview2 {
 
 // }}}
 
-// {{{ WEBGL_blend_equation_advanced_coherent (draft, WebGL 1.0)
+// {{{ WEBGL_blend_equation_advanced_coherent (draft, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_blend_equation_advanced_coherent  {
   const GLenum MULTIPLY       = 0x9294;
@@ -387,7 +387,7 @@ interface WEBGL_blend_equation_advanced_coherent  {
 
 // }}}
 
-// {{{ WEBGL_blend_func_extended (extension, WebGL 1.0)
+// {{{ WEBGL_blend_func_extended (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_blend_func_extended {
     const GLenum SRC1_COLOR_WEBGL                   = 0x88F9;
@@ -418,7 +418,7 @@ interface WEBGL_blend_func_extended {
 
 // }}}
 
-// {{{ WEBGL_color_buffer_float (extension, WebGL 1.0)
+// {{{ WEBGL_color_buffer_float (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_color_buffer_float {
   const GLenum RGBA32F_EXT = 0x8814;
@@ -428,7 +428,7 @@ interface WEBGL_color_buffer_float {
 
 // }}}
 
-// {{{ WEBGL_compressed_texture_astc (extension, WebGL 1.0)
+// {{{ WEBGL_compressed_texture_astc (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_compressed_texture_astc {
     /* Compressed Texture Format */
@@ -468,7 +468,7 @@ interface WEBGL_compressed_texture_astc {
 
 // }}}
 
-// {{{ WEBGL_compressed_texture_etc (extension, WebGL 1.0)
+// {{{ WEBGL_compressed_texture_etc (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_compressed_texture_etc {
     /* Compressed Texture Formats */
@@ -486,7 +486,7 @@ interface WEBGL_compressed_texture_etc {
 
 // }}}
 
-// {{{ WEBGL_compressed_texture_etc1 (extension, WebGL 1.0)
+// {{{ WEBGL_compressed_texture_etc1 (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_compressed_texture_etc1 {
     /* Compressed Texture Format */
@@ -495,7 +495,7 @@ interface WEBGL_compressed_texture_etc1 {
 
 // }}}
 
-// {{{ WEBGL_compressed_texture_pvrtc (extension, WebGL 1.0)
+// {{{ WEBGL_compressed_texture_pvrtc (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_compressed_texture_pvrtc {
     /* Compressed Texture Formats */
@@ -507,7 +507,7 @@ interface WEBGL_compressed_texture_pvrtc {
 
 // }}}
 
-// {{{ WEBGL_compressed_texture_s3tc (ratified, WebGL 1.0)
+// {{{ WEBGL_compressed_texture_s3tc (ratified, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_compressed_texture_s3tc {
     /* Compressed Texture Formats */
@@ -519,7 +519,7 @@ interface WEBGL_compressed_texture_s3tc {
 
 // }}}
 
-// {{{ WEBGL_compressed_texture_s3tc_srgb (extension, WebGL 1.0)
+// {{{ WEBGL_compressed_texture_s3tc_srgb (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_compressed_texture_s3tc_srgb {
     /* Compressed Texture Formats */
@@ -531,7 +531,7 @@ interface WEBGL_compressed_texture_s3tc_srgb {
 
 // }}}
 
-// {{{ WEBGL_debug_renderer_info (ratified, WebGL 1.0)
+// {{{ WEBGL_debug_renderer_info (ratified, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_debug_renderer_info {
 
@@ -542,7 +542,7 @@ interface WEBGL_debug_renderer_info {
 
 // }}}
 
-// {{{ WEBGL_debug_shaders (ratified, WebGL 1.0)
+// {{{ WEBGL_debug_shaders (ratified, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_debug_shaders {
 
@@ -618,7 +618,7 @@ interface WEBGL_draw_instanced_base_vertex_base_instance {
 
 // }}}
 
-// {{{ WEBGL_lose_context (ratified, WebGL 1.0)
+// {{{ WEBGL_lose_context (ratified, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_lose_context {
       undefined loseContext();
@@ -627,7 +627,7 @@ interface WEBGL_lose_context {
 
 // }}}
 
-// {{{ WEBGL_multi_draw (extension, WebGL 1.0)
+// {{{ WEBGL_multi_draw (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_multi_draw {
   undefined multiDrawArraysWEBGL(
@@ -684,7 +684,7 @@ interface WEBGL_multi_draw_instanced_base_vertex_base_instance {
 
 // }}}
 
-// {{{ WEBGL_polygon_mode (extension, WebGL 1.0)
+// {{{ WEBGL_polygon_mode (extension, WebGL 1.0, 2.0)
 [Exposed=(Window,Worker), LegacyNoInterfaceObject]
 interface WEBGL_polygon_mode {
     const GLenum POLYGON_MODE_WEBGL = 0x0B40;

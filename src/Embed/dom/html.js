@@ -698,7 +698,7 @@ const NativeCanvas = typeof Canvas == "function" ? Canvas : null;
 
 /* The canvas of nidium a <canvas> draws on, once a context was asked : null before */
 const s_Surface = Symbol("surface");
-/* Its context, and what it is ("2d", "webgl", "webgpu") */
+/* Its context, and what it is ("2d", "webgl", "webgl2", "webgpu") */
 const s_Context = Symbol("context");
 const s_ContextType = Symbol("contextType");
 /* Its surface follows its box (see autoSize), as it was when its context was made */
@@ -728,7 +728,8 @@ class HTMLCanvasElement extends HTMLElement {
         }
 
         /* WebGPU is an option of the build */
-        const known = type === "2d" || type === "webgl" || (type === "webgpu" && __nidium__.gpu !== undefined);
+        const webgl = type === "webgl" || type === "webgl2";
+        const known = type === "2d" || webgl || (type === "webgpu" && __nidium__.gpu !== undefined);
 
         if (!known || NativeCanvas === null) {
             return null;
@@ -760,7 +761,7 @@ class HTMLCanvasElement extends HTMLElement {
             context.font = "10px sans-serif";
         }
 
-        if (type === "webgl") {
+        if (webgl) {
             /*
                 What viewport() takes to cover it : points when it follows its box, and otherwise the pixels of
                 the drawing buffer, which is the bitmap unless that is more than the GPU can draw
@@ -793,7 +794,7 @@ class HTMLCanvasElement extends HTMLElement {
             });
         }
 
-        if (type == "webgl" || type == "experimental-webgl") {
+        if (webgl) {
             /*
                 A context that is lost (WEBGL_lose_context) : the canvas of nidium is told, and waits
                 for its listeners to say if it can be restored, which the ones of the element do
@@ -885,7 +886,7 @@ function wrapSources(cls, names) {
         return;
     }
 
-    for (const [name, index] of names) {
+    for (const [name, where] of names) {
         const native = cls.prototype[name];
 
         if (typeof native != "function") {
@@ -893,9 +894,11 @@ function wrapSources(cls, names) {
         }
 
         cls.prototype[name] = { [name](...args) {
-            /* The form that has a source where it's expected */
-            if (index < args.length && typeof args[index] == "object" && args[index] !== null
-                && (index === 0 || args.length === index + 1)) {
+            /* The form that has a source where it's expected : first, or last at one of these places */
+            const index = where === 0 ? 0 : args.length - 1;
+
+            if (index >= 0 && index < args.length && typeof args[index] == "object" && args[index] !== null
+                && (where === 0 || where === index || (Array.isArray(where) && where.includes(index)))) {
                 let source = nativeSource(args[index]);
 
                 if (source === undefined && args[index] instanceof HTMLCanvasElement && name.startsWith("tex")) {
@@ -903,6 +906,12 @@ function wrapSources(cls, names) {
                     const width = args[index].width, height = args[index].height;
 
                     source = { data: new Uint8ClampedArray(width * height * 4), width, height };
+                }
+
+                if (source === undefined && cls === globalThis.WebGL2RenderingContext
+                    && this.getParameter(this.PIXEL_UNPACK_BUFFER_BINDING) !== null) {
+                    /* WebGL 2 : a picture while a buffer is bound for the pixels is an error, which the context makes */
+                    source = { data: new Uint8ClampedArray(4), width: 1, height: 1 };
                 }
 
                 if (source === undefined) {
@@ -1015,6 +1024,9 @@ function completeContext2D(cls) {
 completeContext2D(globalThis.CanvasRenderingContext2D);
 wrapSources(globalThis.CanvasRenderingContext2D, [["drawImage", 0], ["createPattern", 0]]);
 wrapSources(globalThis.WebGLRenderingContext, [["texImage2D", 5], ["texSubImage2D", 6]]);
+/* WebGL 2 : also the forms that take a part of the picture, of a size that is given */
+wrapSources(globalThis.WebGL2RenderingContext, [["texImage2D", [5, 8]], ["texSubImage2D", [6, 8]],
+                                                ["texImage3D", 9], ["texSubImage3D", 10]]);
 
 /* WebGPU : the picture is a member of the first argument */
 if (typeof globalThis.GPUQueue == "function") {

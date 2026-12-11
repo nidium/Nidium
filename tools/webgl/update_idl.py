@@ -62,7 +62,12 @@ def main(root):
 
         # The root element says where the extension is : ratified, extension (community approved), draft
         status = re.search(r"<(ratified|extension|draft|proposal|rejected)\b", text)
+        # The version it needs, and each one after unless it became a part of it (or was removed from it)
         versions = re.findall(r'<api version="([^"]+)"', text)
+
+        if versions == ["1.0"] and not re.search(r'<(core|removed) version="2.0"', text):
+            versions.append("2.0")
+
         blocks = re.findall(r"<idl[^>]*>(.*?)</idl>", text, re.S)
 
         lines += ["", "// {{{ %s (%s, WebGL %s)" % (name, status.group(1) if status else "?", ", ".join(versions) or "?")]

@@ -261,7 +261,8 @@ if(NIDIUM_WEBGL)
         # Everything that includes Binding/JSWebGL.h needs what is generated
         add_custom_target(nidium-webgl-bindings DEPENDS ${webgl_outputs})
         add_dependencies(nidiumfrontend nidium-webgl-bindings)
-        target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp ${webgl_gen}/Binding/JSWebGLGenerated.cpp)
+        target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp Binding/JSWebGL2.cpp
+                                              ${webgl_gen}/Binding/JSWebGLGenerated.cpp)
         target_include_directories(nidiumfrontend PRIVATE ${webgl_gen})
     else()
         # On the OpenGL of the system : the binding of 2016, written by hand

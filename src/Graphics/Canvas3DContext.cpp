@@ -203,14 +203,43 @@ uint8_t *Canvas3DContext::getPixels()
             m_CachedPixels.width * m_CachedPixels.height, 4);
     }
 
-    /* The application can have its own framebuffer bound */
-    GLint current = 0;
+    /*
+        The application can have its own framebuffer bound, and with WebGL 2
+        (OpenGL ES 3) one to read and one to draw, a buffer to read in, and
+        rows that aren't the ones of the picture.
+    */
+    bool es3      = m_Attributes.version == 2 && this->useANGLE();
+    GLenum target = es3 ? GL_READ_FRAMEBUFFER : GL_FRAMEBUFFER;
+    GLint current = 0, buffer = 0, rowLength = 0, skipRows = 0, skipPixels = 0, alignment = 4;
 
-    GL_CALL(GetIntegerv(GL_FRAMEBUFFER_BINDING, &current));
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, 0));
+    GL_CALL(GetIntegerv(es3 ? GL_READ_FRAMEBUFFER_BINDING : GL_FRAMEBUFFER_BINDING, &current));
+    GL_CALL(BindFramebuffer(target, 0));
+
+    if (es3) {
+        GL_CALL(GetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &buffer));
+        GL_CALL(GetIntegerv(GL_PACK_ROW_LENGTH, &rowLength));
+        GL_CALL(GetIntegerv(GL_PACK_SKIP_ROWS, &skipRows));
+        GL_CALL(GetIntegerv(GL_PACK_SKIP_PIXELS, &skipPixels));
+        GL_CALL(BindBuffer(GL_PIXEL_PACK_BUFFER, 0));
+        GL_CALL(PixelStorei(GL_PACK_ROW_LENGTH, 0));
+        GL_CALL(PixelStorei(GL_PACK_SKIP_ROWS, 0));
+        GL_CALL(PixelStorei(GL_PACK_SKIP_PIXELS, 0));
+    }
+
+    GL_CALL(GetIntegerv(GL_PACK_ALIGNMENT, &alignment));
+    GL_CALL(PixelStorei(GL_PACK_ALIGNMENT, 4));
     GL_CALL(ReadPixels(0, 0, m_Device.width, m_Device.height, GL_RGBA,
                        GL_UNSIGNED_BYTE, m_CachedPixels.pixels));
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, current));
+    GL_CALL(PixelStorei(GL_PACK_ALIGNMENT, alignment));
+
+    if (es3) {
+        GL_CALL(PixelStorei(GL_PACK_ROW_LENGTH, rowLength));
+        GL_CALL(PixelStorei(GL_PACK_SKIP_ROWS, skipRows));
+        GL_CALL(PixelStorei(GL_PACK_SKIP_PIXELS, skipPixels));
+        GL_CALL(BindBuffer(GL_PIXEL_PACK_BUFFER, buffer));
+    }
+
+    GL_CALL(BindFramebuffer(target, current));
 
     return m_CachedPixels.pixels;
 }
@@ -242,6 +271,7 @@ bool Canvas3DContext::createFBO(int width, int height)
         attributes.stencil            = m_Attributes.stencil;
         attributes.antialias          = m_Attributes.antialias;
         attributes.premultipliedAlpha = m_Attributes.premultipliedAlpha;
+        attributes.version            = m_Attributes.version == 2 ? 3 : 2;
 
         m_ANGLE = ANGLEContext::Create(width, height, attributes);
 
@@ -266,34 +296,78 @@ bool Canvas3DContext::createFBO(int width, int height)
         GL_CALL(Viewport(0, 0, width, height));
     }
 
-    if (!m_Attributes.alpha && this->useANGLE()) {
+    if (this->useANGLE()) {
         /*
-            A surface without alpha is opaque from the start. ANGLE makes it
-            so, but not the samples it's resolved from (antialias) : a first
-            clear that doesn't write the alpha (colorMask()) then left them
-            at zero, which is what readPixels() read.
+            What a drawing buffer of WebGL starts with : a depth of one, a
+            stencil of zero, and when it has no alpha, an alpha of one. ANGLE
+            fills what it makes with zeros and nothing else (a depth of zero :
+            nothing passes the depth test until the application clears, which
+            it doesn't have to), and a surface without alpha is opaque but for
+            the samples it's resolved from (antialias) : a first clear that
+            doesn't write the alpha (colorMask()) left them at zero, which is
+            what readPixels() read.
+
+            With WebGL 2 (OpenGL ES 3) : the framebuffer that is drawn in, and
+            nothing is cleared while discarding.
         */
-        GLint framebuffer  = 0;
+        bool es3           = m_Attributes.version == 2;
+        GLenum target      = es3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER;
+        GLbitfield buffers = GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
+        GLint framebuffer  = 0, stencil = 0, stencilMask = 0, stencilBackMask = 0;
         GLboolean mask[4]  = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
         GLfloat color[4]   = { 0, 0, 0, 0 };
+        GLfloat depth      = 1;
+        GLboolean depthMask = GL_TRUE;
         GLboolean scissor  = GL_IsEnabled(GL_SCISSOR_TEST);
+        GLboolean discard  = es3 ? GL_IsEnabled(GL_RASTERIZER_DISCARD) : GL_FALSE;
 
-        GL_GetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
-        GL_GetBooleanv(GL_COLOR_WRITEMASK, mask);
-        GL_GetFloatv(GL_COLOR_CLEAR_VALUE, color);
+        GL_GetIntegerv(es3 ? GL_DRAW_FRAMEBUFFER_BINDING : GL_FRAMEBUFFER_BINDING, &framebuffer);
+        GL_GetFloatv(GL_DEPTH_CLEAR_VALUE, &depth);
+        GL_GetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+        GL_GetIntegerv(GL_STENCIL_CLEAR_VALUE, &stencil);
+        GL_GetIntegerv(GL_STENCIL_WRITEMASK, &stencilMask);
+        GL_GetIntegerv(GL_STENCIL_BACK_WRITEMASK, &stencilBackMask);
 
-        GL_BindFramebuffer(GL_FRAMEBUFFER, 0);
+        GL_BindFramebuffer(target, 0);
         GL_Disable(GL_SCISSOR_TEST);
-        GL_ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        GL_ClearColor(0, 0, 0, 1);
-        GL_Clear(GL_COLOR_BUFFER_BIT);
+        if (discard) {
+            GL_Disable(GL_RASTERIZER_DISCARD);
+        }
 
-        GL_ClearColor(color[0], color[1], color[2], color[3]);
-        GL_ColorMask(mask[0], mask[1], mask[2], mask[3]);
+        if (!m_Attributes.alpha) {
+            /* The masks of the other color buffers (OES_draw_buffers_indexed) are the ones of a new context here */
+            GL_GetBooleanv(GL_COLOR_WRITEMASK, mask);
+            GL_GetFloatv(GL_COLOR_CLEAR_VALUE, color);
+            GL_ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            GL_ClearColor(0, 0, 0, 1);
+            buffers |= GL_COLOR_BUFFER_BIT;
+        }
+
+        GL_DepthMask(GL_TRUE);
+        GL_ClearDepthf(1);
+        GL_StencilMaskSeparate(GL_FRONT, 0xFFFFFFFF);
+        GL_StencilMaskSeparate(GL_BACK, 0xFFFFFFFF);
+        GL_ClearStencil(0);
+        GL_Clear(buffers);
+
+        if (!m_Attributes.alpha) {
+            GL_ClearColor(color[0], color[1], color[2], color[3]);
+            GL_ColorMask(mask[0], mask[1], mask[2], mask[3]);
+        }
+
+        GL_ClearStencil(stencil);
+        GL_StencilMaskSeparate(GL_FRONT, static_cast<GLuint>(stencilMask));
+        GL_StencilMaskSeparate(GL_BACK, static_cast<GLuint>(stencilBackMask));
+        GL_ClearDepthf(depth);
+        GL_DepthMask(depthMask);
+
         if (scissor) {
             GL_Enable(GL_SCISSOR_TEST);
         }
-        GL_BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        if (discard) {
+            GL_Enable(GL_RASTERIZER_DISCARD);
+        }
+        GL_BindFramebuffer(target, framebuffer);
     }
 
     return true;

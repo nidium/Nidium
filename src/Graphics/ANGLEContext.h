@@ -46,6 +46,8 @@ public:
             getExtension() of WebGL asks for.
         */
         bool webgl = true;
+        /* The version of OpenGL ES : 2 (WebGL 1), 3 (WebGL 2) */
+        int version = 2;
     };
 
     /* The size is in pixels. Null if the context can't be created. */

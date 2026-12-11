@@ -10,14 +10,16 @@
 """
 
 # Every table of this file, for the check of the rules that aren't used
-TABLES = ("BY_HAND", "GL_FUNCTIONS", "LOST_RESULTS", "WHEN_LOST", "NO_VALIDATION", "PRECONDITIONS", "UNSUPPORTED",
-          "UNSUPPORTED_INTERFACES", "ATTRIBUTES", "EXTENSIONS", "UNSUPPORTED_EXTENSIONS", "VALUES")
+TABLES = ("BY_HAND", "GL_FUNCTIONS", "LOST_RESULTS", "WHEN_LOST", "NO_VALIDATION", "PRECONDITIONS", "AFTER",
+          "UNSUPPORTED", "ATTRIBUTES", "EXTENSIONS", "UNSUPPORTED_EXTENSIONS", "VALUES")
 
 # The methods written by hand, in src/Binding/JSWebGL.cpp : the generated native converts the
 # arguments, then calls a method of WebGLContext that has the name of the one of the IDL.
 BY_HAND = {
     # The context
     "getContextAttributes": "a dictionary",
+    "renderbufferStorage": "WebGL 2 takes DEPTH_STENCIL, which OpenGL ES 3 doesn't",
+    "renderbufferStorageMultisample": "WebGL 2 takes DEPTH_STENCIL, which OpenGL ES 3 doesn't",
     "isContextLost": "the state of the binding",
     "getSupportedExtensions": "the extensions of rules.py that OpenGL has",
     "getExtension": "makes the object of an extension",
@@ -75,24 +77,69 @@ BY_HAND = {
     "multiDrawArraysWEBGL": "lists read from an offset", "multiDrawElementsWEBGL": "lists read from an offset",
     "multiDrawArraysInstancedWEBGL": "lists read from an offset",
     "multiDrawElementsInstancedWEBGL": "lists read from an offset",
+    "multiDrawArraysInstancedBaseInstanceWEBGL": "lists read from an offset",
+    "multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL": "lists read from an offset",
     "loseContext": "the state of the binding", "restoreContext": "the state of the binding",
     "getTranslatedShaderSource": "a string",
     "getSupportedProfiles": "a list of strings",
+
+    # WebGL 2. Objects
+    "createQuery": "makes an object", "createSampler": "makes an object",
+    "createTransformFeedback": "makes an object", "createVertexArray": "makes an object",
+    "fenceSync": "makes an object",
+    "deleteQuery": "the object is marked", "deleteSampler": "the object is marked",
+    "deleteSync": "the object is marked", "deleteTransformFeedback": "the object is marked",
+    "deleteVertexArray": "the object is marked",
+    "isQuery": "false for what isn't of this context", "isSampler": "false for what isn't of this context",
+    "isSync": "false for what isn't of this context",
+    "isTransformFeedback": "false for what isn't of this context",
+    "isVertexArray": "false for what isn't of this context",
+    "bindBufferBase": "the context keeps what is bound", "bindBufferRange": "the context keeps what is bound",
+    "bindSampler": "the context keeps what is bound", "bindTransformFeedback": "the context keeps what is bound",
+    "bindVertexArray": "the context keeps what is bound",
+    "beginQuery": "the context keeps the query", "endQuery": "the context keeps the query",
+    "framebufferTextureLayer": "the framebuffer keeps what is attached",
+    "vertexAttribIPointer": "the vertex array keeps the buffer",
+    # What returns anything, an object or a string
+    "getQuery": "an object", "getQueryParameter": "returns anything", "getSamplerParameter": "returns anything",
+    "getSyncParameter": "returns anything", "getIndexedParameter": "returns anything",
+    "getInternalformatParameter": "returns anything", "getActiveUniforms": "returns anything",
+    "getActiveUniformBlockParameter": "returns anything", "getActiveUniformBlockName": "a string",
+    "getUniformIndices": "a list", "getTransformFeedbackVarying": "makes a WebGLActiveInfo",
+    "transformFeedbackVaryings": "a list of strings",
+    "clientWaitSync": "a sync is a pointer for OpenGL, and WebGL limits the wait",
+    "waitSync": "a sync is a pointer for OpenGL",
+    # Data
+    "getBufferSubData": "data",
+    "texImage3D": "data, pictures", "texSubImage3D": "data, pictures",
+    "compressedTexImage3D": "data", "compressedTexSubImage3D": "data",
+    "uniform1uiv": "a list", "uniform2uiv": "a list", "uniform3uiv": "a list", "uniform4uiv": "a list",
+    "uniformMatrix2x3fv": "a list", "uniformMatrix2x4fv": "a list", "uniformMatrix3x2fv": "a list",
+    "uniformMatrix3x4fv": "a list", "uniformMatrix4x2fv": "a list", "uniformMatrix4x3fv": "a list",
+    "vertexAttribI4iv": "a list", "vertexAttribI4uiv": "a list",
+    "clearBufferfv": "a list", "clearBufferiv": "a list", "clearBufferuiv": "a list",
+    "drawBuffers": "a list", "invalidateFramebuffer": "a list", "invalidateSubFramebuffer": "a list",
 }
 
 # The functions of ANGLE that the code written by hand calls and that aren't of OpenGL ES 2.0 :
 # they are declared in JSWebGLEntryPoints.h, with the ones the generated natives call
+# (the ones of OpenGL ES 3.0 are all declared)
 GL_BY_HAND = [
     "BindVertexArrayOES", "DeleteVertexArraysOES", "GenVertexArraysOES", "IsVertexArrayOES",
     "DrawBuffersEXT", "GetTranslatedShaderSourceANGLE",
     "MultiDrawArraysANGLE", "MultiDrawArraysInstancedANGLE", "MultiDrawElementsANGLE",
-    "MultiDrawElementsInstancedANGLE",
+    "MultiDrawElementsInstancedANGLE", "MultiDrawArraysInstancedBaseInstanceANGLE",
+    "MultiDrawElementsInstancedBaseVertexBaseInstanceANGLE",
     "ReadPixelsRobustANGLE", "TexImage2DRobustANGLE", "TexSubImage2DRobustANGLE",
+    "TexImage3DRobustANGLE", "TexSubImage3DRobustANGLE",
 ]
 
 # The functions of OpenGL whose name isn't the one of the method
 GL_FUNCTIONS = {
     "polygonModeWEBGL": "PolygonModeANGLE",
+    "provokingVertexWEBGL": "ProvokingVertexANGLE",
+    "drawArraysInstancedBaseInstanceWEBGL": "DrawArraysInstancedBaseInstanceANGLE",
+    "drawElementsInstancedBaseVertexBaseInstanceWEBGL": "DrawElementsInstancedBaseVertexBaseInstanceANGLE",
     "clearDepth": "ClearDepthf",
     "depthRange": "DepthRangef",
 }
@@ -105,6 +152,10 @@ LOST_RESULTS = {
     # KHR_parallel_shader_compile : who waits for a shader must not wait for ever
     "getShaderParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? JS::TrueValue() : JS::NullValue())",
     "getProgramParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? JS::TrueValue() : JS::NullValue())",
+    # WebGL 2
+    "getFragDataLocation": "setInt32(-1)",
+    "getUniformBlockIndex": "setNumber(uint32_t(0xFFFFFFFF))",   # INVALID_INDEX
+    "clientWaitSync": "setNumber(uint32_t(0x911D))",             # WAIT_FAILED
 }
 
 # The methods that are called on a lost context too
@@ -121,6 +172,11 @@ WHEN_LOST = {
     "createBuffer": "an object", "createFramebuffer": "an object", "createProgram": "an object",
     "createRenderbuffer": "an object", "createShader": "an object", "createTexture": "an object",
     "createVertexArrayOES": "an object",
+    # WebGL 2
+    "isQuery": "false", "isSampler": "false", "isSync": "false", "isTransformFeedback": "false",
+    "isVertexArray": "false",
+    "createQuery": "an object", "createSampler": "an object", "createTransformFeedback": "an object",
+    "createVertexArray": "an object",
 }
 
 # The methods that check the objects they are given themselves
@@ -132,6 +188,12 @@ NO_VALIDATION = {
     "isBuffer": "false, no error", "isFramebuffer": "false, no error", "isProgram": "false, no error",
     "isRenderbuffer": "false, no error", "isShader": "false, no error", "isTexture": "false, no error",
     "isVertexArrayOES": "false, no error",
+    # WebGL 2
+    "deleteQuery": "deleting twice is nothing", "deleteSampler": "deleting twice is nothing",
+    "deleteSync": "deleting twice is nothing", "deleteTransformFeedback": "deleting twice is nothing",
+    "deleteVertexArray": "deleting twice is nothing",
+    "isQuery": "false, no error", "isSampler": "false, no error", "isSync": "false, no error",
+    "isTransformFeedback": "false, no error", "isVertexArray": "false, no error",
 }
 
 # What isn't there, and why
@@ -142,18 +204,35 @@ TEXTURE = "textureIsBound(target, \"%s\")"
 PRECONDITIONS = {name: TEXTURE % name for name in (
     "texImage2D", "texSubImage2D", "texParameterf", "texParameteri", "getTexParameter", "generateMipmap",
     "copyTexImage2D", "copyTexSubImage2D", "compressedTexImage2D", "compressedTexSubImage2D",
+    # WebGL 2
+    "texStorage2D", "texStorage3D", "texImage3D", "texSubImage3D", "copyTexSubImage3D", "compressedTexImage3D",
+    "compressedTexSubImage3D",
 )}
 PRECONDITIONS.update({
+    "texParameterf": "textureParameterIsValid(target, pname, \"texParameterf\")",
+    "texParameteri": "textureParameterIsValid(target, pname, \"texParameteri\")",
     "vertexAttribPointer": "arrayBufferIsBound(offset, \"vertexAttribPointer\")",
     "getUniformLocation": "uniformNameIsValid(name, \"getUniformLocation\")",
+    "vertexAttribIPointer": "arrayBufferIsBound(offset, \"vertexAttribIPointer\")",
+    # What OpenGL ES 3 has and WebGL 2 doesn't
+    "enable": "capabilityIsValid(cap)", "disable": "capabilityIsValid(cap)",
 })
+
+
+# What the context notes once OpenGL was called : a statement, with the arguments of the method.
+# The value of an attribute that has no array is floats, or integers (vertexAttribI4i()) : OpenGL
+# doesn't tell which, and getVertexAttrib() gives an array of that type.
+AFTER = {
+    "vertexAttrib1f": "this->attribValueIs(index, WGL::FLOAT)",
+    "vertexAttrib2f": "this->attribValueIs(index, WGL::FLOAT)",
+    "vertexAttrib3f": "this->attribValueIs(index, WGL::FLOAT)",
+    "vertexAttrib4f": "this->attribValueIs(index, WGL::FLOAT)",
+    "vertexAttribI4i": "this->attribValueIs(index, WGL::INT)",
+    "vertexAttribI4ui": "this->attribValueIs(index, WGL::UNSIGNED_INT)",
+}
 
 UNSUPPORTED = {
     "drawingBufferStorage": "the format of the drawing buffer is the one the window is drawn with",
-}
-
-UNSUPPORTED_INTERFACES = {
-    "WebGL2RenderingContext": "not written yet",
 }
 
 # The attributes of the contexts : all written by hand (JSWebGL.cpp)
@@ -178,7 +257,8 @@ FLOAT_BUFFERS = ["GL_CHROMIUM_color_buffer_float_rgba", "GL_CHROMIUM_color_buffe
 EXTENSIONS = {
     "ANGLE_instanced_arrays": {"gl": ["GL_ANGLE_instanced_arrays"]},
     "EXT_blend_minmax": {"gl": ["GL_EXT_blend_minmax"]},
-    "EXT_color_buffer_half_float": {"gl": ["GL_OES_texture_half_float", "GL_EXT_color_buffer_half_float"]},
+    "EXT_color_buffer_half_float": {"gl": ["GL_OES_texture_half_float", "GL_EXT_color_buffer_half_float"],
+                                    "gl2": ["GL_EXT_color_buffer_half_float"]},
     "EXT_float_blend": {"gl": ["GL_EXT_float_blend"]},
     "EXT_frag_depth": {"gl": ["GL_EXT_frag_depth"]},
     "EXT_shader_texture_lod": {"gl": ["GL_EXT_shader_texture_lod"]},
@@ -193,8 +273,9 @@ EXTENSIONS = {
     "OES_texture_half_float": {"gl": ["GL_OES_texture_half_float"], "also": ["GL_EXT_color_buffer_half_float"]},
     "OES_texture_half_float_linear": {"gl": ["GL_OES_texture_half_float_linear"]},
     "OES_vertex_array_object": {"gl": ["GL_OES_vertex_array_object"]},
+    # In WebGL 2 it's EXT_color_buffer_float (the registry doesn't say so)
     "WEBGL_color_buffer_float": {"gl": ["GL_OES_texture_float", "GL_CHROMIUM_color_buffer_float_rgba"],
-                                 "also": ["GL_CHROMIUM_color_buffer_float_rgb", "GL_EXT_float_blend"]},
+                                 "also": ["GL_CHROMIUM_color_buffer_float_rgb", "GL_EXT_float_blend"], "versions": 1},
     "WEBGL_compressed_texture_astc": {"gl": ["GL_KHR_texture_compression_astc_ldr"]},
     "WEBGL_compressed_texture_etc": {"gl": ["GL_ANGLE_compressed_texture_etc"]},
     "WEBGL_compressed_texture_etc1": {"gl": ["GL_OES_compressed_ETC1_RGB8_texture"]},
@@ -216,21 +297,31 @@ EXTENSIONS = {
     "WEBGL_blend_func_extended": {"gl": ["GL_EXT_blend_func_extended"]},
     "WEBGL_polygon_mode": {"gl": ["GL_ANGLE_polygon_mode"]},
     # Its instanced calls are the ones of ANGLE_instanced_arrays, which it enables
-    "WEBGL_multi_draw": {"gl": ["GL_ANGLE_multi_draw", "GL_ANGLE_instanced_arrays"]},
+    "WEBGL_multi_draw": {"gl": ["GL_ANGLE_multi_draw", "GL_ANGLE_instanced_arrays"], "gl2": ["GL_ANGLE_multi_draw"]},
+    # WebGL 2
+    "EXT_color_buffer_float": {"gl": ["GL_EXT_color_buffer_float"], "also": ["GL_EXT_float_blend"]},
+    "EXT_conservative_depth": {"gl": ["GL_EXT_conservative_depth"]},
+    "EXT_render_snorm": {"gl": ["GL_EXT_render_snorm"]},
+    "EXT_texture_norm16": {"gl": ["GL_EXT_texture_norm16"]},
+    "NV_shader_noperspective_interpolation": {"gl": ["GL_NV_shader_noperspective_interpolation"]},
+    "OES_draw_buffers_indexed": {"gl": ["GL_OES_draw_buffers_indexed"]},
+    "OES_sample_variables": {"gl": ["GL_OES_sample_variables"]},
+    "OES_shader_multisample_interpolation": {"gl": ["GL_OES_shader_multisample_interpolation"]},
+    "WEBGL_clip_cull_distance": {"gl": ["GL_ANGLE_clip_cull_distance"]},
+    "WEBGL_draw_instanced_base_vertex_base_instance": {"gl": ["GL_ANGLE_base_vertex_base_instance"]},
+    "WEBGL_multi_draw_instanced_base_vertex_base_instance": {"gl": ["GL_ANGLE_base_vertex_base_instance",
+                                                                    "GL_ANGLE_multi_draw"]},
+    "WEBGL_provoking_vertex": {"gl": ["GL_ANGLE_provoking_vertex"]},
+    "WEBGL_render_shared_exponent": {"gl": ["GL_QCOM_render_shared_exponent"]},
+    "WEBGL_stencil_texturing": {"gl": ["GL_ANGLE_stencil_texturing"]},
 }
 
-LATER = "not written yet"
-WEBGL2 = "for WebGL 2, which isn't written yet"
+TIMER = "timer queries tell about the GPU of who runs the application"
 
 UNSUPPORTED_EXTENSIONS = {
-    "EXT_disjoint_timer_query": "timer queries tell about the GPU of who runs the application",
+    "EXT_disjoint_timer_query": TIMER,
+    "EXT_disjoint_timer_query_webgl2": TIMER,
     "WEBGL_blend_equation_advanced_coherent": "a draft",
-    "EXT_color_buffer_float": WEBGL2, "EXT_conservative_depth": WEBGL2, "EXT_disjoint_timer_query_webgl2": WEBGL2,
-    "EXT_render_snorm": WEBGL2, "EXT_texture_norm16": WEBGL2, "NV_shader_noperspective_interpolation": WEBGL2,
-    "OES_draw_buffers_indexed": WEBGL2, "OES_sample_variables": WEBGL2,
-    "OES_shader_multisample_interpolation": WEBGL2, "OVR_multiview2": WEBGL2, "WEBGL_clip_cull_distance": WEBGL2,
-    "WEBGL_draw_instanced_base_vertex_base_instance": WEBGL2,
-    "WEBGL_multi_draw_instanced_base_vertex_base_instance": WEBGL2, "WEBGL_provoking_vertex": WEBGL2,
-    "WEBGL_render_shared_exponent": WEBGL2, "WEBGL_shader_pixel_local_storage": WEBGL2,
-    "WEBGL_stencil_texturing": WEBGL2,
+    "WEBGL_shader_pixel_local_storage": "a draft",
+    "OVR_multiview2": "ANGLE doesn't have it on Metal",
 }

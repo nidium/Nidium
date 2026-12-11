@@ -45,6 +45,8 @@ struct ExtensionInfo {
     int versions;
     /* What OpenGL must have (and what is enabled with it), ended by null */
     const char *gl[4];
+    /* The same for a context of WebGL 2, where some of them are a part of OpenGL ES 3 */
+    const char *gl2[4];
     /* What is enabled with it when OpenGL has it, ended by null */
     const char *also[4];
     const Constant *constants;
@@ -83,6 +85,26 @@ inline bool Convert(JSContext *cx, JS::HandleValue v, uint64_t *out)
 inline bool Convert(JSContext *cx, JS::HandleValue v, double *out)
 {
     return JS::ToNumber(cx, v, out);
+}
+
+/* A DOMString of a sequence, as UTF-8 */
+inline bool Convert(JSContext *cx, JS::HandleValue v, std::string *out)
+{
+    JS::RootedString string(cx, JS::ToString(cx, v));
+
+    if (!string) {
+        return false;
+    }
+
+    JS::UniqueChars chars = JS_EncodeStringToUTF8(cx, string);
+
+    if (!chars) {
+        return false;
+    }
+
+    *out = chars.get();
+
+    return true;
 }
 
 /* "unrestricted float" : any number, the closest float */
@@ -243,8 +265,8 @@ private:
 // }}}
 
 // {{{ Calls
-/* The context a native was called on, null (and an exception) for anything else */
-WebGLContext *ContextOf(JSContext *cx, JS::HandleValue thisv);
+/* The context of a version of WebGL a native was called on, null (and an exception) for anything else */
+WebGLContext *ContextOf(JSContext *cx, JS::HandleValue thisv, int version);
 /* The same for a method of the object of an extension : the one of rank |extension| */
 WebGLContext *ContextOfExtension(JSContext *cx, JS::HandleValue thisv, int extension);
 bool MissingArguments(JSContext *cx, unsigned required, unsigned given);
@@ -274,11 +296,11 @@ bool Call(JSContext *cx, JS::CallArgs &args, WebGLContext *self)
     return ok;
 }
 
-template <auto Method, unsigned MinArgs>
-bool Native(JSContext *cx, unsigned argc, JS::Value *vp)
+template <auto Method, unsigned MinArgs, int Version>
+bool NativeOf(JSContext *cx, unsigned argc, JS::Value *vp)
 {
     JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-    WebGLContext *self = ContextOf(cx, args.thisv());
+    WebGLContext *self = ContextOf(cx, args.thisv(), Version);
 
     if (self == nullptr) {
         return false;
@@ -289,6 +311,20 @@ bool Native(JSContext *cx, unsigned argc, JS::Value *vp)
     }
 
     return Call<Method>(cx, args, self);
+}
+
+/* A method of WebGLRenderingContext */
+template <auto Method, unsigned MinArgs>
+bool Native(JSContext *cx, unsigned argc, JS::Value *vp)
+{
+    return NativeOf<Method, MinArgs, 1>(cx, argc, vp);
+}
+
+/* A method of WebGL2RenderingContext : the same natives for what the two have, on a context of WebGL 2 */
+template <auto Method, unsigned MinArgs>
+bool Native2(JSContext *cx, unsigned argc, JS::Value *vp)
+{
+    return NativeOf<Method, MinArgs, 2>(cx, argc, vp);
 }
 
 template <int Extension>

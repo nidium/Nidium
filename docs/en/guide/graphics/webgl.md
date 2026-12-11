@@ -1,17 +1,18 @@
 # WebGL
 
-Nidium has WebGL 1, as on the web (https://registry.khronos.org/webgl/specs/latest/1.0/). What a browser documents
-about WebGL applies: this page is about what is specific to nidium.
+Nidium has WebGL 1 and WebGL 2, as on the web (https://registry.khronos.org/webgl/specs/latest/). What a browser
+documents about WebGL applies: this page is about what is specific to nidium.
 
 On macOS it's drawn by ANGLE, the implementation of Chrome, on Metal, and its API is generated from the IDL of
-the specification: what follows is about this one. A nidium built without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: the
+the specifications: what follows is about this one. A nidium built without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: the
 OpenGL of the system, the only one on Linux for now) has an older implementation, written by hand, which is less
-strict and has less of WebGL: no extensions, arguments converted loosely.
+strict and has less of WebGL: WebGL 1 only, no extensions, arguments converted loosely.
 
 ## A context
 
-A canvas gets a `WebGLRenderingContext` from `getContext("webgl")`: a `Canvas` of nidium, or a `<canvas>` of a
-standard application (`<application dom="standard">`).
+A canvas gets a `WebGLRenderingContext` from `getContext("webgl")` and a `WebGL2RenderingContext` from
+`getContext("webgl2")`: a `Canvas` of nidium, or a `<canvas>` of a standard application
+(`<application dom="standard">`). A canvas has one context: asking for the other version gives `null`.
 
 ```javascript
 const canvas = new Canvas(400, 300);
@@ -74,9 +75,49 @@ extension adds isn't there until it's asked for: a float texture is refused befo
 `WEBGL_debug_renderer_info`, `WEBGL_debug_shaders`, `WEBGL_depth_texture`, `WEBGL_draw_buffers`,
 `WEBGL_lose_context`, `WEBGL_multi_draw`, `WEBGL_polygon_mode`.
 
+## WebGL 2
+
+`getContext("webgl2")` gives a context of WebGL 2: everything of WebGL 1, shaders in GLSL ES 3.00
+(`#version 300 es`), and what the specification adds: vertex array objects, instances, uniform buffers, 3D
+textures and arrays of textures, textures with a sized format and integers, several draw buffers, multisampled
+renderbuffers and `blitFramebuffer()`, pixel buffers, samplers, queries, sync objects, transform feedback.
+
+```javascript
+const gl = new Canvas(400, 300).getContext("webgl2");
+
+if (gl === null) {
+    // A nidium built without ANGLE
+}
+```
+
+- What was an extension of WebGL 1 and is a part of WebGL 2 isn't an extension there: `getExtension()` gives
+  `null` for `OES_vertex_array_object`, `ANGLE_instanced_arrays`, `WEBGL_draw_buffers`, `OES_texture_float`...
+  Its extensions on a Mac with Apple silicon:
+
+  `EXT_clip_control`, `EXT_color_buffer_float`, `EXT_color_buffer_half_float`, `EXT_conservative_depth`,
+  `EXT_depth_clamp`, `EXT_float_blend`, `EXT_polygon_offset_clamp`, `EXT_render_snorm`,
+  `EXT_texture_compression_bptc`, `EXT_texture_compression_rgtc`, `EXT_texture_filter_anisotropic`,
+  `EXT_texture_mirror_clamp_to_edge`, `EXT_texture_norm16`, `KHR_parallel_shader_compile`,
+  `NV_shader_noperspective_interpolation`, `OES_draw_buffers_indexed`, `OES_sample_variables`,
+  `OES_shader_multisample_interpolation`, `OES_texture_float_linear`, `WEBGL_blend_func_extended`,
+  `WEBGL_clip_cull_distance`, `WEBGL_compressed_texture_astc`, `WEBGL_compressed_texture_etc`,
+  `WEBGL_compressed_texture_etc1`, `WEBGL_compressed_texture_pvrtc`, `WEBGL_compressed_texture_s3tc`,
+  `WEBGL_compressed_texture_s3tc_srgb`, `WEBGL_debug_renderer_info`, `WEBGL_debug_shaders`,
+  `WEBGL_draw_instanced_base_vertex_base_instance`, `WEBGL_lose_context`, `WEBGL_multi_draw`,
+  `WEBGL_multi_draw_instanced_base_vertex_base_instance`, `WEBGL_polygon_mode`, `WEBGL_provoking_vertex`,
+  `WEBGL_render_shared_exponent`, `WEBGL_stencil_texturing`.
+- What the GPU answers later is never known in the turn of the event loop that asked, as in a browser: the
+  result of a query (`getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)`) and the state of a sync object
+  are `false` and `UNSIGNALED` until a later turn. Ask again from a timer or at the next frame.
+- `clientWaitSync()` never waits: its timeout must be 0 (`MAX_CLIENT_WAIT_TIMEOUT_WEBGL`), a wait would
+  stop the application.
+- `texImage3D()` and `texSubImage3D()` take the same pictures as `texImage2D()` (see below): the layers are one
+  under the other in the picture.
+
 ## Pictures as textures
 
-`gl.texImage2D()` and `gl.texSubImage2D()` take a typed array, or as a picture:
+`gl.texImage2D()` and `gl.texSubImage2D()` take a typed array (in WebGL 2, also from an offset in it, or from
+the buffer bound to `PIXEL_UNPACK_BUFFER`), or as a picture:
 
 - an `Image`, or an `<img>` that is loaded
 - a canvas with a 2D or a WebGL context (`Canvas`, `<canvas>`), as it is when the function is called
@@ -109,7 +150,7 @@ the objects made before are the ones of no context anymore.
 
 ## What isn't there
 
-- WebGL 2: `getContext("webgl2")` is `null`, as in a browser that doesn't have it.
 - A drawing buffer that is cleared after each frame (`preserveDrawingBuffer: false`).
-- `EXT_disjoint_timer_query`: timer queries tell about the GPU of who runs the application.
+- `EXT_disjoint_timer_query` (and `EXT_disjoint_timer_query_webgl2`): timer queries tell about the GPU of who
+  runs the application. `OVR_multiview2`, which ANGLE doesn't have on Metal.
 - A canvas with a WebGL context as the source of `drawImage()` in a standard application.

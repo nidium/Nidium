@@ -33,6 +33,8 @@ struct WebGLAttributes
     bool stencil = false;
     bool antialias = true;
     bool premultipliedAlpha = true;
+    /* 1 or 2 : getContext("webgl"), getContext("webgl2"). Not something an application gives */
+    int version = 1;
 };
 
 class Canvas3DContext : public CanvasContext

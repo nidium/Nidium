@@ -26,20 +26,22 @@ textures, and three.js with its WebGPU renderer as a test target and a page of t
 2. What is listed under "WebGPU, not done" in Graphics, when an application needs it.
 
 **WebGL, from its IDL** (started 2026-12-11). `CLAUDE.md` has what is done (WebGL section): with ANGLE, the
-binding of WebGL 1 is generated from the IDL of Khronos, and their conformance tests measure it
-(`tests/webgl`: 875 of the 940 pages of WebGL 1 pass every check; 360 did with the binding written by hand).
-What is left, in order:
+bindings of WebGL 1 and WebGL 2 are generated from the IDL of Khronos, and their conformance tests measure them
+(`tests/webgl`: 875 of the 940 pages of WebGL 1 pass every check, 360 did with the binding written by hand;
+1872 of the 2072 pages of WebGL 2). What is left, in order:
 
 1. **`preserveDrawingBuffer`** (to decide). The other context attributes are done. On the web a drawing
    buffer is cleared after it's shown unless `preserveDrawingBuffer` is asked; a canvas of nidium always kept
    it, and the applications written for nidium may count on it: it's always true, and reported so. 5 pages
    of the conformance tests are about it (`canvas/buffer-*`, `context-attribute-preserve-drawing-buffer`,
    two checks of the extensions).
-2. **WebGL 2** (to decide: is it wanted?). The IDL is there (`tools/webgl/idl/webgl2.idl`, which the generator
-   reads and leaves out: `UNSUPPORTED_INTERFACES`), ANGLE has OpenGL ES 3.0 on Metal, and the natives are
-   methods of a class a second interface can share. What it adds: a context of ES 3.0, about 90 methods (most
-   of them pair with a function of ANGLE), 5 kinds of objects (queries, samplers, sync, transform feedback,
-   vertex arrays), and the conformance tests of version 2 (`run.sh --version 2`).
+2. **WebGL 2, what is left** (when something needs it). In `tests/webgl/cts2.expected`, beside what the
+   pages of WebGL 1 already miss (below): `new ImageData()` (one page), a picture of 10 bits per channel as a
+   texture, a 2D canvas higher than 16384 pixels as the source of a 3D texture, and a framebuffer whose
+   texture has a base level over its last one, which ANGLE finds complete
+   (`immutable-tex-render-feedback`). Not there at all: the timer queries
+   (`EXT_disjoint_timer_query_webgl2`), `OVR_multiview2` (ANGLE doesn't have it on Metal),
+   `drawingBufferStorage()` and the tests of dEQP (`deqp/`, not run).
 3. **The OpenGL of the system** (to decide). Without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`: Linux, and the `build/gl`
    directory) WebGL is still the binding of 2016 (`JSWebGLLegacy.cpp`: 205 pages of the conformance tests
    pass, with crashes). ANGLE also draws with OpenGL and with Vulkan, which `cmake/angle` doesn't build: with

@@ -712,6 +712,59 @@ Tests.registerAsync("WebGL context attributes", function(next) {
         Assert.equal(gl.getError(), 0);
     });
 
+    // A drawing buffer starts with a depth of one and a stencil of zero : what is drawn first passes the
+    // tests without a clear (ANGLE made a depth of zero, so nothing did), also after a resize, which
+    // leaves the state of the application alone
+    ["webgl", "webgl2"].forEach(function(type) {
+        [true, false].forEach(function(antialias) {
+            var canvas = new Canvas(10, 10);
+
+            canvas.setSurfaceSize(10, 10);
+
+            var gl = canvas.getContext(type, { antialias: antialias, stencil: true }), what = type + ", antialias: " + antialias;
+            var program = gl.createProgram();
+
+            [[gl.VERTEX_SHADER, "attribute vec4 position; void main() { gl_Position = position; }"],
+             [gl.FRAGMENT_SHADER, "void main() { gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0); }"]].forEach(function(source) {
+                var shader = gl.createShader(source[0]);
+
+                gl.shaderSource(shader, source[1]);
+                gl.compileShader(shader);
+                gl.attachShader(program, shader);
+            });
+            gl.bindAttribLocation(program, 0, "position");
+            gl.linkProgram(program);
+            gl.useProgram(program);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+            gl.enable(gl.DEPTH_TEST);
+            gl.enable(gl.STENCIL_TEST);
+            gl.stencilFunc(gl.EQUAL, 0, 0xff);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            assertColor(readGL(gl, 2, 2), [0, 255, 0, 255], "Drawn without a clear, " + what);
+
+            gl.depthMask(false);
+            gl.stencilMask(0x0f);
+            gl.clearDepth(0.25);
+            gl.clearStencil(3);
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, 0, 1, 1);
+            canvas.setSurfaceSize(12, 10);
+            assertColor(readGL(gl, 2, 2), [0, 0, 0, 0], "Another buffer, empty, " + what);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            assertColor(readGL(gl, 0, 0), [0, 255, 0, 255], "Drawn in the buffer of another size, " + what);
+            assertColor(readGL(gl, 2, 2), [0, 0, 0, 0], "The scissor is the one of the application, " + what);
+            Assert.equal([gl.getParameter(gl.DEPTH_WRITEMASK), gl.getParameter(gl.STENCIL_WRITEMASK),
+                          gl.getParameter(gl.STENCIL_BACK_WRITEMASK), gl.getParameter(gl.DEPTH_CLEAR_VALUE),
+                          gl.getParameter(gl.STENCIL_CLEAR_VALUE), gl.isEnabled(gl.SCISSOR_TEST)].join(),
+                         "false,15,15,0.25,3,true", "The state is left as it was, " + what);
+            Assert.equal(gl.getError(), 0);
+        });
+    });
+
     // On the window, over white : opaque without alpha, and colors that aren't multiplied by their alpha
     var back = new Canvas(200, 60), ctx = back.getContext("2d"), canvases = [back];
 
@@ -1044,6 +1097,467 @@ Tests.registerAsync("WebGL context that is lost and restored", function(next) {
     Assert.equal(gl.getError(), 0, "Nothing is done, nothing is said");
 }, 3000);
 
+// WebGL 2 : the binding generated from the IDL, on a context of OpenGL ES 3. Only with ANGLE : on the OpenGL of
+// the system "webgl2" gives no context (who gets one believes it has WebGL 2)
+function programOf2(gl, vertex, fragment, beforeLink) {
+    var program = gl.createProgram();
+
+    [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].forEach(function(source) {
+        var shader = gl.createShader(source[0]);
+
+        gl.shaderSource(shader, "#version 300 es\n" + source[1]);
+        gl.compileShader(shader);
+        Assert(gl.getShaderParameter(shader, gl.COMPILE_STATUS), gl.getShaderInfoLog(shader));
+        gl.attachShader(program, shader);
+    });
+
+    if (beforeLink) {
+        beforeLink(program);
+    }
+
+    gl.linkProgram(program);
+    Assert(gl.getProgramParameter(program, gl.LINK_STATUS), gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+
+    return program;
+}
+
+Tests.register("WebGL 2 context, uniform blocks and instances", function() {
+    if (!generatedWebGL()) {
+        Assert.strictEqual(new Canvas(10, 10).getContext("webgl2"), null, "No WebGL 2 on the OpenGL of the system");
+        return;
+    }
+
+    var canvas = new Canvas(10, 10), gl = canvas.getContext("webgl2"), other = new Canvas(10, 10);
+
+    Assert(gl instanceof WebGL2RenderingContext);
+    Assert(!(gl instanceof WebGLRenderingContext));
+    Assert.strictEqual(canvas.getContext("webgl2"), gl);
+    Assert.strictEqual(canvas.getContext("webgl"), null, "A canvas has one context");
+    Assert(other.getContext("webgl") instanceof WebGLRenderingContext);
+    Assert.strictEqual(other.getContext("webgl2"), null, "A canvas has one context");
+    Assert.equal(gl.getParameter(gl.VERSION).indexOf("WebGL 2.0"), 0);
+    Assert.equal(gl.getParameter(gl.SHADING_LANGUAGE_VERSION).indexOf("WebGL GLSL ES 3.00"), 0);
+    Assert.strictEqual(WebGL2RenderingContext.UNIFORM_BUFFER, 0x8A11);
+    Assert.strictEqual(gl.TEXTURE_2D, WebGLRenderingContext.TEXTURE_2D);
+    Assert.strictEqual(WebGLRenderingContext.UNIFORM_BUFFER, undefined);
+    Assert.strictEqual(WebGLRenderingContext.prototype.createVertexArray, undefined);
+
+    // What WebGL 2 has isn't an extension of it
+    var supported = gl.getSupportedExtensions();
+
+    ["OES_vertex_array_object", "ANGLE_instanced_arrays", "WEBGL_draw_buffers", "OES_texture_float",
+     "WEBGL_depth_texture", "OES_element_index_uint", "WEBGL_color_buffer_float"].forEach(function(name) {
+        Assert.equal(supported.indexOf(name), -1, name);
+        Assert.strictEqual(gl.getExtension(name), null, name);
+    });
+    Assert(supported.indexOf("EXT_color_buffer_float") != -1, "EXT_color_buffer_float");
+    Assert(supported.indexOf("WEBGL_multi_draw") != -1, "WEBGL_multi_draw");
+
+    // Two instances of the left half : the second one is moved to the right, each has its color of the block
+    var program = programOf2(gl,
+        "in vec2 pos; in float shift; uniform Colors { vec4 left; vec4 right; }; out vec4 color;" +
+        "void main() { color = gl_InstanceID == 0 ? left : right;" +
+        "gl_Position = vec4(pos.x * 0.5 - 0.5 + shift, pos.y, 0.0, 1.0); }",
+        "precision mediump float; in vec4 color; uniform uint times; out vec4 result;" +
+        "void main() { result = color * float(times); }",
+        function(program) {
+            gl.bindAttribLocation(program, 0, "pos");
+            gl.bindAttribLocation(program, 1, "shift");
+        });
+    var array = gl.createVertexArray();
+
+    Assert.equal(gl.isVertexArray(array), false, "Not an array before it's bound");
+    gl.bindVertexArray(array);
+    Assert.equal(gl.isVertexArray(array), true);
+    Assert.strictEqual(gl.getParameter(gl.VERTEX_ARRAY_BINDING), array);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    Assert.strictEqual(gl.getVertexAttrib(1, gl.VERTEX_ATTRIB_ARRAY_DIVISOR), 1);
+    Assert.strictEqual(gl.getVertexAttrib(1, gl.VERTEX_ATTRIB_ARRAY_INTEGER), false);
+
+    // The block, from a part of an array
+    var block = gl.getUniformBlockIndex(program, "Colors"), colors = gl.createBuffer();
+
+    Assert.strictEqual(gl.getUniformBlockIndex(program, "Nothing"), gl.INVALID_INDEX);
+    Assert.strictEqual(gl.getProgramParameter(program, gl.ACTIVE_UNIFORM_BLOCKS), 1);
+    Assert.strictEqual(gl.getActiveUniformBlockName(program, block), "Colors");
+    gl.uniformBlockBinding(program, block, 2);
+    Assert.strictEqual(gl.getActiveUniformBlockParameter(program, block, gl.UNIFORM_BLOCK_BINDING), 2);
+    Assert.strictEqual(gl.getActiveUniformBlockParameter(program, block, gl.UNIFORM_BLOCK_DATA_SIZE), 32);
+    Assert.strictEqual(gl.getActiveUniformBlockParameter(program, block, gl.UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER),
+                       true);
+    Assert.equal(gl.getActiveUniformBlockParameter(program, block, gl.UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES).length, 2);
+
+    var indices = gl.getUniformIndices(program, ["left", "right", "nothing"]);
+
+    Assert.equal(indices.length, 3);
+    Assert.strictEqual(indices[2], gl.INVALID_INDEX);
+    Assert.equal(gl.getActiveUniforms(program, [indices[0], indices[1]], gl.UNIFORM_OFFSET).join(), "0,16");
+    Assert.equal(gl.getActiveUniforms(program, [indices[0]], gl.UNIFORM_TYPE)[0], gl.FLOAT_VEC4);
+
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, colors);
+    gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array([9, 9, 1, 0, 0, 1, 0, 0, 1, 1]), gl.STATIC_DRAW, 2);
+    Assert.strictEqual(gl.getBufferParameter(gl.UNIFORM_BUFFER, gl.BUFFER_SIZE), 32);
+    Assert.strictEqual(gl.getParameter(gl.UNIFORM_BUFFER_BINDING), colors);
+    Assert.strictEqual(gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 2), colors);
+    Assert.strictEqual(gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 1), null);
+
+    // Unsigned uniforms, from a place in a list
+    var times = gl.getUniformLocation(program, "times");
+
+    gl.uniform1ui(times, 3);
+    Assert.strictEqual(gl.getUniform(program, times), 3);
+    gl.uniform1uiv(times, [5, 1], 1);
+    Assert.strictEqual(gl.getUniform(program, times), 1);
+    gl.uniform1uiv(times, [5, 1], 3);
+    Assert.equal(gl.getError(), gl.INVALID_VALUE, "An offset after the end of the list");
+
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, 2);
+
+    var left = gl.drawingBufferWidth / 4, row = gl.drawingBufferHeight / 2;
+
+    assertColor(readGL(gl, left, row), [255, 0, 0, 255], "The first instance");
+    assertColor(readGL(gl, left * 3, row), [0, 0, 255, 255], "The second instance");
+
+    // A buffer that is deleted isn't bound anymore, anywhere
+    gl.deleteBuffer(colors);
+    Assert.strictEqual(gl.getParameter(gl.UNIFORM_BUFFER_BINDING), null);
+    Assert.strictEqual(gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 2), null);
+
+    gl.bindVertexArray(null);
+    gl.deleteVertexArray(array);
+    Assert.equal(gl.isVertexArray(array), false);
+
+    // The value of an attribute is given back as what it was given as
+    gl.vertexAttribI4i(3, 1, -2, 3, 4);
+    Assert(gl.getVertexAttrib(3, gl.CURRENT_VERTEX_ATTRIB) instanceof Int32Array);
+    Assert.equal(Array.from(gl.getVertexAttrib(3, gl.CURRENT_VERTEX_ATTRIB)).join(), "1,-2,3,4");
+    gl.vertexAttribI4uiv(3, [1, 2, 3, 4000000000]);
+    Assert(gl.getVertexAttrib(3, gl.CURRENT_VERTEX_ATTRIB) instanceof Uint32Array);
+    Assert.equal(gl.getVertexAttrib(3, gl.CURRENT_VERTEX_ATTRIB)[3], 4000000000);
+    gl.vertexAttrib4f(3, 0.5, 0, 0, 1);
+    Assert(gl.getVertexAttrib(3, gl.CURRENT_VERTEX_ATTRIB) instanceof Float32Array);
+
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
+Tests.register("WebGL 2 textures, pixel buffers and framebuffers", function() {
+    if (!generatedWebGL()) {
+        return;
+    }
+
+    var gl = new Canvas(8, 8).getContext("webgl2");
+    var RED = [255, 0, 0, 255], GREEN = [0, 255, 0, 255], BLUE = [0, 0, 255, 255], WHITE = [255, 255, 255, 255];
+    var four = [].concat(RED, GREEN, BLUE, WHITE);
+
+    function read(width, height) {
+        var out = new Uint8Array(width * height * 4);
+
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, out);
+
+        return Array.from(out).join();
+    }
+
+    // A texture with storage, filled from a place in an array
+    var texture = gl.createTexture(), framebuffer = gl.createFramebuffer();
+
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2, 2);
+    Assert.strictEqual(gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_IMMUTABLE_FORMAT), true);
+    Assert.strictEqual(gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_IMMUTABLE_LEVELS), 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([9, 9, 9, 9].concat(four)), 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    Assert.equal(gl.checkFramebufferStatus(gl.FRAMEBUFFER), gl.FRAMEBUFFER_COMPLETE);
+    Assert.equal(read(2, 2), four.join(), "texSubImage2D from an offset");
+
+    // Read at a place of an array
+    var shifted = new Uint8Array(20);
+
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, shifted, 4);
+    Assert.equal(Array.from(shifted).join(), [0, 0, 0, 0].concat(four).join(), "readPixels at an offset");
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, shifted, 8);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "No room after the offset");
+
+    // Read in a buffer, which is read back
+    var pack = gl.createBuffer(), copy = new Uint8Array(16);
+
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, 16, gl.STREAM_READ);
+    Assert.strictEqual(gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING), pack);
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, copy);
+    Assert.equal(Array.from(copy).join(), four.join(), "readPixels in a buffer");
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 8, copy, 0, 8);
+    Assert.equal(Array.from(copy.subarray(0, 8)).join(), BLUE.concat(WHITE).join(), "A part of the buffer");
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 8, copy);
+    Assert.equal(gl.getError(), gl.INVALID_VALUE, "More than the buffer has");
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, copy);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "An array while a buffer is bound");
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "An offset while no buffer is bound");
+
+    // A texture filled from a buffer
+    var cyan = [0, 255, 255, 255], unpack = gl.createBuffer();
+
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, unpack);
+    gl.bufferData(gl.PIXEL_UNPACK_BUFFER, new Uint8Array([].concat(cyan, cyan, cyan, cyan)), gl.STATIC_DRAW);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    Assert.equal(gl.getError(), 0);
+    Assert.equal(read(1, 1), cyan.join(), "texSubImage2D from a buffer");
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(16));
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "An array while a buffer is bound");
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "What is in a buffer isn't turned over");
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+
+    // Rows that are longer than what is taken, turned over or not
+    var wide = [].concat(WHITE, RED, GREEN, WHITE, BLUE, WHITE);
+
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 3);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 1);
+    Assert.strictEqual(gl.getParameter(gl.UNPACK_ROW_LENGTH), 3);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(wide));
+    Assert.equal(read(2, 2), [].concat(RED, GREEN, BLUE, WHITE).join(), "UNPACK_ROW_LENGTH and UNPACK_SKIP_PIXELS");
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(wide));
+    Assert.equal(read(2, 2), [].concat(BLUE, WHITE, RED, GREEN).join(), "The same rows, turned over");
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+
+    // The layers of a 3D texture
+    var volume = gl.createTexture();
+
+    gl.bindTexture(gl.TEXTURE_3D, volume);
+    Assert.strictEqual(gl.getParameter(gl.TEXTURE_BINDING_3D), volume);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 1, 1, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(RED.concat(GREEN)));
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, volume, 0, 1);
+    Assert.equal(read(1, 1), GREEN.join(), "The second layer");
+    Assert.strictEqual(gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                                                            gl.FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER), 1);
+    Assert.strictEqual(gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                                                            gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME), volume);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([7, 7, 7, 7].concat(BLUE)), 4);
+    Assert.equal(read(1, 1), BLUE.join(), "texSubImage3D from an offset");
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 1, 1, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8));
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "The rows of a volume aren't turned over");
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+
+    // The layers of an array of textures, from a picture : one under the other in it
+    var layers = gl.createTexture();
+
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, layers);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+                  { data: new Uint8ClampedArray(RED.concat(BLUE)), width: 1, height: 2 });
+    Assert.equal(gl.getError(), 0);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, layers, 0, 0);
+    Assert.equal(read(1, 1), RED.join(), "The top of the picture is the first layer");
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, layers, 0, 1);
+    Assert.equal(read(1, 1), BLUE.join(), "What is under is the second one");
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+                  { data: new Uint8ClampedArray(8), width: 1, height: 2 });
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "More layers than the picture has");
+
+    // Integers : a texture of them, cleared and read as they are
+    var integers = gl.createTexture(), numbers = new Uint32Array(4);
+
+    gl.bindTexture(gl.TEXTURE_2D, integers);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, 1, 1);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, integers, 0);
+    gl.clearBufferuiv(gl.COLOR, 0, new Uint32Array([0, 7, 8, 9, 10]), 1);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, numbers);
+    Assert.equal(Array.from(numbers).join(), "7,8,9,10", "clearBufferuiv");
+    gl.clearBufferuiv(gl.COLOR, 0, [1, 2, 3]);
+    Assert.equal(gl.getError(), gl.INVALID_VALUE, "Less than 4 numbers");
+
+    // Two colors drawn at once
+    var first = gl.createTexture(), second = gl.createTexture();
+
+    [first, second].forEach(function(target, index) {
+        gl.bindTexture(gl.TEXTURE_2D, target);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 4, 4);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, target, 0);
+    });
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    Assert.strictEqual(gl.getParameter(gl.DRAW_BUFFER1), gl.COLOR_ATTACHMENT1);
+    programOf2(gl, "in vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }",
+               "precision mediump float; layout(location = 0) out vec4 one; layout(location = 1) out vec4 two;" +
+               "void main() { one = vec4(1.0, 0.0, 0.0, 1.0); two = vec4(0.0, 0.0, 1.0, 1.0); }",
+               function(program) { gl.bindAttribLocation(program, 0, "pos"); });
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.viewport(0, 0, 4, 4);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    Assert.equal(read(1, 1), RED.join(), "The first color");
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    Assert.strictEqual(gl.getParameter(gl.READ_BUFFER), gl.COLOR_ATTACHMENT1);
+    Assert.equal(read(1, 1), BLUE.join(), "The second color");
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT1]);
+
+    // A renderbuffer with several samples per pixel, copied to a texture
+    var samples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA8, gl.SAMPLES);
+    var renderbuffer = gl.createRenderbuffer(), multisampled = gl.createFramebuffer();
+
+    Assert(samples instanceof Int32Array && samples.length > 0, "The numbers of samples of RGBA8");
+    gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples[0], gl.RGBA8, 4, 4);
+    Assert.strictEqual(gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_SAMPLES), samples[0]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, multisampled);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, renderbuffer);
+    Assert.equal(gl.checkFramebufferStatus(gl.FRAMEBUFFER), gl.FRAMEBUFFER_COMPLETE);
+    gl.clearColor(1, 1, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
+    Assert.strictEqual(gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), multisampled);
+    Assert.strictEqual(gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), framebuffer);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.blitFramebuffer(0, 0, 4, 4, 0, 0, 4, 4, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+    Assert.equal(read(1, 1), [255, 255, 0, 255].join(), "blitFramebuffer");
+
+    // The framebuffer that is deleted isn't bound anymore, to either target
+    gl.deleteFramebuffer(framebuffer);
+    Assert.strictEqual(gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), null);
+    Assert.strictEqual(gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), null);
+
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
+Tests.registerAsync("WebGL 2 queries, sync objects, samplers and transform feedback", function(next) {
+    if (!generatedWebGL()) {
+        next();
+        return;
+    }
+
+    var gl = new Canvas(4, 4).getContext("webgl2");
+
+    // What a vertex shader computes, written in a buffer
+    var program = programOf2(gl,
+        "in float value; out float doubled;" +
+        "void main() { doubled = value * 2.0; gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 1.0; }",
+        "precision mediump float; out vec4 color; void main() { color = vec4(1.0); }",
+        function(program) {
+            gl.bindAttribLocation(program, 0, "value");
+            gl.transformFeedbackVaryings(program, ["doubled"], gl.SEPARATE_ATTRIBS);
+        });
+    var varying = gl.getTransformFeedbackVarying(program, 0);
+
+    Assert.strictEqual(gl.getProgramParameter(program, gl.TRANSFORM_FEEDBACK_VARYINGS), 1);
+    Assert.strictEqual(gl.getProgramParameter(program, gl.TRANSFORM_FEEDBACK_BUFFER_MODE), gl.SEPARATE_ATTRIBS);
+    Assert(varying instanceof WebGLActiveInfo);
+    Assert.equal(varying.name + " " + varying.size + " " + varying.type, "doubled 1 " + gl.FLOAT);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([1, 2, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+
+    var feedback = gl.createTransformFeedback(), output = gl.createBuffer(), query = gl.createQuery();
+
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, feedback);
+    Assert.strictEqual(gl.getParameter(gl.TRANSFORM_FEEDBACK_BINDING), feedback);
+    Assert.equal(gl.isTransformFeedback(feedback), true);
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, output);
+    gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 12, gl.STATIC_READ);
+    Assert.strictEqual(gl.getIndexedParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), output);
+
+    gl.beginQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, query);
+    Assert.strictEqual(gl.getQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, gl.CURRENT_QUERY), query);
+    Assert.equal(gl.isQuery(query), true);
+    gl.enable(gl.RASTERIZER_DISCARD);
+    gl.beginTransformFeedback(gl.POINTS);
+    Assert.strictEqual(gl.getParameter(gl.TRANSFORM_FEEDBACK_ACTIVE), true);
+    gl.deleteTransformFeedback(feedback);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "One that runs isn't deleted");
+    gl.drawArrays(gl.POINTS, 0, 3);
+    gl.endTransformFeedback();
+    gl.disable(gl.RASTERIZER_DISCARD);
+    gl.endQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN);
+    Assert.strictEqual(gl.getQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, gl.CURRENT_QUERY), null);
+
+    // The buffers of a transform feedback are its own
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+    Assert.strictEqual(gl.getIndexedParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), null);
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, feedback);
+    Assert.strictEqual(gl.getIndexedParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), output);
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+
+    var doubled = new Float32Array(3);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, output);
+    gl.getBufferSubData(gl.ARRAY_BUFFER, 0, doubled);
+    Assert.equal(Array.from(doubled).join(), "2,4,6", "What the vertex shader wrote");
+
+    // Samplers
+    var sampler = gl.createSampler();
+
+    gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.samplerParameterf(sampler, gl.TEXTURE_MAX_LOD, 4);
+    Assert.strictEqual(gl.getSamplerParameter(sampler, gl.TEXTURE_MIN_FILTER), gl.NEAREST);
+    Assert.strictEqual(gl.getSamplerParameter(sampler, gl.TEXTURE_MAX_LOD), 4);
+    gl.bindSampler(1, sampler);
+    gl.activeTexture(gl.TEXTURE1);
+    Assert.strictEqual(gl.getParameter(gl.SAMPLER_BINDING), sampler);
+    Assert.equal(gl.isSampler(sampler), true);
+    gl.deleteSampler(sampler);
+    Assert.strictEqual(gl.getParameter(gl.SAMPLER_BINDING), null);
+    Assert.equal(gl.isSampler(sampler), false);
+
+    // What the GPU says later isn't known in the turn of the loop that asked
+    var sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+    Assert(sync instanceof WebGLSync);
+    Assert.equal(gl.isSync(sync), true);
+    Assert.strictEqual(gl.getSyncParameter(sync, gl.SYNC_STATUS), gl.UNSIGNALED);
+    Assert.strictEqual(gl.getSyncParameter(sync, gl.OBJECT_TYPE), gl.SYNC_FENCE);
+    Assert.strictEqual(gl.clientWaitSync(sync, 0, 0), gl.TIMEOUT_EXPIRED);
+    Assert.strictEqual(gl.getParameter(gl.MAX_CLIENT_WAIT_TIMEOUT_WEBGL), 0);
+    Assert.strictEqual(gl.clientWaitSync(sync, 0, 1), gl.WAIT_FAILED);
+    Assert.equal(gl.getError(), gl.INVALID_OPERATION, "A wait would stop the loop");
+    Assert.strictEqual(gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE), false);
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+    gl.flush();
+
+    var tries = 0;
+
+    (function later() {
+        setTimeout(function() {
+            if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)
+                || gl.getSyncParameter(sync, gl.SYNC_STATUS) != gl.SIGNALED) {
+                Assert(++tries < 100, "The query and the sync object are never done");
+                later();
+                return;
+            }
+
+            Assert.strictEqual(gl.getQueryParameter(query, gl.QUERY_RESULT), 3, "The points that were written");
+            Assert.strictEqual(gl.clientWaitSync(sync, 0, 0), gl.ALREADY_SIGNALED);
+            gl.deleteSync(sync);
+            Assert.equal(gl.isSync(sync), false);
+            gl.deleteQuery(query);
+            Assert.equal(gl.isQuery(query), false);
+            Assert.equal(gl.getError(), 0, "Unexpected GL error");
+            next();
+        }, 20);
+    })();
+}, 5000);
+
 function errorOf(callback) {
     try {
         callback();
@@ -1102,7 +1616,6 @@ Tests.register("WebGL arguments", function() {
     // written by hand (the OpenGL of the system) by the types of its C++ parameters
     var standard = gl.colorMask.length == 4;
 
-    Assert.strictEqual(new Canvas(10, 10).getContext("webgl2"), null, "WebGL 2 isn't there : no context");
     Assert(new Canvas(10, 10).getContext("experimental-webgl") instanceof WebGLRenderingContext);
 
     Assert.equal(gl.getError(), 0);

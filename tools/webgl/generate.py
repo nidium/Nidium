@@ -106,18 +106,23 @@ class Kind:
 
 
 class Generator:
-    def __init__(self, idl, functions, declared):
+    def __init__(self, idl, functions, declared, es3):
         self.idl = idl
         self.functions = functions
         # The functions <angle_entry_points.h> declares : the others are declared here
         self.declared = declared
+        # The ones of OpenGL ES 3.0
+        self.es3 = es3
         self.used_rules = set()
         self.problems = []
         # What WebGLContext declares : the natives, and the methods written by hand
         self.natives = []
         self.by_hand = []
+        self.by_hand_signatures = set()
         self.source = []
         self.gl_used = set()
+        # The natives of the methods two contexts have : name -> (native, length)
+        self.shared = {}
 
     # {{{ Rules
     def rule(self, table_name, *keys):
@@ -180,6 +185,8 @@ class Generator:
             if item.name in NUMBERS:
                 cpp = "std::vector<%s>" % NUMBERS[item.name][0]
                 result = Kind("sequence", cpp, "const %s &" % cpp)
+            elif item.name in webidl.STRINGS:
+                result = Kind("sequence", "std::vector<std::string>", "const std::vector<std::string> &")
             else:
                 result = Kind("value", "JS::RootedValue", "JS::HandleValue", test=None)
         elif name in ("any", "object") or name in self.idl.dictionaries:
@@ -400,8 +407,13 @@ class Generator:
                     lines += ["JS::UniqueChars %sChars = JS_EncodeStringToUTF8(cx, %s);" % (argument.name, argument.name),
                               "", "if (!%sChars) {" % argument.name, "    return false;", "}", ""]
 
+            after = self.rule("AFTER", what, operation.name)
+
             if result == "void":
                 lines.append("GL_CALL(this, %s);" % expression)
+
+                if after:
+                    lines.append(rules.AFTER[after] + ";")
             else:
                 returns = self.kind(operation.type, what)
                 lines += ["%s result = 0;" % result, "", "GL_CALL_RET(this, %s, result);" % expression]
@@ -420,7 +432,11 @@ class Generator:
                                                for argument, kind in zip(operation.args, kinds)]
             declaration = "%s%s%s(%s);" % (cpp, "" if cpp.endswith("*") else " ", operation.name, ", ".join(parameters))
 
-            if declaration not in self.by_hand:
+            # One method for the overloads of the two versions that take the same types, whatever their names
+            signature = (operation.name,) + tuple(kind.param for kind in kinds)
+
+            if signature not in self.by_hand_signatures:
+                self.by_hand_signatures.add(signature)
                 self.by_hand.append(declaration)
 
             expression = "this->%s(%s)" % (operation.name, ", ".join(values))
@@ -551,8 +567,12 @@ class Generator:
 
         return native, shortest
 
-    def write_methods(self, owner, table, prefix, wrapper, extension=None):
-        """ The natives of the operations of an interface, and the list of its methods """
+    def write_methods(self, owner, table, prefix, wrapper, extension=None, share=None):
+        """
+            The natives of the operations of an interface, and the list of its
+            methods. |share| : the mixin whose operations are the ones of
+            another interface too : their natives are written once.
+        """
         definition = self.idl.interfaces[owner]
         operations = {}
         specs = []
@@ -571,7 +591,19 @@ class Generator:
         self.source += ["// {{{ %s" % owner]
 
         for name, overloads in operations.items():
-            native, length = self.write_operation(owner, name, overloads, prefix, extension)
+            mixins = set(operation.owner for operation in overloads)
+
+            if share in mixins and len(mixins) > 1:
+                self.problem("%s.%s : its overloads are in %s" % (owner, name, " and ".join(sorted(mixins))))
+
+            if share in mixins and name in self.shared:
+                native, length = self.shared[name]
+            else:
+                native, length = self.write_operation(owner, name, overloads, prefix, extension)
+
+                if share in mixins:
+                    self.shared[name] = (native, length)
+
             specs.append("    JS_FN(\"%s\", (%s<&WebGLContext::%s, %d>), %d, NIDIUM_JS_FNPROPS)," % (
                 name, wrapper, native, length, length))
 
@@ -597,8 +629,7 @@ class Generator:
     # }}}
 
     def generate(self):
-        contexts = [name for name in ("WebGLRenderingContext", "WebGL2RenderingContext")
-                    if not self.rule("UNSUPPORTED_INTERFACES", name)]
+        contexts = ["WebGLRenderingContext", "WebGL2RenderingContext"]
         extensions = []
 
         for name, definition in self.idl.interfaces.items():
@@ -652,7 +683,9 @@ class Generator:
                 if member.kind == "attribute" and not self.rule("ATTRIBUTES", member.name):
                     self.problem("the attribute %s.%s has no rule (ATTRIBUTES)" % (name, member.name))
 
-            self.write_methods(name, "k%sMethods" % name, "JS_" if index == 0 else "JS2_", "WebGL::Native")
+            # WebGLRenderingContextBase is what the two versions share : one native for both
+            self.write_methods(name, "k%sMethods" % name, "JS_" if index == 0 else "JS2_",
+                               "WebGL::Native" if index == 0 else "WebGL::Native2", share="WebGLRenderingContextBase")
             self.write_constants(name, "k%sConstants" % name)
 
         for index, name in enumerate(extensions):
@@ -675,8 +708,10 @@ class Generator:
             rule = rules.EXTENSIONS[name]
             versions = rule.get("versions", self.versions(name))
             names = lambda key: ", ".join(["\"%s\"" % need for need in rule.get(key, [])] + ["nullptr"])
-            self.source.append("    {\"%s\", %d, {%s}, {%s}, k%s_Constants, k%s_Methods}," % (
-                name, versions, names("gl"), names("also"), name, name))
+            # What a context of WebGL 2 needs is the same unless the rule says otherwise
+            needs2 = names("gl2" if "gl2" in rule else "gl")
+            self.source.append("    {\"%s\", %d, {%s}, {%s}, {%s}, k%s_Constants, k%s_Methods}," % (
+                name, versions, names("gl"), needs2, names("also"), name, name))
 
         self.source += ["};", "", "const WebGL::ExtensionInfo *WebGLContext::Extensions(size_t *count)", "{",
                         "    *count = %d;" % len(extensions), "", "    return kExtensions;", "}", "// }}}", "",
@@ -686,14 +721,12 @@ class Generator:
         declarations = ["/* Generated by tools/webgl/generate.py : included in the class WebGLContext */", "",
                         "/* The natives, which convert what JS gives as the IDL says */"]
         declarations += self.natives
-        declarations += ["", "/* Written by hand (JSWebGL.cpp) : what the natives call with the converted arguments */"]
+        declarations += ["", "/* Written by hand (JSWebGL.cpp, JSWebGL2.cpp) : what the natives call with the converted arguments */"]
         declarations += self.by_hand
         declarations += ["", "static const JSFunctionSpec *WebGLMethods();", "static const WebGL::Constant *WebGLConstants();"]
 
-        if "WebGL2RenderingContext" in contexts:
-            declarations += ["static const JSFunctionSpec *WebGL2Methods();",
-                             "static const WebGL::Constant *WebGL2Constants();"]
-
+        declarations += ["static const JSFunctionSpec *WebGL2Methods();",
+                         "static const WebGL::Constant *WebGL2Constants();"]
         declarations += ["static const WebGL::ExtensionInfo *Extensions(size_t *count);", ""]
 
         # A rule nothing used is a mistake, or something that left the IDL
@@ -714,7 +747,8 @@ class Generator:
             if name not in self.functions:
                 self.problem("GL_BY_HAND : ANGLE has no GL_%s()" % name)
 
-        for name in sorted(self.gl_used | set(name for name in rules.GL_BY_HAND if name in self.functions)):
+        # All of OpenGL ES 3.0 (WebGL 2), and of the extensions what is called
+        for name in sorted(self.gl_used | self.es3 | set(name for name in rules.GL_BY_HAND if name in self.functions)):
             if name in self.declared:
                 continue
 
@@ -739,10 +773,12 @@ class Generator:
 def gl_functions(angle):
     """
         The functions of OpenGL ANGLE has : name -> (what it returns, [(type, name) of each parameter]),
-        and the names of the ones cmake/angle/entry_points.py declares for everybody : OpenGL ES 2.0
+        the names of the ones cmake/angle/entry_points.py declares for everybody (OpenGL ES 2.0),
+        and the ones of OpenGL ES 3.0
     """
     functions = {}
     declared = set()
+    es3 = set()
 
     for header in GL_HEADERS:
         with open(os.path.join(angle, "src/libGLESv2", header), encoding="utf-8") as source:
@@ -760,11 +796,13 @@ def gl_functions(angle):
 
             if header == GL_HEADERS[0]:
                 declared.add(name)
+            elif header == GL_HEADERS[1]:
+                es3.add(name)
 
     if not functions:
         raise Failure("webgl: no function of OpenGL found in the headers of ANGLE")
 
-    return functions, declared
+    return functions, declared, es3
 
 
 def main(argv):

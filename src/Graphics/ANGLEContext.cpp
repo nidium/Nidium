@@ -169,7 +169,7 @@ ANGLEContext *ANGLEContext::Create(int width, int height, const Attributes &attr
     }
 
     const EGLint contextAttributes[] = {
-        EGL_CONTEXT_CLIENT_VERSION, 2,
+        EGL_CONTEXT_CLIENT_VERSION, attributes.version,
         /* The validation and the behaviors of WebGL */
         EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE, EGL_TRUE,
         EGL_CONTEXT_BIND_GENERATES_RESOURCE_CHROMIUM, EGL_FALSE,

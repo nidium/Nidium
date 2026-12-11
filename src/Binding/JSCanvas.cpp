@@ -885,11 +885,18 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
     JS::RootedString mode(cx, args[0].toString());
     JSAutoByteString cmode(cx, mode);
     CanvasContext::mode ctxmode = CanvasContext::CONTEXT_2D;
+    /* Of WebGL : 1, or 2 for "webgl2" */
+    int version = 1;
     if (strncmp(cmode.ptr(), "2d", 2) == 0) {
         ctxmode = CanvasContext::CONTEXT_2D;
     } else if (strcmp(cmode.ptr(), "webgl") == 0 || strcmp(cmode.ptr(), "experimental-webgl") == 0) {
-        /* Not "webgl2" : who asks for it and gets a context believes it has WebGL 2 */
         ctxmode = CanvasContext::CONTEXT_WEBGL;
+#ifdef NIDIUM_WEBGL_ANGLE
+    } else if (strcmp(cmode.ptr(), "webgl2") == 0) {
+        /* Only with ANGLE : on the OpenGL of the system it's null, who gets a context believes it has WebGL 2 */
+        ctxmode = CanvasContext::CONTEXT_WEBGL;
+        version = 2;
+#endif
 #ifdef NIDIUM_WEBGPU
     } else if (strcmp(cmode.ptr(), "webgpu") == 0) {
         ctxmode = CanvasContext::CONTEXT_WEBGPU;
@@ -973,6 +980,19 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                     }
                 }
 
+#ifdef NIDIUM_WEBGL_ANGLE
+                if (version == 2) {
+                    JSWebGL2RenderingContext *ctxWebGL2
+                        = new JSWebGL2RenderingContext(m_CanvasHandler, cx, width, height, ui, attributes);
+
+                    m_CanvasHandler->setContext(static_cast<Canvas3DContext *>(ctxWebGL2));
+
+                    JSCanvasCtx = JSWebGL2RenderingContext::CreateObject(cx, ctxWebGL2);
+
+                    break;
+                }
+#endif
+
                 JSWebGLRenderingContext *ctxWebGL = new JSWebGLRenderingContext(
                     m_CanvasHandler, cx,
                     width,
@@ -1006,7 +1026,9 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
         */
         JSUtils::SetSlot(m_Instance, 0, JS::ObjectValue(*JSCanvasCtx));
 
-    } else if (canvasctx->m_Mode != ctxmode) {
+    } else if (canvasctx->m_Mode != ctxmode
+               || (ctxmode == CanvasContext::CONTEXT_WEBGL
+                   && static_cast<Canvas3DContext *>(canvasctx)->getAttributes().version != version)) {
         JS::WarnUTF8(cx, "Bad context requested");
         /* A mode is requested but another one was already created */
         args.rval().setNull();
