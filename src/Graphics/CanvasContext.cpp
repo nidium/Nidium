@@ -13,6 +13,7 @@
 #include "include/core/SkCanvas.h"
 
 #include "Interface/SystemInterface.h"
+#include "Core/Utils.h"
 
 #include "Graphics/GLHeader.h"
 #include "Graphics/SkiaContext.h"
@@ -506,7 +507,7 @@ bool CanvasContext::validateCurrentFBO()
             return false;
         default:
             ndm_logf(NDM_LOG_ERROR, "CanvasContext", "fbo fatal error %x", status);
-            exit(1);
+            Core::Utils::Exit(1);
             return false;
     }
 

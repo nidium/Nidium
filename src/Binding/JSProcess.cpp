@@ -16,6 +16,7 @@
 #include <grp.h>
 
 #include "Core/Path.h"
+#include "Core/Utils.h"
 #include "Binding/JSUtils.h"
 #include "Binding/NidiumJS.h"
 
@@ -219,16 +220,7 @@ bool JSProcess::JS_exit(JSContext *cx, JS::CallArgs &args)
         code = args[0].toInt32();
     }
 
-    /*
-        Not exit() : it runs the destructors of the globals while the other
-        threads work (the helper threads of the JS engine, the audio...), and
-        one of them then uses what was just destroyed (a mutex of the engine,
-        once in fifty runs on a busy machine). Nothing of nidium is
-        registered to run at exit : what is written is flushed, and the
-        system takes the rest back.
-    */
-    fflush(nullptr);
-    _exit(code);
+    Core::Utils::Exit(code);
 
     return true;
 }

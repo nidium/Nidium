@@ -147,5 +147,6 @@ static int Embed(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
-    return Nidium::Tools::Embed(argc, argv);
+    /* Not a return : the threads of the JS engine are still there */
+    Nidium::Core::Utils::Exit(Nidium::Tools::Embed(argc, argv));
 }

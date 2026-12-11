@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "Binding/JSUtils.h"
+#include "Core/Utils.h"
 
 #include "Interface/SystemInterface.h"
 
@@ -80,7 +81,7 @@ void NML::loadFile(const char *file, NMLLoadedCallback cb, void *arg)
     if (m_Stream == NULL) {
         SystemInterface::GetInstance()->alert("NML error : stream error",
                                               SystemInterface::ALERT_CRITIC);
-        exit(1);
+        Core::Utils::Exit(1);
     }
     /*
         Set the global working directory at the NML location
@@ -347,7 +348,7 @@ void NML::onMessage(const SharedMessages::Message &msg)
         case Stream::kEvents_Error: {
             SystemInterface::GetInstance()->alert(
                 "NML error : stream error", SystemInterface::ALERT_CRITIC);
-            exit(1);
+            Core::Utils::Exit(1);
             break;
         }
         default:
@@ -389,7 +390,7 @@ void NML::onGetContent(const char *data, size_t len)
         /*
             TODO: Don't close ! (load a default NML?)
         */
-        exit(1);
+        Core::Utils::Exit(1);
     }
 
     /* Invalidate LST node since memory pool is free'd */

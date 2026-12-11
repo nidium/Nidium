@@ -62,6 +62,12 @@ uint64_t Utils::GetTick(bool ms)
     return monotonic_time_ns() / (ms ? 1000000LL : 1LL);
 }
 
+void Utils::Exit(int code)
+{
+    fflush(nullptr);
+    _exit(code);
+}
+
 static const char *week[]   = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 static const char *months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };

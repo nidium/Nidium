@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "SystemInterface.h"
+#include "Core/Utils.h"
 
 #include "Graphics/GLHeader.h"
 
@@ -561,7 +562,7 @@ bool Canvas3DContext::createFBO(int width, int height)
 
     if (!validateCurrentFBO()) {
         ndm_log(NDM_LOG_ERROR, "Canvas3DContext", "Failed on FBO step 1");
-        exit(1);
+        Core::Utils::Exit(1);
         return false;
     }
 
@@ -591,7 +592,7 @@ bool Canvas3DContext::createFBO(int width, int height)
 
     if (!validateCurrentFBO()) {
         ndm_log(NDM_LOG_ERROR, "Canvas3DContext", "Failed on FBO step 2");
-        exit(1);
+        Core::Utils::Exit(1);
         return false;
     }
 

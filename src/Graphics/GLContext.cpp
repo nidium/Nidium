@@ -7,6 +7,8 @@
 
 #include <stdlib.h>
 
+#include "Core/Utils.h"
+
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 
 using Nidium::Interface::UIInterface;
@@ -74,7 +76,7 @@ void GLContext::createInterface()
     if (!m_NativeInterface) {
         ndm_log(NDM_LOG_ERROR, "GLContext",
                 "Fatal OpenGL Error: Failed to create GrGL Interface...exiting");
-        exit(1);
+        Core::Utils::Exit(1);
     }
 
     sk_sp<GrGLInterface> wrapper = sk_make_sp<GrGLInterface>();

@@ -22,6 +22,7 @@
 #include <sys/wait.h>
 #endif
 
+#include "Core/Utils.h"
 #include "Binding/JSProcess.h"
 #include "Binding/JSModuleLoader.h"
 
@@ -71,7 +72,7 @@ static int NidiumCheckParentAlive_ping(void *arg)
         If the parent's pid is 0 or 1, it means that our parent is dead. Exit.
     */
     if (ppid == 0 || ppid == 1) {
-        exit(0);
+        Core::Utils::Exit(0);
     }
 
     return 1000;

@@ -15,6 +15,7 @@
 #include <X11/Xlib.h>
 #include <X11/cursorfont.h>
 
+#include "Core/Utils.h"
 #include <SDL3/SDL.h>
 
 #include "System.h"
@@ -38,7 +39,7 @@ void UIX11Interface::quitApplication()
 {
     this->processGtkPendingEvents();
 
-    exit(1);
+    Core::Utils::Exit(0);
 }
 
 void UIX11Interface::hitRefresh()

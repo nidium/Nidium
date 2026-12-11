@@ -288,9 +288,7 @@ void UIInterface::handleEvent(const SDL_Event *event)
             if (window && !window->onClose()) {
                 break;
             }
-            this->stopApplication();
-            SDL_Quit();
-            this->quitApplication();
+            this->quit();
 
             break;
         case SDL_EVENT_MOUSE_MOTION:
@@ -564,7 +562,7 @@ void UIInterface::onNMLLoaded()
     if (!this->createWindow(this->m_Nml->getMetaWidth(),
                             this->m_Nml->getMetaHeight()
                                 + NIDIUM_TITLEBAR_HEIGHT)) {
-        exit(2);
+        Core::Utils::Exit(2);
     }
 
     this->setWindowTitle(this->m_Nml->getMetaTitle());
@@ -672,6 +670,8 @@ void UIInterface::refresh()
 #else
     int oswap = 0;
 
+    /* Ends the process */
+    this->quitApplication();
     SDL_GL_GetSwapInterval(&oswap);
     SDL_GL_SetSwapInterval(0);
 

@@ -85,6 +85,16 @@ class Utils
 {
 public:
     static uint64_t GetTick(bool ms = false);
+    /*
+        Ends the process now. Not exit() : it runs the destructors of the
+        globals while the other threads work (the helper threads of the JS
+        engine, the audio...), and one of them is then used after it was
+        destroyed. With glibc it fails every time : the helper threads wait
+        on a mutex of the engine, which refuses to be destroyed. Nothing of
+        nidium is registered to run at exit : what was written is flushed,
+        and the system takes the rest back.
+    */
+    [[noreturn]] static void Exit(int code);
     static void SHA1hmac(const unsigned char *key,
                          uint32_t keylen,
                          const unsigned char *buf,
