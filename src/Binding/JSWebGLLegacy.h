@@ -42,8 +42,9 @@ public:
                             struct JSContext *cx,
                             int width,
                             int height,
-                            Interface::UIInterface *ui) :
-        Graphics::Canvas3DContext(handler, cx, width, height, ui) {}
+                            Interface::UIInterface *ui,
+                            const Attributes &attributes) :
+        Graphics::Canvas3DContext(handler, cx, width, height, ui, attributes) {}
     static void RegisterObject(JSContext *cx);
     static void RegisterAllObjects(JSContext *cx);
 	static JSFunctionSpec *ListMethods();

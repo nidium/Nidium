@@ -52,16 +52,18 @@ public:
         whatever the surface has. |version| : what changes when something
         was drawn in the surface, for the few surfaces Skia can't have as a
         texture (the RGBA ones with OpenGL), whose image is a copy.
+        |straight| : its colors aren't multiplied by their alpha, Skia does
+        it when it draws the image.
     */
     sk_sp<SkImage> get(IOSurfaceRef surface, int width, int height, Format format,
-                       bool bottomUp, bool opaque = false, uint64_t version = 0);
+                       bool bottomUp, bool opaque = false, uint64_t version = 0, bool straight = false);
 
     /* Before the surface is released */
     void reset();
 
 private:
     sk_sp<SkImage> copy(IOSurfaceRef surface, int width, int height, Format format, bool opaque,
-                        uint64_t version);
+                        uint64_t version, bool straight);
 
     sk_sp<SkImage> m_Image;
     /* The image is a copy, of this version */

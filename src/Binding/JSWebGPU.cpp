@@ -59,6 +59,7 @@
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/Canvas3DContext.h"
 #include "Graphics/Image.h"
 #include "Graphics/SkiaContext.h"
 
@@ -2274,7 +2275,9 @@ static bool ReadExternalImage(Scratch &s, JS::HandleValue source, uint32_t x, ui
                     return false;
                 }
 
-                out->premultiplied = true;
+                /* Unless its context was asked not to ({ premultipliedAlpha: false }) */
+                out->premultiplied =
+                    static_cast<Graphics::Canvas3DContext *>(context)->getAttributes().premultipliedAlpha;
                 out->pixels.resize(static_cast<size_t>(width) * height * 4);
 
                 for (uint32_t row = 0; row < height; row++) {

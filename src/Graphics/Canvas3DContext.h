@@ -21,6 +21,20 @@ namespace Graphics {
 
 class CanvasHandler;
 
+/*
+    The context attributes of WebGL : what getContext("webgl", { ... }) asks
+    for, with the defaults of the web. With ANGLE only : on the OpenGL of the
+    system a context has everything, whatever is asked.
+*/
+struct WebGLAttributes
+{
+    bool alpha = true;
+    bool depth = true;
+    bool stencil = false;
+    bool antialias = true;
+    bool premultipliedAlpha = true;
+};
+
 class Canvas3DContext : public CanvasContext
 {
 public:
@@ -30,6 +44,8 @@ public:
         kUNPACK_PREMULTIPLY_ALPHA_WEBGL_Flag = 1 << 1
     };
 
+    using Attributes = WebGLAttributes;
+
     /*
         width and height is in logical pixel
     */
@@ -37,7 +53,8 @@ public:
                     struct JSContext *cx,
                     int width,
                     int height,
-                    Interface::UIInterface *ui);
+                    Interface::UIInterface *ui,
+                    const Attributes &attributes);
     virtual ~Canvas3DContext();
 
     virtual void translate(double x, double y) override;
@@ -66,6 +83,12 @@ public:
 
     /* Returns the size in device pixel */
     virtual void getSize(int *width, int *height) const override;
+
+    /* What the context has : what was asked for with ANGLE, everything otherwise */
+    const Attributes &getAttributes() const
+    {
+        return m_Attributes;
+    }
 
     /*
         Read pixels from the underlying buffer
@@ -134,6 +157,7 @@ private:
     } m_Device;
 
     uint32_t m_Flags;
+    Attributes m_Attributes;
 
     struct
     {

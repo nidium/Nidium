@@ -467,8 +467,8 @@ void JSWebGLExtension::jsTrace(class JSTracer *trc)
 
 // {{{ Context
 WebGLContext::WebGLContext(CanvasHandler *handler, struct JSContext *cx, int width, int height,
-                           Interface::UIInterface *ui, int version)
-    : Graphics::Canvas3DContext(handler, cx, width, height, ui), m_Version(version)
+                           Interface::UIInterface *ui, const Attributes &attributes, int version)
+    : Graphics::Canvas3DContext(handler, cx, width, height, ui, attributes), m_Version(version)
 {
     size_t count = 0;
 
@@ -660,13 +660,17 @@ JSObject *WebGLContext::getContextAttributes(JSContext *cx)
     }
 
     JS::RootedObject attributes(cx, JS_NewPlainObject(cx));
-    /* What the drawing buffer of a context of nidium is, whatever was asked */
-    static const struct {
+    /*
+        What the drawing buffer is : what was asked for, but for what is drawn
+        in it, which a canvas of nidium always keeps
+    */
+    const Attributes &has = this->getAttributes();
+    const struct {
         const char *name;
         bool value;
     } values[] = {
-        {"alpha", true}, {"depth", true}, {"stencil", true}, {"antialias", true},
-        {"premultipliedAlpha", true}, {"preserveDrawingBuffer", true},
+        {"alpha", has.alpha}, {"depth", has.depth}, {"stencil", has.stencil}, {"antialias", has.antialias},
+        {"premultipliedAlpha", has.premultipliedAlpha}, {"preserveDrawingBuffer", true},
         {"failIfMajorPerformanceCaveat", false}, {"desynchronized", false},
     };
 
@@ -705,7 +709,8 @@ int WebGLContext::drawingBufferWidth()
 
     this->getSize(&width, &height);
 
-    return width;
+    /* A canvas without size has a buffer of one pixel */
+    return nidium_max(width, 1);
 }
 
 int WebGLContext::drawingBufferHeight()
@@ -714,7 +719,7 @@ int WebGLContext::drawingBufferHeight()
 
     this->getSize(&width, &height);
 
-    return height;
+    return nidium_max(height, 1);
 }
 // }}}
 
@@ -2511,7 +2516,9 @@ bool WebGLContext::readSource(JSContext *cx, JS::HandleValue source, Pixels *pix
         }
 
         if (context && context->getContextType() == Graphics::CanvasContext::CONTEXT_WEBGL) {
-            /* The pixels of its framebuffer : the bottom row first, premultiplied */
+            /* The pixels of its framebuffer : the bottom row first, premultiplied unless it was asked not to */
+            bool premultiplied =
+                static_cast<Graphics::Canvas3DContext *>(context)->getAttributes().premultipliedAlpha;
             int width = 0, height = 0;
             uint8_t *data = context->getPixels();
 
@@ -2532,8 +2539,10 @@ bool WebGLContext::readSource(JSContext *cx, JS::HandleValue source, Pixels *pix
                 memcpy(&pixels->rgba[row * rowBytes], data + (height - 1 - row) * rowBytes, rowBytes);
             }
 
-            if (!m_UnpackPremultiplyAlpha) {
+            if (premultiplied && !m_UnpackPremultiplyAlpha) {
                 Unpremultiply(pixels->rgba.data(), static_cast<size_t>(width) * height);
+            } else if (!premultiplied && m_UnpackPremultiplyAlpha) {
+                Premultiply(pixels->rgba.data(), static_cast<size_t>(width) * height);
             }
 
             /* Reading it bound its framebuffer */

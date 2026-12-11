@@ -282,7 +282,7 @@ class WebGLContext : public Graphics::Canvas3DContext
 {
 public:
     WebGLContext(Graphics::CanvasHandler *handler, struct JSContext *cx, int width, int height,
-                 Interface::UIInterface *ui, int version);
+                 Interface::UIInterface *ui, const Attributes &attributes, int version);
     virtual ~WebGLContext();
 
     /* The natives, and the methods they call (generated from the IDL) */
@@ -443,8 +443,8 @@ class JSWebGLRenderingContext : public ClassMapper<JSWebGLRenderingContext>, pub
 {
 public:
     JSWebGLRenderingContext(Graphics::CanvasHandler *handler, struct JSContext *cx, int width, int height,
-                            Interface::UIInterface *ui)
-        : WebGLContext(handler, cx, width, height, ui, 1)
+                            Interface::UIInterface *ui, const Attributes &attributes)
+        : WebGLContext(handler, cx, width, height, ui, attributes, 1)
     {
     }
 

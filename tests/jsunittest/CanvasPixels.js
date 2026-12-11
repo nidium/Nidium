@@ -660,6 +660,143 @@ Tests.register("WebGL getParameter", function() {
 });
 
 // Message of the exception a call throws
+// What follows is the binding generated from the IDL (the builds with ANGLE) : the one of the OpenGL builds
+// has neither the context attributes nor what reads a context back
+function generatedWebGL() {
+    return typeof WebGLRenderingContext.prototype.readPixels == "function";
+}
+
+function readGL(gl, x, y) {
+    var pixel = new Uint8Array(4);
+
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+
+    return Array.from(pixel);
+}
+
+Tests.registerAsync("WebGL context attributes", function(next) {
+    if (!generatedWebGL()) {
+        next();
+        return;
+    }
+
+    // The defaults of the web
+    var gl = new Canvas(10, 10).getContext("webgl"), has = gl.getContextAttributes();
+
+    Assert.equal([has.alpha, has.depth, has.stencil, has.antialias, has.premultipliedAlpha].join(),
+        "true,true,false,true,true");
+    Assert.equal(gl.getParameter(gl.ALPHA_BITS), 8);
+    Assert.equal(gl.getParameter(gl.STENCIL_BITS), 0, "No stencil buffer unless it's asked for");
+    Assert(gl.getParameter(gl.DEPTH_BITS) >= 16);
+    Assert(gl.getParameter(gl.SAMPLES) > 1, "Antialiasing");
+
+    gl = new Canvas(10, 10).getContext("webgl", { alpha: false, depth: false, stencil: true, antialias: false });
+    has = gl.getContextAttributes();
+    Assert.equal([has.alpha, has.depth, has.stencil, has.antialias].join(), "false,false,true,false");
+    Assert.equal(gl.getParameter(gl.ALPHA_BITS), 0);
+    Assert.equal(gl.getParameter(gl.DEPTH_BITS), 0);
+    Assert.equal(gl.getParameter(gl.STENCIL_BITS), 8);
+    Assert.equal(gl.getParameter(gl.SAMPLES), 0);
+    assertColor(readGL(gl, 2, 2), [0, 0, 0, 255], "Without alpha a buffer starts opaque");
+
+    // Without alpha what is drawn is opaque, also when the first clear doesn't write the alpha (with
+    // antialiasing ANGLE left the alpha of the samples at zero)
+    [true, false].forEach(function(antialias) {
+        var gl = new Canvas(10, 10).getContext("webgl", { alpha: false, antialias: antialias });
+
+        gl.colorMask(true, true, true, false);
+        gl.clearColor(0, 1, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        assertColor(readGL(gl, 2, 2), [0, 255, 0, 255], "alpha: false, antialias: " + antialias);
+        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,true,true,false");
+        Assert.equal(gl.getError(), 0);
+    });
+
+    // On the window, over white : opaque without alpha, and colors that aren't multiplied by their alpha
+    var back = new Canvas(200, 60), ctx = back.getContext("2d"), canvases = [back];
+
+    back.position = "absolute";
+    back.left = 10;
+    back.top = 10;
+    document.canvas.add(back);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 200, 60);
+
+    [[{ alpha: false }, [1, 0, 0, 0], [255, 0, 0, 255]],
+     [{ premultipliedAlpha: false }, [0.5, 0, 0, 0.5], [191, 128, 128, 255]],
+     [{}, [0.5, 0, 0, 0.5], [255, 128, 128, 255]]].forEach(function(test, i) {
+        var canvas = new Canvas(60, 60), gl = canvas.getContext("webgl", test[0]);
+
+        canvas.position = "absolute";
+        canvas.left = 10 + i * 70;
+        canvas.top = 10;
+        document.canvas.add(canvas);
+        canvases.push(canvas);
+
+        gl.clearColor(test[1][0], test[1][1], test[1][2], test[1][3]);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+    });
+
+    readScreen(function(screen) {
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+        assertColor(screen(40, 40), [255, 0, 0, 255], "alpha: false is opaque");
+        assertColor(screen(110, 40), [191, 128, 128, 255], "premultipliedAlpha: false");
+        assertColor(screen(180, 40), [255, 128, 128, 255], "premultiplied");
+        next();
+    });
+}, 3000);
+
+Tests.register("WebGL drawing buffer and size of the canvas", function() {
+    if (!generatedWebGL()) {
+        return;
+    }
+
+    // A canvas with its own surface (what a <canvas> is) : a new size changes nothing of the state
+    var canvas = new Canvas(10, 10);
+
+    canvas.setSurfaceSize(40, 20);
+
+    var gl = canvas.getContext("webgl"), framebuffer = gl.createFramebuffer();
+
+    Assert.equal(gl.getParameter(gl.VIEWPORT).join(), "0,0,40,20");
+    Assert.equal(gl.drawingBufferWidth + "x" + gl.drawingBufferHeight, "40x20");
+
+    gl.viewport(1, 2, 3, 4);
+    gl.clearColor(1, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.frontFace(gl.CW);
+    gl.colorMask(true, false, true, true);
+
+    canvas.setSurfaceSize(64, 32);
+    Assert.equal(gl.drawingBufferWidth + "x" + gl.drawingBufferHeight, "64x32");
+    Assert.equal(gl.getParameter(gl.VIEWPORT).join(), "1,2,3,4", "The viewport is the one of the application");
+    Assert.equal(Array.from(gl.getParameter(gl.COLOR_CLEAR_VALUE)).join(), "1,0,0,1");
+    Assert.equal(gl.isEnabled(gl.SCISSOR_TEST) && gl.isEnabled(gl.CULL_FACE), true);
+    Assert.equal(gl.getParameter(gl.FRONT_FACE), gl.CW);
+    Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true");
+    assertColor(readGL(gl, 5, 5), [0, 0, 0, 0], "A new buffer is empty");
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    canvas.setSurfaceSize(16, 16);
+    Assert.strictEqual(gl.getParameter(gl.FRAMEBUFFER_BINDING), framebuffer, "The framebuffer stays bound");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    // More than the GPU can draw : a smaller buffer, not the end of the process
+    canvas.setSurfaceSize(100000, 50000);
+    Assert(gl.drawingBufferWidth <= gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0], "width " + gl.drawingBufferWidth);
+    Assert(gl.drawingBufferWidth * gl.drawingBufferHeight <= 64 * 1024 * 1024, "area");
+    Assert(Math.abs(gl.drawingBufferWidth / gl.drawingBufferHeight - 2) < 0.01, "Same proportions");
+    gl.disable(gl.SCISSOR_TEST);
+    gl.colorMask(true, true, true, true);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    assertColor(readGL(gl, 0, 0), [255, 0, 0, 255]);
+    canvas.setSurfaceSize(8, 8);
+    Assert.equal(gl.drawingBufferWidth + "x" + gl.drawingBufferHeight, "8x8");
+    Assert.equal(gl.getError(), 0, "Unexpected GL error");
+});
+
 function errorOf(callback) {
     try {
         callback();

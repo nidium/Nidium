@@ -102,7 +102,7 @@ void IOSurfaceImage::reset()
     surface is done.
 */
 sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height, Format format,
-                                    bool opaque, uint64_t version)
+                                    bool opaque, uint64_t version, bool straight)
 {
     if (m_Image && version == m_Version) {
         return m_Image;
@@ -124,8 +124,9 @@ sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height,
         colorType = opaque ? kRGB_F16F16F16x_SkColorType : kRGBA_F16_SkColorType;
     }
 
-    SkImageInfo info = SkImageInfo::Make(width, height, colorType,
-                                         opaque ? kOpaque_SkAlphaType : kPremul_SkAlphaType);
+    SkImageInfo info = SkImageInfo::Make(
+        width, height, colorType,
+        opaque ? kOpaque_SkAlphaType : (straight ? kUnpremul_SkAlphaType : kPremul_SkAlphaType));
 
     m_Image = SkImages::RasterFromPixmapCopy(
         SkPixmap(info, IOSurfaceGetBaseAddress(surface), IOSurfaceGetBytesPerRow(surface)));
@@ -136,10 +137,10 @@ sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height,
 }
 
 sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, Format format,
-                                   bool bottomUp, bool opaque, uint64_t version)
+                                   bool bottomUp, bool opaque, uint64_t version, bool straight)
 {
     if (m_Copied) {
-        return this->copy(surface, width, height, format, opaque, version);
+        return this->copy(surface, width, height, format, opaque, version, straight);
     }
 
     if (m_Image) {
@@ -153,7 +154,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
     }
 
     GrSurfaceOrigin origin = bottomUp ? kBottomLeft_GrSurfaceOrigin : kTopLeft_GrSurfaceOrigin;
-    SkAlphaType alpha      = opaque ? kOpaque_SkAlphaType : kPremul_SkAlphaType;
+    SkAlphaType alpha      = opaque ? kOpaque_SkAlphaType : (straight ? kUnpremul_SkAlphaType : kPremul_SkAlphaType);
     GrBackendTexture texture;
 
 #ifdef NIDIUM_METAL
@@ -191,7 +192,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
             /* Skia has no type without alpha for 16 bits floats with OpenGL : copied */
             m_Copied = true;
 
-            return this->copy(surface, width, height, format, opaque, version);
+            return this->copy(surface, width, height, format, opaque, version, straight);
         }
 
         /* Skia reads one for its alpha (it sets the swizzle of the textures itself) */
@@ -215,7 +216,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
         m_Texture = 0;
         m_Copied  = true;
 
-        return this->copy(surface, width, height, format, opaque, version);
+        return this->copy(surface, width, height, format, opaque, version, straight);
     }
 
     GrGLTextureInfo info;

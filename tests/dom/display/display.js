@@ -796,12 +796,13 @@ window.addEventListener("load", async () => {
         check("a WebGL <canvas>", `${gl.canvas === scene} ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} `
                                   + `${Array.from(gl.getParameter(gl.VIEWPORT)).join(",")} ${pixel(305, 445)} ${pixel(335, 475)}`,
               "true 8x8 0,0,8,8 0,0,255 0,0,255");
+        // Another size is another drawing buffer : the state of the context stays, its viewport too
         scene.width = 16;
         gl.clearColor(0, 1, 0, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
         await draw();
         check("with another size", `${gl.drawingBufferWidth} ${Array.from(gl.getParameter(gl.VIEWPORT)).join(",")} ${pixel(335, 475)}`,
-              "16 0,0,16,8 0,255,0");
+              "16 0,0,8,8 0,255,0");
 
         bitmap.remove();
         fitted.remove();

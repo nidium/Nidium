@@ -18,8 +18,8 @@ namespace Graphics {
 
 /*
     A GLES 2.0 context of ANGLE, with the validation of WebGL, that draws with
-    Metal in an IOSurface (its framebuffer 0 : 4 samples per pixel, resolved in
-    the IOSurface, a depth and a stencil buffer).
+    Metal in an IOSurface (its framebuffer 0 : by default 4 samples per pixel,
+    resolved in the IOSurface, a depth and a stencil buffer ; see Attributes).
 
     It has nothing to do with the OpenGL of the system : the current context
     of ANGLE is its own, and its functions are the GL_Xxx() ones
@@ -29,8 +29,29 @@ namespace Graphics {
 class ANGLEContext
 {
 public:
+    /* What the framebuffer of a context has : the context attributes of WebGL */
+    struct Attributes
+    {
+        /* Without it the alpha of what is drawn is one, whatever is written */
+        bool alpha = true;
+        bool depth = true;
+        bool stencil = true;
+        /* 4 samples per pixel */
+        bool antialias = true;
+        /* False : the colors of the surface aren't multiplied by their alpha (for who draws it) */
+        bool premultipliedAlpha = true;
+        /*
+            False : a context for nidium itself (the shader of a 2D canvas),
+            with every extension of the GPU. True : the ones that
+            getExtension() of WebGL asks for.
+        */
+        bool webgl = true;
+    };
+
+    /* The size is in pixels. Null if the context can't be created. */
+    static ANGLEContext *Create(int width, int height, const Attributes &attributes);
+
     /*
-        The size is in pixels. Null if the context can't be created.
         |plain| : a framebuffer with one sample per pixel, without depth nor
         stencil buffer (the shader of a 2D canvas, which draws one quad)
     */
@@ -83,6 +104,11 @@ public:
         return m_Height;
     }
 
+    const Attributes &attributes() const
+    {
+        return m_Attributes;
+    }
+
 private:
     ANGLEContext() = default;
 
@@ -91,6 +117,8 @@ private:
 
     void *m_Context = nullptr; /* EGLContext */
     void *m_Surface = nullptr; /* EGLSurface */
+    void *m_Config  = nullptr; /* EGLConfig */
+    Attributes m_Attributes;
     IOSurfaceRef m_IOSurface = nullptr;
 
     int m_Width  = 0;
@@ -98,7 +126,6 @@ private:
 
     /* The IOSurface for Skia */
     IOSurfaceImage m_Image;
-    bool m_Plain = false;
 
     /* wrapMetalTexture() : the id<MTLTexture>, its EGLImage and its texture */
     void *m_Wrapped         = nullptr;

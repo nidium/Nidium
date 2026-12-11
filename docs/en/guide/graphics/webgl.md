@@ -23,10 +23,13 @@ gl.clearColor(0, 0, 0.2, 1);
 gl.clear(gl.COLOR_BUFFER_BIT);
 ```
 
-- The drawing buffer always has alpha, a depth buffer of 24 bits, a stencil buffer of 8 bits and 4 samples per
-  pixel, and it keeps what was drawn in it from one frame to the next. The attributes given to `getContext()`
-  are ignored for now, and `getContextAttributes()` tells what the buffer is, not what was asked. Colors are
-  premultiplied by their alpha, as the default of the web.
+- `getContext("webgl", attributes)` takes the context attributes of the web, with the same defaults:
+  `alpha` (true), `depth` (true: 24 bits), `stencil` (false; 8 bits when asked), `antialias` (true: 4 samples
+  per pixel) and `premultipliedAlpha` (true). `getContextAttributes()` tells what the buffer has.
+  `preserveDrawingBuffer` is always true: the buffer keeps what was drawn in it from one frame to the next.
+- Another size (the `width` or `height` of the canvas) gives another drawing buffer, empty. Nothing else
+  changes, as in a browser: the viewport stays what it was, call `gl.viewport()`. A size the GPU can't have
+  gives a smaller buffer: read `gl.drawingBufferWidth` and `gl.drawingBufferHeight`.
 - Its size is the one of the bitmap of the canvas, in pixels (`gl.drawingBufferWidth`,
   `gl.drawingBufferHeight`): the `width` and `height` of a `<canvas>`, and the size of a `Canvas` of nidium
   multiplied by the pixel ratio of the display.
@@ -83,7 +86,7 @@ whose size isn't a power of two is only drawn with `CLAMP_TO_EDGE` and without m
 ## What isn't there
 
 - WebGL 2: `getContext("webgl2")` is `null`, as in a browser that doesn't have it.
-- The context attributes (see above), a context that is lost (`WEBGL_lose_context`, the `webglcontextlost`
-  event).
+- A drawing buffer that is cleared after each frame (`preserveDrawingBuffer: false`), a context that is
+  lost (`WEBGL_lose_context`, the `webglcontextlost` event).
 - `EXT_disjoint_timer_query`, `WEBGL_multi_draw` and a few small extensions ANGLE has.
 - A canvas with a WebGL context as the source of `drawImage()` in a standard application.

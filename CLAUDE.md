@@ -79,7 +79,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 321 of the 323 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 133 server tests pass, and 323 of the 325 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -657,7 +657,7 @@ there). Both must keep building and working: Linux only has the second one, so b
 changing what they share (`Canvas3DContext`, the canvases; the `build/gl` directory of the Skia section).
 
 - On: a context is a GLES 2.0 context of ANGLE with the validation of WebGL, drawing with Metal
-  (`Graphics::ANGLEContext`). Its framebuffer 0 is an IOSurface (4 samples, depth, stencil) that Skia composes
+  (`Graphics::ANGLEContext`). Its framebuffer 0 is an IOSurface (with what the context attributes ask for) that Skia composes
   as an image (`Canvas3DContext::composeImage()`: a texture of Metal, or a rectangle texture of its OpenGL
   context). The functions are the `GL_Xxx()` entry points of ANGLE, called through `GL_CALL()`
   (`Binding/JSWebGLCall.h`), which makes the context current (`useANGLE()`): the current context of ANGLE has
@@ -722,6 +722,24 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   the type asked. `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL` are done by the CPU on a copy,
   OpenGL doesn't have them. The sizes of the arrays are checked by ANGLE (its `Robust` functions, which take
   the size of the data).
+- Context attributes (`getContext("webgl", { alpha, depth, stencil, antialias, premultipliedAlpha })`,
+  `Canvas3DContext::Attributes`, read by `JSCanvas::JS_getContext()`): with the defaults of the web (no
+  stencil buffer unless it's asked for), and `getContextAttributes()` gives what the buffer has. ANGLE
+  has an EGL config for each combination of depth, stencil and samples (`ConfigFor()` in `ANGLEContext.cpp`).
+  Without alpha the IOSurface is made with an RGB format: ANGLE then never writes its alpha, which stays one,
+  but with antialiasing it forgets the alpha of the samples, so such a buffer is cleared once when it's made
+  (`Canvas3DContext::createFBO()`). Without `premultipliedAlpha` the image given to Skia says its colors
+  aren't multiplied (`IOSurfaceImage::get(..., straight)`), also when the canvas is the source of a texture
+  or of WebGPU. `preserveDrawingBuffer` is always true, and reported so: a buffer keeps what was drawn in
+  it (see `ROADMAP.md`). The binding of 2016 ignores the attributes.
+- The drawing buffer and the size of the canvas: another size is another buffer, empty, and nothing else
+  of the context changes, the viewport included (it's set once, when the context is made), as WebGL says:
+  the application calls `gl.viewport()`. The same size again changes nothing (`canvas.width = canvas.width`
+  doesn't clear, unlike a 2D canvas). Only a canvas of nidium that follows its layout, which is resized by
+  the layout and not by the application, gets its viewport set each time. A size the GPU can't have (more
+  than 16384 on a side, or than 64 millions of pixels) gives a smaller buffer of the same proportions
+  (`ClampDrawingBuffer()`; Metal aborts otherwise), and a canvas without size a buffer of 1 by 1:
+  `drawingBufferWidth` and `drawingBufferHeight` tell.
 - Kept from the binding of 2016: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
   that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
 - `getContext("webgl")` and `"experimental-webgl"` only: `"webgl2"` is null (it gave a WebGL 1 context, and what
@@ -986,7 +1004,8 @@ count isn't a goal). Ask before adding what no target application uses.
     kept when CSS gives one size). A unit of the context is a pixel of the bitmap: for a sharp one on a
     display with a ratio of 2, the application makes it twice as big as its box and scales, as on the web.
     Setting `width` or `height` gives another bitmap, empty (the state of the context is kept, but the
-    transform).
+    transform). With a WebGL context, only another size does, and the viewport stays what it was (see the
+    WebGL section).
   - `autosize` (attribute, `autoSize` property: of nidium, read when the first context is asked) is what the
     canvases of the old framework did: the bitmap is the box, with the pixels of the display, a unit is a
     point (also for `gl.viewport()`), and it follows the size of the box: the element then gets a `resize`
@@ -1003,8 +1022,8 @@ count isn't a goal). Ask before adding what no target application uses.
   - The surface is the only child of the canvas of the box, in its flow: out of the flow Yoga would place it
     in the closest parent that is positioned, which isn't its box.
   - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).
-  - Not done: `toDataURL()`, `toBlob()`, a WebGL `<canvas>` as a source of `drawImage()`, the context
-    attributes, `object-fit`, and in the 2D context: `getTransform()`, `Path2D`, `isPointInStroke()`,
+  - Not done: `toDataURL()`, `toBlob()`, a WebGL `<canvas>` as a source of `drawImage()`,
+    `object-fit`, and in the 2D context: `getTransform()`, `Path2D`, `isPointInStroke()`,
     `createConicGradient()`, `filter`, the metrics of `measureText()` but `width`, a list of fonts (the first
     family is the font).
 - `<video>` and `<audio>` (`dom/media.js`, the classes are made there for `html.js`): the media elements of HTML

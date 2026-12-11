@@ -946,11 +946,38 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                 break;
             }
             case CanvasContext::CONTEXT_WEBGL: {
+                /* getContext("webgl", { alpha: false, ... }) */
+                Canvas3DContext::Attributes attributes;
+
+                if (args.length() > 1 && args[1].isObject()) {
+                    JS::RootedObject asked(cx, &args[1].toObject());
+                    JS::RootedValue value(cx);
+                    /* In the order Web IDL reads the members of a dictionary */
+                    const struct {
+                        const char *name;
+                        bool *member;
+                    } members[] = {
+                        {"alpha", &attributes.alpha}, {"antialias", &attributes.antialias},
+                        {"depth", &attributes.depth}, {"premultipliedAlpha", &attributes.premultipliedAlpha},
+                        {"stencil", &attributes.stencil},
+                    };
+
+                    for (const auto &member : members) {
+                        if (!JS_GetProperty(cx, asked, member.name, &value)) {
+                            return false;
+                        }
+
+                        if (!value.isUndefined()) {
+                            *member.member = JS::ToBoolean(value);
+                        }
+                    }
+                }
+
                 JSWebGLRenderingContext *ctxWebGL = new JSWebGLRenderingContext(
                     m_CanvasHandler, cx,
                     width,
                     height,
-                    ui);
+                    ui, attributes);
 
                 m_CanvasHandler->setContext(static_cast<Canvas3DContext *>(ctxWebGL));
 

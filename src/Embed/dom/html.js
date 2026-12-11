@@ -720,7 +720,7 @@ class HTMLCanvasElement extends HTMLElement {
         this[s_Fitted] = false;
     }
 
-    getContext(type) {
+    getContext(type, attributes) {
         type = String(type);
 
         if (type === "experimental-webgl") {
@@ -745,7 +745,8 @@ class HTMLCanvasElement extends HTMLElement {
             surface.setSurfaceSize(this.width, this.height);
         }
 
-        const context = surface.getContext(type);
+        /* The context attributes of WebGL */
+        const context = surface.getContext(type, attributes);
 
         if (context === null || context === undefined) {
             return null;
@@ -760,14 +761,26 @@ class HTMLCanvasElement extends HTMLElement {
         }
 
         if (type === "webgl") {
-            /* What viewport() takes to cover it : pixels of the bitmap, points when it follows its box */
+            /*
+                What viewport() takes to cover it : points when it follows its box, and otherwise the pixels of
+                the drawing buffer, which is the bitmap unless that is more than the GPU can draw
+            */
+            const proto = Object.getPrototypeOf(context);
+            const native = (name, size) => {
+                const getter = Object.getOwnPropertyDescriptor(proto, name)?.get;
+
+                return getter ? getter.call(context) : Math.max(size, 1);
+            };
+
             Object.defineProperties(context, {
                 drawingBufferWidth: {
-                    get: () => (this[s_Fitted] ? Math.round(surface.layoutWidth || surface.width || 0) : this.width),
+                    get: () => (this[s_Fitted] ? Math.round(surface.layoutWidth || surface.width || 0)
+                                               : native("drawingBufferWidth", this.width)),
                     enumerable: true, configurable: true
                 },
                 drawingBufferHeight: {
-                    get: () => (this[s_Fitted] ? Math.round(surface.layoutHeight || surface.height || 0) : this.height),
+                    get: () => (this[s_Fitted] ? Math.round(surface.layoutHeight || surface.height || 0)
+                                               : native("drawingBufferHeight", this.height)),
                     enumerable: true, configurable: true
                 }
             });
@@ -811,15 +824,12 @@ class HTMLCanvasElement extends HTMLElement {
 
                 context.setTransform(1, 0, 0, 1, 0, 0);
                 context.clearRect(0, 0, Math.max(width, 1), Math.max(height, 1));
-            } else {
-                const gl = this[s_Context];
-                const color = gl.getParameter(gl.COLOR_CLEAR_VALUE);
-
-                gl.viewport(0, 0, Math.max(width, 1), Math.max(height, 1));
-                gl.clearColor(0, 0, 0, 0);
-                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-                gl.clearColor(color[0], color[1], color[2], color[3]);
             }
+            /*
+                WebGL : a size that changed gives the context another drawing buffer, cleared
+                (Canvas3DContext::createFBO()) ; the same size changes nothing, unlike a 2D canvas. Nothing of
+                the state of the context changes either : the viewport is the one the application gave.
+            */
         }
 
         controlChanged(this);

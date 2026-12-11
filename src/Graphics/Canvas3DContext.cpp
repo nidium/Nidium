@@ -5,6 +5,8 @@
 */
 #include "Graphics/Canvas3DContext.h"
 
+#include "Graphics/CanvasHandler.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +39,29 @@ namespace Graphics {
     NIDIUM_GL_CALL_RET(m_GLState->getNidiumGLContext(), X, RET)
 #endif
 
+/*
+    A canvas can be given any size, a drawing buffer can't : past what the GPU
+    takes (a texture of Metal bigger than its limit ends the process) or a
+    reasonable amount of memory, the buffer is smaller than its canvas and
+    stretched to it, as WebGL says (drawingBufferWidth tells). Scaled down by
+    steps, as Chrome does.
+*/
+static void ClampDrawingBuffer(int *width, int *height)
+{
+    static const int kMaxSide       = 16384;
+    static const int64_t kMaxPixels = 64 * 1024 * 1024;
+
+    int w = nidium_max(*width, 0), h = nidium_max(*height, 0);
+
+    while (w > kMaxSide || h > kMaxSide || static_cast<int64_t>(w) * h > kMaxPixels) {
+        w = nidium_max(static_cast<int>(w * 0.75), 1);
+        h = nidium_max(static_cast<int>(h * 0.75), 1);
+    }
+
+    *width  = w;
+    *height = h;
+}
+
 Canvas3DContext::~Canvas3DContext()
 {
     this->cleanUp();
@@ -56,10 +81,17 @@ Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
                                  JSContext *cx,
                                  int width,
                                  int height,
-                                 UIInterface *ui)
-    : CanvasContext(handler), m_Flags(0)
+                                 UIInterface *ui,
+                                 const Attributes &attributes)
+    : CanvasContext(handler), m_Flags(0), m_Attributes(attributes)
 {
     m_Mode = CONTEXT_WEBGL;
+
+#ifndef NIDIUM_WEBGL_ANGLE
+    /* The framebuffer of createFBO() */
+    m_Attributes         = Attributes();
+    m_Attributes.stencil = true;
+#endif
 
     memset(&m_CachedPixels, 0, sizeof(m_CachedPixels));
     memset(&m_GLObjects, 0, sizeof(m_GLObjects));
@@ -68,6 +100,7 @@ Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
 
     m_Device.width  = width * ratio;
     m_Device.height = height * ratio;
+    ClampDrawingBuffer(&m_Device.width, &m_Device.height);
 
     this->createFBO(m_Device.width, m_Device.height);
 }
@@ -96,6 +129,7 @@ void Canvas3DContext::setSize(float width, float height, bool redraw)
 
     m_Device.width  = ceilf(width * ratio);
     m_Device.height = ceilf(height * ratio);
+    ClampDrawingBuffer(&m_Device.width, &m_Device.height);
 
     this->createFBO(m_Device.width, m_Device.height);
 }
@@ -188,8 +222,18 @@ uint8_t *Canvas3DContext::getPixels()
 */
 bool Canvas3DContext::createFBO(int width, int height)
 {
+    bool created = !m_ANGLE;
+
     if (!m_ANGLE) {
-        m_ANGLE = ANGLEContext::Create(width, height);
+        ANGLEContext::Attributes attributes;
+
+        attributes.alpha              = m_Attributes.alpha;
+        attributes.depth              = m_Attributes.depth;
+        attributes.stencil            = m_Attributes.stencil;
+        attributes.antialias          = m_Attributes.antialias;
+        attributes.premultipliedAlpha = m_Attributes.premultipliedAlpha;
+
+        m_ANGLE = ANGLEContext::Create(width, height, attributes);
 
         if (!m_ANGLE) {
             ndm_log(NDM_LOG_ERROR, "Canvas3DContext", "Can't create a WebGL context");
@@ -200,11 +244,47 @@ bool Canvas3DContext::createFBO(int width, int height)
         return false;
     }
 
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, 0));
-    GL_CALL(ClearColor(0., 0., 0., 0.));
-    GL_CALL(Viewport(0, 0, width, height));
-    GL_CALL(FrontFace(GL_CCW));
-    GL_CALL(Disable(GL_CULL_FACE));
+    if (created) {
+        GL_CALL(Viewport(0, 0, width, height));
+    } else if (!m_Handler || !m_Handler->hasSurfaceSize()) {
+        /*
+            A new size changes nothing of the state of a context, as WebGL
+            says, but for a canvas of nidium that follows its layout : it's
+            resized by the layout, not by the application, which leaves its
+            viewport alone (the first one is given a size of 1 by 1).
+        */
+        GL_CALL(Viewport(0, 0, width, height));
+    }
+
+    if (!m_Attributes.alpha && this->useANGLE()) {
+        /*
+            A surface without alpha is opaque from the start. ANGLE makes it
+            so, but not the samples it's resolved from (antialias) : a first
+            clear that doesn't write the alpha (colorMask()) then left them
+            at zero, which is what readPixels() read.
+        */
+        GLint framebuffer  = 0;
+        GLboolean mask[4]  = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+        GLfloat color[4]   = { 0, 0, 0, 0 };
+        GLboolean scissor  = GL_IsEnabled(GL_SCISSOR_TEST);
+
+        GL_GetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+        GL_GetBooleanv(GL_COLOR_WRITEMASK, mask);
+        GL_GetFloatv(GL_COLOR_CLEAR_VALUE, color);
+
+        GL_BindFramebuffer(GL_FRAMEBUFFER, 0);
+        GL_Disable(GL_SCISSOR_TEST);
+        GL_ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        GL_ClearColor(0, 0, 0, 1);
+        GL_Clear(GL_COLOR_BUFFER_BIT);
+
+        GL_ClearColor(color[0], color[1], color[2], color[3]);
+        GL_ColorMask(mask[0], mask[1], mask[2], mask[3]);
+        if (scissor) {
+            GL_Enable(GL_SCISSOR_TEST);
+        }
+        GL_BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    }
 
     return true;
 }
@@ -372,8 +452,13 @@ bool Canvas3DContext::createFBO(int width, int height)
 
     GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, 0));
     GL_CALL(ClearColor(0., 0., 0., 0.));
+    /* New buffers have anything in them */
+    GL_CALL(Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT));
 
-    GL_CALL(Viewport(0, 0, width, height));
+    /* As with ANGLE : the viewport of a canvas with its own surface size is the one of the application */
+    if (!m_GLObjects.vao || !m_Handler || !m_Handler->hasSurfaceSize()) {
+        GL_CALL(Viewport(0, 0, width, height));
+    }
 
     GL_CALL(Enable(GL_PROGRAM_POINT_SIZE));
 

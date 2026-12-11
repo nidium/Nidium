@@ -27,15 +27,14 @@ textures, and three.js with its WebGPU renderer as a test target and a page of t
 
 **WebGL, from its IDL** (started 2026-12-11). `CLAUDE.md` has what is done (WebGL section): with ANGLE, the
 binding of WebGL 1 is generated from the IDL of Khronos, and their conformance tests measure it
-(`tests/webgl`: 840 of the 940 pages of WebGL 1 pass every check; 360 did with the binding written by hand).
+(`tests/webgl`: 867 of the 940 pages of WebGL 1 pass every check; 360 did with the binding written by hand).
 What is left, in order:
 
-1. **Context attributes** (next). `getContext("webgl", { alpha, depth, stencil, antialias,
-   premultipliedAlpha, preserveDrawingBuffer })` is ignored: the drawing buffer always has alpha, depth,
-   stencil and 4 samples, and keeps what was drawn (`getContextAttributes()` says so). About 25 pages of the
-   conformance tests are about them (`context/`, `canvas/buffer-*`, the clears of the rendering tests). To
-   decide with it: on the web a drawing buffer is cleared after it's shown unless `preserveDrawingBuffer` is
-   asked; a canvas of nidium always kept it, and the applications written for nidium may count on it.
+1. **`preserveDrawingBuffer`** (to decide). The other context attributes are done. On the web a drawing
+   buffer is cleared after it's shown unless `preserveDrawingBuffer` is asked; a canvas of nidium always kept
+   it, and the applications written for nidium may count on it: it's always true, and reported so. 5 pages
+   of the conformance tests are about it (`canvas/buffer-*`, `context-attribute-preserve-drawing-buffer`,
+   two checks of the extensions).
 2. **Lost contexts** (next): `WEBGL_lose_context`, the `webglcontextlost` and `webglcontextrestored` events.
    `isContextLost()` is there and every method does what the IDL says for a lost context, but nothing loses one.
 3. **The other extensions ANGLE has** (next): the ones `tools/webgl/rules.py` has as `LATER`
@@ -56,8 +55,8 @@ What is left, in order:
    (about 20 pages make a picture of a canvas and load it), a canvas with a WebGL context as the source of
    `drawImage()` (8 pages), SVG images (9 pages). The tests of the origins of pictures don't apply.
 7. What is left in `tests/webgl/cts.expected` beside these: the pixels of a `<video>` as a texture (colors
-   that differ, 16 pages), the validation of a few calls (`copyTexImage2D()` from a buffer without alpha, the
-   stencil masks of the two faces), `__` in the names of a shader.
+   that differ, 16 pages), `gl-teximage` (pictures with a color profile or 16 bits), `__` in the names of a
+   shader, shaders that aren't ASCII (2 pages throw in the harness).
 
 The audio and video review ended on 2026-12-10 (see below for what it left).
 
