@@ -806,6 +806,8 @@ void UIInterface::toggleOfflineBuffer(bool val)
 
         glDeleteBuffers(NUM_PBOS, m_PBOs.pbo);
         free(m_FrameBuffer);
+        m_FrameBuffer     = nullptr;
+        m_FrameBufferSize = 0;
     }
     m_ReadPixelInBuffer = val;
 #endif
@@ -821,8 +823,11 @@ void UIInterface::initPBOs()
     return;
 #endif
 
+    /* The size readScreenPixel() reads */
     float pixelRatio = SystemInterface::GetInstance()->backingStorePixelRatio();
-    uint32_t screenPixelSize = m_Width * pixelRatio * m_Height * pixelRatio * 4;
+    int width = m_Width * pixelRatio;
+    int height = m_Height * pixelRatio;
+    uint32_t screenPixelSize = static_cast<uint32_t>(width) * height * 4;
 
     glGenBuffers(NUM_PBOS, m_PBOs.pbo);
     for (int i = 0; i < NUM_PBOS; i++) {
@@ -835,7 +840,8 @@ void UIInterface::initPBOs()
     m_PBOs.vram2sys = 0;
     m_PBOs.gpu2vram = NUM_PBOS - 1;
 
-    m_FrameBuffer = static_cast<uint8_t *>(malloc(screenPixelSize));
+    m_FrameBuffer     = static_cast<uint8_t *>(malloc(screenPixelSize));
+    m_FrameBufferSize = m_FrameBuffer ? screenPixelSize : 0;
 }
 
 uint8_t *UIInterface::readScreenPixel()
@@ -869,8 +875,17 @@ uint8_t *UIInterface::readScreenPixel()
 
     return m_FrameBuffer;
 #else
+    if (m_ReadPixelInBuffer && m_FrameBufferSize != static_cast<size_t>(width) * height * 4) {
+        /* The buffers have the size the window had : it was resized since */
+        this->toggleOfflineBuffer(false);
+    }
+
     if (!m_ReadPixelInBuffer) {
         this->toggleOfflineBuffer(true);
+    }
+
+    if (!m_FrameBuffer) {
+        return NULL;
     }
 
     glReadBuffer(GL_COLOR_ATTACHMENT0);
