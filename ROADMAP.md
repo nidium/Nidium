@@ -156,6 +156,15 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   template of `create-vite`: 36px of text in a line of 26px inherited from `:root`) shows the glyphs in a browser,
   where they overflow the box; nidium draws the text in the canvas of its box, which clips them. The canvas of
   a run of text would need a `coating` as tall as its glyphs (`Display.around()` does it for outlines).
+- **The pictures of a document are never forgotten** (later). `dom/images.js` keeps every picture it loaded
+  (decoded) for as long as the application runs: one that shows hundreds of covers, one after the other,
+  only grows (Onde, a music player: 600 MB after its whole library went by). The ones that nothing shows
+  anymore could go, the ones used the longest ago first, under a number of pixels.
+- **A line of a flex container whose items freeze one another** (later). Yoga finds the items their minimum
+  or maximum stops in one pass, then shares what is left in another: CSS does it in a loop, until no item is
+  left to freeze. `patch/yoga_flex_freeze.patch` fixed the case where nothing shrank at all; an item that
+  is frozen and pushes another one past its limit, which should give what it can't take to a third, still
+  comes out differently from a browser. Not checked: whether a later Yoga has it.
 - **SVG** (to decide: out of scope until an application needs it). Neither `<svg>` nor SVG images (`<img src="x.svg">`,
   `url(x.svg)`): the icons of most templates and component libraries are SVG.
 - **The demos of the framework of 2016** (to decide: port or drop). `~/dev/nidium-demo/kitchen`, `hud`,
@@ -213,6 +222,12 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   what the back buffer has, on Linux.
 
 ## Platforms
+
+- **A window without title bar is macOS only** (later). `<titlebar>hidden</titlebar>` and `<windowbuttons>`
+  are ignored on Linux, where the window keeps the title bar of the system: the regions an application
+  drags its window from are there (`canvas.windowDrag`, the hit test of SDL), what is missing is a window
+  without decorations and buttons of its own to draw. On macOS, not tried by a script: the place of the
+  buttons after a resize or the full screen, and the two presses that zoom (they are AppKit's).
 
 - **Linux** (in progress, 2026-12-11). Both products build and run on Ubuntu 26.04 arm64 (an OrbStack
   machine, see Build in CLAUDE.md): the 133 server tests pass, and 298 of the 308 frontend ones under
