@@ -549,7 +549,15 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
 
     for (xml_node<> *child = node.first_node(); child != NULL;
          child = child->next_sibling()) {
-        if (strncasecmp(child->name(), "title", 5) == 0) {
+        /*
+            The whole name : the tags were told from their first letters, so that a tag whose
+            name starts as the one of another was taken for it (<titlebar> for <title>)
+        */
+        auto is = [child](const char *name) {
+            return child->name_size() == strlen(name) && strncasecmp(child->name(), name, child->name_size()) == 0;
+        };
+
+        if (is("title")) {
             if (m_Meta.title) free(m_Meta.title);
 
             m_Meta.title = static_cast<char *>(
@@ -558,7 +566,7 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
             memcpy(m_Meta.title, child->value(), child->value_size());
             m_Meta.title[child->value_size()] = '\0';
 
-        } else if (strncasecmp(child->name(), "viewport", 8) == 0) {
+        } else if (is("viewport")) {
             char *pos;
             if ((pos = static_cast<char *>(
                      memchr(child->value(), 'x', child->value_size())))
@@ -580,7 +588,7 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
                 return NIDIUM_XML_ERR_VIEWPORT_SIZE;
             }
             m_Meta.size.height = height;
-        } else if (strncasecmp(child->name(), "identifier", 10) == 0) {
+        } else if (is("identifier")) {
             if (child->value_size() > 128) {
                 return NIDIUM_XML_ERR_IDENTIFIER_TOOLONG;
             }
@@ -591,7 +599,7 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
 
             memcpy(m_Meta.identifier, child->value(), child->value_size());
             m_Meta.identifier[child->value_size()] = '\0';
-        } else if (strncasecmp(child->name(), "minsize", 7) == 0) {
+        } else if (is("minsize")) {
             /*
                 <minsize>900x600</minsize> : the smallest size the user can give a window that is
                 resizable, in points. What a layout needs to stay readable : under it, flex items
@@ -605,7 +613,7 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
                 m_Meta.min.width  = width;
                 m_Meta.min.height = height;
             }
-        } else if (strncasecmp(child->name(), "resizable", 9) == 0) {
+        } else if (is("resizable")) {
             /*
                 <resizable>true</resizable> : the user can resize the window
             */
