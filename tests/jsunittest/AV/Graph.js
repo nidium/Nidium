@@ -9,6 +9,8 @@
     comes after it). AV/sine-48k.flac is 1.2 seconds of a 440 Hz sine.
 */
 
+import OS from "OS";
+
 /* Runs in the audio thread : counts the samples that aren't silence, and the sign changes */
 function GraphMeter(frames, scope) {
     var data = frames.data[0];
@@ -319,6 +321,69 @@ Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
 
         next();
     }, 600);
+}, 5000);
+
+/*
+    The audio thread has ctypes, as the main one: a source can ask a library for its samples at
+    each block. Here the C library fills the block (memset(), with the bytes of 0.747...) and says
+    which process it's in.
+*/
+Tests.registerAsync("Graph : a library called with ctypes on the audio thread", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("custom-source", 0, 2);
+    var mute = dsp.createNode("gain", 2, 2);
+    var target = dsp.createNode("target", 2, 0);
+    var name = OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6";
+    var libc = ctypes.open(name);
+    var pid = libc.declare("getpid", ctypes.default_abi, ctypes.int32_t)();
+    var said = null;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], mute.input[i]);
+        dsp.connect(mute.output[i], target.input[i]);
+    }
+
+    mute.set("gain", 0);
+
+    // The library is opened there too, when its name comes: a function of the main thread can't be given
+    source.assignSetter(function(key, value, scope) {
+        if (key == "library") {
+            var lib = ctypes.open(value);
+
+            this.getpid = lib.declare("getpid", ctypes.default_abi, ctypes.int32_t);
+            this.memset = lib.declare("memset", ctypes.default_abi, ctypes.voidptr_t, ctypes.voidptr_t,
+                                      ctypes.int32_t, ctypes.size_t);
+        }
+    });
+
+    source.assignProcessor(function(frames, scope) {
+        if (!this.memset) {
+            return;
+        }
+
+        // A typed array is given as the address of its samples
+        this.memset(frames.data[0], 0x3f, frames.size * 4);
+        this.send({ pid: this.getpid(), first: frames.data[0][0], last: frames.data[0][frames.size - 1] });
+    });
+
+    source.addEventListener("message", function(msg) {
+        said = msg.data;
+    });
+
+    source.set("library", name);
+    source.play();
+
+    setTimeout(function() {
+        source.stop();
+        source.assignProcessor(null);
+
+        Assert(said !== null, "The processor said nothing");
+        Assert.equal(said.pid, pid, "getpid() on the audio thread");
+        Assert(Math.abs(said.first - 0.7470588) < 0.0001, "The first sample is " + said.first);
+        Assert.equal(said.last, said.first, "The whole block was filled");
+
+        next();
+    }, 500);
 }, 5000);
 
 Tests.registerAsync("Graph : the position of a source moves with the time", function(next) {

@@ -421,7 +421,11 @@ bool JSAudioContext::createContext()
     // JS::Heap and this reference needs to be traced.
     NidiumLocalContext::RootObjectUntilShutdown(m_JsGlobalObj);
 
-    if (!JS::InitRealmStandardClasses(m_JsTcx)) {
+    /*
+        With ctypes, as the main context has: a node that plays what a library gives (a decoder,
+        a synthesizer) asks it for each block from here, without going through the main thread
+    */
+    if (!JS::InitRealmStandardClasses(m_JsTcx) || !JS::InitCTypesClass(m_JsTcx, global)) {
         fprintf(stderr, "Failed to init std class");
         return false;
     }

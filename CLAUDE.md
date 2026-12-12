@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 135 server tests pass, and 331 of the 333 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 135 server tests pass, and 332 of the 334 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -346,6 +346,10 @@ Other tools:
   cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
   share without a lock is atomic (the flags of a source, its clock). The tests of what is played
   (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
+  The JS of the `custom` and `custom-source` nodes runs on the queue thread, in a context of its own
+  (`JSAudioContext::createContext()`) that has the standard classes, `console` and `ctypes`: a node can ask a
+  native library for its samples at each block (how `~/dev/nidium-demo/onde-vue` plays what librespot decodes),
+  `AV/Graph.js` has a test of it.
   After changing `src/AV`, also run its suites with the other output: `cmake --preset release -B build/portaudio
   -DNIDIUM_AUDIO_BACKEND=portaudio -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-portaudio`.
   A source (a `source` node, a `Video`) does one seek at a time, in its decode thread: `position` set meanwhile

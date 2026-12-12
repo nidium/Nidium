@@ -288,8 +288,25 @@ In these functions:
   (and runs the setter), `this.send(value)` posts a copy of `value` to the main thread, where the node fires a
   `message` event with `ev.data`.
 - `scope` is the global object of the audio thread. It is **shared by every JS node**: keep per-node state on `this`.
-- The globals are the standard classes of JavaScript (`Math`, typed arrays, `JSON`...), `console` and nothing else:
-  no `setTimeout`, `performance`, `import()`, `__nidium__`, nor anything of the main script.
+- The globals are the standard classes of JavaScript (`Math`, typed arrays, `JSON`...), `console`, `ctypes` and
+  nothing else: no `setTimeout`, `performance`, `import()`, `__nidium__`, nor anything of the main script.
+- `ctypes` is there to play what a native library gives (a decoder, a synthesizer, a streaming client): open the
+  library in the setter, when its path comes with `set()`, and ask it for each block in the processor. A typed
+  array is given as the address of its samples (`ctypes.voidptr_t`), so the library fills `frames.data[n]`
+  directly. What it's asked must never wait (a lock, the network, a file): it runs on the thread of the graph.
+
+  ```js
+  source.assignSetter(function (key, value) {
+      if (key == "library") {
+          this.read = ctypes.open(value).declare("read_samples", ctypes.default_abi, ctypes.int,
+                                                 ctypes.voidptr_t, ctypes.voidptr_t, ctypes.int);
+      }
+  });
+  source.assignProcessor(function (frames) {
+      if (this.read) this.read(frames.data[0], frames.data[1], frames.size);
+  });
+  source.set("library", "/path/to/libplayer.dylib");
+  ```
 - **The functions are copied by their source text**, not shared: a closure loses its variables (reading one throws
   `ReferenceError`), and a bound function can't be given. Pass data with `set()`, or write the function in its own
   module (`export default function (frames, scope) {...}`) and give what `import` gives (the function is still
