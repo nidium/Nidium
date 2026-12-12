@@ -302,7 +302,9 @@ void JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
         m_HTTPRequest->setData(data, dataLen);
 
-        if (m_HTTPRequest->m_Method != HTTPRequest::kHTTPMethod_Put) {
+        /* A body makes a GET a POST. PUT and DELETE keep their method, and send it */
+        if (m_HTTPRequest->m_Method != HTTPRequest::kHTTPMethod_Put
+            && m_HTTPRequest->m_Method != HTTPRequest::kHTTPMethod_Delete) {
             m_HTTPRequest->m_Method = HTTPRequest::kHTTPMethod_Post;
         }
 

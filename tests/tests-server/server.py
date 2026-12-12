@@ -37,6 +37,12 @@ class HTTPTests(Resource):
     def render_POST(self, req):
         return self._process(req)
 
+    def render_PUT(self, req):
+        return self._process(req)
+
+    def render_DELETE(self, req):
+        return self._process(req)
+
     def testNotFound(self, req):
         req.setResponseCode(404)
         return b"No tests named \"%s\"" % (self.test.encode("utf-8"))
@@ -67,6 +73,10 @@ class HTTPTests(Resource):
         req.finish()
 
         return server.NOT_DONE_YET
+
+    def test_method(self, req):
+        # The method of the request, then its body
+        return req.method + b" " + req.content.read()
 
     def test_redirect(self, req):
         req.setResponseCode(302)

@@ -181,7 +181,7 @@ Given to the constructor or to `request(options)` (they stay set for the next re
 | `method` | `"GET"` (default), `"POST"`, `"PUT"`, `"DELETE"`, `"HEAD"`. Anything else becomes GET |
 | `path` | replaces the path and query of the URL: `"/items?page=2"` |
 | `headers` | an object of header names and values (values are converted to strings, Latin-1) |
-| `data` | the body: a string (sent as UTF-8) or an `ArrayBuffer`. Sets `Content-Length`, and the method to POST unless it's PUT |
+| `data` | the body: a string (sent as UTF-8) or an `ArrayBuffer`. Sets `Content-Length`, and makes a GET a POST (a PUT and a DELETE keep their method, and send it) |
 | `eval` | `true` by default: the body is converted from its `Content-Type` (see below). `false`: the body is always a UTF-8 string |
 | `followLocation` | `true` by default: follows 301 and 302 redirections (not 303, 307, 308) |
 | `maxRedirects` | 8 by default; more gives the error 6 |

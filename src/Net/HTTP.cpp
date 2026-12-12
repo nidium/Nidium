@@ -233,7 +233,8 @@ nidium_http_connected(ape_socket *s, ape_global *ape, void *socket_arg)
 
     if (request->getData() != NULL
         && (request->m_Method == HTTPRequest::kHTTPMethod_Post
-            || request->m_Method == HTTPRequest::kHTTPMethod_Put)) {
+            || request->m_Method == HTTPRequest::kHTTPMethod_Put
+            || request->m_Method == HTTPRequest::kHTTPMethod_Delete)) {
 
         APE_socket_cork(s);
         APE_socket_write(s, headers->data, headers->used, APE_DATA_COPY);

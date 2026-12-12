@@ -264,6 +264,26 @@ Tests.registerAsync("HTTP.request (POST with options)", function(next) {
     });
 }, 5000);
 
+/* A body doesn't make a PUT or a DELETE a POST: the method is kept, and the body is sent */
+for (const method of ["PUT", "DELETE"]) {
+    Tests.registerAsync(`HTTP.request (${method} with data)`, function(next) {
+        var h = new HTTP(HTTP_TEST_URL);
+
+        h.addEventListener("response", function(ev) {
+            Assert.equal(ev.statusCode, 200, "Unexpected status");
+            Assert.equal(ev.data, `${method} ${HTTP_TEST_DATA}`, "Unexpected method or body");
+
+            next();
+        });
+
+        h.addEventListener("error", function(ev) {
+            throw new Error("Was not expecting an error event " + JSON.stringify(ev));
+        });
+
+        h.request({ "method": method, "data": HTTP_TEST_DATA, "path": "/http/method", "eval": false });
+    }, 5000);
+}
+
 Tests.registerAsync("HTTP.request (utf8)", function(next) {
     var h = new HTTP(HTTP_TEST_URL + "/utf8", function(ev) {
         testResponse(ev);
