@@ -31,7 +31,7 @@ const s_Names = Symbol("names");
 const properties = `
 accent-color align-content align-items align-self all animation animation-composition animation-delay
 animation-direction animation-duration animation-fill-mode animation-iteration-count animation-name
-animation-play-state animation-timing-function appearance aspect-ratio backdrop-filter backface-visibility
+animation-play-state animation-timing-function app-region appearance aspect-ratio backdrop-filter backface-visibility
 background background-attachment background-blend-mode background-clip background-color background-image
 background-origin background-position background-position-x background-position-y background-repeat
 background-size block-size border border-block border-block-color border-block-end border-block-end-color
@@ -76,7 +76,7 @@ text-underline-offset top touch-action transform transform-box transform-origin 
 transition-behavior transition-delay transition-duration transition-property transition-timing-function
 translate unicode-bidi user-select vertical-align view-transition-name visibility white-space widows width
 will-change word-break word-spacing word-wrap writing-mode z-index zoom
--webkit-appearance -webkit-background-clip -webkit-box-orient -webkit-font-smoothing -webkit-line-clamp
+-webkit-app-region -webkit-appearance -webkit-background-clip -webkit-box-orient -webkit-font-smoothing -webkit-line-clamp
 -webkit-mask -webkit-mask-image -webkit-overflow-scrolling -webkit-tap-highlight-color -webkit-text-fill-color
 -webkit-text-size-adjust -webkit-text-stroke -webkit-user-select -webkit-transform -webkit-transition
 -webkit-animation -webkit-filter -webkit-backdrop-filter -moz-appearance -moz-osx-font-smoothing -moz-user-select

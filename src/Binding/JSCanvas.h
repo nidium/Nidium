@@ -157,6 +157,7 @@ protected:
 
     NIDIUM_DECL_JSGETTERSETTER(coating);
     NIDIUM_DECL_JSGETTERSETTER(cursor);
+    NIDIUM_DECL_JSGETTERSETTER(windowDrag);
 
     /* Flexbox container */
     NIDIUM_DECL_JSGETTERSETTER(flexDirection);

@@ -90,6 +90,24 @@ public:
     {
         return m_Meta.resizable;
     }
+    /*
+        <titlebar>hidden</titlebar> : the window has no title bar, what the application draws
+        fills it, and the buttons of the system stay over it. <windowbuttons>20,24</windowbuttons>
+        says where they are (the left of the first one and their top, in points : -1 when the
+        file doesn't say).
+    */
+    bool getMetaTitleBarHidden() const
+    {
+        return m_Meta.titleBarHidden;
+    }
+    int getMetaButtonsX() const
+    {
+        return m_Meta.buttons.x;
+    }
+    int getMetaButtonsY() const
+    {
+        return m_Meta.buttons.y;
+    }
     /* The smallest size the user can give the window, in points : 0 when the file doesn't say */
     int getMetaMinWidth() const
     {
@@ -159,6 +177,12 @@ private:
         char *title;
         bool loaded;
         bool resizable;
+        bool titleBarHidden;
+        struct
+        {
+            int x;
+            int y;
+        } buttons;
         struct
         {
             int width;

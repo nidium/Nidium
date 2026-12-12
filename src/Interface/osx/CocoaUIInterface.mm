@@ -460,6 +460,117 @@ void UICocoaInterface::setWindowControlsOffset(double x, double y)
     }
 }
 
+/*
+    A window without title bar (<titlebar>hidden</titlebar>) : what nidium draws fills it up to
+    its top, the title bar is still there but shows nothing, and the three buttons of the system
+    stay over the picture. The window is moved from what the application says (the hit test of
+    SDL asks Frontend::Context::isWindowDragAt() at each press).
+*/
+void UICocoaInterface::setTitleBarHidden(int buttonsX, int buttonsY)
+{
+    NSWindow *window = NidiumCocoaWindow(m_Win);
+
+    m_TitleBarHidden = true;
+    m_ButtonsX       = buttonsX;
+    m_ButtonsY       = buttonsY;
+
+    this->applyTitleBar();
+
+    /* What is drawn has the size the application asked for : it was the window less its title bar */
+    [window setContentSize:NSMakeSize(m_Width, m_Height)];
+
+    /* AppKit puts the buttons back where it wants them at each change of size, and SDL the style of the window */
+    for (NSNotificationName name in @[NSWindowDidResizeNotification, NSWindowDidExitFullScreenNotification,
+                                      NSWindowDidEnterFullScreenNotification]) {
+        [[NSNotificationCenter defaultCenter] addObserverForName:name object:window queue:nil
+                                                      usingBlock:^(NSNotification *note) {
+            this->applyTitleBar();
+        }];
+    }
+
+    /*
+        Two presses where the window is dragged from do what they do on a title bar : what the
+        user chose in the settings of the system (zoom, minimize, nothing)
+    */
+    if (m_PressMonitor == nullptr) {
+        m_PressMonitor = (void *)[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
+                                                                       handler:^NSEvent *(NSEvent *event) {
+            if ([event window] != window || [event clickCount] != 2 || !m_NidiumCtx) {
+                return event;
+            }
+
+            NSPoint at     = [event locationInWindow];
+            CGFloat height = [[window contentView] bounds].size.height;
+
+            /* Not on one of the buttons, nor where a press is for the application */
+            if ([[[[window contentView] superview] hitTest:at] isKindOfClass:[NSButton class]]
+                || !m_NidiumCtx->isWindowDragAt(at.x, height - at.y)) {
+                return event;
+            }
+
+            NSString *action = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
+
+            if ([action isEqualToString:@"Minimize"]) {
+                [window performMiniaturize:nil];
+            } else if (![action isEqualToString:@"None"]) {
+                [window performZoom:nil];
+            }
+
+            return nil;
+        }];
+    }
+}
+
+void UICocoaInterface::applyTitleBar()
+{
+    if (!m_TitleBarHidden || !m_Win) {
+        return;
+    }
+
+    NSWindow *window = NidiumCocoaWindow(m_Win);
+
+    if (([window styleMask] & NSWindowStyleMaskFullSizeContentView) == 0) {
+        [window setStyleMask:[window styleMask] | NSWindowStyleMaskFullSizeContentView];
+    }
+
+    [window setTitlebarAppearsTransparent:YES];
+    [window setTitleVisibility:NSWindowTitleHidden];
+
+    /* In full screen the system has its own bar, which comes down from the top of the display */
+    if (m_ButtonsX < 0 || m_ButtonsY < 0 || ([window styleMask] & NSWindowStyleMaskFullScreen) != 0) {
+        return;
+    }
+
+    NSButton *close = [window standardWindowButton:NSWindowCloseButton];
+    NSButton *mini  = [window standardWindowButton:NSWindowMiniaturizeButton];
+    NSButton *zoom  = [window standardWindowButton:NSWindowZoomButton];
+    NSView *bar     = [close superview];
+    NSView *holder  = [bar superview];
+
+    if (!close || !mini || !zoom || !bar || !holder) {
+        return;
+    }
+
+    /*
+        The buttons are in the title bar, which is made as high as it takes for them to be
+        |m_ButtonsY| under the top of the window, in its middle
+    */
+    CGFloat side    = [close frame].size.height;
+    CGFloat height  = side + 2 * m_ButtonsY;
+    CGFloat spacing = [mini frame].origin.x - [close frame].origin.x;
+    NSRect frame    = [holder frame];
+
+    frame.size.height = height;
+    frame.origin.y    = [window frame].size.height - height;
+    [holder setFrame:frame];
+
+    int n = 0;
+
+    for (NSButton *button in @[close, mini, zoom]) {
+        [button setFrameOrigin:NSMakePoint(m_ButtonsX + spacing * n++, (height - side) / 2)];
+    }
+}
+
 void UICocoaInterface::openFileDialog(const char *files[],
     void (*cb)(void *nof, const char *lst[], uint32_t len), void *arg, int flags)
 {

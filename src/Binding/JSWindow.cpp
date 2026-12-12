@@ -860,6 +860,16 @@ void JSWindow::JS_scrollWheel(JSContext *cx, double x, double y, double dx, doub
         x, y, dx, dy, state.value_or(InputEvent::kScrollState_move), flags.value_or(0));
 }
 
+/*
+    Whether a press at this point of the window would move it : what the system is answered, as
+    of the last frame (canvas.windowDrag, "app-region" in CSS). For tests : a press can't be made
+    from a script.
+*/
+bool JSWindow::JS_dragsWindowAt(JSContext *cx, double x, double y)
+{
+    return Context::GetObject<Frontend::Context>(cx)->isWindowDragAt(x, y);
+}
+
 bool JSWindow::JS_setSize(JSContext *cx, JS::CallArgs &args)
 {
     double w, h;
@@ -1440,6 +1450,7 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN(JSWindow, openURL, 1),
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
         CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
+        CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
         CLASSMAPPER_FN(JSWindow, exec, 1),
         CLASSMAPPER_FN(JSWindow, alert, 1),
         JS_FS_END

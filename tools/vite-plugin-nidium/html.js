@@ -211,7 +211,7 @@ function writeScript(script) {
 /* }}} */
 
 /*
-    |options| : { width, height, resizable, minWidth, minHeight, identifier, title }
+    |options| : { width, height, resizable, minWidth, minHeight, titleBar, windowButtons, identifier, title }
 */
 export function htmlToNML(html, options = {}, warn = () => {}) {
     const root = parse(html, warn);
@@ -269,6 +269,15 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
         /* The smallest size the user can give the window: one alone keeps the default of the other */
         if (options.minWidth || options.minHeight) {
             meta.push(`        <minsize>${options.minWidth || 320}x${options.minHeight || 240}</minsize>`);
+        }
+    }
+
+    /* No title bar: the page fills the window, the buttons of the system stay over it (macOS) */
+    if (options.titleBar === "hidden") {
+        meta.push("        <titlebar>hidden</titlebar>");
+
+        if (Array.isArray(options.windowButtons)) {
+            meta.push(`        <windowbuttons>${options.windowButtons[0]},${options.windowButtons[1]}</windowbuttons>`);
         }
     }
 

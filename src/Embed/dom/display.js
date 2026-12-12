@@ -1166,6 +1166,7 @@ class Display {
             }
 
             this.around(box);
+            this.region(box);
         }
 
         return canvas;
@@ -1178,6 +1179,25 @@ class Display {
 
         if (box.canvas !== null && box.canvas.coating !== coating) {
             box.canvas.coating = coating;
+        }
+    }
+
+    /*
+        "app-region: drag" : a press on the box, and on what it has, moves the window (one without
+        title bar, <titlebar>hidden</titlebar>); "no-drag" : not on this one (a button in a bar
+        that drags). The canvases tell nidium, which answers the system at each press.
+    */
+    region(box) {
+        if (box.canvas === null) {
+            return;
+        }
+
+        const region = box.style === null ? "none" : valueOf(box.style, "app-region");
+        const drag = region === "drag" ? true : region === "no-drag" ? false : null;
+
+        if ((box.drag ?? null) !== drag) {
+            box.drag = drag;
+            box.canvas.windowDrag = drag;
         }
     }
 
@@ -1420,6 +1440,8 @@ class Display {
                 this.paints(box);
                 this.around(box);
             }
+
+            this.region(box);
         } else if (stale && !fromSync) {
             this.restructure(parentBox);
         }

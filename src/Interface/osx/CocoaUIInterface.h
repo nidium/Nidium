@@ -29,6 +29,9 @@ public:
     void runLoop();
     void setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     void setWindowControlsOffset(double x, double y);
+    void setTitleBarHidden(int buttonsX, int buttonsY) override;
+    /* Puts the window back as a window without title bar is : AppKit and SDL undo parts of it */
+    void applyTitleBar();
     void initControls();
     void stopApplication();
     void setWindowFrame(int x, int y, int w, int h);
@@ -64,6 +67,10 @@ protected:
 private:
     /* What listens to the scrolls of the window, before SDL (an id) */
     void *m_ScrollMonitor = nullptr;
+    void *m_PressMonitor = nullptr;
+    bool m_TitleBarHidden = false;
+    int m_ButtonsX = -1;
+    int m_ButtonsY = -1;
 
     void renderSystemTray();
 

@@ -635,6 +635,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 {
     CanvasHandler *cur;
     Rect nclip;
+    /* Dragging the window from here : said by this canvas, or by the closest parent that says */
+    bool drag = m_WindowDrag == kWindowDrag_Inherit ? layerContext.m_Drag : m_WindowDrag == kWindowDrag_Yes;
 
     if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0) {
         return;
@@ -735,6 +737,22 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 drawn on it : it still gets the mouse events, and the paint
                 event during which its context can be created.
             */
+            if (m_NidiumContext->tracksDragRegions()) {
+                Rect seen;
+
+                seen.m_fLeft   = p_Left.getCachedValue();
+                seen.m_fTop    = p_Top.getCachedValue();
+                seen.m_fRight  = p_Width.getCachedValue() + seen.m_fLeft;
+                seen.m_fBottom = p_Height.getCachedValue() + seen.m_fTop;
+
+                /* What shows of it, as for the events of the mouse */
+                if (!layerContext.m_Clip
+                    || seen.intersect(layerContext.m_Clip->m_fLeft, layerContext.m_Clip->m_fTop,
+                                      layerContext.m_Clip->m_fRight, layerContext.m_Clip->m_fBottom)) {
+                    m_NidiumContext->addDragRegion(seen, drag);
+                }
+            }
+
             this->dispatchMouseEvents(layerContext);
 
             /* XXX: This could mutate the current state
@@ -806,7 +824,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                    .m_pTop       = tmpTop  + layerContext.m_pTop  + offsetTop,
                    .m_aOpacity   = popacity,
                    .m_aZoom      = m_Zoom,
-                   .m_Clip       = layerContext.m_Clip};
+                   .m_Clip       = layerContext.m_Clip,
+                   .m_Drag       = drag};
 
             cur->layerize(ctx, compList, draw, frame);
 
@@ -914,6 +933,19 @@ void CanvasHandler::computeAbsolutePosition()
 
     p_Top.setCachedValue(ctop);
     p_Left.setCachedValue(cleft);
+}
+
+void CanvasHandler::setWindowDrag(WindowDrag drag)
+{
+    if (m_WindowDrag == drag) {
+        return;
+    }
+
+    m_WindowDrag = drag;
+
+    /* The regions are worked out by the frames, from now on */
+    m_NidiumContext->trackDragRegions();
+    m_NidiumContext->requestFrame();
 }
 
 bool CanvasHandler::isOutOfBound()

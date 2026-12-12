@@ -57,6 +57,8 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
         <viewport>1100x720</viewport>    <!-- window size in points (default 980x700, max 8000x8000) -->
         <resizable>true</resizable>      <!-- the user can resize the window (default: fixed size) -->
         <minsize>800x560</minsize>       <!-- the smallest size they can give it, in points (default 320x240) -->
+        <titlebar>hidden</titlebar>      <!-- no title bar: see "A window without title bar" below (macOS) -->
+        <windowbuttons>20,24</windowbuttons>  <!-- with it: the left of the first button and their top -->
         <identifier>org.example.myapp</identifier>  <!-- max 128 chars; names the private:// directory -->
     </meta>
     <assets>
@@ -87,6 +89,29 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
   scripts collide).
 - An inline script is XML text: `<` must be `&lt;`, or the whole script a `<![CDATA[ ... ]]>` section.
 - Paths are relative to the NML file. `<link>` and `@import` only read local files of the application.
+
+## A window without title bar
+
+`<titlebar>hidden</titlebar>` in `<meta>` removes the title bar: what the application draws goes up to the top
+of the window, and the three buttons of the system stay over it, at the top left. `<windowbuttons>20,24</windowbuttons>`
+puts them elsewhere (the left of the first one, and their top, in points): lower, for a bar that is higher than
+a title bar. This is macOS; elsewhere the tags are ignored and the window keeps its title bar.
+
+Without a title bar the window is moved from what the application says. In a standard application, with CSS:
+
+```css
+.bar { app-region: drag; }        /* a press on the bar, and on what it has, moves the window */
+.bar .tab { app-region: no-drag; }  /* but not on this */
+```
+
+Links and form controls (`<a href>`, `<button>`, `<input>`, `<select>`, `<textarea>`) are `no-drag` by default,
+so they stay pressable in a bar that drags. `-webkit-app-region`, the name Electron has, works too. Two presses
+where the window is dragged from do what they do on a title bar (zoom or minimize, as the settings of the
+system say). With native canvases it's a property: `canvas.windowDrag = true`, `false`, or `null` for what the
+parent says. `window.dragsWindowAt(x, y)` tells whether a press at a point would move the window.
+
+Leave room for the buttons: they are about 60 points wide and nothing of the application shows through them.
+In full screen the system hides them, and brings its own bar down when the mouse is at the top of the display.
 
 ## What runs when
 

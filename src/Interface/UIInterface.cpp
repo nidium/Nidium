@@ -609,6 +609,20 @@ void UIInterface::onNMLLoaded()
     this->setWindowTitle(this->m_Nml->getMetaTitle());
     this->setWindowResizable(this->m_Nml->getMetaResizable(), this->m_Nml->getMetaMinWidth(),
                              this->m_Nml->getMetaMinHeight());
+
+    /*
+        A press where the application says so drags the window (canvas.windowDrag) : what a
+        window without title bar is moved from. SDL asks at each press.
+    */
+    SDL_SetWindowHitTest(this->m_Win, [](SDL_Window *, const SDL_Point *at, void *data) -> SDL_HitTestResult {
+        UIInterface *ui = static_cast<UIInterface *>(data);
+
+        return ui->m_NidiumCtx && ui->m_NidiumCtx->isWindowDragAt(at->x, at->y) ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+    }, this);
+
+    if (this->m_Nml->getMetaTitleBarHidden()) {
+        this->setTitleBarHidden(this->m_Nml->getMetaButtonsX(), this->m_Nml->getMetaButtonsY());
+    }
 }
 
 bool UIInterface::makeMainGLCurrent()

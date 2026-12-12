@@ -1322,6 +1322,32 @@ bool JSCanvas::JSGetter_cursor(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
+/*
+    Whether a press on the canvas drags the window, for a window without title bar : true, false
+    (a button in a bar that drags), or null for what its parent says
+*/
+bool JSCanvas::JSSetter_windowDrag(JSContext *cx, JS::MutableHandleValue vp)
+{
+    m_CanvasHandler->setWindowDrag(vp.isNullOrUndefined() ? CanvasHandler::kWindowDrag_Inherit
+                                   : JS::ToBoolean(vp) ? CanvasHandler::kWindowDrag_Yes
+                                   : CanvasHandler::kWindowDrag_No);
+
+    return true;
+}
+
+bool JSCanvas::JSGetter_windowDrag(JSContext *cx, JS::MutableHandleValue vp)
+{
+    CanvasHandler::WindowDrag drag = m_CanvasHandler->getWindowDrag();
+
+    if (drag == CanvasHandler::kWindowDrag_Inherit) {
+        vp.setNull();
+    } else {
+        vp.setBoolean(drag == CanvasHandler::kWindowDrag_Yes);
+    }
+
+    return true;
+}
+
 bool JSCanvas::JSGetter_clientWidth(JSContext *cx, JS::MutableHandleValue vp)
 {
     vp.setInt32(m_CanvasHandler->p_Width.getCachedValue() +
@@ -2150,6 +2176,7 @@ JSPropertySpec *JSCanvas::ListProperties()
         CLASSMAPPER_PROP_GS(JSCanvas, paddingTop),
         CLASSMAPPER_PROP_GS(JSCanvas, paddingBottom),
         CLASSMAPPER_PROP_GS(JSCanvas, cursor),
+        CLASSMAPPER_PROP_GS(JSCanvas, windowDrag),
 
         /* Flexbox container */
         CLASSMAPPER_PROP_GS(JSCanvas, flexDirection),

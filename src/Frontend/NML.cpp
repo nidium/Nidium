@@ -52,6 +52,9 @@ NML::NML(ape_global *net)
     m_Meta.resizable   = false;
 
     memset(&m_Meta, 0, sizeof(m_Meta));
+
+    m_Meta.buttons.x = -1;
+    m_Meta.buttons.y = -1;
 }
 
 void NML::setNJS(NidiumJS *js)
@@ -550,8 +553,8 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
     for (xml_node<> *child = node.first_node(); child != NULL;
          child = child->next_sibling()) {
         /*
-            The whole name : the tags were told from their first letters, so that a tag whose
-            name starts as the one of another was taken for it (<titlebar> for <title>)
+            The whole name : "titlebar" isn't "title" (the tags were told from their first
+            letters, and <titlebar>hidden</titlebar> named the window "hidden")
         */
         auto is = [child](const char *name) {
             return child->name_size() == strlen(name) && strncasecmp(child->name(), name, child->name_size()) == 0;
@@ -599,6 +602,23 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
 
             memcpy(m_Meta.identifier, child->value(), child->value_size());
             m_Meta.identifier[child->value_size()] = '\0';
+        } else if (is("titlebar")) {
+            /*
+                <titlebar>hidden</titlebar> : no title bar. What the application draws goes up to
+                the top of the window, the buttons of the system stay over it, and the window is
+                moved from what the application says (canvas.windowDrag, "app-region" in CSS).
+                Where the system has it (macOS) : the title bar stays elsewhere.
+            */
+            m_Meta.titleBarHidden = child->value_size() == 6 && strncasecmp(child->value(), "hidden", 6) == 0;
+        } else if (is("windowbuttons")) {
+            /* <windowbuttons>20,24</windowbuttons> : the left of the first button and their top, in points */
+            std::string value(child->value(), child->value_size());
+            int x = 0, y = 0;
+
+            if (sscanf(value.c_str(), "%d,%d", &x, &y) == 2 && x >= 0 && y >= 0 && x < 4096 && y < 4096) {
+                m_Meta.buttons.x = x;
+                m_Meta.buttons.y = y;
+            }
         } else if (is("minsize")) {
             /*
                 <minsize>900x600</minsize> : the smallest size the user can give a window that is

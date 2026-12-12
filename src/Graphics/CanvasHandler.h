@@ -68,6 +68,8 @@ struct LayerizeContext
     double m_aOpacity;
     double m_aZoom;
     Rect *m_Clip;
+    /* A press here drags the window : what the closest parent that says so says */
+    bool m_Drag;
 
     void reset()
     {
@@ -77,6 +79,7 @@ struct LayerizeContext
         m_aOpacity   = 1.0;
         m_aZoom      = 1.0;
         m_Clip       = NULL;
+        m_Drag       = false;
     }
 };
 
@@ -572,6 +575,23 @@ public:
     int getContentWidth();
     int getContentHeight();
     void setHidden(bool val);
+    /*
+        Whether a press on the canvas drags the window (a window without title bar is moved
+        from what the application says) : yes, no, or what its parent says. See
+        Frontend::Context::isWindowDragAt().
+    */
+    enum WindowDrag {
+        kWindowDrag_Inherit,
+        kWindowDrag_Yes,
+        kWindowDrag_No
+    };
+
+    void setWindowDrag(WindowDrag drag);
+    WindowDrag getWindowDrag() const
+    {
+        return m_WindowDrag;
+    }
+
     bool isDisplayed() const;
     bool isHidden() const;
     bool hasAFixedAncestor() const;
@@ -724,6 +744,7 @@ private:
     double m_ScrollRestX = 0, m_ScrollRestY = 0;
 
     Frontend::Context *m_NidiumContext;
+    WindowDrag m_WindowDrag = kWindowDrag_Inherit;
 
     struct
     {

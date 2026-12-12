@@ -20,6 +20,7 @@
 #include "Binding/ThreadLocalContext.h"
 
 #include "Graphics/GLResources.h"
+#include "Graphics/Geometry.h"
 
 #include "Core/Context.h"
 #include "Frontend/InputHandler.h"
@@ -196,6 +197,26 @@ public:
     void requestFrame();
 
     /*
+        Where a press drags the window, for a window without title bar : the canvases that show,
+        in the order they are drawn, each with what it says (or what its closest parent that says
+        does, CanvasHandler::setWindowDrag()). Worked out by each frame once a canvas said
+        something; the canvas a point is on is the last one of the list that has it.
+    */
+    bool tracksDragRegions() const
+    {
+        return m_TrackDragRegions;
+    }
+    void trackDragRegions()
+    {
+        m_TrackDragRegions = true;
+    }
+    void addDragRegion(const Graphics::Rect &rect, bool drag)
+    {
+        m_DragRegions.push_back({ rect, drag });
+    }
+    bool isWindowDragAt(double x, double y) const;
+
+    /*
         Time of the refresh of the display the next frame is drawn for, given
         to the requestAnimationFrame() callbacks. Without it they get the
         time the frame starts at.
@@ -317,6 +338,14 @@ private:
     /* See needsFrame() */
     int m_FramesNeeded           = 0;
     uint64_t m_FrameTime         = 0;
+    struct DragRegion
+    {
+        Graphics::Rect rect;
+        bool drag;
+    };
+    std::vector<DragRegion> m_DragRegions;
+    bool m_TrackDragRegions = false;
+
     uint64_t m_FrameEntryCount   = 0;
     uint64_t m_FrameMessageCount = 0;
 

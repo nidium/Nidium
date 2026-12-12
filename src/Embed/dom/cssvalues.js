@@ -1069,6 +1069,7 @@ declare(KEYWORD, false, `
     text-decoration-style solid
     unicode-bidi normal
     user-select auto
+    app-region none
 `);
 
 declare(KEYWORD, true, `
@@ -1243,6 +1244,7 @@ const aliases = new Map(Object.entries({
     "word-wrap": "overflow-wrap", "grid-gap": "gap", "grid-row-gap": "row-gap", "grid-column-gap": "column-gap",
     "-webkit-appearance": "appearance", "-moz-appearance": "appearance",
     "-webkit-user-select": "user-select", "-moz-user-select": "user-select",
+    "-webkit-app-region": "app-region",
     "-webkit-transform": "transform", "-webkit-transition": "transition", "-webkit-animation": "animation",
     "-webkit-filter": "filter", "-webkit-backdrop-filter": "backdrop-filter",
     "-webkit-box-sizing": "box-sizing", "-webkit-box-shadow": "box-shadow", "-webkit-line-clamp": "line-clamp",

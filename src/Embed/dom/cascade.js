@@ -89,6 +89,8 @@ s, strike, del { text-decoration: line-through; }
 abbr[title], acronym[title] { text-decoration: underline dotted; }
 center { text-align: center; }
 a:any-link { color: linktext; text-decoration: underline; cursor: pointer; }
+/* What is pressed isn't what the window is dragged from, in a bar that drags it (app-region: drag) */
+a:any-link, button, input, select, textarea { app-region: no-drag; }
 hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; }
 
 table { display: table; box-sizing: border-box; border-spacing: 2px; border-color: gray; text-indent: initial; }

@@ -507,6 +507,18 @@ void Context::requestFrame()
     m_FramesNeeded = NIDIUM_FRAMES_AFTER_ACTIVITY;
 }
 
+bool Context::isWindowDragAt(double x, double y) const
+{
+    /* The last canvas drawn at this point is the one that shows there */
+    for (auto region = m_DragRegions.rbegin(); region != m_DragRegions.rend(); ++region) {
+        if (region->rect.contains(x, y)) {
+            return region->drag;
+        }
+    }
+
+    return false;
+}
+
 bool Context::needsFrame()
 {
     /* NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to */
@@ -628,7 +640,8 @@ bool Context::frame(bool draw)
         m_RootHandler->computeLayoutPositions();
     }
 
-    /* Build the composition list */
+    /* Build the composition list, and the list of what shows for isWindowDragAt() */
+    m_DragRegions.clear();
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
 
     /*

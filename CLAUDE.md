@@ -961,7 +961,18 @@ anymore).
   system where the caret is, for what it shows next to it.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size), down to
   320 by 240 points, or to what `<minsize>900x600</minsize>` says: what the layout of the application needs (under
-  it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. The root canvas
+  it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. `<titlebar>hidden</titlebar>` (macOS; `titleBar: "hidden"` in the
+  plugin) makes a window without title bar: the content view fills it (`NSWindowStyleMaskFullSizeContentView`, a
+  title bar that is transparent and says nothing), and the three buttons of the system stay over what is drawn, where
+  `<windowbuttons>x,y</windowbuttons>` says (`UICocoaInterface::applyTitleBar()` makes the title bar as high as it
+  takes and puts them again after each resize: AppKit moves them back, and SDL resets the style of the window).
+  Such a window is moved from what the application says: `canvas.windowDrag` (true, false, or null for what the
+  parent says), which `app-region: drag | no-drag` sets in a standard application (`Display.region()`; links and
+  form controls are `no-drag` in the default stylesheet). Each frame lists the canvases that show with what they
+  say (`Context::addDragRegion()`, only once a canvas said something), and the hit test of SDL
+  (`SDL_SetWindowHitTest()` in `UIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
+  then lets AppKit move the window, and the press isn't one for the application. `window.dragsWindowAt(x, y)` is
+  the same question, for tests. The root canvas
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
   it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).

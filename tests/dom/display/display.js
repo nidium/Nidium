@@ -1419,6 +1419,30 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ Where a press moves the window (a window without title bar) */
+        {
+            const bar = document.createElement("div");
+
+            bar.style.cssText = "position: absolute; left: 0; top: 0; width: 300px; height: 40px; app-region: drag";
+            bar.innerHTML = '<span style="display: inline-block; width: 60px; height: 20px; background: #333">text</span>'
+                            + '<button style="position: absolute; left: 100px; top: 5px; width: 60px; height: 30px">ok</button>'
+                            + '<div id="hole" style="position: absolute; left: 200px; top: 0; width: 50px; height: 40px; -webkit-app-region: no-drag"/>';
+            document.body.appendChild(bar);
+            await draw();
+
+            check("app-region: drag moves the window", window.dragsWindowAt(280, 20), true);
+            check("and so does what the box has", window.dragsWindowAt(20, 10), true);
+            check("but not a button", window.dragsWindowAt(130, 20), false);
+            check("nor what says no-drag", window.dragsWindowAt(220, 20), false);
+            check("nor the rest of the window", window.dragsWindowAt(280, 200), false);
+
+            bar.style.appRegion = "none";
+            await draw();
+            check("a box that doesn't say it anymore", window.dragsWindowAt(280, 20), false);
+            bar.remove();
+        }
+        /* }}} */
+
         /* {{{ At rest */
         {
             /*

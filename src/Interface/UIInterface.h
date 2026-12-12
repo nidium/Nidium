@@ -250,6 +250,13 @@ public:
     virtual void setWindowFrame(int x, int y, int w, int h);
 
     /*
+        A window without title bar : what is drawn fills it, the buttons of the system stay
+        (at |buttonsX|, |buttonsY| from its top left corner, -1 : where the system puts them).
+        Only where the system has such windows (macOS).
+    */
+    virtual void setTitleBarHidden(int buttonsX, int buttonsY){};
+
+    /*
         Let the user resize the window, down to a size (0: the default one)
     */
     virtual void setWindowResizable(bool resizable, int minWidth = 0, int minHeight = 0);
