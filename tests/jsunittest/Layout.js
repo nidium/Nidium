@@ -67,6 +67,16 @@ check("rowGap & columnGap", {flexDirection: "row", flexWrap: "wrap", rowGap: 6, 
       [{width: 90}, {width: 90}, {width: 90}],
       ["0,0,90,20", "110,0,90,20", "0,26,90,20"]);
 
+/*
+    The second one can only shrink to nothing, and the third one takes the rest of what is
+    missing. Yoga worked out what the third one would lose from what the second one had left
+    (nothing): it froze it at its minimum too, found space to spare, and shrank nothing
+    (patch/yoga_flex_freeze.patch).
+*/
+check("flexShrink, when an item is at its minimum", {flexDirection: "row"},
+      [{width: 120, flexShrink: 0}, {width: 40, flexShrink: 20, minWidth: 0}, {width: 100, flexShrink: 1, minWidth: 50}],
+      ["0,0,120,20", "120,0,0,20", "120,0,80,20"]);
+
 check("flexWrap", {flexDirection: "row", flexWrap: "wrap"}, [{width: 120}, {width: 120}],
       ["0,0,120,20", "0,20,120,20"]);
 

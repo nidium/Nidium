@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 135 server tests pass, and 332 of the 334 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 135 server tests pass, and 333 of the 335 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -448,7 +448,7 @@ as URL of a GitHub archive, only a commit.
 | c-ares | 1.34.9 | |
 | zlib | 1.4 | SpiderMonkey has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
-| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`) |
+| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
@@ -474,6 +474,13 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
   ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
 - llhttp stays in error after a parse error: `HTTPServer` closes the connection. An upgrade (WebSocket) is reported as
   `HPE_PAUSED_UPGRADE`, the rest of the data starts at `llhttp_get_error_pos()`.
+- Yoga is patched (`patch/yoga_flex_freeze.patch`): when an item of a line was frozen at its minimum (or its
+  maximum), the items after it were given what it left to work out their own share of the free space, with the
+  free space of the whole line: the next one was frozen at its minimum too, the space that was missing came out
+  as space to spare, and nothing shrank at all (a name with `flex-shrink: 20` before a search field with a
+  `min-width`: the name came back whole and the field went out of its box). The share of each item is now worked
+  out from the factors of the whole line. `Layout.js` has the case. Yoga still isn't the algorithm of CSS, which
+  freezes items until none is left to freeze.
 - Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
   with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative

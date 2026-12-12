@@ -341,6 +341,7 @@ endif()
 nidium_dependency(yoga VERSION 3.2.2
     URL https://github.com/facebook/yoga/archive/8e31207cf5d5e6bd9ec06b55a5a5b2d492dde2d9.tar.gz
     SHA256 7ca891c0e5a597c8a4f9c5963e903351f165e85ba678849a4bd06891f1582e88
+    PATCHES ${patches}/yoga_flex_freeze.patch
     BUILD_DIR out
     BUILD "${cmake_configure} -DYOGA_SRC='${NIDIUM_DEPS_DIR}/yoga' '${CMAKE_SOURCE_DIR}/cmake/yoga'"
           "${cmake_build}"
