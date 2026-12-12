@@ -211,7 +211,7 @@ function writeScript(script) {
 /* }}} */
 
 /*
-    |options| : { width, height, resizable, identifier, title }
+    |options| : { width, height, resizable, minWidth, minHeight, identifier, title }
 */
 export function htmlToNML(html, options = {}, warn = () => {}) {
     const root = parse(html, warn);
@@ -265,6 +265,11 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
 
     if (options.resizable !== false) {
         meta.push("        <resizable>true</resizable>");
+
+        /* The smallest size the user can give the window: one alone keeps the default of the other */
+        if (options.minWidth || options.minHeight) {
+            meta.push(`        <minsize>${options.minWidth || 320}x${options.minHeight || 240}</minsize>`);
+        }
     }
 
     if (options.identifier) {

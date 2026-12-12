@@ -31,6 +31,11 @@ test("the page Vite builds", () => {
     assert.match(nml, /<title>My app<\/title>/);
     assert.match(nml, /<viewport>800x600<\/viewport>/);
     assert.match(nml, /<resizable>true<\/resizable>/);
+    /* No smallest size unless one is asked for */
+    assert.doesNotMatch(nml, /minsize/);
+    assert.match(htmlToNML("<html><body></body></html>", { minWidth: 900, minHeight: 600 }), /<minsize>900x600<\/minsize>/);
+    assert.match(htmlToNML("<html><body></body></html>", { minWidth: 900 }), /<minsize>900x240<\/minsize>/);
+    assert.doesNotMatch(htmlToNML("<html><body></body></html>", { minWidth: 900, resizable: false }), /minsize/);
     assert.equal(assets(nml), '<script type="module" src="./assets/index-BZaL8Lq5.js"></script>');
     assert.equal(layout(nml), '<link rel="stylesheet" href="./assets/index-CsUDhMuy.css"/>\n        <div id="app"></div>');
 });

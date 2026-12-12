@@ -250,9 +250,9 @@ public:
     virtual void setWindowFrame(int x, int y, int w, int h);
 
     /*
-        Let the user resize the window
+        Let the user resize the window, down to a size (0: the default one)
     */
-    virtual void setWindowResizable(bool resizable);
+    virtual void setWindowResizable(bool resizable, int minWidth = 0, int minHeight = 0);
 
     /*
         The window has been resized by the user

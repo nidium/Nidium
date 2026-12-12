@@ -57,6 +57,7 @@ The dev server of Vite (hot module replacement) doesn't work yet.
 |---|---|---|
 | `width`, `height` | 1024, 768 | size of the window, in points (`<viewport>`) |
 | `resizable` | `true` | the user can resize the window |
+| `minWidth`, `minHeight` | 320, 240 | the smallest size the user can give it, in points (`<minsize>`): what the layout needs |
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file: set it if the application uses `private://` |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |

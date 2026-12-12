@@ -607,7 +607,8 @@ void UIInterface::onNMLLoaded()
     }
 
     this->setWindowTitle(this->m_Nml->getMetaTitle());
-    this->setWindowResizable(this->m_Nml->getMetaResizable());
+    this->setWindowResizable(this->m_Nml->getMetaResizable(), this->m_Nml->getMetaMinWidth(),
+                             this->m_Nml->getMetaMinHeight());
 }
 
 bool UIInterface::makeMainGLCurrent()
@@ -789,12 +790,13 @@ void UIInterface::setWindowSize(int w, int h)
     SDL_SetWindowSize(this->m_Win, w, h);
 }
 
-void UIInterface::setWindowResizable(bool resizable)
+void UIInterface::setWindowResizable(bool resizable, int minWidth, int minHeight)
 {
     SDL_SetWindowResizable(this->m_Win, resizable);
 
     if (resizable) {
-        SDL_SetWindowMinimumSize(this->m_Win, 320, 240);
+        /* What the application says it needs (<minsize>), or a size nothing is readable under */
+        SDL_SetWindowMinimumSize(this->m_Win, minWidth > 0 ? minWidth : 320, minHeight > 0 ? minHeight : 240);
     }
 }
 

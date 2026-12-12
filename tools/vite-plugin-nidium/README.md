@@ -49,6 +49,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
 |---|---|---|
 | `width`, `height` | 1024, 768 | size of the window, in points |
 | `resizable` | `true` | the user can resize the window |
+| `minWidth`, `minHeight` | 320, 240 | the smallest size the user can give it, in points: what the layout needs |
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |

@@ -959,7 +959,9 @@ anymore).
   A text being composed (the accent of a dead key, an input method) comes in `window._ontextedit` (`e.val`, and
   `e.start`: its caret) until it's typed; an empty one ends it. `window.setTextInputArea(x, y, w, h)` tells the
   system where the caret is, for what it shows next to it.
-- `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size). The root canvas
+- `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size), down to
+  320 by 240 points, or to what `<minsize>900x600</minsize>` says: what the layout of the application needs (under
+  it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. The root canvas
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
   it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).

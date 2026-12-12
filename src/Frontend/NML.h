@@ -90,6 +90,15 @@ public:
     {
         return m_Meta.resizable;
     }
+    /* The smallest size the user can give the window, in points : 0 when the file doesn't say */
+    int getMetaMinWidth() const
+    {
+        return m_Meta.min.width;
+    }
+    int getMetaMinHeight() const
+    {
+        return m_Meta.min.height;
+    }
 
     rapidxml::xml_node<> *getLST() const
     {
@@ -150,6 +159,11 @@ private:
         char *title;
         bool loaded;
         bool resizable;
+        struct
+        {
+            int width;
+            int height;
+        } min;
         struct
         {
             int width;

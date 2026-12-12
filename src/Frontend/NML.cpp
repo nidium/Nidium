@@ -591,6 +591,20 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
 
             memcpy(m_Meta.identifier, child->value(), child->value_size());
             m_Meta.identifier[child->value_size()] = '\0';
+        } else if (strncasecmp(child->name(), "minsize", 7) == 0) {
+            /*
+                <minsize>900x600</minsize> : the smallest size the user can give a window that is
+                resizable, in points. What a layout needs to stay readable : under it, flex items
+                shrink below their content. Left alone when it isn't two numbers.
+            */
+            std::string value(child->value(), child->value_size());
+            int width = 0, height = 0;
+
+            if (sscanf(value.c_str(), "%dx%d", &width, &height) == 2 && width > 0 && height > 0
+                && width <= XML_VP_MAX_WIDTH && height <= XML_VP_MAX_HEIGHT) {
+                m_Meta.min.width  = width;
+                m_Meta.min.height = height;
+            }
         } else if (strncasecmp(child->name(), "resizable", 9) == 0) {
             /*
                 <resizable>true</resizable> : the user can resize the window

@@ -56,6 +56,7 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
         <title>My app</title>            <!-- window title -->
         <viewport>1100x720</viewport>    <!-- window size in points (default 980x700, max 8000x8000) -->
         <resizable>true</resizable>      <!-- the user can resize the window (default: fixed size) -->
+        <minsize>800x560</minsize>       <!-- the smallest size they can give it, in points (default 320x240) -->
         <identifier>org.example.myapp</identifier>  <!-- max 128 chars; names the private:// directory -->
     </meta>
     <assets>

@@ -6,6 +6,9 @@ export interface NidiumOptions {
     height?: number;
     /** The user can resize the window (default true) */
     resizable?: boolean;
+    /** The smallest size the user can give the window, in points (default 320 x 240): what the layout needs */
+    minWidth?: number;
+    minHeight?: number;
     /** <identifier> of the NML file */
     identifier?: string;
     /** Title of the window, instead of the <title> of the page */
