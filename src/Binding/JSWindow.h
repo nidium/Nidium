@@ -88,6 +88,11 @@ public:
     */
     void callBeforeLayout();
     bool callAfterLayout();
+    /* How many times JS was entered by a hook of the layout that had nothing to do */
+    uint64_t idleEntries() const
+    {
+        return m_IdleEntries;
+    }
     /* A callback of requestAnimationFrame() waits for the next frame */
     bool hasFrameCallbacks() const
     {
@@ -154,6 +159,7 @@ private:
     std::vector<std::unique_ptr<FrameCallback>> m_FrameCallbacks;
     /* The ones of the frame that is running */
     std::vector<std::unique_ptr<FrameCallback>> *m_RunningFrameCallbacks = nullptr;
+    uint64_t m_IdleEntries = 0;
     uint32_t m_LastFrameCallbackId = 0;
 
     bool m_Dragging;

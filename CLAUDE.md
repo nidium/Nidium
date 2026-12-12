@@ -73,7 +73,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
   is 127.0.0.1. Expected: the 133 server tests, and 298 of the 308 frontend ones
-  (`ROADMAP.md` has the others). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, not run there yet). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -120,13 +120,14 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 133 server tests pass, and 329 of the 331 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 135 server tests pass, and 331 of the 333 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
   `Layout.js`, which checks the geometry computed by Yoga.
 
-The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server: restart (or rebuild the Docker
+The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server, and the PUT and DELETE ones of
+`HTTP/HTTPClient.js` its `/http/method` route: restart (or rebuild the Docker
 image of) one started before they were added.
 
 `NIDIUM_MUTE=1` makes the audio output silent (the graph runs as usual, the samples that go out are zeros): what runs
@@ -252,7 +253,11 @@ Other tools:
   else: `Context::frame()` first asks every canvas of the composition list what it displays (`composePicture()`,
   `composeImage()`), and compares the list (`Context::Composition`: the canvas, its position, clip and opacity, and
   what identifies its pixels) with the one of the last frame drawn. JS that changes nothing visible (a timer, drawing
-  on a hidden canvas) then costs the layout, not a frame. What identifies the pixels: the id of the record or of the
+  on a hidden canvas) then costs the layout, not a frame. The two hooks the DOM has in each frame
+  (`_onbeforelayout`, `_onafterlayout`) are JS too: one that says it had nothing to do (it returns true, or
+  null for the second) isn't counted (`JSWindow::idleEntries()`), so a document at rest runs no frame at all
+  (it ran one at each refresh until December 2026). One that did something is counted: the listeners of the
+  events it fired can have changed what is displayed after it looked. What identifies the pixels: the id of the record or of the
   snapshot of the surface (Skia changes it when something is drawn), a counter for WebGL through ANGLE (any call) and
   for a `ShaderLayer` (the program ran again). A context that can't tell leaves `Composed::content` to 0 and the window
   is always drawn: the canvases drawn with `preComposeOn()` (shaders and WebGL of the OpenGL builds). With OpenGL the

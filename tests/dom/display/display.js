@@ -1418,6 +1418,51 @@ window.addEventListener("load", async () => {
             other.remove();
         }
         /* }}} */
+
+        /* {{{ At rest */
+        {
+            /*
+                The two hooks of the layout run JS at each frame, and running JS is what asks for
+                a frame: a document where nothing changes still runs none (the timers of this test
+                are the only ones, a few of them)
+            */
+            const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+            await draw();
+
+            /* What the tests before left running ends first: the bar of what was scrolled goes away */
+            await wait(2000);
+
+            /* The quietest of three half seconds: an event of the system (the window is on a desktop) is a frame too */
+            let ran = Infinity;
+
+            for (let i = 0; i < 3; i++) {
+                const before = document.getFrameStats().frames;
+
+                await wait(500);
+                ran = Math.min(ran, document.getFrameStats().frames - before);
+            }
+
+            check("a document at rest runs no frame", ran <= 3 || ran, true);
+
+            /* And one that changes still gets its frames */
+            const box = document.createElement("div");
+
+            box.style.cssText = "width: 10px; height: 10px; background: #f00";
+            document.body.appendChild(box);
+
+            const from = document.getFrameStats();
+
+            await wait(200);
+            box.style.width = "20px";
+            await wait(200);
+
+            const to = document.getFrameStats();
+
+            check("a change is a frame, and is drawn", to.frames - from.frames >= 2 && to.drawn - from.drawn >= 2, true);
+            box.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

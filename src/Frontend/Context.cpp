@@ -512,7 +512,8 @@ bool Context::needsFrame()
     /* NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to */
     static const bool continuous = getenv("NIDIUM_CONTINUOUS_FRAMES") != nullptr;
 
-    uint64_t entryCount   = Binding::JSAutoEntry::Count();
+    /* Without what the hooks of the layout ran when they had nothing to do */
+    uint64_t entryCount   = Binding::JSAutoEntry::Count() - (m_JSWindow ? m_JSWindow->idleEntries() : 0);
     uint64_t messageCount = Core::Messages::HandledCount();
 
     if (continuous || entryCount != m_FrameEntryCount

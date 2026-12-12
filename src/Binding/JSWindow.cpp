@@ -1330,6 +1330,13 @@ void JSWindow::callFrameCallbacks(double ts, bool garbage)
     m_RunningFrameCallbacks = nullptr;
 }
 
+/*
+    The two hooks of the layout run at each frame, and running JS is what asks for a frame
+    (Context::needsFrame()): a hook that says it had nothing to do (true for the first, null
+    for the second) isn't counted, or an application with a document would never be at rest.
+    A hook that did something is: what it ran (the listeners of an event it fired, and the
+    jobs of their promises) can have changed what is displayed after it looked.
+*/
 void JSWindow::callBeforeLayout()
 {
     JS::RootedObject obj(m_Cx, m_Instance);
@@ -1338,8 +1345,12 @@ void JSWindow::callBeforeLayout()
     if (obj && JS_GetProperty(m_Cx, obj, "_onbeforelayout", &hook) && hook.isObject()
         && JS::IsCallable(&hook.toObject())) {
         JS::RootedValue rval(m_Cx);
+        uint64_t before = JSAutoEntry::Count();
 
-        JSUtils::CallFunctionValue(m_Cx, obj, hook, JS::HandleValueArray::empty(), &rval);
+        if (JSUtils::CallFunctionValue(m_Cx, obj, hook, JS::HandleValueArray::empty(), &rval)
+            && rval.isTrue()) {
+            m_IdleEntries += JSAutoEntry::Count() - before;
+        }
     }
 }
 
@@ -1352,9 +1363,17 @@ bool JSWindow::callAfterLayout()
     if (obj && JS_GetProperty(m_Cx, obj, "_onafterlayout", &hook) && hook.isObject()
         && JS::IsCallable(&hook.toObject())) {
         JS::RootedValue rval(m_Cx);
+        uint64_t before = JSAutoEntry::Count();
 
-        return JSUtils::CallFunctionValue(m_Cx, obj, hook, JS::HandleValueArray::empty(), &rval)
-               && JS::ToBoolean(rval);
+        if (!JSUtils::CallFunctionValue(m_Cx, obj, hook, JS::HandleValueArray::empty(), &rval)) {
+            return false;
+        }
+
+        if (rval.isNull()) {
+            m_IdleEntries += JSAutoEntry::Count() - before;
+        }
+
+        return JS::ToBoolean(rval);
     }
 
     return false;

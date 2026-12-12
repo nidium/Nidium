@@ -2132,9 +2132,10 @@ class Display {
     }
 
     /* Once per frame : the boxes that were scrolled show their bar and tell it */
+    /* False when nothing was scrolled */
     scrollPass() {
         if (this.scrolled.size === 0) {
-            return;
+            return false;
         }
 
         const list = [...this.scrolled];
@@ -2152,6 +2153,8 @@ class Display {
 
             events.fire(target, new events.Event("scroll", { bubbles: box === this.root }));
         }
+
+        return true;
     }
 
     /*
@@ -2523,10 +2526,18 @@ class Display {
         const engine = this.engine;
         const width = globalThis.innerWidth, height = globalThis.innerHeight;
 
+        /*
+            True is returned when there was nothing to do: no style to apply, no box to make, no
+            event fired. The frame then doesn't count this call as JS that may have changed
+            something (see _onbeforelayout), and an application at rest runs no frame.
+        */
+        let idle = !this.scrollPass();
+
         this.passes = 0;
-        this.scrollPass();
 
         if (width !== this.width || height !== this.height) {
+            idle = false;
+
             const first = this.width == -1;
 
             this.width = width;
@@ -2543,7 +2554,7 @@ class Display {
 
         if (!engine.everything && engine.pending.length == 0 && this.structure.size == 0) {
             this.updateCursor();
-            return;
+            return idle;
         }
 
         const pending = engine.take();
@@ -2625,9 +2636,10 @@ class Display {
         was at the last layout, and the atom is put where the lines of the text have it : when one of them
         changed, true is returned and the layout is computed again.
     */
+    /* True: the layout has to be computed again. Null: nothing moved, there was nothing to place */
     place() {
         if (!this.moved) {
-            return false;
+            return null;
         }
 
         let again = false;
@@ -3722,11 +3734,13 @@ function install(doc) {
     };
 
     Object.defineProperty(globalThis, "_onbeforelayout", {
+        /* Returns true when it had nothing to do: the frame doesn't run again because of it */
         value: () => {
             try {
-                main.flush();
+                return main.flush() === true;
             } catch (e) {
                 events.report(e);
+                return false;
             }
         },
         writable: true, configurable: true, enumerable: false
