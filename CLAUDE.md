@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 135 server tests pass, and 333 of the 335 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 135 server tests pass, and 334 of the 336 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -1322,7 +1322,11 @@ count isn't a goal). Ask before adding what no target application uses.
   parent directories; ES modules only (React, which is CommonJS, goes through Vite). `process.env.NODE_ENV` is
   `"development"` unless set.
 - `requestAnimationFrame()` callbacks run in the order they were registered and get a time on the clock of
-  `performance.now()`.
+  `performance.now()`, which never goes back (`Context::callFrame()`): the display tells when its frame will be
+  shown, a frame that isn't one of the display is told now, and a tick that waited goes on with the time it
+  had (an edge of the window dragged for ten seconds was a time ten seconds in the past, and what adds up the
+  time between frames stopped for as long: found with the turntable of Onde, which is drawn 60 times a second
+  at most).
 
 ## TLS
 

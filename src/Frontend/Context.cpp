@@ -462,6 +462,20 @@ void Context::callFrame()
 
     uint64_t tmptime = m_FrameTime ? m_FrameTime : Utils::GetTick();
     m_FrameTime      = 0;
+
+    /*
+        The time of a frame never goes back, as on the web. It would : the display tells
+        when its frame will be shown, which is after now, and a frame that isn't one of the
+        display (the window resized by the user) is told now; and a tick that waited (the
+        system keeps the loop for as long as an edge of the window is dragged, frames run
+        from there meanwhile) goes on with the time it had before. What counts the time
+        between two frames would find it negative, by seconds.
+    */
+    if (tmptime < m_LastFrameTime) {
+        tmptime = m_LastFrameTime;
+    }
+
+    m_LastFrameTime = tmptime;
     m_Stats.nframe++;
 
     m_Stats.lastdifftime     = tmptime - m_Stats.lastmeasuredtime;

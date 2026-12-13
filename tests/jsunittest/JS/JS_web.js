@@ -102,6 +102,47 @@ Tests.register("process.env", function() {
     Assert(process.env.PATH.length > 0);
 });
 
+if (typeof requestAnimationFrame == "function" && typeof window.resizeByUser == "function") {
+    /*
+        While the user drags an edge of the window the loop waits, and frames run from where the
+        system tells the size. The tick that was waiting then goes on with the time it was
+        given before the drag : the callbacks got a time in the past, by as long as the drag lasted.
+    */
+    Tests.registerAsync("Window.requestAnimationFrame: the time never goes back, after a resize by the user", function(next) {
+        const width = window.innerWidth, height = window.innerHeight;
+        const times = [];
+
+        const frame = (time) => {
+            times.push(time);
+
+            if (times.length == 10) {
+                const sizes = [];
+
+                for (let i = 0; i < 60; i++) {
+                    sizes.push(width + 4 + (i % 8), height + 2 + (i % 5));
+                }
+
+                // The size it had, in the end
+                window.resizeByUser(sizes.concat([width, height]));
+            }
+
+            if (times.length < 90) {
+                requestAnimationFrame(frame);
+                return;
+            }
+
+            const back = times.findIndex((value, i) => i > 0 && value < times[i - 1]);
+
+            Assert(times.length - new Set(times).size < 70, "Frames ran while the window was resized : " + times.length);
+            Assert(back == -1, "The time of a frame goes back : " + (back == -1 ? "" : `${times[back - 1]} then ${times[back]}, frame ${back}`));
+            Assert.equal(window.innerWidth, width);
+            next();
+        };
+
+        requestAnimationFrame(frame);
+    }, 5000);
+}
+
 if (typeof requestAnimationFrame == "function") {
     Tests.registerAsync("Window.requestAnimationFrame and cancelAnimationFrame", function(next) {
         const order = [];

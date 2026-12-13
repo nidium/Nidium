@@ -338,6 +338,8 @@ private:
     /* See needsFrame() */
     int m_FramesNeeded           = 0;
     uint64_t m_FrameTime         = 0;
+    /* The time the callbacks of the last frame were given : the one of the next isn't before */
+    uint64_t m_LastFrameTime     = 0;
     struct DragRegion
     {
         Graphics::Rect rect;
