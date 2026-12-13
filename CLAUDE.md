@@ -991,6 +991,11 @@ anymore).
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
   it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
+  `window.resizeByUser([w, h, w, h...])` gives the window these sizes one after the other as a drag of its edge
+  does, for tests: at the next tick, the system tells each size (`UIInterface::windowResized()`), a frame is
+  drawn from there, and nothing else runs between two steps (while an edge is dragged AppKit keeps the loop:
+  no timer, no frame of the display). `window.setSize()` goes another way: the root canvas is resized by the
+  call and the next frame is an ordinary one.
 - `fontFamily` of the native contexts also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
 
 ## DOM (work in progress, December 2026)

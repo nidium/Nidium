@@ -870,6 +870,37 @@ bool JSWindow::JS_dragsWindowAt(JSContext *cx, double x, double y)
     return Context::GetObject<Frontend::Context>(cx)->isWindowDragAt(x, y);
 }
 
+/*
+    The window takes these sizes (an array : a width, a height, a width...) one after the other,
+    as it does when the user drags its edge : at each step the system tells the size and a frame
+    is drawn from there, and nothing else runs between two steps (no timer, no frame of the
+    display). For tests : an edge can't be dragged from a script, and setSize() goes another way.
+*/
+bool JSWindow::JS_resizeByUser(JSContext *cx, JS::HandleObject sizes)
+{
+    uint32_t length = 0;
+    std::vector<int> list;
+
+    if (!JS::GetArrayLength(cx, sizes, &length)) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < length; i++) {
+        JS::RootedValue value(cx);
+        int32_t size;
+
+        if (!JS_GetElement(cx, sizes, i, &value) || !JS::ToInt32(cx, value, &size)) {
+            return false;
+        }
+
+        list.push_back(size);
+    }
+
+    Context::GetObject<Frontend::Context>(cx)->getUI()->resizeByUser(std::move(list));
+
+    return true;
+}
+
 bool JSWindow::JS_setSize(JSContext *cx, JS::CallArgs &args)
 {
     double w, h;
@@ -1457,6 +1488,7 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
         CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
         CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
+        CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),
         CLASSMAPPER_FN(JSWindow, exec, 1),
         CLASSMAPPER_FN(JSWindow, alert, 1),
         JS_FS_END

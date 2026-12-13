@@ -261,10 +261,23 @@ public:
     */
     virtual void setWindowResizable(bool resizable, int minWidth = 0, int minHeight = 0);
 
+    std::vector<int> m_UserResize;
+
     /*
         The window has been resized by the user
     */
     void windowResized(int w, int h);
+
+    /*
+        For tests : the window takes these sizes (a width, a height, a width...) one after the
+        other as it does when the user drags its edge, at the next tick. The system then
+        tells the size at each step, a frame is drawn from there (windowResized()), and
+        nothing else runs between two steps : the loop waits until the mouse is released.
+    */
+    void resizeByUser(std::vector<int> sizes)
+    {
+        m_UserResize = std::move(sizes);
+    }
 
     virtual void
     setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a){};

@@ -520,6 +520,24 @@ void UIInterface::tick(uint64_t frameTime)
         gotEvents = true;
     }
 
+    if (!uii->m_UserResize.empty()) {
+        std::vector<int> sizes;
+
+        sizes.swap(uii->m_UserResize);
+
+        for (size_t i = 0; i + 1 < sizes.size(); i += 2) {
+            /*
+                The window is given a size nidium doesn't have : the event that comes
+                (WatchEvents()) is the one of a resize by the user
+            */
+            SDL_SetWindowSize(uii->m_Win, sizes[i], sizes[i + 1]);
+            SDL_SyncWindow(uii->m_Win);
+            uii->windowResized(sizes[i], sizes[i + 1]);
+        }
+
+        gotEvents = true;
+    }
+
     if (uii->m_DoRefresh) {
         uii->hitRefresh();
         uii->m_DoRefresh = false;
