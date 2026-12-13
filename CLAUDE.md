@@ -167,6 +167,14 @@ Other tools:
   analyzer). `clang-tidy` isn't in Xcode: `brew install llvm`, then
   `run-clang-tidy -p build/release -extra-arg=-isysroot -extra-arg=$(xcrun --show-sdk-path) 'src/(Core|IO|Net)/'`.
 - `tests/bench` is a benchmark application (N canvases; static, moving, repainted or idle), see its README.
+- `NIDIUM_NATIVE_PROFILE=5` prints, every 5 seconds on stderr, what the natives cost (`Binding/NativeProfile.h`):
+  for each method, getter and setter of the classes made with `ClassMapper` (they all go through `JSCall()` and
+  the like, where the scope is), how many calls, the time in the native itself and with what it called, and
+  what a call costs. `NIDIUM_PROFILE_SCOPE("a name")` times something else the same way: a frame
+  (`Context::frame()`), the `requestAnimationFrame()` callbacks, the two hooks of the DOM, what a WebGPU canvas
+  shows. The self time of "frame callbacks" is what was JS in them, the natives they called are counted
+  apart: it's how the JS and the bindings of an application are told apart. Without the variable it's the test
+  of a boolean in each native.
 
 ## Architecture
 

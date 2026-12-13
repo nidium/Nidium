@@ -73,6 +73,7 @@ set(core_sources
     Binding/JSStream.cpp
     Binding/JSThread.cpp
     Binding/JSUtils.cpp
+    Binding/NativeProfile.cpp
     Binding/JSVM.cpp
     Binding/JSWebSocket.cpp
     Binding/JSWebSocketClient.cpp

@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Frontend/Context.h"
+#include "Binding/NativeProfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -593,6 +594,8 @@ void Context::scrollLatched()
 
 bool Context::frame(bool draw)
 {
+    NIDIUM_PROFILE_SCOPE("a frame (its self time: the layout, the composition, drawing the window)");
+
     /*
         NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to, and
         NIDIUM_NO_FRAME_SKIP=1 every frame that is run, even when the window

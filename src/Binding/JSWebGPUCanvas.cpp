@@ -123,6 +123,8 @@ void JSGPUCanvasContext::replaceSwapChain()
 
 sk_sp<SkImage> JSGPUCanvasContext::composeImage(Composed *info)
 {
+    NIDIUM_PROFILE_SCOPE("WebGPU canvas: what it shows (composeImage)");
+
     sk_sp<SkImage> image;
 
     if (m_SwapChain) {

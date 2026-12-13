@@ -688,7 +688,10 @@ void Events::Process()
     JSAutoEntry entry(cx);
 
     g_Processing = true;
-    wgpuInstanceProcessEvents(g_Instance);
+    {
+        NIDIUM_PROFILE_SCOPE("WebGPU: events (wgpuInstanceProcessEvents)");
+        wgpuInstanceProcessEvents(g_Instance);
+    }
     g_Processing = false;
 
     std::vector<UncapturedError> errors;

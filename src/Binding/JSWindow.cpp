@@ -1320,6 +1320,8 @@ void JSWindow::callFrameCallbacks(double ts, bool garbage)
         return;
     }
 
+    NIDIUM_PROFILE_SCOPE("frame callbacks (its self time: the JS of requestAnimationFrame)");
+
     JS::RootedValueArray<1> arg(m_Cx);
     /* The same clock as performance.now() */
     arg[0].setNumber(JSGlobal::TimeSinceOrigin(static_cast<uint64_t>(ts)));
@@ -1349,6 +1351,8 @@ void JSWindow::callFrameCallbacks(double ts, bool garbage)
 */
 void JSWindow::callBeforeLayout()
 {
+    NIDIUM_PROFILE_SCOPE("before the layout (its self time: the JS of the DOM, styles and boxes)");
+
     JS::RootedObject obj(m_Cx, m_Instance);
     JS::RootedValue hook(m_Cx);
 
@@ -1367,6 +1371,8 @@ void JSWindow::callBeforeLayout()
 /* True when the hook changed what was laid out : the layout is computed again */
 bool JSWindow::callAfterLayout()
 {
+    NIDIUM_PROFILE_SCOPE("after the layout (its self time: the JS of the DOM)");
+
     JS::RootedObject obj(m_Cx, m_Instance);
     JS::RootedValue hook(m_Cx);
 

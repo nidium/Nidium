@@ -189,6 +189,20 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
 ## Graphics
 
+- **What a frame of three.js on WebGPU costs** (measured 2026-12-13, nothing decided). The turntable of Onde
+  (`~/dev/nidium-demo/onde-vue`, 35 objects, two passes) at the 120 frames of the display, with
+  `NIDIUM_NATIVE_PROFILE`: 3.8 ms of the main thread a frame for the whole page, of which 1.9 ms of JS in the
+  frame callbacks (three.js is about 1 ms of it: the same JS takes 0.1 ms when frames follow each other
+  without a pause, in SpiderMonkey as in V8 and JavaScriptCore, `onde-vue/bench`), 0.6 ms in the natives of
+  WebGPU, 0.24 ms in the ones of the 2D canvases, and 1 ms in the frame itself. In the natives of WebGPU:
+  `queue.submit()` is half (150 us each, two a frame: Dawn encodes for Metal there), then `writeBuffer()`
+  (8 us), `beginRenderPass()` (25 us), `getCurrentTexture()` and `createView()` (13 and 9 us, a JS object
+  each); what is called for each object costs less than a microsecond (`setBindGroup()`, `draw()`...), and
+  the validation of Dawn 4 % of it all. In the frame itself: Skia that flushes (0.3 ms), and the WebGL canvas
+  of the page that waits until its commands are scheduled (`ANGLEContext::present()`, 0.26 ms, each frame it
+  drew). Nothing stands out to fix in the binding; what could be looked at is that wait, and why a frame
+  that comes every 8 ms costs ten times what it does in a loop.
+
 - **Metal, not tested** (later): a window resized or moved to another display by the user (only resized by the
   application), HDR and wide color displays (the IOSurfaces have no color space, as the OpenGL framebuffer), a
   Mac with two GPUs.

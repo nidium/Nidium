@@ -15,6 +15,7 @@
 #include "Binding/JSUtils.h"
 #include "Binding/ThreadLocalContext.h"
 #include "Binding/JSInstancePtr.h"
+#include "Binding/NativeProfile.h"
 
 #define NIDIUM_JS_FNPROPS JSPROP_ENUMERATE | JSPROP_PERMANENT
 
@@ -510,6 +511,7 @@ protected:
     template <JSCallback U, int minarg>
     static inline bool JSCall(JSContext *cx, unsigned argc, JS::Value *vp)
     {
+        NIDIUM_PROFILE_NATIVE();
         CLASSMAPPER_PROLOGUE_CLASS(T);
 
         /* TODO: Get the right method name */
@@ -523,6 +525,7 @@ protected:
     template <auto U>
     static inline bool JSCallTyped(JSContext *cx, unsigned argc, JS::Value *vp)
     {
+        NIDIUM_PROFILE_NATIVE();
         CLASSMAPPER_PROLOGUE_CLASS(T);
 
         return typednative::Call(cx, CppObj, U, args);
@@ -531,6 +534,7 @@ protected:
     template <JSCallbackStatic U, int minarg>
     static inline bool JSCallStatic(JSContext *cx, unsigned argc, JS::Value *vp)
     {
+        NIDIUM_PROFILE_NATIVE();
         CLASSMAPPER_PROLOGUE_NO_RET()
 
         if (!args.requireAtLeast(cx, "method", minarg)) {
@@ -545,6 +549,7 @@ protected:
     template <JSGetterCallback U>
     static inline bool JSGetter(JSContext *cx, unsigned argc, JS::Value *vp)
     {
+        NIDIUM_PROFILE_NATIVE();
         CLASSMAPPER_PROLOGUE_CLASS(T);
 
         return (CppObj->*U)(cx, args.rval());
@@ -553,6 +558,7 @@ protected:
     template <JSSetterCallback U>
     static inline bool JSSetter(JSContext *cx, unsigned argc, JS::Value *vp)
     {
+        NIDIUM_PROFILE_NATIVE();
         CLASSMAPPER_PROLOGUE_CLASS(T);
 
         JS::RootedValue val(cx, args.get(0));
