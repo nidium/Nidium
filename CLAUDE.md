@@ -167,6 +167,12 @@ Other tools:
   analyzer). `clang-tidy` isn't in Xcode: `brew install llvm`, then
   `run-clang-tidy -p build/release -extra-arg=-isysroot -extra-arg=$(xcrun --show-sdk-path) 'src/(Core|IO|Net)/'`.
 - `tests/bench` is a benchmark application (N canvases; static, moving, repainted or idle), see its README.
+- `NIDIUM_TRACE_FRAMES=1` prints a line each second, from the thread of the display (so also while the main
+  one waits), with how many times each stage of a frame ran (`Interface/FrameTrace.h`): the refreshes of the
+  display, the loop woken for them, the ticks, the frames needed, run and drawn, the images given to the
+  window and the ones sent to the window server, the resizes, and for the canvases of WebGPU the textures
+  asked, the images that came of them and what was shown. The stage after which the numbers are zero is where
+  a window that doesn't show what it should stops.
 - `NIDIUM_NATIVE_PROFILE=5` prints, every 5 seconds on stderr, what the natives cost (`Binding/NativeProfile.h`):
   for each method, getter and setter of the classes made with `ClassMapper` (they all go through `JSCall()` and
   the like, where the scope is), how many calls, the time in the native itself and with what it called, and
@@ -991,6 +997,9 @@ anymore).
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
   it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A
   canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
+  While an edge is dragged SDL says 60 times a second that the window can be drawn (an "exposed" event its
+  watchers get): a frame runs then if one is needed (`UIInterface::liveResizeUpdate()`), so what moves goes on
+  moving whether the size changes or not (until 2026-12-13 a frame only ran at each change of size).
   `window.resizeByUser([w, h, w, h...])` gives the window these sizes one after the other as a drag of its edge
   does, for tests: at the next tick, the system tells each size (`UIInterface::windowResized()`), a frame is
   drawn from there, and nothing else runs between two steps (while an edge is dragged AppKit keeps the loop:

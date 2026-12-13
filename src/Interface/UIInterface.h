@@ -269,6 +269,14 @@ public:
     void windowResized(int w, int h);
 
     /*
+        While the user drags an edge of the window the system keeps the loop : nothing calls
+        tick(). SDL says 60 times a second that the window can be drawn (an "exposed" event
+        that its watchers get) : a frame runs then if one is needed, so what moves goes on
+        moving, whether the size changes or not.
+    */
+    void liveResizeUpdate();
+
+    /*
         For tests : the window takes these sizes (a width, a height, a width...) one after the
         other as it does when the user drags its edge, at the next tick. The system then
         tells the size at each step, a frame is drawn from there (windowResized()), and

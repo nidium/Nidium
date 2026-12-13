@@ -17,6 +17,7 @@
 #include "Net/HTTPStream.h"
 #include "SystemInterface.h"
 #include "Frontend/Context.h"
+#include "Interface/FrameTrace.h"
 #include "Frontend/InputHandler.h"
 #include "Graphics/GLHeader.h"
 #ifdef NIDIUM_METAL
@@ -471,6 +472,8 @@ void UIInterface::stopDisplayPacing()
 void UIInterface::displayTick(uint64_t time)
 {
     m_DisplayTickTime.store(time);
+    FrameTrace::Count(FrameTrace::DisplayTicks);
+    FrameTrace::Line(time);
 
     /* Not handled yet (a long frame) : this refresh is skipped */
     if (!m_DisplayTickPending.exchange(true)) {
@@ -488,6 +491,7 @@ void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
     }
 
     uii->m_LastDisplayTick = Core::Utils::GetTick();
+    FrameTrace::Count(FrameTrace::Woken);
 
     uii->tick(uii->m_DisplayTickTime.load());
 }
@@ -503,6 +507,9 @@ int UIInterface::HandleEvents(void *arg)
         return 50;
     }
 
+    FrameTrace::Count(FrameTrace::TimerTicks);
+    /* The display doesn't tick : the lines of the trace are asked from here */
+    FrameTrace::Line(Core::Utils::GetTick());
     uii->tick(0);
 
     return 8;
@@ -514,6 +521,8 @@ void UIInterface::tick(uint64_t frameTime)
 
     SDL_Event event;
     bool gotEvents = false;
+
+    FrameTrace::Count(FrameTrace::Ticks);
 
     while (SDL_PollEvent(&event)) {
         uii->handleEvent(&event);
@@ -574,13 +583,17 @@ void UIInterface::tick(uint64_t frameTime)
             return;
         }
 
+        FrameTrace::Count(FrameTrace::Needed);
         uii->makeMainGLCurrent();
         uii->m_NidiumCtx->setFrameTime(frameTime);
+        FrameTrace::Count(FrameTrace::Run);
 
         if (!uii->m_NidiumCtx->frame(true)) {
             /* The window already shows this frame : nothing to present */
             return;
         }
+
+        FrameTrace::Count(FrameTrace::Drawn);
     }
 
 #ifndef NIDIUM_METAL
@@ -840,9 +853,37 @@ bool UIInterface::WatchEvents(void *arg, SDL_Event *event)
         && event->window.windowID == SDL_GetWindowID(UI->m_Win)) {
 
         UI->windowResized(event->window.data1, event->window.data2);
+    } else if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1
+               && event->window.windowID == SDL_GetWindowID(UI->m_Win)) {
+        /* SDL says so 60 times a second while an edge of the window is dragged */
+        UI->liveResizeUpdate();
     }
 
     return true;
+}
+
+void UIInterface::liveResizeUpdate()
+{
+    FrameTrace::Count(FrameTrace::LiveUpdates);
+
+    if (!m_NidiumCtx || !this->isContextReady()) {
+        return;
+    }
+
+    if (!m_NidiumCtx->needsFrame()) {
+        return;
+    }
+
+    FrameTrace::Count(FrameTrace::Needed);
+    this->makeMainGLCurrent();
+    /* Not known : the time it is */
+    m_NidiumCtx->setFrameTime(0);
+    FrameTrace::Count(FrameTrace::Run);
+
+    if (m_NidiumCtx->frame(true)) {
+        FrameTrace::Count(FrameTrace::Drawn);
+        this->present();
+    }
 }
 
 void UIInterface::windowResized(int w, int h)
@@ -857,6 +898,7 @@ void UIInterface::windowResized(int w, int h)
 
     m_Width  = w;
     m_Height = h;
+    FrameTrace::Count(FrameTrace::Resizes);
 
     /* Resize the root canvas, compute the layout and draw a frame */
     m_NidiumCtx->sizeNeedUpdate();

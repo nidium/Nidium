@@ -12,6 +12,7 @@
 #include "Binding/JSGlobal.h"
 #include "Binding/JSWebGPUGenerated.h"
 #include "Graphics/CanvasHandler.h"
+#include "Interface/FrameTrace.h"
 
 using Nidium::Graphics::CanvasHandler;
 using Nidium::Graphics::GPUSwapChain;
@@ -67,6 +68,7 @@ void JSGPUCanvasContext::setSize(float width, float height, bool redraw)
     /* "Replace the drawing buffer" : the configuration stays, what was drawn is lost */
     if (m_SwapChain) {
         this->replaceSwapChain();
+        Interface::FrameTrace::Count(Interface::FrameTrace::GPUResized);
     }
 }
 
@@ -130,6 +132,7 @@ sk_sp<SkImage> JSGPUCanvasContext::composeImage(Composed *info)
     if (m_SwapChain) {
         if (m_SwapChain->present()) {
             this->expireTexture();
+            Interface::FrameTrace::Count(Interface::FrameTrace::GPUImages);
         }
 
         if ((image = m_SwapChain->image())) {
@@ -138,6 +141,7 @@ sk_sp<SkImage> JSGPUCanvasContext::composeImage(Composed *info)
             m_Previous = nullptr;
 
             info->content = (m_Generation << 40) + m_SwapChain->version();
+            Interface::FrameTrace::Count(Interface::FrameTrace::GPUShown);
 
             return image;
         }
@@ -145,9 +149,12 @@ sk_sp<SkImage> JSGPUCanvasContext::composeImage(Composed *info)
 
     if (m_Previous && (image = m_Previous->image())) {
         info->content = (m_PreviousGeneration << 40) + m_Previous->version();
+        Interface::FrameTrace::Count(Interface::FrameTrace::GPUShownOld);
 
         return image;
     }
+
+    Interface::FrameTrace::Count(Interface::FrameTrace::GPUShownNothing);
 
     /* Not configured, or nothing was drawn yet : nothing is shown */
     info->empty = true;
@@ -365,6 +372,8 @@ bool JSGPUCanvasContext::JS_getCurrentTexture(JSContext *cx, JS::CallArgs &args)
 
     if (!m_Texture) {
         WGPUTexture texture = m_SwapChain->acquire();
+
+        Interface::FrameTrace::Count(Interface::FrameTrace::GPUTextures);
 
         if (texture) {
             /* One for the JS object */

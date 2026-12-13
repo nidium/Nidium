@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/MetalContext.h"
+#include "Interface/FrameTrace.h"
 
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
@@ -355,6 +356,20 @@ void MetalContext::present(GrDirectContext *gr)
         */
         if (!((NSView *)m_View).inLiveResize) {
             [CATransaction flush];
+            Interface::FrameTrace::Count(Interface::FrameTrace::Flushes);
+        } else {
+            Interface::FrameTrace::Count(Interface::FrameTrace::InLiveResize);
+        }
+
+        Interface::FrameTrace::Count(Interface::FrameTrace::Presents);
+
+        if (Interface::FrameTrace::Enabled) {
+            CALayer *host = (CALayer *)m_Host;
+
+            Interface::FrameTrace::LayerWidth  = static_cast<int>(lround(host.bounds.size.width * host.contentsScale));
+            Interface::FrameTrace::LayerHeight = static_cast<int>(lround(host.bounds.size.height * host.contentsScale));
+            Interface::FrameTrace::ImageWidth  = current.m_Width;
+            Interface::FrameTrace::ImageHeight = current.m_Height;
         }
 
         current.m_PresentedAt = ++m_Presents;
