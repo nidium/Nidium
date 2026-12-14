@@ -466,28 +466,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    static const struct { const char *suffix; YGEdge edge; } edges[] = {
-        { "Top", YGEdgeTop }, { "Right", YGEdgeRight }, { "Bottom", YGEdgeBottom }, { "Left", YGEdgeLeft }
-    };
-
     JS::RootedObject style(cx, &args[0].toObject());
-    YGNodeRef node = m_CanvasHandler->m_YogaRef;
-
-    /*
-        The boxes of CSS are laid out as the specification says : without
-        what the configuration of the other canvases keeps of the old Yoga
-    */
-    static YGConfigRef standard = nullptr;
-
-    if (standard == nullptr) {
-        standard = YGConfigNew();
-        YGConfigSetPointScaleFactor(standard,
-            Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
-    }
-
-    if (YGNodeGetConfig(node) != standard) {
-        YGNodeSetConfig(node, standard);
-    }
 
     /*
         Another canvas : its style is copied. Many boxes have the same
@@ -497,14 +476,40 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
         Graphics::CanvasHandler *from = JSCanvas::GetInstanceUnsafe(style)->getHandler();
 
         if (from != nullptr && from != m_CanvasHandler) {
-            YGNodeCopyStyle(node, from->m_YogaRef);
-            m_CanvasHandler->setFixedInParent(false);
-            m_CanvasHandler->setClipsContent(!from->canOverflow());
-            m_CanvasHandler->m_ContentHasEdges = true;
+            m_CanvasHandler->setLayoutFrom(from->m_YogaRef, !from->canOverflow());
         }
 
         return true;
     }
+
+    /*
+        The boxes of CSS are laid out as the specification says : without
+        what the configuration of the other canvases keeps of the old Yoga
+    */
+    YGNodeRef node = m_CanvasHandler->m_YogaRef;
+    bool fixed = false, clips = false;
+
+    if (YGNodeGetConfig(node) != Graphics::CanvasHandler::StandardLayoutConfig()) {
+        YGNodeSetConfig(node, Graphics::CanvasHandler::StandardLayoutConfig());
+    }
+
+    if (!ReadLayout(cx, style, node, &fixed, &clips)) {
+        return false;
+    }
+
+    /* Fixed : not scrolled with what its parent has. What is out of the box is drawn unless the canvas clips its content */
+    m_CanvasHandler->setFixedInParent(fixed);
+    m_CanvasHandler->setClipsContent(clips);
+    m_CanvasHandler->m_ContentHasEdges = true;
+
+    return true;
+}
+
+bool JSCanvas::ReadLayout(JSContext *cx, JS::HandleObject style, YGNodeRef node, bool *fixed, bool *clips)
+{
+    static const struct { const char *suffix; YGEdge edge; } edges[] = {
+        { "Top", YGEdgeTop }, { "Right", YGEdgeRight }, { "Bottom", YGEdgeBottom }, { "Left", YGEdgeLeft }
+    };
 
     LayoutLength length;
     std::string keyword;
@@ -518,8 +523,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
     YGNodeStyleSetPositionType(node, keyword == "absolute" || keyword == "fixed" ? YGPositionTypeAbsolute
                                      : keyword == "relative" || keyword == "sticky" ? YGPositionTypeRelative
                                      : YGPositionTypeStatic);
-    /* Not scrolled with what its parent has */
-    m_CanvasHandler->setFixedInParent(keyword == "fixed");
+    *fixed = keyword == "fixed";
 
     if (!ReadLayoutKeyword(cx, style, "display", &keyword)) {
         return false;
@@ -538,9 +542,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    /* What is out of the box is drawn unless the canvas clips its content */
-    m_CanvasHandler->setClipsContent(keyword == "hidden" || keyword == "scroll");
-    m_CanvasHandler->m_ContentHasEdges = true;
+    *clips = keyword == "hidden" || keyword == "scroll";
     YGNodeStyleSetOverflow(node, keyword == "hidden" ? YGOverflowHidden
                                  : keyword == "scroll" ? YGOverflowScroll : YGOverflowVisible);
 

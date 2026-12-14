@@ -1,0 +1,415 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+// The display tree : nodes and styles (DisplayTree, DisplayNode, DisplayStyle) whose boxes nidium makes.
+// What is checked is where the boxes are (getBounds()) and the pixels of the window.
+
+(function() {
+
+const WHITE = [255, 255, 255, 255], RED = [255, 0, 0, 255], GREEN = [0, 255, 0, 255], BLUE = [0, 0, 255, 255];
+
+function assertColor(actual, expected, msg) {
+    for (let i = 0; i < 4; i++) {
+        Assert(Math.abs(actual[i] - expected[i]) <= 3, `${msg} : expected ${expected} but got ${actual}`);
+    }
+}
+
+function near(actual, expected, msg, by = 0.51) {
+    Assert(Math.abs(actual - expected) <= by, `${msg} : expected ${expected} but got ${actual}`);
+}
+
+function wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/* Two frames : the boxes are made and laid out by the first one */
+function frames() {
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
+}
+
+async function readScreen() {
+    document.getScreenData();
+    await wait(150);
+
+    const screen = document.getScreenData();
+    const ratio = window.devicePixelRatio;
+
+    return (x, y) => {
+        const i = (Math.floor(y * ratio) * screen.width + Math.floor(x * ratio)) * 4;
+
+        return Array.from(screen.data.slice(i, i + 4));
+    };
+}
+
+/* A text whose letters are on their own color : where it is can be read */
+const plain = new TextStyle({ size: 20, lineHeight: 24, color: "#000000" });
+const marked = (color) => new TextStyle({ size: 20, lineHeight: 24, color, background: color });
+
+/* A block : a child of a column that keeps its height */
+function block(layout, box, more) {
+    return new DisplayStyle(Object.assign({
+        layout: Object.assign({ flexShrink: 0 }, layout), box: box ? new BoxStyle(box) : null, text: plain
+    }, more));
+}
+
+function element(style, children = []) {
+    const node = new DisplayNode();
+
+    node.setStyle(style);
+
+    for (const child of children) {
+        node.appendChild(typeof child == "string" ? new DisplayNode(child) : child);
+    }
+
+    return node;
+}
+
+/* A test that is an async function, given a tree in a canvas of 400 by 300 at the top left of the window */
+function test(name, fn, timeout = 8000) {
+    Tests.registerAsync("Display " + name, (next) => {
+        const current = Tests.currentTest;
+        const canvas = new Canvas();
+
+        canvas.setLayout({ position: "absolute", left: 0, top: 0, width: 400, height: 300 });
+        document.canvas.add(canvas);
+
+        const tree = new DisplayTree(canvas);
+        const page = element(block({ width: 400, height: 300 }, { background: "#ffffff" }));
+
+        tree.root.appendChild(page);
+
+        fn({ tree, page, canvas }).then(() => {
+            canvas.removeFromParent();
+
+            if (Tests.currentTest === current && !current.finished) {
+                next();
+            }
+        }, (error) => {
+            canvas.removeFromParent();
+            setTimeout(() => { throw error; }, 0);
+        });
+    }, timeout);
+}
+
+test("blocks and flex containers", async ({ tree, page }) => {
+    const first = element(block({ height: 40, marginLeft: 10, marginTop: 10, width: 100 }, { background: "#ff0000" }));
+    const second = element(block({ height: 30, paddingLeft: 20 }, { background: "#00ff00" }), [
+        element(block({ height: 10, width: 10 }, { background: "#0000ff" }))
+    ]);
+    const item = (grow) => new DisplayStyle({ layout: { flexGrow: grow, flexBasis: 0, height: 20 },
+                                              box: new BoxStyle({ background: grow == 1 ? "#ff0000" : "#0000ff" }) });
+    const row = element(new DisplayStyle({ display: "flex", layout: { flexDirection: "row", flexShrink: 0, columnGap: 10 } }),
+                        [element(item(1)), element(item(3))]);
+
+    page.appendChild(first);
+    page.appendChild(second);
+    page.appendChild(row);
+
+    const at = await readScreen();
+    let bounds = first.getBounds();
+
+    Assert.equal(first.hasCanvas, true, "a block has a canvas");
+    near(bounds.left, 10, "the left of a block");
+    near(bounds.top, 10, "its top");
+    near(bounds.width, 100, "its width");
+    near(second.getBounds().top, 50, "the next block is under it");
+    near(second.getBounds().width, 400, "a block is as wide as what it's in");
+    near(second.firstChild.getBounds().left, 20, "a block in a block, after its padding");
+
+    bounds = row.firstChild.getBounds();
+    near(bounds.top, 80, "a flex container under the blocks");
+    near(bounds.width, 97.5, "an item with a share of the row", 1);
+    near(row.lastChild.getBounds().left, 107.5, "the next item, after the gap", 1);
+    near(row.lastChild.getBounds().width, 292.5, "three shares", 1);
+
+    assertColor(at(60, 30), RED, "the first block");
+    assertColor(at(150, 30), WHITE, "beside it");
+    assertColor(at(200, 70), GREEN, "the second block");
+    assertColor(at(25, 55), BLUE, "the block inside");
+    assertColor(at(50, 90), RED, "the first item");
+    assertColor(at(102, 90), WHITE, "the gap");
+    assertColor(at(300, 90), BLUE, "the second item");
+
+    Assert.equal(tree.nodeAt(60, 30), first, "the node at a point");
+    Assert.equal(tree.nodeAt(25, 55), second.firstChild, "the one inside");
+    Assert.equal(tree.nodeAt(200, 200), page, "the one that has them");
+    Assert.equal(tree.nodeAt(500, 500), null, "none out of the tree");
+});
+
+test("text, spans and white space", async ({ tree, page }) => {
+    const red = new DisplayStyle({ display: "inline", text: marked("#ff0000") });
+    const paragraph = element(block({ paddingLeft: 10, paddingTop: 5 }, { background: "#00ff00" }), ["Some "]);
+    const span = element(red, ["words"]);
+    const inner = element(new DisplayStyle({ display: "inline", text: marked("#0000ff") }), ["in"]);
+
+    span.appendChild(inner);
+    paragraph.appendChild(span);
+    paragraph.appendChild(new DisplayNode(" a text"));
+    page.appendChild(paragraph);
+
+    /* The same text, written with other white space */
+    const spaced = element(block({ alignSelf: "flex-start" }), ["  two \n\t words  "]);
+    const tight = element(block({ alignSelf: "flex-start" }), ["two words"]);
+    const kept = element(block({ alignSelf: "flex-start" }, null, { collapse: false }), ["two  words"]);
+    const lines = element(block({ alignSelf: "flex-start" }, null, { newlines: true }), ["two \n words"]);
+    const upper = element(block({ alignSelf: "flex-start" }, null, { transform: "uppercase" }), ["two words"]);
+
+    for (const node of [spaced, tight, kept, lines, upper]) {
+        page.appendChild(node);
+    }
+
+    const at = await readScreen();
+    const box = paragraph.getBounds(), place = span.getBounds(), deep = inner.getBounds();
+
+    Assert.equal(paragraph.hasCanvas, true, "the box of a text has a canvas");
+    Assert.equal(span.isSpan, true, "an inline element that is only text is a span");
+    Assert.equal(span.hasCanvas, false, "without a canvas");
+    Assert.equal(inner.isSpan, true, "and so is one inside it");
+    near(box.height, 29, "a line and a padding");
+    Assert(place.left > 40 && place.left < 80, "the span is after the first word : " + place.left);
+    near(place.top, 5, "on the line", 1);
+    Assert(deep.left > place.left + 30 && deep.left + deep.width <= place.left + place.width + 0.5,
+           "a span in a span is a part of it");
+
+    assertColor(at(5, 15), GREEN, "the padding of the box");
+    assertColor(at(place.left + 3, 15), RED, "the text of the span");
+    assertColor(at(deep.left + 3, 15), BLUE, "the text of the span inside");
+    assertColor(at(box.left + box.width - 3, 15), GREEN, "the end of the line");
+
+    Assert.equal(tree.nodeAt(place.left + 3, 15), span, "the span at a point");
+    Assert.equal(tree.nodeAt(deep.left + 3, 15), inner, "the one inside");
+    Assert.equal(tree.nodeAt(15, 15), paragraph, "the box, on its own text");
+
+    near(spaced.getBounds().width, tight.getBounds().width, "white space collapses");
+    Assert(kept.getBounds().width > tight.getBounds().width + 2, "unless the style keeps it");
+    near(lines.getBounds().height, 48, "a new line that is kept");
+    Assert(upper.getBounds().width > tight.getBounds().width + 5, "capitals are wider");
+});
+
+test("runs between blocks, line breaks and what is out of the flow", async ({ tree, page }) => {
+    const middle = element(block({ height: 20 }, { background: "#0000ff" }));
+    const holder = element(block({}), ["before", middle, "after"]);
+    const breaker = new DisplayNode();
+
+    breaker.setStyle(new DisplayStyle({ display: "inline" }));
+    breaker.lineBreak = true;
+
+    const broken = element(block({}), ["one", breaker, "two"]);
+    const corner = element(new DisplayStyle({ outOfFlow: true, layout: { position: "absolute", right: 0, bottom: 0, width: 30, height: 30 },
+                                              box: new BoxStyle({ background: "#ff0000" }) }));
+    /* An inline element that has a block is one too */
+    const wrapper = element(new DisplayStyle({ display: "inline" }), [element(block({ height: 10 }))]);
+
+    page.appendChild(holder);
+    page.appendChild(broken);
+    page.appendChild(corner);
+    page.appendChild(wrapper);
+
+    const at = await readScreen();
+
+    near(middle.getBounds().top, 24, "a block after a line of text");
+    near(holder.getBounds().height, 68, "a text, a block, a text");
+    Assert.equal(holder.hasCanvas, true, "a box with several runs");
+    near(broken.getBounds().height, 48, "two lines");
+    near(corner.getBounds().left, 370, "what is out of the flow is where its layout says");
+    near(corner.getBounds().top, 270, "from the bottom");
+    assertColor(at(385, 285), RED, "and painted");
+    Assert.equal(wrapper.isSpan, false, "an inline element with a block inside isn't a span");
+    Assert.equal(wrapper.hasCanvas, true, "it has a canvas");
+});
+
+test("atoms : boxes in a text", async ({ tree, page }) => {
+    const atom = (width) => new DisplayStyle({ display: "inline-block", atom: { position: "absolute", width, height: 30 },
+                                               box: new BoxStyle({ background: "#ff0000" }) });
+    const badge = element(atom(40));
+    const line = element(block({}), ["Text ", badge, " goes on"]);
+
+    page.appendChild(line);
+
+    let at = await readScreen();
+    let bounds = badge.getBounds();
+    const before = bounds.left;
+
+    Assert.equal(badge.isSpan, false, "an atom isn't a span");
+    Assert(bounds.left > 30 && bounds.left < 70, "the atom is after the first word : " + bounds.left);
+    near(bounds.width, 40, "it has its width");
+    near(line.getBounds().height, 30, "the line is as high as its atom", 8);
+    assertColor(at(bounds.left + 20, bounds.top + 15), RED, "it's painted there");
+    assertColor(at(bounds.left - 4, bounds.top + 15), WHITE, "not before");
+
+    /* A wider atom : the text after it moves */
+    badge.setStyle(atom(80));
+    await frames();
+    await frames();
+    near(badge.getBounds().width, 80, "another size");
+    near(badge.getBounds().left, before, "at the same place");
+
+    /* A text before it : the atom moves */
+    line.insertBefore(new DisplayNode("More "), line.firstChild);
+    await frames();
+    await frames();
+    Assert(badge.getBounds().left > before + 30, "the atom follows its text : " + badge.getBounds().left);
+});
+
+test("changes of the tree", async ({ tree, page }) => {
+    const row = (label, color) => element(block({ height: 24 }, { background: color }), [label]);
+    const a = row("a", "#ff0000"), b = row("b", "#00ff00"), c = row("c", "#0000ff");
+
+    page.appendChild(a);
+    page.appendChild(b);
+    page.appendChild(c);
+    await frames();
+
+    const built = tree.paragraphsBuilt;
+
+    near(c.getBounds().top, 48, "three rows");
+
+    /* A text that changes is the only paragraph made again */
+    b.firstChild.text = "another";
+    Assert.equal(b.firstChild.text, "another", "the text of a node");
+    await frames();
+    Assert.equal(tree.paragraphsBuilt, built + 1, "one paragraph for one text");
+
+    /* The same text again : nothing */
+    b.firstChild.text = "another";
+    a.setStyle(a.firstChild.parent === a ? block({ height: 24 }, { background: "#ff00ff" }) : null);
+    await frames();
+    Assert.equal(tree.paragraphsBuilt, built + 1, "none for a box that is only painted another way");
+
+    /* Moved : c before a */
+    page.insertBefore(c, a);
+    await frames();
+    near(c.getBounds().top, 0, "a row that is moved");
+    near(a.getBounds().top, 24, "the others follow");
+    Assert.equal(page.firstChild, c, "the order of the nodes");
+    Assert.equal(c.nextSibling, a, "its next sibling");
+    Assert.equal(a.previousSibling, c, "and the previous one");
+    Assert.equal(tree.paragraphsBuilt, built + 1, "moving a row makes no paragraph");
+
+    /* Removed */
+    a.remove();
+    await frames();
+    Assert.equal(a.parent, null, "a node that is removed");
+    Assert.equal(a.getBounds(), null, "isn't displayed");
+    near(b.getBounds().top, 24, "the next one takes its place");
+
+    /* Not displayed, then displayed again */
+    const style = block({ height: 24 }, { background: "#00ff00" });
+
+    b.setStyle(null);
+    await frames();
+    Assert.equal(b.getBounds(), null, "an element without a style isn't displayed");
+    Assert.equal(b.hasCanvas, false, "it has no canvas");
+
+    b.setStyle(style);
+
+    const at = await readScreen();
+
+    near(b.getBounds().top, 24, "displayed again");
+    assertColor(at(200, 36), GREEN, "and painted");
+    assertColor(at(200, 12), BLUE, "over the one before it");
+
+    /* A span that becomes a block, and a span again */
+    const inline = new DisplayStyle({ display: "inline", text: marked("#ff0000") });
+    const word = element(inline, ["word"]);
+
+    c.appendChild(word);
+    await frames();
+    Assert.equal(word.isSpan, true, "a span");
+    word.setStyle(block({ height: 10 }));
+    await frames();
+    Assert.equal(word.isSpan, false, "that is a block now");
+    Assert.equal(word.hasCanvas, true, "with a canvas");
+    near(c.getBounds().height, 24, "the height its layout says");
+    word.setStyle(inline);
+    await frames();
+    Assert.equal(word.isSpan, true, "and a span again");
+    Assert.equal(word.hasCanvas, false, "without one");
+});
+
+Tests.register("Display arguments", () => {
+    const throws = (fn, msg) => {
+        let thrown = false;
+
+        try {
+            fn();
+        } catch (e) {
+            thrown = true;
+        }
+
+        Assert(thrown, msg);
+    };
+
+    const canvas = new Canvas(10, 10), drawn = new Canvas(10, 10);
+    const tree = new DisplayTree(canvas);
+    const node = new DisplayNode(), text = new DisplayNode("text", { some: "data" });
+
+    /* A canvas that draws has its tree over what it draws */
+    drawn.getContext("2d");
+    new DisplayTree(drawn);
+
+    throws(() => new DisplayTree(canvas), "a canvas has one tree");
+    throws(() => new DisplayTree({}), "what isn't a canvas");
+    throws(() => node.appendChild({}), "what isn't a node");
+    throws(() => node.appendChild(node), "a node in itself");
+    throws(() => text.appendChild(node), "a node in a text");
+    throws(() => node.appendChild(tree.root), "the root of a tree in a node");
+    throws(() => node.setStyle({}), "what isn't a style");
+
+    Assert.equal(canvas.displayTree, tree, "the canvas has its tree");
+    Assert.equal(text.isText, true, "a text");
+    Assert.equal(node.isText, false, "an element");
+    Assert.equal(text.data.some, "data", "what a node stands for");
+    Assert.equal(node.text, null, "an element has no text");
+
+    node.appendChild(text);
+    tree.root.appendChild(node);
+    throws(() => text.parent.insertBefore(new DisplayNode(), tree.root), "before a node that isn't a child");
+    Assert.equal(tree.root.firstChild, node, "in the tree");
+    Assert.equal(tree.flush(), true, "something to look at");
+    Assert.equal(tree.flush(), false, "then nothing");
+
+    node.setStyle(new DisplayStyle());
+    node.setStyle(new DisplayStyle({ display: "nothing", layout: 3, box: {}, text: {}, align: 4 }));
+    node.setStyle(null);
+    tree.flush();
+});
+
+/* Trees and nodes without a reference are collected, whatever goes first */
+test("collected", async ({ tree, page }) => {
+    const style = block({ height: 2 }, { background: "#ff0000" });
+    const inline = new DisplayStyle({ display: "inline" });
+
+    for (let round = 0; round < 20; round++) {
+        const canvas = new Canvas(50, 50);
+        const other = new DisplayTree(canvas);
+
+        for (let i = 0; i < 100; i++) {
+            other.root.appendChild(element(style, ["text ", element(inline, ["span"]), element(style)]));
+        }
+
+        if (round % 2) {
+            page.appendChild(element(style, ["kept for a while"]));
+            document.canvas.add(canvas);
+            await frames();
+            canvas.removeFromParent();
+            page.lastChild.remove();
+        } else {
+            other.flush();
+        }
+    }
+
+    const last = element(block({ height: 20 }, { background: "#0000ff" }), ["still there"]);
+
+    page.appendChild(last);
+
+    const at = await readScreen();
+
+    assertColor(at(390, 10), BLUE, "the tree that stays");
+    /* Slow with a collector that is made to run all the time (JS_GC_ZEAL) */
+}, 120000);
+
+})();

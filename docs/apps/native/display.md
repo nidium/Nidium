@@ -1,0 +1,101 @@
+# The display tree: an interface made of nodes and styles
+
+`DisplayTree`, `DisplayNode` and `DisplayStyle` make an interface the way a document describes one: elements
+that have a style, and texts. Nidium makes the boxes of it (the canvases, their layout with Yoga, the
+paragraphs of the text, what each box paints) and keeps them up to date when the tree changes, without any
+JS at each frame. It's what the DOM displays with ([../dom/README.md](../dom/README.md)), and knows nothing
+of it: there is no CSS here, a style is an object you make. Frontend only.
+
+```js
+const tree = new DisplayTree(canvas);             // what tree.root has is displayed in this canvas
+
+const text = new TextStyle({ size: 14, color: "#222222" });
+const card = new DisplayStyle({
+    layout: { paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8, flexShrink: 0 },
+    box: new BoxStyle({ background: "#ffffff", radius: 8 }),
+    text
+});
+const strong = new DisplayStyle({ display: "inline", text: new TextStyle({ size: 14, weight: 700 }) });
+
+const node = new DisplayNode();                   // an element
+const bold = new DisplayNode();
+
+node.setStyle(card);
+bold.setStyle(strong);
+bold.appendChild(new DisplayNode("bold"));        // a text
+node.appendChild(new DisplayNode("Some "));
+node.appendChild(bold);
+node.appendChild(new DisplayNode(" text"));
+tree.root.appendChild(node);
+```
+
+## What the boxes are
+
+The boxes of CSS, on the flexbox of Yoga (as for the DOM: no grid, no float, no table):
+
+- a **block** (`display: "block"`, the default) lays what it has out in a column; a **flex container**
+  (`"flex"`) as its layout says;
+- the texts and the inline elements that are between two blocks are one paragraph (a **run**): white space
+  collapses across them, lines break in it. A box that only has text is the canvas of its paragraph;
+- an inline element (`"inline"`) that only has text is a **span**: a part of that paragraph with its text
+  style, without a canvas (`node.isSpan`, `node.hasCanvas`). One that has a block inside is displayed as a
+  block. One that says `plain: false` (it has a padding, a border: something of a box), or is
+  `"inline-block"` or `"inline-flex"`, is an **atom**: a place is kept for it in the text, and its canvas is
+  put there once the lines are known;
+- an element without a style isn't displayed, nor what it has (`setStyle(null)`: `display: none`).
+
+## `DisplayStyle`
+
+`new DisplayStyle(options)`. It can't be changed: share one between the nodes that look the same, give a
+node another one to change it. All the options are optional.
+
+| Option | |
+|---|---|
+| `display` | `"block"` (default), `"flex"`, `"inline"`, `"inline-block"`, `"inline-flex"`, `"contents"` |
+| `layout` | The layout of the box, as `canvas.setLayout()` takes it ([canvas.md](canvas.md)). `block`, `flex` and `atom` give another one for a box that is a child of a block, an item of a flex container, or an atom of a text (CSS doesn't lay a box out the same way in each) |
+| `box` | A `BoxStyle`: what it paints |
+| `text` | A `TextStyle`: the style of its text. Not inherited: give it to each style |
+| `opacity` | 0 to 1 |
+| `outOfFlow` | True for a box its layout places (`position: "absolute"`): it isn't a part of the text around it |
+| `plain` | False for an inline element that has something of a box (it's then an atom, not a span) |
+| `ownsText` | False for a box whose text must have its own canvas (one that scrolls) |
+| `row` | True for a flex container in a row: its texts get narrower rather than overflow |
+| `scrollX`, `scrollY` | The wheel scrolls what it has (give the layout `overflow: "scroll"`) |
+| `decoration`, `decorationColor`, `decorationStyle` | Lines on its text and on the text of its spans, as `TextStyle` has them |
+| `background`, `baselineShift` | As a span: the color behind its text, how far under its line it is |
+| `hidden` | Its text has no line nor background (for a text whose color is transparent) |
+| `align`, `rtl`, `wrap`, `maxLines` | Its paragraphs, as `Paragraph.begin()` takes them (`maxLines` ends with "…") |
+| `collapse` (default true), `newlines`, `nowrap` | White space: several are one; new lines are kept; lines don't break |
+| `transform` | `"uppercase"`, `"lowercase"`, `"capitalize"` (Latin, Greek and Cyrillic letters) |
+| `atomTop`, `atomWidth`, `atomHeight`, `atomAlign` | As an atom: its top margin, the sum of its horizontal and of its vertical margins, and how it's placed in its line (0 on the baseline, 1 middle, 2 top, 3 bottom) |
+
+## `DisplayNode`
+
+- `new DisplayNode()` is an element, `new DisplayNode("a text")` a text. A second argument is its `data`:
+  whatever the node stands for, for you.
+- The tree: `appendChild(node)`, `insertBefore(node, ref)`, `remove()`, and `parent`, `firstChild`,
+  `lastChild`, `previousSibling`, `nextSibling`. A node that is put somewhere is taken from where it was.
+- `setStyle(style)`, `text` (of a text node), `lineBreak` (true for an element that ends a line, as `<br>`).
+- `getBounds()`: `{ left, top, width, height }` in the window as of the last frame, null for what isn't
+  displayed. For a span, what its text covers.
+- `isText`, `isSpan`, `hasCanvas`.
+- A node keeps what it's in and what it has alive: keep a reference to one node, or to the tree.
+
+## `DisplayTree`
+
+- `new DisplayTree(canvas)`: one per canvas. `canvas.displayTree` is the tree, and the canvas keeps it
+  alive. What the canvas draws itself, if it has a context, is under the boxes.
+- `tree.root`: the node whose box is the canvas. It has no style, and a text directly in it isn't displayed.
+- Changes are looked at once per frame, before the layout: a frame after a change, `getBounds()` tells where
+  things are. `tree.flush()` looks now (it doesn't lay out).
+- `tree.nodeAt(x, y)`: the node that displays what is at a point of the window, a span included.
+- `tree.paragraphsBuilt`: how many paragraphs were made. A text that didn't change isn't shaped again,
+  whatever happens around it: watch this number when something is slow.
+
+## What it costs, and what it doesn't do
+
+- A change costs what it touches: the box whose children changed gets its runs compared with what they
+  were, and only a paragraph whose content changed is made again.
+- The events of the mouse aren't given to nodes yet (use `nodeAt()` from a listener of the canvas), there
+  are no scroll bars, and a style has no selector: it's an object.
+- `transform` doesn't know every alphabet.

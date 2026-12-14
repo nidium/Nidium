@@ -6,6 +6,8 @@
 #ifndef binding_jscanvas_h__
 #define binding_jscanvas_h__
 
+#include <yoga/Yoga.h>
+
 #include "Binding/ClassMapperWithEvents.h"
 #include "Core/Messages.h"
 
@@ -70,6 +72,13 @@ public:
 
     static JSCanvas *Constructor(JSContext *cx, JS::CallArgs &args,
         JS::HandleObject obj);
+
+    /*
+        Gives a Yoga node the style setLayout() reads in an object, with the
+        names and the meanings of CSS. |fixed| : "position: fixed",
+        |clips| : an overflow that isn't visible.
+    */
+    static bool ReadLayout(JSContext *cx, JS::HandleObject style, YGNodeRef node, bool *fixed, bool *clips);
 
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();

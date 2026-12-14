@@ -49,6 +49,7 @@ class Paragraph;
 class SkiaContext;
 class CanvasContext;
 class BoxContext;
+class DisplayTree;
 struct BoxStyle;
 
 struct ComposeContext
@@ -626,6 +627,38 @@ public:
     int getCursor();
 
     /*
+        The configuration of Yoga for the boxes of CSS (setLayout()) : the
+        layout of the specification, without what the other canvases keep
+        of the old Yoga
+    */
+    static YGConfigRef StandardLayoutConfig();
+
+    /* The layout of a box of CSS, copied from a node that has it. |clips| : what is out of the canvas isn't drawn */
+    void setLayoutFrom(YGNodeConstRef from, bool clips);
+
+    YGNodeRef getYogaNode() const
+    {
+        return m_YogaRef;
+    }
+
+    /* The tree that displays its nodes in this canvas (new DisplayTree(canvas)), told when the canvas goes */
+    void setDisplayTree(DisplayTree *tree)
+    {
+        m_DisplayTree = tree;
+    }
+
+    DisplayTree *getDisplayTree() const
+    {
+        return m_DisplayTree;
+    }
+
+    void setScrollable(bool x, bool y)
+    {
+        m_ScrollableX = x;
+        m_ScrollableY = y;
+    }
+
+    /*
         What setLayout() says of a canvas placed by Yoga alone : fixed, it
         stays where it is when what its parent has is scrolled, and isn't a
         part of what is scrolled (the bar of a box that scrolls)
@@ -769,6 +802,7 @@ private:
     std::shared_ptr<Paragraph> m_Measure;
     /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
     std::unique_ptr<BoxContext> m_Box;
+    DisplayTree *m_DisplayTree = nullptr;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 

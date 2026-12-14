@@ -44,6 +44,7 @@ namespace Graphics {
 class SkiaContext;
 class CanvasHandler;
 class CanvasContext;
+class DisplayTree;
 class GLState;
 }
 namespace Binding {
@@ -281,6 +282,14 @@ public:
     void logShow() override;
     void logHide() override;
 
+    /* The trees that make boxes of their nodes : looked at by each frame, before and after the layout */
+    void addDisplayTree(Graphics::DisplayTree *tree)
+    {
+        m_DisplayTrees.push_back(tree);
+    }
+
+    void removeDisplayTree(Graphics::DisplayTree *tree);
+
     YGConfigRef m_YogaConfig;
     uint64_t m_CanvasCreatedIdx = 8;
     Graphics::SurfaceCache m_ContextCache;
@@ -346,6 +355,7 @@ private:
         bool drag;
     };
     std::vector<DragRegion> m_DragRegions;
+    std::vector<Graphics::DisplayTree *> m_DisplayTrees;
     bool m_TrackDragRegions = false;
 
     uint64_t m_FrameEntryCount   = 0;

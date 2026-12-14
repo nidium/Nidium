@@ -16,6 +16,7 @@
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
 #include "Graphics/BoxContext.h"
+#include "Graphics/DisplayTree.h"
 #include "Graphics/Paragraph.h"
 
 using Nidium::Core::Args;
@@ -159,6 +160,31 @@ void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
         YGNodeSetBaselineFunc(m_YogaRef, nullptr);
         YGNodeSetNodeType(m_YogaRef, YGNodeTypeDefault);
     }
+}
+
+YGConfigRef CanvasHandler::StandardLayoutConfig()
+{
+    static YGConfigRef standard = nullptr;
+
+    if (standard == nullptr) {
+        standard = YGConfigNew();
+        YGConfigSetPointScaleFactor(standard,
+            Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+    }
+
+    return standard;
+}
+
+void CanvasHandler::setLayoutFrom(YGNodeConstRef from, bool clips)
+{
+    if (YGNodeGetConfig(m_YogaRef) != StandardLayoutConfig()) {
+        YGNodeSetConfig(m_YogaRef, StandardLayoutConfig());
+    }
+
+    YGNodeCopyStyle(m_YogaRef, from);
+    this->setFixedInParent(false);
+    this->setClipsContent(clips);
+    m_ContentHasEdges = true;
 }
 
 void CanvasHandler::computeLayoutPositions()
@@ -1665,6 +1691,10 @@ bool CanvasHandler::_handleEvent(InputEvent *ev)
 CanvasHandler::~CanvasHandler()
 {
     CanvasHandler *cur = m_Children, *cnext;
+
+    if (m_DisplayTree) {
+        m_DisplayTree->hostIsGone();
+    }
 
     /*
         The context is another JS object, that can outlive this one : its

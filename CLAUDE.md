@@ -73,7 +73,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
   is 127.0.0.1. Expected: the 133 server tests, and 298 of the 308 frontend ones
-  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, and the 7 of `Box.js` in the frontend, not run there yet). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, and the 7 of `Box.js` and of `Display.js` in the frontend, not run there yet). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 144 server tests pass, and 350 of the 352 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 144 server tests pass, and 357 of the 359 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -280,6 +280,18 @@ Other tools:
   record (`SkiaContext::takeRecord()`, a `CanvasRecord`: the picture and what the compositor needs to know of it,
   also what a 2D context that records has), which is much lighter than a context. No `paint` event, no JS when it's
   painted (`docs/apps/native/canvas.md` for applications).
+  `Graphics/DisplayTree.{h,cpp}` makes such boxes from a tree of nodes (`DisplayTree`, `DisplayNode`,
+  `DisplayStyle`; `Binding/JSDisplay.cpp` for JS, `docs/apps/native/display.md`): elements that have a style
+  and texts, of which it makes the boxes, the runs (a paragraph for the text and the inline elements between two
+  blocks), the spans and the atoms that `dom/display.js` makes, with the same algorithm ported function by
+  function (`syncChildren()`, `collect()`, `endRun()`, `settle()`, `order()`, `layout()`, `place()`): the two
+  are meant to be compared, change both. Its canvases are `CanvasHandler`s without a JS object, owned by their
+  node. The frame calls `flush()` before the layout and `place()` after it (`Context::m_DisplayTrees`). Nodes
+  are embedded in their JS object and finalized in any order: an item (a box, a run) takes itself out of what
+  holds it when it goes, and a run keeps the text styles it was made with (`shared_ptr`, compared by value:
+  the `DisplayStyle` they come from can be gone). The DOM uses it with `NIDIUM_DISPLAY=native`
+  (`dom/display-native.js`: a node per node of the DOM, a `DisplayStyle` per computed style), a work in progress
+  that only displays blocks, flex containers and text; without the variable `dom/display.js` displays as before.
   A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
   it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
   The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own

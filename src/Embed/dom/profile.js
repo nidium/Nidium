@@ -14,6 +14,7 @@
 */
 import { StyleEngine } from "./cascade.js";
 import { Display } from "./display.js";
+import { NativeDisplay } from "./display-native.js";
 
 const profile = globalThis.__nidium__?.profile;
 
@@ -61,4 +62,9 @@ if (profile?.enabled) {
     timed(Display.prototype, ["clampScroll", "scrollPass", "showBar", "fadeBars"], "dom: scrolling");
     timed(Display.prototype, ["paint", "paintRun", "paintViewport", "paintField"], "dom: paint");
     timed(Display.prototype, ["mouse", "updateCursor"], "dom: mouse events");
+
+    /* NIDIUM_DISPLAY=native : what is left to JS of the display */
+    timed(NativeDisplay.prototype, ["inserted", "removed", "text"], "dom: display, told of a change");
+    timed(NativeDisplay.prototype, ["flush"], "dom: flush, the rest");
+    timed(NativeDisplay.prototype, ["style"], "dom: boxes (a style given to a node)");
 }

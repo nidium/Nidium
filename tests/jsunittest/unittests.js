@@ -123,6 +123,7 @@ if (args["file"]) {
             'Layout.js',
             'Paragraph.js',
             'Box.js',
+            'Display.js',
             'DB.js', // Only for frontend, because server does not support "cache://"
         ]);
 

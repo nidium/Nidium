@@ -18,6 +18,8 @@
 #include "Binding/JSDocument.h"
 #include "Binding/JSCanvas.h"
 #include "Binding/JSBoxStyle.h"
+#include "Binding/JSDisplay.h"
+#include "Graphics/DisplayTree.h"
 #include "Binding/JSParagraph.h"
 #include "Binding/JSWindow.h"
 #ifdef NIDIUM_WEBGPU
@@ -274,6 +276,11 @@ void Context::setUIObject(Interface::UIInterface *ui)
 }
 
 
+void Context::removeDisplayTree(Graphics::DisplayTree *tree)
+{
+    m_DisplayTrees.erase(std::remove(m_DisplayTrees.begin(), m_DisplayTrees.end(), tree), m_DisplayTrees.end());
+}
+
 void Context::loadNativeObjects(int width, int height)
 {
     assert(m_UI != NULL);
@@ -286,6 +293,7 @@ void Context::loadNativeObjects(int width, int height)
     JSTextStyle::RegisterObject(cx);
     JSParagraph::RegisterObject(cx);
     JSBoxStyle::RegisterObject(cx);
+    JSDisplayTree::RegisterAllObjects(cx);
     JSImageData::RegisterObject(cx);
     JSNML::RegisterObject(cx);
 #ifdef NIDIUM_AUDIO_ENABLED
@@ -639,6 +647,15 @@ bool Context::frame(bool draw)
     this->callFrame();
     /* Then what has something to prepare for the layout (the boxes of a document) */
     m_JSWindow->callBeforeLayout();
+
+    /* The boxes of the nodes that changed, natively (see Graphics::DisplayTree) */
+    if (!m_DisplayTrees.empty()) {
+        NIDIUM_PROFILE_SCOPE("display trees: boxes and text (flush)");
+
+        for (size_t i = 0; i < m_DisplayTrees.size(); i++) {
+            m_DisplayTrees[i]->flush();
+        }
+    }
     if (draw) {
         this->postDraw();
     }
@@ -655,7 +672,17 @@ bool Context::frame(bool draw)
         What is placed from the result of the layout (the boxes inside the
         lines of a text) : laid out again, until nothing moves
     */
-    for (int pass = 0; pass < 4 && m_JSWindow->callAfterLayout(); pass++) {
+    for (int pass = 0; pass < 4; pass++) {
+        bool again = m_JSWindow->callAfterLayout();
+
+        for (size_t i = 0; i < m_DisplayTrees.size(); i++) {
+            again = m_DisplayTrees[i]->place() || again;
+        }
+
+        if (!again) {
+            break;
+        }
+
         m_RootHandler->computeLayoutPositions();
     }
 

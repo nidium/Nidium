@@ -46,6 +46,7 @@ import * as editing from "./editing.js";
 import * as painting from "./paint.js";
 import * as images from "./images.js";
 import * as media from "./media.js";
+import { NativeDisplay } from "./display-native.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
@@ -3787,9 +3788,31 @@ function defineScrolling() {
 }
 /* }}} */
 
+/*
+    NIDIUM_DISPLAY=native : the boxes are made by nidium from a tree of nodes (DisplayTree, see
+    display-native.js), not here. A work in progress : blocks, flex containers
+    and text, without what the rest of this file does (fields, images, scrolling, the mouse).
+*/
+const nativeDisplay = typeof process == "object" && process.env && process.env.NIDIUM_DISPLAY === "native"
+                      && typeof DisplayTree == "function";
+
+/* What display-native.js uses of this file : what is worked out of a computed style */
+const internals = {
+    layoutOf, paintOf, boxStyleOf, textStyleOf, nativeStyle, paragraphOf, decorationOf, shiftOf, isPlain, ownsText,
+    scrollOf, atomOf, paintColor, inlineDisplays, leaves, noPadding, BLOCK, ATOM, FLEX
+};
+
 /* Displays |doc| in the window */
 function install(doc) {
     baseURL = doc.baseURI || doc.URL;
+
+    if (nativeDisplay) {
+        main = new NativeDisplay(doc, cascade.engineOf(doc));
+        installHooks();
+
+        return main;
+    }
+
     main = new Display(doc, cascade.engineOf(doc));
     defineScrolling();
 
@@ -3814,6 +3837,13 @@ function install(doc) {
         }
     };
 
+    installHooks();
+
+    return main;
+}
+
+/* What each frame calls : before the layout, and after it */
+function installHooks() {
     Object.defineProperty(globalThis, "_onbeforelayout", {
         /* Returns true when it had nothing to do: the frame doesn't run again because of it */
         value: () => {
@@ -3838,8 +3868,6 @@ function install(doc) {
         },
         writable: true, configurable: true, enumerable: false
     });
-
-    return main;
 }
 
-export { install, Display, s_Box };
+export { install, Display, s_Box, internals };

@@ -1,0 +1,124 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#ifndef binding_jsdisplay_h__
+#define binding_jsdisplay_h__
+
+#include <memory>
+
+#include "Binding/ClassMapper.h"
+#include "Graphics/DisplayTree.h"
+
+/*
+    The display tree (Graphics/DisplayTree.h) for JS : an interface made of
+    nodes and styles, whose boxes nidium makes, lays out and paints.
+
+        const tree = new DisplayTree(canvas);
+        const card = new DisplayNode(), label = new DisplayNode("Some text");
+
+        card.setStyle(new DisplayStyle({ layout: { paddingLeft: 8 }, box: new BoxStyle({ background: "#fff" }),
+                                         text: new TextStyle({ size: 14 }) }));
+        card.appendChild(label);
+        tree.root.appendChild(card);
+*/
+
+namespace Nidium {
+namespace Binding {
+
+/*
+    new DisplayStyle({ display, layout, block, flex, atom, box, text, ... }) :
+    what the tree needs of the style of an element (Graphics::DisplayStyle).
+    It can't be changed : the same object is given to every node that has
+    this style.
+*/
+class JSDisplayStyle : public ClassMapper<JSDisplayStyle>
+{
+public:
+    static JSDisplayStyle *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
+
+    const std::shared_ptr<const Graphics::DisplayStyle> &style() const
+    {
+        return m_Style;
+    }
+
+private:
+    std::shared_ptr<const Graphics::DisplayStyle> m_Style;
+};
+
+/*
+    new DisplayNode() is an element, new DisplayNode("a text") a text. A node
+    keeps what it's in and what it has alive (each traces the others) : a
+    tree lasts as long as one of its nodes is referred to.
+*/
+class JSDisplayNode : public ClassMapper<JSDisplayNode>
+{
+public:
+    explicit JSDisplayNode(Graphics::DisplayNode::Kind kind) : m_Node(kind)
+    {
+        m_Node.m_UserData = this;
+    }
+
+    static JSDisplayNode *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
+    static JSFunctionSpec *ListMethods();
+    static JSPropertySpec *ListProperties();
+
+    void jsTrace(class JSTracer *trc) override;
+
+    /* The JS object of a node, or null */
+    static JSObject *ObjectOf(const Graphics::DisplayNode *node);
+
+    Graphics::DisplayNode m_Node;
+    /* What the node stands for, for who made it */
+    JS::Heap<JS::Value> m_Data;
+    /* The root of a tree : the object of the tree */
+    JS::Heap<JSObject *> m_Tree;
+
+protected:
+    NIDIUM_DECL_JSCALL(appendChild);
+    NIDIUM_DECL_JSCALL(insertBefore);
+    NIDIUM_DECL_JSCALL(remove);
+    NIDIUM_DECL_JSCALL(setStyle);
+    NIDIUM_DECL_JSCALL(getBounds);
+
+    NIDIUM_DECL_JSGETTERSETTER(text);
+    NIDIUM_DECL_JSGETTERSETTER(data);
+    NIDIUM_DECL_JSGETTERSETTER(lineBreak);
+    NIDIUM_DECL_JSGETTER(parent);
+    NIDIUM_DECL_JSGETTER(firstChild);
+    NIDIUM_DECL_JSGETTER(lastChild);
+    NIDIUM_DECL_JSGETTER(previousSibling);
+    NIDIUM_DECL_JSGETTER(nextSibling);
+    NIDIUM_DECL_JSGETTER(isText);
+    NIDIUM_DECL_JSGETTER(isSpan);
+    NIDIUM_DECL_JSGETTER(hasCanvas);
+};
+
+/* new DisplayTree(canvas) : what tree.root has is displayed in this canvas (over what it draws), which keeps the tree */
+class JSDisplayTree : public ClassMapper<JSDisplayTree>
+{
+public:
+    static JSDisplayTree *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
+    static void RegisterAllObjects(JSContext *cx);
+    static JSFunctionSpec *ListMethods();
+    static JSPropertySpec *ListProperties();
+
+    void jsTrace(class JSTracer *trc) override;
+
+protected:
+    NIDIUM_DECL_JSCALL(flush);
+    NIDIUM_DECL_JSCALL(nodeAt);
+    NIDIUM_DECL_JSGETTER(root);
+    NIDIUM_DECL_JSGETTER(paragraphsBuilt);
+
+private:
+    std::unique_ptr<Graphics::DisplayTree> m_Tree;
+    JS::Heap<JSObject *> m_Root;
+    JS::Heap<JSObject *> m_Canvas;
+};
+
+} // namespace Binding
+} // namespace Nidium
+
+#endif
