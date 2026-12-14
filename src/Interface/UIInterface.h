@@ -242,6 +242,12 @@ public:
     virtual void hideCursor(bool state);
 
     /*
+        What points is a finger on a touch screen, or a mouse : a finger has
+        no cursor, and the one of the mouse is back when the mouse moves
+    */
+    void pointedBy(bool finger);
+
+    /*
         Change the window width and height
     */
     virtual void setWindowSize(int w, int h);
@@ -514,6 +520,9 @@ protected:
     SystemMenu m_SystemMenu;
 
     bool m_CursorNeedsUpdate = false;
+    /* The last thing that pointed is a finger, and when (ns) */
+    bool m_FingerPoints = false;
+    uint64_t m_FingerAt = 0;
 
 private:
     bool m_DoRefresh = false;

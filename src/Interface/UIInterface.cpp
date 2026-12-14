@@ -296,6 +296,8 @@ void UIInterface::handleEvent(const SDL_Event *event)
                 break;
             }
 
+            this->pointedBy(true);
+
             int width = 0, height = 0;
 
             SDL_GetWindowSize(m_Win, &width, &height);
@@ -337,6 +339,10 @@ void UIInterface::handleEvent(const SDL_Event *event)
 
             break;
         case SDL_EVENT_MOUSE_MOTION:
+            if (event->motion.which != SDL_TOUCH_MOUSEID && (event->motion.xrel != 0 || event->motion.yrel != 0)) {
+                this->pointedBy(false);
+            }
+
             if (event->motion.which == SDL_TOUCH_MOUSEID && !m_TouchScroll.passes(TouchScroll::kMove)) {
                 break;
             }
@@ -570,7 +576,7 @@ void UIInterface::tick(uint64_t frameTime)
     }
 
     if (uii->m_CursorNeedsUpdate) {
-        uii->setSystemCursor(uii->m_CurrentCursor);
+        uii->setSystemCursor(uii->m_FingerPoints ? HIDDEN : uii->m_CurrentCursor);
         uii->m_CursorNeedsUpdate = false;
     }
 
@@ -1206,6 +1212,26 @@ void UIInterface::showWindow()
         SDL_ShowWindow(m_Win);
 
         APE_timer_setlowresolution(this->m_Gnet, 0);
+    }
+}
+
+void UIInterface::pointedBy(bool finger)
+{
+    uint64_t now = Core::Utils::GetTick();
+
+    if (finger) {
+        m_FingerAt = now;
+    } else if (m_FingerPoints && now - m_FingerAt < 1000 * 1000000ULL) {
+        /*
+            Where a finger is, the system may move its pointer : what it
+            says of the mouse around a touch isn't a hand on the mouse
+        */
+        return;
+    }
+
+    if (m_FingerPoints != finger) {
+        m_FingerPoints      = finger;
+        m_CursorNeedsUpdate = true;
     }
 }
 
