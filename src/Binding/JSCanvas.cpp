@@ -26,6 +26,7 @@
 #endif
 #include "Binding/JSEvents.h"
 #include "Binding/JSUtils.h"
+#include "Binding/JSWindow.h"
 #include "Core/Utils.h"
 
 #include "Binding/JSApi.h"
@@ -2502,9 +2503,17 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 case InputEvent::kMouseClickRelease_Type:
                     obj.set("which", msg.m_Args[4].toInt());
 
-                    /* A release that isn't the end of a click : see JSWindow::mouseClick() */
-                    if (evtype == InputEvent::kMouseClickRelease_Type && msg.m_Args[5].toInt() != 0) {
-                        obj.set("cancelled", true);
+                    /* What JSWindow::mouseClick() was told of it (JSWindow::MouseFlags) */
+                    if (evtype != InputEvent::kMouseDoubleClick_Type) {
+                        int flags = msg.m_Args[5].toInt();
+
+                        if (flags & JSWindow::kMouse_Cancelled) {
+                            obj.set("cancelled", true);
+                        }
+
+                        if (flags & JSWindow::kMouse_Touch) {
+                            obj.set("touch", true);
+                        }
                     }
                     break;
                 case InputEvent::kMouseDrag_Type:

@@ -57,8 +57,15 @@ public:
     void resized(int width, int height);
     void mouseWheel(double xrel, double yrel, int x, int y);
     void mouseMove(int x, int y, int xrel, int yrel);
-    /* |cancelled| : a release that isn't the end of a click (what was pressed is scrolled instead) */
-    void mouseClick(int x, int y, int state, int button, int clicks, bool cancelled = false);
+    /* What a press or a release of the mouse can be, besides what it says (|flags| of mouseClick()) */
+    enum MouseFlags {
+        /* A release that isn't the end of a click : what was pressed is scrolled instead */
+        kMouse_Cancelled = 1 << 0,
+        /* Made of a finger on a touch screen : once it's released there is no pointer anymore, nothing is hovered */
+        kMouse_Touch = 1 << 1,
+    };
+
+    void mouseClick(int x, int y, int state, int button, int clicks, int flags = 0);
     void systemMenuClicked(const char *id);
     bool onHardwareKey(Frontend::InputEvent::Type evType);
 

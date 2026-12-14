@@ -377,7 +377,8 @@ void UIInterface::handleEvent(const SDL_Event *event)
 
                 window->mouseClick(x, y - NIDIUM_TITLEBAR_HEIGHT,
                                    event->button.down ? 1 : 0, event->button.button,
-                                   event->button.clicks);
+                                   event->button.clicks,
+                                   event->button.which == SDL_TOUCH_MOUSEID ? JSWindow::kMouse_Touch : 0);
             }
             break;
         case SDL_EVENT_KEY_DOWN:

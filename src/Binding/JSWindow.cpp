@@ -455,7 +455,7 @@ bool JSWindow::onHardwareKey(InputEvent::Type evType)
     return false;
 }
 
-void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, bool cancelled)
+void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, int flags)
 {
 #define EVENT_PROP(name, val)                 \
     JS_DefineProperty(m_Cx, event, name, val, \
@@ -470,7 +470,9 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, bool 
                   x, y);
 
     ev.setData(0, button);
-    ev.setData(1, cancelled ? 1 : 0);
+    bool cancelled = (flags & kMouse_Cancelled) != 0;
+
+    ev.setData(1, flags);
 
     nctx->getInputHandler()->pushEvent(ev);
 
@@ -494,10 +496,14 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, bool 
     EVENT_PROP("clientY", yv);
     EVENT_PROP("which", bv);
 
-    if (cancelled) {
-        JS::RootedValue cv(m_Cx, JS::TrueValue());
+    JS::RootedValue truev(m_Cx, JS::TrueValue());
 
-        EVENT_PROP("cancelled", cv);
+    if (cancelled) {
+        EVENT_PROP("cancelled", truev);
+    }
+
+    if (flags & kMouse_Touch) {
+        EVENT_PROP("touch", truev);
     }
 
     JS::RootedValueArray<1> jevent(m_Cx);

@@ -30,7 +30,8 @@ class UIInterface;
     - something does : the press is cancelled (a release that makes no click,
       JSWindow::mouseClick()), the mouse events of this finger stop, and the
       finger scrolls. The events are the ones of a gesture
-      (InputEvent::kScrollFlag_Gesture), then of its momentum.
+      (InputEvent::kScrollFlag_Gesture), then of its momentum. They aren't
+      the ones of a wheel : nothing says where a pointer is, there is none.
     A finger that comes down while it still goes stops it, and presses nothing.
 
     Only the first finger counts. Positions are points of the window.
@@ -87,7 +88,7 @@ private:
     void scrollTo(double x, double y);
     void release();
     void stopMomentum();
-    void send(double dx, double dy, int state, int flags, bool wheel = true);
+    void send(double dx, double dy, int state, int flags);
 
     UIInterface *m_UI;
     State m_State = kIdle;

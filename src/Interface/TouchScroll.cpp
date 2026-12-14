@@ -32,9 +32,14 @@ const uint64_t kVelocityWindow = 100 * 1000000ULL, kStillFor = 60 * 1000000ULL;
 const int kButton = 1;
 } // namespace
 
-void TouchScroll::send(double dx, double dy, int state, int flags, bool wheel)
+/*
+    What scrolls, and no wheel : a finger isn't one (the web has no "wheel"
+    event for it either), and a wheel says where a pointer is, which hovers
+    what is under it while a finger that left is nowhere
+*/
+void TouchScroll::send(double dx, double dy, int state, int flags)
 {
-    m_UI->scrollWheel(static_cast<int>(m_StartX), static_cast<int>(m_StartY), dx, dy, state, flags, wheel);
+    m_UI->scrollWheel(static_cast<int>(m_StartX), static_cast<int>(m_StartY), dx, dy, state, flags, false);
 }
 
 bool TouchScroll::passes(Mouse what)
@@ -49,6 +54,11 @@ bool TouchScroll::passes(Mouse what)
         }
 
         return true;
+    }
+
+    /* SDL moves the mouse to a finger before it presses : one that comes down on what still moves isn't a pointer */
+    if (what == kMove && m_Momentum) {
+        return false;
     }
 
     if (!m_Swallow) {
@@ -140,9 +150,8 @@ void TouchScroll::begin(double x, double y)
     m_Vertical = fabs(y - m_StartY) >= fabs(x - m_StartX);
 
     ctx->getInputHandler()->setCurrentScrollHandler(nullptr);
-    /* Not a wheel for the application yet : it may be something it drags */
     this->send(m_Vertical ? 0 : m_StartX - x, m_Vertical ? m_StartY - y : 0, InputEvent::kScrollState_start,
-               InputEvent::kScrollFlag_Gesture, false);
+               InputEvent::kScrollFlag_Gesture);
 
     m_AskedAt    = ctx->getInputHandler()->getScrollGestures();
     m_AskedFrame = ctx->getFrameCount();
@@ -179,7 +188,8 @@ void TouchScroll::decide()
         Binding::JSWindow *window = Binding::JSWindow::GetObject(ctx->getNJS());
 
         if (window) {
-            window->mouseClick(static_cast<int>(m_StartX), static_cast<int>(m_StartY), 0, kButton, 1, true);
+            window->mouseClick(static_cast<int>(m_StartX), static_cast<int>(m_StartY), 0, kButton, 1,
+                               Binding::JSWindow::kMouse_Cancelled | Binding::JSWindow::kMouse_Touch);
         }
 
         m_Swallow = true;

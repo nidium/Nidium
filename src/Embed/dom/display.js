@@ -3662,6 +3662,9 @@ class Display {
                 this.fire(target, cancelled ? "pointercancel" : "pointerup", native, { button, detail: this.clicks });
                 this.fire(target, "mouseup", native, { button, detail: this.clicks });
 
+                /* A finger that leaves isn't a mouse that stays where it is : there is no pointer anymore */
+                const gone = cancelled || Boolean(native.touch);
+
                 if (!cancelled && down !== null && down.isConnected) {
                     /* A click is for what has both the element pressed and the one released */
                     let common = target;
@@ -3674,6 +3677,10 @@ class Display {
                         this.fire(common, button == 2 ? "contextmenu" : (button == 0 ? "click" : "auxclick"), native,
                                   { button, detail: this.clicks });
                     }
+                }
+
+                if (gone) {
+                    this.leave();
                 }
                 break;
             }
