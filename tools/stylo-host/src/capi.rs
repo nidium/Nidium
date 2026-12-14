@@ -1,0 +1,253 @@
+//! The same thing for C : what the binding of nidium loads (libnidium_stylo.dylib).
+
+use std::ffi::c_void;
+
+use style_dom::ElementState;
+
+use crate::Doc;
+
+unsafe fn text<'a>(pointer: *const u8, length: usize) -> &'a str {
+    if pointer.is_null() || length == 0 {
+        return "";
+    }
+
+    unsafe { std::str::from_utf8(std::slice::from_raw_parts(pointer, length)).unwrap_or("") }
+}
+
+unsafe fn doc<'a>(pointer: *mut c_void) -> &'a mut Doc {
+    unsafe { &mut *(pointer as *mut Doc) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn nstylo_new(width: f32, height: f32, ratio: f32) -> *mut c_void {
+    Box::into_raw(Doc::new(width, height, ratio)) as *mut c_void
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_free(pointer: *mut c_void) {
+    drop(unsafe { Box::from_raw(pointer as *mut Doc) });
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_add_sheet(pointer: *mut c_void, css: *const u8, length: usize, user_agent: i32) {
+    unsafe { doc(pointer).add_sheet(text(css, length), user_agent != 0) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_create(
+    pointer: *mut c_void,
+    name: *const u8,
+    name_length: usize,
+    id: *const u8,
+    id_length: usize,
+    classes: *const u8,
+    classes_length: usize,
+) -> u32 {
+    unsafe { doc(pointer).create(text(name, name_length), text(id, id_length), text(classes, classes_length)) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_insert(pointer: *mut c_void, parent: u32, child: u32, before: u32) {
+    unsafe { doc(pointer).insert(parent, child, before) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_remove(pointer: *mut c_void, node: u32) {
+    unsafe { doc(pointer).remove(node) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_release(pointer: *mut c_void, node: u32) {
+    unsafe { doc(pointer).release(node) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_parent(pointer: *mut c_void, node: u32) -> u32 {
+    unsafe { doc(pointer).parent(node) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_classes(pointer: *mut c_void, node: u32, value: *const u8, length: usize) {
+    unsafe { doc(pointer).set_classes(node, text(value, length)) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_id(pointer: *mut c_void, node: u32, value: *const u8, length: usize) {
+    unsafe { doc(pointer).set_id(node, text(value, length)) };
+}
+
+/// |has| 0 : the attribute isn't there anymore
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_attribute(
+    pointer: *mut c_void,
+    node: u32,
+    name: *const u8,
+    name_length: usize,
+    value: *const u8,
+    value_length: usize,
+    has: i32,
+) {
+    unsafe {
+        doc(pointer).set_attribute(node, text(name, name_length), if has != 0 { Some(text(value, value_length)) } else { None })
+    };
+}
+
+/// The bit of a state by the name of its pseudo-class, 0 for the ones that aren't states here
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_state_bit(name: *const u8, length: usize) -> u64 {
+    let state = match unsafe { text(name, length) } {
+        "hover" => ElementState::HOVER,
+        "active" => ElementState::ACTIVE,
+        "focus" => ElementState::FOCUS,
+        "focus-visible" => ElementState::FOCUSRING,
+        "focus-within" => ElementState::FOCUS_WITHIN,
+        "checked" => ElementState::CHECKED,
+        "disabled" => ElementState::DISABLED,
+        "enabled" => ElementState::ENABLED,
+        "link" => ElementState::UNVISITED,
+        _ => ElementState::empty(),
+    };
+
+    state.bits()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_state(pointer: *mut c_void, node: u32, bits: u64) {
+    unsafe { doc(pointer).set_state(node, bits) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_namespace(pointer: *mut c_void, node: u32, value: *const u8, length: usize) {
+    unsafe { doc(pointer).set_namespace(node, text(value, length)) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_has_text(pointer: *mut c_void, node: u32, has: i32) {
+    unsafe { doc(pointer).set_has_text(node, has != 0) };
+}
+
+/// Styles what has to be, and returns how many elements were
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_flush(pointer: *mut c_void) -> u32 {
+    unsafe { doc(pointer).flush() }
+}
+
+/// The elements the last flush styled, each with the key of its style : index, key, index, key... (|count| numbers).
+/// Two elements that have the same key have the same computed values, as long as the style of one of them is
+/// retained (nstylo_retain_style()). Valid until the next flush.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_restyled(pointer: *mut c_void, count: *mut usize) -> *const u64 {
+    let doc = unsafe { doc(pointer) };
+
+    unsafe { *count = doc.restyled.len() };
+
+    doc.restyled.as_ptr()
+}
+
+/// The size of the window, when it changes
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_viewport(pointer: *mut c_void, width: f32, height: f32, ratio: f32) {
+    unsafe { doc(pointer).set_viewport(width, height, ratio) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_clear_author_sheets(pointer: *mut c_void) {
+    unsafe { doc(pointer).clear_author_sheets() };
+}
+
+/// Keeps the style of an element and gives its key, see Doc::retain_style()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_retain_style(pointer: *mut c_void, node: u32) -> u64 {
+    unsafe { doc(pointer).retain_style(node) as u64 }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_release_style(pointer: *mut c_void, key: u64) {
+    unsafe { doc(pointer).release_style(key as usize) };
+}
+
+/// The properties nstylo_computed_list() gives, their names one per line. The bit of the style struct of each
+/// is written in |structs| (|capacity| numbers) : see Doc::set_properties().
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_properties(
+    pointer: *mut c_void,
+    names: *const u8,
+    length: usize,
+    structs: *mut u32,
+    capacity: usize,
+) -> usize {
+    let bits = unsafe { doc(pointer).set_properties(text(names, length)) };
+
+    for (index, bit) in bits.iter().enumerate().take(capacity) {
+        unsafe { *structs.add(index) = *bit };
+    }
+
+    bits.len()
+}
+
+/// The computed values of these properties for an element, the ones whose struct is in |structs| (every one
+/// with all its bits), each followed by 0x1F : their length, 0 when |out| (|capacity| bytes) is too small
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_computed_list(
+    pointer: *mut c_void,
+    node: u32,
+    structs: u32,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    let mut values = String::new();
+
+    unsafe { doc(pointer).computed_list(node, structs, &mut values) };
+
+    if values.len() > capacity {
+        return 0;
+    }
+
+    unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, values.len()) };
+
+    values.len()
+}
+
+/// The style structs that differ between a retained style and the one of an element, see Doc::style_changes()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_style_changes(pointer: *mut c_void, key: u64, node: u32) -> u32 {
+    unsafe { doc(pointer).style_changes(key as usize, node) }
+}
+
+/// The same for a pseudo-element of the element, by its name without colons ("before")
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_computed_pseudo(
+    pointer: *mut c_void,
+    node: u32,
+    pseudo: *const u8,
+    pseudo_length: usize,
+    property: *const u8,
+    property_length: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    let value = unsafe { doc(pointer).computed_pseudo(node, text(pseudo, pseudo_length), text(property, property_length)) };
+    let length = value.len().min(capacity);
+
+    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, length) };
+
+    length
+}
+
+/// The computed value of a property as text in |out| (|capacity| bytes) : its length, cut if it's longer
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_computed(
+    pointer: *mut c_void,
+    node: u32,
+    property: *const u8,
+    property_length: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    let value = unsafe { doc(pointer).computed(node, text(property, property_length)) };
+    let length = value.len().min(capacity);
+
+    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, length) };
+
+    length
+}

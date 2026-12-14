@@ -435,22 +435,30 @@ void CanvasHandler::setScrollTop(double value)
     m_Content.scrollTop = value;
 }
 
-void CanvasHandler::bringToFront()
+/*
+    False when it's already there : taking a canvas out and putting it back loses its layout until the
+    next one is computed (it's drawn nowhere meanwhile)
+*/
+bool CanvasHandler::bringToFront()
 {
-    if (!m_Parent) {
-        return;
+    if (!m_Parent || !m_Next) {
+        return false;
     }
 
     m_Parent->addChild(this, POSITION_FRONT);
+
+    return true;
 }
 
-void CanvasHandler::sendToBack()
+bool CanvasHandler::sendToBack()
 {
-    if (!m_Parent) {
-        return;
+    if (!m_Parent || !m_Prev) {
+        return false;
     }
 
     m_Parent->addChild(this, POSITION_BACK);
+
+    return true;
 }
 
 void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
@@ -1694,6 +1702,10 @@ CanvasHandler::~CanvasHandler()
 
     if (m_DisplayTree) {
         m_DisplayTree->hostIsGone();
+    }
+
+    if (m_DisplayNode) {
+        m_DisplayNode->canvasIsGone();
     }
 
     /*

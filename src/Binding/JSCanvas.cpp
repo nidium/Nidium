@@ -768,14 +768,14 @@ void JSCanvas::JS_removeFromParent()
     m_CanvasHandler->removeFromParent();
 }
 
-void JSCanvas::JS_bringToFront()
+bool JSCanvas::JS_bringToFront()
 {
-    m_CanvasHandler->bringToFront();
+    return m_CanvasHandler->bringToFront();
 }
 
-void JSCanvas::JS_sendToBack()
+bool JSCanvas::JS_sendToBack()
 {
-    m_CanvasHandler->sendToBack();
+    return m_CanvasHandler->sendToBack();
 }
 
 bool JSCanvas::JS_getParent(JSContext *cx, JS::CallArgs &args)

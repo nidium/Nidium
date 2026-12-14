@@ -55,8 +55,18 @@ const UA = 0, AUTHOR = 1;
     the JIT the two cost the same for now, the nodes that have to follow the elements take what
     the matching gives back.
 */
+/*
+    NIDIUM_DISPLAY=stylo (see display-stylo.js) : the display tree of nidium computes the styles itself,
+    with Stylo, from the stylesheets and what display-stylo.js tells it of each element. The engine
+    below is then passive : it keeps the stylesheets, tells who displays the document what it's told,
+    and neither matches, queues nor keeps nodes. It still computes a style when a script asks for one
+    (getComputedStyle()).
+*/
+const passive = typeof process == "object" && process.env && process.env.NIDIUM_DISPLAY === "stylo"
+                && typeof DisplayTree == "function" && DisplayTree.canStyle();
+
 const matching = (() => {
-    if (typeof StyleRules != "function" || typeof StyleNode != "function") {
+    if (typeof StyleRules != "function" || typeof StyleNode != "function" || passive) {
         return "js";
     }
 
@@ -65,6 +75,15 @@ const matching = (() => {
 
     if (asked === "js" || asked === "check" || asked === "native") {
         return asked;
+    }
+
+    /*
+        To measure and compare : Stylo, the style engine of Servo, is given the same
+        nodes and the stylesheets as text, and styles them once a frame, next to the styles made
+        here, which are the ones displayed.
+    */
+    if (asked === "stylo" && typeof Stylo == "function") {
+        return "stylo";
     }
 
     return env.NIDIUM_NO_JIT ? "native" : "js";
@@ -119,6 +138,58 @@ function nativeComplex(complex) {
 
 function nativeRule(rule) {
     return rule[s_Parsed].every(nativeComplex);
+}
+
+/* NIDIUM_STYLO_COMPARE=1 : what Stylo computes is compared with what is computed here */
+const styloCompare = matching === "stylo" && !!process.env.NIDIUM_STYLO_COMPARE;
+const styloProperties = ["display", "position", "color", "background-color", "font-size", "font-weight", "font-style",
+                         "margin-top", "margin-left", "padding-top", "padding-left", "border-top-width",
+                         "flex-direction", "flex-grow", "opacity", "text-align", "cursor", "overflow-x"];
+const styloStates = ["link", "disabled", "enabled", "checked"];
+const styloStateful = new Set(["a", "area", "button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+const styloTally = {};
+const styloSeen = new Set();
+
+function nextElement(element) {
+    let node = element;
+
+    for (;;) {
+        if (node[s_First] !== null && node[s_NodeType] === ELEMENT_NODE) {
+            node = node[s_First];
+        } else {
+            while (node[s_Next] === null) {
+                node = node[s_Parent];
+
+                if (node === null || node[s_NodeType] !== ELEMENT_NODE) {
+                    return null;
+                }
+            }
+
+            node = node[s_Next];
+        }
+
+        if (node[s_NodeType] === ELEMENT_NODE) {
+            return node;
+        }
+    }
+}
+
+/* The same value written two ways : spaces, "0px" and "0", a number and its decimals */
+function sameValue(a, b) {
+    if (a === b) {
+        return true;
+    }
+
+    const plain = (text) => text.replace(/\s+/g, "").replace(/\b0px\b/g, "0").toLowerCase();
+
+    if (plain(a) === plain(b)) {
+        return true;
+    }
+
+    const x = parseFloat(a), y = parseFloat(b);
+
+    return !Number.isNaN(x) && !Number.isNaN(y) && Math.abs(x - y) < 0.01
+        && a.replace(/^[-\d.]+/, "") === b.replace(/^[-\d.]+/, "");
 }
 
 function hasText(element) {
@@ -1382,6 +1453,8 @@ class StyleEngine {
         */
         this.mirror = null;
         this.mirrored = new Set();
+        /* The document Stylo styles, with NIDIUM_STYLE_MATCH=stylo */
+        this.stylo = null;
         /* "class" or "id" as attributes ([class~=a]) */
         this.mirrorsNames = false;
         this.contents = false;
@@ -1456,6 +1529,154 @@ class StyleEngine {
         }
     }
 
+    /* The text of each sheet of the author, in the order of the cascade : for an engine that reads CSS */
+    sheetTexts() {
+        const texts = [];
+
+        for (const sheet of [...this.documentSheets(), ...this.adopted]) {
+            let text = "";
+
+            for (let i = 0; i < sheet.cssRules.length; i++) {
+                text += sheet.cssRules[i].cssText + "\n";
+            }
+
+            texts.push(text);
+        }
+
+        return texts;
+    }
+
+    /*
+        Stylo : a document of its own with the sheets of this one, and every node made again for it.
+        It has the attributes the selectors read, and the style attributes.
+    */
+    buildStylo(index) {
+        const env = this.environment;
+        const stylo = new Stylo(env.width || 800, env.height || 600, env.resolution || 1);
+
+        stylo.addSheet(defaultSheetText, true);
+
+        for (const sheet of [...this.documentSheets(), ...this.adopted]) {
+            let text = "";
+
+            for (let i = 0; i < sheet.cssRules.length; i++) {
+                text += sheet.cssRules[i].cssText + "\n";
+            }
+
+            stylo.addSheet(text, false);
+        }
+
+        this.stylo = stylo;
+        this.mirrored = new Set(index.selected);
+        this.mirrored.add("style");
+        this.mirrorsNames = this.mirrored.has("class") || this.mirrored.has("id");
+        this.contents = true;
+        this.mirror = {};
+
+        const root = this.doc.documentElement;
+
+        if (root !== null) {
+            stylo.setRoot(this.nodesOf(root));
+        }
+    }
+
+    /* Stylo has no function to ask : the states of HTML that come from attributes are set when they can change */
+    styloStates(element, node) {
+        for (const name of styloStates) {
+            node.setState(name, selectors.state(element, name));
+        }
+    }
+
+    /* Once a frame : Stylo styles what changed */
+    flushStylo() {
+        if (this.stale.length > 0) {
+            this.settle();
+        }
+
+        this.stylo.flush();
+
+        /* NIDIUM_STYLO_COMPARE=<seconds> : the application ends then, with what was compared written */
+        if (styloCompare && this.ending === undefined && Number(process.env.NIDIUM_STYLO_COMPARE) > 1) {
+            this.ending = setTimeout(() => {
+                try {
+                    this.compareStylo();
+                } catch (e) {
+                    console.log("[stylo] the comparison failed: " + e + "\n" + e.stack);
+                }
+
+                process.exit(0);
+            }, Number(process.env.NIDIUM_STYLO_COMPARE) * 1000);
+        }
+
+        if (styloCompare && !this.comparing) {
+            this.comparing = true;
+            setTimeout(() => {
+                this.comparing = false;
+                this.compareStylo();
+            }, 300);
+        }
+    }
+
+    /* What Stylo computed and what was computed here, for a few properties of every element of the document */
+    compareStylo() {
+        const seen = styloSeen;
+
+        for (let element = this.doc.documentElement; element !== null; element = nextElement(element)) {
+            const node = this.nodeOf(element);
+
+            if (node === undefined) {
+                continue;
+            }
+
+            const here = getComputedStyle(element);
+
+            for (const name of styloProperties) {
+                const theirs = node.computed(name);
+                const ours = here.getPropertyValue(name);
+                const key = element[s_Local] + "|" + getAttr(element, "class") + "|" + name + "|" + ours + "|" + theirs;
+
+                if (theirs === "" || seen.has(key)) {
+                    continue;
+                }
+
+                seen.add(key);
+
+                const tally = styloTally[name] || (styloTally[name] = { same: 0, other: 0, examples: [] });
+
+                if (sameValue(ours, theirs)) {
+                    tally.same++;
+                } else {
+                    tally.other++;
+
+                    if (tally.examples.length < 4) {
+                        tally.examples.push(`<${element[s_Local]} class="${getAttr(element, "class") || ""}"> here ${ours}, Stylo ${theirs}`);
+                    }
+                }
+            }
+        }
+
+        let line = "[stylo] distinct (element, value) pairs compared:";
+
+        for (const name of styloProperties) {
+            const tally = styloTally[name];
+
+            if (tally !== undefined) {
+                line += ` ${name} ${tally.same}/${tally.same + tally.other}`;
+            }
+        }
+
+        console.log(line);
+
+        for (const name of styloProperties) {
+            const tally = styloTally[name];
+
+            if (tally !== undefined && tally.examples.length > 0 && !tally.told) {
+                tally.told = true;
+                console.log(`[stylo]   ${name}: ${tally.examples.join("; ")}`);
+            }
+        }
+    }
+
     /* The node of |element| if it has one of the current tree */
     nodeOf(element) {
         return element[s_Mirror] === this.mirror ? element[s_Node] : undefined;
@@ -1489,7 +1710,9 @@ class StyleEngine {
         }
 
         const ns = element[s_NS];
-        const node = new StyleNode(element[s_Local], id, classes, ns === HTML_NS && this.html, element);
+        const node = this.stylo !== null ? this.stylo.createNode(element[s_Local], id, classes, element)
+                                         : new StyleNode(element[s_Local], id, classes, ns === HTML_NS && this.html,
+                                                         element);
 
         element[s_Node] = node;
         element[s_Mirror] = token;
@@ -1515,6 +1738,10 @@ class StyleEngine {
             for (const name of toldStates) {
                 this.stale.push(element, name);
             }
+        }
+
+        if (this.stylo !== null && styloStateful.has(element[s_Local])) {
+            this.styloStates(element, node);
         }
 
         let child = element[s_First];
@@ -1563,6 +1790,10 @@ class StyleEngine {
                 this.nodesOf(node);
             }
 
+            if (this.stylo !== null && parent[s_NodeType] === 9) {
+                this.stylo.setRoot(node[s_Node]);
+            }
+
             return;
         }
 
@@ -1574,7 +1805,7 @@ class StyleEngine {
             if (next[s_NodeType] === ELEMENT_NODE && next[s_Mirror] === token) {
                 const before = next[s_Node];
 
-                if (before.parent === over) {
+                if (this.stylo !== null ? before.isChildOf(over) : before.parent === over) {
                     over.insertBefore(own, before);
                     return;
                 }
@@ -1621,6 +1852,10 @@ class StyleEngine {
             } else {
                 node.setAttribute(name, value);
             }
+        }
+
+        if (this.stylo !== null && styloStateful.has(element[s_Local])) {
+            this.styloStates(element, node);
         }
     }
 
@@ -1781,7 +2016,9 @@ class StyleEngine {
 
         index.rankLayers();
 
-        if (matching !== "js") {
+        if (matching === "stylo") {
+            this.buildStylo(index);
+        } else if (matching !== "js") {
             this.buildNative(index);
         }
 
@@ -1810,6 +2047,12 @@ class StyleEngine {
         values.usage.viewport = false;
         this.index = null;
         this.native = null;
+
+        if (this.stylo !== null) {
+            /* Its nodes are the ones of a document that isn't used anymore : none until the next one */
+            this.stylo = null;
+            this.mirror = null;
+        }
         this.sheets = null;
         this.version++;
         this.shape++;
@@ -2296,6 +2539,11 @@ class StyleEngine {
             this.shape++;
         }
 
+        if (passive) {
+            /* Who styles knows what to style again */
+            return;
+        }
+
         if (this.everything) {
             return;
         }
@@ -2336,6 +2584,12 @@ class StyleEngine {
 
     /* What is queued, for who looks at it : nothing is after */
     take() {
+        if (matching === "stylo") {
+            /* Its document is made with the index, which the first frame hasn't asked for yet */
+            this.ensureIndex();
+            this.flushStylo();
+        }
+
         const pending = this.pending;
 
         this.pending = [];
@@ -2369,7 +2623,7 @@ class StyleEngine {
 
         const index = this.index;
 
-        if (index === null) {
+        if (index === null || passive) {
             /* Nothing was computed with the current sheets yet */
             this.version++;
             this.shape++;
@@ -2465,6 +2719,10 @@ class StyleEngine {
 
         const index = this.index;
 
+        if (passive) {
+            return;
+        }
+
         /* What depends on the place among the siblings : all of them are looked at again */
         if (index !== null && (index.structural || index.siblings) && parent[s_NodeType] === ELEMENT_NODE) {
             this.invalidate(parent, index.pseudoFeatures.get("has") ? EVERYTHING : SUBTREE);
@@ -2515,7 +2773,17 @@ class StyleEngine {
 
     /* A state the selectors can ask about changed for |element| : "hover", "focus", "checked"... */
     state(element, pseudo) {
-        if (toldStates.includes(pseudo)) {
+        if (passive) {
+            if (this.listener !== null) {
+                this.listener.state(element, pseudo);
+            }
+
+            this.version++;
+            this.shape++;
+            return;
+        }
+
+        if (toldStates.includes(pseudo) || (this.stylo !== null && pseudo === "checked")) {
             element[s_Stateful] = true;
 
             if (this.mirror !== null) {
@@ -2810,6 +3078,17 @@ const knownPseudoElements = new Set(["before", "after", "first-line", "first-let
 /* What |resolve| is asked for : the properties whose value getComputedStyle() gives after the layout */
 let resolver = null;
 
+/*
+    Who answers getComputedStyle() when the styles aren't computed here : (element, name, pseudo) gives
+    the computed value of a longhand or of a custom property, "" for one it doesn't have. |pseudo| : of
+    a pseudo-element of the element ("before"), null for the element.
+*/
+let computedBy = null;
+
+function setComputed(fn) {
+    computedBy = fn;
+}
+
 function getComputedStyle(element, pseudo = null) {
     if (arguments.length < 1 || element === null || typeof element != "object" || element[s_NodeType] !== ELEMENT_NODE) {
         throw new TypeError("getComputedStyle: the argument isn't an element");
@@ -2849,6 +3128,34 @@ function getComputedStyle(element, pseudo = null) {
     };
 
     const lookup = (name) => {
+        if (computedBy !== null) {
+            /* Who styles the document answers (NIDIUM_DISPLAY=stylo) : nothing is computed here */
+            if (!element.isConnected) {
+                return "";
+            }
+
+            if (name.charCodeAt(0) == 0x2d && name.charCodeAt(1) == 0x2d) {
+                return computedBy(element, name, pseudoName);
+            }
+
+            const asked = (longhand) => {
+                const value = computedBy(element, longhand, pseudoName);
+
+                if (value !== "") {
+                    return value;
+                }
+
+                /* A property it doesn't have */
+                const property = values.longhands.get(longhand);
+
+                return property === undefined ? "" : property.initial;
+            };
+
+            name = values.aliases.get(name) || name;
+
+            return values.shorthands.has(name) ? values.serializeShorthand(name, asked) : asked(name);
+        }
+
         const style = current();
 
         if (style === null) {
@@ -2906,5 +3213,5 @@ function setResolver(fn) {
         resolver = fn;
     }
 
-export { StyleEngine, engineOf, getComputedStyle, valueOf, sheetOf, computedNames, setResolver, SELF, SUBTREE,
+export { passive, setComputed, defaultSheetText, StyleEngine, engineOf, getComputedStyle, valueOf, sheetOf, computedNames, setResolver, SELF, SUBTREE,
     SIBLINGS, EVERYTHING };

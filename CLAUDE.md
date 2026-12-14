@@ -30,7 +30,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_STYLO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 144 server tests pass, and 357 of the 359 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 144 server tests pass, and 358 of the 360 frontend ones (one less with `-DNIDIUM_STYLO=OFF`: the styled tree of `Display.js`), with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -225,6 +225,19 @@ Other tools:
   tells apart the types that have the same name, and from JS `StyleRules.defineState(name, fn)` gives who
   to ask for a state a node doesn't say (the function is called while a node is matched). The DOM is its
   first user, for the rules an element matches (see Styles, in the DOM section: `NIDIUM_STYLE_MATCH`).
+- **Stylo**, the style engine of Servo and Firefox, is what styles the display tree with `NIDIUM_DISPLAY=stylo`
+  (below). `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.h` is what
+  calls the host (`NIDIUM_STYLO_FUNCTIONS` is the list of its functions: one added to `capi.rs` is added there).
+  It can also be given the nodes and the sheets of the DOM by `NIDIUM_STYLE_MATCH=stylo` (the `Stylo` and
+  `StyloNode` classes of `Binding/JSStylo.cpp`, which only exist then), where it styles next to the JS, whose
+  styles stay the ones displayed: to measure and compare (`NIDIUM_STYLO_COMPARE`), not to run applications on.
+  Stylo has no stable interface: `Cargo.toml` pins the commit the host was written against.
+  The host is a dependency (`NIDIUM_STYLO`, on by default on macOS, off on Linux where it wasn't tried):
+  cargo builds `tools/stylo-host` as a static library when cmake configures (the crates of its `Cargo.lock`
+  are downloaded then), again when its sources change, and the frontend links it. It's built as one unit (fat
+  LTO): the executable exports its symbols, and its linker would otherwise keep the whole library.
+  `NIDIUM_STYLO_LIB` names another build of the host to load instead (the `.dylib` that `cargo build --release`
+  makes there), which is how a change of the host is tried without configuring again.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...
   `HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
@@ -292,6 +305,18 @@ Other tools:
   the `DisplayStyle` they come from can be gone). The DOM uses it with `NIDIUM_DISPLAY=native`
   (`dom/display-native.js`: a node per node of the DOM, a `DisplayStyle` per computed style), a work in progress
   that only displays blocks, flex containers and text; without the variable `dom/display.js` displays as before.
+  With `NIDIUM_DISPLAY=stylo` the tree also computes the styles, with Stylo (`DisplayTree::addSheet()`, `adopt()`,
+  `styleFlush()`; `Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values, the port of
+  what `display.js` works out of a style: change both): `dom/display-stylo.js` gives each node of the DOM one
+  native node and tells it what the document is told, `cascade.js` is passive. It's a `Display` (`StyloDisplay
+  extends Display`): what the tree doesn't draw (a field, an image, a `<canvas>`, a control, a background with
+  layers, a box that scrolls) is a canvas of `display.js` given to the node as its box (`node.setCanvas()`, a
+  "foreign" box), painted and driven by the code of `display.js`, with a style read from Stylo. `getComputedStyle()`
+  is answered by it too, pseudo-elements included (`cascade.setComputed()`, `node.computed(property, pseudo)`).
+  It's meant to replace `display.js`, and isn't the default yet. After a change of either display, both must pass `tests/dom/run.sh interact` (61 checks
+  through what an application can ask), `run.sh display` (211 on `display.js`, 209 on this one: its checks
+  ask whichever display is there through the helpers at the top of the test, `place()`, `texts()`...; two
+  are about how `display.js` works) and `run.sh targets`: `NIDIUM_DISPLAY=stylo tests/dom/run.sh display`.
   A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
   it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
   The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own
@@ -400,10 +425,10 @@ Other tools:
   in the sources of cubeb and built by cargo with the crates its `Cargo.lock` names (downloaded when cmake
   configures; bindgen needs the libclang of Xcode), without the private APIs of CoreAudio. The older one in
   C++ is in the library too, and is the only one with `-DNIDIUM_CUBEB_RUST=OFF` (`"cubeb/audiounit"`; cubeb
-  says it will remove it). The executable then has two Rust libraries, this one and the one of SpiderMonkey,
-  each with its copy of the standard library: the linker warns about two duplicate symbols
-  (`rust_eh_personality`, `EMPTY_PANIC`) and keeps one, which is fine as long as both are built by the same
-  rustc.
+  says it will remove it). The executable then has three Rust libraries, this one, the one of SpiderMonkey
+  and the host of Stylo (`NIDIUM_STYLO`), each with its copy of the standard library: the linker warns about two
+  duplicate symbols (`rust_eh_personality`, `EMPTY_PANIC`) and keeps one, which is fine as long as all are built
+  by the same rustc.
   cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
   share without a lock is atomic (the flags of a source, its clock). The tests of what is played
   (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.

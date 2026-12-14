@@ -3,9 +3,99 @@
     where the styles put them, painted as the styles say, follow the
     changes of the document, and the mouse events of their canvases become
     the ones of the DOM. Prints "DISPLAY <passed>/<checks>".
+
+    Whichever display shows the document (display.js, or nidium with NIDIUM_DISPLAY=stylo) : what is
+    asked of the boxes goes through place(), texts(), spanPlace(), target() and cursorOn(), which ask
+    the one that is there. The few things only display.js can tell (how it made a style, what it
+    queued) are only checked with it.
 */
-const boxOf = (node) => node[Object.getOwnPropertySymbols(node).find((symbol) => symbol.description == "box")];
+const symbolOf = (node, name) => {
+    const symbol = Object.getOwnPropertySymbols(node).find((symbol) => symbol.description == name);
+
+    return symbol === undefined ? undefined : node[symbol];
+};
+/*
+    The box display.js has for an element : every element that has one with display.js ; with nidium,
+    the elements a script draws (a field, an image, a <canvas>, a box that scrolls)
+*/
+const boxOf = (node) => symbolOf(node, "box");
+/* The node nidium displays a node of the document with, when it does */
+const nodeOf = (node) => symbolOf(node, "display node");
+const native = nodeOf(document) !== undefined;
+/* The canvas of the window : what gets the events of the mouse */
+let viewport = null;
 let screen = null;
+
+/* Where the box of an element is in the window, as getDimensions() tells : null when it has none of its own */
+function place(node) {
+    if (native) {
+        const at = nodeOf(node);
+        const bounds = at === undefined || !at.hasCanvas ? null : at.getBounds();
+
+        return bounds === null ? null : { aleft: bounds.left, atop: bounds.top, width: bounds.width, height: bounds.height };
+    }
+
+    const box = boxOf(node);
+
+    return box === undefined || box.canvas === null ? null : box.canvas.getDimensions();
+}
+
+/*
+    The texts of the box of an element (what it has of text and inline boxes between two blocks) :
+    where the canvas of each is, where its text starts, its lines, the places of its atoms
+    (left, top, width, height...), and the canvas an event of the mouse on it has as its target
+*/
+function texts(node) {
+    if (native) {
+        return nodeOf(node).getRuns().map((run) => ({
+            place: { aleft: run.left, atop: run.top, width: run.width, height: run.height },
+            left: run.textLeft, top: run.textTop, lineCount: run.lineCount, height: run.textHeight,
+            truncated: run.truncated, placeholders: run.placeholders, target: viewport
+        }));
+    }
+
+    return boxOf(node).runs.map((run) => {
+        const at = run.leaf.getDimensions();
+
+        return {
+            place: at, left: at.aleft, top: at.atop, lineCount: run.paragraph.lineCount, height: run.paragraph.height,
+            truncated: run.paragraph.truncated, placeholders: run.paragraph.placeholders(), target: run.leaf
+        };
+    });
+}
+
+/* Where the text of an inline element is in the window : a part of the first text of |holder| */
+function spanPlace(holder, node) {
+    if (native) {
+        return nodeOf(node).getBounds();
+    }
+
+    const run = boxOf(holder).runs[0];
+    const at = run.spans.indexOf(boxOf(node));
+    const r = run.paragraph.rects(run.spans[at + 1], run.spans[at + 2]);
+    const leaf = run.leaf.getDimensions();
+
+    return { left: leaf.aleft + r[0], top: leaf.atop + r[1], width: r[2], height: r[3] };
+}
+
+/*
+    The canvas nidium says an event of the mouse over the box of an element is on. Nidium finds the
+    element from the place when it displays : the canvas of the window does
+*/
+function target(node) {
+    return native ? viewport : boxOf(node).canvas;
+}
+
+/* The cursor a canvas under the mouse shows : the one of the window when nidium displays */
+function cursorOn(canvas) {
+    return (native ? viewport : canvas).cursor;
+}
+
+/* What only display.js can tell : |otherwise| stands for it when nidium displays */
+function inner(tell, otherwise) {
+    return native ? otherwise : tell();
+}
+
 let passed = 0, checks = 0;
 
 function frames(count) {
@@ -29,9 +119,9 @@ function pixel(x, y) {
 }
 
 function rect(node) {
-    const d = boxOf(node).canvas.getDimensions();
+    const d = place(node);
 
-    return `${d.aleft},${d.atop} ${d.width}x${d.height}`;
+    return d === null ? "no box" : `${d.aleft},${d.atop} ${d.width}x${d.height}`;
 }
 
 function check(what, value, expected) {
@@ -49,6 +139,8 @@ window.addEventListener("load", async () => {
         const card = document.getElementById("card"), button = document.getElementById("btn");
         const long = document.getElementById("long"), checkbox = document.getElementById("cb");
 
+        viewport = boxOf(document).canvas;
+
         await draw();
         check("flex container", pixel(5, 5), "30,60,200");
         check("flex item", pixel(50, 25), "255,255,255");
@@ -58,40 +150,38 @@ window.addEventListener("load", async () => {
         check("absolute box", pixel(380, 640), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
         check("block with margin, border and padding", rect(card), "20,70 360x48");
-        check("inline-block keeps the width of its content", boxOf(button).canvas.getDimensions().width < 100, true);
+        check("inline-block keeps the width of its content", place(button).width < 100, true);
 
         /* Text : a box that only has text is the canvas of its paragraph */
-        const text = boxOf(long).own.paragraph;
+        const text = texts(long)[0];
 
         check("text on several lines", text.lineCount > 2, true);
         check("its box is as high", rect(long).endsWith(`x${Math.ceil(text.height)}`), true);
-        check("an inline box is a part of the text", boxOf(document.getElementById("bold")).canvas, null);
+        check("an inline box is a part of the text", place(document.getElementById("bold")), null);
 
         const inl = document.getElementById("inl"), bold = document.getElementById("bold");
         const atom = document.getElementById("atom"), big = document.getElementById("big");
-        const run = boxOf(inl).runs[0];
-        let leaf = run.leaf.getDimensions();
+        /* The text of the box, as it is now */
+        const run = () => texts(inl)[0];
+        let leaf = run().place;
         /* Where the text of a span is, in the window */
         const span = (node) => {
-            const at = run.spans.indexOf(boxOf(node));
-            const r = run.paragraph.rects(run.spans[at + 1], run.spans[at + 2]);
+            leaf = run().place;
 
-            leaf = run.leaf.getDimensions();
-
-            return { left: leaf.aleft + r[0], top: leaf.atop + r[1], width: r[2], height: r[3] };
+            return spanPlace(inl, node);
         };
         const mark = span(document.getElementById("mark"));
-        const place = run.paragraph.placeholders();
-        const a = boxOf(atom).canvas.getDimensions();
-        const g = boxOf(big).canvas.getDimensions();
+        const kept = run().placeholders;
+        const a = place(atom);
+        const g = place(big);
 
         check("background of a span", pixel(mark.left + 1, mark.top + 2), "255,255,0");
         check("text is painted", pixel(g.aleft + 12, g.atop + 20), "0,0,255");
-        check("an inline-block is in the line", a.left > mark.left - leaf.aleft && a.left == Math.round(place[0])
-                                                 && a.top == Math.round(place[1]), true);
-        check("which has its size", `${place[2]}x${place[3]}`, `${a.width}x${a.height}`);
+        check("an inline-block is in the line", a.aleft > mark.left && a.aleft - run().left == Math.round(kept[0])
+                                                 && a.atop - run().top == Math.round(kept[1]), true);
+        check("which has its size", `${kept[2]}x${kept[3]}`, `${a.width}x${a.height}`);
         check("the line is as high", leaf.height >= a.height, true);
-        check("text that is cut", boxOf(document.getElementById("cut")).own.paragraph.truncated, true);
+        check("text that is cut", texts(document.getElementById("cut"))[0].truncated, true);
 
         /* The document changes */
         const extra = document.createElement("div");
@@ -111,9 +201,8 @@ window.addEventListener("load", async () => {
         check("removed", pixel(5, 5), "30,60,200");
 
         /* The mouse : what the canvases get from nidium */
-        const viewport = boxOf(document).canvas;
-        const mouse = (type, node, x, y) => viewport.fireEvent(type, { x, y, target: boxOf(node).canvas, which: 1 });
-        const b = boxOf(button).canvas.getDimensions();
+        const mouse = (type, node, x, y) => viewport.fireEvent(type, { x, y, target: target(node), which: 1 });
+        const b = place(button);
         const log = [];
 
         for (const type of ["pointerdown", "mousedown", "mouseup", "click", "mouseover", "mouseenter", "mouseout",
@@ -138,7 +227,7 @@ window.addEventListener("load", async () => {
         check("events", log.join(" "), "mouseover:btn mouseenter:html mouseenter:body mouseenter:btn pointerdown:btn "
                                        + "mousedown:btn mouseup:btn click:btn");
 
-        const c = boxOf(checkbox).canvas.getDimensions();
+        const c = place(checkbox);
 
         mouse("mousemove", checkbox, c.aleft + 5, c.atop + 5);
         mouse("mousedown", checkbox, c.aleft + 5, c.atop + 5);
@@ -150,52 +239,51 @@ window.addEventListener("load", async () => {
         /* The mouse in the text : the span that is there */
         const at = span(bold);
 
-        viewport.fireEvent("mousemove", { x: at.left + at.width / 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        viewport.fireEvent("mousemove", { x: at.left + at.width / 2, y: at.top + at.height / 2, target: run().target, which: 0 });
         check("a span under the mouse", bold.matches(":hover") && inl.matches(":hover"), true);
-        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run().target, which: 0 });
         check("the text around it", !bold.matches(":hover") && inl.matches(":hover"), true);
 
         /* The cursor : the one of the element under the mouse, given to the canvas that is there */
         const entry = document.getElementById("field");
-        const e = boxOf(entry).canvas.getDimensions();
+        const e = place(entry);
 
         bold.style.cursor = "pointer";
-        viewport.fireEvent("mousemove", { x: at.left + at.width / 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        viewport.fireEvent("mousemove", { x: at.left + at.width / 2, y: at.top + at.height / 2, target: run().target, which: 0 });
         await draw();
-        check("the cursor of a span", run.leaf.cursor, "pointer");
-        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        check("the cursor of a span", cursorOn(run().target), "pointer");
+        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run().target, which: 0 });
         await draw();
-        check("not the one of the text around it", run.leaf.cursor, "default");
+        check("not the one of the text around it", cursorOn(run().target), "default");
         mouse("mousemove", entry, e.aleft + 5, e.atop + 5);
         await draw();
-        check("the cursor of a text field", boxOf(entry).canvas.cursor, "text");
+        check("the cursor of a text field", cursorOn(target(entry)), "text");
         mouse("mousemove", button, b.aleft + 5, b.atop + 5);
         await draw();
         check("the one of a button, and the field has no cursor anymore",
-              `${boxOf(button).canvas.cursor} ${boxOf(entry).canvas.cursor}`, "default default");
+              `${cursorOn(target(button))} ${cursorOn(target(entry))}`, "default default");
         button.style.cursor = "grab";
         await draw();
-        check("a cursor that changes under the mouse", boxOf(button).canvas.cursor, "grab");
+        check("a cursor that changes under the mouse", cursorOn(target(button)), "grab");
         button.removeAttribute("style");
         bold.removeAttribute("style");
-        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run.leaf, which: 0 });
+        viewport.fireEvent("mousemove", { x: leaf.aleft + 2, y: at.top + at.height / 2, target: run().target, which: 0 });
         await draw();
 
         /* The text changes : the atom follows, the box of a line that breaks is higher */
         bold.textContent = "a much bolder text";
         await draw();
-        check("an atom follows its text", boxOf(atom).canvas.getDimensions().left > a.left, true);
+        check("an atom follows its text", place(atom).aleft > a.aleft, true);
         inl.style.width = "120px";
         await draw();
-        check("lines break around an atom", run.paragraph.lineCount > 2
-                                            && boxOf(inl).canvas.getDimensions().height == Math.ceil(run.paragraph.height), true);
+        check("lines break around an atom", run().lineCount > 2 && place(inl).height == Math.ceil(run().height), true);
         bold.style.display = "block";
         await draw();
-        check("an inline box that becomes a block", boxOf(inl).runs.length == 2 && boxOf(bold).canvas !== null
-                                                    && boxOf(bold).canvas.getDimensions().width == 120, true);
+        check("an inline box that becomes a block", texts(inl).length == 2 && place(bold) !== null
+                                                    && place(bold).width == 120, true);
         bold.style.display = "";
         await draw();
-        check("and a part of the text again", boxOf(inl).runs.length == 1 && boxOf(bold).canvas === null, true);
+        check("and a part of the text again", texts(inl).length == 1 && place(bold) === null, true);
 
         /* {{{ The focus and the text fields : what nidium gets from the keyboard */
         const field = document.getElementById("field"), area = document.getElementById("area");
@@ -311,7 +399,7 @@ window.addEventListener("load", async () => {
         key(9);
         await draw();
 
-        const ring = boxOf(link).canvas.getDimensions();
+        const ring = place(link);
 
         check("the outline of what has the focus", document.activeElement === link
               && pixel(ring.aleft - 2, ring.atop + ring.height / 2) == "255,0,255", true);
@@ -320,9 +408,9 @@ window.addEventListener("load", async () => {
 
         /* The mouse : the focus, the caret, a word */
         const press = (node, x, y, type = "mousedown") => {
-            const at = boxOf(node).canvas.getDimensions();
+            const at = place(node);
 
-            viewport.fireEvent(type, { x: at.aleft + x, y: at.atop + y, target: boxOf(node).canvas, which: 1 });
+            viewport.fireEvent(type, { x: at.aleft + x, y: at.atop + y, target: target(node), which: 1 });
         };
 
         press(field, 4, 10);
@@ -331,8 +419,9 @@ window.addEventListener("load", async () => {
         press(field, 6, 10);
         press(field, 6, 10, "mouseup");
         check("a second click selects the word", state(field), "abc!|0,3");
-        press(field, 300, 10);
-        press(field, 300, 10, "mouseup");
+        /* At its right end : after its text */
+        press(field, place(field).width - 4, 10);
+        press(field, place(field).width - 4, 10, "mouseup");
         check("a press further isn't a third click : the caret goes there", state(field), "abc!|4,4");
         press(field, 4, 10);
         press(field, 4, 10, "mouseup");
@@ -354,7 +443,7 @@ window.addEventListener("load", async () => {
         /* }}} */
 
         /* {{{ What a box paints : gradients, shadows, images */
-        const placeOf = (id) => boxOf(document.getElementById(id)).canvas.getDimensions();
+        const placeOf = (id) => place(document.getElementById(id));
         const rgb = (x, y) => pixel(x, y).split(",").map(Number);
         const img = document.getElementById("img");
         let where = placeOf("grad");
@@ -387,10 +476,10 @@ window.addEventListener("load", async () => {
         check("follow the round corners", pixel(where.aleft + 1, where.atop + 1) === pixel(where.aleft + 6, where.atop + 10), false);
 
         /* What a button has is in its middle */
-        const tall = boxOf(document.getElementById("tall"));
-        const label = tall.runs[0].canvas.getDimensions();
+        const tall = document.getElementById("tall");
+        const label = texts(tall)[0].place;
 
-        where = tall.canvas.getDimensions();
+        where = place(tall);
         check("the label of a button is in its middle", Math.abs((label.atop - where.atop) - (where.height - label.height) / 2) <= 1
               && label.height < 30 && where.height === 60, true);
 
@@ -400,7 +489,7 @@ window.addEventListener("load", async () => {
         let scrolls = 0;
 
         scroller.addEventListener("scroll", () => scrolls++);
-        where = boxOf(scroller).canvas.getDimensions();
+        where = place(scroller);
         check("what a box scrolls", sizes(), "0 86 46 86");
         check("its top", pixel(where.aleft + 20, where.atop + 10), "0,255,255");
         scroller.scrollTop = 30;
@@ -452,7 +541,7 @@ window.addEventListener("load", async () => {
         onBar("mousemove", 10);
         await draw();
         check("the bar comes under the mouse, wider",
-              `${scrollBox.bar.opacity} ${scrollBox.barWide} ${scrollBox.barTop} ${scrollBox.barSize} ${scrollBox.canvas.cursor}`,
+              `${scrollBox.bar.opacity} ${scrollBox.barWide} ${scrollBox.barTop} ${scrollBox.barSize} ${cursorOn(scrollBox.canvas)}`,
               "1 true 2 28 default");
         check("which is over the box", scroller.matches(":hover"), true);
         onBar("mousedown", 10);
@@ -503,7 +592,11 @@ window.addEventListener("load", async () => {
             rows.appendChild(document.createElement("div"));
         }
 
-        check("children added, their parent queued once", engine.pending.filter((item) => item === rows).length, 1);
+        /* How display.js styles : nidium has no such queue */
+        if (!native) {
+            check("children added, their parent queued once", engine.pending.filter((item) => item === rows).length, 1);
+        }
+
         rows.insertBefore(document.createElement("div"), rows.firstChild);
         await draw();
         check("each has the style of its place", rect(rows).split(" ")[1],
@@ -522,7 +615,7 @@ window.addEventListener("load", async () => {
         document.body.appendChild(mover);
         await draw();
 
-        let before = boxOf(mover).style;
+        let before = inner(() => boxOf(mover).style, null);
         /* What is under where it goes, and a color over it */
         const under = pixel(215, 515);
         const blended = (color, alpha) => color.map((c, i) => c * alpha + under.split(",")[i] * (1 - alpha));
@@ -532,9 +625,13 @@ window.addEventListener("load", async () => {
         mover.style.top = "510px";
         await draw();
         check("moved by its style attribute", `${rect(mover)} ${pixel(320, 515)}`, "310,510 20x10 1,2,3");
-        check("its style is the one before with these values",
-              `${boxOf(mover).style.delta.from === before} ${boxOf(mover).style.delta.names} ${boxOf(mover).style.layouts}`,
-              "true left,top undefined");
+        /* How display.js makes such a style : nidium has its own way, which only what is displayed tells */
+        if (!native) {
+            check("its style is the one before with these values",
+                  `${boxOf(mover).style.delta.from === before} ${boxOf(mover).style.delta.names} ${boxOf(mover).style.layouts}`,
+                  "true left,top undefined");
+        }
+
         check("which is its computed style", `${getComputedStyle(mover).left} ${getComputedStyle(mover).width}`, "310px 20px");
         mover.style.width = "30px";
         mover.style.height = "2em";
@@ -546,10 +643,11 @@ window.addEventListener("load", async () => {
         mover.style.backgroundColor = "rgb(9, 8, 7)";
         await draw();
         check("a percentage, another color", `${rect(mover)} ${pixel(215, 515)}`, "200,510 30x10 9,8,7");
-        before = boxOf(mover).style;
+        before = inner(() => boxOf(mover).style, null);
         mover.style.opacity = "0.5";
         await draw();
-        check("translucent", `${boxOf(mover).canvas.opacity} ${close(pixel(215, 515), blended([9, 8, 7], 0.5))} ${boxOf(mover).style.delta.from === before}`,
+        check("translucent", `${inner(() => boxOf(mover).canvas.opacity, 0.5)} ${close(pixel(215, 515), blended([9, 8, 7], 0.5))} `
+                             + `${inner(() => boxOf(mover).style.delta.from === before, true)}`,
               "0.5 true true");
         /* What a translucent box draws over itself is translucent as a whole : its background isn't seen through its border */
         mover.style.border = "4px solid rgb(0, 0, 200)";
@@ -563,7 +661,7 @@ window.addEventListener("load", async () => {
         await draw();
         mover.style.width = "var(--wide)";
         await draw();
-        check("a variable", `${rect(mover)} ${boxOf(mover).style.delta}`, "300,500 44x10 undefined");
+        check("a variable", `${rect(mover)} ${inner(() => boxOf(mover).style.delta, undefined)}`, "300,500 44x10 undefined");
         mover.setAttribute("style", moved + "; background: rgb(0, 9, 0)");
         await draw();
         mover.setAttribute("style", moved.replace("1, 2, 3", "200, 0, 0") + "; background: rgb(0, 9, 0)");
@@ -591,7 +689,7 @@ window.addEventListener("load", async () => {
         area.textFormats = [{ start: 0, end: 3, background: "rgb(0, 255, 0)", bold: true }, { start: 4, end: 2 },
                             { start: 4, end: 99, color: "red", size: 20 }];
         await draw();
-        where = boxOf(area).canvas.getDimensions();
+        where = place(area);
 
         let green = false;
 
@@ -649,7 +747,7 @@ window.addEventListener("load", async () => {
         flowed.getContext("2d");
         card.appendChild(flowed);
         await draw();
-        where = boxOf(flowed).canvas.getDimensions();
+        where = place(flowed);
 
         const inside = boxOf(flowed).surface.getDimensions();
 
@@ -690,7 +788,7 @@ window.addEventListener("load", async () => {
         await draw();
         sized.style.width = "15px";
         await draw();
-        where = boxOf(inText).canvas.getDimensions();
+        where = place(inText);
         check("a <canvas> in a text has the size CSS gives it", `${where.width}x${where.height} ${inText.clientWidth}x${inText.clientHeight} `
                                                                 + `${sized.clientWidth}x${sized.clientHeight}`, "60x10 60x10 15x10");
         line.remove();
@@ -1288,7 +1386,7 @@ window.addEventListener("load", async () => {
             await draw();
 
             const sizeOf = () => {
-                const d = boxOf(wide).canvas.getDimensions();
+                const d = place(wide);
 
                 return `${d.width}x${d.height}`;
             };

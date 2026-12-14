@@ -113,8 +113,8 @@ protected:
     NIDIUM_DECL_JSCALL(insertBefore);
     NIDIUM_DECL_JSCALL(insertAfter);
     void JS_removeFromParent();
-    void JS_bringToFront();
-    void JS_sendToBack();
+    bool JS_bringToFront();
+    bool JS_sendToBack();
     NIDIUM_DECL_JSCALL(getParent);
     NIDIUM_DECL_JSCALL(getFirstChild);
     NIDIUM_DECL_JSCALL(getLastChild);

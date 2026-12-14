@@ -683,6 +683,11 @@ bool Context::frame(bool draw)
             break;
         }
 
+        /* What was done after the layout can have changed the nodes of a tree (a box that is given a canvas) */
+        for (size_t i = 0; i < m_DisplayTrees.size(); i++) {
+            m_DisplayTrees[i]->flush();
+        }
+
         m_RootHandler->computeLayoutPositions();
     }
 

@@ -74,6 +74,8 @@ public:
     JS::Heap<JS::Value> m_Data;
     /* The root of a tree : the object of the tree */
     JS::Heap<JSObject *> m_Tree;
+    /* The canvas it was given as its box (setCanvas()) */
+    JS::Heap<JSObject *> m_Canvas;
 
 protected:
     NIDIUM_DECL_JSCALL(appendChild);
@@ -81,6 +83,25 @@ protected:
     NIDIUM_DECL_JSCALL(remove);
     NIDIUM_DECL_JSCALL(setStyle);
     NIDIUM_DECL_JSCALL(getBounds);
+    NIDIUM_DECL_JSCALL(getRuns);
+    /* An element its tree styles (tree.createElement()) : what the selectors read, and what was computed */
+    NIDIUM_DECL_JSCALL(setAttribute);
+    NIDIUM_DECL_JSCALL(setState);
+    NIDIUM_DECL_JSCALL(computed);
+    NIDIUM_DECL_JSGETTERSETTER(id);
+    NIDIUM_DECL_JSGETTERSETTER(className);
+    NIDIUM_DECL_JSGETTERSETTER(namespace);
+    NIDIUM_DECL_JSGETTERSETTER(styleText);
+    NIDIUM_DECL_JSGETTERSETTER(leaf);
+    NIDIUM_DECL_JSGETTERSETTER(noBackground);
+    NIDIUM_DECL_JSGETTER(isStyled);
+    /* A box that is the business of who made the node : a canvas of its own, the size of what it shows */
+    NIDIUM_DECL_JSCALL(setCanvas);
+    NIDIUM_DECL_JSCALL(setIntrinsicSize);
+    NIDIUM_DECL_JSCALL(placeAtom);
+    NIDIUM_DECL_JSGETTER(styleSerial);
+    NIDIUM_DECL_JSGETTER(itemOf);
+    NIDIUM_DECL_JSGETTER(needsScript);
 
     NIDIUM_DECL_JSGETTERSETTER(text);
     NIDIUM_DECL_JSGETTERSETTER(data);
@@ -102,6 +123,7 @@ public:
     static JSDisplayTree *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
     static void RegisterAllObjects(JSContext *cx);
     static JSFunctionSpec *ListMethods();
+    static JSFunctionSpec *ListStaticMethods();
     static JSPropertySpec *ListProperties();
 
     void jsTrace(class JSTracer *trc) override;
@@ -109,6 +131,13 @@ public:
 protected:
     NIDIUM_DECL_JSCALL(flush);
     NIDIUM_DECL_JSCALL(nodeAt);
+    NIDIUM_DECL_JSCALL(takeChanged);
+    /* Styles : the tree computes the ones of the elements it makes, from stylesheets */
+    NIDIUM_DECL_JSCALL_STATIC(canStyle);
+    NIDIUM_DECL_JSCALL(addSheet);
+    NIDIUM_DECL_JSCALL(clearSheets);
+    NIDIUM_DECL_JSCALL(createElement);
+    NIDIUM_DECL_JSCALL(createText);
     NIDIUM_DECL_JSGETTER(root);
     NIDIUM_DECL_JSGETTER(paragraphsBuilt);
 

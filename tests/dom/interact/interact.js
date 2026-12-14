@@ -1,0 +1,284 @@
+/*
+    What a display of the document has to do for somebody who uses it : the mouse becomes the events
+    of the DOM, with :hover and :active, a click, the cursor ; a box scrolls ; a field is typed in ; an
+    image and a <canvas> show. Only through what an application can ask : pixels of the window, events,
+    the geometry elements tell. Prints "INTERACT <passed>/<checks>" : every display has to pass them all.
+*/
+let screen = null;
+let passed = 0, checks = 0;
+
+function frames(count) {
+    return new Promise((done) => {
+        const step = () => (--count <= 0 ? done() : requestAnimationFrame(step));
+
+        requestAnimationFrame(step);
+    });
+}
+
+async function draw() {
+    await frames(5);
+    screen = document.getScreenData();
+}
+
+function color(x, y) {
+    const ratio = screen.width / innerWidth;
+    const i = (Math.round(y * ratio) * screen.width + Math.round(x * ratio)) * 4;
+
+    return [screen.data[i], screen.data[i + 1], screen.data[i + 2]];
+}
+
+function pixel(x, y) {
+    return color(x, y).join(",");
+}
+
+/* The first x of a row, from |from| to |to|, where the pixel is this color : -1 for none */
+function find(y, from, to, expected) {
+    for (let x = from; x < to; x++) {
+        if (pixel(x, y) === expected) {
+            return x;
+        }
+    }
+
+    return -1;
+}
+
+function check(what, value, expected) {
+    checks++;
+
+    if (value === expected) {
+        passed++;
+    } else {
+        console.log(`  FAIL ${what}: ${value}, expected ${expected}`);
+    }
+}
+
+window.addEventListener("load", async () => {
+    try {
+        /* The canvas of the window gets the events of the mouse : what nidium does with a real one */
+        const boxOf = (node) => node[Object.getOwnPropertySymbols(node).find((symbol) => symbol.description == "box")];
+        const viewport = boxOf(document).canvas;
+        /*
+            |over| : the element that is there, and where its box is. Nidium says which canvas an event of
+            the mouse is on : a display whose boxes are canvases of JS reads it, the others find the element
+            from the place.
+        */
+        const mouse = (type, x, y, over = null, left = 0, top = 0) => {
+            const box = over === null ? undefined : boxOf(over);
+
+            viewport.fireEvent(type, { x, y, which: 1, target: box === undefined ? viewport : box.canvas,
+                                       layerX: x - left, layerY: y - top });
+        };
+        const $ = (id) => document.getElementById(id);
+        const button = $("btn"), field = $("field"), scroller = $("scroller"), link = $("link");
+        const seen = [];
+
+        for (const type of ["mouseenter", "mouseleave", "mousedown", "mouseup", "click", "pointerdown", "mousemove"]) {
+            button.addEventListener(type, (e) => seen.push(`${type}@${e.offsetX},${e.offsetY}`));
+        }
+
+        document.getScreenData();
+        await draw();
+
+        /* {{{ Boxes */
+        check("a button", pixel(50, 25), "0,0,200");
+        check("a gradient, from red", color(12, 65)[0] > 200 && color(12, 65)[2] < 60, true);
+        check("to blue", color(108, 65)[2] > 200 && color(108, 65)[0] < 60, true);
+        check("a background placed at the center of its box", color(250, 30)[0] > 200 && color(250, 30)[2] < 60, true);
+        check("and away from it", color(232, 12)[2] > 200 && color(232, 12)[0] < 60, true);
+        check("the size of a box", `${$("sized").clientWidth}x${$("sized").clientHeight}`, "194x14");
+        check("a text clamped to two lines", $("clamp").clientHeight, 40);
+        check("the size of the document", document.documentElement.clientWidth, 400);
+        /* }}} */
+
+        /* {{{ The mouse */
+        mouse("mousemove", 50, 25, button, 10, 10);
+        await draw();
+        check("hover", pixel(50, 25), "0,200,0");
+        check("enter", seen.join(" "), "mouseenter@40,15 mousemove@40,15");
+        /* On the canvas that is under the mouse : the one of the box, or of the window when nidium has the boxes */
+        check("the cursor of what is hovered", (boxOf(button) || boxOf(document)).canvas.cursor, "pointer");
+
+        mouse("mousedown", 50, 25, button, 10, 10);
+        await draw();
+        check("active", pixel(50, 25), "200,0,0");
+        mouse("mouseup", 50, 25, button, 10, 10);
+        await draw();
+        check("released", pixel(50, 25), "0,200,0");
+        check("a click", seen.slice(2).join(" "), "pointerdown@40,15 mousedown@40,15 mouseup@40,15 click@40,15");
+
+        mouse("mousemove", 300, 25);
+        await draw();
+        check("not hovered anymore", pixel(50, 25), "0,0,200");
+        check("leave", seen[seen.length - 1].startsWith("mouseleave"), true);
+        check("the cursor of nothing", viewport.cursor, "default");
+
+        /* A link in a text : where it is, its gray background tells */
+        const texts = [];
+        const at = find(350, 10, 300, "200,200,200");
+
+        link.addEventListener("click", (e) => {
+            texts.push("link");
+            e.preventDefault();
+        });
+        $("text").addEventListener("click", () => texts.push("text"));
+
+        check("a link in a text is drawn", at > 60, true);
+        mouse("mousemove", at + 3, 350, $("text"), 10, 340);
+        await draw();
+        check("and hovered", `${document.querySelector("#link:hover") === link} ${pixel(at + 1, 342)}`, "true 255,255,0");
+        mouse("mousedown", at + 3, 350, $("text"), 10, 340);
+        mouse("mouseup", at + 3, 350, $("text"), 10, 340);
+        check("and clicked, then what has it", texts.join(" "), "link text");
+        mouse("mousemove", 300, 25);
+        /* }}} */
+
+        /* {{{ A class that takes the gradient away, and gives it back */
+        $("grad").className = "at plain";
+        await draw();
+        check("no gradient anymore", pixel(60, 65), "9,8,7");
+        $("grad").className = "at";
+        await draw();
+        check("the gradient again", color(12, 65)[0] > 200 && color(108, 65)[2] > 200, true);
+        /* }}} */
+
+        /* {{{ A field */
+        const dark = (left, right, top, bottom) => {
+            for (let y = top; y < bottom; y++) {
+                for (let x = left; x < right; x++) {
+                    const [r, g, b] = color(x, y);
+
+                    if (r < 100 && g < 100 && b < 100) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        };
+
+        check("the value of a field is drawn", dark(13, 50, 93, 112), true);
+        check("on its background", pixel(150, 102), "255,255,255");
+        mouse("mousedown", 100, 102, field, 10, 90);
+        mouse("mouseup", 100, 102, field, 10, 90);
+        await draw();
+        check("a field that is clicked has the focus", document.activeElement === field, true);
+        check("and its outline", pixel(8, 102), "255,0,255");
+
+        const inputs = [];
+
+        field.addEventListener("input", (e) => inputs.push(e.inputType));
+        field.setSelectionRange(3, 3);
+        window.fireEvent("keypress", { char: "d" });
+        window.fireEvent("keypress", { char: "e" });
+        check("typing", `${field.value} ${inputs.join(" ")}`, "abcde insertText insertText");
+        window.fireEvent("keydown", { keyCode: 8 });
+        check("deleting", field.value, "abcd");
+        mouse("mousedown", 300, 500);
+        mouse("mouseup", 300, 500);
+        await draw();
+        check("a press elsewhere takes the focus", document.activeElement === field, false);
+        check("and the outline", pixel(8, 102), "240,240,240");
+        /* }}} */
+
+        /* {{{ Scrolling */
+        let scrolls = 0;
+
+        scroller.addEventListener("scroll", () => scrolls++);
+        check("what a box scrolls", `${scroller.clientHeight} ${scroller.scrollHeight} ${scroller.scrollTop}`, "100 240 0");
+        check("its first row", pixel(100, 150), "255,255,255");
+        /* A notch of a wheel, towards the user */
+        window.scrollWheel(100, 170, 0, 40, 1, 0);
+        await draw();
+        check("the wheel scrolls it", `${scroller.scrollTop} ${scrolls > 0}`, "40 true");
+        check("the second row is at its top", pixel(100, 150), "200,220,255");
+        scroller.scrollTop = 1000;
+        await draw();
+        check("kept in its limits", scroller.scrollTop, 140);
+        scroller.scrollTop = 0;
+        await draw();
+        check("and back", `${scroller.scrollTop} ${pixel(100, 150)}`, "0 255,255,255");
+
+        /* Its bar : shown while it scrolls, then under the mouse, where a press beside its thumb is a page */
+        window.scrollWheel(100, 170, 0, 40, 1, 0);
+        await draw();
+        check("a bar shows while it scrolls", pixel(205, 150) !== pixel(100, 150), true);
+        await new Promise((done) => setTimeout(done, 1500));
+        await draw();
+        check("and goes", pixel(205, 150), pixel(100, 150));
+        mouse("mousemove", 205, 180, scroller, 10, 130);
+        await draw();
+        check("it comes back under the mouse, on a track", pixel(197, 225) !== pixel(100, 225), true);
+        mouse("mousedown", 205, 225, scroller, 10, 130);
+        mouse("mouseup", 205, 225, scroller, 10, 130);
+        await draw();
+        check("a press under its thumb is a page", scroller.scrollTop, 130);
+        check("which nothing else gets", document.activeElement === document.body || document.activeElement === null, true);
+        mouse("mousemove", 300, 25);
+        scroller.scrollTop = 0;
+        await draw();
+        /* }}} */
+
+        /* {{{ What scripts ask of a style */
+        const asked = getComputedStyle($("sized"));
+
+        /* A percentage stays one : the computed value, not what the layout made of it */
+        check("a computed value", `${asked.width} ${asked.height} ${asked.borderTopWidth} ${asked.boxSizing} ${asked.display}`, "50% 20px 3px border-box block");
+        check("a shorthand", asked.padding, "5px");
+        $("sized").style.setProperty("--tone", "rgb(1, 2, 3)");
+        $("sized").style.width = "120px";
+        check("known at once, without a frame", `${asked.width} ${asked.getPropertyValue("--tone")}`, "120px rgb(1, 2, 3)");
+        $("sized").style.width = "";
+        check("the one of the cursor", getComputedStyle(button).cursor, "pointer");
+
+        /* Pseudo-elements : what the rules about one give, on what it inherits from its element */
+        const before = getComputedStyle($("sized"), "::before"), after = getComputedStyle($("sized"), "::after");
+
+        check("a pseudo-element", `${before.color} ${before.content} ${before.fontSize}`, 'rgb(1, 2, 3) "x" 14px');
+        check("one no rule is about", `${after.color} ${after.fontSize} ${after.width}`, "rgb(0, 0, 0) 14px auto");
+        check("the placeholder of a field", getComputedStyle(field, "::placeholder").color, "rgb(9, 9, 9)");
+        check("with one colon, the ones that had one", getComputedStyle($("sized"), ":before").color, "rgb(1, 2, 3)");
+        check("what isn't a pseudo-element has no style", `[${getComputedStyle($("sized"), "::nothing").color}]`, "[]");
+        /* }}} */
+
+        /* {{{ The name the web clamps a text with */
+        $("clamp").style.cssText = "-webkit-line-clamp: 1";
+        await draw();
+        check("-webkit-line-clamp, in the style of an element", $("clamp").clientHeight, 20);
+        /* }}} */
+
+        /* {{{ What a window without title bar is dragged from */
+        check("app-region: drag moves the window", `${window.dragsWindowAt(290, 395)} ${window.dragsWindowAt(20, 400)}`, "true true");
+        check("but not a button in it", window.dragsWindowAt(130, 395), false);
+        check("nor what is beside", window.dragsWindowAt(350, 395), false);
+        $("bar").style.appRegion = "no-drag";
+        await draw();
+        check("a region that isn't one anymore", window.dragsWindowAt(290, 395), false);
+        /* }}} */
+
+        /* {{{ An image, a <canvas> */
+        const picture = $("pic"), bitmap = $("draw");
+
+        if (!picture.complete) {
+            await new Promise((done) => picture.addEventListener("load", done));
+        }
+
+        const ctx = bitmap.getContext("2d");
+
+        ctx.fillStyle = "rgb(0, 128, 0)";
+        ctx.fillRect(0, 0, 30, 30);
+        await draw();
+
+        check("an image has its size", `${picture.clientWidth}x${picture.clientHeight}`, "40x20");
+        check("and is drawn", pixel(20, 250) !== "240,240,240", true);
+        check("not beside", pixel(60, 250), "240,240,240");
+        check("a <canvas> has its size", `${bitmap.clientWidth}x${bitmap.clientHeight}`, "60x30");
+        check("what is drawn on it", pixel(20, 285), "0,128,0");
+        check("its background beside", pixel(60, 285), "255,255,0");
+        /* }}} */
+    } catch (e) {
+        console.log("  FAIL exception: " + e + "\n" + e.stack);
+    }
+
+    console.log(`INTERACT ${passed}/${checks}`);
+    process.exit(0);
+});

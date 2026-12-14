@@ -1,0 +1,51 @@
+<application>
+    <meta>
+        <title>dom interact</title>
+        <viewport>400x600</viewport>
+    </meta>
+    <assets>
+        <script src="interact.js"></script>
+    </assets>
+    <layout>
+        <style>
+            body { margin: 0; font: 14px Helvetica Neue; background: rgb(240, 240, 240); }
+            /* Each thing at a place that is known */
+            .at { position: absolute; left: 10px; }
+            #btn { top: 10px; width: 100px; height: 30px; padding: 0; border: 0; background: rgb(0, 0, 200); cursor: pointer; }
+            #btn:hover { background: rgb(0, 200, 0); }
+            #btn:active { background: rgb(200, 0, 0); }
+            #grad { top: 50px; width: 100px; height: 30px; background: linear-gradient(to right, rgb(255, 0, 0), rgb(0, 0, 255)); }
+            #grad.plain { background: rgb(9, 8, 7); }
+            #field { top: 90px; width: 150px; height: 20px; padding: 2px; border: 1px solid rgb(0, 0, 0); font: 14px Helvetica Neue; background: white; box-sizing: content-box; }
+            #field:focus { outline: 2px solid rgb(255, 0, 255); }
+            #scroller { top: 130px; width: 200px; height: 100px; overflow-y: auto; background: white; }
+            #scroller div { height: 40px; }
+            #scroller div:nth-child(even) { background: rgb(200, 220, 255); }
+            #pic { top: 240px; }
+            #draw { top: 270px; background: rgb(255, 255, 0); }
+            #sized { top: 310px; width: 50%; height: 20px; padding: 5px; border: 3px solid rgb(0, 0, 0); box-sizing: border-box; }
+            #sized::before { content: "x"; color: rgb(1, 2, 3); }
+            #field::placeholder { color: rgb(9, 9, 9); }
+            #text { top: 340px; margin: 0; width: 300px; line-height: 20px; }
+            #link { color: rgb(0, 0, 200); background: rgb(200, 200, 200); }
+            #link:hover { background: rgb(255, 255, 0); }
+            #bar { top: 380px; width: 300px; height: 30px; background: rgb(100, 100, 100); app-region: drag; }
+            #inbar { display: block; margin: 5px 0 0 100px; width: 50px; height: 20px; padding: 0; border: 0; }
+            /* A tile twice as big as its box, whose middle is the one of the box */
+            #tile { left: 230px; top: 10px; width: 40px; height: 40px; background-image: radial-gradient(circle, rgb(255, 0, 0) 0 20%, rgb(0, 0, 255) 25%);
+                    background-size: 200% 200%; background-position: center; background-repeat: no-repeat; }
+            #clamp { top: 420px; margin: 0; width: 100px; line-height: 20px; line-clamp: 2; overflow: hidden; }
+        </style>
+        <button id="btn" class="at"></button>
+        <div id="grad" class="at"></div>
+        <input id="field" class="at" value="abc"/>
+        <div id="scroller" class="at"><div>one</div><div>two</div><div>three</div><div>four</div><div>five</div><div>six</div></div>
+        <img id="pic" class="at" src="pixels.png" width="40" height="20"/>
+        <canvas id="draw" class="at" width="60" height="30"></canvas>
+        <div id="sized" class="at"></div>
+        <div id="bar" class="at"><button id="inbar"></button></div>
+        <div id="tile" class="at"></div>
+        <p id="clamp" class="at">Words that need a lot more than two lines of a box that is this narrow to be shown.</p>
+        <p id="text" class="at">Some text with <a id="link" href="#">a link</a> in it.</p>
+    </layout>
+</application>

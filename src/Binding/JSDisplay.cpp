@@ -22,10 +22,30 @@ using namespace skia::textlayout;
 namespace Nidium {
 namespace Binding {
 
+/* The text of a value as UTF-8 */
+static bool ToUtf8(JSContext *cx, JS::HandleValue value, std::string *out)
+{
+    JS::RootedString string(cx, JS::ToString(cx, value));
+
+    if (!string) {
+        return false;
+    }
+
+    JSAutoByteString bytes(cx, string);
+
+    if (!bytes.ptr()) {
+        return false;
+    }
+
+    out->assign(bytes.ptr(), bytes.length());
+
+    return true;
+}
+
 // {{{ DisplayStyle
 /* A layout as setLayout() reads it, kept on a node of Yoga that isn't in a tree */
-static bool ReadLayoutOption(JSContext *cx, JS::HandleObject options, const char *name, DisplayStyle *style,
-                             int item)
+static bool ReadLayoutOption(JSContext *cx, JS::HandleObject options, const char *name,
+                             Graphics::DisplayLayouts *layouts, int item)
 {
     JS::RootedValue value(cx);
 
@@ -35,15 +55,12 @@ static bool ReadLayoutOption(JSContext *cx, JS::HandleObject options, const char
 
     JS::RootedObject layout(cx, &value.toObject());
     YGNodeRef node = YGNodeNewWithConfig(Graphics::CanvasHandler::StandardLayoutConfig());
-    bool fixed     = false;
+    bool fixed = false, clips = false;
+    const bool read = JSCanvas::ReadLayout(cx, layout, node, &fixed, &clips);
 
-    if (style->layouts[item]) {
-        YGNodeFree(style->layouts[item]);
-    }
+    layouts->set(item, node, clips);
 
-    style->layouts[item] = node;
-
-    return JSCanvas::ReadLayout(cx, layout, node, &fixed, &style->clips[item]);
+    return read;
 }
 
 JSDisplayStyle *JSDisplayStyle::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
@@ -77,11 +94,15 @@ JSDisplayStyle *JSDisplayStyle::Constructor(JSContext *cx, JS::CallArgs &args, J
             { "flex", DisplayStyle::kInFlex }, { "atom", DisplayStyle::kAtom }
         };
 
+        auto made = std::make_shared<Graphics::DisplayLayouts>();
+
         for (const auto &layout : layouts) {
-            if (!ReadLayoutOption(cx, options, layout.name, style.get(), layout.item)) {
+            if (!ReadLayoutOption(cx, options, layout.name, made.get(), layout.item)) {
                 return nullptr;
             }
         }
+
+        style->layouts = std::move(made);
 
         if (GetOption(cx, options, "box", &value) && value.isObject()) {
             if (JSBoxStyle *box = JSBoxStyle::GetInstance(&value.toObject())) {
@@ -208,6 +229,10 @@ void JSDisplayNode::jsTrace(class JSTracer *trc)
         JS::TraceEdge(trc, &m_Tree, "DisplayNode tree");
     }
 
+    if (m_Canvas) {
+        JS::TraceEdge(trc, &m_Canvas, "DisplayNode canvas");
+    }
+
     /* What it's in, and what it has : the tree is one thing for the GC */
     trace(m_Node.parent());
 
@@ -302,6 +327,257 @@ bool JSDisplayNode::JS_getBounds(JSContext *cx, JS::CallArgs &args)
 
     return true;
 }
+
+/* The texts of a box as they were laid out : see DisplayNode::runs() */
+bool JSDisplayNode::JS_getRuns(JSContext *cx, JS::CallArgs &args)
+{
+    const std::vector<Graphics::DisplayNode::RunInfo> runs = m_Node.runs();
+    JS::RootedObject list(cx, JS::NewArrayObject(cx, runs.size()));
+
+    if (!list) {
+        return false;
+    }
+
+    for (size_t i = 0; i < runs.size(); i++) {
+        const Graphics::DisplayNode::RunInfo &run = runs[i];
+        JS::RootedObject out(cx, JS_NewPlainObject(cx));
+        JS::RootedObject places(cx, JS::NewArrayObject(cx, run.placeholders.size()));
+
+        if (!out || !places) {
+            return false;
+        }
+
+        for (size_t j = 0; j < run.placeholders.size(); j++) {
+            if (!JS_DefineElement(cx, places, j, static_cast<double>(run.placeholders[j]), JSPROP_ENUMERATE)) {
+                return false;
+            }
+        }
+
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "left", run.left);
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "top", run.top);
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "width", run.width);
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "height", run.height);
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "textLeft", run.textLeft);
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "textTop", run.textTop);
+        NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "textHeight", run.textHeight);
+        NIDIUM_JSOBJ_SET_PROP_INT(out, "lineCount", static_cast<int32_t>(run.lines));
+
+        if (!JS_DefineProperty(cx, out, "truncated", run.truncated ? JS::TrueHandleValue : JS::FalseHandleValue,
+                               JSPROP_ENUMERATE)) {
+            return false;
+        }
+
+        if (!JS_DefineProperty(cx, out, "placeholders", places, JSPROP_ENUMERATE)
+            || !JS_DefineElement(cx, list, i, out, JSPROP_ENUMERATE)) {
+            return false;
+        }
+    }
+
+    args.rval().setObject(*list);
+
+    return true;
+}
+
+// {{{ An element its tree styles
+/* setAttribute(name, value) : null for an attribute the element doesn't have anymore */
+bool JSDisplayNode::JS_setAttribute(JSContext *cx, JS::CallArgs &args)
+{
+    std::string name, value;
+
+    if (!ToUtf8(cx, args.get(0), &name)) {
+        return false;
+    }
+
+    if (args.get(1).isNullOrUndefined()) {
+        m_Node.setAttribute(name, nullptr);
+    } else if (ToUtf8(cx, args[1], &value)) {
+        m_Node.setAttribute(name, &value);
+    } else {
+        return false;
+    }
+
+    return true;
+}
+
+/* setState(name, on) : a state a pseudo-class asks for ("hover", "focus", "checked", "disabled"...) */
+bool JSDisplayNode::JS_setState(JSContext *cx, JS::CallArgs &args)
+{
+    std::string name;
+
+    if (!ToUtf8(cx, args.get(0), &name)) {
+        return false;
+    }
+
+    m_Node.setState(name, JS::ToBoolean(args.get(1)));
+
+    return true;
+}
+
+/*
+    computed(property, pseudo) : its computed value as CSS writes it, "" when the element isn't styled.
+    |pseudo| : the one of a pseudo-element of the element ("before").
+*/
+bool JSDisplayNode::JS_computed(JSContext *cx, JS::CallArgs &args)
+{
+    std::string name, pseudo;
+
+    if (!ToUtf8(cx, args.get(0), &name) || (!args.get(1).isNullOrUndefined() && !ToUtf8(cx, args[1], &pseudo))) {
+        return false;
+    }
+
+    const std::string value = m_Node.computed(name, pseudo);
+    JSString *str           = JSUtils::NewStringWithEncoding(cx, value.data(), value.length(), "utf8");
+
+    if (!str) {
+        return false;
+    }
+
+    args.rval().setString(str);
+
+    return true;
+}
+
+/* What is given to the style engine isn't kept here : these are only set */
+#define DISPLAYNODE_TOLD(name, call)                                            \
+    bool JSDisplayNode::JSGetter_##name(JSContext *cx, JS::MutableHandleValue vp) \
+    {                                                                           \
+        vp.setUndefined();                                                      \
+                                                                                \
+        return true;                                                            \
+    }                                                                           \
+                                                                                \
+    bool JSDisplayNode::JSSetter_##name(JSContext *cx, JS::MutableHandleValue vp) \
+    {                                                                           \
+        std::string value;                                                      \
+                                                                                \
+        if (!vp.isNullOrUndefined() && !ToUtf8(cx, vp, &value)) {               \
+            return false;                                                       \
+        }                                                                       \
+                                                                                \
+        call;                                                                   \
+                                                                                \
+        return true;                                                            \
+    }
+
+DISPLAYNODE_TOLD(id, m_Node.setId(value))
+DISPLAYNODE_TOLD(className, m_Node.setClasses(value))
+DISPLAYNODE_TOLD(namespace, m_Node.setNamespace(value))
+/* What the element declares itself : its "style" attribute */
+DISPLAYNODE_TOLD(styleText, m_Node.setAttribute("style", vp.isNullOrUndefined() ? nullptr : &value))
+#undef DISPLAYNODE_TOLD
+
+bool JSDisplayNode::JSGetter_leaf(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setUndefined();
+
+    return true;
+}
+
+/* An element that isn't made of what it has : its children aren't displayed */
+bool JSDisplayNode::JSSetter_leaf(JSContext *cx, JS::MutableHandleValue vp)
+{
+    m_Node.setLeaf(JS::ToBoolean(vp));
+
+    return true;
+}
+
+bool JSDisplayNode::JSGetter_noBackground(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setUndefined();
+
+    return true;
+}
+
+/* Its background isn't painted : the window has it */
+bool JSDisplayNode::JSSetter_noBackground(JSContext *cx, JS::MutableHandleValue vp)
+{
+    m_Node.setNoBackground(JS::ToBoolean(vp));
+
+    return true;
+}
+
+/*
+    setCanvas(canvas) : this canvas is the box of the element, in place of the one the tree makes and
+    paints : what the element shows is drawn by a script (the layers of a background, an image, a field,
+    any context). null : the tree makes its box again.
+*/
+bool JSDisplayNode::JS_setCanvas(JSContext *cx, JS::CallArgs &args)
+{
+    JSCanvas *canvas = args.get(0).isObject() ? JSCanvas::GetInstance(&args[0].toObject()) : nullptr;
+
+    if (!canvas && !args.get(0).isNullOrUndefined()) {
+        JS_ReportErrorUTF8(cx, "DisplayNode: a Canvas is expected");
+        return false;
+    }
+
+    m_Canvas = canvas ? &args[0].toObject() : nullptr;
+    m_Node.setCanvas(canvas ? canvas->getHandler() : nullptr);
+
+    return true;
+}
+
+/*
+    setIntrinsicSize(width, height, keepsRatio) : the size of what a replaced element shows (an image, a
+    control), for the sides its style doesn't size. Without arguments : it has none anymore.
+*/
+bool JSDisplayNode::JS_setIntrinsicSize(JSContext *cx, JS::CallArgs &args)
+{
+    double width = 0, height = 0;
+
+    if (args.length() < 2) {
+        m_Node.clearIntrinsicSize();
+        return true;
+    }
+
+    if (!JS::ToNumber(cx, args[0], &width) || !JS::ToNumber(cx, args[1], &height)) {
+        return false;
+    }
+
+    m_Node.setIntrinsicSize(std::isfinite(width) ? width : 0, std::isfinite(height) ? height : 0,
+                            JS::ToBoolean(args.get(2)));
+
+    return true;
+}
+
+/* placeAtom() : an element in a text whose canvas was given another layout gets back the place its text has for it */
+bool JSDisplayNode::JS_placeAtom(JSContext *cx, JS::CallArgs &args)
+{
+    m_Node.placeAtom();
+
+    return true;
+}
+
+/* A number that changes each time the element is given another style */
+bool JSDisplayNode::JSGetter_styleSerial(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setNumber(m_Node.styleSerial());
+
+    return true;
+}
+
+/* What its box is in its parent : 0 a child of a block, 1 a box in a text, 2 an item of a flex container, -1 nothing */
+bool JSDisplayNode::JSGetter_itemOf(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setInt32(m_Node.itemOf());
+
+    return true;
+}
+
+/* True when the style of the element has something the tree doesn't do : the layers of a background, scrolling */
+bool JSDisplayNode::JSGetter_needsScript(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setBoolean(m_Node.style() && m_Node.style()->script);
+
+    return true;
+}
+
+bool JSDisplayNode::JSGetter_isStyled(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setBoolean(m_Node.isStyled());
+
+    return true;
+}
+// }}}
 
 bool JSDisplayNode::JSGetter_text(JSContext *cx, JS::MutableHandleValue vp)
 {
@@ -408,6 +684,13 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, remove, 0),
         CLASSMAPPER_FN(JSDisplayNode, setStyle, 1),
         CLASSMAPPER_FN(JSDisplayNode, getBounds, 0),
+        CLASSMAPPER_FN(JSDisplayNode, getRuns, 0),
+        CLASSMAPPER_FN(JSDisplayNode, setAttribute, 2),
+        CLASSMAPPER_FN(JSDisplayNode, setState, 2),
+        CLASSMAPPER_FN(JSDisplayNode, computed, 1),
+        CLASSMAPPER_FN(JSDisplayNode, setCanvas, 1),
+        CLASSMAPPER_FN(JSDisplayNode, setIntrinsicSize, 0),
+        CLASSMAPPER_FN(JSDisplayNode, placeAtom, 0),
         JS_FS_END
     };
 
@@ -428,6 +711,16 @@ JSPropertySpec *JSDisplayNode::ListProperties()
         CLASSMAPPER_PROP_G(JSDisplayNode, isText),
         CLASSMAPPER_PROP_G(JSDisplayNode, isSpan),
         CLASSMAPPER_PROP_G(JSDisplayNode, hasCanvas),
+        CLASSMAPPER_PROP_G(JSDisplayNode, isStyled),
+        CLASSMAPPER_PROP_G(JSDisplayNode, styleSerial),
+        CLASSMAPPER_PROP_G(JSDisplayNode, itemOf),
+        CLASSMAPPER_PROP_G(JSDisplayNode, needsScript),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, id),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, className),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, namespace),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, styleText),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, leaf),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, noBackground),
         JS_PS_END
     };
 
@@ -509,6 +802,122 @@ bool JSDisplayTree::JS_nodeAt(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
+/* DisplayTree.canStyle() : false when nidium has no style engine (built without NIDIUM_STYLO), trees are then only given styles */
+bool JSDisplayTree::JSStatic_canStyle(JSContext *cx, JS::CallArgs &args)
+{
+    args.rval().setBoolean(DisplayTree::CanStyle());
+
+    return true;
+}
+
+/* addSheet(css, ofTheUserAgent) : the tree styles the elements it makes with it */
+bool JSDisplayTree::JS_addSheet(JSContext *cx, JS::CallArgs &args)
+{
+    std::string css;
+
+    if (!ToUtf8(cx, args.get(0), &css)) {
+        return false;
+    }
+
+    if (!m_Tree->addSheet(css, JS::ToBoolean(args.get(1)))) {
+        JS_ReportErrorUTF8(cx, "DisplayTree: no style engine");
+        return false;
+    }
+
+    return true;
+}
+
+/* The sheets that aren't the ones of the user agent are forgotten */
+bool JSDisplayTree::JS_clearSheets(JSContext *cx, JS::CallArgs &args)
+{
+    m_Tree->clearSheets();
+
+    return true;
+}
+
+/* createElement(name, data) : an element the tree styles, from its sheets, its name and what it's told of it */
+bool JSDisplayTree::JS_createElement(JSContext *cx, JS::CallArgs &args)
+{
+    std::string name;
+
+    if (!ToUtf8(cx, args.get(0), &name)) {
+        return false;
+    }
+
+    JSDisplayNode *node = new JSDisplayNode(DisplayNode::kElement);
+    JS::RootedObject object(cx, JSDisplayNode::CreateObject(cx, node));
+
+    if (!object) {
+        return false;
+    }
+
+    /* Once the node has its object : what it refers to isn't traced before, and making the object can move it */
+    node->m_Data = args.get(1);
+
+    if (!m_Tree->adopt(&node->m_Node, name)) {
+        JS_ReportErrorUTF8(cx, "DisplayTree: no style engine");
+        return false;
+    }
+
+    args.rval().setObject(*object);
+
+    return true;
+}
+
+/* createText(text, data) : the same as new DisplayNode(text, data) */
+bool JSDisplayTree::JS_createText(JSContext *cx, JS::CallArgs &args)
+{
+    JS::RootedString str(cx, JS::ToString(cx, args.get(0)));
+    JS::AutoStableStringChars chars(cx);
+
+    if (!str || !chars.initTwoByte(cx, str)) {
+        return false;
+    }
+
+    JSDisplayNode *node = new JSDisplayNode(DisplayNode::kText);
+
+    node->m_Node.setText(std::u16string(chars.twoByteChars(), chars.length()));
+
+    JS::RootedObject object(cx, JSDisplayNode::CreateObject(cx, node));
+
+    if (!object) {
+        return false;
+    }
+
+    node->m_Data = args.get(1);
+
+    args.rval().setObject(*object);
+
+    return true;
+}
+
+/*
+    takeChanged() : the elements whose box isn't all the tree's (a canvas of their own, or a style that
+    asks for one : needsScript) and whose style, or what they are in their parent, changed since the last call
+*/
+bool JSDisplayTree::JS_takeChanged(JSContext *cx, JS::CallArgs &args)
+{
+    JS::RootedValueVector nodes(cx);
+
+    for (DisplayNode *node : m_Tree->takeChanged()) {
+        if (JSObject *object = JSDisplayNode::ObjectOf(node)) {
+            if (!nodes.append(JS::ObjectValue(*object))) {
+                return false;
+            }
+        }
+    }
+
+    JSObject *list = JS::NewArrayObject(cx, nodes);
+
+    if (!list) {
+        return false;
+    }
+
+    args.rval().setObject(*list);
+
+    return true;
+}
+
 bool JSDisplayTree::JSGetter_root(JSContext *cx, JS::MutableHandleValue vp)
 {
     vp.setObjectOrNull(m_Root);
@@ -528,8 +937,20 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
     static JSFunctionSpec funcs[] = {
         CLASSMAPPER_FN(JSDisplayTree, flush, 0),
         CLASSMAPPER_FN(JSDisplayTree, nodeAt, 2),
+        CLASSMAPPER_FN(JSDisplayTree, takeChanged, 0),
+        CLASSMAPPER_FN(JSDisplayTree, addSheet, 1),
+        CLASSMAPPER_FN(JSDisplayTree, clearSheets, 0),
+        CLASSMAPPER_FN(JSDisplayTree, createElement, 1),
+        CLASSMAPPER_FN(JSDisplayTree, createText, 1),
         JS_FS_END
     };
+
+    return funcs;
+}
+
+JSFunctionSpec *JSDisplayTree::ListStaticMethods()
+{
+    static JSFunctionSpec funcs[] = { CLASSMAPPER_FN_STATIC(JSDisplayTree, canStyle, 0), JS_FS_END };
 
     return funcs;
 }

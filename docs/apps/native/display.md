@@ -29,6 +29,47 @@ node.appendChild(new DisplayNode(" text"));
 tree.root.appendChild(node);
 ```
 
+## With stylesheets
+
+When nidium has a style engine (`DisplayTree.canStyle()`: Stylo, a part of the frontend on macOS unless it was built
+with `-DNIDIUM_STYLO=OFF`), the tree computes the styles itself from CSS, and no `DisplayStyle` is made:
+
+```js
+const tree = new DisplayTree(canvas);
+
+tree.addSheet(`
+    main, p { display: block }
+    main { font: 14px Helvetica Neue; color: #222 }
+    .card { padding: 8px 12px; background: white; border-radius: 8px }
+    .card:hover { background: #eef }
+    b { font-weight: 700 }
+`);
+
+const card = tree.createElement("p"), bold = tree.createElement("b");
+
+card.className = "card";
+bold.appendChild(tree.createText("bold"));
+card.appendChild(tree.createText("Some "));
+card.appendChild(bold);
+tree.root.appendChild(tree.createElement("main")).appendChild(card);
+
+card.setState("hover", true);          // what a pseudo-class asks : nidium doesn't know where your mouse is
+card.styleText = "margin-left: 20px";  // the style of the element itself
+card.computed("background-color");     // "rgb(238, 238, 255)", once a frame styled it
+```
+
+- `tree.addSheet(css, ofTheUserAgent)`, `tree.clearSheets()` (the ones that aren't the user agent's).
+- `tree.createElement(name, data)` makes an element the tree styles; `tree.createText(text, data)` a text.
+  What the selectors read is told to the element: `id`, `className`, `namespace`, `setAttribute(name, value)`
+  (null: not anymore), `styleText`, `setState(name, on)`. These are only set: the node doesn't give them back.
+- `node.computed(property)` is the computed value of a property, as CSS writes it (a shorthand is made of
+  what its longhands computed to).
+- There is no stylesheet by default: an element is `display: inline` until a rule says otherwise. The first
+  element of `tree.root` is the root of what is styled (`:root`).
+- `node.leaf = true` for an element that isn't made of what it has: its children aren't displayed.
+- Not there: what the window is resized to (media queries keep its first size), the layers of a background
+  (`background-image`), and every limit of the DOM of nidium (flexbox only).
+
 ## What the boxes are
 
 The boxes of CSS, on the flexbox of Yoga (as for the DOM: no grid, no float, no table):

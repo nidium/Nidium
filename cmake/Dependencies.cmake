@@ -337,6 +337,27 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
              "-framework Cocoa" "-framework IOKit")
 endif()
 
+# Stylo, behind the C interface of its host (tools/stylo-host, Rust) : built by cargo as a static library, with
+# the crates its Cargo.lock names (--locked : these versions and checksums, or nothing), which are downloaded
+# when cmake configures. Its sources are the ones of nidium : nothing is fetched but the crates.
+if(NIDIUM_FRONTEND AND NIDIUM_STYLO)
+    set(stylo_host ${CMAKE_SOURCE_DIR}/tools/stylo-host)
+    set(stylo_cargo "--release --locked --manifest-path '${stylo_host}/Cargo.toml'")
+    nidium_dependency(stylo-host VERSION 1660a7f
+        FETCH "mkdir -p target"
+        BUILD "cargo fetch --locked --manifest-path '${stylo_host}/Cargo.toml'"
+              "cargo rustc ${stylo_cargo} --lib --crate-type staticlib --target-dir target"
+        # One unit for the whole library : what the C interface doesn't reach isn't kept. The executable exports
+        # its symbols (-rdynamic, for the native modules), so its linker would keep everything : 13.7 MB of the
+        # executable without this, 7 with.
+        ENV CARGO_PROFILE_RELEASE_LTO=fat
+        WATCH ${stylo_host}/src ${stylo_host}/Cargo.toml ${stylo_host}/Cargo.lock
+        LIBRARIES target/release/libnidium_stylo.a)
+    if(NOT APPLE)
+        target_link_libraries(dep::stylo-host INTERFACE ${CMAKE_DL_LIBS} -lpthread -lm)
+    endif()
+endif()
+
 # cmake/yoga : upstream builds with -Werror
 nidium_dependency(yoga VERSION 3.2.2
     URL https://github.com/facebook/yoga/archive/8e31207cf5d5e6bd9ec06b55a5a5b2d492dde2d9.tar.gz

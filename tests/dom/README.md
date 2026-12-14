@@ -32,6 +32,8 @@ tests/dom/run.sh wpt --filter dom/events --verbose      # some files, with the t
 tests/dom/run.sh wpt --update      # writes the new counts in wpt.expected
 tests/dom/run.sh targets
 tests/dom/run.sh display           # what is displayed : pixels, geometry of the boxes, mouse events
+tests/dom/run.sh interact          # what somebody who uses a document does, through what an application can
+                                   # ask : every display passes it (NIDIUM_DISPLAY=stylo for the one of nidium)
 tests/dom/run.sh bench
 ```
 

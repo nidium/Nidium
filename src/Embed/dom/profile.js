@@ -44,9 +44,12 @@ if (profile?.enabled) {
     timed(StyleEngine.prototype, ["compute", "derive", "pseudoStyle"], "dom: styles, computing");
     timed(StyleEngine.prototype, ["attribute", "inserted", "removed", "text", "state", "invalidate"],
           "dom: styles, what a change touches");
-    /* With the native engine (NIDIUM_STYLE_MATCH) : the nodes it matches, kept as the elements are */
-    timed(StyleEngine.prototype, ["mirrorInserted", "mirrorRemoved", "mirrorAttribute", "settle", "buildNative"],
-          "dom: styles, the nodes of the native engine");
+    /*
+        The nodes of the native engine (NIDIUM_STYLE_MATCH) are kept by what is timed above : they
+        aren't timed apart, a scope around each of a million calls made everything else slower (what
+        the wrappers allocate is collected in the scopes that run next).
+    */
+    timed(StyleEngine.prototype, ["flushStylo"], "dom: styles, Stylo styling what changed");
 
     /* What the display does when it's told of a change, which the engine does first */
     timed(Display.prototype, ["inserted", "removed", "text", "attribute", "control", "frame"],
@@ -67,4 +70,5 @@ if (profile?.enabled) {
     timed(NativeDisplay.prototype, ["inserted", "removed", "text"], "dom: display, told of a change");
     timed(NativeDisplay.prototype, ["flush"], "dom: flush, the rest");
     timed(NativeDisplay.prototype, ["style"], "dom: boxes (a style given to a node)");
+
 }

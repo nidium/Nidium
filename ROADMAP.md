@@ -148,6 +148,11 @@ All later, each one small and independent:
 
 Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
+- **One native tree for what is displayed** (in progress). An element is a node of the DOM, a box of
+  `display.js`, a canvas and a node of Yoga, kept in step by JS. With `NIDIUM_DISPLAY=stylo` the DOM has one
+  native node per node (`Graphics/DisplayTree`), styled by Stylo and displayed by nidium: it passes what
+  `display.js` passes (the display and interaction tests, the targets). Left: making it the default, then
+  removing from `display.js` and `cascade.js` what it replaces; Linux (Stylo wasn't tried there).
 - **Geometry and observers** (on hold: not to be started without asking). `getBoundingClientRect()`,
   `ResizeObserver`, `IntersectionObserver`...
 - **The other form controls** (on hold: not to be started without asking). `<select>` (it only shows its value),

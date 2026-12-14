@@ -47,6 +47,7 @@ import * as painting from "./paint.js";
 import * as images from "./images.js";
 import * as media from "./media.js";
 import { NativeDisplay } from "./display-native.js";
+import { makeStyloDisplay } from "./display-stylo.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
@@ -3458,20 +3459,16 @@ class Display {
         }
 
         const event = new (init.pointerId === 1 ? PointerEvent : type == "wheel" ? WheelEvent : MouseEvent)(type, init);
-        const box = target[s_Box];
 
-        if (box !== undefined && box !== null && !box.dead && box.canvas !== null && native.x >= 0) {
+        if (native.x >= 0) {
             /* Where the mouse is in the box of the target, from the inside of its borders */
             let at = this.offsetAt;
 
-            if (at === null || at.native !== native || at.box !== box) {
-                const place = box.canvas.getDimensions();
-                const borders = box.style === null ? null : bordersOf(box.style);
+            if (at === null || at.native !== native || at.target !== target) {
+                const origin = this.originOf(target);
 
-                at = this.offsetAt = {
-                    native, box, left: place.aleft + (borders === null ? 0 : borders.left),
-                    top: place.atop + (borders === null ? 0 : borders.top)
-                };
+                at = this.offsetAt = { native, target, left: origin === null ? NaN : origin[0],
+                                       top: origin === null ? NaN : origin[1] };
             }
 
             if (Number.isFinite(at.left) && Number.isFinite(at.top)) {
@@ -3480,6 +3477,20 @@ class Display {
         }
 
         return events.fire(target, event);
+    }
+
+    /* Where the inside of the borders of the box of an element is in the window : [left, top], null without a box */
+    originOf(target) {
+        const box = target[s_Box];
+
+        if (box === undefined || box === null || box.dead || box.canvas === null) {
+            return null;
+        }
+
+        const place = box.canvas.getDimensions();
+        const borders = box.style === null ? null : bordersOf(box.style);
+
+        return [place.aleft + (borders === null ? 0 : borders.left), place.atop + (borders === null ? 0 : borders.top)];
     }
 
     /* The elements from |element| up to the root */
@@ -3730,7 +3741,8 @@ function defineScrolling() {
         const box = scrollerOf(this);
 
         if (box === null) {
-            return 0;
+            /* A display whose boxes aren't all here tells */
+            return main !== null && main.clientSize !== undefined ? main.clientSize(this, name === "layoutWidth") : 0;
         }
 
         const borders = box.style === null ? null : bordersOf(box.style);
@@ -3799,25 +3811,29 @@ const nativeDisplay = typeof process == "object" && process.env && process.env.N
 /* What display-native.js uses of this file : what is worked out of a computed style */
 const internals = {
     layoutOf, paintOf, boxStyleOf, textStyleOf, nativeStyle, paragraphOf, decorationOf, shiftOf, isPlain, ownsText,
-    scrollOf, atomOf, paintColor, inlineDisplays, leaves, noPadding, BLOCK, ATOM, FLEX
+    scrollOf, atomOf, paintColor, bordersOf, intrinsicSize, cursorOf, inlineDisplays, leaves, noPadding, BLOCK, ATOM,
+    FLEX, s_Box, LANE
 };
 
 /* Displays |doc| in the window */
 function install(doc) {
     baseURL = doc.baseURI || doc.URL;
 
-    if (nativeDisplay) {
+    if (nativeDisplay && !cascade.passive) {
         main = new NativeDisplay(doc, cascade.engineOf(doc));
         installHooks();
 
         return main;
     }
 
-    main = new Display(doc, cascade.engineOf(doc));
+    /* NIDIUM_DISPLAY=stylo : nidium styles the elements and makes their boxes, see display-stylo.js */
+    main = cascade.passive ? new (makeStyloDisplay(Display, internals))(doc, cascade.engineOf(doc))
+                           : new Display(doc, cascade.engineOf(doc));
     defineScrolling();
 
     /* What the focus and the text fields ask */
-    focusing.hooks.rendered = (element) => element[s_Box] !== undefined && !element[s_Box].dead;
+    focusing.hooks.rendered = (element) => main.rendered !== undefined ? main.rendered(element)
+                                           : element[s_Box] !== undefined && !element[s_Box].dead;
     editing.hooks.reveal = (element) => main.reveal(element);
     editing.hooks.paragraph = (element) => {
         const box = element[s_Box];

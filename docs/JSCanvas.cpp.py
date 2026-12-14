@@ -196,7 +196,7 @@ document.canvas.add(canvas2);
 canvas.bringToFront();""")],
     IS_Dynamic, IS_Public, IS_Fast,
     NO_Params,
-    NO_Returns
+    ReturnDoc( "False when the canvas already was in front of the others: nothing changed. A canvas that is moved has no geometry until the next layout", "boolean" )
 )
 
 FunctionDoc( "Canvas.sendToBack", """Sends a canvas to the back of the z-order.
@@ -212,7 +212,7 @@ document.canvas.add(canvas2);
 canvas2.sendToBack();""")],
     IS_Dynamic, IS_Public, IS_Fast,
     NO_Params,
-    NO_Returns
+    ReturnDoc( "False when the canvas already was behind the others: nothing changed", "boolean" )
 )
 
 FunctionDoc( "Canvas.getParent", """Find the parent of a canvas object.

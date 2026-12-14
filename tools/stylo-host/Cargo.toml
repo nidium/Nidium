@@ -1,0 +1,27 @@
+[package]
+name = "nidium_stylo"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Stylo behind a tree of nodes, with a C interface: what styles the documents nidium displays"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Stylo has no stable interface : a commit, the one this was written against (version 0.25.0)
+[dependencies]
+style = { package = "stylo", git = "https://github.com/servo/stylo", rev = "1660a7f" }
+style_traits = { package = "stylo_traits", git = "https://github.com/servo/stylo", rev = "1660a7f" }
+style_dom = { package = "stylo_dom", git = "https://github.com/servo/stylo", rev = "1660a7f" }
+style_config = { package = "stylo_static_prefs", git = "https://github.com/servo/stylo", rev = "1660a7f" }
+selectors = { git = "https://github.com/servo/stylo", rev = "1660a7f" }
+cssparser = "0.38.0"
+euclid = "0.22"
+app_units = "0.7.5"
+atomic_refcell = "0.1.13"
+web_atoms = "0.3.0"
+url = "2"
+
+[profile.release]
+opt-level = 3
+debug = false

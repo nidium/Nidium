@@ -48,6 +48,79 @@ FunctionDoc( "DisplayTree.nodeAt", "The node that displays what is at a point of
     ReturnDoc( "The node, or null", "DisplayNode" )
 )
 
+FunctionDoc( "DisplayTree.canStyle", "Whether trees can compute styles from stylesheets : nidium has a style engine (Stylo, which is a part of the frontend unless it was built with `-DNIDIUM_STYLO=OFF`).",
+    SeesDocs( "DisplayTree.addSheet" ), NO_Examples, IS_Static, IS_Public, IS_Fast, NO_Params,
+    ReturnDoc( "True when they can", "boolean" )
+)
+
+FunctionDoc( "DisplayTree.addSheet", "Adds a stylesheet : the tree computes the styles of the elements it makes (`createElement()`) from its sheets. An error is thrown without a style engine.",
+    SeesDocs( "DisplayTree.canStyle|DisplayTree.createElement|DisplayTree.clearSheets" ),
+    [ExampleDoc( """var tree = new DisplayTree(document.canvas);
+
+tree.addSheet("p { display: block; padding: 8px; background: white } p.on { background: yellow }");
+
+var p = tree.createElement("p");
+
+p.className = "on";
+p.appendChild(tree.createText("Some text"));
+tree.root.appendChild(p);""")],
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "css", "The stylesheet", "string", NO_Default, IS_Obligated ),
+      ParamDoc( "userAgent", "True for a sheet of the user agent : the defaults, which any other sheet wins over", "boolean", "false", IS_Optional ) ],
+    NO_Returns
+)
+
+FunctionDoc( "DisplayTree.clearSheets", "Forgets the stylesheets that aren't the ones of the user agent.",
+    SeesDocs( "DisplayTree.addSheet" ), NO_Examples, IS_Dynamic, IS_Public, IS_Fast, NO_Params, NO_Returns )
+
+FunctionDoc( "DisplayTree.createElement", "Creates an element the tree styles from its stylesheets : `setStyle()` isn't called for it.",
+    SeesDocs( "DisplayTree.addSheet|DisplayNode.setAttribute|DisplayNode.setState" ), NO_Examples, IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "name", "The name of the element, as type selectors read it", "string", NO_Default, IS_Obligated ),
+      ParamDoc( "data", "What the node stands for, for who makes it", "any", NO_Default, IS_Optional ) ],
+    ReturnDoc( "The element", "DisplayNode" )
+)
+
+FunctionDoc( "DisplayTree.createText", "Creates a text, as `new DisplayNode(text, data)` does.",
+    NO_Sees, NO_Examples, IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "text", "The text", "string", NO_Default, IS_Obligated ),
+      ParamDoc( "data", "What the node stands for, for who makes it", "any", NO_Default, IS_Optional ) ],
+    ReturnDoc( "The text", "DisplayNode" )
+)
+
+FunctionDoc( "DisplayNode.setAttribute", "Tells an element its tree styles one of its attributes, for the selectors that read it.",
+    SeesDocs( "DisplayTree.createElement" ), NO_Examples, IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "name", "The name of the attribute", "string", NO_Default, IS_Obligated ),
+      ParamDoc( "value", "Its value, or null when the element doesn't have it anymore", "string", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "DisplayNode.setState", "Tells an element its tree styles a state a pseudo-class asks for : 'hover', 'active', 'focus', 'checked', 'disabled'...",
+    SeesDocs( "DisplayTree.createElement" ), NO_Examples, IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "name", "The name of the pseudo-class", "string", NO_Default, IS_Obligated ),
+      ParamDoc( "on", "Whether the element is in that state", "boolean", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "DisplayNode.computed", "The computed value of a property of an element its tree styles, as CSS writes it. Known once a frame styled the element.",
+    SeesDocs( "DisplayTree.createElement" ), NO_Examples, IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "property", "The name of a property (a shorthand is written from what its longhands computed to)", "string", NO_Default, IS_Obligated ),
+      ParamDoc( "pseudo", "A pseudo-element of the element, by its name without colons (`before`, `after`, `placeholder`, `marker`, `selection`, `first-letter`, `first-line`, `backdrop`, `file-selector-button`): the value is then the one of that pseudo-element", "string", "null", IS_Optional ) ],
+    ReturnDoc( "The value, or an empty string", "string" )
+)
+
+for name, description, kind in [
+    ("id", "The id of an element its tree styles. Only set.", "string"),
+    ("className", "The classes of an element its tree styles. Only set.", "string"),
+    ("namespace", "The namespace of an element its tree styles. Only set.", "string"),
+    ("styleText", "What an element its tree styles declares itself, as a style attribute does. Only set.", "string"),
+    ("leaf", "True for an element that isn't made of what it has : its children aren't displayed. Only set.", "boolean"),
+    ("noBackground", "True for an element whose background isn't painted. Only set.", "boolean")]:
+    FieldDoc( "DisplayNode." + name, description,
+        SeesDocs( "DisplayTree.createElement" ), NO_Examples, IS_Dynamic, IS_Public, IS_ReadWrite, kind, NO_Default )
+
+FieldDoc( "DisplayNode.isStyled", "True for an element its tree styles.",
+    NO_Sees, NO_Examples, IS_Dynamic, IS_Public, IS_Readonly, "boolean", NO_Default )
+
 ClassDoc( "DisplayNode", """A node of a `DisplayTree` : an element, which has a style and children, or a text.
 
 A node keeps what it's in and what it has alive.""",
@@ -92,6 +165,13 @@ FunctionDoc( "DisplayNode.getBounds", "Where the node is displayed, as of the la
     NO_Sees, NO_Examples, IS_Dynamic, IS_Public, IS_Fast, NO_Params,
     ReturnDoc( "Its place in the window, or null when it isn't displayed", ObjectDoc([
         ("left", "Left", "float"), ("top", "Top", "float"), ("width", "Width", "float"), ("height", "Height", "float") ]) )
+)
+
+FunctionDoc( "DisplayNode.getRuns", """The texts of the box of the node (what it has of text and inline elements between two blocks), as they were laid out at the last frame: for what looks at what is displayed (tests, tools).
+
+Each one is an object: `left`, `top`, `width` and `height` (its canvas, in the window), `textLeft` and `textTop` (where its text starts, in the window), `textHeight` (the height of its lines), `lineCount`, `truncated` (it has more lines than it may show) and `placeholders` (where its inline boxes are in the text: left, top, width and height of each, one after the other).""",
+    NO_Sees, NO_Examples, IS_Dynamic, IS_Public, IS_Fast, NO_Params,
+    ReturnDoc( "One object per text, in the order of the document", "[Object]" )
 )
 
 for name, description, kind, readonly in [

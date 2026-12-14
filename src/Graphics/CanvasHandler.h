@@ -49,6 +49,7 @@ class Paragraph;
 class SkiaContext;
 class CanvasContext;
 class BoxContext;
+class DisplayNode;
 class DisplayTree;
 struct BoxStyle;
 
@@ -565,8 +566,8 @@ public:
     Rect getViewport();
     Rect getVisibleRect();
 
-    void bringToFront();
-    void sendToBack();
+    bool bringToFront();
+    bool sendToBack();
     void addChild(CanvasHandler *insert,
                   CanvasHandler::Position position = POSITION_FRONT);
 
@@ -650,6 +651,12 @@ public:
     DisplayTree *getDisplayTree() const
     {
         return m_DisplayTree;
+    }
+
+    /* The node of a display tree whose box this canvas was given to be (DisplayNode::setCanvas()) */
+    void setDisplayNode(DisplayNode *node)
+    {
+        m_DisplayNode = node;
     }
 
     void setScrollable(bool x, bool y)
@@ -803,6 +810,7 @@ private:
     /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
     std::unique_ptr<BoxContext> m_Box;
     DisplayTree *m_DisplayTree = nullptr;
+    DisplayNode *m_DisplayNode = nullptr;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 

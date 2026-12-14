@@ -8,9 +8,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Binding/NativeProfile.h"
+#include "Binding/StyloLibrary.h"
 #include "Frontend/Context.h"
 #include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/ComputedDisplayStyle.h"
+#include "Interface/SystemInterface.h"
+#include "Interface/UIInterface.h"
 
 using namespace skia::textlayout;
 
@@ -25,25 +30,72 @@ namespace Nidium {
 namespace Graphics {
 
 // {{{ DisplayStyle
-DisplayStyle::DisplayStyle() : text(Paragraph::DefaultStyle())
+DisplayLayouts::~DisplayLayouts()
 {
-}
-
-DisplayStyle::~DisplayStyle()
-{
-    for (YGNodeRef node : layouts) {
+    for (YGNodeRef node : m_Nodes) {
         if (node) {
             YGNodeFree(node);
         }
     }
 }
 
+YGNodeConstRef DisplayLayouts::node(int item, bool replaced) const
+{
+    /* Without a way to make them, a replaced element has the layouts of any other */
+    const int slot = replaced && make ? item + 3 : item;
+
+    if (!m_Made[slot]) {
+        m_Made[slot] = true;
+
+        if (make) {
+            m_Nodes[slot] = make(item, replaced, &m_Clips[slot]);
+        }
+    }
+
+    return m_Nodes[slot];
+}
+
+void DisplayLayouts::set(int item, YGNodeRef node, bool clips)
+{
+    if (m_Nodes[item]) {
+        YGNodeFree(m_Nodes[item]);
+    }
+
+    m_Nodes[item] = node;
+    m_Clips[item] = clips;
+    m_Made[item]  = true;
+}
+
+DisplayStyle::DisplayStyle()
+    : text(Paragraph::DefaultStyle()), m_Variants(std::make_shared<std::vector<Variant>>())
+{
+}
+
+void DisplayStyle::shareText(const DisplayStyle &other)
+{
+    text      = other.text;
+    hidden    = other.hidden;
+    lines     = other.lines;
+    shift     = other.shift;
+    align     = other.align;
+    rtl       = other.rtl;
+    wrap      = other.wrap;
+    maxLines  = other.maxLines;
+    collapse  = other.collapse;
+    newlines  = other.newlines;
+    nowrap    = other.nowrap;
+    transform = other.transform;
+    atomAlign = other.atomAlign;
+    m_Variants = other.m_Variants;
+}
+
 std::shared_ptr<const TextStyle> DisplayStyle::textStyle(const Lines &asked, bool span) const
 {
-    const Lines drawn = hidden ? Lines() : asked;
+    const Lines drawn    = hidden ? Lines() : asked;
+    const uint32_t behind = span && !hidden ? background : 0;
 
-    for (const Variant &variant : m_Variants) {
-        if (variant.span == span && variant.lines == drawn) {
+    for (const Variant &variant : *m_Variants) {
+        if (variant.span == span && variant.background == behind && variant.lines == drawn) {
             return variant.style;
         }
     }
@@ -57,10 +109,10 @@ std::shared_ptr<const TextStyle> DisplayStyle::textStyle(const Lines &asked, boo
         style->setDecorationStyle(drawn.kind);
     }
 
-    if (span && !hidden && SkColorGetA(background) != 0) {
+    if (SkColorGetA(behind) != 0) {
         SkPaint paint;
 
-        paint.setColor(background);
+        paint.setColor(behind);
         style->setBackgroundPaint(paint);
     }
 
@@ -68,9 +120,25 @@ std::shared_ptr<const TextStyle> DisplayStyle::textStyle(const Lines &asked, boo
         style->setBaselineShift(shift);
     }
 
-    m_Variants.push_back({ drawn, span, style });
+    m_Variants->push_back({ drawn, span, behind, style });
 
     return style;
+}
+
+std::shared_ptr<const BoxStyle> DisplayStyle::bareBox() const
+{
+    if (!m_HasBare) {
+        m_HasBare = true;
+
+        if (box && (box->hasBorders() || box->outlineWidth > 0 || !box->shadows.empty())) {
+            auto bare = std::make_shared<BoxStyle>(*box);
+
+            bare->background = 0;
+            m_Bare           = std::move(bare);
+        }
+    }
+
+    return m_Bare;
 }
 
 DisplayStyle::Lines DisplayStyle::Merge(const Lines &outer, const Lines &own)
@@ -285,6 +353,10 @@ DisplayNode::~DisplayNode()
         m_First->unlink();
     }
 
+    if (m_Owner) {
+        m_Owner->styleGone(this);
+    }
+
     if (m_PartOf) {
         m_PartOf->forget(this);
     }
@@ -292,9 +364,147 @@ DisplayNode::~DisplayNode()
     m_Own = nullptr;
     m_Runs.clear();
 
-    /* The canvas of the root is the one the tree was given */
-    if (!m_Tree) {
+    /* The canvas of the root is the one the tree was given, and a foreign one is the one of who gave it */
+    if (m_Foreign) {
+        if (m_Canvas) {
+            m_Canvas->setDisplayNode(nullptr);
+        }
+    } else if (!m_Tree) {
         delete m_Canvas;
+    }
+}
+
+/* What the canvas of the box has goes out of it : put back when the box is looked at again */
+void DisplayTree::EmptyBox(DisplayNode *box)
+{
+    DisplayRun *own = box->m_Own;
+    auto &runs      = box->m_Runs;
+
+    box->m_Own = nullptr;
+
+    if (own) {
+        if (box->canvas()) {
+            box->canvas()->setMeasure(nullptr);
+        }
+
+        own->m_Self   = false;
+        own->m_Canvas = own->m_Leaf = nullptr;
+        own->m_Shrink  = -1;
+        own->m_Changed = true;
+    }
+
+    for (auto &run : runs) {
+        for (DisplayItem *child : std::vector<DisplayItem *>(run->m_Children)) {
+            DisplayTree::Detach(child);
+        }
+
+        if (run->m_Canvas) {
+            DisplayTree::Detach(run.get());
+        }
+    }
+
+    for (DisplayItem *child : std::vector<DisplayItem *>(box->m_Children)) {
+        DisplayTree::Detach(child);
+    }
+
+    box->m_Children.clear();
+}
+
+void DisplayNode::setCanvas(CanvasHandler *canvas)
+{
+    if (m_Kind != kElement || m_Tree || (canvas == m_Canvas && m_Foreign == (canvas != nullptr))
+        || (!canvas && !m_Foreign)) {
+        return;
+    }
+
+    DisplayTree::EmptyBox(this);
+    DisplayTree::Detach(this);
+
+    if (m_Foreign) {
+        if (m_Canvas) {
+            m_Canvas->setDisplayNode(nullptr);
+        }
+    } else {
+        delete m_Canvas;
+    }
+
+    m_Canvas  = canvas;
+    m_Foreign = canvas != nullptr;
+
+    if (canvas) {
+        canvas->setDisplayNode(this);
+        canvas->setPropOpacity(m_Opacity);
+        DisplayTree::Styles(this);
+    }
+
+    m_Dirty        = true;
+    m_NeedSync     = true;
+    m_LayoutParent = nullptr;
+    m_ItemOf       = -1;
+
+    if (m_Parent) {
+        DisplayTree::Restructure(m_Parent);
+    }
+
+    DisplayTree::Restructure(this);
+}
+
+void DisplayNode::canvasIsGone()
+{
+    /* Its canvases were taken out of the one that goes, by it */
+    for (DisplayItem *child : m_Children) {
+        if (child->m_Holder == this) {
+            child->m_Holder = nullptr;
+        }
+    }
+
+    m_Children.clear();
+
+    if (m_Holder) {
+        Erase(m_Holder->m_Children, static_cast<DisplayItem *>(this));
+        m_Holder = nullptr;
+    }
+
+    m_Canvas   = nullptr;
+    m_Foreign  = false;
+    m_NeedSync = true;
+    m_Dirty    = true;
+}
+
+void DisplayNode::setIntrinsicSize(float width, float height, bool ratio)
+{
+    if (m_HasIntrinsic && m_IntrinsicWidth == width && m_IntrinsicHeight == height && m_KeepsRatio == ratio) {
+        return;
+    }
+
+    m_HasIntrinsic    = true;
+    m_IntrinsicWidth  = width;
+    m_IntrinsicHeight = height;
+    m_KeepsRatio      = ratio;
+    m_Dirty           = true;
+
+    if (DisplayTree *tree = this->tree()) {
+        tree->queue(this);
+    }
+}
+
+void DisplayNode::clearIntrinsicSize()
+{
+    if (m_HasIntrinsic) {
+        m_HasIntrinsic = false;
+        m_Dirty        = true;
+
+        if (DisplayTree *tree = this->tree()) {
+            tree->queue(this);
+        }
+    }
+}
+
+void DisplayNode::placeAtom()
+{
+    if (m_Canvas && m_ItemOf == DisplayStyle::kAtom) {
+        YGNodeStyleSetPosition(m_Canvas->getYogaNode(), YGEdgeLeft, m_AtomLeft);
+        YGNodeStyleSetPosition(m_Canvas->getYogaNode(), YGEdgeTop, m_AtomTop);
     }
 }
 
@@ -319,6 +529,12 @@ void DisplayNode::unlink()
         tree->detached(this);
     }
 
+    if (m_Owner) {
+        m_Owner->styleUnlinked(this);
+    }
+
+    DisplayNode *parent = m_Parent;
+
     if (m_Prev) {
         m_Prev->m_Next = m_Next;
     } else {
@@ -332,6 +548,10 @@ void DisplayNode::unlink()
     }
 
     m_Parent = m_Prev = m_Next = nullptr;
+
+    if (m_Kind == kText && !m_Text.empty()) {
+        DisplayTree::UpdateHasText(parent);
+    }
 }
 
 void DisplayNode::remove()
@@ -390,6 +610,12 @@ bool DisplayNode::insertBefore(DisplayNode *child, DisplayNode *ref)
         tree->attached(child);
     }
 
+    if (child->m_Owner) {
+        child->m_Owner->styleLinked(child);
+    } else if (child->m_Kind == kText && !child->m_Text.empty()) {
+        DisplayTree::UpdateHasText(this);
+    }
+
     DisplayTree::Restructure(this);
 
     return true;
@@ -401,9 +627,15 @@ void DisplayNode::setText(std::u16string text)
         return;
     }
 
+    const bool was = !m_Text.empty();
+
     m_Text = std::move(text);
 
     if (m_Parent) {
+        if (was != !m_Text.empty()) {
+            DisplayTree::UpdateHasText(m_Parent);
+        }
+
         DisplayTree::Restructure(m_Parent);
     }
 }
@@ -425,15 +657,38 @@ void DisplayNode::setLineBreak(bool lineBreak)
     }
 }
 
+void DisplayNode::setLeaf(bool leaf)
+{
+    if (leaf == m_Leaf) {
+        return;
+    }
+
+    m_Leaf = leaf;
+
+    if (m_Style) {
+        this->applyStyle();
+    }
+
+    DisplayTree::Restructure(m_Parent ? m_Parent : this);
+    DisplayTree::Restructure(this);
+}
+
+void DisplayNode::setNoBackground(bool none)
+{
+    if (none != m_NoBackground) {
+        m_NoBackground = none;
+        DisplayTree::Paints(this);
+    }
+}
+
 void DisplayNode::applyStyle()
 {
     const DisplayStyle &style = *m_Style;
 
     m_InlineLevel = style.isInlineLevel();
     m_OutOfFlow   = style.outOfFlow;
-    m_Inline      = style.display == DisplayStyle::kInline && !m_LineBreak && !m_OutOfFlow && style.plain;
+    m_Inline      = style.display == DisplayStyle::kInline && !m_LineBreak && !m_Leaf && !m_OutOfFlow && style.plain;
     m_Mode        = style.isFlex() ? DisplayStyle::kInFlex : DisplayStyle::kInBlock;
-    m_Dirty       = true;
 
     if (!m_Inline) {
         m_Span = false;
@@ -446,7 +701,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style)
         return;
     }
 
-    const bool had = m_Style != nullptr, wasInlineLevel = m_InlineLevel, wasOutOfFlow = m_OutOfFlow;
+    const std::shared_ptr<const DisplayStyle> old = std::move(m_Style);
+    const bool wasInlineLevel = m_InlineLevel, wasOutOfFlow = m_OutOfFlow, wasInline = m_Inline;
 
     m_Style = std::move(style);
 
@@ -460,28 +716,79 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style)
         return;
     }
 
+    const DisplayStyle &now = *m_Style;
+
+    m_StyleSerial++;
+
+    /*
+        What is another one : a style that only moves a box, or only paints it another way (what an
+        animation gives at each frame), isn't looked at as a whole
+    */
+    const bool kind = !old || old->display != now.display || old->outOfFlow != now.outOfFlow || old->plain != now.plain
+                      || old->ownsText != now.ownsText || old->row != now.row;
+    const bool text   = !old || !old->sameText(now);
+    const bool behind = !old || old->background != now.background;
+    const bool layout = !old || old->layouts != now.layouts || old->scrollX != now.scrollX
+                        || old->scrollY != now.scrollY;
+    const bool placed = !old || old->atomAlign != now.atomAlign;
+
     this->applyStyle();
 
-    /* What is in the text of its parent, or was, changes that text */
-    if (m_Parent && (!had || m_InlineLevel || wasInlineLevel || wasOutOfFlow != m_OutOfFlow)) {
-        DisplayTree::Restructure(m_Parent);
+    if (kind || layout) {
+        m_Dirty = true;
     }
 
-    if (m_Style->opacity != m_Opacity) {
-        m_Opacity = m_Style->opacity;
+    /* What is in the text of its parent, or was, changes that text */
+    if (m_Parent) {
+        const bool inlines = m_InlineLevel || wasInlineLevel;
+
+        if (!old || wasOutOfFlow != m_OutOfFlow || wasInlineLevel != m_InlineLevel || wasInline != m_Inline
+            || (inlines && (kind || text || placed)) || ((m_Inline || m_Span) && behind)) {
+            if (placed && m_PartOf) {
+                /* The place its text keeps for it is another one */
+                m_PartOf->m_HasOps = false;
+            }
+
+            DisplayTree::Restructure(m_Parent);
+        }
+    }
+
+    if (now.opacity != m_Opacity) {
+        m_Opacity = now.opacity;
 
         if (m_Canvas) {
             m_Canvas->setPropOpacity(m_Opacity);
         }
     }
 
-    DisplayTree::Paints(this);
+    if (!old || old->box != now.box) {
+        DisplayTree::Paints(this);
+    }
+
+    if (!old || old->drag != now.drag) {
+        DisplayTree::Styles(this);
+    }
+
+    DisplayTree *tree = nullptr;
+    /* Whose box isn't all the tree's : who made the node is told */
+    const bool reported = m_Foreign || now.script;
 
     /* The style of its text may be another one */
-    m_NeedSync = true;
+    if (kind || text) {
+        m_NeedSync = true;
+        tree       = this->tree();
+    } else if (m_Dirty || reported) {
+        tree = this->tree();
+    }
 
-    if (DisplayTree *tree = this->tree()) {
-        tree->queue(this);
+    if (tree) {
+        if (m_NeedSync || m_Dirty) {
+            tree->queue(this);
+        }
+
+        if (reported) {
+            tree->report(this);
+        }
     }
 }
 
@@ -536,6 +843,441 @@ bool DisplayNode::bounds(float *left, float *top, float *width, float *height)
 
     return true;
 }
+
+std::vector<DisplayNode::RunInfo> DisplayNode::runs()
+{
+    std::vector<RunInfo> out;
+    DisplayTree *tree = this->tree();
+
+    if (!tree || !tree->displayed(this)) {
+        return out;
+    }
+
+    for (const std::unique_ptr<DisplayRun> &run : m_Runs) {
+        skia::textlayout::Paragraph *paragraph = run->m_Paragraph ? run->m_Paragraph->get() : nullptr;
+
+        if (!run->m_Leaf || !paragraph) {
+            continue;
+        }
+
+        RunInfo info;
+
+        info.left       = run->m_Leaf->getPropLeftAbsolute();
+        info.top        = run->m_Leaf->getPropTopAbsolute();
+        info.width      = run->m_Leaf->getComputedWidth();
+        info.height     = run->m_Leaf->getComputedHeight();
+        info.textLeft   = info.left;
+        info.textTop    = info.top;
+        info.textHeight = paragraph->getHeight();
+        info.lines      = paragraph->lineNumber();
+        info.truncated  = paragraph->didExceedMaxLines();
+
+        if (run->m_Self) {
+            const CanvasHandler::Insets insets = run->m_Leaf->getInsets();
+
+            info.textLeft += insets.left;
+            info.textTop += insets.top;
+        }
+
+        for (const TextBox &box : paragraph->getRectsForPlaceholders()) {
+            info.placeholders.insert(info.placeholders.end(),
+                                     { box.rect.left(), box.rect.top(), box.rect.width(), box.rect.height() });
+        }
+
+        out.push_back(std::move(info));
+    }
+
+    return out;
+}
+// }}}
+
+// {{{ DisplayTree : styles
+static const uint32_t kNoStyleIndex = UINT32_MAX;
+
+/* The document of the style engine that has the elements of the tree, and the styles it computed for them */
+struct DisplayTree::Styler
+{
+    struct Entry
+    {
+        /* Null for a style that isn't displayed */
+        std::shared_ptr<const DisplayStyle> style;
+        /* What it was made of : the next style of an element is compared with it */
+        std::shared_ptr<const ComputedValues> values;
+        /* The nodes that have it */
+        uint32_t refs = 0;
+    };
+
+    /* Every bit : each property, whatever its struct */
+    static constexpr uint32_t kEveryStruct = UINT32_MAX;
+    /* The struct of a property the host doesn't know the struct of : always read */
+    static constexpr uint32_t kUnknownStruct = 1u << 31;
+
+    /*
+        Reads the computed values of an element whose struct is in |structs| into |values|. Returns the
+        parts (ComputedValues::Part) of the ones that are others than what |values| had.
+    */
+    uint32_t read(uint32_t index, uint32_t structs, ComputedValues *values) const
+    {
+        char buffer[8192];
+        const size_t length = library->computedList(document, index, structs, buffer, sizeof(buffer));
+        const char *at = buffer, *end = buffer + length;
+        uint32_t changed = 0;
+
+        for (int property = 0; property < ComputedValues::kCount && at < end; property++) {
+            if (structs != kEveryStruct && (bits[property] & structs) == 0) {
+                continue;
+            }
+
+            const char *stop = static_cast<const char *>(memchr(at, 0x1F, end - at));
+
+            if (!stop) {
+                break;
+            }
+
+            std::string &value = values->value[property];
+
+            if (value.size() != static_cast<size_t>(stop - at) || memcmp(value.data(), at, stop - at) != 0) {
+                value.assign(at, stop - at);
+                changed |= ComputedValues::Parts(property);
+            }
+
+            at = stop + 1;
+        }
+
+        return changed;
+    }
+
+    ~Styler()
+    {
+        library->free(document);
+    }
+
+    std::string computed(uint32_t index, const std::string &property, const std::string &pseudo) const
+    {
+        char buffer[2048];
+        const size_t length
+            = pseudo.empty() ? library->computed(document, index, property.data(), property.length(), buffer, sizeof(buffer))
+                             : library->computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
+                                                       property.length(), buffer, sizeof(buffer));
+
+        return std::string(buffer, length);
+    }
+
+    void unref(uint64_t key)
+    {
+        auto entry = key ? styles.find(key) : styles.end();
+
+        if (entry != styles.end() && --entry->second.refs == 0) {
+            styles.erase(entry);
+            /* Its key isn't the one of this style anymore */
+            library->releaseStyle(document, key);
+        }
+    }
+
+    const Binding::StyloLibrary *library = nullptr;
+    void *document                       = nullptr;
+    /* The element of each number, null for none */
+    std::vector<DisplayNode *> nodes;
+    /* The DisplayStyle of each style that was computed, by its key */
+    std::unordered_map<uint64_t, Entry> styles;
+    /* The bit of the style struct of each property of ComputedValues */
+    uint32_t bits[ComputedValues::kCount] = {};
+    /* The size of the window the document was last told */
+    float width = 0, height = 0;
+};
+
+bool DisplayTree::CanStyle()
+{
+    return Binding::LoadStyloLibrary() != nullptr;
+}
+
+bool DisplayTree::useStyles()
+{
+    if (m_Styler) {
+        return true;
+    }
+
+    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
+
+    if (!library) {
+        return false;
+    }
+
+    Interface::UIInterface *ui = Interface::__NidiumUI;
+
+    m_Styler           = std::make_unique<Styler>();
+    m_Styler->library  = library;
+    m_Styler->width    = ui ? ui->getWidth() : 800;
+    m_Styler->height   = ui ? ui->getHeight() : 600;
+    m_Styler->document = library->create(m_Styler->width, m_Styler->height,
+                                         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+
+    /* The values a DisplayStyle is made of, asked together */
+    std::string names;
+
+    for (int property = 0; property < ComputedValues::kCount; property++) {
+        names += ComputedValues::Name(property);
+        names += '\n';
+    }
+
+    library->setProperties(m_Styler->document, names.data(), names.length(), m_Styler->bits, ComputedValues::kCount);
+
+    return true;
+}
+
+bool DisplayTree::addSheet(const std::string &css, bool userAgent)
+{
+    if (!this->useStyles()) {
+        return false;
+    }
+
+    m_Styler->library->addSheet(m_Styler->document, css.data(), css.length(), userAgent);
+    m_Context->requestFrame();
+
+    return true;
+}
+
+void DisplayTree::clearSheets()
+{
+    if (m_Styler) {
+        m_Styler->library->clearAuthorSheets(m_Styler->document);
+        m_Context->requestFrame();
+    }
+}
+
+bool DisplayTree::adopt(DisplayNode *node, const std::string &name)
+{
+    if (node->m_Kind != DisplayNode::kElement || node->m_Owner || node->m_Tree || !this->useStyles()) {
+        return false;
+    }
+
+    const uint32_t index = m_Styler->library->createNode(m_Styler->document, name.data(), name.length(), "", 0, "", 0);
+
+    if (m_Styler->nodes.size() <= index) {
+        m_Styler->nodes.resize(index + 1, nullptr);
+    }
+
+    m_Styler->nodes[index] = node;
+    node->m_Owner          = this;
+    node->m_StyleIndex     = index;
+
+    return true;
+}
+
+void DisplayTree::UpdateHasText(DisplayNode *parent)
+{
+    if (!parent || !parent->m_Owner) {
+        return;
+    }
+
+    bool has = false;
+
+    for (DisplayNode *child = parent->m_First; child && !has; child = child->m_Next) {
+        has = child->m_Kind == DisplayNode::kText && !child->m_Text.empty();
+    }
+
+    if (has != parent->m_HasText) {
+        Styler &styler = *parent->m_Owner->m_Styler;
+
+        parent->m_HasText = has;
+        styler.library->setHasText(styler.document, parent->m_StyleIndex, has);
+    }
+}
+
+void DisplayTree::styleLinked(DisplayNode *node)
+{
+    DisplayNode *parent = node->m_Parent;
+    /* The root of the tree is the document of the engine */
+    const uint32_t over = !parent ? kNoStyleIndex : parent == m_Root ? 0
+                          : parent->m_Owner == this ? parent->m_StyleIndex : kNoStyleIndex;
+
+    if (over == kNoStyleIndex) {
+        return;
+    }
+
+    uint32_t before = kNoStyleIndex;
+
+    /* Among the elements : the engine knows nothing of the texts */
+    for (DisplayNode *next = node->m_Next; next; next = next->m_Next) {
+        if (next->m_Owner == this) {
+            before = next->m_StyleIndex;
+            break;
+        }
+    }
+
+    m_Styler->library->insert(m_Styler->document, over, node->m_StyleIndex, before);
+}
+
+void DisplayTree::styleUnlinked(DisplayNode *node)
+{
+    m_Styler->library->remove(m_Styler->document, node->m_StyleIndex);
+}
+
+void DisplayTree::styleGone(DisplayNode *node)
+{
+    Styler &styler = *m_Styler;
+
+    styler.unref(node->m_StyleKey);
+    styler.library->release(styler.document, node->m_StyleIndex);
+
+    if (node->m_StyleIndex < styler.nodes.size()) {
+        styler.nodes[node->m_StyleIndex] = nullptr;
+    }
+
+    node->m_Owner = nullptr;
+}
+
+bool DisplayTree::styleFlush()
+{
+    Styler &styler = *m_Styler;
+
+    /* A window that was resized : other media queries, other lengths of the viewport */
+    if (Interface::UIInterface *ui = Interface::__NidiumUI) {
+        const float width = ui->getWidth(), height = ui->getHeight();
+
+        if (width != styler.width || height != styler.height) {
+            styler.width  = width;
+            styler.height = height;
+            styler.library->setViewport(styler.document, width, height,
+                                        Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+        }
+    }
+
+    {
+        NIDIUM_PROFILE_SCOPE("display trees: the styles (Stylo)");
+
+        if (styler.library->flush(styler.document) == 0) {
+            return false;
+        }
+    }
+
+    NIDIUM_PROFILE_SCOPE("display trees: styles given to the nodes");
+
+    size_t count          = 0;
+    const uint64_t *pairs = styler.library->restyled(styler.document, &count);
+
+    for (size_t i = 0; i + 1 < count; i += 2) {
+        const uint32_t index = static_cast<uint32_t>(pairs[i]);
+        const uint64_t key   = pairs[i + 1];
+        DisplayNode *node    = index < styler.nodes.size() ? styler.nodes[index] : nullptr;
+
+        if (!node || node->m_StyleKey == key) {
+            continue;
+        }
+
+        auto entry = styler.styles.find(key);
+
+        if (entry == styler.styles.end()) {
+            /* A style that wasn't seen : kept by the engine as long as a node has it, so its key stays its own */
+            styler.library->retainStyle(styler.document, index);
+
+            Styler::Entry made;
+            auto before = node->m_StyleKey ? styler.styles.find(node->m_StyleKey) : styler.styles.end();
+            /* What it has that the style the element had doesn't : most often nothing, or a length */
+            const uint32_t structs = before == styler.styles.end()
+                                         ? Styler::kEveryStruct
+                                         : styler.library->styleChanges(styler.document, node->m_StyleKey, index);
+
+            if (structs == 0) {
+                made.style  = before->second.style;
+                made.values = before->second.values;
+            } else if (structs != Styler::kEveryStruct) {
+                auto values = std::make_shared<ComputedValues>(*before->second.values);
+                const uint32_t parts = styler.read(index, structs | Styler::kUnknownStruct, values.get());
+
+                if (parts == 0) {
+                    made.style  = before->second.style;
+                    made.values = before->second.values;
+                } else {
+                    NIDIUM_PROFILE_SCOPE("display trees: a DisplayStyle made of the one before");
+
+                    made.style  = DisplayStyleFromComputed(values, before->second.style.get(), parts);
+                    made.values = std::move(values);
+                }
+            } else {
+                NIDIUM_PROFILE_SCOPE("display trees: a DisplayStyle made of computed values");
+                auto values = std::make_shared<ComputedValues>();
+
+                styler.read(index, Styler::kEveryStruct, values.get());
+                made.style  = DisplayStyleFromComputed(values);
+                made.values = std::move(values);
+            }
+
+            entry = styler.styles.emplace(key, std::move(made)).first;
+        }
+
+        entry->second.refs++;
+
+        if (node->m_Foreign && node->m_StyleKey && node->m_Style == entry->second.style
+            && styler.library->styleChanges(styler.document, node->m_StyleKey, index) != 0) {
+            /*
+                Other computed values that make the same DisplayStyle : nothing for the tree, but what a
+                script draws in the box can be made of any of them (object-fit, caret-color...). Not a style
+                that was only computed again (the window resized) : it has another key and the same values.
+            */
+            node->m_StyleSerial++;
+            this->report(node);
+        }
+
+        styler.unref(node->m_StyleKey);
+        node->m_StyleKey = key;
+        node->setStyle(entry->second.style);
+    }
+
+    return true;
+}
+// }}}
+
+// {{{ Styled elements
+void DisplayNode::setId(const std::string &id)
+{
+    if (m_Owner) {
+        m_Owner->m_Styler->library->setId(m_Owner->m_Styler->document, m_StyleIndex, id.data(), id.length());
+    }
+}
+
+void DisplayNode::setClasses(const std::string &classes)
+{
+    if (m_Owner) {
+        m_Owner->m_Styler->library->setClasses(m_Owner->m_Styler->document, m_StyleIndex, classes.data(), classes.length());
+    }
+}
+
+void DisplayNode::setNamespace(const std::string &ns)
+{
+    if (m_Owner) {
+        m_Owner->m_Styler->library->setNamespace(m_Owner->m_Styler->document, m_StyleIndex, ns.data(), ns.length());
+    }
+}
+
+void DisplayNode::setAttribute(const std::string &name, const std::string *value)
+{
+    if (m_Owner) {
+        m_Owner->m_Styler->library->setAttribute(m_Owner->m_Styler->document, m_StyleIndex, name.data(), name.length(),
+                                                 value ? value->data() : nullptr, value ? value->length() : 0,
+                                                 value != nullptr);
+    }
+}
+
+void DisplayNode::setState(const std::string &name, bool on)
+{
+    if (!m_Owner) {
+        return;
+    }
+
+    const uint64_t bit    = m_Owner->m_Styler->library->stateBit(name.data(), name.length());
+    const uint64_t states = on ? (m_States | bit) : (m_States & ~bit);
+
+    if (states != m_States) {
+        m_States = states;
+        m_Owner->m_Styler->library->setState(m_Owner->m_Styler->document, m_StyleIndex, states);
+    }
+}
+
+std::string DisplayNode::computed(const std::string &property, const std::string &pseudo) const
+{
+    return m_Owner ? m_Owner->m_Styler->computed(m_StyleIndex, property, pseudo) : std::string();
+}
 // }}}
 
 // {{{ DisplayTree : what it's told
@@ -555,6 +1297,16 @@ DisplayTree::DisplayTree(CanvasHandler *host, DisplayNode *root, Frontend::Conte
 DisplayTree::~DisplayTree()
 {
     this->clear();
+
+    if (m_Styler) {
+        for (DisplayNode *node : m_Styler->nodes) {
+            if (node) {
+                node->m_Owner      = nullptr;
+                node->m_StyleIndex = UINT32_MAX;
+                node->m_StyleKey   = 0;
+            }
+        }
+    }
 
     if (m_Host) {
         m_Host->setDisplayTree(nullptr);
@@ -628,11 +1380,37 @@ void DisplayTree::attached(DisplayNode *box)
     }
 }
 
+void DisplayTree::report(DisplayNode *box)
+{
+    if (!box->m_Reported) {
+        box->m_Reported = true;
+        m_Changed.push_back(box);
+    }
+}
+
+std::vector<DisplayNode *> DisplayTree::takeChanged()
+{
+    std::vector<DisplayNode *> changed = std::move(m_Changed);
+
+    m_Changed.clear();
+
+    for (DisplayNode *box : changed) {
+        box->m_Reported = false;
+    }
+
+    return changed;
+}
+
 void DisplayTree::detached(DisplayNode *box)
 {
     if (box->m_Queued >= 0) {
         m_Queue[box->m_Queued] = nullptr;
         box->m_Queued          = -1;
+    }
+
+    if (box->m_Reported) {
+        box->m_Reported = false;
+        Erase(m_Changed, box);
     }
 
     for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
@@ -703,7 +1481,13 @@ void DisplayTree::Drop(DisplayNode *box)
         box->m_Holder = nullptr;
     }
 
-    if (!box->m_Tree) {
+    if (box->m_Foreign) {
+        /* Not the tree's : out of what had it, and the box of the element when it's displayed again */
+        if (box->m_Canvas) {
+            box->m_Canvas->setMeasure(nullptr);
+            box->m_Canvas->removeFromParent();
+        }
+    } else if (!box->m_Tree) {
         delete box->m_Canvas;
         box->m_Canvas = nullptr;
     }
@@ -717,13 +1501,32 @@ void DisplayTree::Drop(DisplayNode *box)
     box->m_Scrolls      = false;
 }
 
+void DisplayTree::Styles(DisplayNode *box)
+{
+    if (!box->m_Canvas || box->m_Tree || !box->m_Style) {
+        return;
+    }
+
+    const int drag = box->m_Style->drag;
+
+    box->m_Canvas->setWindowDrag(drag < 0 ? CanvasHandler::kWindowDrag_Inherit
+                                 : drag ? CanvasHandler::kWindowDrag_Yes : CanvasHandler::kWindowDrag_No);
+}
+
 void DisplayTree::Paints(DisplayNode *box)
 {
     if (!box->m_Canvas || box->m_Tree) {
         return;
     }
 
-    box->m_Canvas->setBox(box->m_Style ? box->m_Style->box : nullptr,
+    if (box->m_Foreign) {
+        /* Painted by who gave the canvas */
+        box->m_Canvas->invalidate();
+
+        return;
+    }
+
+    box->m_Canvas->setBox(!box->m_Style ? nullptr : box->m_NoBackground ? box->m_Style->bareBox() : box->m_Style->box,
                           box->m_Own ? box->m_Own->m_Paragraph : nullptr);
 }
 
@@ -759,6 +1562,7 @@ CanvasHandler *DisplayTree::canvasOf(DisplayNode *box)
         }
 
         Paints(box);
+        Styles(box);
     }
 
     return box->m_Canvas;
@@ -766,8 +1570,10 @@ CanvasHandler *DisplayTree::canvasOf(DisplayNode *box)
 
 bool DisplayTree::flush()
 {
+    const bool styled = m_Styler && m_Root && m_Host && this->styleFlush();
+
     if (m_Queue.empty()) {
-        return false;
+        return styled;
     }
 
     if (!m_Root || !m_Host) {
@@ -821,7 +1627,11 @@ void DisplayTree::syncChildren(DisplayNode *box)
     const bool flex           = box->m_Mode == DisplayStyle::kInFlex;
     DisplayPen pen            = { box, flex, !style || style->wrap };
 
-    this->collect(box, pen, true, style ? style->lines : DisplayStyle::Lines());
+    /* What isn't made of its children displays none of them */
+    if (!box->m_Leaf) {
+        this->collect(box, pen, true, style ? style->lines : DisplayStyle::Lines());
+    }
+
     this->endRun(pen);
 
     auto &runs = box->m_Runs;
@@ -837,8 +1647,8 @@ void DisplayTree::syncChildren(DisplayNode *box)
     std::vector<DisplayItem *> &list = pen.list;
     DisplayRun *own                  = nullptr;
 
-    /* A box that only has text is the canvas of that text */
-    if (list.size() == 1 && list[0]->m_IsRun && !flex && style && style->ownsText) {
+    /* A box that only has text is the canvas of that text, unless the canvas is painted by somebody else */
+    if (list.size() == 1 && list[0]->m_IsRun && !flex && style && style->ownsText && !box->m_Foreign) {
         DisplayRun *first = static_cast<DisplayRun *>(list[0]);
 
         if (first->m_Atoms.empty()) {
@@ -1458,14 +2268,69 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
 {
     const DisplayStyle &style = *box->m_Style;
     CanvasHandler *canvas     = this->canvasOf(box);
-    const int which           = style.layouts[itemOf] ? itemOf : DisplayStyle::kInBlock;
+
+    if (!canvas) {
+        return;
+    }
+
+    const DisplayLayouts *layouts = style.layouts.get();
+    const bool replaced = box->m_HasIntrinsic;
+    const int which = layouts && layouts->node(itemOf, replaced) ? itemOf : DisplayStyle::kInBlock;
+    const bool another = box->m_ItemOf != itemOf;
 
     box->m_Dirty        = false;
     box->m_LayoutParent = parent;
     box->m_ItemOf       = itemOf;
 
-    if (style.layouts[which]) {
-        canvas->setLayoutFrom(style.layouts[which], style.clips[which]);
+    if (layouts && layouts->node(which, replaced)) {
+        canvas->setLayoutFrom(layouts->node(which, replaced), layouts->clips(which));
+    }
+
+    if (replaced) {
+        /* The size of what it shows, for the sides its style doesn't size */
+        YGNodeRef node = canvas->getYogaNode();
+        const YGValue width = YGNodeStyleGetWidth(node), height = YGNodeStyleGetHeight(node);
+        const bool autoWidth = width.unit != YGUnitPoint && width.unit != YGUnitPercent;
+        const bool autoHeight = height.unit != YGUnitPoint && height.unit != YGUnitPercent;
+        const bool outer = YGNodeStyleGetBoxSizing(node) == YGBoxSizingBorderBox;
+        auto edge = [node](YGEdge at) {
+            const YGValue padding = YGNodeStyleGetPadding(node, at);
+            const float border    = YGNodeStyleGetBorder(node, at);
+
+            return (padding.unit == YGUnitPoint ? padding.value : 0) + (std::isnan(border) ? 0 : border);
+        };
+        const float across = edge(YGEdgeLeft) + edge(YGEdgeRight), along = edge(YGEdgeTop) + edge(YGEdgeBottom);
+        const float own = box->m_IntrinsicWidth, tall = box->m_IntrinsicHeight;
+        const bool hasRatio = !std::isnan(YGNodeStyleGetAspectRatio(node));
+
+        if (box->m_KeepsRatio && autoWidth != autoHeight && own > 0 && tall > 0) {
+            /* An image that is given one of its sizes : the other follows */
+            const YGValue given = autoWidth ? height : width;
+
+            if (given.unit == YGUnitPoint && !hasRatio) {
+                /* In pixels : the proportions are the ones of what is inside its paddings and its borders */
+                if (autoHeight) {
+                    YGNodeStyleSetHeight(node, std::max(given.value - (outer ? across : 0), 0.f) * tall / own + (outer ? along : 0));
+                } else {
+                    YGNodeStyleSetWidth(node, std::max(given.value - (outer ? along : 0), 0.f) * own / tall + (outer ? across : 0));
+                }
+            } else if (!hasRatio) {
+                YGNodeStyleSetAspectRatio(node, own / tall);
+            }
+        } else {
+            if (autoWidth) {
+                YGNodeStyleSetWidth(node, own + (outer ? across : 0));
+            }
+
+            if (autoHeight) {
+                YGNodeStyleSetHeight(node, tall + (outer ? along : 0));
+            }
+        }
+    }
+
+    /* What it is in its parent is another thing : who has its canvas may lay something of it out */
+    if (box->m_Foreign && another) {
+        this->report(box);
     }
 
     if (itemOf == DisplayStyle::kAtom) {

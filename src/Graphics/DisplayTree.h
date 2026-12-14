@@ -7,6 +7,7 @@
 #define graphics_displaytree_h__
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -44,6 +45,43 @@ class DisplayTree;
 struct BoxStyle;
 struct DisplayRun;
 struct DisplayPen;
+
+/*
+    The style of the Yoga node of a box, for each thing it can be in its parent (DisplayStyle::Item).
+    Shared by the styles that lay a box out the same way.
+*/
+class DisplayLayouts
+{
+public:
+    DisplayLayouts() = default;
+    ~DisplayLayouts();
+
+    DisplayLayouts(const DisplayLayouts &) = delete;
+    DisplayLayouts &operator=(const DisplayLayouts &) = delete;
+
+    /*
+        Null when there is none for this item. |replaced| : for an element that has a size of its own (an
+        image, a control), which has a width and a height even when it's inline.
+    */
+    YGNodeConstRef node(int item, bool replaced = false) const;
+
+    bool clips(int item) const
+    {
+        return m_Clips[item];
+    }
+
+    /* |node| is owned from now on */
+    void set(int item, YGNodeRef node, bool clips);
+
+    /* Makes the node of an item the first time it's asked : most styles are only one thing */
+    std::function<YGNodeRef(int item, bool replaced, bool *clips)> make;
+
+private:
+    /* The three items, then the same for a replaced element */
+    mutable YGNodeRef m_Nodes[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    mutable bool m_Clips[6]      = { false, false, false, false, false, false };
+    mutable bool m_Made[6]       = { false, false, false, false, false, false };
+};
 
 /*
     What the tree needs of the style of an element. It isn't changed once it
@@ -92,7 +130,6 @@ struct DisplayStyle
     };
 
     DisplayStyle();
-    ~DisplayStyle();
 
     DisplayStyle(const DisplayStyle &) = delete;
     DisplayStyle &operator=(const DisplayStyle &) = delete;
@@ -108,10 +145,17 @@ struct DisplayStyle
     bool row = false;
     bool scrollX = false, scrollY = false;
     float opacity = 1;
+    /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
+    int8_t drag = -1;
+    /*
+        Something of its box isn't done by the tree : the layers of its background (gradients, images) are
+        painted by who made the nodes, in a canvas given to its node (DisplayNode::setCanvas()), and so
+        are the bar and the events of what scrolls
+    */
+    bool script = false;
 
-    /* The style of its Yoga node for each Item (null : the one of kInBlock), and whether it clips what it has */
-    YGNodeRef layouts[3] = { nullptr, nullptr, nullptr };
-    bool clips[3]        = { false, false, false };
+    /* The style of its Yoga node for each Item (none : the one of kInBlock) */
+    std::shared_ptr<const DisplayLayouts> layouts;
 
     /* What it paints, null for nothing */
     std::shared_ptr<const BoxStyle> box;
@@ -160,18 +204,36 @@ struct DisplayStyle
     */
     std::shared_ptr<const skia::textlayout::TextStyle> textStyle(const Lines &lines, bool span) const;
 
+    /*
+        The text of this style is the one of |other| : every member about text above is copied, and the
+        objects textStyle() gives are the same ones. sameText() tells two styles that were made so.
+    */
+    void shareText(const DisplayStyle &other);
+
+    bool sameText(const DisplayStyle &other) const
+    {
+        return m_Variants == other.m_Variants;
+    }
+
     /* The lines of an element and the ones of what it's in : the text of its children has both */
     static Lines Merge(const Lines &outer, const Lines &own);
+
+    /* What it paints without its background (the one of the window is the one of an element), null for nothing */
+    std::shared_ptr<const BoxStyle> bareBox() const;
 
 private:
     struct Variant
     {
         Lines lines;
         bool span;
+        /* Of a span : they are the ones of each style, not of the text they share */
+        uint32_t background;
         std::shared_ptr<const skia::textlayout::TextStyle> style;
     };
 
-    mutable std::vector<Variant> m_Variants;
+    std::shared_ptr<std::vector<Variant>> m_Variants;
+    mutable std::shared_ptr<const BoxStyle> m_Bare;
+    mutable bool m_HasBare = false;
 };
 
 /* What is in the canvas of a box : another box, or the run of a text */
@@ -261,6 +323,70 @@ public:
     /* An element that ends a line of the text it's in (<br>), and displays nothing else */
     void setLineBreak(bool lineBreak);
 
+    /*
+        {{{ A box that is the business of who made the node : a canvas of its own (painted by a script, with
+        any context) is the box of the element, in place of the one the tree makes and paints. What the
+        element has is displayed in it as in any box, and its tree tells when its style or what it is in
+        its parent changes (DisplayTree::takeChanged()).
+    */
+    /* Null : the tree makes its box again. The canvas isn't owned : it has to tell when it goes (canvasIsGone()). */
+    void setCanvas(CanvasHandler *canvas);
+    void canvasIsGone();
+
+    bool isForeign() const
+    {
+        return m_Foreign;
+    }
+
+    /*
+        The size of what a replaced element shows (an image, a control), for the sides its style doesn't
+        size. |ratio| : it keeps its proportions when one side is given.
+    */
+    void setIntrinsicSize(float width, float height, bool ratio);
+    void clearIntrinsicSize();
+
+    /* Changes each time the element is given another style */
+    uint32_t styleSerial() const
+    {
+        return m_StyleSerial;
+    }
+
+    /* What its box is in its parent (DisplayStyle::Item), -1 when it has none */
+    int itemOf() const
+    {
+        return m_ItemOf;
+    }
+
+    /* As an atom of a text : the place its text has for it, given to its layout again */
+    void placeAtom();
+    /* }}} */
+
+    /* An element that isn't made of what it has (a field, an image) : its children aren't displayed */
+    void setLeaf(bool leaf);
+    /* Its background isn't painted : it's the one of the window */
+    void setNoBackground(bool none);
+
+    /*
+        {{{ An element whose tree computes its style (DisplayTree::adopt()) : what the selectors of its
+        stylesheets read. Nothing for the other nodes.
+    */
+    bool isStyled() const
+    {
+        return m_Owner != nullptr;
+    }
+
+    void setId(const std::string &id);
+    void setClasses(const std::string &classes);
+    void setNamespace(const std::string &ns);
+    /* Null : the element doesn't have the attribute anymore. "style" is what it declares itself. */
+    void setAttribute(const std::string &name, const std::string *value);
+    /* A state a pseudo-class asks for : "hover", "focus", "checked"... */
+    void setState(const std::string &name, bool on);
+    /* The computed value of a property, as CSS writes it : empty for an element that isn't styled */
+    /* |pseudo| : of one of its pseudo-elements, by its name without colons ("before") */
+    std::string computed(const std::string &property, const std::string &pseudo = std::string()) const;
+    /* }}} */
+
     bool isLineBreak() const
     {
         return m_LineBreak;
@@ -287,6 +413,24 @@ public:
         displayed.
     */
     bool bounds(float *left, float *top, float *width, float *height);
+
+    /* A text of a box (a run), as it was laid out : for who looks at what is displayed (tests, tools) */
+    struct RunInfo
+    {
+        /* Its canvas, in the window */
+        float left, top, width, height;
+        /* Where its text starts, in the window : after the padding when the canvas is the one of the box */
+        float textLeft, textTop;
+        float textHeight;
+        size_t lines;
+        /* It has more lines than it may show */
+        bool truncated;
+        /* Where its atoms are in the text : left, top, width and height of each */
+        std::vector<float> placeholders;
+    };
+
+    /* The texts of a box, in the order of the document : none for what has no box */
+    std::vector<RunInfo> runs();
 
     /* For who makes the nodes */
     void *m_UserData = nullptr;
@@ -324,6 +468,22 @@ private:
     uint8_t m_Mode = 0;
 
     bool m_LineBreak = false;
+    bool m_Leaf = false, m_NoBackground = false;
+    /* Its canvas is one it was given, and isn't its to delete */
+    bool m_Foreign = false;
+    /* In the list of what changed of its tree */
+    bool m_Reported = false;
+    bool m_HasIntrinsic = false, m_KeepsRatio = false;
+    float m_IntrinsicWidth = 0, m_IntrinsicHeight = 0;
+    uint32_t m_StyleSerial = 0;
+
+    /* The tree that computes its style, its number there, the key of the style it was given and its states */
+    DisplayTree *m_Owner  = nullptr;
+    uint32_t m_StyleIndex = UINT32_MAX;
+    uint64_t m_StyleKey   = 0;
+    uint64_t m_States     = 0;
+    /* One of its children is a text that isn't empty (":empty") */
+    bool m_HasText = false;
     bool m_InlineLevel = false, m_OutOfFlow = false;
     /* Inline, plain and in the flow : a span when it has no block inside */
     bool m_Inline = false;
@@ -387,6 +547,31 @@ public:
     /* The node that displays what is at this point of the window (a span included), null for none */
     DisplayNode *nodeAt(float x, float y);
 
+    /*
+        {{{ Styles : the tree computes the ones of its elements itself, from stylesheets (with Stylo,
+        see Binding/StyloLibrary.h and ComputedDisplayStyle.h), instead of being given them
+    */
+    /* False without a style engine */
+    static bool CanStyle();
+    /* A stylesheet, of the user agent or of the author. False when the tree can't style. */
+    bool addSheet(const std::string &css, bool userAgent);
+    /* The sheets of the author are forgotten */
+    void clearSheets();
+    /* An element named |name| is styled by this tree from now on */
+    bool adopt(DisplayNode *node, const std::string &name);
+
+    bool styles() const
+    {
+        return m_Styler != nullptr;
+    }
+    /* }}} */
+
+    /*
+        The elements whose box is the business of who made them (DisplayStyle::script, or a canvas of their
+        own) and whose style, or what they are in their parent, changed since the last call
+    */
+    std::vector<DisplayNode *> takeChanged();
+
     /* The paragraphs made since the tree exists, for tests : a text that didn't change isn't made again */
     uint64_t paragraphsBuilt() const
     {
@@ -401,6 +586,10 @@ private:
     /* Gives the canvas of a box what it paints : its style and its text */
     static void Paints(DisplayNode *box);
     static void Detach(DisplayItem *item);
+    /* What the style of a box says of its canvas, besides its layout and what it paints */
+    static void Styles(DisplayNode *box);
+    /* What the canvas of the box has goes out of it : put back when the box is looked at again */
+    static void EmptyBox(DisplayNode *box);
     void queue(DisplayNode *box);
     /* |box| came in the tree, with what it has */
     void attached(DisplayNode *box);
@@ -427,6 +616,21 @@ private:
 
     /* |box| isn't in the tree anymore, nor what it has */
     void detached(DisplayNode *box);
+    void report(DisplayNode *box);
+    std::vector<DisplayNode *> m_Changed;
+
+    struct Styler;
+
+    bool useStyles();
+    /* Styles what changed, and gives each element that has another style its DisplayStyle. False when nothing was styled. */
+    bool styleFlush();
+    /* |node| was put in its parent, is about to be taken out of it, is gone */
+    void styleLinked(DisplayNode *node);
+    void styleUnlinked(DisplayNode *node);
+    void styleGone(DisplayNode *node);
+    static void UpdateHasText(DisplayNode *parent);
+
+    std::unique_ptr<Styler> m_Styler;
 
     CanvasHandler *m_Host;
     DisplayNode *m_Root;
