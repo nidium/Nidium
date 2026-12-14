@@ -5,9 +5,15 @@
 */
 #include "Graphics/ANGLEContext.h"
 
+#ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurface.h>
+#else
+#include <unistd.h>
+
+#include <vector>
+#endif
 
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
@@ -20,7 +26,7 @@
 
 #ifdef NIDIUM_METAL
 #include "Graphics/MetalContext.h"
-#else
+#elif defined(__APPLE__)
 #include <OpenGL/CGLIOSurface.h>
 #include <OpenGL/OpenGL.h>
 
@@ -60,9 +66,16 @@ static EGLDisplay Display()
         EGL_PLATFORM_ANGLE_DEVICE_ID_LOW_ANGLE, static_cast<EGLAttrib>(device & 0xffffffff),
         EGL_NONE
     };
-#else
+#elif defined(__APPLE__)
     const EGLAttrib displayAttributes[] = {
         EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
+        EGL_NONE
+    };
+#else
+    /* The OpenGL ES of the system, through its EGL, without a window nor a display server */
+    const EGLAttrib displayAttributes[] = {
+        EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
+        EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE, EGL_PLATFORM_SURFACELESS_MESA,
         EGL_NONE
     };
 #endif
@@ -72,7 +85,7 @@ static EGLDisplay Display()
         displayAttributes);
 
     if (dpy == EGL_NO_DISPLAY || !EGL_Initialize(dpy, nullptr, nullptr)) {
-        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a Metal display (EGL error 0x%x)",
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a display (EGL error 0x%x)",
                  EGL_GetError());
         return EGL_NO_DISPLAY;
     }
@@ -86,14 +99,22 @@ static EGLDisplay Display()
     The config that has what the attributes ask for, and nothing more : ANGLE
     has the eight of them (a depth buffer of 24 bits or none, a stencil buffer
     of 8 bits or none, 4 samples or one), all with 8 bits of alpha (a surface
-    without alpha is a format of its IOSurface, see createSurface()).
+    without alpha is a format of its IOSurface, see createSurface()). On
+    Linux they are the ones of the EGL of the system, and a surface without
+    alpha has a config without, when there is one.
 */
 static EGLConfig ConfigFor(EGLDisplay display, const ANGLEContext::Attributes &attributes)
 {
-    static EGLConfig configs[8];
-    static bool tried[8];
+    static EGLConfig configs[16];
+    static bool tried[16];
 
-    int index = (attributes.depth ? 1 : 0) | (attributes.stencil ? 2 : 0) | (attributes.antialias ? 4 : 0);
+#ifdef __APPLE__
+    const bool alpha = true;
+#else
+    const bool alpha = attributes.alpha;
+#endif
+    int index = (attributes.depth ? 1 : 0) | (attributes.stencil ? 2 : 0) | (attributes.antialias ? 4 : 0)
+                | (alpha ? 8 : 0);
 
     if (tried[index]) {
         return configs[index];
@@ -104,7 +125,7 @@ static EGLConfig ConfigFor(EGLDisplay display, const ANGLEContext::Attributes &a
     const EGLint depth = attributes.depth ? 24 : 0, stencil = attributes.stencil ? 8 : 0,
                  samples = attributes.antialias ? 4 : 0;
     const EGLint wanted[] = {
-        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, alpha ? 8 : 0,
         EGL_DEPTH_SIZE, depth, EGL_STENCIL_SIZE, stencil,
         EGL_SAMPLE_BUFFERS, samples ? 1 : 0, EGL_SAMPLES, samples,
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
@@ -123,21 +144,82 @@ static EGLConfig ConfigFor(EGLDisplay display, const ANGLEContext::Attributes &a
 
     configs[index] = found[0];
 
-    for (EGLint i = 0; i < count; i++) {
-        EGLint hasDepth = 0, hasStencil = 0, hasSamples = 0;
+    /*
+        The one that has what is asked and nothing more. On Linux there can
+        be none : Mesa has no stencil buffer without a depth buffer (they are
+        one buffer), the context then has a depth buffer nobody asked for.
+        Then the one that has the least more.
+    */
+    int least = -1;
 
+    for (EGLint i = 0; i < count; i++) {
+        EGLint hasDepth = 0, hasStencil = 0, hasSamples = 0, hasAlpha = 0, red = 0;
+
+        EGL_GetConfigAttrib(display, found[i], EGL_RED_SIZE, &red);
+        EGL_GetConfigAttrib(display, found[i], EGL_ALPHA_SIZE, &hasAlpha);
         EGL_GetConfigAttrib(display, found[i], EGL_DEPTH_SIZE, &hasDepth);
         EGL_GetConfigAttrib(display, found[i], EGL_STENCIL_SIZE, &hasStencil);
         EGL_GetConfigAttrib(display, found[i], EGL_SAMPLES, &hasSamples);
 
-        if ((hasDepth > 0) == (depth > 0) && (hasStencil > 0) == (stencil > 0)
-            && (hasSamples > 1) == (samples > 1)) {
+        if (red != 8 || (hasAlpha > 0) != alpha || (hasSamples > 1) != (samples > 1)) {
+            continue;
+        }
+
+        int more = ((hasDepth > 0) != (depth > 0) ? 1 : 0) + ((hasStencil > 0) != (stencil > 0) ? 1 : 0);
+
+        if (least == -1 || more < least) {
+            least          = more;
+            configs[index] = found[i];
+        }
+    }
+
+    for (EGLint i = 0; i < count && least != 0; i++) {
+        EGLint hasDepth = 0, hasStencil = 0, hasSamples = 0, hasAlpha = 0, red = 0;
+
+        EGL_GetConfigAttrib(display, found[i], EGL_RED_SIZE, &red);
+        EGL_GetConfigAttrib(display, found[i], EGL_ALPHA_SIZE, &hasAlpha);
+        EGL_GetConfigAttrib(display, found[i], EGL_DEPTH_SIZE, &hasDepth);
+        EGL_GetConfigAttrib(display, found[i], EGL_STENCIL_SIZE, &hasStencil);
+        EGL_GetConfigAttrib(display, found[i], EGL_SAMPLES, &hasSamples);
+
+        /* 8 bits per color : the EGL of the system has deeper ones too, and gives them first */
+        if (red == 8 && (hasAlpha > 0) == alpha && (hasDepth > 0) == (depth > 0)
+            && (hasStencil > 0) == (stencil > 0) && (hasSamples > 1) == (samples > 1)) {
             configs[index] = found[i];
             break;
         }
     }
 
     return configs[index];
+}
+
+int ANGLEContext::MaxSize()
+{
+#ifdef __APPLE__
+    /* A texture of Metal */
+    return 16384;
+#else
+    static int size = 0;
+
+    if (size == 0) {
+        EGLDisplay display    = Display();
+        VulkanContext *vulkan = VulkanContext::Get();
+        EGLConfig config      = display != EGL_NO_DISPLAY ? ConfigFor(display, Attributes()) : nullptr;
+        EGLint width = 4096, height = 4096;
+
+        if (config) {
+            EGL_GetConfigAttrib(display, config, EGL_MAX_PBUFFER_WIDTH, &width);
+            EGL_GetConfigAttrib(display, config, EGL_MAX_PBUFFER_HEIGHT, &height);
+        }
+
+        int image = vulkan ? vulkan->maxImageSize() : 4096;
+        int side  = nidium_min(width, height);
+
+        size = nidium_max(nidium_min(side, image), 64);
+    }
+
+    return size;
+#endif
 }
 
 ANGLEContext *ANGLEContext::Create(int width, int height, bool plain)
@@ -220,6 +302,7 @@ ANGLEContext::~ANGLEContext()
     }
 }
 
+#ifdef __APPLE__
 bool ANGLEContext::createSurface(int width, int height)
 {
     EGLDisplay display = Display();
@@ -361,6 +444,292 @@ sk_sp<SkImage> ANGLEContext::image()
     return m_Images[m_Front].get(m_IOSurfaces[m_Front], m_Width, m_Height, IOSurfaceImage::kBGRA8_Format, true,
                                  false, 0, m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
 }
+
+#else
+/* DRM_FORMAT_ABGR8888 and DRM_FORMAT_XBGR8888 : the bytes are R, G, B, then A or nothing */
+static const EGLint kFourCCWithAlpha = 0x34324241, kFourCCWithoutAlpha = 0x34324258;
+
+bool ANGLEContext::createSurface(int width, int height)
+{
+    EGLDisplay display     = Display();
+    EGLConfig config       = static_cast<EGLConfig>(m_Config);
+    VulkanContext *vulkan  = VulkanContext::Get();
+    GrDirectContext *skia  = SkiaContext::GetGrContext();
+
+    width  = nidium_max(width, 1);
+    height = nidium_max(height, 1);
+
+    if (!vulkan || !vulkan->hasSharedImages() || !skia) {
+        ndm_log(NDM_LOG_ERROR, "ANGLE", "The device of the window can't share an image");
+        return false;
+    }
+
+    /* What is drawn in : the framebuffer 0 of the context */
+    const EGLint surfaceAttributes[] = { EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE };
+
+    m_Surfaces[0] = EGL_CreatePbufferSurface(display, config, surfaceAttributes);
+
+    if (m_Surfaces[0] == EGL_NO_SURFACE) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)", width, height,
+                 EGL_GetError());
+        m_Surfaces[0] = nullptr;
+        return false;
+    }
+
+    m_Back   = 0;
+    m_Front  = 0;
+    m_Width  = width;
+    m_Height = height;
+
+    g_Current = nullptr;
+
+    if (!this->makeCurrent()) {
+        this->destroySurface();
+        return false;
+    }
+
+    if (!m_Prepared) {
+        /* A context of WebGL starts without extensions : the ones resolve() uses, which WebGL doesn't have */
+        GL_RequestExtensionANGLE("GL_OES_EGL_image");
+        GL_RequestExtensionANGLE("GL_ANGLE_framebuffer_blit");
+
+        m_Prepared = true;
+    }
+
+    /* What is shown : an image of Vulkan, in a layout of memory the OpenGL ES of the system can draw in */
+    EGLint alpha = 0, count = 0;
+
+    EGL_GetConfigAttrib(display, config, EGL_ALPHA_SIZE, &alpha);
+
+    const EGLint fourcc = alpha > 0 ? kFourCCWithAlpha : kFourCCWithoutAlpha;
+
+    /* ANGLE only knows the formats once it was asked for them, and answers for those */
+    static bool formats = false;
+
+    if (!formats) {
+        EGLint ignored = 0;
+
+        EGL_QueryDmaBufFormatsEXT(display, 0, nullptr, &ignored);
+        formats = true;
+    }
+
+    EGL_QueryDmaBufModifiersEXT(display, fourcc, 0, nullptr, nullptr, &count);
+
+    std::vector<EGLuint64KHR> modifiers(nidium_max(count, 1));
+    std::vector<EGLBoolean> external(nidium_max(count, 1));
+    std::vector<uint64_t> usable;
+
+    if (count > 0 && EGL_QueryDmaBufModifiersEXT(display, fourcc, count, modifiers.data(), external.data(), &count)) {
+        for (EGLint i = 0; i < count; i++) {
+            /* The others are only read, as an external texture */
+            if (!external[i]) {
+                usable.push_back(modifiers[i]);
+            }
+        }
+    }
+
+    if (!vulkan->createSharedImage(width, height, usable, &m_Shared)) {
+        this->destroySurface();
+        return false;
+    }
+
+    const EGLAttrib imageAttributes[] = {
+        EGL_WIDTH, width,
+        EGL_HEIGHT, height,
+        EGL_LINUX_DRM_FOURCC_EXT, fourcc,
+        EGL_DMA_BUF_PLANE0_FD_EXT, m_Shared.m_Fd,
+        EGL_DMA_BUF_PLANE0_OFFSET_EXT, static_cast<EGLAttrib>(m_Shared.m_Offset),
+        EGL_DMA_BUF_PLANE0_PITCH_EXT, static_cast<EGLAttrib>(m_Shared.m_Pitch),
+        EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, static_cast<EGLAttrib>(m_Shared.m_Modifier & 0xffffffff),
+        EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, static_cast<EGLAttrib>(m_Shared.m_Modifier >> 32),
+        EGL_NONE
+    };
+
+    EGLImage image = EGL_CreateImage(display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, imageAttributes);
+
+    /* EGL has its own descriptor of it */
+    close(m_Shared.m_Fd);
+    m_Shared.m_Fd = -1;
+
+    if (image == EGL_NO_IMAGE) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't use a shared image of %dx%d (EGL error 0x%x)", width, height,
+                 EGL_GetError());
+        this->destroySurface();
+        return false;
+    }
+
+    m_SharedImage = image;
+
+    /* The state belongs to the application : what is bound is bound again */
+    GLint texture = 0, draw = 0, read = 0;
+
+    GL_GetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+    GL_GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    GL_GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+
+    GL_GenTextures(1, &m_Texture);
+    GL_BindTexture(GL_TEXTURE_2D, m_Texture);
+    GL_EGLImageTargetTexture2DOES(GL_TEXTURE_2D, image);
+    GL_BindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture));
+
+    GL_GenFramebuffers(1, &m_Framebuffer);
+    GL_BindFramebuffer(GL_FRAMEBUFFER, m_Framebuffer);
+    GL_FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_Texture, 0);
+
+    bool complete = GL_CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+
+    GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw));
+    GL_BindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+
+    if (!complete) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't draw in a shared image of %dx%d", width, height);
+        this->destroySurface();
+        return false;
+    }
+
+    return true;
+}
+
+void ANGLEContext::destroySurface()
+{
+    EGLDisplay display = Display();
+
+    if ((m_Texture || m_Framebuffer) && this->makeCurrent()) {
+        GL_DeleteFramebuffers(1, &m_Framebuffer);
+        GL_DeleteTextures(1, &m_Texture);
+    }
+
+    m_Framebuffer = 0;
+    m_Texture     = 0;
+
+    if (g_Current == this) {
+        EGL_MakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        g_Current = nullptr;
+    }
+
+    if (m_SharedImage) {
+        EGL_DestroyImage(display, static_cast<EGLImage>(m_SharedImage));
+        m_SharedImage = nullptr;
+    }
+
+    if (m_Surfaces[0]) {
+        EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surfaces[0]));
+        m_Surfaces[0] = nullptr;
+    }
+
+    /* Skia releases the image it was given, once what it draws with it is done */
+    m_Image.reset();
+
+    if (m_Shared.m_Image != VK_NULL_HANDLE) {
+        if (VulkanContext *vulkan = VulkanContext::Get()) {
+            vulkan->destroySharedImage(&m_Shared);
+        }
+
+        m_Shared = VulkanContext::SharedImage();
+    }
+}
+
+bool ANGLEContext::makeCurrent()
+{
+    if (g_Current == this) {
+        return true;
+    }
+
+    EGLSurface surface = static_cast<EGLSurface>(m_Surfaces[0]);
+
+    if (!surface || !EGL_MakeCurrent(Display(), surface, surface, static_cast<EGLContext>(m_Context))) {
+        return false;
+    }
+
+    g_Current = this;
+
+    return true;
+}
+
+bool ANGLEContext::setSize(int width, int height)
+{
+    this->destroySurface();
+
+    return this->createSurface(width, height) && this->makeCurrent();
+}
+
+void ANGLEContext::resolve()
+{
+    if (!m_Framebuffer) {
+        return;
+    }
+
+    /* What a copy depends on : the two framebuffers and the scissor, which belong to the application */
+    GLint draw = 0, read = 0;
+    GLboolean scissor = GL_IsEnabled(GL_SCISSOR_TEST);
+
+    GL_GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    GL_GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+
+    GL_BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_Framebuffer);
+
+    if (scissor) {
+        GL_Disable(GL_SCISSOR_TEST);
+    }
+
+    /* The same rows : the first one of the image is the bottom of the picture, as OpenGL has it */
+    GL_BlitFramebufferANGLE(0, 0, m_Width, m_Height, 0, 0, m_Width, m_Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    if (scissor) {
+        GL_Enable(GL_SCISSOR_TEST);
+    }
+
+    GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw));
+    GL_BindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+}
+
+void ANGLEContext::flush()
+{
+    if (!this->makeCurrent()) {
+        return;
+    }
+
+    /* A drawing buffer that is preserved is shown as it is, whenever it's asked */
+    if (m_Attributes.preserve) {
+        this->resolve();
+    }
+
+    /* Whoever reads the image after that sees it : the kernel makes them wait for what draws in its memory */
+    GL_Flush();
+}
+
+bool ANGLEContext::present()
+{
+    if (m_Attributes.preserve || !this->makeCurrent()) {
+        return false;
+    }
+
+    /* What was drawn is what is shown : the caller clears the buffer, which is still the one that is drawn in */
+    this->resolve();
+    GL_Flush();
+
+    return true;
+}
+
+sk_sp<SkImage> ANGLEContext::image()
+{
+    if (!m_Image && m_Shared.m_Image != VK_NULL_HANDLE) {
+        VulkanContext *vulkan = VulkanContext::Get();
+        GrDirectContext *skia = SkiaContext::GetGrContext();
+
+        if (vulkan && skia) {
+            /* It's Skia's from now on, whether it took it or not */
+            m_Image = vulkan->wrapSharedImage(skia, m_Shared, true, !m_Attributes.alpha,
+                                              m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
+            m_Shared = VulkanContext::SharedImage();
+        }
+    }
+
+    return m_Image;
+}
+
+#endif
 
 #ifdef NIDIUM_METAL
 uint32_t ANGLEContext::wrapMetalTexture(void *texture)

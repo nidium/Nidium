@@ -48,7 +48,7 @@ option(NIDIUM_CUBEB_RUST "cubeb: build its backend in Rust (macOS)" ${APPLE})
 if(NOT NIDIUM_AUDIO_BACKEND MATCHES "^(cubeb|portaudio)$")
     message(FATAL_ERROR "NIDIUM_AUDIO_BACKEND is cubeb or portaudio, not '${NIDIUM_AUDIO_BACKEND}'")
 endif()
-option(NIDIUM_WEBGL_ANGLE "WebGL contexts are GLES contexts of ANGLE, on Metal (macOS only)" ${APPLE})
+option(NIDIUM_WEBGL_ANGLE "WebGL contexts are GLES contexts of ANGLE : on Metal (macOS), on the OpenGL ES of the system with NIDIUM_VULKAN (Linux)" ${APPLE})
 option(NIDIUM_WEBGL "Frontend: WebGL" ON)
 # The default on macOS. OpenGL (the only choice elsewhere) stays available there : -DNIDIUM_METAL=OFF,
 # and -DNIDIUM_WEBGL_ANGLE=OFF for WebGL on the OpenGL of the system too, as on Linux
@@ -58,7 +58,7 @@ else()
     set(metal OFF)
 endif()
 option(NIDIUM_METAL "Frontend: draw with Metal instead of OpenGL (macOS only)" ${metal})
-option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only, without WebGL)" OFF)
+option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only; WebGL then needs NIDIUM_WEBGL_ANGLE)" OFF)
 # WebGPU is Dawn, the implementation of Chrome, on Metal : only on macOS for now (Linux needs its Vulkan
 # backend, and a way to give its textures to Skia)
 option(NIDIUM_WEBGPU "Frontend: WebGPU (macOS only)" ${APPLE})

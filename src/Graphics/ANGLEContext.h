@@ -9,9 +9,13 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
+#ifdef __APPLE__
 #include "Graphics/IOSurfaceImage.h"
 
 typedef struct __IOSurface *IOSurfaceRef;
+#else
+#include "Graphics/VulkanContext.h"
+#endif
 
 namespace Nidium {
 namespace Graphics {
@@ -25,6 +29,16 @@ namespace Graphics {
     of ANGLE is its own, and its functions are the GL_Xxx() ones
     (<angle_entry_points.h>). The IOSurface is what the two share : image()
     is what was drawn, for the compositor.
+
+    On Linux ANGLE draws with the OpenGL ES of the system, without a window
+    (the "surfaceless" display of Mesa), and nidium with Vulkan : what the
+    two share is an image of Vulkan exported as a dma-buf
+    (VulkanContext::SharedImage). ANGLE can't have it as its framebuffer 0,
+    which is a pbuffer (with the samples, the depth and the stencil) : what
+    was drawn is copied to the image when it's shown (present(), or flush()
+    when the drawing buffer is preserved), which is also what resolves the
+    samples. One image is enough, the pbuffer is the buffer that is drawn in.
+    Nothing waits : the kernel orders what the two APIs do with the memory.
 */
 class ANGLEContext
 {
@@ -55,6 +69,9 @@ public:
         */
         bool preserve = true;
     };
+
+    /* The longest side a context can have : what the GPU draws in, and what Skia has as a texture */
+    static int MaxSize();
 
     /* The size is in pixels. Null if the context can't be created. */
     static ANGLEContext *Create(int width, int height, const Attributes &attributes);
@@ -137,16 +154,33 @@ private:
     Attributes m_Attributes;
 
     /* One surface, or two : the one that is drawn in (m_Back) and the one that is shown (m_Front) */
-    void *m_Surfaces[2]         = { nullptr, nullptr }; /* EGLSurface */
+    void *m_Surfaces[2] = { nullptr, nullptr }; /* EGLSurface */
+#ifdef __APPLE__
     IOSurfaceRef m_IOSurfaces[2] = { nullptr, nullptr };
+#endif
     int m_Back  = 0;
     int m_Front = 0;
 
     int m_Width  = 0;
     int m_Height = 0;
 
+#ifdef __APPLE__
     /* The IOSurfaces for Skia */
     IOSurfaceImage m_Images[2];
+#else
+    /* The image that is shown : ours until Skia has it (m_Image), then its own */
+    VulkanContext::SharedImage m_Shared;
+    sk_sp<SkImage> m_Image;
+    /* The same memory for ANGLE : an EGLImage, the texture that is it, a framebuffer to draw in it */
+    void *m_SharedImage    = nullptr;
+    uint32_t m_Texture     = 0;
+    uint32_t m_Framebuffer = 0;
+    /* The extensions resolve() needs were asked */
+    bool m_Prepared = false;
+
+    /* Copies what was drawn to the image. The context is current, its state is left as it is */
+    void resolve();
+#endif
 
     /* wrapMetalTexture() : the id<MTLTexture>, its EGLImage and its texture */
     void *m_Wrapped         = nullptr;

@@ -6,16 +6,19 @@
 #include "Graphics/VulkanContext.h"
 
 #include <string.h>
+#include <unistd.h>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurfaceProps.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkImageGanesh.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/vk/GrVkBackendSurface.h"
 #include "include/gpu/ganesh/vk/GrVkDirectContext.h"
@@ -65,6 +68,9 @@ const int kMaxCopies = 32;
     X(GetPhysicalDeviceSurfaceCapabilitiesKHR)                                 \
     X(GetPhysicalDeviceSurfaceFormatsKHR)                                      \
     X(CreateDevice)                                                            \
+    X(GetPhysicalDeviceMemoryProperties)                                       \
+    X(GetPhysicalDeviceFormatProperties2)                                      \
+    X(GetPhysicalDeviceImageFormatProperties2)                                 \
     X(GetDeviceProcAddr)
 
 #define NIDIUM_VK_DEVICE_FUNCTIONS(X)                                          \
@@ -89,7 +95,14 @@ const int kMaxCopies = 32;
     X(BeginCommandBuffer)                                                      \
     X(EndCommandBuffer)                                                        \
     X(CmdPipelineBarrier)                                                      \
-    X(CmdCopyImage)
+    X(CmdCopyImage)                                                            \
+    X(CreateImage)                                                             \
+    X(DestroyImage)                                                            \
+    X(GetImageMemoryRequirements)                                              \
+    X(GetImageSubresourceLayout)                                               \
+    X(AllocateMemory)                                                          \
+    X(FreeMemory)                                                              \
+    X(BindImageMemory)
 
 struct VulkanContext::Functions
 {
@@ -103,6 +116,9 @@ struct VulkanContext::Functions
 #undef X
     /* VK_KHR_present_wait : null without it */
     PFN_vkWaitForPresentKHR WaitForPresentKHR = nullptr;
+    /* VK_KHR_external_memory_fd, VK_EXT_image_drm_format_modifier : null without them */
+    PFN_vkGetMemoryFdKHR GetMemoryFdKHR                                                   = nullptr;
+    PFN_vkGetImageDrmFormatModifierPropertiesEXT GetImageDrmFormatModifierPropertiesEXT = nullptr;
 
     bool loadLibrary()
     {
@@ -218,6 +234,13 @@ SkRegion VulkanContext::Damage::get(int width, int height) const
 // {{{ Creation
 VulkanContext::VulkanContext() = default;
 
+static VulkanContext *g_Context = nullptr;
+
+VulkanContext *VulkanContext::Get()
+{
+    return g_Context;
+}
+
 VulkanContext *VulkanContext::Create(SDL_Window *window)
 {
     std::unique_ptr<VulkanContext> self(new VulkanContext());
@@ -243,6 +266,8 @@ VulkanContext *VulkanContext::Create(SDL_Window *window)
     if (!self->createDevice() || !self->createCommands()) {
         return nullptr;
     }
+
+    g_Context = self.get();
 
     return self.release();
 }
@@ -403,6 +428,34 @@ bool VulkanContext::createDevice()
     device.m_DeviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     device.m_Preferred.addFeaturesToEnable(device.m_DeviceExtensions, device.m_Features);
 
+    /* What exporting an image as a dma-buf takes (see SharedImage) */
+    const char *const sharing[] = { VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+                                    VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME, VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME };
+    auto has = [&extensions](const char *wanted) {
+        for (const VkExtensionProperties &name : extensions) {
+            if (strcmp(name.extensionName, wanted) == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    m_SharedImages = true;
+
+    for (const char *name : sharing) {
+        m_SharedImages = m_SharedImages && has(name);
+    }
+
+    if (m_SharedImages) {
+        for (const char *name : sharing) {
+            device.m_DeviceExtensions.push_back(name);
+        }
+
+        if ((m_ForeignQueue = has(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME))) {
+            device.m_DeviceExtensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+        }
+    }
+
     /* To know when the display took a frame (see canPresent()) : asked apart, the chain above is the one of Skia */
     bool presentId = false, presentWait = false;
 
@@ -462,11 +515,21 @@ bool VulkanContext::createDevice()
 
     m_Vk->GetDeviceQueue(device.m_Device, device.m_QueueFamily, 0, &device.m_Queue);
 
+    if (m_SharedImages) {
+        m_Vk->GetMemoryFdKHR = reinterpret_cast<PFN_vkGetMemoryFdKHR>(
+            m_Vk->GetDeviceProcAddr(device.m_Device, "vkGetMemoryFdKHR"));
+        m_Vk->GetImageDrmFormatModifierPropertiesEXT = reinterpret_cast<PFN_vkGetImageDrmFormatModifierPropertiesEXT>(
+            m_Vk->GetDeviceProcAddr(device.m_Device, "vkGetImageDrmFormatModifierPropertiesEXT"));
+        m_SharedImages = m_Vk->GetMemoryFdKHR && m_Vk->GetImageDrmFormatModifierPropertiesEXT;
+    }
+
     if (m_PresentWait) {
         m_Vk->WaitForPresentKHR = reinterpret_cast<PFN_vkWaitForPresentKHR>(
             m_Vk->GetDeviceProcAddr(device.m_Device, "vkWaitForPresentKHR"));
         m_PresentWait = m_Vk->WaitForPresentKHR != nullptr;
     }
+
+    m_MaxImageSize = static_cast<int>(nidium_min(chosen.limits.maxImageDimension2D, 1u << 30));
 
     ndm_logf(NDM_LOG_INFO, "VulkanContext", "Vulkan device : %s", chosen.deviceName);
 
@@ -483,6 +546,17 @@ bool VulkanContext::createCommands()
     pool.queueFamilyIndex = m_Device->m_QueueFamily;
 
     if (m_Vk->CreateCommandPool(device, &pool, nullptr, &m_Pool) != VK_SUCCESS) {
+        return false;
+    }
+
+    VkCommandBufferAllocateInfo setup = {};
+
+    setup.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    setup.commandPool        = m_Pool;
+    setup.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    setup.commandBufferCount = 1;
+
+    if (m_Vk->AllocateCommandBuffers(device, &setup, &m_Setup) != VK_SUCCESS) {
         return false;
     }
 
@@ -552,6 +626,10 @@ sk_sp<GrDirectContext> VulkanContext::createGrContext(const GrContextOptions &op
 
 VulkanContext::~VulkanContext()
 {
+    if (g_Context == this) {
+        g_Context = nullptr;
+    }
+
     m_Surface.reset();
 
     if (m_Device->m_Device != VK_NULL_HANDLE && m_Vk->DeviceWaitIdle) {
@@ -576,6 +654,286 @@ VulkanContext::~VulkanContext()
     if (m_Device->m_Instance != VK_NULL_HANDLE && m_Vk->DestroyInstance) {
         m_Vk->DestroyInstance(m_Device->m_Instance, nullptr);
     }
+}
+// }}}
+
+// {{{ Shared images
+namespace {
+/* The bytes are R, G, B, A : what OpenGL ES draws, and DRM_FORMAT_ABGR8888 for who imports them */
+const VkFormat kSharedFormat = VK_FORMAT_R8G8B8A8_UNORM;
+/* What Skia asks of an image it didn't make */
+const VkImageUsageFlags kSharedUsage
+    = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+struct SharedHolder
+{
+    VulkanContext *m_Context;
+    VulkanContext::SharedImage m_Shared;
+};
+} // namespace
+
+bool VulkanContext::createSharedImage(int width, int height, const std::vector<uint64_t> &modifiers,
+                                      SharedImage *out)
+{
+    if (!m_SharedImages || width < 1 || height < 1) {
+        return false;
+    }
+
+    Device &device = *m_Device;
+
+    /* The layouts this device can make such an image with, export, and that the other side takes */
+    VkDrmFormatModifierPropertiesListEXT list = {};
+    VkFormatProperties2 properties            = {};
+
+    list.sType       = VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT;
+    properties.sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2;
+    properties.pNext = &list;
+
+    m_Vk->GetPhysicalDeviceFormatProperties2(device.m_PhysicalDevice, kSharedFormat, &properties);
+
+    std::vector<VkDrmFormatModifierPropertiesEXT> ours(list.drmFormatModifierCount);
+
+    list.pDrmFormatModifierProperties = ours.data();
+    m_Vk->GetPhysicalDeviceFormatProperties2(device.m_PhysicalDevice, kSharedFormat, &properties);
+
+    std::vector<uint64_t> usable;
+
+    for (const VkDrmFormatModifierPropertiesEXT &one : ours) {
+        bool wanted = false;
+
+        for (uint64_t modifier : modifiers) {
+            wanted = wanted || modifier == one.drmFormatModifier;
+        }
+
+        if (!wanted || one.drmFormatModifierPlaneCount != 1) {
+            continue;
+        }
+
+        VkPhysicalDeviceImageDrmFormatModifierInfoEXT layout = {};
+        VkPhysicalDeviceExternalImageFormatInfo external     = {};
+        VkPhysicalDeviceImageFormatInfo2 info                = {};
+        VkExternalImageFormatProperties exported             = {};
+        VkImageFormatProperties2 format                      = {};
+
+        layout.sType             = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT;
+        layout.drmFormatModifier = one.drmFormatModifier;
+        layout.sharingMode       = VK_SHARING_MODE_EXCLUSIVE;
+        external.sType           = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO;
+        external.pNext           = &layout;
+        external.handleType      = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+        info.sType               = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2;
+        info.pNext               = &external;
+        info.format              = kSharedFormat;
+        info.type                = VK_IMAGE_TYPE_2D;
+        info.tiling              = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
+        info.usage               = kSharedUsage;
+        exported.sType           = VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES;
+        format.sType             = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2;
+        format.pNext             = &exported;
+
+        if (m_Vk->GetPhysicalDeviceImageFormatProperties2(device.m_PhysicalDevice, &info, &format) == VK_SUCCESS
+            && (exported.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT)
+            && format.imageFormatProperties.maxExtent.width >= static_cast<uint32_t>(width)
+            && format.imageFormatProperties.maxExtent.height >= static_cast<uint32_t>(height)) {
+            usable.push_back(one.drmFormatModifier);
+        }
+    }
+
+    if (usable.empty()) {
+        ndm_log(NDM_LOG_ERROR, "VulkanContext", "No layout of memory to share an image with");
+        return false;
+    }
+
+    VkImageDrmFormatModifierListCreateInfoEXT among = {};
+    VkExternalMemoryImageCreateInfo external        = {};
+    VkImageCreateInfo create                        = {};
+
+    among.sType                  = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_LIST_CREATE_INFO_EXT;
+    among.drmFormatModifierCount = static_cast<uint32_t>(usable.size());
+    among.pDrmFormatModifiers    = usable.data();
+    external.sType               = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
+    external.pNext               = &among;
+    external.handleTypes         = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+    create.sType                 = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    create.pNext                 = &external;
+    create.imageType             = VK_IMAGE_TYPE_2D;
+    create.format                = kSharedFormat;
+    create.extent                = { static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1 };
+    create.mipLevels             = 1;
+    create.arrayLayers           = 1;
+    create.samples               = VK_SAMPLE_COUNT_1_BIT;
+    create.tiling                = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
+    create.usage                 = kSharedUsage;
+    create.sharingMode           = VK_SHARING_MODE_EXCLUSIVE;
+    create.initialLayout         = VK_IMAGE_LAYOUT_UNDEFINED;
+
+    SharedImage shared;
+
+    shared.m_Width  = width;
+    shared.m_Height = height;
+
+    if (m_Vk->CreateImage(device.m_Device, &create, nullptr, &shared.m_Image) != VK_SUCCESS) {
+        ndm_logf(NDM_LOG_ERROR, "VulkanContext", "Can't create an image of %dx%d to share", width, height);
+        return false;
+    }
+
+    VkMemoryRequirements needs;
+    VkPhysicalDeviceMemoryProperties memory;
+
+    m_Vk->GetImageMemoryRequirements(device.m_Device, shared.m_Image, &needs);
+    m_Vk->GetPhysicalDeviceMemoryProperties(device.m_PhysicalDevice, &memory);
+
+    uint32_t type = UINT32_MAX;
+
+    for (uint32_t i = 0; i < memory.memoryTypeCount && type == UINT32_MAX; i++) {
+        if (needs.memoryTypeBits & (1u << i)) {
+            type = i;
+        }
+    }
+
+    VkExportMemoryAllocateInfo exported     = {};
+    VkMemoryDedicatedAllocateInfo dedicated = {};
+    VkMemoryAllocateInfo allocate           = {};
+
+    exported.sType           = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
+    exported.handleTypes     = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+    dedicated.sType          = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
+    dedicated.pNext          = &exported;
+    dedicated.image          = shared.m_Image;
+    allocate.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate.pNext           = &dedicated;
+    allocate.allocationSize  = needs.size;
+    allocate.memoryTypeIndex = type;
+
+    VkMemoryGetFdInfoKHR get                       = {};
+    VkImageDrmFormatModifierPropertiesEXT modifier = {};
+
+    get.sType      = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
+    get.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+    modifier.sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_PROPERTIES_EXT;
+
+    if (type == UINT32_MAX
+        || m_Vk->AllocateMemory(device.m_Device, &allocate, nullptr, &shared.m_Memory) != VK_SUCCESS
+        || m_Vk->BindImageMemory(device.m_Device, shared.m_Image, shared.m_Memory, 0) != VK_SUCCESS
+        || (get.memory = shared.m_Memory,
+            m_Vk->GetMemoryFdKHR(device.m_Device, &get, &shared.m_Fd) != VK_SUCCESS)
+        || m_Vk->GetImageDrmFormatModifierPropertiesEXT(device.m_Device, shared.m_Image, &modifier) != VK_SUCCESS) {
+        ndm_logf(NDM_LOG_ERROR, "VulkanContext", "Can't export an image of %dx%d", width, height);
+        this->destroySharedImage(&shared);
+        return false;
+    }
+
+    VkImageSubresource plane = { VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT, 0, 0 };
+    VkSubresourceLayout where;
+
+    m_Vk->GetImageSubresourceLayout(device.m_Device, shared.m_Image, &plane, &where);
+
+    shared.m_Modifier = modifier.drmFormatModifier;
+    shared.m_Offset   = static_cast<uint32_t>(where.offset);
+    shared.m_Pitch    = static_cast<uint32_t>(where.rowPitch);
+
+    /*
+        The layout Skia reads it with, given once and before anything is
+        drawn in it : a change of layout from "undefined" can lose what an
+        image has
+    */
+    VkCommandBufferBeginInfo begin = {};
+    VkImageMemoryBarrier barrier   = {};
+    VkSubmitInfo submit            = {};
+
+    begin.sType                 = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags                 = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    barrier.sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.dstAccessMask       = VK_ACCESS_SHADER_READ_BIT;
+    barrier.oldLayout           = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout           = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image               = shared.m_Image;
+    barrier.subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    submit.sType                = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount   = 1;
+    submit.pCommandBuffers      = &m_Setup;
+
+    /* The one before is done : the device is idle each time one is submitted */
+    m_Vk->BeginCommandBuffer(m_Setup, &begin);
+    m_Vk->CmdPipelineBarrier(m_Setup, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                             nullptr, 0, nullptr, 1, &barrier);
+    m_Vk->EndCommandBuffer(m_Setup);
+
+    if (m_Vk->QueueSubmit(device.m_Queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS) {
+        this->destroySharedImage(&shared);
+        return false;
+    }
+
+    m_Vk->DeviceWaitIdle(device.m_Device);
+
+    *out = shared;
+
+    return true;
+}
+
+void VulkanContext::destroySharedImage(SharedImage *shared)
+{
+    VkDevice device = m_Device->m_Device;
+
+    if (shared->m_Fd >= 0) {
+        close(shared->m_Fd);
+    }
+
+    if (shared->m_Image != VK_NULL_HANDLE) {
+        m_Vk->DestroyImage(device, shared->m_Image, nullptr);
+    }
+
+    if (shared->m_Memory != VK_NULL_HANDLE) {
+        m_Vk->FreeMemory(device, shared->m_Memory, nullptr);
+    }
+
+    *shared = SharedImage();
+}
+
+sk_sp<SkImage> VulkanContext::wrapSharedImage(GrDirectContext *gr, const SharedImage &shared, bool bottomUp,
+                                              bool opaque, bool straight)
+{
+    GrVkImageInfo info;
+
+    info.fImage           = shared.m_Image;
+    info.fImageTiling     = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
+    info.fImageLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    info.fFormat          = kSharedFormat;
+    info.fImageUsageFlags = kSharedUsage;
+    info.fSampleCount     = 1;
+    info.fLevelCount      = 1;
+    /* Written by somebody Vulkan doesn't know : the queue of Skia takes it from them */
+    info.fCurrentQueueFamily = m_ForeignQueue ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_IGNORED;
+    info.fSharingMode        = VK_SHARING_MODE_EXCLUSIVE;
+
+    SharedHolder *holder = new SharedHolder{ this, shared };
+
+    /* Called once nothing of Skia, a command of the GPU included, uses the image */
+    sk_sp<SkImage> image = SkImages::BorrowTextureFrom(
+        gr, GrBackendTextures::MakeVk(shared.m_Width, shared.m_Height, info),
+        bottomUp ? kBottomLeft_GrSurfaceOrigin : kTopLeft_GrSurfaceOrigin,
+        opaque ? kRGB_888x_SkColorType : kRGBA_8888_SkColorType,
+        opaque ? kOpaque_SkAlphaType : (straight ? kUnpremul_SkAlphaType : kPremul_SkAlphaType), nullptr,
+        [](void *arg) {
+            SharedHolder *self = static_cast<SharedHolder *>(arg);
+
+            /* The process can be ending : the device goes with it */
+            if (VulkanContext::Get() == self->m_Context) {
+                self->m_Context->destroySharedImage(&self->m_Shared);
+            }
+
+            delete self;
+        },
+        holder);
+
+    if (!image) {
+        ndm_logf(NDM_LOG_ERROR, "VulkanContext", "Skia refuses a shared image of %dx%d", shared.m_Width,
+                 shared.m_Height);
+    }
+
+    return image;
 }
 // }}}
 

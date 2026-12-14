@@ -277,8 +277,8 @@ nidium_dependency(skia VERSION m159
 target_include_directories(dep::skia INTERFACE
     ${CMAKE_SOURCE_DIR}/cmake/skia/config ${NIDIUM_DEPS_DIR}/skia)
 
-# The shader translator, and on macOS the GLES implementation on Metal (EGL_Xxx() and
-# GL_Xxx() functions, with a WebGL mode), see cmake/angle
+# The shader translator, and the GLES implementation (EGL_Xxx() and GL_Xxx() functions, with a
+# WebGL mode) : on Metal on macOS, on the OpenGL ES of the system on Linux, see cmake/angle
 #
 # With the address sanitizer, ANGLE is built with it too : the containers of the C++
 # library are annotated by the code that fills them, and the functions of
@@ -299,6 +299,11 @@ if(APPLE)
     set(angle_metal_includes ${angle_out}/include)
     set(angle_link LINK "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
                         "-framework Cocoa" "-framework IOKit")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The GLES implementation on the OpenGL ES of the system, whose EGL it loads (dlopen)
+    set(angle_metal ${angle_out}/libangle_gl.a)
+    set(angle_metal_includes ${angle_out}/include)
+    set(angle_link LINK ${CMAKE_DL_LIBS})
 else()
     set(angle_metal)
     set(angle_metal_includes)

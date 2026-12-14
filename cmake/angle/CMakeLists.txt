@@ -2,8 +2,9 @@
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 
-# Build the shader translator of ANGLE (ESSL and GLSL outputs) and, on macOS, its
-# GLES implementation on Metal (ANGLE_METAL, see the end of this file), without
+# Build the shader translator of ANGLE (ESSL and GLSL outputs) and its GLES
+# implementation : on Metal on macOS (ANGLE_METAL), on the OpenGL ES of the system
+# on Linux (ANGLE_GL), see the end of this file. Without
 # gclient/depot_tools, which fetch most of chromium's toolchain : no abseil,
 # SPIR-V nor the Rust IR.
 #
@@ -23,7 +24,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(ANGLE_SRC "" CACHE PATH "Root of the ANGLE sources")
-set(ZLIB_INCLUDE "" CACHE PATH "Directory of zlib.h, for ANGLE_METAL")
+set(ZLIB_INCLUDE "" CACHE PATH "Directory of zlib.h, for ANGLE_METAL and ANGLE_GL")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -84,6 +85,27 @@ if(ANGLE_METAL)
         ANGLE_CAPTURE_ENABLED=0)
     # compression_utils_portable.h : see compression_utils_portable.cc
     set(ANGLE_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${ZLIB_INCLUDE})
+endif()
+
+# The GLES implementation (libANGLE) on the OpenGL ES of the system, through EGL : see the end of this file
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(angle_gl_default ON)
+else()
+    set(angle_gl_default OFF)
+endif()
+option(ANGLE_GL "Build libANGLE with its OpenGL backend, on EGL (Linux)" ${angle_gl_default})
+
+if(ANGLE_GL)
+    # What the "angle_static_config", "libANGLE_config", "angle_frame_capture_disabled"
+    # and "angle_gl_backend_config" configs of BUILD.gn define. Without ANGLE_USE_X11, ANGLE_USE_WAYLAND,
+    # ANGLE_USE_GBM nor ANGLE_HAS_LIBDRM : the display is the "surfaceless" one of Mesa, nothing is drawn
+    # in a window
+    set(ANGLE_DEFINITIONS
+        ANGLE_ENABLE_OPENGL
+        ANGLE_STATIC=1 ANGLE_EXPORT= ANGLE_UTIL_EXPORT= EGLAPI= GL_APICALL= GL_API=
+        LIBANGLE_IMPLEMENTATION LIBGLESV2_IMPLEMENTATION
+        ANGLE_CAPTURE_ENABLED=0)
+    set(ANGLE_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${ZLIB_INCLUDE} ${ANGLE_SRC}/third_party/khronos)
 endif()
 
 # What src/libGLESv2.gni adds to libangle_common_sources for a platform
@@ -162,4 +184,37 @@ if(ANGLE_METAL)
         COMMAND_ERROR_IS_FATAL ANY)
     target_compile_options(angle_metal PRIVATE
         $<$<COMPILE_LANGUAGE:OBJCXX>:-fno-objc-arc>)
+endif()
+
+# libANGLE with the OpenGL backend on EGL (what gl_backend.gni adds for Linux to its list), and
+# the same entry points. It loads the libEGL.so.1 of the system when a display is created :
+# nothing links with it.
+if(ANGLE_GL)
+    set(ANGLE_GL_EGL ContextEGL.cpp DeviceEGL.cpp DisplayEGL.cpp DmaBufImageSiblingEGL.cpp FunctionsEGL.cpp
+        FunctionsEGLDL.cpp ImageEGL.cpp PbufferSurfaceEGL.cpp RendererEGL.cpp SurfaceEGL.cpp SyncEGL.cpp
+        WindowSurfaceEGL.cpp egl_utils.cpp)
+    list(TRANSFORM ANGLE_GL_EGL PREPEND src/libANGLE/renderer/gl/egl/)
+    angle_library(angle_gl
+        LISTS
+            src/libGLESv2.gni:libangle_sources
+            src/libGLESv2.gni:libangle_image_util_sources
+            src/libGLESv2.gni:libangle_gpu_info_util_sources
+            src/libGLESv2.gni:libangle_gpu_info_util_linux_sources
+            src/libGLESv2.gni:libglesv2_entry_point_sources
+            src/libANGLE/renderer/gl/gl_backend.gni:gl_backend_sources:src/libANGLE/renderer/gl
+        SOURCES
+            ${ANGLE_GL_EGL}
+            src/common/linux/dma_buf_utils.cpp
+            src/common/linux/window_system.cpp
+            src/image_util/AstcDecompressorNoOp.cpp
+            src/common/gl_enum_utils.cpp
+            src/common/gl_enum_utils_autogen.cpp
+            src/libANGLE/capture/FrameCapture_mock.cpp
+            src/libANGLE/capture/serialize_mock.cpp)
+    target_sources(angle_gl PRIVATE compression_utils_portable.cc)
+
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/entry_points.py
+                ${ANGLE_SRC} ${CMAKE_CURRENT_BINARY_DIR}/include/angle_entry_points.h
+        COMMAND_ERROR_IS_FATAL ANY)
 endif()

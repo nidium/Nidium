@@ -1111,6 +1111,13 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                     JSWebGL2RenderingContext *ctxWebGL2
                         = new JSWebGL2RenderingContext(m_CanvasHandler, cx, width, height, ui, attributes);
 
+                    /* No GPU that can : null, as the web says, not a context that draws nothing */
+                    if (!ctxWebGL2->useANGLE()) {
+                        delete ctxWebGL2;
+                        args.rval().setNull();
+                        return true;
+                    }
+
                     m_CanvasHandler->setContext(static_cast<Canvas3DContext *>(ctxWebGL2));
 
                     JSCanvasCtx = JSWebGL2RenderingContext::CreateObject(cx, ctxWebGL2);
@@ -1124,6 +1131,14 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                     width,
                     height,
                     ui, attributes);
+
+#ifdef NIDIUM_WEBGL_ANGLE
+                if (!ctxWebGL->useANGLE()) {
+                    delete ctxWebGL;
+                    args.rval().setNull();
+                    return true;
+                }
+#endif
 
                 m_CanvasHandler->setContext(static_cast<Canvas3DContext *>(ctxWebGL));
 

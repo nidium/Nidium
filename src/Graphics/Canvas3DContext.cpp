@@ -47,14 +47,19 @@ namespace Graphics {
 
 /*
     A canvas can be given any size, a drawing buffer can't : past what the GPU
-    takes (a texture of Metal bigger than its limit ends the process) or a
+    takes (a texture of Metal bigger than its limit ends the process ; a small
+    GPU stops at 4096, ANGLEContext::MaxSize()) or a
     reasonable amount of memory, the buffer is smaller than its canvas and
     stretched to it, as WebGL says (drawingBufferWidth tells). Scaled down by
     steps, as Chrome does.
 */
 static void ClampDrawingBuffer(int *width, int *height)
 {
-    static const int kMaxSide       = 16384;
+#ifdef NIDIUM_WEBGL_ANGLE
+    const int kMaxSide = ANGLEContext::MaxSize();
+#else
+    static const int kMaxSide = 16384;
+#endif
     static const int64_t kMaxPixels = 64 * 1024 * 1024;
 
     int w = nidium_max(*width, 0), h = nidium_max(*height, 0);

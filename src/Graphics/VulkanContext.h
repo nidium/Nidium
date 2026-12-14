@@ -11,6 +11,8 @@
 
 #include "Graphics/WindowRenderer.h"
 
+#include "include/core/SkImage.h"
+
 #include "include/private/gpu/vk/SkiaVulkan.h"
 
 struct SDL_Window;
@@ -45,6 +47,56 @@ class VulkanContext : public WindowRenderer
 public:
     /* For |window|, created with SDL_WINDOW_VULKAN. Null without a device that can display in it */
     static VulkanContext *Create(SDL_Window *window);
+    /* The one of the window, null before it's created */
+    static VulkanContext *Get();
+
+    /*
+        Memory of the GPU that something else than Skia draws in (ANGLE, with
+        the OpenGL ES of the system) and that Skia has as a texture : an
+        image of the device, exported as a dma-buf. What an IOSurface is on
+        macOS. Nothing is copied.
+    */
+    struct SharedImage
+    {
+        VkImage m_Image         = VK_NULL_HANDLE;
+        VkDeviceMemory m_Memory = VK_NULL_HANDLE;
+        int m_Width             = 0;
+        int m_Height            = 0;
+        /* What who imports it has to know : a file descriptor of its own (to close), and where the pixels are */
+        int m_Fd            = -1;
+        uint64_t m_Modifier = 0;
+        uint32_t m_Offset   = 0;
+        uint32_t m_Pitch    = 0;
+    };
+
+    /* The longest side an image of the device can have */
+    int maxImageSize() const
+    {
+        return m_MaxImageSize;
+    }
+
+    /* False on a device that can't export its images */
+    bool hasSharedImages() const
+    {
+        return m_SharedImages;
+    }
+
+    /*
+        An image of RGBA bytes (DRM_FORMAT_ABGR8888), with one of |modifiers|
+        : the layouts of the memory the other one can draw in. False when
+        the device has none of them.
+    */
+    bool createSharedImage(int width, int height, const std::vector<uint64_t> &modifiers, SharedImage *out);
+
+    /*
+        The image for Skia, which follows what is drawn in it and owns
+        |shared| from now on : it's released once nothing draws with it.
+        |bottomUp|, |opaque|, |straight| : see IOSurfaceImage::get().
+    */
+    sk_sp<SkImage> wrapSharedImage(GrDirectContext *gr, const SharedImage &shared, bool bottomUp, bool opaque,
+                                   bool straight);
+    /* One that was never given to Skia */
+    void destroySharedImage(SharedImage *shared);
     ~VulkanContext() override;
 
     /* See WindowRenderer */
@@ -136,7 +188,12 @@ private:
     bool m_SwapchainStale = false;
     std::vector<Image> m_Images;
 
+    bool m_SharedImages  = false;
+    int m_MaxImageSize   = 4096;
+    bool m_ForeignQueue  = false;
     VkCommandPool m_Pool = VK_NULL_HANDLE;
+    /* For what is done once (the layout of a shared image) */
+    VkCommandBuffer m_Setup = VK_NULL_HANDLE;
     std::vector<Commands> m_Commands;
     size_t m_NextCommands = 0;
 
