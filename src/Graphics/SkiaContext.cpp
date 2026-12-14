@@ -55,8 +55,8 @@
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "include/utils/SkParse.h"
-#ifdef NIDIUM_METAL
-#include "Graphics/MetalContext.h"
+#ifdef NIDIUM_WINDOW_RENDERER
+#include "Graphics/WindowRenderer.h"
 #endif
 #ifdef __APPLE__
 #include "include/ports/SkFontMgr_mac_ct.h"
@@ -746,11 +746,11 @@ sk_sp<SkSurface> SkiaContext::CreateGLSurface(int width, int height,
         return nullptr;
     }
 
-#ifdef NIDIUM_METAL
-    /* The next image of the window, which has the size of its layer */
-    Graphics::MetalContext *metal = Interface::__NidiumUI->getMetalContext();
+#ifdef NIDIUM_WINDOW_RENDERER
+    /* The next image of the window, which has its size */
+    Graphics::WindowRenderer *renderer = Interface::__NidiumUI->getWindowRenderer();
 
-    return metal ? metal->nextSurface(gr) : nullptr;
+    return renderer ? renderer->nextSurface(gr) : nullptr;
 #else
     GrGLFramebufferInfo info;
 
@@ -763,16 +763,16 @@ sk_sp<SkSurface> SkiaContext::CreateGLSurface(int width, int height,
 #endif
 }
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
 bool SkiaContext::useNextWindowSurface(SkRegion *dirty)
 {
     if (m_CanvasBindMode != BIND_GL || !m_CSurface) {
         return false;
     }
 
-    GrDirectContext *gr           = GetGrContext();
-    Graphics::MetalContext *metal = Interface::__NidiumUI->getMetalContext();
-    sk_sp<SkSurface> surface      = (gr && metal) ? metal->nextSurface(gr, dirty) : nullptr;
+    GrDirectContext *gr                = GetGrContext();
+    Graphics::WindowRenderer *renderer = Interface::__NidiumUI->getWindowRenderer();
+    sk_sp<SkSurface> surface           = (gr && renderer) ? renderer->nextSurface(gr, dirty) : nullptr;
 
     if (!surface) {
         return false;
@@ -813,10 +813,10 @@ sk_sp<GrDirectContext> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 
     options.fInternalMultisampleCount = NIDIUM_SKIA_MSAA_SAMPLES;
 
-#ifdef NIDIUM_METAL
-    Graphics::MetalContext *metal = fctx->getUI() ? fctx->getUI()->getMetalContext() : nullptr;
+#ifdef NIDIUM_WINDOW_RENDERER
+    Graphics::WindowRenderer *renderer = fctx->getUI() ? fctx->getUI()->getWindowRenderer() : nullptr;
 
-    sk_sp<GrDirectContext> context = metal ? metal->createGrContext(options) : nullptr;
+    sk_sp<GrDirectContext> context = renderer ? renderer->createGrContext(options) : nullptr;
 #else
     sk_sp<GrDirectContext> context = GrDirectContexts::MakeGL(
         fctx->getGLState()->getNidiumGLContext()->iface(), options);
@@ -831,7 +831,7 @@ sk_sp<GrDirectContext> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 
 uint32_t SkiaContext::getOpenGLTextureId()
 {
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
     return 0;
 #endif
     GrGLTextureInfo info;
@@ -902,8 +902,8 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
     sk_sp<SkSurface> newSurface;
 
     if (this->m_CanvasBindMode == BIND_GL) {
-#ifdef NIDIUM_METAL
-        /* The surface is the one of the layer, which follows the window */
+#ifdef NIDIUM_WINDOW_RENDERER
+        /* The surface is an image of the window, which has its size */
         this->useNextWindowSurface();
 #else
         newSurface = CreateGLSurface(rwidth, rheight, nullptr);

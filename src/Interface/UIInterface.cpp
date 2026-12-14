@@ -20,13 +20,16 @@
 #include "Interface/FrameTrace.h"
 #include "Frontend/InputHandler.h"
 #include "Graphics/GLHeader.h"
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
 #include "Binding/JSCanvas2DContext.h"
 #include "Graphics/CanvasHandler.h"
-#include "Graphics/MetalContext.h"
 #include "Graphics/SkiaContext.h"
+#include "Graphics/WindowRenderer.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
+#endif
+#ifdef NIDIUM_METAL
+#include "Graphics/MetalContext.h"
 #endif
 #include "Binding/JSWindow.h"
 #include "SDL_keycode_translate.h"
@@ -144,7 +147,7 @@ bool UIInterface::createWindow(int width, int height)
 
 #ifdef NIDIUM_METAL
         /* No OpenGL context : the window is a layer of Metal */
-        if ((m_Metal = Graphics::MetalContext::Create(m_Win)) == NULL) {
+        if ((m_Renderer = Graphics::MetalContext::Create(m_Win)) == NULL) {
             return false;
         }
 #else
@@ -162,7 +165,7 @@ bool UIInterface::createWindow(int width, int height)
         */
         SDL_StartTextInput(m_Win);
 
-#ifndef NIDIUM_METAL
+#ifndef NIDIUM_WINDOW_RENDERER
         /*
             Enable vertical sync
         */
@@ -596,7 +599,7 @@ void UIInterface::tick(uint64_t frameTime)
         FrameTrace::Count(FrameTrace::Drawn);
     }
 
-#ifndef NIDIUM_METAL
+#ifndef NIDIUM_WINDOW_RENDERER
     if (uii->getFBO() != 0 && uii->m_NidiumCtx) {
         glReadBuffer(GL_COLOR_ATTACHMENT0);
 
@@ -664,9 +667,9 @@ bool UIInterface::makeMainGLCurrent()
 
 void UIInterface::present()
 {
-#ifdef NIDIUM_METAL
-    if (m_Metal) {
-        m_Metal->present(Graphics::SkiaContext::GetGrContext());
+#ifdef NIDIUM_WINDOW_RENDERER
+    if (m_Renderer) {
+        m_Renderer->present(Graphics::SkiaContext::GetGrContext());
     }
 #else
     this->makeMainGLCurrent();
@@ -749,7 +752,7 @@ void UIInterface::quit()
 
 void UIInterface::refresh()
 {
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
     if (this->m_NidiumCtx) {
         this->m_NidiumCtx->forceDraw();
         this->m_NidiumCtx->frame();
@@ -929,7 +932,7 @@ bool UIInterface::isWindowFullscreen() const
 
 void UIInterface::toggleOfflineBuffer(bool val)
 {
-#if !defined(NIDIUM_OPENGLES) && !defined(NIDIUM_METAL)
+#if !defined(NIDIUM_OPENGLES) && !defined(NIDIUM_WINDOW_RENDERER)
     if (val && !m_ReadPixelInBuffer) {
         this->initPBOs();
     } else if (!val && m_ReadPixelInBuffer) {
@@ -949,7 +952,7 @@ void UIInterface::initPBOs()
         return;
     }
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
     return;
 #endif
 
@@ -986,8 +989,8 @@ uint8_t *UIInterface::readScreenPixel()
     int width = m_Width * pixelRatio;
     int height = m_Height * pixelRatio;
 
-#ifdef NIDIUM_METAL
-    /* The image the window shows is kept by the layer : read from its texture */
+#ifdef NIDIUM_WINDOW_RENDERER
+    /* The last image of the window is kept by the renderer */
     size_t size = static_cast<size_t>(width) * height * 4;
 
     if (size != m_FrameBufferSize) {
@@ -996,9 +999,9 @@ uint8_t *UIInterface::readScreenPixel()
         m_FrameBufferSize = m_FrameBuffer ? size : 0;
     }
 
-    if (!m_FrameBuffer || !m_Metal
-        || !m_Metal->readPixels(Graphics::SkiaContext::GetGrContext(),
-                                m_FrameBuffer, width, height)) {
+    if (!m_FrameBuffer || !m_Renderer
+        || !m_Renderer->readPixels(Graphics::SkiaContext::GetGrContext(),
+                                   m_FrameBuffer, width, height)) {
         ndm_log(NDM_LOG_ERROR, "UIInterface", "Failed to read the window");
         return NULL;
     }
@@ -1053,7 +1056,7 @@ uint8_t *UIInterface::readScreenPixel()
 
 int UIInterface::useOffScreenRendering(bool val)
 {
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
     /* Nothing uses it */
     return 0;
 #endif
@@ -1145,15 +1148,15 @@ void UIInterface::stopApplication()
 
     m_PendingRefresh = false;
 
-#ifdef NIDIUM_METAL
-    if (m_Metal) {
+#ifdef NIDIUM_WINDOW_RENDERER
+    if (m_Renderer) {
         GrDirectContext *gr = Graphics::SkiaContext::GetGrContext();
         /* The surfaces of the application that ended are gone : a new one */
-        sk_sp<SkSurface> surface = m_Metal->nextSurface(gr);
+        sk_sp<SkSurface> surface = m_Renderer->nextSurface(gr);
 
         if (surface) {
             surface->getCanvas()->clear(0xffffffff);
-            m_Metal->present(gr);
+            m_Renderer->present(gr);
         }
     }
 #else

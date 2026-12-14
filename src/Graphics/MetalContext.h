@@ -12,22 +12,17 @@
 
 #include <IOSurface/IOSurfaceRef.h>
 
-#include "include/core/SkRefCnt.h"
-#include "include/core/SkRegion.h"
-#include "include/core/SkSurface.h"
+#include "Graphics/WindowRenderer.h"
 
 struct SDL_Window;
-struct GrContextOptions;
-class GrDirectContext;
 class GrBackendTexture;
 
 namespace Nidium {
 namespace Graphics {
 
 /*
-    What draws the window when nidium is built with NIDIUM_METAL : the Metal
-    device, its command queue and the layer of the window. There is no OpenGL
-    context in such a build.
+    The WindowRenderer of a build with NIDIUM_METAL : the Metal device, its
+    command queue and the layer of the window.
 
     The images of the window are IOSurfaces, drawn by Skia as textures of
     Metal and given one after the other to the layer as its content. The
@@ -39,7 +34,7 @@ namespace Graphics {
     The file is Objective-C++, this header isn't : the objects of Metal are
     kept as plain pointers.
 */
-class MetalContext
+class MetalContext : public WindowRenderer
 {
 public:
     enum Format {
@@ -55,45 +50,15 @@ public:
 
     /* Gives a Metal layer to |window|, created with SDL_WINDOW_METAL */
     static MetalContext *Create(SDL_Window *window);
-    ~MetalContext();
+    ~MetalContext() override;
 
-    /* The context Skia draws with */
-    sk_sp<GrDirectContext> createGrContext(const GrContextOptions &options);
-
-    /*
-        The next image of the window : a surface drawing in an IOSurface the
-        window server doesn't use, of the size of the layer. It replaces the
-        previous one, whether it was presented or not. Never waits.
-
-        An image keeps what was drawn in it : it shows the window as it was
-        the last time it was used, a few frames ago. |dirty| gets the part of
-        it that changed since (see addDamage()), everything for a new image,
-        and whoever asks for it has to draw that part : the image is then
-        considered up to date.
-    */
-    sk_sp<SkSurface> nextSurface(GrDirectContext *gr, SkRegion *dirty = nullptr);
-
-    /*
-        What the frame about to be drawn changes, in pixels : every image has
-        to get it. damageAll() when it can be anything.
-    */
-    void addDamage(const SkRegion &damage);
-    void damageAll();
-
-    /* The last one given */
-    sk_sp<SkSurface> surface() const
-    {
-        return m_Surface;
-    }
-
-    /* Shows what was drawn in the last surface (once) */
-    void present(GrDirectContext *gr);
-
-    /*
-        What the last surface has, presented or not : |width| x |height|
-        RGBA pixels, from the top. What is out of the surface is left as it is.
-    */
-    bool readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height);
+    /* See WindowRenderer */
+    sk_sp<GrDirectContext> createGrContext(const GrContextOptions &options) override;
+    sk_sp<SkSurface> nextSurface(GrDirectContext *gr, SkRegion *dirty = nullptr) override;
+    void addDamage(const SkRegion &damage) override;
+    void damageAll() override;
+    void present(GrDirectContext *gr) override;
+    bool readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height) override;
 
     /*
         A texture that is a plane of |surface| : the same memory, nothing is

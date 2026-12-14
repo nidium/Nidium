@@ -31,7 +31,7 @@ namespace Binding{
 class JSWindow;
 }
 namespace Graphics {
-class MetalContext;
+class WindowRenderer;
 }
 
 namespace Interface {
@@ -365,10 +365,10 @@ public:
         return m_MainGLCtx;
     }
 
-    /* What draws the window in a build with NIDIUM_METAL, null otherwise */
-    Graphics::MetalContext *getMetalContext() const
+    /* What draws the window, null when it is OpenGL */
+    Graphics::WindowRenderer *getWindowRenderer() const
     {
-        return m_Metal;
+        return m_Renderer;
     }
 
     /* Show the frame that was drawn */
@@ -501,7 +501,7 @@ protected:
 
     UIConsole *m_Console;
     SDL_GLContext m_MainGLCtx;
-    Graphics::MetalContext *m_Metal = nullptr;
+    Graphics::WindowRenderer *m_Renderer = nullptr;
     /* Size of m_FrameBuffer, in bytes */
     size_t m_FrameBufferSize = 0;
     SystemMenu m_SystemMenu;

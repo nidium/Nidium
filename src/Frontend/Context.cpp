@@ -58,8 +58,8 @@
 #include "include/core/SkSurface.h"
 #include "include/core/SkPicture.h"
 #include "include/utils/SkPaintFilterCanvas.h"
-#ifdef NIDIUM_METAL
-#include "Graphics/MetalContext.h"
+#ifdef NIDIUM_WINDOW_RENDERER
+#include "Graphics/WindowRenderer.h"
 #endif
 
 using Nidium::Core::SharedMessages;
@@ -263,7 +263,7 @@ void Context::setUIObject(Interface::UIInterface *ui)
     m_UI  = ui;
     m_NML = m_UI->m_Nml;
 
-#ifndef NIDIUM_METAL
+#ifndef NIDIUM_WINDOW_RENDERER
     /* Used to compile the shaders of the GLState */
     this->initShaderLang();
 
@@ -576,7 +576,7 @@ bool Context::needsFrame()
     With OpenGL the window has two buffers that are swapped : both must have
     the picture (the back one is also what readScreenPixel() reads).
 */
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
 #define NIDIUM_FRAMES_TO_FILL_WINDOW 1
 #else
 #define NIDIUM_FRAMES_TO_FILL_WINDOW 2
@@ -961,7 +961,7 @@ bool Context::frame(bool draw)
     SkRegion damage;
     bool whole = true;
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
     /* NIDIUM_NO_PARTIAL_REDRAW=1 draws the whole window (to compare) */
     static const bool noPartial = getenv("NIDIUM_NO_PARTIAL_REDRAW") != nullptr;
 
@@ -988,27 +988,27 @@ bool Context::frame(bool draw)
         /*
             The parts of the window to draw : none means all of it.
 
-            With Metal the window has a few images, used in turn, and each
-            one keeps what was drawn in it : the one this frame draws in
-            shows the window as it was 2 or 3 frames ago. What has to be
+            With a WindowRenderer the window has a few images, used in turn,
+            and each one keeps what was drawn in it : the one this frame draws
+            in shows the window as it was 2 or 3 frames ago. What has to be
             drawn in it is what changed since, which each image accumulates
-            (MetalContext::addDamage()). The rest is left as it is : the
+            (WindowRenderer::addDamage()). The rest is left as it is : the
             canvases that aren't in these parts aren't drawn at all.
         */
         std::vector<SkIRect> areas;
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
         SkRegion redraw;
-        Graphics::MetalContext *metal = m_UI->getMetalContext();
+        Graphics::WindowRenderer *renderer = m_UI->getWindowRenderer();
 
-        if (metal) {
+        if (renderer) {
             if (whole) {
-                metal->damageAll();
+                renderer->damageAll();
             } else {
-                metal->addDamage(damage);
+                renderer->addDamage(damage);
             }
         }
 
-        /* The image of the layer this frame is drawn in */
+        /* The image of the window this frame is drawn in */
         rootctx->getSkiaContext()->useNextWindowSurface(&redraw);
 #endif
         SkCanvas *rootCanvas = rootctx->getSkiaContext()->getCanvas();
@@ -1018,8 +1018,8 @@ bool Context::frame(bool draw)
         m_DrawnWidth  = size.width();
         m_DrawnHeight = size.height();
 
-#ifdef NIDIUM_METAL
-        if (metal && !whole && size == windowSize) {
+#ifdef NIDIUM_WINDOW_RENDERER
+        if (renderer && !whole && size == windowSize) {
             redraw.op(window, SkRegion::kIntersect_Op);
 
             for (SkRegion::Iterator it(redraw); !it.done(); it.next()) {
@@ -1174,7 +1174,7 @@ bool Context::frame(bool draw)
                 canvasctx->flush();
                 rootctx->flush();
                 rootctx->resetGLContext();
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
                 /* Nothing has an OpenGL program */
                 continue;
 #endif
@@ -1208,7 +1208,7 @@ bool Context::frame(bool draw)
 
         rootctx->flush();
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
         /*
             NIDIUM_VERIFY_REDRAW=1 : each frame that drew a part of the window
             is compared with the whole window drawn apart. They must be the
@@ -1662,7 +1662,7 @@ Context::~Context()
     ape_destroy_pool_ordered(m_CanvasEventsCanvas.head, NULL, NULL);
     m_InputHandler.clear();
 
-#ifndef NIDIUM_METAL
+#ifndef NIDIUM_WINDOW_RENDERER
     sh::Finalize();
 #endif
 }

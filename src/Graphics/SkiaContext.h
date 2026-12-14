@@ -312,12 +312,12 @@ public:
 
     static sk_sp<SkSurface> CreateGLSurface(int width, int height,
         Frontend::Context *fctx, int fbo = 0);
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_WINDOW_RENDERER
     /*
-        The context of the window draws in the next image of its layer.
+        The context of the window draws in its next image.
         Called at the beginning of each frame. |dirty| : the part of this
         image that has to be drawn, the rest already shows the window (see
-        MetalContext::nextSurface()).
+        WindowRenderer::nextSurface()).
     */
     bool useNextWindowSurface(SkRegion *dirty = nullptr);
 #endif
