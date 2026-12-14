@@ -35,6 +35,13 @@ char *CanvasContext::ProcessMultipleShader(const char *content[],
     Frontend::Context *frontendContext
         = Context::GetObject<Frontend::Context>(NidiumJS::GetObject());
 
+    /*
+        Nothing when it's done already : with ANGLE for WebGL next to the OpenGL
+        of the system, its contexts have the same translator, and end it when the
+        last of their shaders goes
+    */
+    sh::Initialize();
+
     compiler = sh::ConstructCompiler((sh::GLenum)type, SH_WEBGL_SPEC,
                                    frontendContext->getShaderOutputVersion(),
                                    frontendContext->getShaderResources());

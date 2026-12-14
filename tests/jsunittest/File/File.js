@@ -119,6 +119,22 @@ Tests.registerAsync("File.listFiles", function(next) {
     });
 }, 1000);
 
+Tests.registerAsync("File.listFiles (not a directory that can be read)", function(next) {
+    const paths = ["nothing-there", "unittests.nml"];
+    let answers = 0;
+
+    for (const path of paths) {
+        new File(path).listFiles((err, entries) => {
+            Assert.equal(typeof err, "string", path);
+            Assert.equal(entries, undefined, path);
+
+            if (++answers == paths.length) {
+                next();
+            }
+        });
+    }
+}, 1000);
+
 Tests.register("File.isDir",  function() {
     var cases = {
         '.': true,

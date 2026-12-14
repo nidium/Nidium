@@ -891,6 +891,11 @@ int Video::readPacket(double audioFrom)
 /* The sound of the queue that is over at |time| isn't played */
 void Video::dropAudioBefore(double time)
 {
+    /* A video without sound has no such stream : streams[-1] was read (a crash without optimizations) */
+    if (m_AudioStream < 0) {
+        return;
+    }
+
     double base = av_q2d(m_Container->streams[m_AudioStream]->time_base);
 
     for (;;) {

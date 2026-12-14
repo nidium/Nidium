@@ -381,6 +381,9 @@ void File::seekTask(size_t pos, void *arg)
 void File::listFilesTask(void *arg)
 {
     if (!this->isOpen() || !this->isDir()) {
+        /* Nothing is there, or it isn't a directory : who asked waits for an answer */
+        NIDIUM_FILE_NOTIFY(static_cast<void *>(NULL), File::kEvents_ReadError,
+                           arg);
         return;
     }
 

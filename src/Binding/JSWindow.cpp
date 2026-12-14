@@ -819,8 +819,14 @@ bool JSWindow::JSSetter_title(JSContext *cx,
     return true;
 }
 
+/* Made with new : the callback is a root, which memory that was only allocated isn't (the dialog lets the loop run) */
 struct _nidiumopenfile
 {
+    _nidiumopenfile(JSContext *cx, JS::HandleValue callback)
+        : m_Cx(cx), m_Cb(cx, callback)
+    {
+    }
+
     JSContext *m_Cx;
     JS::PersistentRootedValue m_Cb;
 };
@@ -843,8 +849,7 @@ nidium_window_openfilecb(void *_nof, const char *lst[], uint32_t len)
     JS::RootedObject global(nof->m_Cx, JS::CurrentGlobalOrNull(nof->m_Cx));
     JSUtils::CallFunctionValue(nof->m_Cx, global, cb, jarr, &rval);
 
-    nof->m_Cx = NULL;
-    free(nof);
+    delete nof;
 }
 
 /*
@@ -966,10 +971,7 @@ bool JSWindow::JS_openDirDialog(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    struct _nidiumopenfile *nof
-        = (struct _nidiumopenfile *)malloc(sizeof(*nof));
-    nof->m_Cb = callback;
-    nof->m_Cx = cx;
+    struct _nidiumopenfile *nof = new _nidiumopenfile(cx, callback);
 
     Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
         NULL, nidium_window_openfilecb, nof,
@@ -1023,10 +1025,7 @@ bool JSWindow::JS_openFileDialog(JSContext *cx, JS::CallArgs &args)
         ctypes[j] = NULL;
     }
 
-    struct _nidiumopenfile *nof
-        = (struct _nidiumopenfile *)malloc(sizeof(*nof));
-    nof->m_Cb = callback;
-    nof->m_Cx = cx;
+    struct _nidiumopenfile *nof = new _nidiumopenfile(cx, callback);
 
     Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
         (const char **)ctypes, nidium_window_openfilecb, nof,
