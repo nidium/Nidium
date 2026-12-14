@@ -1434,6 +1434,16 @@ Clients (`HTTP`, `WebSocket`, `Socket.connect("ssl")`, images, ...) verify the c
 `SSL_CERT_FILE` environment variable. The `rejectUnauthorized: false` option of a connection disables the verification.
 The certificate of the tests server is self-signed, so its tests use this option.
 
+A client keeps the sessions the servers give it and offers one at its next connection to the same name, which then
+skips the certificates and their verification (what a handshake costs most: 10 ms and more of the main thread on a
+small processor, for each picture of a page when each one has its connection). They're kept with the `SSL_CTX` of the
+clients (`ape_ssl_sessions_t` in `ape_ssl.c`): 16 names, 8 sessions each, the name used the longest ago goes first.
+Only a session of a connection that was verified is kept, and only such a connection is offered one: nothing is
+resumed with `rejectUnauthorized: false`, nor to an address without a name. A session of TLS 1.3 is used once, but
+the last one of a name, which stays until the server gives another (a burst of connections would find none
+otherwise). The tests server can't check this (its certificate isn't verified); it was checked by hand against
+public servers with `SSL_session_reused()`.
+
 ## arm64 macOS pitfalls
 
 Already hit once, worth checking first when something behaves differently than on x86_64:
