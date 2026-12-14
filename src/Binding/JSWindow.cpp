@@ -1245,6 +1245,24 @@ void JSWindow::JS_setTextInputArea(JSContext *cx, double x, double y, double wid
         static_cast<int>(x), static_cast<int>(y), static_cast<int>(width), static_cast<int>(height));
 }
 
+/*
+    setFullscreen(on) : the window alone on its display, or back to what it was. Its size
+    changes as when the user resizes it, a moment later (the system does it).
+*/
+bool JSWindow::JS_setFullscreen(JSContext *cx, JS::CallArgs &args)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->setWindowFullscreen(JS::ToBoolean(args[0]));
+
+    return true;
+}
+
+bool JSWindow::JS_isFullscreen(JSContext *cx, JS::CallArgs &args)
+{
+    args.rval().setBoolean(Context::GetObject<Frontend::Context>(cx)->getUI()->isWindowFullscreen());
+
+    return true;
+}
+
 bool JSWindow::JS_setFrame(JSContext *cx, JS::CallArgs &args)
 {
     int32_t x = 0, y = 0;
@@ -1478,6 +1496,8 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN(JSWindow, center, 0),
         CLASSMAPPER_FN(JSWindow, setPosition, 2),
         CLASSMAPPER_FN(JSWindow, setFrame, 4),
+        CLASSMAPPER_FN(JSWindow, setFullscreen, 1),
+        CLASSMAPPER_FN(JSWindow, isFullscreen, 0),
         CLASSMAPPER_FN(JSWindow, notify, 2),
         CLASSMAPPER_FN(JSWindow, quit, 0),
         CLASSMAPPER_FN(JSWindow, close, 0),

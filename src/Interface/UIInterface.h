@@ -257,6 +257,13 @@ public:
     virtual void setTitleBarHidden(int buttonsX, int buttonsY){};
 
     /*
+        The window alone on its display, without its title bar nor what the desktop has around
+        it; or back to what it was. The system tells its new size as it does for any resize.
+    */
+    virtual void setWindowFullscreen(bool on);
+    bool isWindowFullscreen() const;
+
+    /*
         Let the user resize the window, down to a size (0: the default one)
     */
     virtual void setWindowResizable(bool resizable, int minWidth = 0, int minHeight = 0);

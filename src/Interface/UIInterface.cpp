@@ -914,6 +914,19 @@ void UIInterface::setWindowFrame(int x, int y, int w, int h)
     this->setWindowPosition(x, y);
 }
 
+void UIInterface::setWindowFullscreen(bool on)
+{
+    if (m_Win != nullptr && !SDL_SetWindowFullscreen(m_Win, on)) {
+        ndm_logf(NDM_LOG_ERROR, "UIInterface", "The window can't be %s : %s", on ? "made full screen" : "taken out of full screen",
+                 SDL_GetError());
+    }
+}
+
+bool UIInterface::isWindowFullscreen() const
+{
+    return m_Win != nullptr && (SDL_GetWindowFlags(m_Win) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
 void UIInterface::toggleOfflineBuffer(bool val)
 {
 #if !defined(NIDIUM_OPENGLES) && !defined(NIDIUM_METAL)

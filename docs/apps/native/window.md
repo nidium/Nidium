@@ -40,6 +40,7 @@ its `<title>`, and is resizable by the user only with `<resizable>true</resizabl
 | `setFrame(x, y, width, height)` | Moves and resizes; `x` and `y` can be `"center"`. |
 | `setPosition(x, y)` | Moves; `null` or `undefined` leaves that axis. |
 | `center()` | Centers the window on the screen. |
+| `setFullscreen(on)` / `isFullscreen()` | The window alone on its display, without title bar nor what the desktop has around it; or back to what it was. Its size changes a moment later, as for any resize. |
 | `close()` / `open()` | Hides / shows the window. The application keeps running. |
 | `quit()` | Ends the application, after the current script returns (asynchronous). |
 

@@ -117,6 +117,8 @@ protected:
     NIDIUM_DECL_JSCALL(center);
     NIDIUM_DECL_JSCALL(setPosition);
     NIDIUM_DECL_JSCALL(setFrame);
+    NIDIUM_DECL_JSCALL(setFullscreen);
+    NIDIUM_DECL_JSCALL(isFullscreen);
     NIDIUM_DECL_JSCALL(notify);
     NIDIUM_DECL_JSCALL(quit);
     NIDIUM_DECL_JSCALL(close);
