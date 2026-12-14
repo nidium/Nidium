@@ -595,6 +595,7 @@ void UIInterface::tick(uint64_t frameTime)
 
         /* Nothing changed : what is displayed is kept */
         if (!uii->m_NidiumCtx->needsFrame()) {
+            uii->presentPending();
             return;
         }
 
@@ -605,6 +606,7 @@ void UIInterface::tick(uint64_t frameTime)
 
         if (!uii->m_NidiumCtx->frame(true)) {
             /* The window already shows this frame : nothing to present */
+            uii->presentPending();
             return;
         }
 
@@ -686,6 +688,16 @@ void UIInterface::present()
 #else
     this->makeMainGLCurrent();
     SDL_GL_SwapWindow(m_Win);
+#endif
+}
+
+void UIInterface::presentPending()
+{
+#ifdef NIDIUM_WINDOW_RENDERER
+    /* A frame that was drawn and that the window couldn't take then */
+    if (m_Renderer && m_Renderer->presentPending()) {
+        this->present();
+    }
 #endif
 }
 

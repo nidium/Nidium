@@ -59,6 +59,16 @@ public:
     virtual void present(GrDirectContext *gr) = 0;
 
     /*
+        present() couldn't show the last surface (the window isn't displayed,
+        the display didn't give an image back) : to call again, it's shown
+        as soon as it can be
+    */
+    virtual bool presentPending() const
+    {
+        return false;
+    }
+
+    /*
         What the last surface has, presented or not : |width| x |height|
         RGBA pixels, from the top. What is out of the surface is left as it is.
     */

@@ -30,6 +30,13 @@ namespace Graphics {
     asking for one can wait for the display : drawing and reading back never
     depend on them.
 
+    A window that isn't displayed gives nothing back, and a driver can wait
+    for it without end (Mesa on Wayland, which presents when the compositor
+    asks for a frame) : nothing is presented to a window that says it's
+    hidden, nor before the display took the frame before (VK_KHR_present_wait,
+    where the driver has it). What couldn't be presented is kept, and
+    presentPending() says so.
+
     The functions of Vulkan are given by SDL, which loads the library :
     nothing links with it.
 */
@@ -46,6 +53,10 @@ public:
     void addDamage(const SkRegion &damage) override;
     void damageAll() override;
     void present(GrDirectContext *gr) override;
+    bool presentPending() const override
+    {
+        return m_Surface && m_Drawn && !m_Presented;
+    }
     bool readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height) override;
 
 private:
@@ -93,6 +104,8 @@ private:
     bool createSwapchain(int width, int height);
     void destroySwapchain();
     bool acquire(uint32_t *index, VkSemaphore semaphore);
+    /* The window is displayed, and took what it was given : another image can be presented without waiting for long */
+    bool canPresent();
     /* Copies |region| of our image, which has |layout| and gets VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL */
     void recordCopy(VkCommandBuffer commands, VkImage ours, VkImageLayout layout, const Image &image,
                     const SkRegion &region);
@@ -103,8 +116,22 @@ private:
 
     VkSurfaceKHR m_WindowSurface = VK_NULL_HANDLE;
     VkSwapchainKHR m_Swapchain   = VK_NULL_HANDLE;
-    int m_SwapchainWidth         = 0;
-    int m_SwapchainHeight        = 0;
+    /* The size it has, and the one that was asked (X11 gives the one of the window) */
+    int m_SwapchainWidth  = 0;
+    int m_SwapchainHeight = 0;
+    int m_AskedWidth      = 0;
+    int m_AskedHeight     = 0;
+    /* The last image presented to it, 0 if none or if the display took it (VK_KHR_present_wait) */
+    uint64_t m_PresentId      = 0;
+    uint64_t m_AwaitedPresent = 0;
+    bool m_PresentWait        = false;
+    /*
+        The display didn't take the frame before in time (since when), or
+        gave no image : it's asked again without waiting
+    */
+    bool m_Stalled          = false;
+    uint64_t m_StalledSince = 0;
+    bool m_NoImage          = false;
     /* It doesn't fit the window anymore : another one at the next present() */
     bool m_SwapchainStale = false;
     std::vector<Image> m_Images;
@@ -117,6 +144,9 @@ private:
     sk_sp<SkSurface> m_Surface;
     Damage m_Dirty;
     bool m_Presented = true;
+    /* Something was drawn in it since it was created, and Skia was told to draw what it has */
+    bool m_Drawn   = false;
+    bool m_Flushed = false;
 };
 
 } // namespace Graphics

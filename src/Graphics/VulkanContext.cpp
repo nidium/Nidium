@@ -41,8 +41,13 @@ const uint32_t kVersion = VK_API_VERSION_1_1;
 const VkFormat kFormat = VK_FORMAT_B8G8R8A8_UNORM;
 /* Copies the GPU can have to do, before waiting for it */
 const size_t kCommands = 3;
-/* In ns. The display gives an image back at each refresh, unless the window isn't shown */
-const uint64_t kAcquireTimeout = 100 * 1000 * 1000;
+/*
+    In ns. The display gives an image back at each refresh, unless the window isn't shown : what is waited
+    once, then it's asked without waiting until it answers
+*/
+const uint64_t kDisplayTimeout = 100 * 1000 * 1000;
+/* In ns. A display that didn't take a frame is given another one this often, through a new swapchain */
+const uint64_t kStalledRetry = 1000ull * 1000 * 1000;
 /* Over this number, the rectangles of a copy are done as one */
 const int kMaxCopies = 32;
 
@@ -96,6 +101,8 @@ struct VulkanContext::Functions
     NIDIUM_VK_INSTANCE_FUNCTIONS(X)
     NIDIUM_VK_DEVICE_FUNCTIONS(X)
 #undef X
+    /* VK_KHR_present_wait : null without it */
+    PFN_vkWaitForPresentKHR WaitForPresentKHR = nullptr;
 
     bool loadLibrary()
     {
@@ -156,6 +163,9 @@ struct VulkanContext::Device
     /* Keeps the structures |m_Features| is chained to */
     skgpu::VulkanPreferredFeatures m_Preferred;
     VkPhysicalDeviceFeatures2 m_Features = {};
+    /* Ours, at the end of the chain of m_Features when the device has them */
+    VkPhysicalDevicePresentIdFeaturesKHR m_PresentId     = {};
+    VkPhysicalDevicePresentWaitFeaturesKHR m_PresentWait = {};
     std::vector<const char *> m_InstanceExtensions;
     std::vector<const char *> m_DeviceExtensions;
     skgpu::VulkanExtensions m_Extensions;
@@ -393,6 +403,39 @@ bool VulkanContext::createDevice()
     device.m_DeviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     device.m_Preferred.addFeaturesToEnable(device.m_DeviceExtensions, device.m_Features);
 
+    /* To know when the display took a frame (see canPresent()) : asked apart, the chain above is the one of Skia */
+    bool presentId = false, presentWait = false;
+
+    for (const VkExtensionProperties &name : extensions) {
+        presentId   = presentId || strcmp(name.extensionName, VK_KHR_PRESENT_ID_EXTENSION_NAME) == 0;
+        presentWait = presentWait || strcmp(name.extensionName, VK_KHR_PRESENT_WAIT_EXTENSION_NAME) == 0;
+    }
+
+    if (presentId && presentWait) {
+        VkPhysicalDeviceFeatures2 has = {};
+
+        device.m_PresentId.sType   = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
+        device.m_PresentId.pNext   = &device.m_PresentWait;
+        device.m_PresentWait.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR;
+        has.sType                  = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        has.pNext                  = &device.m_PresentId;
+
+        m_Vk->GetPhysicalDeviceFeatures2(device.m_PhysicalDevice, &has);
+
+        if (device.m_PresentId.presentId && device.m_PresentWait.presentWait) {
+            VkBaseOutStructure *last = reinterpret_cast<VkBaseOutStructure *>(&device.m_Features);
+
+            while (last->pNext) {
+                last = last->pNext;
+            }
+
+            last->pNext = reinterpret_cast<VkBaseOutStructure *>(&device.m_PresentId);
+            device.m_DeviceExtensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+            device.m_DeviceExtensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+            m_PresentWait = true;
+        }
+    }
+
     float priority                = 1;
     VkDeviceQueueCreateInfo queue = {};
 
@@ -418,6 +461,12 @@ bool VulkanContext::createDevice()
     }
 
     m_Vk->GetDeviceQueue(device.m_Device, device.m_QueueFamily, 0, &device.m_Queue);
+
+    if (m_PresentWait) {
+        m_Vk->WaitForPresentKHR = reinterpret_cast<PFN_vkWaitForPresentKHR>(
+            m_Vk->GetDeviceProcAddr(device.m_Device, "vkWaitForPresentKHR"));
+        m_PresentWait = m_Vk->WaitForPresentKHR != nullptr;
+    }
 
     ndm_logf(NDM_LOG_INFO, "VulkanContext", "Vulkan device : %s", chosen.deviceName);
 
@@ -616,6 +665,10 @@ bool VulkanContext::createSwapchain(int width, int height)
 
     m_SwapchainWidth  = static_cast<int>(size.width);
     m_SwapchainHeight = static_cast<int>(size.height);
+    m_AskedWidth      = width;
+    m_AskedHeight     = height;
+    m_PresentId       = 0;
+    m_AwaitedPresent  = 0;
     m_SwapchainStale  = false;
 
     return true;
@@ -648,14 +701,16 @@ bool VulkanContext::acquire(uint32_t *index, VkSemaphore semaphore)
 
     /* Twice : with the swapchain there is, then with a new one if it doesn't fit the window anymore */
     for (int i = 0; i < 2; i++) {
-        if ((m_Swapchain == VK_NULL_HANDLE || m_SwapchainStale || m_SwapchainWidth != width
-             || m_SwapchainHeight != height)
+        /* The size that was asked : X11 gives the one of the window, which can be another for a few frames */
+        if ((m_Swapchain == VK_NULL_HANDLE || m_SwapchainStale || m_AskedWidth != width
+             || m_AskedHeight != height)
             && !this->createSwapchain(width, height)) {
             return false;
         }
 
-        VkResult result = m_Vk->AcquireNextImageKHR(m_Device->m_Device, m_Swapchain, kAcquireTimeout,
-                                                    semaphore, VK_NULL_HANDLE, index);
+        VkResult result = m_Vk->AcquireNextImageKHR(m_Device->m_Device, m_Swapchain,
+                                                    m_Stalled || m_NoImage ? 0 : kDisplayTimeout, semaphore,
+                                                    VK_NULL_HANDLE, index);
 
         switch (result) {
             case VK_SUBOPTIMAL_KHR:
@@ -663,13 +718,15 @@ bool VulkanContext::acquire(uint32_t *index, VkSemaphore semaphore)
                 m_SwapchainStale = true;
                 return true;
             case VK_SUCCESS:
+                m_NoImage = false;
                 return true;
             case VK_ERROR_OUT_OF_DATE_KHR:
                 m_SwapchainStale = true;
                 break;
             case VK_TIMEOUT:
             case VK_NOT_READY:
-                /* Not displayed : what changed is kept for the next frame */
+                /* Not displayed : what changed is kept, see presentPending() */
+                m_NoImage = true;
                 return false;
             default:
                 ndm_logf(NDM_LOG_ERROR, "VulkanContext", "No image for the window (%d)", result);
@@ -717,6 +774,7 @@ sk_sp<SkSurface> VulkanContext::nextSurface(GrDirectContext *gr, SkRegion *dirty
         SkImageInfo info = SkImageInfo::Make(width, height, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
 
         m_Surface = SkSurfaces::RenderTarget(gr, skgpu::Budgeted::kNo, info, 0, kTopLeft_GrSurfaceOrigin, &props);
+        m_Drawn   = false;
 
         if (!m_Surface) {
             ndm_logf(NDM_LOG_ERROR, "VulkanContext", "Can't create an image of %dx%d", width, height);
@@ -727,6 +785,8 @@ sk_sp<SkSurface> VulkanContext::nextSurface(GrDirectContext *gr, SkRegion *dirty
     }
 
     m_Presented = false;
+    m_Flushed   = false;
+    m_Drawn     = true;
 
     if (dirty) {
         *dirty = m_Dirty.get(width, height);
@@ -806,6 +866,61 @@ void VulkanContext::recordCopy(VkCommandBuffer commands, VkImage ours, VkImageLa
                              nullptr, 0, nullptr, 1, &barrier);
 }
 
+bool VulkanContext::canPresent()
+{
+    /* A window that says it isn't shown : what it's given is for nobody */
+    if (SDL_GetWindowFlags(m_Window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) {
+        return false;
+    }
+
+    /*
+        One that doesn't say : the display hasn't taken the frame before. It's
+        what paces the frames when the window is shown (a refresh at most).
+        Not asked to a swapchain this frame replaces (another size).
+    */
+    if (m_AwaitedPresent != 0 && m_Swapchain != VK_NULL_HANDLE && !m_SwapchainStale
+        && m_AskedWidth == m_Surface->width() && m_AskedHeight == m_Surface->height()) {
+        VkResult result = m_Vk->WaitForPresentKHR(m_Device->m_Device, m_Swapchain, m_AwaitedPresent,
+                                                  m_Stalled ? 0 : kDisplayTimeout);
+
+        if (result == VK_TIMEOUT) {
+            uint64_t now = SDL_GetTicksNS();
+
+            if (!m_Stalled) {
+                m_Stalled      = true;
+                m_StalledSince = now;
+            }
+
+            if (now - m_StalledSince < kStalledRetry) {
+                return false;
+            }
+
+            /*
+                The display can have dropped the frame without a word (a
+                compositor does when its output is turned off) : nothing
+                would ever be presented again. A new swapchain doesn't wait
+                for the frames of the one before, and takes this one at once.
+            */
+            m_StalledSince   = now;
+            m_SwapchainStale = true;
+            m_AwaitedPresent = 0;
+
+            return true;
+        }
+
+        if (result < 0) {
+            /* Lost, or out of date : another swapchain */
+            m_SwapchainStale = true;
+        }
+
+        m_Stalled = false;
+    }
+
+    m_AwaitedPresent = 0;
+
+    return true;
+}
+
 void VulkanContext::present(GrDirectContext *gr)
 {
     if (!m_Surface || m_Presented || !gr) {
@@ -819,8 +934,15 @@ void VulkanContext::present(GrDirectContext *gr)
         give the image the layout of a copy : it would do it without knowing
         what comes next, and nothing could then wait for the end of it.
     */
-    gr->flush(m_Surface.get(), GrFlushInfo());
-    gr->submit();
+    if (!m_Flushed) {
+        gr->flush(m_Surface.get(), GrFlushInfo());
+        gr->submit();
+        m_Flushed = true;
+    }
+
+    if (!this->canPresent()) {
+        return;
+    }
 
     GrVkImageInfo ours;
     GrBackendTexture texture
@@ -884,6 +1006,15 @@ void VulkanContext::present(GrDirectContext *gr)
     image.m_Damage.clear();
 
     VkPresentInfoKHR present = {};
+    VkPresentIdKHR id        = {};
+    uint64_t presentId       = m_PresentId + 1;
+
+    if (m_PresentWait) {
+        id.sType          = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
+        id.swapchainCount = 1;
+        id.pPresentIds    = &presentId;
+        present.pNext     = &id;
+    }
 
     present.sType              = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present.waitSemaphoreCount = 1;
@@ -900,6 +1031,11 @@ void VulkanContext::present(GrDirectContext *gr)
     } else if (result != VK_SUCCESS) {
         ndm_logf(NDM_LOG_ERROR, "VulkanContext", "Can't display a frame (%d)", result);
         m_SwapchainStale = true;
+    }
+
+    if (m_PresentWait && result >= 0) {
+        m_PresentId      = presentId;
+        m_AwaitedPresent = presentId;
     }
 
     Interface::FrameTrace::Count(Interface::FrameTrace::Presents);

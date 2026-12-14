@@ -373,6 +373,8 @@ public:
 
     /* Show the frame that was drawn */
     void present();
+    /* Show the one that couldn't be (WindowRenderer::presentPending()), if any */
+    void presentPending();
 
     SDL_GLContext createSharedContext(bool webgl = false);
 
