@@ -58,6 +58,7 @@ else()
     set(metal OFF)
 endif()
 option(NIDIUM_METAL "Frontend: draw with Metal instead of OpenGL (macOS only)" ${metal})
+option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only, without WebGL)" OFF)
 # WebGPU is Dawn, the implementation of Chrome, on Metal : only on macOS for now (Linux needs its Vulkan
 # backend, and a way to give its textures to Skia)
 option(NIDIUM_WEBGPU "Frontend: WebGPU (macOS only)" ${APPLE})

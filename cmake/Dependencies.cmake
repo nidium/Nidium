@@ -214,6 +214,16 @@ nidium_dependency(harfbuzz VERSION 13.1.0
     URL https://github.com/harfbuzz/harfbuzz/archive/9cb1fee51069b206effb4736e443b038d230789d.tar.gz
     SHA256 3452a7e5d7297d8526ae4bcc59c9913b9141cc3bc45204d250016e5ba528e612)
 
+# The allocator of the Vulkan backend of Skia (Linux), at the commit Skia m159 uses : a header,
+# cmake/skia compiles it in libskia.a
+set(skia_vulkan)
+if(NOT APPLE)
+    nidium_dependency(vulkanmemoryallocator VERSION eb744ea7
+        URL https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7.tar.gz
+        SHA256 882fcdc62506062c8f7b1e05194ac9d71b7df52ddf10d51d6bd31ce1eb8717a2)
+    set(skia_vulkan vulkanmemoryallocator)
+endif()
+
 # Skia and ANGLE : the same branch of Chrome (m159 is chromium/8154), from their mirrors
 # on GitHub because the archives of googlesource.com aren't stable.
 set(skia_url https://github.com/google/skia/archive/0cd6a16081498b2188f2ddb680e7d17f2e951fe5.tar.gz)
@@ -248,6 +258,9 @@ endif()
 # of SpiderMonkey)
 string(CONCAT skia_text " -DHARFBUZZ_SRC='${NIDIUM_DEPS_DIR}/harfbuzz'"
     " -DICU_SRC='${NIDIUM_DEPS_DIR}/spidermonkey/intl/icu/source'")
+if(skia_vulkan)
+    string(APPEND skia_text " -DVMA_SRC='${NIDIUM_DEPS_DIR}/vulkanmemoryallocator'")
+endif()
 nidium_dependency(skia VERSION m159
     URL ${skia_url}
     SHA256 ${skia_sha256}
@@ -256,7 +269,7 @@ nidium_dependency(skia VERSION m159
     BUILD_DIR ${skia_out}
     BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"
           "${cmake_build}"
-    DEPENDS harfbuzz
+    DEPENDS harfbuzz ${skia_vulkan}
     WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
     LIBRARIES ${skia_out}/libskia.a
     LINK ${skia_link})

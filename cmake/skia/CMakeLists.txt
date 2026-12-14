@@ -5,7 +5,7 @@
 # Build libskia.a for macOS and Linux without GN, depot_tools nor skia's third party
 # dependencies. The lists of files come from skia's own .gni files, what is built is
 # skia_component("skia") of skia/BUILD.gn with :
-#   - Ganesh on OpenGL and, on Apple platforms, on Metal as GPU backends
+#   - Ganesh on OpenGL and on Metal (macOS) or Vulkan (Linux) as GPU backends
 #   - the fonts of CoreText (macOS), or of FreeType and fontconfig (Linux)
 #   - images decoded and encoded by CoreGraphics (macOS), or by the libpng, libjpeg and
 #     libwebp of the system (Linux)
@@ -15,7 +15,8 @@
 #   - no PDF, SVG, XML, skottie, ...
 #
 # usage: cmake -G Ninja -DSKIA_SRC=path/to/skia -DHARFBUZZ_SRC=path/to/harfbuzz
-#              -DICU_SRC=path/to/icu/source path/to/this/dir
+#              -DICU_SRC=path/to/icu/source -DVMA_SRC=path/to/vulkanmemoryallocator (Linux)
+#              path/to/this/dir
 
 cmake_minimum_required(VERSION 3.20)
 if(APPLE)
@@ -30,6 +31,7 @@ endif()
 
 set(SKIA_SRC "" CACHE PATH "Root of the skia sources")
 set(HARFBUZZ_SRC "" CACHE PATH "Root of the HarfBuzz sources")
+set(VMA_SRC "" CACHE PATH "Root of the sources of the Vulkan Memory Allocator (Linux)")
 set(ICU_SRC "" CACHE PATH "The source directory of ICU (only its bidi files are built)")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -126,6 +128,19 @@ if(APPLE)
     target_sources(skia PRIVATE ${METAL_SOURCES})
     target_compile_options(skia PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
     set_target_properties(skia PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+endif()
+
+# The Vulkan backend of Ganesh (SK_VULKAN in SkUserConfig.h) : "skia_use_vulkan" and "skia_use_vma" in
+# BUILD.gn. The headers of Vulkan are the ones of Skia, and its functions are given by nidium
+if(NOT APPLE)
+    gni_sources(VULKAN_SOURCES
+        gn/gpu.gni:skia_shared_vk_sources
+        gn/gpu.gni:skia_gpu_vk_private
+        gn/gpu.gni:skia_vma_sources)
+    target_sources(skia PRIVATE ${VULKAN_SOURCES}
+        ${SKIA_SRC}/src/gpu/vk/vulkanmemoryallocator/VulkanMemoryAllocatorWrapper.cpp)
+    target_compile_definitions(skia PRIVATE SK_USE_INTERNAL_VULKAN_HEADERS)
+    target_include_directories(skia PRIVATE ${SKIA_SRC}/include/third_party/vulkan ${VMA_SRC}/include)
 endif()
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")

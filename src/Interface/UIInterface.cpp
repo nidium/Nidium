@@ -31,6 +31,9 @@
 #ifdef NIDIUM_METAL
 #include "Graphics/MetalContext.h"
 #endif
+#ifdef NIDIUM_VULKAN
+#include "Graphics/VulkanContext.h"
+#endif
 #include "Binding/JSWindow.h"
 #include "SDL_keycode_translate.h"
 
@@ -127,7 +130,11 @@ bool UIInterface::createWindow(int width, int height)
             it.
         */
         m_Win = SDL_CreateWindow("nidium", width, height,
+#ifdef NIDIUM_VULKAN
+                                 SDL_WINDOW_VULKAN | hidden);
+#else
                                  SDL_WINDOW_OPENGL | hidden);
+#endif
 #else
         m_Win = SDL_CreateWindow(
             "nidium", width, height,
@@ -148,6 +155,11 @@ bool UIInterface::createWindow(int width, int height)
 #ifdef NIDIUM_METAL
         /* No OpenGL context : the window is a layer of Metal */
         if ((m_Renderer = Graphics::MetalContext::Create(m_Win)) == NULL) {
+            return false;
+        }
+#elif defined(NIDIUM_VULKAN)
+        /* No OpenGL context either */
+        if ((m_Renderer = Graphics::VulkanContext::Create(m_Win)) == NULL) {
             return false;
         }
 #else

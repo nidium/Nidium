@@ -36,6 +36,8 @@
 #define SK_FONTMGR_CORETEXT_AVAILABLE
 #define SK_TYPEFACE_FACTORY_CORETEXT
 #else
+// The Vulkan backend of Ganesh, next to the OpenGL one
+#define SK_VULKAN
 // The boundaries and the bidi of ICU (the one of SpiderMonkey)
 #define SK_UNICODE_ICU_IMPLEMENTATION
 // The fonts of fontconfig, read by FreeType
