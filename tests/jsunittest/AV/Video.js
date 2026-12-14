@@ -163,6 +163,13 @@ Tests.registerAsync("Video.position back from the end", function(next) {
     VideoShows(() => { video.position = 5.2; }, 5.2, next);
 }, 5000);
 
+Tests.registerAsync("Video.position back from the end, a while after", function(next) {
+    // Once the end was reached and nothing is left to decode
+    VideoShows(() => { video.position = 6.99; }, 6.96, () => {
+        setTimeout(() => VideoShows(() => { video.position = 5.2; }, 5.2, next), 100);
+    });
+}, 5000);
+
 Tests.registerAsync("Video.stop", function(next) {
     video.addEventListener("stop", function() {
         video.removeEventListener("stop");

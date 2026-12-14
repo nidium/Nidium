@@ -642,11 +642,14 @@ void Video::displayFrame()
     }
 
     Frame frame;
+    /* Asked before looking for a picture : a seek that is done has given one */
+    bool seeking = m_DoSemek;
 
     if (!this->peekFrame(&frame, 0)) {
         NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
 
-        if (m_Eof) {
+        /* Until the decode thread does the seek, the end is the one of before */
+        if (m_Eof && !seeking) {
             DPRINT("No frame, eof reached\n");
             this->sendEvent(SOURCE_EVENT_EOF, 0, false);
         } else {
