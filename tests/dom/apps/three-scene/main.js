@@ -7,11 +7,12 @@
 /*
     three.js from npm, as published, drawing with WebGPU in a <canvas>. Its WebGPU renderer falls
     back to WebGL 2 without saying so when something of WebGPU is missing : the "backend" stage
-    checks which one it has. Prints one line :
+    checks which one it has. In a build without WebGPU that has WebGL 2 (Linux), that fallback is
+    what is tested. Prints one line :
 
         TARGET three-scene <passed>/<total> [FAILED <stage>: <reason>]
 
-    or "TARGET three-scene SKIPPED <reason>" in a build without WebGPU.
+    or "TARGET three-scene SKIPPED <reason>" in a build that has neither.
 */
 
 const STAGES = ["load", "backend", "render", "pixels", "lights", "texture", "pictures", "animation", "resize"];
@@ -56,9 +57,10 @@ function expect(what, got, expected) {
 }
 
 async function run() {
-    if (navigator.gpu === undefined) {
-        /* It would try WebGL 2, which nidium doesn't have */
-        throw new Error("SKIPPED this build has no WebGPU");
+    const webgpu = navigator.gpu !== undefined;
+
+    if (!webgpu && typeof WebGL2RenderingContext == "undefined") {
+        throw new Error("SKIPPED this build has neither WebGPU nor WebGL 2");
     }
 
     /* {{{ load */
@@ -82,15 +84,20 @@ async function run() {
 
     await renderer.init();
 
-    expect("its backend is WebGPU", renderer.backend.isWebGPUBackend === true, true);
-
-    const device = renderer.backend.device;
     const problems = [];
 
-    expect("with a device", device instanceof GPUDevice, true);
-    device.addEventListener("uncapturederror", (event) => {
-        problems.push(event.error.message);
-    });
+    if (webgpu) {
+        expect("its backend is WebGPU", renderer.backend.isWebGPUBackend === true, true);
+
+        const device = renderer.backend.device;
+
+        expect("with a device", device instanceof GPUDevice, true);
+        device.addEventListener("uncapturederror", (event) => {
+            problems.push(event.error.message);
+        });
+    } else {
+        expect("its backend is WebGL 2", renderer.backend.isWebGLBackend === true, true);
+    }
 
     const noProblem = (what) => {
         if (problems.length) {

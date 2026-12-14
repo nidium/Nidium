@@ -156,6 +156,18 @@ function install() {
 
     expose("Image", Image);
 
+    /*
+        Nothing makes an ImageBitmap (there is no createImageBitmap()) : the interface is there for
+        what asks whether a picture is one, as three.js does for the textures of its WebGL 2 renderer
+    */
+    class ImageBitmap {
+        constructor() {
+            throw new TypeError("Illegal constructor");
+        }
+    }
+
+    expose("ImageBitmap", ImageBitmap);
+
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
 
     for (const name of Object.keys(css.interfaces)) {
