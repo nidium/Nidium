@@ -217,7 +217,7 @@ bool UIInterface::createWindow(int width, int height)
     scrolls the one that can (CanvasHandler::handleScroll()), and a mousewheel
     event, which is the "wheel" of the DOM.
 */
-void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int flags)
+void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int flags, bool wheel)
 {
     if (!m_NidiumCtx) {
         return;
@@ -233,7 +233,7 @@ void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int
 
     m_NidiumCtx->getInputHandler()->pushEvent(ev);
 
-    if (dx != 0 || dy != 0) {
+    if (wheel && (dx != 0 || dy != 0)) {
         JSWindow *window = JSWindow::GetObject(m_NidiumCtx->getNJS());
 
         if (window) {
@@ -287,48 +287,25 @@ void UIInterface::handleEvent(const SDL_Event *event)
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_DOWN:
         case SDL_EVENT_FINGER_UP: {
-            return;
-#ifdef TARGET_OS_MAC
-            // Don't handle touch events on OSX for now
-            return;
-#endif
-            int width, height;
-            InputHandler *inputHandler        = m_NidiumCtx->getInputHandler();
-            InputTouch::TouchID touchID       = event->tfinger.fingerID;
-            std::shared_ptr<InputTouch> touch = inputHandler->getKnownTouch(touchID);
-
-            this->getScreenSize(&width, &height);
-
             /*
-                The positions returned by SDL are relative to the view. It's
-                possible for a touch start or end event to be received with
-                a position slightly outside the bounds of the view.
+                A finger on a touch screen : what it does to what scrolls
+                (TouchScroll). A trackpad says where its fingers are too, and
+                isn't one : what they scroll comes as a wheel.
             */
-            float normalizedX = nidium_clamp(event->tfinger.x, 0.0, 1.0);
-            float normalizedY = nidium_clamp(event->tfinger.y, 0.0, 1.0);
-
-            int x = (normalizedX * width) / pixelRatio;
-            int y = (normalizedY * height) / pixelRatio;
-
-            InputEvent::Type eventType = InputEvent::kTouchMove_Type;
-            if (event->type != SDL_EVENT_FINGER_MOTION) {
-                eventType = event->type == SDL_EVENT_FINGER_UP
-                                ? InputEvent::kTouchEnd_Type
-                                : InputEvent::kTouchStart_Type;
+            if (SDL_GetTouchDeviceType(event->tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) {
+                break;
             }
 
-            if (eventType == InputEvent::kTouchStart_Type) {
-                assert(!touch);
-                touch.reset(new InputTouch(x, y, touchID));
-                inputHandler->addKnownTouch(touch);
-            } else if (eventType == InputEvent::kTouchEnd_Type) {
-                inputHandler->rmKnownTouch(touchID);
-            }
+            int width = 0, height = 0;
 
-            InputEvent ev(eventType, x, y);
-            ev.setTouch(touch);
+            SDL_GetWindowSize(m_Win, &width, &height);
 
-            inputHandler->pushEvent(ev);
+            /* SDL says where it is from 0 to 1 across the window, a little out of it at times */
+            m_TouchScroll.finger(event->type == SDL_EVENT_FINGER_DOWN
+                                     ? TouchScroll::kDown
+                                     : (event->type == SDL_EVENT_FINGER_UP ? TouchScroll::kUp : TouchScroll::kMotion),
+                                 event->tfinger.fingerID, nidium_clamp(event->tfinger.x, 0.0f, 1.0f) * width,
+                                 nidium_clamp(event->tfinger.y, 0.0f, 1.0f) * height - NIDIUM_TITLEBAR_HEIGHT);
         } break;
         case SDL_EVENT_TEXT_EDITING:
             if (window && event->edit.text) {
@@ -360,6 +337,10 @@ void UIInterface::handleEvent(const SDL_Event *event)
 
             break;
         case SDL_EVENT_MOUSE_MOTION:
+            if (event->motion.which == SDL_TOUCH_MOUSEID && !m_TouchScroll.passes(TouchScroll::kMove)) {
+                break;
+            }
+
             if (window) {
                 int x = event->motion.x;
                 int y = event->motion.y;
@@ -384,6 +365,12 @@ void UIInterface::handleEvent(const SDL_Event *event)
         }
         case SDL_EVENT_MOUSE_BUTTON_UP:
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            /* The ones SDL makes of a finger : not for the application while that finger scrolls */
+            if (event->button.which == SDL_TOUCH_MOUSEID
+                && !m_TouchScroll.passes(event->button.down ? TouchScroll::kPress : TouchScroll::kRelease)) {
+                break;
+            }
+
             if (window) {
                 int x = event->button.x;
                 int y = event->button.y;
@@ -561,6 +548,9 @@ void UIInterface::tick(uint64_t frameTime)
 
         gotEvents = true;
     }
+
+    /* What a finger scrolled goes on once it left */
+    uii->m_TouchScroll.tick();
 
     if (uii->m_DoRefresh) {
         uii->hitRefresh();

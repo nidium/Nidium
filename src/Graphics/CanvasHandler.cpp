@@ -1567,6 +1567,10 @@ void CanvasHandler::handleScroll(InputEvent *ev)
         }
 
         inputHandler->setCurrentScrollHandler(target);
+
+        if (gesture) {
+            inputHandler->scrollGestureStarted();
+        }
     }
 
     if (target) {

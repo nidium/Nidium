@@ -57,7 +57,8 @@ public:
     void resized(int width, int height);
     void mouseWheel(double xrel, double yrel, int x, int y);
     void mouseMove(int x, int y, int xrel, int yrel);
-    void mouseClick(int x, int y, int state, int button, int clicks);
+    /* |cancelled| : a release that isn't the end of a click (what was pressed is scrolled instead) */
+    void mouseClick(int x, int y, int state, int button, int clicks, bool cancelled = false);
     void systemMenuClicked(const char *id);
     bool onHardwareKey(Frontend::InputEvent::Type evType);
 

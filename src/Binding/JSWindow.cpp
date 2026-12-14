@@ -455,7 +455,7 @@ bool JSWindow::onHardwareKey(InputEvent::Type evType)
     return false;
 }
 
-void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
+void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, bool cancelled)
 {
 #define EVENT_PROP(name, val)                 \
     JS_DefineProperty(m_Cx, event, name, val, \
@@ -470,6 +470,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
                   x, y);
 
     ev.setData(0, button);
+    ev.setData(1, cancelled ? 1 : 0);
 
     nctx->getInputHandler()->pushEvent(ev);
 
@@ -478,7 +479,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
         clicks receiv the number of successive clicks.
         Only trigger for even number on release.
     */
-    if (clicks % 2 == 0 && !state) {
+    if (clicks % 2 == 0 && !state && !cancelled) {
         InputEvent dcEv(InputEvent::kMouseDoubleClick_Type, x, y);
 
         dcEv.setData(0, button);
@@ -492,6 +493,12 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks)
     EVENT_PROP("clientX", xv);
     EVENT_PROP("clientY", yv);
     EVENT_PROP("which", bv);
+
+    if (cancelled) {
+        JS::RootedValue cv(m_Cx, JS::TrueValue());
+
+        EVENT_PROP("cancelled", cv);
+    }
 
     JS::RootedValueArray<1> jevent(m_Cx);
     jevent[0].setObjectOrNull(event);

@@ -2501,6 +2501,11 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 case InputEvent::kMouseDoubleClick_Type:
                 case InputEvent::kMouseClickRelease_Type:
                     obj.set("which", msg.m_Args[4].toInt());
+
+                    /* A release that isn't the end of a click : see JSWindow::mouseClick() */
+                    if (evtype == InputEvent::kMouseClickRelease_Type && msg.m_Args[5].toInt() != 0) {
+                        obj.set("cancelled", true);
+                    }
                     break;
                 case InputEvent::kMouseDrag_Type:
                 case InputEvent::kMouseDragStart_Type:

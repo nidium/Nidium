@@ -14,6 +14,8 @@
 
 #include <vector>
 
+#include "Interface/TouchScroll.h"
+
 #define NIDIUM_WINDOWPOS_UNDEFINED_MASK 0xFFFFFFF0
 #define NIDIUM_WINDOWPOS_CENTER_MASK 0xFFFFFFF1
 
@@ -347,7 +349,8 @@ public:
 
     virtual void handleEvent(const SDL_Event *ev);
     /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
-    void scrollWheel(int x, int y, double dx, double dy, int state, int flags);
+    /* |wheel| : false when it isn't a wheel for the application (its "wheel" event), only what scrolls */
+    void scrollWheel(int x, int y, double dx, double dy, int state, int flags, bool wheel = true);
 
     virtual void quit();
 
@@ -504,6 +507,8 @@ protected:
     UIConsole *m_Console;
     SDL_GLContext m_MainGLCtx;
     Graphics::WindowRenderer *m_Renderer = nullptr;
+    /* The fingers of a touch screen */
+    TouchScroll m_TouchScroll{ this };
     /* Size of m_FrameBuffer, in bytes */
     size_t m_FrameBufferSize = 0;
     SystemMenu m_SystemMenu;

@@ -256,6 +256,20 @@ public:
         this->m_CurrentScrollHandler = handler;
     }
 
+    /*
+        How many gestures were given what they scroll, or nothing : a start
+        that was pushed is dispatched a frame or two later, this tells when
+    */
+    void scrollGestureStarted()
+    {
+        m_ScrollGestures++;
+    }
+
+    uint64_t getScrollGestures() const
+    {
+        return m_ScrollGestures;
+    }
+
     Graphics::CanvasHandler *getCurrentScrollHandler() {
         return this->m_CurrentScrollHandler;
     }
@@ -306,6 +320,7 @@ private:
     std::vector<Graphics::CanvasHandler *> m_CurrentTouchedHandler {};
     Graphics::CanvasHandler *m_CurrentClickedHandler = nullptr;
     Graphics::CanvasHandler *m_CurrentScrollHandler  = nullptr;
+    uint64_t m_ScrollGestures                        = 0;
 };
 
 }

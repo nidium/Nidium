@@ -3653,10 +3653,16 @@ class Display {
                 this.setState("active", this.active, new Set());
                 this.active = new Set();
 
-                this.fire(target, "pointerup", native, { button, detail: this.clicks });
+                /*
+                    A finger that pressed something and then scrolled what it's in : the press is
+                    let go and nothing is clicked. "pointercancel" is what the web says then.
+                */
+                const cancelled = Boolean(native.cancelled);
+
+                this.fire(target, cancelled ? "pointercancel" : "pointerup", native, { button, detail: this.clicks });
                 this.fire(target, "mouseup", native, { button, detail: this.clicks });
 
-                if (down !== null && down.isConnected) {
+                if (!cancelled && down !== null && down.isConnected) {
                     /* A click is for what has both the element pressed and the one released */
                     let common = target;
 
