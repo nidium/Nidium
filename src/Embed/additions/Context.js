@@ -5,15 +5,16 @@
 */
 
 {
+    // The types of OpenGL : WebGLRenderingContext has them, but a build can be without WebGL
     let MapFunc = new Map([
-        [WebGLRenderingContext.FLOAT, "uniform1f"],
-        [WebGLRenderingContext.FLOAT_VEC2, "uniform2fv"],
-        [WebGLRenderingContext.FLOAT_VEC3, "uniform3fv"],
-        [WebGLRenderingContext.FLOAT_VEC4, "uniform4fv"],
-        [WebGLRenderingContext.INT, "uniform1i"],
-        [WebGLRenderingContext.INT_VEC2, "uniform2iv"],
-        [WebGLRenderingContext.INT_VEC3, "uniform3iv"],
-        [WebGLRenderingContext.INT_VEC4, "uniform4iv"],
+        [0x1406 /* FLOAT */, "uniform1f"],
+        [0x8B50 /* FLOAT_VEC2 */, "uniform2fv"],
+        [0x8B51 /* FLOAT_VEC3 */, "uniform3fv"],
+        [0x8B52 /* FLOAT_VEC4 */, "uniform4fv"],
+        [0x1404 /* INT */, "uniform1i"],
+        [0x8B53 /* INT_VEC2 */, "uniform2iv"],
+        [0x8B54 /* INT_VEC3 */, "uniform3iv"],
+        [0x8B55 /* INT_VEC4 */, "uniform4iv"],
     ]);
 
     CanvasRenderingContext2D.prototype.setShaderFile = function(file) {
