@@ -105,8 +105,9 @@ function activeOf(doc) {
     }
 
     if (active[s_Doc] !== doc || !isConnected(active)) {
-        /* It was taken out of the document */
+        /* It was taken out of the document : it lost the focus without anything being asked */
         doc[s_Active] = null;
+        changed(active);
         return null;
     }
 

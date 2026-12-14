@@ -91,6 +91,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [vite.md](vite.md) | building an application with Vite and `vite-plugin-nidium` |
 | [native/canvas.md](native/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
 | [native/text.md](native/text.md) | `Paragraph`, `TextStyle`, fonts |
+| [native/style.md](native/style.md) | `StyleNode`: a tree of nodes and the selectors that match them, without a document |
 | [native/window.md](native/window.md) | `window`, `document`, `Image`, input, frame stats, environment variables |
 | [native/webgl.md](native/webgl.md) | WebGL 1 and 2 |
 | [native/webgpu.md](native/webgpu.md) | WebGPU |

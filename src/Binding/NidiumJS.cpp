@@ -38,6 +38,7 @@
 #include "Binding/JSDebugger.h"
 #include "Binding/JSGlobal.h"
 #include "Binding/JSDB.h"
+#include "Binding/JSStyleNode.h"
 #include "Binding/JSOS.h"
 #include "Binding/JSVM.h"
 #include "Binding/JSEvents.h"
@@ -914,6 +915,7 @@ void NidiumJS::loadGlobalObjects()
     JSDebug::RegisterObject(m_Cx);
     JSDebuggerCompartment::RegisterObject(m_Cx);
     JSDB::RegisterObject(m_Cx);
+    JSStyleNode::RegisterObject(m_Cx);
     JSOS::RegisterObject(m_Cx);
     JSVM::RegisterObject(m_Cx);
     JSEvent::RegisterObject(m_Cx);

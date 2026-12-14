@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 136 server tests pass, and 335 of the 337 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 144 server tests pass, and 343 of the 345 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -143,7 +143,7 @@ with `cts.expected` as `tests/dom/run.sh wpt` does with `wpt.expected`; `run.sh 
 pages of WebGL 2 on a WebGL 2 context and compares with `cts2.expected`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (108 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (124 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -204,6 +204,27 @@ Other tools:
   life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesHandle()`), never a pointer: the
   sources of `src/AV` send their events this way (`AVSourceEventInterface::setEventTarget()`). Messages are always
   given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
+- `src/Style`: a style engine that is C++ and the standard library only, and knows nothing of the DOM of
+  nidium (what is native must be useful to an application that doesn't use the DOM, and the DOM be one user
+  of it). What is there: `Style::Node`, a node of a tree with a name, an id,
+  classes, attributes and states (names are atoms, `Intern()`), which doesn't own its children; and
+  `Style::Selector`, a list of selectors parsed once (`Selector::Parse()`) and matched from the last
+  compound to the first (`match()` gives which selector of the list matched, for its specificity; `closest()`,
+  `first()`, `all()`). What is about the tree is answered there; any other pseudo-class is a state of the
+  node by its name (`:hover` is the state "hover"), asked to `Selector::Context::state` when the node doesn't
+  say. What HTML has of its own is given, not known: `Node::setFoldsCase()` (names compared in lowercase),
+  `Selector::SetInsensitiveAttributes()`. `Style::RuleSet` is rules: selectors known by the number they
+  were added as, with a layer, indexed by what their last compound asks (an id, a class, a name), and
+  `match(node)` gives the ones that apply in the order of the cascade (layer, specificity, order); what a
+  rule declares is kept by who adds it. JS has them as `StyleNode` and `StyleRules` (`Binding/JSStyleNode.cpp`, in every
+  context, documented in `docs/apps/native/style.md`): a node traces what it's in and what it has, so a tree
+  lasts as long as one of its nodes. Tests: `tests/gunittest/style.cpp` (the selectors),
+  `tests/jsunittest/Style/StyleNode.js`.
+  `RuleSet::signature()` is a number for what a node matches (the same for the nodes that match the same
+  rules by the same selectors: what is made of the rules is made once per number), `Node::setNamespace()`
+  tells apart the types that have the same name, and from JS `StyleRules.defineState(name, fn)` gives who
+  to ask for a state a node doesn't say (the function is called while a node is matched). The DOM is its
+  first user, for the rules an element matches (see Styles, in the DOM section: `NIDIUM_STYLE_MATCH`).
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
   `embed://`, `user://`, `private://`, ...
   `HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
@@ -1087,6 +1108,27 @@ count isn't a goal). Ask before adding what no target application uses.
   what the selectors read (`Index.*Features`: the element, its subtree, its siblings, everything for `:has()`)
   and queues it (`pending`, each element once per level: every child added under a rule like `:first-child`
   asks for all of them, and what displays the document takes the queue with `take()`).
+  The rules an element matches (`StyleEngine.match()`) are found one of two ways, which `NIDIUM_STYLE_MATCH`
+  chooses: `js` (`matchScript()`: the index of the engine and `selectors.js`) or `native`
+  (`matchNative()`: the style engine of nidium, `src/Style`, which knows nothing of this DOM). Without the
+  variable it's `native` when the engine of JS has no JIT (`NIDIUM_NO_JIT`) and `js` otherwise: with
+  the JIT, keeping the nodes takes back what the matching gives. `check` does both for each element and prints `[style] MISMATCH` with the element and the
+  two lists when they differ: run the suites of `tests/dom` with it after changing either (0 today).
+  What native needs: the rules, given to a `StyleRules` when the index is made (`buildNative()`: the
+  resolved text of each rule, its origin and layer as one number; `signature()` then gives a number for the
+  set of rules, whose entries and cache key are made once, `native.sets`); a rule it would read another
+  way (a namespace prefix, `:state()`) stays matched in JS and is merged (`native.fallback`); and a
+  `StyleNode` for each element (`element[s_Node]`, its `data` is the element), which follows what the
+  observer is told: made when an element is first put somewhere, with what it has (`nodesOf()`), moved
+  and removed with it (`mirrorInserted()`, `mirrorRemoved()`), given its id, its classes and only the
+  attributes the selectors read (`mirrorAttribute()`, `Index.selected`). When new rules read an attribute
+  the nodes don't have, or `:empty`, every node is made again from the document (`engine.mirror` is
+  another object: a node of the tree before isn't used). `:hover`, `:active`, `:focus` and `:focus-visible`
+  are states set on the nodes, from what the engine is told (`state()`, applied before the next match,
+  `settle()`); the other states of HTML (`:disabled`, `:checked`, `:link`, `:focus-within`, `:lang()`...)
+  are asked to `selectors.state()` when a selector wants them (`defineState()`). Whatever makes an
+  element focused, hovered or active without telling the engine is then a wrong style: `focus.js` tells
+  when a focused element is found out of its document.
   A resized window makes every style computed again (`StyleEngine.resized()`) only when the result of a media
   query of the rules changed (`Index.queries`) or a style has a length in `vw`, `vh`... (`cssvalues.usage`):
   new styles are new text styles, and every paragraph is then made and shaped again (32 ms a frame for the

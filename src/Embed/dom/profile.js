@@ -43,6 +43,9 @@ if (profile?.enabled) {
     timed(StyleEngine.prototype, ["compute", "derive", "pseudoStyle"], "dom: styles, computing");
     timed(StyleEngine.prototype, ["attribute", "inserted", "removed", "text", "state", "invalidate"],
           "dom: styles, what a change touches");
+    /* With the native engine (NIDIUM_STYLE_MATCH) : the nodes it matches, kept as the elements are */
+    timed(StyleEngine.prototype, ["mirrorInserted", "mirrorRemoved", "mirrorAttribute", "settle", "buildNative"],
+          "dom: styles, the nodes of the native engine");
 
     /* What the display does when it's told of a change, which the engine does first */
     timed(Display.prototype, ["inserted", "removed", "text", "attribute", "control", "frame"],

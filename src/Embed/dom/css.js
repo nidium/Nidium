@@ -1890,7 +1890,8 @@ const interfaces = {
 };
 
 const symbols = {
-    s_Rules, s_Parsed, s_Style, s_Media, s_Matches, s_Name, s_Disabled, s_Owner, s_Condition, s_Parent, s_Sheet
+    s_Rules, s_Parsed, s_Style, s_Media, s_Matches, s_Name, s_Disabled, s_Owner, s_Condition, s_Parent, s_Sheet,
+    s_Resolved
 };
 
 export { interfaces, hooks, parseSheet, createSheet, setText, createList, matchMedia, createMediaQueryList,

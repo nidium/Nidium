@@ -204,7 +204,7 @@ skip css/css-variables/variable-substitution-replaced-size.html
 0/36 css/css-variables/variables-animation-math-functions.html
 0/3 css/css-variables/variables-substitute-guaranteed-invalid.html
 0/3 css/css-variables/vars-border-shorthand-serialize.html
-9/13 css/cssom/adoptedstylesheets-cascade-order.html
+10/13 css/cssom/adoptedstylesheets-cascade-order.html
 0/3 css/cssom/adoptedstylesheets-modify-array-and-sheet.html
 0/1 css/cssom/adoptedstylesheets-observablearray-removal.html
 0/1 css/cssom/adoptedstylesheets-observablearray.html
@@ -294,7 +294,7 @@ skip css/cssom/cssstyledeclaration-mutationrecord-005.html
 0/3 css/cssom/CSSStyleSheet-constructable-baseURL.html
 1/1 css/cssom/CSSStyleSheet-constructable-cssRules.html
 0/1 css/cssom/CSSStyleSheet-constructable-disabled-regular-sheet-insertion.html
-0/4 css/cssom/CSSStyleSheet-constructable-duplicate.html
+2/4 css/cssom/CSSStyleSheet-constructable-duplicate.html
 0/3 css/cssom/CSSStyleSheet-constructable-invalidation.html
 2/2 css/cssom/CSSStyleSheet-constructable-replace-cssRules.html
 skip css/cssom/CSSStyleSheet-constructable-replace-on-regular-sheet.html

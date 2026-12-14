@@ -24,9 +24,10 @@ import * as styles from "./style.js";
 import * as css from "./css.js";
 import * as values from "./cssvalues.js";
 
-const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Doc, s_Observer } = tree.symbols;
+const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Doc, s_Observer, s_Attrs, s_IsHTML, s_Data }
+    = tree.symbols;
 const { getAttr } = tree.internals;
-const { s_Rules, s_Parsed, s_Style, s_Media, s_Matches, s_Name, s_Disabled, s_Condition } = css.symbols;
+const { s_Rules, s_Parsed, s_Style, s_Media, s_Matches, s_Name, s_Disabled, s_Condition, s_Resolved } = css.symbols;
 const { s_URL } = documents.symbols;
 const { DESCENDANT, CHILD } = selectors;
 
@@ -41,6 +42,97 @@ const s_SheetOf = Symbol("sheet");
 const s_Adopted = Symbol("adoptedStyleSheets");
 
 const UA = 0, AUTHOR = 1;
+
+/* {{{ The style engine of nidium */
+/*
+    The rules an element matches are asked to the style engine of nidium (src/Style : StyleRules,
+    and a StyleNode for each element), which knows nothing of this DOM : it's given the rules, a
+    tree of nodes that follows the one of the elements, and what the states of HTML are.
+
+    NIDIUM_STYLE_MATCH chooses : "native", "js" (matched here, by selectors.js), "check" (both, and
+    what differs is told : "[style] MISMATCH"). Without it : "native" where the engine of JS has no
+    JIT (NIDIUM_NO_JIT), where matching here costs much more, and "js" otherwise : with
+    the JIT the two cost the same for now, the nodes that have to follow the elements take what
+    the matching gives back.
+*/
+const matching = (() => {
+    if (typeof StyleRules != "function" || typeof StyleNode != "function") {
+        return "js";
+    }
+
+    const env = typeof process == "object" && process.env ? process.env : {};
+    const asked = env.NIDIUM_STYLE_MATCH;
+
+    if (asked === "js" || asked === "check" || asked === "native") {
+        return asked;
+    }
+
+    return env.NIDIUM_NO_JIT ? "native" : "js";
+})();
+
+/* The node of an element (its "data" is the element), and the tree it was made for */
+const s_Node = Symbol("styleNode");
+const s_Mirror = Symbol("mirror");
+/* An element that was told a state once : asked again when its node is made */
+const s_Stateful = Symbol("stateful");
+
+/* The states the engine is told, which are set on the nodes; the others are asked when a selector wants them */
+const toldStates = ["hover", "active", "focus", "focus-visible"];
+const askedStates = ["focus-within", "link", "any-link", "checked", "indeterminate", "default", "disabled", "enabled", "required",
+                     "optional", "read-write", "read-only", "placeholder-shown", "valid", "defined", "lang", "dir"];
+
+if (matching !== "js") {
+    StyleNode.setInsensitiveAttributes(selectors.insensitiveValues);
+}
+
+/* What a selector has that the native engine reads another way : such a rule is matched here */
+function nativeComplex(complex) {
+    for (const compound of complex.compounds) {
+        if (compound.ns !== undefined) {
+            return false;
+        }
+
+        if (compound.attrs !== null) {
+            for (const attr of compound.attrs) {
+                /* null : no prefix, which is for the attributes without namespace */
+                if (attr.ns !== null) {
+                    return false;
+                }
+            }
+        }
+
+        if (compound.pseudos !== null) {
+            for (const pseudo of compound.pseudos) {
+                if (pseudo.type === "state" || pseudo.type === "id" || pseudo.type === "anchor") {
+                    return false;
+                }
+
+                if (pseudo.list !== null && pseudo.list !== undefined && !pseudo.list.every(nativeComplex)) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+function nativeRule(rule) {
+    return rule[s_Parsed].every(nativeComplex);
+}
+
+function hasText(element) {
+    for (let node = element[s_First]; node !== null; node = node[s_Next]) {
+        const type = node[s_NodeType];
+
+        if ((type === 3 || type === 4) && node[s_Data].length > 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+/* }}} */
 
 /* {{{ The default stylesheet : https://html.spec.whatwg.org/multipage/rendering.html */
 const defaultSheetText = `
@@ -212,6 +304,10 @@ class Index {
     this.anonymous = 0;
     this.order = 0;
     this.declarations = new Map();
+    /* The rules in their order, each with the entries of its selectors : { rule, origin, layer, entries } */
+    this.natives = [];
+    /* The names of the attributes the selectors read, as written and in lowercase */
+    this.selected = new Set();
     }
 
     layer(parent, name) {
@@ -331,15 +427,21 @@ class Index {
 
     addStyleRule(rule, origin, layer) {
     const list = rule[s_Parsed];
+    const entries = [];
+
+    this.natives.push({ rule, origin, layer, entries });
 
     for (let i = 0; i < list.length; i++) {
         const complex = list[i];
         const entry = {
             id: ++entryId, complex, specificity: complex.specificity, order: ++this.order, layer, origin, rule,
-            lists: null
+            lists: null,
+            /* The selectors of one rule, where it is : a sheet that is there twice has its rules twice */
+            group: entries
         };
         const subject = complex.compounds[complex.compounds.length - 1];
 
+        entries.push(entry);
         this.features(complex);
 
         if (complex.pseudoElement !== null) {
@@ -391,6 +493,8 @@ class Index {
     if (compound.attrs !== null) {
         for (const attr of compound.attrs) {
             note(this.attributeFeatures, `${attr.name}`.toLowerCase(), level);
+            this.selected.add(`${attr.name}`);
+            this.selected.add(`${attr.name}`.toLowerCase());
         }
     }
 
@@ -1270,7 +1374,354 @@ class StyleEngine {
         /* The level each of them is there with : an element isn't queued twice for the same thing */
         this.queued = new Map();
         this.everything = false;
+        /* The rules given to the native engine : see buildNative() */
+        this.native = null;
+        /*
+            The tree of nodes that follows the elements : an object that changes when every node has to
+            be made again (null until the first rules), and what the nodes are given of the elements
+        */
+        this.mirror = null;
+        this.mirrored = new Set();
+        /* "class" or "id" as attributes ([class~=a]) */
+        this.mirrorsNames = false;
+        this.contents = false;
+        this.html = doc[s_IsHTML] === true;
+        /* The states that were told and aren't on the nodes yet : [element, name, element, name...] */
+        this.stale = [];
     }
+
+    /* {{{ The native engine : its rules, and the nodes of the elements */
+    /*
+        Gives the rules of the index to a StyleRules. A rule is known there by a number : |entries| has
+        the entries of its selectors. The rules it can't have are matched here (|fallback|).
+    */
+    buildNative(index) {
+        const rules = new StyleRules();
+        const native = { rules, entries: [], fallback: [], sets: [] };
+
+        for (const item of index.natives) {
+            let number = -1;
+
+            if (nativeRule(item.rule)) {
+                try {
+                    /* The origins, then the layers : what the entries are sorted by first */
+                    number = rules.add(item.rule[s_Resolved], item.origin * 0x100000 + item.layer.rank);
+                } catch (e) {
+                    number = -1;
+                }
+            }
+
+            if (number < 0) {
+                for (const entry of item.entries) {
+                    if (entry.complex.pseudoElement === null) {
+                        native.fallback.push(entry);
+                    }
+                }
+            } else {
+                native.entries[number] = item.entries;
+            }
+        }
+
+        for (const name of askedStates) {
+            rules.defineState(name, (node, argument) => selectors.state(node.data, name, argument));
+        }
+
+        this.native = native;
+
+        /* What the nodes need to have for these rules : when it's more than they have, they are made again */
+        let more = this.mirror === null;
+
+        for (const name of index.selected) {
+            if (!this.mirrored.has(name)) {
+                this.mirrored.add(name);
+                more = true;
+            }
+        }
+
+        this.mirrorsNames = this.mirrored.has("class") || this.mirrored.has("id");
+
+        if (index.pseudoFeatures.has("empty") && !this.contents) {
+            this.contents = true;
+            more = true;
+        }
+
+        if (more) {
+            this.mirror = {};
+
+            const root = this.doc.documentElement;
+
+            if (root !== null) {
+                this.nodesOf(root);
+            }
+        }
+    }
+
+    /* The node of |element| if it has one of the current tree */
+    nodeOf(element) {
+        return element[s_Mirror] === this.mirror ? element[s_Node] : undefined;
+    }
+
+    /*
+        Makes the node of |element|, with the ones of what it has, and returns it : a tree of its own
+        until it's put somewhere. What already has a node of this tree keeps it, with what is under.
+    */
+    nodesOf(element) {
+        const attrs = element[s_Attrs];
+        const token = this.mirror;
+        let id = null, classes = null, others = false;
+
+        if (attrs !== null) {
+            for (let i = 0; i < attrs.length; i++) {
+                const attr = attrs[i];
+
+                if (attr.ns === null) {
+                    const name = attr.name;
+
+                    if (name === "class") {
+                        classes = attr.value;
+                    } else if (name === "id") {
+                        id = attr.value;
+                    } else {
+                        others = true;
+                    }
+                }
+            }
+        }
+
+        const ns = element[s_NS];
+        const node = new StyleNode(element[s_Local], id, classes, ns === HTML_NS && this.html, element);
+
+        element[s_Node] = node;
+        element[s_Mirror] = token;
+
+        /* Elements of the same name aren't of the same type when they are from different namespaces */
+        if (ns !== HTML_NS) {
+            node.namespace = ns === null ? "(none)" : ns;
+        }
+
+        const mirrored = this.mirrored;
+
+        if (attrs !== null && (others || this.mirrorsNames) && mirrored.size > 0) {
+            for (let i = 0; i < attrs.length; i++) {
+                const attr = attrs[i];
+
+                if (attr.ns === null && mirrored.has(attr.local)) {
+                    node.setAttribute(attr.local, attr.value);
+                }
+            }
+        }
+
+        if (element[s_Stateful] === true) {
+            for (const name of toldStates) {
+                this.stale.push(element, name);
+            }
+        }
+
+        let child = element[s_First];
+
+        if (child !== null) {
+            let content = false;
+
+            do {
+                const type = child[s_NodeType];
+
+                if (type === ELEMENT_NODE) {
+                    node.appendChild(child[s_Mirror] === token ? child[s_Node] : this.nodesOf(child));
+                } else if ((type === 3 || type === 4) && child[s_Data].length > 0) {
+                    content = true;
+                }
+
+                child = child[s_Next];
+            } while (child !== null);
+
+            if (content && this.contents) {
+                node.hasContent = true;
+            }
+        }
+
+        return node;
+    }
+
+    /* |node| was put in |parent| : its node goes in the one of its parent, where it is among the elements */
+    mirrorInserted(node, parent) {
+        const token = this.mirror;
+
+        if (node[s_NodeType] !== ELEMENT_NODE) {
+            if (this.contents && parent[s_Mirror] === token) {
+                parent[s_Node].hasContent = hasText(parent);
+            }
+
+            return;
+        }
+
+        if (parent[s_Mirror] !== token) {
+            /* A parent that has no node yet gets it with everything it has, this one included */
+            if (parent[s_NodeType] === ELEMENT_NODE) {
+                this.nodesOf(parent);
+            } else if (node[s_Mirror] !== token) {
+                /* The root of a tree : of the document, of a fragment */
+                this.nodesOf(node);
+            }
+
+            return;
+        }
+
+        const over = parent[s_Node];
+        const own = node[s_Mirror] === token ? node[s_Node] : this.nodesOf(node);
+
+        /* Before the next element that is already there : the ones that came with it are told after */
+        for (let next = node[s_Next]; next !== null; next = next[s_Next]) {
+            if (next[s_NodeType] === ELEMENT_NODE && next[s_Mirror] === token) {
+                const before = next[s_Node];
+
+                if (before.parent === over) {
+                    over.insertBefore(own, before);
+                    return;
+                }
+            }
+        }
+
+        over.appendChild(own);
+    }
+
+    mirrorRemoved(node, parent) {
+        const token = this.mirror;
+
+        if (node[s_NodeType] !== ELEMENT_NODE) {
+            if (this.contents && parent[s_Mirror] === token) {
+                parent[s_Node].hasContent = hasText(parent);
+            }
+
+            return;
+        }
+
+        if (node[s_Mirror] === token) {
+            node[s_Node].remove();
+        }
+    }
+
+    mirrorAttribute(element, attr, value) {
+        const node = this.nodeOf(element);
+
+        if (node === undefined || attr.ns !== null) {
+            return;
+        }
+
+        const name = attr.local;
+
+        if (attr.name === "class") {
+            node.className = value === null ? "" : value;
+        } else if (attr.name === "id") {
+            node.id = value === null ? "" : value;
+        }
+
+        if (this.mirrored.has(name)) {
+            if (value === null) {
+                node.removeAttribute(name);
+            } else {
+                node.setAttribute(name, value);
+            }
+        }
+    }
+
+    /* The states that were told since the last time : what they are now goes on the nodes */
+    settle() {
+        const stale = this.stale;
+
+        this.stale = [];
+
+        for (let i = 0; i < stale.length; i += 2) {
+            const node = this.nodeOf(stale[i]);
+
+            if (node !== undefined) {
+                node.setState(stale[i + 1], selectors.state(stale[i], stale[i + 1]));
+            }
+        }
+    }
+
+    /* The entries |element| matches, asked to the native engine with its node */
+    matchNative(element, node) {
+        const native = this.native;
+
+        if (this.stale.length > 0) {
+            this.settle();
+        }
+
+        const signature = native.rules.signature(node);
+        let matched = native.sets[signature];
+
+        if (matched === undefined) {
+            /* The first element that matches these rules : the entries they stand for, and their key */
+            const pairs = native.rules.matched(signature);
+            let key = "";
+
+            matched = [];
+
+            for (let i = 0; i < pairs.length; i += 2) {
+                const entry = native.entries[pairs[i]][pairs[i + 1]];
+
+                matched.push(entry);
+                key += entry.id + ",";
+            }
+
+            matched.key = key;
+            native.sets[signature] = matched;
+        }
+
+        const fallback = native.fallback;
+
+        if (fallback.length == 0) {
+            return matched;
+        }
+
+        /* The rules that are matched here, among the others */
+        let all = null;
+
+        for (let i = 0; i < fallback.length; i++) {
+            const entry = fallback[i];
+
+            if (!selectors.matchComplex(element, entry.complex, this.ctx)) {
+                continue;
+            }
+
+            if (all === null) {
+                all = matched.slice();
+            }
+
+            const at = all.findIndex((other) => other.group === entry.group);
+
+            if (at < 0) {
+                all.push(entry);
+            } else if (entry.specificity > all[at].specificity) {
+                all[at] = entry;
+            }
+        }
+
+        return all === null ? matched : all.sort(compareEntries);
+    }
+
+    /* "check" : the two ways must give the same entries */
+    compare(element, native, script) {
+        if (native.length === script.length && native.every((entry, i) => entry === script[i])) {
+            return;
+        }
+
+        this.mismatches = (this.mismatches || 0) + 1;
+
+        if (this.mismatches <= 40) {
+            const text = (list) => list.map((entry) => entry.rule.selectorText).join(" | ");
+            let path = "";
+
+            for (let node = element; node !== null && node[s_NodeType] === ELEMENT_NODE; node = node[s_Parent]) {
+                path = node[s_Local] + (getAttr(node, "id") ? "#" + getAttr(node, "id") : "")
+                       + (getAttr(node, "class") ? "." + getAttr(node, "class").split(/\s+/).join(".") : "")
+                       + (path ? " > " + path : "");
+            }
+
+            console.log(`[style] MISMATCH ${path}\n    native: ${text(native)}\n    js:     ${text(script)}`);
+        }
+    }
+    /* }}} */
 
     /* {{{ Sheets */
     /* The sheets of the <style> and <link> elements of the document, in the order of the tree */
@@ -1330,6 +1781,10 @@ class StyleEngine {
 
         index.rankLayers();
 
+        if (matching !== "js") {
+            this.buildNative(index);
+        }
+
         return index;
     }
 
@@ -1354,6 +1809,7 @@ class StyleEngine {
         /* Set again by the styles computed after, if one has such a length */
         values.usage.viewport = false;
         this.index = null;
+        this.native = null;
         this.sheets = null;
         this.version++;
         this.shape++;
@@ -1382,6 +1838,25 @@ class StyleEngine {
     /* {{{ Matching and computing */
     /* The rules that apply to |element|, from the weakest to the strongest */
     match(element) {
+        if (this.native !== null) {
+            const node = this.nodeOf(element);
+
+            if (node !== undefined) {
+                const matched = this.matchNative(element, node);
+
+                if (matching === "check") {
+                    this.compare(element, matched, this.matchScript(element));
+                }
+
+                return matched;
+            }
+        }
+
+        return this.matchScript(element);
+    }
+
+    /* The same, matched here */
+    matchScript(element) {
         const index = this.index;
         const ctx = this.ctx;
         const isHTML = element[s_NS] === HTML_NS;
@@ -1407,14 +1882,14 @@ class StyleEngine {
                     seen = new Map();
 
                     for (let j = 0; j < matched.length; j++) {
-                        seen.set(matched[j].rule, j);
+                        seen.set(matched[j].group, j);
                     }
                 }
 
-                const at = seen.get(entry.rule);
+                const at = seen.get(entry.group);
 
                 if (at === undefined) {
-                    seen.set(entry.rule, matched.length);
+                    seen.set(entry.group, matched.length);
                     matched.push(entry);
                 } else if (entry.specificity > matched[at].specificity) {
                     matched[at] = entry;
@@ -1476,10 +1951,14 @@ class StyleEngine {
             rules = last.rules;
         } else {
             matched = this.match(element);
-            rules = "";
+            rules = matched.key;
 
-            for (let i = 0; i < matched.length; i++) {
-                rules += matched[i].id + ",";
+            if (rules === undefined) {
+                rules = "";
+
+                for (let i = 0; i < matched.length; i++) {
+                    rules += matched[i].id + ",";
+                }
             }
 
             if (last !== undefined && last.rules === rules) {
@@ -1866,6 +2345,10 @@ class StyleEngine {
     }
 
     attribute(element, attr, oldValue, value) {
+        if (this.mirror !== null) {
+            this.mirrorAttribute(element, attr, value);
+        }
+
         if (this.listener !== null) {
             this.listener.attribute(element, attr, oldValue, value);
         }
@@ -1929,6 +2412,10 @@ class StyleEngine {
     }
 
     inserted(node, parent) {
+        if (this.mirror !== null) {
+            this.mirrorInserted(node, parent);
+        }
+
         if (this.listener !== null) {
             this.listener.inserted(node, parent);
         }
@@ -1942,6 +2429,10 @@ class StyleEngine {
     }
 
     removed(node, parent) {
+        if (this.mirror !== null) {
+            this.mirrorRemoved(node, parent);
+        }
+
         if (this.listener !== null) {
             this.listener.removed(node, parent);
         }
@@ -1989,6 +2480,14 @@ class StyleEngine {
 
         const parent = node[s_Parent];
 
+        if (this.contents && parent !== null && parent[s_NodeType] === ELEMENT_NODE) {
+            const over = this.nodeOf(parent);
+
+            if (over !== undefined) {
+                over.hasContent = hasText(parent);
+            }
+        }
+
         if (parent !== null && parent[s_NodeType] === ELEMENT_NODE && parent[s_Local] === "style"
             && parent[s_NS] === HTML_NS) {
             parent[s_SheetOf] = undefined;
@@ -2016,6 +2515,14 @@ class StyleEngine {
 
     /* A state the selectors can ask about changed for |element| : "hover", "focus", "checked"... */
     state(element, pseudo) {
+        if (toldStates.includes(pseudo)) {
+            element[s_Stateful] = true;
+
+            if (this.mirror !== null) {
+                this.stale.push(element, pseudo);
+            }
+        }
+
         const index = this.index;
 
         if (index === null) {
