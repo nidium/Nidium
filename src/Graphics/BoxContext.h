@@ -1,0 +1,117 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#ifndef graphics_boxcontext_h__
+#define graphics_boxcontext_h__
+
+#include <memory>
+#include <vector>
+
+#include "Graphics/CanvasContext.h"
+#include "Graphics/SkiaContext.h"
+
+namespace Nidium {
+namespace Graphics {
+
+class Paragraph;
+
+/*
+    What a box of CSS paints of itself. It isn't changed once it was given to
+    a box : the same one is shared by all the boxes that look the same.
+*/
+struct BoxStyle
+{
+    struct Shadow
+    {
+        double x = 0, y = 0, blur = 0, spread = 0;
+        uint32_t color = 0;
+        bool inset     = false;
+    };
+
+    /* The colors are 0xAARRGGBB : what is transparent isn't drawn */
+    uint32_t background = 0;
+    /* The one of the four corners, in points or a percentage of the smallest side of the box */
+    double radius      = 0;
+    bool radiusPercent = false;
+    /* Of the top, right, bottom and left sides */
+    double borderWidths[4]   = { 0, 0, 0, 0 };
+    uint32_t borderColors[4] = { 0, 0, 0, 0 };
+    /* As in box-shadow : the first one is over the others */
+    std::vector<Shadow> shadows;
+    /* A line around the box, |outlineOffset| away from it */
+    double outlineWidth   = 0;
+    double outlineOffset  = 0;
+    uint32_t outlineColor = 0;
+
+    bool hasBorders() const
+    {
+        return borderWidths[0] > 0 || borderWidths[1] > 0 || borderWidths[2] > 0 || borderWidths[3] > 0;
+    }
+
+    /* The four borders are one line */
+    bool hasUniformBorders() const;
+
+    /* How far around the box it draws : the coating of its canvas */
+    int reach() const;
+};
+
+/*
+    The context of a canvas that is a box of CSS (CanvasHandler::setBox()) :
+    it paints a background, borders, shadows, an outline and a text from a
+    style, and nothing of it is JS. It only keeps what it painted, a record
+    the frame draws in the window like the one of a 2D context without
+    surface : a box that was never shown has none.
+*/
+class BoxContext : public CanvasContext
+{
+public:
+    explicit BoxContext(CanvasHandler *handler);
+
+    /* Either can be null : a box without text, a text without box */
+    void set(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text)
+    {
+        m_Style = std::move(style);
+        m_Text  = std::move(text);
+    }
+
+    void paint() override;
+
+    sk_sp<SkPicture> composePicture(double opacity, bool *flat) override;
+    sk_sp<SkImage> composeImage(Composed *info) override;
+
+    /* What is painted is made of the size, the coating and the scale of the canvas, read when it is */
+    void translate(double x, double y) override {}
+    void setSize(float width, float height, bool redraw = true) override {}
+    void setScale(double x, double y, double px = 1, double py = 1) override;
+
+    /* The box isn't drawn by a script : it isn't cleared by one either */
+    void clear(uint32_t color = 0x00000000) override {}
+    void flush() override {}
+
+    uint32_t getTextureID() const override
+    {
+        return 0;
+    }
+
+    void getSize(int *width, int *height) const override;
+
+    JSObject *getJSInstance() override
+    {
+        return nullptr;
+    }
+
+private:
+    static void PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height);
+
+    std::shared_ptr<const BoxStyle> m_Style;
+    std::shared_ptr<Paragraph> m_Text;
+    float m_ScaleX = 1, m_ScaleY = 1;
+    CanvasRecord m_Record;
+};
+
+} // namespace Graphics
+} // namespace Nidium
+
+#endif

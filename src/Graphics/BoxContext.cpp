@@ -1,0 +1,186 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#include "Graphics/BoxContext.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "Graphics/CanvasHandler.h"
+#include "Graphics/Paragraph.h"
+
+namespace Nidium {
+namespace Graphics {
+
+// {{{ BoxStyle
+bool BoxStyle::hasUniformBorders() const
+{
+    for (int side = 1; side < 4; side++) {
+        if (borderWidths[side] != borderWidths[0] || borderColors[side] != borderColors[0]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+int BoxStyle::reach() const
+{
+    double reach = 0;
+
+    if (outlineWidth > 0 && SkColorGetA(outlineColor) != 0) {
+        reach = outlineWidth + std::max(outlineOffset, 0.);
+    }
+
+    for (const Shadow &shadow : shadows) {
+        if (!shadow.inset) {
+            reach = std::max(reach, shadow.blur + shadow.spread + std::max(std::fabs(shadow.x), std::fabs(shadow.y)));
+        }
+    }
+
+    return static_cast<int>(std::ceil(reach));
+}
+// }}}
+
+// {{{ BoxContext
+BoxContext::BoxContext(CanvasHandler *handler) : CanvasContext(handler)
+{
+    m_Mode = CONTEXT_BOX;
+}
+
+void BoxContext::setScale(double x, double y, double px, double py)
+{
+    m_ScaleX *= x / px;
+    m_ScaleY *= y / py;
+
+    if (m_Handler) {
+        m_Handler->invalidate();
+    }
+}
+
+void BoxContext::getSize(int *width, int *height) const
+{
+    *width = *height = 0;
+
+    if (m_Record.picture) {
+        SkISize size = m_Record.picture->cullRect().roundOut().size();
+
+        *width  = size.width();
+        *height = size.height();
+    }
+}
+
+/*
+    In the order of CSS : the shadows around the box, its background, the
+    shadows inside it, its borders, then its outline
+*/
+void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height)
+{
+    double radius = style.radiusPercent ? std::min(width, height) * style.radius / 100 : style.radius;
+
+    radius = std::max(std::min({ radius, width / 2, height / 2 }), 0.);
+
+    auto drawShadows = [&](bool inset, double x, double y, double w, double h, double r) {
+        /* The first one is over the others */
+        for (auto shadow = style.shadows.rbegin(); shadow != style.shadows.rend(); ++shadow) {
+            if (shadow->inset == inset) {
+                skia->drawBoxShadow(x, y, w, h, r, shadow->x, shadow->y, shadow->blur, shadow->spread,
+                                    shadow->color, inset);
+            }
+        }
+    };
+
+    drawShadows(false, 0, 0, width, height, radius);
+
+    if (SkColorGetA(style.background) != 0) {
+        skia->setFillColor(style.background);
+        skia->drawRect(0, 0, width, height, radius, radius, 0);
+    }
+
+    const double *borders = style.borderWidths;
+
+    drawShadows(true, borders[3], borders[0], width - borders[3] - borders[1],
+                height - borders[0] - borders[2], std::max(radius - borders[3], 0.));
+
+    if (style.hasBorders()) {
+        if (!style.hasUniformBorders()) {
+            /* Sides that differ : they follow the corners, and meet on their diagonals */
+            skia->drawBoxBorders(0, 0, width, height, radius, borders, style.borderColors);
+        } else if (SkColorGetA(style.borderColors[0]) != 0) {
+            const double line  = borders[0];
+            const double inner = std::max(radius - line / 2, 0.);
+
+            skia->setLineWidth(line);
+            skia->setStrokeColor(style.borderColors[0]);
+            skia->drawRect(line / 2, line / 2, width - line, height - line, inner, inner, 1);
+        }
+    }
+
+    if (style.outlineWidth > 0 && SkColorGetA(style.outlineColor) != 0) {
+        const double out   = style.outlineOffset + style.outlineWidth / 2;
+        const double outer = std::max(radius + out, 0.);
+
+        skia->setLineWidth(style.outlineWidth);
+        skia->setStrokeColor(style.outlineColor);
+        skia->drawRect(-out, -out, width + out * 2, height + out * 2, outer, outer, 1);
+    }
+}
+
+void BoxContext::paint()
+{
+    float width, height, left, top;
+
+    if (!m_Handler || !m_Handler->getDimensions(&width, &height, &left, &top)) {
+        return;
+    }
+
+    const float coating = m_Handler->p_Coating;
+
+    /* Only to draw with : what it recorded is kept, not the context (its recorder and its state weigh 6 kB) */
+    std::unique_ptr<SkiaContext> skia(
+        SkiaContext::CreateRecording(width + coating * 2, height + coating * 2, m_PixelRatio));
+
+    skia->translate(coating, coating);
+
+    if (m_ScaleX != 1 || m_ScaleY != 1) {
+        skia->scale(m_ScaleX, m_ScaleY);
+    }
+
+    if (m_Style) {
+        PaintStyle(skia.get(), *m_Style, width, height);
+    }
+
+    if (m_Text && m_Text->hasText()) {
+        const CanvasHandler::Insets insets = m_Handler->getInsets();
+
+        m_Text->layout(std::max(m_Handler->getComputedWidth() - insets.left - insets.right, 0.f));
+        /* Backgrounds and lines under the letters */
+        skia->willDraw(1, false);
+        m_Text->paint(skia->getCanvas(), insets.left, insets.top);
+    }
+
+    /* A box that shows nothing has no record */
+    m_Record = skia->record().draws > 0 ? skia->takeRecord() : CanvasRecord();
+}
+
+sk_sp<SkPicture> BoxContext::composePicture(double opacity, bool *flat)
+{
+    *flat = !m_Record.needsLayer();
+
+    /* Costly to draw again, it's kept as an image : composeImage() has it */
+    return m_Record.cache(opacity < 1.0) ? nullptr : m_Record.picture;
+}
+
+sk_sp<SkImage> BoxContext::composeImage(Composed *info)
+{
+    info->content = m_Record.image ? m_Record.image->uniqueID() : 0;
+    info->empty   = !m_Record.image;
+
+    return m_Record.image;
+}
+// }}}
+
+} // namespace Graphics
+} // namespace Nidium

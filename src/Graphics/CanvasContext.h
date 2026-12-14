@@ -55,7 +55,9 @@ public:
     {
         CONTEXT_2D,
         CONTEXT_WEBGL,
-        CONTEXT_WEBGPU
+        CONTEXT_WEBGPU,
+        /* A box of CSS, painted from a style : see BoxContext */
+        CONTEXT_BOX
     } m_Mode;
 
     enum shaderType
@@ -196,6 +198,13 @@ public:
     virtual void markFrame(uint64_t frame) {}
 
     /*
+        The canvas shows and has to be painted again (its size changed, or
+        requestPaint() was called) : for the contexts that aren't drawn by a
+        script, which is told by the "paint" event of the canvas
+    */
+    virtual void paint() {}
+
+    /*
         Create a grid of |resolution^2| points using triangle strip
 
         Scheme :
@@ -273,7 +282,6 @@ protected:
     /* The pixels of a unit, see CanvasHandler::getPixelRatio() : read once, the canvas may go first */
     float m_PixelRatio;
     GLState *m_GLState;
-    GLResources m_Resources;
 
     void updateMatrix(float left,
                       float top,

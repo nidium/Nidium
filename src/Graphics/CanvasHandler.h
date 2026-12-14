@@ -48,6 +48,8 @@ class CanvasHandler;
 class Paragraph;
 class SkiaContext;
 class CanvasContext;
+class BoxContext;
+struct BoxStyle;
 
 struct ComposeContext
 {
@@ -84,7 +86,17 @@ struct LayerizeContext
 };
 
 #define CANVAS_DEF_CLASS_PROPERTY(name, type, default_value, state) \
-    CanvasProperty<type> p_##name = {#name, default_value, CanvasProperty<type>::state, this}; \
+    CanvasProperty<type> p_##name{default_value}; \
+    virtual void setProp##name(type value) { \
+        this->p_##name.set(value); \
+    } \
+    virtual type getProp##name() { \
+        return this->p_##name.get(); \
+    }
+
+/* A property whose computed value is kept too : the place and the size */
+#define CANVAS_DEF_CLASS_COMPUTED_PROPERTY(name, type, default_value, state) \
+    CanvasComputedProperty<type> p_##name{default_value}; \
     virtual void setProp##name(type value) { \
         this->p_##name.set(value); \
     } \
@@ -129,69 +141,36 @@ struct LayerizeContext
 
 class CanvasHandlerBase
 {
-private:
-    /*
-        This need to be initialized before properties
-    */
-    std::vector<void *> m_PropertyList;
-
 public:
     /*
-     * This class holds two different value for the property
-     * - The 'computed' value : the actual value used for the layout
-     * - the 'user' value : the value set by the user */
+        What was asked for a property of the layout (Yoga has it too, as what it computes
+        with) : a value, and whether it's a percentage. 8 bytes for a float : a canvas has
+        22 of them (they were 40 bytes each until December 2026, with a name, a pointer to
+        the canvas and a state nothing read).
+    */
     template <typename T>
     class CanvasProperty
     {
     public:
-        enum class State {
-            kDefault,
-            kSet,
-            kInherit,
-            kUndefined
-        };
-
         static constexpr float kUndefined_Value  = NAN;
 
-        CanvasProperty(const char *name, T val, State state, CanvasHandlerBase *h) :
-            m_Name(name), m_Canvas(h), m_Value(val), m_CachedValue(val) {
-            };
+        explicit CanvasProperty(T val) : m_Value(val) {}
 
         inline T get() const {
             return m_Value;
         }
 
-        inline T getCachedValue() const {
-            return m_CachedValue;
-        }
-
-
         inline operator T() const {
             return get();
         }
 
-        /* Change the computed value */
         inline void set(T val) {
             m_Value = val;
         }
 
-        inline void setCachedValue(T val) {
-            m_CachedValue = val;
-        }
-
-        inline CanvasProperty<T> operator=(const T& val) {
-
+        inline CanvasProperty<T> &operator=(const T& val) {
             set(val);
-
             return *this;
-        }
-
-        void setInherit() {
-            m_State = State::kInherit;
-        }
-
-        void reset() {
-            m_State = State::kDefault;
         }
 
         void setIsPercentageValue(bool val) {
@@ -201,32 +180,43 @@ public:
         bool isPercentageValue() const {
             return m_IsPercentage;
         }
-
     private:
-        /* Used for debug purpose
-         * TODO: ifdef DEBUG */
-        const char *m_Name;
-
-        CanvasHandlerBase *m_Canvas;
-
-        /* Actual value used for computation */
         T m_Value;
-        T m_CachedValue;
-
         bool m_IsPercentage = false;
-        State m_State = State::kDefault;
+    };
 
-        /* Position of the property in the Canvas properyList
-         * This is used in order to lookup for parent same property */
-        int position;
+    /*
+        The same, with what was computed of it at the last frame ("cached") : the place of
+        the canvas in the window, its size
+    */
+    template <typename T>
+    class CanvasComputedProperty : public CanvasProperty<T>
+    {
+    public:
+        explicit CanvasComputedProperty(T val) : CanvasProperty<T>(val), m_CachedValue(val) {}
+
+        inline T getCachedValue() const {
+            return m_CachedValue;
+        }
+
+        inline void setCachedValue(T val) {
+            m_CachedValue = val;
+        }
+
+        inline CanvasComputedProperty<T> &operator=(const T& val) {
+            this->set(val);
+            return *this;
+        }
+    private:
+        T m_CachedValue;
     };
 
     CANVAS_DEF_CLASS_PROPERTY(Right,        float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(Bottom,       float, NAN, State::kDefault);
-    CANVAS_DEF_CLASS_PROPERTY(Top,          float, NAN, State::kDefault);
-    CANVAS_DEF_CLASS_PROPERTY(Left,         float, NAN, State::kDefault);
-    CANVAS_DEF_CLASS_PROPERTY(Width,        float, NAN, State::kDefault);
-    CANVAS_DEF_CLASS_PROPERTY(Height,       float, NAN, State::kDefault);
+    CANVAS_DEF_CLASS_COMPUTED_PROPERTY(Top,    float, NAN, State::kDefault);
+    CANVAS_DEF_CLASS_COMPUTED_PROPERTY(Left,   float, NAN, State::kDefault);
+    CANVAS_DEF_CLASS_COMPUTED_PROPERTY(Width,  float, NAN, State::kDefault);
+    CANVAS_DEF_CLASS_COMPUTED_PROPERTY(Height, float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(MinWidth,     float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(MinHeight,    float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(MaxWidth,     float, NAN, State::kDefault);
@@ -245,12 +235,6 @@ public:
 // {{{ CanvasHandler
 class CanvasHandler : public CanvasHandlerBase, public Core::Events
 {
-private:
-    /*
-        This need to be initialized before properties
-    */
-    std::vector<void *> m_PropertyList;
-
 public:
     friend class SkiaContext;
     friend class Nidium::Frontend::Context;
@@ -546,6 +530,22 @@ public:
     /* The canvas has no context anymore, and the context no canvas */
     void detachContext();
 
+    /*
+        The canvas is a box of CSS : it paints |style| and |text| (one of
+        them can be null, both : it isn't a box anymore) without a script,
+        and has no "paint" event. The text is inside its paddings and its
+        borders. False for a canvas that has another context.
+    */
+    bool setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text);
+
+    struct Insets
+    {
+        float top, right, bottom, left;
+    };
+
+    /* The paddings and the borders the layout gave, together */
+    Insets getInsets() const;
+
     void setPropWidth(float width) override;
     void setPropHeight(float height) override;
 
@@ -767,6 +767,8 @@ private:
     int m_Cursor;
     bool m_NeedPaint = true;
     std::shared_ptr<Paragraph> m_Measure;
+    /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
+    std::unique_ptr<BoxContext> m_Box;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 

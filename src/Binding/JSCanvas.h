@@ -90,6 +90,7 @@ protected:
     bool JS_requestPaint();
     NIDIUM_DECL_JSCALL(getContext);
     void JS_setMeasure(class JSParagraph *paragraph);
+    NIDIUM_DECL_JSCALL(setBox);
     void JS_setLayoutPosition(double left, double top);
     void JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value);
     bool JS_setSurfaceSize(int32_t width, int32_t height);

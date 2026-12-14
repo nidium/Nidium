@@ -336,8 +336,8 @@ sk_sp<SkPicture> SkiaContext::picture()
         return nullptr;
     }
 
-    if (m_RecordDirty || !m_Picture) {
-        if (m_Picture && ++m_RecordAppends > NIDIUM_MAX_RECORD_APPENDS) {
+    if (m_RecordDirty || !m_Record.picture) {
+        if (m_Record.picture && ++m_RecordAppends > NIDIUM_MAX_RECORD_APPENDS) {
             this->useSurface();
 
             return nullptr;
@@ -349,54 +349,73 @@ sk_sp<SkPicture> SkiaContext::picture()
             A record can't be read while it's written : this one ends, and
             the next one starts with it.
         */
-        m_Picture     = m_Recorder->finishRecordingAsPicture();
-        m_RecordDirty = false;
+        m_Record.picture = m_Recorder->finishRecordingAsPicture();
+        m_RecordDirty    = false;
 
-        m_PictureImage.reset();
-        m_PictureFrames = 0;
+        m_Record.changed();
 
-        this->beginRecording(m_Picture);
+        this->beginRecording(m_Record.picture);
         this->restoreCanvasState(m_RecordCanvas, matrix);
     }
 
-    return m_Picture;
+    return m_Record.picture;
 }
 
-sk_sp<SkImage> SkiaContext::cachePicture(bool translucent)
+CanvasRecord SkiaContext::takeRecord()
 {
-    if (!m_Picture || m_PictureImage) {
-        return m_PictureImage;
+    CanvasRecord record;
+
+    if (m_Recorder) {
+        std::swap(record, m_Record);
+
+        record.picture = m_Recorder->finishRecordingAsPicture();
+        record.changed();
+
+        m_RecordCanvas = nullptr;
+        m_Recorder.reset();
     }
 
-    if (++m_PictureFrames <= NIDIUM_RECORD_CACHE_FRAMES) {
+    return record;
+}
+
+sk_sp<SkImage> CanvasRecord::cache(bool translucent)
+{
+    if (!picture || image) {
+        return image;
+    }
+
+    if (++frames <= NIDIUM_RECORD_CACHE_FRAMES) {
         return nullptr;
     }
 
     /* Translucent, it's drawn in a layer at each frame unless it's one shape */
-    if (m_RecordCost < NIDIUM_RECORD_CACHE_COST && !(translucent && this->recordNeedsLayer())) {
+    if (cost < NIDIUM_RECORD_CACHE_COST && !(translucent && this->needsLayer())) {
         return nullptr;
     }
 
-    GrDirectContext *gr = GetGrContext();
+    GrDirectContext *gr = SkiaContext::GetGrContext();
 
     if (!gr) {
         return nullptr;
     }
 
+    /* The size of the surface the canvas would have */
+    SkRect bounds = picture->cullRect();
+
     /* The image keeps the texture, which goes back to Skia with it */
     sk_sp<SkSurface> surface = SkSurfaces::RenderTarget(
-        gr, skgpu::Budgeted::kYes, SkImageInfo::MakeN32Premul(m_RecordSize));
+        gr, skgpu::Budgeted::kYes, SkImageInfo::MakeN32Premul(static_cast<int>(bounds.width()), static_cast<int>(bounds.height())));
 
     if (!surface) {
         return nullptr;
     }
 
     surface->getCanvas()->clear(0x00000000);
-    surface->getCanvas()->drawPicture(m_Picture);
+    surface->getCanvas()->drawPicture(picture);
 
-    m_PictureImage = surface->makeImageSnapshot();
+    image = surface->makeImageSnapshot();
 
-    return m_PictureImage;
+    return image;
 }
 
 bool SkiaContext::useSurface()
@@ -423,8 +442,8 @@ bool SkiaContext::useSurface()
 
     m_RecordCanvas = nullptr;
     m_Recorder.reset();
-    m_Picture.reset();
-    m_PictureImage.reset();
+    m_Record.picture.reset();
+    m_Record.changed();
     m_RecordDirty = false;
 
     m_CSurface       = surface;
@@ -454,12 +473,8 @@ void SkiaContext::clear(uint32_t color)
             this->beginRecording(nullptr);
             this->restoreCanvasState(m_RecordCanvas, matrix);
 
-            m_Picture.reset();
-            m_PictureImage.reset();
+            m_Record        = CanvasRecord();
             m_RecordAppends = 0;
-            m_RecordCost    = 0;
-            m_RecordDraws   = 0;
-            m_RecordLayered = false;
             m_RecordDirty   = true;
 
             if (color == 0x00000000) {
@@ -876,8 +891,8 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
             this->beginRecording(content);
             this->restoreCanvasState(m_RecordCanvas, matrix);
 
-            m_Picture.reset();
-            m_PictureImage.reset();
+            m_Record.picture.reset();
+            m_Record.changed();
             m_RecordDirty = true;
         }
 

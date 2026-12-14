@@ -15,6 +15,7 @@ and `document.canvas` a canvas that fills the window and follows its size, to ad
 - [Events](#events)
 - [Scrolling](#scrolling)
 - [Surfaces and records: what a canvas costs](#surfaces-and-records-what-a-canvas-costs)
+- [Boxes: `setBox()`](#boxes-setbox)
 - [The 2D context](#the-2d-context)
 - [Shaders on a canvas](#shaders-on-a-canvas)
 - [Reading pixels and exporting](#reading-pixels-and-exporting)
@@ -138,7 +139,8 @@ the result of the last frame:
 | `innerWidth`, `innerHeight` | Size of what the canvas contains (its children), what it can scroll. |
 | `getVisibleRect()` | `{left, top, width, height}`: the part of the canvas not clipped by its parents, in the window. |
 
-`canvas.setMeasure(paragraph)` sizes a leaf canvas from a text: see [text.md](text.md).
+`canvas.setMeasure(paragraph)` sizes a leaf canvas from a text: see [text.md](text.md), and
+[`setBox()`](#boxes-setbox) to paint it without drawing code.
 
 ## Showing, hiding, order, opacity
 
@@ -272,6 +274,42 @@ What the frame does with all this (frames only when something changed, frames th
 skipped, partial redraw on macOS) is in [../architecture.md](../architecture.md) and
 [../performance.md](../performance.md). In short, a canvas that didn't change costs its share of the
 layout, and nothing on the GPU, as long as nothing over or under it changed.
+
+## Boxes: `setBox()`
+
+A canvas that is a box of an interface (a background, round corners, borders, shadows, an outline, a text)
+needs no drawing code and no context:
+
+```js
+const card = new BoxStyle({
+    background: "#ffffff", radius: 8,                 // or "50%" (of the smallest side)
+    borderWidth: 1, borderColor: "#dddddd",           // or [top, right, bottom, left]
+    shadows: [{ x: 0, y: 2, blur: 8, spread: 0, color: "rgba(0, 0, 0, 0.2)", inset: false }],
+    outline: { width: 2, offset: 1, color: "#0a66e4" }
+});
+const label = new Paragraph();
+
+label.begin(new TextStyle({ size: 14, color: "#222222" }));
+label.text("A label");
+
+canvas.setLayout({ paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8 });
+canvas.setMeasure(label);          // the size is the one of the text, with the paddings
+canvas.setBox(card, label);        // what it paints
+```
+
+- `canvas.setBox(style, paragraph)`: either can be `null`; with both (`setBox(null)`) the canvas isn't a
+  box anymore. The text is inside the paddings and the border widths **of the layout**: give
+  `setLayout()` the `border*Width` of the style if the text must stay inside its borders.
+- A `BoxStyle` can't be changed. Make one per look and share it; to change a box, give it another one.
+- A box is painted again when its size changes, when `setBox()` is called and after `requestPaint()`. Its
+  `Paragraph` is read then: after changing it, call `setMeasure()` again (if it sizes the canvas) and
+  `requestPaint()`; also `requestPaint()` after a `setLayout()` that moves the text without changing the
+  size of the canvas (other paddings).
+- `coating` is set by `setBox()`: what the shadows and the outline need.
+- A box has no `paint` event, `ctx` and `getContext()` are `null`, `clear()` does nothing. `setBox()` throws
+  on a canvas that already has a context, or a size given by `setSurfaceSize()`.
+- It's much lighter than a canvas with a 2D context that records, whose listener runs JS each time.
+  It's composed as a record is (above). The DOM paints its boxes with it.
 
 ## The 2D context
 

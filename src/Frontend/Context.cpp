@@ -17,6 +17,7 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSDocument.h"
 #include "Binding/JSCanvas.h"
+#include "Binding/JSBoxStyle.h"
 #include "Binding/JSParagraph.h"
 #include "Binding/JSWindow.h"
 #ifdef NIDIUM_WEBGPU
@@ -284,6 +285,7 @@ void Context::loadNativeObjects(int width, int height)
     JSImage::RegisterObject(cx);
     JSTextStyle::RegisterObject(cx);
     JSParagraph::RegisterObject(cx);
+    JSBoxStyle::RegisterObject(cx);
     JSImageData::RegisterObject(cx);
     JSNML::RegisterObject(cx);
 #ifdef NIDIUM_AUDIO_ENABLED
@@ -717,7 +719,12 @@ bool Context::frame(bool draw)
                 roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio));
         }
 
-        if ((item.picture = canvasctx->composePicture(com.opacity, &item.flat))) {
+        if (!canvasctx) {
+            /* The "paint" listener of another canvas took it away (setBox(null)) */
+            item.empty  = true;
+            key.kind   |= 8;
+            key.content = 1;
+        } else if ((item.picture = canvasctx->composePicture(com.opacity, &item.flat))) {
             /* Another record each time something is drawn */
             key.kind |= 2;
             key.content = item.picture->uniqueID();

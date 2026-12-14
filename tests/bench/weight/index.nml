@@ -1,0 +1,6 @@
+<application dom="none">
+    <meta><title>canvases</title><viewport>800x600</viewport></meta>
+    <assets>
+        <script src="main.js"></script>
+    </assets>
+</application>

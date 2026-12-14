@@ -20,6 +20,9 @@ that came more than 1.5 times the median interval after the previous one (`late`
 missed) and the time spent in the script. `run.sh` adds the CPU used by the process. Compare the same mode before and
 after a change, on the same machine: the numbers mean nothing alone.
 
+`weight/` is another application: what a canvas weighs, in time and in memory, with or without a context
+(its `main.js` says how it's run).
+
 `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window at each frame instead of the parts that changed (macOS),
 `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame even when nothing changed, `NIDIUM_NO_DISPLAY_LINK=1` paces the frames
 with a timer and a blocking swap instead of the display link (macOS).

@@ -73,7 +73,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
   is 127.0.0.1. Expected: the 133 server tests, and 298 of the 308 frontend ones
-  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, not run there yet). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, and the 7 of `Box.js` in the frontend, not run there yet). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 144 server tests pass, and 343 of the 345 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 144 server tests pass, and 350 of the 352 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -273,6 +273,13 @@ Other tools:
   a shader, 5 frames drawn over each other without `clear()`). The state of the SkCanvas is rebuilt on the new canvas
   each time (`restoreCanvasState()`: `_State` keeps the clips and the matrix of each `save()`), so add what changes
   the SkCanvas state there. A function of `SkiaContext` that draws calls `willDraw()`.
+  A canvas can also be a box of CSS (`canvas.setBox(boxStyle, paragraph)`, `CanvasHandler::setBox()`): its context
+  is a `BoxContext` (`CONTEXT_BOX`), native and owned by the `CanvasHandler`, which paints a background, borders,
+  shadows, an outline and a text from a shared `BoxStyle`, with the functions of `SkiaContext` (so the same pixels
+  as JS gives). It draws through a `SkiaContext` it makes for the time of the painting and only keeps its
+  record (`SkiaContext::takeRecord()`, a `CanvasRecord`: the picture and what the compositor needs to know of it,
+  also what a 2D context that records has), which is much lighter than a context. No `paint` event, no JS when it's
+  painted (`docs/apps/native/canvas.md` for applications).
   A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
   it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
   The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own
@@ -1225,6 +1232,12 @@ count isn't a goal). Ask before adding what no target application uses.
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
     `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
     `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
+- Who paints: a box whose paint is a color, borders, shadows, an outline and a text is painted by nidium
+  (`canvas.setBox()`, a `BoxStyle` made once per computed style: `boxStyleOf()`), and so is the canvas of a run.
+  `Display.paint()` is for the others: the layers of `background-image`, the fields, the images, the controls. A
+  box that was painted by it once stays so (its canvas has a 2D context). `Display.paints(box)` is what tells
+  that the style or the text of a box changed, whoever paints it (`requestPaint()` alone paints what the box
+  was given again). `NIDIUM_BOX_PAINT=js` paints everything in JS, to compare: the pixels have to be the same.
 - Paint (`dom/paint.js`): what a box draws behind its content, parsed once per computed style (`paintOf()` in
   `display.js`) and drawn in this order: the shadows around it, its color, the layers of `background-image`
   (the last one first), the shadows inside it, its borders.

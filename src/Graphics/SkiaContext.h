@@ -105,6 +105,47 @@ struct _State
     struct _State *next = nullptr;
 };
 
+/*
+    What was drawn on a context without surface, and what the compositor
+    needs to know of it to draw it in the window
+*/
+struct CanvasRecord
+{
+    sk_sp<SkPicture> picture;
+    /* What was drawn, see SkiaContext::willDraw() */
+    int cost     = 0;
+    int draws    = 0;
+    bool layered = false;
+    /* |picture| drawn in a texture, and the frames it was composed without */
+    sk_sp<SkImage> image;
+    int frames = 0;
+
+    /*
+        It draws things over each other : translucent, it has to be drawn as
+        a whole (in a layer). One shape doesn't : its opacity is the one of
+        its paint.
+    */
+    bool needsLayer() const
+    {
+        return draws > 1 || layered;
+    }
+
+    /*
+        For the compositor, once per frame : the record as an image, when
+        drawing it again at each frame costs more than keeping it drawn
+        (paths, shadows, a lot of shapes, or several shapes of a translucent
+        canvas) and it didn't change for a few frames.
+    */
+    sk_sp<SkImage> cache(bool translucent);
+
+    /* |picture| is another one */
+    void changed()
+    {
+        image.reset();
+        frames = 0;
+    }
+};
+
 class SkiaContext
 {
 
@@ -159,29 +200,17 @@ public:
     /* What was drawn, in the pixels of the surface the context doesn't have */
     sk_sp<SkPicture> picture();
 
-    /*
-        For the compositor, once per frame after picture() : the record as an
-        image, when drawing it again at each frame costs more than keeping
-        it drawn (paths, shadows, a lot of shapes, or several shapes of a
-        translucent canvas) and it didn't change for a few frames. The image
-        is dropped when something is drawn.
-    */
-    sk_sp<SkImage> cachePicture(bool translucent);
-
-    sk_sp<SkImage> cachedPicture() const
+    /* The same with what the compositor has to know, after picture() : see CanvasRecord */
+    CanvasRecord &record()
     {
-        return m_PictureImage;
+        return m_Record;
     }
 
     /*
-        What was recorded draws things over each other : translucent, it
-        has to be drawn as a whole (in a layer). One shape doesn't : its
-        opacity is the one of its paint.
+        What was drawn, for who keeps it without the context : this one
+        draws nothing more (see BoxContext)
     */
-    bool recordNeedsLayer() const
-    {
-        return m_RecordDraws > 1 || m_RecordLayered;
-    }
+    CanvasRecord takeRecord();
 
     /*
         Stop recording : the context gets a surface with what was drawn, and
@@ -259,6 +288,21 @@ public:
         return m_CSurface.get()->getSkiaSurface();
     }
 
+    /*
+        Something is drawn. |cost| : what drawing it again costs, 1 for a
+        rectangle. |flat| : nothing of it is drawn over something else of
+        it (one shape, an image; not a text with its background).
+    */
+    void willDraw(int cost = 1, bool flat = true)
+    {
+        m_RecordDirty = true;
+        m_Record.cost += cost;
+        m_Record.draws++;
+
+        if (!flat) {
+            m_Record.layered = true;
+        }
+    }
     /* Called at each frame */
     void mark(uint64_t frame);
 
@@ -450,21 +494,6 @@ private:
 
     /* Start a record, with |content| already drawn */
     void beginRecording(sk_sp<SkPicture> content);
-    /*
-        Something is drawn. |cost| : what drawing it again costs, 1 for a
-        rectangle. |flat| : nothing of it is drawn over something else of
-        it (one shape, an image; not a text with its background).
-    */
-    void willDraw(int cost = 1, bool flat = true)
-    {
-        m_RecordDirty = true;
-        m_RecordCost += cost;
-        m_RecordDraws++;
-
-        if (!flat) {
-            m_RecordLayered = true;
-        }
-    }
     /* No clip at all : what is cleared is the whole canvas */
     bool hasClip() const
     {
@@ -518,19 +547,15 @@ private:
     /* The size of the surface it would have */
     SkISize m_RecordSize = SkISize::MakeEmpty();
     float m_Ratio        = 1;
-    /* What was recorded when picture() was last called */
-    sk_sp<SkPicture> m_Picture;
+    /*
+        Its picture is what was recorded when picture() was last called, the
+        rest counts what was drawn since the canvas was cleared
+    */
+    CanvasRecord m_Record;
     /* Something was drawn since */
     bool m_RecordDirty = false;
-    /* Times |m_Picture| was completed since the canvas was cleared */
+    /* Times the picture was completed since the canvas was cleared */
     int m_RecordAppends = 0;
-    /* What was drawn since the canvas was cleared, see willDraw() */
-    int m_RecordCost = 0;
-    int m_RecordDraws = 0;
-    bool m_RecordLayered = false;
-    /* |m_Picture| drawn in a texture, and the frames it was composed without */
-    sk_sp<SkImage> m_PictureImage;
-    int m_PictureFrames = 0;
 
     double m_FontSkew;
 

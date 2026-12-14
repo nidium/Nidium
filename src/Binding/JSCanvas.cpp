@@ -18,6 +18,7 @@
 #include "Graphics/YogaEnums.h"
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Binding/JSBoxStyle.h"
 #include "Binding/JSParagraph.h"
 #include "Binding/JSWebGL.h"
 #ifdef NIDIUM_WEBGPU
@@ -232,6 +233,40 @@ YGAlign LayoutAlign(const std::string &value, YGAlign fallback)
 void JSCanvas::JS_setMeasure(JSParagraph *paragraph)
 {
     m_CanvasHandler->setMeasure(paragraph ? paragraph->paragraph() : nullptr);
+}
+
+/*
+    setBox(style, paragraph) : the canvas is a box of CSS, which paints what
+    the BoxStyle says and the text inside its paddings and its borders (the
+    ones of its layout), without a "paint" event. Either can be null, with
+    both the canvas isn't a box anymore. requestPaint() when the text
+    changed. A canvas that has a context can't be a box.
+*/
+bool JSCanvas::JS_setBox(JSContext *cx, JS::CallArgs &args)
+{
+    JSBoxStyle *style      = nullptr;
+    JSParagraph *paragraph = nullptr;
+    JS::RootedValue first(cx, args.get(0)), second(cx, args.get(1));
+
+    if (first.isObject()) {
+        style = JSBoxStyle::GetInstance(&first.toObject());
+    }
+
+    if (second.isObject()) {
+        paragraph = JSParagraph::GetInstance(&second.toObject());
+    }
+
+    if ((!style && !first.isNullOrUndefined()) || (!paragraph && !second.isNullOrUndefined())) {
+        JS_ReportErrorUTF8(cx, "setBox() expects a BoxStyle and a Paragraph, or null");
+        return false;
+    }
+
+    if (!m_CanvasHandler->setBox(style ? style->style() : nullptr, paragraph ? paragraph->paragraph() : nullptr)) {
+        JS_ReportErrorUTF8(cx, "setBox() : the canvas already has a context, or a surface with its own size");
+        return false;
+    }
+
+    return true;
 }
 
 /*
@@ -1101,6 +1136,9 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
 #endif
                 break;
             }
+            case CanvasContext::CONTEXT_BOX:
+                /* Not asked by a name : see setBox() */
+                break;
         }
 
         canvasctx = m_CanvasHandler->getContext();
@@ -1477,6 +1515,8 @@ bool JSCanvas::JSGetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
         Graphics::SkiaContext *skia = static_cast<Canvas2DContext *>(context)->getSkiaContext();
 
         vp.setBoolean(!skia || !skia->isRecording());
+    } else if (context && context->getContextType() == CanvasContext::CONTEXT_BOX) {
+        vp.setBoolean(false);
     } else {
         vp.setBoolean(context != nullptr || m_CanvasHandler->m_OwnSurface);
     }
@@ -2130,6 +2170,7 @@ JSFunctionSpec *JSCanvas::ListMethods()
         CLASSMAPPER_FN(JSCanvas, getDimensions, 0),
         CLASSMAPPER_FN(JSCanvas, setLayout, 1),
         CLASSMAPPER_FN_TYPED(JSCanvas, setMeasure),
+        CLASSMAPPER_FN(JSCanvas, setBox, 1),
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutPosition),
         CLASSMAPPER_FN_TYPED(JSCanvas, setLayoutLength),
         CLASSMAPPER_FN_TYPED(JSCanvas, setSurfaceSize),

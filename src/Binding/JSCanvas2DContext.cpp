@@ -1847,9 +1847,9 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity, bool *flat)
 
     sk_sp<SkPicture> picture = m_Skia->picture();
 
-    *flat = !m_Skia->recordNeedsLayer();
+    *flat = !m_Skia->record().needsLayer();
 
-    if (picture && m_Skia->cachePicture(opacity < 1.0)) {
+    if (picture && m_Skia->record().cache(opacity < 1.0)) {
         /* composeImage() has it */
         return nullptr;
     }
@@ -1884,7 +1884,7 @@ sk_sp<SkImage> Canvas2DContext::composeImage(Composed *info)
     }
 
     if (m_Skia->isRecording()) {
-        image = m_Skia->cachedPicture();
+        image = m_Skia->record().image;
     } else {
         /*
             Not a copy : the image shares the texture of the surface as long as

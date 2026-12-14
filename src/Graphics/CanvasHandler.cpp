@@ -15,6 +15,7 @@
 
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Graphics/BoxContext.h"
 #include "Graphics/Paragraph.h"
 
 using Nidium::Core::Args;
@@ -1167,6 +1168,45 @@ void CanvasHandler::detachContext()
     }
 
     m_Context = nullptr;
+    m_Box.reset();
+}
+
+bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text)
+{
+    if ((m_Context && !m_Box) || this->hasSurfaceSize()) {
+        return false;
+    }
+
+    if (!style && !text && !m_Box) {
+        return true;
+    }
+
+    const float reach = style ? style->reach() : 0;
+
+    if (!style && !text) {
+        this->detachContext();
+    } else {
+        if (!m_Box) {
+            m_Box     = std::make_unique<BoxContext>(this);
+            m_Context = m_Box.get();
+        }
+
+        m_Box->set(std::move(style), std::move(text));
+    }
+
+    this->setPropCoating(reach);
+    this->invalidate();
+
+    return true;
+}
+
+CanvasHandler::Insets CanvasHandler::getInsets() const
+{
+    auto inset = [this](YGEdge edge) {
+        return YGNodeLayoutGetPadding(m_YogaRef, edge) + YGNodeLayoutGetBorder(m_YogaRef, edge);
+    };
+
+    return { inset(YGEdgeTop), inset(YGEdgeRight), inset(YGEdgeBottom), inset(YGEdgeLeft) };
 }
 
 void CanvasHandler::recursiveScale(double x, double y, double oldX, double oldY)
@@ -1219,6 +1259,12 @@ void CanvasHandler::paint()
 {
     Args arg;
     m_NidiumContext->statsIncRepaint();
+
+    if (m_Box) {
+        m_Box->paint();
+
+        return;
+    }
 
     this->fireEventSync<CanvasHandler>(PAINT_EVENT, arg);
 }

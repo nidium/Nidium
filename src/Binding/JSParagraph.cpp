@@ -11,6 +11,7 @@
 
 #include <js/StableStringChars.h>
 
+#include "Binding/JSOptions.h"
 #include "Binding/JSUtils.h"
 #include "Graphics/SkiaContext.h"
 
@@ -20,83 +21,7 @@ using Nidium::Graphics::SkiaContext;
 namespace Nidium {
 namespace Binding {
 
-// {{{ Options
-/* The property |name| of |obj|, false when it isn't given */
-static bool GetOption(JSContext *cx, JS::HandleObject obj, const char *name, JS::MutableHandleValue out)
-{
-    if (!JS_GetProperty(cx, obj, name, out)) {
-        JS_ClearPendingException(cx);
-        return false;
-    }
-
-    return !out.isNullOrUndefined();
-}
-
-static std::optional<double> NumberOption(JSContext *cx, JS::HandleObject obj, const char *name)
-{
-    JS::RootedValue value(cx);
-    double number;
-
-    if (!GetOption(cx, obj, name, &value) || !value.isNumber()) {
-        return std::nullopt;
-    }
-
-    number = value.toNumber();
-
-    return std::isfinite(number) ? std::optional<double>(number) : std::nullopt;
-}
-
-static bool BoolOption(JSContext *cx, JS::HandleObject obj, const char *name, bool fallback)
-{
-    JS::RootedValue value(cx);
-
-    return GetOption(cx, obj, name, &value) ? JS::ToBoolean(value) : fallback;
-}
-
-static std::optional<std::string> StringOption(JSContext *cx, JS::HandleObject obj, const char *name)
-{
-    JS::RootedValue value(cx);
-
-    if (!GetOption(cx, obj, name, &value) || !value.isString()) {
-        return std::nullopt;
-    }
-
-    JS::RootedString str(cx, value.toString());
-    JSAutoByteString text;
-
-    text.encodeUtf8(cx, str);
-
-    return text.ptr() ? std::optional<std::string>(text.ptr()) : std::nullopt;
-}
-
-/* A color : a 0xAARRGGBB number, or what the 2D context takes */
-static std::optional<SkColor> ColorValue(JSContext *cx, JS::HandleValue value)
-{
-    if (value.isNumber()) {
-        return static_cast<SkColor>(static_cast<uint32_t>(value.toNumber()));
-    }
-
-    if (value.isString()) {
-        JS::RootedString str(cx, value.toString());
-        JSAutoByteString text;
-
-        text.encodeUtf8(cx, str);
-
-        if (text.ptr()) {
-            return SkiaContext::ParseColor(text.ptr());
-        }
-    }
-
-    return std::nullopt;
-}
-
-static std::optional<SkColor> ColorOption(JSContext *cx, JS::HandleObject obj, const char *name)
-{
-    JS::RootedValue value(cx);
-
-    return GetOption(cx, obj, name, &value) ? ColorValue(cx, value) : std::nullopt;
-}
-
+// {{{ TextStyle
 static void AddFamily(JSContext *cx, JS::HandleValue value, std::vector<SkString> *families)
 {
     if (!value.isString()) {
@@ -121,9 +46,7 @@ static void AddFamily(JSContext *cx, JS::HandleValue value, std::vector<SkString
 
     families->emplace_back(Graphics::Paragraph::HasTypeface(lower) ? lower.c_str() : text.ptr());
 }
-// }}}
 
-// {{{ TextStyle
 JSTextStyle *JSTextStyle::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
 {
     JSTextStyle *self = new JSTextStyle();

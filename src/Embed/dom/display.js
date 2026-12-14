@@ -937,6 +937,39 @@ function outlineOf(style) {
     return outline;
 }
 
+/*
+    NIDIUM_BOX_PAINT chooses who paints the boxes : "native" (canvas.setBox() : a BoxStyle and the
+    paragraph of the box, without a 2D context nor any JS when it's painted) or "js" (Display.paint(),
+    a "paint" listener on the 2D context of the canvas). What native doesn't have is painted in JS
+    either way : the layers of a background, the fields, the images and the controls.
+*/
+const nativePaint = !(typeof process == "object" && process.env && process.env.NIDIUM_BOX_PAINT === "js");
+
+/* Who paints the canvas of a box (box.painter) */
+const NOBODY = 0, SCRIPT = 1, NATIVE = 2;
+
+/*
+    The BoxStyle of what paintOf() gives, the same one for each box that has this style. |bare| : without
+    its background, for the box that gave it to the window (Display.propagated)
+*/
+function boxStyleOf(paint, bare) {
+    const key = bare ? "bareStyle" : "boxStyle";
+    let style = paint[key];
+
+    if (style === undefined) {
+        const { borders, colors, outline, shadows, background } = paint;
+
+        style = paint[key] = new BoxStyle({
+            background: bare ? null : background,
+            radius: paint.radiusPercent ? `${paint.radius}%` : paint.radius,
+            borderWidth: borders === null ? 0 : [borders.top, borders.right, borders.bottom, borders.left],
+            borderColor: colors, shadows, outline
+        });
+    }
+
+    return style;
+}
+
 function paintOf(style) {
     let paint = style.paint;
 
@@ -1127,7 +1160,7 @@ class Display {
             surface: null,
             /* Where the thumb of its bar was last drawn and how high, wider under the mouse */
             barTop: -1, barSize: 0, barWide: false,
-            painter: false, opacity: 1, stamp: 0
+            painter: NOBODY, opacity: 1, stamp: 0
         };
 
         if (canvas !== null) {
@@ -1154,7 +1187,7 @@ class Display {
             canvas[s_Box] = box;
             box.bar = null;
             box.surface = null;
-            box.painter = false;
+            box.painter = NOBODY;
             box.dirty = true;
 
             if (box.opacity !== 1) {
@@ -1272,10 +1305,25 @@ class Display {
         }
     }
 
-    /* The canvas paints from now on */
+    /* The canvas paints from now on, or what it paints changed : its style, its text */
     paints(box) {
-        if (!box.painter) {
-            box.painter = true;
+        if (box.painter !== SCRIPT) {
+            const paint = box.style === null ? null : paintOf(box.style);
+            const bare = box === this.propagated;
+
+            if (nativePaint && !box.leaf && box !== this.root && (paint === null || paint.layers === null || bare)) {
+                box.painter = NATIVE;
+                box.canvas.setBox(paint === null ? null : boxStyleOf(paint, bare), box.own === null ? null : box.own.paragraph);
+
+                return;
+            }
+
+            if (box.painter === NATIVE) {
+                /* It has something that is painted here now : it stays so, its canvas has a 2D context */
+                box.canvas.setBox(null);
+            }
+
+            box.painter = SCRIPT;
             box.canvas.addEventListener("paint", () => this.paint(box));
         }
 
@@ -1835,7 +1883,13 @@ class Display {
             leaf = run.leaf = run.canvas = new Canvas();
             leaf.ownSurface = false;
             leaf[s_Run] = run;
-            leaf.addEventListener("paint", () => this.paintRun(run));
+
+            if (nativePaint) {
+                leaf.setBox(null, run.paragraph);
+            } else {
+                leaf.addEventListener("paint", () => this.paintRun(run));
+            }
+
             run.shrink = -1;
             run.changed = true;
         }
@@ -1889,8 +1943,8 @@ class Display {
 
         box.canvas.setMeasure(null);
         box.canvas[s_Run] = undefined;
-        box.canvas.requestPaint();
         box.own = null;
+        this.paints(box);
 
         run.self = false;
         run.canvas = run.leaf = null;
@@ -1932,7 +1986,7 @@ class Display {
         if (box.canvas !== null) {
             this.detach(box);
             box.canvas = null;
-            box.painter = false;
+            box.painter = NOBODY;
             box.parent = null;
             box.itemOf = -1;
             box.dirty = true;
@@ -2828,11 +2882,16 @@ class Display {
         }
 
         if (from !== this.propagated) {
-            if (this.propagated !== null && !this.propagated.dead && this.propagated.canvas !== null) {
-                this.propagated.canvas.requestPaint();
-            }
+            const before = this.propagated;
 
             this.propagated = from;
+
+            /* One paints its background again, the other doesn't anymore */
+            for (const box of [before, from]) {
+                if (box !== null && !box.dead && box.canvas !== null) {
+                    this.paints(box);
+                }
+            }
         }
 
         if (color !== this.background || layers !== this.backgroundLayers) {
