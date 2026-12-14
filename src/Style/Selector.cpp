@@ -5,6 +5,7 @@
 */
 #include "Style/Selector.h"
 
+#include <mutex>
 #include <shared_mutex>
 #include <algorithm>
 #include <cstdlib>

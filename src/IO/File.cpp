@@ -539,7 +539,8 @@ int File::openSync(const char *modes, int *err)
         return 0;
     }
 
-    if (S_ISDIR(s.st_mode)) {
+    // Without a file (opened to write one) there is nothing in s
+    if (ret == 0 && S_ISDIR(s.st_mode)) {
         if (!readOnly) {
             *err = EISDIR;
             ndm_logf(NDM_LOG_ERROR, "File", "Can't open directory %s for writing", m_Path);
