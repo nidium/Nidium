@@ -167,6 +167,10 @@ Other tools:
   analyzer). `clang-tidy` isn't in Xcode: `brew install llvm`, then
   `run-clang-tidy -p build/release -extra-arg=-isysroot -extra-arg=$(xcrun --show-sdk-path) 'src/(Core|IO|Net)/'`.
 - `tests/bench` is a benchmark application (N canvases; static, moving, repainted or idle), see its README.
+- `NIDIUM_NO_JIT=1` runs the engine without anything that compiles to machine code
+  (`JS::DisableJitBackend()` before `JS_Init()`, `NidiumJS::Init()`): no baseline interpreter, no compiler,
+  no compiled regular expressions, no WebAssembly. What a platform that forbids it would have (iOS): to see
+  what an application costs there.
 - `NIDIUM_TRACE_FRAMES=1` prints a line each second, from the thread of the display (so also while the main
   one waits), with how many times each stage of a frame ran (`Interface/FrameTrace.h`): the refreshes of the
   display, the loop woken for them, the ticks, the frames needed, run and drawn, the images given to the
@@ -180,7 +184,10 @@ Other tools:
   (`Context::frame()`), the `requestAnimationFrame()` callbacks, the two hooks of the DOM, what a WebGPU canvas
   shows. The self time of "frame callbacks" is what was JS in them, the natives they called are counted
   apart: it's how the JS and the bindings of an application are told apart. Without the variable it's the test
-  of a boolean in each native.
+  of a boolean in each native. JS opens scopes of the same table with `__nidium__.profile.begin("a name")` and
+  `end()` (`__nidium__.profile.enabled` tells if anything is timed): `src/Embed/dom/profile.js` does it for
+  what the DOM does (the rules an element matches, the styles computed, the boxes, the text, the paint...),
+  by wrapping the methods of `StyleEngine` and `Display` when the profile is on, and only then.
 
 ## Architecture
 

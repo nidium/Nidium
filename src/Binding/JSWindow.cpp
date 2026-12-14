@@ -1529,6 +1529,38 @@ JSWindow *JSWindow::RegisterObject(JSContext *cx,
     JS_DefineProperty(cx, nidiumObj, "revision", jRevision,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 
+    /*
+        __nidium__.profile : what JS times goes in the table of NIDIUM_NATIVE_PROFILE, as
+        scopes that are opened and closed (Binding/NativeProfile.h)
+    */
+    JS::RootedObject profileObj(cx, JS_NewPlainObject(cx));
+    JS::RootedValue profileVal(cx, JS::ObjectValue(*profileObj));
+
+    JS_DefineProperty(cx, profileObj, "enabled", NativeProfile::s_Enabled,
+                      JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
+    JS_DefineFunction(cx, profileObj, "begin", [](JSContext *cx, unsigned argc, JS::Value *vp) {
+        JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
+
+        if (NativeProfile::s_Enabled && args.get(0).isString()) {
+            JS::RootedString name(cx, args[0].toString());
+            JSAutoByteString cname(cx, name);
+
+            NativeProfile::Begin(cname.ptr());
+        }
+
+        args.rval().setUndefined();
+
+        return true;
+    }, 1, JSPROP_ENUMERATE);
+    JS_DefineFunction(cx, profileObj, "end", [](JSContext *cx, unsigned argc, JS::Value *vp) {
+        NativeProfile::End();
+        JS::CallArgsFromVp(argc, vp).rval().setUndefined();
+
+        return true;
+    }, 0, JSPROP_ENUMERATE);
+    JS_DefineProperty(cx, nidiumObj, "profile", profileVal,
+                      JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
+
     val = JS::ObjectValue(*nidiumObj);
     JS_SetProperty(cx, windowObj, "__nidium__", val);
 

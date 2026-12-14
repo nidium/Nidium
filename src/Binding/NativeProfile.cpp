@@ -11,7 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Nidium {
@@ -27,6 +29,8 @@ std::mutex g_DumpLock;
 uint64_t g_LastDump = 0;
 /* The scope that is open in this thread */
 thread_local void *t_Current = nullptr;
+/* The ones that were opened by Begin(), the last one last */
+thread_local std::vector<NativeProfile::Scope *> t_Named;
 
 uint64_t Now()
 {
@@ -113,6 +117,43 @@ NativeProfile::Scope::~Scope()
     } else if (now - g_LastDump > Period()) {
         Dump(now);
     }
+}
+
+void NativeProfile::Begin(const char *name)
+{
+    if (!s_Enabled) {
+        return;
+    }
+
+    /* An entry for each name, which lasts as long as the process (the list of entries refers to it) */
+    static std::mutex lock;
+    static std::unordered_map<std::string, std::unique_ptr<Entry>> *named
+        = new std::unordered_map<std::string, std::unique_ptr<Entry>>();
+    Entry *entry;
+
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        auto found = named->find(name);
+
+        if (found == named->end()) {
+            found = named->emplace(name, nullptr).first;
+            found->second.reset(new Entry(found->first.c_str()));
+        }
+
+        entry = found->second.get();
+    }
+
+    t_Named.push_back(new Scope(*entry));
+}
+
+void NativeProfile::End()
+{
+    if (!s_Enabled || t_Named.empty()) {
+        return;
+    }
+
+    delete t_Named.back();
+    t_Named.pop_back();
 }
 
 void NativeProfile::Dump(uint64_t now)

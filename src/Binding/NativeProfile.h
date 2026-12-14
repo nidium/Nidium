@@ -23,6 +23,11 @@
     A scope that isn't a native is how the time of JS is told: "frame callbacks" is everything
     the requestAnimationFrame() callbacks did, and its self time is what was JS (the natives
     they called are counted apart).
+
+    JS can open scopes too : `__nidium__.profile.begin("a name")` and `__nidium__.profile.end()`
+    (the frontend; `__nidium__.profile.enabled` tells if anything is timed, so that what wraps
+    functions for it only does when it is). They are rows of the same table : the DOM does it
+    for what it does at each frame (src/Embed/dom/profile.js).
 */
 namespace Nidium {
 namespace Binding {
@@ -59,6 +64,14 @@ public:
 
     /* Set before main() from the environment, never changed */
     static const bool s_Enabled;
+
+    /*
+        A scope that isn't the body of a function : opened and closed by two calls, in pairs
+        (what JS times with `__nidium__.profile.begin(name)` and `end()`). Nothing when the
+        profile isn't enabled.
+    */
+    static void Begin(const char *name);
+    static void End();
 
 private:
     static void Dump(uint64_t now);

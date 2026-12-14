@@ -291,6 +291,8 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   "/" for "?" (the character comes with `keypress`), and the punctuation of a layout that isn't the
   American one has no `keyCode` (0) nor `code`. SDL gives the scancode too (`event->key.scancode`), which
   is what `code` should be made from.
+- **iOS** (later; nothing written but `NIDIUM_NO_JIT`). The engine can't compile to machine code there. The first
+  thing to know is whether it's fast enough for the applications without its compilers.
 - **Android** (on hold). Its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - **Intel macs** (later). Not tested since the port.
 - **Packages** (later). The `.dmg` step of `tools/package.py` wasn't run since the port.

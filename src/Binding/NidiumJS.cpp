@@ -492,6 +492,16 @@ void NidiumJS::Init()
 {
     static bool _alreadyInit = false;
     if (!_alreadyInit) {
+        /*
+            NIDIUM_NO_JIT=1 : the engine compiles nothing to machine code, as where a process
+            can't have memory it both writes and runs (iOS). No baseline interpreter, no
+            compiler, no compiled regular expressions, no WebAssembly : the interpreter of
+            bytecode alone. To see what an application costs there.
+        */
+        if (getenv("NIDIUM_NO_JIT")) {
+            JS::DisableJitBackend();
+        }
+
         if (!JS_Init()) {
             fprintf(stderr, "Failed to init JSAPI (JS_Init())\n");
             return;

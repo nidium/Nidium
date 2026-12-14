@@ -22,6 +22,8 @@ import * as markup from "./markup.js";
 import * as css from "./css.js";
 import * as cascade from "./cascade.js";
 import * as display from "./display.js";
+/* Times what the two above do, when nidium is asked for a profile */
+import "./profile.js";
 
 const { s_NodeType } = tree.symbols;
 const { s_URL, s_Window, s_ReadyState } = documents.symbols;

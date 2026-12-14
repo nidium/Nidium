@@ -2036,16 +2036,41 @@ class StyleEngine {
 const engines = new Set();
 
 /* Is |node|, or something in it, an element that brings a sheet */
+/*
+    Whether |node| is, or has, a <style> or a <link>. Asked for each element that comes or
+    goes : the nodes are walked as they are linked, the lists of the DOM (getElementsByTagName(),
+    twice) cost more than everything else an insertion did.
+*/
 function hasSheet(node) {
-    if (node[s_NS] === HTML_NS && (node[s_Local] === "style" || node[s_Local] === "link")) {
-        return true;
-    }
+    let at = node;
 
-    if (node[s_First] === null) {
-        return false;
-    }
+    for (;;) {
+        if (at[s_NodeType] === ELEMENT_NODE) {
+            const local = at[s_Local];
 
-    return node.getElementsByTagName("style").length > 0 || node.getElementsByTagName("link").length > 0;
+            if ((local === "style" || local === "link") && at[s_NS] === HTML_NS) {
+                return true;
+            }
+
+            const first = at[s_First];
+
+            if (first !== null && first !== undefined) {
+                at = first;
+                continue;
+            }
+        }
+
+        /* The next one in the order of the document, without leaving what |node| has */
+        while (at !== node && (at[s_Next] === null || at[s_Next] === undefined)) {
+            at = at[s_Parent];
+        }
+
+        if (at === node) {
+            return false;
+        }
+
+        at = at[s_Next];
+    }
 }
 
 function engineOf(doc) {
