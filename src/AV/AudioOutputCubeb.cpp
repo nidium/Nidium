@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include <atomic>
 #include <string>
 
 #include <cubeb/cubeb.h>
@@ -145,9 +146,20 @@ public:
     {
         uint32_t frames = 0;
 
-        if (m_Stream == nullptr
-            || cubeb_stream_get_latency(m_Stream, &frames) != CUBEB_OK) {
+        if (m_Stream == nullptr) {
             return 0;
+        }
+
+        /*
+            A device can't always tell (PulseAudio when the stream has run
+            dry) : what it said last then, so that a clock made from it
+            doesn't jump for the time of one answer. Asked from the audio
+            thread and from the main one.
+        */
+        if (cubeb_stream_get_latency(m_Stream, &frames) == CUBEB_OK) {
+            m_Latency.store(frames, std::memory_order_relaxed);
+        } else {
+            frames = m_Latency.load(std::memory_order_relaxed);
         }
 
         return static_cast<double>(frames) / m_SampleRate;
@@ -188,6 +200,8 @@ private:
     Callback m_Callback    = nullptr;
     void *m_User           = nullptr;
     int m_SampleRate       = 0;
+    /* The last latency the device told, in frames */
+    std::atomic<uint32_t> m_Latency{0};
     std::string m_Name;
 };
 // }}}

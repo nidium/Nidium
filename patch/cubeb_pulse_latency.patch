@@ -1,0 +1,16 @@
+--- a/src/cubeb_pulse.c	2026-12-14 22:07:10
++++ b/src/cubeb_pulse.c	2026-12-14 22:07:10
+@@ -1174,8 +1174,11 @@
+   }
+ 
+   r = WRAP(pa_stream_get_latency)(stm->output_stream, &r_usec, &negative);
+-  assert(!negative);
+-  if (r) {
++  // nidium: the server can say that what is played is ahead of what was
++  // written (PipeWire does when the stream has run dry). cubeb asserted that it
++  // never happens, and this file keeps its assertions in every build: the
++  // process ended there. It's no latency to report, so the call fails.
++  if (r || negative) {
+     return CUBEB_ERROR;
+   }
+ 

@@ -470,6 +470,8 @@ if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
     nidium_dependency(cubeb VERSION a68c257
         URL https://github.com/mozilla/cubeb/archive/a68c2574424a06f2058936b3e9aaca0c6cc655d3.tar.gz
         SHA256 9fd956fccebeb1b89aa3f446ee4dc2e39a9da8d8649435745375892d142ae4f7
+        # Its PulseAudio backend ended the process when the server told a negative latency
+        PATCHES ${patches}/cubeb_pulse_latency.patch
         BUILD_DIR ${cubeb_out}
         BUILD ${cubeb_steps}
               "${cmake_configure}${cubeb_off}${cubeb_on} .."
