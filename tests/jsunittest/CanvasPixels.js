@@ -6,6 +6,8 @@
 
 // Check the colors of some pixels, unlike Canvas.js which needs reference screenshots.
 
+import OS from "OS";
+
 (function() {
 
 const TRANSPARENT = [0, 0, 0, 0], BLACK = [0, 0, 0, 255], WHITE = [255, 255, 255, 255];
@@ -634,7 +636,8 @@ Tests.registerAsync("WebGL contexts", function(next) {
         assertColor(screen(220, 60), GREEN, "resized, triangle");
         assertColor(screen(285, 15), WHITE, "resized, cleared by the new size");
         assertColor(screen(285, 60), WHITE, "resized, out of the triangle");
-        assertColor(screen(215, 14), GREEN, "resized, top of the triangle");
+        // Three pixels under the edge : one pixel under it has samples out of the triangle on a display of one pixel per point
+        assertColor(screen(214, 16), GREEN, "resized, top of the triangle");
         assertColor(screen(340, 40), [127, 127, 255, 255], "opacity");
         next();
     });
@@ -694,7 +697,9 @@ Tests.registerAsync("WebGL context attributes", function(next) {
     has = gl.getContextAttributes();
     Assert.equal([has.alpha, has.depth, has.stencil, has.antialias].join(), "false,false,true,false");
     Assert.equal(gl.getParameter(gl.ALPHA_BITS), 0);
-    Assert.equal(gl.getParameter(gl.DEPTH_BITS), 0);
+    // Mesa has no stencil buffer without a depth buffer, they are one : the context then has both
+    var depthBits = gl.getParameter(gl.DEPTH_BITS);
+    Assert(depthBits == 0 || (OS.platform == "linux" && depthBits == 24), "A depth buffer of " + depthBits + " bits nobody asked for");
     Assert.equal(gl.getParameter(gl.STENCIL_BITS), 8);
     Assert.equal(gl.getParameter(gl.SAMPLES), 0);
     assertColor(readGL(gl, 2, 2), [0, 0, 0, 255], "Without alpha a buffer starts opaque");
@@ -1869,7 +1874,8 @@ Tests.registerAsync("WebGL names of the shader variables", function(next) {
         "float round(float v) { return v * 2.0; }" +
         "void main() {" +
         "    vec3 color = lights[0].color * lights[1].power * weights[2] * round(smooth) * noperspective;" +
-        "    gl_FragColor = vec4(color, 1.0) + texture2D(texture, vec2(0.5)) * 0.0;" +
+        // What the texture is multiplied by is zero, but a driver can't tell : one that could would drop the uniform
+        "    gl_FragColor = vec4(color, 1.0) + texture2D(texture, vec2(0.5)) * (smooth - 0.5);" +
         "}",
         "attribute vec2 pos; attribute float centroid; varying float noperspective;" +
         "void main() { noperspective = centroid; gl_Position = vec4(pos, 0.0, 1.0); }");
