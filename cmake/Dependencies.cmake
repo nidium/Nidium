@@ -162,7 +162,10 @@ nidium_dependency(v8 VERSION 15.9.128
     INCLUDES include out/${v8_variant}/gen/include
     LIBRARIES out/${v8_variant}/obj/libv8_monolith.a)
 target_compile_definitions(dep::v8 INTERFACE V8_GN_HEADER)
-if(NOT APPLE)
+if(APPLE)
+    # The time zones of abseil, which comes with V8
+    target_link_libraries(dep::v8 INTERFACE "-framework CoreFoundation")
+else()
     target_link_libraries(dep::v8 INTERFACE -lpthread -ldl -latomic)
 endif()
 

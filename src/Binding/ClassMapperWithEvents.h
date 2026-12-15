@@ -25,19 +25,27 @@ public:
     using ClassMapper<T>::m_Cx;
     using ClassMapper<T>::m_Instance;
 
-    typedef bool (ClassMapperWithEvents<T>::*JSCallback)(JSContext *, JS::CallArgs &);
+    typedef bool (ClassMapperWithEvents<T>::*JSCallback)(v8::Isolate *,
+                                                         JSCallArgs &);
 
     template <JSCallback U, int minarg>
-    static inline bool JSCallInternal(JSContext *cx, unsigned argc, JS::Value *vp)
+    static inline void
+    JSCallInternal(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
-        CLASSMAPPER_PROLOGUE_CLASS(T);
+        v8::Isolate *cx = info.GetIsolate();
+        JSCallArgs args(info);
+        T *CppObj = ClassMapper<T>::GetThis(cx, info);
+
+        if (!CppObj) {
+            return;
+        }
 
         /* TODO: Get the right method name */
         if (!args.requireAtLeast(cx, "method", minarg)) {
-            return false;
+            return;
         }
 
-        return (CppObj->*U)(cx, args);
+        (CppObj->*U)(cx, args);
     }
 
     ClassMapperWithEvents() :
@@ -55,13 +63,14 @@ public:
                 is currently fired.
             */
             m_Events->setAutoDelete(true);
+
             delete m_Events;
         }
     }
 
-    bool JS_addEventListener(JSContext *cx, JS::CallArgs &args)
+    bool JS_addEventListener(v8::Isolate *cx, JSCallArgs &args)
     {
-        JS::RootedString name(cx);
+        v8::Local<v8::String> name;
 
         if (!ConvertArgs(cx, args, 1, &name)) {
             return false;
@@ -77,10 +86,10 @@ public:
 
         return true;
     }
-    bool JS_removeEventListener(JSContext *cx, JS::CallArgs &args)
+
+    bool JS_removeEventListener(v8::Isolate *cx, JSCallArgs &args)
     {
-        JS::RootedString name(cx);
-        JS::RootedValue cb(cx);
+        v8::Local<v8::String> name;
 
         if (!ConvertArgs(cx, args, 1, &name)) {
             return false;
@@ -101,60 +110,63 @@ public:
         return true;
     }
 
-    bool JS_fireEvent(JSContext *cx, JS::CallArgs &args)
+    bool JS_fireEvent(v8::Isolate *cx, JSCallArgs &args)
     {
-        JS::RootedString name(cx);
-        JS::RootedObject evobj(cx);
+        v8::Local<v8::String> name;
+        v8::Local<v8::Object> evobj;
 
         if (!ConvertArgs(cx, args, 2, &name, &evobj)) {
             return false;
         }
 
-        if (!evobj) {
-            JS_ReportErrorUTF8(cx, "Invalid event object");
-            return false;
+        if (evobj.IsEmpty()) {
+            return JSUtils::ReportError(cx, "Invalid event object");
         }
 
         JSAutoByteString cname(cx, name);
-        JS::RootedValue evjsobj(cx, JS::ObjectValue(*evobj));
 
-        this->fireJSEvent(cname.ptr(), &evjsobj);
+        this->fireJSEvent(cname.ptr(), evobj);
 
         return true;
     }
 
-    template <int ctor_minarg = 0>
-    static JSObject *ExposeClass(JSContext *cx, const char *name,
-                int jsflags = 0,
-                typename ClassMapper<T>::ExposeFlags flags =
-                ClassMapper<T>::kEmpty_ExposeFlag)
+    /*
+        The methods of the events are on the prototype of the class, with the
+        ones of the class : ClassMapper<T>::ExposeClass() asks for them once
+        per isolate.
+    */
+    static void CustomizeTemplate(v8::Isolate *cx,
+                                  v8::Local<v8::FunctionTemplate> tpl,
+                                  v8::Local<v8::Signature> sig)
     {
-        /* The listeners are traced by their object : it needs a tracer */
-        JS::RootedObject proto(cx,
-            ClassMapper<T>::template ExposeClass<ctor_minarg>(cx, name,
-            jsflags, static_cast<typename ClassMapper<T>::ExposeFlags>(
-                         flags | ClassMapper<T>::kJSTracer_ExposeFlag)));
+        v8::Local<v8::ObjectTemplate> pt = tpl->PrototypeTemplate();
 
-
-        JS_DefineFunctions(cx, proto, GetJSEventsFunctions());
-
-        return proto;
+        for (const JSFunctionSpec *fs = GetJSEventsFunctions(); fs->name;
+             fs++) {
+            pt->Set(JSUtils::Name(cx, fs->name),
+                    v8::FunctionTemplate::New(
+                        cx, fs->call, v8::Local<v8::Value>(), sig, fs->nargs,
+                        v8::ConstructorBehavior::kThrow),
+                    NIDIUM_JS_FNPROPS);
+        }
     }
 
-    static void AssociateObject(JSContext *cx, T *obj, JS::HandleObject jsobj,
-        bool implement = false)
+    static void AssociateObject(v8::Isolate *cx, T *obj,
+        v8::Local<v8::Object> jsobj, bool implement = false)
     {
         ClassMapper<T>::AssociateObject(cx, obj, jsobj, implement);
 
-        JS_DefineFunctions(cx, jsobj, GetJSEventsFunctions());
+        if (implement) {
+            /* Not an object of the class : it has no such prototype */
+            ClassMapper<T>::DefineOn(cx, jsobj, nullptr,
+                                     GetJSEventsFunctions());
+        }
     }
 
     /*
-        Keep the listeners alive. Called when the JS object is traced; an
-        object whose class has no tracer (the global one) has to call it
-        from somewhere else.
+        Keep the listeners alive. Called when the JS object is traced.
     */
-    void traceEvents(class JSTracer *trc)
+    void traceEvents(JSTracer *trc)
     {
         if (!m_Events) {
             return;
@@ -166,66 +178,58 @@ public:
         }
     }
 
-    inline void jsTraceInternal(class JSTracer *trc) override
+    inline void jsTraceInternal(JSTracer *trc) override
     {
         this->traceEvents(trc);
         this->jsTrace(trc);
     }
 
-    bool fireJSEvent(const char *name, JS::MutableHandleValue ev)
+    bool fireJSEvent(const char *name, v8::Local<v8::Value> ev)
     {
-        JS::RootedObject thisobj(m_Cx, m_Instance);
+        v8::HandleScope scope(m_Cx);
+        v8::Local<v8::Object> thisobj = m_Instance.get(m_Cx);
 
         /*
             Nobody can receive the event of an object that the GC found
-            dead (it's waiting for its finalizer) or already finalized
+            dead (its native object waits to be deleted)
         */
-        if (!thisobj) {
+        if (thisobj.IsEmpty()) {
             return false;
         }
 
-        JS::RootedObject evObj(m_Cx, ev.toObjectOrNull());
-        JS::RootedValueArray<1> params(m_Cx);
-        JS::RootedValue callback(m_Cx);
-        JS::RootedValue type(m_Cx);
+        v8::Local<v8::Value> params[1] = { ev };
+        v8::Local<v8::Value> callback;
         std::string onEv = "on" + std::string(name);
 
-        params[0].set(ev);
+        {
+            /*
+                Whatever is thrown from here is reported, and goes no further :
+                the event is fired by native code, not by who listens.
+            */
+            JSAutoReport report(m_Cx);
 
-        if (JS_GetProperty(m_Cx, evObj, "type", &type) && type.isUndefined()) {
-            JS::RootedValue typeStr(m_Cx);
-            if (JSUtils::StrToJsval(m_Cx,  name, strlen(name), &typeStr, "utf8")) {
-                JS_SetProperty(m_Cx, evObj, "type", typeStr);
-            }
-        }
+            if (ev->IsObject()) {
+                v8::Local<v8::Object> evObj = ev.As<v8::Object>();
+                v8::Local<v8::Value> type;
 
-        // The getter can throw
-        if (!JS_GetProperty(m_Cx, thisobj, onEv.c_str(), &callback)) {
-            JSUtils::ReportPendingException(m_Cx);
-        }
-
-        if (callback.isObject()
-            && JS::IsCallable(callback.toObjectOrNull())) {
-            JS::RootedValue rval(m_Cx);
-
-            JSUtils::CallFunctionValue(m_Cx, thisobj, callback, params, &rval);
-
-            if (JS_IsExceptionPending(m_Cx)) {
-                if (!JSUtils::ReportPendingException(m_Cx)) {
-                    JS_ClearPendingException(m_Cx);
+                if (JSUtils::GetProperty(m_Cx, evObj, "type", &type)
+                    && type->IsUndefined()) {
+                    JSUtils::SetProperty(m_Cx, evObj, "type",
+                                         JSUtils::NewString(m_Cx, name));
                 }
+            }
+
+            // The getter can throw
+            if (JSUtils::GetProperty(m_Cx, thisobj, onEv.c_str(), &callback)
+                && JSUtils::IsCallable(callback)) {
+                JSUtils::CallFunctionValue(m_Cx, thisobj, callback, params,
+                                           nullptr);
             }
         }
 
         if (!m_Events) {
             return false;
         }
-
-        /*
-        if (0 && !JS_InstanceOf(m_Cx, ev.toObjectOrNull(),
-            &JSEvent_class, NULL)) {
-            ev.setUndefined();
-        }*/
 
         JSEvents *events = m_Events->get(name);
         if (!events) {
@@ -249,10 +253,11 @@ public:
         }
 
         m_Events->erase(name);
+
         events->remove();
     }
 
-    void removeJSEvent(char *name, JS::HandleValue func)
+    void removeJSEvent(char *name, v8::Local<v8::Value> func)
     {
         if (!m_Events) {
             return;
@@ -267,7 +272,6 @@ public:
     }
 
 protected:
-
     static JSFunctionSpec *GetJSEventsFunctions()
     {
         static JSFunctionSpec funcs[] = {
@@ -308,8 +312,8 @@ protected:
         */
         m_Events->setAutoDelete(false);
     }
-    
-    void addJSEventListener(char *name, JS::HandleValue func)
+
+    void addJSEventListener(char *name, v8::Local<v8::Value> func)
     {
         initEvents();
 
@@ -320,12 +324,12 @@ protected:
         }
 
         JSEventListener *ev = new JSEventListener(m_Cx, func);
+
         events->add(ev);
     }
 
     Nidium::Core::Hash<JSEvents *> *m_Events;
 };
-
 
 }}
 

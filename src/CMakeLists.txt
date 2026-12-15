@@ -53,17 +53,15 @@ target_link_libraries(apenetwork PRIVATE nidium-options)
 
 # --- libnidiumcore ---------------------------------------------------------------------
 
-set(core_sources
-    Binding/JSConsole.cpp
+# The V8 port : what isn't ported yet. A file goes back to core_sources once it is.
+set(core_sources_not_ported
     Binding/JSDB.cpp
     Binding/JSStyleNode.cpp
     Binding/JSStylo.cpp
     Binding/JSDebug.cpp
     Binding/JSDebugger.cpp
-    Binding/JSEvents.cpp
     Binding/JSFile.cpp
     Binding/JSFS.cpp
-    Binding/JSGlobal.cpp
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
     Binding/JSModuleLoader.cpp
@@ -74,11 +72,16 @@ set(core_sources
     Binding/JSSocket.cpp
     Binding/JSStream.cpp
     Binding/JSThread.cpp
-    Binding/JSUtils.cpp
-    Binding/NativeProfile.cpp
     Binding/JSVM.cpp
     Binding/JSWebSocket.cpp
-    Binding/JSWebSocketClient.cpp
+    Binding/JSWebSocketClient.cpp)
+
+set(core_sources
+    Binding/JSConsole.cpp
+    Binding/JSEvents.cpp
+    Binding/JSGlobal.cpp
+    Binding/JSUtils.cpp
+    Binding/NativeProfile.cpp
     Binding/NidiumJS.cpp
     Binding/ThreadLocalContext.cpp
 
@@ -119,29 +122,26 @@ function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PUBLIC
-        nidium-options apenetwork dep::spidermonkey dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
+        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
 
     target_compile_definitions(${target} PUBLIC
         ${product}
-        __STDC_LIMIT_MACROS
-        # The platform, for the headers of SpiderMonkey
-        XP_UNIX)
+        __STDC_LIMIT_MACROS)
     if(APPLE)
-        target_compile_definitions(${target} PUBLIC XP_DARWIN XP_MACOSX PRIVATE DSO_EXTENSION=".dylib")
+        target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".dylib")
     else()
-        target_compile_definitions(${target} PUBLIC XP_LINUX PRIVATE DSO_EXTENSION=".so")
+        target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".so")
         target_compile_options(${target} PUBLIC -ffunction-sections -fdata-sections)
         target_link_options(${target} PUBLIC -Wl,--gc-sections)
     endif()
 
-    # What uses SpiderMonkey must be built like it : no RTTI, and with the js-config.h
-    # of its build, which has the defines its public headers depend on
+    # What uses V8 is built like it : no RTTI. The defines its public headers depend
+    # on are in a header its build generates (V8_GN_HEADER, on dep::v8)
     set(cxx "$<COMPILE_LANGUAGE:CXX,OBJCXX>")
     target_compile_options(${target} PUBLIC
         "$<${cxx}:-fno-rtti>"
         "$<${cxx}:-Wno-invalid-offsetof>"
         "$<${cxx}:-Wno-mismatched-tags>"
-        "$<${cxx}:SHELL:-include ${NIDIUM_JS_CONFIG_H}>"
         "$<${cxx}:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/Macros.h>")
 endfunction()
 

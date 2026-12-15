@@ -17,15 +17,15 @@
 #include "Binding/JSInstancePtr.h"
 #include "Binding/NativeProfile.h"
 
-#define NIDIUM_JS_FNPROPS JSPROP_ENUMERATE | JSPROP_PERMANENT
+/* Methods and accessors can be listed, and not deleted */
+#define NIDIUM_JS_FNPROPS v8::DontDelete
 
 namespace Nidium {
 namespace Binding {
 
 
 #define CLASSMAPPER_FN(cclass, name, argc) \
-    JS_FN(#name, (cclass::JSCall<&cclass::JS_##name, argc>), \
-        argc, NIDIUM_JS_FNPROPS)
+    { #name, (cclass::template JSCall<&cclass::JS_##name, argc>), argc }
 
 /*
     A typed native : the arguments are converted to the types of the
@@ -34,84 +34,146 @@ namespace Binding {
 #define CLASSMAPPER_FN_TYPED(cclass, name) \
     CLASSMAPPER_FN_TYPED_ALIAS(cclass, name, name)
 
-#define CLASSMAPPER_FN_TYPED_ALIAS(cclass, name, alias)                \
-    JS_FN(#name, (cclass::JSCallTyped<&cclass::JS_##alias>),           \
-          Nidium::Binding::typednative::Argc(&cclass::JS_##alias),     \
-          NIDIUM_JS_FNPROPS)
+#define CLASSMAPPER_FN_TYPED_ALIAS(cclass, name, alias)                    \
+    { #name, (cclass::template JSCallTyped<&cclass::JS_##alias>),          \
+      static_cast<int>(                                                    \
+          Nidium::Binding::typednative::Argc(&cclass::JS_##alias)) }
 
-#define CLASSMAPPER_FN_STATIC(cclass, name, argc) \
-    JS_FN(#name, (cclass::JSCallStatic<&cclass::JSStatic_##name, argc>), \
-        argc, NIDIUM_JS_FNPROPS)
+#define CLASSMAPPER_FN_STATIC(cclass, name, argc)                          \
+    { #name, (cclass::template JSCallStatic<&cclass::JSStatic_##name, argc>), \
+      argc }
 
 #define CLASSMAPPER_FN_ALIAS(cclass, name, argc, alias) \
-    JS_FN(#name, (cclass::JSCall<&cclass::JS_##alias, argc>), \
-        argc, NIDIUM_JS_FNPROPS)
+    { #name, (cclass::template JSCall<&cclass::JS_##alias, argc>), argc }
 
 
-#define CLASSMAPPER_PROP_G_ALIAS(cclass, name, alias)                       \
-    JSPropertySpec::nativeAccessors(                                        \
-        #name, NIDIUM_JS_FNPROPS,                                           \
-        (cclass::JSGetter<&cclass::JSGetter_##alias>), nullptr)
+#define CLASSMAPPER_PROP_G_ALIAS(cclass, name, alias) \
+    { #name, (cclass::template JSGetter<&cclass::JSGetter_##alias>), nullptr }
 
-#define CLASSMAPPER_PROP_GS_ALIAS(cclass, name, alias)                      \
-    JSPropertySpec::nativeAccessors(                                        \
-        #name, NIDIUM_JS_FNPROPS,                                           \
-        (cclass::JSGetter<&cclass::JSGetter_##alias>), nullptr,             \
-        (cclass::JSSetter<&cclass::JSSetter_##alias>), nullptr)
+#define CLASSMAPPER_PROP_GS_ALIAS(cclass, name, alias)                \
+    { #name, (cclass::template JSGetter<&cclass::JSGetter_##alias>),  \
+      (cclass::template JSSetter<&cclass::JSSetter_##alias>) }
 
 #define CLASSMAPPER_PROP_GS(cclass, name) \
     CLASSMAPPER_PROP_GS_ALIAS(cclass, name, name)
 #define CLASSMAPPER_PROP_G(cclass, name) \
     CLASSMAPPER_PROP_G_ALIAS(cclass, name, name)
 
+/*
+    A native : it returns false after it threw (JSUtils::ReportError()...),
+    true otherwise.
+*/
 #define NIDIUM_DECL_JSCALL(name) \
-    bool JS_##name(JSContext *cx, JS::CallArgs &args)
+    bool JS_##name(v8::Isolate *cx, JSCallArgs &args)
 
 #define NIDIUM_DECL_JSCALL_STATIC(name) \
-    static bool JSStatic_##name(JSContext *cx, JS::CallArgs &args)
+    static bool JSStatic_##name(v8::Isolate *cx, JSCallArgs &args)
 
 #define NIDIUM_DECL_JSGETTER(name) \
-    bool JSGetter_##name(JSContext *cx, JS::MutableHandleValue vp)
+    bool JSGetter_##name(v8::Isolate *cx, JSRval vp)
 
 #define NIDIUM_DECL_JSSETTER(name) \
-    bool JSSetter_##name(JSContext *cx, JS::MutableHandleValue vp)
+    bool JSSetter_##name(v8::Isolate *cx, v8::Local<v8::Value> vp)
 
 #define NIDIUM_DECL_JSGETTERSETTER(name) \
     NIDIUM_DECL_JSGETTER(name); \
     NIDIUM_DECL_JSSETTER(name)
 
+/*
+    Shows the collector the JS values the object keeps : trc->Trace(m_Value)
+    for each of its v8::TracedReference. Called by any thread of the collector
+    while the object isn't used, so it only reads.
+*/
 #define NIDIUM_DECL_JSTRACER() \
-    inline void jsTrace(class JSTracer *trc) override
+    inline void jsTrace(JSTracer *trc) override
 
-#define CLASSMAPPER_PROLOGUE_NO_RET()                          \
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);          \
-    JS::RootedObject thisobj(cx);                              \
-    if (T::GetInstance == ClassMapper<T>::GetInstance) {       \
-        if (!args.thisv().isObject()) {                        \
-            JS_ReportErrorUTF8(cx, "Illegal invocation");          \
-            return false;                                      \
-        }                                                      \
-        thisobj = &args.thisv().toObject();                    \
+#define NIDIUM_JS_REGISTER_MODULE(constructor)                              \
+    extern "C" __attribute__((__visibility__("default"))) bool              \
+    __NidiumRegisterModule(v8::Isolate *cx, v8::Local<v8::Object> exports)  \
+    {                                                                       \
+        return constructor(cx, exports);                                    \
     }
 
-#define CLASSMAPPER_PROLOGUE_CLASS_NO_RET(ofclass) \
-    CLASSMAPPER_PROLOGUE_NO_RET()                          \
-    ofclass *CppObj = T::GetInstance(thisobj, cx);         \
-    if (!CppObj) {                                         \
-        JS_ReportErrorUTF8(cx, "Illegal invocation");          \
-        return false;                                      \
+// {{{ JSCell
+/*
+    What ties a native object to its JS one.
+
+    A native object is plain C++ (new, delete). The collector of V8 only knows
+    objects of its C++ heap : each native object has one there, its cell, which
+    is what the JS object wraps. The JS object keeps the cell alive, the
+    collector asks the cell what the native object refers to (jsTrace()), and
+    the native object is deleted with its cell, some time after its JS object
+    was found dead.
+
+    A native object deleted by hand takes itself out of its cell
+    (|m_Private| is null) : its JS object is then nothing's.
+*/
+class JSCell final : public v8::Object::Wrappable
+{
+public:
+    typedef void (*TraceOp)(void *priv, cppgc::Visitor *visitor);
+    typedef void (*DeleteOp)(void *priv);
+
+    JSCell(const JSClass *jsclass, void *priv, TraceOp trace, DeleteOp del)
+        : m_Class(jsclass), m_Private(priv), m_Trace(trace), m_Delete(del)
+    {
     }
 
-#define CLASSMAPPER_PROLOGUE_CLASS(ofclass)    \
-    CLASSMAPPER_PROLOGUE_CLASS_NO_RET(ofclass) \
-    args.rval().setUndefined();
-
-#define NIDIUM_JS_REGISTER_MODULE(constructor)                      \
-    extern "C" __attribute__((__visibility__("default"))) bool      \
-    __NidiumRegisterModule(JSContext *cx, JS::HandleObject exports) \
-    {                                                               \
-        return constructor(cx, exports);                            \
+    ~JSCell() override
+    {
+        if (m_Private) {
+            m_Delete(m_Private);
+        }
     }
+
+    void Trace(cppgc::Visitor *visitor) const override
+    {
+        v8::Object::Wrappable::Trace(visitor);
+
+        if (m_Private) {
+            m_Trace(m_Private, visitor);
+        }
+    }
+
+    const char *GetHumanReadableName() const override
+    {
+        return m_Class->name ? m_Class->name : "nidium";
+    }
+
+    /*
+        The cell of an object, null if it has none : it's not an object of a
+        class of nidium, or its constructor didn't end.
+    */
+    static inline JSCell *From(v8::Local<v8::Object> obj, v8::Isolate *cx)
+    {
+        /*
+            Only the objects of our classes have internal fields : unwrapping
+            anything else would read what isn't there.
+        */
+        if (obj.IsEmpty() || obj->InternalFieldCount() < 1) {
+            return nullptr;
+        }
+
+        return FromInstance(obj, cx);
+    }
+
+    /* For an object known to be one of a class of nidium */
+    static inline JSCell *FromInstance(v8::Local<v8::Object> obj,
+                                       v8::Isolate *cx)
+    {
+        return v8::Object::Unwrap<v8::CppHeapPointerTag::kDefaultTag, JSCell>(
+            cx ? cx : v8::Isolate::GetCurrent(), obj);
+    }
+
+    const JSClass *m_Class;
+    /* What T::Wrap() made of the native object */
+    void *m_Private;
+
+private:
+    TraceOp m_Trace;
+    DeleteOp m_Delete;
+};
+// }}}
 
 template <typename T>
 class ClassMapper
@@ -124,142 +186,216 @@ public:
     };
 
     /**
-     *  Expose an instantiable JS class |name| to the global namespace
+     *  Expose an instantiable JS class |name| to the global namespace.
+     *  |slots| is NIDIUM_JSCLASS_HAS_SLOTS(n) for a class whose objects have
+     *  slots. Returns its prototype.
      */
     template<int ctor_minarg = 0>
-    static JSObject *ExposeClass(JSContext *cx, const char *name,
-        int jsflags = 0, ExposeFlags flags = kEmpty_ExposeFlag,
-        JS::HandleObject parent = nullptr)
+    static v8::Local<v8::Object> ExposeClass(v8::Isolate *cx, const char *name,
+        int slots = 0, ExposeFlags flags = kEmpty_ExposeFlag,
+        v8::Local<v8::Object> parent = v8::Local<v8::Object>())
     {
         JSClass *jsclass = T::GetJSClass();
 
-        /*
-            Classes overriding GetJSClass() have to declare their own JSClassOps,
-            see JSFinalizer() & JSTrace().
-        */
-        if (jsclass == ClassMapper<T>::GetJSClass()) {
-            JSClassOps *ops = ClassMapper<T>::GetJSClassOps();
+        InitJSClass(jsclass, name, slots);
+
+        v8::EscapableHandleScope scope(cx);
+        v8::Local<v8::Context> context  = cx->GetCurrentContext();
+        NidiumLocalContext *nlc         = NidiumLocalContext::Get();
+        v8::Local<v8::String> className = JSUtils::Name(cx, jsclass->name);
+
+        /* One template for the isolate, a constructor for each of its contexts */
+        v8::Local<v8::FunctionTemplate> tpl = nlc->getTemplate(jsclass);
+
+        if (tpl.IsEmpty()) {
+            tpl = v8::FunctionTemplate::New(
+                cx, ClassMapper<T>::template JSConstructor<ctor_minarg>,
+                v8::Local<v8::Value>(), v8::Local<v8::Signature>(),
+                ctor_minarg);
+
+            tpl->SetClassName(className);
+            tpl->InstanceTemplate()->SetInternalFieldCount(1 + jsclass->slots);
 
             /*
-                The class is shared by all the contexts : each Thread exposes
-                it again, possibly at the same time.
+                With a signature, V8 only calls a method or an accessor on an
+                object made by this template : the natives don't have to check
+                what |this| is.
             */
-            static std::once_flag initialized;
+            v8::Local<v8::Signature> sig     = v8::Signature::New(cx, tpl);
+            v8::Local<v8::ObjectTemplate> pt = tpl->PrototypeTemplate();
 
-            std::call_once(initialized, [&]() {
-                jsclass->name   = name;
-                jsclass->flags |= jsflags | JSCLASS_FOREGROUND_FINALIZE;
-                /* m_Instance has to follow the object when it's moved */
-                jsclass->ext    = ClassMapper<T>::GetJSClassExtension();
+            for (const JSPropertySpec *ps = T::ListProperties();
+                 ps && ps->name; ps++) {
+                v8::Local<v8::FunctionTemplate> setter;
 
-                ops->finalize = ClassMapper<T>::JSFinalizer;
-                /* Always : jsTrace() does nothing by default */
-                ops->trace    = ClassMapper<T>::JSTrace;
-            });
+                if (ps->setter) {
+                    setter = v8::FunctionTemplate::New(
+                        cx, ps->setter, v8::Local<v8::Value>(), sig, 1,
+                        v8::ConstructorBehavior::kThrow);
+                }
 
-            assert(strcmp(jsclass->name, name) == 0);
+                pt->SetAccessorProperty(
+                    JSUtils::Name(cx, ps->name),
+                    v8::FunctionTemplate::New(cx, ps->getter,
+                                              v8::Local<v8::Value>(), sig, 0,
+                                              v8::ConstructorBehavior::kThrow),
+                    setter, NIDIUM_JS_FNPROPS);
+            }
+
+            for (const JSFunctionSpec *fs = T::ListMethods(); fs && fs->name;
+                 fs++) {
+                pt->Set(JSUtils::Name(cx, fs->name),
+                        v8::FunctionTemplate::New(
+                            cx, fs->call, v8::Local<v8::Value>(), sig,
+                            fs->nargs, v8::ConstructorBehavior::kThrow),
+                        NIDIUM_JS_FNPROPS);
+            }
+
+            for (const JSFunctionSpec *fs = T::ListStaticMethods();
+                 fs && fs->name; fs++) {
+                tpl->Set(JSUtils::Name(cx, fs->name),
+                         v8::FunctionTemplate::New(
+                             cx, fs->call, v8::Local<v8::Value>(),
+                             v8::Local<v8::Signature>(), fs->nargs,
+                             v8::ConstructorBehavior::kThrow),
+                         NIDIUM_JS_FNPROPS);
+            }
+
+            T::CustomizeTemplate(cx, tpl, sig);
+
+            nlc->addTemplate(jsclass, tpl);
         }
 
-        JS::RootedObject sparent(cx);
+        v8::Local<v8::Function> ctor;
+        if (!tpl->GetFunction(context).ToLocal(&ctor)) {
+            return v8::Local<v8::Object>();
+        }
 
-        sparent = !parent.get() ? JS::CurrentGlobalOrNull(cx) : parent;
+        v8::Local<v8::Object> sparent
+            = parent.IsEmpty() ? context->Global() : parent;
 
-        /*
-            TODO: Should we root the proto?
-        */
-        JS::RootedObject proto(cx, JS_InitClass(cx, sparent, nullptr, nullptr,
-                    jsclass->name,
-                    ClassMapper<T>::template JSConstructor<ctor_minarg>,
-                    ctor_minarg, T::ListProperties(),
-                    T::ListMethods(), NULL,
-                    T::ListStaticMethods()));
+        if (sparent->DefineOwnProperty(context, className, ctor, v8::DontEnum)
+                .IsNothing()) {
+            return v8::Local<v8::Object>();
+        }
 
-        NidiumLocalContext *nlc = NidiumLocalContext::Get();
+        v8::Local<v8::Value> proto;
+        if (!ctor->Get(context, JSUtils::Name(cx, "prototype")).ToLocal(&proto)
+            || !proto->IsObject()) {
+            return v8::Local<v8::Object>();
+        }
 
-        nlc->addProtoCache(jsclass, proto);
-
-        return proto;
+        return scope.Escape(proto.As<v8::Object>());
     }
 
     /*
         Create a simple object (without any instance).
         Only static methods are implemented
     */
-    static JSObject *ExposeObject(JSContext *cx, const char *name,
-        JS::HandleObject parent = nullptr)
+    static v8::Local<v8::Object> ExposeObject(v8::Isolate *cx, const char *name,
+        v8::Local<v8::Object> parent = v8::Local<v8::Object>())
     {
         JSClass *jsclass = T::GetJSClass();
 
-        /* Shared by all the contexts, see ExposeClass() */
-        static std::once_flag initialized;
+        InitJSClass(jsclass, name, 0);
 
-        std::call_once(initialized, [&]() {
-            jsclass->name = name;
-        });
+        v8::EscapableHandleScope scope(cx);
+        v8::Local<v8::Context> context    = cx->GetCurrentContext();
+        v8::Local<v8::ObjectTemplate> tpl = v8::ObjectTemplate::New(cx);
 
-        JS::RootedObject ret(cx, JS_NewObject(cx, jsclass));
+        tpl->SetInternalFieldCount(1 + jsclass->slots);
 
-        if (T::ListStaticMethods()) {
-            JS_DefineFunctions(cx, ret, T::ListStaticMethods());
+        for (const JSFunctionSpec *fs = T::ListStaticMethods(); fs && fs->name;
+             fs++) {
+            tpl->Set(JSUtils::Name(cx, fs->name),
+                     v8::FunctionTemplate::New(
+                         cx, fs->call, v8::Local<v8::Value>(),
+                         v8::Local<v8::Signature>(), fs->nargs,
+                         v8::ConstructorBehavior::kThrow),
+                     NIDIUM_JS_FNPROPS);
         }
 
-        if (parent) {
-            JS::RootedValue rval(cx, JS::ObjectValue(*ret));
-            JS_SetProperty(cx, parent, name, rval);
+        v8::Local<v8::Object> ret;
+        if (!tpl->NewInstance(context).ToLocal(&ret)) {
+            return v8::Local<v8::Object>();
         }
 
-        return ret;
+        if (!parent.IsEmpty()) {
+            JSUtils::SetProperty(cx, parent, name, ret);
+        }
+
+        return scope.Escape(ret);
     }
 
-    static void AssociateObject(JSContext *cx, T *obj, JS::HandleObject jsobj,
-        bool implement = false)
-    {
-        obj->m_Instance = jsobj;
-        obj->m_Cx = cx;
-        obj->m_Rooted = false;
+    /*
+        Makes |jsobj| the JS object of |obj|, which it owns from now on.
 
-        if (JSUtils::GetPrivate(jsobj) == NULL) {
-            JSUtils::SetPrivate(jsobj, T::Wrap(obj));
+        |implement| is for an object that isn't one of the class of T (a
+        global object) : it gets the properties and the methods of the class,
+        and the native object lasts as long as the isolate.
+    */
+    static void AssociateObject(v8::Isolate *cx, T *obj,
+        v8::Local<v8::Object> jsobj, bool implement = false)
+    {
+        v8::HandleScope scope(cx);
+
+        /* A constructor that rooted its object keeps its root : see root() */
+        obj->m_Instance.set(cx, jsobj);
+        obj->m_Cx = cx;
+
+        if (!obj->m_Cell && (implement || !JSCell::From(jsobj, cx))) {
+            JSCell *cell = cppgc::MakeGarbageCollected<JSCell>(
+                cx->GetCppHeap()->GetAllocationHandle(), T::GetJSClass(),
+                T::Wrap(obj), ClassMapper<T>::CellTrace,
+                ClassMapper<T>::CellDelete);
+
+            obj->m_Cell = cell;
+
+            if (implement) {
+                /* Nothing wraps this cell : it's a root */
+                obj->m_CellRoot = new cppgc::Persistent<JSCell>(cell);
+            } else {
+                v8::Object::Wrap<v8::CppHeapPointerTag::kDefaultTag>(cx, jsobj,
+                                                                     cell);
+            }
         }
 
         if (implement) {
-            /*
-                |jsobj| isn't an object of the class of T (it's a global) :
-                JSObjectMoved() isn't called for it. As a root, m_Instance
-                is updated when the object is moved. Such a native object is
-                never deleted by the GC anyway.
-            */
             obj->root();
 
-            JS_DefineProperties(cx, jsobj, T::ListProperties());
-            JS_DefineFunctions(cx, jsobj, T::ListMethods());
+            DefineOn(cx, jsobj, T::ListProperties(), T::ListMethods());
         }
     }
 
     /**
-     *  Create an instance of an object (that is, not from the JS)
+     *  Create an instance of an object (that is, not from the JS).
+     *  Empty if the class wasn't exposed in this isolate.
      */
-    static inline JSObject *CreateObject(JSContext *cx, T *obj)
+    static inline v8::Local<v8::Object> CreateObject(v8::Isolate *cx, T *obj)
     {
-#ifdef DEBUG
-        JSClass *jsclass = T::GetJSClass();
-        assert(jsclass->name != NULL);
-#endif
+        v8::EscapableHandleScope scope(cx);
         NidiumLocalContext *nlc = NidiumLocalContext::Get();
 
-        JS::RootedObject proto(cx,
-            nlc->getPrototypeFromJSClass(T::GetJSClass()));
+        v8::Local<v8::FunctionTemplate> tpl
+            = nlc->getTemplate(T::GetJSClass());
+        v8::Local<v8::Object> ret;
 
-        JS::RootedObject ret(cx,
-                JS_NewObjectWithGivenProto(cx,
-                T::GetJSClass(), proto));
+        assert(!tpl.IsEmpty());
+
+        /* The constructor of the class isn't called */
+        if (tpl.IsEmpty()
+            || !tpl->InstanceTemplate()
+                    ->NewInstance(cx->GetCurrentContext())
+                    .ToLocal(&ret)) {
+            return v8::Local<v8::Object>();
+        }
 
         ClassMapper<T>::AssociateObject(cx, obj, ret);
 
-        return ret;
+        return scope.Escape(ret);
     }
 
-    static inline JSObject *CreateObject(JSContext *cx)
+    static inline v8::Local<v8::Object> CreateObject(v8::Isolate *cx)
     {
         return CreateObject(cx, new T());
     }
@@ -280,32 +416,28 @@ public:
     /**
      *  Create a singleton and expose the instance to the global object
      */
-    static JSObject *CreateUniqueInstance(JSContext *cx, T *obj,
+    static v8::Local<v8::Object> CreateUniqueInstance(v8::Isolate *cx, T *obj,
         const char *name = nullptr)
     {
-        JS::RootedObject ret(cx, CreateObject(cx, obj));
+        v8::EscapableHandleScope scope(cx);
+        v8::Local<v8::Object> ret = CreateObject(cx, obj);
 
-#ifdef DEBUG
-        JSClass *jsclass = T::GetJSClass();
-        assert(jsclass->name != NULL);
         /* CX doesn't match local thread CX */
         assert(NidiumLocalContext::Get()->cx == cx);
-#endif
+
+        if (ret.IsEmpty()) {
+            return ret;
+        }
 
         obj->setUniqueInstance();
-
-        JS::RootedValue val(cx);
-        val.setObject(*ret);
 
         if (name == nullptr) {
             name = GetClassName();
         }
 
-        JS::RootedObject global(cx, JS::CurrentGlobalOrNull(cx));
+        JSUtils::SetProperty(cx, cx->GetCurrentContext()->Global(), name, ret);
 
-        JS_SetProperty(cx, global, name, val);
-
-        return ret;
+        return scope.Escape(ret);
     }
 
     static inline const char *GetClassName()
@@ -319,7 +451,7 @@ public:
 
     /*
         Derived class can override this to control how to resolve the orifinal
-        ptr when looked up inside the JSObject's private
+        ptr when looked up inside the cell of the JS object
     */
     static T *UnWrap(void *ptr)
     {
@@ -328,7 +460,7 @@ public:
 
     /*
         Derived class can override this to control what's stored
-        inside the JSObject's private
+        inside the cell of the JS object
     */
     static void *Wrap(T *obj)
     {
@@ -337,36 +469,47 @@ public:
 
     void *getWrappedPtr()
     {
-        if (!m_Instance) {
-            return nullptr;
-        }
-
-        return JSUtils::GetPrivate(m_Instance);
+        return m_Cell ? m_Cell->m_Private : nullptr;
     }
 
     /**
-     *  Get a ClassMapper<T> object given its JSObject.
+     *  Get a ClassMapper<T> object given its JS object.
      *  Return NULL if wrong source object
      *  This is the opposite of this->m_Instance
      */
-    static inline T *GetInstance(JSObject *obj,
-        JSContext *cx = nullptr)
+    static inline T *GetInstance(v8::Local<v8::Object> obj,
+        v8::Isolate *cx = nullptr)
     {
-        if (obj == nullptr || JS::GetClass(obj) != T::GetJSClass()) {
+        JSCell *cell = JSCell::From(obj, cx);
+
+        if (!cell || cell->m_Class != T::GetJSClass() || !cell->m_Private) {
             return nullptr;
         }
 
-        return T::UnWrap(JSUtils::GetPrivate(obj));
+        return T::UnWrap(cell->m_Private);
     }
 
-    static inline T *GetInstanceUnsafe(JSObject *obj,
-        JSContext *cx = nullptr)
+    static inline T *GetInstance(v8::Local<v8::Value> val,
+        v8::Isolate *cx = nullptr)
     {
-        if (obj == nullptr) {
+        if (val.IsEmpty() || !val->IsObject()) {
             return nullptr;
         }
 
-        return T::UnWrap(JSUtils::GetPrivate(obj));
+        return T::GetInstance(val.As<v8::Object>(), cx);
+    }
+
+    /* The same for an object that is known to be one of this class */
+    static inline T *GetInstanceUnsafe(v8::Local<v8::Object> obj,
+        v8::Isolate *cx = nullptr)
+    {
+        JSCell *cell = JSCell::From(obj, cx);
+
+        if (!cell || !cell->m_Private) {
+            return nullptr;
+        }
+
+        return T::UnWrap(cell->m_Private);
     }
 
     /**
@@ -381,69 +524,57 @@ public:
             (uintptr_t)T::GetJSClass()));
     }
 
-    static inline bool InstanceOf(JSObject *obj)
+    static inline bool InstanceOf(v8::Local<v8::Object> obj)
     {
-        if (obj == nullptr) {
-            return false;
-        }
+        JSCell *cell = JSCell::From(obj, nullptr);
 
-        return (JS::GetClass(obj) == T::GetJSClass());
+        return cell && cell->m_Class == T::GetJSClass();
     }
 
-    static inline bool InstanceOf(JS::Value val)
+    static inline bool InstanceOf(v8::Local<v8::Value> val)
     {
-        if (val.isNullOrUndefined() || !val.isObject()) {
+        if (val.IsEmpty() || !val->IsObject()) {
             return false;
         }
 
-        return (JS::GetClass(&val.toObject()) == T::GetJSClass());
+        return InstanceOf(val.As<v8::Object>());
     }
 
     /**
-     *  Get the underlying mapped JSObject
+     *  Get the underlying mapped JS object : empty once it's dead
      */
-    JSObject inline *getJSObject() const
+    v8::Local<v8::Object> inline getJSObject() const
     {
-        return m_Instance;
+        return m_Instance.get(m_Cx);
     }
 
-    JSContext inline *getJSContext() const
+    v8::Isolate inline *getJSContext() const
     {
         return m_Cx;
     }
 
     /**
      *  Protect the object against the Garbage collector.
-     *  By default, |this| is tied to its JSObject life, meaning it's delete'd
+     *  By default, |this| is tied to its JS object life, meaning it's delete'd
      *  when m_Instance becomes unreachable to the JS engine.
      *
      *  When root()'d, it's up to the C++ code to delete the object or unroot()
      *  when needed.
+     *
+     *  A constructor can root its object before it returns : it gives it to
+     *  m_Instance first.
      */
     void root()
     {
-#ifdef DEBUG
         /*
-            Assert if root() was called in ::Constructor() or
-            before CreateObject().
-            (That is, before an AssociateObject internal call)
+            Assert if root() was called before the object has a JS object.
+            Once found dead it's too late : it will be deleted anyway.
         */
-        assert(m_Instance.unbarrieredGet() != nullptr);
-#endif
-        if (m_Rooted) {
+        if (!m_Instance) {
             return;
         }
 
-        /*
-            Reading it marks the object if a collection is marking the heap.
-            Once found dead it's too late : it will be finalized anyway.
-        */
-        if (!JS::RuntimeHeapIsCollecting() && !m_Instance.get()) {
-            return;
-        }
-
-        NidiumLocalContext::RootObjectUntilShutdown(m_Instance.heap());
-        m_Rooted = true;
+        m_Instance.setStrong(true);
     }
 
     /**
@@ -452,12 +583,17 @@ public:
      */
     void unroot()
     {
-        if (!m_Rooted) {
+        /* The one of a global object lasts as long as its isolate */
+        if (m_CellRoot) {
             return;
         }
 
-        NidiumLocalContext::UnrootObject(m_Instance.heap());
-        m_Rooted = false;
+        m_Instance.setStrong(false);
+    }
+
+    bool isRooted() const
+    {
+        return m_Instance.isStrong();
     }
 
     /**
@@ -469,134 +605,145 @@ public:
      */
     virtual ~ClassMapper()
     {
-        if (!m_Instance) {
-            return;
-        }
-
         /*
-            It can also be deleted by the destructor of its owner, itself called by
-            the GC. |m_Instance| is possibly about to be finalized but still exists
-            (otherwise it would be null), only the barriers can't be used.
+            Deleted by hand, or by the destructor of its owner (itself called
+            by the collector) : the cell, that exists as long as it has a
+            native object, has none anymore.
         */
-        JSUtils::SetPrivate(m_Instance.unbarrieredGet(), nullptr);
-
-        this->unroot();
-
-        if (JS::RuntimeHeapIsCollecting()) {
-            m_Instance.unbarrieredSet(nullptr);
+        if (m_Cell) {
+            m_Cell->m_Private = nullptr;
+            m_Cell            = nullptr;
         }
+
+        delete m_CellRoot;
     }
 
-    virtual inline void jsTrace(class JSTracer *trc) {}
-
-    /*
-        The JS object was moved by a compacting collection, m_Instance is
-        up to date : for the classes keeping another copy of the pointer.
-        Called during the collection, nothing else can be done.
-    */
-    virtual inline void jsObjectMoved(JSObject *obj) {}
+    virtual inline void jsTrace(JSTracer *trc) {}
 
     /* What the mapper itself has to trace, then jsTrace() */
-    virtual inline void jsTraceInternal(class JSTracer *trc)
+    virtual inline void jsTraceInternal(JSTracer *trc)
     {
         this->jsTrace(trc);
     }
 
 protected:
-    typedef bool (T::*JSCallback)(JSContext *, JS::CallArgs &);
-    typedef bool (*JSCallbackStatic)(JSContext *, JS::CallArgs &);
-    typedef bool (T::*JSGetterCallback)(JSContext *, JS::MutableHandleValue);
-    typedef bool (T::*JSSetterCallback)(JSContext *, JS::MutableHandleValue);
+    /*
+        True for the class of a global object, which overrides GetInstance() :
+        its native object is the one of the context that runs, whatever |this| is
+        (a function of the global object is called without it).
+    */
+    static constexpr bool kInstanceOfContext = false;
+
+    typedef bool (T::*JSCallback)(v8::Isolate *, JSCallArgs &);
+    typedef bool (*JSCallbackStatic)(v8::Isolate *, JSCallArgs &);
+    typedef bool (T::*JSGetterCallback)(v8::Isolate *, JSRval);
+    typedef bool (T::*JSSetterCallback)(v8::Isolate *, v8::Local<v8::Value>);
+
+    /*
+        The native object a method was called on, null (and an exception) if
+        there is none.
+    */
+    static inline T *GetThis(v8::Isolate *cx,
+                             const v8::FunctionCallbackInfo<v8::Value> &info)
+    {
+        T *CppObj;
+
+        if (T::kInstanceOfContext) {
+            /* The classes of the global objects find theirs otherwise */
+            CppObj = T::GetInstance(v8::Local<v8::Object>(), cx);
+        } else {
+            /* The signature of the function says what |this| is */
+            JSCell *cell = JSCell::FromInstance(info.This(), cx);
+
+            CppObj = cell && cell->m_Private ? T::UnWrap(cell->m_Private)
+                                             : nullptr;
+        }
+
+        if (__builtin_expect(!CppObj, 0)) {
+            JSUtils::ReportError(cx, "Illegal invocation");
+        }
+
+        return CppObj;
+    }
 
     template <JSCallback U, int minarg>
-    static inline bool JSCall(JSContext *cx, unsigned argc, JS::Value *vp)
+    static inline void JSCall(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
         NIDIUM_PROFILE_NATIVE();
-        CLASSMAPPER_PROLOGUE_CLASS(T);
+        v8::Isolate *cx = info.GetIsolate();
+        JSCallArgs args(info);
+        T *CppObj = GetThis(cx, info);
+
+        if (!CppObj) {
+            return;
+        }
 
         /* TODO: Get the right method name */
         if (!args.requireAtLeast(cx, "method", minarg)) {
-            return false;
+            return;
         }
 
-        return (CppObj->*U)(cx, args);
+        (CppObj->*U)(cx, args);
     }
 
     template <auto U>
-    static inline bool JSCallTyped(JSContext *cx, unsigned argc, JS::Value *vp)
+    static inline void
+    JSCallTyped(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
         NIDIUM_PROFILE_NATIVE();
-        CLASSMAPPER_PROLOGUE_CLASS(T);
+        v8::Isolate *cx = info.GetIsolate();
+        JSCallArgs args(info);
+        T *CppObj = GetThis(cx, info);
 
-        return typednative::Call(cx, CppObj, U, args);
+        if (!CppObj) {
+            return;
+        }
+
+        typednative::Call(cx, CppObj, U, args);
     }
 
     template <JSCallbackStatic U, int minarg>
-    static inline bool JSCallStatic(JSContext *cx, unsigned argc, JS::Value *vp)
+    static inline void
+    JSCallStatic(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
         NIDIUM_PROFILE_NATIVE();
-        CLASSMAPPER_PROLOGUE_NO_RET()
+        v8::Isolate *cx = info.GetIsolate();
+        JSCallArgs args(info);
 
         if (!args.requireAtLeast(cx, "method", minarg)) {
-            return false;
+            return;
         }
 
-        args.rval().setUndefined();
-
-        return (*U)(cx, args);
+        (*U)(cx, args);
     }
 
     template <JSGetterCallback U>
-    static inline bool JSGetter(JSContext *cx, unsigned argc, JS::Value *vp)
+    static inline void JSGetter(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
         NIDIUM_PROFILE_NATIVE();
-        CLASSMAPPER_PROLOGUE_CLASS(T);
+        v8::Isolate *cx = info.GetIsolate();
+        T *CppObj       = GetThis(cx, info);
 
-        return (CppObj->*U)(cx, args.rval());
+        if (!CppObj) {
+            return;
+        }
+
+        (CppObj->*U)(cx, JSRval(info.GetReturnValue()));
     }
 
     template <JSSetterCallback U>
-    static inline bool JSSetter(JSContext *cx, unsigned argc, JS::Value *vp)
+    static inline void JSSetter(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
         NIDIUM_PROFILE_NATIVE();
-        CLASSMAPPER_PROLOGUE_CLASS(T);
+        v8::Isolate *cx = info.GetIsolate();
+        T *CppObj       = GetThis(cx, info);
 
-        JS::RootedValue val(cx, args.get(0));
-
-        bool ret = (CppObj->*U)(cx, &val);
-
-        args.rval().set(val);
-
-        return ret;
-    }
-
-    static inline void JSTrace(class JSTracer *trc, JSObject *obj)
-    {
-        T *CppObj = T::UnWrap(JSUtils::GetPrivate(obj));
-
-        if (CppObj) {
-            CppObj->jsTraceInternal(trc);
-        }
-    }
-
-    /* js::ClassExtension::objectMovedOp, see JSInstancePtr */
-    static size_t JSObjectMoved(JSObject *obj, JSObject *old)
-    {
-        T *CppObj = T::UnWrap(JSUtils::GetPrivate(obj));
-
-        if (CppObj && CppObj->m_Instance.unbarrieredGet() == old) {
-            CppObj->m_Instance.unbarrieredSet(obj);
-            CppObj->jsObjectMoved(obj);
+        if (!CppObj) {
+            return;
         }
 
-        return 0;
-    }
-
-    static inline js::ClassExtension *GetJSClassExtension()
-    {
-        static js::ClassExtension ext = { ClassMapper<T>::JSObjectMoved };
-
-        return &ext;
+        /* undefined without argument */
+        (CppObj->*U)(cx, info[0]);
     }
 
     static JSFunctionSpec *ListMethods()
@@ -614,85 +761,159 @@ protected:
         return nullptr;
     }
 
-    static inline T *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj)
+    /*
+        What a class adds to its template, once per isolate : |sig| is the
+        signature of the functions that are called on its objects.
+    */
+    static void CustomizeTemplate(v8::Isolate *cx,
+                                  v8::Local<v8::FunctionTemplate> tpl,
+                                  v8::Local<v8::Signature> sig)
     {
-        JS_ReportErrorUTF8(cx, "Illegal constructor");
+    }
+
+    static inline T *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj)
+    {
+        JSUtils::ReportError(cx, "Illegal constructor");
 
         return nullptr;
     }
 
     template<int ctor_minarg = 0>
-    static  bool JSConstructor(JSContext *cx, unsigned argc, JS::Value *vp)
+    static void JSConstructor(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
         T *obj;
-        JSClass *jsclass = T::GetJSClass();
-
-        JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
+        v8::Isolate *cx = info.GetIsolate();
+        JSCallArgs args(info);
 
         if (!args.isConstructing()) {
-            JS_ReportErrorUTF8(cx, "Bad constructor");
-            return false;
+            JSUtils::ReportError(cx, "Bad constructor");
+            return;
         }
 
         if (!args.requireAtLeast(cx, "constructor", ctor_minarg)) {
-            return false;
+            return;
         }
 
-        JS::RootedObject ret(cx, JS_NewObjectForConstructor(cx, jsclass, args));
-        if (!ret) {
-            return false;
-        }
+        /* An object of the class, or of the one that extends it in JS */
+        v8::Local<v8::Object> ret = info.This();
 
         if ((obj = T::Constructor(cx, args, ret)) == nullptr) {
-            return false;
+            return;
         }
 
         ClassMapper<T>::AssociateObject(cx, obj, ret);
 
-        args.rval().setObjectOrNull(ret);
-
-        return true;
+        args.rval().setObject(ret);
     }
 
-    static inline void JSFinalizer(JS::GCContext *gcx, JSObject *obj)
+    /* Defines accessors and methods on an object that isn't one of the class */
+    static void DefineOn(v8::Isolate *cx, v8::Local<v8::Object> jsobj,
+        const JSPropertySpec *props, const JSFunctionSpec *funcs)
     {
-        void *ptr = JSUtils::GetPrivate(obj);
+        v8::Local<v8::Context> context = cx->GetCurrentContext();
 
-        if (ptr) {
-            // |obj| is being destroyed, make sure nobody use it
-            T *cppObj = T::UnWrap(ptr);
-            if (cppObj) {
-                cppObj->m_Instance = nullptr;
-                cppObj->m_Rooted   = false;
+        for (const JSPropertySpec *ps = props; ps && ps->name; ps++) {
+            v8::Local<v8::Function> getter, setter;
+
+            if (!v8::Function::New(context, ps->getter, v8::Local<v8::Value>(),
+                                   0, v8::ConstructorBehavior::kThrow)
+                     .ToLocal(&getter)) {
+                return;
             }
 
-            T::Delete(ptr);
+            if (ps->setter
+                && !v8::Function::New(context, ps->setter,
+                                      v8::Local<v8::Value>(), 1,
+                                      v8::ConstructorBehavior::kThrow)
+                        .ToLocal(&setter)) {
+                return;
+            }
+
+            jsobj->SetAccessorProperty(JSUtils::Name(cx, ps->name), getter,
+                                       setter, NIDIUM_JS_FNPROPS);
         }
+
+        for (const JSFunctionSpec *fs = funcs; fs && fs->name; fs++) {
+            v8::Local<v8::Function> fn;
+            v8::Local<v8::String> fname = JSUtils::Name(cx, fs->name);
+
+            if (!v8::Function::New(context, fs->call, v8::Local<v8::Value>(),
+                                   fs->nargs, v8::ConstructorBehavior::kThrow)
+                     .ToLocal(&fn)) {
+                return;
+            }
+
+            fn->SetName(fname);
+
+            if (jsobj->DefineOwnProperty(context, fname, fn, NIDIUM_JS_FNPROPS)
+                    .IsNothing()) {
+                return;
+            }
+        }
+    }
+
+    /* Called by the cell of the object */
+    static void CellTrace(void *priv, cppgc::Visitor *visitor)
+    {
+        T *CppObj = T::UnWrap(priv);
+
+        if (CppObj) {
+            CppObj->jsTraceInternal(visitor);
+        }
+    }
+
+    static void CellDelete(void *priv)
+    {
+        // The JS object is gone, make sure nobody use it
+        T *cppObj = T::UnWrap(priv);
+        if (cppObj) {
+            cppObj->m_Instance.reset();
+            cppObj->m_Cell = nullptr;
+        }
+
+        T::Delete(priv);
     }
 
     static void Delete(void *ptr) {
         delete T::UnWrap(ptr);
     }
 
-    static inline JSClassOps *GetJSClassOps()
+    /*
+        The class is shared by all the isolates : each Thread exposes it
+        again, possibly at the same time.
+    */
+    static void InitJSClass(JSClass *jsclass, const char *name, int slots)
     {
-        static JSClassOps ops = {};
+        if (jsclass != ClassMapper<T>::GetJSClass()) {
+            /* A class that has its own says what it is */
+            return;
+        }
 
-        return &ops;
+        static std::once_flag initialized;
+
+        std::call_once(initialized, [&]() {
+            jsclass->name  = name;
+            jsclass->slots = slots;
+        });
+
+        assert(strcmp(jsclass->name, name) == 0);
     }
 
     static inline JSClass *GetJSClass()
     {
-        static JSClass jsclass
-            = { NULL, NIDIUM_JSCLASS_HAS_PRIVATE, GetJSClassOps() };
+        static JSClass jsclass = { NULL, 0 };
 
         return &jsclass;
     }
 
+    /* Weak : empty once the JS object is dead, before this object is deleted */
     JSInstancePtr m_Instance;
-    JSContext *m_Cx = nullptr;
-    bool m_Rooted = false;
+    v8::Isolate *m_Cx = nullptr;
+    /* The cell of the JS object, while it exists */
+    JSCell *m_Cell = nullptr;
+    /* Only for the native object of a global object */
+    cppgc::Persistent<JSCell> *m_CellRoot = nullptr;
 };
 
 

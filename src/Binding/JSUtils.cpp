@@ -6,13 +6,15 @@
 #include "Binding/JSUtils.h"
 
 #include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <cmath>
+#include <string>
 #include <strings.h>
 
 #include "Binding/JSApi.h"
-#include <mozilla/Utf8.h>
 
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
@@ -20,7 +22,6 @@
 
 namespace Nidium {
 namespace Binding {
-
 
 // {{{ JSAutoEntry
 static thread_local unsigned int g_EntryDepth = 0;
@@ -31,13 +32,9 @@ uint64_t JSAutoEntry::Count()
     return g_EntryCount;
 }
 
-JSAutoEntry::JSAutoEntry(JSContext *cx) : m_Cx(cx)
+JSAutoEntry::JSAutoEntry(v8::Isolate *cx) : m_Cx(cx)
 {
     if (g_EntryDepth == 0) {
-        // JS can't be executed with a pending exception. There is one if some C++
-        // code failed without reporting it.
-        JSUtils::ReportPendingException(cx);
-
         g_EntryCount++;
     }
 
@@ -47,12 +44,13 @@ JSAutoEntry::JSAutoEntry(JSContext *cx) : m_Cx(cx)
 JSAutoEntry::~JSAutoEntry()
 {
     if (g_EntryDepth == 1) {
-        JSUtils::ReportPendingException(m_Cx);
+        /*
+            |g_EntryDepth| is still 1 : calls made by the jobs are nested.
+            What a job throws is reported by the engine (JSUtils::ReportUncaught()
+            through its message listener).
+        */
+        m_Cx->PerformMicrotaskCheckpoint();
 
-        // |g_EntryDepth| is still 1 : calls made by the jobs are nested
-        js::RunJobs(m_Cx);
-
-        JSUtils::ReportPendingException(m_Cx);
         NidiumJS::ReportUnhandledRejections(m_Cx);
     }
 
@@ -60,54 +58,159 @@ JSAutoEntry::~JSAutoEntry()
 }
 // }}}
 
-bool JSUtils::CallFunctionValue(JSContext *cx,
-                                JS::HandleObject obj,
-                                JS::HandleValue fval,
-                                const JS::HandleValueArray &args,
-                                JS::MutableHandleValue rval)
+// {{{ Calls
+bool JSUtils::CallFunctionValue(v8::Isolate *cx,
+                                v8::Local<v8::Object> obj,
+                                v8::Local<v8::Value> fval,
+                                JSCallValues args,
+                                v8::Local<v8::Value> *rval)
 {
+    if (!IsCallable(fval)) {
+        return ThrowTypeError(cx, "The value is not a function");
+    }
+
     JSAutoEntry entry(cx);
+    /* What the call makes doesn't outlive it, but its result */
+    v8::EscapableHandleScope scope(cx);
 
-    return JS_CallFunctionValue(cx, obj, fval, args, rval);
-}
+    v8::Local<v8::Value> recv
+        = obj.IsEmpty() ? v8::Undefined(cx).As<v8::Value>() : obj.As<v8::Value>();
+    v8::Local<v8::Value> ret;
 
-bool JSUtils::CallFunction(JSContext *cx,
-                           JS::HandleObject obj,
-                           JS::HandleFunction fun,
-                           const JS::HandleValueArray &args,
-                           JS::MutableHandleValue rval)
-{
-    JSAutoEntry entry(cx);
+    if (!fval.As<v8::Function>()
+             ->Call(cx->GetCurrentContext(), recv, static_cast<int>(args.size()),
+                    args.data())
+             .ToLocal(&ret)) {
+        return false;
+    }
 
-    return JS_CallFunction(cx, obj, fun, args, rval);
-}
-
-bool JSUtils::CallFunctionName(JSContext *cx,
-                               JS::HandleObject obj,
-                               const char *name,
-                               const JS::HandleValueArray &args,
-                               JS::MutableHandleValue rval)
-{
-    JSAutoEntry entry(cx);
-
-    return JS_CallFunctionName(cx, obj, name, args, rval);
-}
-
-bool JSUtils::DefineConstDoubles(JSContext *cx,
-                                 JS::HandleObject obj,
-                                 const NidiumConstDoubleSpec *cds)
-{
-    for (; cds->name; cds++) {
-        JS::RootedValue val(cx, JS::NumberValue(cds->val));
-
-        if (!JS_DefineProperty(cx, obj, cds->name, val,
-                               JSPROP_READONLY | JSPROP_PERMANENT
-                                   | JSPROP_ENUMERATE)) {
-            return false;
-        }
+    if (rval) {
+        *rval = scope.Escape(ret);
     }
 
     return true;
+}
+
+bool JSUtils::CallFunctionName(v8::Isolate *cx,
+                               v8::Local<v8::Object> obj,
+                               const char *name,
+                               JSCallValues args,
+                               v8::Local<v8::Value> *rval)
+{
+    v8::Local<v8::Value> fval;
+
+    if (!GetProperty(cx, obj, name, &fval)) {
+        return false;
+    }
+
+    if (!IsCallable(fval)) {
+        return ThrowTypeError(
+            cx, (std::string(name) + " is not a function").c_str());
+    }
+
+    return CallFunctionValue(cx, obj, fval, args, rval);
+}
+// }}}
+
+// {{{ Errors
+/* Whether some JS, or a native it called, runs : something an exception goes up to */
+static bool HasCaller(v8::Isolate *cx)
+{
+    return v8::StackTrace::CurrentStackTrace(cx, 1)->GetFrameCount() > 0;
+}
+
+bool JSUtils::Throw(v8::Isolate *cx, v8::Local<v8::Value> exception)
+{
+    if (exception.IsEmpty()) {
+        exception = v8::Undefined(cx);
+    }
+
+    /*
+        An exception thrown while nothing runs would stay in the isolate until
+        the next call, which drops it : nobody would be told.
+    */
+    if (!cx->HasPendingException() && !HasCaller(cx)) {
+        v8::HandleScope scope(cx);
+
+        ReportUncaught(cx, exception, v8::Local<v8::Message>());
+
+        return false;
+    }
+
+    cx->ThrowException(exception);
+
+    return false;
+}
+
+static std::string FormatMessage(const char *format, va_list args)
+{
+    va_list copy;
+    va_copy(copy, args);
+    int len = vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+
+    if (len <= 0) {
+        return std::string();
+    }
+
+    std::string out(static_cast<size_t>(len), '\0');
+    vsnprintf(&out[0], out.size() + 1, format, args);
+
+    return out;
+}
+
+bool JSUtils::ReportError(v8::Isolate *cx, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    std::string message = FormatMessage(format, args);
+    va_end(args);
+
+    return Throw(cx, v8::Exception::Error(
+                         NewString(cx, message.c_str(), message.length())));
+}
+
+bool JSArgsReportError(v8::Isolate *cx, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    std::string message = FormatMessage(format, args);
+    va_end(args);
+
+    return JSUtils::Throw(
+        cx, v8::Exception::Error(
+                JSUtils::NewString(cx, message.c_str(), message.length())));
+}
+
+void JSUtils::ReportWarning(v8::Isolate *cx, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    std::string message = FormatMessage(format, args);
+    va_end(args);
+
+    NidiumJS *js = NidiumJS::GetObject(cx);
+
+    if (js) {
+        js->getContext()->vlog("warning: %s\n", message.c_str());
+    } else {
+        fprintf(stderr, "warning: %s\n", message.c_str());
+    }
+}
+
+bool JSUtils::ThrowTypeError(v8::Isolate *cx, const char *message)
+{
+    return Throw(cx, v8::Exception::TypeError(NewString(cx, message)));
+}
+
+bool JSUtils::ThrowRangeError(v8::Isolate *cx, const char *message)
+{
+    return Throw(cx, v8::Exception::RangeError(NewString(cx, message)));
+}
+
+bool JSUtils::ReportOutOfMemory(v8::Isolate *cx)
+{
+    return Throw(cx, v8::Exception::Error(Name(cx, "out of memory")));
 }
 
 /*
@@ -115,321 +218,825 @@ bool JSUtils::DefineConstDoubles(JSContext *cx,
     function of the global object (what fires the "error" event of a window).
     Returns true if it says the error is handled.
 */
-static bool notifyUncaught(JSContext *cx,
-                           JS::HandleValue exception,
-                           JS::HandleObject promise)
+static bool notifyUncaught(v8::Isolate *cx,
+                           v8::Local<v8::Value> exception,
+                           v8::Local<v8::Object> promise)
 {
     static thread_local bool notifying = false;
 
-    JS::RootedObject global(cx, JS::CurrentGlobalOrNull(cx));
-    if (!global || notifying) {
+    if (notifying) {
         return false;
     }
 
-    JS::RootedValue hook(cx);
-    if (!JS_GetProperty(cx, global, "_onuncaught", &hook)) {
-        JS_ClearPendingException(cx);
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+    if (context.IsEmpty()) {
         return false;
     }
 
-    if (!hook.isObject() || !JS::IsCallable(&hook.toObject())) {
+    /* What the hook throws is nobody's business */
+    v8::TryCatch tc(cx);
+    v8::Local<v8::Object> global = context->Global();
+    v8::Local<v8::Value> hook;
+
+    if (!global->Get(context, JSUtils::Name(cx, "_onuncaught")).ToLocal(&hook)
+        || !hook->IsFunction()) {
         return false;
     }
 
-    JS::RootedValueArray<2> args(cx);
-    JS::RootedValue rval(cx);
-
-    args[0].set(exception);
-    args[1].setObjectOrNull(promise);
-
-    if (!JS_WrapValue(cx, args[0]) || !JS_WrapValue(cx, args[1])) {
-        JS_ClearPendingException(cx);
-        return false;
-    }
+    v8::Local<v8::Value> args[2]
+        = { exception, JSUtils::ObjectOrNullValue(cx, promise) };
+    v8::Local<v8::Value> rval;
 
     notifying = true;
     // Not JSUtils::CallFunctionValue() : this is what its end calls
-    bool ok = JS_CallFunctionValue(cx, global, hook, args, &rval);
+    bool ok
+        = hook.As<v8::Function>()->Call(context, global, 2, args).ToLocal(&rval);
     notifying = false;
 
-    if (!ok) {
-        JS_ClearPendingException(cx);
-        return false;
-    }
-
-    return rval.isBoolean() && rval.toBoolean();
+    return ok && rval->IsTrue();
 }
 
-bool JSUtils::ReportPendingException(JSContext *cx, JS::HandleObject promise)
+void JSUtils::ReportUncaught(v8::Isolate *cx,
+                             v8::Local<v8::Value> exception,
+                             v8::Local<v8::Message> message,
+                             v8::Local<v8::Object> promise)
 {
-    if (!JS_IsExceptionPending(cx)) {
-        return false;
+    v8::HandleScope scope(cx);
+
+    if (notifyUncaught(cx, exception, promise)) {
+        return;
     }
 
-    JS::ExceptionStack stack(cx);
-    if (!JS::StealPendingExceptionStack(cx, &stack)) {
-        JS_ClearPendingException(cx);
-        return false;
+    /* Nothing of what follows may throw : it would be an exception to report */
+    v8::TryCatch tc(cx);
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+
+    if (message.IsEmpty()) {
+        message = v8::Exception::CreateMessage(cx, exception);
     }
 
-    if (notifyUncaught(cx, stack.exception(), promise)) {
-        return true;
+    std::string text, filename, stack;
+    int line = 0;
+
+    if (!message.IsEmpty()) {
+        JSAutoByteString bytes(cx, message->Get());
+        if (bytes.ptr()) {
+            text = bytes.ptr();
+        }
+
+        v8::Local<v8::Value> name = message->GetScriptResourceName();
+        if (!name.IsEmpty() && name->IsString()) {
+            JSAutoByteString cname(cx, name.As<v8::String>());
+            if (cname.ptr()) {
+                filename = cname.ptr();
+            }
+        }
+
+        line = message->GetLineNumber(context).FromMaybe(0);
     }
 
-    JS::ErrorReportBuilder builder(cx);
-    if (!builder.init(cx, stack, JS::ErrorReportBuilder::WithSideEffects)) {
-        JS_ClearPendingException(cx);
-        return false;
-    }
+    /* Syntax errors have no stack */
+    if (!exception.IsEmpty() && exception->IsObject()) {
+        v8::Local<v8::Value> val;
 
-    reportError(cx, builder.toStringResult().c_str(), builder.report());
-
-    // Syntax errors have no stack
-    JS::RootedString stackStr(cx);
-    if (stack.stack()
-        && JS::BuildStackString(cx, nullptr, stack.stack(), &stackStr, 4)) {
-        JSAutoByteString bytes(cx, stackStr);
-        NidiumJS *js = NidiumJS::GetObject(cx);
-
-        if (js && bytes.length()) {
-            js->getContext()->log(bytes.ptr());
+        if (exception.As<v8::Object>()
+                ->Get(context, Name(cx, "stack"))
+                .ToLocal(&val)
+            && val->IsString()) {
+            JSAutoByteString bytes(cx, val.As<v8::String>());
+            if (bytes.ptr()) {
+                stack = bytes.ptr();
+            }
         }
     }
 
-    JS_ClearPendingException(cx);
+    reportError(cx, text.c_str(), filename.empty() ? nullptr : filename.c_str(),
+                line, stack.empty() ? nullptr : stack.c_str());
+}
+
+bool JSUtils::ReportIfNotFunction(v8::Isolate *cx, v8::Local<v8::Value> val)
+{
+    // Not every callable is a function (e.g. bound functions, Proxy)
+    if (IsCallable(val)) {
+        return true;
+    }
+
+    std::string name = "value";
+
+    {
+        /* A toString() that throws : the error is the one below */
+        v8::TryCatch tc(cx);
+        v8::Local<v8::String> str;
+
+        if (val->ToString(cx->GetCurrentContext()).ToLocal(&str)) {
+            JSAutoByteString fn(cx, str);
+            if (fn.ptr()) {
+                name = fn.ptr();
+            }
+        }
+    }
+
+    return ReportError(cx, "%s is not a function", name.c_str());
+}
+// }}}
+
+// {{{ Strings
+static bool IsUtf8(const char *str, size_t len)
+{
+    const unsigned char *p   = reinterpret_cast<const unsigned char *>(str);
+    const unsigned char *end = p + len;
+
+    while (p < end) {
+        unsigned char c = *p;
+
+        if (c < 0x80) {
+            p++;
+            continue;
+        }
+
+        size_t more;
+        uint32_t cp, min;
+
+        if ((c & 0xE0) == 0xC0) {
+            more = 1;
+            cp   = c & 0x1F;
+            min  = 0x80;
+        } else if ((c & 0xF0) == 0xE0) {
+            more = 2;
+            cp   = c & 0x0F;
+            min  = 0x800;
+        } else if ((c & 0xF8) == 0xF0) {
+            more = 3;
+            cp   = c & 0x07;
+            min  = 0x10000;
+        } else {
+            return false;
+        }
+
+        if (static_cast<size_t>(end - p) <= more) {
+            return false;
+        }
+
+        for (size_t i = 1; i <= more; i++) {
+            if ((p[i] & 0xC0) != 0x80) {
+                return false;
+            }
+            cp = (cp << 6) | (p[i] & 0x3F);
+        }
+
+        if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            return false;
+        }
+
+        p += more + 1;
+    }
 
     return true;
 }
 
-JSFunction *JSUtils::CompileFunction(JSContext *cx,
-                                     JS::CompileOptions &options,
-                                     const char *body,
-                                     size_t len,
-                                     JS::HandleObject scope)
+/* The longest string the engine has */
+static bool FitsInString(size_t len)
 {
-    JS::EnvironmentChain envChain(cx, JS::SupportUnscopables::No);
-    if (scope && !envChain.append(scope)) {
-        return nullptr;
-    }
-
-    // The UTF-8 version of JS::CompileFunction() reads the bytes as latin1, so
-    // characters outside of ASCII are broken (SpiderMonkey 153)
-    size_t length;
-    JS::UniqueTwoByteChars chars(
-        JS::UTF8CharsToNewTwoByteCharsZ(cx, JS::UTF8Chars(body, len), &length,
-                                        js::MallocArena)
-            .get());
-    if (!chars) {
-        return nullptr;
-    }
-
-    JS::SourceText<char16_t> source;
-    if (!source.init(cx, std::move(chars), length)) {
-        return nullptr;
-    }
-
-    return JS::CompileFunction(cx, envChain, options, nullptr, 0, nullptr,
-                               source);
+    return len <= static_cast<size_t>(v8::String::kMaxLength);
 }
 
-static const JSErrorFormatString g_TypeErrorFormat
-    = { "TypeError", "{0}", 1, JSEXN_TYPEERR };
-
-static const JSErrorFormatString *TypeErrorFormat(void *, const unsigned)
+v8::Local<v8::String>
+JSUtils::NewString(v8::Isolate *cx, const char *str, size_t len)
 {
-    return &g_TypeErrorFormat;
+    if (!str || len == 0 || !FitsInString(len)) {
+        return v8::String::Empty(cx);
+    }
+
+    if (!IsUtf8(str, len)) {
+        return NewStringLatin1(cx, str, len);
+    }
+
+    v8::Local<v8::String> out;
+
+    if (!v8::String::NewFromUtf8(cx, str, v8::NewStringType::kNormal,
+                                 static_cast<int>(len))
+             .ToLocal(&out)) {
+        return v8::String::Empty(cx);
+    }
+
+    return out;
 }
 
-bool JSUtils::ThrowTypeError(JSContext *cx, const char *message)
+v8::Local<v8::String> JSUtils::NewString(v8::Isolate *cx, const char *str)
 {
-    JS_ReportErrorNumberUTF8(cx, TypeErrorFormat, nullptr, 0, message);
-
-    return false;
+    return NewString(cx, str, str ? strlen(str) : 0);
 }
 
-bool JSUtils::WriteStructuredClone(JSContext *cx,
-                                   JS::HandleValue val,
+v8::Local<v8::String>
+JSUtils::NewStringLatin1(v8::Isolate *cx, const char *str, size_t len)
+{
+    v8::Local<v8::String> out;
+
+    if (!str || len == 0 || !FitsInString(len)
+        || !v8::String::NewFromOneByte(cx,
+                                       reinterpret_cast<const uint8_t *>(str),
+                                       v8::NewStringType::kNormal,
+                                       static_cast<int>(len))
+                .ToLocal(&out)) {
+        return v8::String::Empty(cx);
+    }
+
+    return out;
+}
+
+v8::Local<v8::String>
+JSUtils::NewStringUTF16(v8::Isolate *cx, const char16_t *str, size_t len)
+{
+    v8::Local<v8::String> out;
+
+    if (!str || len == 0 || !FitsInString(len)
+        || !v8::String::NewFromTwoByte(cx,
+                                       reinterpret_cast<const uint16_t *>(str),
+                                       v8::NewStringType::kNormal,
+                                       static_cast<int>(len))
+                .ToLocal(&out)) {
+        return v8::String::Empty(cx);
+    }
+
+    return out;
+}
+
+v8::Local<v8::String> JSUtils::Name(v8::Isolate *cx, const char *name)
+{
+    v8::Local<v8::String> out;
+
+    if (!v8::String::NewFromUtf8(cx, name, v8::NewStringType::kInternalized)
+             .ToLocal(&out)) {
+        return v8::String::Empty(cx);
+    }
+
+    return out;
+}
+
+v8::Local<v8::String> JSUtils::NewStringWithEncoding(v8::Isolate *cx,
+                                                     const char *buf,
+                                                     size_t len,
+                                                     const char *encoding)
+{
+    if (encoding != NULL && strcasecmp(encoding, "utf8") == 0) {
+        v8::Local<v8::String> out;
+
+        /* What isn't UTF-8 becomes U+FFFD */
+        if (!buf || len == 0 || !FitsInString(len)
+            || !v8::String::NewFromUtf8(cx, buf, v8::NewStringType::kNormal,
+                                        static_cast<int>(len))
+                    .ToLocal(&out)) {
+            return v8::String::Empty(cx);
+        }
+
+        return out;
+    }
+
+    return NewStringLatin1(cx, buf, len);
+}
+// }}}
+
+// {{{ Conversions
+v8::Local<v8::String>
+JSUtils::ToString(v8::Isolate *cx, v8::Local<v8::Value> val)
+{
+    v8::Local<v8::String> out;
+
+    if (val.IsEmpty()) {
+        return out;
+    }
+
+    if (val->IsString()) {
+        return val.As<v8::String>();
+    }
+
+    (void)val->ToString(cx->GetCurrentContext()).ToLocal(&out);
+
+    return out;
+}
+
+v8::Local<v8::Object>
+JSUtils::ToObject(v8::Isolate *cx, v8::Local<v8::Value> val)
+{
+    v8::Local<v8::Object> out;
+
+    if (val.IsEmpty()) {
+        return out;
+    }
+
+    (void)val->ToObject(cx->GetCurrentContext()).ToLocal(&out);
+
+    return out;
+}
+
+bool JSUtils::ToNumber(v8::Isolate *cx, v8::Local<v8::Value> val, double *out)
+{
+    return JSArg::To(cx, val, out);
+}
+
+bool JSUtils::ToInt32(v8::Isolate *cx, v8::Local<v8::Value> val, int32_t *out)
+{
+    return JSArg::To(cx, val, out);
+}
+
+bool JSUtils::ToUint32(v8::Isolate *cx, v8::Local<v8::Value> val, uint32_t *out)
+{
+    return JSArg::To(cx, val, out);
+}
+
+bool JSUtils::ToUint16(v8::Isolate *cx, v8::Local<v8::Value> val, uint16_t *out)
+{
+    return JSArg::To(cx, val, out);
+}
+// }}}
+
+// {{{ Properties
+bool JSUtils::GetProperty(v8::Isolate *cx,
+                          v8::Local<v8::Object> obj,
+                          const char *name,
+                          v8::Local<v8::Value> *out)
+{
+    return obj->Get(cx->GetCurrentContext(), Name(cx, name)).ToLocal(out);
+}
+
+bool JSUtils::GetProperty(v8::Isolate *cx,
+                          v8::Local<v8::Object> obj,
+                          v8::Local<v8::Value> key,
+                          v8::Local<v8::Value> *out)
+{
+    return obj->Get(cx->GetCurrentContext(), key).ToLocal(out);
+}
+
+bool JSUtils::SetProperty(v8::Isolate *cx,
+                          v8::Local<v8::Object> obj,
+                          const char *name,
+                          v8::Local<v8::Value> val)
+{
+    return !obj->Set(cx->GetCurrentContext(), Name(cx, name), val).IsNothing();
+}
+
+bool JSUtils::SetProperty(v8::Isolate *cx,
+                          v8::Local<v8::Object> obj,
+                          v8::Local<v8::Value> key,
+                          v8::Local<v8::Value> val)
+{
+    return !obj->Set(cx->GetCurrentContext(), key, val).IsNothing();
+}
+
+bool JSUtils::HasProperty(v8::Isolate *cx,
+                          v8::Local<v8::Object> obj,
+                          const char *name,
+                          bool *found)
+{
+    return obj->Has(cx->GetCurrentContext(), Name(cx, name)).To(found);
+}
+
+bool JSUtils::DeleteProperty(v8::Isolate *cx,
+                             v8::Local<v8::Object> obj,
+                             const char *name)
+{
+    return !obj->Delete(cx->GetCurrentContext(), Name(cx, name)).IsNothing();
+}
+
+bool JSUtils::GetElement(v8::Isolate *cx,
+                         v8::Local<v8::Object> obj,
+                         uint32_t index,
+                         v8::Local<v8::Value> *out)
+{
+    return obj->Get(cx->GetCurrentContext(), index).ToLocal(out);
+}
+
+bool JSUtils::SetElement(v8::Isolate *cx,
+                         v8::Local<v8::Object> obj,
+                         uint32_t index,
+                         v8::Local<v8::Value> val)
+{
+    return !obj->Set(cx->GetCurrentContext(), index, val).IsNothing();
+}
+
+bool JSUtils::DefineProperty(v8::Isolate *cx,
+                             v8::Local<v8::Object> obj,
+                             const char *name,
+                             v8::Local<v8::Value> val,
+                             unsigned flags)
+{
+    int attributes = v8::None;
+
+    if (!(flags & JSPROP_ENUMERATE)) {
+        attributes |= v8::DontEnum;
+    }
+    if (flags & JSPROP_READONLY) {
+        attributes |= v8::ReadOnly;
+    }
+    if (flags & JSPROP_PERMANENT) {
+        attributes |= v8::DontDelete;
+    }
+
+    if (val.IsEmpty()) {
+        val = v8::Undefined(cx);
+    }
+
+    bool defined;
+
+    if (!obj->DefineOwnProperty(cx->GetCurrentContext(), Name(cx, name), val,
+                                static_cast<v8::PropertyAttribute>(attributes))
+             .To(&defined)) {
+        return false;
+    }
+
+    if (!defined) {
+        return ThrowTypeError(
+            cx, (std::string("Can't define the property ") + name).c_str());
+    }
+
+    return true;
+}
+
+bool JSUtils::DefineElement(v8::Isolate *cx,
+                            v8::Local<v8::Object> obj,
+                            uint32_t index,
+                            v8::Local<v8::Value> val)
+{
+    bool defined;
+
+    if (!obj->CreateDataProperty(cx->GetCurrentContext(), index, val)
+             .To(&defined)) {
+        return false;
+    }
+
+    if (!defined) {
+        return ThrowTypeError(cx, "Can't define the element");
+    }
+
+    return true;
+}
+
+bool JSUtils::DefineFunction(v8::Isolate *cx,
+                             v8::Local<v8::Object> obj,
+                             const char *name,
+                             v8::FunctionCallback callback,
+                             int nargs)
+{
+    v8::Local<v8::Function> fn;
+
+    if (!v8::Function::New(cx->GetCurrentContext(), callback,
+                           v8::Local<v8::Value>(), nargs,
+                           v8::ConstructorBehavior::kThrow)
+             .ToLocal(&fn)) {
+        return false;
+    }
+
+    fn->SetName(Name(cx, name));
+
+    return DefineProperty(cx, obj, name, fn.As<v8::Value>(), 0);
+}
+
+bool JSUtils::DefineConstDoubles(v8::Isolate *cx,
+                                 v8::Local<v8::Object> obj,
+                                 const NidiumConstDoubleSpec *cds)
+{
+    for (; cds->name; cds++) {
+        if (!DefineProperty(cx, obj, cds->name, cds->val,
+                            JSPROP_READONLY | JSPROP_PERMANENT
+                                | JSPROP_ENUMERATE)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// }}}
+
+v8::Local<v8::Function> JSUtils::CompileFunction(v8::Isolate *cx,
+                                                 const char *filename,
+                                                 const char *body,
+                                                 size_t len,
+                                                 v8::Local<v8::Object> scope,
+                                                 int line)
+{
+    v8::Local<v8::String> code;
+    v8::Local<v8::Function> fn;
+
+    if (!FitsInString(len)
+        || !v8::String::NewFromUtf8(cx, body, v8::NewStringType::kNormal,
+                                    static_cast<int>(len))
+                .ToLocal(&code)) {
+        ReportError(cx, "The source of the function is too long");
+        return fn;
+    }
+
+    v8::ScriptOrigin origin(NewString(cx, filename ? filename : "(function)"),
+                            line - 1);
+    v8::ScriptCompiler::Source source(code, origin);
+
+    (void)v8::ScriptCompiler::CompileFunction(cx->GetCurrentContext(), &source,
+                                              0, nullptr,
+                                              scope.IsEmpty() ? 0 : 1, &scope)
+        .ToLocal(&fn);
+
+    return fn;
+}
+
+// {{{ Structured clones
+/*
+    What is written : the bytes of the serializer of V8, or the source of a
+    function, then one byte that tells which (V8 doesn't clone functions : one
+    is only cloned when it's the value itself, not inside an object).
+
+    An object V8 can't clone (one of a class exposed by nidium : anything with
+    internal fields) is given to the addition of the NidiumJS given as closure
+    (Frontend::Context has one), or becomes an empty object : a tag, then what
+    the addition writes.
+*/
+static const uint8_t kCloneValue    = 'V';
+static const uint8_t kCloneFunction = 'F';
+
+// Max size of the source of a function in a structured clone
+static const size_t kMaxFunctionSize = 64 * 1024 * 1024;
+
+namespace {
+
+class CloneWriter : public v8::ValueSerializer::Delegate
+{
+public:
+    CloneWriter(v8::Isolate *cx, void *closure)
+        : m_Cx(cx), m_Closure(closure), m_Serializer(cx, this)
+    {
+    }
+
+    void ThrowDataCloneError(v8::Local<v8::String> message) override
+    {
+        JSUtils::Throw(m_Cx, v8::Exception::Error(message));
+    }
+
+    v8::Maybe<bool> WriteHostObject(v8::Isolate *cx,
+                                    v8::Local<v8::Object> object) override
+    {
+        NidiumJS *js = static_cast<NidiumJS *>(m_Closure);
+        WriteStructuredCloneOp op;
+
+        if (js && (op = js->getWriteStructuredCloneAddition())) {
+            if (op(cx, &m_Serializer, object, m_Closure)) {
+                return v8::Just(true);
+            }
+
+            if (cx->HasPendingException()) {
+                return v8::Nothing<bool>();
+            }
+        }
+
+        m_Serializer.WriteUint32(NidiumJS::kSctag_Hidden);
+
+        return v8::Just(true);
+    }
+
+    v8::ValueSerializer &serializer()
+    {
+        return m_Serializer;
+    }
+
+private:
+    v8::Isolate *m_Cx;
+    void *m_Closure;
+    v8::ValueSerializer m_Serializer;
+};
+
+class CloneReader : public v8::ValueDeserializer::Delegate
+{
+public:
+    CloneReader(v8::Isolate *cx,
+                const uint8_t *data,
+                size_t size,
+                void *closure)
+        : m_Closure(closure), m_Deserializer(cx, data, size, this)
+    {
+    }
+
+    v8::MaybeLocal<v8::Object> ReadHostObject(v8::Isolate *cx) override
+    {
+        uint32_t tag;
+
+        if (!m_Deserializer.ReadUint32(&tag)) {
+            JSUtils::ReportError(cx, "Invalid object in serialized data");
+            return v8::MaybeLocal<v8::Object>();
+        }
+
+        NidiumJS *js = static_cast<NidiumJS *>(m_Closure);
+        ReadStructuredCloneOp op;
+
+        if (tag >= NidiumJS::kSctag_Max && js
+            && (op = js->getReadStructuredCloneAddition())) {
+            v8::Local<v8::Object> obj = op(cx, &m_Deserializer, tag, m_Closure);
+
+            if (obj.IsEmpty() && !cx->HasPendingException()) {
+                JSUtils::ReportError(cx, "Invalid object in serialized data");
+            }
+
+            return obj;
+        }
+
+        return v8::Object::New(cx);
+    }
+
+    v8::ValueDeserializer &deserializer()
+    {
+        return m_Deserializer;
+    }
+
+private:
+    void *m_Closure;
+    v8::ValueDeserializer m_Deserializer;
+};
+
+} // namespace
+
+bool JSUtils::WriteStructuredClone(v8::Isolate *cx,
+                                   v8::Local<v8::Value> val,
                                    uint64_t **data,
                                    size_t *nbytes,
                                    void *closure)
 {
-    // "DifferentProcess" guarantees that there are no pointers in the buffer
-    JSStructuredCloneData buffer(JS::StructuredCloneScope::DifferentProcess);
-
     *data   = nullptr;
     *nbytes = 0;
 
-    if (!JS_WriteStructuredClone(cx, val, &buffer,
-                                 JS::StructuredCloneScope::DifferentProcess,
-                                 JS::CloneDataPolicy(), NidiumJS::m_JsScc,
-                                 closure, JS::UndefinedHandleValue)) {
+    v8::HandleScope scope(cx);
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+
+    /* Serialize function into a string */
+    if (val->IsFunction()) {
+        v8::Local<v8::Function> fun = val.As<v8::Function>();
+        v8::Local<v8::String> source;
+
+        // Bound functions and proxies are callable, but have no source
+        if (val->IsProxy() || !fun->GetBoundFunction()->IsUndefined()) {
+            return ReportError(cx,
+                               "Bound functions and proxies can't be cloned");
+        }
+
+        if (!fun->FunctionProtoToString(context).ToLocal(&source)) {
+            return false;
+        }
+
+        JSAutoByteString cfunc(cx, source);
+        if (!cfunc.ptr()) {
+            return ReportOutOfMemory(cx);
+        }
+
+        size_t flen = cfunc.length();
+        if (flen > kMaxFunctionSize) {
+            return ReportError(cx, "The function is too big to be cloned");
+        }
+
+        uint8_t *out = static_cast<uint8_t *>(malloc(flen + 1));
+        if (!out) {
+            return ReportOutOfMemory(cx);
+        }
+
+        memcpy(out, cfunc.ptr(), flen);
+        out[flen] = kCloneFunction;
+
+        *data   = reinterpret_cast<uint64_t *>(out);
+        *nbytes = flen + 1;
+
+        return true;
+    }
+
+    CloneWriter writer(cx, closure);
+
+    writer.serializer().WriteHeader();
+
+    bool ok;
+    if (!writer.serializer().WriteValue(context, val).To(&ok) || !ok) {
         return false;
     }
 
-    char *out = static_cast<char *>(malloc(buffer.Size()));
-    if (!out) {
-        JS_ReportOutOfMemory(cx);
-        return false;
-    }
+    writer.serializer().WriteRawBytes(&kCloneValue, 1);
 
-    auto iter = buffer.Start();
-    if (!buffer.ReadBytes(iter, out, buffer.Size())) {
-        free(out);
-        return false;
-    }
+    /* Allocated with realloc() */
+    std::pair<uint8_t *, size_t> buffer = writer.serializer().Release();
 
-    *data   = reinterpret_cast<uint64_t *>(out);
-    *nbytes = buffer.Size();
+    *data   = reinterpret_cast<uint64_t *>(buffer.first);
+    *nbytes = buffer.second;
 
     return true;
 }
 
-bool JSUtils::ReadStructuredClone(JSContext *cx,
+bool JSUtils::ReadStructuredClone(v8::Isolate *cx,
                                   const void *data,
                                   size_t nbytes,
-                                  JS::MutableHandleValue val,
+                                  v8::Local<v8::Value> *val,
                                   void *closure)
 {
-    JSStructuredCloneData buffer(JS::StructuredCloneScope::DifferentProcess);
+    const uint8_t *bytes = static_cast<const uint8_t *>(data);
 
-    if (nbytes % sizeof(uint64_t) != 0) {
-        JS_ReportErrorUTF8(cx, "Invalid structured clone data");
-        return false;
+    if (!bytes || nbytes < 1) {
+        return ReportError(cx, "Invalid structured clone data");
     }
 
-    if (!buffer.AppendBytes(static_cast<const char *>(data), nbytes)) {
-        JS_ReportOutOfMemory(cx);
-        return false;
-    }
+    v8::EscapableHandleScope scope(cx);
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+    uint8_t kind                   = bytes[nbytes - 1];
 
-    return JS_ReadStructuredClone(cx, buffer, JS_STRUCTURED_CLONE_VERSION,
-                                  JS::StructuredCloneScope::DifferentProcess,
-                                  val, JS::CloneDataPolicy(),
-                                  NidiumJS::m_JsScc, closure);
-}
+    nbytes--;
 
-bool JSUtils::ReportIfNotFunction(JSContext *cx, JS::HandleValue val)
-{
-    // Not every callable is a JSFunction (e.g. bound functions, Proxy)
-    if (val.isObject() && JS::IsCallable(&val.toObject())) {
+    if (kind == kCloneFunction) {
+        const char pre[] = "return (";
+        const char end[]
+            = ").apply(this, Array.prototype.slice.apply(arguments));";
+
+        if (nbytes > kMaxFunctionSize) {
+            return ReportError(cx, "Invalid function in serialized data");
+        }
+
+        std::string source = pre
+                             + std::string(reinterpret_cast<const char *>(bytes),
+                                           nbytes)
+                             + end;
+
+        /* What doesn't compile (a native function) is an empty object */
+        v8::TryCatch tc(cx);
+        v8::Local<v8::Function> fn = CompileFunction(
+            cx, "(cloned function)", source.c_str(), source.length());
+
+        if (fn.IsEmpty()) {
+            *val = scope.Escape(v8::Object::New(cx).As<v8::Value>());
+        } else {
+            *val = scope.Escape(fn.As<v8::Value>());
+        }
+
         return true;
     }
 
-    JS::RootedString str(cx, JS::ToString(cx, val));
-    JSAutoByteString fn;
-    if (str) {
-        fn.encodeUtf8(cx, str);
+    if (kind != kCloneValue) {
+        return ReportError(cx, "Invalid structured clone data");
     }
 
-    JS_ReportErrorUTF8(cx, "%s is not a function", fn.ptr() ? fn.ptr() : "value");
+    CloneReader reader(cx, bytes, nbytes, closure);
+    v8::Local<v8::Value> out;
+    bool ok;
 
-    return false;
+    if (!reader.deserializer().ReadHeader(context).To(&ok) || !ok
+        || !reader.deserializer().ReadValue(context).ToLocal(&out)) {
+        if (!cx->HasPendingException()) {
+            ReportError(cx, "Invalid structured clone data");
+        }
+
+        return false;
+    }
+
+    *val = scope.Escape(out);
+
+    return true;
 }
+// }}}
 
-JSObject *JSUtils::NewArrayBufferWithCopiedContents(JSContext *cx,
-        size_t len, const void *data)
+v8::Local<v8::ArrayBuffer>
+JSUtils::NewArrayBufferWithCopiedContents(v8::Isolate *cx,
+                                          size_t len,
+                                          const void *data)
 {
-    JS::RootedObject arr(cx, JS::NewArrayBuffer(cx, len));
+    v8::Local<v8::ArrayBuffer> arr;
 
-    if (!arr) {
-        JS_ReportOutOfMemory(cx);
-        return nullptr;
+    if (!v8::ArrayBuffer::MaybeNew(
+             cx, len, v8::BackingStoreInitializationMode::kUninitialized)
+             .ToLocal(&arr)) {
+        ReportOutOfMemory(cx);
+        return arr;
     }
 
-    JS::AutoCheckCannotGC nogc;
-    bool shared;
-
-    uint8_t *adata = JS::GetArrayBufferData(arr, &shared, nogc);
-
-    memcpy(adata, data, len);
+    if (len) {
+        memcpy(arr->Data(), data, len);
+    }
 
     return arr;
 }
 
 // {{{ JSUtils
-bool JSUtils::StrToJsval(JSContext *cx,
+bool JSUtils::StrToJsval(v8::Isolate *cx,
                          const char *buf,
                          size_t len,
-                         JS::MutableHandleValue ret,
+                         v8::Local<v8::Value> *ret,
                          const char *encoding)
 {
-    ret.setNull();
+    *ret = v8::Null(cx);
 
     if (encoding) {
-
-        JS::RootedString str(
-            cx, JSUtils::NewStringWithEncoding(cx, buf, len, encoding));
-        if (!str) {
-            ret.set(JS_GetEmptyStringValue(cx));
-            return false;
-        }
-
-        ret.setString(str);
-
+        *ret = JSUtils::NewStringWithEncoding(cx, buf, len, encoding);
     } else {
-        JS::RootedObject arrayBuffer(cx,
-            NewArrayBufferWithCopiedContents(cx, len, buf));
+        v8::Local<v8::ArrayBuffer> arrayBuffer
+            = NewArrayBufferWithCopiedContents(cx, len, buf);
 
-        if (arrayBuffer == nullptr) {
+        if (arrayBuffer.IsEmpty()) {
             return false;
         }
 
-        ret.setObject(*arrayBuffer);
+        *ret = arrayBuffer;
     }
 
     return true;
 }
 
-char16_t *JSUtils::Utf8ToUtf16(JSContext *cx,
-                               const char *str,
-                               size_t len,
-                               size_t *outputlen)
-{
-    return JS::LossyUTF8CharsToNewTwoByteCharsZ(cx, JS::UTF8Chars(str, len),
-                                                outputlen, js::MallocArena)
-        .get();
-}
-
-JSString *JSUtils::NewStringWithEncoding(JSContext *cx,
-                                         const char *buf,
-                                         size_t len,
-                                         const char *encoding)
-{
-
-    if (encoding != NULL && strcasecmp(encoding, "utf8") == 0) {
-        size_t jlen = 0;
-
-        JS::UniqueTwoByteChars content(
-            JSUtils::Utf8ToUtf16(cx, buf, len, &jlen));
-
-        if (!content) {
-            JS_ReportErrorUTF8(cx, "Could not decode string to utf8");
-            return NULL;
-        }
-
-        return JS_NewUCString(cx, std::move(content), jlen);
-    }
-
-    return JS_NewStringCopyN(cx, buf, len);
-}
-
-JSString *JSUtils::NewString(JSContext *cx, const char *str, size_t len)
-{
-    JS::UTF8Chars chars(str, len);
-
-    if (mozilla::IsUtf8(mozilla::Span(str, len))) {
-        return JS_NewStringCopyUTF8N(cx, chars);
-    }
-
-    return JS_NewStringCopyN(cx, str, len);
-}
-
-JSString *JSUtils::NewString(JSContext *cx, const char *str)
-{
-    return NewString(cx, str, strlen(str));
-}
-
-char *JSUtils::CurrentJSCaller(JSContext *cx)
+char *JSUtils::CurrentJSCaller(v8::Isolate *cx)
 {
     if (cx == NULL) {
         /* lookup in the TLS */
@@ -439,44 +1046,46 @@ char *JSUtils::CurrentJSCaller(JSContext *cx)
         }
     }
 
-    unsigned lineno;
+    v8::HandleScope scope(cx);
+    v8::Local<v8::String> name
+        = v8::StackTrace::CurrentScriptNameOrSourceURL(cx);
 
-    JS::AutoFilename af;
-    if (!JS::DescribeScriptedCaller(&af, cx, &lineno) || !af.get()) {
+    if (name.IsEmpty() || name->Length() == 0) {
         return NULL;
     }
 
-    return strdup(af.get());
+    JSAutoByteString af(cx, name);
+
+    return af.ptr() ? strdup(af.ptr()) : NULL;
 }
 
-
-bool JSUtils::ValuePercent(JSContext *cx, JS::HandleValue val, double *out)
+bool JSUtils::ValuePercent(v8::Isolate *cx,
+                           v8::Local<v8::Value> val,
+                           double *out)
 {
-    if (!val.isString()) {
-        if (!JS::ToNumber(cx, val, out)) {
+    if (!val->IsString()) {
+        if (!ToNumber(cx, val, out)) {
             *out = 0;
         }
         return false;
     }
 
-    JS::RootedString vpStr(cx, val.toString());
-    JSAutoByteString type(cx, vpStr);
-    int len = type.length();
-
-    if (len >= 2 && type.ptr()[len-1] == '%') {
-        *out = atof(type.ptr());
-        return true;
-    } else {
-        *out = atof(type.ptr());
+    JSAutoByteString type(cx, val.As<v8::String>());
+    if (!type.ptr()) {
+        *out = 0;
+        return false;
     }
 
-    return false;
-}
+    int len = type.length();
 
+    *out = atof(type.ptr());
+
+    return len >= 2 && type.ptr()[len - 1] == '%';
+}
 // }}}
 
 // {{{ JSTransferable
-bool JSTransferable::set(JSContext *cx, JS::HandleValue val)
+bool JSTransferable::set(v8::Isolate *cx, v8::Local<v8::Value> val)
 {
     uint64_t *data = nullptr;
     size_t bytes   = 0;
@@ -515,15 +1124,17 @@ bool JSTransferable::transfert()
         return true;
     }
 
-    JS::RootedValue val(m_DestCx);
+    v8::Local<v8::Value> val;
     bool ok = JSUtils::ReadStructuredClone(m_DestCx, data, bytes, &val);
 
     free(data);
 
-    if (m_Val.initialized()) {
-        m_Val = val;
+    if (ok) {
+        m_Val.Reset(m_DestCx, val);
+        m_HasVal = true;
     } else {
-        m_Val.init(m_DestCx, val);
+        m_Val.Reset();
+        m_HasVal = false;
     }
 
     return ok;
@@ -534,7 +1145,7 @@ JSTransferable::~JSTransferable()
     free(m_Data);
 }
 
-JS::Value JSTransferable::get()
+v8::Local<v8::Value> JSTransferable::get()
 {
     bool pending;
 
@@ -544,43 +1155,61 @@ JS::Value JSTransferable::get()
     }
 
     if (pending) {
-        JSAutoRealm ar(m_DestCx, NidiumLocalContext::Get()->getMainGlobal());
+        v8::Context::Scope cs(NidiumLocalContext::Get()->getMainContext());
 
         if (!this->transfert()) {
-            return JS::NullValue();
+            return v8::Null(m_DestCx);
         }
     }
 
-    return m_Val.initialized() ? m_Val.get() : JS::UndefinedValue();
+    if (m_Val.IsEmpty()) {
+        return v8::Undefined(m_DestCx);
+    }
+
+    return m_Val.Get(m_DestCx);
 }
 
-bool JSTransferableFunction::set(JSContext *cx, JS::HandleValue val)
+bool JSTransferableFunction::set(v8::Isolate *cx, v8::Local<v8::Value> val)
 {
-    if (!val.isNull() && (!val.isObject()
-                          || !JS::IsCallable(val.toObjectOrNull()))) {
+    if (!val->IsNull() && !JSUtils::IsCallable(val)) {
         return false;
     }
 
     return JSTransferable::set(cx, val);
 }
 
-bool JSTransferableFunction::call(JS::HandleObject obj,
-                                  JS::HandleValueArray params,
-                                  JS::MutableHandleValue rval)
+bool JSTransferableFunction::call(v8::Local<v8::Object> obj,
+                                  JSCallValues params,
+                                  v8::Local<v8::Value> *rval)
 {
-    JSAutoRealm ac(m_DestCx, NidiumLocalContext::Get()->getMainGlobal());
+    v8::Context::Scope cs(NidiumLocalContext::Get()->getMainContext());
 
-    this->get();
+    v8::Local<v8::Value> fn = this->get();
 
-    if (!m_Val.initialized() || m_Val.get().isNullOrUndefined()) {
+    if (fn->IsNullOrUndefined()) {
         return false;
     }
 
-    return JSUtils::CallFunctionValue(m_DestCx, obj, m_Val, params, rval);
+    return JSUtils::CallFunctionValue(m_DestCx, obj, fn, params, rval);
 }
-
-
 // }}}
 
 } // namespace Binding
 } // namespace Nidium
+
+// {{{ JSCallArgs
+bool JSCallArgs::requireAtLeast(v8::Isolate *cx,
+                                const char *name,
+                                unsigned required) const
+{
+    if (length() >= required) {
+        return true;
+    }
+
+    return Nidium::Binding::JSUtils::ThrowTypeError(
+        cx, (std::string(name) + ": At least " + std::to_string(required)
+             + " argument" + (required > 1 ? "s" : "") + " required, but only "
+             + std::to_string(length()) + " passed")
+                .c_str());
+}
+// }}}

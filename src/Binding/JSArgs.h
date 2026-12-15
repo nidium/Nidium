@@ -22,7 +22,7 @@
 
         GLenum mode;
         double x, y = 0;
-        JS::RootedObject obj(cx);
+        v8::Local<v8::Object> obj;
 
         if (!ConvertArgs(cx, args, 2, &mode, &x, &y, &obj)) {
             return false;
@@ -41,37 +41,61 @@ namespace Binding {
 // {{{ JSArg : one value
 struct JSArg
 {
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, bool *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, bool *out)
     {
-        *out = JS::ToBoolean(arg);
+        *out = arg->BooleanValue(cx);
         return true;
     }
 
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, int32_t *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, int32_t *out)
     {
-        return JS::ToInt32(cx, arg, out);
+        /* What most arguments are : nothing to convert, no context to ask for */
+        if (arg->IsInt32()) {
+            *out = arg.As<v8::Int32>()->Value();
+            return true;
+        }
+
+        return arg->Int32Value(cx->GetCurrentContext()).To(out);
     }
 
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, uint32_t *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, uint32_t *out)
     {
-        return JS::ToUint32(cx, arg, out);
+        if (arg->IsUint32()) {
+            *out = arg.As<v8::Uint32>()->Value();
+            return true;
+        }
+
+        return arg->Uint32Value(cx->GetCurrentContext()).To(out);
     }
 
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, uint16_t *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, uint16_t *out)
     {
-        return JS::ToUint16(cx, arg, out);
+        uint32_t value;
+
+        if (!To(cx, arg, &value)) {
+            return false;
+        }
+
+        *out = static_cast<uint16_t>(value);
+
+        return true;
     }
 
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, double *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, double *out)
     {
-        return JS::ToNumber(cx, arg, out);
+        if (arg->IsNumber()) {
+            *out = arg.As<v8::Number>()->Value();
+            return true;
+        }
+
+        return arg->NumberValue(cx->GetCurrentContext()).To(out);
     }
 
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, float *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, float *out)
     {
         double d;
 
-        if (!JS::ToNumber(cx, arg, &d)) {
+        if (!To(cx, arg, &d)) {
             return false;
         }
 
@@ -81,11 +105,11 @@ struct JSArg
     }
 
     /* A size or an offset : the integer part of the number */
-    static bool To(JSContext *cx, JS::MutableHandleValue arg, int64_t *out)
+    static bool To(v8::Isolate *cx, v8::Local<v8::Value> arg, int64_t *out)
     {
         double d;
 
-        if (!JS::ToNumber(cx, arg, &d)) {
+        if (!To(cx, arg, &d)) {
             return false;
         }
 
@@ -102,66 +126,57 @@ struct JSArg
         return true;
     }
 
-    /*
-        The converted string or object replaces the argument, which keeps
-        it alive for the call.
-    */
     static bool
-    To(JSContext *cx, JS::MutableHandleValue arg, JS::MutableHandleString out)
+    To(v8::Isolate *cx, v8::Local<v8::Value> arg, v8::Local<v8::String> *out)
     {
-        JSString *str = JS::ToString(cx, arg);
-
-        if (!str) {
-            return false;
+        if (arg->IsString()) {
+            *out = arg.As<v8::String>();
+            return true;
         }
 
-        arg.setString(str);
-        out.set(str);
-
-        return true;
+        return arg->ToString(cx->GetCurrentContext()).ToLocal(out);
     }
 
-    /* null and undefined give a null object */
+    /* null and undefined give an empty handle */
     static bool
-    To(JSContext *cx, JS::MutableHandleValue arg, JS::MutableHandleObject out)
+    To(v8::Isolate *cx, v8::Local<v8::Value> arg, v8::Local<v8::Object> *out)
     {
-        if (arg.isNullOrUndefined()) {
-            out.set(nullptr);
-        } else {
-            JSObject *obj = JS::ToObject(cx, arg);
-
-            if (!obj) {
-                return false;
-            }
-
-            out.set(obj);
+        if (arg->IsObject()) {
+            *out = arg.As<v8::Object>();
+            return true;
         }
 
-        arg.setObjectOrNull(out);
+        if (arg->IsNullOrUndefined()) {
+            *out = v8::Local<v8::Object>();
+            return true;
+        }
 
-        return true;
+        return arg->ToObject(cx->GetCurrentContext()).ToLocal(out);
     }
 
     static bool
-    To(JSContext *cx, JS::MutableHandleValue arg, JS::MutableHandleValue out)
+    To(v8::Isolate *cx, v8::Local<v8::Value> arg, v8::Local<v8::Value> *out)
     {
-        out.set(arg);
+        *out = arg;
         return true;
     }
 };
 // }}}
 
+/* Throws an Error, as JSUtils::ReportError() which this header can't include */
+bool JSArgsReportError(v8::Isolate *cx, const char *format, ...)
+    __attribute__((format(printf, 2, 3)));
+
 // {{{ ConvertArgs
 template <typename... Out>
-bool ConvertArgs(JSContext *cx,
-                 const JS::CallArgs &args,
+bool ConvertArgs(v8::Isolate *cx,
+                 const JSCallArgs &args,
                  unsigned required,
                  Out &&...out)
 {
     if (args.length() < required) {
-        JS_ReportErrorUTF8(cx, "Not enough arguments (%u given)",
-                           args.length());
-        return false;
+        return JSArgsReportError(cx, "Not enough arguments (%u given)",
+                                 args.length());
     }
 
     unsigned index = 0;
@@ -189,19 +204,19 @@ bool ConvertArgs(JSContext *cx,
     Parameters :
      - bool, int32_t, uint32_t, uint16_t, float, double, int64_t (integer
        part of a number)
-     - JS::HandleString, JS::HandleObject (null for null and undefined),
-       JS::HandleValue
+     - v8::Local<v8::String>, v8::Local<v8::Object> (empty for null and
+       undefined), v8::Local<v8::Value>
      - a reference to a class exposed with ClassMapper : the native object of
        the argument, an error if it's not one
      - a pointer to such a class : the same, but null for null and undefined
      - std::optional<> of a number or a boolean : an argument that can be
        left out, only after the required ones
-     - JSContext * as first parameter, if the method needs it
+     - v8::Isolate * as first parameter, if the method needs it
 
-    Return types : void, bool, numbers, JSObject *, JSString *, JS::Value.
-    A null object or string is null for JS, or the failure of the native if
-    the method left an exception. A method that reports its own errors
-    otherwise keeps the JSContext * / JS::CallArgs & signature.
+    Return types : void, bool, numbers, v8::Local<> of an object, a string or a
+    value. An empty object or string is null for JS, or the failure of the native
+    if the method threw. A method that reports its own errors otherwise keeps
+    the v8::Isolate * / JSCallArgs & signature.
 */
 namespace typednative {
 
@@ -223,11 +238,7 @@ struct Storage
 
     Type value{};
 
-    explicit Storage(JSContext *)
-    {
-    }
-
-    bool convert(JSContext *cx, JS::MutableHandleValue arg)
+    bool convert(v8::Isolate *cx, v8::Local<v8::Value> arg)
     {
         return JSArg::To(cx, arg, &value);
     }
@@ -243,11 +254,7 @@ struct Storage<std::optional<U>>
 {
     std::optional<U> value;
 
-    explicit Storage(JSContext *)
-    {
-    }
-
-    bool convert(JSContext *cx, JS::MutableHandleValue arg)
+    bool convert(v8::Isolate *cx, v8::Local<v8::Value> arg)
     {
         U converted{};
 
@@ -266,50 +273,25 @@ struct Storage<std::optional<U>>
     }
 };
 
-template <typename G>
-struct Storage<JS::Handle<G>>
-{
-    JS::Rooted<G> value;
-
-    explicit Storage(JSContext *cx) : value(cx)
-    {
-    }
-
-    bool convert(JSContext *cx, JS::MutableHandleValue arg)
-    {
-        return JSArg::To(cx, arg, &value);
-    }
-
-    JS::Handle<G> get()
-    {
-        return value;
-    }
-};
-
 /* A native object : U::GetInstance() of the argument */
 template <typename U>
 struct Storage<U *, std::void_t<decltype(U::GetInstance(
-                        std::declval<JSObject *>()))>>
+                        std::declval<v8::Local<v8::Object>>()))>>
 {
     U *value = nullptr;
 
-    explicit Storage(JSContext *)
+    bool convert(v8::Isolate *cx, v8::Local<v8::Value> arg)
     {
-    }
-
-    bool convert(JSContext *cx, JS::MutableHandleValue arg)
-    {
-        if (arg.isNullOrUndefined()) {
+        if (arg->IsNullOrUndefined()) {
             return true;
         }
 
-        if (arg.isObject()) {
-            value = U::GetInstance(&arg.toObject());
+        if (arg->IsObject()) {
+            value = U::GetInstance(arg.As<v8::Object>(), cx);
         }
 
         if (!value) {
-            JS_ReportErrorUTF8(cx, "Invalid argument");
-            return false;
+            return JSArgsReportError(cx, "Invalid argument");
         }
 
         return true;
@@ -324,23 +306,18 @@ struct Storage<U *, std::void_t<decltype(U::GetInstance(
 /* A native object that must be given : anything else is an error */
 template <typename U>
 struct Storage<U &, std::void_t<decltype(U::GetInstance(
-                        std::declval<JSObject *>()))>>
+                        std::declval<v8::Local<v8::Object>>()))>>
 {
     U *value = nullptr;
 
-    explicit Storage(JSContext *)
+    bool convert(v8::Isolate *cx, v8::Local<v8::Value> arg)
     {
-    }
-
-    bool convert(JSContext *cx, JS::MutableHandleValue arg)
-    {
-        if (arg.isObject()) {
-            value = U::GetInstance(&arg.toObject());
+        if (arg->IsObject()) {
+            value = U::GetInstance(arg.As<v8::Object>(), cx);
         }
 
         if (!value) {
-            JS_ReportErrorUTF8(cx, "Invalid argument");
-            return false;
+            return JSArgsReportError(cx, "Invalid argument");
         }
 
         return true;
@@ -353,58 +330,50 @@ struct Storage<U &, std::void_t<decltype(U::GetInstance(
 };
 
 /*
-    Sets the result of the native. A null object or string is the null
-    value, unless the method left an exception : the native then fails
+    Sets the result of the native. An empty object or string is the null
+    value, unless the method threw : the native then fails
 */
-inline bool SetReturn(JSContext *cx, JS::MutableHandleValue rval, bool value)
+inline bool SetReturn(v8::Isolate *cx, JSRval rval, bool value)
 {
     rval.setBoolean(value);
     return true;
 }
 
-inline bool
-SetReturn(JSContext *cx, JS::MutableHandleValue rval, int32_t value)
+inline bool SetReturn(v8::Isolate *cx, JSRval rval, int32_t value)
 {
     rval.setInt32(value);
     return true;
 }
 
-inline bool
-SetReturn(JSContext *cx, JS::MutableHandleValue rval, uint32_t value)
+inline bool SetReturn(v8::Isolate *cx, JSRval rval, uint32_t value)
 {
     rval.setNumber(value);
     return true;
 }
 
-inline bool SetReturn(JSContext *cx, JS::MutableHandleValue rval, double value)
+inline bool SetReturn(v8::Isolate *cx, JSRval rval, double value)
 {
     rval.setNumber(value);
     return true;
 }
 
-inline bool
-SetReturn(JSContext *cx, JS::MutableHandleValue rval, JSObject *value)
-{
-    rval.setObjectOrNull(value);
-    return value || !JS_IsExceptionPending(cx);
-}
-
-inline bool
-SetReturn(JSContext *cx, JS::MutableHandleValue rval, JSString *value)
-{
-    if (value) {
-        rval.setString(value);
-        return true;
-    }
-
-    rval.setNull();
-    return !JS_IsExceptionPending(cx);
-}
-
-inline bool
-SetReturn(JSContext *cx, JS::MutableHandleValue rval, JS::Value value)
+inline bool SetReturn(v8::Isolate *cx, JSRval rval, v8::Local<v8::Value> value)
 {
     rval.set(value);
+    return true;
+}
+
+/* Objects, arrays, strings... */
+template <typename T>
+inline bool SetReturn(v8::Isolate *cx, JSRval rval, v8::Local<T> value)
+{
+    if (value.IsEmpty()) {
+        rval.setNull();
+        return !cx->HasPendingException();
+    }
+
+    rval.set(value);
+
     return true;
 }
 
@@ -429,8 +398,8 @@ template <typename R, typename... P>
 struct Invoker
 {
     template <typename F, size_t... I>
-    static bool Run(JSContext *cx,
-                    JS::CallArgs &args,
+    static bool Run(v8::Isolate *cx,
+                    JSCallArgs &args,
                     F &&call,
                     std::index_sequence<I...>)
     {
@@ -439,8 +408,7 @@ struct Invoker
             return false;
         }
 
-        /* Each one is built in place from cx : the rooted ones can't move */
-        std::tuple<Storage<P>...> store{ ((void)I, cx)... };
+        std::tuple<Storage<P>...> store;
 
         if (!(... && (I >= args.length()
                       || std::get<I>(store).convert(cx, args[I])))) {
@@ -449,7 +417,6 @@ struct Invoker
 
         if constexpr (std::is_void_v<R>) {
             call(std::get<I>(store).get()...);
-            args.rval().setUndefined();
         } else {
             return SetReturn(cx, args.rval(),
                              call(std::get<I>(store).get()...));
@@ -461,7 +428,7 @@ struct Invoker
 
 /* |S| is the exposed class, |C| the class of the method : the same, or one of its bases */
 template <typename S, typename C, typename R, typename... P>
-bool Call(JSContext *cx, S *self, R (C::*method)(P...), JS::CallArgs &args)
+bool Call(v8::Isolate *cx, S *self, R (C::*method)(P...), JSCallArgs &args)
 {
     return Invoker<R, P...>::Run(
         cx, args, [&](P... p) -> R { return (self->*method)(p...); },
@@ -469,17 +436,17 @@ bool Call(JSContext *cx, S *self, R (C::*method)(P...), JS::CallArgs &args)
 }
 
 template <typename S, typename C, typename R, typename... P>
-bool Call(JSContext *cx,
+bool Call(v8::Isolate *cx,
           S *self,
-          R (C::*method)(JSContext *, P...),
-          JS::CallArgs &args)
+          R (C::*method)(v8::Isolate *, P...),
+          JSCallArgs &args)
 {
     return Invoker<R, P...>::Run(
         cx, args, [&](P... p) -> R { return (self->*method)(cx, p...); },
         std::index_sequence_for<P...>{});
 }
 
-/* Number of arguments a typed native needs, for the JSFunctionSpec */
+/* Number of arguments a typed native needs */
 template <typename C, typename R, typename... P>
 constexpr unsigned Argc(R (C::*)(P...))
 {
@@ -487,7 +454,7 @@ constexpr unsigned Argc(R (C::*)(P...))
 }
 
 template <typename C, typename R, typename... P>
-constexpr unsigned Argc(R (C::*)(JSContext *, P...))
+constexpr unsigned Argc(R (C::*)(v8::Isolate *, P...))
 {
     return Required<P...>();
 }
