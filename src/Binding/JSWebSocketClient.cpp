@@ -192,48 +192,25 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
 
     JSAutoByteString curl(cx, url);
 
-    char *durl = strdup(curl.ptr());
-    /* At least the final 0, for an empty URL */
-    char *host = static_cast<char *>(calloc(curl.length() + 1, sizeof(char)));
-    char *path = static_cast<char *>(calloc(curl.length() + 1, sizeof(char)));
+    Net::HTTPURL parsed;
 
-    u_short port         = 80;
-    u_short default_port = 80;
-    bool isSSL           = false;
-
-    const char *prefix = NULL;
-    if (strncasecmp(curl.ptr(), CONST_STR_LEN("wss://")) == 0) {
-        prefix       = "wss://";
-        isSSL        = true;
-        default_port = 443;
-    } else if (strncasecmp(curl.ptr(), CONST_STR_LEN("ws://")) == 0) {
-        prefix = "ws://";
-    } else {
-        /* No prefix provided. Assuming 'default url' => no SSL, port 80 */
-        prefix = "";
-    }
-
-    if (Net::HTTP::ParseURI(durl, curl.length(), host, &port, path, prefix,
-                            default_port)
-        == -1) {
-        JS_ReportErrorUTF8(cx, "Invalid WebSocketServer URI : %s", durl);
-        free(path);
-        free(host);
-        free(durl);
+    /* Without a scheme : no SSL, port 80 */
+    if (!curl.ptr()
+        || !Net::HTTPURL::Parse(curl.ptr(), Net::HTTPURL::kFamily_WebSocket,
+                                &parsed)) {
+        JS_ReportErrorUTF8(cx, "Invalid WebSocket URI : %s",
+                           curl.ptr() ? curl.ptr() : "");
         return nullptr;
     }
 
-    JSWebSocket *wss = new JSWebSocket(cx, host, port, path, isSSL,
-                                       verifyCertificate);
-    
+    JSWebSocket *wss
+        = new JSWebSocket(cx, parsed.host.c_str(), parsed.port,
+                          parsed.path.c_str(), parsed.secure, verifyCertificate);
+
     /* Workaround so we can call root() within ::Constructor */
     wss->m_Instance = obj;
-    
-    wss->root();
 
-    free(path);
-    free(host);
-    free(durl);
+    wss->root();
 
     return wss;
 }

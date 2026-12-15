@@ -105,19 +105,47 @@ void HTTPStream::seek(size_t pos)
 
     m_PendingSeek = true;
     char seekstr[64];
-    sprintf(seekstr, "bytes=%zu-", pos);
+    snprintf(seekstr, sizeof(seekstr), "bytes=%zu-", pos);
 
-    req->recycle();
+    if (req) {
+        req->recycle();
+    } else {
+        req = new HTTPRequest(m_Location);
+    }
 
     req->setHeader("Range", seekstr);
-
-    m_Http->request(req, this);
 
     m_StartPosition = pos;
     m_LastReadUntil = 0;
     m_BytesBuffered = 0;
 
     m_NeedToSendUpdate = true;
+
+    this->startRequest(req);
+}
+
+/*
+    The listener is told when the request can't even be started : nothing
+    else would ever answer it. Later, with a message : it's still in the
+    function that asked for the content, and expects nothing before it
+    returns (Assets counts what it waits for as it asks).
+*/
+void HTTPStream::startRequest(HTTPRequest *req)
+{
+    if (m_Http->request(req, this)) {
+        return;
+    }
+
+    if (m_Http->getRequest() != req) {
+        delete req;
+    }
+
+    this->releaseBuffer();
+
+    this->error(m_PendingSeek ? Stream::kErrors_Seek : Stream::kErrors_Open,
+                -1);
+
+    m_PendingSeek = false;
 }
 
 void HTTPStream::notifyAvailable()
@@ -200,12 +228,15 @@ void HTTPStream::onStart(size_t packets, size_t seek)
     m_BytesBuffered = 0;
     m_Ended         = false;
 
+    /* From the beginning : what was being read is given up */
+    m_Http->stopRequest();
+
     HTTPRequest *req = m_Http->getRequest();
     if (!req) {
         req = new HTTPRequest(m_Location);
     }
 
-    m_Http->request(req, this);
+    this->startRequest(req);
 }
 
 const unsigned char *HTTPStream::onGetNextPacket(size_t *len, int *err)

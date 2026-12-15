@@ -73,6 +73,7 @@ private:
     void onHeader() override;
     void releaseBuffer();
     void recycleBuffer();
+    void startRequest(HTTPRequest *req);
 
     /*
         The body, in anonymous memory : its address never changes, a packet

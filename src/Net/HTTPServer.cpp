@@ -11,8 +11,13 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <strings.h>
+
+#include <string>
+#include <algorithm>
 
 #include "Net/HTTPServer.h"
+#include "Core/Utils.h"
 #include "Binding/NidiumJS.h"
 
 using Nidium::Core::Utils;
@@ -21,17 +26,13 @@ namespace Nidium {
 namespace Net {
 
 // {{{ Preamble
-#define GET_HTTP_OR_FAIL(obj)                                     \
-    static_cast<HTTPServer *>(obj->ctx);                          \
-    HTTPServer *___http___ = static_cast<HTTPServer *>(obj->ctx); \
-    if (___http___ == NULL) return;
-
-static struct
+static const struct
 {
     uint16_t code;
     const char *desc;
 } HTTPCodes[] = { { 100, "Continue" },
                   { 101, "Switching Protocols" },
+                  { 103, "Early Hints" },
                   { 200, "OK" },
                   { 201, "Created" },
                   { 202, "Accepted" },
@@ -46,6 +47,7 @@ static struct
                   { 304, "Not Modified" },
                   { 305, "Use Proxy" },
                   { 307, "Temporary Redirect" },
+                  { 308, "Permanent Redirect" },
                   { 400, "Bad Request" },
                   { 401, "Unauthorized" },
                   { 402, "Payment Required" },
@@ -54,204 +56,83 @@ static struct
                   { 405, "Method Not Allowed" },
                   { 406, "Not Acceptable" },
                   { 407, "Proxy Authentication Required" },
-                  { 408, "Request Time-out" },
+                  { 408, "Request Timeout" },
                   { 409, "Conflict" },
                   { 410, "Gone" },
                   { 411, "Length Required" },
                   { 412, "Precondition Failed" },
-                  { 413, "Request Entity Too Large" },
-                  { 414, "Request-URI Too Large" },
+                  { 413, "Payload Too Large" },
+                  { 414, "URI Too Long" },
                   { 415, "Unsupported Media Type" },
-                  { 416, "Requested range not satisfiable" },
+                  { 416, "Range Not Satisfiable" },
                   { 417, "Expectation Failed" },
+                  { 418, "I'm a teapot" },
+                  { 421, "Misdirected Request" },
+                  { 422, "Unprocessable Content" },
+                  { 425, "Too Early" },
+                  { 426, "Upgrade Required" },
+                  { 428, "Precondition Required" },
+                  { 429, "Too Many Requests" },
+                  { 431, "Request Header Fields Too Large" },
+                  { 451, "Unavailable For Legal Reasons" },
                   { 500, "Internal Server Error" },
                   { 501, "Not Implemented" },
                   { 502, "Bad Gateway" },
                   { 503, "Service Unavailable" },
-                  { 504, "Gateway Time-out" },
-                  { 505, "HTTP Version not support" },
+                  { 504, "Gateway Timeout" },
+                  { 505, "HTTP Version Not Supported" },
+                  { 507, "Insufficient Storage" },
+                  { 511, "Network Authentication Required" },
                   { 0, NULL } };
 
-// }}}
-
-// {{{ HTTP parser callbacks
-
-static int message_begin_cb(llhttp_t *p);
-static int headers_complete_cb(llhttp_t *p);
-static int message_complete_cb(llhttp_t *p);
-static int header_field_cb(llhttp_t *p, const char *buf, size_t len);
-static int header_value_cb(llhttp_t *p, const char *buf, size_t len);
-static int request_url_cb(llhttp_t *p, const char *buf, size_t len);
-static int body_cb(llhttp_t *p, const char *buf, size_t len);
-
-/* In the order of their declaration (llhttp_settings_t) */
-static llhttp_settings_t settings
-    = {.on_message_begin    = message_begin_cb,
-       .on_url              = request_url_cb,
-       .on_header_field     = header_field_cb,
-       .on_header_value     = header_value_cb,
-       .on_headers_complete = headers_complete_cb,
-       .on_body             = body_cb,
-       .on_message_complete = message_complete_cb };
-
-static int message_begin_cb(llhttp_t *p)
+/* "content-type" is written "Content-Type", as it always was */
+static std::string HeaderName(const char *key)
 {
-    HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
-    HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
+    std::string name(key);
+    char prev = '-';
 
-    /*
-        Resets the headers (in the case of keepalive)
-    */
-    if (http_data->headers.list) {
-        ape_array_destroy(http_data->headers.list);
-        http_data->headers.list = NULL;
-        http_data->headers.tkey = NULL;
-        http_data->headers.tval = NULL;
+    for (char &c : name) {
+        if (prev == '-' && c >= 'a' && c <= 'z') {
+            c -= 'a' - 'A';
+        }
+        prev = c;
     }
 
-    return 0;
+    return name;
 }
 
-static int header_field_cb(llhttp_t *p, const char *buf, size_t len)
+/* |token| is one of the elements of a list ("keep-alive, Upgrade") */
+static bool HasToken(const char *list, const char *token)
 {
-    HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
-    HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
+    size_t len = strlen(token);
 
-    switch (http_data->headers.prevstate) {
-        case HTTPClientConnection::PSTATE_NOTHING:
-            http_data->headers.list = ape_array_new(16);
-        /* fall through */
-        case HTTPClientConnection::PSTATE_VALUE:
-            http_data->headers.tkey = buffer_new(16);
-            if (http_data->headers.tval != NULL) {
-                buffer_append_char(http_data->headers.tval, '\0');
-            }
-            break;
-        default:
-            break;
+    while (*list) {
+        while (*list == ' ' || *list == '\t' || *list == ',') {
+            list++;
+        }
+
+        const char *end = list;
+
+        while (*end && *end != ',') {
+            end++;
+        }
+
+        const char *last = end;
+
+        while (last > list && (last[-1] == ' ' || last[-1] == '\t')) {
+            last--;
+        }
+
+        if (static_cast<size_t>(last - list) == len
+            && strncasecmp(list, token, len) == 0) {
+            return true;
+        }
+
+        list = end;
     }
 
-    http_data->headers.prevstate = HTTPClientConnection::PSTATE_FIELD;
-
-    if (len != 0) {
-        buffer_append_data_tolower(http_data->headers.tkey,
-                                   reinterpret_cast<const unsigned char *>(buf),
-                                   len);
-    }
-
-    return 0;
+    return false;
 }
-
-static int header_value_cb(llhttp_t *p, const char *buf, size_t len)
-{
-    HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
-    HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
-
-    switch (http_data->headers.prevstate) {
-        case HTTPClientConnection::PSTATE_NOTHING:
-            return -1;
-        case HTTPClientConnection::PSTATE_FIELD:
-            http_data->headers.tval = buffer_new(64);
-            buffer_append_char(http_data->headers.tkey, '\0');
-            ape_array_add_b(http_data->headers.list, http_data->headers.tkey,
-                            http_data->headers.tval);
-            break;
-        default:
-            break;
-    }
-
-    http_data->headers.prevstate = HTTPClientConnection::PSTATE_VALUE;
-
-    if (len != 0) {
-        buffer_append_data(http_data->headers.tval,
-                           reinterpret_cast<const unsigned char *>(buf), len);
-    }
-    return 0;
-}
-
-static int headers_complete_cb(llhttp_t *p)
-{
-    HTTPClientConnection *con                 = static_cast<HTTPClientConnection *>(p->data);
-    HTTPClientConnection::HTTPData *http_data = con->getHTTPState();
-
-    if (http_data->headers.tval != NULL) {
-        buffer_append_char(http_data->headers.tval, '\0');
-    }
-
-    if (!(p->flags & F_CONTENT_LENGTH)) {
-        http_data->contentlength = 0;
-        con->onHeaderEnded();
-        return 0;
-    }
-
-    if (p->content_length > HTTP_MAX_CL) {
-        return -1;
-    }
-
-    /* /!\ TODO: what happend if there is no content-length? */
-    // if (p->content_length) http_data->data = buffer_new(p->content_length);
-
-    http_data->contentlength = p->content_length;
-    con->onHeaderEnded();
-
-    return 0;
-}
-
-static int message_complete_cb(llhttp_t *p)
-{
-    HTTPClientConnection *client = static_cast<HTTPClientConnection *>(p->data);
-
-    client->_createResponse();
-    client->increaseRequestsCount();
-
-    if (client->getHTTPServer()->onEnd(client)) {
-        client->close();
-    } else {
-        /* Further reading possible */
-        client->resetData();
-    }
-
-    HTTPClientConnection::HTTPData *http_data = client->getHTTPState();
-
-    http_data->headers.prevstate = HTTPClientConnection::PSTATE_NOTHING;
-
-    return 0;
-}
-
-static int body_cb(llhttp_t *p, const char *buf, size_t len)
-{
-    HTTPClientConnection *client = static_cast<HTTPClientConnection *>(p->data);
-
-    if (client->getHTTPState()->data == NULL) {
-        client->getHTTPState()->data = buffer_new(2048);
-    }
-
-    if (len != 0) {
-        buffer_append_data(client->getHTTPState()->data,
-                           reinterpret_cast<const unsigned char *>(buf), len);
-    }
-
-    client->getHTTPServer()->onData(client, buf, len);
-
-    return 0;
-}
-
-static int request_url_cb(llhttp_t *p, const char *buf, size_t len)
-{
-    HTTPClientConnection *client = static_cast<HTTPClientConnection *>(p->data);
-    if (client->getHTTPState()->url == NULL) {
-        client->getHTTPState()->url = buffer_new(512);
-    }
-
-    if (len != 0) {
-        buffer_append_data(client->getHTTPState()->url,
-                           reinterpret_cast<const unsigned char *>(buf), len);
-    }
-
-    // ndm_logf(NDM_LOG_DEBUG, "HTTPServer", "Request URL cb %.*s", (int)len, buf);
-    return 0;
-}
-
 // }}}
 
 // {{{ Socket callbacks
@@ -261,13 +142,21 @@ static void nidium_socket_onaccept(ape_socket *socket_server,
                                    ape_global *ape,
                                    void *socket_arg)
 {
-    HTTPServer *http = GET_HTTP_OR_FAIL(socket_server);
+    HTTPServer *http = static_cast<HTTPServer *>(socket_server->ctx);
+
+    if (http == NULL) {
+        /* The server stopped as this client came */
+        socket_client->ctx = NULL;
+        APE_socket_shutdown_now(socket_client);
+
+        return;
+    }
 
     HTTPClientConnection *con = http->onClientConnect(socket_client, ape);
-    socket_client->ctx = con;
+    socket_client->ctx        = con;
 
     if (con) {
-        http->m_ClientConnections.insert({con, con});
+        http->m_ClientConnections.insert({ con, con });
     }
 }
 
@@ -286,20 +175,6 @@ static void nidium_socket_client_read(ape_socket *socket_client,
     con->onRead(reinterpret_cast<const char *>(data), len, ape);
 }
 
-static void nidium_socket_client_read_after_upgrade(ape_socket *socket_client,
-                                                    const uint8_t *data,
-                                                    size_t len,
-                                                    ape_global *ape,
-                                                    void *socket_arg)
-{
-    HTTPClientConnection *con
-        = static_cast<HTTPClientConnection *>(socket_client->ctx);
-    if (!con) {
-        return;
-    }
-    con->onContent(reinterpret_cast<const char *>(data), len);
-}
-
 static void nidium_socket_client_disconnect(ape_socket *socket_client,
                                             ape_global *ape,
                                             void *socket_arg)
@@ -309,12 +184,8 @@ static void nidium_socket_client_disconnect(ape_socket *socket_client,
     if (!con) {
         return;
     }
-    con->getHTTPServer()->onClientDisconnect(con);
-    con->onDisconnect(ape);
 
-    socket_client->ctx = NULL;
-
-    delete con;
+    HTTPClientConnection::Disconnected(con, ape);
 }
 
 // }}}
@@ -323,8 +194,8 @@ static void nidium_socket_client_disconnect(ape_socket *socket_client,
 HTTPServer::HTTPServer(uint16_t port, const char *ip, bool secure)
 {
     ape_global *ape = Binding::NidiumJS::GetNet();
-    m_Socket        = APE_socket_new(secure ?
-                      APE_SOCKET_PT_SSL : APE_SOCKET_PT_TCP, 0, ape);
+    m_Socket = APE_socket_new(secure ? APE_SOCKET_PT_SSL : APE_SOCKET_PT_TCP, 0,
+                              ape);
 
     m_IP   = strdup(ip);
     m_Port = port;
@@ -332,7 +203,7 @@ HTTPServer::HTTPServer(uint16_t port, const char *ip, bool secure)
 
 bool HTTPServer::start(bool reuseport, int timeout)
 {
-    if (!m_Socket) {
+    if (!m_Socket || m_Listening) {
         return false;
     }
 
@@ -348,19 +219,26 @@ bool HTTPServer::start(bool reuseport, int timeout)
         APE_socket_setTimeout(m_Socket, timeout);
     }
 
-    return (APE_socket_listen(m_Socket, m_Port, m_IP, 1,
-                              static_cast<int>(reuseport))
-            != -1);
+    m_Listening = (APE_socket_listen(m_Socket, m_Port, m_IP, 1,
+                                     static_cast<int>(reuseport))
+                   != -1);
+
+    return m_Listening;
 }
 
 void HTTPServer::stop()
 {
     shutdownClients();
 
-    if (m_Socket && m_Socket->ctx == this) {
+    /* The socket is freed once it's closed : it isn't ours anymore */
+    if (m_Socket) {
         m_Socket->ctx = NULL;
         APE_socket_shutdown_now(m_Socket);
+
+        m_Socket = NULL;
     }
+
+    m_Listening = false;
 }
 
 void HTTPServer::shutdownClients()
@@ -377,8 +255,7 @@ void HTTPServer::shutdownClients()
         HTTPClientConnection *con = pair.second;
 
         con->dettach();
-
-        delete con;
+        con->destroy();
     }
 }
 
@@ -388,7 +265,8 @@ HTTPServer::~HTTPServer()
     free(m_IP);
 }
 
-HTTPClientConnection *HTTPServer::onClientConnect(ape_socket *client, ape_global *ape)
+HTTPClientConnection *HTTPServer::onClientConnect(ape_socket *client,
+                                                  ape_global *ape)
 {
     HTTPClientConnection *con = new HTTPClientConnection(this, client);
 
@@ -397,108 +275,426 @@ HTTPClientConnection *HTTPServer::onClientConnect(ape_socket *client, ape_global
     return con;
 }
 
-int HTTPClientConnection_checktimeout(void *arg)
-{
-    HTTPClientConnection *con = static_cast<HTTPClientConnection *>(arg);
-    uint64_t timeout          = con->getTimeoutAfterMs();
-    /*
-        Never timeout if set to 0
-    */
-    if (timeout && Utils::GetTick(true) - con->getLastActivity() > timeout) {
-        con->close();
-    }
-
-    return 1000;
-}
-
 // }}}
 
 // {{{ HTTPClientConnection Implementation
 
 HTTPClientConnection::HTTPClientConnection(HTTPServer *httpserver,
                                            ape_socket *socket)
-    : m_Ctx(NULL), m_SocketClient(socket), m_HTTPServer(httpserver),
-      m_Response(NULL), m_RequestsCount(0), m_MaxRequestsCount(0)
+    : HTTPParser(kType_Request), m_Ctx(NULL), m_SocketClient(socket),
+      m_HTTPServer(httpserver), m_Response(NULL), m_TimeoutTimer(0),
+      m_ClientTimeoutMs(0), m_RequestsCount(0), m_MaxRequestsCount(0)
 {
-    m_HttpState.headers.prevstate = PSTATE_NOTHING;
-
-    m_HttpState.headers.list = NULL;
-    m_HttpState.headers.tkey = NULL;
-    m_HttpState.headers.tval = NULL;
-    m_HttpState.ended        = 0;
-    m_HttpState.data         = NULL;
-    m_HttpState.url          = NULL;
-
-    m_ClientTimeoutMs = 10000;
-
-    llhttp_init(&m_HttpState.parser, HTTP_REQUEST, &settings);
-    m_HttpState.parser.data = this;
-
-    ape_timer_t *timer = APE_timer_create(
-        socket->ape, 1000, HTTPClientConnection_checktimeout, this);
-
-    m_TimeoutTimer = APE_timer_getid(timer);
-
     m_LastAcitivty = Utils::GetTick(true);
+
+    this->setMaxBodySize(httpserver->getMaxBodySize());
+    this->setTimeout(httpserver->getClientTimeout());
+}
+
+void HTTPClientConnection::setTimeout(int val)
+{
+    ape_global *ape = Binding::NidiumJS::GetNet();
+
+    m_ClientTimeoutMs = val < 0 ? 0 : val;
+
+    if (m_TimeoutTimer) {
+        APE_timer_clearbyid(ape, m_TimeoutTimer, 1);
+        m_TimeoutTimer = 0;
+    }
+
+    /* No timer for a connection that is never timed out */
+    if (m_ClientTimeoutMs) {
+        m_TimeoutTimer = APE_timer_getid(APE_timer_create(
+            ape, m_ClientTimeoutMs, HTTPClientConnection::CheckTimeout, this));
+    }
+}
+
+int HTTPClientConnection::CheckTimeout(void *arg)
+{
+    HTTPClientConnection *con = static_cast<HTTPClientConnection *>(arg);
+
+    /*
+        Only a client that is waited for is timed out : not one whose
+        response is being made, however long that takes.
+    */
+    if (con->m_Handling || con->m_Upgraded || con->m_Closing) {
+        return 1000;
+    }
+
+    uint64_t elapsed = Utils::GetTick(true) - con->m_LastAcitivty;
+    uint64_t timeout = con->m_ClientTimeoutMs;
+
+    if (elapsed < timeout) {
+        return std::max(static_cast<int>(timeout - elapsed), 10);
+    }
+
+    /* A request that stops in its middle is told so, an idle client isn't */
+    if (con->inMessage()) {
+        con->sendError(408);
+    } else {
+        con->m_Closing = true;
+        con->shutdown();
+    }
+
+    return 1000;
+}
+
+int HTTPClientConnection::Drain(void *arg)
+{
+    HTTPClientConnection *con = static_cast<HTTPClientConnection *>(arg);
+
+    if (con->m_Handling || con->m_Closing || con->m_Backlog.empty()) {
+        con->m_DrainTimer = 0;
+
+        return 0;
+    }
+
+    /* Again later : the client still has to read what it was sent */
+    if (!con->inMessage() && con->outputBlocked()) {
+        return kDrainRetryMs;
+    }
+
+    con->m_DrainTimer = 0;
+
+    std::string pending = std::move(con->m_Backlog);
+    con->m_Backlog.clear();
+
+    /* Can delete the connection */
+    con->process(pending.data(), pending.size());
+
+    return 0;
 }
 
 void HTTPClientConnection::onRead(const char *data, size_t len, ape_global *ape)
 {
-#define REQUEST_HEADER(header) \
-    ape_array_lookup(m_HttpState.headers.list, CONST_STR_LEN(header "\0"))
+    m_LastAcitivty = Utils::GetTick(true);
+
+    if (m_Upgraded) {
+        /* What it leads to can destroy the connection, as a request can */
+        m_Busy++;
+        this->onContent(data, len);
+        m_Busy--;
+
+        if (!m_Busy && m_Destroyed) {
+            delete this;
+        }
+
+        return;
+    }
+
+    if (m_Closing) {
+        return;
+    }
+
+    if (m_Handling || !m_Backlog.empty()
+        || (!this->inMessage() && this->outputBlocked())) {
+        /*
+            The request before isn't answered, or the client doesn't read
+            what it was answered : this one waits, so that the responses
+            are sent in the order of the requests, and that a client that
+            asks without reading doesn't make the server keep responses
+            for it without end
+        */
+        if (m_Backlog.size() + len > kMaxBacklog) {
+            ndm_log(NDM_LOG_ERROR, "HTTPServer",
+                    "A client sends requests without reading the responses : "
+                    "closed");
+
+            m_Closing = true;
+            m_Backlog.clear();
+
+            APE_socket_shutdown_now(m_SocketClient);
+
+            return;
+        }
+
+        m_Backlog.append(data, len);
+
+        if (!m_Handling) {
+            this->scheduleDrain(kDrainRetryMs);
+        }
+
+        return;
+    }
+
+    this->process(data, len);
+}
+
+bool HTTPClientConnection::outputBlocked() const
+{
+    return m_SocketClient
+           && m_SocketClient->current_buffer_memory_bytes > kMaxPendingOutput;
+}
+
+/* Read the requests that wait, from the loop */
+void HTTPClientConnection::scheduleDrain(int ms)
+{
+    if (m_DrainTimer || !m_SocketClient || m_Closing) {
+        return;
+    }
+
+    m_DrainTimer = APE_timer_getid(APE_timer_create(
+        m_SocketClient->ape, ms, HTTPClientConnection::Drain, this));
+}
+
+/* Can delete the connection */
+void HTTPClientConnection::process(const char *data, size_t len)
+{
+    size_t off = 0;
+
+    m_Busy++;
+
+    while (off < len && !m_Closing && !m_Destroyed) {
+        if (m_Upgraded) {
+            /* Not HTTP anymore */
+            this->onContent(data + off, len - off);
+            break;
+        }
+
+        if (!this->inMessage() && this->outputBlocked()) {
+            /* Not before the client read what it has : see onRead() */
+            m_Backlog.append(data + off, len - off);
+            this->scheduleDrain(kDrainRetryMs);
+            break;
+        }
+
+        size_t used   = 0;
+        Status status = this->parse(data + off, len - off, &used);
+
+        off += used;
+
+        /* A hook let go of the connection */
+        if (m_Destroyed || m_Closing) {
+            break;
+        }
+
+        if (status == kStatus_NeedMore || status == kStatus_Aborted) {
+            break;
+        }
+
+        if (status == kStatus_Error) {
+            uint16_t code = 400;
+
+            switch (this->getError()) {
+                case kError_HeadersTooLarge:
+                    code = 431;
+                    break;
+                case kError_BodyTooLarge:
+                    code = 413;
+                    break;
+                case kError_Refused:
+                    code = m_RefuseCode ? m_RefuseCode : 400;
+                    break;
+                default:
+                    break;
+            }
+
+            ndm_logf(NDM_LOG_ERROR, "HTTPServer", "Invalid request (%u) : %s",
+                     code, this->getErrorReason());
+
+            this->sendError(code);
+            break;
+        }
+
+        if (this->getMethodId() == HTTP_CONNECT) {
+            /*
+                A tunnel, which this isn't. llhttp ends such a request at
+                its headers whatever they say of a body : what follows
+                can't be read as the next request, a proxy before us may
+                have read it as the body of this one.
+            */
+            this->sendError(405);
+            break;
+        }
+
+        if (status == kStatus_Upgrade) {
+            const char *to = this->getHeader("upgrade");
+
+            if (to && this->onUpgrade(to)) {
+                m_Upgraded = true;
+                continue;
+            }
+
+            /*
+                Nothing here speaks this protocol : the request is answered
+                as if it didn't ask (RFC 9110, 7.8), and HTTP goes on
+            */
+        }
+
+        m_RequestsCount++;
+        m_Handling = true;
+
+        this->handleRequest();
+
+        if (m_Handling) {
+            /* Answered later : what the client sent after it waits */
+            if (off < len && !m_Closing && !m_Destroyed) {
+                m_Backlog.append(data + off, len - off);
+            }
+            break;
+        }
+    }
+
+    m_Busy--;
+
+    if (!m_Busy && m_Destroyed) {
+        delete this;
+    }
+}
+
+void HTTPClientConnection::handleRequest()
+{
+    HTTPResponse *response = this->onCreateResponse();
+
+    m_Response      = response;
+    response->m_Con = this;
+
+    m_InHandler = true;
+
+    bool handled = m_HTTPServer ? m_HTTPServer->onRequest(this) : false;
+
+    m_InHandler = false;
+
+    /* Ended in the handler, or the client is gone : it's not ours anymore */
+    if (m_Destroyed || m_Response != response) {
+        return;
+    }
+
+    if (!handled) {
+        /* Nothing is going to answer */
+        if (!response->isHeadersAlreadySent()) {
+            response->setStatusCode(404);
+        }
+
+        response->end();
+
+        return;
+    }
+
+    if (response->m_HeadPending && !response->isHeadersAlreadySent()) {
+        /* writeHead() without anything after : a body that comes later */
+        response->m_Writing = true;
+        response->sendHeaders(HTTPResponse::kFraming_Chunked, 0);
+        response->endWriting();
+    }
+}
+
+/* A response made here, for a request that can't be given to the server */
+void HTTPClientConnection::sendError(uint16_t code)
+{
+    char response[256];
+
+    int len = snprintf(response, sizeof(response),
+                       "HTTP/1.1 %u %s\r\n"
+                       "Connection: close\r\n"
+                       "Content-Length: 0\r\n\r\n",
+                       code, HTTPResponse::StatusDescription(code));
+
+    m_Closing = true;
+
+    if (m_SocketClient) {
+        APE_socket_write(m_SocketClient, response, len, APE_DATA_COPY);
+    }
+
+    this->shutdown();
+}
+
+void HTTPClientConnection::responseEnded(bool closing)
+{
+    m_Response = NULL;
+    m_Handling = false;
 
     m_LastAcitivty = Utils::GetTick(true);
 
-    llhttp_errno_t err = llhttp_execute(&m_HttpState.parser, data, len);
-
-    if (err == HPE_PAUSED_UPGRADE) {
-        /* The parser stops after the request asking for another protocol */
-        const char *rest       = llhttp_get_error_pos(&m_HttpState.parser);
-        size_t nparsed         = rest ? rest - data : len;
-        buffer *upgrade_header = REQUEST_HEADER("upgrade");
-
-        if (upgrade_header) {
-            this->onUpgrade((const char *)upgrade_header->data);
-            if (nparsed < len) {
-                /* Non-http data in the current packet (after the header) */
-                this->onContent(&data[nparsed], len - nparsed);
-            }
-
-            /* Change the callback for the next on_read calls */
-            m_SocketClient->callbacks.on_read
-                = nidium_socket_client_read_after_upgrade;
-        } else {
-            this->close();
-        }
-    } else if (err != HPE_OK) {
-        const char *reason = llhttp_get_error_reason(&m_HttpState.parser);
-
-        ndm_logf(NDM_LOG_ERROR, "HTTPServer", "Http error : %s (%s)",
-                 llhttp_errno_name(err), reason ? reason : "");
-
-        /* The parser doesn't accept anything after an error */
-        this->close();
+    if (m_Body) {
+        m_Body->used = 0;
     }
-#undef REQUEST_HEADER
+
+    if (closing || m_HTTPServer == NULL) {
+        m_Closing = true;
+        m_Backlog.clear();
+
+        this->shutdown();
+
+        return;
+    }
+
+    /*
+        The requests that waited : from the loop, not from under what ended
+        the response (process() goes on by itself when it's what called)
+    */
+    if (!m_Busy && !m_Backlog.empty()) {
+        this->scheduleDrain(0);
+    }
 }
 
-void HTTPClientConnection::close()
+void HTTPClientConnection::onHTTPMessageBegin()
+{
+    m_RefuseCode = 0;
+
+    if (m_Body) {
+        m_Body->used = 0;
+    }
+}
+
+HTTPParser::HeadersAction HTTPClientConnection::onHTTPHeaders()
+{
+    const char *expect = this->getHeader("expect");
+
+    if (expect) {
+        if (strcasecmp(expect, "100-continue") != 0) {
+            m_RefuseCode = 417;
+
+            return kHeaders_Refuse;
+        }
+
+        /* The client waits for this before it sends the body */
+        if (m_SocketClient && this->getHTTPMajor() == 1
+            && this->getHTTPMinor() >= 1
+            && (this->getContentLength() > 0 || this->isChunked())) {
+
+            APE_socket_write(
+                m_SocketClient,
+                const_cast<char *>("HTTP/1.1 100 Continue\r\n\r\n"),
+                sizeof("HTTP/1.1 100 Continue\r\n\r\n") - 1, APE_DATA_STATIC);
+        }
+    }
+
+    this->onHeaderEnded();
+
+    return kHeaders_Continue;
+}
+
+bool HTTPClientConnection::onHTTPBody(const char *data, size_t len)
+{
+    if (len == 0) {
+        return true;
+    }
+
+    if (m_Body == NULL) {
+        m_Body = buffer_new(std::max<size_t>(len, 2048));
+    }
+
+    buffer_append_data(m_Body, reinterpret_cast<const unsigned char *>(data),
+                       len);
+
+    if (m_HTTPServer) {
+        m_HTTPServer->onData(this, data, len);
+    }
+
+    return true;
+}
+
+void HTTPClientConnection::shutdown()
 {
     if (m_SocketClient) {
         APE_socket_shutdown(m_SocketClient);
     }
 }
 
-void HTTPClientConnection::write(char *buf, size_t len)
+void HTTPClientConnection::close()
 {
-    APE_socket_write(m_SocketClient, buf, len, APE_DATA_COPY);
-}
-
-const char *HTTPClientConnection::getHeader(const char *key)
-{
-    buffer *ret
-        = ape_array_lookup_cstr(getHTTPState()->headers.list, key, strlen(key));
-    return ret ? reinterpret_cast<const char *>(ret->data) : NULL;
+    this->shutdown();
 }
 
 HTTPResponse *HTTPClientConnection::onCreateResponse()
@@ -508,48 +704,116 @@ HTTPResponse *HTTPClientConnection::onCreateResponse()
 
 void HTTPClientConnection::dettach()
 {
-    m_HTTPServer = nullptr;
+    if (m_HTTPServer) {
+        m_HTTPServer->m_ClientConnections.erase(this);
+        m_HTTPServer = nullptr;
+    }
 
     if (m_SocketClient) {
         m_SocketClient->ctx = NULL;
+        m_Closing           = true;
 
+        /* What a subclass has to say before it goes (a WebSocket) */
         this->close();
+
+        m_SocketClient = NULL;
+    }
+}
+
+/* The socket was closed. Deletes the connection */
+void HTTPClientConnection::Disconnected(HTTPClientConnection *con,
+                                        ape_global *ape)
+{
+    con->m_Closing = true;
+
+    /*
+        What is told below can run JS, which can stop the server : the
+        connection is then destroyed by it, and must last until the end
+        of this function.
+    */
+    con->m_Busy++;
+
+    /* The socket is freed once this returns : nothing may use it anymore */
+    if (con->m_SocketClient) {
+        con->m_SocketClient->ctx = NULL;
+        con->m_SocketClient      = NULL;
+    }
+
+    if (con->m_HTTPServer) {
+        con->m_HTTPServer->onClientDisconnect(con);
+    }
+
+    con->onDisconnect(ape);
+
+    if (con->m_Response) {
+        /* The response is told : nobody is there to get it */
+        HTTPResponse *response = con->m_Response;
+
+        con->m_Response = NULL;
+        response->detach(true);
+    }
+
+    con->m_Busy--;
+    con->destroy();
+}
+
+void HTTPClientConnection::destroy()
+{
+    if (m_Busy) {
+        /* When process() returns. What can be done now is */
+        if (!m_Destroyed) {
+            m_Destroyed = true;
+            this->teardown();
+        }
+
+        return;
+    }
+
+    delete this;
+}
+
+void HTTPClientConnection::teardown()
+{
+    ape_global *ape = Binding::NidiumJS::GetNet();
+
+    m_Closing = true;
+
+    if (m_TimeoutTimer) {
+        APE_timer_clearbyid(ape, m_TimeoutTimer, 1);
+        m_TimeoutTimer = 0;
+    }
+
+    if (m_DrainTimer) {
+        APE_timer_clearbyid(ape, m_DrainTimer, 1);
+        m_DrainTimer = 0;
+    }
+
+    if (m_Response) {
+        HTTPResponse *response = m_Response;
+
+        m_Response = NULL;
+        response->detach(false);
+    }
+
+    if (m_HTTPServer) {
+        m_HTTPServer->m_ClientConnections.erase(this);
+        m_HTTPServer = nullptr;
+    }
+
+    if (m_SocketClient) {
+        m_SocketClient->ctx = NULL;
+        this->shutdown();
+
+        m_SocketClient = NULL;
     }
 }
 
 HTTPClientConnection::~HTTPClientConnection()
 {
-    if (m_TimeoutTimer) {
-        ape_global *ape = Binding::NidiumJS::GetNet();
+    this->teardown();
 
-        APE_timer_clearbyid(ape, m_TimeoutTimer, 1);
-
-        m_TimeoutTimer = 0;
-    }
-
-    if (m_HttpState.headers.list) {
-        ape_array_destroy(m_HttpState.headers.list);
-    }
-
-    if (m_HttpState.data) {
-        buffer_destroy(m_HttpState.data);
-    }
-
-    if (m_HttpState.url) {
-        buffer_destroy(m_HttpState.url);
-    }
-
-    if (m_Response) {
-        delete m_Response;
-    }
-
-    if (m_HTTPServer) {
-        m_HTTPServer->m_ClientConnections.erase(this);
-    }
-
-    if (m_SocketClient) {
-        m_SocketClient->ctx = NULL;
-        this->close();
+    if (m_Body) {
+        buffer_destroy(m_Body);
     }
 };
 
@@ -557,237 +821,71 @@ HTTPClientConnection::~HTTPClientConnection()
 
 // {{{ HTTPResponse
 
-HTTPResponse::HTTPResponse(uint16_t code)
-    : m_Headers(ape_array_new(8)), m_Statuscode(code), m_Content(NULL),
-      m_Headers_str(NULL), m_HeaderSent(false), m_Chunked(false)
+HTTPResponse::HTTPResponse(uint16_t code) : m_Statuscode(code)
 {
     this->setHeader("Server", "nidium/" NIDIUM_VERSION_STR);
 }
 
 HTTPResponse::~HTTPResponse()
 {
-    if (m_Headers) {
-        ape_array_destroy(m_Headers);
-    }
-
-    if (m_Headers_str) {
-        buffer_destroy(m_Headers_str);
-    }
-    if (m_Content) {
-        buffer_destroy(m_Content);
+    /* Deleted by its owner while the connection has it (the end of the JS engine) */
+    if (m_Con && m_Con->m_Response == this) {
+        m_Con->m_Response = NULL;
     }
 }
 
-void HTTPResponse::sendHeaders(bool chunked)
+bool HTTPResponse::setHeader(const char *key, const char *val)
 {
-    if (!m_Con || m_Con->getSocket() == NULL || m_HeaderSent) {
-        return;
+    if (m_HeaderSent || !HTTPHeaders::IsValidName(key, strlen(key))
+        || !HTTPHeaders::IsValidValue(val, strlen(val))) {
+        return false;
     }
 
-    if (chunked) {
-        m_Chunked = true;
-    }
+    this->removeHeader(key);
 
-    /* "No content requests must not be chunked" */
-    if (m_Statuscode == 204) {
-        m_Chunked = false;
-    }
+    m_Headers.emplace_back(HeaderName(key), val);
 
-    const buffer &headers = this->getHeadersString();
-
-    APE_socket_write(m_Con->getSocket(), headers.data, headers.used,
-                     APE_DATA_AUTORELEASE);
-
-    m_HeaderSent = true;
-
-    this->dataOwnershipTransfered(true);
+    return true;
 }
 
-void HTTPResponse::sendChunk(char *buf,
-                             size_t len,
-                             ape_socket_data_autorelease datatype,
-                             bool willEnd)
+bool HTTPResponse::addHeader(const char *key, const char *val)
 {
-    if (!m_Con || m_Con->getSocket() == NULL || !len) {
-        return;
+    if (m_HeaderSent || !HTTPHeaders::IsValidName(key, strlen(key))
+        || !HTTPHeaders::IsValidValue(val, strlen(val))) {
+        return false;
     }
 
-    if (!m_Chunked && willEnd) {
-        this->setData(buf, len);
-        this->send(APE_DATA_COPY);
-        /*
-            Hack :
-            Avoid the destructor to release the data for us
-            (ownership is not transfered by sendChunk)
-        */
-        m_Content->data = NULL;
-        return;
-    }
+    m_Headers.emplace_back(HeaderName(key), val);
 
-    m_Chunked = true;
-
-    if (!m_HeaderSent) {
-        this->sendHeaders();
-    }
-
-    char tmpbuf[64];
-    int tmplen = sprintf(tmpbuf, "%zx\r\n", len);
-
-    APE_socket_cork(m_Con->getSocket());
-
-    APE_socket_write(m_Con->getSocket(), tmpbuf, tmplen, APE_DATA_STATIC);
-    APE_socket_write(m_Con->getSocket(), buf, len, datatype);
-    APE_socket_write(m_Con->getSocket(), (char *)CONST_STR_LEN("\r\n"),
-                     APE_DATA_STATIC);
-
-    APE_socket_uncork(m_Con->getSocket());
-}
-
-void HTTPResponse::send(ape_socket_data_autorelease datatype)
-{
-    if (!m_Con || m_Con->getSocket() == NULL) {
-        return;
-    }
-
-    APE_socket_cork(m_Con->getSocket());
-
-    const buffer *data = this->getDataBuffer();
-
-    if (!m_HeaderSent) {
-        const buffer &headers = this->getHeadersString();
-
-        APE_socket_write(m_Con->getSocket(), headers.data, headers.used,
-                         APE_DATA_AUTORELEASE);
-
-        m_HeaderSent = true;
-    }
-    if (data && data->used) {
-        APE_socket_write(m_Con->getSocket(), data->data, data->used, datatype);
-    }
-    APE_socket_uncork(m_Con->getSocket());
-
-    /*
-        If we are not in a APE_DATA_AUTORELEASE,
-        only transfert the headers ownership
-    */
-    this->dataOwnershipTransfered(!(datatype == APE_DATA_AUTORELEASE));
-
-    if (m_Con->shouldCloseConnection()) {
-        /*
-            TODO: temporise to (try to) avoid active close?
-        */
-        m_Con->close();
-    }
-}
-
-void HTTPResponse::end()
-{
-    if (!m_Con || m_Con->getSocket() == NULL) {
-        return;
-    }
-
-    if (!m_HeaderSent) {
-        this->sendHeaders();
-    }
-
-    if (m_Chunked) {
-        APE_socket_write(m_Con->getSocket(), (char *)CONST_STR_LEN("0\r\n\r\n"),
-                         APE_DATA_STATIC);
-    }
-
-    if (m_Con->shouldCloseConnection()) {
-        /*
-            TODO: temporise to (try to) avoid active close?
-        */
-        m_Con->close();
-    }
-}
-
-void HTTPResponse::setHeader(const char *key, const char *val)
-{
-    ape_array_add_camelkey_n(m_Headers, key, strlen(key), val, strlen(val));
+    return true;
 }
 
 void HTTPResponse::removeHeader(const char *key)
 {
-    ape_array_delete(m_Headers, key, strlen(key));
-}
-
-void HTTPResponse::setData(char *buf, size_t len)
-{
-    if (m_Content) {
-        return;
-    }
-    m_Content       = buffer_new(0);
-    m_Content->data = (unsigned char *)buf;
-    m_Content->size = m_Content->used = len;
-}
-
-const buffer &HTTPResponse::getHeadersString()
-{
-    if (m_Headers_str == NULL) {
-        m_Headers_str = buffer_new(512);
-    } else {
-        m_Headers_str->used = 0;
-    }
-
-    char tmpbuf[32];
-    sprintf(tmpbuf, "HTTP/1.1 %u ", m_Statuscode);
-
-    buffer_append_string(m_Headers_str, tmpbuf);
-    buffer_append_string(m_Headers_str, this->getStatusDesc());
-
-    char httpdate[256];
-    Utils::HTTPTime(httpdate);
-
-    this->setHeader("Date", httpdate);
-
-    buffer_append_string_n(m_Headers_str, CONST_STR_LEN("\r\n"));
-
-    if (!m_Chunked) {
-        if (m_Content && m_Content->used) {
-            sprintf(tmpbuf, "%zu", m_Content->used);
-            this->setHeader("Content-Length", tmpbuf);
+    for (auto it = m_Headers.begin(); it != m_Headers.end();) {
+        if (strcasecmp(it->first.c_str(), key) == 0) {
+            it = m_Headers.erase(it);
         } else {
-            this->setHeader("Content-Length", "0");
+            ++it;
         }
-    } else {
-        this->setHeader("Transfer-Encoding", "chunked");
-        this->removeHeader("Content-Length");
     }
-
-    if (m_Con && m_Con->shouldCloseConnection()) {
-        this->setHeader("Connection", "close");
-    }
-
-    buffer *k, *v;
-    if (this->getHeaders()) {
-        APE_A_FOREACH(this->getHeaders(), k, v)
-        {
-            buffer_append_string_n(m_Headers_str,
-                                   reinterpret_cast<char *>(k->data), k->used);
-            buffer_append_string_n(m_Headers_str, ": ", 2);
-            buffer_append_string_n(m_Headers_str,
-                                   reinterpret_cast<char *>(v->data), v->used);
-            buffer_append_string_n(m_Headers_str, CONST_STR_LEN("\r\n"));
-        }
-    } else {
-        buffer_append_string_n(m_Headers_str, CONST_STR_LEN("\r\n"));
-    }
-    buffer_append_string_n(m_Headers_str, CONST_STR_LEN("\r\n"));
-
-    return *m_Headers_str;
 }
 
-const buffer *HTTPResponse::getDataBuffer()
+const char *HTTPResponse::getHeader(const char *key) const
 {
-    return m_Content;
+    for (const auto &header : m_Headers) {
+        if (strcasecmp(header.first.c_str(), key) == 0) {
+            return header.second.c_str();
+        }
+    }
+
+    return NULL;
 }
 
-const char *HTTPResponse::getStatusDesc() const
+const char *HTTPResponse::StatusDescription(uint16_t code)
 {
     for (int i = 0; HTTPCodes[i].desc != NULL; i++) {
-        if (HTTPCodes[i].code == m_Statuscode) {
+        if (HTTPCodes[i].code == code) {
             return HTTPCodes[i].desc;
         }
     }
@@ -795,18 +893,298 @@ const char *HTTPResponse::getStatusDesc() const
     return "Unknown";
 }
 
-void HTTPResponse::dataOwnershipTransfered(bool onlyHeaders)
+const char *HTTPResponse::getStatusDesc() const
 {
-    /*
-        Free the buffer object. We're only giving the data away.
-    */
-    free(m_Headers_str);
-    m_Headers_str = NULL;
+    return StatusDescription(m_Statuscode);
+}
 
-    if (!onlyHeaders) {
-        free(m_Content);
-        m_Content = NULL;
+/*
+    The status line and the headers. |framing| is what the caller knows of
+    the body (its |length|, or that it comes in parts) : the request and
+    the headers that were set say the rest.
+*/
+bool HTTPResponse::sendHeaders(Framing framing, size_t length)
+{
+    HTTPClientConnection *con = m_Con;
+
+    if (con == NULL || con->getSocket() == NULL || m_HeaderSent) {
+        return false;
     }
+
+    bool head   = con->getMethodId() == HTTP_HEAD;
+    bool http10 = con->getHTTPMajor() < 1
+                  || (con->getHTTPMajor() == 1 && con->getHTTPMinor() == 0);
+    bool bodyless = m_Statuscode == 204 || m_Statuscode == 304
+                    || (m_Statuscode >= 100 && m_Statuscode < 200);
+
+    /* How the body ends is decided here */
+    this->removeHeader("Transfer-Encoding");
+
+    /* Digits only : strtoull() alone takes a sign and spaces */
+    const char *declared = this->getHeader("Content-Length");
+    uint64_t declaredLen = 0;
+
+    if (declared) {
+        size_t digits = strspn(declared, "0123456789");
+
+        if (digits == 0 || digits > 18 || declared[digits] != '\0') {
+            this->removeHeader("Content-Length");
+            declared = NULL;
+        } else {
+            declaredLen = strtoull(declared, NULL, 10);
+        }
+    }
+
+    if (bodyless) {
+        framing = kFraming_None;
+
+        if (m_Statuscode != 304) {
+            this->removeHeader("Content-Length");
+        }
+    } else if (declared) {
+        /* The application says how long the body is : it's sent as it is */
+        framing    = kFraming_Length;
+        m_Declared = declaredLen;
+    } else if (framing == kFraming_Chunked) {
+        if (http10) {
+            /* No chunks before HTTP/1.1 : the body ends with the connection */
+            framing = kFraming_Close;
+        } else {
+            m_Headers.emplace_back("Transfer-Encoding", "chunked");
+        }
+    } else if (!head || length) {
+        m_Declared = length;
+        m_Headers.emplace_back("Content-Length", std::to_string(length));
+    }
+
+    const char *connection = this->getHeader("Connection");
+
+    m_Close = !con->shouldKeepAlive() || framing == kFraming_Close
+              || con->getHTTPServer() == NULL
+              || (con->m_MaxRequestsCount
+                  && con->m_RequestsCount >= con->m_MaxRequestsCount)
+              || (connection && HasToken(connection, "close"));
+
+    if (connection == NULL) {
+        if (m_Close) {
+            m_Headers.emplace_back("Connection", "close");
+        } else if (http10) {
+            m_Headers.emplace_back("Connection", "keep-alive");
+        }
+    }
+
+    if (this->getHeader("Date") == NULL) {
+        char httpdate[256];
+        Utils::HTTPTime(httpdate);
+
+        m_Headers.emplace_back("Date", httpdate);
+    }
+
+    std::string out = "HTTP/1.1 " + std::to_string(m_Statuscode) + " "
+                      + this->getStatusDesc() + "\r\n";
+
+    for (const auto &header : m_Headers) {
+        out += header.first;
+        out += ": ";
+        out += header.second;
+        out += "\r\n";
+    }
+
+    out += "\r\n";
+
+    /* The headers of a response to HEAD are the ones GET would get */
+    m_Framing    = head ? kFraming_None : framing;
+    m_HeaderSent = true;
+
+    APE_socket_write(con->getSocket(), const_cast<char *>(out.data()),
+                     out.size(), APE_DATA_COPY);
+
+    return true;
+}
+
+void HTTPResponse::writeBody(const char *buf, size_t len)
+{
+    if (m_Con == NULL || m_Con->getSocket() == NULL || len == 0) {
+        return;
+    }
+
+    ape_socket *socket = m_Con->getSocket();
+
+    switch (m_Framing) {
+        case kFraming_None:
+            break;
+        case kFraming_Chunked: {
+            char size[32];
+            int sizelen = snprintf(size, sizeof(size), "%zx\r\n", len);
+
+            APE_socket_write(socket, size, sizelen, APE_DATA_COPY);
+            APE_socket_write(socket, const_cast<char *>(buf), len,
+                             APE_DATA_COPY);
+            APE_socket_write(socket, const_cast<char *>("\r\n"), 2,
+                             APE_DATA_STATIC);
+            break;
+        }
+        case kFraming_Length:
+            /*
+                Never more than what was announced : the client would read
+                the rest as the start of the next response
+            */
+            if (len > m_Declared - m_Written) {
+                len     = m_Declared - m_Written;
+                m_Close = true;
+            }
+
+            if (len) {
+                APE_socket_write(socket, const_cast<char *>(buf), len,
+                                 APE_DATA_COPY);
+            }
+            break;
+        case kFraming_Close:
+            APE_socket_write(socket, const_cast<char *>(buf), len,
+                             APE_DATA_COPY);
+            break;
+    }
+
+    m_Written += len;
+}
+
+/*
+    A write can find out that the client is gone, which lets go of the
+    response (detach()) : it's then released here, once nothing uses it
+*/
+bool HTTPResponse::endWriting()
+{
+    m_Writing = false;
+
+    if (m_ReleasePending) {
+        m_ReleasePending = false;
+        this->onRelease();
+
+        return false;
+    }
+
+    return true;
+}
+
+bool HTTPResponse::writeHead()
+{
+    if (!this->isWritable() || m_HeaderSent || m_Writing) {
+        return false;
+    }
+
+    if (m_Con->inHandler()) {
+        /* With what is written next, or when the handler returns */
+        m_HeadPending = true;
+
+        return true;
+    }
+
+    m_Writing = true;
+
+    this->sendHeaders(kFraming_Chunked, 0);
+
+    return this->endWriting();
+}
+
+bool HTTPResponse::write(const char *buf, size_t len)
+{
+    if (!this->isWritable() || m_Writing || m_Con->getSocket() == NULL) {
+        return false;
+    }
+
+    ape_socket *socket = m_Con->getSocket();
+
+    m_Writing = true;
+
+    APE_socket_cork(socket);
+
+    if (!m_HeaderSent) {
+        this->sendHeaders(kFraming_Chunked, 0);
+    }
+
+    this->writeBody(buf, len);
+
+    /* Freed later if the write closed it : still a socket here */
+    APE_socket_uncork(socket);
+
+    return this->endWriting();
+}
+
+bool HTTPResponse::end(const char *buf, size_t len)
+{
+    if (!this->isWritable() || m_Writing || m_Con->getSocket() == NULL) {
+        return false;
+    }
+
+    ape_socket *socket = m_Con->getSocket();
+
+    m_Writing = true;
+
+    APE_socket_cork(socket);
+
+    if (!m_HeaderSent) {
+        this->sendHeaders(kFraming_Length, len);
+    }
+
+    this->writeBody(buf, len);
+
+    if (m_Framing == kFraming_Chunked && m_Con && m_Con->getSocket()) {
+        APE_socket_write(socket, const_cast<char *>("0\r\n\r\n"), 5,
+                         APE_DATA_STATIC);
+    }
+
+    /*
+        Not the body that was announced : the client can only be told by
+        the end of the connection
+    */
+    if (m_Framing == kFraming_Length && m_Written != m_Declared) {
+        m_Close = true;
+    }
+
+    APE_socket_uncork(socket);
+
+    if (!this->endWriting()) {
+        return false;
+    }
+
+    if (m_Con == NULL) {
+        return false;
+    }
+
+    this->finish();
+
+    return true;
+}
+
+/* Can delete the response */
+void HTTPResponse::finish()
+{
+    HTTPClientConnection *con = m_Con;
+
+    m_Ended = true;
+    m_Con   = NULL;
+
+    con->responseEnded(m_Close);
+
+    this->onRelease();
+}
+
+/* Can delete the response */
+void HTTPResponse::detach(bool notify)
+{
+    m_Con = NULL;
+
+    if (notify && !m_Ended) {
+        this->onClose();
+    }
+
+    if (m_Writing) {
+        m_ReleasePending = true;
+
+        return;
+    }
+
+    this->onRelease();
 }
 
 // }}}

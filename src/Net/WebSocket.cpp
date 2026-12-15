@@ -18,11 +18,6 @@ using Nidium::Core::Args;
 namespace Nidium {
 namespace Net {
 
-// {{{ Preamble
-#define REQUEST_HEADER(header) \
-    ape_array_lookup(m_HttpState.headers.list, CONST_STR_LEN(header "\0"))
-// }}}
-
 // {{{ WebSocketServer
 WebSocketServer::WebSocketServer(uint16_t port, const char *ip)
     : HTTPServer(port, ip)
@@ -33,6 +28,20 @@ HTTPClientConnection *WebSocketServer::onClientConnect(ape_socket *client,
     ape_global *ape)
 {
     return new WebSocketClientConnection(this, client);
+}
+
+bool WebSocketServer::onRequest(HTTPClientConnection *client)
+{
+    HTTPResponse *response = client->getResponse();
+
+    /* Only WebSockets are served here */
+    response->setStatusCode(426);
+    response->setHeader("Upgrade", "websocket");
+    response->setHeader("Connection", "Upgrade");
+    response->setHeader("Sec-WebSocket-Version", "13");
+    response->end();
+
+    return true;
 }
 // }}}
 
@@ -63,7 +72,7 @@ WebSocketClientConnection::WebSocketClientConnection(HTTPServer *httpserver,
     : HTTPClientConnection(httpserver, socket), m_Handshaked(false),
       m_PingTimer(0), m_Data(NULL)
 {
-    m_ClientTimeoutMs = 0; /* Disable HTTP timeout */
+    this->setTimeout(0); /* Disable HTTP timeout */
     ape_ws_init(&m_WSState, 0);
     m_WSState.socket   = socket;
     m_WSState.on_frame = nidium_on_ws_frame;
@@ -98,6 +107,9 @@ void WebSocketClientConnection::write(unsigned char *data,
 
 void WebSocketClientConnection::close()
 {
+    if (!m_SocketClient) {
+        return;
+    }
     if (!m_Handshaked) {
         APE_socket_shutdown_now(m_SocketClient);
         return;
@@ -107,7 +119,7 @@ void WebSocketClientConnection::close()
 
 WebSocketClientConnection::~WebSocketClientConnection()
 {
-    if (m_SocketClient->ctx == this) {
+    if (m_SocketClient && m_SocketClient->ctx == this) {
         m_SocketClient->ctx = NULL;
         APE_socket_shutdown_now(m_SocketClient);
     }
@@ -138,7 +150,7 @@ void WebSocketClientConnection::onDisconnect(ape_global *ape)
     }
 
     // Don't propagate close event if the connection wasn't properly initiated in the first place
-    if (!m_Handshaked) {
+    if (!m_Handshaked || !m_HTTPServer) {
         return;
     }
 
@@ -146,22 +158,20 @@ void WebSocketClientConnection::onDisconnect(ape_global *ape)
         WebSocketServer::kEvents_ServerClose, args);
 }
 
-void WebSocketClientConnection::onUpgrade(const char *to)
+bool WebSocketClientConnection::onUpgrade(const char *to)
 {
-    if (strcasecmp(to, "websocket") != 0) {
-        this->close();
-        return;
+    /* Anything else is answered as a request that asked for nothing (426) */
+    if (strcasecmp(to, "websocket") != 0 || m_SocketClient == NULL) {
+        return false;
     }
 
-    const buffer *ws_key = REQUEST_HEADER("Sec-WebSocket-Key");
+    const char *ws_key = this->getHeader("sec-websocket-key");
 
-    if (ws_key == NULL || ws_key->used < 2) {
-        this->close();
-        return;
+    if (ws_key == NULL || *ws_key == '\0') {
+        return false;
     }
 
-    char *ws_computed_key = ape_ws_compute_key(
-        reinterpret_cast<const char *>(ws_key->data), ws_key->used - 1);
+    char *ws_computed_key = ape_ws_compute_key(ws_key, strlen(ws_key));
 
     APE_socket_cork(m_SocketClient);
     APE_socket_write(m_SocketClient,
@@ -190,6 +200,8 @@ void WebSocketClientConnection::onUpgrade(const char *to)
     m_PingTimer = APE_timer_getid(timer);
     m_HTTPServer->fireEventSync<WebSocketServer>(
         WebSocketServer::kEvents_ServerConnect, args);
+
+    return true;
 }
 
 void WebSocketClientConnection::onContent(const char *data, size_t len)

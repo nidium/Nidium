@@ -7,112 +7,151 @@
 #define net_http_h__
 
 #include <string>
-
-#include <llhttp.h>
+#include <vector>
+#include <utility>
 
 #include <ape_netlib.h>
-#include <ape_array.h>
 
 #define HTTP_MAX_CL (1024ULL * 1024ULL * 1024ULL * 2ULL)
 #define HTTP_DEFAULT_TIMEOUT 15000
 
 #include "Core/Messages.h"
+#include "Net/HTTPParser.h"
 
 namespace Nidium {
 namespace Net {
+
+// {{{ HTTPURL
+/*
+    What a client connects to and asks for, read from a URL by the parser
+    of the URL class (ada)
+*/
+struct HTTPURL
+{
+    /* "http" (and https) or "ws" (and wss) */
+    enum Family { kFamily_HTTP, kFamily_WebSocket };
+
+    /* A name or an address, without the brackets of an IPv6 one */
+    std::string host;
+    /* The path and the query, as they are sent : "/" at least */
+    std::string path;
+    /* The whole URL, normalized, without credentials nor fragment */
+    std::string href;
+    /* Decoded */
+    std::string username;
+    std::string password;
+    uint16_t port = 0;
+    bool secure   = false;
+
+    /*
+        A URL without scheme is one of the family ("example.com:8080/path"
+        is http://example.com:8080/path). false when the URL isn't valid,
+        or has another scheme.
+    */
+    static bool Parse(const char *url, Family family, HTTPURL *out);
+
+    /* |reference| (a path, a whole URL...) read from this URL */
+    bool resolve(const char *reference, Family family, HTTPURL *out) const;
+
+    bool sameOrigin(const HTTPURL &other) const
+    {
+        return secure == other.secure && port == other.port
+               && host == other.host;
+    }
+
+    bool isDefaultPort() const
+    {
+        return port == (secure ? 443 : 80);
+    }
+
+    /* What the Host header is */
+    std::string authority() const;
+};
+// }}}
 
 // {{{ HTTPRequest
 
 class HTTPRequest
 {
 public:
-    enum HTTPMethod
-    {
+    enum HTTPMethod {
         kHTTPMethod_Get,
         kHTTPMethod_Post,
         kHTTPMethod_Head,
         kHTTPMethod_Put,
-        kHTTPMethod_Delete
+        kHTTPMethod_Delete,
+        kHTTPMethod_Patch,
+        kHTTPMethod_Options
     } m_Method;
 
+    typedef std::vector<std::pair<std::string, std::string>> Headers;
+
     explicit HTTPRequest(const char *url);
+    ~HTTPRequest();
 
-    ~HTTPRequest()
-    {
-        ape_array_destroy(m_Headers);
-        if (m_Data != NULL && m_Datafree != NULL) {
-            m_Datafree(m_Data);
-        }
-        free(m_Host);
-        free(m_Path);
-    };
+    /* false when |name| isn't a method that can be sent */
+    static bool MethodFromName(const char *name, HTTPMethod *method);
+    static const char *MethodName(HTTPMethod method);
 
-    void recycle()
-    {
-        ape_array_destroy(m_Headers);
-        m_Headers = ape_array_new(8);
-        if (m_Data != NULL && m_Datafree != NULL) {
-            m_Datafree(m_Data);
-        }
-        m_Data    = NULL;
-        m_DataLen = 0;
-        m_Method  = kHTTPMethod_Get;
+    /* Back to a GET without body, with the default headers. The URL is kept */
+    void recycle();
 
-        setDefaultHeaders();
-    }
+    /*
+        false when the name or the value can't be a header (a line feed in
+        it would start another header). Replaces the header of this name.
+    */
+    bool setHeader(const char *key, const char *val);
+    void removeHeader(const char *key);
+    /* NULL when it isn't set. The name in any case */
+    const char *getHeader(const char *key) const;
 
-    void setHeader(const char *key, const char *val)
-    {
-        ape_array_add_camelkey_n(m_Headers, key, strlen(key), val, strlen(val));
-    }
-
-    const char *getHeader(const char *key)
-    {
-        buffer *ret = ape_array_lookup(m_Headers, key, strlen(key));
-        return ret ? reinterpret_cast<const char *>(ret->data) : NULL;
-    }
-
-    buffer *getHeadersData() const;
-
-    const bool isValid() const
-    {
-        return (m_Host[0] != 0);
-    }
-
-    const char *getHost() const
-    {
-        return m_Host;
-    }
-
-    const char *getPath() const
-    {
-        return m_Path;
-    }
-
-    void setPath(const char *lpath)
-    {
-        if (m_Path && lpath != m_Path) {
-            free(m_Path);
-        }
-
-        m_Path = strdup(lpath);
-    }
-
-    u_short getPort() const
-    {
-        return m_Port;
-    }
-
-    ape_array_t *getHeaders() const
+    const Headers &getHeaders() const
     {
         return m_Headers;
     }
 
-    void setData(char *data, size_t len)
+    /* The request line and the headers, as they are sent */
+    buffer *getHeadersData() const;
+
+    bool isValid() const
     {
-        m_Data    = data;
-        m_DataLen = len;
+        return m_Valid;
     }
+
+    const char *getHost() const
+    {
+        return m_URL.host.c_str();
+    }
+
+    const char *getPath() const
+    {
+        return m_URL.path.c_str();
+    }
+
+    u_short getPort() const
+    {
+        return m_URL.port;
+    }
+
+    bool isSSL() const
+    {
+        return m_URL.secure;
+    }
+
+    const HTTPURL &getURL() const
+    {
+        return m_URL;
+    }
+
+    /*
+        Another path (and query) on the same server, read from the current
+        URL : "/items?page=2", "../other". false when it isn't one.
+    */
+    bool setPath(const char *path);
+
+    /* The body. It belongs to the request, which frees it with the releaser */
+    void setData(char *data, size_t len);
+    void clearData();
 
     const char *getData() const
     {
@@ -129,9 +168,11 @@ public:
         m_Datafree = datafree;
     }
 
-    bool isSSL() const
+    /* The method sends the body */
+    bool hasBody() const
     {
-        return m_isSSL;
+        return m_Data != NULL && m_Method != kHTTPMethod_Get
+               && m_Method != kHTTPMethod_Head;
     }
 
     /*
@@ -150,37 +191,49 @@ public:
     bool resetURL(const char *url);
 
     /*
-        Update the request according to a "Location" header
+        Update the request according to the "Location" header of a response
+        with this status. false when the location can't be requested.
     */
-    void redirect(const char *location);
+    bool redirect(const char *location, int status = 302);
 
 private:
     void setDefaultHeaders();
 
-    char *m_Host;
-    char *m_Path;
+    HTTPURL m_URL;
+    bool m_Valid = false;
+
     char *m_Data;
     size_t m_DataLen;
     void (*m_Datafree)(void *);
-    u_short m_Port;
 
-    ape_array_t *m_Headers;
+    Headers m_Headers;
 
-    bool m_isSSL;
     bool m_VerifyCertificate = true;
 };
 // }}}
 
 // {{{ HTTP
 class HTTPDelegate;
-class HTTP : public Nidium::Core::Messages
+
+/*
+    An HTTP/1.1 client : one connection, kept open between two requests to
+    the same server, and one request at a time.
+
+    The delegate is called while a response is read (onHeader(),
+    onProgress()) and when the request ends (onRequest(), or onError()).
+    From onHeader() and onProgress() it can stop the request but not start
+    another one ; in onRequest() and onError() the request is over, and
+    another one can be started. None of them may delete the HTTP object.
+*/
+class HTTP
+    : public Nidium::Core::Messages
+    , public HTTPParser
 {
 private:
     void *m_Ptr;
 
 public:
-    enum DataType
-    {
+    enum DataType {
         DATA_STRING = 1,
         DATA_BINARY,
         DATA_IMAGE,
@@ -198,8 +251,7 @@ public:
         return m_CertificateError;
     }
 
-    enum HTTPError
-    {
+    enum HTTPError {
         ERROR_NOERR,
         ERROR_TIMEOUT,
         ERROR_RESPONSE,
@@ -213,62 +265,29 @@ public:
 
     const static char *HTTPErrorDescription[];
 
-    enum PrevState
-    {
-        PSTATE_NOTHING,
-        PSTATE_FIELD,
-        PSTATE_VALUE
-    };
-
     ape_global *m_Net;
     ape_socket *m_CurrentSock;
 
-    int m_Err;
+    /*
+        How long the server can stay silent while it's waited for, in
+        milliseconds. 0 for no limit.
+    */
     uint32_t m_Timeout;
-    uint64_t m_TimeoutTimer;
 
     HTTPDelegate *m_Delegate;
 
     struct HTTPData
     {
-        llhttp_t parser;
-        bool parser_rdy;
-        struct
-        {
-            ape_array_t *list;
-            buffer *tkey;
-            buffer *tval;
-            PrevState prevstate;
-        } m_Headers;
+        /* The body received so far : resetData() empties it */
         buffer *m_Data;
-        int m_Ended;
+        /* 0 when the response doesn't tell */
         uint64_t m_ContentLength;
+        uint16_t m_StatusCode;
     } m_HTTP;
 
-    static int ParseURI(char *url,
-                        size_t url_len,
-                        char *host,
-                        u_short *port,
-                        char *file,
-                        const char *prefix   = "http://",
-                        u_short default_port = 80);
-    void requestEnded();
-    void headerEnded();
     void stopRequest(bool timeout = false);
-    void clearTimeout();
-    void onData(size_t offset, size_t len);
     void setPrivate(void *ptr);
     void *getPrivate();
-
-    void parsing(bool val)
-    {
-        m_isParsing = val;
-    }
-
-    bool isParsing() const
-    {
-        return m_isParsing;
-    }
 
     void resetData()
     {
@@ -283,9 +302,22 @@ public:
         return m_FileSize;
     }
 
+    /* The status of the last response, until another request is made */
     uint16_t getStatusCode() const
     {
-        return m_HTTP.parser.status_code;
+        return m_HTTP.m_StatusCode;
+    }
+
+    /* The Content-Type of the response being received, without its parameters */
+    const std::string &getContentType() const
+    {
+        return m_ContentType;
+    }
+
+    /* Its "charset" parameter, in lower case : empty when it has none */
+    const std::string &getCharset() const
+    {
+        return m_Charset;
     }
 
     HTTPRequest *getRequest() const
@@ -293,51 +325,30 @@ public:
         return m_Request;
     }
 
-    const char *getHeader(const char *key);
-
-    void close(bool now = false)
+    void setTimeout(uint32_t ms)
     {
-        if (m_CurrentSock) {
-            if (now) {
-                APE_socket_shutdown_now(m_CurrentSock);
-            } else {
-                APE_socket_shutdown(m_CurrentSock);
-            }
-        }
+        m_Timeout = ms;
     }
 
-    void clearState();
+    /* Close the connection, also one that is kept for the next request */
+    void close(bool now = false)
+    {
+        this->dropConnection(now);
+    }
+
+    /*
+        Send |req|, which then belongs to this object (the same request can
+        be given again). false when it couldn't be started : a request is
+        in progress, or no connection can be made. The delegate is then
+        not called.
+    */
     bool request(HTTPRequest *req,
                  HTTPDelegate *delegate,
                  bool forceNewConnection = false);
-    bool isKeepAlive();
 
     bool canDoRequest() const
     {
-        return m_CanDoRequest && !hasPendingError();
-    }
-
-    bool canDoRequest(bool val)
-    {
-        m_CanDoRequest = val;
-
-        return canDoRequest();
-    }
-
-    void setDisconnectError(ape_socket *s);
-    void setPendingError(HTTP::HTTPError err)
-    {
-        m_PendingError = err;
-    }
-
-    void clearPendingError()
-    {
-        m_PendingError = ERROR_NOERR;
-    }
-
-    bool hasPendingError() const
-    {
-        return (m_PendingError != ERROR_NOERR);
+        return !m_Requesting;
     }
 
     void setMaxRedirect(int max)
@@ -350,6 +361,7 @@ public:
         m_FollowLocation = toggle;
     }
 
+    /* The URL of the request (the last one, after a redirection) */
     const char *getPath() const
     {
         return m_Path.c_str();
@@ -358,26 +370,71 @@ public:
     HTTP(ape_global *n);
     ~HTTP();
 
-private:
-    void reportPendingError();
+protected:
+    void onHTTPMessageBegin() override;
+    HeadersAction onHTTPHeaders() override;
+    bool onHTTPBody(const char *data, size_t len) override;
 
+private:
+    static void OnConnected(ape_socket *s, ape_global *ape, void *arg);
+    static void OnDisconnect(ape_socket *s, ape_global *ape, void *arg);
+    static void OnRead(ape_socket *s,
+                       const uint8_t *data,
+                       size_t len,
+                       ape_global *ape,
+                       void *arg);
+    static int OnTimeout(void *arg);
+
+    bool startRequest(bool forceNewConnection);
     bool createConnection();
+    void sendRequest();
+    void dropConnection(bool now);
+    void read(const char *data, size_t len);
+    void disconnected(const char *certificateError);
+    void responseEnded(bool connectionEnded);
+    void fail(HTTPError err);
+    void armTimeout();
+    void clearTimeout();
+    void clearResponse();
+    void readContentType();
 
     uint64_t m_FileSize;
-    bool m_isParsing; // llhttp_execute is working
     HTTPRequest *m_Request;
-    bool m_CanDoRequest;
-    HTTPError m_PendingError;
     std::string m_CertificateError;
+
+    /* Between request() and the last call of the delegate */
+    bool m_Requesting = false;
+    /* The socket is connected (and its TLS session set up) */
+    bool m_Connected = false;
+    /* What the socket is connected to */
+    HTTPURL m_Peer;
+    /* The request was sent on a connection that served another one before */
+    bool m_Reused = false;
+    /* It was sent again on a new connection, the server having closed that one */
+    bool m_Retried = false;
+    /* Something of the response was received */
+    bool m_ResponseBegan = false;
+    /* The message being read is an interim response (1xx) : another follows */
+    bool m_Interim = false;
+    /* Why onHTTPHeaders() or onHTTPBody() refused the response */
+    HTTPError m_PendingError = ERROR_NOERR;
+
+    uint64_t m_TimeoutTimer = 0;
+    uint64_t m_LastActivity = 0;
+
+    /* Changes each time a request is started or ended */
+    uint64_t m_Generation = 0;
 
     int m_MaxRedirect;
     bool m_FollowLocation;
 
     std::string m_Path;
+    std::string m_ContentType;
+    std::string m_Charset;
 
     struct
     {
-        const char *to;
+        std::string to;
         bool enabled;
         int count;
     } m_Redirect;
@@ -388,11 +445,20 @@ private:
 class HTTPDelegate
 {
 public:
+    virtual ~HTTPDelegate()
+    {
+    }
+
+    /* The response is complete. Its headers : HTTP::headers() */
     virtual void onRequest(HTTP::HTTPData *h, HTTP::DataType) = 0;
-    virtual void
-    onProgress(size_t offset, size_t len, HTTP::HTTPData *h, HTTP::DataType)
+    /* |len| bytes of the body were added to h->m_Data, at |offset| */
+    virtual void onProgress(size_t offset,
+                            size_t len,
+                            HTTP::HTTPData *h,
+                            HTTP::DataType)
         = 0;
     virtual void onError(HTTP::HTTPError err) = 0;
+    /* The status and the headers of the response are known */
     virtual void onHeader() = 0;
     HTTP *m_HTTPRef;
 };

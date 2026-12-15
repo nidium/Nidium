@@ -292,18 +292,6 @@ Tests.registerAsync("HTTP.request (utf8)", function(next) {
     });
 }, 5000);
 
-// FIXME : This test fail because nidium does not
-// parse the charset in the content-type header
-/*
-Tests.registerAsync("HTTP.request (ASCII)", function(next) {
-    var h = new HTTP(HTTP_TEST_URL + "/iso", function(err, ev) {
-        testResponse(err, ev);
-        Assert.equal(ev.data, "\xE9", "Unexpected data");
-        next();
-    });
-}, 5000);
-*/
-
 Tests.registerAsync("HTTP.request (json eval)", function(next) {
     var h = new HTTP(HTTP_TEST_URL + "/json");
 
@@ -328,17 +316,6 @@ Tests.registerAsync("HTTP.request (too small content length)", function(next) {
         next();
     });
 }, 5000);
-
-// FIXME : This test fail because of an "http_server_disconnected" error
-/*
-Tests.registerAsync("HTTP.request (too large content length)", function(next) {
-    var h = new HTTP(HTTP_TEST_URL + "/toolarge-content-length", function(err, ev) {
-        testResponse(err, ev);
-        console.log(JSON.stringify(arguments));
-        next();
-    });
-});
-*/
 
 Tests.registerAsync("HTTP.request (ArrayBuffer data)", function(next) {
     var data = new ArrayBuffer(8);
@@ -404,8 +381,6 @@ Tests.registerAsync("HTTP.stop", function(next) {
     }, 20);
 }, 4000);
 
-// FIXME : Need to use a setTimeout otherwise a "disconnected" error is fired.
-// It's because HTTP.cpp fire the "response" event and close the connection right after.
 Tests.registerAsync("HTTP.request (multiple request)", function(next) {
     var h = new HTTP(HTTP_TEST_URL + "/hello");
     var counter = 0;
@@ -420,9 +395,7 @@ Tests.registerAsync("HTTP.request (multiple request)", function(next) {
         if (counter == 0) {
             Assert.equal(ev.data, "Hello World !", "Unexpected data");
 
-            setTimeout(function() {
-                h.request({path: "/http/echo", method: "POST", data: "hello"});
-            }, 1);
+            h.request({path: "/http/echo", method: "POST", data: "hello"});
         } else {
             Assert.equal(ev.data, "hello", "Unexpected data");
 
@@ -519,3 +492,693 @@ Tests.registerAsync("HTTP redirect (credentials aren't sent to another server)",
         next();
     });
 }, 5000);
+
+// {{{ Against servers that are sockets : what is sent and received is known to the byte
+
+var FAKE_PORT = 4300;
+
+/*
+    A server on a new port, which gives each request it reads to
+    |handler(request, client, server)| : { method, url, headers (names in
+    lower case), lines (the header lines), body, connection (which one it
+    came on) }. What it answers is what the handler writes to |client|.
+*/
+function fakeServer(handler) {
+    var port = FAKE_PORT++;
+    var server = new Socket("127.0.0.1", port).listen();
+
+    server.url = "http://127.0.0.1:" + port;
+    server.port = port;
+    server.connections = 0;
+    server.requests = [];
+
+    server.onaccept = function(client) {
+        client.pending = "";
+        client.index = server.connections++;
+        client.seen = 0;
+    };
+
+    server.onread = function(client, data) {
+        client.pending += data;
+
+        for (;;) {
+            var end = client.pending.indexOf("\r\n\r\n");
+            if (end == -1) {
+                return;
+            }
+
+            var lines = client.pending.substr(0, end).split("\r\n");
+            var [method, url] = lines.shift().split(" ");
+            var headers = {};
+
+            for (let line of lines) {
+                let sep = line.indexOf(":");
+                headers[line.substr(0, sep).toLowerCase()] = line.substr(sep + 1).trim();
+            }
+
+            var length = parseInt(headers["content-length"] || "0");
+            if (client.pending.length < end + 4 + length) {
+                return;
+            }
+
+            var request = {method, url, headers, lines,
+                           body: client.pending.substr(end + 4, length), connection: client.index};
+
+            client.pending = client.pending.substr(end + 4 + length);
+            client.seen++;
+            server.requests.push(request);
+
+            handler(request, client, server);
+        }
+    };
+
+    return server;
+}
+
+// A response with a body of ASCII, and its length
+function reply(client, status, headers, body = "") {
+    var out = "HTTP/1.1 " + status + "\r\n";
+
+    for (let name in headers) {
+        out += name + ": " + headers[name] + "\r\n";
+    }
+
+    client.write(out + "Content-Length: " + body.length + "\r\n\r\n" + body);
+}
+
+function unexpectedError(ev) {
+    throw new Error("Was not expecting an error event " + JSON.stringify(ev));
+}
+
+Tests.registerAsync("HTTP timeout option", function(next) {
+    // Accepts, and never answers
+    var server = fakeServer(function() {});
+    var start = Date.now();
+    var h = new HTTP(server.url, {timeout: 200});
+
+    h.addEventListener("response", function(ev) {
+        throw new Error("Was not expecting a response");
+    });
+
+    h.addEventListener("error", function(ev) {
+        var elapsed = Date.now() - start;
+
+        Assert.equal(ev.errorCode, 1, "Unexpected error " + ev.error);
+        Assert(elapsed >= 150 && elapsed < 2000, "Timed out after " + elapsed + " ms");
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP timeout is about silence, not about the whole response", function(next) {
+    // 5 parts, 100 ms apart : longer than the timeout as a whole
+    var server = fakeServer(function(req, client) {
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\n");
+
+        for (let i = 0; i < 5; i++) {
+            setTimeout(() => client.write("" + i), 100 * (i + 1));
+        }
+    });
+
+    new HTTP(server.url, {timeout: 300}, function(ev) {
+        Assert.equal(ev.error, undefined, "Unexpected error " + ev.error);
+        Assert.equal(ev.data, "01234");
+        server.disconnect();
+        next();
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP shorthand callback gets the errors", function(next) {
+    new HTTP("http://127.0.0.1:1245/", function(ev) {
+        Assert.equal(typeof ev.error, "string", "The callback should get an error");
+        Assert.equal(typeof ev.errorCode, "number");
+        next();
+    });
+}, 5000);
+
+Tests.registerAsync("HTTP interim responses (100, 103) aren't the response", function(next) {
+    var server = fakeServer(function(req, client) {
+        client.write("HTTP/1.1 100 Continue\r\n\r\n" +
+                     "HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n");
+        reply(client, "200 OK", {"Content-Type": "text/plain", "X-Final": "yes"}, "final");
+    });
+    var headersEvents = 0;
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("headers", function(ev) {
+        headersEvents++;
+        Assert.equal(ev.statusCode, 200);
+    });
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.statusCode, 200, "Unexpected status " + ev.statusCode);
+        Assert.equal(ev.data, "final");
+        Assert.equal(ev.headers["x-final"], "yes");
+        Assert.equal(ev.headers.link, undefined, "The headers of the interim response were kept");
+        Assert.equal(headersEvents, 1);
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP redirect (303 makes a GET, relative location)", function(next) {
+    var server = fakeServer(function(req, client) {
+        if (req.url == "/a/b/form") {
+            // Never given to the application
+            reply(client, "303 See Other", {"Location": "../done?x=1", "Content-Type": "text/plain"}, "moved");
+        } else {
+            reply(client, "200 OK", {"Content-Type": "text/plain"}, req.method + " " + req.url + " [" + req.body + "]");
+        }
+    });
+    var progress = "";
+    var h = new HTTP(server.url + "/a/b/form");
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("progress", (ev) => progress += ev.data);
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.statusCode, 200);
+        Assert.equal(ev.data, "GET /a/done?x=1 []");
+        Assert.equal(progress, ev.data, "The body of the redirection was given as progress");
+        Assert.equal(server.requests[1].headers["content-length"], undefined);
+        Assert.equal(server.connections, 1, "The connection should have been kept");
+        server.disconnect();
+        next();
+    });
+
+    h.request({method: "POST", data: "payload"});
+}, 4000);
+
+for (const status of ["307 Temporary Redirect", "308 Permanent Redirect"]) {
+    Tests.registerAsync("HTTP redirect (" + status + " keeps the method and the body)", function(next) {
+        var server = fakeServer(function(req, client) {
+            if (req.url == "/form") {
+                reply(client, status, {"Location": "/done"});
+            } else {
+                reply(client, "200 OK", {"Content-Type": "text/plain"}, req.method + " " + req.url + " [" + req.body + "]");
+            }
+        });
+
+        new HTTP(server.url + "/form", {method: "POST", data: "payload"}, function(ev) {
+            Assert.equal(ev.error, undefined, "Unexpected error " + ev.error);
+            Assert.equal(ev.data, "POST /done [payload]");
+            server.disconnect();
+            next();
+        });
+    }, 4000);
+}
+
+Tests.registerAsync("HTTP redirect (each request starts from the URL of the object)", function(next) {
+    var server = fakeServer(function(req, client) {
+        if (req.url == "/start") {
+            reply(client, "302 Found", {"Location": "/end"});
+        } else {
+            reply(client, "200 OK", {"Content-Type": "text/plain"}, req.url);
+        }
+    });
+    var responses = 0;
+    var h = new HTTP(server.url + "/start", {maxRedirects: 1});
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.data, "/end");
+
+        if (++responses == 3) {
+            // Redirected each time : the count of redirections is the one of a request
+            Assert.equal(server.requests.map((r) => r.url).join(" "), "/start /end /start /end /start /end");
+            server.disconnect();
+            next();
+        } else {
+            h.request();
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP redirect (too many)", function(next) {
+    var server = fakeServer(function(req, client) {
+        reply(client, "302 Found", {"Location": "/again"});
+    });
+
+    new HTTP(server.url, {maxRedirects: 3}, function(ev) {
+        Assert.equal(ev.errorCode, 6, "Unexpected result " + JSON.stringify(ev));
+        Assert.equal(server.requests.length, 4);
+        server.disconnect();
+        next();
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP redirect (another server doesn't get the credentials of the URL)", function(next) {
+    var target = fakeServer(function(req, client) {
+        reply(client, "200 OK", {"Content-Type": "text/plain"},
+              "auth=" + req.headers.authorization + " host=" + req.headers.host);
+    });
+    var server = fakeServer(function(req, client) {
+        Assert.equal(req.headers.authorization, "Basic " + btoa("user:p@ss"));
+        Assert.equal(req.headers.host, "first.example");
+        reply(client, "302 Found", {"Location": target.url + "/"});
+    });
+
+    // Nor the Host the application gave for the first one
+    new HTTP("http://user:p%40ss@127.0.0.1:" + server.port + "/", {headers: {"Host": "first.example"}}, function(ev) {
+        Assert.equal(ev.data, "auth=undefined host=127.0.0.1:" + target.port);
+        server.disconnect();
+        target.disconnect();
+        next();
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP request from the response callback (connection kept)", function(next) {
+    var server = fakeServer(function(req, client) {
+        reply(client, "200 OK", {"Content-Type": "text/plain"}, req.url);
+    });
+    var responses = [];
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        responses.push(ev.data);
+
+        if (responses.length < 4) {
+            // No timer : the request is over when the listeners are called
+            h.request({path: "/" + responses.length});
+        } else {
+            Assert.equal(responses.join(" "), "/ /1 /2 /3");
+            Assert.equal(server.connections, 1, "One connection should have been used");
+            server.disconnect();
+            next();
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP request() while a request is pending", function(next) {
+    var server = fakeServer(function(req, client) {
+        setTimeout(() => reply(client, "200 OK", {"Content-Type": "text/plain"}, req.url), 50);
+    });
+    var h = new HTTP(server.url + "/first");
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        // The request that was refused changed nothing of the one in progress
+        Assert.equal(ev.data, "/first");
+        Assert.equal(server.requests.length, 1);
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+
+    Assert.throws(function() {
+        h.request({path: "/second", method: "POST", data: "x"});
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP keep-alive (a connection the server closed is replaced)", function(next) {
+    // The first connection gets one answer : the next request on it finds it closed
+    var server = fakeServer(function(req, client) {
+        if (client.index == 0 && client.seen == 2) {
+            client.disconnect();
+            return;
+        }
+        reply(client, "200 OK", {"Content-Type": "text/plain"}, "connection " + client.index);
+    });
+    var responses = 0;
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        if (++responses == 1) {
+            Assert.equal(ev.data, "connection 0");
+            h.request();
+        } else {
+            Assert.equal(ev.data, "connection 1");
+            Assert.equal(server.requests.length, 3);
+            server.disconnect();
+            next();
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP/1.0 response (the body ends with the connection)", function(next) {
+    var server = fakeServer(function(req, client) {
+        client.write("HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nuntil the end");
+        setTimeout(() => client.disconnect(), 20);
+    });
+    var responses = 0;
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.data, "until the end");
+
+        if (++responses == 2) {
+            Assert.equal(server.connections, 2);
+            server.disconnect();
+            next();
+        } else {
+            h.request();
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP HEAD (headers of a body that isn't sent)", function(next) {
+    var server = fakeServer(function(req, client) {
+        if (req.method == "HEAD") {
+            client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 1000\r\n\r\n");
+        } else {
+            reply(client, "200 OK", {"Content-Type": "text/plain"}, "body");
+        }
+    });
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        if (server.requests.length == 1) {
+            Assert.equal(ev.headers["content-length"], "1000");
+            Assert.equal(ev.data, null);
+            h.request();
+        } else {
+            Assert.equal(ev.data, "body");
+            Assert.equal(server.connections, 1, "The connection should have been kept");
+            server.disconnect();
+            next();
+        }
+    });
+
+    h.request({method: "HEAD"});
+}, 4000);
+
+Tests.registerAsync("HTTP response that isn't HTTP", function(next) {
+    var server = fakeServer(function(req, client) {
+        client.write("SSH-2.0-OpenSSH_9.9\r\n\r\n");
+    });
+
+    new HTTP(server.url, function(ev) {
+        Assert.equal(ev.errorCode, 2, "Unexpected result " + JSON.stringify(ev));
+        Assert.equal(ev.error, "Invalid response");
+        server.disconnect();
+        next();
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP response followed by something nobody asked for", function(next) {
+    var server = fakeServer(function(req, client) {
+        // On the first connection, a response and the start of another
+        reply(client, "200 OK", {"Content-Type": "text/plain"}, "connection " + client.index);
+
+        if (client.index == 0) {
+            client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 8\r\n\r\nsmug");
+        }
+    });
+    var responses = 0;
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        if (++responses == 1) {
+            Assert.equal(ev.data, "connection 0");
+            setTimeout(() => h.request(), 20);
+        } else {
+            // Such a connection isn't used again : its bytes would be the next response
+            Assert.equal(ev.data, "connection 1");
+            server.disconnect();
+            next();
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP objects are collected once their request is over", function(next) {
+    var closed = 0, answered = 0, count = 20;
+    var server = fakeServer(function(req, client) {
+        reply(client, "200 OK", {"Content-Type": "text/plain"}, "ok");
+    });
+
+    // A connection is kept by its object : closed when the object is collected
+    server.ondisconnect = () => closed++;
+
+    for (let i = 0; i < count; i++) {
+        new HTTP(server.url, {data: "x".repeat(1000)}, () => answered++);
+    }
+
+    var timer = setInterval(function() {
+        // Something for the collector to do
+        var garbage = [];
+        for (let i = 0; i < 10000; i++) {
+            garbage.push({i});
+        }
+
+        if (answered == count && closed == count) {
+            clearInterval(timer);
+            server.disconnect();
+            next();
+        }
+    }, 250);
+}, 20000);
+
+Tests.registerAsync("HTTP response cut before its end", function(next) {
+    var server = fakeServer(function(req, client) {
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100\r\n\r\nonly this");
+        setTimeout(() => client.disconnect(), 20);
+    });
+    var h = new HTTP(server.url);
+
+    h.addEventListener("response", function(ev) {
+        throw new Error("Half a body was given as a response");
+    });
+    h.addEventListener("error", function(ev) {
+        Assert.equal(ev.errorCode, 3, "Unexpected error " + ev.error);
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP request line and headers", function(next) {
+    var server = fakeServer(function(req, client) {
+        reply(client, "204 No Content", {});
+    });
+    var h = new HTTP(server.url + "?q=1#fragment");
+    var step = 0;
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        var req = server.requests[step];
+
+        Assert.equal(ev.statusCode, 204);
+        Assert.equal(ev.data, null);
+
+        switch (step++) {
+            case 0:
+                // A query without a path, and no fragment
+                Assert.equal(req.method + " " + req.url, "GET /?q=1");
+                Assert.equal(req.headers.host, "127.0.0.1:" + server.port);
+                h.request({method: "post"});
+                break;
+            case 1:
+                Assert.equal(req.method, "POST");
+                Assert.equal(req.headers["content-length"], "0");
+                h.request({method: "PATCH", data: "patch", path: "/item/1"});
+                break;
+            case 2:
+                Assert.equal(req.method + " " + req.url + " " + req.body, "PATCH /item/1 patch");
+                h.request({method: "OPTIONS", headers: {"Host": "example.org", "Content-Length": "999"}});
+                break;
+            case 3:
+                // The options of the request before aren't the ones of this one
+                Assert.equal(req.method + " " + req.url, "OPTIONS /?q=1");
+                Assert.equal(req.lines.filter((line) => /^host:/i.test(line)).join(), "Host: example.org");
+                Assert.equal(req.headers["content-length"], undefined);
+                h.request({data: new Uint8Array([104, 105, 33])});
+                break;
+            case 4:
+                Assert.equal(req.method + " " + req.body, "POST hi!");
+                Assert.equal(req.headers["content-length"], "3");
+                h.request({method: "PUT", data: {a: [1, "é"]}});
+                break;
+            case 5:
+                Assert.equal(req.method, "PUT");
+                Assert.equal(req.headers["content-type"], "application/json");
+                Assert.equal(req.headers["content-length"], "14");
+                server.disconnect();
+                next();
+                break;
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.register("HTTP options that can't be sent", function() {
+    var h = new HTTP("http://127.0.0.1:1245/");
+
+    // A line feed in a header would start another header
+    Assert.throws(() => h.request({headers: {"X-A": "1\r\nX-Injected: 1"}}));
+    Assert.throws(() => h.request({headers: {"X A": "1"}}));
+    Assert.throws(() => h.request({method: "GET /other HTTP/1.1\r\nX:"}));
+    Assert.throws(() => h.request({method: "BREW"}));
+    Assert.throws(() => h.request({path: "http://other.example/"}));
+    Assert.throws(() => new HTTP("http://"));
+    Assert.throws(() => new HTTP("http://host:99999/"));
+});
+
+function utf8Response(type, text) {
+    var body = new TextEncoder().encode(text);
+
+    return {
+        head: "HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length + "\r\n\r\n",
+        body: body
+    };
+}
+
+Tests.registerAsync("HTTP JSON is UTF-8", function(next) {
+    var server = fakeServer(function(req, client) {
+        var res = utf8Response("application/json", JSON.stringify({text: "é ♥ 😀"}));
+
+        client.write(res.head);
+        client.write(res.body.buffer);
+    });
+
+    new HTTP(server.url, function(ev) {
+        Assert.equal(ev.type, "json");
+        Assert.equal(ev.data.text, "é ♥ 😀");
+        server.disconnect();
+        next();
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP JSON that isn't JSON is a string", function(next) {
+    var server = fakeServer(function(req, client) {
+        reply(client, "200 OK", {"Content-Type": "application/problem+json"}, "{not json");
+    });
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.type, "string");
+        Assert.equal(ev.data, "{not json");
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP charset (latin1)", function(next) {
+    var server = fakeServer(function(req, client) {
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain; Charset=\"ISO-8859-1\"\r\nContent-Length: 4\r\n\r\n");
+        client.write(new Uint8Array([0x63, 0x61, 0x66, 0xE9]).buffer);
+    });
+
+    new HTTP(server.url, function(ev) {
+        Assert.equal(ev.data, "café");
+        server.disconnect();
+        next();
+    });
+}, 4000);
+
+Tests.registerAsync("HTTP progress (text cut in the middle of a character)", function(next) {
+    var text = "aé♥😀z";
+    var server = fakeServer(function(req, client) {
+        var res = utf8Response("text/plain", text);
+
+        // One byte at a time
+        client.write(res.head);
+        for (let i = 0; i < res.body.length; i++) {
+            setTimeout(() => client.write(res.body.slice(i, i + 1).buffer), 30 * (i + 1));
+        }
+    });
+    var progress = "", events = 0;
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("progress", function(ev) {
+        events++;
+        Assert.equal(ev.type, "string");
+        Assert.equal(ev.data.indexOf("�"), -1, "Half a character was given");
+        progress += ev.data;
+    });
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.data, text);
+        Assert.equal(progress, text);
+        Assert(events > 3, "Expected several progress events, got " + events);
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP chunked response (trailers, headers sent twice)", function(next) {
+    var server = fakeServer(function(req, client) {
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Twice: one\r\nX-Twice: two\r\n" +
+                     "X-Empty:\r\nTransfer-Encoding: chunked\r\nTrailer: X-Checksum\r\n\r\n" +
+                     "5\r\nhello\r\n1;ext=1\r\n \r\n5\r\nworld\r\n0\r\nX-Checksum: abc\r\n\r\n");
+    });
+    var h = new HTTP(server.url);
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.data, "hello world");
+        Assert.equal(ev.headers["content-type"], "text/plain");
+        Assert.equal(ev.headers["x-twice"], "one, two");
+        Assert.equal(ev.headers["x-empty"], "");
+        // What comes after the body isn't a header
+        Assert.equal(ev.headers["x-checksum"], undefined);
+
+        if (server.requests.length == 1) {
+            // What follows the trailers is the next response
+            h.request();
+        } else {
+            Assert.equal(server.connections, 1);
+            server.disconnect();
+            next();
+        }
+    });
+
+    h.request();
+}, 4000);
+
+Tests.registerAsync("HTTP stop() from a progress event", function(next) {
+    var server = fakeServer(function(req, client) {
+        if (req.url == "/stream") {
+            client.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                         "1\r\na\r\n1\r\nb\r\n1\r\nc\r\n");
+        } else {
+            reply(client, "200 OK", {"Content-Type": "text/plain"}, "after");
+        }
+    });
+    var events = 0;
+    var h = new HTTP(server.url + "/stream");
+
+    h.addEventListener("error", unexpectedError);
+    h.addEventListener("progress", function(ev) {
+        // The three chunks are read together : stopped at the first, the others aren't given
+        if (++events == 1) {
+            h.stop();
+            setTimeout(() => h.request({path: "/"}), 50);
+        }
+    });
+    h.addEventListener("response", function(ev) {
+        Assert.equal(ev.data, "after");
+        Assert.equal(events, 2, "Progress events went on after stop()");
+        server.disconnect();
+        next();
+    });
+
+    h.request();
+}, 4000);
+
+// }}}

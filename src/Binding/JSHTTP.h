@@ -15,8 +15,9 @@
 namespace Nidium {
 namespace Binding {
 
-class JSHTTP : public ClassMapperWithEvents<JSHTTP>,
-               public Nidium::Net::HTTPDelegate
+class JSHTTP
+    : public ClassMapperWithEvents<JSHTTP>
+    , public Nidium::Net::HTTPDelegate
 {
 public:
     static void RegisterObject(JSContext *cx);
@@ -24,27 +25,26 @@ public:
     JSHTTP(char *url);
     virtual ~JSHTTP();
 
-    static JSHTTP *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSHTTP *Constructor(JSContext *cx,
+                               JS::CallArgs &args,
+                               JS::HandleObject obj);
 
     static JSFunctionSpec *ListMethods();
 
     bool request(JSContext *cx,
                  JS::HandleObject options,
                  JS::HandleValue callback = JS::NullHandleValue);
-    void onRequest(Net::HTTP::HTTPData *h, Nidium::Net::HTTP::DataType);
+    void onRequest(Net::HTTP::HTTPData *h,
+                   Nidium::Net::HTTP::DataType) override;
     void onProgress(size_t offset,
                     size_t len,
                     Net::HTTP::HTTPData *h,
-                    Nidium::Net::HTTP::DataType);
-    void onError(Net::HTTP::HTTPError err);
-    void onError(const char *err);
-    void onError(int code, const char *err);
-    void onHeader();
+                    Nidium::Net::HTTP::DataType) override;
+    void onError(Net::HTTP::HTTPError err) override;
+    void onHeader() override;
 
-    void fireJSEvent(const char *name, JS::MutableHandleValue ev);
-    void parseOptions(JSContext *cx, JS::HandleObject options);
-    Net::HTTPRequest *getRequest(JSContext *cx);
+    /* false with an exception pending : an option that can't be used */
+    bool parseOptions(JSContext *cx, JS::HandleObject options);
 
     JS::Heap<JS::Value> m_JSCallback;
 
@@ -54,18 +54,26 @@ public:
     }
 
 protected:
-
     NIDIUM_DECL_JSCALL(request);
     NIDIUM_DECL_JSCALL(stop);
 
 private:
-    void headersToJSObject(JS::MutableHandleObject obj);
+    JSObject *headersToJSObject();
+    /* The request is over : its event goes to the listeners and the callback */
+    void finish(const char *name, JS::HandleValue ev);
+    /* A string of the body, read with the charset of the response */
+    JSString *newString(const char *data, size_t len);
+    bool setData(JSContext *cx, JS::HandleValue data);
 
     Net::HTTP *m_HTTP = nullptr;
 
     bool m_Eval                     = true;
     char *m_URL                     = nullptr;
     Net::HTTPRequest *m_HTTPRequest = nullptr;
+    /* The request has the options of the constructor : request() keeps them */
+    bool m_Prepared = false;
+    /* How much of the body the "progress" events gave as text */
+    size_t m_ProgressSent = 0;
 };
 
 } // namespace Binding

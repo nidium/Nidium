@@ -45,9 +45,9 @@ public:
         ndm_logf(NDM_LOG_DEBUG, "WebSocketClient", "Socket : %d", m_Socket->s.fd);
     }
 
-    virtual void HTTPHeaderEnded();
-    virtual void HTTPRequestEnded();
-    virtual void HTTPOnData(const char *data, size_t len);
+protected:
+    /* The response to the handshake */
+    HeadersAction onHTTPHeaders() override;
 
 private:
     char m_HandShakeKey[32];

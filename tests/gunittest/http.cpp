@@ -6,91 +6,763 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
+#include <vector>
+
 #include "unittest.h"
 
 #include <Net/HTTP.h>
+#include <Net/HTTPParser.h>
 
-TEST(Http, Request)
+using Nidium::Net::HTTPHeaders;
+using Nidium::Net::HTTPParser;
+using Nidium::Net::HTTPRequest;
+using Nidium::Net::HTTPURL;
+
+// {{{ HTTPParser
+
+namespace {
+
+/* What a parser was given, message by message */
+struct Message
 {
-    char * found = NULL;
-    const char * cache = "no-cache";
-    const char * key = "Pragma";
-    const char * dat = "test=true";
-    Nidium::Net::HTTPRequest na("http://example.com/new.html");
+    std::string url;
+    std::string method;
+    std::string body;
+    int status     = 0;
+    bool keepAlive = false;
+    bool upgrade   = false;
+    std::vector<HTTPHeaders::Field> headers;
+};
 
-    na.setHeader(key, cache);
-    found = (char*) na.getHeader(key);
-    EXPECT_TRUE(strcmp(found, cache) == 0);
+class Reader : public HTTPParser
+{
+public:
+    explicit Reader(Type type) : HTTPParser(type)
+    {
+    }
 
-    found = NULL;
-    na.recycle();
-    found = (char*)na.getHeader(key);
-    EXPECT_TRUE(found == NULL);
+    std::vector<Message> m_Messages;
+    std::string m_Body;
+    HTTPParser::Status m_Last = kStatus_NeedMore;
+    size_t m_Rest             = 0;
 
-    EXPECT_EQ(na.getPort(), 80);
-    EXPECT_TRUE(na.isSSL() == false);
-    EXPECT_TRUE(na.isValid() == true);
-    EXPECT_TRUE(strcmp(na.getHost(), "example.com") == 0);
-    EXPECT_TRUE(strcmp(na.getPath(), "/new.html") == 0);
+    bool m_NoBody          = false;
+    bool m_RefuseHeaders   = false;
+    bool m_ResetOnBody     = false;
+    int m_HeadersCalls     = 0;
+    int m_MessageBeginCalls = 0;
 
-    na.setPath("/newest.html");
-    EXPECT_TRUE(strcmp(na.getPath(), "/newest.html") == 0);
+    /* Everything of |data|, |step| bytes at a time. Stops at an upgrade or an error */
+    Status feed(const std::string &data, size_t step = 0)
+    {
+        size_t off = 0;
 
-    na.setData((char*)dat, strlen(dat));
-    EXPECT_TRUE(strcmp(na.getData(), dat) == 0);
-    EXPECT_EQ(na.getDataLength(), strlen(dat));
+        if (step == 0) {
+            step = data.size();
+        }
 
-    na.resetURL("https://example.org:8080");
-    EXPECT_TRUE(strcmp(na.getHost(), "example.org") == 0);
-    EXPECT_EQ(na.getPort(), 8080);
-    EXPECT_TRUE(na.isSSL() == true);
-    EXPECT_TRUE(na.isValid() == true);
-    EXPECT_TRUE(strcmp(na.getPath(), "/") == 0);
+        m_Rest = 0;
+
+        while (off < data.size()) {
+            size_t len  = std::min(step, data.size() - off);
+            size_t used = 0;
+
+            m_Last = this->parse(data.data() + off, len, &used);
+            off += used;
+
+            switch (m_Last) {
+                case kStatus_Message:
+                    this->keep();
+                    break;
+                case kStatus_Upgrade:
+                    this->keep();
+                    m_Rest = data.size() - off;
+                    return m_Last;
+                case kStatus_Error:
+                case kStatus_Aborted:
+                    m_Rest = data.size() - off;
+                    return m_Last;
+                default:
+                    break;
+            }
+        }
+
+        return m_Last;
+    }
+
+    void keep()
+    {
+        Message msg;
+
+        msg.url       = this->getURL();
+        msg.method    = this->getMethod() ? this->getMethod() : "";
+        msg.status    = this->getStatusCode();
+        msg.keepAlive = this->shouldKeepAlive();
+        msg.upgrade   = this->isUpgrade();
+        msg.headers   = this->headers().fields();
+        msg.body      = m_Body;
+
+        m_Body.clear();
+        m_Messages.push_back(msg);
+    }
+
+protected:
+    void onHTTPMessageBegin() override
+    {
+        m_MessageBeginCalls++;
+    }
+
+    HeadersAction onHTTPHeaders() override
+    {
+        m_HeadersCalls++;
+
+        if (m_RefuseHeaders) {
+            return kHeaders_Refuse;
+        }
+
+        return m_NoBody ? kHeaders_NoBody : kHeaders_Continue;
+    }
+
+    bool onHTTPBody(const char *data, size_t len) override
+    {
+        m_Body.append(data, len);
+
+        if (m_ResetOnBody) {
+            this->reset();
+        }
+
+        return true;
+    }
+};
+
+const char *kRequests
+    = "GET /one?a=1 HTTP/1.1\r\nHost: example\r\nX-A: 1\r\nx-a: 2\r\n\r\n"
+      "POST /two HTTP/1.1\r\nContent-Length: 5\r\nContent-Type: text/plain\r\n\r\nhello"
+      "PUT /three HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+      "3\r\nabc\r\n2;ext=1\r\nde\r\n0\r\nX-Trailer: t\r\n\r\n"
+      "DELETE /four HTTP/1.0\r\n\r\n";
+
+void CheckRequests(const Reader &reader)
+{
+    ASSERT_EQ(reader.m_Messages.size(), 4u);
+
+    const Message &one = reader.m_Messages[0];
+    EXPECT_EQ(one.method, "GET");
+    EXPECT_EQ(one.url, "/one?a=1");
+    EXPECT_TRUE(one.keepAlive);
+    ASSERT_EQ(one.headers.size(), 2u);
+    EXPECT_EQ(one.headers[0].name, "host");
+    EXPECT_EQ(one.headers[1].name, "x-a");
+    EXPECT_EQ(one.headers[1].value, "1, 2");
+    EXPECT_EQ(one.body, "");
+
+    const Message &two = reader.m_Messages[1];
+    EXPECT_EQ(two.method, "POST");
+    EXPECT_EQ(two.body, "hello");
+    /* The headers of the message before aren't the ones of this one */
+    ASSERT_EQ(two.headers.size(), 2u);
+    EXPECT_EQ(two.headers[0].name, "content-length");
+
+    /* The trailers aren't headers */
+    const Message &three = reader.m_Messages[2];
+    EXPECT_EQ(three.method, "PUT");
+    EXPECT_EQ(three.body, "abcde");
+    ASSERT_EQ(three.headers.size(), 1u);
+    EXPECT_EQ(three.headers[0].name, "transfer-encoding");
+
+    const Message &four = reader.m_Messages[3];
+    EXPECT_EQ(four.method, "DELETE");
+    EXPECT_EQ(four.url, "/four");
+    EXPECT_FALSE(four.keepAlive);
 }
 
-TEST(Http, Http)
+} // namespace
+
+TEST(HTTPParser, RequestsInOneRead)
 {
-    Nidium::Net::HTTPRequest *request;
-    ape_global *g_ape = APE_init();
-    Nidium::Net::HTTP nm(g_ape);
-    nm.http.headers.list = ape_array_new(1); // this should happen in the constructor....
+    Reader reader(HTTPParser::kType_Request);
 
-    EXPECT_TRUE(nm.net == g_ape);
-    EXPECT_TRUE(nm.m_CurrentSock == NULL);
-    EXPECT_EQ(nm.err, 0);
+    EXPECT_EQ(reader.feed(kRequests), HTTPParser::kStatus_Message);
+    EXPECT_FALSE(reader.inMessage());
+    EXPECT_EQ(reader.m_MessageBeginCalls, 4);
+    EXPECT_EQ(reader.m_HeadersCalls, 4);
 
-    EXPECT_EQ(nm.m_Timeout, HTTP_DEFAULT_TIMEOUT);
-    EXPECT_EQ(nm.m_TimeoutTimer, 0);
-    EXPECT_TRUE(nm.delegate == NULL);
-    EXPECT_TRUE(nm.nidium_http_data_type == Nidium::Net::HTTP::DATA_NULL);
-
-    nm.parsing(true);
-    EXPECT_TRUE(nm.isParsing() == true);
-    nm.parsing(false);
-    EXPECT_TRUE(nm.isParsing() == false);
-
-    EXPECT_EQ(nm.getFileSize(), 0);
-    EXPECT_EQ(nm.getStatusCode(), 0);
-
-    EXPECT_TRUE(nm.hasPendingError() == false);
-
-    nm.setMaxRedirect(2);
-
-    request = nm.getRequest();
-    EXPECT_TRUE(request == NULL);
-
-    nm.setPendingError(Nidium::Net::HTTP::ERROR_RESPONSE);
-
-    EXPECT_TRUE(nm.hasPendingError() == true);
-    EXPECT_TRUE(nm.canDoRequest() == false);
-    nm.clearPendingError();
-    EXPECT_TRUE(nm.hasPendingError() == false);
-    nm.canDoRequest(false);
-    EXPECT_TRUE(nm.canDoRequest() == false);
-    nm.canDoRequest(true);
-    EXPECT_TRUE(nm.canDoRequest() == true);
-
-    //keepalive
-    EXPECT_TRUE(nm.isKeepAlive() == true);
+    CheckRequests(reader);
 }
 
+/* However the bytes are cut, the messages are the same */
+TEST(HTTPParser, RequestsInAnyNumberOfReads)
+{
+    for (size_t step : { 1, 2, 3, 7, 16, 61 }) {
+        Reader reader(HTTPParser::kType_Request);
+
+        EXPECT_EQ(reader.feed(kRequests, step), HTTPParser::kStatus_Message)
+            << "by " << step;
+        EXPECT_EQ(reader.m_HeadersCalls, 4) << "by " << step;
+
+        CheckRequests(reader);
+    }
+}
+
+TEST(HTTPParser, NeedMore)
+{
+    Reader reader(HTTPParser::kType_Request);
+
+    EXPECT_FALSE(reader.inMessage());
+    EXPECT_EQ(reader.feed("GET / HTTP/1.1\r\nHost: exam"),
+              HTTPParser::kStatus_NeedMore);
+    EXPECT_TRUE(reader.inMessage());
+    EXPECT_EQ(reader.m_Messages.size(), 0u);
+
+    /* The connection ends there */
+    EXPECT_EQ(reader.finish(), HTTPParser::kStatus_Error);
+    EXPECT_EQ(reader.getError(), HTTPParser::kError_Truncated);
+}
+
+TEST(HTTPParser, NotHTTP)
+{
+    Reader reader(HTTPParser::kType_Request);
+
+    EXPECT_EQ(reader.feed("\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03"),
+              HTTPParser::kStatus_Error);
+    EXPECT_EQ(reader.getError(), HTTPParser::kError_Syntax);
+    EXPECT_STRNE(reader.getErrorReason(), "");
+
+    /* It stays so */
+    EXPECT_EQ(reader.feed("GET / HTTP/1.1\r\n\r\n"), HTTPParser::kStatus_Error);
+    EXPECT_EQ(reader.m_Messages.size(), 0u);
+
+    /* Until it's reset */
+    reader.reset();
+    EXPECT_EQ(reader.getError(), HTTPParser::kError_None);
+    EXPECT_EQ(reader.feed("GET / HTTP/1.1\r\n\r\n"), HTTPParser::kStatus_Message);
+    EXPECT_EQ(reader.m_Messages.size(), 1u);
+}
+
+TEST(HTTPParser, RequestSmuggling)
+{
+    /* A length and chunks, two lengths, a line feed alone in a header */
+    for (const char *request :
+         { "POST / HTTP/1.1\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+           "POST / HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nhello!",
+           "POST / HTTP/1.1\r\nContent-Length: 5x\r\n\r\nhello",
+           "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
+           "GET / HTTP/1.1\r\nX A: 1\r\n\r\n" }) {
+        Reader reader(HTTPParser::kType_Request);
+
+        EXPECT_EQ(reader.feed(request), HTTPParser::kStatus_Error) << request;
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_Syntax) << request;
+    }
+}
+
+TEST(HTTPParser, HeadersLimit)
+{
+    std::string big = "GET / HTTP/1.1\r\nX-Big: " + std::string(2000, 'a') + "\r\n\r\n";
+
+    {
+        Reader reader(HTTPParser::kType_Request);
+
+        reader.setMaxHeadersSize(1024);
+        EXPECT_EQ(reader.feed(big, 100), HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_HeadersTooLarge);
+        EXPECT_EQ(reader.m_HeadersCalls, 0);
+    }
+
+    {
+        /* A long URL counts, and so do many small headers */
+        Reader reader(HTTPParser::kType_Request);
+        std::string url = "GET /" + std::string(2000, 'a') + " HTTP/1.1\r\n\r\n";
+
+        reader.setMaxHeadersSize(1024);
+        EXPECT_EQ(reader.feed(url), HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_HeadersTooLarge);
+
+        reader.reset();
+
+        std::string many = "GET / HTTP/1.1\r\n";
+        for (int i = 0; i < 200; i++) {
+            many += "X-" + std::to_string(i) + ": 1\r\n";
+        }
+        many += "\r\n";
+
+        EXPECT_EQ(reader.feed(many, 50), HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_HeadersTooLarge);
+    }
+
+    {
+        /* A header that is empty counts for its line, and their number is limited */
+        Reader reader(HTTPParser::kType_Request);
+        std::string empty = "GET / HTTP/1.1\r\n";
+
+        for (size_t i = 0; i <= HTTPParser::kMaxHeadersCount; i++) {
+            empty += "h" + std::to_string(i) + ":\r\n";
+        }
+        empty += "\r\n";
+
+        EXPECT_EQ(reader.feed(empty, 1000), HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_HeadersTooLarge);
+
+        /* The same one any number of times is one header */
+        reader.reset();
+
+        std::string same = "GET / HTTP/1.1\r\n";
+        for (int i = 0; i < 2000; i++) {
+            same += "a: 1\r\n";
+        }
+        same += "\r\n";
+
+        EXPECT_EQ(reader.feed(same, 1000), HTTPParser::kStatus_Message);
+        EXPECT_EQ(reader.headers().fields().size(), 1u);
+    }
+
+    {
+        /* Trailers count too, though they aren't kept */
+        Reader reader(HTTPParser::kType_Request);
+        std::string trailers = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n";
+
+        for (int i = 0; i < 400; i++) {
+            trailers += "t" + std::to_string(i) + ": aaaa\r\n";
+        }
+        trailers += "\r\n";
+
+        reader.setMaxHeadersSize(1024);
+        EXPECT_EQ(reader.feed(trailers, 100), HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_HeadersTooLarge);
+    }
+
+    {
+        /* The limit is the one of each message, and the body doesn't count */
+        Reader reader(HTTPParser::kType_Request);
+        std::string ok = "POST / HTTP/1.1\r\nContent-Length: 2000\r\n\r\n" + std::string(2000, 'b');
+
+        reader.setMaxHeadersSize(1024);
+        EXPECT_EQ(reader.feed(ok + ok + ok, 300), HTTPParser::kStatus_Message);
+        EXPECT_EQ(reader.m_Messages.size(), 3u);
+    }
+}
+
+TEST(HTTPParser, BodyLimit)
+{
+    {
+        /* Known from the headers : nothing of the body is read */
+        Reader reader(HTTPParser::kType_Request);
+
+        reader.setMaxBodySize(10);
+        EXPECT_EQ(reader.feed("POST / HTTP/1.1\r\nContent-Length: 11\r\n\r\n01234567890"),
+                  HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_BodyTooLarge);
+        EXPECT_EQ(reader.m_Body, "");
+    }
+
+    {
+        Reader reader(HTTPParser::kType_Request);
+
+        reader.setMaxBodySize(10);
+        EXPECT_EQ(reader.feed("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+                              "6\r\n012345\r\n6\r\n012345\r\n0\r\n\r\n"),
+                  HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_BodyTooLarge);
+    }
+
+    {
+        Reader reader(HTTPParser::kType_Request);
+
+        reader.setMaxBodySize(10);
+        EXPECT_EQ(reader.feed("POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\n0123456789"),
+                  HTTPParser::kStatus_Message);
+        EXPECT_EQ(reader.getBodySize(), 10u);
+    }
+}
+
+TEST(HTTPParser, Upgrade)
+{
+    Reader reader(HTTPParser::kType_Request);
+    std::string request = "GET /chat HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
+
+    /* What follows isn't read */
+    EXPECT_EQ(reader.feed(request + "\x81\x05hello"), HTTPParser::kStatus_Upgrade);
+    EXPECT_EQ(reader.m_Rest, 7u);
+    ASSERT_EQ(reader.m_Messages.size(), 1u);
+    EXPECT_TRUE(reader.m_Messages[0].upgrade);
+
+    /* Declined : the connection goes on with HTTP */
+    EXPECT_EQ(reader.feed("GET /next HTTP/1.1\r\n\r\n"), HTTPParser::kStatus_Message);
+    ASSERT_EQ(reader.m_Messages.size(), 2u);
+    EXPECT_EQ(reader.m_Messages[1].url, "/next");
+    EXPECT_FALSE(reader.m_Messages[1].upgrade);
+}
+
+TEST(HTTPParser, Responses)
+{
+    Reader reader(HTTPParser::kType_Response);
+
+    EXPECT_EQ(reader.feed("HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n"
+                          "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Empty:\r\n\r\nok"
+                          "HTTP/1.1 204 No Content\r\n\r\n"
+                          "HTTP/1.1 304 Not Modified\r\nContent-Length: 100\r\n\r\n"
+                          "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", 5),
+              HTTPParser::kStatus_Message);
+
+    ASSERT_EQ(reader.m_Messages.size(), 5u);
+    EXPECT_EQ(reader.m_Messages[0].status, 103);
+    EXPECT_EQ(reader.m_Messages[1].status, 200);
+    EXPECT_EQ(reader.m_Messages[1].body, "ok");
+    ASSERT_EQ(reader.m_Messages[1].headers.size(), 2u);
+    EXPECT_EQ(reader.m_Messages[1].headers[1].name, "x-empty");
+    EXPECT_EQ(reader.m_Messages[1].headers[1].value, "");
+    EXPECT_EQ(reader.m_Messages[2].status, 204);
+    EXPECT_EQ(reader.m_Messages[3].status, 304);
+    EXPECT_TRUE(reader.m_Messages[3].keepAlive);
+    EXPECT_EQ(reader.m_Messages[4].status, 404);
+    EXPECT_FALSE(reader.m_Messages[4].keepAlive);
+}
+
+/* A body without a length ends with the connection */
+TEST(HTTPParser, ResponseUntilTheEnd)
+{
+    Reader reader(HTTPParser::kType_Response);
+
+    EXPECT_EQ(reader.feed("HTTP/1.1 200 OK\r\n\r\nsome ", 4), HTTPParser::kStatus_NeedMore);
+    EXPECT_EQ(reader.feed("text"), HTTPParser::kStatus_NeedMore);
+    EXPECT_FALSE(reader.shouldKeepAlive());
+    EXPECT_EQ(reader.m_Messages.size(), 0u);
+
+    EXPECT_EQ(reader.finish(), HTTPParser::kStatus_Message);
+    EXPECT_EQ(reader.m_Body, "some text");
+
+    /* With a length, it's cut */
+    reader.reset();
+    reader.m_Body.clear();
+    EXPECT_EQ(reader.feed("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nsome"),
+              HTTPParser::kStatus_NeedMore);
+    EXPECT_EQ(reader.finish(), HTTPParser::kStatus_Error);
+    EXPECT_EQ(reader.getError(), HTTPParser::kError_Truncated);
+
+    /* Nothing between two messages : not an error */
+    reader.reset();
+    EXPECT_EQ(reader.finish(), HTTPParser::kStatus_NeedMore);
+}
+
+/* The response to a HEAD has the headers of a body it doesn't have */
+TEST(HTTPParser, ResponseWithoutBody)
+{
+    Reader reader(HTTPParser::kType_Response);
+
+    reader.m_NoBody = true;
+
+    EXPECT_EQ(reader.feed("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n"
+                          "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"),
+              HTTPParser::kStatus_Message);
+    ASSERT_EQ(reader.m_Messages.size(), 2u);
+    EXPECT_TRUE(reader.m_Messages[0].keepAlive);
+    EXPECT_EQ(reader.m_Messages[0].body, "");
+}
+
+TEST(HTTPParser, Hooks)
+{
+    {
+        Reader reader(HTTPParser::kType_Request);
+
+        reader.m_RefuseHeaders = true;
+        EXPECT_EQ(reader.feed("POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\nok"),
+                  HTTPParser::kStatus_Error);
+        EXPECT_EQ(reader.getError(), HTTPParser::kError_Refused);
+        EXPECT_EQ(reader.m_Body, "");
+    }
+
+    {
+        /* reset() while it parses : the rest of what was given is dropped */
+        Reader reader(HTTPParser::kType_Response);
+
+        reader.m_ResetOnBody = true;
+        EXPECT_EQ(reader.feed("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+                              "1\r\na\r\n1\r\nb\r\n1\r\nc\r\n"),
+                  HTTPParser::kStatus_Aborted);
+        EXPECT_EQ(reader.m_Body, "a");
+        EXPECT_FALSE(reader.isParsing());
+        EXPECT_FALSE(reader.inMessage());
+
+        /* And it reads the next message */
+        reader.m_ResetOnBody = false;
+        reader.m_Body.clear();
+        EXPECT_EQ(reader.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"),
+                  HTTPParser::kStatus_Message);
+        EXPECT_EQ(reader.m_Messages.back().body, "ok");
+    }
+}
+
+TEST(HTTPParser, HeaderNamesAndValues)
+{
+    EXPECT_TRUE(HTTPHeaders::IsValidName("X-Custom_1", 10));
+    EXPECT_FALSE(HTTPHeaders::IsValidName("", 0));
+    EXPECT_FALSE(HTTPHeaders::IsValidName("X A", 3));
+    EXPECT_FALSE(HTTPHeaders::IsValidName("X:A", 3));
+    EXPECT_FALSE(HTTPHeaders::IsValidName("X\r\nA", 4));
+
+    EXPECT_TRUE(HTTPHeaders::IsValidValue("", 0));
+    EXPECT_TRUE(HTTPHeaders::IsValidValue("a b\tc \xE9", 7));
+    EXPECT_FALSE(HTTPHeaders::IsValidValue("a\r\nX-Injected: 1", 16));
+    EXPECT_FALSE(HTTPHeaders::IsValidValue("a\nb", 3));
+    EXPECT_FALSE(HTTPHeaders::IsValidValue("a\0b", 3));
+}
+
+// }}}
+
+// {{{ HTTPURL
+
+TEST(HTTPURL, Parse)
+{
+    HTTPURL url;
+
+    ASSERT_TRUE(HTTPURL::Parse("http://Example.com/a/../b?q=1#frag", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.host, "example.com");
+    EXPECT_EQ(url.port, 80);
+    EXPECT_FALSE(url.secure);
+    EXPECT_EQ(url.path, "/b?q=1");
+    EXPECT_EQ(url.authority(), "example.com");
+
+    ASSERT_TRUE(HTTPURL::Parse("https://example.com", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.port, 443);
+    EXPECT_TRUE(url.secure);
+    EXPECT_EQ(url.path, "/");
+
+    /* A query without a path */
+    ASSERT_TRUE(HTTPURL::Parse("http://example.com:8080?q=1", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.port, 8080);
+    EXPECT_EQ(url.path, "/?q=1");
+    EXPECT_EQ(url.authority(), "example.com:8080");
+
+    /* No scheme : the one of the family */
+    ASSERT_TRUE(HTTPURL::Parse("example.com:8080/path", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.host, "example.com");
+    EXPECT_EQ(url.port, 8080);
+    EXPECT_EQ(url.path, "/path");
+
+    ASSERT_TRUE(HTTPURL::Parse("127.0.0.1", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.host, "127.0.0.1");
+    EXPECT_EQ(url.port, 80);
+
+    ASSERT_TRUE(HTTPURL::Parse("http://user:p%40ss@example.com/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.username, "user");
+    EXPECT_EQ(url.password, "p@ss");
+    EXPECT_EQ(url.host, "example.com");
+    EXPECT_EQ(url.href.find("user"), std::string::npos);
+
+    ASSERT_TRUE(HTTPURL::Parse("http://[::1]:8080/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.host, "::1");
+    EXPECT_EQ(url.authority(), "[::1]:8080");
+
+    /* What a request line can't have is encoded */
+    ASSERT_TRUE(HTTPURL::Parse("http://example.com/a b\r\nX: 1", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.path.find(' '), std::string::npos);
+    EXPECT_EQ(url.path.find('\n'), std::string::npos);
+
+    EXPECT_FALSE(HTTPURL::Parse("", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(HTTPURL::Parse("http://", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(HTTPURL::Parse("http://example.com:99999/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(HTTPURL::Parse("ftp://example.com/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(HTTPURL::Parse("ws://example.com/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(HTTPURL::Parse("file:///etc/passwd", HTTPURL::kFamily_HTTP, &url));
+}
+
+TEST(HTTPURL, WebSocket)
+{
+    HTTPURL url;
+
+    ASSERT_TRUE(HTTPURL::Parse("ws://example.com/chat", HTTPURL::kFamily_WebSocket, &url));
+    EXPECT_EQ(url.port, 80);
+    EXPECT_FALSE(url.secure);
+    EXPECT_EQ(url.path, "/chat");
+
+    ASSERT_TRUE(HTTPURL::Parse("wss://example.com", HTTPURL::kFamily_WebSocket, &url));
+    EXPECT_EQ(url.port, 443);
+    EXPECT_TRUE(url.secure);
+
+    ASSERT_TRUE(HTTPURL::Parse("example.com:9000", HTTPURL::kFamily_WebSocket, &url));
+    EXPECT_EQ(url.port, 9000);
+    EXPECT_FALSE(url.secure);
+
+    EXPECT_FALSE(HTTPURL::Parse("http://example.com/", HTTPURL::kFamily_WebSocket, &url));
+}
+
+TEST(HTTPURL, Resolve)
+{
+    HTTPURL base, url;
+
+    ASSERT_TRUE(HTTPURL::Parse("http://example.com:8080/a/b/c?q=1", HTTPURL::kFamily_HTTP, &base));
+
+    ASSERT_TRUE(base.resolve("../d", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.path, "/a/d");
+    EXPECT_TRUE(url.sameOrigin(base));
+
+    ASSERT_TRUE(base.resolve("/e?x=2", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.path, "/e?x=2");
+
+    ASSERT_TRUE(base.resolve("?x=3", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.path, "/a/b/c?x=3");
+
+    ASSERT_TRUE(base.resolve("//other.example/f", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_EQ(url.host, "other.example");
+    EXPECT_EQ(url.port, 80);
+    EXPECT_FALSE(url.sameOrigin(base));
+
+    ASSERT_TRUE(base.resolve("https://example.com:8080/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(url.sameOrigin(base));
+
+    EXPECT_FALSE(base.resolve("ftp://example.com/", HTTPURL::kFamily_HTTP, &url));
+    EXPECT_FALSE(base.resolve("javascript:alert(1)", HTTPURL::kFamily_HTTP, &url));
+}
+
+// }}}
+
+// {{{ HTTPRequest
+
+namespace {
+
+std::string HeadersOf(const HTTPRequest &req)
+{
+    buffer *data = req.getHeadersData();
+    std::string out(reinterpret_cast<char *>(data->data), data->used);
+
+    buffer_destroy(data);
+
+    return out;
+}
+
+bool Has(const std::string &text, const char *what)
+{
+    return text.find(what) != std::string::npos;
+}
+
+} // namespace
+
+TEST(HTTPRequest, Headers)
+{
+    HTTPRequest req("http://example.com:8080/new.html");
+
+    ASSERT_TRUE(req.isValid());
+    EXPECT_STREQ(req.getHost(), "example.com");
+    EXPECT_STREQ(req.getPath(), "/new.html");
+    EXPECT_EQ(req.getPort(), 8080);
+    EXPECT_FALSE(req.isSSL());
+
+    EXPECT_TRUE(req.setHeader("Pragma", "no-cache"));
+    EXPECT_STREQ(req.getHeader("pragma"), "no-cache");
+    EXPECT_TRUE(req.setHeader("PRAGMA", "other"));
+    EXPECT_STREQ(req.getHeader("Pragma"), "other");
+
+    /* A line feed would start another header, or another request */
+    EXPECT_FALSE(req.setHeader("X-A", "1\r\nX-Injected: 1"));
+    EXPECT_FALSE(req.setHeader("X A", "1"));
+    EXPECT_TRUE(req.getHeader("X-A") == NULL);
+
+    std::string head = HeadersOf(req);
+
+    EXPECT_EQ(head.find("GET /new.html HTTP/1.1\r\n"), 0u);
+    EXPECT_TRUE(Has(head, "\r\nHost: example.com:8080\r\n"));
+    EXPECT_TRUE(Has(head, "\r\nPragma: other\r\n"));
+    EXPECT_FALSE(Has(head, "Content-Length"));
+    EXPECT_FALSE(Has(head, "Injected"));
+    EXPECT_EQ(head.substr(head.size() - 4), "\r\n\r\n");
+
+    req.recycle();
+    EXPECT_TRUE(req.getHeader("Pragma") == NULL);
+}
+
+TEST(HTTPRequest, Body)
+{
+    HTTPRequest req("http://example.com/form");
+
+    /* The length is the one of the body, whatever was asked */
+    req.m_Method = HTTPRequest::kHTTPMethod_Post;
+    req.setHeader("Content-Length", "999");
+    req.setHeader("Transfer-Encoding", "chunked");
+    req.setData(strdup("a=1"), 3);
+
+    std::string head = HeadersOf(req);
+
+    EXPECT_EQ(head.find("POST /form HTTP/1.1\r\n"), 0u);
+    EXPECT_TRUE(Has(head, "\r\nHost: example.com\r\n"));
+    EXPECT_TRUE(Has(head, "\r\nContent-Length: 3\r\n"));
+    EXPECT_FALSE(Has(head, "999"));
+    EXPECT_FALSE(Has(head, "chunked"));
+
+    /* A POST without a body says so */
+    req.clearData();
+    EXPECT_TRUE(Has(HeadersOf(req), "\r\nContent-Length: 0\r\n"));
+
+    EXPECT_TRUE(req.setPath("/other?x=1"));
+    EXPECT_STREQ(req.getPath(), "/other?x=1");
+    EXPECT_FALSE(req.setPath("http://other.example/"));
+    EXPECT_STREQ(req.getHost(), "example.com");
+}
+
+TEST(HTTPRequest, Redirect)
+{
+    HTTPRequest req("http://user:secret@example.com/a/form");
+
+    req.m_Method = HTTPRequest::kHTTPMethod_Post;
+    req.setHeader("Authorization", "token");
+    req.setHeader("Cookie", "id=1");
+    req.setHeader("Host", "first.example");
+    req.setHeader("X-Kept", "1");
+    req.setData(strdup("a=1"), 3);
+
+    /* 307 : the same request somewhere else on the server */
+    ASSERT_TRUE(req.redirect("../b", 307));
+    EXPECT_STREQ(req.getPath(), "/b");
+    EXPECT_TRUE(req.hasBody());
+    EXPECT_STREQ(req.getHeader("Authorization"), "token");
+
+    /* 303 : a GET */
+    ASSERT_TRUE(req.redirect("/c", 303));
+    EXPECT_EQ(req.m_Method, HTTPRequest::kHTTPMethod_Get);
+    EXPECT_FALSE(req.hasBody());
+    EXPECT_FALSE(Has(HeadersOf(req), "Content-Length"));
+
+    /* Another server doesn't get what is secret */
+    ASSERT_TRUE(req.redirect("https://other.example/d", 302));
+    EXPECT_STREQ(req.getHost(), "other.example");
+    EXPECT_TRUE(req.isSSL());
+    EXPECT_EQ(req.getPort(), 443);
+    EXPECT_TRUE(req.getHeader("Authorization") == NULL);
+    EXPECT_TRUE(req.getHeader("Cookie") == NULL);
+    EXPECT_STREQ(req.getHeader("X-Kept"), "1");
+    EXPECT_TRUE(Has(HeadersOf(req), "\r\nHost: other.example\r\n"));
+    EXPECT_FALSE(Has(HeadersOf(req), "Authorization"));
+
+    EXPECT_FALSE(req.redirect("ftp://other.example/", 302));
+}
+
+TEST(HTTPRequest, Credentials)
+{
+    HTTPRequest req("http://user:p%40ss@example.com/");
+
+    /* user:p@ss */
+    EXPECT_TRUE(Has(HeadersOf(req), "\r\nAuthorization: Basic dXNlcjpwQHNz\r\n"));
+
+    /* The header of the application wins */
+    req.setHeader("Authorization", "Bearer token");
+
+    std::string head = HeadersOf(req);
+    EXPECT_TRUE(Has(head, "\r\nAuthorization: Bearer token\r\n"));
+    EXPECT_FALSE(Has(head, "Basic"));
+}
+
+TEST(HTTPRequest, Methods)
+{
+    HTTPRequest::HTTPMethod method;
+
+    EXPECT_TRUE(HTTPRequest::MethodFromName("patch", &method));
+    EXPECT_EQ(method, HTTPRequest::kHTTPMethod_Patch);
+    EXPECT_STREQ(HTTPRequest::MethodName(method), "PATCH");
+    EXPECT_TRUE(HTTPRequest::MethodFromName("OPTIONS", &method));
+    EXPECT_FALSE(HTTPRequest::MethodFromName("BREW", &method));
+    EXPECT_FALSE(HTTPRequest::MethodFromName("GET /x HTTP/1.1\r\nX:", &method));
+
+    HTTPRequest invalid("http://");
+    EXPECT_FALSE(invalid.isValid());
+}
+
+// }}}

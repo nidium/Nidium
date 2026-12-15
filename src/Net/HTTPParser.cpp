@@ -6,215 +6,487 @@
 #include "Net/HTTPParser.h"
 
 #include <string.h>
+#include <strings.h>
 
 namespace Nidium {
 namespace Net {
 
-// {{{ Preambule
-#ifndef ULLONG_MAX
-#define ULLONG_MAX ((uint64_t)-1) /* 2^64-1 */
-#endif
+// {{{ HTTPHeaders
+const char *HTTPHeaders::get(const char *name) const
+{
+    for (const Field &field : m_Fields) {
+        if (strcasecmp(field.name.c_str(), name) == 0) {
+            return field.value.c_str();
+        }
+    }
 
-#define HTTP_MAX_CL (1024ULL * 1024ULL * 1024ULL * 2ULL)
+    return nullptr;
+}
+
+void HTTPHeaders::add(std::string &&name, std::string &&value)
+{
+    for (Field &field : m_Fields) {
+        if (field.name == name) {
+            field.value += ", ";
+            field.value += value;
+
+            return;
+        }
+    }
+
+    m_Fields.push_back({ std::move(name), std::move(value) });
+}
+
+void HTTPHeaders::clear()
+{
+    m_Fields.clear();
+}
+
+bool HTTPHeaders::IsValidName(const char *name, size_t len)
+{
+    if (len == 0) {
+        return false;
+    }
+
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = name[i];
+
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')
+            || (c >= 'A' && c <= 'Z')) {
+            continue;
+        }
+
+        /* The other characters of a token (RFC 9110, 5.6.2) */
+        if (c == '\0' || strchr("!#$%&'*+-.^_`|~", c) == nullptr) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool HTTPHeaders::IsValidValue(const char *value, size_t len)
+{
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = value[i];
+
+        if ((c < 0x20 && c != '\t') || c == 0x7f) {
+            return false;
+        }
+    }
+
+    return true;
+}
 // }}}
 
-// {{{ Callbacks
-static int message_begin_cb(llhttp_t *p);
-static int headers_complete_cb(llhttp_t *p);
-static int message_complete_cb(llhttp_t *p);
-static int header_field_cb(llhttp_t *p, const char *buf, size_t len);
-static int header_value_cb(llhttp_t *p, const char *buf, size_t len);
-static int request_url_cb(llhttp_t *p, const char *buf, size_t len);
-static int body_cb(llhttp_t *p, const char *buf, size_t len);
-
-/* In the order of their declaration (llhttp_settings_t) */
-static llhttp_settings_t settings
-    = {.on_message_begin    = message_begin_cb,
-       .on_url              = request_url_cb,
-       .on_header_field     = header_field_cb,
-       .on_header_value     = header_value_cb,
-       .on_headers_complete = headers_complete_cb,
-       .on_body             = body_cb,
-       .on_message_complete = message_complete_cb };
-
-static int message_begin_cb(llhttp_t *p)
+// {{{ llhttp callbacks
+const llhttp_settings_t *HTTPParser::Settings()
 {
-    HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
+    static llhttp_settings_t settings;
+    static bool ready = false;
 
-    nhttp->HTTPClearState();
+    if (!ready) {
+        llhttp_settings_init(&settings);
 
-    nhttp->m_Data = buffer_new(0);
+        settings.on_message_begin         = OnMessageBegin;
+        settings.on_url                   = OnURL;
+        settings.on_status                = OnStatus;
+        settings.on_header_field          = OnHeaderField;
+        settings.on_header_value          = OnHeaderValue;
+        settings.on_header_value_complete = OnHeaderValueComplete;
+        settings.on_headers_complete      = OnHeadersComplete;
+        settings.on_body                  = OnBody;
+        settings.on_message_complete      = OnMessageComplete;
 
-    return 0;
-}
-
-static int message_complete_cb(llhttp_t *p)
-{
-    HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
-
-    nhttp->HTTPRequestEnded();
-
-    return 0;
-}
-
-static int body_cb(llhttp_t *p, const char *buf, size_t len)
-{
-    HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
-
-    if (nhttp->m_Data == NULL) {
-        nhttp->m_Data = buffer_new(2048);
+        ready = true;
     }
 
-    if (static_cast<uint64_t>(nhttp->m_Data->used + len) > HTTP_MAX_CL) {
+    return &settings;
+}
+
+int HTTPParser::OnMessageBegin(llhttp_t *p)
+{
+    HTTPParser *self = From(p);
+
+    self->clearMessage();
+    self->m_InMessage = true;
+
+    self->onHTTPMessageBegin();
+
+    return self->m_Aborted ? -1 : 0;
+}
+
+bool HTTPParser::countHeaderBytes(size_t len)
+{
+    m_HeadersSize += len;
+
+    if (m_HeadersSize > m_MaxHeadersSize) {
+        m_Error       = kError_HeadersTooLarge;
+        m_ErrorReason = "Headers too large";
+
+        return false;
+    }
+
+    return true;
+}
+
+int HTTPParser::OnURL(llhttp_t *p, const char *at, size_t len)
+{
+    HTTPParser *self = From(p);
+
+    if (!self->countHeaderBytes(len)) {
         return -1;
     }
 
-    if (len != 0) {
-        buffer_append_data(nhttp->m_Data,
-                           reinterpret_cast<const unsigned char *>(buf), len);
-    }
-
-    nhttp->HTTPOnData(buf, len);
+    self->m_URL.append(at, len);
 
     return 0;
 }
 
-static int header_field_cb(llhttp_t *p, const char *buf, size_t len)
+int HTTPParser::OnStatus(llhttp_t *p, const char *at, size_t len)
 {
-    HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
+    /* The reason of a status is for people : only its size matters */
+    return From(p)->countHeaderBytes(len) ? 0 : -1;
+}
 
-    switch (nhttp->m_Headers.prevstate) {
-        case HTTPParser::kPrevState_Nothing:
-            nhttp->m_Headers.list = ape_array_new(16);
-        /* fall through */
-        case HTTPParser::kPrevState_Value:
-            nhttp->m_Headers.tkey = buffer_new(16);
-            if (nhttp->m_Headers.tval != NULL) {
-                buffer_append_char(nhttp->m_Headers.tval, '\0');
-            }
-            break;
-        default:
-            break;
+int HTTPParser::OnHeaderField(llhttp_t *p, const char *at, size_t len)
+{
+    HTTPParser *self = From(p);
+
+    if (!self->countHeaderBytes(len)) {
+        return -1;
     }
 
-    nhttp->m_Headers.prevstate = HTTPParser::kPrevState_Field;
+    size_t start = self->m_FieldName.size();
 
-    if (len != 0) {
-        buffer_append_data_tolower(nhttp->m_Headers.tkey,
-                                   reinterpret_cast<const unsigned char *>(buf),
-                                   len);
+    self->m_FieldName.append(at, len);
+
+    for (size_t i = start; i < self->m_FieldName.size(); i++) {
+        char c = self->m_FieldName[i];
+
+        if (c >= 'A' && c <= 'Z') {
+            self->m_FieldName[i] = c + ('a' - 'A');
+        }
     }
 
     return 0;
 }
 
-static int header_value_cb(llhttp_t *p, const char *buf, size_t len)
+int HTTPParser::OnHeaderValue(llhttp_t *p, const char *at, size_t len)
 {
-    HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
+    HTTPParser *self = From(p);
 
-    switch (nhttp->m_Headers.prevstate) {
-        case HTTPParser::kPrevState_Nothing:
+    if (!self->countHeaderBytes(len)) {
+        return -1;
+    }
+
+    self->m_FieldValue.append(at, len);
+
+    return 0;
+}
+
+int HTTPParser::OnHeaderValueComplete(llhttp_t *p)
+{
+    HTTPParser *self = From(p);
+
+    /*
+        The trailers of a chunked body come here too, after the body. They
+        aren't headers : merged with them, what a client adds after its
+        body would be read as a header its proxy set or removed (RFC 9110,
+        6.5.1). Nothing here uses them : they are read and dropped.
+    */
+    if (!self->m_HeadersDone) {
+        /*
+            Looking for a name is a walk through the ones before : the
+            number of headers is limited as their size is, and each one
+            counts for its line (": " and the line feed), so that
+            thousands of empty headers aren't free.
+        */
+        if (self->m_Headers.fields().size() >= kMaxHeadersCount
+            || !self->countHeaderBytes(4)) {
+            self->m_Error       = kError_HeadersTooLarge;
+            self->m_ErrorReason = "Headers too large";
+
             return -1;
-        case HTTPParser::kPrevState_Field:
-            nhttp->m_Headers.tval = buffer_new(64);
-            buffer_append_char(nhttp->m_Headers.tkey, '\0');
-            ape_array_add_b(nhttp->m_Headers.list, nhttp->m_Headers.tkey,
-                            nhttp->m_Headers.tval);
-            break;
-        default:
-            break;
+        }
+
+        self->m_Headers.add(std::move(self->m_FieldName),
+                            std::move(self->m_FieldValue));
     }
 
-    nhttp->m_Headers.prevstate = HTTPParser::kPrevState_Value;
+    self->m_FieldName.clear();
+    self->m_FieldValue.clear();
 
-    if (len != 0) {
-        buffer_append_data(nhttp->m_Headers.tval,
-                           reinterpret_cast<const unsigned char *>(buf), len);
-    }
     return 0;
 }
 
-static int request_url_cb(llhttp_t *p, const char *buf, size_t len)
+int HTTPParser::OnHeadersComplete(llhttp_t *p)
 {
-    return 0;
-}
+    HTTPParser *self = From(p);
 
-static int headers_complete_cb(llhttp_t *p)
-{
-    HTTPParser *nhttp = static_cast<HTTPParser *>(p->data);
+    self->m_HeadersDone      = true;
+    self->m_StatusCode       = p->status_code;
+    self->m_Method           = p->method;
+    self->m_HTTPMajor        = p->http_major;
+    self->m_HTTPMinor        = p->http_minor;
+    self->m_HasContentLength = (p->flags & F_CONTENT_LENGTH) != 0;
+    self->m_ContentLength    = self->m_HasContentLength ? p->content_length : 0;
+    self->m_Chunked          = (p->flags & F_CHUNKED) != 0;
+    self->m_Upgrade          = p->upgrade != 0;
+    self->m_KeepAlive        = llhttp_should_keep_alive(p) != 0;
 
-    if (nhttp->m_Headers.tval != NULL) {
-        buffer_append_char(nhttp->m_Headers.tval, '\0');
-    }
+    if (self->m_ContentLength > self->m_MaxBodySize) {
+        self->m_Error       = kError_BodyTooLarge;
+        self->m_ErrorReason = "Body too large";
 
-    if (!(p->flags & F_CONTENT_LENGTH)) {
-        nhttp->m_Contentlength = 0;
-        nhttp->HTTPHeaderEnded();
-        return 0;
-    }
-
-    if (p->content_length > HTTP_MAX_CL) {
         return -1;
     }
 
-    nhttp->m_Contentlength = p->content_length;
-    nhttp->HTTPHeaderEnded();
+    HeadersAction action = self->onHTTPHeaders();
 
-    return 0;
+    if (self->m_Aborted) {
+        return -1;
+    }
+
+    switch (action) {
+        case kHeaders_NoBody:
+            /* llhttp then goes to the end of the message */
+            return 1;
+        case kHeaders_Refuse:
+            self->m_Error       = kError_Refused;
+            self->m_ErrorReason = "Message refused";
+            return -1;
+        default:
+            return 0;
+    }
+}
+
+int HTTPParser::OnBody(llhttp_t *p, const char *at, size_t len)
+{
+    HTTPParser *self = From(p);
+
+    if (self->m_Aborted) {
+        return -1;
+    }
+
+    self->m_BodySize += len;
+
+    if (self->m_BodySize > self->m_MaxBodySize) {
+        self->m_Error       = kError_BodyTooLarge;
+        self->m_ErrorReason = "Body too large";
+
+        return -1;
+    }
+
+    if (!self->onHTTPBody(at, len)) {
+        if (!self->m_Aborted) {
+            self->m_Error       = kError_Refused;
+            self->m_ErrorReason = "Body refused";
+        }
+
+        return -1;
+    }
+
+    return self->m_Aborted ? -1 : 0;
+}
+
+int HTTPParser::OnMessageComplete(llhttp_t *p)
+{
+    HTTPParser *self = From(p);
+
+    self->m_Complete  = true;
+    self->m_InMessage = false;
+    /*
+        Again : a message whose body was skipped doesn't end with the
+        connection. llhttp forgets the flags of the message after this.
+    */
+    self->m_KeepAlive = llhttp_should_keep_alive(p) != 0;
+
+    /*
+        Stop here : parse() returns, and what the message leads to happens
+        out of llhttp. finish() is the end anyway.
+    */
+    return self->m_Finishing ? 0 : HPE_PAUSED;
 }
 // }}}
 
 // {{{ Implementation
-bool HTTPParser::HTTPParse(const char *data, size_t len)
+HTTPParser::HTTPParser(Type type) : m_Type(type)
 {
-    llhttp_errno_t err = llhttp_execute(&m_Parser, data, len);
+    llhttp_init(&m_Parser, type == kType_Request ? HTTP_REQUEST : HTTP_RESPONSE,
+                Settings());
 
-    if (err == HPE_PAUSED_UPGRADE) {
-        /* The parser stops after the response switching to another protocol */
-        const char *rest = llhttp_get_error_pos(&m_Parser);
-        size_t nparsed   = rest ? rest - data : len;
-
-        this->HTTPOnUpgrade();
-
-        if (nparsed < len) {
-            this->HTTPOnData(data + nparsed, len - nparsed);
-        }
-
-        return true;
-    }
-
-    return err == HPE_OK;
-}
-
-void HTTPParser::HTTPClearState()
-{
-    ape_array_destroy(m_Headers.list);
-    buffer_destroy(m_Data);
-    m_Data = NULL;
-
-    memset(&m_Headers, 0, sizeof(m_Headers));
-    m_Headers.prevstate = kPrevState_Nothing;
-}
-
-HTTPParser::HTTPParser() : m_Data(NULL), m_Ended(0), m_Contentlength(0)
-{
-    llhttp_init(&m_Parser, HTTP_RESPONSE, &settings);
     m_Parser.data = this;
-
-    m_Headers.prevstate = kPrevState_Nothing;
-    m_Headers.list      = NULL;
-    m_Headers.tkey      = NULL;
-    m_Headers.tval      = NULL;
 }
 
 HTTPParser::~HTTPParser()
 {
 }
 
-const char *HTTPParser::HTTPGetHeader(const char *key)
+void HTTPParser::clearMessage()
 {
-    buffer *ret = ape_array_lookup_cstr(m_Headers.list, key, strlen(key));
-    return ret ? reinterpret_cast<const char *>(ret->data) : NULL;
+    m_Headers.clear();
+    m_FieldName.clear();
+    m_FieldValue.clear();
+    m_URL.clear();
+
+    m_HeadersSize      = 0;
+    m_StatusCode       = 0;
+    m_Method           = 0;
+    m_HTTPMajor        = 0;
+    m_HTTPMinor        = 0;
+    m_HasContentLength = false;
+    m_Chunked          = false;
+    m_KeepAlive        = false;
+    m_Upgrade          = false;
+    m_HeadersDone      = false;
+    m_ContentLength    = 0;
+    m_BodySize         = 0;
+}
+
+HTTPParser::Status HTTPParser::fail(Error error, const char *reason)
+{
+    if (m_Error == kError_None) {
+        m_Error       = error;
+        m_ErrorReason = reason ? reason : "";
+    }
+
+    m_InMessage = false;
+
+    return kStatus_Error;
+}
+
+void HTTPParser::reset()
+{
+    if (m_Parsing) {
+        /* llhttp is running : its callbacks stop it, parse() resets */
+        m_Aborted = true;
+
+        return;
+    }
+
+    llhttp_reset(&m_Parser);
+
+    this->clearMessage();
+
+    m_Error = kError_None;
+    m_ErrorReason.clear();
+
+    m_Aborted   = false;
+    m_Complete  = false;
+    m_InMessage = false;
+}
+
+const char *HTTPParser::getMethod() const
+{
+    return llhttp_method_name(static_cast<llhttp_method_t>(m_Method));
+}
+
+HTTPParser::Status HTTPParser::parse(const char *data, size_t len, size_t *used)
+{
+    size_t unused;
+
+    if (used == nullptr) {
+        used = &unused;
+    }
+
+    *used = len;
+
+    if (m_Parsing || m_Error != kError_None) {
+        return kStatus_Error;
+    }
+
+    m_Parsing  = true;
+    m_Aborted  = false;
+    m_Complete = false;
+
+    size_t off    = 0;
+    Status status = kStatus_NeedMore;
+
+    for (;;) {
+        llhttp_errno_t err = llhttp_execute(&m_Parser, data + off, len - off);
+
+        if (m_Aborted) {
+            status = kStatus_Aborted;
+            break;
+        }
+
+        if (err == HPE_OK) {
+            off = len;
+            break;
+        }
+
+        const char *pos = llhttp_get_error_pos(&m_Parser);
+
+        if (err == HPE_PAUSED) {
+            /* The end of a message : OnMessageComplete() */
+            off = pos ? pos - data : len;
+
+            llhttp_resume(&m_Parser);
+
+            status = m_Upgrade ? kStatus_Upgrade : kStatus_Message;
+            break;
+        }
+
+        if (err == HPE_PAUSED_UPGRADE) {
+            /*
+                llhttp stops after a message that asks for another protocol.
+                The caller was told (kStatus_Upgrade) and calls again : it
+                declined, what follows is HTTP.
+            */
+            off = pos ? pos - data : len;
+
+            llhttp_resume_after_upgrade(&m_Parser);
+
+            if (off >= len) {
+                off = len;
+                break;
+            }
+
+            continue;
+        }
+
+        m_Parsing = false;
+
+        const char *reason = llhttp_get_error_reason(&m_Parser);
+
+        return this->fail(kError_Syntax,
+                          reason ? reason : llhttp_errno_name(err));
+    }
+
+    m_Parsing = false;
+
+    if (status == kStatus_Aborted) {
+        this->reset();
+
+        return kStatus_Aborted;
+    }
+
+    *used = off;
+
+    return status;
+}
+
+HTTPParser::Status HTTPParser::finish()
+{
+    if (m_Parsing || m_Error != kError_None) {
+        return kStatus_Error;
+    }
+
+    m_Parsing   = true;
+    m_Finishing = true;
+    m_Complete  = false;
+
+    llhttp_errno_t err = llhttp_finish(&m_Parser);
+
+    m_Finishing = false;
+    m_Parsing   = false;
+
+    if (err != HPE_OK) {
+        return this->fail(kError_Truncated, "Connection closed in a message");
+    }
+
+    return m_Complete ? kStatus_Message : kStatus_NeedMore;
 }
 // }}}
 
