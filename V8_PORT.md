@@ -43,7 +43,21 @@ they are what the plan is ordered around:
 6. **Building V8.** GN, a pinned clang, its own libc++, some seventy entries in `DEPS`. Everything else here is built
    without GN.
 
-## What it would bring, what it would cost
+## Why: speed on low end devices
+
+The reason for the move (2026-12-15) is how applications run on a small processor, a Cortex-A72 being the one
+that is measured. What is known there, on a page of Onde that is new (percent of the samples of `perf`): 29.6 in JS the engine compiled (12.6 of it the DOM of nidium, 7.9 Vue and the
+application), 13.8 in the rest of the engine (objects, strings, properties, calls), 12.6 in its collector. So
+56% of that time is what another engine changes, and the port is worth what V8 takes off it. That number isn't
+known, and it can be before anything is ported: step 1 starts with it.
+
+What V8 has that matters there: a baseline compiler made to cost nearly nothing (Sparkplug) and a cheap
+optimizing one (Maglev) before the expensive one, where what was measured on that processor was a fifth of its
+time spent compiling; a cache of the compiled code of a script that can be kept on disk, and a snapshot of a heap, for the
+first visit after a start; pointers of 4 bytes in the heap, on a machine with small caches; marking and sweeping
+on the other cores.
+
+## What else it would bring, what it would cost
 
 Brings: Android and iOS (the roadmap has both waiting on the engine; V8 has an interpreter-only mode, `--jitless`,
 that is meant to be used); DevTools on a running application (the inspector, over the WebSocket server nidium
@@ -79,14 +93,22 @@ Each with what I'd do. The first three are tried in step 1 before anything is co
   memory outside of V8's cage, so `getMappedRange()` of WebGPU and every other buffer that isn't copied today
   would have to be.
 - **The lifetime model**: the "cell" below.
-- **`ctypes`**: a native module over libffi with the part of the API that is documented and used (`open`,
-  `declare`, the number and pointer types, arrays). Or drop it and make the Spotify bridge of `onde-vue` a
-  native module. To decide; it blocks nothing before step 6.
+- **`ctypes`** (decided 2026-12-15): a part of it written again over libffi, as a class of nidium with the same
+  names. What the tests, the documentation and `onde-vue` use, and nothing more until something asks:
+  `ctypes.open()`, `library.declare()` and `close()`, `default_abi`, the types `void_t`, `int`, `int32_t`,
+  `uint8_t`, `size_t`, `double`, `voidptr_t`, `char.ptr`, `type.array(n)` with its elements and `address()`, a
+  typed array given where a pointer is expected, and `readString()` and `isNull()` of a pointer. Not
+  `StructType`, callbacks, 64 bits integers as objects, nor the other ABIs. In the main context and on the
+  audio thread, as now.
 - **One engine.** No layer that hides both: the two models of handles differ too much, and it would be a
   third API to maintain. `master` and this worktree build side by side, which is enough to compare.
-- **`JSWebGLLegacy`** (2,609 lines by hand, what Linux has without Vulkan): port it, or move Linux to the ANGLE
-  binding first. The memory of the project says to measure both before removing it; that can be done on
-  `master` meanwhile.
+- **`JSWebGLLegacy`** isn't ported at first. The generated binding replaced it wherever WebGL is ANGLE: macOS,
+  and Linux with `NIDIUM_VULKAN`, which is what a GPU without OpenGL 3.2 has WebGL with. It's only compiled with
+  `NIDIUM_WEBGL_ANGLE=OFF`: the default Linux build (Skia on the OpenGL of the system, where cmake refuses
+  ANGLE: what ANGLE draws there is shared through Vulkan), and the `build/gl` configuration of macOS that
+  stands for it. On this branch those two build with `-DNIDIUM_WEBGL=OFF` until step 7, where the file is
+  either ported (2,609 lines by hand, mechanical) or gone, by what the comparison of the two paths on desktop
+  Linux says.
 
 ### The lifetime model
 
@@ -127,11 +149,23 @@ Engine independent, and each one makes the port smaller:
 - `dom/platform.js` reads `error.fileName`, `lineNumber`, `columnNumber`, which only SpiderMonkey has.
 - More natives as typed natives: they don't name the engine at all.
 - The modules loader walks the graph itself (works with SpiderMonkey too: load before linking).
-- The WebGL comparison that decides for `JSWebGLLegacy`.
+- The WebGL comparison on desktop Linux that decides for `JSWebGLLegacy`.
 
-### 1. Spike: can it be built, does the model hold, is it worth it (M, thrown away)
+### 1. Is it faster on a small processor, can it be built, does the model hold (M, thrown away)
 
-- V8 15.9 as a static library on macOS arm64 with Xcode, and in the `ubuntu` machine of OrbStack. Build time,
+**First, a day, with no V8 to build**: the JS of nidium on the Cortex-A72 under both engines. One script that
+imports the DOM of `src/Embed/dom` without a display (tree, events, selectors, cascade with the rules matched in
+JS, the few natives it asks for as stubs), mounts the Vue todo of `tests/dom/apps` on it and runs its stages in a
+loop, with the computed style of each element read. Run there by `nidium-server` and by a `node` whose V8 is
+recent (the binary of nodejs.org, not the package of the system): the first rounds (nothing compiled) and the
+hundredth, the time in collections, the memory, and the same without compilers (`NIDIUM_NO_JIT=1`, `--jitless`).
+It's not the V8 of the port nor its flags, but it tells whether the 56% above can shrink by a little or by a
+lot. If V8 isn't clearly ahead there, stop: nothing below can make up for it.
+
+Then the spike:
+
+- V8 15.9 as a static library on macOS arm64 with Xcode, and on Linux arm64 in a machine of OrbStack that has
+  the system of the device (the `ubuntu` one builds for a newer glibc than an older system has). Build time,
   size of a stripped executable that links it.
 - A host of a few hundred lines on libapenetwork: V8's foreground tasks run by the loop (`APE_loop_wakeup()`
   from its task runner, delayed tasks as timers), a context, `console.log`.
@@ -140,12 +174,12 @@ Engine independent, and each one makes the port smaller:
   collector found dead. Under `--stress-incremental-marking --gc-interval=...` and a debug V8.
 - A module graph fetched asynchronously, then linked; a dynamic `import()`.
 - A second isolate on a thread, a value sent across, `TerminateExecution()`.
-- Numbers against `bin/nidium-server` of `master`: a native called a million times (by hand, typed, and as a
-  `CFunction`), the selectors and the cascade of the DOM as plain JS, `onde-vue/bench`, each also with `--jitless`
-  against `NIDIUM_NO_JIT=1`.
+- Numbers on the Cortex-A72 against the `nidium-server` of `master`: a native called a million times (by hand, typed,
+  and as a `CFunction`: the calls from compiled code are in the 13.8% above), the script of the first day with
+  this V8 and its flags, `onde-vue/bench`.
 
 Stop here if the build needs Chromium's toolchain, if the model leaks or crashes under stress, or if the
-numbers say there is nothing to gain.
+numbers on the small processor say there is little to gain.
 
 ### 2. V8 as a dependency (M)
 
@@ -211,20 +245,22 @@ which replace `JS_GC_ZEAL`.
   the two `Context`, and the 21 files of `src/Graphics`, `src/Frontend`, `src/Net` that touch a JS type.
 - Audio and video: the context of the audio thread is an isolate of that thread.
 - WebGL and WebGPU: the templates of `tools/webgl/generate.py` and `tools/webgpu/generate.py`, their two runtime
-  headers, then what is by hand (`JSWebGL.cpp`, `JSWebGL2.cpp`, `JSWebGPU.cpp`, `JSWebGPUCanvas.cpp`). Typed
+  headers, then what is by hand (`JSWebGL.cpp`, `JSWebGL2.cpp`, `JSWebGPU.cpp`, `JSWebGPUCanvas.cpp`). Not
+  `JSWebGLLegacy.cpp`: the OpenGL builds have no WebGL until step 7. Typed
   arrays: `ArrayBufferView::GetContents()` gives the bytes without making a buffer of a small array; no pointer
   into one is kept across something that allocates. Promises of WebGPU: a `Global` of the resolver per request.
 - The JS of `src/Embed` against another engine: the text of error messages and the format of `error.stack`
   (four places print it; `trace` of `dom/platform.js` drops its first line, which is a frame for SpiderMonkey
   and the message for V8), and whatever the suites find.
 
-Runs: the frontend tests (358 of 360 on `master` today) with Metal and with the two OpenGL builds, `tests/dom` (`wpt`, `display` on
+Runs: the frontend tests (358 of 360 on `master` today) with Metal and with the two OpenGL builds (without
+their WebGL tests), `tests/dom` (`wpt`, `display` on
 both displays, `interact`, `targets`), `tests/webgl` for both versions, `NIDIUM_VERIFY_REDRAW=1`. `wpt.expected`
 and the two `cts` files may move by what the engines differ on: each difference is read, not recorded.
 
 ### 6. What V8 doesn't have (M)
 
-- `ctypes`, as decided.
+- `ctypes` over libffi, the part listed in the decisions: `AV/Graph.js` and `onde-vue` are its tests.
 - `DB` and `Debug.serialize()`: V8's format. Databases written before can't be read: a version byte in front
   of what is stored from now on, and either a tool built from `master` that exports them or nothing, as no
   application is released.
@@ -235,19 +271,21 @@ and the two `cts` files may move by what the engines differ on: each difference 
 
 ### 7. Linux, packages, and SpiderMonkey out (M)
 
-The Linux build (133 server tests, 298 of the 308 frontend ones), with Vulkan too. `tools/package.py`, `NIDIUM_EMBED`. Remove
-`tools/mozjs`, `cbindgen`, libffi if `ctypes` went, the three Rust libraries note. `BINARY_SIZE.md` measured
+The Linux build (133 server tests, 298 of the 308 frontend ones), with Vulkan too, and on the Cortex-A72. `JSWebGLLegacy`
+ported or removed. `tools/package.py`, `NIDIUM_EMBED`. Remove `tools/mozjs`, `cbindgen` and the note about three
+Rust libraries; libffi stays, for `ctypes`. `BINARY_SIZE.md` measured
 again. The SpiderMonkey section of `CLAUDE.md` written again as the rules of V8 (scopes, no handle outside of an
 entry, an inner `HandleScope` in a native that loops, traced references, what a destructor may touch), and
 `docs/apps`.
 
-Then compare, on the same machine: the suites' times, `tests/dom/run.sh bench`, `tests/bench`, memory of
-`dom-showcase`, startup. That's where "move" is decided.
+Then compare, on the Cortex-A72 first and on the Mac: the pages of Onde as they were measured there,
+`tests/dom/run.sh bench`, `tests/bench`, the memory of `dom-showcase`, the time to start. That's where
+"move" is decided.
 
 ### 8. After, only if it stays
 
-Typed natives and the generated WebGL as `CFunction`s. A startup snapshot with the DOM in it. The inspector.
-Android, iOS.
+What is for the small processors first: typed natives and the generated WebGL as `CFunction`s, the compiled
+code of the scripts kept on disk, a startup snapshot with the DOM in it. Then the inspector, Android, iOS.
 
 ## Rules that change for who writes bindings
 
