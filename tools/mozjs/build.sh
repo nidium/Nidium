@@ -9,7 +9,9 @@
 # There is a build directory for each configuration, obj-release and obj-debug. What
 # is needed by nidium is copied in its "nidium" directory.
 #
-# usage: build.sh [release|debug]
+# usage: build.sh [release|release-perf|debug]
+#
+# release-perf is release, with what tells a profiler the names of the compiled code (IONPERF)
 
 set -e
 
@@ -36,6 +38,10 @@ OBJ=obj-${1:-release}
         echo "ac_add_options --disable-debug"
         echo "ac_add_options --disable-debug-symbols"
         echo "ac_add_options --enable-optimize"
+    fi
+
+    if [ "$1" = "release-perf" ]; then
+        echo "ac_add_options --enable-jitdump"
     fi
 
     if [ "$(uname -s)" = "Darwin" ]; then

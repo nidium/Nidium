@@ -77,6 +77,10 @@ if(NIDIUM_ASAN AND NOT NIDIUM_SANITIZE)
     set(NIDIUM_SANITIZE address)
 endif()
 option(NIDIUM_UNIT_TESTS "Build the C++ unit tests (gtest)" OFF)
+# For a profiler that samples (perf on Linux) to name the JS the engine compiled : run with IONPERF=func and
+# PERF_SPEW_DIR=<a directory>, the engine then writes jit-<pid>.dump there as it compiles. It's another build of
+# the engine, beside the one of release
+option(NIDIUM_JS_PERF "The JS engine tells perf the names of the code it compiles (IONPERF=func), release only" OFF)
 
 # The frontend looks for src/Embed next to the directory of its bundle : the
 # executables must be in a directory of the root of the sources

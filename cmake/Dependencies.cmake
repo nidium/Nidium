@@ -112,6 +112,9 @@ set(MOZJS_SHA256 ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd5
 set(mozjs ${CMAKE_SOURCE_DIR}/tools/mozjs)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(mozjs_variant debug)
+elseif(NIDIUM_JS_PERF)
+    # Another build of the engine, beside the one of release : see NIDIUM_JS_PERF
+    set(mozjs_variant release-perf)
 else()
     set(mozjs_variant release)
 endif()
