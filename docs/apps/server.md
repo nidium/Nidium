@@ -168,7 +168,7 @@ server.onrequest = (req, res) => {
         const note = db.get(id);
         return note === undefined ? json(res, 404, { error: "no such note" }) : json(res, 200, note);
     }
-    if (req.method == "POST") {                         // PUT bodies aren't given to JS: use POST
+    if (req.method == "PUT" || req.method == "POST") {
         let note;
         try { note = JSON.parse(req.data); } catch (e) { return json(res, 400, { error: "invalid JSON" }); }
         db.set(id, note);
@@ -186,7 +186,7 @@ console.log("listening on", port);
 ```
 
 ```sh
-curl -X POST -d '{"text":"hello"}' http://127.0.0.1:8080/notes/1
+curl -X PUT -d '{"text":"hello"}' http://127.0.0.1:8080/notes/1
 curl http://127.0.0.1:8080/notes/1
 ```
 
@@ -198,5 +198,4 @@ curl http://127.0.0.1:8080/notes/1
 - Paths are relative to where the server was started, not to the script.
 - Only `HTTPServer` can share a port between workers (`reusePort: true`); each worker runs the whole script, so
   code that must run once (a migration, a timer that writes a file) needs `if (process.workerId == 1)`.
-- `HTTPServer` gives no body for PUT and calls DELETE `"UNKOWN"`; see [native/network.md](native/network.md#httpserver).
 - There is no HTTPS server: put a reverse proxy (nginx, Caddy) in front for TLS.
