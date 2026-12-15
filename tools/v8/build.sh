@@ -119,7 +119,13 @@ mkdir -p "$OUT"
     echo 'v8_enable_fuzztest = false'
 
     if [ "$(uname -s)" = "Darwin" ]; then
-        echo "mac_deployment_target = \"${MACOSX_DEPLOYMENT_TARGET:-11.0}\""
+        target="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+        # What a debug build prints with std::format needs the C++ library of
+        # macOS 13.3. Only the debug one: it's not what is distributed.
+        if [ "$MODE" = "debug" ]; then
+            target=$(printf '%s\n13.3\n' "$target" | sort -t. -k1,1n -k2,2n | tail -1)
+        fi
+        echo "mac_deployment_target = \"$target\""
         # Xcode has no lld
         echo 'use_lld = false'
     fi
