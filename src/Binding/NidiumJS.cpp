@@ -399,6 +399,14 @@ void NidiumJS::InitNet(ape_global *net)
 JSObject *NidiumJS::CreateJSGlobal(JSContext *cx, NidiumJS *njs)
 {
     JS::RealmOptions options;
+    /*
+        A collection keeps the compiled code of this realm. The engine throws it
+        away at each collection that isn't started from JS (all the ones of
+        maybeGC(), every few seconds), with what it learned about each script :
+        everything then runs interpreted until it's compiled again. The
+        shrinking collection of an idle application still discards it.
+    */
+    options.creationOptions().setPreserveJitCode(true);
     JSClass *jsglobal;
 
     // The debugger can't be in the compartment of its debuggee
