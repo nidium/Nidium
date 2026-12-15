@@ -51,8 +51,13 @@ const size_t kCommands = 3;
 const uint64_t kDisplayTimeout = 100 * 1000 * 1000;
 /* In ns. A display that didn't take a frame is given another one this often, through a new swapchain */
 const uint64_t kStalledRetry = 1000ull * 1000 * 1000;
-/* Over this number, the rectangles of a copy are done as one */
-const int kMaxCopies = 32;
+/*
+    Over this number, the rectangles of a copy are done as one, of what holds them all. A driver can make a job of the
+    GPU of each rectangle (v3dv, the one of the Raspberry Pi : memory asked and mapped for its commands, the job sent
+    and waited for, some 11 calls of the kernel each), and a page that changes is some 20 of them : the frame that
+    shows one took 20 ms with 32 allowed, 13 with one.
+*/
+const int kMaxCopies = 4;
 
 } // namespace
 
