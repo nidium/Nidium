@@ -214,9 +214,18 @@ public:
     static void AssociateObject(JSContext *cx, T *obj, JS::HandleObject jsobj,
         bool implement = false)
     {
+        /*
+            A constructor that needs its object (to root it : something is
+            already waited for) sets m_Instance, or associates it, itself:
+            its root must not be forgotten when the object is associated
+            again after it, or unroot() would never give it back to the GC.
+        */
+        if (obj->m_Instance.get() != jsobj.get()) {
+            obj->m_Rooted = false;
+        }
+
         obj->m_Instance = jsobj;
         obj->m_Cx = cx;
-        obj->m_Rooted = false;
 
         if (JSUtils::GetPrivate(jsobj) == NULL) {
             JSUtils::SetPrivate(jsobj, T::Wrap(obj));
