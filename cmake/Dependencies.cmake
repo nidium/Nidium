@@ -141,6 +141,31 @@ else()
     target_link_libraries(dep::spidermonkey INTERFACE -lpthread -lrt -ldl)
 endif()
 
+# V8 has no release and no archive : fetch.sh gets a commit with git (the branch of Chrome 159,
+# as Skia, ANGLE and Dawn) and what its DEPS file names of the other repositories, build.sh
+# builds it with its own build files (GN) and the compiler of the system. The debug
+# configuration of nidium has a debug build of the engine : the checks of its API.
+set(v8 ${CMAKE_SOURCE_DIR}/tools/v8)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(v8_variant debug)
+else()
+    set(v8_variant release)
+endif()
+nidium_dependency(v8 VERSION 15.9.128
+    FETCH "'${v8}/fetch.sh' ac27cdef9f6b34eb0df0842974001cc4fcca4dbc"
+    FETCH_WATCH ${v8}/fetch.sh
+    PATCHES ${patches}/v8_sha256.patch
+    VARIANT ${v8_variant}
+    BUILD "'${v8}/build.sh' ${v8_variant}"
+    WATCH ${v8}/build.sh ${v8}/cc.sh
+    # The second one has v8-gn.h : what the library was built with, for its headers
+    INCLUDES include out/${v8_variant}/gen/include
+    LIBRARIES out/${v8_variant}/obj/libv8_monolith.a)
+target_compile_definitions(dep::v8 INTERFACE V8_GN_HEADER)
+if(NOT APPLE)
+    target_link_libraries(dep::v8 INTERFACE -lpthread -ldl -latomic)
+endif()
+
 cmake_options(leveldb_options OFF
     LEVELDB_BUILD_TESTS LEVELDB_BUILD_BENCHMARKS LEVELDB_INSTALL
     HAVE_SNAPPY HAVE_CRC32C HAVE_TCMALLOC BUILD_SHARED_LIBS)
