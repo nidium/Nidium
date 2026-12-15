@@ -1,0 +1,263 @@
+# From SpiderMonkey to V8: what it takes, step by step
+
+Written on 2026-12-15, on the `v8` branch (from `master` at 307b0e6a). Nothing is ported yet: this is the
+survey of the code and the plan. What is said of V8 was checked in the sources of its 15.9 branch unless a
+line says "to prove".
+
+## What there is to port
+
+Counted in `src`, `tests/gunittest` and `tools` (libapenetwork has no JS):
+
+| | |
+|---|---:|
+| Files that name the engine | 106 |
+| Uses of its API (`JS::...`, `JS_...`), 294 different names | 4,598 |
+| `src/Binding`, by hand | 44,330 lines |
+| Generated bindings (WebGL, WebGPU), from 2,040 lines of generators | 20,158 lines |
+| Files outside `src/Binding` that use the API (canvases, NML, the two contexts, the server) | 21 |
+| Classes exposed with `ClassMapper` | 67 |
+| Natives by hand (`NIDIUM_DECL_JSCALL`) / typed (`CLASSMAPPER_FN_TYPED`) / getters and setters | 290 / 120 / 184 |
+| `JS::Rooted*` / `JS::Handle*` / `JS::CallArgs` | 1,157 / 739 / 415 |
+| `JS::Heap<>` members, traced by `jsTrace()` (23 files; `JSWebGL.h` has 24 of the 80) | 80 |
+| JS of nidium (`src/Embed`) / of the tests | 26,733 / 15,026 lines |
+
+Most of it is mechanical: a rooted value becomes a `v8::Local`, a native keeps its body. Six things aren't, and
+they are what the plan is ordered around:
+
+1. **Who owns what.** Today the JS object owns the native one, the native one traces the JS values it keeps
+   (`jsTrace()`), and a finalizer deletes it during the collection. Listeners, the tree of `StyleNode` and of
+   `DisplayNode`, what a WebGL context has bound: all of it relies on tracing, cycles included. V8 only traces
+   C++ through its second heap, cppgc. See "The lifetime model" below: it's the decision everything else waits for.
+2. **Modules.** SpiderMonkey asks for each import when it wants it and waits (`LoadRequestedModules()`, a
+   payload to finish later), which is what `JSModuleLoader` is built on. V8 links a graph in one call whose
+   callback must answer at once (`Module::InstantiateModule()`): the loader has to fetch the whole graph itself
+   (`GetModuleRequests()` of each module compiled), then link. `Fetch`, the registry and the resolution of
+   names stay; the 300 lines around the hooks are written again.
+3. **`ctypes`** is SpiderMonkey's, V8 has no FFI. It's a documented global (`docs/apps/native/system.md`), the
+   audio thread has it, `AV/Graph.js` tests it, and `onde-vue` plays Spotify through it.
+4. **The `Debugger` object** is SpiderMonkey's too (`JSDebugger.cpp`, `VM`, `Thread`). `tests/testrunner.js`
+   uses it to get the stack of asynchronous failures: no test runs before that is replaced.
+5. **Structured clones.** V8's serializer refuses anything callable before its delegate is asked
+   (`value-serializer.cc`): a function inside a message can't become its source on the way, as
+   `writeStructuredCloneOp()` does now. And `DB` stores clones (`JSDB.cpp`): what SpiderMonkey wrote, V8 can't read.
+6. **Building V8.** GN, a pinned clang, its own libc++, some seventy entries in `DEPS`. Everything else here is built
+   without GN.
+
+## What it would bring, what it would cost
+
+Brings: Android and iOS (the roadmap has both waiting on the engine; V8 has an interpreter-only mode, `--jitless`,
+that is meant to be used); DevTools on a running application (the inspector, over the WebSocket server nidium
+has); calls from compiled JS straight to C functions (`v8::CFunction`), which is what the typed natives already
+describe; a startup snapshot that could hold the DOM; pointers of 4 bytes in the JS heap; the same Chrome
+milestone as Skia, ANGLE and Dawn.
+
+Costs: `ctypes` and `Debugger`; a release branch that is only fixed for a few weeks where the ESR is for a
+year, with an API that changes at each; a build that is longer (all the dependencies take 4 minutes today) and harder to keep
+free of Chromium's toolchain; and the port itself.
+
+Not known, to measure in step 1: the size (SpiderMonkey is 32 of the 74 MB of the frontend, 13 of them the data
+of ICU, which V8 also wants), what a call of a native costs (a frame of the DOM makes thousands), and the DOM
+benchmark with and without compilers.
+
+## Decisions to take first
+
+Each with what I'd do. The first three are tried in step 1 before anything is committed to.
+
+- **Version**: 15.9 (`refs/branch-heads/15.9`, Chrome 159), pinned to a commit, as the others.
+- **Build**: V8's own GN files, driven by `tools/v8/fetch.sh` and `build.sh`, as SpiderMonkey is built by `mach`
+  and Dawn by its CMake. No depot_tools: the commit and the entries of `DEPS` that are needed, fetched with git
+  as `tools/dawn/fetch.sh` does. `gn` becomes a tool to install (or is built by `fetch.sh`: it's small). A
+  `cmake/v8` like `cmake/skia` isn't realistic: V8 builds Torque to generate sources, then `mksnapshot` to
+  generate its builtins.
+- **Arguments** (to prove with the clang of Xcode and of Ubuntu): `v8_monolithic`, `is_component_build=false`,
+  `v8_use_external_startup_data=false`, `use_custom_libcxx=false` (with V8's libc++ its `std::` types aren't
+  ours and nothing links), `clang_use_chrome_plugins=false`, `treat_warnings_as_errors=false`,
+  `v8_enable_temporal_support=false` (on by default, and it pulls a Rust library),
+  `v8_generate_external_defines_header=true` (what `js-config.h` is today: both sides must agree on the layout),
+  ICU with its data in the library.
+- **No sandbox** (`v8_enable_sandbox=false`, pointer compression kept): with it an `ArrayBuffer` can't refer to
+  memory outside of V8's cage, so `getMappedRange()` of WebGPU and every other buffer that isn't copied today
+  would have to be.
+- **The lifetime model**: the "cell" below.
+- **`ctypes`**: a native module over libffi with the part of the API that is documented and used (`open`,
+  `declare`, the number and pointer types, arrays). Or drop it and make the Spotify bridge of `onde-vue` a
+  native module. To decide; it blocks nothing before step 6.
+- **One engine.** No layer that hides both: the two models of handles differ too much, and it would be a
+  third API to maintain. `master` and this worktree build side by side, which is enough to compare.
+- **`JSWebGLLegacy`** (2,609 lines by hand, what Linux has without Vulkan): port it, or move Linux to the ANGLE
+  binding first. The memory of the project says to measure both before removing it; that can be done on
+  `master` meanwhile.
+
+### The lifetime model
+
+V8 15.9 has one way to trace C++: a `CppHeap` given to the isolate when it's made, wrappers bound with
+`v8::Object::Wrap()` to an object that derives from `v8::Object::Wrappable`, and `v8::TracedReference<>` for
+what C++ keeps of JS, visited in `Trace(cppgc::Visitor *)`.
+
+Making every native class a cppgc object would mean no `new` nor `delete` for 67 classes, several of which are
+also `Messages` or `Managed`, are deleted by their owner, or are pointed to by C code. Instead:
+
+- Each native object gets a **cell**: a small `Wrappable` the wrapper is bound to. Its `Trace()` calls the
+  `jsTrace()` of the native object, its destructor deletes it. The native classes stay ordinary C++.
+- `JS::Heap<T>` becomes `v8::TracedReference<T>`, `jsTrace(JSTracer *)` becomes `jsTrace(cppgc::Visitor *)`:
+  the 29 files that trace keep their logic, line for line.
+- `m_Instance` (`JSInstancePtr`) is a weak persistent to the cell, which cppgc clears as soon as the cell is
+  found dead, plus the reference to the wrapper: it reads as null between the collection and the destructor,
+  which is exactly what it does today and what the code reached from the loop already checks.
+- `root()` is a strong persistent to the cell. A native object deleted by hand empties its cell.
+- At shutdown cppgc runs every destructor, as `JS_DestroyContext()` does (weak handles of V8 wouldn't).
+
+To prove: that a `TracedReference` can live in memory that isn't cppgc's as long as a cppgc object visits it
+(the write barrier I read marks the JS object without asking where the slot is; cppgc's own young generation,
+off by default, would need to know). If it can't, the fallback is what Node does: weak `v8::Global` handles
+with callbacks, and every JS value a native object keeps moved to an internal field of its wrapper. That one
+has no tracing code at all, but the collections of children (`StyleNode`, `DisplayNode`, listeners) become JS
+arrays, and it's a redesign of those classes rather than a port.
+
+## Steps
+
+Each step ends on something that runs. Sizes are relative: S a day or two of the pace of this project, M several, L
+the big ones.
+
+### 0. On `master`, before and whatever is decided (S)
+
+Engine independent, and each one makes the port smaller:
+
+- `tests/testrunner.js` without `DebuggerCompartment`: the stack of an error is on the error.
+- `dom/platform.js` reads `error.fileName`, `lineNumber`, `columnNumber`, which only SpiderMonkey has.
+- More natives as typed natives: they don't name the engine at all.
+- The modules loader walks the graph itself (works with SpiderMonkey too: load before linking).
+- The WebGL comparison that decides for `JSWebGLLegacy`.
+
+### 1. Spike: can it be built, does the model hold, is it worth it (M, thrown away)
+
+- V8 15.9 as a static library on macOS arm64 with Xcode, and in the `ubuntu` machine of OrbStack. Build time,
+  size of a stripped executable that links it.
+- A host of a few hundred lines on libapenetwork: V8's foreground tasks run by the loop (`APE_loop_wakeup()`
+  from its task runner, delayed tasks as timers), a context, `console.log`.
+- `ClassMapper` in small, with the cell: a class with listeners that refer to their target (collected?), a tree
+  of nodes that trace each other, `root()`, an object deleted by hand, a message that reaches an object the
+  collector found dead. Under `--stress-incremental-marking --gc-interval=...` and a debug V8.
+- A module graph fetched asynchronously, then linked; a dynamic `import()`.
+- A second isolate on a thread, a value sent across, `TerminateExecution()`.
+- Numbers against `bin/nidium-server` of `master`: a native called a million times (by hand, typed, and as a
+  `CFunction`), the selectors and the cascade of the DOM as plain JS, `onde-vue/bench`, each also with `--jitless`
+  against `NIDIUM_NO_JIT=1`.
+
+Stop here if the build needs Chromium's toolchain, if the model leaks or crashes under stress, or if the
+numbers say there is nothing to gain.
+
+### 2. V8 as a dependency (M)
+
+`nidium_dependency(v8 ...)` in `cmake/Dependencies.cmake`, the `debug` variant (DCHECKs, as the debug
+SpiderMonkey), `dep::v8`, the defines header forced in what uses the engine. Skia takes its ICU files (the bidi
+sources on macOS, the headers on Linux) from `third_party/icu` of V8 instead of SpiderMonkey's tree; with a
+whole ICU in the process, Skia could later use it for the boundaries too. SpiderMonkey stays fetched until
+step 7, nothing links both.
+
+### 3. The core of the binding (L)
+
+Nothing compiles until this is done, so it's done against the `server` preset, which has no graphical dependency.
+
+- `JSApi.h`: the headers of V8, `JSAutoByteString` over `String::Utf8Value`.
+- `NidiumJS`: platform, isolate with its `CppHeap`, context, stack limit. `JSAutoEntry` becomes the one place
+  that opens a `HandleScope` and enters the context, and when the outermost one closes: report what a
+  `TryCatch` holds, run the microtasks (`MicrotasksPolicy::kExplicit`), as today. The loop runs under a
+  `SealHandleScope` in debug: a handle made outside of an entry aborts instead of leaking.
+- Errors: `reportError()` from a `v8::Message`; unhandled rejections from `SetPromiseRejectCallback()`, with the
+  list `promiseRejectionTracker()` keeps now; `_onuncaught` unchanged.
+- Collections: `maybeGC()` exists because the engine doesn't know what the native objects weigh. Tell V8
+  (`ExternalMemoryAccounter` from the surfaces, the buffers) and let its own incremental marking run from the
+  loop's tasks; keep one full collection when the application has been idle. The three second timer should go.
+- `ClassMapper`: a `FunctionTemplate` per class and per isolate (kept where the cache of prototypes is), methods
+  and accessors on its prototype with a `Signature` (V8 then refuses a wrong `this` itself), the cell,
+  `GetInstance()` by the type the cell says. The trampolines keep `NIDIUM_PROFILE_NATIVE()`.
+- The natives by hand keep their shape, `bool JS_name(cx, args)` with `false` meaning "I threw": `args` becomes
+  a small class of nidium over `FunctionCallbackInfo` (`args[i]`, `length()`, `rval()`, `thisv()`), `cx` the
+  isolate. Their bodies then only change where they touch values, and most of that is a script:
+  `JS::RootedObject x(cx, y)` to a `Local`, `JS_ReportErrorUTF8()` to a function of nidium with the same
+  arguments, `JS_GetProperty()`/`JS_SetProperty()` to helpers of `JSUtils` with the same order.
+- `JSArgs.h`: the conversions and the typed natives on `Local<Value>`. Same types, same errors.
+- `JSUtils`: strings, `CallFunction*()`, `CompileFunction()` with a scope (`ScriptCompiler::CompileFunction()`
+  takes context extensions, which is that), `JSObjectBuilder`, clones over `ValueSerializer` with a delegate for
+  the additions of the frontend (`ImageData`), `JSTransferable`.
+- `ClassMapperWithEvents`, `JSEvents`: listeners as traced references of their target.
+
+Runs: `nidium-server` with `console`, timers and `load()`; `tests/gunittest/jsutils.cpp`.
+
+### 4. The server (L)
+
+Class by class, each with its suite of `tests/jsunittest`: `JSGlobal`, `JSConsole`, `JSProcess`, `JSOS`, `JSFile`,
+`JSFS`, `JSStream`, `JSSocket`, `JSHTTP`, `JSHTTPServer`, the WebSockets, `JSWeb`, `JSDB`, `JSStyleNode`, `JSDebug`,
+`JSNFS`, the REPL, `dir2nvfs`. Then the three that aren't class by class:
+
+- `JSModuleLoader` on V8's modules: native modules (`OS`, `VM`, `DB`) and JSON as synthetic modules,
+  `import.meta` from `SetHostInitializeImportMetaObjectCallback()`, `import()` from
+  `SetHostImportModuleDynamicallyCallback()`.
+- `JSThread`: an isolate per thread, stopped with `TerminateExecution()`; the function of a `Thread` is sent as
+  its source (`Function::FunctionProtoToString()`), outside of the clone. A function anywhere else in a
+  message now throws `DataCloneError`, as on the web: a change for applications, to document.
+- `JSVM`: a second context of the same isolate for a sandbox. A script run with a scope becomes a function
+  compiled with that scope, where `var` no longer lands on the scope object: to check against `VM.js`.
+
+Runs: the server tests (144 on `master` today), the gtest ones (124 and 67), the sanitizers, and the debug V8 with its stress flags,
+which replace `JS_GC_ZEAL`.
+
+### 5. The frontend (L)
+
+- `JSWindow` as the global: a context made from its template; `dom/window.js` replaces the prototype of the
+  global object, to check with V8's global proxy.
+- Canvases, the 2D context, `JSImage`, `JSParagraph`, `JSBoxStyle`, `JSDisplay`, `JSDocument`, `JSStylo`, NML,
+  the two `Context`, and the 21 files of `src/Graphics`, `src/Frontend`, `src/Net` that touch a JS type.
+- Audio and video: the context of the audio thread is an isolate of that thread.
+- WebGL and WebGPU: the templates of `tools/webgl/generate.py` and `tools/webgpu/generate.py`, their two runtime
+  headers, then what is by hand (`JSWebGL.cpp`, `JSWebGL2.cpp`, `JSWebGPU.cpp`, `JSWebGPUCanvas.cpp`). Typed
+  arrays: `ArrayBufferView::GetContents()` gives the bytes without making a buffer of a small array; no pointer
+  into one is kept across something that allocates. Promises of WebGPU: a `Global` of the resolver per request.
+- The JS of `src/Embed` against another engine: the text of error messages and the format of `error.stack`
+  (four places print it; `trace` of `dom/platform.js` drops its first line, which is a frame for SpiderMonkey
+  and the message for V8), and whatever the suites find.
+
+Runs: the frontend tests (358 of 360 on `master` today) with Metal and with the two OpenGL builds, `tests/dom` (`wpt`, `display` on
+both displays, `interact`, `targets`), `tests/webgl` for both versions, `NIDIUM_VERIFY_REDRAW=1`. `wpt.expected`
+and the two `cts` files may move by what the engines differ on: each difference is read, not recorded.
+
+### 6. What V8 doesn't have (M)
+
+- `ctypes`, as decided.
+- `DB` and `Debug.serialize()`: V8's format. Databases written before can't be read: a version byte in front
+  of what is stored from now on, and either a tool built from `master` that exports them or nothing, as no
+  application is released.
+- The environment variables: `NIDIUM_NO_JIT` is `--jitless`, `NIDIUM_JS_PERF` is `--perf-prof`,
+  `NIDIUM_NO_INCREMENTAL_GC` its flag; `--strict` for the main script only.
+- `Debugger`, `DebuggerCompartment` and the `debugger` option of `VM` go. The inspector comes after.
+- Native modules (`NIDIUM_JS_REGISTER_MODULE()`): a new signature, and the executable exports V8's symbols for them.
+
+### 7. Linux, packages, and SpiderMonkey out (M)
+
+The Linux build (133 server tests, 298 of the 308 frontend ones), with Vulkan too. `tools/package.py`, `NIDIUM_EMBED`. Remove
+`tools/mozjs`, `cbindgen`, libffi if `ctypes` went, the three Rust libraries note. `BINARY_SIZE.md` measured
+again. The SpiderMonkey section of `CLAUDE.md` written again as the rules of V8 (scopes, no handle outside of an
+entry, an inner `HandleScope` in a native that loops, traced references, what a destructor may touch), and
+`docs/apps`.
+
+Then compare, on the same machine: the suites' times, `tests/dom/run.sh bench`, `tests/bench`, memory of
+`dom-showcase`, startup. That's where "move" is decided.
+
+### 8. After, only if it stays
+
+Typed natives and the generated WebGL as `CFunction`s. A startup snapshot with the DOM in it. The inspector.
+Android, iOS.
+
+## Rules that change for who writes bindings
+
+| Today | With V8 |
+|---|---|
+| `JS::Rooted` on the stack, any number | `v8::Local` in a `HandleScope`; a loop makes its own scope |
+| A native returning true leaves no exception | A native throws and returns; a call into JS gives an empty `MaybeLocal` when it threw |
+| `JS::Heap` traced in `jsTrace()`, objects move | `TracedReference` visited in `jsTrace()`; nothing to do when an object moves (`jsObjectMoved()` goes) |
+| The address of an object is never a key | Same: `GetIdentityHash()` or a handle |
+| Destructors run during the collection | They run when cppgc sweeps, on the thread of the isolate: still no JS, no other native object |
+| A context per thread, children of the main one | An isolate per thread, independent |
+| Jobs of promises run when the outermost `JSAutoEntry` ends | Same, by `PerformMicrotaskCheckpoint()` |
+| Debug engine and `JS_GC_ZEAL` | Debug V8 and `--stress-*`, `--gc-interval`, `--verify-heap` |
