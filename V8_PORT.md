@@ -37,9 +37,24 @@ What passes, which is what `master` passes with SpiderMonkey at the commit this 
 
 Not done: the thread sanitizer and the
 sanitized frontend, `tests/dom` and the Vulkan build on Linux, Stylo on Linux (it wasn't tried there with
-SpiderMonkey either), an application that plays what a library decodes on the audio thread (`onde-vue`: the
-test of `AV/Graph.js` passes). SpiderMonkey is still fetched and built, for the sources of ICU Skia compiles
+SpiderMonkey either). SpiderMonkey is still fetched and built, for the sources of ICU Skia compiles
 (step 7), and nothing of it is linked. What is left of step 7 comes after the comparison, which decides.
+
+For who takes this up:
+
+- `CLAUDE.md` still describes `master`: its SpiderMonkey section and what it says of `JS::Heap`, `JSAutoEntry`
+  or `JS_GC_ZEAL` aren't true here. This file is what is, with `Binding/JSApi.h` (the names the bindings use),
+  `Binding/ClassMapper.h` (`JSCell`: the lifetime) and the table at the end. Everything else of `CLAUDE.md` holds.
+- It builds as `CLAUDE.md` says (`cmake --preset release`...), V8 being one more dependency
+  (`tools/v8/fetch.sh` and `build.sh`, in `build/deps/v8`: half a GB of sources fetched in two minutes, then
+  six minutes of build on 18 cores, for the release one and again for the debug one).
+  `NIDIUM_V8_FLAGS` gives flags to V8 (`--gc-interval=300`, `--stress-compaction`, `--jitless`).
+- `src/libapenetwork` is at a commit of its own (the hooks of the loop, a `v8` branch there) that is in no
+  remote yet, like this branch: a clone made elsewhere doesn't have them until both are pushed.
+- On Linux (the `ubuntu` machine of OrbStack, as `CLAUDE.md` says for `master`): the build directories are
+  `~/nidium-v8-build/release` and `server`, the dependencies `~/nidium-v8-deps`, the executables `bin-linux/`.
+- To compare with SpiderMonkey, a build of `master` is needed beside (another checkout: the two can't share
+  a directory of dependencies). `tools/v8/onde` is how Onde was measured on both, see below.
 
 How it was done, for what is left:
 
@@ -208,6 +223,16 @@ other way: the first visit of the page that imports three.js (823 kB) keeps the 
 keeps it 42 and pays 83 in a frame after, the page being settled as soon for both (173 and 181 ms). Without a
 JIT V8 is four times faster on three.js: its interpreter against the one SpiderMonkey has left once its
 baseline interpreter is off too.
+
+How: `tools/v8/onde/bench.py <sm|v8> all` runs the application on a build (its header says what it needs: the
+demo built, a build of each engine, a login of Spotify), `bench.py <engine> load 4 NIDIUM_NO_JIT=1` the starts
+without a JIT, and `report.py` prints the two side by side. The page times are the ones `nav.js` prints
+(`router.push()` to the page and back to the records, the first visit apart from the next ones); the processor
+of the 12 seconds is `ps` sampled between two marks `busy.js` prints. The three.js lines are the benchmark of
+the demo (`onde-vue/bench`: its scene with a GPU that does nothing, made one file by rolldown and run by
+`nidium-server`, three times each). The engines can't read what the other stored with `DB` (structured
+clones): the application starts from nothing in these runs (`--fresh`), and a state kept by one is dropped by
+the other.
 
 ## What else it would bring, what it would cost
 

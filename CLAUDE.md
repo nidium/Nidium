@@ -2,6 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**This is the `v8` branch: the JS engine here is V8 15.9, not SpiderMonkey.** Read `V8_PORT.md` first ("Where it
+is", then "Rules that change for who writes bindings"). What this file says of SpiderMonkey (its section, the
+debug engine, `JS_GC_ZEAL`, `JS::Heap`, `JSAutoEntry`) describes `master` and waits to be written again; the
+numbers of tests that pass are the ones of `V8_PORT.md`. The rest holds.
+
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR (JS),
