@@ -7,6 +7,7 @@
 /*
     The images of a document (<img>, background-image) : each URL is loaded
     once, with the Image class of nidium, and kept while something uses it.
+    One that failed isn't kept : what asks for it again loads it again.
 */
 
 /* The class of nidium : a standard application may define another "Image" */
@@ -38,6 +39,15 @@ function get(url, changed = null) {
 
                 entry.state = state;
                 entry.waiting = [];
+
+                /*
+                    The network may only have been away : the elements that
+                    have this entry keep it as failed, the next one that
+                    names the URL asks for it again.
+                */
+                if (state === FAILED && cache.get(url) === entry) {
+                    cache.delete(url);
+                }
 
                 if (state === READY) {
                     entry.image = image;
