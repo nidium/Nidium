@@ -6,6 +6,8 @@
 #ifndef binding_jswebgllegacy_h__
 #define binding_jswebgllegacy_h__
 
+#include <unordered_set>
+
 #include "Binding/ClassMapper.h"
 
 #include "Graphics/GLHeader.h"
@@ -26,6 +28,7 @@ class JSWebGLProgram;
 class JSWebGLRenderbuffer;
 class JSWebGLShader;
 class JSWebGLTexture;
+class WebGLResource;
 
 // {{{ JSWebGLRenderingContext
 class JSWebGLRenderingContext : public ClassMapper<JSWebGLRenderingContext>,
@@ -33,23 +36,32 @@ class JSWebGLRenderingContext : public ClassMapper<JSWebGLRenderingContext>,
 {
 public:
     /* The context keeps its canvas alive */
-    void jsTrace(class JSTracer *trc) override
+    void jsTrace(JSTracer *trc) override
     {
         this->traceHandler(trc);
     }
 
     JSWebGLRenderingContext(Graphics::CanvasHandler *handler,
-                            struct JSContext *cx,
+                            v8::Isolate *cx,
                             int width,
                             int height,
                             Interface::UIInterface *ui,
                             const Attributes &attributes) :
         Graphics::Canvas3DContext(handler, cx, width, height, ui, attributes) {}
-    static void RegisterObject(JSContext *cx);
-    static void RegisterAllObjects(JSContext *cx);
+    ~JSWebGLRenderingContext();
+
+    /*
+        The objects of this context that still exist. They are finalized in any
+        order, the context included : the one that goes first tells the others
+        (WebGLResource::release()).
+    */
+    std::unordered_set<WebGLResource *> m_Resources;
+
+    static void RegisterObject(v8::Isolate *cx);
+    static void RegisterAllObjects(v8::Isolate *cx);
 	static JSFunctionSpec *ListMethods();
 	static NidiumConstDoubleSpec *ListConstDoubles();
-    JSObject *getJSInstance() override {
+    v8::Local<v8::Object> getJSInstance() override {
         return this->getJSObject();
     }
 
@@ -58,11 +70,11 @@ protected:
 	NIDIUM_DECL_JSCALL(getExtension);
 	void JS_activeTexture(GLuint texture);
 	void JS_attachShader(JSWebGLProgram &program, JSWebGLShader &shader);
-	void JS_bindAttribLocation(JSContext *cx, JSWebGLProgram &program, GLuint vertex, JS::HandleString name);
-	void JS_bindBuffer(JSContext *cx, GLenum target, JSWebGLBuffer *buffer);
-	void JS_bindRenderbuffer(JSContext *cx, GLenum target, JSWebGLRenderbuffer *buffer);
-	void JS_bindFramebuffer(JSContext *cx, GLenum target, JSWebGLFramebuffer *buffer);
-	void JS_bindTexture(JSContext *cx, GLenum target, JSWebGLTexture *texture);
+	void JS_bindAttribLocation(v8::Isolate *cx, JSWebGLProgram &program, GLuint vertex, v8::Local<v8::String> name);
+	void JS_bindBuffer(v8::Isolate *cx, GLenum target, JSWebGLBuffer *buffer);
+	void JS_bindRenderbuffer(v8::Isolate *cx, GLenum target, JSWebGLRenderbuffer *buffer);
+	void JS_bindFramebuffer(v8::Isolate *cx, GLenum target, JSWebGLFramebuffer *buffer);
+	void JS_bindTexture(v8::Isolate *cx, GLenum target, JSWebGLTexture *texture);
 	void JS_copyTexImage2D(GLenum target, GLint level, GLenum internalFormat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border);
 	void JS_copyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height);
 	void JS_blendEquation(GLuint mode);
@@ -93,7 +105,7 @@ protected:
 	void JS_depthFunc(GLenum func);
 	void JS_depthMask(bool flag);
 	NIDIUM_DECL_JSCALL(depthRange);
-	void JS_detachShader(JS::HandleObject program, JS::HandleObject shader);
+	void JS_detachShader(v8::Local<v8::Object> program, v8::Local<v8::Object> shader);
 	void JS_disable(GLenum cap);
 	void JS_disableVertexAttribArray(GLuint attr);
 	void JS_drawArrays(GLenum mode, GLint first, GLsizei count);
@@ -102,7 +114,7 @@ protected:
 	void JS_enableVertexAttribArray(GLuint attr);
 	void JS_finish();
 	void JS_flush();
-	JSObject * JS_getUniformLocation(JSContext *cx, JSWebGLProgram &program, JS::HandleString name);
+	v8::Local<v8::Object> JS_getUniformLocation(v8::Isolate *cx, JSWebGLProgram &program, v8::Local<v8::String> name);
 	NIDIUM_DECL_JSCALL(getShaderPrecisionFormat);
 	void JS_framebufferRenderbuffer(GLenum target, GLenum attachement, GLenum renderbuffertarget, JSWebGLRenderbuffer &renderbuffer);
 	NIDIUM_DECL_JSCALL(framebufferTexture2D);
@@ -110,18 +122,18 @@ protected:
 	void JS_generateMipmap(GLenum target);
 	NIDIUM_DECL_JSCALL(getActiveAttrib);
 	NIDIUM_DECL_JSCALL(getActiveUniform);
-	int32_t JS_getAttribLocation(JSContext *cx, JSWebGLProgram &program, JS::HandleString attr);
+	int32_t JS_getAttribLocation(v8::Isolate *cx, JSWebGLProgram &program, v8::Local<v8::String> attr);
 	NIDIUM_DECL_JSCALL(getParameter);
-	JS::Value JS_getProgramParameter(JSWebGLProgram &program, GLenum param);
-	JSString * JS_getProgramInfoLog(JSContext *cx, JSWebGLProgram &program);
+	v8::Local<v8::Value> JS_getProgramParameter(JSWebGLProgram &program, GLenum param);
+	v8::Local<v8::String> JS_getProgramInfoLog(v8::Isolate *cx, JSWebGLProgram &program);
 	int32_t JS_getShaderParameter(JSWebGLShader &shader, GLenum pname);
-	JSString * JS_getShaderInfoLog(JSContext *cx, JSWebGLShader &shader);
+	v8::Local<v8::String> JS_getShaderInfoLog(v8::Isolate *cx, JSWebGLShader &shader);
 	void JS_lineWidth(double width);
 	void JS_linkProgram(JSWebGLProgram &program);
 	NIDIUM_DECL_JSCALL(pixelStorei);
 	void JS_renderbufferStorage(GLenum target, GLenum internalFormat, GLsizei width, GLsizei height);
 	void JS_scissor(GLint x, GLint y, GLsizei width, GLsizei height);
-	void JS_shaderSource(JSWebGLShader &shader, JS::HandleString source);
+	void JS_shaderSource(JSWebGLShader &shader, v8::Local<v8::String> source);
 	NIDIUM_DECL_JSCALL(texImage2D);
 	void JS_texParameteri(GLuint target, GLuint pname, GLuint param);
 	NIDIUM_DECL_JSCALL(uniform1f);
@@ -153,7 +165,7 @@ protected:
 	NIDIUM_DECL_JSCALL(vertexAttrib4fv);
 	NIDIUM_DECL_JSCALL(vertexAttribPointer);
 	void JS_viewport(GLint x, GLint y, GLint w, GLint h);
-	void JS_useProgram(JSContext *cx, JSWebGLProgram *program);
+	void JS_useProgram(v8::Isolate *cx, JSWebGLProgram *program);
 	uint32_t JS_getError();
 	void JS_swapBuffer();
 };
@@ -184,11 +196,17 @@ public:
                   ResourceType type,
                   JSWebGLRenderingContext *webglCtx)
         : m_GlIdentifier(id), m_JSCx(webglCtx->getJSContext()),
-          m_WebGLCtx(webglCtx), m_Type(type) {};
+          m_WebGLCtx(webglCtx), m_Type(type)
+    {
+        webglCtx->m_Resources.insert(this);
+    }
 
     ~WebGLResource();
 
-    virtual JSObject *getJSObject() = 0;
+    /* Deletes the object of OpenGL and forgets the context : called once */
+    void release();
+
+    virtual v8::Local<v8::Object> getJSObject() = 0;
 
     GLuint id() const
     {
@@ -198,14 +216,14 @@ public:
     void bind();
     void bindTo(GLenum target);
     void unbind();
-    void static Unbind(JS::HandleObject JSGLCtx, ResourceType type);
-    void static UnbindFrom(JSContext *cx,
-                           JS::HandleObject JSGLCtx,
+    void static Unbind(v8::Local<v8::Object> JSGLCtx, ResourceType type);
+    void static UnbindFrom(v8::Isolate *cx,
+                           v8::Local<v8::Object> JSGLCtx,
                            ResourceType type,
                            GLenum target);
 
     GLuint m_GlIdentifier;
-    JSContext *m_JSCx;
+    v8::Isolate *m_JSCx;
     JSWebGLRenderingContext *m_WebGLCtx;
     ResourceType m_Type;
 
@@ -217,7 +235,7 @@ public:
     class JS##NAME : public ClassMapper<JS##NAME>   \
     {                                               \
     public:                                         \
-        static void RegisterObject(JSContext *cx) { \
+        static void RegisterObject(v8::Isolate *cx) { \
             JS##NAME::ExposeClass<0>(cx, #NAME);    \
         }                                           \
     };
@@ -228,10 +246,10 @@ public:
     public:                                         \
         JS##NAME(GLuint id, JSWebGLRenderingContext *webglCtx) : \
             WebGLResource(id, TYPE, webglCtx) {} \
-        static void RegisterObject(JSContext *cx) { \
+        static void RegisterObject(v8::Isolate *cx) { \
             JS##NAME::ExposeClass<0>(cx, #NAME);    \
         }                                           \
-        virtual JSObject *getJSObject() override { \
+        virtual v8::Local<v8::Object> getJSObject() override { \
             return ClassMapper<JS##NAME>::getJSObject(); \
         } \
     };
@@ -252,12 +270,12 @@ public:
 
     virtual ~JSWebGLShader();
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLShader::ExposeClass<0>(cx, "WebGLShader");
     }
 
-    void setShaderSource(JS::HandleString str);
+    void setShaderSource(v8::Local<v8::String> str);
     void freeShaderSource();
 
     const char *getShaderSource()
@@ -270,7 +288,7 @@ public:
         return static_cast<Graphics::CanvasContext::shaderType>(m_ShaderData.type);
     }
 
-    virtual JSObject *getJSObject() override {
+    virtual v8::Local<v8::Object> getJSObject() override {
         return ClassMapper<JSWebGLShader>::getJSObject();
     }
 private:
@@ -283,8 +301,8 @@ private:
 class JSWebGLActiveInfo : public ClassMapper<JSWebGLActiveInfo>
 {
 public:
-    JSObject *createObject(JSContext *cx, GLint csize, GLenum ctype, const char *cname);
-    static void RegisterObject(JSContext *cx) {
+    v8::Local<v8::Object> createObject(v8::Isolate *cx, GLint csize, GLenum ctype, const char *cname);
+    static void RegisterObject(v8::Isolate *cx) {
         JSWebGLActiveInfo::ExposeClass<0>(cx, "WebGLActiveInfo");
     }
 };
@@ -300,7 +318,7 @@ public:
         return m_Location;
     }
 
-    static void RegisterObject(JSContext *cx) {
+    static void RegisterObject(v8::Isolate *cx) {
         JSWebGLUniformLocation::ExposeClass<0>(cx, "WebGLUniformLocation");
     }
 private:
