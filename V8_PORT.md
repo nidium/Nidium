@@ -14,7 +14,8 @@ What passes, which is what `master` passes with SpiderMonkey at the commit this 
 
 - macOS (`cmake --preset release`: audio and video, Stylo, WebGL 1 and 2 on ANGLE, WebGPU on Dawn):
   - the 152 server tests and 367 of the 369 frontend ones (the two that compare screenshots, known on
-    `master`), also with `NIDIUM_V8_FLAGS="--gc-interval=300"`; 8 of them are new (`JS/JS_ctypes.js`);
+    `master`), also with `NIDIUM_V8_FLAGS="--gc-interval=300"`, and with `NIDIUM_VERIFY_REDRAW=1` (no
+    mismatch); 8 of them are new (`JS/JS_ctypes.js`);
   - the gtest targets (124 and 67), and a frontend with its scripts in the executable (`NIDIUM_EMBED`);
   - `tests/dom/run.sh`: `interact` 61/61, `display` 209/211 on `display.js` and 207/209 with
     `NIDIUM_DISPLAY=stylo` (the two that fail are two checks of the scroll of a gesture, which fail the same
@@ -22,15 +23,19 @@ What passes, which is what `master` passes with SpiderMonkey at the commit this 
     WebGPU), `wpt` (3 files better, none worse);
   - `tests/webgl/run.sh`: 903 of the 940 pages of WebGL 1 and 1932 of the 2072 of WebGL 2 pass every check,
     no page passes less than `cts.expected` and `cts2.expected` say (7 pass more in each, not looked at);
-  - the build with everything on the OpenGL of the system, which has the WebGL binding of 2016
-    (`JSWebGLLegacy`): 367 of the 369 frontend tests. The one with Skia on OpenGL and WebGL through ANGLE
-    builds, its tests weren't run;
-  - ASan and UBSan (`cmake --preset sanitize`): the server tests and the gtest targets, without a report.
+  - the two OpenGL builds, the one with everything on the OpenGL of the system, which has the WebGL binding
+    of 2016 (`JSWebGLLegacy`), and the one with Skia on OpenGL and WebGL through ANGLE: 367 of the 369
+    frontend tests each;
+  - ASan and UBSan (`cmake --preset sanitize`): the server tests and the gtest targets, without a report;
+  - the debug V8 (`cmake --preset debug`: the checks of its API, a handle without a scope, the wrong
+    isolate...): the server tests, also with `--gc-interval=200`, `--stress-compaction`,
+    `--stress-incremental-marking --verify-heap` and `--stress-scavenge=50`, and the frontend tests, also with
+    `--stress-compaction`. Nothing aborts, the same tests pass.
 - Linux (Ubuntu 26.04 arm64, clang 21, libstdc++; the frontend under Xvfb with the OpenGL of Mesa): the 152
   server tests, and 335 of the 343 frontend ones. The 8 are the ones `ROADMAP.md` has for Linux (the two
   screenshots, `WebGL points & lines`, five of the composition).
 
-Not done: the debug V8 and its other stress flags, `NIDIUM_VERIFY_REDRAW`, the thread sanitizer and the
+Not done: the thread sanitizer and the
 sanitized frontend, `tests/dom` and the Vulkan build on Linux, Stylo on Linux (it wasn't tried there with
 SpiderMonkey either), an application that plays what a library decodes on the audio thread (`onde-vue`: the
 test of `AV/Graph.js` passes). SpiderMonkey is still fetched and built, for the sources of ICU Skia compiles
