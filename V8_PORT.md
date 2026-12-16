@@ -6,27 +6,35 @@ is said of V8 was checked in the sources of its 15.9 branch unless a line says "
 ## Where it is (2026-12-16)
 
 The measure on a small processor (step 1) was put off: the implementation is written first, the two engines are
-compared after. Steps 2 to 6 are done on macOS: `cmake --preset release` builds
-`nidium.app` and `nidium-server` on V8 15.9.128 (a monolith built with the compiler of Xcode, pointer
-compression, no sandbox), with everything the SpiderMonkey build has there: audio and video, Stylo, WebGL 1 and
-2 on ANGLE, WebGPU on Dawn.
+compared after. Steps 2 to 6 are done, and of step 7 what makes the comparison possible: both products build
+and pass their tests on V8 15.9.128 (a monolith built with the compiler of the system, pointer compression, no
+sandbox), on macOS and on Linux, with everything the SpiderMonkey build has there.
 
 What passes, which is what `master` passes with SpiderMonkey at the commit this branch started from:
 
-- the 152 server tests and 367 of the 369 frontend ones (the two that compare screenshots, known on `master`),
-  also with `NIDIUM_V8_FLAGS="--gc-interval=300"`; 8 of them are new (`JS/JS_ctypes.js`);
-- the gtest targets (124 and 67), and a frontend with its scripts in the executable (`NIDIUM_EMBED`);
-- `tests/dom/run.sh`: `interact` 61/61, `display` 209/211 on `display.js` and 207/209 with
-  `NIDIUM_DISPLAY=stylo` (the two that fail are two checks of the scroll of a gesture, which fail the same way
-  with SpiderMonkey on this machine), `targets` (React, Vue, the single file components, three.js on WebGPU),
-  `wpt` (3 files better, none worse);
-- `tests/webgl/run.sh`: 903 of the 940 pages of WebGL 1 and 1932 of the 2072 of WebGL 2 pass every check, no
-  page passes less than `cts.expected` and `cts2.expected` say (7 pass more in each, not looked at).
+- macOS (`cmake --preset release`: audio and video, Stylo, WebGL 1 and 2 on ANGLE, WebGPU on Dawn):
+  - the 152 server tests and 367 of the 369 frontend ones (the two that compare screenshots, known on
+    `master`), also with `NIDIUM_V8_FLAGS="--gc-interval=300"`; 8 of them are new (`JS/JS_ctypes.js`);
+  - the gtest targets (124 and 67), and a frontend with its scripts in the executable (`NIDIUM_EMBED`);
+  - `tests/dom/run.sh`: `interact` 61/61, `display` 209/211 on `display.js` and 207/209 with
+    `NIDIUM_DISPLAY=stylo` (the two that fail are two checks of the scroll of a gesture, which fail the same
+    way with SpiderMonkey on this machine), `targets` (React, Vue, the single file components, three.js on
+    WebGPU), `wpt` (3 files better, none worse);
+  - `tests/webgl/run.sh`: 903 of the 940 pages of WebGL 1 and 1932 of the 2072 of WebGL 2 pass every check,
+    no page passes less than `cts.expected` and `cts2.expected` say (7 pass more in each, not looked at);
+  - the build with everything on the OpenGL of the system, which has the WebGL binding of 2016
+    (`JSWebGLLegacy`): 367 of the 369 frontend tests. The one with Skia on OpenGL and WebGL through ANGLE
+    builds, its tests weren't run;
+  - ASan and UBSan (`cmake --preset sanitize`): the server tests and the gtest targets, without a report.
+- Linux (Ubuntu 26.04 arm64, clang 21, libstdc++; the frontend under Xvfb with the OpenGL of Mesa): the 152
+  server tests, and 335 of the 343 frontend ones. The 8 are the ones `ROADMAP.md` has for Linux (the two
+  screenshots, `WebGL points & lines`, five of the composition).
 
-Not done of these steps: the sanitizers, the debug V8 and its other stress flags, `NIDIUM_VERIFY_REDRAW`, the
-two OpenGL builds (which have no WebGL until `JSWebGLLegacy` is ported or removed, step 7), an application
-that plays what a library decodes on the audio thread (`onde-vue`: the test of `AV/Graph.js` passes). Step 7
-(Linux, the packages, SpiderMonkey out, the documentation) is next, then the comparison.
+Not done: the debug V8 and its other stress flags, `NIDIUM_VERIFY_REDRAW`, the thread sanitizer and the
+sanitized frontend, `tests/dom` and the Vulkan build on Linux, Stylo on Linux (it wasn't tried there with
+SpiderMonkey either), an application that plays what a library decodes on the audio thread (`onde-vue`: the
+test of `AV/Graph.js` passes). SpiderMonkey is still fetched and built, for the sources of ICU Skia compiles
+(step 7), and nothing of it is linked. What is left of step 7 comes after the comparison, which decides.
 
 How it was done, for what is left:
 
@@ -87,6 +95,25 @@ What turned out otherwise than planned:
 - `ctypes` is `Binding/JSCTypes.cpp` (see its header for what is there). An array is a typed array with
   `address()`, an integer of 64 bits a number, and a number that doesn't fit its type wraps where js-ctypes
   threw. It links the libffi of the system.
+- Native objects are freed with their cell, in any order, where SpiderMonkey let a finalizer read an object
+  that was already finalized more often than not. The WebGL binding of 2016 did: a resource deleted its object
+  of OpenGL through a pointer to its context. The context knows its resources now, and the first to go tells
+  the others (`WebGLResource::release()`). Anything that keeps a plain pointer to another native object is to
+  look at the same way.
+- Sanitizers: V8 isn't instrumented and has the containers of the same C++ library, so the annotations of a
+  `std::vector` are sometimes made and sometimes not, which ASan reports in code that is all V8's: a sanitized
+  build doesn't check them (`__asan_default_options()` in `NidiumJS.cpp`). On Linux, where ASan detects the use
+  of a stack after a return by default, `detect_stack_use_after_return=0` will be needed too: the collector
+  scans the stack for handles, and wouldn't find the ones ASan moved to its own (not tried).
+- The server loads CoreFoundation now (the time zones of V8's abseil), which sets a variable of the
+  environment before `main()`: `third-party/setproctitle` took any string of the environment for a part of its
+  area, on the stack or not, and cleared what was between (found with ASan, whose heap is above the stack).
+- V8 on Linux, with the clang and the libstdc++ of the distribution: `tools/v8/build.sh` makes a directory laid
+  out as the clang of Chromium (the runtime library where the build files look for it, `clang` and `clang++`
+  going through `cc.sh`, which the assembly files don't otherwise), adds an include libstdc++ needs to one
+  header, and `cc.sh` drops the relocations only lld reads (CREL).
+- `tools/v8/fixup.py` fixed what the compiler said in a generated file, which the next build from nothing wrote
+  again: it leaves what is under a build directory alone.
 
 Differences an application can see, so far: a function inside a cloned object throws (the function itself is
 still cloned, for `Thread`); the text of error messages and of `error.stack`; `DebuggerCompartment` and the
@@ -369,12 +396,17 @@ Done:
 
 ### 7. Linux, packages, and SpiderMonkey out (M)
 
-The Linux build (133 server tests, 298 of the 308 frontend ones), with Vulkan too, and on the Cortex-A72. `JSWebGLLegacy`
-ported or removed. `tools/package.py`, `NIDIUM_EMBED`. Remove `tools/mozjs`, `cbindgen` and the note about three
-Rust libraries; libffi stays, for `ctypes`. `BINARY_SIZE.md` measured
-again. The SpiderMonkey section of `CLAUDE.md` written again as the rules of V8 (scopes, no handle outside of an
-entry, an inner `HandleScope` in a native that loops, traced references, what a destructor may touch), and
-`docs/apps`.
+Done: the Linux build of both products (see "Where it is"), `JSWebGLLegacy` ported (to compare with the
+generated binding on Linux before it's removed), `NIDIUM_EMBED`, the documentation of `ctypes`.
+
+Left, once it's decided: the Vulkan build and the Cortex-A72; `tools/package.py`; remove `tools/mozjs`,
+`cbindgen` and the note about three Rust libraries (libffi stays, for `ctypes`). Skia compiles the bidi files
+of ICU from the sources that come with SpiderMonkey, and loads the ICU of the system on Linux for the
+boundaries: V8 has a whole ICU in its library, with its data, which Skia could use on both instead
+(`SkUnicodes::ICU`), and the patch of the tokenizer of CoreFoundation would go. `NIDIUM_JS_PERF` becomes
+`--perf-prof`. `BINARY_SIZE.md` measured again. The SpiderMonkey section of `CLAUDE.md` written again as the
+rules of V8 (scopes, no handle outside of an entry, an inner `HandleScope` in a native that loops, traced
+references, what a destructor may touch), and the rest of `docs/apps`.
 
 Then compare, on the Cortex-A72 first and on the Mac: the pages of Onde as they were measured there,
 `tests/dom/run.sh bench`, `tests/bench`, the memory of `dom-showcase`, the time to start. That's where
