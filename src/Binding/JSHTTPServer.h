@@ -65,8 +65,8 @@ class JSHTTPServer : public ClassMapper<JSHTTPServer>,
                      public Net::HTTPServer
 {
 public:
-    static JSHTTPServer *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSHTTPServer *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     JSHTTPServer(uint16_t port,
                  const char *ip = "0.0.0.0");
@@ -81,7 +81,7 @@ public:
                         size_t len) override;
     virtual bool onEnd(Net::HTTPClientConnection *client) override;
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 };
 // }}}
 

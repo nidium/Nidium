@@ -15,7 +15,7 @@ namespace Binding {
 
 
 //  {{{ Implementation
-bool JSDebug::JS_serialize(JSContext *cx, JS::CallArgs &args)
+bool JSDebug::JS_serialize(v8::Isolate *cx, JSCallArgs &args)
 {
     uint64_t *data;
     size_t data_len;
@@ -25,12 +25,11 @@ bool JSDebug::JS_serialize(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    JS::RootedObject arraybuffer(
-        cx, JSUtils::NewArrayBufferWithCopiedContents(cx, data_len, data));
+    v8::Local<v8::Object> arraybuffer = JSUtils::NewArrayBufferWithCopiedContents(cx, data_len, data);
 
     free(data);
 
-    if (!arraybuffer) {
+    if (arraybuffer.IsEmpty()) {
         return false;
     }
 
@@ -39,42 +38,45 @@ bool JSDebug::JS_serialize(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSDebug::JS_unserialize(JSContext *cx, JS::CallArgs &args)
+bool JSDebug::JS_unserialize(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedObject objdata(cx);
+    v8::Local<v8::Object> objdata;
     uint32_t offset = 0;
 
     if (!ConvertArgs(cx, args, 1, &objdata, &offset)) {
         return false;
     }
 
-    if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-        JS_ReportErrorUTF8(cx, "unserialize() invalid data (not an ArrayBuffer)");
+    if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+        JSUtils::ReportError(cx, "unserialize() invalid data (not an ArrayBuffer)");
         return false;
     }
-    uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+    uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
     
 
-    JS::RootedValue inval(cx);
+    v8::Local<v8::Value> inval;
 
     if (offset >= len) {
-        JS_ReportErrorUTF8(cx, "unserialize() offset overflow");
+        JSUtils::ReportError(cx, "unserialize() offset overflow");
         return false;
     }
 
     // The buffer could be moved by the GC while it's read
     std::string data;
     {
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-        uint8_t *ptr = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *ptr = JSUtils::BufferData(objdata);
         data.assign(reinterpret_cast<char *>(ptr) + offset, len - offset);
     }
 
-    if (!JSUtils::ReadStructuredClone(cx, data.data(), data.length(), &inval,
-                                      NidiumJS::GetObject(cx))) {
-        JS_ClearPendingException(cx);
-        JS_ReportErrorUTF8(cx, "unserialize() invalid data");
+    bool read;
+    {
+        JSAutoCatch tc(cx);
+        read = JSUtils::ReadStructuredClone(cx, data.data(), data.length(),
+                                            &inval, NidiumJS::GetObject(cx));
+    }
+
+    if (!read) {
+        JSUtils::ReportError(cx, "unserialize() invalid data");
         return false;
     }
 
@@ -98,7 +100,7 @@ JSFunctionSpec *JSDebug::ListMethods()
 }
 
 // {{{ Registration
-void JSDebug::RegisterObject(JSContext *cx)
+void JSDebug::RegisterObject(v8::Isolate *cx)
 {
     JSDebug::ExposeClass(cx, "NidiumDebug");
     JSDebug::CreateUniqueInstance(cx, new JSDebug(), "Debug");

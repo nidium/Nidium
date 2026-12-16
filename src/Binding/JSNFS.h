@@ -16,7 +16,7 @@ namespace Binding {
 class JSNFS : public Nidium::IO::NFS
 {
 public:
-    JSNFS(JSContext *cx);
+    JSNFS(v8::Isolate *cx);
     bool writeFile(const char *name_utf8,
                    size_t name_len,
                    char *content,
@@ -27,7 +27,7 @@ private:
     void initRoot();
     struct
     {
-        JSContext *cx;
+        v8::Isolate *cx;
     } m_JS;
 };
 

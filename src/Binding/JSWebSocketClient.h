@@ -18,22 +18,22 @@ namespace Binding {
 class JSWebSocket : public ClassMapper<JSWebSocket>, public Nidium::Core::Messages
 {
 public:
-    JSWebSocket(JSContext *cx, const char *host,
+    JSWebSocket(v8::Isolate *cx, const char *host,
                 unsigned short port,
                 const char *path,
                 bool ssl = false,
                 bool verifyCertificate = true);
     virtual ~JSWebSocket();
     bool start();
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
     void onMessage(const Nidium::Core::SharedMessages::Message &msg);
 
     Nidium::Net::WebSocketClient *ws() const
     {
         return m_WebSocketClient;
     }
-    static JSWebSocket *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSWebSocket *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     static JSFunctionSpec *ListMethods();
 protected:

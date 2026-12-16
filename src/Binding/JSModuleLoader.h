@@ -38,13 +38,17 @@ namespace Binding {
 
     Files are read at once when their scheme allows it (the import is then
     done when the call returns, unless a module awaits), through messages
-    otherwise (http) : the engine asks for the imports of a module once it
-    has it, each file is fetched once.
+    otherwise (http), each file once.
+
+    V8 links a module with everything it imports in one call, which can't
+    wait : the loader reads what a module imports as soon as it has it, and
+    only gives the engine a graph (a main module, an import()) once every
+    file of it is there.
 */
 class JSModuleLoader
 {
 public:
-    explicit JSModuleLoader(JSContext *cx);
+    explicit JSModuleLoader(v8::Isolate *cx);
     ~JSModuleLoader();
 
     /*
@@ -64,7 +68,7 @@ public:
         For every context : the ones without loader (the threads) then
         report a clear error
     */
-    static void InstallHooks(JSContext *cx);
+    static void InstallHooks(v8::Isolate *cx);
 
     /* Called when a file read through messages is there (or failed) */
     void fetched(const std::string &key);
@@ -87,77 +91,85 @@ public:
         A module of nidium that is imported by its name (import OS from "OS") :
         |callback| makes the object it exports, once per context
     */
-    typedef JSObject *(*NativeCallback)(JSContext *cx);
+    typedef v8::Local<v8::Object> (*NativeCallback)(v8::Isolate *cx);
     static void RegisterNative(const char *name, NativeCallback callback);
     static NativeCallback FindNative(const std::string &name);
 
+    /* An error of the loader, or what the engine threw */
+    struct Failure
+    {
+        v8::Local<v8::Value> error;
+        v8::Local<v8::Message> message;
+    };
+
 private:
     class Fetch;
-    struct Request;
+    /* A module the engine has */
+    struct Module;
+    /* What is loaded for one main module or one import() */
+    struct Graph;
 
-    static bool LoadHook(JSContext *cx,
-                         JS::Handle<JSScript *> referrer,
-                         JS::Handle<JSObject *> moduleRequest,
-                         JS::Handle<JS::Value> hostDefined,
-                         JS::Handle<JS::Value> payload,
-                         uint32_t lineNumber,
-                         JS::ColumnNumberOneOrigin columnNumber);
-    static bool MetadataHook(JSContext *cx,
-                             JS::Handle<JSObject *> module,
-                             JS::Handle<JSObject *> meta);
-    static bool OnMainLoaded(JSContext *cx, JS::Handle<JS::Value> hostDefined);
-    static bool OnMainRejected(JSContext *cx,
-                               JS::Handle<JS::Value> hostDefined,
-                               JS::Handle<JS::Value> error);
-    static bool OnDynamicLoaded(JSContext *cx,
-                                JS::Handle<JS::Value> hostDefined);
-    static bool OnDynamicRejected(JSContext *cx,
-                                  JS::Handle<JS::Value> hostDefined,
-                                  JS::Handle<JS::Value> error);
+    static v8::MaybeLocal<v8::Promise>
+    ImportHook(v8::Local<v8::Context> context,
+               v8::Local<v8::Data> hostDefined,
+               v8::Local<v8::Value> referrer,
+               v8::Local<v8::String> specifier,
+               v8::Local<v8::FixedArray> attributes);
+    static void MetaHook(v8::Local<v8::Context> context,
+                         v8::Local<v8::Module> module,
+                         v8::Local<v8::Object> meta);
+    static v8::MaybeLocal<v8::Module>
+    ResolveHook(v8::Local<v8::Context> context,
+                size_t index,
+                v8::Local<v8::Module> referrer);
+    static v8::MaybeLocal<v8::Promise>
+    SyntheticSteps(v8::Local<v8::Context> context,
+                   v8::Local<v8::Module> module);
+    static void FinishDynamic(void *data);
+    static void OnDynamicFulfilled(const v8::FunctionCallbackInfo<v8::Value> &info);
+    static void OnDynamicRejected(const v8::FunctionCallbackInfo<v8::Value> &info);
 
-    bool load(JSContext *cx,
-              JS::Handle<JSScript *> referrer,
-              JS::Handle<JSObject *> moduleRequest,
-              JS::Handle<JS::Value> payload);
+    /* The module of |location| for |graph|, now or when its file is there */
+    void require(const std::shared_ptr<Graph> &graph, const Location &location);
+    /* What |module| imports, for |graph| */
+    void walk(const std::shared_ptr<Graph> &graph, Module *module);
+    /* Links and runs the graph once nothing of it is missing */
+    void settle(const std::shared_ptr<Graph> &graph);
+    void fail(const std::shared_ptr<Graph> &graph, const Failure &failure);
+    bool link(Module *module, Failure *failure, v8::Local<v8::Promise> *promise);
 
-    /* Gives the module to the engine, for one request */
-    bool finish(JSContext *cx,
-                JS::Handle<JSScript *> referrer,
-                JS::Handle<JSObject *> moduleRequest,
-                JS::Handle<JS::Value> payload,
-                JS::Handle<JSObject *> module);
-
-    bool resolve(JSContext *cx,
-                 const std::string &specifier,
+    bool resolve(const std::string &specifier,
                  const std::string &referrer,
                  bool json,
-                 Location *out);
+                 Location *out,
+                 std::string *error);
     bool resolvePackage(const std::string &name,
                         const std::string &fromDir,
                         std::string *out);
 
-    JSObject *compile(JSContext *cx,
-                      const char *data,
-                      size_t len,
-                      const Location &location);
+    Module *compile(const char *data,
+                    size_t len,
+                    const Location &location,
+                    bool keep,
+                    Failure *failure);
 
-    bool nativeExports(JSContext *cx,
-                       const Location &location,
-                       JS::MutableHandleValue exports);
-    JSObject *loadNative(JSContext *cx, const Location &location);
+    bool nativeExports(const Location &location,
+                       v8::Local<v8::Object> *exports,
+                       Failure *failure);
+    Module *loadNative(const Location &location, Failure *failure);
 
-    JSObject *lookup(JSContext *cx, const std::string &key);
-    bool remember(JSContext *cx,
-                  const std::string &key,
-                  JS::Handle<JSObject *> module);
+    Module *add(v8::Local<v8::Module> module, const Location &location, bool keep);
+    Module *lookup(const std::string &key);
+    Module *find(v8::Local<v8::Module> module);
 
-    JSContext *m_Cx;
-    /* A Map : location -> module */
-    JS::PersistentRootedObject m_Registry;
+    v8::Isolate *m_Cx;
+    /* By location */
+    std::unordered_map<std::string, std::unique_ptr<Module>> m_Registry;
+    /* The inline ones, which have no location to be imported by */
+    std::vector<std::unique_ptr<Module>> m_Inline;
+    /* All of them, by the hash the engine gives a module */
+    std::unordered_multimap<int, Module *> m_ByHash;
     std::unordered_map<std::string, std::unique_ptr<Fetch>> m_Fetches;
-    /* What the native modules that were imported export, by location */
-    std::unordered_map<std::string, std::unique_ptr<JS::PersistentRootedValue>>
-        m_Natives;
     /* The shared libraries that were opened, closed with the loader */
     std::vector<void *> m_Libraries;
 };

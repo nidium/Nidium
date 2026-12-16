@@ -55,28 +55,28 @@ target_link_libraries(apenetwork PRIVATE nidium-options)
 
 # The V8 port : what isn't ported yet. A file goes back to core_sources once it is.
 set(core_sources_not_ported
-    Binding/JSDB.cpp
-    Binding/JSStyleNode.cpp
     Binding/JSStylo.cpp
+)
+
+set(core_sources
+    Binding/JSStyleNode.cpp
+    Binding/JSThread.cpp
+    Binding/JSVM.cpp
+    Binding/JSWeb.cpp
+    Binding/JSDB.cpp
     Binding/JSDebug.cpp
-    Binding/JSDebugger.cpp
-    Binding/JSFile.cpp
     Binding/JSFS.cpp
+    Binding/JSFile.cpp
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
     Binding/JSModuleLoader.cpp
     Binding/JSNFS.cpp
     Binding/JSOS.cpp
     Binding/JSProcess.cpp
-    Binding/JSWeb.cpp
     Binding/JSSocket.cpp
     Binding/JSStream.cpp
-    Binding/JSThread.cpp
-    Binding/JSVM.cpp
     Binding/JSWebSocket.cpp
-    Binding/JSWebSocketClient.cpp)
-
-set(core_sources
+    Binding/JSWebSocketClient.cpp
     Binding/JSConsole.cpp
     Binding/JSEvents.cpp
     Binding/JSGlobal.cpp

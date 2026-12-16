@@ -24,7 +24,7 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ JSBinding
-JSWebSocket::JSWebSocket(JSContext *cx,
+JSWebSocket::JSWebSocket(v8::Isolate *cx,
                          const char *host,
                          unsigned short port,
                          const char *path,
@@ -37,7 +37,7 @@ JSWebSocket::JSWebSocket(JSContext *cx,
         verifyCertificate);
 
     if (!ret) {
-        JS::WarnUTF8(cx, "Failed to connect to WS endpoint\n");
+        JSUtils::ReportWarning(cx, "Failed to connect to WS endpoint\n");
         return;
     }
 
@@ -46,33 +46,33 @@ JSWebSocket::JSWebSocket(JSContext *cx,
 
 void JSWebSocket::onMessage(const Core::SharedMessages::Message &msg)
 {
-    JSContext *cx = m_Cx;
+    v8::Isolate *cx = m_Cx;
 
-    JS::RootedValue oncallback(cx);
-    JS::RootedValue val(cx);
+    v8::Local<v8::Value> oncallback;
+    v8::Local<v8::Value> val;
 
     switch (msg.event()) {
         case NIDIUM_EVENT(WebSocketClient,
                           WebSocketClient::kEvents_ClientFrame): {
-            JS::RootedValueArray<1> arg(cx);
+            v8::Local<v8::Value> arg[1];
 
             const char *data = static_cast<const char *>(msg.m_Args[2].toPtr());
             int len          = msg.m_Args[3].toInt();
             bool binary      = msg.m_Args[4].toBool();
 
-            JS::RootedObject obj(m_Cx, this->getJSObject());
-            if (JS_GetProperty(m_Cx, obj, "onmessage", &oncallback)
-                && JS_TypeOfValue(m_Cx, oncallback) == JSTYPE_FUNCTION) {
+            v8::Local<v8::Object> obj = this->getJSObject();
+            if (JSUtils::GetProperty(m_Cx, obj, "onmessage", &oncallback)
+                && oncallback->IsFunction()) {
 
-                JS::RootedValue jdata(cx);
-                JS::RootedObject event(m_Cx, JS_NewPlainObject(m_Cx));
+                v8::Local<v8::Value> jdata;
+                v8::Local<v8::Object> event = JSUtils::NewObject(m_Cx);
 
                 JSUtils::StrToJsval(m_Cx, data, len, &jdata,
                                     !binary ? "utf8" : NULL);
 
                 NIDIUM_JSOBJ_SET_PROP(event, "data", jdata);
 
-                arg[0].setObjectOrNull(event);
+                arg[0] = JSUtils::ObjectOrNullValue(cx, event);
 
                 JSUtils::CallFunctionValue(m_Cx, obj, oncallback, arg, &val);
             }
@@ -81,17 +81,17 @@ void JSWebSocket::onMessage(const Core::SharedMessages::Message &msg)
         }
         case NIDIUM_EVENT(WebSocketClient,
                           WebSocketClient::kEvents_ClientConnect): {
-            JS::RootedObject obj(cx, this->getJSObject());
+            v8::Local<v8::Object> obj = this->getJSObject();
 
-            JSOBJ_CALLFUNCNAME(obj, "onopen", JS::HandleValueArray::empty());
+            JSOBJ_CALLFUNCNAME(obj, "onopen", JSCallValues());
 
             break;
         }
         case NIDIUM_EVENT(WebSocketClient,
                           WebSocketClient::kEvents_ClientClose): {
-            JS::RootedObject obj(cx, this->getJSObject());
+            v8::Local<v8::Object> obj = this->getJSObject();
 
-            JSOBJ_CALLFUNCNAME(obj, "onclose", JS::HandleValueArray::empty());
+            JSOBJ_CALLFUNCNAME(obj, "onclose", JSCallValues());
 
             this->unroot();
 
@@ -110,11 +110,11 @@ JSWebSocket::~JSWebSocket()
 
 // {{{ Implementation
 
-bool JSWebSocket::JS_send(JSContext *cx, JS::CallArgs &args)
+bool JSWebSocket::JS_send(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (args[0].isString()) {
+    if (args[0]->IsString()) {
         JSAutoByteString cdata;
-        JS::RootedString str(cx, args[0].toString());
+        v8::Local<v8::String> str = args[0].As<v8::String>();
         cdata.encodeUtf8(cx, str);
 
         this->ws()->write(reinterpret_cast<unsigned char *>(cdata.ptr()),
@@ -122,28 +122,25 @@ bool JSWebSocket::JS_send(JSContext *cx, JS::CallArgs &args)
 
         args.rval().setInt32(0);
 
-    } else if (args[0].isObject()) {
-        JSObject *objdata = args[0].toObjectOrNull();
+    } else if (args[0]->IsObject()) {
+        v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[0]);
 
-        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-            JS_ReportErrorUTF8(cx,
+        if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+            JSUtils::ReportError(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+        uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
 
-        bool shared;
-        JS::AutoCheckCannotGC nogc;
-
-        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JSUtils::BufferData(objdata);
 
         this->ws()->write(static_cast<unsigned char *>(data), len, true);
 
         args.rval().setInt32(0);
 
     } else {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx,
             "write() invalid data (must be either a string or an ArrayBuffer)");
         return false;
@@ -152,25 +149,25 @@ bool JSWebSocket::JS_send(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSWebSocket::JS_close(JSContext *cx, JS::CallArgs &args)
+bool JSWebSocket::JS_close(v8::Isolate *cx, JSCallArgs &args)
 {
     this->ws()->close();
 
     return true;
 }
 
-bool JSWebSocket::JS_ping(JSContext *cx, JS::CallArgs &args)
+bool JSWebSocket::JS_ping(v8::Isolate *cx, JSCallArgs &args)
 {
     this->ws()->ping();
 
     return true;
 }
-JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
-    JS::HandleObject obj)
+JSWebSocket *JSWebSocket::Constructor(v8::Isolate *cx, JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
 
-    JS::RootedString url(cx);
-    JS::RootedObject options(cx);
+    v8::Local<v8::String> url;
+    v8::Local<v8::Object> options;
     bool verifyCertificate = true;
 
     if (!ConvertArgs(cx, args, 1, &url)) {
@@ -179,15 +176,15 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
 
     // new WebSocket(url [, protocol] [, options]). The protocol isn't used
     for (unsigned i = 1; i < args.length() && i < 3; i++) {
-        if (args[i].isObject()) {
-            options = &args[i].toObject();
+        if (args[i]->IsObject()) {
+            options = args[i].As<v8::Object>();
         }
     }
 
     NIDIUM_JS_INIT_OPT();
     NIDIUM_JS_GET_OPT_TYPE(options, "rejectUnauthorized", Boolean)
     {
-        verifyCertificate = __curopt.toBoolean();
+        verifyCertificate = __curopt->IsTrue();
     }
 
     JSAutoByteString curl(cx, url);
@@ -216,7 +213,7 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
     if (Net::HTTP::ParseURI(durl, curl.length(), host, &port, path, prefix,
                             default_port)
         == -1) {
-        JS_ReportErrorUTF8(cx, "Invalid WebSocketServer URI : %s", durl);
+        JSUtils::ReportError(cx, "Invalid WebSocketServer URI : %s", durl);
         free(path);
         free(host);
         free(durl);
@@ -251,7 +248,7 @@ JSFunctionSpec * JSWebSocket::ListMethods()
     return funcs;
 }
 
-void JSWebSocket::RegisterObject(JSContext *cx)
+void JSWebSocket::RegisterObject(v8::Isolate *cx)
 {
     JSWebSocket::ExposeClass<1>(cx, "WebSocket");
 }

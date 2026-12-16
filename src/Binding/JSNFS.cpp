@@ -20,7 +20,7 @@ using Nidium::IO::NFSTree;
 namespace Nidium {
 namespace Binding {
 
-JSNFS::JSNFS(JSContext *cx) : IO::NFS()
+JSNFS::JSNFS(v8::Isolate *cx) : IO::NFS()
 {
     m_JS.cx = cx;
 }

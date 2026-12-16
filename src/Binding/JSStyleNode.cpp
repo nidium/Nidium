@@ -10,7 +10,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <js/ForOfIterator.h>
 
 #include "Binding/JSGlobal.h"
 #include "Binding/JSUtils.h"
@@ -25,11 +24,11 @@ namespace Binding {
 namespace {
 
 /* A string of JS as UTF-8, or false with an exception */
-bool ToText(JSContext *cx, JS::HandleValue value, std::string *out)
+bool ToText(v8::Isolate *cx, v8::Local<v8::Value> value, std::string *out)
 {
-    JS::RootedString string(cx, JS::ToString(cx, value));
+    v8::Local<v8::String> string = JSUtils::ToString(cx, value);
 
-    if (!string) {
+    if (string.IsEmpty()) {
         return false;
     }
 
@@ -48,7 +47,7 @@ bool ToText(JSContext *cx, JS::HandleValue value, std::string *out)
     The selector of a text : parsed once, the applications ask the same ones again and again.
     Null with a SyntaxError when it isn't one.
 */
-std::shared_ptr<const Selector> SelectorOf(JSContext *cx, JS::HandleValue value)
+std::shared_ptr<const Selector> SelectorOf(v8::Isolate *cx, v8::Local<v8::Value> value)
 {
     static std::unordered_map<std::string, std::shared_ptr<const Selector>> *cache
         = new std::unordered_map<std::string, std::shared_ptr<const Selector>>();
@@ -85,29 +84,30 @@ std::shared_ptr<const Selector> SelectorOf(JSContext *cx, JS::HandleValue value)
 
 } // namespace
 
-JSObject *JSStyleNode::ObjectOf(const Node *node)
+v8::Local<v8::Object> JSStyleNode::ObjectOf(const Node *node)
 {
     JSStyleNode *native = node ? static_cast<JSStyleNode *>(node->m_UserData) : nullptr;
 
-    return native ? native->getJSObject() : nullptr;
+    return native ? native->getJSObject() : v8::Local<v8::Object>();
 }
 
-void JSStyleNode::SetNode(JS::MutableHandleValue vp, const Node *node)
+void JSStyleNode::SetNode(JSRval vp, const Node *node)
 {
     vp.setObjectOrNull(ObjectOf(node));
 }
 
-void JSStyleNode::jsTrace(class JSTracer *trc)
+void JSStyleNode::jsTrace(JSTracer *trc)
 {
     auto trace = [trc](Node *node) {
         JSStyleNode *native = node ? static_cast<JSStyleNode *>(node->m_UserData) : nullptr;
 
-        if (native && native->m_Instance) {
-            JS::TraceEdge(trc, &native->m_Instance.heap(), "StyleNode");
+        if (native) {
+            native->m_Self.trace(trc);
         }
     };
 
-    JS::TraceEdge(trc, &m_Data, "StyleNode data");
+    m_Data.trace(trc);
+    m_Self.trace(trc);
 
     /* What it's in, and what it has : the tree is one thing for the GC */
     trace(m_Node.parent());
@@ -117,20 +117,20 @@ void JSStyleNode::jsTrace(class JSTracer *trc)
     }
 }
 
-JSStyleNode *JSStyleNode::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
+JSStyleNode *JSStyleNode::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
 {
     /* (name, id, className, foldsCase, data) : what most nodes are given, at once */
     std::string name, id, classes;
 
-    if (!args.get(0).isUndefined() && !ToText(cx, args[0], &name)) {
+    if (!args.get(0)->IsUndefined() && !ToText(cx, args[0], &name)) {
         return nullptr;
     }
 
-    if (!args.get(1).isNullOrUndefined() && !ToText(cx, args[1], &id)) {
+    if (!args.get(1)->IsNullOrUndefined() && !ToText(cx, args[1], &id)) {
         return nullptr;
     }
 
-    if (!args.get(2).isNullOrUndefined() && !ToText(cx, args[2], &classes)) {
+    if (!args.get(2)->IsNullOrUndefined() && !ToText(cx, args[2], &classes)) {
         return nullptr;
     }
 
@@ -144,17 +144,18 @@ JSStyleNode *JSStyleNode::Constructor(JSContext *cx, JS::CallArgs &args, JS::Han
         node->m_Node.setClasses(classes);
     }
 
-    if (JS::ToBoolean(args.get(3))) {
+    if (JSUtils::ToBoolean(cx, args.get(3))) {
         node->m_Node.setFoldsCase(true);
     }
 
-    node->m_Data = args.get(4);
+    node->m_Data.set(cx, args.get(4));
+    node->m_Self.set(cx, obj);
 
     return node;
 }
 
 // {{{ What it is
-bool JSStyleNode::JSGetter_name(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_name(v8::Isolate *cx, JSRval vp)
 {
     const std::string &text = Style::Text(m_Node.name());
 
@@ -163,7 +164,7 @@ bool JSStyleNode::JSGetter_name(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSSetter_name(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_name(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     std::string text;
 
@@ -176,7 +177,7 @@ bool JSStyleNode::JSSetter_name(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSGetter_id(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_id(v8::Isolate *cx, JSRval vp)
 {
     const std::string &text = Style::Text(m_Node.id());
 
@@ -185,7 +186,7 @@ bool JSStyleNode::JSGetter_id(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSSetter_id(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_id(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     std::string text;
 
@@ -198,7 +199,7 @@ bool JSStyleNode::JSSetter_id(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSGetter_className(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_className(v8::Isolate *cx, JSRval vp)
 {
     std::string text;
 
@@ -215,7 +216,7 @@ bool JSStyleNode::JSGetter_className(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSSetter_className(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_className(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     std::string text;
 
@@ -228,7 +229,7 @@ bool JSStyleNode::JSSetter_className(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSGetter_namespace(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_namespace(v8::Isolate *cx, JSRval vp)
 {
     const std::string &text = Style::Text(m_Node.nameSpace());
 
@@ -237,11 +238,11 @@ bool JSStyleNode::JSGetter_namespace(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSSetter_namespace(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_namespace(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     std::string text;
 
-    if (!vp.isNullOrUndefined() && !ToText(cx, vp, &text)) {
+    if (!vp->IsNullOrUndefined() && !ToText(cx, vp, &text)) {
         return false;
     }
 
@@ -250,49 +251,49 @@ bool JSStyleNode::JSSetter_namespace(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSStyleNode::JSGetter_data(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_data(v8::Isolate *cx, JSRval vp)
 {
-    vp.set(m_Data);
+    vp.set(m_Data.get(cx));
 
     return true;
 }
 
-bool JSStyleNode::JSSetter_data(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_data(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    m_Data = vp;
+    m_Data.set(cx, vp);
 
     return true;
 }
 
-bool JSStyleNode::JSGetter_foldsCase(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_foldsCase(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_Node.foldsCase());
 
     return true;
 }
 
-bool JSStyleNode::JSSetter_foldsCase(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_foldsCase(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    m_Node.setFoldsCase(JS::ToBoolean(vp));
+    m_Node.setFoldsCase(JSUtils::ToBoolean(cx, vp));
 
     return true;
 }
 
-bool JSStyleNode::JSGetter_hasContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_hasContent(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_Node.hasContent());
 
     return true;
 }
 
-bool JSStyleNode::JSSetter_hasContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSSetter_hasContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    m_Node.setHasContent(JS::ToBoolean(vp));
+    m_Node.setHasContent(JSUtils::ToBoolean(cx, vp));
 
     return true;
 }
 
-bool JSStyleNode::JS_setAttribute(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_setAttribute(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name, value;
 
@@ -305,7 +306,7 @@ bool JSStyleNode::JS_setAttribute(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_getAttribute(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_getAttribute(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -324,7 +325,7 @@ bool JSStyleNode::JS_getAttribute(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_removeAttribute(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_removeAttribute(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -338,7 +339,7 @@ bool JSStyleNode::JS_removeAttribute(JSContext *cx, JS::CallArgs &args)
 }
 
 /* setState("hover", true or false), or null : not known anymore */
-bool JSStyleNode::JS_setState(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_setState(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -346,16 +347,16 @@ bool JSStyleNode::JS_setState(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    if (args.get(1).isNullOrUndefined()) {
+    if (args.get(1)->IsNullOrUndefined()) {
         m_Node.clearState(name);
     } else {
-        m_Node.setState(name, JS::ToBoolean(args[1]));
+        m_Node.setState(name, JSUtils::ToBoolean(cx, args[1]));
     }
 
     return true;
 }
 
-bool JSStyleNode::JS_getState(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_getState(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -376,35 +377,35 @@ bool JSStyleNode::JS_getState(JSContext *cx, JS::CallArgs &args)
 // }}}
 
 // {{{ Where it is
-bool JSStyleNode::JSGetter_parent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_parent(v8::Isolate *cx, JSRval vp)
 {
     SetNode(vp, m_Node.parent());
 
     return true;
 }
 
-bool JSStyleNode::JSGetter_firstChild(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_firstChild(v8::Isolate *cx, JSRval vp)
 {
     SetNode(vp, m_Node.first());
 
     return true;
 }
 
-bool JSStyleNode::JSGetter_lastChild(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_lastChild(v8::Isolate *cx, JSRval vp)
 {
     SetNode(vp, m_Node.last());
 
     return true;
 }
 
-bool JSStyleNode::JSGetter_previousSibling(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_previousSibling(v8::Isolate *cx, JSRval vp)
 {
     SetNode(vp, m_Node.previous());
 
     return true;
 }
 
-bool JSStyleNode::JSGetter_nextSibling(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleNode::JSGetter_nextSibling(v8::Isolate *cx, JSRval vp)
 {
     SetNode(vp, m_Node.next());
 
@@ -412,24 +413,24 @@ bool JSStyleNode::JSGetter_nextSibling(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 /* insertBefore(child, before) : at the end when |before| is null. Returns the child */
-bool JSStyleNode::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_insertBefore(v8::Isolate *cx, JSCallArgs &args)
 {
-    JSStyleNode *child  = args.get(0).isObject() ? JSStyleNode::GetInstance(&args[0].toObject()) : nullptr;
-    JSStyleNode *before = args.get(1).isObject() ? JSStyleNode::GetInstance(&args[1].toObject()) : nullptr;
+    JSStyleNode *child  = args.get(0)->IsObject() ? JSStyleNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
+    JSStyleNode *before = args.get(1)->IsObject() ? JSStyleNode::GetInstance(args[1].As<v8::Object>()) : nullptr;
 
     if (!child) {
-        JS_ReportErrorUTF8(cx, "StyleNode: a StyleNode is expected");
+        JSUtils::ReportError(cx, "StyleNode: a StyleNode is expected");
         return false;
     }
 
-    if (args.get(1).isObject() && (!before || before->m_Node.parent() != &m_Node)) {
-        JS_ReportErrorUTF8(cx, "StyleNode.insertBefore: the second node isn't a child of this one");
+    if (args.get(1)->IsObject() && (!before || before->m_Node.parent() != &m_Node)) {
+        JSUtils::ReportError(cx, "StyleNode.insertBefore: the second node isn't a child of this one");
         return false;
     }
 
     for (Node *up = &m_Node; up; up = up->parent()) {
         if (up == &child->m_Node) {
-            JS_ReportErrorUTF8(cx, "StyleNode: a node can't be put in itself");
+            JSUtils::ReportError(cx, "StyleNode: a node can't be put in itself");
             return false;
         }
     }
@@ -440,18 +441,18 @@ bool JSStyleNode::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_appendChild(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_appendChild(v8::Isolate *cx, JSCallArgs &args)
 {
-    JSStyleNode *child = args.get(0).isObject() ? JSStyleNode::GetInstance(&args[0].toObject()) : nullptr;
+    JSStyleNode *child = args.get(0)->IsObject() ? JSStyleNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
 
     if (!child) {
-        JS_ReportErrorUTF8(cx, "StyleNode: a StyleNode is expected");
+        JSUtils::ReportError(cx, "StyleNode: a StyleNode is expected");
         return false;
     }
 
     for (Node *up = &m_Node; up; up = up->parent()) {
         if (up == &child->m_Node) {
-            JS_ReportErrorUTF8(cx, "StyleNode: a node can't be put in itself");
+            JSUtils::ReportError(cx, "StyleNode: a node can't be put in itself");
             return false;
         }
     }
@@ -462,7 +463,7 @@ bool JSStyleNode::JS_appendChild(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_remove(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_remove(v8::Isolate *cx, JSCallArgs &args)
 {
     m_Node.remove();
 
@@ -471,7 +472,7 @@ bool JSStyleNode::JS_remove(JSContext *cx, JS::CallArgs &args)
 // }}}
 
 // {{{ Selectors
-bool JSStyleNode::JS_matches(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_matches(v8::Isolate *cx, JSCallArgs &args)
 {
     std::shared_ptr<const Selector> selector = SelectorOf(cx, args[0]);
 
@@ -484,7 +485,7 @@ bool JSStyleNode::JS_matches(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_closest(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_closest(v8::Isolate *cx, JSCallArgs &args)
 {
     std::shared_ptr<const Selector> selector = SelectorOf(cx, args[0]);
 
@@ -497,7 +498,7 @@ bool JSStyleNode::JS_closest(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_querySelector(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_querySelector(v8::Isolate *cx, JSCallArgs &args)
 {
     std::shared_ptr<const Selector> selector = SelectorOf(cx, args[0]);
 
@@ -513,7 +514,7 @@ bool JSStyleNode::JS_querySelector(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyleNode::JS_querySelectorAll(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JS_querySelectorAll(v8::Isolate *cx, JSCallArgs &args)
 {
     std::shared_ptr<const Selector> selector = SelectorOf(cx, args[0]);
 
@@ -527,29 +528,29 @@ bool JSStyleNode::JS_querySelectorAll(JSContext *cx, JS::CallArgs &args)
     context.scope = &m_Node;
     selector->all(&m_Node, found, context);
 
-    JS::RootedObject list(cx, JS::NewArrayObject(cx, found.size()));
+    v8::Local<v8::Object> list = JSUtils::NewArray(cx, found.size());
 
-    if (!list) {
+    if (list.IsEmpty()) {
         return false;
     }
 
     for (size_t i = 0; i < found.size(); i++) {
-        JS::RootedValue value(cx);
+        v8::Local<v8::Value> value;
 
-        SetNode(&value, found[i]);
+        value = JSUtils::ObjectOrNullValue(cx, ObjectOf(found[i]));
 
-        if (!JS_SetElement(cx, list, static_cast<uint32_t>(i), value)) {
+        if (!JSUtils::SetElement(cx, list, static_cast<uint32_t>(i), value)) {
             return false;
         }
     }
 
-    args.rval().setObject(*list);
+    args.rval().setObject(list);
 
     return true;
 }
 
 /* StyleNode.specificity("a.b") : [ids, classes and the like, names] of the first selector of the list */
-bool JSStyleNode::JSStatic_specificity(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JSStatic_specificity(v8::Isolate *cx, JSCallArgs &args)
 {
     std::shared_ptr<const Selector> selector = SelectorOf(cx, args[0]);
 
@@ -558,21 +559,21 @@ bool JSStyleNode::JSStatic_specificity(JSContext *cx, JS::CallArgs &args)
     }
 
     uint32_t packed = selector->list().empty() ? 0 : selector->list()[0].specificity;
-    JS::RootedObject list(cx, JS::NewArrayObject(cx, 3));
+    v8::Local<v8::Object> list = JSUtils::NewArray(cx, 3);
 
-    if (!list) {
+    if (list.IsEmpty()) {
         return false;
     }
 
     for (uint32_t i = 0; i < 3; i++) {
-        JS::RootedValue value(cx, JS::Int32Value((packed >> (20 - 10 * i)) & 1023));
+        v8::Local<v8::Value> value = v8::Integer::New(cx, (packed >> (20 - 10 * i)) & 1023);
 
-        if (!JS_SetElement(cx, list, i, value)) {
+        if (!JSUtils::SetElement(cx, list, i, value)) {
             return false;
         }
     }
 
-    args.rval().setObject(*list);
+    args.rval().setObject(list);
 
     return true;
 }
@@ -583,33 +584,22 @@ bool JSStyleNode::JSStatic_specificity(JSContext *cx, JS::CallArgs &args)
     compared whatever their case, for the nodes that fold case (what HTML says of some of its own).
     For the whole process.
 */
-bool JSStyleNode::JSStatic_setInsensitiveAttributes(JSContext *cx, JS::CallArgs &args)
+bool JSStyleNode::JSStatic_setInsensitiveAttributes(v8::Isolate *cx, JSCallArgs &args)
 {
     std::vector<std::string> names;
-    JS::ForOfIterator iterator(cx);
 
-    if (!iterator.init(args[0])) {
+    if (!JSUtils::Iterate(cx, args[0], [&](v8::Local<v8::Value> value) {
+            std::string name;
+
+            if (!ToText(cx, value, &name)) {
+                return false;
+            }
+
+            names.push_back(std::move(name));
+
+            return true;
+        })) {
         return false;
-    }
-
-    for (;;) {
-        JS::RootedValue value(cx);
-        std::string name;
-        bool done;
-
-        if (!iterator.next(&value, &done)) {
-            return false;
-        }
-
-        if (done) {
-            break;
-        }
-
-        if (!ToText(cx, value, &name)) {
-            return false;
-        }
-
-        names.push_back(std::move(name));
     }
 
     Selector::SetInsensitiveAttributes(names);
@@ -667,20 +657,20 @@ JSFunctionSpec *JSStyleNode::ListStaticMethods()
     return funcs;
 }
 
-void JSStyleNode::RegisterObject(JSContext *cx)
+void JSStyleNode::RegisterObject(v8::Isolate *cx)
 {
     JSStyleNode::ExposeClass(cx, "StyleNode");
     JSStyleRules::RegisterObject(cx);
 }
 
 // {{{ StyleRules
-JSStyleRules *JSStyleRules::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
+JSStyleRules *JSStyleRules::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
 {
     return new JSStyleRules();
 }
 
 /* add(selector, layer = 0) : the number of the rule, from 0 */
-bool JSStyleRules::JS_add(JSContext *cx, JS::CallArgs &args)
+bool JSStyleRules::JS_add(v8::Isolate *cx, JSCallArgs &args)
 {
     std::shared_ptr<const Selector> selector = SelectorOf(cx, args[0]);
     uint32_t layer = 0;
@@ -689,7 +679,7 @@ bool JSStyleRules::JS_add(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    if (!args.get(1).isUndefined() && !JS::ToUint32(cx, args[1], &layer)) {
+    if (!args.get(1)->IsUndefined() && !JSUtils::ToUint32(cx, args[1], &layer)) {
         return false;
     }
 
@@ -702,19 +692,19 @@ bool JSStyleRules::JS_add(JSContext *cx, JS::CallArgs &args)
     match(node, pseudoElement) : the numbers of the rules the node matches, the one that wins
     last. With a pseudo-element ("before"), the rules that are for it.
 */
-bool JSStyleRules::prepare(JSContext *cx, JS::CallArgs &args, JSStyleNode **node, Style::Atom *pseudo,
+bool JSStyleRules::prepare(v8::Isolate *cx, JSCallArgs &args, JSStyleNode **node, Style::Atom *pseudo,
                            Selector::Context *context)
 {
     std::string name;
 
-    *node = args.get(0).isObject() ? JSStyleNode::GetInstance(&args[0].toObject()) : nullptr;
+    *node = args.get(0)->IsObject() ? JSStyleNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
 
     if (!*node) {
-        JS_ReportErrorUTF8(cx, "StyleRules: a StyleNode is expected");
+        JSUtils::ReportError(cx, "StyleRules: a StyleNode is expected");
         return false;
     }
 
-    if (!args.get(1).isNullOrUndefined() && !ToText(cx, args[1], &name)) {
+    if (!args.get(1)->IsNullOrUndefined() && !ToText(cx, args[1], &name)) {
         return false;
     }
 
@@ -729,38 +719,42 @@ bool JSStyleRules::prepare(JSContext *cx, JS::CallArgs &args, JSStyleNode **node
                 return false;
             }
 
-            JS::RootedValue function(cx, JS::ObjectValue(*found->second.get()));
-            JS::RootedValueArray<2> params(cx);
-            JS::RootedValue result(cx);
+            v8::Local<v8::Value> function = found->second.get();
+            v8::Local<v8::Value> params[2];
+            v8::Local<v8::Value> result;
 
-            params[0].setObjectOrNull(JSStyleNode::ObjectOf(asked));
+            params[0] = JSUtils::ObjectOrNullValue(cx, JSStyleNode::ObjectOf(asked));
 
             if (argument.empty()) {
-                params[1].setUndefined();
+                params[1] = v8::Undefined(cx);
             } else {
-                JSString *text = JSUtils::NewString(cx, argument.c_str(), argument.length());
+                v8::Local<v8::String> text = JSUtils::NewString(cx, argument.c_str(), argument.length());
 
-                if (!text) {
+                if (text.IsEmpty()) {
                     m_Failed = true;
                     return false;
                 }
 
-                params[1].setString(text);
+                params[1] = text;
             }
 
-            if (!JS_CallFunctionValue(cx, nullptr, function, params, &result)) {
+            /* What it throws is the error of the call that matches */
+            if (!function->IsFunction()
+                || !function.As<v8::Function>()
+                        ->Call(cx->GetCurrentContext(), v8::Undefined(cx), 2, params)
+                        .ToLocal(&result)) {
                 m_Failed = true;
                 return false;
             }
 
-            return JS::ToBoolean(result);
+            return JSUtils::ToBoolean(cx, result);
         };
     }
 
     return true;
 }
 
-bool JSStyleRules::JS_match(JSContext *cx, JS::CallArgs &args)
+bool JSStyleRules::JS_match(v8::Isolate *cx, JSCallArgs &args)
 {
     JSStyleNode *node;
     Style::Atom pseudo;
@@ -777,21 +771,21 @@ bool JSStyleRules::JS_match(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    JS::RootedObject list(cx, JS::NewArrayObject(cx, found.size()));
+    v8::Local<v8::Object> list = JSUtils::NewArray(cx, found.size());
 
-    if (!list) {
+    if (list.IsEmpty()) {
         return false;
     }
 
     for (size_t i = 0; i < found.size(); i++) {
-        JS::RootedValue value(cx, JS::NumberValue(found[i].rule));
+        v8::Local<v8::Value> value = v8::Number::New(cx, found[i].rule);
 
-        if (!JS_SetElement(cx, list, static_cast<uint32_t>(i), value)) {
+        if (!JSUtils::SetElement(cx, list, static_cast<uint32_t>(i), value)) {
             return false;
         }
     }
 
-    args.rval().setObject(*list);
+    args.rval().setObject(list);
 
     return true;
 }
@@ -800,7 +794,7 @@ bool JSStyleRules::JS_match(JSContext *cx, JS::CallArgs &args)
     signature(node, pseudoElement) : a number for what the node matches. The nodes that match the
     same rules by the same selectors have the same one; 0 is for no rule.
 */
-bool JSStyleRules::JS_signature(JSContext *cx, JS::CallArgs &args)
+bool JSStyleRules::JS_signature(v8::Isolate *cx, JSCallArgs &args)
 {
     JSStyleNode *node;
     Style::Atom pseudo;
@@ -825,32 +819,32 @@ bool JSStyleRules::JS_signature(JSContext *cx, JS::CallArgs &args)
     matched(signature) : what a signature stands for, [rule, selector, rule, selector...] in the
     order of the cascade : each rule with which selector of its list matched.
 */
-bool JSStyleRules::JS_matched(JSContext *cx, JS::CallArgs &args)
+bool JSStyleRules::JS_matched(v8::Isolate *cx, JSCallArgs &args)
 {
     uint32_t signature = 0;
 
-    if (!JS::ToUint32(cx, args[0], &signature)) {
+    if (!JSUtils::ToUint32(cx, args[0], &signature)) {
         return false;
     }
 
     const std::vector<Style::RuleSet::Match> &found = m_Rules.matched(signature);
-    JS::RootedObject list(cx, JS::NewArrayObject(cx, found.size() * 2));
+    v8::Local<v8::Object> list = JSUtils::NewArray(cx, found.size() * 2);
 
-    if (!list) {
+    if (list.IsEmpty()) {
         return false;
     }
 
     for (size_t i = 0; i < found.size(); i++) {
-        JS::RootedValue rule(cx, JS::NumberValue(found[i].rule));
-        JS::RootedValue selector(cx, JS::NumberValue(found[i].selector));
+        v8::Local<v8::Value> rule = v8::Number::New(cx, found[i].rule);
+        v8::Local<v8::Value> selector = v8::Number::New(cx, found[i].selector);
 
-        if (!JS_SetElement(cx, list, static_cast<uint32_t>(i * 2), rule)
-            || !JS_SetElement(cx, list, static_cast<uint32_t>(i * 2 + 1), selector)) {
+        if (!JSUtils::SetElement(cx, list, static_cast<uint32_t>(i * 2), rule)
+            || !JSUtils::SetElement(cx, list, static_cast<uint32_t>(i * 2 + 1), selector)) {
             return false;
         }
     }
 
-    args.rval().setObject(*list);
+    args.rval().setObject(list);
 
     return true;
 }
@@ -859,7 +853,7 @@ bool JSStyleRules::JS_matched(JSContext *cx, JS::CallArgs &args)
     defineState(name, function) : what tells the state |name| of a node that doesn't say,
     function(node, argument); null for nobody. A state without a function isn't asked : it's false.
 */
-bool JSStyleRules::JS_defineState(JSContext *cx, JS::CallArgs &args)
+bool JSStyleRules::JS_defineState(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -869,36 +863,36 @@ bool JSStyleRules::JS_defineState(JSContext *cx, JS::CallArgs &args)
 
     Style::Atom state = Style::Intern(name);
 
-    if (args.get(1).isNullOrUndefined()) {
+    if (args.get(1)->IsNullOrUndefined()) {
         m_States.erase(state);
         return true;
     }
 
-    if (!args[1].isObject() || !JS::IsCallable(&args[1].toObject())) {
-        JS_ReportErrorUTF8(cx, "StyleRules.defineState: a function is expected");
+    if (!args[1]->IsObject() || !JSUtils::IsCallable(args[1].As<v8::Object>())) {
+        JSUtils::ReportError(cx, "StyleRules.defineState: a function is expected");
         return false;
     }
 
-    m_States[state] = &args[1].toObject();
+    m_States[state] = args[1].As<v8::Object>();
 
     return true;
 }
 
-void JSStyleRules::jsTrace(class JSTracer *trc)
+void JSStyleRules::jsTrace(JSTracer *trc)
 {
     for (auto &state : m_States) {
-        JS::TraceEdge(trc, &state.second, "StyleRules state");
+        state.second.trace(trc);
     }
 }
 
-bool JSStyleRules::JS_clear(JSContext *cx, JS::CallArgs &args)
+bool JSStyleRules::JS_clear(v8::Isolate *cx, JSCallArgs &args)
 {
     m_Rules.clear();
 
     return true;
 }
 
-bool JSStyleRules::JSGetter_length(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyleRules::JSGetter_length(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(static_cast<double>(m_Rules.size()));
 
@@ -927,7 +921,7 @@ JSPropertySpec *JSStyleRules::ListProperties()
     return props;
 }
 
-void JSStyleRules::RegisterObject(JSContext *cx)
+void JSStyleRules::RegisterObject(v8::Isolate *cx)
 {
     JSStyleRules::ExposeClass(cx, "StyleRules");
 }

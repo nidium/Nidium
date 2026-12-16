@@ -16,26 +16,26 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ JSDB Bindings
-JSDB *JSDB::Constructor(JSContext *cx, JS::CallArgs &args,
-    JS::HandleObject obj)
+JSDB *JSDB::Constructor(v8::Isolate *cx, JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
 
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "First argument must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "First argument must be a string");
         return nullptr;
     }
 
-    JS::RootedString jsPath(cx, args[0].toString());
+    v8::Local<v8::String> jsPath = args[0].As<v8::String>();
     JSAutoByteString dbPath(cx, jsPath);
     Core::Path path(dbPath.ptr());
     if (!path.path()) {
-        JS_ReportErrorUTF8(cx, "Invalid DB path");
+        JSUtils::ReportError(cx, "Invalid DB path");
         return nullptr;
     }
 
     JSDB *jsdb = new JSDB(path.path());
     if (!jsdb->ok()) {
-        JS_ReportErrorUTF8(cx, "Failed to create DB");
+        JSUtils::ReportError(cx, "Failed to create DB");
 
         delete jsdb;
 
@@ -45,34 +45,34 @@ JSDB *JSDB::Constructor(JSContext *cx, JS::CallArgs &args,
     return jsdb;
 }
 
-bool JSDB::JS_set(JSContext *cx, JS::CallArgs &args)
+bool JSDB::JS_set(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "set() : key must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "set() : key must be a string");
         return false;
     }
 
-    JSAutoByteString key(cx, args[0].toString());
+    JSAutoByteString key(cx, args[0].As<v8::String>());
     if (!this->set(cx, key.ptr(), args[1])) {
-        JS_ReportErrorUTF8(cx, "Failed to set data");
+        JSUtils::ReportError(cx, "Failed to set data");
         return false;
     }
 
     return true;
 }
 
-bool JSDB::JS_get(JSContext *cx, JS::CallArgs &args)
+bool JSDB::JS_get(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "get() : key must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "get() : key must be a string");
         return false;
     }
 
-    JSAutoByteString key(cx, args[0].toString());
-    JS::RootedValue rval(cx);
+    JSAutoByteString key(cx, args[0].As<v8::String>());
+    v8::Local<v8::Value> rval;
 
     if (!this->get(cx, key.ptr(), &rval)) {
-        JS_ReportErrorUTF8(cx, "Failed to retreive data");
+        JSUtils::ReportError(cx, "Failed to retreive data");
         return false;
     }
 
@@ -81,38 +81,38 @@ bool JSDB::JS_get(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSDB::JS_delete(JSContext *cx, JS::CallArgs &args)
+bool JSDB::JS_delete(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "delete() : key must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "delete() : key must be a string");
         return false;
     }
 
-    JSAutoByteString key(cx, args[0].toString());
-    JS::RootedValue rval(cx);
+    JSAutoByteString key(cx, args[0].As<v8::String>());
+    v8::Local<v8::Value> rval;
 
     if (!this->del(key.ptr())) {
-        JS_ReportErrorUTF8(cx, "Failed to delete data");
+        JSUtils::ReportError(cx, "Failed to delete data");
         return false;
     }
 
     return true;
 }
 
-bool JSDB::JS_drop(JSContext *cx, JS::CallArgs &args)
+bool JSDB::JS_drop(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!this->drop()) {
-        JS_ReportErrorUTF8(cx, "Failed to drop DB");
+        JSUtils::ReportError(cx, "Failed to drop DB");
         return false;
     }
 
     return true;
 }
 
-bool JSDB::JS_close(JSContext *cx, JS::CallArgs &args)
+bool JSDB::JS_close(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!this->close()) {
-        JS_ReportErrorUTF8(cx, "Failed to drop DB");
+        JSUtils::ReportError(cx, "Failed to drop DB");
         return false;
     }
 
@@ -128,7 +128,7 @@ JSDB::JSDB(const char *path)
 {
 }
 
-bool JSDB::set(JSContext *cx, const char *key, JS::HandleValue val)
+bool JSDB::set(v8::Isolate *cx, const char *key, v8::Local<v8::Value> val)
 {
     uint64_t *data;
     size_t data_len;
@@ -145,23 +145,28 @@ bool JSDB::set(JSContext *cx, const char *key, JS::HandleValue val)
     return success;
 }
 
-bool JSDB::get(JSContext *cx, const char *key, JS::MutableHandleValue rval)
+bool JSDB::get(v8::Isolate *cx, const char *key, v8::Local<v8::Value> *rval)
 {
     std::string data;
 
     if (m_Database == nullptr) {
-        rval.setUndefined();
+        *rval = v8::Undefined(cx);
         return false;
     }
 
     if (!DB::get(key, data)) {
-        rval.setUndefined();
+        *rval = v8::Undefined(cx);
         return true;
     }
 
-    if (!JSUtils::ReadStructuredClone(cx, data.data(), data.length(), rval)) {
-        JS_ClearPendingException(cx);
-        JS_ReportErrorUTF8(cx, "Unable to read internal data");
+    bool read;
+    {
+        JSAutoCatch tc(cx);
+        read = JSUtils::ReadStructuredClone(cx, data.data(), data.length(), rval);
+    }
+
+    if (!read) {
+        JSUtils::ReportError(cx, "Unable to read internal data");
         return false;
     }
 
@@ -184,23 +189,23 @@ JSFunctionSpec *JSDB::ListMethods()
 }
 
 
-static JSObject *registerCallback(JSContext *cx)
+static v8::Local<v8::Object> registerCallback(v8::Isolate *cx)
 {
-    JS::RootedObject obj(cx, JS_NewPlainObject(cx));
+    v8::Local<v8::Object> obj = JSUtils::NewObject(cx);
 
     JSDB::ExposeClass<1>(cx, "DB", 0, JSDB::kEmpty_ExposeFlag, obj);
 
-    JS::RootedValue val(cx);
-    if (!JS_GetProperty(cx, obj, "DB", &val)) {
-        return nullptr;
+    v8::Local<v8::Value> val;
+    if (!JSUtils::GetProperty(cx, obj, "DB", &val)) {
+        return {};
     }
 
-    JS::RootedObject ret(cx, val.toObjectOrNull());
+    v8::Local<v8::Object> ret = JSUtils::ToObjectOrNull(val);
 
     return ret;
 }
 
-void JSDB::RegisterObject(JSContext *cx)
+void JSDB::RegisterObject(v8::Isolate *cx)
 {
     JSModuleLoader::RegisterNative("DB", registerCallback);
 }

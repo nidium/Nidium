@@ -43,8 +43,7 @@ HTTPClientConnection *JSHTTPServer::onClientConnect(ape_socket *client,
     JSHTTPClientConnection *conn;
     conn = new JSHTTPClientConnection(this, client);
 
-    JS::RootedObject obj(m_Cx,
-        JSHTTPClientConnection::CreateObject(m_Cx, conn));
+    v8::Local<v8::Object> obj = JSHTTPClientConnection::CreateObject(m_Cx, conn);
 
     /*
         The object will be deleted during onClientDisconnect
@@ -74,23 +73,19 @@ bool JSHTTPServer::onEnd(HTTPClientConnection *client)
 {
     buffer *k, *v;
 
-    JS::RootedValue rval(m_Cx);
-    JS::RootedValue oncallback(m_Cx);
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Value> oncallback;
 
     JSHTTPClientConnection *subclient
         = reinterpret_cast<JSHTTPClientConnection *>(client);
 
-    JS::RootedObject objrequest(
-        m_Cx,
-        JS_NewPlainObject(m_Cx));
-    JS::RootedObject headers(
-        m_Cx, JS_NewPlainObject(m_Cx));
+    v8::Local<v8::Object> objrequest = JSUtils::NewObject(m_Cx);
+    v8::Local<v8::Object> headers = JSUtils::NewObject(m_Cx);
 
     if (client->getHTTPState()->headers.list) {
         APE_A_FOREACH(client->getHTTPState()->headers.list, k, v)
         {
-            JS::RootedString jstr(
-                m_Cx, JS_NewStringCopyN(m_Cx, (char *)v->data, v->used - 1));
+            v8::Local<v8::String> jstr = JSUtils::NewStringLatin1(m_Cx, (char *)v->data, v->used - 1);
             NIDIUM_JSOBJ_SET_PROP_FLAGS(headers, k->data, jstr,
                                         JSPROP_ENUMERATE);
         }
@@ -98,16 +93,15 @@ bool JSHTTPServer::onEnd(HTTPClientConnection *client)
 
     buffer *url = client->getHTTPState()->url;
     if (url) {
-        JS::RootedString jsurl(
-            m_Cx, JS_NewStringCopyN(m_Cx, (char *)url->data, url->used));
+        v8::Local<v8::String> jsurl = JSUtils::NewStringLatin1(m_Cx, (char *)url->data, url->used);
         NIDIUM_JSOBJ_SET_PROP(objrequest, "url", jsurl);
     }
 
     buffer *data = client->getHTTPState()->data;
     if (client->getHTTPState()->parser.method == HTTP_POST) {
-        JS::RootedValue strdata(m_Cx);
+        v8::Local<v8::Value> strdata;
         if (data == NULL || data->used == 0) {
-            strdata.set(JS_GetEmptyStringValue(m_Cx));
+            strdata = v8::String::Empty(m_Cx);
         } else {
             JSUtils::StrToJsval(m_Cx, (const char *)data->data, data->used,
                                 &strdata, "utf8");
@@ -116,35 +110,34 @@ bool JSHTTPServer::onEnd(HTTPClientConnection *client)
         NIDIUM_JSOBJ_SET_PROP(objrequest, "data", strdata);
     }
 
-    JS::RootedValue method(m_Cx);
-    JS::RootedObject cli(m_Cx, subclient->getJSObject());
+    v8::Local<v8::Value> method;
+    v8::Local<v8::Object> cli = subclient->getJSObject();
 
     switch (client->getHTTPState()->parser.method) {
         case HTTP_POST:
-            method.setString(JS_NewStringCopyN(m_Cx, CONST_STR_LEN("POST")));
+            method = JSUtils::NewStringLatin1(m_Cx, CONST_STR_LEN("POST"));
             break;
         case HTTP_GET:
-            method.setString(JS_NewStringCopyN(m_Cx, CONST_STR_LEN("GET")));
+            method = JSUtils::NewStringLatin1(m_Cx, CONST_STR_LEN("GET"));
             break;
         case HTTP_PUT:
-            method.setString(JS_NewStringCopyN(m_Cx, CONST_STR_LEN("PUT")));
+            method = JSUtils::NewStringLatin1(m_Cx, CONST_STR_LEN("PUT"));
             break;
         default:
-            method.setString(JS_NewStringCopyN(m_Cx, CONST_STR_LEN("UNKOWN")));
+            method = JSUtils::NewStringLatin1(m_Cx, CONST_STR_LEN("UNKOWN"));
             break;
     }
 
     NIDIUM_JSOBJ_SET_PROP(objrequest, "method", method);
     NIDIUM_JSOBJ_SET_PROP(objrequest, "headers", headers);
     NIDIUM_JSOBJ_SET_PROP(objrequest, "client", cli);
-    JS::RootedObject obj(m_Cx, m_Instance);
-    if (JS_GetProperty(m_Cx, obj, "onrequest", &oncallback)
-        && JS_TypeOfValue(m_Cx, oncallback) == JSTYPE_FUNCTION) {
+    v8::Local<v8::Object> obj = m_Instance;
+    if (JSUtils::GetProperty(m_Cx, obj, "onrequest", &oncallback)
+        && oncallback->IsFunction()) {
 
-        JS::RootedValueArray<2> arg(m_Cx);
-        arg[0].setObjectOrNull(objrequest);
-        arg[1].setObjectOrNull(
-            static_cast<JSHTTPResponse *>(client->getResponse())
+        v8::Local<v8::Value> arg[2];
+        arg[0] = JSUtils::ObjectOrNullValue(m_Cx, objrequest);
+        arg[1] = JSUtils::ObjectOrNullValue(m_Cx, static_cast<JSHTTPResponse *>(client->getResponse())
                 ->getJSObject());
         JSUtils::CallFunctionValue(m_Cx, obj, oncallback, arg, &rval);
     }
@@ -154,14 +147,14 @@ bool JSHTTPServer::onEnd(HTTPClientConnection *client)
 // }}}
 
 // {{{ Implementation
-JSHTTPServer *JSHTTPServer::Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj)
+JSHTTPServer *JSHTTPServer::Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj)
 {
     uint16_t port;
-    JS::RootedString ip_bind(cx);
+    v8::Local<v8::String> ip_bind;
     bool reuseport = false;
     JSHTTPServer *listener;
-    JS::RootedObject options(cx);
+    v8::Local<v8::Object> options;
 
     NIDIUM_JS_INIT_OPT();
 
@@ -171,10 +164,10 @@ JSHTTPServer *JSHTTPServer::Constructor(JSContext *cx, JS::CallArgs &args,
 
     NIDIUM_JS_GET_OPT_TYPE(options, "reusePort", Boolean)
     {
-        reuseport = __curopt.toBoolean();
+        reuseport = __curopt->IsTrue();
     }
 
-    if (ip_bind) {
+    if (!ip_bind.IsEmpty()) {
         JSAutoByteString cip(cx, ip_bind);
         listener = new JSHTTPServer(port, cip.ptr());
     } else {
@@ -182,7 +175,7 @@ JSHTTPServer *JSHTTPServer::Constructor(JSContext *cx, JS::CallArgs &args,
     }
 
     if (!listener->start((bool)reuseport)) {
-        JS_ReportErrorUTF8(cx, "HTTPServer() couldn't listener on %d", port);
+        JSUtils::ReportError(cx, "HTTPServer() couldn't listener on %d", port);
         delete listener;
         
         return nullptr;
@@ -197,61 +190,55 @@ JSHTTPServer *JSHTTPServer::Constructor(JSContext *cx, JS::CallArgs &args,
 }
 
 
-bool JSHTTPResponse::JS_write(JSContext *cx, JS::CallArgs &args)
+bool JSHTTPResponse::JS_write(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (args[0].isString()) {
+    if (args[0]->IsString()) {
         JSAutoByteString jsdata;
-        JS::RootedString str(cx, args[0].toString());
+        v8::Local<v8::String> str = args[0].As<v8::String>();
         jsdata.encodeUtf8(cx, str);
 
         this->sendChunk(jsdata.ptr(), jsdata.length(), APE_DATA_COPY);
 
-    } else if (args[0].isObject()) {
-        JS::RootedObject objdata(cx, args[0].toObjectOrNull());
-        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-            JS_ReportErrorUTF8(cx,
+    } else if (args[0]->IsObject()) {
+        v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[0]);
+        if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+            JSUtils::ReportError(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+        uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
 
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-
-        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JSUtils::BufferData(objdata);
 
         this->sendChunk((char *)data, len, APE_DATA_COPY);
     } else {
-        JS_ReportErrorUTF8(cx, "write() only accepts String or ArrayBuffer");
+        JSUtils::ReportError(cx, "write() only accepts String or ArrayBuffer");
         return false;
     }
 
     return true;
 }
 
-bool JSHTTPResponse::JS_end(JSContext *cx, JS::CallArgs &args)
+bool JSHTTPResponse::JS_end(v8::Isolate *cx, JSCallArgs &args)
 {
     if (args.length() > 0) {
-        if (args[0].isString()) {
+        if (args[0]->IsString()) {
             JSAutoByteString jsdata;
-            JS::RootedString str(cx, args[0].toString());
+            v8::Local<v8::String> str = args[0].As<v8::String>();
             jsdata.encodeUtf8(cx, str);
 
             this->sendChunk(jsdata.ptr(), jsdata.length(), APE_DATA_COPY, true);
-        } else if (args[0].isObject()) {
-            JS::RootedObject objdata(cx, args[0].toObjectOrNull());
-            if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-                JS_ReportErrorUTF8(cx,
+        } else if (args[0]->IsObject()) {
+            v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[0]);
+            if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+                JSUtils::ReportError(cx,
                                "end() invalid data (must be either a string or "
                                "an ArrayBuffer)");
                 return false;
             }
-            uint32_t len  = JS::GetArrayBufferByteLength(objdata);
-            JS::AutoCheckCannotGC nogc;
-            bool shared;
-
-            uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+            uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
+            uint8_t *data = JSUtils::BufferData(objdata);
 
             this->sendChunk((char *)data, len, APE_DATA_COPY, true);
         }
@@ -262,11 +249,11 @@ bool JSHTTPResponse::JS_end(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSHTTPResponse::JS_writeHead(JSContext *cx, JS::CallArgs &args)
+bool JSHTTPResponse::JS_writeHead(v8::Isolate *cx, JSCallArgs &args)
 {
     uint16_t statuscode;
 
-    JS::RootedObject headers(cx);
+    v8::Local<v8::Object> headers;
 
     if (!ConvertArgs(cx, args, 1, &statuscode, &headers)) {
         return false;
@@ -278,34 +265,37 @@ bool JSHTTPResponse::JS_writeHead(JSContext *cx, JS::CallArgs &args)
 
     this->setStatusCode(statuscode);
 
-    if (args.length() >= 2 && !args[1].isPrimitive()) {
+    if (args.length() >= 2 && args[1]->IsObject()) {
 
-        JS::Rooted<JS::IdVector> ida(cx, JS::IdVector(cx));
-        JS_Enumerate(cx, headers, &ida);
-        JS::RootedId id(cx);
+        v8::Local<v8::Context> context = cx->GetCurrentContext();
+        v8::Local<v8::Array> ida;
 
-        for (size_t i = 0; i < ida.length(); i++) {
+        if (!JSUtils::OwnKeys(cx, headers, &ida)) {
+            return false;
+        }
 
-            id = ida[i];
+        for (uint32_t i = 0; i < ida->Length(); i++) {
+            v8::Local<v8::Value> idval;
 
-            if (!id.isString()) {
-                continue;
-            }
-            JS::RootedValue idval(cx);
-            JS::RootedString key(cx);
-            if (!JS_IdToValue(cx, id, &idval) || !(key = JS::ToString(cx, idval))) {
+            if (!ida->Get(context, i).ToLocal(&idval)) {
                 return false;
             }
-            JS::RootedValue val(cx);
 
-            if (!JS_GetPropertyById(cx, headers, id, &val)
-                || !val.isString()) {
+            if (!idval->IsString()) {
+                continue;
+            }
+
+            v8::Local<v8::String> key = idval.As<v8::String>();
+            v8::Local<v8::Value> val;
+
+            if (!JSUtils::GetProperty(cx, headers, idval, &val)
+                || !val->IsString()) {
                 continue;
             }
 
             JSAutoByteString ckey(cx, key);
             JSAutoByteString cval;
-            cval.encodeLatin1(cx, val.toString());
+            cval.encodeLatin1(cx, val.As<v8::String>());
 
             this->setHeader(ckey.ptr(), cval.ptr());
         }
@@ -333,7 +323,7 @@ JSFunctionSpec *JSHTTPResponse::ListMethods()
     return funcs;
 }
 
-void JSHTTPServer::RegisterObject(JSContext *cx)
+void JSHTTPServer::RegisterObject(v8::Isolate *cx)
 {
     JSHTTPServer::ExposeClass<1>(cx, "HTTPServer");
     JSHTTPClientConnection::ExposeClass(cx, "HTTPServerClientConnection");

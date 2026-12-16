@@ -41,10 +41,23 @@
     The V8 port : the classes below aren't ported yet. Each one comes back with
     its include and its line in loadGlobalObjects().
 
-    JSSocket JSThread JSHTTP JSFile JSModuleLoader JSStream JSWebSocket
-    JSWebSocketClient JSHTTPServer JSDebug JSFS JSDebugger JSDB JSStyleNode
-    JSStylo JSOS JSVM, and JSWindow for the frontend
+    JSStylo, and JSWindow for the frontend
 */
+#include "Binding/JSThread.h"
+#include "Binding/JSStyleNode.h"
+#include "Binding/JSVM.h"
+#include "Binding/JSSocket.h"
+#include "Binding/JSHTTP.h"
+#include "Binding/JSFile.h"
+#include "Binding/JSModuleLoader.h"
+#include "Binding/JSStream.h"
+#include "Binding/JSWebSocket.h"
+#include "Binding/JSWebSocketClient.h"
+#include "Binding/JSHTTPServer.h"
+#include "Binding/JSDebug.h"
+#include "Binding/JSFS.h"
+#include "Binding/JSDB.h"
+#include "Binding/JSOS.h"
 
 #include "Core/Context.h"
 #include "IO/File.h"
@@ -389,6 +402,8 @@ v8::Isolate *NidiumJS::CreateJSContext(NidiumJS *njs, void *data)
         v8::Isolate::kMessageError | v8::Isolate::kMessageWarning);
     cx->SetPromiseRejectCallback(promiseRejectCallback);
 
+    JSModuleLoader::InstallHooks(cx);
+
     NidiumLocalContext::InitJSThread(cx);
 
     return cx;
@@ -584,6 +599,12 @@ NidiumJS::~NidiumJS()
         net->turn.end   = nullptr;
         net->turn.arg   = nullptr;
     }
+
+    /* Their isolates don't depend on this one, but they post messages to it */
+    JSThread::StopAll();
+
+    delete m_ModuleLoader;
+    m_ModuleLoader = nullptr;
 
     {
         v8::HandleScope scope(m_Cx);
@@ -854,8 +875,7 @@ int NidiumJS::LoadScript(const char *filename)
 
 int NidiumJS::LoadModule(const char *filename)
 {
-    /* The V8 port : until the module loader is ported, a file is a script */
-    return this->LoadScript(filename);
+    return m_ModuleLoader && m_ModuleLoader->evaluateFile(filename) ? 1 : 0;
 }
 
 int NidiumJS::LoadModuleContent(const char *data,
@@ -867,15 +887,34 @@ int NidiumJS::LoadModuleContent(const char *data,
         return 1;
     }
 
-    return this->LoadScriptContent(data, len, filename);
+    return m_ModuleLoader
+                   && m_ModuleLoader->evaluate(data, len, filename, isInline)
+               ? 1
+               : 0;
 }
 
 void NidiumJS::loadGlobalObjects()
 {
     v8::HandleScope scope(m_Cx);
 
+    JSFile::RegisterObject(m_Cx);
+    JSSocket::RegisterObject(m_Cx);
+    JSThread::RegisterObject(m_Cx);
+    JSHTTP::RegisterObject(m_Cx);
+    JSStream::RegisterObject(m_Cx);
+    JSWebSocketServer::RegisterObject(m_Cx);
+    JSWebSocket::RegisterObject(m_Cx);
+    JSHTTPServer::RegisterObject(m_Cx);
     JSConsole::RegisterObject(m_Cx);
+    JSFS::RegisterObject(m_Cx);
+    JSDebug::RegisterObject(m_Cx);
+    JSDB::RegisterObject(m_Cx);
+    JSStyleNode::RegisterObject(m_Cx);
+    JSOS::RegisterObject(m_Cx);
+    JSVM::RegisterObject(m_Cx);
     JSEvent::RegisterObject(m_Cx);
+
+    m_ModuleLoader = new JSModuleLoader(m_Cx);
 }
 
 

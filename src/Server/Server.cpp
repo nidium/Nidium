@@ -23,9 +23,7 @@
 #endif
 
 #include "Core/Utils.h"
-#ifdef NIDIUM_V8_PORTED_PROCESS
 #include "Binding/JSProcess.h"
-#endif
 #include "Binding/NidiumJS.h"
 
 #include "Server/Server.h"
@@ -33,9 +31,7 @@
 #include "Server/REPL.h"
 
 using Nidium::Binding::NidiumJS;
-#ifdef NIDIUM_V8_PORTED_PROCESS
 using Nidium::Binding::JSProcess;
-#endif
 
 unsigned long _ape_seed;
 
@@ -377,10 +373,8 @@ int Worker::run(int argc, char **argv, bool jsstrict)
     Nidium::Server::Context ctx(net, this, jsstrict, m_RunREPL);
 
     const NidiumJS *js = ctx.getNJS();
-#ifdef NIDIUM_V8_PORTED_PROCESS
     JSProcess::RegisterObject(js->getJSContext(), argv, argc,
                               this->getIdentifier());
-#endif
 
 /*
         Daemon requires a .js to load

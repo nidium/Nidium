@@ -18,8 +18,8 @@ class JSVM : public ClassMapper<JSVM>
 public:
     JSVM();
 
-    static void RegisterObject(JSContext *cx);
-    static JSObject *RegisterModule(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
+    static v8::Local<v8::Object> RegisterModule(v8::Isolate *cx);
 
     static JSFunctionSpec *ListStaticMethods();
 
@@ -29,44 +29,31 @@ protected:
 private:
     struct Options
     {
-        Options(JSContext *cx)
-            : sandbox(cx), scope(cx), filename(cx), lineOffset(1), debugger(false)
-        {
-        }
-
-        JS::RootedObject sandbox;
-        JS::RootedObject scope;
-        JS::RootedString filename;
-        int32_t lineOffset;
-        bool debugger;
+        v8::Local<v8::Object> sandbox;
+        v8::Local<v8::Object> scope;
+        v8::Local<v8::String> filename;
+        int32_t lineOffset = 1;
     };
 
-    static bool ParseOptions(JSContext *cx,
-                             JS::HandleValue optionsValue,
+    static bool ParseOptions(v8::Isolate *cx,
+                             v8::Local<v8::Value> optionsValue,
                              Options *options);
 
-    static bool GetRunData(JSContext *cx, JS::HandleValue arg, std::string *data);
+    static bool GetRunData(v8::Isolate *cx, v8::Local<v8::Value> arg, std::string *data);
 };
 
 /*
-    Global object used to run some code with the "sandbox" option. The variables
-    created on this global are also set on the object given by the user.
+    Global object used to run some code with the "sandbox" option : a context
+    of its own, whose global variables are the properties of the object given
+    by the user (read, written, declared and deleted there). What the object
+    doesn't have is looked for in the global object of this context, which
+    only has the standard classes.
 */
 class JSVMSandbox
 {
 public:
-    static JSObject *
-    CreateGlobal(JSContext *cx, JS::HandleObject userObject, bool debugger);
-
-private:
-    // Slot of the global, holds the (wrapped) object of the user
-    static const uint32_t kUserObjectSlot = 0;
-
-    static bool AddProperty(JSContext *cx,
-                            JS::HandleObject global,
-                            JS::HandleId id,
-                            JS::HandleValue val);
-    static const JSClass *GetJSClass();
+    static v8::Local<v8::Context>
+    CreateContext(v8::Isolate *cx, v8::Local<v8::Object> userObject);
 };
 
 } // namespace Binding

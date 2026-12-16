@@ -34,18 +34,18 @@ namespace Binding {
 static int ape_kill_handler(int code, ape_global *ape)
 {
     NidiumJS *njs = NidiumJS::GetObject();
-    JSContext *cx = njs->m_Cx;
-    JS::RootedValue rval(cx);
+    v8::Isolate *cx = njs->m_Cx;
+    v8::Local<v8::Value> rval;
 
     JSProcess *jProcess = JSProcess::GetInstanceSingleton();
 
-    JS::RootedValue func(cx, JSUtils::GetSlot(jProcess->getJSObject(), 0));
+    v8::Local<v8::Value> func = JSUtils::GetSlot(jProcess->getJSObject(), 0);
 
-    if (func.isObject() && JS::IsCallable(func.toObjectOrNull())) {
-        JSUtils::CallFunctionValue(cx, nullptr, func,
-                             JS::HandleValueArray::empty(), &rval);
+    if (func->IsObject() && JSUtils::IsCallable(JSUtils::ToObjectOrNull(func))) {
+        JSUtils::CallFunctionValue(cx, {}, func,
+                             JSCallValues(), &rval);
 
-        return rval.isBoolean() ? !rval.toBoolean() : false;
+        return rval->IsBoolean() ? !rval->IsTrue() : false;
     }
 
     return false;
@@ -54,7 +54,7 @@ static int ape_kill_handler(int code, ape_global *ape)
 // }}}
 
 // {{{ Implementation
-bool JSProcess::JS_getOwner(JSContext *cx, JS::CallArgs &args)
+bool JSProcess::JS_getOwner(v8::Isolate *cx, JSCallArgs &args)
 {
     int uid                 = getuid();
     int gid                 = getgid();
@@ -62,54 +62,54 @@ bool JSProcess::JS_getOwner(JSContext *cx, JS::CallArgs &args)
     struct group *groupInfo = getgrgid(gid);
 
     if (!userInfo || !groupInfo) {
-        JS_ReportErrorUTF8(cx, "Failed to retrieve process owner");
+        JSUtils::ReportError(cx, "Failed to retrieve process owner");
         return false;
     }
 
-    JS::RootedObject obj(cx, JS_NewPlainObject(cx));
+    v8::Local<v8::Object> obj = JSUtils::NewObject(cx);
 
-    JS::RootedString userStr(cx, JSUtils::NewString(cx, userInfo->pw_name));
-    JS::RootedString groupStr(cx, JSUtils::NewString(cx, groupInfo->gr_name));
+    v8::Local<v8::String> userStr = JSUtils::NewString(cx, userInfo->pw_name);
+    v8::Local<v8::String> groupStr = JSUtils::NewString(cx, groupInfo->gr_name);
 
-    JS_DefineProperty(cx, obj, "uid", uid,
+    JSUtils::DefineProperty(cx, obj, "uid", uid,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
-    JS_DefineProperty(cx, obj, "gid", gid,
+    JSUtils::DefineProperty(cx, obj, "gid", gid,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
-    JS_DefineProperty(cx, obj, "user", userStr,
+    JSUtils::DefineProperty(cx, obj, "user", userStr,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
-    JS_DefineProperty(cx, obj, "group", groupStr,
+    JSUtils::DefineProperty(cx, obj, "group", groupStr,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
 
-    JS::RootedValue val(cx);
-    val.setObjectOrNull(obj);
+    v8::Local<v8::Value> val;
+    val = JSUtils::ObjectOrNullValue(cx, obj);
 
     args.rval().set(val);
 
     return true;
 }
 
-bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
+bool JSProcess::JS_setOwner(v8::Isolate *cx, JSCallArgs &args)
 {
     struct passwd *userInfo = nullptr;
     struct group *groupInfo = nullptr;
     int argc = args.length();
 
-    if (args[0].isNumber()) {
-        int uid = args[0].toInt32();
+    if (args[0]->IsNumber()) {
+        int uid = args[0].As<v8::Int32>()->Value();
 
         userInfo = getpwuid(uid);
 
         if (userInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportErrorUTF8(cx, "User ID \"%d\" not found", uid);
+                JSUtils::ReportError(cx, "User ID \"%d\" not found", uid);
             } else {
-                JS_ReportErrorUTF8(cx, "Error retrieving user ID \"%d\" error : %s",
+                JSUtils::ReportError(cx, "Error retrieving user ID \"%d\" error : %s",
                                uid, strerror(errno));
             }
             return false;
         }
-    } else if (args[0].isString()) {
-        JS::RootedString user(cx, args[0].toString());
+    } else if (args[0]->IsString()) {
+        v8::Local<v8::String> user = args[0].As<v8::String>();
         JSAutoByteString cuser;
         cuser.encodeUtf8(cx, user);
 
@@ -117,37 +117,37 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
 
         if (userInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportErrorUTF8(cx, "User name \"%s\" not found", cuser.ptr());
+                JSUtils::ReportError(cx, "User name \"%s\" not found", cuser.ptr());
             } else {
-                JS_ReportErrorUTF8(cx,
+                JSUtils::ReportError(cx,
                                "Error retrieving user name \"%s\" error : %s",
                                cuser.ptr(), strerror(errno));
             }
             return false;
         }
     } else {
-        JS_ReportErrorUTF8(cx,
+        JSUtils::ReportError(cx,
                        "Invalid first argument (Number or String expected)");
         return false;
     }
 
-    if (argc > 1 && args[1].isNumber()) {
-        int gid = args[1].toInt32();
+    if (argc > 1 && args[1]->IsNumber()) {
+        int gid = args[1].As<v8::Int32>()->Value();
 
         groupInfo = getgrgid(gid);
 
         if (groupInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportErrorUTF8(cx, "Group ID \"%d\" not found", gid);
+                JSUtils::ReportError(cx, "Group ID \"%d\" not found", gid);
             } else {
-                JS_ReportErrorUTF8(cx,
+                JSUtils::ReportError(cx,
                                "Error retrieving group ID \"%d\" error : %s",
                                gid, strerror(errno));
             }
             return false;
         }
     } else if (argc > 1) {
-        JS::RootedString group(cx, args[1].toString());
+        v8::Local<v8::String> group = args[1].As<v8::String>();
         JSAutoByteString cgroup;
 
         cgroup.encodeUtf8(cx, group);
@@ -155,9 +155,9 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
 
         if (groupInfo == nullptr) {
             if (errno == 0) {
-                JS_ReportErrorUTF8(cx, "Group name \"%s\" not found", cgroup.ptr());
+                JSUtils::ReportError(cx, "Group name \"%s\" not found", cgroup.ptr());
             } else {
-                JS_ReportErrorUTF8(cx,
+                JSUtils::ReportError(cx,
                                "Error retrieving group name \"%s\" error : %s",
                                cgroup.ptr(), strerror(errno));
             }
@@ -176,20 +176,20 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
     setgroups(0, NULL);
 
     if (groupInfo != nullptr && setgid(groupInfo->gr_gid) != 0) {
-        JS_ReportErrorUTF8(cx, "Failed to set group ID to \"%d\" error : %s",
+        JSUtils::ReportError(cx, "Failed to set group ID to \"%d\" error : %s",
                        groupInfo->gr_gid, strerror(errno));
         return false;
     }
 
     if (setuid(userInfo->pw_uid) != 0) {
-        JS_ReportErrorUTF8(cx, "Failed to set user ID to \"%d\", error : %s",
+        JSUtils::ReportError(cx, "Failed to set user ID to \"%d\", error : %s",
                        userInfo->pw_uid, strerror(errno));
         return false;
     }
 
     if (groupInfo != nullptr) {
         if (initgroups(userInfo->pw_name, groupInfo->gr_gid) == 0) {
-            JS_ReportErrorUTF8(cx,
+            JSUtils::ReportError(cx,
                            "Failed to initialize supplementary group access "
                            "list. Error : %s",
                            strerror(errno));
@@ -200,7 +200,7 @@ bool JSProcess::JS_setOwner(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSProcess::JS_setSignalHandler(JSContext *cx, JS::CallArgs &args)
+bool JSProcess::JS_setSignalHandler(v8::Isolate *cx, JSCallArgs &args)
 {
 
     if (!JSUtils::ReportIfNotFunction(cx, args[0])) {
@@ -212,12 +212,12 @@ bool JSProcess::JS_setSignalHandler(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSProcess::JS_exit(JSContext *cx, JS::CallArgs &args)
+bool JSProcess::JS_exit(v8::Isolate *cx, JSCallArgs &args)
 {
     int code = 0;
 
-    if (args.length() > 0 && args[0].isInt32()) {
-        code = args[0].toInt32();
+    if (args.length() > 0 && args[0]->IsInt32()) {
+        code = args[0].As<v8::Int32>()->Value();
     }
 
     Core::Utils::Exit(code);
@@ -225,14 +225,14 @@ bool JSProcess::JS_exit(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSProcess::JS_shutdown(JSContext *cx, JS::CallArgs &args)
+bool JSProcess::JS_shutdown(v8::Isolate *cx, JSCallArgs &args)
 {
     APE_loop_stop();
     
     return true;
 }
 
-bool JSProcess::JS_cwd(JSContext *cx, JS::CallArgs &args)
+bool JSProcess::JS_cwd(v8::Isolate *cx, JSCallArgs &args)
 {
     Path cur(Path::GetCwd());
 
@@ -241,7 +241,7 @@ bool JSProcess::JS_cwd(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    JS::RootedString res(cx, JSUtils::NewString(cx, cur.dir()));
+    v8::Local<v8::String> res = JSUtils::NewString(cx, cur.dir());
 
     args.rval().setString(res);
 
@@ -267,32 +267,31 @@ JSFunctionSpec *JSProcess::ListMethods()
     return funcs;
 }
 
-void JSProcess::RegisterObject(JSContext *cx,
+void JSProcess::RegisterObject(v8::Isolate *cx,
                                char **argv,
                                int argc,
                                int workerId)
 {
     JSProcess::ExposeClass(cx, "NidiumProcess", NIDIUM_JSCLASS_HAS_SLOTS(1));
-    JS::RootedObject ProcessObj(cx,
-        JSProcess::CreateUniqueInstance(cx, new JSProcess(), "process"));
+    v8::Local<v8::Object> ProcessObj = JSProcess::CreateUniqueInstance(cx, new JSProcess(), "process");
 
-    JS::RootedObject jsargv(cx, JS::NewArrayObject(cx, argc));
+    v8::Local<v8::Object> jsargv = JSUtils::NewArray(cx, argc);
 
     for (int i = 0; i < argc; i++) {
-        JS::RootedString jelem(cx, JSUtils::NewString(cx, argv[i]));
-        JS_SetElement(cx, jsargv, i, jelem);
+        v8::Local<v8::String> jelem = JSUtils::NewString(cx, argv[i]);
+        JSUtils::SetElement(cx, jsargv, i, jelem);
     }
 
-    JS::RootedValue jsargv_v(cx, JS::ObjectValue(*jsargv));
-    JS_SetProperty(cx, ProcessObj, "argv", jsargv_v);
+    v8::Local<v8::Value> jsargv_v = jsargv;
+    JSUtils::SetProperty(cx, ProcessObj, "argv", jsargv_v);
 
-    JS::RootedValue workerid_v(cx, JS::Int32Value(workerId));
-    JS_SetProperty(cx, ProcessObj, "workerId", workerid_v);
+    v8::Local<v8::Value> workerid_v = v8::Integer::New(cx, workerId);
+    JSUtils::SetProperty(cx, ProcessObj, "workerId", workerid_v);
 
     /* The environment, as it was when the process started */
-    JS::RootedObject jsenv(cx, JS_NewPlainObject(cx));
+    v8::Local<v8::Object> jsenv = JSUtils::NewObject(cx);
 
-    for (char **var = environ; jsenv && var && *var; var++) {
+    for (char **var = environ; !jsenv.IsEmpty() && var && *var; var++) {
         const char *sep = strchr(*var, '=');
 
         if (!sep || sep == *var) {
@@ -300,20 +299,20 @@ void JSProcess::RegisterObject(JSContext *cx,
         }
 
         std::string name(*var, sep - *var);
-        JS::RootedString jvalue(cx, JSUtils::NewString(cx, sep + 1));
+        v8::Local<v8::String> jvalue = JSUtils::NewString(cx, sep + 1);
 
-        if (jvalue) {
-            JS_DefineProperty(cx, jsenv, name.c_str(), jvalue, JSPROP_ENUMERATE);
+        if (!jvalue.IsEmpty()) {
+            JSUtils::DefineProperty(cx, jsenv, name.c_str(), jvalue, JSPROP_ENUMERATE);
         }
     }
 
-    if (jsenv) {
-        JS::RootedValue jsenv_v(cx, JS::ObjectValue(*jsenv));
-        JS_SetProperty(cx, ProcessObj, "env", jsenv_v);
+    if (!jsenv.IsEmpty()) {
+        v8::Local<v8::Value> jsenv_v = jsenv;
+        JSUtils::SetProperty(cx, ProcessObj, "env", jsenv_v);
     }
 
     NidiumJS::GetNet()->kill_handler = ape_kill_handler;
-    //jProcess->m_SignalFunction.set(JS::NullHandleValue);
+    //jProcess->m_SignalFunction.set(v8::Null(cx));
 }
 
 // }}}

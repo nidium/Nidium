@@ -80,9 +80,10 @@ namespace Binding {
     NIDIUM_DECL_JSSETTER(name)
 
 /*
-    Shows the collector the JS values the object keeps : trc->Trace(m_Value)
-    for each of its v8::TracedReference. Called by any thread of the collector
-    while the object isn't used, so it only reads.
+    Shows the collector the JS values the object keeps : m_Value.trace(trc)
+    for each of its JSHeap. Called by the thread of the isolate, as the C++
+    heap is only marked by it (NidiumJS::CreateJSContext()), at any time it
+    allocates : it only reads.
 */
 #define NIDIUM_DECL_JSTRACER() \
     inline void jsTrace(JSTracer *trc) override

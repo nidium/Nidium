@@ -159,7 +159,7 @@ moduleTest("Errors of import()", async function() {
     Assert(/Cannot find the module ".\/does-not-exist.js" imported from .*missing-import.js$/.test(missing), missing);
 
     const noExport = await importError("../ESM/missing-export.js");
-    Assert(/doesn't provide an export named: 'nope'/.test(noExport), noExport);
+    Assert(/provide an export named:? 'nope'/.test(noExport), noExport);
 
     Assert(/Cannot find the module/.test(await importError("../ESM/none.js")));
     Assert(/Cannot find the module/.test(await importError("")));

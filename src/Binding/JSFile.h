@@ -21,21 +21,21 @@ class JSFile : public ClassMapper<JSFile>, public Nidium::Core::Messages
 public:
     void onMessage(const Nidium::Core::SharedMessages::Message &msg);
 
-    static Nidium::IO::File *GetFileFromJSObject(JSContext *cx,
-                                                 JS::HandleObject jsobj);
+    static Nidium::IO::File *GetFileFromJSObject(v8::Isolate *cx,
+                                                 v8::Local<v8::Object> jsobj);
 
-    static JSFile *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSFile *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
     static JSFunctionSpec *ListMethods();
     static JSFunctionSpec *ListStaticMethods();
     static JSPropertySpec *ListProperties();
 
-    static void RegisterObject(JSContext *cx);
-    static JSObject *GenerateJSObject(JSContext *cx, const char *path);
+    static void RegisterObject(v8::Isolate *cx);
+    static v8::Local<v8::Object> GenerateJSObject(v8::Isolate *cx, const char *path);
 
-    static bool HandleError(JSContext *cx,
+    static bool HandleError(v8::Isolate *cx,
                             const Nidium::Core::SharedMessages::Message &msg,
-                            JS::MutableHandleValue vals);
+                            v8::Local<v8::Value> *vals);
 
     JSFile(const char *path,
            bool allowAll = false)

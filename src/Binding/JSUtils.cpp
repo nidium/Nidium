@@ -5,6 +5,8 @@
 */
 #include "Binding/JSUtils.h"
 
+#include <vector>
+
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -77,6 +79,25 @@ bool JSUtils::CallFunctionValue(v8::Isolate *cx,
         = obj.IsEmpty() ? v8::Undefined(cx).As<v8::Value>() : obj.As<v8::Value>();
     v8::Local<v8::Value> ret;
 
+    /*
+        An argument that was never set is undefined, as it was in an array of
+        rooted values : an empty handle isn't a value the engine can be given
+    */
+    std::vector<v8::Local<v8::Value>> filled;
+
+    for (size_t i = 0; i < args.size(); i++) {
+        if (args[i].IsEmpty()) {
+            if (filled.empty()) {
+                filled.assign(args.begin(), args.end());
+            }
+            filled[i] = v8::Undefined(cx);
+        }
+    }
+
+    if (!filled.empty()) {
+        args = JSCallValues(filled.data(), filled.size());
+    }
+
     if (!fval.As<v8::Function>()
              ->Call(cx->GetCurrentContext(), recv, static_cast<int>(args.size()),
                     args.data())
@@ -119,6 +140,22 @@ static bool HasCaller(v8::Isolate *cx)
     return v8::StackTrace::CurrentStackTrace(cx, 1)->GetFrameCount() > 0;
 }
 
+bool JSUtils::ParseJSON(v8::Isolate *cx,
+                        v8::Local<v8::String> str,
+                        v8::Local<v8::Value> *out)
+{
+    JSAutoCatch tc(cx);
+
+    return v8::JSON::Parse(cx->GetCurrentContext(), str).ToLocal(out);
+}
+
+int &JSAutoCatch::Depth()
+{
+    static thread_local int depth = 0;
+
+    return depth;
+}
+
 bool JSUtils::Throw(v8::Isolate *cx, v8::Local<v8::Value> exception)
 {
     if (exception.IsEmpty()) {
@@ -129,7 +166,8 @@ bool JSUtils::Throw(v8::Isolate *cx, v8::Local<v8::Value> exception)
         An exception thrown while nothing runs would stay in the isolate until
         the next call, which drops it : nobody would be told.
     */
-    if (!cx->HasPendingException() && !HasCaller(cx)) {
+    if (!cx->HasPendingException() && JSAutoCatch::Depth() == 0
+        && !HasCaller(cx)) {
         v8::HandleScope scope(cx);
 
         ReportUncaught(cx, exception, v8::Local<v8::Message>());
@@ -312,6 +350,85 @@ void JSUtils::ReportUncaught(v8::Isolate *cx,
 
     reportError(cx, text.c_str(), filename.empty() ? nullptr : filename.c_str(),
                 line, stack.empty() ? nullptr : stack.c_str());
+}
+
+bool JSUtils::Iterate(v8::Isolate *cx,
+                      v8::Local<v8::Value> iterable,
+                      const std::function<bool(v8::Local<v8::Value>)> &each)
+{
+    v8::HandleScope scope(cx);
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+    v8::Local<v8::Value> method, iterator, next;
+
+    if (iterable->IsNullOrUndefined()) {
+        return ThrowTypeError(cx, "The value is not iterable");
+    }
+
+    v8::Local<v8::Object> source;
+
+    if (!iterable->ToObject(context).ToLocal(&source)
+        || !source->Get(context, v8::Symbol::GetIterator(cx)).ToLocal(&method)) {
+        return false;
+    }
+
+    if (!method->IsFunction()) {
+        return ThrowTypeError(cx, "The value is not iterable");
+    }
+
+    if (!method.As<v8::Function>()->Call(context, iterable, 0, nullptr).ToLocal(&iterator)) {
+        return false;
+    }
+
+    if (!iterator->IsObject()) {
+        return ThrowTypeError(cx, "The iterator is not an object");
+    }
+
+    if (!iterator.As<v8::Object>()->Get(context, Name(cx, "next")).ToLocal(&next)) {
+        return false;
+    }
+
+    if (!next->IsFunction()) {
+        return ThrowTypeError(cx, "The iterator has no next() method");
+    }
+
+    for (;;) {
+        v8::HandleScope step(cx);
+        v8::Local<v8::Value> result, done, value;
+
+        if (!next.As<v8::Function>()->Call(context, iterator, 0, nullptr).ToLocal(&result)) {
+            return false;
+        }
+
+        if (!result->IsObject()) {
+            return ThrowTypeError(cx, "The result of an iterator is not an object");
+        }
+
+        if (!result.As<v8::Object>()->Get(context, Name(cx, "done")).ToLocal(&done)) {
+            return false;
+        }
+
+        if (done->BooleanValue(cx)) {
+            return true;
+        }
+
+        if (!result.As<v8::Object>()->Get(context, Name(cx, "value")).ToLocal(&value)) {
+            return false;
+        }
+
+        if (!each(value)) {
+            /* As for...of does when its body leaves */
+            v8::TryCatch tc(cx);
+            v8::Local<v8::Value> close;
+
+            if (iterator.As<v8::Object>()->Get(context, Name(cx, "return")).ToLocal(&close)
+                && close->IsFunction()) {
+                v8::Local<v8::Value> ignored;
+                (void)close.As<v8::Function>()->Call(context, iterator, 0, nullptr).ToLocal(&ignored);
+            }
+
+            return false;
+        }
+    }
 }
 
 bool JSUtils::ReportIfNotFunction(v8::Isolate *cx, v8::Local<v8::Value> val)

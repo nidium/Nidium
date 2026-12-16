@@ -31,126 +31,101 @@ struct nidium_thread_msg
 
 // {{{ Thread management
 #define NJS (NidiumJS::GetObject(cx))
-static bool nidium_post_message(JSContext *cx, unsigned argc, JS::Value *vp);
-
-static JSClass global_Thread_class
-    = { "_GLOBALThread", JSCLASS_GLOBAL_FLAGS, &JS::DefaultGlobalClassOps };
+static bool nidium_post_message(v8::Isolate *cx, JSCallArgs &args);
 
 static JSFunctionSpec glob_funcs_threaded[]
-    = { JS_FN("send", nidium_post_message, 1, NIDIUM_JS_FNPROPS), JS_FS_END };
+    = { JS_FN("send", JSNativeCall<nidium_post_message>, 1, NIDIUM_JS_FNPROPS),
+        JS_FS_END };
 
-static bool JSThreadCallback(JSContext *cx)
+static void nidium_thread_run(JSThread *nthread, v8::Isolate *tcx)
 {
-    JSThread *nthread;
+    v8::HandleScope scope(tcx);
+    v8::Local<v8::Context> context = v8::Context::New(tcx);
 
-    if ((nthread = static_cast<JSThread *>(NidiumJS::GetContextPrivate(cx))) == NULL
-        || nthread->m_MarkedStop) {
-        return false;
+    if (context.IsEmpty()) {
+        return;
     }
-    return true;
-}
 
-JSObject *_CreateJSGlobal(JSContext *cx)
-{
-    JS::RealmOptions options;
+    v8::Context::Scope cs(context);
+    v8::Local<v8::Object> gbl = context->Global();
 
-    JS::RootedObject glob(
-        cx, JS_NewGlobalObject(cx, &global_Thread_class, nullptr,
-                               JS::DontFireOnNewGlobalHook, options));
-    JSAutoRealm ac(cx, glob);
-    JS::InitRealmStandardClasses(cx);
-    JS_DefineDebuggerObject(cx, glob);
-    JS_DefineFunctions(cx, glob, glob_funcs_threaded);
-    JS_FireOnNewGlobalObject(cx, glob);
+    NidiumLocalContext::Get()->setMainContext(context);
 
-    return glob;
+    v8::Local<v8::Value> rval = v8::Null(tcx);
+
+    JSUtils::DefineFunctions(tcx, gbl, glob_funcs_threaded);
+    JSConsole::RegisterObject(tcx);
+
+    /* URL, URLSearchParams, TextEncoder, TextDecoder */
+    JSWeb::RegisterObject(tcx, gbl);
+
+    /*
+        A function is compiled from its body.
+        This is a hack in order to catch the arguments name, etc...
+
+        function() {
+            (function (a) {
+                this.send("hello" + a);
+            }).apply(this, Array.prototype.slice.apply(arguments));
+        };
+    */
+    std::string scoped
+        = "return (" + nthread->m_JsFunction
+          + ").apply(this, Array.prototype.slice.apply(arguments));";
+
+    v8::Local<v8::Function> cf = JSUtils::CompileFunction(
+        tcx, nthread->m_CallerFileName ? nthread->m_CallerFileName : "Thread",
+        scoped.c_str(), scoped.length(), {}, nthread->m_CallerLineNo);
+
+    std::vector<v8::Local<v8::Value>> arglst(nthread->m_Params.argc);
+
+    for (int i = 0; i < nthread->m_Params.argc; i++) {
+        v8::Local<v8::Value> arg;
+
+        if (JSUtils::ReadStructuredClone(tcx, nthread->m_Params.argv[i],
+                                         nthread->m_Params.nbytes[i], &arg)) {
+            arglst[i] = arg;
+        } else {
+            arglst[i] = v8::Undefined(tcx);
+        }
+
+        free(nthread->m_Params.argv[i]);
+    }
+
+    free(nthread->m_Params.argv);
+    free(nthread->m_Params.nbytes);
+    nthread->m_Params = { 0, NULL, NULL };
+
+    /* What it throws is reported when the call ends : nothing called it */
+    if (!cf.IsEmpty()) {
+        JSUtils::CallFunctionValue(tcx, gbl, cf, arglst, &rval);
+    }
+
+    if (rval.IsEmpty()) {
+        rval = v8::Null(tcx);
+    }
+
+    nthread->onComplete(rval);
 }
 
 static void *nidium_thread(void *arg)
 {
     JSThread *nthread = static_cast<JSThread *>(arg);
 
-    JSContext *tcx = NidiumJS::CreateJSContext(nthread->m_Njs, nthread,
-                                               nthread->m_ParentRuntime);
+    v8::Isolate *tcx = NidiumJS::CreateJSContext(nthread->m_Njs, nthread);
 
     if (tcx == NULL) {
         fprintf(stderr, "Failed to init JS context");
         return NULL;
     }
 
-    JS_AddInterruptCallback(tcx, JSThreadCallback);
-
     nthread->m_JsCxLock.lock();
     nthread->m_JsCx = tcx;
     nthread->m_JsCxLock.unlock();
 
-    // Otherwise stop() will interrupt the context
+    // Otherwise stop() ended what the isolate was going to run
     if (!nthread->m_MarkedStop) {
-        JS::RootedObject gbl(tcx, _CreateJSGlobal(tcx));
-        if (gbl) {
-            NidiumLocalContext::Get()->setMainGlobal(gbl);
-
-            JSAutoRealm ar(tcx, gbl);
-            JS::RootedValue rval(tcx, JS::NullValue());
-
-            JSConsole::RegisterObject(tcx);
-
-            /* URL, URLSearchParams, TextEncoder, TextDecoder */
-            if (!JSWeb::RegisterObject(tcx, gbl)) {
-                JSUtils::ReportPendingException(tcx);
-            }
-
-            /*
-                JS::CompileFunction takes a function body.
-                This is a hack in order to catch the arguments name, etc...
-
-                function() {
-                    (function (a) {
-                        this.send("hello" + a);
-                    }).apply(this, Array.prototype.slice.apply(arguments));
-                };
-            */
-            std::string scoped
-                = "return (" + nthread->m_JsFunction
-                  + ").apply(this, Array.prototype.slice.apply(arguments));";
-
-            JS::CompileOptions options(tcx);
-            options.setFileAndLine(
-                nthread->m_CallerFileName ? nthread->m_CallerFileName : "Thread",
-                nthread->m_CallerLineNo);
-
-            JS::RootedFunction cf(tcx,
-                                  JSUtils::CompileFunction(tcx, options,
-                                                           scoped.c_str(),
-                                                           scoped.length()));
-
-            JS::RootedValueVector arglst(tcx);
-            bool ok = arglst.resize(nthread->m_Params.argc);
-
-            for (int i = 0; i < nthread->m_Params.argc; i++) {
-                JS::RootedValue arg(tcx);
-
-                if (ok && JSUtils::ReadStructuredClone(
-                              tcx, nthread->m_Params.argv[i],
-                              nthread->m_Params.nbytes[i], &arg)) {
-                    arglst[i].set(arg);
-                }
-
-                free(nthread->m_Params.argv[i]);
-            }
-
-            free(nthread->m_Params.argv);
-            free(nthread->m_Params.nbytes);
-            nthread->m_Params = { 0, NULL, NULL };
-
-            if (cf && ok) {
-                JSUtils::CallFunction(tcx, gbl, cf, arglst, &rval);
-            } else {
-                JSUtils::ReportPendingException(tcx);
-            }
-
-            nthread->onComplete(rval);
-        }
+        nidium_thread_run(nthread, tcx);
     }
 
     nthread->m_JsCxLock.lock();
@@ -165,7 +140,7 @@ static void *nidium_thread(void *arg)
 
 // {{{ JSThread
 JSThread::JSThread()
-    : m_ParentRuntime(NULL), m_JsCx(NULL),
+    : m_JsCx(NULL),
       m_Njs(NULL), m_Params({ 0, NULL, NULL }),
       m_MarkedStop(false), m_Started(false), m_CallerFileName(NULL),
       m_CallerLineNo(0)
@@ -186,43 +161,50 @@ void JSThread::onMessage(const Core::SharedMessages::Message &msg)
     memset(prop, 0, sizeof(prop));
 
     // unroot() may be called below
-    JS::RootedObject self(m_Cx, m_Instance);
-    JS::RootedValue inval(m_Cx, JS::NullValue());
+    v8::Local<v8::Object> self = m_Instance;
+    v8::Local<v8::Value> inval = v8::Null(m_Cx);
 
     if (ev == kThread_Complete) {
         this->unroot();
     }
 
-    if (ptr->data && !JSUtils::ReadStructuredClone(m_Cx, ptr->data, ptr->nbytes,
-                                                   &inval)) {
+    bool read = true;
 
+    if (ptr->data) {
+        JSAutoCatch tc(m_Cx);
+
+        read = JSUtils::ReadStructuredClone(m_Cx, ptr->data, ptr->nbytes, &inval);
+    }
+
+    if (!read) {
         ndm_log(NDM_LOG_ERROR, "JSThread", "Failed to read input data (readMessage)");
-        JS_ClearPendingException(m_Cx);
 
         free(ptr->data);
         delete ptr;
         return;
     }
 
-    JS::RootedObject event(m_Cx, JSEvents::CreateEventObject(m_Cx));
-    JS::RootedValue eventVal(m_Cx, JS::ObjectValue(*event));
+    v8::Local<v8::Object> event = JSEvents::CreateEventObject(m_Cx);
+    v8::Local<v8::Value> eventVal = event;
 
     NIDIUM_JSOBJ_SET_PROP(event, "data", inval);
 
-    this->fireJSEvent(eventName[ev], &eventVal);
+    this->fireJSEvent(eventName[ev], eventVal);
 
     free(ptr->data);
     delete ptr;
 }
 
 
-void JSThread::onComplete(JS::HandleValue vp)
+void JSThread::onComplete(v8::Local<v8::Value> vp)
 {
     /* Without data when the value can't be cloned */
     struct nidium_thread_msg *msg = new struct nidium_thread_msg{ nullptr, 0 };
 
+    /* What can't be cloned was reported : nothing called this */
     if (!JSUtils::WriteStructuredClone(m_JsCx, vp, &msg->data, &msg->nbytes)) {
-        JSUtils::ReportPendingException(m_JsCx);
+        msg->data   = nullptr;
+        msg->nbytes = 0;
     }
 
     this->postMessage(msg, JSThread::kThread_Complete);
@@ -242,7 +224,8 @@ void JSThread::stop()
 
     m_JsCxLock.lock();
     if (m_JsCx) {
-        JS_RequestInterruptCallback(m_JsCx);
+        /* The only thing another thread may ask an isolate */
+        m_JsCx->TerminateExecution();
     }
     m_JsCxLock.unlock();
 
@@ -284,12 +267,12 @@ JSThread::~JSThread()
     }
 }
 
-bool JSThread::JS_start(JSContext *cx, JS::CallArgs &args)
+bool JSThread::JS_start(v8::Isolate *cx, JSCallArgs &args)
 {
     int argc = args.length();
 
     if (m_Started) {
-        JS_ReportErrorUTF8(cx, "The thread has already been started");
+        JSUtils::ReportError(cx, "The thread has already been started");
         return false;
     }
 
@@ -311,7 +294,7 @@ bool JSThread::JS_start(JSContext *cx, JS::CallArgs &args)
     this->m_Params.argc = argc;
 
     if (pthread_create(&this->m_ThreadHandle, NULL, nidium_thread, this) != 0) {
-        JS_ReportErrorUTF8(cx, "Failed to create the thread");
+        JSUtils::ReportError(cx, "Failed to create the thread");
         return false;
     }
 
@@ -323,21 +306,19 @@ bool JSThread::JS_start(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-static bool nidium_post_message(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool nidium_post_message(v8::Isolate *cx, JSCallArgs &args)
 {
     uint64_t *datap;
     size_t nbytes;
 
     JSThread *nthread = static_cast<JSThread *>(NidiumJS::GetContextPrivate(cx));
 
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-
     if (!args.requireAtLeast(cx, "postMessage", 1)) {
         return false;
     }
 
     if (nthread == NULL || nthread->m_MarkedStop) {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx,
             "thread.send() Could not retrieve thread (or marked for stopping)");
         return false;
@@ -360,30 +341,46 @@ static bool nidium_post_message(JSContext *cx, unsigned argc, JS::Value *vp)
 }
 
 
-JSThread * JSThread::Constructor(JSContext *cx, JS::CallArgs &args,
-    JS::HandleObject obj)
+JSThread * JSThread::Constructor(v8::Isolate *cx, JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
-    JS::RootedFunction nfn(cx, JS_ValueToFunction(cx, args[0]));
-    JS::RootedString source(cx, nfn ? JS_DecompileFunction(cx, nfn) : nullptr);
-    JSAutoByteString csource;
+    v8::Local<v8::String> source;
 
-    if (!source || !csource.encodeUtf8(cx, source)) {
-        if (!JS_IsExceptionPending(cx)) {
-            JS_ReportErrorUTF8(cx, "Thread() expects a function (not a bound one)");
+    /* The source of a bound function is "[native code]" */
+    if (!args[0]->IsFunction()
+        || !args[0].As<v8::Function>()->GetBoundFunction()->IsUndefined()
+        || !args[0]
+                .As<v8::Function>()
+                ->FunctionProtoToString(cx->GetCurrentContext())
+                .ToLocal(&source)) {
+        if (!JSUtils::IsExceptionPending(cx)) {
+            JSUtils::ReportError(cx, "Thread() expects a function (not a bound one)");
         }
         return nullptr;
     }
 
+    JSAutoByteString csource(cx, source);
+
     JSThread *nthread = new JSThread();
 
     nthread->m_JsFunction    = csource.ptr();
-    nthread->m_ParentRuntime = JS_GetRuntime(cx);
     nthread->m_Njs           = NJS;
 
-    JS::AutoFilename af;
-    if (JS::DescribeScriptedCaller(&af, cx, &nthread->m_CallerLineNo)
-        && af.get()) {
-        nthread->m_CallerFileName = strdup(af.get());
+    v8::Local<v8::StackTrace> stack = v8::StackTrace::CurrentStackTrace(cx, 1);
+
+    if (stack->GetFrameCount() > 0) {
+        v8::Local<v8::StackFrame> caller = stack->GetFrame(cx, 0);
+        v8::Local<v8::String> name       = caller->GetScriptName();
+
+        if (!name.IsEmpty()) {
+            JSAutoByteString cname(cx, name);
+
+            if (cname.ptr()) {
+                nthread->m_CallerFileName = strdup(cname.ptr());
+            }
+        }
+
+        nthread->m_CallerLineNo = caller->GetLineNumber();
     }
 
     return nthread;
@@ -399,7 +396,7 @@ JSFunctionSpec *JSThread::ListMethods()
     return funcs;
 }
 
-void JSThread::RegisterObject(JSContext *cx)
+void JSThread::RegisterObject(v8::Isolate *cx)
 {
     JSThread::ExposeClass<1>(cx, "Thread");
 }

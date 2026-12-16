@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSGlobal.h"
+#include "Binding/JSWeb.h"
 
 #include <ape_timers_next.h>
 
@@ -613,10 +614,8 @@ void JSGlobal::RegisterObject(v8::Isolate *cx,
         JSUtils::DefineProperty(cx, global, "performance", performance, 0);
     }
 
-    /*
-        The V8 port : JSWeb isn't ported yet (URL, URLSearchParams,
-        TextEncoder, TextDecoder)
-    */
+    /* URL, URLSearchParams, TextEncoder, TextDecoder */
+    JSWeb::RegisterObject(cx, global);
 }
 
 // }}}

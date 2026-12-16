@@ -39,20 +39,19 @@ JSStream::~JSStream()
 
 void JSStream::onMessage(const Core::SharedMessages::Message &msg)
 {
-    JS::RootedValue onavailable_callback(m_Cx);
-    JS::RootedValue onerror_callback(m_Cx);
-    JS::RootedValue rval(m_Cx);
-    JS::RootedObject obj(m_Cx, m_Instance);
+    v8::Local<v8::Value> onavailable_callback;
+    v8::Local<v8::Value> onerror_callback;
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Object> obj = m_Instance;
 
     switch (msg.event()) {
         case Stream::kEvents_AvailableData:
-            if (JS_GetProperty(m_Cx, obj, "onavailabledata",
+            if (JSUtils::GetProperty(m_Cx, obj, "onavailabledata",
                                &onavailable_callback)
-                && JS_TypeOfValue(m_Cx, onavailable_callback)
-                       == JSTYPE_FUNCTION) {
+                && onavailable_callback->IsFunction()) {
 
                 JSUtils::CallFunctionValue(m_Cx, obj, onavailable_callback,
-                                     JS::HandleValueArray::empty(), &rval);
+                                     JSCallValues(), &rval);
             }
             break;
         case Stream::kEvents_Error: {
@@ -70,11 +69,11 @@ void JSStream::onMessage(const Core::SharedMessages::Message &msg)
                 default:
                     break;
             }
-            if (JS_GetProperty(m_Cx, obj, "onerror", &onerror_callback)
-                && JS_TypeOfValue(m_Cx, onerror_callback) == JSTYPE_FUNCTION) {
-                JS::RootedValueArray<1> args(m_Cx);
+            if (JSUtils::GetProperty(m_Cx, obj, "onerror", &onerror_callback)
+                && onerror_callback->IsFunction()) {
+                v8::Local<v8::Value> args[1];
 
-                args[0].setInt32(code);
+                args[0] = v8::Integer::New(m_Cx, code);
                 JSUtils::CallFunctionValue(m_Cx, obj, onerror_callback, args, &rval);
             }
         } break;
@@ -85,21 +84,21 @@ void JSStream::onMessage(const Core::SharedMessages::Message &msg)
 // }}}
 
 // {{{ Implementation
-bool JSStream::JSGetter_filesize(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStream::JSGetter_filesize(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(this->getStream()->getFileSize());
 
     return true;
 }
 
-bool JSStream::JS_stop(JSContext *cx, JS::CallArgs &args)
+bool JSStream::JS_stop(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getStream()->stop();
 
     return true;
 }
 
-bool JSStream::JS_seek(JSContext *cx, JS::CallArgs &args)
+bool JSStream::JS_seek(v8::Isolate *cx, JSCallArgs &args)
 {
     uint32_t pos;
     if (!ConvertArgs(cx, args, 1, &pos)) {
@@ -111,14 +110,14 @@ bool JSStream::JS_seek(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStream::JS_start(JSContext *cx, JS::CallArgs &args)
+bool JSStream::JS_start(v8::Isolate *cx, JSCallArgs &args)
 {
     size_t packetlen = 4096;
 
-    if (args.length() > 0 && args[0].isInt32()) {
-        packetlen = args[0].toInt32();
+    if (args.length() > 0 && args[0]->IsInt32()) {
+        packetlen = args[0].As<v8::Int32>()->Value();
         if (packetlen < 1) {
-            JS_ReportErrorUTF8(cx,
+            JSUtils::ReportError(cx,
                            "Invalid packet size (must be greater than zero)");
             return false;
         }
@@ -130,7 +129,7 @@ bool JSStream::JS_start(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStream::JS_getNextPacket(JSContext *cx, JS::CallArgs &args)
+bool JSStream::JS_getNextPacket(v8::Isolate *cx, JSCallArgs &args)
 {
     size_t len;
     int err;
@@ -141,10 +140,10 @@ bool JSStream::JS_getNextPacket(JSContext *cx, JS::CallArgs &args)
     if (ret == NULL) {
         switch (err) {
             case Stream::Stream::kDataStatus_End:
-                JS_ReportErrorUTF8(cx, "Stream has ended");
+                JSUtils::ReportError(cx, "Stream has ended");
                 return false;
             case Stream::Stream::kDataStatus_Error:
-                JS_ReportErrorUTF8(cx, "Stream error (unknown)");
+                JSUtils::ReportError(cx, "Stream error (unknown)");
                 return false;
             case Stream::Stream::kDataStatus_Again:
                 args.rval().setNull();
@@ -157,18 +156,17 @@ bool JSStream::JS_getNextPacket(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    JS::RootedObject arrayBuffer(cx,
-        JSUtils::NewArrayBufferWithCopiedContents(cx, len, ret));
+    v8::Local<v8::Object> arrayBuffer = JSUtils::NewArrayBufferWithCopiedContents(cx, len, ret);
 
-    args.rval().setObject(*arrayBuffer);
+    args.rval().setObject(arrayBuffer);
 
     return true;
 }
 
-JSStream * JSStream::Constructor(JSContext *cx,  JS::CallArgs &args,
-    JS::HandleObject obj)
+JSStream * JSStream::Constructor(v8::Isolate *cx,  JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
-    JS::RootedString url(cx);
+    v8::Local<v8::String> url;
     if (!ConvertArgs(cx, args, 1, &url)) {
         return nullptr;
     }
@@ -179,7 +177,7 @@ JSStream * JSStream::Constructor(JSContext *cx,  JS::CallArgs &args,
         static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), curl.ptr());
 
     if (jstream->getStream() == NULL) {
-        JS_ReportErrorUTF8(cx, "Failed to create stream");
+        JSUtils::ReportError(cx, "Failed to create stream");
         return nullptr;
     }
 
@@ -207,7 +205,7 @@ JSFunctionSpec *JSStream::ListMethods()
 
     return funcs;
 }
-void JSStream::RegisterObject(JSContext *cx)
+void JSStream::RegisterObject(v8::Isolate *cx)
 {
     JSStream::ExposeClass<1>(cx, "Stream");
 }

@@ -32,20 +32,26 @@ public:
         m_Node.m_UserData = this;
     }
 
-    static JSStyleNode *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSStyleNode *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
     static JSFunctionSpec *ListStaticMethods();
     static JSPropertySpec *ListProperties();
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
     /* The JS object of a node, or null */
-    static JSObject *ObjectOf(const Style::Node *node);
+    static v8::Local<v8::Object> ObjectOf(const Style::Node *node);
 
     Style::Node m_Node;
     /* What the node stands for, for who made it */
-    JS::Heap<JS::Value> m_Data;
+    JSHeap<v8::Value> m_Data;
+    /*
+        Its JS object, for the nodes of its tree to trace : m_Instance is weak
+        and can't be. Traced by the node itself too, a reference nothing
+        traces is dropped by the engine.
+    */
+    JSHeap<v8::Object> m_Self;
 
 protected:
     NIDIUM_DECL_JSCALL(setAttribute);
@@ -77,7 +83,7 @@ protected:
     NIDIUM_DECL_JSGETTER(nextSibling);
 
 private:
-    static void SetNode(JS::MutableHandleValue vp, const Style::Node *node);
+    static void SetNode(JSRval vp, const Style::Node *node);
 };
 
 /*
@@ -88,12 +94,12 @@ private:
 class JSStyleRules : public ClassMapper<JSStyleRules>
 {
 public:
-    static JSStyleRules *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSStyleRules *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
     Style::RuleSet m_Rules;
 
@@ -108,10 +114,10 @@ protected:
 
 private:
     /* What a selector asks of a node that doesn't say : the functions of defineState(), called by |context| */
-    bool prepare(JSContext *cx, JS::CallArgs &args, JSStyleNode **node, Style::Atom *pseudo,
+    bool prepare(v8::Isolate *cx, JSCallArgs &args, JSStyleNode **node, Style::Atom *pseudo,
                  Style::Selector::Context *context);
 
-    std::unordered_map<Style::Atom, JS::Heap<JSObject *>> m_States;
+    std::unordered_map<Style::Atom, JSHeap<v8::Object>> m_States;
     /* A function of defineState() threw : the call fails with its exception */
     bool m_Failed = false;
 };

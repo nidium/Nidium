@@ -19,12 +19,12 @@ class JSDB : public ClassMapper<JSDB>, public Nidium::Core::DB
 {
 public:
     JSDB(const char *name);
-    bool set(JSContext *cx, const char *key, JS::HandleValue val);
-    bool get(JSContext *cx, const char *key, JS::MutableHandleValue val);
-    static void RegisterObject(JSContext *cx);
+    bool set(v8::Isolate *cx, const char *key, v8::Local<v8::Value> val);
+    bool get(v8::Isolate *cx, const char *key, v8::Local<v8::Value> *val);
+    static void RegisterObject(v8::Isolate *cx);
 
-    static JSDB *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSDB *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     static JSFunctionSpec *ListMethods();
 protected:

@@ -19,19 +19,19 @@ class JSHTTP : public ClassMapperWithEvents<JSHTTP>,
                public Nidium::Net::HTTPDelegate
 {
 public:
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
     JSHTTP(char *url);
     virtual ~JSHTTP();
 
-    static JSHTTP *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSHTTP *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     static JSFunctionSpec *ListMethods();
 
-    bool request(JSContext *cx,
-                 JS::HandleObject options,
-                 JS::HandleValue callback = JS::NullHandleValue);
+    bool request(v8::Isolate *cx,
+                 v8::Local<v8::Object> options,
+                 v8::Local<v8::Value> callback = v8::Local<v8::Value>());
     void onRequest(Net::HTTP::HTTPData *h, Nidium::Net::HTTP::DataType);
     void onProgress(size_t offset,
                     size_t len,
@@ -42,15 +42,15 @@ public:
     void onError(int code, const char *err);
     void onHeader();
 
-    void fireJSEvent(const char *name, JS::MutableHandleValue ev);
-    void parseOptions(JSContext *cx, JS::HandleObject options);
-    Net::HTTPRequest *getRequest(JSContext *cx);
+    void fireJSEvent(const char *name, v8::Local<v8::Value> ev);
+    void parseOptions(v8::Isolate *cx, v8::Local<v8::Object> options);
+    Net::HTTPRequest *getRequest(v8::Isolate *cx);
 
-    JS::Heap<JS::Value> m_JSCallback;
+    JSHeap<v8::Value> m_JSCallback;
 
     NIDIUM_DECL_JSTRACER()
     {
-        JS::TraceEdge(trc, &m_JSCallback, "JSHTTP callback");
+        m_JSCallback.trace(trc);
     }
 
 protected:
@@ -59,7 +59,7 @@ protected:
     NIDIUM_DECL_JSCALL(stop);
 
 private:
-    void headersToJSObject(JS::MutableHandleObject obj);
+    void headersToJSObject(v8::Local<v8::Object> *obj);
 
     Net::HTTP *m_HTTP = nullptr;
 

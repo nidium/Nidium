@@ -24,6 +24,11 @@ public:
         return m_Ref.Get(cx);
     }
 
+    v8::Local<v8::Object> get() const
+    {
+        return m_Ref.Get(v8::Isolate::GetCurrent());
+    }
+
     v8::Global<v8::Object> m_Ref;
     uint64_t m_Id = 0;
 };

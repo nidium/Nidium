@@ -340,4 +340,199 @@ private:
     const v8::FunctionCallbackInfo<v8::Value> &m_Info;
 };
 
+/*
+    A reference to a JS value kept by a native object, which must trace it in
+    its jsTrace() (NIDIUM_DECL_JSTRACER) : what isn't traced is collected, and
+    the reference then points to nothing.
+
+        JSHeap<v8::Object> m_Callback;
+        ...
+        m_Callback = obj;                      // or set(cx, obj), = nullptr
+        v8::Local<v8::Object> cb = m_Callback; // or get(cx)
+        m_Callback.trace(trc);
+*/
+template <typename T>
+class JSHeap
+{
+public:
+    JSHeap() = default;
+
+    JSHeap(v8::Isolate *cx, v8::Local<T> val)
+    {
+        this->set(cx, val);
+    }
+
+    void set(v8::Isolate *cx, v8::Local<T> val)
+    {
+        if (val.IsEmpty()) {
+            m_Ref.Reset();
+        } else {
+            m_Ref.Reset(cx, val);
+        }
+    }
+
+    template <typename S>
+    JSHeap &operator=(v8::Local<S> val)
+    {
+        this->set(v8::Isolate::GetCurrent(), v8::Local<T>(val));
+
+        return *this;
+    }
+
+    JSHeap &operator=(std::nullptr_t)
+    {
+        m_Ref.Reset();
+
+        return *this;
+    }
+
+    void reset()
+    {
+        m_Ref.Reset();
+    }
+
+    v8::Local<T> get(v8::Isolate *cx) const
+    {
+        return m_Ref.Get(cx);
+    }
+
+    v8::Local<T> get() const
+    {
+        return m_Ref.Get(v8::Isolate::GetCurrent());
+    }
+
+    template <typename S>
+    operator v8::Local<S>() const
+    {
+        return this->get();
+    }
+
+    explicit operator bool() const
+    {
+        return !m_Ref.IsEmpty();
+    }
+
+    bool isEmpty() const
+    {
+        return m_Ref.IsEmpty();
+    }
+
+    template <typename S>
+    bool operator==(v8::Local<S> other) const
+    {
+        return m_Ref == other;
+    }
+
+    void trace(JSTracer *trc) const
+    {
+        trc->Trace(m_Ref);
+    }
+
+private:
+    v8::TracedReference<T> m_Ref;
+};
+
+/*
+    The same for what isn't traced : a root, until it's reset or destroyed.
+    Never in a native object for a JS object that can lead back to its own
+    (a cycle the collector can't see, which is then kept for ever).
+*/
+template <typename T>
+class JSPersistent
+{
+public:
+    JSPersistent() = default;
+
+    explicit JSPersistent(v8::Isolate *cx)
+    {
+    }
+
+    /* Kept from the roots of SpiderMonkey, which had to be given a context */
+    void init(v8::Isolate *cx)
+    {
+    }
+
+    bool initialized() const
+    {
+        return true;
+    }
+
+    JSPersistent(v8::Isolate *cx, v8::Local<T> val)
+    {
+        this->set(cx, val);
+    }
+
+    void set(v8::Isolate *cx, v8::Local<T> val)
+    {
+        if (val.IsEmpty()) {
+            m_Ref.Reset();
+        } else {
+            m_Ref.Reset(cx, val);
+        }
+    }
+
+    template <typename S>
+    JSPersistent &operator=(v8::Local<S> val)
+    {
+        this->set(v8::Isolate::GetCurrent(), v8::Local<T>(val));
+
+        return *this;
+    }
+
+    JSPersistent &operator=(std::nullptr_t)
+    {
+        m_Ref.Reset();
+
+        return *this;
+    }
+
+    void reset()
+    {
+        m_Ref.Reset();
+    }
+
+    v8::Local<T> get(v8::Isolate *cx) const
+    {
+        return m_Ref.Get(cx);
+    }
+
+    v8::Local<T> get() const
+    {
+        return m_Ref.Get(v8::Isolate::GetCurrent());
+    }
+
+    template <typename S>
+    operator v8::Local<S>() const
+    {
+        return this->get();
+    }
+
+    explicit operator bool() const
+    {
+        return !m_Ref.IsEmpty();
+    }
+
+    bool isEmpty() const
+    {
+        return m_Ref.IsEmpty();
+    }
+
+private:
+    v8::Global<T> m_Ref;
+};
+
+/*
+    A function of V8 from a native that isn't a method of a class :
+
+        static bool Foo(v8::Isolate *cx, JSCallArgs &args);     // false : it threw
+        JS_FN("foo", JSNativeCall<Foo>, 1, 0)
+*/
+template <bool (*Native)(v8::Isolate *, JSCallArgs &)>
+void JSNativeCall(const v8::FunctionCallbackInfo<v8::Value> &info)
+{
+    JSCallArgs args(info);
+
+    Native(info.GetIsolate(), args);
+}
+
 #endif

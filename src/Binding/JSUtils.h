@@ -6,6 +6,7 @@
 #ifndef binding_jsutils_h__
 #define binding_jsutils_h__
 
+#include <functional>
 #include <mutex>
 #include <span>
 #include <vector>
@@ -283,17 +284,127 @@ public:
                                const char *name,
                                v8::FunctionCallback callback,
                                int nargs = 0);
+    /*
+        What for...of gives of a value, one call each. False with an exception
+        when the value isn't iterable, when its iterator throws or when the
+        function returns false (which then throws, or stops for its own reason)
+    */
+    static bool Iterate(v8::Isolate *cx,
+                        v8::Local<v8::Value> iterable,
+                        const std::function<bool(v8::Local<v8::Value>)> &each);
+
+    /* The functions of a list that JS_FS_END ends */
+    static bool DefineFunctions(v8::Isolate *cx,
+                                v8::Local<v8::Object> obj,
+                                const JSFunctionSpec *functions)
+    {
+        for (; functions && functions->name; functions++) {
+            if (!DefineFunction(cx, obj, functions->name, functions->call,
+                                functions->nargs)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
     // }}}
 
     // {{{ Objects
+    /* False, and nothing thrown, when |str| isn't JSON */
+    static bool ParseJSON(v8::Isolate *cx,
+                          v8::Local<v8::String> str,
+                          v8::Local<v8::Value> *out);
+
+    /* The names of the properties an object has of its own, that are enumerable */
+    static bool OwnKeys(v8::Isolate *cx,
+                        v8::Local<v8::Object> obj,
+                        v8::Local<v8::Array> *out)
+    {
+        return obj->GetOwnPropertyNames(cx->GetCurrentContext()).ToLocal(out);
+    }
+
     static v8::Local<v8::Object> NewObject(v8::Isolate *cx)
     {
         return v8::Object::New(cx);
     }
 
+    /* An array of these values */
+    static v8::Local<v8::Array> NewArray(v8::Isolate *cx, JSCallValues values)
+    {
+        return v8::Array::New(cx, values.data(), values.size());
+    }
+
+    /* The code units of a string */
+    static std::u16string StringChars(v8::Isolate *cx, v8::Local<v8::String> str)
+    {
+        std::u16string chars(static_cast<size_t>(str->Length()), 0);
+
+        if (!chars.empty()) {
+            str->WriteV2(cx, 0, static_cast<uint32_t>(chars.size()),
+                         reinterpret_cast<uint16_t *>(chars.data()));
+        }
+
+        return chars;
+    }
+
     static v8::Local<v8::Array> NewArray(v8::Isolate *cx, uint32_t length = 0)
     {
         return v8::Array::New(cx, static_cast<int>(length));
+    }
+
+    /*
+        The bytes of an ArrayBuffer, a SharedArrayBuffer or a view of one (a
+        typed array, a DataView) : false for anything else. They don't move,
+        and last as long as the value does.
+    */
+    static bool GetBufferData(v8::Local<v8::Value> val, uint8_t **data,
+                              size_t *len)
+    {
+        if (val.IsEmpty()) {
+            return false;
+        }
+
+        if (val->IsArrayBufferView()) {
+            v8::Local<v8::ArrayBufferView> view = val.As<v8::ArrayBufferView>();
+
+            *data = static_cast<uint8_t *>(view->Buffer()->Data())
+                    + view->ByteOffset();
+            *len = view->ByteLength();
+
+            return true;
+        }
+
+        if (val->IsArrayBuffer()) {
+            *data = static_cast<uint8_t *>(val.As<v8::ArrayBuffer>()->Data());
+            *len  = val.As<v8::ArrayBuffer>()->ByteLength();
+
+            return true;
+        }
+
+        if (val->IsSharedArrayBuffer()) {
+            *data = static_cast<uint8_t *>(
+                val.As<v8::SharedArrayBuffer>()->Data());
+            *len = val.As<v8::SharedArrayBuffer>()->ByteLength();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /* The first byte of what a view shows of its buffer */
+    static void *ViewData(v8::Local<v8::Value> val)
+    {
+        v8::Local<v8::ArrayBufferView> view = val.As<v8::ArrayBufferView>();
+
+        return static_cast<uint8_t *>(view->Buffer()->Data())
+               + view->ByteOffset();
+    }
+
+    /* The bytes of an ArrayBuffer */
+    static uint8_t *BufferData(v8::Local<v8::Value> val)
+    {
+        return static_cast<uint8_t *>(val.As<v8::ArrayBuffer>()->Data());
     }
 
     static v8::Local<v8::ArrayBuffer>
@@ -441,6 +552,52 @@ private:
 // }}}
 
 // {{{ JSTransferable
+/*
+    Catches what is thrown while it's there, by JS or by a native, also when no
+    JS runs (JSUtils::Throw() then reports at once otherwise) : what replaces
+    looking at the pending exception and clearing it.
+*/
+class JSAutoCatch
+{
+public:
+    explicit JSAutoCatch(v8::Isolate *cx) : m_Try(cx)
+    {
+        Depth()++;
+    }
+
+    ~JSAutoCatch()
+    {
+        Depth()--;
+    }
+
+    bool caught() const
+    {
+        return m_Try.HasCaught();
+    }
+
+    v8::Local<v8::Value> exception() const
+    {
+        return m_Try.Exception();
+    }
+
+    v8::Local<v8::Message> message() const
+    {
+        return m_Try.Message();
+    }
+
+    /* Forgets what was caught */
+    void reset()
+    {
+        m_Try.Reset();
+    }
+
+    /* How many of them the thread has */
+    static int &Depth();
+
+private:
+    v8::TryCatch m_Try;
+};
+
 /*
     Move a value from a thread to another one. Once set(), the instance must only
     be used by the thread of the destination isolate.

@@ -18,7 +18,7 @@ namespace Binding {
 class JSSocketBase
 {
 protected:
-    JSSocketBase(JSContext *cx, const char *host,
+    JSSocketBase(v8::Isolate *cx, const char *host,
              unsigned short port);
     virtual ~JSSocketBase();
 
@@ -76,13 +76,13 @@ public:
         return (m_ParentServer != NULL);
     }
 
-    JSObject *getReceiverJSObject() const
+    v8::Local<v8::Object> getReceiverJSObject() const
     {
         return m_ParentServer ? m_ParentServer->getjsobj()
                               : this->getjsobj();
     }
 
-    virtual JSObject *getjsobj() const=0;
+    virtual v8::Local<v8::Object> getjsobj() const=0;
     void readFrame(const char *buf, size_t len);
 
     /*
@@ -110,7 +110,7 @@ public:
 
     int m_TCPTimeout;
 
-    JSContext *m_Cx;
+    v8::Isolate *m_Cx;
 };
 
 class JSSocket : public JSSocketBase,
@@ -119,22 +119,22 @@ class JSSocket : public JSSocketBase,
 public:
     using ClassMapper<JSSocket>::m_Cx;
 
-    JSSocket(JSContext *cx, const char *host, unsigned short port) :
+    JSSocket(v8::Isolate *cx, const char *host, unsigned short port) :
         JSSocketBase(cx, host, port)
     {
 
     }
 
-    JSObject *getjsobj() const
+    v8::Local<v8::Object> getjsobj() const
     {
         return m_Instance;
     }
 
     virtual ~JSSocket(){};
 
-    static void RegisterObject(JSContext *cx);
-    static JSSocket *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static void RegisterObject(v8::Isolate *cx);
+    static JSSocket *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
@@ -161,13 +161,13 @@ class JSSocketClientConnection : public JSSocketBase,
 public:
     using ClassMapper<JSSocketClientConnection>::m_Cx;
 
-    JSSocketClientConnection(JSContext *cx,
+    JSSocketClientConnection(v8::Isolate *cx,
         const char *host, unsigned short port) :
         JSSocketBase(cx, host, port)
     {
     }
 
-    JSObject *getjsobj() const
+    v8::Local<v8::Object> getjsobj() const
     {
         return m_Instance;
     }
