@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSUtils.h"
+#include "Binding/ClassMapper.h"
 
 #include <vector>
 
@@ -884,6 +885,23 @@ public:
     void ThrowDataCloneError(v8::Local<v8::String> message) override
     {
         JSUtils::Throw(m_Cx, v8::Exception::Error(message));
+    }
+
+    /*
+        The objects of the classes of nidium are the ones the addition is
+        asked for (V8 only takes for such the objects with embedder fields,
+        which they don't have) : another one is cloned as an empty object,
+        not as the properties it happens to have.
+    */
+    bool HasCustomHostObject(v8::Isolate *cx) override
+    {
+        return true;
+    }
+
+    v8::Maybe<bool> IsHostObject(v8::Isolate *cx,
+                                 v8::Local<v8::Object> object) override
+    {
+        return v8::Just(JSCell::From(object, cx) != nullptr);
     }
 
     v8::Maybe<bool> WriteHostObject(v8::Isolate *cx,

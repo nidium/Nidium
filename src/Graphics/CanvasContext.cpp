@@ -331,10 +331,10 @@ CanvasContext::~CanvasContext()
 }
 
 
-void CanvasContext::traceHandler(class JSTracer *trc)
+void CanvasContext::traceHandler(JSTracer *trc)
 {
-    if (m_Handler && m_Handler->m_JsObj) {
-        JS::TraceEdge(trc, &m_Handler->m_JsObj.heap(), "Canvas of a context");
+    if (m_Handler) {
+        m_Handler->m_JsObj.trace(trc);
     }
 }
 

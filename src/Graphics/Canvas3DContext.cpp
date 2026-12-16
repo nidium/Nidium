@@ -89,7 +89,7 @@ Canvas3DContext::~Canvas3DContext()
 }
 
 Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
-                                 JSContext *cx,
+                                 v8::Isolate *cx,
                                  int width,
                                  int height,
                                  UIInterface *ui,

@@ -243,8 +243,8 @@ def port(text):
     text = re.sub(receiver + r"\.toObjectOrNull\(\)", r"JSUtils::ToObjectOrNull(\1)", text)
     text = re.sub(r"\.toString\(\)", ".As<v8::String>()", text)
     text = re.sub(r"\.toInt32\(\)", ".As<v8::Int32>()->Value()", text)
-    text = re.sub(r"\.toNumber\(\)", ".As<v8::Number>()->Value()", text)
-    text = re.sub(r"\.toDouble\(\)", ".As<v8::Number>()->Value()", text)
+    text = re.sub(r"(?<!m_Args\[\d\])\.toNumber\(\)", ".As<v8::Number>()->Value()", text)
+    text = re.sub(r"(?<!m_Args\[\d\])\.toDouble\(\)", ".As<v8::Number>()->Value()", text)
     text = re.sub(r"\.toBoolean\(\)", "->IsTrue()", text)
 
     # What is returned keeps its setters (JSRval), a handle is assigned
@@ -280,6 +280,9 @@ def port(text):
         elif m.group(2) == "" and not re.search(
                 r"v8::Local<v8::\w+> \*?" + re.escape(target.split("[")[0]) + r"\b", text):
             # x.set(...) of something that isn't a handle
+            out += text[pos:end]
+        elif m.group(2) == "" and len(split_args(text[m.end():end - 1])) > 1:
+            # builder.set("name", value)
             out += text[pos:end]
         else:
             inner = text[m.end():end - 1].strip()
@@ -317,8 +320,18 @@ def port(text):
                    ("JS::ToInt32", "JSUtils::ToInt32"),
                    ("JS::ToUint32", "JSUtils::ToUint32"),
                    ("JS::ToUint16", "JSUtils::ToUint16"),
+                   ("JS::IsArrayObject", "JSUtils::IsArrayObject"),
+                   ("JS::GetArrayLength", "JSUtils::GetArrayLength"),
+                   ("JS_NewInt32ArrayFromArray", "JSUtils::NewTypedArrayFrom<v8::Int32Array>"),
+                   ("JS_NewFloat32ArrayFromArray", "JSUtils::NewTypedArrayFrom<v8::Float32Array>"),
                    ("JS::IsCallable", "JSUtils::IsCallable")):
         text = re.sub(r"(?<![\w:])" + re.escape(sm) + r"\b(?=\s*\()", v8, text)
+
+    # Objects that had a class for their name only
+    text = re.sub(r"\bJS_NewObject\((\w+), &\w+_class\)", r"JSUtils::NewObject(\1)", text)
+    text = re.sub(r"\bJS::UniqueChars (\w+) = JS_EncodeStringToUTF8\((\w+), ([^;]+)\);",
+                  r"JSAutoByteString \1(\2, \3);", text)
+    value("JS::UTF8Chars", lambda a: ", ".join(a))
 
     value("JS_GetEmptyStringValue", lambda a: "v8::String::Empty(%s)" % a[0])
     value("JS_GetEmptyString", lambda a: "v8::String::Empty(%s)" % a[0])
@@ -362,6 +375,10 @@ def port(text):
     text = re.sub(r"\bJSPROP_ENUMERATE \| JSPROP_PERMANENT \| JSPROP_READONLY\b",
                   "JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT", text)
     # }}}
+
+    # Getters and setters made by a macro
+    text = re.sub(r"(JSGetter_##\w+\(v8::Isolate \*cx, )v8::Local<v8::Value> \*vp\)", r"\1JSRval vp)", text)
+    text = re.sub(r"(JSSetter_##\w+\(v8::Isolate \*cx, )v8::Local<v8::Value> \*vp\)", r"\1v8::Local<v8::Value> vp)", text)
 
     # {{{ A handle that is empty
     names = set(re.findall(r"v8::Local<v8::\w+> (\w+)\b(?!\s*\(|::)", text))

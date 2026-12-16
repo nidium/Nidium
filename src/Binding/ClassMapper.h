@@ -344,6 +344,10 @@ public:
         obj->m_Instance.set(cx, jsobj);
         obj->m_Cx = cx;
 
+        if (T::kTracedByOthers) {
+            obj->m_Traced.set(cx, jsobj);
+        }
+
         if (!obj->m_Cell && (implement || !JSCell::From(jsobj, cx))) {
             JSCell *cell = cppgc::MakeGarbageCollected<JSCell>(
                 cx->GetCppHeap()->GetAllocationHandle(), T::GetJSClass(),
@@ -635,6 +639,20 @@ protected:
     */
     static constexpr bool kInstanceOfContext = false;
 
+    /*
+        True for a class whose JS objects are kept alive by other natives (a
+        node by the nodes of its tree) : m_Instance is weak and can't be
+        traced, so such an object also has a traced reference to its JS
+        object, which the others trace with traceInstance(). Its own cell
+        traces it too : the engine drops a reference nobody traces.
+    */
+    static constexpr bool kTracedByOthers = false;
+
+    void traceInstance(JSTracer *trc)
+    {
+        m_Traced.trace(trc);
+    }
+
     typedef bool (T::*JSCallback)(v8::Isolate *, JSCallArgs &);
     typedef bool (*JSCallbackStatic)(v8::Isolate *, JSCallArgs &);
     typedef bool (T::*JSGetterCallback)(v8::Isolate *, JSRval);
@@ -860,6 +878,7 @@ protected:
         T *CppObj = T::UnWrap(priv);
 
         if (CppObj) {
+            CppObj->m_Traced.trace(visitor);
             CppObj->jsTraceInternal(visitor);
         }
     }
@@ -910,6 +929,8 @@ protected:
 
     /* Weak : empty once the JS object is dead, before this object is deleted */
     JSInstancePtr m_Instance;
+    /* The same object, for other natives to trace : see kTracedByOthers */
+    JSHeap<v8::Object> m_Traced;
     v8::Isolate *m_Cx = nullptr;
     /* The cell of the JS object, while it exists */
     JSCell *m_Cell = nullptr;

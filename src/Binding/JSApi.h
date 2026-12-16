@@ -262,6 +262,13 @@ public:
         }
     }
 
+    /* What a member that is traced, or a root, refers to */
+    template <typename H>
+    auto set(const H &held) -> decltype(held.get(), void())
+    {
+        this->set(held.get());
+    }
+
     v8::Local<v8::Value> get() const
     {
         return m_Rv.Get();

@@ -63,6 +63,32 @@ def main():
                         name = m.group(2)
                         negated = m.group(1) == "!"
                         line = line[:m.start()] + (name if negated else "!" + name) + line[i + len(".IsEmpty()"):]
+                elif "no member named 'get' in 'JSAutoByteString'" in message and line[i:].startswith("get()"):
+                    line = line[:i] + "ptr()" + line[i + 5:]
+                elif "'JSAutoByteString' is not contextually convertible to 'bool'" in message:
+                    m = re.compile(r"\w+").match(line, i)
+                    if m:
+                        line = line[:m.end()] + ".ptr()" + line[m.end():]
+                elif "invalid argument type 'JSAutoByteString'" in message and line[i:i + 1] == "!":
+                    m = re.compile(r"!\w+").match(line, i)
+                    if m:
+                        line = line[:m.end()] + ".ptr()" + line[m.end():]
+                elif re.search(r"no member named 'set(Null|Undefined)' in 'JSHeap<", message):
+                    line = re.sub(r"\.set(Null|Undefined)\(\)", ".reset()", line)
+                elif re.search(r"no member named 'setNull' in 'v8::Local<v8::Value>'", message) \
+                        and re.match(r"\s*vp\.setNull\(\);$", line):
+                    # The value of a setter is only read
+                    line = ""
+                elif re.search(r"no member named 'get' in 'v8::Local<", message) and line[i:].startswith("get()"):
+                    m = re.search(r"(!?)([\w]+(?:(?:->|\.)\w+)*)\.$", line[:i])
+                    if m and m.group(1) == "!":
+                        line = line[:m.start()] + m.group(2) + ".IsEmpty()" + line[i + 5:]
+                    elif m and re.search(r"(if|while) \($|&& $|\|\| $", line[:m.start()]):
+                        line = line[:m.start()] + "!" + m.group(2) + ".IsEmpty()" + line[i + 5:]
+                    elif m:
+                        line = line[:i - 1] + line[i + 5:]
+                elif "no member named 'append' in 'std::vector<v8::Local<v8::Value>>'" in message:
+                    line = re.sub(r"if \(!(\w+)\.append\((.*)\)\) \{$", r"\1.push_back(\2); if (false) {", line)
                 elif "no viable overloaded '='" in message or "no viable conversion from 'std::nullptr_t' to 'v8::Local" in message:
                     line = re.sub(r"(\w+) = (nullptr|NULL);", r"\1 = {};", line)
 

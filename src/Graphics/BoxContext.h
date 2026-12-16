@@ -97,9 +97,9 @@ public:
 
     void getSize(int *width, int *height) const override;
 
-    JSObject *getJSInstance() override
+    v8::Local<v8::Object> getJSInstance() override
     {
-        return nullptr;
+        return {};
     }
 
 private:

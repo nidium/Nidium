@@ -37,12 +37,7 @@
 #include "Binding/JSUtils.h"
 #include "Binding/ThreadLocalContext.h"
 
-/*
-    The V8 port : the classes below aren't ported yet. Each one comes back with
-    its include and its line in loadGlobalObjects().
-
-    JSStylo, and JSWindow for the frontend
-*/
+#include "Binding/JSStylo.h"
 #include "Binding/JSThread.h"
 #include "Binding/JSStyleNode.h"
 #include "Binding/JSVM.h"
@@ -910,6 +905,7 @@ void NidiumJS::loadGlobalObjects()
     JSDebug::RegisterObject(m_Cx);
     JSDB::RegisterObject(m_Cx);
     JSStyleNode::RegisterObject(m_Cx);
+    JSStylo::RegisterObject(m_Cx);
     JSOS::RegisterObject(m_Cx);
     JSVM::RegisterObject(m_Cx);
     JSEvent::RegisterObject(m_Cx);

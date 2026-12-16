@@ -53,12 +53,8 @@ target_link_libraries(apenetwork PRIVATE nidium-options)
 
 # --- libnidiumcore ---------------------------------------------------------------------
 
-# The V8 port : what isn't ported yet. A file goes back to core_sources once it is.
-set(core_sources_not_ported
-    Binding/JSStylo.cpp
-)
-
 set(core_sources
+    Binding/JSStylo.cpp
     Binding/JSStyleNode.cpp
     Binding/JSThread.cpp
     Binding/JSVM.cpp
@@ -326,6 +322,10 @@ if(NIDIUM_METAL)
     target_sources(nidiumfrontend PRIVATE Graphics/MetalContext.mm Graphics/ShaderLayer.cpp)
     # NIDIUM_WINDOW_RENDERER : the window isn't drawn with OpenGL (Graphics/WindowRenderer.h)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_METAL NIDIUM_WINDOW_RENDERER)
+    # The shader of a 2D canvas is run by ANGLE, whether there is WebGL or not
+    if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
+        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/IOSurfaceImage.cpp)
+    endif()
 endif()
 # Skia draws with Vulkan, in an image that is copied to the window : no OpenGL context either
 if(NIDIUM_VULKAN)

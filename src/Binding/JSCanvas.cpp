@@ -20,7 +20,9 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSBoxStyle.h"
 #include "Binding/JSParagraph.h"
+#ifdef NIDIUM_WEBGL_ENABLED
 #include "Binding/JSWebGL.h"
+#endif
 #ifdef NIDIUM_WEBGPU
 #include "Binding/JSWebGPUCanvas.h"
 #endif
@@ -116,32 +118,32 @@ struct LayoutLength
     float value = 0;
 };
 
-bool ToLayoutLength(JSContext *cx, JS::HandleValue val, LayoutLength *out);
+bool ToLayoutLength(v8::Isolate *cx, v8::Local<v8::Value> val, LayoutLength *out);
 
-bool ReadLayoutLength(JSContext *cx, JS::HandleObject style, const char *name, LayoutLength *out)
+bool ReadLayoutLength(v8::Isolate *cx, v8::Local<v8::Object> style, const char *name, LayoutLength *out)
 {
-    JS::RootedValue val(cx);
+    v8::Local<v8::Value> val;
 
     *out = LayoutLength();
 
-    if (!JS_GetProperty(cx, style, name, &val)) {
+    if (!JSUtils::GetProperty(cx, style, name, &val)) {
         return false;
     }
 
     return ToLayoutLength(cx, val, out);
 }
 
-bool ToLayoutLength(JSContext *cx, JS::HandleValue val, LayoutLength *out)
+bool ToLayoutLength(v8::Isolate *cx, v8::Local<v8::Value> val, LayoutLength *out)
 {
     *out = LayoutLength();
 
-    if (val.isNumber()) {
-        if (!std::isnan(val.toNumber())) {
+    if (val->IsNumber()) {
+        if (!std::isnan(val.As<v8::Number>()->Value())) {
             out->kind  = LayoutLength::kPoints;
-            out->value = static_cast<float>(val.toNumber());
+            out->value = static_cast<float>(val.As<v8::Number>()->Value());
         }
-    } else if (val.isString()) {
-        JS::RootedString str(cx, val.toString());
+    } else if (val->IsString()) {
+        v8::Local<v8::String> str = val.As<v8::String>();
         JSAutoByteString text(cx, str);
 
         if (!text.ptr()) {
@@ -165,18 +167,18 @@ bool ToLayoutLength(JSContext *cx, JS::HandleValue val, LayoutLength *out)
 }
 
 /* A keyword : an empty string when the property isn't one */
-bool ReadLayoutKeyword(JSContext *cx, JS::HandleObject style, const char *name, std::string *out)
+bool ReadLayoutKeyword(v8::Isolate *cx, v8::Local<v8::Object> style, const char *name, std::string *out)
 {
-    JS::RootedValue val(cx);
+    v8::Local<v8::Value> val;
 
     out->clear();
 
-    if (!JS_GetProperty(cx, style, name, &val)) {
+    if (!JSUtils::GetProperty(cx, style, name, &val)) {
         return false;
     }
 
-    if (val.isString()) {
-        JS::RootedString str(cx, val.toString());
+    if (val->IsString()) {
+        v8::Local<v8::String> str = val.As<v8::String>();
         JSAutoByteString text(cx, str);
 
         if (!text.ptr()) {
@@ -189,15 +191,15 @@ bool ReadLayoutKeyword(JSContext *cx, JS::HandleObject style, const char *name, 
     return true;
 }
 
-bool ReadLayoutNumber(JSContext *cx, JS::HandleObject style, const char *name, float fallback, float *out)
+bool ReadLayoutNumber(v8::Isolate *cx, v8::Local<v8::Object> style, const char *name, float fallback, float *out)
 {
-    JS::RootedValue val(cx);
+    v8::Local<v8::Value> val;
 
-    if (!JS_GetProperty(cx, style, name, &val)) {
+    if (!JSUtils::GetProperty(cx, style, name, &val)) {
         return false;
     }
 
-    *out = val.isNumber() && !std::isnan(val.toNumber()) ? static_cast<float>(val.toNumber()) : fallback;
+    *out = val->IsNumber() && !std::isnan(val.As<v8::Number>()->Value()) ? static_cast<float>(val.As<v8::Number>()->Value()) : fallback;
 
     return true;
 }
@@ -243,27 +245,27 @@ void JSCanvas::JS_setMeasure(JSParagraph *paragraph)
     both the canvas isn't a box anymore. requestPaint() when the text
     changed. A canvas that has a context can't be a box.
 */
-bool JSCanvas::JS_setBox(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_setBox(v8::Isolate *cx, JSCallArgs &args)
 {
     JSBoxStyle *style      = nullptr;
     JSParagraph *paragraph = nullptr;
-    JS::RootedValue first(cx, args.get(0)), second(cx, args.get(1));
+    v8::Local<v8::Value> first = args.get(0), second = args.get(1);
 
-    if (first.isObject()) {
-        style = JSBoxStyle::GetInstance(&first.toObject());
+    if (first->IsObject()) {
+        style = JSBoxStyle::GetInstance(first.As<v8::Object>());
     }
 
-    if (second.isObject()) {
-        paragraph = JSParagraph::GetInstance(&second.toObject());
+    if (second->IsObject()) {
+        paragraph = JSParagraph::GetInstance(second.As<v8::Object>());
     }
 
-    if ((!style && !first.isNullOrUndefined()) || (!paragraph && !second.isNullOrUndefined())) {
-        JS_ReportErrorUTF8(cx, "setBox() expects a BoxStyle and a Paragraph, or null");
+    if ((!style && !first->IsNullOrUndefined()) || (!paragraph && !second->IsNullOrUndefined())) {
+        JSUtils::ReportError(cx, "setBox() expects a BoxStyle and a Paragraph, or null");
         return false;
     }
 
     if (!m_CanvasHandler->setBox(style ? style->style() : nullptr, paragraph ? paragraph->paragraph() : nullptr)) {
-        JS_ReportErrorUTF8(cx, "setBox() : the canvas already has a context, or a surface with its own size");
+        JSUtils::ReportError(cx, "setBox() : the canvas already has a context, or a surface with its own size");
         return false;
     }
 
@@ -346,7 +348,7 @@ Graphics::Image *JSCanvas::Snapshot(Graphics::CanvasContext *context)
     toDataURL() : what the canvas has, as a PNG in a data: URL (the one type
     HTML asks for). "data:," when it has nothing to read.
 */
-JSString *JSCanvas::JS_toDataURL(JSContext *cx)
+v8::Local<v8::String> JSCanvas::JS_toDataURL(v8::Isolate *cx)
 {
     static const char kEmpty[]  = "data:,";
     static const char kPrefix[] = "data:image/png;base64,";
@@ -356,14 +358,14 @@ JSString *JSCanvas::JS_toDataURL(JSContext *cx)
     delete image;
 
     if (!png || png->size() == 0) {
-        return JS_NewStringCopyZ(cx, kEmpty);
+        return JSUtils::NewString(cx, kEmpty);
     }
 
     char *encoded = Core::Utils::B64Encode(png->bytes(), png->size());
 
     if (encoded == nullptr) {
-        JS_ReportOutOfMemory(cx);
-        return nullptr;
+        JSUtils::ReportOutOfMemory(cx);
+        return {};
     }
 
     std::string url(kPrefix);
@@ -371,7 +373,7 @@ JSString *JSCanvas::JS_toDataURL(JSContext *cx)
     url += encoded;
     free(encoded);
 
-    return JS_NewStringCopyN(cx, url.data(), url.size());
+    return JSUtils::NewStringLatin1(cx, url.data(), url.size());
 }
 
 /*
@@ -382,14 +384,13 @@ JSString *JSCanvas::JS_toDataURL(JSContext *cx)
     9 "maxHeight". What an animation changes at each frame : setLayout()
     reads some forty properties.
 */
-void JSCanvas::JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value)
+void JSCanvas::JS_setLayoutLength(v8::Isolate *cx, int32_t which, v8::Local<v8::Value> value)
 {
     static const YGEdge edges[] = { YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft };
     YGNodeRef node = m_CanvasHandler->m_YogaRef;
     LayoutLength length;
 
-    if (!ToLayoutLength(cx, value, &length)) {
-        JS_ClearPendingException(cx);
+    if (!NIDIUM_JS_QUIET(cx, ToLayoutLength(cx, value, &length))) {
         return;
     }
 
@@ -447,7 +448,7 @@ void JSCanvas::JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue 
     before the first layout.
 */
 #define LAYOUT_GETTER(name, function)                                        \
-    bool JSCanvas::JSGetter_##name(JSContext *cx, JS::MutableHandleValue vp) \
+    bool JSCanvas::JSGetter_##name(v8::Isolate *cx, JSRval vp) \
     {                                                                        \
         vp.setNumber(static_cast<double>(function(m_CanvasHandler->m_YogaRef))); \
                                                                              \
@@ -460,14 +461,14 @@ LAYOUT_GETTER(layoutLeft, YGNodeLayoutGetLeft)
 LAYOUT_GETTER(layoutTop, YGNodeLayoutGetTop)
 #undef LAYOUT_GETTER
 
-bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_setLayout(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isObject()) {
-        JS_ReportErrorUTF8(cx, "setLayout() expects an object");
+    if (!args[0]->IsObject()) {
+        JSUtils::ReportError(cx, "setLayout() expects an object");
         return false;
     }
 
-    JS::RootedObject style(cx, &args[0].toObject());
+    v8::Local<v8::Object> style = args[0].As<v8::Object>();
 
     /*
         Another canvas : its style is copied. Many boxes have the same
@@ -506,7 +507,7 @@ bool JSCanvas::JS_setLayout(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::ReadLayout(JSContext *cx, JS::HandleObject style, YGNodeRef node, bool *fixed, bool *clips)
+bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed, bool *clips)
 {
     static const struct { const char *suffix; YGEdge edge; } edges[] = {
         { "Top", YGEdgeTop }, { "Right", YGEdgeRight }, { "Bottom", YGEdgeBottom }, { "Left", YGEdgeLeft }
@@ -727,13 +728,13 @@ bool JSCanvas::ReadLayout(JSContext *cx, JS::HandleObject style, YGNodeRef node,
 }
 // }}}
 
-bool JSCanvas::JS_getDimensions(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getDimensions(v8::Isolate *cx, JSCallArgs &args)
 {
     float width = NAN, height = NAN, left = NAN, top = NAN, aleft = NAN, atop = NAN;
     bool nocheck = false;
 
-    if (args.length() >= 1 && args[0].isBoolean()) {
-        nocheck = args[0].toBoolean();
+    if (args.length() >= 1 && args[0]->IsBoolean()) {
+        nocheck = args[0]->IsTrue();
     }
 
     if (!m_CanvasHandler->getDimensions(&width, &height, &left,
@@ -744,7 +745,7 @@ bool JSCanvas::JS_getDimensions(JSContext *cx, JS::CallArgs &args)
         }
     }
 
-    JS::RootedObject out(cx, JS_NewPlainObject(cx));
+    v8::Local<v8::Object> out = JSUtils::NewObject(cx);
 
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "width", width);
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "height", height);
@@ -754,7 +755,7 @@ bool JSCanvas::JS_getDimensions(JSContext *cx, JS::CallArgs &args)
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "aleft", aleft);
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "atop", atop);
 
-    args.rval().setObject(*out);
+    args.rval().setObject(out);
 
     return true;
 }
@@ -779,7 +780,7 @@ bool JSCanvas::JS_sendToBack()
     return m_CanvasHandler->sendToBack();
 }
 
-bool JSCanvas::JS_getParent(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getParent(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *parent = m_CanvasHandler->getParent();
     if (parent) {
@@ -791,7 +792,7 @@ bool JSCanvas::JS_getParent(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_getFirstChild(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getFirstChild(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *val = m_CanvasHandler->getFirstChild();
     if (val) {
@@ -803,7 +804,7 @@ bool JSCanvas::JS_getFirstChild(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_getLastChild(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getLastChild(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *val = m_CanvasHandler->getLastChild();
     if (val) {
@@ -815,7 +816,7 @@ bool JSCanvas::JS_getLastChild(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_getNextSibling(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getNextSibling(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *val = m_CanvasHandler->getNextSibling();
     if (val) {
@@ -827,7 +828,7 @@ bool JSCanvas::JS_getNextSibling(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_getPrevSibling(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getPrevSibling(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *val = m_CanvasHandler->getPrevSibling();
     if (val) {
@@ -839,13 +840,13 @@ bool JSCanvas::JS_getPrevSibling(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_getChildren(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getChildren(v8::Isolate *cx, JSCallArgs &args)
 {
     uint32_t i;
     int32_t count = m_CanvasHandler->countChildren();
 
     if (!count) {
-        JS::RootedObject retObj(cx, JS::NewArrayObject(cx, 0));
+        v8::Local<v8::Object> retObj = JSUtils::NewArray(cx, 0);
         args.rval().setObjectOrNull(retObj);
         return true;
     }
@@ -853,25 +854,25 @@ bool JSCanvas::JS_getChildren(JSContext *cx, JS::CallArgs &args)
     CanvasHandler *list[count];
 
     m_CanvasHandler->getChildren(list);
-    JS::RootedObject jlist(cx, JS::NewArrayObject(cx, count));
+    v8::Local<v8::Object> jlist = JSUtils::NewArray(cx, count);
     for (i = 0; i < count; i++) {
-        JS::RootedValue objVal(cx, JS::ObjectOrNullValue(list[i]->m_JsObj));
-        JS_SetElement(cx, jlist, i, objVal);
+        v8::Local<v8::Value> objVal = JSUtils::ObjectOrNullValue(cx, list[i]->m_JsObj);
+        JSUtils::SetElement(cx, jlist, i, objVal);
     }
-    JS::RootedValue val(cx, JS::ObjectValue(*jlist));
+    v8::Local<v8::Value> val = jlist;
 
     args.rval().set(val);
 
     return true;
 }
 
-bool JSCanvas::JS_getVisibleRect(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getVisibleRect(v8::Isolate *cx, JSCallArgs &args)
 {
     Rect rect = m_CanvasHandler->getVisibleRect();
-    JS::RootedObject ret(cx, JS_NewPlainObject(cx));
+    v8::Local<v8::Object> ret = JSUtils::NewObject(cx);
 
 #define SET_PROP(where, name, val)                        \
-    JS_DefineProperty(cx, where, (const char *)name, val, \
+    JSUtils::DefineProperty(cx, where, (const char *)name, val, \
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
 
     SET_PROP(ret, "left", rect.m_fLeft);
@@ -891,18 +892,18 @@ void JSCanvas::JS_setCoordinates(double left, double top)
     m_CanvasHandler->p_Top  = top;
 }
 
-bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_addSubCanvas(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *handler = NULL;
     JSCanvas *csub;
 
-    JS::RootedObject sub(cx);
+    v8::Local<v8::Object> sub;
     if (!ConvertArgs(cx, args, 1, &sub)) {
         return false;
     }
 
     if ((csub = JSCanvas::GetInstance(sub)) == NULL) {
-        JS_ReportErrorUTF8(cx, "add() First parameter is not a Canvas Object");
+        JSUtils::ReportError(cx, "add() First parameter is not a Canvas Object");
         return false;
     }
 
@@ -911,7 +912,7 @@ bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
     }
 
     if (m_CanvasHandler == handler) {
-        JS_ReportErrorUTF8(cx, "Canvas: Can't add to itself");
+        JSUtils::ReportError(cx, "Canvas: Can't add to itself");
         return false;
     }
 
@@ -920,19 +921,19 @@ bool JSCanvas::JS_addSubCanvas(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_insertBefore(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *handler_insert = NULL, *handler_ref = NULL;
 
-    JS::RootedObject ref(cx);
-    JS::RootedObject insert(cx);
+    v8::Local<v8::Object> ref;
+    v8::Local<v8::Object> insert;
 
     if (!ConvertArgs(cx, args, 2, &insert, &ref)) {
         return false;
     }
 
-    if (!insert || !JSCanvas::InstanceOf(insert)) {
-        JS_ReportErrorUTF8(cx, "add() First parameter is not a Canvas Object");
+    if (insert.IsEmpty() || !JSCanvas::InstanceOf(insert)) {
+        JSUtils::ReportError(cx, "add() First parameter is not a Canvas Object");
         return false;
     }
 
@@ -942,12 +943,12 @@ bool JSCanvas::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    if (ref && JSCanvas::InstanceOf(ref)) {
+    if (!ref.IsEmpty() && JSCanvas::InstanceOf(ref)) {
         handler_ref = JSCanvas::GetInstanceUnsafe(ref)->getHandler();
     }
 
     if (m_CanvasHandler == handler_insert) {
-        JS_ReportErrorUTF8(cx, "Canvas: Can't add to itself");
+        JSUtils::ReportError(cx, "Canvas: Can't add to itself");
         return false;
     }
 
@@ -956,19 +957,19 @@ bool JSCanvas::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_insertAfter(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_insertAfter(v8::Isolate *cx, JSCallArgs &args)
 {
     CanvasHandler *handler_insert = NULL, *handler_ref = NULL;
 
-    JS::RootedObject insert(cx);
-    JS::RootedObject ref(cx);
+    v8::Local<v8::Object> insert;
+    v8::Local<v8::Object> ref;
 
     if (!ConvertArgs(cx, args, 2, &insert, &ref)) {
         return false;
     }
 
-    if (!insert || !JSCanvas::InstanceOf(insert)) {
-        JS_ReportErrorUTF8(cx, "add() First parameter is not a Canvas Object");
+    if (insert.IsEmpty() || !JSCanvas::InstanceOf(insert)) {
+        JSUtils::ReportError(cx, "add() First parameter is not a Canvas Object");
         return false;
     }
 
@@ -978,12 +979,12 @@ bool JSCanvas::JS_insertAfter(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    if (ref && JSCanvas::InstanceOf(ref)) {
+    if (!ref.IsEmpty() && JSCanvas::InstanceOf(ref)) {
         handler_ref = JSCanvas::GetInstanceUnsafe(ref)->getHandler();
     }
 
     if (m_CanvasHandler == handler_insert) {
-        JS_ReportErrorUTF8(cx, "Canvas: Can't add to itself");
+        JSUtils::ReportError(cx, "Canvas: Can't add to itself");
         return false;
     }
 
@@ -999,13 +1000,13 @@ bool JSCanvas::JS_requestPaint()
     return true;
 }
 
-bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 {
 
     Context *nctx   = Context::GetObject<Frontend::Context>(cx);
     UIInterface *ui = nctx->getUI();
 
-    JS::RootedString mode(cx, args[0].toString());
+    v8::Local<v8::String> mode = args[0].As<v8::String>();
     JSAutoByteString cmode(cx, mode);
     CanvasContext::mode ctxmode = CanvasContext::CONTEXT_2D;
     /* Of WebGL : 1, or 2 for "webgl2" */
@@ -1032,7 +1033,7 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
     }
 
     CanvasContext *canvasctx = m_CanvasHandler->getContext();
-    JS::RootedObject JSCanvasCtx(cx);
+    v8::Local<v8::Object> JSCanvasCtx;
 
     /* The context is lazy-created */
     if (canvasctx == NULL) {
@@ -1064,7 +1065,7 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
 
                 if (ctx2d->getSkiaContext() == NULL) {
                     delete ctx2d;
-                    JS_ReportErrorUTF8(
+                    JSUtils::ReportError(
                         cx, "Could not create 2D context for this canvas");
                     return false;
                 }
@@ -1082,9 +1083,9 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                 /* getContext("webgl", { alpha: false, ... }) */
                 Canvas3DContext::Attributes attributes;
 
-                if (args.length() > 1 && args[1].isObject()) {
-                    JS::RootedObject asked(cx, &args[1].toObject());
-                    JS::RootedValue value(cx);
+                if (args.length() > 1 && args[1]->IsObject()) {
+                    v8::Local<v8::Object> asked = args[1].As<v8::Object>();
+                    v8::Local<v8::Value> value;
                     /* In the order Web IDL reads the members of a dictionary */
                     const struct {
                         const char *name;
@@ -1097,12 +1098,12 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
                     };
 
                     for (const auto &member : members) {
-                        if (!JS_GetProperty(cx, asked, member.name, &value)) {
+                        if (!JSUtils::GetProperty(cx, asked, member.name, &value)) {
                             return false;
                         }
 
-                        if (!value.isUndefined()) {
-                            *member.member = JS::ToBoolean(value);
+                        if (!value->IsUndefined()) {
+                            *member.member = JSUtils::ToBoolean(cx, value);
                         }
                     }
                 }
@@ -1164,17 +1165,17 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
 
         canvasctx = m_CanvasHandler->getContext();
 
-        assert(JSCanvasCtx != nullptr);
+        assert(!JSCanvasCtx.IsEmpty());
 
         /*  Protect against GC
             Canvas.slot[0] = context
         */
-        JSUtils::SetSlot(m_Instance, 0, JS::ObjectValue(*JSCanvasCtx));
+        JSUtils::SetSlot(m_Instance, 0, JSCanvasCtx);
 
     } else if (canvasctx->m_Mode != ctxmode
                || (ctxmode == CanvasContext::CONTEXT_WEBGL
                    && static_cast<Canvas3DContext *>(canvasctx)->getAttributes().version != version)) {
-        JS::WarnUTF8(cx, "Bad context requested");
+        JSUtils::ReportWarning(cx, "Bad context requested");
         /* A mode is requested but another one was already created */
         args.rval().setNull();
         return true;
@@ -1187,17 +1188,17 @@ bool JSCanvas::JS_getContext(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSCanvas::JS_setContext(JSContext *cx, JS::CallArgs &args)
+bool JSCanvas::JS_setContext(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedObject obj(cx, args[0].toObjectOrNull());
-    if (!obj.get()) {
+    v8::Local<v8::Object> obj = JSUtils::ToObjectOrNull(args[0]);
+    if (obj.IsEmpty()) {
         return true;
     }
 
     CanvasContext *context = Canvas2DContext::GetInstance(obj);
 
     if (!context) {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx, "setContext() argument must a CanvasRenderingContext2D object");
         return false;
     }
@@ -1208,19 +1209,18 @@ bool JSCanvas::JS_setContext(JSContext *cx, JS::CallArgs &args)
         If a context was already attached, it's going to be GC'd
         since it's not longer reachable from slot 0.
     */
-    JS::RootedValue slot(cx, JS::ObjectValue(*obj));
+    v8::Local<v8::Value> slot = obj;
     JSUtils::SetSlot(m_CanvasHandler->m_JsObj, 0, slot);
 
     return true;
 }
 
-bool JSCanvas::JSSetter_scrollLeft(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_scrollLeft(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     double dval;
 
     /* A pixel of the display isn't always a whole point */
-    if (!JS::ToNumber(cx, vp, &dval) || !std::isfinite(dval)) {
-        JS_ClearPendingException(cx);
+    if (!NIDIUM_JS_QUIET(cx, JSUtils::ToNumber(cx, vp, &dval)) || !std::isfinite(dval)) {
         return true;
     }
 
@@ -1229,13 +1229,12 @@ bool JSCanvas::JSSetter_scrollLeft(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_scrollTop(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_scrollTop(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     double dval;
 
     /* A pixel of the display isn't always a whole point */
-    if (!JS::ToNumber(cx, vp, &dval) || !std::isfinite(dval)) {
-        JS_ClearPendingException(cx);
+    if (!NIDIUM_JS_QUIET(cx, JSUtils::ToNumber(cx, vp, &dval)) || !std::isfinite(dval)) {
         return true;
     }
 
@@ -1244,14 +1243,14 @@ bool JSCanvas::JSSetter_scrollTop(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_allowNegativeScroll(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_allowNegativeScroll(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isBoolean()) {
+    if (!vp->IsBoolean()) {
 
         return true;
     }
 
-    m_CanvasHandler->setAllowNegativeScroll(vp.toBoolean());
+    m_CanvasHandler->setAllowNegativeScroll(vp->IsTrue());
 
     return true;
 }
@@ -1260,23 +1259,23 @@ bool JSCanvas::JSSetter_allowNegativeScroll(JSContext *cx, JS::MutableHandleValu
 
 
 
-bool JSCanvas::JSSetter_visible(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_visible(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isBoolean()) {
+    if (!vp->IsBoolean()) {
 
         return true;
     }
 
-    m_CanvasHandler->setHidden(!vp.toBoolean());
+    m_CanvasHandler->setHidden(!vp->IsTrue());
 
     return true;
 }
 
-bool JSCanvas::JSSetter_coating(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_coating(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     int32_t dval;
 
-    if (!JS::ToInt32(cx, vp, &dval)) {
+    if (!JSUtils::ToInt32(cx, vp, &dval)) {
         return true;
     }
 
@@ -1286,13 +1285,13 @@ bool JSCanvas::JSSetter_coating(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 
-bool JSCanvas::JSSetter_position(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_position(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
-        vp.setNull();
+    if (!vp->IsString()) {
+
         return true;
     }
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString mode(cx, vpStr);
 
     if (strcasecmp(mode.ptr(), "absolute") == 0) {
@@ -1308,11 +1307,11 @@ bool JSCanvas::JSSetter_position(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_display(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_display(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    JS::RootedString sdisplay(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> sdisplay = JSUtils::ToString(cx, vp);
 
-    if (!sdisplay.get()) {
+    if (sdisplay.IsEmpty()) {
         return true;
     }
     JSAutoByteString cdisplay(cx, sdisplay);
@@ -1329,11 +1328,11 @@ bool JSCanvas::JSSetter_display(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 
-bool JSCanvas::JSSetter_id(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_id(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    JS::RootedString sid(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> sid = JSUtils::ToString(cx, vp);
 
-    if (!sid.get()) {
+    if (sid.IsEmpty()) {
         return true;
     }
 
@@ -1344,16 +1343,16 @@ bool JSCanvas::JSSetter_id(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_cursor(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_cursor(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
 
         return true;
     }
 
-    JS::RootedString vpStr(cx, vp.toString());
+    v8::Local<v8::String> vpStr = vp.As<v8::String>();
     JSAutoByteString type(cx, vpStr);
-    for (int i = 0; nidium_cursors_list[i].str != NULL; i++) {
+    for (int i = 0; nidium_cursors_list[i].str; i++) {
         if (strncasecmp(nidium_cursors_list[i].str, type.ptr(),
                         strlen(nidium_cursors_list[i].str)) == 0) {
 
@@ -1366,14 +1365,14 @@ bool JSCanvas::JSSetter_cursor(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 
-bool JSCanvas::JSGetter_cursor(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_cursor(v8::Isolate *cx, JSRval vp)
 {
     int cursor = m_CanvasHandler->getCursor();
 
-    for (int i = 0; nidium_cursors_list[i].str != NULL; i++) {
+    for (int i = 0; nidium_cursors_list[i].str; i++) {
         if (nidium_cursors_list[i].type == cursor) {
             vp.setString(
-                JS_NewStringCopyZ(cx, nidium_cursors_list[i].str));
+                JSUtils::NewString(cx, nidium_cursors_list[i].str));
 
             break;
         }
@@ -1385,16 +1384,16 @@ bool JSCanvas::JSGetter_cursor(JSContext *cx, JS::MutableHandleValue vp)
     Whether a press on the canvas drags the window, for a window without title bar : true, false
     (a button in a bar that drags), or null for what its parent says
 */
-bool JSCanvas::JSSetter_windowDrag(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_windowDrag(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    m_CanvasHandler->setWindowDrag(vp.isNullOrUndefined() ? CanvasHandler::kWindowDrag_Inherit
-                                   : JS::ToBoolean(vp) ? CanvasHandler::kWindowDrag_Yes
+    m_CanvasHandler->setWindowDrag(vp->IsNullOrUndefined() ? CanvasHandler::kWindowDrag_Inherit
+                                   : JSUtils::ToBoolean(cx, vp) ? CanvasHandler::kWindowDrag_Yes
                                    : CanvasHandler::kWindowDrag_No);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_windowDrag(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_windowDrag(v8::Isolate *cx, JSRval vp)
 {
     CanvasHandler::WindowDrag drag = m_CanvasHandler->getWindowDrag();
 
@@ -1407,7 +1406,7 @@ bool JSCanvas::JSGetter_windowDrag(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_clientWidth(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_clientWidth(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->p_Width.getCachedValue() +
         (m_CanvasHandler->p_Coating * 2));
@@ -1415,7 +1414,7 @@ bool JSCanvas::JSGetter_clientWidth(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_clientHeight(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_clientHeight(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->p_Height.getCachedValue() +
         (m_CanvasHandler->p_Coating * 2));
@@ -1423,14 +1422,14 @@ bool JSCanvas::JSGetter_clientHeight(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_clientTop(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_clientTop(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->getPropTop() - m_CanvasHandler->p_Coating);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_clientLeft(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_clientLeft(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->getPropLeft() - m_CanvasHandler->p_Coating);
 
@@ -1438,28 +1437,28 @@ bool JSCanvas::JSGetter_clientLeft(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 
-bool JSCanvas::JSGetter_innerWidth(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_innerWidth(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->getContentWidth());
 
     return true;
 }
 
-bool JSCanvas::JSGetter_innerHeight(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_innerHeight(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->getContentHeight());
 
     return true;
 }
 
-bool JSCanvas::JSGetter___visible(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter___visible(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->isDisplayed());
 
     return true;
 }
 
-bool JSCanvas::JSGetter___top(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter___top(v8::Isolate *cx, JSRval vp)
 {
     m_CanvasHandler->computeAbsolutePosition();
     vp.setDouble(m_CanvasHandler->getPropTopAbsolute());
@@ -1467,7 +1466,7 @@ bool JSCanvas::JSGetter___top(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter___left(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter___left(v8::Isolate *cx, JSRval vp)
 {
     m_CanvasHandler->computeAbsolutePosition();
     vp.setDouble(m_CanvasHandler->getPropLeftAbsolute());
@@ -1475,45 +1474,45 @@ bool JSCanvas::JSGetter___left(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter___fixed(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter___fixed(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->hasAFixedAncestor());
 
     return true;
 }
 
-bool JSCanvas::JSGetter___outofbound(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter___outofbound(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->isOutOfBound());
 
     return true;
 }
 
-bool JSCanvas::JSGetter_ctx(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_ctx(v8::Isolate *cx, JSRval vp)
 {
     if (m_CanvasHandler->m_Context == NULL) {
         vp.setNull();
 
         return true;
     }
-    JS::RootedObject retObj(cx, m_CanvasHandler->m_Context->getJSInstance());
+    v8::Local<v8::Object> retObj = m_CanvasHandler->m_Context->getJSInstance();
     vp.setObjectOrNull(retObj);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_opacity(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_opacity(v8::Isolate *cx, JSRval vp)
 {
     vp.setDouble(m_CanvasHandler->getPropOpacity());
 
     return true;
 }
 
-bool JSCanvas::JSSetter_opacity(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_opacity(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     double dval;
 
-    if (!JS::ToNumber(cx, vp, &dval)) {
+    if (!JSUtils::ToNumber(cx, vp, &dval)) {
 
         return true;
     }
@@ -1528,7 +1527,7 @@ bool JSCanvas::JSSetter_opacity(JSContext *cx, JS::MutableHandleValue vp)
     drawn. Read, it tells if the canvas has (or will have) a surface : a
     context that records gets one when it needs its pixels.
 */
-bool JSCanvas::JSGetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_ownSurface(v8::Isolate *cx, JSRval vp)
 {
     CanvasContext *context = m_CanvasHandler->getContext();
 
@@ -1545,9 +1544,9 @@ bool JSCanvas::JSGetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_ownSurface(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    bool ownSurface = JS::ToBoolean(vp);
+    bool ownSurface = JSUtils::ToBoolean(cx, vp);
     CanvasContext *context = m_CanvasHandler->getContext();
 
     m_CanvasHandler->m_OwnSurface = ownSurface;
@@ -1564,133 +1563,133 @@ bool JSCanvas::JSSetter_ownSurface(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_overflow(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_overflow(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->canOverflow());
 
     return true;
 }
 
-bool JSCanvas::JSSetter_overflow(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_overflow(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isBoolean()) {
+    if (!vp->IsBoolean()) {
 
         return true;
     }
 
-    m_CanvasHandler->setOverflow(vp.toBoolean());
+    m_CanvasHandler->setOverflow(vp->IsTrue());
 
     return true;
 }
 
-bool JSCanvas::JSGetter_scrollable(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_scrollable(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->m_ScrollableX && m_CanvasHandler->m_ScrollableY);
 
     return true;
 }
 
-bool JSCanvas::JSSetter_scrollable(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_scrollable(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isBoolean()) {
+    if (!vp->IsBoolean()) {
         return true;
     }
 
-    m_CanvasHandler->m_ScrollableX = vp.toBoolean();
-    m_CanvasHandler->m_ScrollableY = vp.toBoolean();
+    m_CanvasHandler->m_ScrollableX = vp->IsTrue();
+    m_CanvasHandler->m_ScrollableY = vp->IsTrue();
 
     return true;
 }
 
-bool JSCanvas::JSGetter_scrollableX(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_scrollableX(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->m_ScrollableX);
 
     return true;
 }
 
-bool JSCanvas::JSSetter_scrollableX(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_scrollableX(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isBoolean()) {
+    if (!vp->IsBoolean()) {
         return true;
     }
 
-    m_CanvasHandler->m_ScrollableX = vp.toBoolean();
+    m_CanvasHandler->m_ScrollableX = vp->IsTrue();
 
     return true;
 }
 
-bool JSCanvas::JSGetter_scrollableY(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_scrollableY(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->m_ScrollableY);
 
     return true;
 }
 
-bool JSCanvas::JSSetter_scrollableY(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_scrollableY(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isBoolean()) {
+    if (!vp->IsBoolean()) {
         return true;
     }
 
-    m_CanvasHandler->m_ScrollableY = vp.toBoolean();
+    m_CanvasHandler->m_ScrollableY = vp->IsTrue();
 
     return true;
 }
 
-bool JSCanvas::JSGetter_scrollLeft(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_scrollLeft(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_CanvasHandler->m_Content.scrollLeft);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_scrollTop(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_scrollTop(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_CanvasHandler->m_Content.scrollTop);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_allowNegativeScroll(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_allowNegativeScroll(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_CanvasHandler->getAllowNegativeScroll());
 
     return true;
 }
 
-bool JSCanvas::JSGetter_display(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_display(v8::Isolate *cx, JSRval vp)
 {
     if (m_CanvasHandler->getPropDisplay()) {
-        vp.setString(JS_NewStringCopyZ(cx, "flex"));
+        vp.setString(JSUtils::NewString(cx, "flex"));
 
         return true;
     }
 
-    vp.setString(JS_NewStringCopyZ(cx, "none"));
+    vp.setString(JSUtils::NewString(cx, "none"));
 
     return true;
 }
 
-bool JSCanvas::JSGetter_position(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_position(v8::Isolate *cx, JSRval vp)
 {
-    JS::RootedString jstr(cx);
+    v8::Local<v8::String> jstr;
 
     switch (m_CanvasHandler->getPositioning()) {
         case CanvasHandler::COORD_RELATIVE:
-            jstr = JS_NewStringCopyZ(cx, "relative");
+            jstr = JSUtils::NewString(cx, "relative");
             vp.setString(jstr);
             break;
         case CanvasHandler::COORD_ABSOLUTE:
-            jstr = JS_NewStringCopyZ(cx, "absolute");
+            jstr = JSUtils::NewString(cx, "absolute");
             vp.setString(jstr);
             break;
         case CanvasHandler::COORD_FIXED:
-            jstr = JS_NewStringCopyZ(cx, "fixed");
+            jstr = JSUtils::NewString(cx, "fixed");
             vp.setString(jstr);
             break;
         case CanvasHandler::COORD_DEFAULT:
-            jstr = JS_NewStringCopyZ(cx, "default");
+            jstr = JSUtils::NewString(cx, "default");
             vp.setString(jstr);
             break;
     }
@@ -1698,21 +1697,21 @@ bool JSCanvas::JSGetter_position(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_visible(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_visible(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(!m_CanvasHandler->isHidden());
 
     return true;
 }
 
-bool JSCanvas::JSGetter_coating(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_coating(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->p_Coating);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_id(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_id(v8::Isolate *cx, JSRval vp)
 {
     char *cid;
     m_CanvasHandler->getIdentifier(&cid);
@@ -1723,13 +1722,13 @@ bool JSCanvas::JSGetter_id(JSContext *cx, JS::MutableHandleValue vp)
         return true;
     }
 
-    JS::RootedString jstr(cx, JSUtils::NewString(cx, cid));
+    v8::Local<v8::String> jstr = JSUtils::NewString(cx, cid);
     vp.setString(jstr);
 
     return true;
 }
 
-bool JSCanvas::JSGetter_idx(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_idx(v8::Isolate *cx, JSRval vp)
 {
     uint64_t idx = m_CanvasHandler->getIdentifier();
 
@@ -1739,45 +1738,45 @@ bool JSCanvas::JSGetter_idx(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 /* Flexbox container getter */
-bool JSCanvas::JSGetter_flexDirection(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_flexDirection(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(cx,
+    vp.setString(JSUtils::NewString(cx,
         YGFlexDirectionToString(
             YGNodeStyleGetFlexDirection(m_CanvasHandler->m_YogaRef))));
 
     return true;
 }
 
-bool JSCanvas::JSGetter_flexWrap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_flexWrap(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(cx,
+    vp.setString(JSUtils::NewString(cx,
         YGWrapToString(
             YGNodeStyleGetFlexWrap(m_CanvasHandler->m_YogaRef))));
 
     return true;
 }
 
-bool JSCanvas::JSGetter_justifyContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_justifyContent(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(cx,
+    vp.setString(JSUtils::NewString(cx,
         YGJustifyToString(
             YGNodeStyleGetJustifyContent(m_CanvasHandler->m_YogaRef))));
 
     return true;
 }
 
-bool JSCanvas::JSGetter_alignItems(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_alignItems(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(cx,
+    vp.setString(JSUtils::NewString(cx,
         YGAlignToString(
             YGNodeStyleGetAlignItems(m_CanvasHandler->m_YogaRef))));
 
     return true;
 }
 
-bool JSCanvas::JSGetter_alignContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_alignContent(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(cx,
+    vp.setString(JSUtils::NewString(cx,
         YGAlignToString(
             YGNodeStyleGetAlignContent(m_CanvasHandler->m_YogaRef))));
 
@@ -1785,7 +1784,7 @@ bool JSCanvas::JSGetter_alignContent(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 /* Flexbox items getter */
-bool JSCanvas::JSGetter_flexGrow(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_flexGrow(v8::Isolate *cx, JSRval vp)
 {
     float val = YGNodeStyleGetFlexGrow(m_CanvasHandler->m_YogaRef);
 
@@ -1800,7 +1799,7 @@ bool JSCanvas::JSGetter_flexGrow(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_flexShrink(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_flexShrink(v8::Isolate *cx, JSRval vp)
 {
     float val = YGNodeStyleGetFlexShrink(m_CanvasHandler->m_YogaRef);
 
@@ -1815,7 +1814,7 @@ bool JSCanvas::JSGetter_flexShrink(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_flexBasis(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_flexBasis(v8::Isolate *cx, JSRval vp)
 {
     YGValue val = YGNodeStyleGetFlexBasis(m_CanvasHandler->m_YogaRef);
     if (isnan(val.value)) {
@@ -1829,16 +1828,16 @@ bool JSCanvas::JSGetter_flexBasis(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSGetter_alignSelf(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_alignSelf(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(cx,
+    vp.setString(JSUtils::NewString(cx,
         YGAlignToString(
             YGNodeStyleGetAlignSelf(m_CanvasHandler->m_YogaRef))));
 
     return true;
 }
 
-bool JSCanvas::JSGetter_aspectRatio(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_aspectRatio(v8::Isolate *cx, JSRval vp)
 {
     float val = YGNodeStyleGetAspectRatio(m_CanvasHandler->m_YogaRef);
 
@@ -1855,12 +1854,12 @@ bool JSCanvas::JSGetter_aspectRatio(JSContext *cx, JS::MutableHandleValue vp)
 
 
 /* Flexbox container setter */
-bool JSCanvas::JSSetter_flexDirection(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_flexDirection(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
         return true;
     }
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetFlexDirection(m_CanvasHandler->m_YogaRef,
@@ -1869,12 +1868,12 @@ bool JSCanvas::JSSetter_flexDirection(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_flexWrap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_flexWrap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
         return true;
     }
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetFlexWrap(m_CanvasHandler->m_YogaRef,
@@ -1883,12 +1882,12 @@ bool JSCanvas::JSSetter_flexWrap(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_justifyContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_justifyContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
         return true;
     }
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetJustifyContent(m_CanvasHandler->m_YogaRef,
@@ -1897,12 +1896,12 @@ bool JSCanvas::JSSetter_justifyContent(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_alignItems(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_alignItems(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
         return true;
     }
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetAlignItems(m_CanvasHandler->m_YogaRef,
@@ -1911,12 +1910,12 @@ bool JSCanvas::JSSetter_alignItems(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_alignContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_alignContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
         return true;
     }
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetAlignContent(m_CanvasHandler->m_YogaRef,
@@ -1929,8 +1928,7 @@ bool JSCanvas::JSSetter_alignContent(JSContext *cx, JS::MutableHandleValue vp)
     Space between the children of a flexbox container : a number, or a
     percentage ("5%") of the size of the container
 */
-static bool GetYogaGap(YGNodeRef node, YGGutter gutter,
-                       JS::MutableHandleValue vp)
+static bool GetYogaGap(YGNodeRef node, YGGutter gutter, JSRval vp)
 {
     float val = YGNodeStyleGetGap(node, gutter);
 
@@ -1943,18 +1941,18 @@ static bool GetYogaGap(YGNodeRef node, YGGutter gutter,
     return true;
 }
 
-static bool SetYogaGap(JSContext *cx, YGNodeRef node, YGGutter gutter,
-                       JS::MutableHandleValue vp)
+static bool SetYogaGap(v8::Isolate *cx, YGNodeRef node, YGGutter gutter,
+                       v8::Local<v8::Value> vp)
 {
     double dval;
 
-    if (vp.isNullOrUndefined()) {
+    if (vp->IsNullOrUndefined()) {
         YGNodeStyleSetGap(node, gutter, YGUndefined);
         return true;
     }
 
-    if (vp.isString()) {
-        JS::RootedString vpStr(cx, vp.toString());
+    if (vp->IsString()) {
+        v8::Local<v8::String> vpStr = vp.As<v8::String>();
         JSAutoByteString setstr(cx, vpStr);
         char *end;
 
@@ -1966,7 +1964,7 @@ static bool SetYogaGap(JSContext *cx, YGNodeRef node, YGGutter gutter,
         }
     }
 
-    if (!JS::ToNumber(cx, vp, &dval)) {
+    if (!JSUtils::ToNumber(cx, vp, &dval)) {
         return true;
     }
 
@@ -1976,42 +1974,42 @@ static bool SetYogaGap(JSContext *cx, YGNodeRef node, YGGutter gutter,
     return true;
 }
 
-bool JSCanvas::JSGetter_gap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_gap(v8::Isolate *cx, JSRval vp)
 {
     return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterAll, vp);
 }
 
-bool JSCanvas::JSGetter_rowGap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_rowGap(v8::Isolate *cx, JSRval vp)
 {
     return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterRow, vp);
 }
 
-bool JSCanvas::JSGetter_columnGap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSGetter_columnGap(v8::Isolate *cx, JSRval vp)
 {
     return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterColumn, vp);
 }
 
-bool JSCanvas::JSSetter_gap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_gap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterAll, vp);
 }
 
-bool JSCanvas::JSSetter_rowGap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_rowGap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterRow, vp);
 }
 
-bool JSCanvas::JSSetter_columnGap(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_columnGap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterColumn, vp);
 }
 
 /* Flexbox items setter */
-bool JSCanvas::JSSetter_flexGrow(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_flexGrow(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     double dval;
 
-    if (!JS::ToNumber(cx, vp, &dval)) {
+    if (!JSUtils::ToNumber(cx, vp, &dval)) {
         return true;
     }
 
@@ -2022,11 +2020,11 @@ bool JSCanvas::JSSetter_flexGrow(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_flexShrink(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_flexShrink(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     double dval;
 
-    if (!JS::ToNumber(cx, vp, &dval)) {
+    if (!JSUtils::ToNumber(cx, vp, &dval)) {
         return true;
     }
 
@@ -2037,9 +2035,9 @@ bool JSCanvas::JSSetter_flexShrink(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_flexBasis(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_flexBasis(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     if (strcmp("auto", setstr.ptr()) == 0) {
@@ -2051,7 +2049,7 @@ bool JSCanvas::JSSetter_flexBasis(JSContext *cx, JS::MutableHandleValue vp)
 
     double dval;
 
-    if (!JS::ToNumber(cx, vp, &dval)) {
+    if (!JSUtils::ToNumber(cx, vp, &dval)) {
         return true;
     }
 
@@ -2062,13 +2060,13 @@ bool JSCanvas::JSSetter_flexBasis(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_alignSelf(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_alignSelf(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (!vp.isString()) {
+    if (!vp->IsString()) {
         return true;
     }
 
-    JS::RootedString vpStr(cx, JS::ToString(cx, vp));
+    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
     JSAutoByteString setstr(cx, vpStr);
 
     YGNodeStyleSetAlignSelf(m_CanvasHandler->m_YogaRef,
@@ -2077,16 +2075,16 @@ bool JSCanvas::JSSetter_alignSelf(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_aspectRatio(JSContext *cx, JS::MutableHandleValue vp)
+bool JSCanvas::JSSetter_aspectRatio(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     double dval;
 
-    if (vp.isNullOrUndefined()) {
+    if (vp->IsNullOrUndefined()) {
         YGNodeStyleSetAspectRatio(m_CanvasHandler->m_YogaRef, YGUndefined);
         return true;
     }
 
-    if (!JS::ToNumber(cx, vp, &dval)) {
+    if (!JSUtils::ToNumber(cx, vp, &dval)) {
         return true;
     }
 
@@ -2136,17 +2134,17 @@ JSCANVAS_GENERIC_PERCENT_PROP_GETTER(PaddingRight, paddingRight);
 JSCANVAS_GENERIC_PERCENT_PROP_GETTER(PaddingBottom, paddingBottom);
 JSCANVAS_GENERIC_PERCENT_PROP_GETTER(PaddingLeft, paddingLeft);
 
-JSCanvas *JSCanvas::Constructor(JSContext *cx, JS::CallArgs &args,
-    JS::HandleObject obj)
+JSCanvas *JSCanvas::Constructor(v8::Isolate *cx, JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
     double width = NAN, height = NAN;
     CanvasHandler *handler;
 
-    if (args.length() >= 1 && !args[0].isNullOrUndefined() && !JS::ToNumber(cx, args[0], &width)) {
+    if (args.length() >= 1 && !args[0]->IsNullOrUndefined() && !JSUtils::ToNumber(cx, args[0], &width)) {
         width = NAN;
     }
 
-    if (args.length() >= 2 && !args[1].isNullOrUndefined() && !JS::ToNumber(cx, args[1], &height)) {
+    if (args.length() >= 2 && !args[1]->IsNullOrUndefined() && !JSUtils::ToNumber(cx, args[1], &height)) {
         height = NAN;
     }
 
@@ -2155,7 +2153,7 @@ JSCanvas *JSCanvas::Constructor(JSContext *cx, JS::CallArgs &args,
 
     handler->m_Context = NULL;
     handler->m_JsCx    = cx;
-    handler->m_JsObj   = obj;
+    handler->m_JsObj.set(cx, obj);
 
 
     return new JSCanvas(handler);
@@ -2281,33 +2279,26 @@ JSPropertySpec *JSCanvas::ListProperties()
     return props;
 }
 
-void JSCanvas::jsObjectMoved(JSObject *obj)
-{
-    if (m_CanvasHandler) {
-        m_CanvasHandler->m_JsObj.unbarrieredSet(obj);
-    }
-}
-
-void JSCanvas::jsTrace(class JSTracer *trc)
+void JSCanvas::jsTrace(JSTracer *trc)
 {
     CanvasHandler *handler = this->getHandler();
 
     if (handler != NULL) {
         CanvasHandler *cur;
 
+        handler->m_JsObj.trace(trc);
+
         for (cur = handler->getFirstChild(); cur != NULL; cur = cur->m_Next) {
-            if (cur->m_JsObj) {
-                JS::TraceEdge(trc, &cur->m_JsObj.heap(), "nidiumcanvasroot");
-            }
+            cur->m_JsObj.trace(trc);
         }
     }
 }
 
-static JS::Value TouchToJSVal(JSContext *cx, Frontend::InputTouch *touch)
+static v8::Local<v8::Value> TouchToJSVal(v8::Isolate *cx, Frontend::InputTouch *touch)
 {
     JSObjectBuilder obj(cx);
 
-    JS::RootedObject targetObj(cx, touch->getTarget()->m_JsObj);
+    v8::Local<v8::Object> targetObj = touch->getTarget()->m_JsObj;
 
     obj.set("screenX", touch->x);
     obj.set("screenY", touch->y);
@@ -2316,7 +2307,7 @@ static JS::Value TouchToJSVal(JSContext *cx, Frontend::InputTouch *touch)
     obj.set("pageX", touch->x);
     obj.set("pageY", touch->y);
 
-    obj.set("target", (JS::HandleObject)targetObj);
+    obj.set("target", (v8::Local<v8::Object>)targetObj);
     obj.set("identifier", touch->getIdentifier());
 
     return obj;
@@ -2331,59 +2322,59 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
         return;
     }
 
-    JSContext *cx = m_Cx;
-    JS::RootedObject ro(cx, m_Instance);
+    v8::Isolate *cx = m_Cx;
+    v8::Local<v8::Object> ro = m_Instance;
 
     /* The canvas is dead, its JS object waits for its finalizer */
-    if (!ro) {
+    if (ro.IsEmpty()) {
         return;
     }
 
     switch (msg.event()) {
         case NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("resize", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("resize", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, PAINT_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("paint", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("paint", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, CONTEXTLOST_EVENT): {
             /* No longer retain a reference to the context */
-            JSUtils::SetSlot(m_Instance, 0, JS::UndefinedValue());
+            JSUtils::SetSlot(m_Instance, 0, v8::Undefined(cx));
 
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("contextlost", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("contextlost", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, WEBGLCONTEXTLOST_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
-            JS::RootedValue prevented(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
+            v8::Local<v8::Value> prevented;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("webglcontextlost", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("webglcontextlost", eventValue);
 
             /* A listener that calls preventDefault() says that it can handle a context that is restored */
-            if (eventObj && !JS_GetProperty(m_Cx, eventObj, "defaultPrevented", &prevented)) {
-                JS_ClearPendingException(m_Cx);
+            if (!eventObj.IsEmpty()) {
+                (void)NIDIUM_JS_QUIET(m_Cx, JSUtils::GetProperty(m_Cx, eventObj, "defaultPrevented", &prevented));
             }
 
             CanvasContext *context = m_CanvasHandler ? m_CanvasHandler->getContext() : nullptr;
 
             if (context && context->m_Mode == CanvasContext::CONTEXT_WEBGL) {
-                static_cast<Canvas3DContext *>(context)->contextLostEventFired(prevented.isTrue());
+                static_cast<Canvas3DContext *>(context)->contextLostEventFired(prevented->IsTrue());
             }
             break;
         }
@@ -2395,59 +2386,59 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 break;
             }
 
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("webglcontextrestored", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("webglcontextrestored", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, LOADED_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("load", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("load", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, MOUNT_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("mount", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("mount", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, UNMOUNT_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
-            JS::RootedValue eventValue(m_Cx);
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue;
 
-            eventValue.setObjectOrNull(eventObj);
-            this->fireJSEvent("unmount", &eventValue);
+            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            this->fireJSEvent("unmount", eventValue);
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, CHANGE_EVENT): {
             const char *name = NULL;
-            JS::RootedValue value(cx);
+            v8::Local<v8::Value> value;
 
             switch (msg.m_Args[1].toInt()) {
                 case CanvasHandler::kContentWidth_Changed:
                     name = "contentWidth";
-                    value.setInt32(msg.m_Args[2].toInt());
+                    value = v8::Integer::New(cx, msg.m_Args[2].toInt());
                     break;
                 case CanvasHandler::kContentHeight_Changed:
                     name = "contentHeight";
-                    value.setInt32(msg.m_Args[2].toInt());
+                    value = v8::Integer::New(cx, msg.m_Args[2].toInt());
                     break;
             }
 
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
             JSObjectBuilder obj(m_Cx, eventObj);
-            JS::RootedValue eventValue(m_Cx, obj.jsval());
+            v8::Local<v8::Value> eventValue = obj.jsval();
             obj.set("property", name);
             obj.set("value", value);
 
-            this->fireJSEvent("change", &eventValue);
+            this->fireJSEvent("change", eventValue);
 
             break;
         }
@@ -2455,7 +2446,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             ndm_log(NDM_LOG_DEBUG, "JSCanvas", "Drag event detected");
         }
         case NIDIUM_EVENT(CanvasHandler, MOUSE_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
             CanvasHandler *target
                 = static_cast<CanvasHandler *>(msg.m_Args[8].toPtr());
             JSObjectBuilder obj(m_Cx, eventObj);
@@ -2465,7 +2456,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             obj.set("clientY", msg.m_Args[3].toInt());
             obj.set("layerX", msg.m_Args[6].toInt());
             obj.set("layerY", msg.m_Args[7].toInt());
-            JS::RootedObject self(m_Cx, this->getJSObject());
+            v8::Local<v8::Object> self = this->getJSObject();
 
             int evtype = (InputEvent::Type)msg.m_Args[1].toInt();
 
@@ -2475,10 +2466,10 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 event is defined once (it can't be changed).
             */
             if (evtype == InputEvent::kMouseDragOver_Type || evtype == InputEvent::kMouseDrop_Type) {
-                obj.set("source", target->m_JsObj);
+                obj.set("source", target->m_JsObj.get(m_Cx));
                 obj.set("target", self);
             } else {
-                obj.set("target", target->m_JsObj);
+                obj.set("target", target->m_JsObj.get(m_Cx));
             }
 
             switch (evtype) {
@@ -2530,7 +2521,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             }
         } break;
         case NIDIUM_EVENT(CanvasHandler, SCROLL_EVENT): {
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
 
             JSObjectBuilder obj(m_Cx, eventObj);
             obj.set("x", msg.m_Args[2].toInt());
@@ -2554,42 +2545,42 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 = inputHandler->getChangedTouches();
             InputEvent::Type evType = static_cast<InputEvent::Type>(msg.m_Args[1].toInt());
 
-            JS::RootedValueVector jsTouchesVector(m_Cx);
-            JS::RootedValueVector jsTargetTouchesVector(m_Cx);
+            std::vector<v8::Local<v8::Value>> jsTouchesVector;
+            std::vector<v8::Local<v8::Value>> jsTargetTouchesVector;
             for(auto const& touch : touches) {
                 if (!touch) continue;
 
-                jsTouchesVector.append(TouchToJSVal(m_Cx, touch.get()));
+                jsTouchesVector.push_back(TouchToJSVal(m_Cx, touch.get()));
 
                 if (touch->hasOrigin(this->getHandler())) {
-                    jsTargetTouchesVector.append(TouchToJSVal(m_Cx, touch.get()));
+                    jsTargetTouchesVector.push_back(TouchToJSVal(m_Cx, touch.get()));
                 }
             }
 
-            JS::RootedValueVector jsChangedTouchesVector(m_Cx);
+            std::vector<v8::Local<v8::Value>> jsChangedTouchesVector;
             if (evType == InputEvent::kTouchStart_Type || evType == InputEvent::kTouchEnd_Type) {
                 Frontend::InputTouch *touch
                     = static_cast<Frontend::InputTouch *>(msg.m_Args[2].toPtr());
                 if (touch) {
-                    jsChangedTouchesVector.append(TouchToJSVal(m_Cx, touch));
+                    jsChangedTouchesVector.push_back(TouchToJSVal(m_Cx, touch));
                 }
             } else {
                 for(auto const& touch : changedTouches) {
                     if (!touch) continue;
-                    jsChangedTouchesVector.append(TouchToJSVal(m_Cx, touch.get()));
+                    jsChangedTouchesVector.push_back(TouchToJSVal(m_Cx, touch.get()));
                 }
             }
 
-            JS::RootedObject eventObj(m_Cx, JSEvents::CreateEventObject(m_Cx));
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
             JSObjectBuilder obj(m_Cx, eventObj);
 
-            JS::RootedObject jsTouchesObj(m_Cx, JS::NewArrayObject(m_Cx, jsTouchesVector));
-            JS::RootedObject jsChangedTouchesObj(m_Cx, JS::NewArrayObject(m_Cx, jsChangedTouchesVector));
-            JS::RootedObject jsTargetTouchesObj(m_Cx, JS::NewArrayObject(m_Cx, jsTargetTouchesVector));
+            v8::Local<v8::Object> jsTouchesObj = JSUtils::NewArray(m_Cx, jsTouchesVector);
+            v8::Local<v8::Object> jsChangedTouchesObj = JSUtils::NewArray(m_Cx, jsChangedTouchesVector);
+            v8::Local<v8::Object> jsTargetTouchesObj = JSUtils::NewArray(m_Cx, jsTargetTouchesVector);
 
-            obj.set("touches", (JS::HandleObject)jsTouchesObj);
-            obj.set("changedTouches", (JS::HandleObject)jsChangedTouchesObj);
-            obj.set("targetTouches", (JS::HandleObject)jsTargetTouchesObj);
+            obj.set("touches", (v8::Local<v8::Object>)jsTouchesObj);
+            obj.set("changedTouches", (v8::Local<v8::Object>)jsChangedTouchesObj);
+            obj.set("targetTouches", (v8::Local<v8::Object>)jsTargetTouchesObj);
 
             if (!this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg)) {
                 break;
@@ -2615,11 +2606,11 @@ JSCanvas::JSCanvas(CanvasHandler *handler)
     m_CanvasHandler->checkLoaded(true);
 }
 
-bool JSCanvas::fireInputEvent(int ev, JS::HandleObject evObj, const Core::SharedMessages::Message &msg)
+bool JSCanvas::fireInputEvent(int ev, v8::Local<v8::Object> evObj, const Core::SharedMessages::Message &msg)
 {
-    JS::RootedValue evVal(m_Cx);
-    evVal.setObjectOrNull(evObj);
-    if (!this->fireJSEvent(InputEvent::GetName(ev), &evVal)) {
+    v8::Local<v8::Value> evVal;
+    evVal = JSUtils::ObjectOrNullValue(m_Cx, evObj);
+    if (!this->fireJSEvent(InputEvent::GetName(ev), evVal)) {
         // No listeners
         return true;
     }
@@ -2628,16 +2619,16 @@ bool JSCanvas::fireInputEvent(int ev, JS::HandleObject evObj, const Core::Shared
 
     /* TODO: sort out this dirty hack */
 
-    JS::RootedValue cancelBubble(m_Cx);
-    if (JS_GetProperty(m_Cx, evObj, "cancelBubble", &cancelBubble)) {
-        if (cancelBubble.isBoolean() && cancelBubble.toBoolean()) {
+    v8::Local<v8::Value> cancelBubble;
+    if (JSUtils::GetProperty(m_Cx, evObj, "cancelBubble", &cancelBubble)) {
+        if (cancelBubble->IsBoolean() && cancelBubble->IsTrue()) {
             nonconstmsg->m_Priv |= Events::kEventStateFlag_stopped;;
         }
     }
 
-    JS::RootedValue defaultPrevented(m_Cx);
-    if (JS_GetProperty(m_Cx, evObj, "defaultPrevented", &defaultPrevented)) {
-        if (defaultPrevented.isBoolean() && defaultPrevented.toBoolean()) {
+    v8::Local<v8::Value> defaultPrevented;
+    if (JSUtils::GetProperty(m_Cx, evObj, "defaultPrevented", &defaultPrevented)) {
+        if (defaultPrevented->IsBoolean() && defaultPrevented->IsTrue()) {
             nonconstmsg->m_Priv |= Events::kEventStateFlag_prevented;
         }
     }
@@ -2651,7 +2642,7 @@ JSCanvas::~JSCanvas()
 }
 // }}}
 
-void JSCanvas::RegisterObject(JSContext *cx)
+void JSCanvas::RegisterObject(v8::Isolate *cx)
 {
     JSCanvas::ExposeClass(cx, "Canvas",
         NIDIUM_JSCLASS_HAS_SLOTS(1), kJSTracer_ExposeFlag);

@@ -22,46 +22,46 @@ namespace Nidium {
 namespace Binding {
 
 /* The property |name| of |obj|, false when it isn't given */
-inline bool GetOption(JSContext *cx, JS::HandleObject obj, const char *name, JS::MutableHandleValue out)
+inline bool GetOption(v8::Isolate *cx, v8::Local<v8::Object> obj, const char *name, v8::Local<v8::Value> *out)
 {
-    if (!JS_GetProperty(cx, obj, name, out)) {
-        JS_ClearPendingException(cx);
+    /* A getter that threw is a member that isn't given */
+    if (!NIDIUM_JS_QUIET(cx, JSUtils::GetProperty(cx, obj, name, out))) {
         return false;
     }
 
-    return !out.isNullOrUndefined();
+    return !(*out)->IsNullOrUndefined();
 }
 
-inline std::optional<double> NumberOption(JSContext *cx, JS::HandleObject obj, const char *name)
+inline std::optional<double> NumberOption(v8::Isolate *cx, v8::Local<v8::Object> obj, const char *name)
 {
-    JS::RootedValue value(cx);
+    v8::Local<v8::Value> value;
     double number;
 
-    if (!GetOption(cx, obj, name, &value) || !value.isNumber()) {
+    if (!GetOption(cx, obj, name, &value) || !value->IsNumber()) {
         return std::nullopt;
     }
 
-    number = value.toNumber();
+    number = value.As<v8::Number>()->Value();
 
     return std::isfinite(number) ? std::optional<double>(number) : std::nullopt;
 }
 
-inline bool BoolOption(JSContext *cx, JS::HandleObject obj, const char *name, bool fallback)
+inline bool BoolOption(v8::Isolate *cx, v8::Local<v8::Object> obj, const char *name, bool fallback)
 {
-    JS::RootedValue value(cx);
+    v8::Local<v8::Value> value;
 
-    return GetOption(cx, obj, name, &value) ? JS::ToBoolean(value) : fallback;
+    return GetOption(cx, obj, name, &value) ? JSUtils::ToBoolean(cx, value) : fallback;
 }
 
-inline std::optional<std::string> StringOption(JSContext *cx, JS::HandleObject obj, const char *name)
+inline std::optional<std::string> StringOption(v8::Isolate *cx, v8::Local<v8::Object> obj, const char *name)
 {
-    JS::RootedValue value(cx);
+    v8::Local<v8::Value> value;
 
-    if (!GetOption(cx, obj, name, &value) || !value.isString()) {
+    if (!GetOption(cx, obj, name, &value) || !value->IsString()) {
         return std::nullopt;
     }
 
-    JS::RootedString str(cx, value.toString());
+    v8::Local<v8::String> str = value.As<v8::String>();
     JSAutoByteString text;
 
     text.encodeUtf8(cx, str);
@@ -70,14 +70,14 @@ inline std::optional<std::string> StringOption(JSContext *cx, JS::HandleObject o
 }
 
 /* A color : a 0xAARRGGBB number, or what the 2D context takes */
-inline std::optional<uint32_t> ColorValue(JSContext *cx, JS::HandleValue value)
+inline std::optional<uint32_t> ColorValue(v8::Isolate *cx, v8::Local<v8::Value> value)
 {
-    if (value.isNumber()) {
-        return static_cast<uint32_t>(value.toNumber());
+    if (value->IsNumber()) {
+        return static_cast<uint32_t>(value.As<v8::Number>()->Value());
     }
 
-    if (value.isString()) {
-        JS::RootedString str(cx, value.toString());
+    if (value->IsString()) {
+        v8::Local<v8::String> str = value.As<v8::String>();
         JSAutoByteString text;
 
         text.encodeUtf8(cx, str);
@@ -90,9 +90,9 @@ inline std::optional<uint32_t> ColorValue(JSContext *cx, JS::HandleValue value)
     return std::nullopt;
 }
 
-inline std::optional<uint32_t> ColorOption(JSContext *cx, JS::HandleObject obj, const char *name)
+inline std::optional<uint32_t> ColorOption(v8::Isolate *cx, v8::Local<v8::Object> obj, const char *name)
 {
-    JS::RootedValue value(cx);
+    v8::Local<v8::Value> value;
 
     return GetOption(cx, obj, name, &value) ? ColorValue(cx, value) : std::nullopt;
 }

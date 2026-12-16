@@ -43,7 +43,7 @@ public:
     static JSFunctionSpec *ListMethods();
 
     static bool m_ShowFPS;
-    static JSObject *RegisterObject(JSContext *cx);
+    static v8::Local<v8::Object> RegisterObject(v8::Isolate *cx);
 
     Core::Hash<NidiumFont *> m_Fonts{64000};
 
@@ -63,7 +63,7 @@ protected:
     NIDIUM_DECL_JSCALL(getCanvasById);
     NIDIUM_DECL_JSCALL(getCanvasByIdx);
     NIDIUM_DECL_JSCALL(getScreenData);
-    JSObject *JS_getFrameStats(JSContext *cx);
+    v8::Local<v8::Object> JS_getFrameStats(v8::Isolate *cx);
     NIDIUM_DECL_JSCALL(toDataArray);
     NIDIUM_DECL_JSCALL(parseNML);
     NIDIUM_DECL_JSCALL(addToRootCanvas);

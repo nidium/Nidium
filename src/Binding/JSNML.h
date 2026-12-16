@@ -17,7 +17,7 @@ class JSNML : public ClassMapper<JSNML>
 public:
     JSNML();
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
     static JSFunctionSpec *ListStaticMethods();
 protected:

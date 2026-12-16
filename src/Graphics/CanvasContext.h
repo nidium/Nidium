@@ -127,7 +127,7 @@ public:
         The JS object of a context keeps the one of its canvas alive :
         to call from its jsTrace().
     */
-    void traceHandler(class JSTracer *trc);
+    void traceHandler(JSTracer *trc);
 
     const SkM44 &getMatrix() const
     {
@@ -273,7 +273,7 @@ public:
                       double zoom,
                       const Rect *rclip);
 
-    virtual JSObject *getJSInstance()=0;
+    virtual v8::Local<v8::Object> getJSInstance()=0;
 
 protected:
     /* Hold the current matrix (model) sent to the Vertex shader */

@@ -24,8 +24,8 @@ struct StyloDocument;
 class JSStylo : public ClassMapper<JSStylo>
 {
 public:
-    static JSStylo *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSStylo *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
 
     std::shared_ptr<StyloDocument> m_Document;
@@ -46,16 +46,16 @@ public:
     }
     ~JSStyloNode() override;
 
-    static JSStyloNode *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
+    static JSStyloNode *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
     std::shared_ptr<StyloDocument> m_Document;
     uint32_t m_Index;
     uint64_t m_State = 0;
-    JS::Heap<JS::Value> m_Data;
+    JSHeap<v8::Value> m_Data;
 
 protected:
     NIDIUM_DECL_JSCALL(appendChild);

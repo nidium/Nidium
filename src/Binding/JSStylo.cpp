@@ -88,16 +88,16 @@ namespace {
 
 const uint32_t kNone = UINT32_MAX;
 
-bool ToText(JSContext *cx, JS::HandleValue value, std::string *out)
+bool ToText(v8::Isolate *cx, v8::Local<v8::Value> value, std::string *out)
 {
-    if (value.isNullOrUndefined()) {
+    if (value->IsNullOrUndefined()) {
         out->clear();
         return true;
     }
 
-    JS::RootedString string(cx, JS::ToString(cx, value));
+    v8::Local<v8::String> string = JSUtils::ToString(cx, value);
 
-    if (!string) {
+    if (string.IsEmpty()) {
         return false;
     }
 
@@ -126,18 +126,18 @@ struct StyloDocument
 };
 
 // {{{ Stylo
-JSStylo *JSStylo::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
+JSStylo *JSStylo::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
 {
     const StyloLibrary *library = LoadStyloLibrary();
     double width = 800, height = 600, ratio = 1;
 
     if (!library) {
-        JS_ReportErrorUTF8(cx, "Stylo: nidium was built without it, or the library of NIDIUM_STYLO_LIB can't be loaded");
+        JSUtils::ReportError(cx, "Stylo: nidium was built without it, or the library of NIDIUM_STYLO_LIB can't be loaded");
         return nullptr;
     }
 
-    if ((args.length() > 0 && !JS::ToNumber(cx, args[0], &width)) || (args.length() > 1 && !JS::ToNumber(cx, args[1], &height))
-        || (args.length() > 2 && !JS::ToNumber(cx, args[2], &ratio))) {
+    if ((args.length() > 0 && !JSUtils::ToNumber(cx, args[0], &width)) || (args.length() > 1 && !JSUtils::ToNumber(cx, args[1], &height))
+        || (args.length() > 2 && !JSUtils::ToNumber(cx, args[2], &ratio))) {
         return nullptr;
     }
 
@@ -152,7 +152,7 @@ JSStylo *JSStylo::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObjec
 }
 
 /* addSheet(text, ofTheUserAgent) */
-bool JSStylo::JS_addSheet(JSContext *cx, JS::CallArgs &args)
+bool JSStylo::JS_addSheet(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string text;
 
@@ -160,13 +160,13 @@ bool JSStylo::JS_addSheet(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    m_Document->library->addSheet(m_Document->document, text.data(), text.length(), JS::ToBoolean(args.get(1)));
+    m_Document->library->addSheet(m_Document->document, text.data(), text.length(), JSUtils::ToBoolean(cx, args.get(1)));
 
     return true;
 }
 
 /* createNode(name, id, className, data) */
-bool JSStylo::JS_createNode(JSContext *cx, JS::CallArgs &args)
+bool JSStylo::JS_createNode(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name, id, classes;
 
@@ -177,27 +177,27 @@ bool JSStylo::JS_createNode(JSContext *cx, JS::CallArgs &args)
     uint32_t index = m_Document->library->createNode(m_Document->document, name.data(), name.length(), id.data(),
                                                      id.length(), classes.data(), classes.length());
     JSStyloNode *node = new JSStyloNode(m_Document, index);
-    JS::RootedObject object(cx, JSStyloNode::CreateObject(cx, node));
+    v8::Local<v8::Object> object = JSStyloNode::CreateObject(cx, node);
 
-    if (!object) {
+    if (object.IsEmpty()) {
         return false;
     }
 
     /* Once the node has its object : what it refers to isn't traced before, and making the object can move it */
     node->m_Data = args.get(3);
 
-    args.rval().setObject(*object);
+    args.rval().setObject(object);
 
     return true;
 }
 
 /* The element of the document : the tree that is styled */
-bool JSStylo::JS_setRoot(JSContext *cx, JS::CallArgs &args)
+bool JSStylo::JS_setRoot(v8::Isolate *cx, JSCallArgs &args)
 {
-    JSStyloNode *node = args.get(0).isObject() ? JSStyloNode::GetInstance(&args[0].toObject()) : nullptr;
+    JSStyloNode *node = args.get(0)->IsObject() ? JSStyloNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
 
     if (!node) {
-        JS_ReportErrorUTF8(cx, "Stylo: a node is expected");
+        JSUtils::ReportError(cx, "Stylo: a node is expected");
         return false;
     }
 
@@ -207,7 +207,7 @@ bool JSStylo::JS_setRoot(JSContext *cx, JS::CallArgs &args)
 }
 
 /* Styles what has to be : how many elements were */
-bool JSStylo::JS_flush(JSContext *cx, JS::CallArgs &args)
+bool JSStylo::JS_flush(v8::Isolate *cx, JSCallArgs &args)
 {
     args.rval().setNumber(m_Document->library->flush(m_Document->document));
 
@@ -223,7 +223,7 @@ JSFunctionSpec *JSStylo::ListMethods()
     return funcs;
 }
 
-void JSStylo::RegisterObject(JSContext *cx)
+void JSStylo::RegisterObject(v8::Isolate *cx)
 {
     /*
         These two classes are the experiment (NIDIUM_STYLE_MATCH=stylo) : they only exist for who asks for
@@ -241,9 +241,9 @@ void JSStylo::RegisterObject(JSContext *cx)
 // }}}
 
 // {{{ StyloNode
-JSStyloNode *JSStyloNode::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
+JSStyloNode *JSStyloNode::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
 {
-    JS_ReportErrorUTF8(cx, "StyloNode: made by Stylo.createNode()");
+    JSUtils::ReportError(cx, "StyloNode: made by Stylo.createNode()");
 
     return nullptr;
 }
@@ -253,18 +253,18 @@ JSStyloNode::~JSStyloNode()
     m_Document->library->release(m_Document->document, m_Index);
 }
 
-void JSStyloNode::jsTrace(class JSTracer *trc)
+void JSStyloNode::jsTrace(JSTracer *trc)
 {
-    JS::TraceEdge(trc, &m_Data, "StyloNode data");
+    m_Data.trace(trc);
 }
 
-bool JSStyloNode::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_insertBefore(v8::Isolate *cx, JSCallArgs &args)
 {
-    JSStyloNode *child  = args.get(0).isObject() ? JSStyloNode::GetInstance(&args[0].toObject()) : nullptr;
-    JSStyloNode *before = args.get(1).isObject() ? JSStyloNode::GetInstance(&args[1].toObject()) : nullptr;
+    JSStyloNode *child  = args.get(0)->IsObject() ? JSStyloNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
+    JSStyloNode *before = args.get(1)->IsObject() ? JSStyloNode::GetInstance(args[1].As<v8::Object>()) : nullptr;
 
     if (!child) {
-        JS_ReportErrorUTF8(cx, "StyloNode: a node is expected");
+        JSUtils::ReportError(cx, "StyloNode: a node is expected");
         return false;
     }
 
@@ -274,12 +274,12 @@ bool JSStyloNode::JS_insertBefore(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyloNode::JS_appendChild(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_appendChild(v8::Isolate *cx, JSCallArgs &args)
 {
-    JSStyloNode *child = args.get(0).isObject() ? JSStyloNode::GetInstance(&args[0].toObject()) : nullptr;
+    JSStyloNode *child = args.get(0)->IsObject() ? JSStyloNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
 
     if (!child) {
-        JS_ReportErrorUTF8(cx, "StyloNode: a node is expected");
+        JSUtils::ReportError(cx, "StyloNode: a node is expected");
         return false;
     }
 
@@ -289,23 +289,23 @@ bool JSStyloNode::JS_appendChild(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyloNode::JS_remove(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_remove(v8::Isolate *cx, JSCallArgs &args)
 {
     m_Document->library->remove(m_Document->document, m_Index);
 
     return true;
 }
 
-bool JSStyloNode::JS_isChildOf(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_isChildOf(v8::Isolate *cx, JSCallArgs &args)
 {
-    JSStyloNode *parent = args.get(0).isObject() ? JSStyloNode::GetInstance(&args[0].toObject()) : nullptr;
+    JSStyloNode *parent = args.get(0)->IsObject() ? JSStyloNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
 
     args.rval().setBoolean(parent && m_Document->library->parent(m_Document->document, m_Index) == parent->m_Index);
 
     return true;
 }
 
-bool JSStyloNode::JS_setAttribute(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_setAttribute(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name, value;
 
@@ -319,7 +319,7 @@ bool JSStyloNode::JS_setAttribute(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSStyloNode::JS_removeAttribute(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_removeAttribute(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -333,7 +333,7 @@ bool JSStyloNode::JS_removeAttribute(JSContext *cx, JS::CallArgs &args)
 }
 
 /* setState("hover", true) : the states Stylo has a bit for, the others are ignored */
-bool JSStyloNode::JS_setState(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_setState(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
 
@@ -342,7 +342,7 @@ bool JSStyloNode::JS_setState(JSContext *cx, JS::CallArgs &args)
     }
 
     uint64_t bit   = m_Document->library->stateBit(name.data(), name.length());
-    uint64_t state = JS::ToBoolean(args.get(1)) ? (m_State | bit) : (m_State & ~bit);
+    uint64_t state = JSUtils::ToBoolean(cx, args.get(1)) ? (m_State | bit) : (m_State & ~bit);
 
     if (state != m_State) {
         m_State = state;
@@ -353,7 +353,7 @@ bool JSStyloNode::JS_setState(JSContext *cx, JS::CallArgs &args)
 }
 
 /* computed("display") : the computed value of a property, as text; "" before the node is styled */
-bool JSStyloNode::JS_computed(JSContext *cx, JS::CallArgs &args)
+bool JSStyloNode::JS_computed(v8::Isolate *cx, JSCallArgs &args)
 {
     std::string name;
     char value[512];
@@ -371,12 +371,12 @@ bool JSStyloNode::JS_computed(JSContext *cx, JS::CallArgs &args)
 }
 
 #define STYLO_TEXT_SETTER(property, function)                                                     \
-    bool JSStyloNode::JSGetter_##property(JSContext *cx, JS::MutableHandleValue vp)                \
+    bool JSStyloNode::JSGetter_##property(v8::Isolate *cx, JSRval vp)                \
     {                                                                                              \
         vp.setUndefined();                                                                         \
         return true;                                                                               \
     }                                                                                              \
-    bool JSStyloNode::JSSetter_##property(JSContext *cx, JS::MutableHandleValue vp)                \
+    bool JSStyloNode::JSSetter_##property(v8::Isolate *cx, v8::Local<v8::Value> vp)                \
     {                                                                                              \
         std::string text;                                                                          \
                                                                                                    \
@@ -393,28 +393,28 @@ STYLO_TEXT_SETTER(className, setClasses)
 STYLO_TEXT_SETTER(id, setId)
 STYLO_TEXT_SETTER(namespace, setNamespace)
 
-bool JSStyloNode::JSGetter_hasContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyloNode::JSGetter_hasContent(v8::Isolate *cx, JSRval vp)
 {
     vp.setUndefined();
 
     return true;
 }
 
-bool JSStyloNode::JSSetter_hasContent(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyloNode::JSSetter_hasContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    m_Document->library->setHasText(m_Document->document, m_Index, JS::ToBoolean(vp));
+    m_Document->library->setHasText(m_Document->document, m_Index, JSUtils::ToBoolean(cx, vp));
 
     return true;
 }
 
-bool JSStyloNode::JSGetter_data(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyloNode::JSGetter_data(v8::Isolate *cx, JSRval vp)
 {
     vp.set(m_Data);
 
     return true;
 }
 
-bool JSStyloNode::JSSetter_data(JSContext *cx, JS::MutableHandleValue vp)
+bool JSStyloNode::JSSetter_data(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     m_Data = vp;
 

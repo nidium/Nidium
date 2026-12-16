@@ -24,13 +24,13 @@ public:
     JSImage();
     virtual ~JSImage();
     static JSPropertySpec *ListProperties();
-    static JSImage *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSImage *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
-    static Graphics::Image *JSObjectToImage(JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
-    static bool JSObjectIs(JSContext *cx, JS::HandleObject obj);
-    static JSObject *BuildImageObject(JSContext *cx,
+    static Graphics::Image *JSObjectToImage(v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
+    static bool JSObjectIs(v8::Isolate *cx, v8::Local<v8::Object> obj);
+    static v8::Local<v8::Object> BuildImageObject(v8::Isolate *cx,
                                       Graphics::Image *image,
                                       const char name[] = NULL);
 

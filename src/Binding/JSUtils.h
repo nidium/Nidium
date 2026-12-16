@@ -293,6 +293,79 @@ public:
                         v8::Local<v8::Value> iterable,
                         const std::function<bool(v8::Local<v8::Value>)> &each);
 
+    /* As the functions of SpiderMonkey with these names : what natives ask of a list */
+    static bool IsArrayObject(v8::Isolate *cx, v8::Local<v8::Value> value, bool *isArray)
+    {
+        *isArray = !value.IsEmpty() && value->IsArray();
+
+        return true;
+    }
+
+    static bool GetArrayLength(v8::Isolate *cx, v8::Local<v8::Value> value, uint32_t *length)
+    {
+        if (value.IsEmpty() || !value->IsArray()) {
+            return ThrowTypeError(cx, "The value is not an array");
+        }
+
+        *length = value.As<v8::Array>()->Length();
+
+        return true;
+    }
+
+    /* A typed array with the numbers of an array (new Int32Array(array)). Empty when one throws */
+    template <typename T>
+    static v8::Local<v8::Object> NewTypedArrayFrom(v8::Isolate *cx, v8::Local<v8::Value> list)
+    {
+        v8::EscapableHandleScope scope(cx);
+        v8::Local<v8::Context> context = cx->GetCurrentContext();
+
+        if (list.IsEmpty() || !list->IsArray()) {
+            ThrowTypeError(cx, "The value is not an array");
+            return {};
+        }
+
+        v8::Local<v8::Array> array = list.As<v8::Array>();
+        uint32_t length            = array->Length();
+        std::vector<double> numbers(length);
+
+        /* Read first : a valueOf() can do anything, the bytes of a buffer included */
+        for (uint32_t i = 0; i < length; i++) {
+            v8::Local<v8::Value> item;
+
+            if (!array->Get(context, i).ToLocal(&item)
+                || !item->NumberValue(context).To(&numbers[i])) {
+                return {};
+            }
+        }
+
+        v8::Local<v8::Object> global = context->Global();
+        v8::Local<v8::Value> ctor, result;
+        v8::Local<v8::Value> argv[] = { v8::Number::New(cx, length) };
+        const char *name = TypedArrayName(static_cast<T *>(nullptr));
+
+        if (!global->Get(context, Name(cx, name)).ToLocal(&ctor) || !ctor->IsFunction()
+            || !ctor.As<v8::Function>()->NewInstance(context, 1, argv).ToLocal(&result)) {
+            return {};
+        }
+
+        v8::Local<T> typed = result.As<T>();
+
+        for (uint32_t i = 0; i < length; i++) {
+            if (typed->Set(context, i, v8::Number::New(cx, numbers[i])).IsNothing()) {
+                return {};
+            }
+        }
+
+        return scope.Escape(result.As<v8::Object>());
+    }
+
+    static const char *TypedArrayName(v8::Int32Array *) { return "Int32Array"; }
+    static const char *TypedArrayName(v8::Float32Array *) { return "Float32Array"; }
+    static const char *TypedArrayName(v8::Uint8Array *) { return "Uint8Array"; }
+    static const char *TypedArrayName(v8::Uint16Array *) { return "Uint16Array"; }
+    static const char *TypedArrayName(v8::Uint32Array *) { return "Uint32Array"; }
+    static const char *TypedArrayName(v8::Float64Array *) { return "Float64Array"; }
+
     /* The functions of a list that JS_FS_END ends */
     static bool DefineFunctions(v8::Isolate *cx,
                                 v8::Local<v8::Object> obj,
@@ -669,6 +742,49 @@ private:
 };
 // }}}
 
+/* The UTF-16 code units of a string, kept as long as the object */
+class JSAutoStableChars
+{
+public:
+    explicit JSAutoStableChars(v8::Isolate *cx)
+    {
+    }
+
+    bool initTwoByte(v8::Isolate *cx, v8::Local<v8::String> str)
+    {
+        if (str.IsEmpty()) {
+            return false;
+        }
+
+        m_Chars = JSUtils::StringChars(cx, str);
+
+        return true;
+    }
+
+    const char16_t *twoByteChars() const
+    {
+        return m_Chars.data();
+    }
+
+    size_t length() const
+    {
+        return m_Chars.size();
+    }
+
+private:
+    std::u16string m_Chars;
+};
+
+/*
+    An expression evaluated under a JSAutoCatch : what it throws is dropped, and
+    its value tells. For what was "if it failed, clear the exception and go on".
+*/
+#define NIDIUM_JS_QUIET(cx, expr)                                              \
+    ([&]() {                                                                   \
+        ::Nidium::Binding::JSAutoCatch __quiet(cx);                            \
+        return (expr);                                                         \
+    }())
+
 // {{{ JSTransferableFunction
 /* A function is given as its source : it's compiled again where it's read */
 class JSTransferableFunction : public JSTransferable
@@ -763,5 +879,10 @@ private:
 
 } // namespace Binding
 } // namespace Nidium
+
+/* As the flags of SpiderMonkey were : names of the global namespace */
+using Nidium::Binding::JSPROP_ENUMERATE;
+using Nidium::Binding::JSPROP_READONLY;
+using Nidium::Binding::JSPROP_PERMANENT;
 
 #endif

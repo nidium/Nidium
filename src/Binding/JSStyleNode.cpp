@@ -102,12 +102,11 @@ void JSStyleNode::jsTrace(JSTracer *trc)
         JSStyleNode *native = node ? static_cast<JSStyleNode *>(node->m_UserData) : nullptr;
 
         if (native) {
-            native->m_Self.trace(trc);
+            native->traceInstance(trc);
         }
     };
 
     m_Data.trace(trc);
-    m_Self.trace(trc);
 
     /* What it's in, and what it has : the tree is one thing for the GC */
     trace(m_Node.parent());
@@ -149,7 +148,6 @@ JSStyleNode *JSStyleNode::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Loc
     }
 
     node->m_Data.set(cx, args.get(4));
-    node->m_Self.set(cx, obj);
 
     return node;
 }
@@ -253,7 +251,7 @@ bool JSStyleNode::JSSetter_namespace(v8::Isolate *cx, v8::Local<v8::Value> vp)
 
 bool JSStyleNode::JSGetter_data(v8::Isolate *cx, JSRval vp)
 {
-    vp.set(m_Data.get(cx));
+    vp.set(m_Data);
 
     return true;
 }

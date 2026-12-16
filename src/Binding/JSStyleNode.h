@@ -46,12 +46,8 @@ public:
     Style::Node m_Node;
     /* What the node stands for, for who made it */
     JSHeap<v8::Value> m_Data;
-    /*
-        Its JS object, for the nodes of its tree to trace : m_Instance is weak
-        and can't be. Traced by the node itself too, a reference nothing
-        traces is dropped by the engine.
-    */
-    JSHeap<v8::Object> m_Self;
+    /* The nodes of its tree keep it alive */
+    static constexpr bool kTracedByOthers = true;
 
 protected:
     NIDIUM_DECL_JSCALL(setAttribute);

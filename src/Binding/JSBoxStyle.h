@@ -31,8 +31,8 @@ namespace Binding {
 class JSBoxStyle : public ClassMapper<JSBoxStyle>
 {
 public:
-    static JSBoxStyle *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSBoxStyle *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
 
     const std::shared_ptr<const Graphics::BoxStyle> &style() const
     {

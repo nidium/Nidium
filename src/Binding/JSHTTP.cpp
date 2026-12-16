@@ -536,7 +536,7 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 
             nimg = Image::CreateFromEncoded(h->m_Data->data, h->m_Data->used);
             v8::Local<v8::Object> imgObj = JSImage::BuildImageObject(m_Cx, nimg);
-            jsdata = JSUtils::ObjectOrNullValue(cx, imgObj);
+            jsdata = JSUtils::ObjectOrNullValue(m_Cx, imgObj);
 
             break;
         }
