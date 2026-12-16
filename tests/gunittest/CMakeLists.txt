@@ -13,6 +13,7 @@ add_executable(libnidiumcore-unittests
     hash.cpp
     messages.cpp
     http.cpp
+    httpcache.cpp
     httpstream.cpp
     nfs.cpp
     nfsstream.cpp

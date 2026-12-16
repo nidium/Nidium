@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Frontend/Context.h"
+#include "Net/HTTPCache.h"
 #include "Binding/NativeProfile.h"
 
 #include <stdio.h>
@@ -236,6 +237,11 @@ Context::Context(ape_global *net)
 
     Binding::NidiumLocalContext *nlc = Binding::NidiumLocalContext::Get();
     nlc->ptr = (void *)new LocalContext();
+
+    /* What is loaded by its URL, kept for the next time */
+    if (const char *cache = Interface::SystemInterface::GetInstance()->getCacheDirectory()) {
+        Net::HTTPCache::Enable(std::string(cache) + "http/");
+    }
 
 #ifdef NIDIUM_PACKAGE_EMBED
     // When nidium is packaged with the embedded resources, the embed://

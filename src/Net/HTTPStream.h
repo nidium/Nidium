@@ -9,6 +9,7 @@
 #include "Core/Messages.h"
 #include "IO/Stream.h"
 #include "Net/HTTP.h"
+#include "Net/HTTPCache.h"
 
 namespace Nidium {
 namespace Net {
@@ -74,6 +75,35 @@ private:
     void releaseBuffer();
     void recycleBuffer();
     void startRequest(HTTPRequest *req);
+    /* The whole body is there : the listener is told */
+    void deliver();
+
+    /*
+        The response that is kept (HTTPCache) for the URL of the stream : used as it is while it's
+        fresh, confirmed by the server once it's not, and what is left when the server can't be
+        reached. Only for a stream read from its start.
+    */
+    bool loadCached(HTTPRequest *req);
+    /* Later : who asks for the content doesn't expect it before its function returns */
+    void deliverCachedLater();
+    void useCached();
+    /* An old one is better than nothing, unless the server said it isn't */
+    bool canUseCachedOnError() const
+    {
+        return m_Cached && !m_Cached.m_Info.m_MustRevalidate;
+    }
+    void clearCacheTimer();
+    static int OnCacheTimer(void *arg);
+
+    HTTPCache::Entry m_Cached;
+    /* What it's kept under, empty when this stream doesn't use the cache */
+    std::string m_CacheKey;
+    /* The response being received can be kept, with this */
+    bool m_Storable = false;
+    HTTPCache::Info m_StorableInfo;
+    /* The content comes from m_Cached */
+    bool m_FromCache      = false;
+    uint64_t m_CacheTimer = 0;
 
     /*
         The body, in anonymous memory : its address never changes, a packet

@@ -101,6 +101,7 @@ set(core_sources
     Style/Selector.cpp
 
     Net/HTTP.cpp
+    Net/HTTPCache.cpp
     Net/HTTPParser.cpp
     Net/HTTPServer.cpp
     Net/HTTPStream.cpp

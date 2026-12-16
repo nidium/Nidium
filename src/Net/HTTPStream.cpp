@@ -49,6 +49,7 @@ HTTPStream::HTTPStream(const char *location)
 
 void HTTPStream::stop()
 {
+    this->clearCacheTimer();
     m_Http->stopRequest();
 }
 
@@ -60,13 +61,95 @@ void HTTPStream::getContent()
 
 size_t HTTPStream::getFileSize() const
 {
-    return m_Http->getFileSize();
+    return m_FromCache ? m_Mapped.size : m_Http->getFileSize();
 }
 
 int HTTPStream::getStatusCode() const
 {
-    return m_Http->getStatusCode();
+    /* The one it was kept with */
+    return m_FromCache ? 200 : m_Http->getStatusCode();
 }
+
+// {{{ Cache
+bool HTTPStream::loadCached(HTTPRequest *req)
+{
+    HTTPURL url;
+
+    m_CacheKey.clear();
+    m_Cached.reset();
+
+    /* What a request before asked with them */
+    req->removeHeader("If-None-Match");
+    req->removeHeader("If-Modified-Since");
+
+    if (!HTTPCache::IsEnabled() || req->m_Method != HTTPRequest::kHTTPMethod_Get || req->getHeader("Range") != NULL
+        || req->getHeader("Authorization") != NULL || !HTTPURL::Parse(m_Location, HTTPURL::kFamily_HTTP, &url)
+        || !url.username.empty() || !url.password.empty()) {
+        return false;
+    }
+
+    m_CacheKey = url.href;
+
+    if (!HTTPCache::Load(m_CacheKey, &m_Cached)) {
+        return false;
+    }
+
+    if (m_Cached.m_Info.isFresh(HTTPCache::Now())) {
+        return true;
+    }
+
+    if (!m_Cached.m_Info.m_ETag.empty()) {
+        req->setHeader("If-None-Match", m_Cached.m_Info.m_ETag.c_str());
+    }
+    if (!m_Cached.m_Info.m_LastModified.empty()) {
+        req->setHeader("If-Modified-Since", m_Cached.m_Info.m_LastModified.c_str());
+    }
+
+    return false;
+}
+
+int HTTPStream::OnCacheTimer(void *arg)
+{
+    HTTPStream *self = static_cast<HTTPStream *>(arg);
+
+    self->m_CacheTimer = 0;
+    self->useCached();
+    self->deliver();
+
+    return 0;
+}
+
+void HTTPStream::clearCacheTimer()
+{
+    if (m_CacheTimer) {
+        APE_timer_clearbyid(Binding::NidiumJS::GetNet(), m_CacheTimer, 1);
+        m_CacheTimer = 0;
+    }
+}
+
+void HTTPStream::deliverCachedLater()
+{
+    ape_timer_t *timer = APE_timer_create(Binding::NidiumJS::GetNet(), 1, HTTPStream::OnCacheTimer, this);
+
+    APE_timer_unprotect(timer);
+    m_CacheTimer = APE_timer_getid(timer);
+}
+
+void HTTPStream::useCached()
+{
+    this->releaseBuffer();
+
+    m_Mapped.size   = m_Cached.m_Size;
+    m_Mapped.addr   = m_Cached.release();
+    m_BytesBuffered = m_Mapped.size;
+    m_StartPosition = 0;
+    m_LastReadUntil = 0;
+    m_SizeKnown     = true;
+    m_PendingSeek   = false;
+    m_FromCache     = true;
+    m_Storable      = false;
+}
+// }}}
 
 int Nidium_HTTPStream_notifyAvailable(void *arg)
 {
@@ -115,6 +198,12 @@ void HTTPStream::seek(size_t pos)
 
     req->setHeader("Range", seekstr);
 
+    /* A part of the content isn't what is kept */
+    m_CacheKey.clear();
+    m_Cached.reset();
+    m_Storable  = false;
+    m_FromCache = false;
+
     m_StartPosition = pos;
     m_LastReadUntil = 0;
     m_BytesBuffered = 0;
@@ -140,6 +229,12 @@ void HTTPStream::startRequest(HTTPRequest *req)
         delete req;
     }
 
+    if (this->canUseCachedOnError()) {
+        this->deliverCachedLater();
+
+        return;
+    }
+
     this->releaseBuffer();
 
     this->error(m_PendingSeek ? Stream::kErrors_Seek : Stream::kErrors_Open,
@@ -162,6 +257,7 @@ void HTTPStream::notifyAvailable()
 
 HTTPStream::~HTTPStream()
 {
+    this->clearCacheTimer();
     this->releaseBuffer();
 
     delete m_Http;
@@ -173,7 +269,8 @@ const char *HTTPStream::getPath() const
         return NULL;
     }
 
-    return m_Http->getPath();
+    /* What was redirected isn't kept : it's the URL that was asked */
+    return m_FromCache ? m_CacheKey.c_str() : m_Http->getPath();
 }
 
 bool HTTPStream::hasDataAvailable() const
@@ -227,13 +324,26 @@ void HTTPStream::onStart(size_t packets, size_t seek)
     m_StartPosition = seek;
     m_BytesBuffered = 0;
     m_Ended         = false;
+    m_FromCache     = false;
+    m_Storable      = false;
 
     /* From the beginning : what was being read is given up */
+    this->clearCacheTimer();
     m_Http->stopRequest();
 
     HTTPRequest *req = m_Http->getRequest();
     if (!req) {
         req = new HTTPRequest(m_Location);
+    }
+
+    if (seek == 0 && this->loadCached(req)) {
+        if (m_Http->getRequest() != req) {
+            delete req;
+        }
+
+        this->deliverCachedLater();
+
+        return;
     }
 
     this->startRequest(req);
@@ -272,6 +382,24 @@ const unsigned char *HTTPStream::onGetNextPacket(size_t *len, int *err)
 }
 
 void HTTPStream::onRequest(HTTP::HTTPData *h, HTTP::DataType)
+{
+    if (m_Cached && m_Http->getStatusCode() == 304) {
+        /* What is kept is still good : kept again, with what the server says of it now */
+        HTTPCache::Renew(m_CacheKey, [this](const char *name) { return m_Http->getHeader(name); }, HTTPCache::Now(),
+                         &m_Cached.m_Info);
+        HTTPCache::Store(m_CacheKey, m_Cached.m_Info, m_Cached.m_Data, m_Cached.m_Size);
+
+        this->useCached();
+    } else if (m_Storable && m_Mapped.addr && m_StartPosition == 0) {
+        HTTPCache::Store(m_CacheKey, m_StorableInfo, m_Mapped.addr, m_BytesBuffered);
+    }
+
+    m_Storable = false;
+
+    this->deliver();
+}
+
+void HTTPStream::deliver()
 {
     this->m_DataBuffer.ended = true;
 
@@ -330,6 +458,16 @@ void HTTPStream::onProgress(size_t offset,
 
 void HTTPStream::onError(HTTP::HTTPError err)
 {
+    m_Storable = false;
+
+    /* Not what the server answered : it can't be reached */
+    if (err != HTTP::ERROR_CERTIFICATE && this->canUseCachedOnError()) {
+        this->useCached();
+        this->deliver();
+
+        return;
+    }
+
     this->releaseBuffer();
 
     if (m_PendingSeek) {
@@ -370,6 +508,24 @@ void HTTPStream::onHeader()
     }
 
     m_PendingSeek = false;
+
+    if (m_Cached) {
+        if (m_Http->getStatusCode() == 304) {
+            /* No body comes : see onRequest() */
+            return;
+        }
+
+        /* Another one takes its place */
+        if (m_Http->getStatusCode() < 500) {
+            m_Cached.reset();
+        }
+    }
+
+    /* What a redirection led to is the response of another URL */
+    m_Storable = !m_CacheKey.empty() && m_CacheKey == m_Http->getPath()
+                 && HTTPCache::Evaluate(m_Http->getStatusCode(),
+                                        [this](const char *name) { return m_Http->getHeader(name); },
+                                        HTTPCache::Now(), &m_StorableInfo);
 
     m_SizeKnown   = m_Http->m_HTTP.m_ContentLength != 0;
     m_Mapped.size = (m_SizeKnown ? m_Http->m_HTTP.m_ContentLength
