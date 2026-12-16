@@ -41,12 +41,20 @@ namespace Graphics {
 
     The functions of Vulkan are given by SDL, which loads the library :
     nothing links with it.
+
+    A window can be shown turned (Create()) : a panel that is mounted on its
+    side, without a compositor to turn the picture. Everything is drawn
+    upright, in our image : only what goes from it to the swapchain knows.
 */
 class VulkanContext : public WindowRenderer
 {
 public:
-    /* For |window|, created with SDL_WINDOW_VULKAN. Null without a device that can display in it */
-    static VulkanContext *Create(SDL_Window *window);
+    /*
+        For |window|, created with SDL_WINDOW_VULKAN. Null without a device
+        that can display in it. |turn| : 0, 90, 180 or 270, the degrees the
+        picture is turned by in the window, counterclockwise.
+    */
+    static VulkanContext *Create(SDL_Window *window, int turn = 0);
     /* The one of the window, null before it's created */
     static VulkanContext *Get();
 
@@ -137,6 +145,8 @@ private:
         Damage m_Damage;
         /* Presented once : it has a content, and the layout of a presented image */
         bool m_Used = false;
+        /* What Skia draws in it with, when the picture is turned */
+        sk_sp<SkSurface> m_Surface;
     };
 
     /* The commands of a copy. There are a few, used in turn : the GPU can be late */
@@ -161,8 +171,13 @@ private:
     /* Copies |region| of our image, which has |layout| and gets VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL */
     void recordCopy(VkCommandBuffer commands, VkImage ours, VkImageLayout layout, const Image &image,
                     const SkRegion &region);
+    /* Copies |region| with the commands of a copy, or false */
+    bool copy(Commands &commands, Image &image, const SkRegion &region);
+    /* The same for a picture that is turned : no copy can do it, Skia draws it */
+    bool copyTurned(GrDirectContext *gr, Commands &commands, Image &image, const SkRegion &region);
 
     SDL_Window *m_Window = nullptr;
+    int m_Turn           = 0;
     std::unique_ptr<Functions> m_Vk;
     std::unique_ptr<Device> m_Device;
 

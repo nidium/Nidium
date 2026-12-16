@@ -232,6 +232,16 @@ public:
     void rendered(uint8_t *pdata, int width, int height);
 
     void setWindowSize(int width, int height);
+
+    /* The files of the application are loaded, and its scripts ran */
+    bool isApplicationReady() const
+    {
+        return m_ApplicationReady;
+    }
+    void setApplicationReady()
+    {
+        m_ApplicationReady = true;
+    }
     void setWindowFrame(int x, int y, int width, int height);
     void sizeChanged(int w, int h);
 
@@ -294,6 +304,7 @@ public:
     uint64_t m_CanvasCreatedIdx = 8;
     Graphics::SurfaceCache m_ContextCache;
 private:
+    bool m_ApplicationReady = false;
     Graphics::GLResources m_Resources;
     Graphics::CanvasHandler *m_RootHandler;
     Graphics::CanvasHandler *m_DebugHandler;

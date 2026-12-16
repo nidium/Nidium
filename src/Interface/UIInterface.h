@@ -342,6 +342,9 @@ public:
         return this->m_Height;
     }
 
+    /* Without window system the window is the display, whatever size is asked */
+    bool hasFixedSize() const;
+
     virtual void hideWindow();
     virtual void showWindow();
 
@@ -472,8 +475,26 @@ protected:
     {
     }
 
+    /*
+        On a display without window system, what was there (the picture of
+        the boot) stays until the application has something to show : its
+        files are loaded, and a frame was drawn since. For 10 s at most.
+    */
+    bool m_Held          = false;
+    uint64_t m_HeldSince = 0;
+
+    /* An event of SDL as if the window wasn't shown turned (m_Turn) */
+    void turnEvent(SDL_Event *event) const;
+
     int m_Width;
     int m_Height;
+    /*
+        NIDIUM_TURN=90, 180 or 270 : the window is shown turned by these
+        degrees, counterclockwise, for a display mounted on its side that no
+        compositor turns. m_Width and m_Height are the ones of the picture.
+        Only with NIDIUM_VULKAN.
+    */
+    int m_Turn = 0;
     char *m_FilePath;
     bool m_Initialized;
     bool m_IsOffscreen;

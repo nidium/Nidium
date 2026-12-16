@@ -325,7 +325,9 @@ void Context::setWindowSize(int w, int h)
     /* OS window */
     m_UI->setWindowSize((int)w, (int)h);
     /* Root canvases */
-    this->sizeChanged(w, h);
+    if (!m_UI->hasFixedSize()) {
+        this->sizeChanged(w, h);
+    }
 }
 
 void Context::setWindowFrame(int x, int y, int w, int h)
@@ -337,7 +339,9 @@ void Context::setWindowFrame(int x, int y, int w, int h)
     m_UI->setWindowFrame(static_cast<int>(x), static_cast<int>(y),
                          static_cast<int>(w), static_cast<int>(h));
     /* Root canvases */
-    this->sizeChanged(w, h);
+    if (!m_UI->hasFixedSize()) {
+        this->sizeChanged(w, h);
+    }
 }
 
 void Context::sizeChanged(int w, int h)

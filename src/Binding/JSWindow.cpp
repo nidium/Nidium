@@ -89,6 +89,12 @@ void JSWindow::onReady(JS::HandleObject layout)
 /* After the module scripts of <assets> (NML::onAssetsBlockReady()) */
 void JSWindow::onLoaded()
 {
+    Frontend::Context *context = Context::GetObject<Frontend::Context>(m_Cx);
+
+    /* What the window shows from now on is the application : one frame at least */
+    context->setApplicationReady();
+    context->requestFrame();
+
     JS::RootedObject obj(m_Cx, m_Instance);
     JS::RootedValue onloaded(m_Cx);
     if (JS_GetProperty(m_Cx, obj, "_onloaded", &onloaded)

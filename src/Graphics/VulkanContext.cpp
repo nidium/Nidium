@@ -14,17 +14,23 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkImageInfo.h"
+#include "include/core/SkMatrix.h"
+#include "include/core/SkPaint.h"
 #include "include/core/SkSurfaceProps.h"
+#include "include/gpu/MutableTextureState.h"
+#include "include/gpu/ganesh/GrBackendSemaphore.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkImageGanesh.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/vk/GrVkBackendSemaphore.h"
 #include "include/gpu/ganesh/vk/GrVkBackendSurface.h"
 #include "include/gpu/ganesh/vk/GrVkDirectContext.h"
 #include "include/gpu/ganesh/vk/GrVkTypes.h"
 #include "include/gpu/vk/VulkanBackendContext.h"
 #include "include/gpu/vk/VulkanExtensions.h"
+#include "include/gpu/vk/VulkanMutableTextureState.h"
 #include "include/gpu/vk/VulkanPreferredFeatures.h"
 #include "src/gpu/GpuTypesPriv.h"
 #include "src/gpu/vk/VulkanInterface.h"
@@ -58,6 +64,9 @@ const uint64_t kStalledRetry = 1000ull * 1000 * 1000;
     shows one took 20 ms with 32 allowed, 13 with one.
 */
 const int kMaxCopies = 4;
+/* What the images of the swapchain are for, when Skia draws in them : it wants the three */
+const VkImageUsageFlags kDrawnUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+                                      | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
 } // namespace
 
@@ -246,11 +255,12 @@ VulkanContext *VulkanContext::Get()
     return g_Context;
 }
 
-VulkanContext *VulkanContext::Create(SDL_Window *window)
+VulkanContext *VulkanContext::Create(SDL_Window *window, int turn)
 {
     std::unique_ptr<VulkanContext> self(new VulkanContext());
 
     self->m_Window = window;
+    self->m_Turn   = turn;
     self->m_Vk     = std::make_unique<Functions>();
     self->m_Device = std::make_unique<Device>();
 
@@ -963,8 +973,11 @@ bool VulkanContext::createSwapchain(int width, int height)
     VkExtent2D size = can.currentExtent;
 
     if (size.width == UINT32_MAX) {
-        size.width  = static_cast<uint32_t>(width);
-        size.height = static_cast<uint32_t>(height);
+        /* |width| and |height| are the ones of the picture */
+        bool side = m_Turn == 90 || m_Turn == 270;
+
+        size.width  = static_cast<uint32_t>(side ? height : width);
+        size.height = static_cast<uint32_t>(side ? width : height);
     }
 
     if (size.width == 0 || size.height == 0) {
@@ -987,7 +1000,7 @@ bool VulkanContext::createSwapchain(int width, int height)
     info.imageColorSpace  = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     info.imageExtent      = size;
     info.imageArrayLayers = 1;
-    info.imageUsage       = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.imageUsage       = m_Turn != 0 ? kDrawnUsage : VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.preTransform     = can.currentTransform;
     info.compositeAlpha   = (can.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
@@ -1046,6 +1059,21 @@ void VulkanContext::destroySwapchain()
     VkDevice device = m_Device->m_Device;
 
     m_Vk->DeviceWaitIdle(device);
+
+    GrDirectContext *gr = nullptr;
+
+    for (Image &image : m_Images) {
+        if (image.m_Surface) {
+            gr = GrAsDirectContext(image.m_Surface->recordingContext());
+            image.m_Surface.reset();
+        }
+    }
+
+    if (gr) {
+        /* What Skia made for these images goes before them */
+        gr->checkAsyncWorkCompletion();
+        gr->purgeUnlockedResources(GrPurgeResourceOptions::kScratchResourcesOnly);
+    }
 
     for (Image &image : m_Images) {
         if (image.m_Copied != VK_NULL_HANDLE) {
@@ -1127,6 +1155,10 @@ sk_sp<SkSurface> VulkanContext::nextSurface(GrDirectContext *gr, SkRegion *dirty
 
     if (!gr || !SDL_GetWindowSizeInPixels(m_Window, &width, &height)) {
         return nullptr;
+    }
+
+    if (m_Turn == 90 || m_Turn == 270) {
+        std::swap(width, height);
     }
 
     width  = nidium_max(width, 1);
@@ -1229,6 +1261,145 @@ void VulkanContext::recordCopy(VkCommandBuffer commands, VkImage ours, VkImageLa
                              nullptr, 0, nullptr, 1, &barrier);
 }
 
+bool VulkanContext::copy(Commands &commands, Image &image, const SkRegion &region)
+{
+    VkDevice device = m_Device->m_Device;
+    GrVkImageInfo ours;
+    GrBackendTexture texture
+        = SkSurfaces::GetBackendTexture(m_Surface.get(), SkSurfaces::BackendHandleAccess::kFlushRead);
+
+    if (!texture.isValid() || !GrBackendTextures::GetVkImageInfo(texture, &ours)) {
+        ndm_log(NDM_LOG_ERROR, "VulkanContext", "The image of the window has no texture");
+        return false;
+    }
+
+    VkCommandBufferBeginInfo begin = {};
+
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+    m_Vk->BeginCommandBuffer(commands.m_Buffer, &begin);
+    this->recordCopy(commands.m_Buffer, ours.fImage, ours.fImageLayout, image, region);
+    m_Vk->EndCommandBuffer(commands.m_Buffer);
+
+    VkPipelineStageFlags stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkSubmitInfo submit        = {};
+
+    submit.sType                = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.waitSemaphoreCount   = 1;
+    submit.pWaitSemaphores      = &commands.m_Acquired;
+    submit.pWaitDstStageMask    = &stage;
+    submit.commandBufferCount   = 1;
+    submit.pCommandBuffers      = &commands.m_Buffer;
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores    = &image.m_Copied;
+
+    m_Vk->ResetFences(device, 1, &commands.m_Done);
+
+    VkResult result = m_Vk->QueueSubmit(m_Device->m_Queue, 1, &submit, commands.m_Done);
+
+    if (result != VK_SUCCESS) {
+        ndm_logf(NDM_LOG_ERROR, "VulkanContext", "The GPU refused a frame (%d)", result);
+        return false;
+    }
+
+    /* Skia has to know : the layout is shared by everything that refers to the image */
+    GrBackendTextures::SetVkImageLayout(&texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+
+    return true;
+}
+
+bool VulkanContext::copyTurned(GrDirectContext *gr, Commands &commands, Image &image, const SkRegion &region)
+{
+    if (!image.m_Surface) {
+        GrVkImageInfo info;
+
+        info.fImage              = image.m_Image;
+        info.fImageTiling        = VK_IMAGE_TILING_OPTIMAL;
+        info.fImageLayout        = VK_IMAGE_LAYOUT_UNDEFINED;
+        info.fFormat             = kFormat;
+        info.fImageUsageFlags    = kDrawnUsage;
+        info.fSampleCount        = 1;
+        info.fLevelCount         = 1;
+        info.fCurrentQueueFamily = m_Device->m_QueueFamily;
+        info.fSharingMode        = VK_SHARING_MODE_EXCLUSIVE;
+
+        SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+
+        image.m_Surface = SkSurfaces::WrapBackendRenderTarget(
+            gr, GrBackendRenderTargets::MakeVk(m_SwapchainWidth, m_SwapchainHeight, info), kTopLeft_GrSurfaceOrigin,
+            kBGRA_8888_SkColorType, nullptr, &props);
+
+        if (!image.m_Surface) {
+            ndm_log(NDM_LOG_ERROR, "VulkanContext", "Skia refuses an image of the swapchain");
+            return false;
+        }
+    }
+
+    GrBackendSemaphore acquired = GrBackendSemaphores::MakeVk(commands.m_Acquired);
+    GrBackendSemaphore copied   = GrBackendSemaphores::MakeVk(image.m_Copied);
+    SkCanvas *canvas            = image.m_Surface->getCanvas();
+    SkScalar width = m_SwapchainWidth, height = m_SwapchainHeight;
+    SkMatrix turn;
+    SkPaint paint;
+
+    /* The semaphores stay ours */
+    image.m_Surface->wait(1, &acquired, false);
+
+    switch (m_Turn) {
+        case 90:
+            turn.setAll(0, 1, 0, -1, 0, height, 0, 0, 1);
+            break;
+        case 180:
+            turn.setAll(-1, 0, width, 0, -1, height, 0, 0, 1);
+            break;
+        default:
+            turn.setAll(0, -1, width, 1, 0, 0, 0, 0, 1);
+            break;
+    }
+
+    paint.setBlendMode(SkBlendMode::kSrc);
+
+    auto draw = [&](const SkIRect &rect) {
+        SkAutoCanvasRestore restore(canvas, true);
+
+        canvas->setMatrix(turn);
+        canvas->clipIRect(rect);
+        m_Surface->draw(canvas, 0, 0, SkSamplingOptions(), &paint);
+    };
+
+    int rects = 0;
+
+    for (SkRegion::Iterator it(region); !it.done(); it.next()) {
+        rects++;
+    }
+
+    if (rects > kMaxCopies) {
+        draw(region.getBounds());
+    } else {
+        for (SkRegion::Iterator it(region); !it.done(); it.next()) {
+            draw(it.rect());
+        }
+    }
+
+    GrFlushInfo flush;
+    skgpu::MutableTextureState presented
+        = skgpu::MutableTextureStates::MakeVulkan(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, m_Device->m_QueueFamily);
+
+    flush.fNumSemaphores    = 1;
+    flush.fSignalSemaphores = &copied;
+
+    if (gr->flush(image.m_Surface.get(), flush, &presented) != GrSemaphoresSubmitted::kYes || !gr->submit()) {
+        ndm_log(NDM_LOG_ERROR, "VulkanContext", "The GPU refused a frame");
+        return false;
+    }
+
+    /* Nothing to do, after what Skia just gave : says when the semaphores can be used again */
+    m_Vk->ResetFences(m_Device->m_Device, 1, &commands.m_Done);
+
+    return m_Vk->QueueSubmit(m_Device->m_Queue, 0, nullptr, commands.m_Done) == VK_SUCCESS;
+}
+
 bool VulkanContext::canPresent()
 {
     /* A window that says it isn't shown : what it's given is for nobody */
@@ -1307,15 +1478,6 @@ void VulkanContext::present(GrDirectContext *gr)
         return;
     }
 
-    GrVkImageInfo ours;
-    GrBackendTexture texture
-        = SkSurfaces::GetBackendTexture(m_Surface.get(), SkSurfaces::BackendHandleAccess::kFlushRead);
-
-    if (!texture.isValid() || !GrBackendTextures::GetVkImageInfo(texture, &ours)) {
-        ndm_log(NDM_LOG_ERROR, "VulkanContext", "The image of the window has no texture");
-        return;
-    }
-
     Commands &commands = m_Commands[m_NextCommands];
     uint32_t index     = 0;
 
@@ -1327,42 +1489,14 @@ void VulkanContext::present(GrDirectContext *gr)
     }
 
     Image &image = m_Images[index];
+    bool side    = m_Turn == 90 || m_Turn == 270;
     /* X11 : the window can have a size the next frame will have */
-    SkRegion region = image.m_Damage.get(nidium_min(m_SwapchainWidth, m_Surface->width()),
-                                         nidium_min(m_SwapchainHeight, m_Surface->height()));
+    SkRegion region = image.m_Damage.get(nidium_min(side ? m_SwapchainHeight : m_SwapchainWidth, m_Surface->width()),
+                                         nidium_min(side ? m_SwapchainWidth : m_SwapchainHeight, m_Surface->height()));
 
-    VkCommandBufferBeginInfo begin = {};
-
-    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-
-    m_Vk->BeginCommandBuffer(commands.m_Buffer, &begin);
-    this->recordCopy(commands.m_Buffer, ours.fImage, ours.fImageLayout, image, region);
-    m_Vk->EndCommandBuffer(commands.m_Buffer);
-
-    VkPipelineStageFlags stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    VkSubmitInfo submit        = {};
-
-    submit.sType                = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount   = 1;
-    submit.pWaitSemaphores      = &commands.m_Acquired;
-    submit.pWaitDstStageMask    = &stage;
-    submit.commandBufferCount   = 1;
-    submit.pCommandBuffers      = &commands.m_Buffer;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores    = &image.m_Copied;
-
-    m_Vk->ResetFences(device, 1, &commands.m_Done);
-
-    VkResult result = m_Vk->QueueSubmit(m_Device->m_Queue, 1, &submit, commands.m_Done);
-
-    if (result != VK_SUCCESS) {
-        ndm_logf(NDM_LOG_ERROR, "VulkanContext", "The GPU refused a frame (%d)", result);
+    if (!(m_Turn != 0 ? this->copyTurned(gr, commands, image, region) : this->copy(commands, image, region))) {
         return;
     }
-
-    /* Skia has to know : the layout is shared by everything that refers to the image */
-    GrBackendTextures::SetVkImageLayout(&texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
     m_NextCommands = (m_NextCommands + 1) % m_Commands.size();
     image.m_Used   = true;
@@ -1386,7 +1520,7 @@ void VulkanContext::present(GrDirectContext *gr)
     present.pSwapchains        = &m_Swapchain;
     present.pImageIndices      = &index;
 
-    result = m_Vk->QueuePresentKHR(m_Device->m_Queue, &present);
+    VkResult result = m_Vk->QueuePresentKHR(m_Device->m_Queue, &present);
 
     if (result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR) {
         /* The window was resized : the frame that comes with it has another swapchain */
