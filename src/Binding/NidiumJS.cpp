@@ -63,6 +63,24 @@ using namespace Nidium::IO;
 
 extern class Nidium::Binding::NidiumJS *g_nidiumjs;
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+/*
+    V8 isn't built with the sanitizer, and has the containers of the C++
+    library nidium has : of the two copies of an inline function of std::vector
+    the linker keeps one, so a vector of V8 is sometimes told to the sanitizer
+    and sometimes not, which it reports as an overflow in code that is all V8's
+    (its parser, at the first script). The annotations of the containers are
+    therefore not checked. ASAN_OPTIONS is read after this.
+*/
+extern "C" __attribute__((used, visibility("default"))) const char *
+__asan_default_options()
+{
+    return "detect_container_overflow=0";
+}
+#endif
+#endif
+
 namespace Nidium {
 namespace Binding {
 
