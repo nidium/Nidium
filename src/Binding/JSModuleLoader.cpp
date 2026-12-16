@@ -1330,7 +1330,7 @@ void JSModuleLoader::OnDynamicFulfilled(
 {
     v8::Isolate *cx                = info.GetIsolate();
     v8::Local<v8::Context> context = cx->GetCurrentContext();
-    v8::Local<v8::Array> state     = info.DataV2().As<v8::Array>();
+    v8::Local<v8::Array> state     = info.DataV2().As<v8::Value>().As<v8::Array>();
     v8::Local<v8::Value> resolver, ns;
 
     if (state->Get(context, 0).ToLocal(&resolver)
@@ -1344,7 +1344,7 @@ void JSModuleLoader::OnDynamicRejected(
 {
     v8::Isolate *cx                = info.GetIsolate();
     v8::Local<v8::Context> context = cx->GetCurrentContext();
-    v8::Local<v8::Array> state     = info.DataV2().As<v8::Array>();
+    v8::Local<v8::Array> state     = info.DataV2().As<v8::Value>().As<v8::Array>();
     v8::Local<v8::Value> resolver;
 
     if (state->Get(context, 0).ToLocal(&resolver)) {
