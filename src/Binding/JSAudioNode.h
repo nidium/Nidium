@@ -67,7 +67,7 @@ public:
 
 protected:
     AudioNode *m_Node = nullptr;
-    JSContext *m_JSCx;
+    v8::Isolate *m_JSCx;
 
     /*
         Safely delete the underlying audio node. This method MUST be
@@ -98,7 +98,7 @@ protected:
        ouput.
     */
     template <typename T>
-    JSAudioNode *createObject(JSContext *cx)
+    JSAudioNode *createObject(v8::Isolate *cx)
     {
         if (!m_Node) return nullptr;
 
@@ -108,41 +108,41 @@ protected:
 
         m_JSCx = cx;
 
-        JS::RootedObject jnode(cx, T::CreateObject(cx, static_cast<T *>(this)));
+        v8::Local<v8::Object> jnode = T::CreateObject(cx, static_cast<T *>(this));
         T *node = static_cast<T *>(T::GetInstance(jnode, cx));
         node->root();
 
         jaudio->addNode(node);
 
-        JS::RootedObject inputLinks(cx, JS::NewArrayObject(cx, in));
-        JS::RootedObject outputLinks(cx, JS::NewArrayObject(cx, out));
+        v8::Local<v8::Object> inputLinks = JSUtils::NewArray(cx, in);
+        v8::Local<v8::Object> outputLinks = JSUtils::NewArray(cx, out);
 
         for (int i = 0; i < in; i++) {
             JSAudioNodeLink *link = new JSAudioNodeLink(m_Node->m_Input[i]);
-            JS::RootedObject jlink(cx, JSAudioNodeLink::CreateObject(cx, link));
+            v8::Local<v8::Object> jlink = JSAudioNodeLink::CreateObject(cx, link);
 
-            JS_DefineElement(cx, inputLinks, i, jlink, 0);
+            JSUtils::DefineElement(cx, inputLinks, i, jlink);
 
             m_Links.push_back(link);
         }
 
         for (int i = 0; i < out; i++) {
             JSAudioNodeLink *link = new JSAudioNodeLink(m_Node->m_Output[i]);
-            JS::RootedObject jlink(cx, JSAudioNodeLink::CreateObject(cx, link));
+            v8::Local<v8::Object> jlink = JSAudioNodeLink::CreateObject(cx, link);
 
-            JS_DefineElement(cx, outputLinks, i, jlink, 0);
+            JSUtils::DefineElement(cx, outputLinks, i, jlink);
 
             m_Links.push_back(link);
         }
 
         if (in > 0) {
-            JS_DefineProperty(cx, jnode, "input", inputLinks,
+            JSUtils::DefineProperty(cx, jnode, "input", inputLinks,
                               JSPROP_ENUMERATE | JSPROP_READONLY
                                   | JSPROP_PERMANENT);
         }
 
         if (out > 0) {
-            JS_DefineProperty(cx, jnode, "output", outputLinks,
+            JSUtils::DefineProperty(cx, jnode, "output", outputLinks,
                               JSPROP_ENUMERATE | JSPROP_READONLY
                                   | JSPROP_PERMANENT);
         }
@@ -163,7 +163,7 @@ class JSAudioNodeSource : public ClassMapperWithEvents<JSAudioNodeSource>,
                           public JSAVSourceEventInterface
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeSource::ExposeClass<0>(cx, "AudioNodeSource");
     }
@@ -171,7 +171,7 @@ public:
     static JSPropertySpec *ListProperties();
     static JSFunctionSpec *ListMethods();
 
-    JSAudioNodeSource(JSContext *cx, unsigned int out)
+    JSAudioNodeSource(v8::Isolate *cx, unsigned int out)
     {
         this->createNode(Audio::SOURCE, 0, out);
         this->createObject<JSAudioNodeSource>(cx);
@@ -205,12 +205,12 @@ protected:
         return JSAudioNode::isReleased();
     }
 
-    JSContext *getJSContext() override
+    v8::Isolate *getJSContext() override
     {
         return ClassMapperWithEvents<JSAudioNodeSource>::getJSContext();
     }
 
-    bool fireJSEvent(const char *name, JS::MutableHandleValue val) override
+    bool fireJSEvent(const char *name, v8::Local<v8::Value> val) override
     {
         return ClassMapperWithEvents<JSAudioNodeSource>::fireJSEvent(name, val);
     }
@@ -253,14 +253,14 @@ public:
 
     void releaseFunction(TransferableFunction funID);
 
-    virtual JSObject *getJSObject() = 0;
-    virtual bool fireJSEvent(const char *name, JS::MutableHandleValue val) = 0;
+    virtual v8::Local<v8::Object> getJSObject() = 0;
+    virtual bool fireJSEvent(const char *name, v8::Local<v8::Value> val) = 0;
 
 protected:
     NIDIUM_PTHREAD_VAR_DECL(m_ShutdownWait)
 
     void initThreadedNode();
-    JSObject *getThreadedObject();
+    v8::Local<v8::Object> getThreadedObject();
 
     NIDIUM_DECL_JSCALL(_set);
     NIDIUM_DECL_JSCALL(_assignProcessor);
@@ -278,14 +278,14 @@ class JSAudioNodeCustom : public ClassMapperWithEvents<JSAudioNodeCustom>,
                           public JSAudioNodeCustomBase
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeCustom::ExposeClass<0>(cx, "AudioNodeCustom");
     }
 
     static JSFunctionSpec *ListMethods();
 
-    JSAudioNodeCustom(JSContext *cx, unsigned int in, unsigned int out)
+    JSAudioNodeCustom(v8::Isolate *cx, unsigned int in, unsigned int out)
     {
         this->createNode(Audio::CUSTOM, in, out);
         this->createObject<JSAudioNodeCustom>(cx);
@@ -294,12 +294,12 @@ public:
     virtual ~JSAudioNodeCustom(){}
 
     // JSAudioNodeCustomBase virtual functions implementation
-    JSObject *getJSObject() override
+    v8::Local<v8::Object> getJSObject() override
     {
         return ClassMapperWithEvents<JSAudioNodeCustom>::getJSObject();
     }
 
-    bool fireJSEvent(const char *name, JS::MutableHandleValue val) override
+    bool fireJSEvent(const char *name, v8::Local<v8::Value> val) override
     {
         return ClassMapperWithEvents<JSAudioNodeCustom>::fireJSEvent(name, val);
     }
@@ -319,7 +319,7 @@ class JSAudioNodeCustomSource
       public JSAudioNodeCustomBase
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeCustomSource::ExposeClass<0>(cx, "AudioNodeCustomSource");
     }
@@ -329,7 +329,7 @@ public:
     static void
     OnSeek(AV::AudioSourceCustom *node, double seekTime, void *custom);
 
-    JSAudioNodeCustomSource(JSContext *cx, unsigned int out)
+    JSAudioNodeCustomSource(v8::Isolate *cx, unsigned int out)
     {
         this->createNode(Audio::CUSTOM_SOURCE, 0, out);
         this->createObject<JSAudioNodeCustomSource>(cx);
@@ -342,7 +342,7 @@ public:
     void onMessage(const Core::SharedMessages::Message &msg) override;
 
     // JSAudioNodeCustomBase virtual functions implementation
-    JSObject *getJSObject() override
+    v8::Local<v8::Object> getJSObject() override
     {
         return ClassMapperWithEvents<JSAudioNodeCustomSource>::getJSObject();
     }
@@ -367,12 +367,12 @@ protected:
         return JSAudioNode::isReleased();
     }
 
-    JSContext *getJSContext() override
+    v8::Isolate *getJSContext() override
     {
         return ClassMapperWithEvents<JSAudioNodeCustomSource>::getJSContext();
     }
 
-    bool fireJSEvent(const char *name, JS::MutableHandleValue val) override
+    bool fireJSEvent(const char *name, v8::Local<v8::Value> val) override
     {
         return ClassMapperWithEvents<JSAudioNodeCustomSource>::fireJSEvent(name,
                                                                            val);
@@ -385,12 +385,12 @@ class JSAudioNodeTarget : public ClassMapper<JSAudioNodeTarget>,
                           public JSAudioNode
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeTarget::ExposeClass<0>(cx, "AudioNodeTarget");
     }
 
-    JSAudioNodeTarget(JSContext *cx, unsigned int in)
+    JSAudioNodeTarget(v8::Isolate *cx, unsigned int in)
     {
         this->createNode(Audio::TARGET, in, 0);
         this->createObject<JSAudioNodeTarget>(cx);
@@ -408,7 +408,7 @@ public:
                               public JSAudioNode                            \
     {                                                                       \
     public:                                                                 \
-        static void RegisterObject(JSContext *cx)                           \
+        static void RegisterObject(v8::Isolate *cx)                           \
         {                                                                   \
             JSAudioNode##NAME::ExposeClass<0>(cx, "AudioNode" #NAME);       \
         }                                                                   \
@@ -418,7 +418,7 @@ public:
                 = { CLASSMAPPER_FN(JSAudioNode##NAME, set, 1), JS_FS_END }; \
             return funcs;                                                   \
         }                                                                   \
-        JSAudioNode##NAME(JSContext *cx, unsigned int in, unsigned int out) \
+        JSAudioNode##NAME(v8::Isolate *cx, unsigned int in, unsigned int out) \
         {                                                                   \
             this->createNode(ID, in, out);                                  \
             this->createObject<JSAudioNode##NAME>(cx);                      \
@@ -442,7 +442,7 @@ DEFINE_STD_JS_AUDIO_NODE(StereoEnhancer, Audio::STEREO_ENHANCER)
 class JSAudioNodeBuffers : public ClassMapper<JSAudioNodeBuffers>
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeBuffers::ExposeClass<0>(cx, "AudioNodeFrame");
     }
@@ -466,13 +466,13 @@ public:
 
     NIDIUM_DECL_JSTRACER()
     {
-        JS::TraceEdge(trc, &m_DataArray, "JSAudioNodeBuffers data");
+        m_DataArray.trace(trc);
     }
 
 private:
     unsigned int m_Count = 0;
     unsigned int m_Size  = 0;
-    JS::Heap<JSObject *> m_DataArray;
+    JSHeap<v8::Object> m_DataArray;
 };
 // }}}
 
@@ -482,7 +482,7 @@ class JSAudioNodeThreaded : public ClassMapper<JSAudioNodeThreaded>
 public:
     static const int THREADED_MESSAGE = 1337;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeThreaded::ExposeClass<0>(cx, "AudioNodeThreaded",
                                             NIDIUM_JSCLASS_HAS_SLOTS(1));
@@ -490,7 +490,7 @@ public:
 
     static JSFunctionSpec *ListMethods();
 
-    void set(JS::HandleValue val);
+    void set(v8::Local<v8::Value> val);
 
     JSAudioNodeThreaded(JSAudioNodeCustomBase *node);
 
@@ -499,7 +499,7 @@ public:
 
     NIDIUM_DECL_JSTRACER()
     {
-        JS::TraceEdge(trc, &m_HashObj, "JSAudioNodeThreaded hash");
+        m_HashObj.trace(trc);
     }
 
 protected:
@@ -509,7 +509,7 @@ protected:
 
 private:
     JSAudioNodeCustomBase *m_Node;
-    JS::Heap<JSObject *> m_HashObj;
+    JSHeap<v8::Object> m_HashObj;
 };
 // }}}
 } // namespace Binding

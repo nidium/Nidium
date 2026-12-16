@@ -20,7 +20,7 @@ class JSAudioNodeTarget;
 class JSAudioNodeLink : public ClassMapper<JSAudioNodeLink>
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSAudioNodeLink::ExposeClass<0>(cx, "AudioNodeLink");
     }
@@ -41,7 +41,7 @@ class JSAudioContext : public ClassMapper<JSAudioContext>
 {
 public:
     static JSAudioContext *GetContext();
-    static JSAudioContext *GetContext(JSContext *cx,
+    static JSAudioContext *GetContext(v8::Isolate *cx,
                                       unsigned int bufferSize,
                                       unsigned int channels,
                                       unsigned int sampleRate);
@@ -62,22 +62,23 @@ public:
 
     NIDIUM_PTHREAD_VAR_DECL(m_ShutdownWait)
 
-    // Global object of the audio thread, which is the only one allowed to
-    // read it
-    JS::Heap<JSObject *> m_JsGlobalObj;
-
-    JSContext *m_JsTcx = nullptr;
+    /*
+        The isolate of the audio thread, which is the only one that uses it :
+        its context is entered there for good, and its global object is the
+        one of that context.
+    */
+    v8::Isolate *m_JsTcx = nullptr;
 
     bool createContext();
 
-    bool run(char *str);
+    bool run(JSTransferableFunction *fun);
     void addNode(JSAudioNode *node);
     void removeNode(JSAudioNode *node);
     static void RunCallback(void *custom);
     static void CtxCallback(void *custom);
     static void ShutdownCallback(void *custom);
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
     static JSPropertySpec *ListProperties();
     static JSFunctionSpec *ListMethods();
 
@@ -105,7 +106,7 @@ private:
     JSAudioNodeTarget *m_Target = nullptr;
     NodeListItem *m_Nodes       = nullptr;
 
-    JSAudioContext(JSContext *cx, AV::Audio *audio);
+    JSAudioContext(v8::Isolate *cx, AV::Audio *audio);
 };
 
 

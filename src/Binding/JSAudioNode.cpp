@@ -14,32 +14,26 @@ using namespace Nidium::AV;
 namespace Nidium {
 namespace Binding {
 
-#define JS_PROPAGATE_ERROR(cx, ...)       \
-    JS_ReportErrorUTF8(cx, __VA_ARGS__);      \
-    if (!JSUtils::ReportPendingException(cx)) { \
-        JS_ClearPendingException(cx);     \
-    }
-
 // {{{ Utilities
-JS::Value setArgsToObject(JSContext *cx, JS::CallArgs &args)
+v8::Local<v8::Value> setArgsToObject(v8::Isolate *cx, JSCallArgs &args)
 {
     if (args.length() == 1) {
         // Object with key/value pairs to set
-        if (args[0].isObject()) {
+        if (args[0]->IsObject()) {
             return args[0];
         } else {
-            JS_ReportErrorUTF8(cx, "Invalid argument");
-            return JS::NullValue();
+            JSUtils::ReportError(cx, "Invalid argument");
+            return v8::Null(cx);
         }
     } else {
         // Key & value as argument
-        if (!args[0].isString()) {
-            JS_ReportErrorUTF8(cx, "First argument must be a string");
-            return JS::NullValue();
+        if (!args[0]->IsString()) {
+            JSUtils::ReportError(cx, "First argument must be a string");
+            return v8::Null(cx);
         }
 
         JSObjectBuilder o(cx);
-        JSAutoByteString name(cx, args[0].toString());
+        JSAutoByteString name(cx, args[0].As<v8::String>());
 
         o.set(name.ptr(), args[1]);
 
@@ -83,10 +77,10 @@ void JSAudioNode::releaseNode()
     audio->unlockSources();
 }
 
-bool JSAudioNode::JS__set(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNode::JS__set(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedValue val(cx, setArgsToObject(cx, args));
-    if (!val.isObject()) {
+    v8::Local<v8::Value> val = setArgsToObject(cx, args);
+    if (!val->IsObject()) {
         return false;
     }
 
@@ -96,45 +90,47 @@ bool JSAudioNode::JS__set(JSContext *cx, JS::CallArgs &args)
     double doubleVal = 0;
     unsigned long size;
 
-    JS::RootedObject props(cx, val.toObjectOrNull());
+    v8::Local<v8::Object> props = JSUtils::ToObjectOrNull(val);
 
-    JS::Rooted<JS::IdVector> ida(cx, JS::IdVector(cx));
+    v8::Local<v8::Array> ida;
 
-    JS_Enumerate(cx, props, &ida);
+    if (!JSUtils::OwnKeys(cx, props, &ida)) {
+        return false;
+    }
 
-    for (size_t i = 0; i < ida.length(); i++) {
+    for (uint32_t i = 0; i < ida->Length(); i++) {
         // Retrieve the current key & value
-        JS::RootedId id(cx, ida[i]);
-        JS::RootedValue idVal(cx);
-        JS::RootedString idStr(cx);
-        if (!JS_IdToValue(cx, id, &idVal) || !(idStr = JS::ToString(cx, idVal))) {
+        v8::Local<v8::Value> idVal;
+        v8::Local<v8::String> idStr;
+        if (!JSUtils::GetElement(cx, ida, i, &idVal)
+            || (idStr = JSUtils::ToString(cx, idVal)).IsEmpty()) {
             return false;
         }
         JSAutoByteString key(cx, idStr);
-        JS::RootedValue val(cx);
-        if (!JS_GetPropertyById(cx, props, id, &val)) {
+        v8::Local<v8::Value> val;
+        if (!JSUtils::GetProperty(cx, props, key.ptr(), &val)) {
             break;
         }
 
         // Convert the value to the appropriate native type
-        if (val.isInt32()) {
+        if (val->IsInt32()) {
             type   = AV::INT;
             size   = sizeof(int);
-            intVal = (int)val.toInt32();
+            intVal = (int)val.As<v8::Int32>()->Value();
             value = &intVal;
-        } else if (val.isDouble()) {
+        } else if (val->IsNumber()) {
             type      = AV::DOUBLE;
             size      = sizeof(double);
-            doubleVal = val.toNumber();
+            doubleVal = val.As<v8::Number>()->Value();
             value     = &doubleVal;
         } else {
-            JS_ReportErrorUTF8(cx, "Unsuported value for property %s\n", key.ptr());
+            JSUtils::ReportError(cx, "Unsuported value for property %s\n", key.ptr());
             return false;
         }
 
         // And set the value on the node
         if (!m_Node->set(key.ptr(), type, value, size)) {
-            JS_ReportErrorUTF8(cx, "Unknown argument name %s\n", key.ptr());
+            JSUtils::ReportError(cx, "Unknown argument name %s\n", key.ptr());
             return false;
         }
     }
@@ -188,27 +184,27 @@ void JSAudioNodeCustomBase::onMessage(const Core::SharedMessages::Message &msg)
 
     if (msg.event() == JSAudioNodeThreaded::THREADED_MESSAGE) {
         JSTransferable *t = static_cast<JSTransferable *>(msg.dataPtr());
-        JSContext *cx = t->getJSContext();
-        JS::RootedValue val(cx, t->get());
-        JS::RootedValue ev(cx);
+        v8::Isolate *cx = t->getJSContext();
+        v8::Local<v8::Value> val = t->get();
+        v8::Local<v8::Value> ev;
 
-        JS::RootedObject evObj(cx, JSEvents::CreateEventObject(cx));
+        v8::Local<v8::Object> evObj = JSEvents::CreateEventObject(cx);
         JSObjectBuilder evBuilder(cx, evObj);
 
         evBuilder.set("data", val);
 
         ev = evBuilder.jsval();
 
-        this->fireJSEvent("message", &ev);
+        this->fireJSEvent("message", ev);
 
         delete t;
     }
 }
 
-bool JSAudioNodeCustomBase::JS__set(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomBase::JS__set(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedValue val(cx, setArgsToObject(cx, args));
-    if (!val.isObject()) {
+    v8::Local<v8::Value> val = setArgsToObject(cx, args);
+    if (!val->IsObject()) {
         return false;
     }
 
@@ -222,20 +218,20 @@ bool JSAudioNodeCustomBase::JS__set(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSAudioNodeCustomBase::JS__assignProcessor(JSContext *cx,
-                                                JS::CallArgs &args)
+bool JSAudioNodeCustomBase::JS__assignProcessor(v8::Isolate *cx,
+                                                JSCallArgs &args)
 {
     JSTransferableFunction *fun
         = this->getFunction(JSAudioNodeCustomBase::PROCESS_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
+        JSUtils::ReportError(cx, "First argument must be a function or null");
         return false;
     }
 
     AudioNodeCustom *node = this->getNode<AudioNodeCustom>();
 
-    if (args[0].isNull()) {
+    if (args[0]->IsNull()) {
         node->setProcessor(nullptr, nullptr);
     } else {
         node->setProcessor(JSAudioNodeCustomBase::Processor,
@@ -245,13 +241,13 @@ bool JSAudioNodeCustomBase::JS__assignProcessor(JSContext *cx,
     return true;
 }
 
-bool JSAudioNodeCustomBase::JS__assignInit(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomBase::JS__assignInit(v8::Isolate *cx, JSCallArgs &args)
 {
     JSTransferableFunction *fun
         = this->getFunction(JSAudioNodeCustomBase::INIT_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
+        JSUtils::ReportError(cx, "First argument must be a function or null");
         return false;
     }
 
@@ -260,13 +256,13 @@ bool JSAudioNodeCustomBase::JS__assignInit(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSAudioNodeCustomBase::JS__assignSetter(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomBase::JS__assignSetter(v8::Isolate *cx, JSCallArgs &args)
 {
     JSTransferableFunction *fun
         = this->getFunction(JSAudioNodeCustomBase::SETTER_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
+        JSUtils::ReportError(cx, "First argument must be a function or null");
         return false;
     }
 
@@ -289,17 +285,17 @@ void JSAudioNodeCustomBase::Processor(const struct NodeEvent *ev)
         = new JSAudioNodeBuffers(audioContext, ev->data, jsNode,
                                  audioContext->m_Audio->m_OutputParameters);
 
-    JS::RootedObject obj(cx, buffers->getJSObject());
-    JS::RootedObject threadedNodeObj(cx, jsNode->m_ThreadedNode->getJSObject());
-    JS::RootedValue rval(cx);
-    JS::RootedValueArray<2> params(cx);
-    params[0].setObjectOrNull(obj);
-    params[1].setObjectOrNull(audioContext->m_JsGlobalObj);
+    v8::Local<v8::Object> obj = buffers->getJSObject();
+    v8::Local<v8::Object> threadedNodeObj = jsNode->m_ThreadedNode->getJSObject();
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Value> params[2];
+    params[0] = JSUtils::ObjectOrNullValue(cx, obj);
+    params[1] = global;
 
     fn->call(threadedNodeObj, params, &rval);
 
     for (unsigned int i = 0; i < buffers->getCount(); i++) {
-        JS::RootedValue val(cx);
+        v8::Local<v8::Value> val;
         float *data = buffers->getBuffer(i);
 
         if (!data) {
@@ -329,7 +325,7 @@ void JSAudioNodeCustomBase::OnSet(AudioNode *n, void *custom)
 
     node->initThreadedNode();
 
-    JS::RootedValue val(cx, t->get());
+    v8::Local<v8::Value> val = t->get();
     node->m_ThreadedNode->set(val);
 
     delete t;
@@ -367,7 +363,7 @@ void JSAudioNodeCustomBase::initThreadedNode()
 }
 
 
-JSObject *JSAudioNodeCustomBase::getThreadedObject()
+v8::Local<v8::Object> JSAudioNodeCustomBase::getThreadedObject()
 {
     return m_ThreadedNode->getJSObject();
 }
@@ -379,9 +375,9 @@ JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
                                        JSAudioNodeCustomBase *jsNode,
                                        AudioParameters *params)
 {
-    JSContext *cx   = audioCtx->m_JsTcx;
+    v8::Isolate *cx   = audioCtx->m_JsTcx;
     AudioNode *node = jsNode->getNode();
-    JS::RootedObject obj(cx, JSAudioNodeBuffers::CreateObject(cx, this));
+    v8::Local<v8::Object> obj = JSAudioNodeBuffers::CreateObject(cx, this);
 
     // Maximum number of buffers (max channels)
     m_Count = node->m_InCount > node->m_OutCount ? node->m_InCount
@@ -390,28 +386,26 @@ JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
     // Size of one buffer in bytes
     m_Size = params->m_BufferSize;
 
-    JS::RootedObject frames(cx, JS::NewArrayObject(cx, 0));
+    v8::Local<v8::Object> frames = JSUtils::NewArray(cx, 0);
 
-    m_DataArray = frames;
+    m_DataArray.set(cx, frames);
 
     for (unsigned int i = 0; i < m_Count; i++) {
         // TODO : Avoid memcpy (custom allocator for AudioNode?)
-        JS::RootedObject arrBuff(cx,
-            JSUtils::NewArrayBufferWithCopiedContents(cx, m_Size, framesData[i]));
+        v8::Local<v8::Object> arrBuff = JSUtils::NewArrayBufferWithCopiedContents(cx, m_Size, framesData[i]);
 
-        JS::RootedObject arr(cx,
-                             JS_NewFloat32ArrayWithBuffer(cx, arrBuff, 0, -1));
+        v8::Local<v8::Object> arr = v8::Float32Array::New(
+            arrBuff.As<v8::ArrayBuffer>(), 0, m_Size / sizeof(float));
 
-        JS_DefineElement(cx, frames, i, arr, JSPROP_ENUMERATE | JSPROP_PERMANENT);
+        JSUtils::DefineElement(cx, frames, i, arr);
     }
 
-    JS::RootedObject global(cx, JS::CurrentGlobalOrNull(cx));
-    JS::RootedValue vFrames(cx, JS::ObjectValue(*frames));
-    JS::RootedValue vSize(cx, JS::DoubleValue(params->m_FramesPerBuffer));
+    v8::Local<v8::Value> vFrames = frames;
+    v8::Local<v8::Value> vSize = v8::Number::New(cx, params->m_FramesPerBuffer);
 
-    JS_DefineProperty(cx, obj, "data", vFrames,
+    JSUtils::DefineProperty(cx, obj, "data", vFrames,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE);
-    JS_DefineProperty(cx, obj, "size", vSize,
+    JSUtils::DefineProperty(cx, obj, "size", vSize,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE);
 }
 
@@ -422,32 +416,29 @@ JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
 */
 float *JSAudioNodeBuffers::getBuffer(unsigned int idx)
 {
-    JSContext *cx = this->getJSContext();
-    JS::RootedObject obj(cx, m_DataArray);
-    JS::RootedValue val(cx);
+    v8::Isolate *cx = this->getJSContext();
+    v8::Local<v8::Object> obj = m_DataArray.get(cx);
+    v8::Local<v8::Value> val;
 
-    if (!JS_GetElement(cx, obj, idx, &val)) {
-        JS_ClearPendingException(cx);
+    if (obj.IsEmpty() || !NIDIUM_JS_QUIET(cx, JSUtils::GetElement(cx, obj, idx, &val))) {
         return nullptr;
     }
-    if (!val.isObject()) {
+    if (!val->IsObject()) {
         return nullptr;
     }
 
-    JS::RootedObject arr(cx, val.toObjectOrNull());
-    if (!arr.get() || !JS_IsFloat32Array(arr)) {
+    v8::Local<v8::Object> arr = JSUtils::ToObjectOrNull(val);
+    if (arr.IsEmpty() || !arr->IsFloat32Array()) {
         return nullptr;
     }
 
     // The array may have been replaced by the user
-    if (JS_GetTypedArrayLength(arr) * sizeof(float) < m_Size) {
+    if (arr.As<v8::TypedArray>()->Length() * sizeof(float) < m_Size) {
         return nullptr;
     }
 
-    bool shared;
-    JS::AutoCheckCannotGC nogc;
 
-    return JS_GetFloat32ArrayData(arr, &shared, nogc);
+    return static_cast<float *>(JSUtils::ViewData(arr));
 }
 // }}}
 
@@ -486,54 +477,54 @@ void JSAudioNodeCustomSource::onMessage(
     }
 }
 
-bool JSAudioNodeCustomSource::JSGetter_position(JSContext *cx,
-                                                JS::MutableHandleValue vp)
+bool JSAudioNodeCustomSource::JSGetter_position(v8::Isolate *cx,
+                                                JSRval vp)
 {
     vp.setDouble(0);
     return true;
 }
 
-bool JSAudioNodeCustomSource::JSSetter_position(JSContext *cx,
-                                                JS::MutableHandleValue vp)
+bool JSAudioNodeCustomSource::JSSetter_position(v8::Isolate *cx,
+                                                v8::Local<v8::Value> vp)
 {
-    if (vp.isNumber()) {
-        this->getNode<AudioSourceCustom>()->seek(vp.toNumber());
+    if (vp->IsNumber()) {
+        this->getNode<AudioSourceCustom>()->seek(vp.As<v8::Number>()->Value());
     }
 
     return true;
 }
 
-bool JSAudioNodeCustomSource::JS_play(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomSource::JS_play(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getNode<AudioSourceCustom>()->play();
     return true;
 }
 
-bool JSAudioNodeCustomSource::JS_pause(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomSource::JS_pause(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getNode<AudioSourceCustom>()->pause();
     return true;
 }
 
-bool JSAudioNodeCustomSource::JS_stop(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomSource::JS_stop(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getNode<AudioSourceCustom>()->stop();
     return true;
 }
 
-bool JSAudioNodeCustomSource::JS_assignSeek(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeCustomSource::JS_assignSeek(v8::Isolate *cx, JSCallArgs &args)
 {
     JSTransferableFunction *fun
         = this->getFunction(JSAudioNodeCustomBase::SEEK_FN);
 
     if (!fun->set(cx, args[0])) {
-        JS_ReportErrorUTF8(cx, "First argument must be a function or null");
+        JSUtils::ReportError(cx, "First argument must be a function or null");
         return false;
     }
 
     AudioSourceCustom *node = this->getNode<AudioSourceCustom>();
 
-    if (args[0].isNull()) {
+    if (args[0]->IsNull()) {
         node->setSeek(nullptr, nullptr);
     } else {
         node->setSeek(JSAudioNodeCustomSource::OnSeek,
@@ -557,12 +548,12 @@ void JSAudioNodeCustomSource::OnSeek(AudioSourceCustom *node,
     JSTransferableFunction *t
         = jnode->getFunction(JSAudioNodeCustomBase::SEEK_FN);
 
-    JS::RootedObject obj(cx, jnode->getThreadedObject());
-    JS::RootedValue rval(cx);
+    v8::Local<v8::Object> obj = jnode->getThreadedObject();
+    v8::Local<v8::Value> rval;
 
-    JS::RootedValueArray<2> params(cx);
-    params[0].setDouble(seekTime);
-    params[1].setObjectOrNull(global);
+    v8::Local<v8::Value> params[2];
+    params[0] = v8::Number::New(cx, seekTime);
+    params[1] = global;
 
     t->call(obj, params, &rval);
 }
@@ -601,12 +592,11 @@ JSAudioNodeThreaded::JSAudioNodeThreaded(JSAudioNodeCustomBase *node)
 
     JSAudioNodeThreaded::CreateObject(m_Cx, this);
 
-    JS::RootedObject hashObj(m_Cx, JS_NewPlainObject(m_Cx));
+    v8::Local<v8::Object> hashObj = JSUtils::NewObject(m_Cx);
 
-    m_HashObj = hashObj;
+    /* Traced by this object */
+    m_HashObj.set(m_Cx, hashObj);
 
-    // Root |m_HashObj| on this object
-    JSUtils::SetSlot(this->getJSObject(), 0, JS::ObjectValue(*hashObj));
     // Released by the destructor
     this->root();
 
@@ -614,12 +604,12 @@ JSAudioNodeThreaded::JSAudioNodeThreaded(JSAudioNodeCustomBase *node)
         = m_Node->getFunction(JSAudioNodeCustomBase::INIT_FN);
 
     if (initFn && initFn->isSet()) {
-        JS::RootedValueArray<1> params(m_Cx);
-        JS::RootedObject thisObj(m_Cx, this->getJSObject());
+        v8::Local<v8::Value> params[1];
+        v8::Local<v8::Object> thisObj = this->getJSObject();
 
-        params[0].setObjectOrNull(global);
+        params[0] = global;
 
-        JS::RootedValue rval(m_Cx);
+        v8::Local<v8::Value> rval;
 
         initFn->call(thisObj, params, &rval);
 
@@ -627,65 +617,67 @@ JSAudioNodeThreaded::JSAudioNodeThreaded(JSAudioNodeCustomBase *node)
     }
 }
 
-void JSAudioNodeThreaded::set(JS::HandleValue val)
+void JSAudioNodeThreaded::set(v8::Local<v8::Value> val)
 {
-    if (!val.isObject()) return;
+    if (!val->IsObject()) return;
 
-    JS::RootedObject global(m_Cx, JSAudioContext::GetContext()->m_JsGlobalObj);
-    JS::RootedObject thisObj(m_Cx, this->getJSObject());
-    JS::RootedObject props(m_Cx, val.toObjectOrNull());
+    v8::Local<v8::Object> global  = m_Cx->GetCurrentContext()->Global();
+    v8::Local<v8::Object> thisObj = this->getJSObject();
+    v8::Local<v8::Object> props = JSUtils::ToObjectOrNull(val);
 
-    JS::Rooted<JS::IdVector> ida(m_Cx, JS::IdVector(m_Cx));
+    v8::Local<v8::Array> ida;
 
-    JS_Enumerate(m_Cx, props, &ida);
+    if (!JSUtils::OwnKeys(m_Cx, props, &ida)) {
+        return;
+    }
 
-    for (size_t i = 0; i < ida.length(); i++) {
+    for (uint32_t i = 0; i < ida->Length(); i++) {
         // Retrieve the current key & value
-        JS::RootedId id(m_Cx, ida[i]);
-        JS::RootedValue idVal(m_Cx);
-        JS::RootedString idStr(m_Cx);
-        if (!JS_IdToValue(m_Cx, id, &idVal) || !(idStr = JS::ToString(m_Cx, idVal))) {
+        v8::Local<v8::Value> idVal;
+        v8::Local<v8::String> idStr;
+        if (!JSUtils::GetElement(m_Cx, ida, i, &idVal)
+            || (idStr = JSUtils::ToString(m_Cx, idVal)).IsEmpty()) {
             return;
         }
         JSAutoByteString key(m_Cx, idStr);
-        JS::RootedValue val(m_Cx);
-        if (!JS_GetPropertyById(m_Cx, props, id, &val)) {
+        v8::Local<v8::Value> val;
+        if (!JSUtils::GetProperty(m_Cx, props, key.ptr(), &val)) {
             break;
         }
 
         // Set the property
-        JS::RootedObject hashObj(m_Cx, m_HashObj);
-        JS_SetProperty(m_Cx, hashObj, key.ptr(), val);
+        v8::Local<v8::Object> hashObj = m_HashObj.get(m_Cx);
+        JSUtils::SetProperty(m_Cx, hashObj, key.ptr(), val);
 
         // Call the setter callback
         JSTransferableFunction *fun
             = m_Node->getFunction(JSAudioNodeCustomBase::SETTER_FN);
         if (fun->isSet()) {
-            JS::RootedValue rval(m_Cx);
-            JS::RootedString jskey(m_Cx, JSUtils::NewString(m_Cx, key.ptr()));
-            JS::RootedValueArray<3> params(m_Cx);
+            v8::Local<v8::Value> rval;
+            v8::Local<v8::String> jskey = JSUtils::NewString(m_Cx, key.ptr());
+            v8::Local<v8::Value> params[3];
 
-            params[0].setString(jskey);
-            params[1].set(val);
-            params[2].setObjectOrNull(global);
+            params[0] = jskey;
+            params[1] = val;
+            params[2] = global;
 
             fun->call(thisObj, params, &rval);
         }
     }
 }
 
-bool JSAudioNodeThreaded::JS_get(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeThreaded::JS_get(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "First argument must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "First argument must be a string");
         return false;
     }
 
-    JS::RootedObject obj(cx, m_HashObj.get());
-    JSAutoByteString str(cx, args[0].toString());
-    JS::RootedValue val(cx);
+    v8::Local<v8::Object> obj = m_HashObj.get(cx);
+    JSAutoByteString str(cx, args[0].As<v8::String>());
+    v8::Local<v8::Value> val;
 
-    if (!JS_GetProperty(cx, obj, str.ptr(), &val)) {
+    if (!JSUtils::GetProperty(cx, obj, str.ptr(), &val)) {
         return false;
     }
 
@@ -694,10 +686,10 @@ bool JSAudioNodeThreaded::JS_get(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSAudioNodeThreaded::JS_set(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeThreaded::JS_set(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedValue val(cx, setArgsToObject(cx, args));
-    if (!val.isObject()) {
+    v8::Local<v8::Value> val = setArgsToObject(cx, args);
+    if (!val->IsObject()) {
         return false;
     }
 
@@ -706,7 +698,7 @@ bool JSAudioNodeThreaded::JS_set(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSAudioNodeThreaded::JS_send(JSContext *cx, JS::CallArgs &args)
+bool JSAudioNodeThreaded::JS_send(v8::Isolate *cx, JSCallArgs &args)
 {
     JSAudioContext *audioContext = JSAudioContext::GetContext();
 
