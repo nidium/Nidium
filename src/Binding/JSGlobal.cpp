@@ -306,7 +306,7 @@ bool JSGlobal::JS_btoa(v8::Isolate *cx, JSCallArgs &args)
     std::vector<unsigned char> bytes(len);
 
     if (len) {
-        str->WriteOneByteV2(cx, 0, static_cast<uint32_t>(len), bytes.data());
+        str->WriteOneByte(cx, 0, static_cast<uint32_t>(len), bytes.data());
     }
 
     char *ret = Utils::B64Encode(bytes.data(), len);
@@ -340,7 +340,7 @@ bool JSGlobal::JS_atob(v8::Isolate *cx, JSCallArgs &args)
     std::vector<unsigned char> digits;
 
     if (len) {
-        str->WriteV2(cx, 0, static_cast<uint32_t>(len), chars.data());
+        str->Write(cx, 0, static_cast<uint32_t>(len), chars.data());
     }
 
     digits.reserve(len);

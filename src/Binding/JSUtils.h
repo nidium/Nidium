@@ -488,7 +488,7 @@ public:
         std::u16string chars(static_cast<size_t>(str->Length()), 0);
 
         if (!chars.empty()) {
-            str->WriteV2(cx, 0, static_cast<uint32_t>(chars.size()),
+            str->Write(cx, 0, static_cast<uint32_t>(chars.size()),
                          reinterpret_cast<uint16_t *>(chars.data()));
         }
 
@@ -498,6 +498,14 @@ public:
     static v8::Local<v8::Array> NewArray(v8::Isolate *cx, uint32_t length = 0)
     {
         return v8::Array::New(cx, static_cast<int>(length));
+    }
+
+    /* The bytes of the buffer of a view, which is shared or not */
+    static uint8_t *BufferBytes(v8::Local<v8::ArrayBufferBase> buffer)
+    {
+        return static_cast<uint8_t *>(
+            buffer->IsShared() ? buffer.As<v8::SharedArrayBuffer>()->Data()
+                               : buffer.As<v8::ArrayBuffer>()->Data());
     }
 
     /*
@@ -515,8 +523,7 @@ public:
         if (val->IsArrayBufferView()) {
             v8::Local<v8::ArrayBufferView> view = val.As<v8::ArrayBufferView>();
 
-            *data = static_cast<uint8_t *>(view->Buffer()->Data())
-                    + view->ByteOffset();
+            *data = BufferBytes(view->GetBuffer()) + view->ByteOffset();
             *len = view->ByteLength();
 
             return true;
@@ -545,8 +552,7 @@ public:
     {
         v8::Local<v8::ArrayBufferView> view = val.As<v8::ArrayBufferView>();
 
-        return static_cast<uint8_t *>(view->Buffer()->Data())
-               + view->ByteOffset();
+        return BufferBytes(view->GetBuffer()) + view->ByteOffset();
     }
 
     /* The bytes of an ArrayBuffer */

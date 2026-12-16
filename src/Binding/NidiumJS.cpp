@@ -442,6 +442,11 @@ void NidiumJS::Init()
             v8::V8::SetFlagsFromString("--jitless");
         }
 
+        /* NIDIUM_NO_INCREMENTAL_GC=1 : each collection marks in one go, to compare */
+        if (getenv("NIDIUM_NO_INCREMENTAL_GC")) {
+            v8::V8::SetFlagsFromString("--no-incremental-marking");
+        }
+
         /* NIDIUM_V8_FLAGS="--stress-compaction --gc-interval=500" : any flag of V8 */
         const char *flags = getenv("NIDIUM_V8_FLAGS");
         if (flags) {

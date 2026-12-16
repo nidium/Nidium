@@ -111,7 +111,7 @@ public:
         m_Length = str->Length();
         m_Bytes  = static_cast<char *>(malloc(m_Length + 1));
 
-        str->WriteOneByteV2(cx, 0, m_Length,
+        str->WriteOneByte(cx, 0, m_Length,
                             reinterpret_cast<uint8_t *>(m_Bytes),
                             v8::String::WriteFlags::kNullTerminate);
 
@@ -127,10 +127,10 @@ public:
         }
 
         /* Not strlen() afterwards : the string can contain null characters */
-        m_Length = str->Utf8LengthV2(cx);
+        m_Length = str->Utf8Length(cx);
         m_Bytes  = static_cast<char *>(malloc(m_Length + 1));
 
-        str->WriteUtf8V2(cx, m_Bytes, m_Length + 1,
+        str->WriteUtf8(cx, m_Bytes, m_Length + 1,
                          v8::String::WriteFlags::kNullTerminate);
 
         return m_Bytes;

@@ -181,10 +181,10 @@ bool ToStringView(Scratch &s, v8::Local<v8::Value> v, WGPUStringView *out)
         return false;
     }
 
-    size_t length = str->Utf8LengthV2(s.cx);
+    size_t length = str->Utf8Length(s.cx);
     char *data    = s.alloc<char>(length + 1);
 
-    str->WriteUtf8V2(s.cx, data, length);
+    str->WriteUtf8(s.cx, data, length);
 
     out->data   = data;
     out->length = length;
@@ -203,7 +203,7 @@ bool FindEnum(Scratch &s, v8::Local<v8::Value> v, const EnumName *names, size_t 
 
     /* No name is that long : what is cut matches none */
     char name[80];
-    size_t length = str->WriteUtf8V2(s.cx, name, sizeof(name) - 1);
+    size_t length = str->WriteUtf8(s.cx, name, sizeof(name) - 1);
 
     name[length] = '\0';
 

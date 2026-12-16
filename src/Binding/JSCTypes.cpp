@@ -485,9 +485,9 @@ static bool ToCPointer(v8::Isolate *cx, v8::Local<v8::Value> value, bool text, s
 
     if (text && value->IsString()) {
         v8::Local<v8::String> str = value.As<v8::String>();
-        std::string utf8(str->Utf8LengthV2(cx), '\0');
+        std::string utf8(str->Utf8Length(cx), '\0');
 
-        str->WriteUtf8V2(cx, utf8.data(), utf8.size());
+        str->WriteUtf8(cx, utf8.data(), utf8.size());
         /* Reserved by the caller : the strings before this one don't move */
         texts.push_back(std::move(utf8));
         *out = const_cast<char *>(texts.back().c_str());

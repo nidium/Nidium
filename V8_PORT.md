@@ -6,17 +6,33 @@ is said of V8 was checked in the sources of its 15.9 branch unless a line says "
 ## Where it is (2026-12-16)
 
 The measure on a small processor (step 1) was put off: the implementation is written first, the two engines are
-compared after. Steps 2, 3 and 4 are done on macOS: `cmake --preset server` builds a `nidium-server` on V8
-15.9.128 (a monolith built with the compiler of Xcode, pointer compression, no sandbox), and its 144 tests
-pass, also with `NIDIUM_V8_FLAGS="--gc-interval=300"`. Not done of these steps: the gtest targets, the
-sanitizers, the debug V8, `JSStylo` (with the frontend), `dir2nvfs`. Step 5 is next.
+compared after. Steps 2 to 6 are done on macOS: `cmake --preset release` builds
+`nidium.app` and `nidium-server` on V8 15.9.128 (a monolith built with the compiler of Xcode, pointer
+compression, no sandbox), with everything the SpiderMonkey build has there: audio and video, Stylo, WebGL 1 and
+2 on ANGLE, WebGPU on Dawn.
+
+What passes, which is what `master` passes with SpiderMonkey at the commit this branch started from:
+
+- the 152 server tests and 367 of the 369 frontend ones (the two that compare screenshots, known on `master`),
+  also with `NIDIUM_V8_FLAGS="--gc-interval=300"`; 8 of them are new (`JS/JS_ctypes.js`);
+- the gtest targets (124 and 67), and a frontend with its scripts in the executable (`NIDIUM_EMBED`);
+- `tests/dom/run.sh`: `interact` 61/61, `display` 209/211 on `display.js` and 207/209 with
+  `NIDIUM_DISPLAY=stylo` (the two that fail are two checks of the scroll of a gesture, which fail the same way
+  with SpiderMonkey on this machine), `targets` (React, Vue, the single file components, three.js on WebGPU),
+  `wpt` (3 files better, none worse);
+- `tests/webgl/run.sh`: 903 of the 940 pages of WebGL 1 and 1932 of the 2072 of WebGL 2 pass every check, no
+  page passes less than `cts.expected` and `cts2.expected` say (7 pass more in each, not looked at).
+
+Not done of these steps: the sanitizers, the debug V8 and its other stress flags, `NIDIUM_VERIFY_REDRAW`, the
+two OpenGL builds (which have no WebGL until `JSWebGLLegacy` is ported or removed, step 7), an application
+that plays what a library decodes on the audio thread (`onde-vue`: the test of `AV/Graph.js` passes). Step 7
+(Linux, the packages, SpiderMonkey out, the documentation) is next, then the comparison.
 
 How it was done, for what is left:
 
 - `tools/v8/port.py <files>` rewrites the names and the types of SpiderMonkey as the ones of the binding
   (it says how many are left), then `cmake --build ... -- -k 0 > log; tools/v8/fixup.py log` applies what the
-  errors of the compiler say, a few rounds, and the rest is by hand. A file is added to `core_sources` when
-  it's converted (`core_sources_not_ported` has the others).
+  errors of the compiler say, a few rounds, and the rest is by hand.
 - A native keeps its shape and its table: `cx` is the isolate, `JSCallArgs` and `JSRval` are classes of nidium,
   `JS_FN`, `JSFunctionSpec` and `JSPropertySpec` are nidium's (`JSApi.h`). A static native that isn't one of a
   class goes in a table as `JSNativeCall<fn>`.
@@ -35,8 +51,9 @@ What turned out otherwise than planned:
 - An empty `Local` given as an argument crashes the engine, where a rooted value that was never set was
   undefined: `JSUtils::CallFunctionValue()` fills them.
 - A native that keeps the JS object of another native alive (a node of a tree and its parent) can't trace
-  `m_Instance`, which is a weak `Global`: the object that is traced by others keeps a `JSHeap` of itself and
-  traces it too (`JSStyleNode::m_Self`). The canvases and their contexts will need the same.
+  `m_Instance`, which is a weak `Global`: a class that says so (`kTracedByOthers`) keeps a `JSHeap` of its
+  own object, which its cell traces, and the others call `native->traceInstance(trc)` (`JSStyleNode`,
+  `JSDisplayNode`). A canvas has `CanvasHandler::m_JsObj`, traced by its parent and by its context.
 - Handles: the loop of libapenetwork got hooks around each turn (`ape->turn`), where a `HandleScope` is opened
   and closed, so a callback of the loop makes handles without a scope of its own.
 - Modules: V8 links a graph in one call and can't wait for a file, so the loader fetches the whole graph
@@ -47,6 +64,29 @@ What turned out otherwise than planned:
   `_onuncaught` now. A test that expects such an exception to be reported says so (`Tests.expectUncaught`).
 - Collections: `maybeGC()` still runs every three seconds while JS runs (a memory pressure notification) and
   once when idle. Telling V8 the external memory instead is still to do.
+- A class is a template of its isolate: `CreateObject()` gives nothing for a class that wasn't registered in the
+  isolate that asks. The audio thread registers what its nodes make (`JSAudioNodeBuffers`), which the main
+  context of SpiderMonkey did for it.
+- The audio thread is an isolate that thread makes and enters for good, with one context: its natives open a
+  `HandleScope` (`JS_AUDIO_THREAD_PROLOGUE()`). `AudioContext.run(fn)` gives its function as its source.
+- The contents of an `ArrayBuffer` can't be taken from it: what kept them (the data of an audio source) keeps
+  the backing store, and the buffer is detached.
+- The data of a function is its name (`JSUtils::DefineFunction()`, the methods of a class): what tells which
+  native runs (`NIDIUM_WEBGL_DEBUG`) reads it there, the engine has no "callee".
+- WebGL: `JSWebGLRuntime.h` has its own enum of the element types (`WebGL::Scalar`), reads a small typed
+  array that is in the heap of JS without making a buffer of it (`GetContents()`, 64 bytes), and converts to
+  integers of 64 bits itself (`JSUtils::ToInt64()`: V8 has none; adding 2^64 to a small negative number rounds
+  to 2^64, which 4 pages of the conformance tests found).
+- WebGPU: a promise is its resolver (`JSUtils::NewPromise()`). V8 has no exception that waits to be looked at:
+  what a callback of Dawn throws is caught by a `JSAutoCatch` around `wgpuInstanceProcessEvents()`, from which
+  a request takes it to reject its promise (`TakeThrown()`), and a method that returns a promise catches what
+  its conversions throw the same way (`ReturnRejected()`). A mapped range is a backing store with a deleter.
+- V8 and Dawn both come with abseil, built with different options under the same names: the linker kept one
+  function of each for both, and the baseline compiler of V8 crashed in a hash table. Dawn's is built in a
+  namespace of its own (`absl::dawn_absl`, two lines of `options.h` changed by its recipe).
+- `ctypes` is `Binding/JSCTypes.cpp` (see its header for what is there). An array is a typed array with
+  `address()`, an integer of 64 bits a number, and a number that doesn't fit its type wraps where js-ctypes
+  threw. It links the libffi of the system.
 
 Differences an application can see, so far: a function inside a cloned object throws (the function itself is
 still cloned, for `Thread`); the text of error messages and of `error.stack`; `DebuggerCompartment` and the
@@ -308,14 +348,24 @@ and the two `cts` files may move by what the engines differ on: each difference 
 
 ### 6. What V8 doesn't have (M)
 
-- `ctypes` over libffi, the part listed in the decisions: `AV/Graph.js` and `onde-vue` are its tests.
-- `DB` and `Debug.serialize()`: V8's format. Databases written before can't be read: a version byte in front
-  of what is stored from now on, and either a tool built from `master` that exports them or nothing, as no
-  application is released.
-- The environment variables: `NIDIUM_NO_JIT` is `--jitless`, `NIDIUM_JS_PERF` is `--perf-prof`,
-  `NIDIUM_NO_INCREMENTAL_GC` its flag; `--strict` for the main script only.
-- `Debugger`, `DebuggerCompartment` and the `debugger` option of `VM` go. The inspector comes after.
-- Native modules (`NIDIUM_JS_REGISTER_MODULE()`): a new signature, and the executable exports V8's symbols for them.
+Done:
+
+- `ctypes` over libffi (`Binding/JSCTypes.cpp`), the part listed in the decisions and the other types of C
+  that are numbers. `JS/JS_ctypes.js` and the test of the audio thread in `AV/Graph.js` are its tests;
+  `onde-vue` wasn't run on it.
+- `DB` and `Debug.serialize()` write V8's format: its header (a version, which V8 reads back from older ones),
+  the value, and a last byte that tells a value from a function. What SpiderMonkey wrote isn't read: `get()`
+  throws ("Unable to read internal data"), as for any value that isn't one. No tool exports an old
+  database: no application is released.
+- The environment variables: `NIDIUM_NO_JIT` is `--jitless`, `NIDIUM_NO_INCREMENTAL_GC` is
+  `--no-incremental-marking`, and `NIDIUM_V8_FLAGS` gives any flag (the server tests pass with the first
+  two). `--strict` is a prefix of the main script. `NIDIUM_JS_PERF` (Linux) is still the option of the
+  SpiderMonkey build: `--perf-prof` is to try in step 7.
+- `Debugger`, `DebuggerCompartment` and the `debugger` option of `VM` are gone. The inspector comes after.
+- Native modules (`NIDIUM_JS_REGISTER_MODULE()`: the isolate and the object of the exports): tried with a
+  class in a shared library built with the flags of nidium, imported by its path. The executable exports
+  every symbol of V8, its internals included (`-rdynamic` on a library that isn't built with hidden
+  visibility): what a module needs, and something to look at when the size is measured.
 
 ### 7. Linux, packages, and SpiderMonkey out (M)
 
