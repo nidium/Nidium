@@ -107,7 +107,7 @@ static Core::Context *initNidiumJS()
 static int Embed(int argc, char **argv)
 {
     Core::Context *ncx = initNidiumJS();
-    JSContext *cx      = ncx->getNJS()->getJSContext();
+    v8::Isolate *cx    = ncx->getNJS()->getJSContext();
 
     if (argc <= 1) {
         printf("$ %s <path> [prefix] [> out]\n", argv[0]);

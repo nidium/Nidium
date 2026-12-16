@@ -18,14 +18,14 @@ TEST_F(JSHTTPServer, Simple)
 {
     bool success;
 
-    JS::RootedObject globObj(njs->m_Cx, JS::CurrentGlobalOrNull(njs->m_Cx));
-    JS::RootedValue rval(njs->m_Cx, JS::UndefinedValue());
+    v8::Local<v8::Object> globObj = njs->m_Cx->GetCurrentContext()->Global();
+    v8::Local<v8::Value> rval = v8::Undefined(njs->m_Cx);
 
     Nidium::Binding::JSHTTPServer::RegisterObject(njs->m_Cx);
 
-    success = JS_GetProperty(njs->m_Cx, globObj, "HTTPServer", &rval);
+    success = Nidium::Binding::JSUtils::GetProperty(njs->m_Cx, globObj, "HTTPServer", &rval);
     EXPECT_TRUE(success == true);
-    EXPECT_TRUE(rval.isUndefined() == false);
+    EXPECT_TRUE(rval->IsUndefined() == false);
 }
 
 /*
@@ -34,8 +34,8 @@ TEST_F(JSServer, Connection)
     ape_global * g_ape = APE_init();
     Nidium::Binding::NidiumJS njs(g_ape);
     ape_socket *socket = APE_socket_new(APE_SOCKET_PT_TCP, 0, g_ape);
-    JS::RootedValue args(cx);
-    JS::RootedObject ret(cx, JS_NewObjectForConstructor(cx, &HTTPServer_class, args));
+    v8::Local<v8::Value> args;
+    v8::Local<v8::Object> ret = JS_NewObjectForConstructor(cx, &HTTPServer_class, args);
     Nidium::Binding::JSHTTPServer server(ret, 8080, "0.0.0.0");
     Nidium::Binding::JSHTTPClientConnection conn(njs->m_Cx, &server, socket);
     EXPECT_EQ(conn.getHTTPServer(), &server);

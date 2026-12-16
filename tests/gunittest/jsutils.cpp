@@ -23,10 +23,10 @@ TEST_F(JSUtils, String)
 
     memset(&target[0], '\0', sizeof(target));
 
-    JS::RootedValue rval(njs->m_Cx, JS::UndefinedValue());
+    v8::Local<v8::Value> rval = v8::Undefined(njs->m_Cx);
     success = Nidium::Binding::JSUtils::StrToJsval(njs->m_Cx, text, strlen(text), &rval, "utf8");
     EXPECT_TRUE(success == true);
-    JS::RootedString jstr(njs->m_Cx,  rval.toString());
+    v8::Local<v8::String> jstr = rval.As<v8::String>();
     {
         JSAutoByteString cstr(njs->m_Cx, jstr);
         EXPECT_TRUE(strcmp(te, cstr.ptr()) == 0);
@@ -34,7 +34,7 @@ TEST_F(JSUtils, String)
 
     success = Nidium::Binding::JSUtils::StrToJsval(njs->m_Cx, text, strlen(text), &rval, "asciiiiii");
     EXPECT_TRUE(success == true);
-    jstr = rval.toString();
+    jstr = rval.As<v8::String>();
     {
         JSAutoByteString cstr(njs->m_Cx, jstr);
         EXPECT_TRUE(strcmp(te, cstr.ptr()) == 0);

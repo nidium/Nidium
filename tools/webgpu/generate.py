@@ -958,7 +958,7 @@ class Generator:
             to_js += [
                 'if (!JSUtils::DefineProperty(cx, obj, "%s", static_cast<double>(limits.%s), JSPROP_ENUMERATE)) {'
                 % (member.name, field),
-                "    return nullptr;",
+                "    return {};",
                 "}",
                 "",
             ]
@@ -984,7 +984,7 @@ class Generator:
             "    v8::Local<v8::Object> obj = JSUtils::NewObject(cx);",
             "",
             "    if (obj.IsEmpty()) {",
-            "        return nullptr;",
+            "        return {};",
             "    }",
             "",
         ]

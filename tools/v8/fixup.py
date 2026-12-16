@@ -27,6 +27,11 @@ def main():
     total = 0
 
     for path, rows in fixes.items():
+        # What a generator wrote is fixed in the generator : the next build writes it again
+        if "/build/" in path or "/gen/" in path:
+            print("generated, not fixed: %s (%d lines)" % (path, len(rows)))
+            continue
+
         lines = open(path).read().split("\n")
 
         for row, errors in rows.items():

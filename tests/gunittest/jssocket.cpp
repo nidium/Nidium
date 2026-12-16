@@ -18,14 +18,14 @@ TEST_F(JSSocket, Simple)
 {
     bool success;
 
-    JS::RootedObject globObj(njs->m_Cx, JS::CurrentGlobalOrNull(njs->m_Cx));
-    JS::RootedValue rval(njs->m_Cx, JS::UndefinedValue());
+    v8::Local<v8::Object> globObj = njs->m_Cx->GetCurrentContext()->Global();
+    v8::Local<v8::Value> rval = v8::Undefined(njs->m_Cx);
 
     Nidium::Binding::JSSocket::RegisterObject(njs->m_Cx);
 
-    success = JS_GetProperty(njs->m_Cx, globObj, "Socket", &rval);
+    success = Nidium::Binding::JSUtils::GetProperty(njs->m_Cx, globObj, "Socket", &rval);
     EXPECT_TRUE(success == true);
-    EXPECT_TRUE(rval.isUndefined() == false);
+    EXPECT_TRUE(rval->IsUndefined() == false);
 }
 
 TEST_F(JSSocket, Init)

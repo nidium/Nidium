@@ -13,22 +13,16 @@
 #include <Core/Context.h>
 #include <Binding/NidiumJS.h>
 
-using namespace JS;
-
 NIDIUMJS_FIXTURE(NidiumJS)
 
 TEST_F(NidiumJS, Simple)
 {
-    struct _ape_htable *table;
-
     //check the init
     EXPECT_TRUE(njs->m_Net == ape);
     EXPECT_TRUE(njs->GetNet() == ape);
     EXPECT_TRUE(njs->m_Cx != NULL);
     EXPECT_TRUE(njs->getContext() == context);
     EXPECT_TRUE(njs->getJSContext() == njs->m_Cx);
-    table = njs->m_JsObjects.accessCStruct();
-    EXPECT_TRUE(table != NULL);
 
     //some others
     njs->loadGlobalObjects();
