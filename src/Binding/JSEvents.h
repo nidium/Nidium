@@ -18,12 +18,20 @@ namespace Binding {
 struct JSEventListener
 {
     JSEventListener(v8::Isolate *cx, v8::Local<v8::Value> func)
-        : m_Function(cx, func)
     {
         m_Once = false;
         next = prev = NULL;
 
         m_Cx = cx;
+        /*
+            Reset(), not the constructor of the reference : V8 takes a
+            reference constructed with its value for a part of an object
+            of its C++ heap that is being made, which it will trace. While
+            it marks, it neither marks the function nor keeps the
+            reference : a listener added to an object that was already
+            traced lost its function when that collection ended.
+        */
+        m_Function.Reset(cx, func);
     }
 
     v8::Isolate *m_Cx;
