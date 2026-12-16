@@ -353,6 +353,76 @@ void JSUtils::ReportUncaught(v8::Isolate *cx,
                 line, stack.empty() ? nullptr : stack.c_str());
 }
 
+bool JSUtils::Items(v8::Isolate *cx,
+                    v8::Local<v8::Value> value,
+                    std::vector<v8::Local<v8::Value>> *out,
+                    bool *iterable)
+{
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+    v8::Local<v8::Value> method, iterator, next;
+
+    *iterable = false;
+
+    if (!value->IsObject()) {
+        return false;
+    }
+
+    if (!value.As<v8::Object>()->Get(context, v8::Symbol::GetIterator(cx)).ToLocal(&method)) {
+        *iterable = true;
+        return false;
+    }
+
+    if (!method->IsFunction()) {
+        return false;
+    }
+
+    *iterable = true;
+
+    if (!method.As<v8::Function>()->Call(context, value, 0, nullptr).ToLocal(&iterator)) {
+        return false;
+    }
+
+    if (!iterator->IsObject()) {
+        return ThrowTypeError(cx, "The iterator is not an object");
+    }
+
+    if (!iterator.As<v8::Object>()->Get(context, Name(cx, "next")).ToLocal(&next)) {
+        return false;
+    }
+
+    if (!next->IsFunction()) {
+        return ThrowTypeError(cx, "The iterator has no next() method");
+    }
+
+    for (;;) {
+        /* Each value goes to the scope of the caller, the rest of a step doesn't */
+        v8::EscapableHandleScope step(cx);
+        v8::Local<v8::Value> result, done, item;
+
+        if (!next.As<v8::Function>()->Call(context, iterator, 0, nullptr).ToLocal(&result)) {
+            return false;
+        }
+
+        if (!result->IsObject()) {
+            return ThrowTypeError(cx, "The result of an iterator is not an object");
+        }
+
+        if (!result.As<v8::Object>()->Get(context, Name(cx, "done")).ToLocal(&done)) {
+            return false;
+        }
+
+        if (done->BooleanValue(cx)) {
+            return true;
+        }
+
+        if (!result.As<v8::Object>()->Get(context, Name(cx, "value")).ToLocal(&item)) {
+            return false;
+        }
+
+        out->push_back(step.Escape(item));
+    }
+}
+
 bool JSUtils::Iterate(v8::Isolate *cx,
                       v8::Local<v8::Value> iterable,
                       const std::function<bool(v8::Local<v8::Value>)> &each)
@@ -797,14 +867,16 @@ bool JSUtils::DefineFunction(v8::Isolate *cx,
 {
     v8::Local<v8::Function> fn;
 
-    if (!v8::Function::New(cx->GetCurrentContext(), callback,
-                           v8::Local<v8::Value>(), nargs,
+    v8::Local<v8::String> fname = Name(cx, name);
+
+    /* Its name is its data : what a native that is told which one it is reads */
+    if (!v8::Function::New(cx->GetCurrentContext(), callback, fname, nargs,
                            v8::ConstructorBehavior::kThrow)
              .ToLocal(&fn)) {
         return false;
     }
 
-    fn->SetName(Name(cx, name));
+    fn->SetName(fname);
 
     return DefineProperty(cx, obj, name, fn.As<v8::Value>(), 0);
 }

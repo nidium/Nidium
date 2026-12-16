@@ -9,6 +9,7 @@
 #include <functional>
 #include <mutex>
 #include <span>
+#include <cmath>
 #include <vector>
 
 #include "Binding/JSApi.h"
@@ -149,6 +150,70 @@ public:
 
     /* false when it threw */
     static bool ToNumber(v8::Isolate *cx, v8::Local<v8::Value> val, double *out);
+
+    /*
+        A promise and what settles it are one object for the engine : the
+        one that is made is given to JS as it is.
+    */
+    static v8::Local<v8::Object> NewPromise(v8::Isolate *cx)
+    {
+        v8::Local<v8::Promise::Resolver> resolver;
+
+        if (!v8::Promise::Resolver::New(cx->GetCurrentContext()).ToLocal(&resolver)) {
+            return {};
+        }
+
+        return resolver;
+    }
+
+    static bool ResolvePromise(v8::Isolate *cx, v8::Local<v8::Object> promise, v8::Local<v8::Value> value)
+    {
+        return promise.As<v8::Promise::Resolver>()->Resolve(cx->GetCurrentContext(), value).FromMaybe(false);
+    }
+
+    static bool RejectPromise(v8::Isolate *cx, v8::Local<v8::Object> promise, v8::Local<v8::Value> value)
+    {
+        return promise.As<v8::Promise::Resolver>()->Reject(cx->GetCurrentContext(), value).FromMaybe(false);
+    }
+
+    /* "unsigned long long" and "long long" of Web IDL : the number, modulo 2^64 */
+    static bool ToUint64(v8::Isolate *cx, v8::Local<v8::Value> val, uint64_t *out)
+    {
+        const double two64 = 18446744073709551616.0;
+        double number;
+
+        if (val->IsNumber()) {
+            number = val.As<v8::Number>()->Value();
+        } else if (!ToNumber(cx, val, &number)) {
+            return false;
+        }
+
+        if (!std::isfinite(number)) {
+            *out = 0;
+
+            return true;
+        }
+
+        /* Between -2^64 and 2^64. Adding 2^64 to a small negative number would round to 2^64 */
+        number = std::fmod(std::trunc(number), two64);
+
+        *out = number < 0 ? 0 - static_cast<uint64_t>(-number) : static_cast<uint64_t>(number);
+
+        return true;
+    }
+
+    static bool ToInt64(v8::Isolate *cx, v8::Local<v8::Value> val, int64_t *out)
+    {
+        uint64_t wrapped;
+
+        if (!ToUint64(cx, val, &wrapped)) {
+            return false;
+        }
+
+        *out = static_cast<int64_t>(wrapped);
+
+        return true;
+    }
     static bool ToInt32(v8::Isolate *cx, v8::Local<v8::Value> val, int32_t *out);
     static bool
     ToUint32(v8::Isolate *cx, v8::Local<v8::Value> val, uint32_t *out);
@@ -292,6 +357,16 @@ public:
     static bool Iterate(v8::Isolate *cx,
                         v8::Local<v8::Value> iterable,
                         const std::function<bool(v8::Local<v8::Value>)> &each);
+
+    /*
+        The same values as a list, which the caller keeps (they are handles
+        of its scope). |iterable| is false, with nothing thrown, for a value
+        that has no iterator.
+    */
+    static bool Items(v8::Isolate *cx,
+                      v8::Local<v8::Value> value,
+                      std::vector<v8::Local<v8::Value>> *out,
+                      bool *iterable);
 
     /* As the functions of SpiderMonkey with these names : what natives ask of a list */
     static bool IsArrayObject(v8::Isolate *cx, v8::Local<v8::Value> value, bool *isArray)

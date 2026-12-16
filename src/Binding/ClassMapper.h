@@ -245,10 +245,13 @@ public:
 
             for (const JSFunctionSpec *fs = T::ListMethods(); fs && fs->name;
                  fs++) {
-                pt->Set(JSUtils::Name(cx, fs->name),
+                v8::Local<v8::String> fname = JSUtils::Name(cx, fs->name);
+
+                /* The name of a method is the data of its function */
+                pt->Set(fname,
                         v8::FunctionTemplate::New(
-                            cx, fs->call, v8::Local<v8::Value>(), sig,
-                            fs->nargs, v8::ConstructorBehavior::kThrow),
+                            cx, fs->call, fname, sig, fs->nargs,
+                            v8::ConstructorBehavior::kThrow),
                         NIDIUM_JS_FNPROPS);
             }
 
@@ -505,6 +508,17 @@ public:
     }
 
     /* The same for an object that is known to be one of this class */
+    /* Of what a native keeps and traces */
+    static inline T *GetInstance(const JSHeap<v8::Object> &held,
+        v8::Isolate *cx = nullptr)
+    {
+        if (held.isEmpty()) {
+            return nullptr;
+        }
+
+        return GetInstance(held.get(cx ? cx : v8::Isolate::GetCurrent()), cx);
+    }
+
     static inline T *GetInstanceUnsafe(v8::Local<v8::Object> obj,
         v8::Isolate *cx = nullptr)
     {

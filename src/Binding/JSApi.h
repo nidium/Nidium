@@ -369,6 +369,17 @@ public:
         this->set(cx, val);
     }
 
+    /* In the current isolate */
+    template <typename S>
+    JSHeap(v8::Local<S> val)
+    {
+        this->set(v8::Isolate::GetCurrent(), v8::Local<T>(val));
+    }
+
+    JSHeap(std::nullptr_t)
+    {
+    }
+
     void set(v8::Isolate *cx, v8::Local<T> val)
     {
         if (val.IsEmpty()) {
@@ -428,6 +439,16 @@ public:
     bool operator==(v8::Local<S> other) const
     {
         return m_Ref == other;
+    }
+
+    bool operator==(std::nullptr_t) const
+    {
+        return m_Ref.IsEmpty();
+    }
+
+    bool operator!=(std::nullptr_t) const
+    {
+        return !m_Ref.IsEmpty();
     }
 
     void trace(JSTracer *trc) const

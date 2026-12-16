@@ -155,7 +155,7 @@ class Generator:
             cpp = type.name if GL_NAMES.get(type.name) == NUMBERS[name][0] else NUMBERS[name][0]
             result = Kind("number", cpp, setter=NUMBERS[name][1], idl=name)
         elif name in webidl.STRINGS:
-            result = Kind("string", "JS::RootedString", "JS::HandleString")
+            result = Kind("string", "v8::Local<v8::String>", "v8::Local<v8::String>")
         elif name in self.idl.interfaces:
             cls = "JS" + name
             result = Kind("object", cls + " *", interface=name, cls=cls)
@@ -174,7 +174,7 @@ class Generator:
             elif all(arg.name in BUFFERS for arg in resolved.args):
                 result = Kind("bytes", "WebGL::Bytes", "WebGL::Bytes &", views=False)
             elif self.rule("VALUES", type.name):
-                result = Kind("value", "JS::RootedValue", "JS::HandleValue", test=rules.VALUES[type.name])
+                result = Kind("value", "v8::Local<v8::Value>", "v8::Local<v8::Value>", test=rules.VALUES[type.name])
             else:
                 self.problem("%s : the union %s has no rule (VALUES)" % (what, " or ".join(names)))
         elif name in BUFFERS:
@@ -188,13 +188,13 @@ class Generator:
             elif item.name in webidl.STRINGS:
                 result = Kind("sequence", "std::vector<std::string>", "const std::vector<std::string> &")
             else:
-                result = Kind("value", "JS::RootedValue", "JS::HandleValue", test=None)
+                result = Kind("value", "v8::Local<v8::Value>", "v8::Local<v8::Value>", test=None)
         elif name in ("any", "object") or name in self.idl.dictionaries:
-            result = Kind("value", "JS::RootedValue", "JS::HandleValue", test=None)
+            result = Kind("value", "v8::Local<v8::Value>", "v8::Local<v8::Value>", test=None)
 
         if result is None:
             self.problem("%s : the type %s isn't known" % (what, type))
-            result = Kind("value", "JS::RootedValue", "JS::HandleValue", test=None)
+            result = Kind("value", "v8::Local<v8::Value>", "v8::Local<v8::Value>", test=None)
 
         result.nullable = type.nullable or resolved.nullable
         result.type = type
@@ -213,12 +213,12 @@ class Generator:
             cast = "static_cast<double>(result)" if kind.cpp in ("int64_t", "uint64_t") else "result"
             return kind.cpp, "args.rval().%s(%s);" % (kind.setter, cast)
         if kind.kind == "string":
-            return "JSString *", "result ? args.rval().setString(result) : args.rval().setNull();"
+            return "v8::Local<v8::String>", "result.IsEmpty() ? args.rval().setNull() : args.rval().setString(result);"
         if kind.kind == "object" or type.name == "object" or self.idl.resolve(type).name in ("sequence",) \
                 or self.idl.resolve(type).name in self.idl.dictionaries:
-            return "JSObject *", "args.rval().setObjectOrNull(result);"
+            return "v8::Local<v8::Object>", "args.rval().setObjectOrNull(result);"
 
-        return "JS::Value", "args.rval().set(result);"
+        return "v8::Local<v8::Value>", "args.rval().set(result);"
 
     def lost_result(self, operation, type, what):
         """ What a method gives on a lost context """
@@ -254,7 +254,7 @@ class Generator:
             return ["WebGL::ToObject(cx, %s, &%s, %s, %s, \"%s\")" % (
                 value, name, "true" if kind.nullable else "false", what, kind.interface)]
         if kind.kind == "list":
-            return ["%s.from(cx, %s, JS::Scalar::%s, %s)" % (name, value, kind.scalar, what)]
+            return ["%s.from(cx, %s, WebGL::Scalar::%s, %s)" % (name, value, kind.scalar, what)]
         if kind.kind == "bytes":
             return ["%s.from(cx, %s, %s, %s, %s)" % (
                 name, value, "true" if kind.nullable else "false", "true" if kind.views else "false", what)]
@@ -266,8 +266,10 @@ class Generator:
     def declare(self, argument, kind):
         name = argument.name
 
-        if kind.kind in ("string", "value"):
-            return "%s %s(cx%s);" % (kind.cpp, name, "" if kind.kind == "string" else ", args.get(%d)")
+        if kind.kind == "string":
+            return "%s %s;" % (kind.cpp, name)
+        if kind.kind == "value":
+            return "%s %s = args.get(%%d);" % (kind.cpp, name)
         if kind.kind in ("list", "bytes"):
             return "%s %s(cx);" % (kind.cpp, name)
         if kind.kind == "object":
@@ -313,7 +315,7 @@ class Generator:
             elif kind.kind == "object" and ctype == "GLuint":
                 values.append("%s ? %s->id() : 0" % (argument.name, argument.name))
             elif kind.kind == "string" and ctype == "const GLchar *":
-                values.append("%sChars.get()" % argument.name)
+                values.append("%sChars.ptr()" % argument.name)
             else:
                 return None, "GL_%s() takes its %s as %s" % (name, argument.name, ctype)
 
@@ -404,8 +406,8 @@ class Generator:
 
             for argument, kind in zip(operation.args, kinds):
                 if kind.kind == "string":
-                    lines += ["JS::UniqueChars %sChars = JS_EncodeStringToUTF8(cx, %s);" % (argument.name, argument.name),
-                              "", "if (!%sChars) {" % argument.name, "    return false;", "}", ""]
+                    lines += ["JSAutoByteString %sChars(cx, %s);" % (argument.name, argument.name),
+                              "", "if (!%sChars.ptr()) {" % argument.name, "    return false;", "}", ""]
 
             after = self.rule("AFTER", what, operation.name)
 
@@ -430,7 +432,7 @@ class Generator:
         else:
             cpp, give = self.returned(operation.type, what)
             values = ["cx"] + [argument.name for argument in operation.args]
-            parameters = ["JSContext *cx"] + ["%s%s%s" % (kind.param, "" if kind.param.endswith(("*", "&")) else " ",
+            parameters = ["v8::Isolate *cx"] + ["%s%s%s" % (kind.param, "" if kind.param.endswith(("*", "&")) else " ",
                                                          argument.name)
                                                for argument, kind in zip(operation.args, kinds)]
             declaration = "%s%s%s(%s);" % (cpp, "" if cpp.endswith("*") else " ", operation.name, ", ".join(parameters))
@@ -449,23 +451,21 @@ class Generator:
 
                 if rules.DRAWS.match(operation.name):
                     lines.append("this->drew();")
-            elif cpp == "JS::Value":
-                lines += ["JS::RootedValue result(cx, %s);" % expression, ""]
-            elif cpp in ("JSObject *", "JSString *"):
-                lines += ["JS::Rooted<%s> result(cx, %s);" % (cpp, expression), ""]
+            elif cpp == "v8::Local<v8::Value>":
+                lines += ["v8::Local<v8::Value> result = %s;" % expression, ""]
             else:
                 lines += ["%s result = %s;" % (cpp, expression), ""]
 
             # What is written by hand may throw (out of memory, what the IDL can't say)
-            lines += ["", "if (JS_IsExceptionPending(cx)) {", "    return false;", "}"]
+            lines += ["", "if (JSUtils::IsExceptionPending(cx)) {", "    return false;", "}"]
 
             if give:
                 lines += ["", give]
 
             lines += ["", "return true;"]
 
-        self.natives.append("bool %s(JSContext *cx, JS::CallArgs &args);" % native)
-        self.source += ["bool WebGLContext::%s(JSContext *cx, JS::CallArgs &args)" % native, "{"]
+        self.natives.append("bool %s(v8::Isolate *cx, JSCallArgs &args);" % native)
+        self.source += ["bool WebGLContext::%s(v8::Isolate *cx, JSCallArgs &args)" % native, "{"]
         self.source += indent(lines) + ["}", ""]
 
         return kinds
@@ -540,7 +540,7 @@ class Generator:
                 nullable = [variant for variant in ordered if variant[2][position].nullable]
 
                 if nullable:
-                    lines += ["    if (%s.isNullOrUndefined()) {" % value,
+                    lines += ["    if (%s->IsNullOrUndefined()) {" % value,
                               "        return this->%s(cx, args);" % nullable[0][3], "    }", ""]
 
                 for variant in ordered:
@@ -552,7 +552,7 @@ class Generator:
                     elif category == "primitive":
                         test = None
                     elif category == "other":
-                        test = "%s.isObject()" % value
+                        test = "%s->IsObject()" % value
                     else:
                         test = "%s::InstanceOf(%s)" % (kind.cls, value)
 
@@ -564,11 +564,11 @@ class Generator:
 
             lines += ["}", ""]
 
-        lines += ["JS_ReportErrorUTF8(cx, \"%s: no version of it takes %%u arguments\", args.length());" % name, "",
+        lines += ["JSUtils::ReportError(cx, \"%s: no version of it takes %%u arguments\", args.length());" % name, "",
                   "return false;"]
 
-        self.natives.append("bool %s(JSContext *cx, JS::CallArgs &args);" % native)
-        self.source += ["bool WebGLContext::%s(JSContext *cx, JS::CallArgs &args)" % native, "{"]
+        self.natives.append("bool %s(v8::Isolate *cx, JSCallArgs &args);" % native)
+        self.source += ["bool WebGLContext::%s(v8::Isolate *cx, JSCallArgs &args)" % native, "{"]
         self.source += indent(lines) + ["}", ""]
 
         return native, shortest

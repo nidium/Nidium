@@ -50,66 +50,57 @@ inline GLuint IdOfSync(GLsync sync)
 } // namespace WebGL
 
 // {{{ Values
-static inline void Trace(JSTracer *trc, JS::Heap<JSObject *> &object, const char *name)
+static inline void Trace(JSTracer *trc, JSHeap<v8::Object> &object, const char *name)
 {
     if (object) {
-        JS::TraceEdge(trc, &object, name);
+        object.trace(trc);
     }
 }
 
-static inline JSObject *NewFloat32Array(JSContext *cx, const GLfloat *values, size_t count)
+static inline v8::Local<v8::Object> NewFloat32Array(v8::Isolate *cx, const GLfloat *values, size_t count)
 {
-    JS::RootedObject array(cx, JS_NewFloat32Array(cx, count));
+    v8::Local<v8::Object> array = v8::Float32Array::New(v8::ArrayBuffer::New(cx, (count) * 4), 0, count);
 
-    if (array) {
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-
-        memcpy(JS_GetFloat32ArrayData(array, &shared, nogc), values, count * sizeof(GLfloat));
+    if (!array.IsEmpty()) {
+        memcpy(static_cast<float *>(JSUtils::ViewData(array)), values, count * sizeof(GLfloat));
     }
 
     return array;
 }
 
-static inline JSObject *NewInt32Array(JSContext *cx, const GLint *values, size_t count)
+static inline v8::Local<v8::Object> NewInt32Array(v8::Isolate *cx, const GLint *values, size_t count)
 {
-    JS::RootedObject array(cx, JS_NewInt32Array(cx, count));
+    v8::Local<v8::Object> array = v8::Int32Array::New(v8::ArrayBuffer::New(cx, (count) * 4), 0, count);
 
-    if (array) {
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-
-        memcpy(JS_GetInt32ArrayData(array, &shared, nogc), values, count * sizeof(GLint));
+    if (!array.IsEmpty()) {
+        memcpy(static_cast<int32_t *>(JSUtils::ViewData(array)), values, count * sizeof(GLint));
     }
 
     return array;
 }
 
-static inline JSObject *NewUint32Array(JSContext *cx, const GLint *values, size_t count)
+static inline v8::Local<v8::Object> NewUint32Array(v8::Isolate *cx, const GLint *values, size_t count)
 {
-    JS::RootedObject array(cx, JS_NewUint32Array(cx, count));
+    v8::Local<v8::Object> array = v8::Uint32Array::New(v8::ArrayBuffer::New(cx, (count) * 4), 0, count);
 
-    if (array) {
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-
-        memcpy(JS_GetUint32ArrayData(array, &shared, nogc), values, count * sizeof(GLint));
+    if (!array.IsEmpty()) {
+        memcpy(static_cast<uint32_t *>(JSUtils::ViewData(array)), values, count * sizeof(GLint));
     }
 
     return array;
 }
 
-static inline JSObject *NewBooleanArray(JSContext *cx, const GLint *values, size_t count)
+static inline v8::Local<v8::Object> NewBooleanArray(v8::Isolate *cx, const GLint *values, size_t count)
 {
-    JS::RootedValueVector items(cx);
+    std::vector<v8::Local<v8::Value>> items;
 
     for (size_t i = 0; i < count; i++) {
-        if (!items.append(JS::BooleanValue(values[i] != 0))) {
-            return nullptr;
+        items.push_back(v8::Boolean::New(cx, values[i] != 0)); if (false) {
+            return {};
         }
     }
 
-    return JS::NewArrayObject(cx, items);
+    return JSUtils::NewArray(cx, items);
 }
 
 /* A name in a list of names separated by spaces, as OpenGL gives its extensions */
@@ -126,24 +117,28 @@ static inline bool HasWord(const char *list, const char *word)
     return false;
 }
 
-static inline JS::Value ObjectOrNull(JSObject *object)
+static inline v8::Local<v8::Value> ObjectOrNull(v8::Local<v8::Object> object)
 {
-    return object ? JS::ObjectValue(*object) : JS::NullValue();
+    if (object.IsEmpty()) {
+        return v8::Null(v8::Isolate::GetCurrent());
+    }
+
+    return object;
 }
 
-static inline bool DefineValue(JSContext *cx, JS::HandleObject object, const char *name, JS::HandleValue value)
+static inline bool DefineValue(v8::Isolate *cx, v8::Local<v8::Object> object, const char *name, v8::Local<v8::Value> value)
 {
-    return JS_DefineProperty(cx, object, name, value, JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT);
+    return JSUtils::DefineProperty(cx, object, name, value, JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT);
 }
 
-static inline bool DefineNumber(JSContext *cx, JS::HandleObject object, const char *name, double number)
+static inline bool DefineNumber(v8::Isolate *cx, v8::Local<v8::Object> object, const char *name, double number)
 {
-    JS::RootedValue value(cx, JS::NumberValue(number));
+    v8::Local<v8::Value> value = v8::Number::New(cx, number);
 
     return DefineValue(cx, object, name, value);
 }
 
-static inline bool DefineConstants(JSContext *cx, JS::HandleObject object, const WebGL::Constant *constants)
+static inline bool DefineConstants(v8::Isolate *cx, v8::Local<v8::Object> object, const WebGL::Constant *constants)
 {
     for (; constants->name != nullptr; constants++) {
         if (!DefineNumber(cx, object, constants->name, constants->value)) {
@@ -155,26 +150,26 @@ static inline bool DefineConstants(JSContext *cx, JS::HandleObject object, const
 }
 
 /* What getActiveAttrib() and getActiveUniform() give : a name, a size and a type */
-static inline JSObject *NewActiveInfo(JSContext *cx, const char *name, GLint size, GLenum type)
+static inline v8::Local<v8::Object> NewActiveInfo(v8::Isolate *cx, const char *name, GLint size, GLenum type)
 {
-    JS::RootedObject info(cx, JSWebGLActiveInfo::CreateObject(cx));
-    JS::RootedValue text(cx);
+    v8::Local<v8::Object> info = JSWebGLActiveInfo::CreateObject(cx);
+    v8::Local<v8::Value> text;
 
-    if (!info) {
-        return nullptr;
+    if (info.IsEmpty()) {
+        return {};
     }
 
-    JSString *string = JSUtils::NewString(cx, name);
+    v8::Local<v8::String> string = JSUtils::NewString(cx, name);
 
-    if (!string) {
-        return nullptr;
+    if (string.IsEmpty()) {
+        return {};
     }
 
-    text.setString(string);
+    text = string;
 
     if (!DefineValue(cx, info, "name", text) || !DefineNumber(cx, info, "size", size)
         || !DefineNumber(cx, info, "type", type)) {
-        return nullptr;
+        return {};
     }
 
     return info;
@@ -197,11 +192,11 @@ bool WebGLContext::attempt(F &&call)
 }
 
 template <typename T, typename... Args>
-JSObject *WebGLContext::wrap(JSContext *cx, GLuint id, Args... args)
+v8::Local<v8::Object> WebGLContext::wrap(v8::Isolate *cx, GLuint id, Args... args)
 {
     /* A lost context makes objects too, which are nothing */
     if (m_Lost || id == 0) {
-        return m_Lost ? T::CreateObject(cx, new T(nullptr, 0, args...)) : nullptr;
+        return m_Lost ? T::CreateObject(cx, new T(nullptr, 0, args...)) : v8::Local<v8::Object>();
     }
 
     return T::CreateObject(cx, new T(this, id, args...));
@@ -210,7 +205,7 @@ JSObject *WebGLContext::wrap(JSContext *cx, GLuint id, Args... args)
 template <typename T>
 void WebGLContext::deleteObject(T *object, const char *function)
 {
-    if (object == nullptr) {
+    if (!object) {
         return;
     }
 
@@ -241,7 +236,7 @@ bool WebGLContext::isObject(T *object)
 {
     GLboolean result = GL_FALSE;
 
-    if (object == nullptr || object->m_Context != this || object->m_Id == 0 || m_Lost || !this->useANGLE()) {
+    if (!object || object->m_Context != this || object->m_Id == 0 || m_Lost || !this->useANGLE()) {
         return false;
     }
 
