@@ -59,6 +59,7 @@ set(core_sources
     Binding/JSThread.cpp
     Binding/JSVM.cpp
     Binding/JSWeb.cpp
+    Binding/JSCTypes.cpp
     Binding/JSDB.cpp
     Binding/JSDebug.cpp
     Binding/JSFS.cpp
@@ -117,8 +118,9 @@ set(core_sources
 function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    # libffi (ctypes) is the one of the system
     target_link_libraries(${target} PUBLIC
-        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
+        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada -lffi)
 
     target_compile_definitions(${target} PUBLIC
         ${product}

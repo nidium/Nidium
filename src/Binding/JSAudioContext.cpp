@@ -5,6 +5,7 @@
 */
 #include "Binding/JSAudioContext.h"
 #include "Binding/JSAudioNode.h"
+#include "Binding/JSCTypes.h"
 #include "Binding/JSConsole.h"
 
 #include "Core/Utils.h"
@@ -412,11 +413,12 @@ bool JSAudioContext::createContext()
     m_JsTcx = cx;
 
     /*
-        The standard classes and console. ctypes isn't there yet with V8 (a
-        node that plays what a library gives asked it for each block from
-        here) : see V8_PORT.md.
+        The standard classes, console, and ctypes as the main context has : a node that
+        plays what a library gives (a decoder, a synthesizer) asks it for each block from
+        here, without going through the main thread
     */
     JSConsole::RegisterObject(cx);
+    JSCTypes::RegisterObject(cx);
     JSAudioNodeThreaded::RegisterObject(cx);
     /* An object is made from the template of its class, which each isolate has */
     JSAudioNodeBuffers::RegisterObject(cx);

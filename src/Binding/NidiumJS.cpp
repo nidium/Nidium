@@ -49,6 +49,7 @@
 #include "Binding/JSWebSocket.h"
 #include "Binding/JSWebSocketClient.h"
 #include "Binding/JSHTTPServer.h"
+#include "Binding/JSCTypes.h"
 #include "Binding/JSDebug.h"
 #include "Binding/JSFS.h"
 #include "Binding/JSDB.h"
@@ -903,6 +904,7 @@ void NidiumJS::loadGlobalObjects()
     JSConsole::RegisterObject(m_Cx);
     JSFS::RegisterObject(m_Cx);
     JSDebug::RegisterObject(m_Cx);
+    JSCTypes::RegisterObject(m_Cx);
     JSDB::RegisterObject(m_Cx);
     JSStyleNode::RegisterObject(m_Cx);
     JSStylo::RegisterObject(m_Cx);

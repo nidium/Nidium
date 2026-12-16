@@ -100,6 +100,7 @@ if (args["file"]) {
         'JS/JS_events.js',
         'JS/JS_arguments.js',
         'JS/JS_modules.js',
+        'JS/JS_ctypes.js',
         'VM.js',
         'Socket/basic.js',
         'Socket/websocket-client.js',
