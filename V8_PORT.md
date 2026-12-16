@@ -10,6 +10,10 @@ compared after. Steps 2 to 6 are done, and of step 7 what makes the comparison p
 and pass their tests on V8 15.9.128 (a monolith built with the compiler of the system, pointer compression, no
 sandbox), on macOS and on Linux, with everything the SpiderMonkey build has there.
 
+`master` was merged on 2026-12-16 (at 44b69e19: the HTTP parser, client and server, whose bindings were
+written again for V8). The numbers that follow are the ones before that merge, of a `master` that had 51
+tests less in each product and 21 less in gtest; what was run again after it is said at the end of the list.
+
 What passes, which is what `master` passes with SpiderMonkey at the commit this branch started from:
 
 - macOS (`cmake --preset release`: audio and video, Stylo, WebGL 1 and 2 on ANGLE, WebGPU on Dawn):
@@ -34,6 +38,11 @@ What passes, which is what `master` passes with SpiderMonkey at the commit this 
 - Linux (Ubuntu 26.04 arm64, clang 21, libstdc++; the frontend under Xvfb with the OpenGL of Mesa): the 152
   server tests, and 335 of the 343 frontend ones. The 8 are the ones `ROADMAP.md` has for Linux (the two
   screenshots, `WebGL points & lines`, five of the composition).
+- After the merge of `master`: on macOS the 203 server tests, 418 of the 420 frontend ones (the two
+  screenshots) and the gtest targets (145 and 67); on Linux the 203 server tests and 386 of the 394 frontend
+  ones (the same 8); the two HTTP suites (56 and 25 tests) with the debug V8, also with `--gc-interval=200`
+  and `--stress-compaction`. Not run again: the two OpenGL builds, the sanitizers, `tests/dom`, `tests/webgl`,
+  the redraw check, and the other suites with the debug V8 (the merge only changed the HTTP code).
 
 Not done: the thread sanitizer and the
 sanitized frontend, `tests/dom` and the Vulkan build on Linux, Stylo on Linux (it wasn't tried there with
