@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <array>
+#include <string>
 
 #include <openssl/evp.h>
 
@@ -67,7 +68,7 @@ static void nidium_on_ws_client_frame(websocket_state *state,
 WebSocketClient::WebSocketClient(uint16_t port,
                                  const char *url,
                                  const char *host)
-    : HTTPParser(), m_Socket(NULL), m_Port(port), m_SSL(false)
+    : HTTPParser(kType_Response), m_Socket(NULL), m_Port(port), m_SSL(false)
 {
     m_Host = strdup(host);
     m_URL  = strdup(url);
@@ -112,32 +113,26 @@ bool WebSocketClient::connect(bool ssl, ape_global *ape, bool verifyCertificate)
     return true;
 }
 
-void WebSocketClient::HTTPHeaderEnded()
+HTTPParser::HeadersAction WebSocketClient::onHTTPHeaders()
 {
-    const char *swa = this->HTTPGetHeader("Sec-WebSocket-Accept");
+    uint16_t status = this->getStatusCode();
+
+    /* "103 Early Hints"... : the response follows */
+    if (status >= 100 && status < 200 && status != 101) {
+        return kHeaders_Continue;
+    }
+
+    const char *swa = this->getHeader("sec-websocket-accept");
 
     /* Check handshake key integrity */
-    if (swa == NULL || strcmp(swa, m_ComputedKey) != 0 || !m_Parser.upgrade) {
-        APE_socket_shutdown_now(m_Socket);
-        return;
+    if (status != 101 || swa == NULL || strcmp(swa, m_ComputedKey) != 0
+        || !this->isUpgrade()) {
+        return kHeaders_Refuse;
     }
 
     m_HandShakeDone = true;
-}
 
-void WebSocketClient::HTTPRequestEnded()
-{
-    Args args;
-    args[0].set(this);
-
-    if (!m_HandShakeDone) {
-        return;
-    }
-
-    m_Socket->callbacks.on_read = nidium_ws_read_ws;
-
-    this->fireEventSync<WebSocketClient>(WebSocketClient::kEvents_ClientConnect,
-                                     args);
+    return kHeaders_Continue;
 }
 
 void WebSocketClient::write(uint8_t *data, size_t len, bool binary)
@@ -160,16 +155,6 @@ void WebSocketClient::ping()
 
     ape_ws_ping(&m_WSState);
 }
-
-void WebSocketClient::HTTPOnData(const char *data, size_t len)
-{
-    if (!m_HandShakeDone) {
-        return;
-    }
-
-    this->onDataWS((const uint8_t *)data, len);
-}
-
 
 WebSocketClient::~WebSocketClient()
 {
@@ -194,55 +179,88 @@ void WebSocketClient::onConnected()
     /*
         Write http header
     */
+    std::string request = "GET ";
 
-    APE_socket_cork(m_Socket);
+    request += m_URL;
+    request += " HTTP/1.1\r\nHost: ";
 
-    // TODO: new style cast
-    APE_socket_write(m_Socket, (unsigned char *)CONST_STR_LEN("GET "),
-                     APE_DATA_STATIC);
-    APE_socket_write(m_Socket, m_URL, strlen(m_URL), APE_DATA_OWN);
-    APE_socket_write(m_Socket,
-                     (unsigned char *)CONST_STR_LEN(" HTTP/1.1\r\nHost: "),
-                     APE_DATA_STATIC);
-    APE_socket_write(m_Socket, m_Host, strlen(m_Host), APE_DATA_OWN);
-
-    if (m_Port != 80 && m_Port != 443) {
-        char portstr[8];
-        int ret = sprintf(portstr, ":%hu", m_Port);
-
-        APE_socket_write(m_Socket, portstr, ret, APE_DATA_STATIC);
+    /* An IPv6 address is between brackets */
+    if (strchr(m_Host, ':')) {
+        request += "[" + std::string(m_Host) + "]";
+    } else {
+        request += m_Host;
     }
 
-    // TODO: new style cast
-    APE_socket_write(m_Socket, (unsigned char *)CONST_STR_LEN("\r\n"),
-                     APE_DATA_STATIC);
-    APE_socket_write(m_Socket,
-                     (unsigned char *)CONST_STR_LEN(
-                         "Connection: Upgrade\r\n"
-                         "Pragma: no-cache\r\n"
-                         "Upgrade: websocket\r\n"
-                         "Origin: file://\r\n"
-                         "Sec-WebSocket-Version: 13\r\n"
-                         "User-Agent: Mozilla/5.0 (Unknown arch) nidium/0.1 "
-                         "(nidium, like Gecko) nidium/0.1\r\n"
-                         "Sec-WebSocket-Key: "),
-                     APE_DATA_STATIC);
+    if (m_Port != (m_SSL ? 443 : 80)) {
+        request += ":" + std::to_string(m_Port);
+    }
+
+    request += "\r\n"
+               "Connection: Upgrade\r\n"
+               "Pragma: no-cache\r\n"
+               "Upgrade: websocket\r\n"
+               "Origin: file://\r\n"
+               "Sec-WebSocket-Version: 13\r\n"
+               "User-Agent: Mozilla/5.0 (Unknown arch) nidium/" NIDIUM_VERSION_STR
+               " (nidium, like Gecko) nidium/" NIDIUM_VERSION_STR "\r\n"
+               "Sec-WebSocket-Key: ";
 
     /*
         Send the handshake key
     */
-    APE_socket_write(m_Socket, m_HandShakeKey, strlen(m_HandShakeKey),
-                     APE_DATA_STATIC);
+    request += m_HandShakeKey;
+    request += "\r\n\r\n";
 
-    APE_socket_write(m_Socket, (unsigned char *)CONST_STR_LEN("\r\n\r\n"),
-                     APE_DATA_STATIC);
-
-    APE_socket_uncork(m_Socket);
+    /* Copied if it can't be sent at once */
+    APE_socket_write(m_Socket, const_cast<char *>(request.data()),
+                     request.size(), APE_DATA_COPY);
 }
 
 void WebSocketClient::onDataHandshake(const uint8_t *data, size_t len)
 {
-    this->HTTPParse((char *)(data), len);
+    const char *cdata = reinterpret_cast<const char *>(data);
+    size_t off        = 0;
+
+    while (off < len) {
+        size_t used   = 0;
+        Status status = this->parse(cdata + off, len - off, &used);
+
+        off += used;
+
+        if (status == kStatus_NeedMore) {
+            return;
+        }
+
+        if (status == kStatus_Message && this->getStatusCode() >= 100
+            && this->getStatusCode() < 200) {
+            /* An interim response */
+            continue;
+        }
+
+        if (status != kStatus_Upgrade || !m_HandShakeDone) {
+            /* Not a server of WebSockets, or not the one that got our key */
+            if (m_Socket) {
+                APE_socket_shutdown_now(m_Socket);
+            }
+
+            return;
+        }
+
+        m_Socket->callbacks.on_read = nidium_ws_read_ws;
+
+        Args args;
+        args[0].set(this);
+
+        this->fireEventSync<WebSocketClient>(
+            WebSocketClient::kEvents_ClientConnect, args);
+
+        /* The first frames can come with the end of the handshake */
+        if (off < len && m_Socket) {
+            this->onDataWS(data + off, len - off);
+        }
+
+        return;
+    }
 }
 
 void WebSocketClient::onDataWS(const uint8_t *data, size_t len)

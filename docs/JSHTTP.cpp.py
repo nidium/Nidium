@@ -5,22 +5,22 @@
 from dokumentor import *
 
 optionParam = ParamDoc("params", "object with details", ObjectDoc([
-    ("method", "http method type `POST`, `HEAD`, `GET`, `PUT`, `DELETE`", 'string'),
-    ("headers", "Object with http headers", ObjectDoc([])),
-    ("timeout", "Timeout duration for the socket (in milliseconds)", "integer"),
-    ("maxRedirects", "Maximum number of redirects", "integer"),
-    ("data", "The content (POST method only).", "string|ArrayBuffer"),
-    ("eval", "Evaluate the data based on the `content-type` header for now only `application/json` and `text/html` are supported, other content-type are converted to an `ArrayBuffer`, `", "boolean", True),
-    ("path", "The requested path", "string"),
-    ("followLocation", "Follow HTTP redirect", "boolean", False),
+    ("method", "`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD` or `OPTIONS`, in any case. Another method throws", 'string'),
+    ("headers", "The headers of the request. A name or a value that can't be a header (a line feed...) throws; `null` and `undefined` values are skipped", ObjectDoc([])),
+    ("timeout", "How long nothing can be received before the request fails, in milliseconds. 0 for no limit", "integer", 15000),
+    ("maxRedirects", "Maximum number of redirections of a request", "integer", 8),
+    ("data", "The body: a string (sent as UTF-8), an `ArrayBuffer` or a typed array (their bytes), or another object, sent as JSON (`Content-Type: application/json` unless one is set). Makes a `GET` a `POST`", "string|ArrayBuffer|ArrayBufferView|object"),
+    ("eval", "Convert the body from its `Content-Type` (see the `response` event). Otherwise it's always a string", "boolean", True),
+    ("path", "Another path and query on the same server, read from the URL of the constructor", "string"),
+    ("followLocation", "Follow the redirections (301, 302, 303, 307, 308)", "boolean", True),
     ("rejectUnauthorized", "Refuse the HTTPS servers without a valid certificate. Only disable it for tests: anybody on the network could impersonate the server", "boolean", True),
 ]), NO_Default, IS_Optional)
 
 responseEventObject = [
     ("headers", "An object representing the response headers", ObjectDoc([])),
     ("statusCode", "HTTP status code", "integer", "integer"),
-    ("data", "Response data", "void|object|string|ArrayBuffer|Image"),
-    ("type", "The type of the data returned : `String`, `json`, `binary`", "string")
+    ("data", "Response data. `null` when the response has no body", "null|object|string|ArrayBuffer|Image"),
+    ("type", "The type of the data : `string`, `json`, `binary`, `image`, or `null` without body", "string")
 ]
 
 # {{{ Constructor, Methods
@@ -28,6 +28,10 @@ ClassDoc("HTTP", "Fetch a resource over HTTP",
     [SeeDoc("Socket" ), SeeDoc( "HTTPServer")],
     [
         ExampleDoc( """new HTTP("http://www.example.com/", function(ev) {
+    if (ev.error) {
+        console.log("Error " + ev.errorCode + " : " + ev.error);
+        return;
+    }
     console.log(ev.data);
 });""", title="Short hand mode"),
         ExampleDoc( """var h = new HTTP("http://www.example.com/");
@@ -54,7 +58,9 @@ h.request({
 
 ConstructorDoc( "HTTP", """HTTP Object constructor.
 
-If `params` and  `callback` arguments are providen the HTTP request will be executed right away. Otherwise, you'll have to call the `request` method and listen for the `response` event.""",
+With a `callback` the request is executed right away, and the callback gets the `response` event or the `error` one (it has an `error` field). Otherwise, you'll have to call the `request` method and listen for the `response` event.
+
+An invalid URL throws.""",
     params=[
         ParamDoc("url", "The url to fetch", "string", NO_Default, IS_Obligated ),
         optionParam,
@@ -67,7 +73,9 @@ If `params` and  `callback` arguments are providen the HTTP request will be exec
 
 FunctionDoc( "HTTP.request", """Perform the HTTP request
 
-Once a request is finished (`response` or `error` event has been fired), you can call the `request` method once again to run a new HTTP request. The options from the first request wil be reset.""",
+Once a request is finished (from the `response` or the `error` listener on), you can call the `request` method again to run a new HTTP request, which reuses the connection when it can. Each request starts from the URL of the constructor and the options it's given: nothing is kept from the request before.
+
+Throws when a request is pending, and when an option can't be sent (an unknown method, a header with a line feed, a path on another server).""",
     SeesDocs("HTTP.error|HTTP.progress|HTTP.response|HTTP.stop"),
     [ExampleDoc( """var h = new HTTP("http://www.example.com/");
 
@@ -86,17 +94,16 @@ h.request({
     headers: {"foo": "bar"}
 });""")],
     IS_Dynamic, IS_Public, IS_Fast,
-    [optionParam],
+    [optionParam,
+     CallbackDoc("callback", "Function called on error or when the request is finished", [
+            ParamDoc("event", "Event Object or Error Event Object. See `error` and `response` event. ", ObjectDoc([]))
+        ], NO_Default, IS_Optional)],
     ReturnDoc( "HTTP instance", "HTTP" )
 )
 
-FunctionDoc("HTTP.stop", "Stop a pending request.\n\n If a request is pending the `error` event will be fired.",
+FunctionDoc("HTTP.stop", "Stop a pending request, and close the connection.\n\n No event is fired.",
     SeesDocs("HTTP.request"),
     [ExampleDoc("""var h = new HTTP("http://www.example.com");
-
-h.addEventListener("error", function(ev) {
-    console.log("Got an error", ev.error);
-});
 
 h.request();
 
@@ -111,7 +118,9 @@ setImmediate(function() {
 # }}}
 
 # {{{ Events
-EventDoc("HTTP.error", "Event called if an error occurs.",
+EventDoc("HTTP.error", """Event called if an error occurs.
+
+The error codes: 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or closed before the end of the response), 4 socket error, 6 too many redirections, 7 invalid certificate.""",
     SeesDocs("HTTP.response|HTTP.progress"),
     NO_Examples,
     [
@@ -124,11 +133,15 @@ EventDoc("HTTP.error", "Event called if an error occurs.",
 
 EventDoc("HTTP.response", """Event called when all the data has been read.
 
-The received headers are analyzed and the value of 'event.data' and 'event.type' can be changed:
-* mimetype='application/octet-stream': event.type='binary' and event.data is set to an ArrayBuffer object.
-* mimetype='application/json': and valid data: event.type='json' and event.data is the parsed javascript value.
-* mimetype='application/json': and in valid data: event.type='string' and event.data is the original string.
-* mimetype='image/jpg' or 'image/png': event.type='image' and event.data is set to an Image object. (Frontend only)
+A status of 404 or 500 is a response, not an error. Interim responses (100, 103) and the redirections that are followed aren't given.
+
+`event.data` and `event.type` depend on the `Content-Type` of the response:
+* `text/*`, `application/javascript`, XML: event.type='string' and event.data is the text, read as UTF-8 unless the charset is `iso-8859-1`.
+* `application/json` (and `+json`) and valid data: event.type='json' and event.data is the parsed javascript value.
+* `application/json` and invalid data: event.type='string' and event.data is the original string.
+* `image/jpeg`, `image/png`, `image/webp`, `image/gif`: event.type='image' and event.data is set to an Image object. (Frontend only)
+* anything else, or no `Content-Type`: event.type='binary' and event.data is set to an ArrayBuffer object.
+* no body: both are `null`.
 """,
 	#todo audio
     SeesDocs("HTTP.error|HTTP.progress|HTTP.response"),
@@ -146,7 +159,7 @@ h.addEventListener("headers", function(ev) {
 
 h.request();""")],
     params = [ParamDoc("event", "Event object with keys", ObjectDoc([
-        ("headers", "An object representing the response headers", ObjectDoc([])),
+        ("headers", "An object representing the response headers: names in lower case, the values of a header sent several times joined with `, `", ObjectDoc([])),
         ("statusCode", "HTTP status code", "integer"),
     ]), NO_Default, IS_Obligated)]
 )
@@ -158,8 +171,8 @@ EventDoc("HTTP.progress", "Event called whenever new data is received (after the
             ParamDoc( "event", "Event object", ObjectDoc([
                 ("total","Total bytes (retrieved from the content-length or if no content-length is providen 0) ", "integer"),
                 ("read", "Number of bytes read so far", "integer"),
-                ("type", "The type of the data returned : `String`, `json`, `binary`", "string"),
-                ("data", "Response data", "null|object|object|string|ArrayBuffer")
+                ("type", "The type of the data : `string` or `binary`", "string"),
+                ("data", "What was just received: a string (never cut in the middle of a character) or an ArrayBuffer", "string|ArrayBuffer")
             ]),  NO_Default, IS_Obligated )
         ]
 )

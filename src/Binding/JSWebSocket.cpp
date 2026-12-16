@@ -254,42 +254,19 @@ JSWebSocketServer *JSWebSocketServer::Constructor(v8::Isolate *cx,
 
     JSAutoByteString curl(cx, url);
 
-    char *durl = strdup(curl.ptr());
-    /* At least the final 0, for an empty URL */
-    char *host = static_cast<char *>(calloc(curl.length() + 1, sizeof(char)));
-    char *path = static_cast<char *>(calloc(curl.length() + 1, sizeof(char)));
+    Net::HTTPURL parsed;
 
-    u_short port         = 80;
-    u_short default_port = 80;
-    bool isSSL           = false;
-
-    const char *prefix = NULL;
-    if (strncasecmp(curl.ptr(), CONST_STR_LEN("wss://")) == 0) {
-        prefix       = "wss://";
-        isSSL        = true;
-        default_port = 443;
-    } else if (strncasecmp(curl.ptr(), CONST_STR_LEN("ws://")) == 0) {
-        prefix = "ws://";
-    } else {
-        /* No prefix provided. Assuming 'default url' => no SSL, port 80 */
-        prefix = "";
-    }
-
-    if (Net::HTTP::ParseURI(durl, curl.length(), host, &port, path, prefix,
-                            default_port)
-        == -1) {
-        JSUtils::ReportError(cx, "Invalid WebSocketServer URI : %s", durl);
-        free(path);
-        free(host);
-        free(durl);
+    /* Without a scheme : no SSL, port 80 */
+    if (!curl.ptr()
+        || !Net::HTTPURL::Parse(curl.ptr(), Net::HTTPURL::kFamily_WebSocket,
+                                &parsed)) {
+        JSUtils::ReportError(cx, "Invalid WebSocketServer URI : %s",
+                           curl.ptr() ? curl.ptr() : "");
         return nullptr;
     }
 
-    JSWebSocketServer *wss = new JSWebSocketServer(host, port);
-
-    free(path);
-    free(host);
-    free(durl);
+    JSWebSocketServer *wss
+        = new JSWebSocketServer(parsed.host.c_str(), parsed.port);
 
     if (!wss->start()) {
         JSUtils::ReportError(cx, "WebSocketServer: failed to bind on %s", curl.ptr());

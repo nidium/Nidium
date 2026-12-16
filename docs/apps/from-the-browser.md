@@ -159,8 +159,8 @@ const items = res.json();
 
 `eval: false` makes the body a UTF-8 string whatever its `Content-Type` (by default, types nidium doesn't know
 arrive as an `ArrayBuffer`). For binary content leave `eval` out and read the `ArrayBuffer`. The differences with
-`fetch()` that matter: one request at a time per `HTTP` object, 301 and 302 are the only redirections followed,
-requests time out after 15 seconds without an answer, there is no cookie jar and no CORS. See
+`fetch()` that matter: one request at a time per `HTTP` object, a request fails after 15 seconds without
+anything received (the `timeout` option), bodies aren't decompressed, there is no cookie jar and no CORS. See
 [native/network.md](native/network.md).
 
 ## Storage

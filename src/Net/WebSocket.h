@@ -32,10 +32,8 @@ public:
     virtual HTTPClientConnection *onClientConnect(ape_socket *client,
         ape_global *ape) override;
 
-    virtual bool onEnd(HTTPClientConnection *client) override
-    {
-        return false;
-    };
+    /* A request that isn't the handshake of a WebSocket */
+    virtual bool onRequest(HTTPClientConnection *client) override;
 };
 
 class WebSocketClientConnection : public HTTPClientConnection
@@ -56,7 +54,7 @@ public:
 
     virtual void onHeaderEnded() override;
     virtual void onDisconnect(ape_global *ape) override;
-    virtual void onUpgrade(const char *to) override;
+    virtual bool onUpgrade(const char *to) override;
     virtual void onContent(const char *data, size_t len) override;
 
     virtual void setData(void *data)

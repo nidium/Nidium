@@ -35,7 +35,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_STYLO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_STYLO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -69,16 +69,16 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   On the Mac the Linux build runs in the `ubuntu` machine of OrbStack (`orb -m ubuntu <command>`), on the sources
   of this tree (the machine sees `/Users`), with its own build and dependency directories on its disk, and the
   executables in `bin-linux/` (ignored by `.git/info/exclude`):
-  `. ~/nidium-build/env.sh && cmake -S /Users/antcatel/dev/Nidium -B ~/nidium-build/release -G Ninja
-  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNIDIUM_DEPS_DIR=$HOME/nidium-deps -DNIDIUM_BIN_DIR=/Users/antcatel/dev/Nidium/bin-linux`
-  (`env.sh` puts `~/.cargo/bin` first in the `PATH` and sets `CC=clang CXX=clang++`). An edit made on the Mac
+  `. ~/nidium-build/env.sh && cmake -S $SRC -B ~/nidium-build/release -G Ninja
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNIDIUM_DEPS_DIR=$HOME/nidium-deps -DNIDIUM_BIN_DIR=$SRC/bin-linux`
+  (`$SRC` is this checkout, by its path on the Mac; `env.sh` puts `~/.cargo/bin` first in the `PATH` and sets `CC=clang CXX=clang++`). An edit made on the Mac
   doesn't always make ninja configure again there (the times of the files through the mount): run `cmake
   ~/nidium-build/release` after changing a CMake file. The frontend runs under Xvfb (no display in the machine):
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
   is 127.0.0.1. Expected: the 133 server tests, and 298 of the 308 frontend ones
-  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, and the 7 of `Box.js` and of `Display.js` in the frontend, not run there yet). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, the 7 of `Box.js` and of `Display.js` in the frontend, and the 51 of the HTTP client and server of 2026-12-15, whose two suites pass there: the whole run wasn't done again). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -125,7 +125,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 144 server tests pass, and 358 of the 360 frontend ones (one less with `-DNIDIUM_STYLO=OFF`: the styled tree of `Display.js`), with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 195 server tests pass, and 410 of the 412 frontend ones (one less with `-DNIDIUM_STYLO=OFF`: the styled tree of `Display.js`), with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -148,7 +148,7 @@ with `cts.expected` as `tests/dom/run.sh wpt` does with `wpt.expected`; `run.sh 
 pages of WebGL 2 on a WebGL 2 context and compares with `cts2.expected`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (124 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (145 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -193,6 +193,12 @@ Other tools:
   `end()` (`__nidium__.profile.enabled` tells if anything is timed): `src/Embed/dom/profile.js` does it for
   what the DOM does (the rules an element matches, the styles computed, the boxes, the text, the paint...),
   by wrapping the methods of `StyleEngine` and `Display` when the profile is on, and only then.
+- `-DNIDIUM_JS_PERF=ON` (Linux) builds the engine with `--enable-jitdump`, in its own directory beside the release
+  one: with `IONPERF=func PERF_SPEW_DIR=/tmp/spew` it writes what it compiles in `jit-<pid>.dump`, and `perf` then
+  names the JS (function, file, line, and how it was compiled: Ion, baseline, an inline cache) where it only had
+  addresses: `perf record -k 1 -g -p <pid>`, `perf inject --jit -i perf.data -o jit.data`, `perf report -i jit.data`.
+  The stacks stop at compiled JS (it has no frame pointers): what is under a native called from JS isn't attributed
+  to its callers, `--call-graph dwarf` on a few events (`-e syscalls:sys_enter_ioctl`) is what says who asked.
 
 ## Architecture
 
@@ -247,6 +253,34 @@ Other tools:
   `embed://`, `user://`, `private://`, ...
   `HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
   arrives). Without `Content-Length` it reserves 1 GB of address space; a stream read by packets discards what was read.
+- HTTP (`src/Net`): `HTTPParser` (`HTTPParser.h`) is the only code that calls llhttp, for the client (`HTTP`), the
+  connections of the server (`HTTPClientConnection`) and the handshake of a WebSocket client. `parse()` is given
+  what was received and stops at the end of each message (llhttp is paused in `on_message_complete`): what a
+  complete message leads to (a response to write, the next request, the connection closed, the object deleted) is
+  done by the caller once `parse()` returned, never from a callback of llhttp, which is what made the binding
+  fragile before 2026-12-15. The two hooks that run inside (`onHTTPHeaders()`, `onHTTPBody()`) can call `reset()`,
+  which is applied when llhttp returns (`kStatus_Aborted`), nothing more. It keeps the headers (`HTTPHeaders`:
+  lower case names, the values of a name joined; the trailers of a chunked body are read and dropped, merged
+  they would pass for headers), and has the limits (64 KB of headers, 512 of them, a body size).
+  `HTTPURL` (`HTTP.h`) is the URLs of `http(s)://` and `ws(s)://`, read by ada: nothing else parses one.
+  - Client (`HTTP`, one connection, one request at a time): the delegate is told last (`onRequest()`, `onError()`),
+    and can start another request from there (`m_Generation` tells what follows that the request isn't the same
+    anymore). Interim responses (1xx) are skipped, redirections (301, 302, 303, 307, 308) are followed in
+    `responseEnded()`, the timeout is about silence (`m_LastActivity`), and a kept connection the server closed
+    before any byte of the response is replaced once (`m_Reused`).
+  - Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
+    ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
+    waits while the client has more than 1 MB of responses to read (`outputBlocked()`, what the socket still has
+    to send: libapenetwork queues what can't be written without any limit, and never calls `on_drain`, so the
+    timer asks again every 20 ms). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
+    is never deleted while one of its functions runs (`m_Busy`, `m_Destroyed`): JS called from there can stop the
+    server. `HTTPResponse` is detached from its connection when either goes: `write()` and `end()` then do
+    nothing and return false. The headers `writeHead()` gives are sent with the first write, with `end()`, or when
+    the handler returns.
+  - Tests: `tests/gunittest/http.cpp` (the parser fed any number of bytes at a time, the limits, the URLs, the
+    request line), and `tests/jsunittest/HTTP`: the client against servers that are sockets, which answer exact
+    bytes (`fakeServer()`), the server with clients that are sockets (`raw()`). A new case goes there, not to the
+    tests server.
 - `src/Binding`: everything exposed to JS. `NidiumJS` owns the runtime. A class is exposed with `ClassMapper<T>`
   (`ClassMapperWithEvents<T>` for event targets): declare with `NIDIUM_DECL_JSCALL(foo)`, implement `JS_foo()`, list it with
   `CLASSMAPPER_FN`.
@@ -434,12 +468,18 @@ Other tools:
   and the host of Stylo (`NIDIUM_STYLO`), each with its copy of the standard library: the linker warns about two
   duplicate symbols (`rust_eh_personality`, `EMPTY_PANIC`) and keeps one, which is fine as long as all are built
   by the same rustc.
+  On Linux cubeb plays with its PulseAudio backend in C, patched (`patch/cubeb_pulse_latency.patch`): it
+  asserted that the server never tells a negative latency, in a file that keeps its assertions in every build,
+  and PipeWire tells one now and then (seen once, four minutes into a session, with a visualizer drawing; the
+  process ended with `Assertion '!negative' failed`). The call fails instead, and the output gives the latency
+  it was told last (`AudioOutputCubeb.cpp`), so that the clocks don't jump. Not reproduced on purpose: the
+  patched build wasn't seen getting such an answer.
   cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
   share without a lock is atomic (the flags of a source, its clock). The tests of what is played
   (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
   The JS of the `custom` and `custom-source` nodes runs on the queue thread, in a context of its own
   (`JSAudioContext::createContext()`) that has the standard classes, `console` and `ctypes`: a node can ask a
-  native library for its samples at each block (how `~/dev/nidium-demo/onde-vue` plays what librespot decodes),
+  native library for its samples at each block (how `~/dev/nidium-demo/onde-vue` plays what a library decodes),
   `AV/Graph.js` has a test of it.
   After changing `src/AV`, also run its suites with the other output: `cmake --preset release -B build/portaudio
   -DNIDIUM_AUDIO_BACKEND=portaudio -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-portaudio`.
@@ -483,6 +523,9 @@ Rules for the code using it:
   accessible with `JSUtils::GetSlot()/SetSlot()` and are declared with `NIDIUM_JSCLASS_HAS_SLOTS(n)`.
 - A `ClassMapper` deleted by the GC has a null `m_Instance`: check it in the destructors using the JS object. Destructors run
   during the GC: they can't use other JS objects, nor be postponed after it (their `JS::Heap` members would be dangling).
+- A constructor that roots its object (a server that listens, a request already sent) sets `m_Instance` itself
+  first: `AssociateObject()`, which runs after it, keeps that root (until 2026-12-15 it forgot it, `unroot()`
+  then did nothing and every `WebSocket`, and every `HTTP` made with a callback, was kept for ever).
 - `m_Instance` is a weak pointer (`JSInstancePtr`), the JS object owns the native one. It also reads as null between the
   time an incremental collection finds the object dead and the time its finalizer runs: native code reached without going
   through JS (a message, a callback of the loop) must check it. `fireJSEvent()` does. An object waiting for
@@ -507,6 +550,11 @@ Rules for the code using it:
   keep them for a long time. Collections of the main context are incremental: each call runs a slice of 2ms until it's
   done (also for the ones the engine starts); the other threads collect in one go. After 10s without any JS, one
   shrinking collection compacts the heap (it also discards the compiled code, so not while the application runs).
+  The other collections keep the compiled code of the main realm (`setPreserveJitCode()` in
+  `NidiumJS::CreateJSGlobal()`): without it the engine discards it, with what it learned of each script, at every
+  collection that isn't started from JS, so every 3 seconds an application ran interpreted again until it was
+  compiled again (a fifth of the processor of an application that changes its pages in a loop was the compiler;
+  its pages came one and a half to four times sooner once the code was kept, on a Cortex-A72).
   `NIDIUM_NO_INCREMENTAL_GC=1` runs every collection in one go. Finalizers therefore run from the loop too, between
   two callbacks: one that makes a GL context current leaves it so, raw GL calls must select theirs first.
 - Event listeners aren't roots: they are traced by their target (`ClassMapperWithEvents::traceEvents()`), so a target
@@ -563,8 +611,9 @@ anymore (unused or dead recipes), libnotify is the one of the system (Linux).
 - SHA-1, HMAC and Base64 are the ones of OpenSSL (`Core::Utils`, WebSocket handshake).
 - DNS (`ape_dns.c`) uses `ares_getaddrinfo()`, IPv4 only. A timer runs while queries are pending, so an unreachable resolver
   ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
-- llhttp stays in error after a parse error: `HTTPServer` closes the connection. An upgrade (WebSocket) is reported as
-  `HPE_PAUSED_UPGRADE`, the rest of the data starts at `llhttp_get_error_pos()`.
+- llhttp is only called by `Net::HTTPParser` (see HTTP, in Architecture). It stays in error after a parse error
+  (the connection is closed), and what it reports by pausing (the end of a message, an upgrade) leaves the rest
+  of the data at `llhttp_get_error_pos()`.
 - Yoga is patched (`patch/yoga_flex_freeze.patch`): when an item of a line was frozen at its minimum (or its
   maximum), the items after it were given what it left to work out their own share of the free space, with the
   free space of the whole line: the next one was frozen at its minimum too, the space that was missing came out
@@ -615,7 +664,8 @@ headers from its root (`"include/core/SkCanvas.h"`).
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
   option that changes the public headers goes there, not in the `CMakeLists.txt` files.
-- Ganesh is built with its OpenGL backend and, on macOS, its Metal one (`SK_METAL`): the same Skia API for both.
+- Ganesh is built with its OpenGL backend and its Metal one on macOS (`SK_METAL`), its Vulkan one on Linux (`SK_VULKAN`,
+  with the Vulkan Memory Allocator): the same Skia API for all.
 - `NIDIUM_METAL` (macOS only, and the default there) builds a frontend without
   any OpenGL context: `Graphics::MetalContext` (Objective-C++ behind a C++ header) owns the device, the queue and
   the layer of the window. The images of the window are IOSurfaces (2 or 3, 4 at most): each frame draws straight in
@@ -625,8 +675,12 @@ headers from its root (`"include/core/SkCanvas.h"`).
   stays the surface of the root canvas until the next frame, so the window can be read back (`readScreenPixel()`).
   The IOSurfaces of WebGL and of the video frames are wrapped as
   textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
-  are null in such a build: what is specific is under `#ifdef NIDIUM_METAL`, and nothing may call OpenGL.
-  OpenGL is what Linux has, so it must keep building and working on macOS too. After changing what draws, also
+  are null in such a build, and nothing may call OpenGL.
+  What the frame and the window ask `MetalContext` (the next image, what changed, present, read back) is the
+  interface `Graphics::WindowRenderer`, for another backend to have it: what is there because the window isn't
+  drawn with OpenGL is under `#ifdef NIDIUM_WINDOW_RENDERER`, what is about Metal, IOSurfaces or ANGLE on Metal
+  (`ShaderLayer`) under `#ifdef NIDIUM_METAL`.
+  OpenGL is what Linux has by default, so it must keep building and working on macOS too. After changing what draws, also
   build and run the frontend tests of the OpenGL one, next to the default build: `cmake --preset release -B build/gl
   -DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (everything on the OpenGL of the system,
   as on Linux: `NIDIUM_METAL` is then off by default), and the one with `-DNIDIUM_METAL=OFF` alone (Skia on OpenGL,
@@ -644,6 +698,39 @@ headers from its root (`"include/core/SkCanvas.h"`).
   image starts (`Composed::origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
   The images of the window keep what was drawn in them: a frame only draws what changed (see the frames, in
   Architecture).
+- `NIDIUM_VULKAN` (Linux only, off by default, with `-DNIDIUM_WEBGL_ANGLE=ON` or `-DNIDIUM_WEBGL=OFF`) builds a frontend that draws with Vulkan 1.1:
+  for a GPU without OpenGL 3.2, and to draw only what changed. `Graphics::VulkanContext` is its `WindowRenderer`. Skia
+  draws in an image of ours and `present()` copies what changed in it to the next image of the swapchain, which
+  keeps what it had (`clipped` is false): an image of the swapchain can't be read once presented
+  (`readScreenPixel()`), and getting one waits for the display. A window that isn't displayed gives nothing back, and
+  Mesa on Wayland then waits in `vkQueuePresentKHR()` without end: nothing is presented to a window SDL says is hidden,
+  nor before the display took the frame before (`VK_KHR_present_wait`, `canPresent()`); what wasn't presented is
+  (`presentPending()`, asked at each tick), and after a second without an answer through a new swapchain (a compositor
+  whose output is off drops frames without saying). Check a change there with a window hidden, minimized, and the
+  display off (`wlopm --off`), on Wayland and X11. The copy costs the GPU when the whole window changes, and the
+  processor for each of its rectangles where the driver makes a job of the GPU of each (v3dv: some 11 calls of the
+  kernel and 3 mappings): over `kMaxCopies` (4) rectangles, what holds them all is copied as one. SDL
+  loads the library and gives the functions, nothing links with it. Not there: the shaders and the
+  vertices of a 2D canvas (`attachFragmentShader()` throws): `ShaderLayer` is for Metal.
+  WebGL 1 and 2 are ANGLE there too (`NIDIUM_WEBGL_ANGLE`, the generated bindings), with its OpenGL backend on the
+  OpenGL ES of the system, which `cmake/angle` builds on Linux (`libangle_gl.a`; it loads `libEGL.so.1` when a
+  display is made, the "surfaceless" one of Mesa: no window, no X11 nor Wayland). What an IOSurface is on macOS is a
+  `VulkanContext::SharedImage` here: an image of the device of the window exported as a dma-buf, in a layout of
+  memory (a DRM modifier) both sides have, that ANGLE imports as an EGLImage and Skia as a texture (of the
+  "external" kind: clamped, no mipmaps). ANGLE can't have it as its framebuffer 0, which is a pbuffer with the
+  samples, the depth and the stencil: `ANGLEContext::resolve()` copies what was drawn to the image when it's shown,
+  with the state of the application put back (the framebuffers, the scissor), for which the context has two
+  extensions WebGL doesn't (`GL_OES_EGL_image`, `GL_ANGLE_framebuffer_blit`). Nothing waits: Vulkan reads after
+  OpenGL ES drew because the kernel orders what is done with a dma-buf (implicit synchronization, checked with the
+  V3D driver; a driver without it would need fences). Differences with macOS: a drawing buffer stops at what the GPU
+  has (`ANGLEContext::MaxSize()`, 4096 on a small one), a stencil buffer comes with a depth buffer (Mesa has no
+  config without), a uniform the driver optimizes out has no location, and `getContext()` is null on a device that
+  can't export an image (llvmpipe: the WebGL tests need a GPU).
+  After a change, run the frontend tests with the validation layers, synchronization included: they see what the
+  tests don't (`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
+  VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`). Known there: an overlap reported
+  in the textures Skia makes of the 10 bits videos (`VUID-vkCmdCopyBufferToImage-pRegions-00173`, llvmpipe).
+  The tests that fail are the ones of the shaders of a canvas, and the ones after them that find what they left.
 - Images are decoded by CoreGraphics on macOS (`Image::CreateFromEncoded`) and PNG are encoded by it
   (`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg and libwebp of the system
   (no GIF), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
@@ -1039,6 +1126,24 @@ anymore).
   mouse out of the window. Distances and positions are doubles: `scrollTop` is kept on a pixel of the
   display, what is left is added to the next scroll (`m_ScrollRestX/Y`). No bounce at the ends yet
   (`ROADMAP.md`). On Linux the distance is the notches of SDL (`getScrollWheelStep()`), without gestures.
+  A finger on a touch screen scrolls too (`Interface/TouchScroll`, where the system only says where the fingers are:
+  Linux): SDL makes mouse events of the first finger, which is what an application sees of a touch (a press, a drag);
+  once the finger moved 10 points the gesture is started to ask the frame whether something scrolls that way under
+  it (`InputHandler::getScrollGestures()` tells when it answered, an event being given to the canvases a frame or
+  two after it's pushed). If nothing does it stays a drag. If something does, the press is let go without a click
+  (`JSWindow::mouseClick(..., kMouse_Cancelled)`: a `mouseup` whose `cancelled` is set, `pointercancel` instead of
+  `pointerup` and no `click` in the DOM), the mouse events of that finger stop, and the finger scrolls with the events
+  of a gesture, then of its momentum (the speed of its last 100 ms, which fades by 0.998 a millisecond, until the
+  end of what it scrolls). A finger that comes down on what still moves stops it and presses nothing.
+  A finger isn't a pointer that stays where it was: its scrolls have no wheel event (`kMouseWheel_Type`, the
+  `wheel` of the DOM: the web has none for a finger either, and each one hovers what is under it), and the
+  presses and releases made of it say so (`kMouse_Touch`, `touch` on the event): after the release the DOM
+  hovers nothing (`Display.leave()`, what the mouse leaving the window does). Only the first
+  finger counts; a trackpad isn't one (`SDL_TOUCH_DEVICE_DIRECT`). A finger has no cursor either: the one of the
+  mouse is hidden from the first event of a finger until a mouse moves (`UIInterface::pointedBy()`; a move that
+  comes less than a second after a finger isn't one, the system moves its pointer where a finger is). The
+  compositor has to give the touches: labwc turns them into a mouse when its `<touch mouseEmulation="yes">` says
+  so, and nothing of this runs then.
   `window.scrollWheel(x, y, dx, dy, state, flags)` does what the system does, for tests
   (`tests/dom/display`), since a real wheel can't be driven.
 - Colors of the native contexts are the ones of CSS (`SkiaContext::ParseColor()`): `#rgb`, `#rgba`, `#rrggbb`,
