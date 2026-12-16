@@ -177,6 +177,38 @@ time spent compiling; a cache of the compiled code of a script that can be kept 
 first visit after a start; pointers of 4 bytes in the heap, on a machine with small caches; marking and sweeping
 on the other cores.
 
+### Onde on both engines, on a Mac (2026-12-16)
+
+The first numbers, and not the ones that decide: this Mac is much faster than the processor
+the port is for, and most of what was timed there waits for the display. `~/dev/nidium-demo/onde-vue` as built
+by Vite, the same files for both, window hidden, not heard, a state that starts from nothing (`--probe
+--fresh`); SpiderMonkey is the `touch` branch (what this one started from, plus the HTTP parser). Its own check
+(`check.sh`, 92 checks, a track played through librespot from the audio thread) passes on V8.
+
+| | SpiderMonkey | V8 |
+|---|---:|---:|
+| Process start to the first script of the application, ms (median of 8) | 68 | 59 |
+| ... to Vue mounted (262 kB of modules read, compiled and run: 92 and 87 ms of it) | 160 | 145 |
+| ... to the first frame drawn | 219 | 206 |
+| ... to the records on screen (the library came from Spotify) | 369 | 337 |
+| The same four without a JIT (`NIDIUM_NO_JIT=1`) | 69, 159, 253, 374 | 57, 144, 210, 364 |
+| Peak memory after the start, MB | 399 | 369 |
+| `router.push()` of a page seen before, until Vue is done, ms | 4 to 6 | 2 to 4 |
+| ... until the loop is free again | 12 to 26 | 11 to 14 |
+| The same two, the first visit of the keepers (the page that costs most) | 56, 90 | 44, 84 |
+| A track playing, the records: processor in 12 s, s (60 frames a second for both) | 1.47 | 1.45 |
+| A track playing, the turntable of three.js on WebGPU: the same | 3.29 | 3.25 |
+| three.js drawing the turntable on a GPU that does nothing (`bench/`), ms a frame | 0.066 | 0.062 |
+| ... paced as a display does, a frame every 8 ms | 0.47 | 0.40 |
+| ... without a JIT | 2.48 | 0.64 |
+
+V8 is ahead everywhere it's the engine that is timed, by 5 to 15% at the start and by a third on what Vue
+does for a page; what a frame costs while music plays is the same, the JS being little of it. One thing went the
+other way: the first visit of the page that imports three.js (823 kB) keeps the loop 92 ms where SpiderMonkey
+keeps it 42 and pays 83 in a frame after, the page being settled as soon for both (173 and 181 ms). Without a
+JIT V8 is four times faster on three.js: its interpreter against the one SpiderMonkey has left once its
+baseline interpreter is off too.
+
 ## What else it would bring, what it would cost
 
 Brings: Android and iOS (the roadmap has both waiting on the engine; V8 has an interpreter-only mode, `--jitless`,
