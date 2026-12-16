@@ -359,6 +359,9 @@ nidium_dependency(angle VERSION chromium/8154
 # it has no archive, and its third party sources are other repositories. Built with its
 # own CMake files as one static library (Tint, the WGSL compiler, and abseil are in it),
 # with the Metal backend only : no SPIR-V, no other shading language, no tool.
+# Its abseil gets a namespace of its own (absl::dawn_absl) : V8 has abseil too, another
+# build of the same names, and the linker would keep one function of each for both
+# (the baseline compiler of V8 then crashed in a hash table of the other).
 if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
     if(NOT APPLE)
         message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
@@ -377,7 +380,9 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
         FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
         FETCH_WATCH ${dawn}/fetch.sh
         BUILD_DIR out
-        BUILD "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
+        BUILD "perl -pi -e 's/^(#define ABSL_OPTION_USE_INLINE_NAMESPACE) 0/$1 1/' ../third_party/abseil-cpp/absl/base/options.h"
+              "perl -pi -e 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) head/$1 dawn_absl/' ../third_party/abseil-cpp/absl/base/options.h"
+              "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
               "${cmake_build} --target webgpu_dawn"
         INCLUDES include out/gen/include
         LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
