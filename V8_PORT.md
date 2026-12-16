@@ -1,8 +1,56 @@
 # From SpiderMonkey to V8: what it takes, step by step
 
-Written on 2026-12-15, on the `v8` branch (from `master` at 307b0e6a). Nothing is ported yet: this is the
-survey of the code and the plan. What is said of V8 was checked in the sources of its 15.9 branch unless a
-line says "to prove".
+Written on 2026-12-15, on the `v8` branch (from `master` at 307b0e6a): the survey of the code and the plan. What
+is said of V8 was checked in the sources of its 15.9 branch unless a line says "to prove".
+
+## Where it is (2026-12-16)
+
+The measure on a small processor (step 1) was put off: the implementation is written first, the two engines are
+compared after. Steps 2, 3 and 4 are done on macOS: `cmake --preset server` builds a `nidium-server` on V8
+15.9.128 (a monolith built with the compiler of Xcode, pointer compression, no sandbox), and its 144 tests
+pass, also with `NIDIUM_V8_FLAGS="--gc-interval=300"`. Not done of these steps: the gtest targets, the
+sanitizers, the debug V8, `JSStylo` (with the frontend), `dir2nvfs`. Step 5 is next.
+
+How it was done, for what is left:
+
+- `tools/v8/port.py <files>` rewrites the names and the types of SpiderMonkey as the ones of the binding
+  (it says how many are left), then `cmake --build ... -- -k 0 > log; tools/v8/fixup.py log` applies what the
+  errors of the compiler say, a few rounds, and the rest is by hand. A file is added to `core_sources` when
+  it's converted (`core_sources_not_ported` has the others).
+- A native keeps its shape and its table: `cx` is the isolate, `JSCallArgs` and `JSRval` are classes of nidium,
+  `JS_FN`, `JSFunctionSpec` and `JSPropertySpec` are nidium's (`JSApi.h`). A static native that isn't one of a
+  class goes in a table as `JSNativeCall<fn>`.
+- `JSHeap<T>` is what `JS::Heap` was (a `TracedReference`, traced in `jsTrace()` with `x.trace(trc)`),
+  `JSPersistent<T>` a root (a `Global`).
+
+What turned out otherwise than planned:
+
+- The heap of cppgc is made with incremental marking only (`MarkingType::kIncremental`): with the default,
+  `jsTrace()` runs on the marker threads, and the native objects aren't made for that.
+- Exceptions aren't looked at when the outermost entry ends. V8 gives what nobody caught to the message
+  listener when the depth of calls is back to zero (`JSUtils::ReportUncaught()`, then `_onuncaught` or the
+  console). A native that throws with no JS on the stack reports at once (`JSUtils::Throw()`), unless a
+  `JSAutoCatch` is there: that class is what looking at the pending exception and clearing it was.
+  `JSAutoReport` (a verbose `TryCatch`) is for a call whose exception must not go up to who called.
+- An empty `Local` given as an argument crashes the engine, where a rooted value that was never set was
+  undefined: `JSUtils::CallFunctionValue()` fills them.
+- A native that keeps the JS object of another native alive (a node of a tree and its parent) can't trace
+  `m_Instance`, which is a weak `Global`: the object that is traced by others keeps a `JSHeap` of itself and
+  traces it too (`JSStyleNode::m_Self`). The canvases and their contexts will need the same.
+- Handles: the loop of libapenetwork got hooks around each turn (`ape->turn`), where a `HandleScope` is opened
+  and closed, so a callback of the loop makes handles without a scope of its own.
+- Modules: V8 links a graph in one call and can't wait for a file, so the loader fetches the whole graph
+  first, then links and evaluates. `import.meta.native` is gone.
+- `VM.run()` with a sandbox is a context whose global object has interceptors that ask the object of the user
+  (what `vm` of Node does); with a scope, the code is evaluated by a function that has the scope in its chain.
+- The tests runner used the `Debugger` of SpiderMonkey to know of the exceptions nobody caught: it sets
+  `_onuncaught` now. A test that expects such an exception to be reported says so (`Tests.expectUncaught`).
+- Collections: `maybeGC()` still runs every three seconds while JS runs (a memory pressure notification) and
+  once when idle. Telling V8 the external memory instead is still to do.
+
+Differences an application can see, so far: a function inside a cloned object throws (the function itself is
+still cloned, for `Thread`); the text of error messages and of `error.stack`; `DebuggerCompartment` and the
+`debugger` option of `VM.run()` are gone; `--strict` is a prefix of the script.
 
 ## What there is to port
 

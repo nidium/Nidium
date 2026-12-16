@@ -29,6 +29,7 @@
 
 #include <cppgc/allocation.h>
 #include <cppgc/garbage-collected.h>
+#include <cppgc/heap.h>
 #include <cppgc/visitor.h>
 #include <libplatform/libplatform.h>
 #include <v8-cppgc.h>
@@ -159,10 +160,16 @@ static void Collect(const v8::FunctionCallbackInfo<v8::Value> &args)
 {
     v8::Isolate *isolate = args.GetIsolate();
 
-    isolate->RequestGarbageCollectionForTesting(
-        v8::Isolate::kFullGarbageCollection);
-    isolate->RequestGarbageCollectionForTesting(
-        v8::Isolate::kFullGarbageCollection);
+    /*
+        Without looking for pointers to cells in the native stack : nothing here
+        has one, and a value that looks like one (once in sixty runs) kept a
+        whole cycle alive
+    */
+    for (int i = 0; i < 2; i++) {
+        isolate->RequestGarbageCollectionForTesting(
+            v8::Isolate::kFullGarbageCollection,
+            cppgc::EmbedderStackState::kNoHeapPointers);
+    }
 }
 
 static void Print(const v8::FunctionCallbackInfo<v8::Value> &args)
@@ -277,6 +284,14 @@ int main(int argc, char **argv)
     v8::Isolate::CreateParams params;
     params.array_buffer_allocator
         = v8::ArrayBuffer::Allocator::NewDefaultAllocator();
+
+    /*
+        As nidium makes it : the natives are only traced by the thread of the
+        isolate (with the default they are traced by the marker threads too)
+    */
+    v8::CppHeapCreateParams heapParams({});
+    heapParams.marking_support = cppgc::Heap::MarkingType::kIncremental;
+    params.cpp_heap = v8::CppHeap::Create(platform.get(), heapParams).release();
 
     v8::Isolate *isolate = v8::Isolate::New(params);
     int failures         = 1;
