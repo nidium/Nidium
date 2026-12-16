@@ -154,7 +154,22 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   `display.js` passes (the display and interaction tests, the targets). Left: making it the default, then
   removing from `display.js` and `cascade.js` what it replaces; Linux (Stylo wasn't tried there).
 - **Geometry and observers** (on hold: not to be started without asking). `getBoundingClientRect()`,
-  `ResizeObserver`, `IntersectionObserver`...
+  `ResizeObserver`, `IntersectionObserver`... What an application does without: `offsetX`/`offsetY` of the event on
+  a sheet laid over what is pressed, and `clientWidth`/`clientHeight`.
+- **What a frame costs when little changes** (found, not looked into). Measured on a quad core Cortex-A72 at 60 Hz,
+  in the page of a list of an application, a frame being 8 ms when nothing changes: `scrollTop` set from a script
+  40 ms (a finger that scrolls the same box: 60 frames a second), `top` of one row 16 ms, the text of one row 8 ms,
+  one empty `div` added 13 ms, one of ten `span` 15 ms, a row of the list cloned and added 28 ms. The script is
+  under 2 ms of each. A list that
+  creates its rows while it scrolls can't keep up there; one that moves the same rows and changes their text can.
+- **A box scrolls further under a finger or a wheel than from a script** (found, read in the code, not reproduced
+  alone). The canvas of a box that scrolls stops a wheel or a finger at its content height, which counts what
+  overflows a child (`CanvasHandler::layerize()`: a descendant positioned under the end of its parent, an empty one
+  included); `display.js` works out `scrollHeight`, the limits of `scrollTop` and what it brings back after a layout
+  from `contentOf()`, which counts the boxes of the children only. Where the two differ, a finger goes past what
+  `scrollHeight` says and the next layout brings it back. Seen in a list of an application that left empty rows
+  under its last one: `scrollTop` at 694 where 42 was the most, back to 42, and again. To decide: which of the two
+  is right (a browser counts what overflows, but not an empty box), then one of them asks the other.
 - **The other form controls** (on hold: not to be started without asking). `<select>` (it only shows its value),
   validation, submission.
 - **Text that overflows its line box is cut** (later). A line height smaller than the glyphs (the `h1` of the
@@ -191,6 +206,12 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   the mouse does both.
 - **Scrolling on Linux** (later). SDL gives notches, 64 points each, without gestures nor momentum: Wayland
   has pixel distances and a stop event, libinput the fingers. Nothing was tried on a real display.
+- **Touch screens** (2026-12-14: a finger scrolls, with momentum, `Interface/TouchScroll`; tried with fingers made by
+  uinput on a Raspberry Pi, X11 and Wayland, not with a hand). Left: something that is dragged in what scrolls the same way is scrolled instead (what
+  `touch-action` is for on the web); the touch events of the DOM and of the canvases (`touchstart`..., the code of
+  2017 is still there, unused), several fingers (a pinch); the keyboard of the screen, which comes when nidium
+  starts on Wayland instead of when a field has the focus (`SDL_StartTextInput()` in `createWindow()`); the bounce
+  at the ends.
 
 ## Graphics
 
@@ -214,6 +235,13 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - **Linux keeps a path** (decided). Metal is a choice made at build time: the OpenGL path (Skia on OpenGL, WebGL
   on the OpenGL of the system) must keep building and working. A Vulkan one could replace it there, and Graphite
   could then replace Ganesh.
+- **Vulkan on Linux** (2026-12-14, `NIDIUM_VULKAN`, off by default). 2D, the DOM and the window work (X11, Wayland),
+  and WebGL 1 and 2 with ANGLE on the OpenGL ES of the system (`NIDIUM_WEBGL_ANGLE`, what was drawn is shared as a
+  dma-buf). Left: the shaders of a 2D canvas (a `ShaderLayer` for it: the surface of the canvas would have to be a
+  shared image), the conformance tests of WebGL (`tests/webgl`, not run there), ANGLE with the OpenGL build
+  (sharing with an OpenGL context instead of Vulkan), fences for a driver without implicit synchronization, drawing
+  straight in the images of the swapchain when the whole window changes (the copy then costs more than the
+  drawing), and being the default.
 - **WebGPU on Linux** (later). Dawn is built with its Metal backend only, and `NIDIUM_WEBGPU` is refused out of
   macOS. Dawn has a Vulkan backend; what a canvas draws would be given to Skia as a dma-buf or a Vulkan image
   instead of an IOSurface. To do with the Linux build.
@@ -256,7 +284,8 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
     uniform not found), and four tests of the composition (`Canvas composition`, `Frames are drawn when
     what is displayed changes`, `Window drawn again where it changed`, the two `Canvas without surface`
     ones): the bottom of the window is magenta instead of white, and every frame is drawn when nothing
-    changed.
+    changed. These come from the three WebGL ones, which leave their canvas in the window when they fail:
+    without the tests of WebGL and of the shaders they pass (2026-12-14).
   - `tests/dom/run.sh display`: 162 of 178. The text fields are tested with the keys of macOS (cmd), the
     editing code uses ctrl elsewhere; the fonts differ (Menlo, the height of a line); a hover event and
     two pixels to look at.
@@ -327,6 +356,39 @@ Applications).
   no CMake way to build a module.
 - **An application served over HTTP** (later): not tried since the framework of 2016, which failed to
   `require()` its libraries there, was removed. Its scripts and module scripts did run.
+- **Compressed HTTP bodies** (later). The client sends no `Accept-Encoding` and decodes nothing: a server that
+  compresses anyway gives bytes. zlib is a dependency already (gzip, deflate); brotli and zstd aren't.
+- **An HTTPS server** (later). `HTTPServer` and `WebSocketServer` have no TLS (a `wss://` URL given to
+  `WebSocketServer` listens in clear): libapenetwork has most of the server side (`ape_ssl_init_ctx()` with a
+  certificate and a key, connections accepted with the context of their server), nothing makes that context
+  nor gives it to a server, and it was never run. Until then a reverse proxy.
+- **`Set-Cookie` of a response, for the HTTP client** (later). The headers JS gets are one string per name, the
+  values of a header sent several times joined with `", "`, which can't be split again for cookies (their dates
+  have commas). An array for this one, as `getSetCookie()` of fetch, and maybe a cookie jar.
+- **Bodies as they come** (later). `HTTPServer` gives a request to `onrequest` once it's whole, in memory
+  (`maxBodySize`, 64 MB by default), and the client takes the body of a request as one value: no upload of a
+  file by parts, no progress of what is sent.
+- **A failed `listen()` closes its socket twice** (later; found by the review of 2026-12-15). `APE_socket_listen()`
+  closes the descriptor when `bind()` or `listen()` fails and leaves the socket as it was: `HTTPServer::stop()`
+  (a port that is taken, `new HTTPServer()` throws) then destroys it, which closes the same number again,
+  another thread's file if one was opened meanwhile. `Socket.listen()` leaks the socket instead. To fix in
+  libapenetwork (the socket marked closed, or left to its owner), with its two callers.
+- **A timeout that counts what is sent** (later). The timeout of the HTTP client is the time without anything
+  received: a request whose body takes longer to send than that fails while it's still going out (15 seconds
+  by default; `timeout: 0` for such an upload). libapenetwork doesn't tell when a write went out (`on_drain`
+  is never called), which is also why `HTTPServer` polls a client that doesn't read.
+- **Clients that are slow on purpose** (later). The timeout of `HTTPServer` is about silence: a client that
+  sends a byte every few seconds keeps its connection as long as it wants, and nothing limits how many
+  connections a server has. A deadline for the headers of a request, and a number of connections.
+- **`onrequest` that is asynchronous** (to decide). An `async` handler that throws after its first `await`
+  rejects a promise nobody looks at: the response stays open until the client leaves. The promise it returns
+  could be followed, and answered 500 when it's rejected and nothing was sent.
+- **`fetch()`** (later; `docs/apps/from-the-browser.md` says there is none). The client has what it needs now
+  (methods, redirections, bodies of any type, a callback that gets the errors): a `fetch()` in JS over `HTTP`,
+  with `Response`, `Headers` and `AbortSignal`, without streams.
+- **The gtest files that aren't built** (later): `tests/gunittest/httpserver.cpp`, `jshttp.cpp`, `filestream.cpp`,
+  `jsprocess.cpp`, `jswebsocket.cpp`, `jswebsocketclient.cpp` are from 2016 and not in its `CMakeLists.txt`. To
+  port or to remove.
 - **The body of an HTTP error is delivered as content** (later). `HTTPStream` gives the body of a 404 like any
   other (`getStatusCode()` tells): a missing `<script src>` of an application served over HTTP is executed as a
   script.
