@@ -48,6 +48,11 @@ if [ ! -x gn/out/gn ]; then
     )
 fi
 
+# A header that uses size_t with what <new> declares of it : the C++ library of clang
+# does, the one of GCC only has std::size_t there
+header=third_party/partition_alloc/src/partition_alloc/internal_allocator_forward.h
+grep -q '<cstddef>' $header || perl -pi -e 's/^#include <new>$/#include <cstddef>\n#include <new>/' $header
+
 # What gclient writes from DEPS (gclient_gn_args), only read for Android
 {
     ndk=$(sed -nE "s/^  'android_ndk_version': Str\('([^']*)'\),.*/\1/p" DEPS)
@@ -117,8 +122,10 @@ mkdir -p "$OUT"
     echo 'use_sysroot = false'
     echo 'treat_warnings_as_errors = false'
     echo 'fatal_linker_warnings = false'
-    # The build files give options only the clang of Chromium has
-    echo "cc_wrapper = \"$TOOLS/cc.sh\""
+    # The build files give options only the clang of Chromium has. The wrapper is
+    # named with what it is made of : when it changes the commands do, and ninja
+    # compiles everything again
+    echo "cc_wrapper = \"env NIDIUM_CC=$(cksum < "$TOOLS/cc.sh" | cut -d' ' -f1) $TOOLS/cc.sh\""
     # No Rust : Temporal and the ICU4X implementations of Intl are crates
     echo 'enable_rust = false'
     echo 'v8_enable_temporal_support = false'
