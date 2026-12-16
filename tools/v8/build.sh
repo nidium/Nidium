@@ -61,6 +61,33 @@ clang_version=$(basename "$resource")
 clang_base=$(cd "$resource/../../.." && pwd -P)
 test -x "$clang_base/bin/clang++"
 
+if [ "$(uname -s)" = "Linux" ]; then
+    # A directory laid out as the clang of Chromium, made of links to the compiler of
+    # the system :
+    # - the build files look for its runtime library in lib/<target>/libclang_rt.builtins.a,
+    #   and the one of a distribution is lib/linux/libclang_rt.builtins-<cpu>.a ;
+    # - assembly files are compiled without the wrapper (cc.sh) : clang and clang++
+    #   are scripts that go through it.
+    builtins=$(clang --rtlib=compiler-rt -print-libgcc-file-name)
+    test -f "$builtins"
+    layout=$SRC/out/clang
+    rtdir=$layout/lib/clang/$clang_version/lib/$(uname -m)-unknown-linux-gnu
+    rm -rf "$layout"
+    mkdir -p "$rtdir" "$layout/bin"
+    ln -s "$builtins" "$rtdir/libclang_rt.builtins.a"
+    for tool in "$clang_base"/bin/*; do
+        name=$(basename "$tool")
+        case $name in
+            clang | clang++)
+                printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$TOOLS/cc.sh" "$tool" > "$layout/bin/$name"
+                chmod +x "$layout/bin/$name"
+                ;;
+            *) ln -s "$tool" "$layout/bin/$name" ;;
+        esac
+    done
+    clang_base=$layout
+fi
+
 mkdir -p "$OUT"
 {
     if [ "$MODE" = "debug" ]; then

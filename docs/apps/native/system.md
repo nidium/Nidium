@@ -164,7 +164,7 @@ const db = new DB("data/cache");
 
 A shared library made with `NIDIUM_JS_REGISTER_MODULE()` (a `.dylib` on macOS, a `.so` on Linux) is imported by its
 path: `import { hello } from "./libhello.dylib"`, or `await import(...)`. What it registers is the default export, and
-its properties are named exports. It must be built against this version of nidium and SpiderMonkey.
+its properties are named exports. It must be built against this version of nidium and of its JavaScript engine.
 
 ## Thread
 
@@ -229,8 +229,7 @@ the last expression. A sandbox isolates names, not resources: it's not a securit
 
 ## Native code: ctypes
 
-`ctypes` (js-ctypes, the FFI of SpiderMonkey) is a global: an application can open a shared library and call its
-C functions.
+`ctypes` is a global: an application can open a shared library and call its C functions.
 
 ```javascript
 import OS from "OS";
@@ -240,8 +239,24 @@ const getpid = libc.declare("getpid", ctypes.default_abi, ctypes.int32_t);
 getpid();
 ```
 
-It's the same API as in old Firefox extensions (`ctypes.int32_t`, `StructType`, `PointerType`...). A wrong
-declaration crashes the process.
+`declare(name, ctypes.default_abi, returnType, ...argumentTypes)` gives a function. A wrong declaration crashes
+the process. A function keeps its library open as long as it exists; after `library.close()` the functions that
+were declared throw.
+
+| | |
+|---|---|
+| numbers | `bool`, `char`, `short`, `int`, `long`, `long_long` and their `unsigned_` versions, `int8_t` to `uint64_t`, `size_t`, `ssize_t`, `intptr_t`, `uintptr_t`, `float`, `double`. A number that doesn't fit its type wraps, as a cast of C does. The integers of 64 bits are numbers too: exact up to 2^53 |
+| `void_t` | what a function that returns nothing returns |
+| `voidptr_t`, `type.ptr` | a pointer. One that is returned is an object: `isNull()`, `readString()` (the UTF-8 text it points to, up to its zero), and it can be given back to a function as it is |
+| `type.array(n)` | `new (ctypes.int32_t.array(16))()` is a typed array of 16 elements, with `address()` |
+
+What can be given for a pointer: a pointer a function returned, `null`, a typed array, an `ArrayBuffer` or a
+`DataView` (the address of its bytes: the function reads and writes them in place), and a string for a pointer
+to `char` (its UTF-8 text with a zero after it, which only lasts for the call).
+
+The names are the ones of js-ctypes, the FFI of old Firefox extensions, of which this is a part: there is no
+`StructType` (lay a structure out in an `ArrayBuffer` with a `DataView`), no callback (a C function can't call
+JavaScript back), no function with a variable number of arguments (`printf`), and one ABI.
 
 Random bytes for secrets, since there is no `crypto.getRandomValues()` (reading `/dev/urandom` with `File`
 doesn't work, see [files.md](files.md#pitfalls)):
@@ -250,9 +265,8 @@ doesn't work, see [files.md](files.md#pitfalls)):
 // macOS; on Linux, getrandom(buf, size, 0) of libc.so.6 does the same
 const libc = ctypes.open("libSystem.dylib");
 const fill = libc.declare("arc4random_buf", ctypes.default_abi, ctypes.void_t, ctypes.voidptr_t, ctypes.size_t);
-const buf = new (ctypes.uint8_t.array(16))();
-fill(buf.address(), 16);
-const bytes = Uint8Array.from({ length: 16 }, (_, i) => buf[i]);
+const bytes = new Uint8Array(16);
+fill(bytes, bytes.length);
 ```
 
 ## Errors
