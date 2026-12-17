@@ -10,12 +10,14 @@
 #include <pthread.h>
 
 #include <atomic>
+#include <string>
 #include <vector>
 
 #include <ape_netlib.h>
 #include "Core/SharedMessages.h"
 
 #include "AV.h"
+#include "AudioDevice.h"
 
 namespace Nidium {
 namespace AV {
@@ -84,6 +86,16 @@ public:
     void bufferData();
     /* Starts the output device. 0 when it plays */
     int openOutput();
+    /*
+        Plays on this device (an id of AudioDevice, nothing for the default
+        one), now or once the output is opened. The graph goes on ; the one
+        there was is kept when this one can't be opened.
+    */
+    AudioError setOutputDevice(const std::string &device);
+    const std::string &getOutputDevice() const
+    {
+        return m_DeviceId;
+    }
     AudioNode *addSource(AudioNode *source, bool externallyManaged);
     void removeSource(AudioSource *source);
     AudioNode *createNode(Audio::Node node, int input, int ouput);
@@ -143,6 +155,8 @@ private:
     /* The device. Null when the system has none */
     AudioOutput *m_Device;
     bool m_DeviceOpened = false;
+    std::string m_DeviceId;
+    AudioError openDevice(const std::string &device);
     /* The members below that are atomic are set by one thread and read by others */
     std::atomic<float> m_volume;
     /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */

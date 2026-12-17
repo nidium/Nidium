@@ -90,6 +90,8 @@
 	<string>Copyright © 2017 nidium.com - All rights reserved.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>An application that runs in nidium wants to listen to the microphone.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

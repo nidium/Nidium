@@ -351,16 +351,59 @@ int Audio::openOutput()
         return 0;
     }
 
-    if (!m_Device->open(m_OutputParameters->m_Channels,
-                        m_OutputParameters->m_SampleRate,
-                        m_OutputParameters->m_FramesPerBuffer,
-                        &Audio::OutputCallback, this)) {
+    /* One that was chosen and isn't there anymore : better the default one than silence */
+    if (this->openDevice(m_DeviceId) != AudioError::kNone
+        && (m_DeviceId.empty() || this->openDevice("") != AudioError::kNone)) {
         return 2;
     }
 
     m_DeviceOpened = true;
 
     return 0;
+}
+
+AudioError Audio::openDevice(const std::string &device)
+{
+    return m_Device->open(device, m_OutputParameters->m_Channels,
+                          m_OutputParameters->m_SampleRate,
+                          m_OutputParameters->m_FramesPerBuffer,
+                          &Audio::OutputCallback, this);
+}
+
+AudioError Audio::setOutputDevice(const std::string &device)
+{
+    AudioError error = AudioError::kNone;
+
+    if (device == m_DeviceId) {
+        return error;
+    }
+
+    /* Before anything stops. ALSA has an empty list while the device plays : opening it tells, then */
+    if (!device.empty()) {
+        std::vector<AudioDevice> list = AudioDevice::List(false);
+
+        if (!list.empty()
+            && std::none_of(list.begin(), list.end(),
+                            [&](const AudioDevice &known) { return known.id == device; })) {
+            return AudioError::kNotFound;
+        }
+    }
+
+    /* What waits in the ring buffer is played by the next one */
+    if (error == AudioError::kNone && m_DeviceOpened) {
+        m_Device->close();
+        error = this->openDevice(device);
+
+        if (error != AudioError::kNone && this->openDevice(m_DeviceId) != AudioError::kNone) {
+            m_DeviceOpened = this->openDevice("") == AudioError::kNone;
+        }
+    }
+
+    if (error == AudioError::kNone) {
+        m_DeviceId = device;
+    }
+
+    return error;
 }
 
 /*

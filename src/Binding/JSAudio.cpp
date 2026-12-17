@@ -5,6 +5,7 @@
 */
 #include "Frontend/Context.h"
 #include "Binding/JSAudio.h"
+#include "Binding/JSAudioInput.h"
 #include "Binding/JSAudioNode.h"
 
 using namespace Nidium::AV;
@@ -12,10 +13,120 @@ using namespace Nidium::AV;
 namespace Nidium {
 namespace Binding {
 
+// {{{ Devices
+struct JSAudio::DeviceList
+{
+    DeviceList(JSContext *cx, JS::HandleObject promise, bool input)
+        : promise(cx, promise), input(input)
+    {
+    }
+
+    JS::PersistentRootedObject promise;
+    const bool input;
+    std::vector<AV::AudioDevice> found;
+};
+
+JSAudio::~JSAudio()
+{
+    this->cancelTasks();
+    this->cleanupMessages();
+}
+
+/* The system is asked by a worker : it can take a while, with a server of sound that starts */
+bool JSAudio::listDevices(JSContext *cx, JS::CallArgs &args, bool input)
+{
+    JS::RootedObject promise(cx, JS::NewPromiseObject(cx, nullptr));
+
+    if (!promise) {
+        return false;
+    }
+
+    Core::Task *task = new Core::Task();
+
+    task->m_Args[0].set(new DeviceList(cx, promise, input));
+    task->setFunction([](Core::Task *task) {
+        DeviceList *list = static_cast<DeviceList *>(task->m_Args[0].toPtr());
+
+        list->found = AV::AudioDevice::List(list->input);
+
+        /* The list has a root : if nobody reads the message anymore, the engine is being stopped and releases it */
+        task->getObject()->postMessage(list, 0);
+    });
+    task->setDisposer([](Core::Task *task) {
+        delete static_cast<DeviceList *>(task->m_Args[0].toPtr());
+    });
+    this->addTask(task);
+
+    args.rval().setObject(*promise);
+
+    return true;
+}
+
+void JSAudio::onMessage(const Core::SharedMessages::Message &msg)
+{
+    JSContext *cx = m_Cx;
+    JSAutoEntry entry(cx);
+    std::unique_ptr<DeviceList> list(static_cast<DeviceList *>(msg.dataPtr()));
+    JS::RootedObject array(cx, JS::NewArrayObject(cx, 0));
+
+    for (size_t i = 0; array && i < list->found.size(); i++) {
+        const AV::AudioDevice &found = list->found[i];
+        JSObjectBuilder device(cx);
+        JS::RootedString id(cx, JSUtils::NewString(cx, found.id.c_str(), found.id.size()));
+        JS::RootedString name(cx, JSUtils::NewString(cx, found.name.c_str(), found.name.size()));
+
+        JS::RootedValue isDefault(cx, JS::BooleanValue(found.isDefault));
+
+        if (!id || !name) {
+            break;
+        }
+
+        device.set("id", JS::HandleString(id));
+        device.set("name", JS::HandleString(name));
+        device.set("default", JS::HandleValue(isDefault));
+        device.set("channels", static_cast<int32_t>(found.channels));
+        device.set("sampleRate", static_cast<int32_t>(found.sampleRate));
+
+        JS::RootedValue value(cx, device.jsval());
+
+        if (!JS_SetElement(cx, array, i, value)) {
+            break;
+        }
+    }
+
+    JS::RootedValue value(cx, JS::ObjectOrNullValue(array));
+
+    JS::ResolvePromise(cx, list->promise, value);
+}
+
+void JSAudio::onMessageLost(const Core::SharedMessages::Message &msg)
+{
+    delete static_cast<DeviceList *>(msg.dataPtr());
+}
+
+bool JSAudio::JS_getInputs(JSContext *cx, JS::CallArgs &args)
+{
+    return this->listDevices(cx, args, true);
+}
+
+bool JSAudio::JS_getOutputs(JSContext *cx, JS::CallArgs &args)
+{
+    return this->listDevices(cx, args, false);
+}
+
+bool JSAudio::JS_openInput(JSContext *cx, JS::CallArgs &args)
+{
+    return JSAudioInput::Open(cx, args);
+}
+// }}}
+
 JSFunctionSpec *JSAudio::ListMethods()
 {
     static JSFunctionSpec funcs[] = {
         CLASSMAPPER_FN(JSAudio, getContext, 0),
+        CLASSMAPPER_FN(JSAudio, getInputs, 0),
+        CLASSMAPPER_FN(JSAudio, getOutputs, 0),
+        CLASSMAPPER_FN(JSAudio, openInput, 0),
         JS_FS_END
     };
 
@@ -32,6 +143,7 @@ void JSAudio::RegisterAllObjects(JSContext *cx)
 {
     JSAudio::RegisterObject(cx);
     JSAudioContext::RegisterObject(cx);
+    JSAudioInput::RegisterObject(cx);
     JSAudioNodeGain::RegisterObject(cx);
     JSAudioNodeBuffers::RegisterObject(cx);
     JSAudioNodeStereoEnhancer::RegisterObject(cx);

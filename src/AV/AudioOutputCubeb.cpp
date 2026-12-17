@@ -8,10 +8,12 @@
 #include <string.h>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 
 #include <cubeb/cubeb.h>
 
+#include "AudioCubeb.h"
 #include "Core/Utils.h"
 
 namespace Nidium {
@@ -73,17 +75,26 @@ public:
         return static_cast<int>(rate);
     }
 
-    bool open(int channels,
-              int sampleRate,
-              int latencyFrames,
-              Callback callback,
-              void *user) override
+    AudioError open(const std::string &device,
+                    int channels,
+                    int sampleRate,
+                    int latencyFrames,
+                    Callback callback,
+                    void *user) override
     {
         cubeb_stream_params params;
-        uint32_t lowest = 0;
+        cubeb_stream *stream = nullptr;
+        uint32_t lowest      = 0;
+        bool found           = false;
 
         if (m_Stream) {
-            return false;
+            return AudioError::kFailed;
+        }
+
+        cubeb_devid wanted = AudioCubeb_Device(m_Context, false, device, &found);
+
+        if (!found) {
+            return AudioError::kNotFound;
         }
 
         m_Callback   = callback;
@@ -106,44 +117,55 @@ public:
             latencyFrames = static_cast<int>(lowest);
         }
 
-        int error = cubeb_stream_init(m_Context, &m_Stream, "nidium", nullptr,
-                                      nullptr, nullptr, &params, latencyFrames,
+        int error = cubeb_stream_init(m_Context, &stream, "nidium", nullptr,
+                                      nullptr, wanted, &params, latencyFrames,
                                       &CubebOutput::OnData,
                                       &CubebOutput::OnState, this);
 
         if (error != CUBEB_OK) {
             ndm_logf(NDM_LOG_ERROR, "Audio",
                      "cubeb : failed to open the output (%d)", error);
-            m_Stream = nullptr;
 
-            return false;
+            return AudioError::kFailed;
         }
 
-        error = cubeb_stream_start(m_Stream);
+        error = cubeb_stream_start(stream);
 
         if (error != CUBEB_OK) {
             ndm_logf(NDM_LOG_ERROR, "Audio",
                      "cubeb : failed to start the output (%d)", error);
-            cubeb_stream_destroy(m_Stream);
-            m_Stream = nullptr;
+            cubeb_stream_destroy(stream);
 
-            return false;
+            return AudioError::kFailed;
         }
 
-        return true;
+        std::lock_guard<std::mutex> lock(m_Lock);
+
+        m_Stream = stream;
+
+        return AudioError::kNone;
     }
 
     void close() override
     {
-        if (m_Stream) {
-            cubeb_stream_stop(m_Stream);
-            cubeb_stream_destroy(m_Stream);
+        cubeb_stream *stream;
+
+        {
+            std::lock_guard<std::mutex> lock(m_Lock);
+
+            stream   = m_Stream;
             m_Stream = nullptr;
+        }
+
+        if (stream) {
+            cubeb_stream_stop(stream);
+            cubeb_stream_destroy(stream);
         }
     }
 
     double latency() override
     {
+        std::lock_guard<std::mutex> lock(m_Lock);
         uint32_t frames = 0;
 
         if (m_Stream == nullptr) {
@@ -197,6 +219,8 @@ private:
 
     cubeb *m_Context       = nullptr;
     cubeb_stream *m_Stream = nullptr;
+    /* For m_Stream : the threads of the sources ask the latency while the device is changed */
+    std::mutex m_Lock;
     Callback m_Callback    = nullptr;
     void *m_User           = nullptr;
     int m_SampleRate       = 0;

@@ -109,6 +109,7 @@ if (args["file"]) {
     if (args["frontend"]) {
         Suites = Suites.concat([
             'AV/AudioContext.js',
+            'AV/AudioInput.js',
             'AV/SourceNode.js',
             'AV/CustomeNode.js',
             'AV/CustomSourceNode.js',

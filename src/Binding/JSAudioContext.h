@@ -90,6 +90,7 @@ protected:
     NIDIUM_DECL_JSCALL(connect);
     NIDIUM_DECL_JSCALL(disconnect);
     NIDIUM_DECL_JSCALL(pFFT);
+    NIDIUM_DECL_JSCALL(setSinkId);
 
     NIDIUM_DECL_JSGETTERSETTER(volume);
     NIDIUM_DECL_JSGETTER(bufferSize);
@@ -98,9 +99,12 @@ protected:
     NIDIUM_DECL_JSGETTER(latency);
     NIDIUM_DECL_JSGETTER(underruns);
     NIDIUM_DECL_JSGETTER(backend);
+    NIDIUM_DECL_JSGETTER(sinkId);
 
 private:
     static JSAudioContext *m_Ctx;
+    /* The output that was chosen : the next context has it too */
+    static std::string m_SinkId;
 
     JSAudioNodeTarget *m_Target = nullptr;
     NodeListItem *m_Nodes       = nullptr;

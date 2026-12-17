@@ -348,6 +348,7 @@ endif()
 if(NIDIUM_AUDIO)
     target_sources(nidiumfrontend PRIVATE
         AV/Audio.cpp
+        AV/AudioInput.cpp
         AV/AudioNode.cpp
         AV/AudioNodeDelay.cpp
         AV/AudioNodeGain.cpp
@@ -356,16 +357,21 @@ if(NIDIUM_AUDIO)
 
         Binding/JSAudio.cpp
         Binding/JSAudioContext.cpp
+        Binding/JSAudioInput.cpp
         Binding/JSAudioNode.cpp
         Binding/JSAV.cpp
         Binding/JSVideo.cpp
 
         Graphics/VideoFrameImage.cpp)
-    # The file of the library that plays the sound
+    # The files of the library that plays the sound, and listens
     if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
-        target_sources(nidiumfrontend PRIVATE AV/AudioOutputCubeb.cpp)
+        target_sources(nidiumfrontend PRIVATE AV/AudioInputCubeb.cpp AV/AudioOutputCubeb.cpp)
     else()
-        target_sources(nidiumfrontend PRIVATE AV/AudioOutputPortAudio.cpp)
+        target_sources(nidiumfrontend PRIVATE AV/AudioInputPortAudio.cpp AV/AudioOutputPortAudio.cpp)
+    endif()
+    if(APPLE)
+        target_sources(nidiumfrontend PRIVATE AV/AudioPermission.mm)
+        target_link_libraries(nidiumfrontend PUBLIC "-framework AVFoundation" "-framework Foundation")
     endif()
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
     target_link_libraries(nidiumfrontend PUBLIC

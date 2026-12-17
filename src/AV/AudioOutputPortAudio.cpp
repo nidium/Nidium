@@ -5,6 +5,8 @@
 */
 #include "AudioOutput.h"
 
+#include <atomic>
+
 #include <portaudio.h>
 
 #include "Core/Utils.h"
@@ -51,17 +53,35 @@ public:
         return info ? static_cast<int>(info->defaultSampleRate) : 0;
     }
 
-    bool open(int channels,
-              int sampleRate,
-              int latencyFrames,
-              Callback callback,
-              void *user) override
+    AudioError open(const std::string &device,
+                    int channels,
+                    int sampleRate,
+                    int latencyFrames,
+                    Callback callback,
+                    void *user) override
     {
-        PaDeviceIndex index;
+        PaDeviceIndex index = paNoDevice;
         PaStreamParameters params;
 
-        if (m_Stream || !this->device(&index)) {
-            return false;
+        if (m_Stream) {
+            return AudioError::kFailed;
+        }
+
+        if (device.empty()) {
+            this->device(&index);
+        }
+
+        /* Its id is its name, see AudioDevice::List() */
+        for (PaDeviceIndex i = 0; !device.empty() && index == paNoDevice && i < Pa_GetDeviceCount(); i++) {
+            const PaDeviceInfo *info = Pa_GetDeviceInfo(i);
+
+            if (info->maxOutputChannels > 0 && device == info->name) {
+                index = i;
+            }
+        }
+
+        if (index == paNoDevice) {
+            return AudioError::kNotFound;
         }
 
         m_Callback = callback;
@@ -89,14 +109,14 @@ public:
                      Pa_GetErrorText(error));
             this->close();
 
-            return false;
+            return AudioError::kFailed;
         }
 
         const PaStreamInfo *info = Pa_GetStreamInfo(m_Stream);
 
         m_Latency = info ? info->outputLatency : 0;
 
-        return true;
+        return AudioError::kNone;
     }
 
     void close() override
@@ -154,7 +174,8 @@ private:
     Callback m_Callback = nullptr;
     void *m_User        = nullptr;
     int m_Channels      = 0;
-    double m_Latency    = 0;
+    /* Read by the threads of the sources */
+    std::atomic<double> m_Latency{ 0 };
     bool m_Initialized  = false;
 };
 // }}}

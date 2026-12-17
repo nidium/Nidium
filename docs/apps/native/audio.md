@@ -16,6 +16,7 @@ Audio exists in the frontend only (`nidium.app`, `bin-linux/nidium`). `nidium-se
 - [JavaScript nodes on the audio thread](#javascript-nodes-on-the-audio-thread)
 - [Clock and latency](#clock-and-latency)
 - [Output, muting and backends](#output-muting-and-backends)
+- [The microphone](#the-microphone)
 - [What it costs](#what-it-costs)
 - [Testing without hearing](#testing-without-hearing)
 - [Compared with the Web Audio API](#compared-with-the-web-audio-api)
@@ -55,11 +56,16 @@ Properties of `AudioContext`:
 | `latency` | read only | seconds between a block leaving the graph and its sound: what waits in nidium plus what the device says it takes. About 0.11 s with the speakers of a display, mostly the device. 0 until the output is opened |
 | `underruns` | read only | how many times the device got less than it asked for while a source played: a gap you can count in a test |
 | `backend` | read only | `"cubeb/audiounit-rust"` on macOS (the default build), `"cubeb/audiounit"` with the older C++ backend, `"cubeb/<name>"` on Linux (PulseAudio, ALSA...), `"portaudio"` with the PortAudio build |
+| `sinkId` | read only | the id of the output that was chosen with `setSinkId()`, `""` for the default one |
 | `volume` | read/write | master gain applied to what goes to the device (1 by default) |
 
 Methods:
 
 - `createNode(type, inputs, outputs)`: see below.
+- `setSinkId(id)`: plays on this output, the `id` of one of `await Audio.getOutputs()`, or on the default one
+  (`""`). It gives a promise, and the graph goes on. It's rejected with `NotFoundError` or `NotReadableError`, and
+  the output there was is kept. The choice holds for the contexts that come after, not for the next launch. With
+  PulseAudio or PipeWire, the sound of an output that is unplugged goes to the default one.
 - `connect(a, b)`, `disconnect(a, b)`: see below.
 - `pFFT(x, y, n, dir)`: an in-place FFT on two `Float64Array` (real and imaginary parts, same length). `n` is a
   power of two from 32 to 4096, at most the length of the arrays. `dir` 1 is the forward transform (scaled by
@@ -347,6 +353,51 @@ device part doesn't change.
 - The library behind is cubeb (the audio output of Firefox) by default; PortAudio is an option of the build.
   cubeb follows the default device when it changes; PortAudio doesn't. `dsp.backend` tells which one runs.
 
+## The microphone
+
+```js
+const mic = await Audio.openInput({ sampleRate: 16000, frames: 320 });
+
+mic.addEventListener("data", ({ samples }) => { /* a Float32Array, between -1 and 1 */ });
+mic.addEventListener("lost", () => { /* it stopped by itself */ });
+mic.close();
+```
+
+It has nothing to do with the graph: no context is needed, and it works when nothing plays. The samples come to the
+main thread, in blocks that are all the same size.
+
+`Audio.getInputs()` and `Audio.getOutputs()` give a promise of what the machine has:
+`[{ id, name, default, channels, sampleRate }]`. They don't ask the user anything.
+
+Options of `openInput()`, all of them optional:
+
+| option | default | |
+|---|---|---|
+| `device` | the default microphone | the `id` of one of `getInputs()` |
+| `channels` | 1 | 1 to 8. More than one: the samples are interleaved |
+| `sampleRate` | the one of the device | 8000 to 96000, converted when the device has another |
+| `frames` | 20 ms | 16 to 96000: the size of a block, per channel |
+
+The promise is rejected with a `DOMException`, whose names are the ones of `getUserMedia()`: `NotFoundError` (no
+microphone, or none with this id), `NotAllowedError` (the user or the system refused), `NotReadableError` (it
+doesn't start); or with an `Error` for an invalid option.
+
+An `AudioInput` has `device`, `name`, `channels`, `sampleRate`, `frames`, `closed`, `latency` (seconds, 0 when the
+system doesn't tell: PulseAudio and PipeWire don't) and `dropped`: the frames that were lost because the main thread
+was busy for more than four seconds. Before that nothing is lost, the blocks come late and all at once. A microphone
+stays open until `close()`, even when nothing refers to it.
+
+- **macOS** asks the user the first time. An application in its own bundle needs `NSMicrophoneUsageDescription` in its
+  `Info.plist` (the one of nidium has it); without it `openInput()` is rejected. From a terminal, the terminal is what
+  is allowed.
+- **Linux**: nothing is asked. A block can wait for up to 40 ms. With PulseAudio or PipeWire, the server gives another
+  source when the microphone is unplugged: `lost` is only for a server that went. What an output plays can be listened
+  to with the id of the output and `.monitor`, which isn't in the list.
+- The echo of what the application plays isn't removed.
+
+For the tests there are microphones that need neither a device nor a permission: `test:tone` (440 Hz, at half of the
+range), `test:lost` (unplugged after 0.2 s) and `test:denied`.
+
 ## What it costs
 
 - Each `source` node that has a file open has its own decode thread, which fills a ring buffer and sleeps when it
@@ -398,8 +449,8 @@ This is not `window.AudioContext` of browsers. What differs:
 - Node types: source (from a file or URL), custom source, custom (JS), gain, delay (an echo with feedback), stereo
   enhancer, target. Not there: oscillators, biquad filters, convolver, compressor, panner and spatialization,
   analyser (use a custom node and `pFFT()`), `AudioBuffer` and `decodeAudioData()`, `AudioParam` automation
-  (`setValueAtTime()`, ramps: parameters change at block boundaries), `OfflineAudioContext`, media stream and
-  microphone input, `AudioWorklet` (custom nodes play that role, with another API).
+  (`setValueAtTime()`, ramps: parameters change at block boundaries), `OfflineAudioContext`, media streams (the
+  microphone isn't a node: see `Audio.openInput()`), `AudioWorklet` (custom nodes play that role, with another API).
 - Parameters are set with `node.set()`, not properties.
 - A source plays a file itself: it is a streaming player (open, play, pause, seek), not a buffer source.
 

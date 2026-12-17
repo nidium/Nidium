@@ -6,11 +6,15 @@
 #ifndef av_audiooutput_h__
 #define av_audiooutput_h__
 
+#include <string>
+
+#include "AV/AudioDevice.h"
+
 namespace Nidium {
 namespace AV {
 
 /*
-    Where the sound goes : the default output device of the system, through
+    Where the sound goes : an output device of the system, through
     the library nidium was built with (NIDIUM_AUDIO_BACKEND : cubeb or
     PortAudio, one file each, AudioOutput*.cpp). It's the only code that
     knows about it.
@@ -46,13 +50,16 @@ public:
     /*
         Opens the device and starts it. |latencyFrames| is what is wished
         between a sample given and a sample heard : the device does what
-        it can, latency() tells. Once per object.
+        it can, latency() tells. |device| is an id of AudioDevice, or nothing
+        for the default one, which is followed when it changes. It can be
+        opened again once it was closed.
     */
-    virtual bool open(int channels,
-                      int sampleRate,
-                      int latencyFrames,
-                      Callback callback,
-                      void *user) = 0;
+    virtual AudioError open(const std::string &device,
+                            int channels,
+                            int sampleRate,
+                            int latencyFrames,
+                            Callback callback,
+                            void *user) = 0;
 
     /* Stops : the callback isn't called anymore once it returned */
     virtual void close() = 0;

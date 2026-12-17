@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSAudioContext.h"
+#include "Binding/JSAudioInput.h"
 #include "Binding/JSAudioNode.h"
 #include "Binding/JSConsole.h"
 
@@ -18,6 +19,7 @@ namespace Nidium {
 namespace Binding {
 
 JSAudioContext *JSAudioContext::m_Ctx = nullptr;
+std::string JSAudioContext::m_SinkId;
 
 static JSClass Global_AudioThread_class
     = { "_GLOBALAudioThread", JSCLASS_GLOBAL_FLAGS, &JS::DefaultGlobalClassOps };
@@ -57,6 +59,10 @@ JSAudioContext *JSAudioContext::GetContext(JSContext *cx,
         return NULL;
     }
 
+    if (!m_SinkId.empty()) {
+        audio->setOutputDevice(m_SinkId);
+    }
+
     return new JSAudioContext(cx, audio);
 }
 
@@ -94,6 +100,49 @@ bool JSAudioContext::JS_run(JSContext *cx, JS::CallArgs &args)
                          static_cast<void *>(funStr));
 
     return true;
+}
+
+/* As the one of the Web Audio API : "" is the default output. The device is opened here, as the target node does */
+bool JSAudioContext::JS_setSinkId(JSContext *cx, JS::CallArgs &args)
+{
+    JSAutoByteString id;
+
+    if (!args[0].isString()) {
+        JS_ReportErrorUTF8(cx, "setSinkId() : the id of one of Audio.getOutputs() is expected");
+        return JSAudio_ReturnRejected(cx, args);
+    }
+
+    JS::RootedString string(cx, args[0].toString());
+
+    if (!id.encodeUtf8(cx, string)) {
+        return false;
+    }
+
+    AudioError error = m_Audio->setOutputDevice(id.ptr());
+
+    if (error != AudioError::kNone) {
+        JSAudio_Throw(cx, error, false);
+        return JSAudio_ReturnRejected(cx, args);
+    }
+
+    m_SinkId = id.ptr();
+
+    JS::RootedObject promise(cx, JS::NewPromiseObject(cx, nullptr));
+
+    if (!promise || !JS::ResolvePromise(cx, promise, JS::UndefinedHandleValue)) {
+        return false;
+    }
+
+    args.rval().setObject(*promise);
+
+    return true;
+}
+
+bool JSAudioContext::JSGetter_sinkId(JSContext *cx, JS::MutableHandleValue vp)
+{
+    const std::string &id = m_Audio->getOutputDevice();
+
+    return JSUtils::StrToJsval(cx, id.c_str(), id.size(), vp, "utf8");
 }
 
 bool JSAudioContext::JS_load(JSContext *cx, JS::CallArgs &args)
@@ -580,6 +629,7 @@ JSFunctionSpec *JSAudioContext::ListMethods()
             CLASSMAPPER_FN(JSAudioContext, connect, 2),
             CLASSMAPPER_FN(JSAudioContext, disconnect, 2),
             CLASSMAPPER_FN(JSAudioContext, pFFT, 2),
+            CLASSMAPPER_FN(JSAudioContext, setSinkId, 1),
 
             JS_FS_END };
 
@@ -596,6 +646,7 @@ JSPropertySpec *JSAudioContext::ListProperties()
             CLASSMAPPER_PROP_G(JSAudioContext, latency),
             CLASSMAPPER_PROP_G(JSAudioContext, underruns),
             CLASSMAPPER_PROP_G(JSAudioContext, backend),
+            CLASSMAPPER_PROP_G(JSAudioContext, sinkId),
 
             JS_PS_END };
 
