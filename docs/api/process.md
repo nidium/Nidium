@@ -77,7 +77,7 @@ Nothing runs after it: what was written on the standard output is flushed, the t
 process.exit(1);
 ```
 
-See also: [`Globals.process`](globals.md#process), [`setSignalHandler()`](#setsignalhandler)
+See also: [`Globals.process`](globals.md#process)
 
 ### getOwner()
 
@@ -102,7 +102,7 @@ Who runs the process.
 NidiumProcess.setOwner('daemon', 'www-data');
 ```
 
-See also: [`Globals.process`](globals.md#process), [`setOwner()`](#setowner)
+See also: [`Globals.process`](globals.md#process)
 
 ### setOwner()
 
@@ -119,7 +119,7 @@ Runs the process as another user, and another group. Throws when it isn't allowe
 NidiumProcess.setOwner('daemon', 'www-data');
 ```
 
-See also: [`Globals.process`](globals.md#process), [`getOwner()`](#getowner)
+See also: [`Globals.process`](globals.md#process)
 
 ### setSignalHandler()
 
@@ -137,7 +137,7 @@ console.log("got Kill");
 })
 ```
 
-See also: [`Globals.process`](globals.md#process), [`exit()`](#exit)
+See also: [`Globals.process`](globals.md#process)
 
 ### shutdown()
 
@@ -147,7 +147,7 @@ shutdown(): void
 
 Stops the event loop: the process ends once the current script returns, with the code 1. `exit()` chooses the code.
 
-See also: [`exit()`](#exit), [`Globals.process`](globals.md#process)
+See also: [`Globals.process`](globals.md#process)
 
 ### cwd()
 

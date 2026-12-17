@@ -74,8 +74,6 @@ readonly bitrate: number
 The bitrate of the AudioNode, in bits per second.
 >This property is only available on `source` node.
 
-See also: [`position`](#position), [`metadata`](#metadata), [`duration`](#duration)
-
 ### duration
 
 ```ts
@@ -85,8 +83,6 @@ readonly duration: number
 The duration of the AudioNode in seconds (not a whole number).
 >This property is only available on `source` node.
 
-See also: [`position`](#position), [`metadata`](#metadata), [`bitrate`](#bitrate)
-
 ### input
 
 ```ts
@@ -95,7 +91,7 @@ readonly input: AudioNodeLink[]
 
 AudioNode Input array.
 
-See also: [`Audio`](audio.md), [`AudioNodeLink`](audionodelink.md), [`output`](#output)
+See also: [`Audio`](audio.md), [`AudioNodeLink`](audionodelink.md)
 
 ### metadata
 
@@ -113,8 +109,6 @@ src.open("path/to/file.mp3");
     console.log("Metadata : " + k + "=" + src.metadata[k]);
 }
 ```
-
-See also: [`position`](#position), [`duration`](#duration), [`bitrate`](#bitrate)
 
 ### output
 
@@ -144,8 +138,6 @@ src.open("path/to/file.mp3");
 src.position += 5; // seek 5 seconds forwards
 ```
 
-See also: [`duration`](#duration), [`metadata`](#metadata), [`bitrate`](#bitrate)
-
 ## Methods
 
 ### assignInit()
@@ -160,8 +152,6 @@ Assign a function to a `custom-source` or `custom` node called when the node is 
 
 - `callback`: Function to execute when the node is initialized
   - `scope`: Global Object of the Audio thread
-
-See also: [`assignProcessor()`](#assignprocessor), [`assignSetter()`](#assignsetter)
 
 ### assignProcessor()
 
@@ -242,8 +232,6 @@ setTimeout(function() {
 source.play();
 ```
 
-See also: [`assignInit()`](#assigninit), [`assignSetter()`](#assignsetter)
-
 ### assignSeek()
 
 ```ts
@@ -255,8 +243,6 @@ Assign to the node a function to be called when the `AudioNode.position` is chan
 - `callback`: Function to execute when the node position is changed
   - `position`: The new position in seconds.
   - `scope`: Global Object of the Audio thread
-
-See also: [`assignProcessor()`](#assignprocessor), [`assignInit()`](#assigninit), [`assignSetter()`](#assignsetter), [`position`](#position)
 
 ### assignSetter()
 
@@ -291,7 +277,7 @@ custom.set("foo", foo);
 foo = 0;
 ```
 
-See also: [`assignProcessor()`](#assignprocessor), [`assignInit()`](#assigninit), [`Audio`](audio.md), [`get()`](#get), [`set()`](#set)
+See also: [`Audio`](audio.md)
 
 ### close()
 
@@ -303,7 +289,7 @@ Close a stream.
 This method will free all associated resource with the node. You'll have to call `AudioNode.open` if you want to play a new file
 >This method is only available on source node.
 
-See also: [`Audio`](audio.md), [`open()`](#open), [`pause`](#pause), [`play`](#play), [`stop()`](#stop)
+See also: [`Audio`](audio.md)
 
 ### get()
 
@@ -317,7 +303,7 @@ Get a value of a custom node, from the functions of the node on the audio thread
 - `key`: Key to find the value for
 - Returns: the value belonging to 'key'
 
-See also: [`Audio`](audio.md), [`send()`](#send), [`set()`](#set)
+See also: [`Audio`](audio.md)
 
 ### open()
 
@@ -332,7 +318,7 @@ Supported Audio Formats: mp3, wav, ogg, wma, aac.
 
 - `src`: The file or stream to open
 
-See also: [`Audio`](audio.md), [`pause`](#pause), [`play`](#play), [`stop()`](#stop)
+See also: [`Audio`](audio.md)
 
 ### pause()
 
@@ -343,7 +329,7 @@ pause(): void
 Pause playback.
 >This method is only available on source node.
 
-See also: [`Audio`](audio.md), [`open()`](#open), [`play`](#play), [`stop()`](#stop)
+See also: [`Audio`](audio.md)
 
 ### play()
 
@@ -354,7 +340,7 @@ play(): void
 Start playback.
 >This method is only available on source node.
 
-See also: [`Audio`](audio.md), [`open()`](#open), [`pause`](#pause), [`stop()`](#stop)
+See also: [`Audio`](audio.md)
 
 ### send()
 
@@ -368,7 +354,7 @@ The values are copied and can be accessed with the `message` event.
 
 - `data`: What to send
 
-See also: [`Audio`](audio.md), [`get()`](#get), [`set()`](#set), [`message`](#message)
+See also: [`Audio`](audio.md)
 
 ### set()
 
@@ -430,7 +416,7 @@ custom.assignProcessor(function(frame, scope) {
 });
 ```
 
-See also: [`Audio`](audio.md), [`send()`](#send), [`get()`](#get), [`assignSetter()`](#assignsetter), [`assignInit()`](#assigninit)
+See also: [`Audio`](audio.md)
 
 ### stop()
 
@@ -441,7 +427,7 @@ stop(): void
 Stop playback.
 >This method is only available on source node.
 
-See also: [`Audio`](audio.md), [`open()`](#open), [`pause`](#pause), [`play`](#play)
+See also: [`Audio`](audio.md)
 
 ## Events
 
@@ -469,8 +455,6 @@ node.addEventListener("buffering", function(ev) {
 });
 ```
 
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`error`](#error), [`ready`](#ready)
-
 ### end
 
 ```ts
@@ -478,8 +462,6 @@ addEventListener("end", () => void)
 ```
 
 Event fired when the source reached the end of the file.
-
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering)
 
 ### error
 
@@ -503,8 +485,6 @@ node.addEventListener("error", function(ev) {
 });
 ```
 
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`buffering`](#buffering), [`ready`](#ready)
-
 ### message
 
 ```ts
@@ -518,8 +498,6 @@ Event fired when a custom node or custom-source node is sending a message from t
 
 As the `AudioContext` has it's own thread, communication between threads must be done via messages.
 
-See also: [`set()`](#set), [`assignProcessor()`](#assignprocessor), [`assignInit()`](#assigninit), [`assignSetter()`](#assignsetter)
-
 ### pause
 
 ```ts
@@ -528,8 +506,6 @@ addEventListener("pause", () => void)
 
 Event fired when the source is put on pause.
 
-See also: [`play`](#play), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering), [`ready`](#ready)
-
 ### play
 
 ```ts
@@ -537,8 +513,6 @@ addEventListener("play", () => void)
 ```
 
 Event fired when the source is put on play.
-
-See also: [`pause`](#pause), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering), [`ready`](#ready)
 
 ### ready
 
@@ -556,8 +530,6 @@ node.addEventListener("ready", function() {
     console.log("Source is ready to be played");
 });
 ```
-
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering)
 
 ### seek
 
@@ -580,8 +552,6 @@ node.addEventListener("seek", function() {
     console.log("Now at " + node.position);
 });
 ```
-
-See also: [`position`](#position), [`play`](#play), [`error`](#error), [`ready`](#ready), [`end`](#end)
 
 ## On the audio thread
 

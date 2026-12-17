@@ -34,18 +34,14 @@ ctx.fillRect(0, 0, 100, 100);
 new Canvas(width?: number, height?: number)
 ```
 
-Constructs a canvas instance.
+Makes a canvas. It's displayed once it's in the tree of the window: see `add()`.
 
-The new canvas is orphaned and doesn't belong to the view hierarchy until added as a child to the root hierarchy.
-A canvas will not be displayed until it is a descendent of the root canvas (`document.canvas`).
+- `width`, `height`: In points. The layout gives the ones that are left out
 
 ```js
-// Create a new 200x100 canvas (logical pixels)
-var myCanvas = new Canvas(200, 100);
-// At this stage, myCanvas is an orphaned canvas.
-// Now we add myCanvas to the root canvas (with the add() method)
-document.canvas.add(myCanvas);
-// At this stage, myCanvas is "rooted" and document.canvas becomes its parent.
+const canvas = new Canvas(200, 100);
+
+document.canvas.add(canvas);
 ```
 
 ## Properties
@@ -56,9 +52,7 @@ document.canvas.add(myCanvas);
 alignContent: "auto" | "flex-start" | "center" | "flex-end" | "stretch" | "baseline" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the lines are aligned when there are several: `"flex-start"`, `"center"`, `"flex-end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"`, `"space-evenly"` or `"auto"`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
+How the lines are aligned when there are several.
 
 ### alignItems
 
@@ -66,9 +60,7 @@ See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyC
 alignItems: "auto" | "flex-start" | "center" | "flex-end" | "stretch" | "baseline" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the children are aligned across their line: `"flex-start"`, `"center"`, `"flex-end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"`, `"space-evenly"` or `"auto"`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`flexGrow`](#flexgrow), [`gap`](#gap)
+How the children are aligned across their line.
 
 ### alignSelf
 
@@ -76,9 +68,7 @@ See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyC
 alignSelf: "auto" | "flex-start" | "center" | "flex-end" | "stretch" | "baseline" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the canvas is aligned in its parent, in place of the `alignItems` of the parent: `"flex-start"`, `"center"`, `"flex-end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"`, `"space-evenly"` or `"auto"`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
+How the canvas is aligned in its parent, in place of the `alignItems` of the parent.
 
 ### allowNegativeScroll
 
@@ -88,8 +78,6 @@ allowNegativeScroll: boolean
 
 Whether the canvas can be scrolled before its start.
 
-See also: [`scrollTop`](#scrolltop), [`scrollLeft`](#scrollleft)
-
 ### aspectRatio
 
 ```ts
@@ -97,8 +85,6 @@ aspectRatio: number | null
 ```
 
 The width for a height of 1, at least 0.1. `null` unsets it.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
 
 ### backgroundEffect
 
@@ -118,8 +104,6 @@ bottom: number | `${number}%` | undefined
 
 The bottom of the canvas in its parent (see `position`).
 
-See also: [`top`](#top), [`marginTop`](#margintop), [`marginBottom`](#marginbottom)
-
 ### clientHeight
 
 ```ts
@@ -135,8 +119,6 @@ console.log(canvas.height) // ---> 100
 console.log(canvas.clientHeight) // ---> 160 (30 coating top + 100 height + 30 coating bottom = 160)
 ```
 
-See also: [`clientWidth`](#clientwidth), [`clientTop`](#clienttop), [`clientLeft`](#clientleft)
-
 ### clientLeft
 
 ```ts
@@ -145,8 +127,6 @@ readonly clientLeft: number
 
 The left of the canvas, with its `coating`.
 
-See also: [`clientHeight`](#clientheight), [`clientWidth`](#clientwidth), [`clientTop`](#clienttop)
-
 ### clientTop
 
 ```ts
@@ -154,8 +134,6 @@ readonly clientTop: number
 ```
 
 The top of the canvas, with its `coating`.
-
-See also: [`clientHeight`](#clientheight), [`clientWidth`](#clientwidth), [`clientLeft`](#clientleft)
 
 ### clientWidth
 
@@ -171,8 +149,6 @@ canvas.coating = 30; // add a coating (padding) of 30 outside the canvas
 console.log(canvas.width) // ---> 100
 console.log(canvas.clientWidth) // ---> 160 (30 coating left + 100 width + 30 coating right = 160)
 ```
-
-See also: [`clientHeight`](#clientheight), [`clientTop`](#clienttop), [`clientLeft`](#clientleft)
 
 ### coating
 
@@ -198,8 +174,6 @@ ctx.strokeRect(-100, -100, canvas.width+200, canvas.height+200);
 document.canvas.add(canvas);
 ```
 
-See also: [`visible`](#visible), [`opacity`](#opacity), [`overflow`](#overflow)
-
 ### columnGap
 
 ```ts
@@ -207,8 +181,6 @@ columnGap: number | `${number}%` | undefined
 ```
 
 The room between the columns. See `Canvas.gap`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
 
 ### ctx
 
@@ -226,8 +198,6 @@ cursor: "default" | "text" | "pointer" | "grab" | "grabbing" | "crosshair" | "co
 
 The cursor shown when the mouse is over the canvas. A canvas without cursor has the one of its parent.
 
-This may be any of `"default"`, `"text"`, `"pointer"`, `"grab"`, `"grabbing"`, `"crosshair"`, `"col-resize"`, `"row-resize"`, `"ew-resize"`, `"ns-resize"`, `"w-resize"`, `"e-resize"`, `"n-resize"`, `"s-resize"`, `"none"`.
-
 ```js
 canvas.cursor = "pointer";
 ```
@@ -240,8 +210,6 @@ display: "flex" | "none"
 
 `"none"` takes the canvas out of the layout, anything else puts it back.
 
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
-
 ### flexBasis
 
 ```ts
@@ -250,15 +218,13 @@ flexBasis: number | "auto"
 
 The size of the canvas along its line before it grows or shrinks, or `"auto"`.
 
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
-
 ### flexDirection
 
 ```ts
 flexDirection: "row" | "column" | "row-reverse" | "column-reverse"
 ```
 
-The direction the children are laid out in: `"row"`, `"column"`, `"row-reverse"` or `"column-reverse"`.
+The direction the children are laid out in.
 
 ```js
 var bar = new Canvas(400, 40);
@@ -273,8 +239,6 @@ bar.add(button);
 document.canvas.add(bar);
 ```
 
-See also: [`position`](#position), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow), [`gap`](#gap)
-
 ### flexGrow
 
 ```ts
@@ -282,8 +246,6 @@ flexGrow: number
 ```
 
 The share of the free room of its line the canvas takes.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`gap`](#gap)
 
 ### flexShrink
 
@@ -293,17 +255,13 @@ flexShrink: number
 
 The share of what is missing in its line the canvas gives up.
 
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
-
 ### flexWrap
 
 ```ts
 flexWrap: "nowrap" | "wrap" | "wrap-reverse"
 ```
 
-Whether the children go on several lines: `"nowrap"`, `"wrap"` or `"wrap-reverse"`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
+Whether the children go on several lines.
 
 ### gap
 
@@ -312,8 +270,6 @@ gap: number | `${number}%` | undefined
 ```
 
 The room between the children, in points or as a percentage (`"10%"`). `undefined` unsets it.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
 
 ### height
 
@@ -327,8 +283,6 @@ The height of the canvas, in points or as a percentage of its parent. `undefined
 var canvas = new Canvas(100, 100);
 canvas.height = 150;
 ```
-
-See also: [`minHeight`](#minheight), [`maxHeight`](#maxheight)
 
 ### id
 
@@ -346,7 +300,7 @@ readonly idx: number
 
 A number no other canvas has.
 
-See also: [`id`](#id), [`document.getCanvasByIdx()`](document.md#getcanvasbyidx)
+See also: [`document.getCanvasByIdx()`](document.md#getcanvasbyidx)
 
 ### innerHeight
 
@@ -356,8 +310,6 @@ readonly innerHeight: number
 
 The height of what the canvas contains: what can be scrolled.
 
-See also: [`innerWidth`](#innerwidth)
-
 ### innerWidth
 
 ```ts
@@ -366,17 +318,13 @@ readonly innerWidth: number
 
 The width of what the canvas contains: what can be scrolled.
 
-See also: [`innerHeight`](#innerheight)
-
 ### justifyContent
 
 ```ts
 justifyContent: "flex-start" | "center" | "flex-end" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the children share the room of their line: `"flex-start"`, `"center"`, `"flex-end"`, `"space-between"`, `"space-around"` or `"space-evenly"`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow), [`gap`](#gap)
+How the children share the room of their line.
 
 ### layoutHeight
 
@@ -386,8 +334,6 @@ readonly layoutHeight: number
 
 The height the last layout gave to the canvas, as `getDimensions()` says, without making an object.
 
-See also: [`getDimensions()`](#getdimensions)
-
 ### layoutLeft
 
 ```ts
@@ -395,8 +341,6 @@ readonly layoutLeft: number
 ```
 
 The left in the parent the last layout gave to the canvas, as `getDimensions()` says, without making an object.
-
-See also: [`getDimensions()`](#getdimensions)
 
 ### layoutTop
 
@@ -406,8 +350,6 @@ readonly layoutTop: number
 
 The top in the parent the last layout gave to the canvas, as `getDimensions()` says, without making an object.
 
-See also: [`getDimensions()`](#getdimensions)
-
 ### layoutWidth
 
 ```ts
@@ -415,8 +357,6 @@ readonly layoutWidth: number
 ```
 
 The width the last layout gave to the canvas, as `getDimensions()` says, without making an object.
-
-See also: [`getDimensions()`](#getdimensions)
 
 ### left
 
@@ -435,8 +375,6 @@ ctx.fillRect(0, 0, 100, 100);
 canvas.left = 100;
 ```
 
-See also: [`position`](#position), [`right`](#right), [`marginLeft`](#marginleft), [`marginRight`](#marginright)
-
 ### marginBottom
 
 ```ts
@@ -444,8 +382,6 @@ marginBottom: number | `${number}%` | undefined
 ```
 
 Room under the canvas.
-
-See also: [`top`](#top), [`bottom`](#bottom), [`marginTop`](#margintop)
 
 ### marginLeft
 
@@ -455,8 +391,6 @@ marginLeft: number | `${number}%` | undefined
 
 Room on the left of the canvas.
 
-See also: [`left`](#left), [`right`](#right), [`marginRight`](#marginright)
-
 ### marginRight
 
 ```ts
@@ -464,8 +398,6 @@ marginRight: number | `${number}%` | undefined
 ```
 
 Room on the right of the canvas.
-
-See also: [`left`](#left), [`right`](#right), [`marginLeft`](#marginleft)
 
 ### marginTop
 
@@ -475,8 +407,6 @@ marginTop: number | `${number}%` | undefined
 
 Room above the canvas.
 
-See also: [`top`](#top), [`bottom`](#bottom), [`marginBottom`](#marginbottom)
-
 ### maxHeight
 
 ```ts
@@ -484,8 +414,6 @@ maxHeight: number | `${number}%` | undefined
 ```
 
 The biggest height the layout can give.
-
-See also: [`minHeight`](#minheight), [`height`](#height)
 
 ### maxWidth
 
@@ -495,8 +423,6 @@ maxWidth: number | `${number}%` | undefined
 
 The biggest width the layout can give.
 
-See also: [`minWidth`](#minwidth), [`width`](#width)
-
 ### minHeight
 
 ```ts
@@ -504,8 +430,6 @@ minHeight: number | `${number}%` | undefined
 ```
 
 The smallest height the layout can give.
-
-See also: [`height`](#height), [`maxHeight`](#maxheight)
 
 ### minWidth
 
@@ -515,8 +439,6 @@ minWidth: number | `${number}%` | undefined
 
 The smallest width the layout can give.
 
-See also: [`width`](#width), [`maxWidth`](#maxwidth)
-
 ### opacity
 
 ```ts
@@ -524,8 +446,6 @@ opacity: number
 ```
 
 From 0 to 1, multiplied by the one of the parents. At 0 the canvas and its children aren't drawn and get no events.
-
-See also: [`visible`](#visible), [`overflow`](#overflow), [`coating`](#coating)
 
 ### overflow
 
@@ -544,8 +464,6 @@ canvas2.left = 50;
 canvas2.top = -10;
 canvas.overflow = false;
 ```
-
-See also: [`visible`](#visible), [`opacity`](#opacity), [`coating`](#coating)
 
 ### ownSurface
 
@@ -578,8 +496,6 @@ ctx.getImageData(0, 0, 1, 1);
 console.log(canvas.ownSurface); // true
 ```
 
-See also: [`getContext()`](#getcontext), [`clear()`](#clear), [`opacity`](#opacity)
-
 ### paddingBottom
 
 ```ts
@@ -587,8 +503,6 @@ paddingBottom: number | `${number}%` | undefined
 ```
 
 Room between the bottom of the canvas and its children, in points or as a percentage (`"10%"`).
-
-See also: [`paddingLeft`](#paddingleft), [`paddingRight`](#paddingright), [`paddingTop`](#paddingtop), [`marginBottom`](#marginbottom)
 
 ### paddingLeft
 
@@ -598,8 +512,6 @@ paddingLeft: number | `${number}%` | undefined
 
 Room between the left of the canvas and its children, in points or as a percentage (`"10%"`).
 
-See also: [`paddingRight`](#paddingright), [`paddingTop`](#paddingtop), [`paddingBottom`](#paddingbottom), [`marginLeft`](#marginleft)
-
 ### paddingRight
 
 ```ts
@@ -608,8 +520,6 @@ paddingRight: number | `${number}%` | undefined
 
 Room between the right of the canvas and its children, in points or as a percentage (`"10%"`).
 
-See also: [`paddingLeft`](#paddingleft), [`paddingTop`](#paddingtop), [`paddingBottom`](#paddingbottom), [`marginRight`](#marginright)
-
 ### paddingTop
 
 ```ts
@@ -617,8 +527,6 @@ paddingTop: number | `${number}%` | undefined
 ```
 
 Room between the top of the canvas and its children, in points or as a percentage (`"10%"`).
-
-See also: [`paddingLeft`](#paddingleft), [`paddingRight`](#paddingright), [`paddingBottom`](#paddingbottom), [`marginTop`](#margintop)
 
 ### position
 
@@ -644,8 +552,6 @@ canvas.top = 50;
 canvas.position = "absolute"; // the same, from the left of the window
 ```
 
-See also: [`left`](#left), [`top`](#top), [`flexDirection`](#flexdirection), [`setLayout()`](#setlayout)
-
 ### right
 
 ```ts
@@ -654,8 +560,6 @@ right: number | `${number}%` | undefined
 
 The right of the canvas in its parent (see `position`).
 
-See also: [`left`](#left), [`marginLeft`](#marginleft), [`marginRight`](#marginright)
-
 ### rowGap
 
 ```ts
@@ -663,8 +567,6 @@ rowGap: number | `${number}%` | undefined
 ```
 
 The room between the lines. See `Canvas.gap`.
-
-See also: [`position`](#position), [`flexDirection`](#flexdirection), [`justifyContent`](#justifycontent), [`alignItems`](#alignitems), [`flexGrow`](#flexgrow)
 
 ### scrollable
 
@@ -694,8 +596,6 @@ c.add(c2);
 document.canvas.add(c);
 ```
 
-See also: [`scrollableX`](#scrollablex), [`scrollableY`](#scrollabley)
-
 ### scrollableX
 
 ```ts
@@ -704,8 +604,6 @@ scrollableX: boolean
 
 The same as `scrollable`, sideways only.
 
-See also: [`scrollable`](#scrollable), [`scrollableY`](#scrollabley)
-
 ### scrollableY
 
 ```ts
@@ -713,8 +611,6 @@ scrollableY: boolean
 ```
 
 The same as `scrollable`, up and down only.
-
-See also: [`scrollable`](#scrollable), [`scrollableX`](#scrollablex)
 
 ### scrollLeft
 
@@ -734,8 +630,6 @@ canvas.left = 100;
 document.canvas.offsetLeft = 10;
 ```
 
-See also: [`scrollTop`](#scrolltop), [`allowNegativeScroll`](#allownegativescroll)
-
 ### scrollTop
 
 ```ts
@@ -754,8 +648,6 @@ canvas.top = 100;
 document.canvas.offsetTop = 10;
 ```
 
-See also: [`scrollLeft`](#scrollleft), [`allowNegativeScroll`](#allownegativescroll)
-
 ### top
 
 ```ts
@@ -773,8 +665,6 @@ ctx.fillRect(0, 0, 100, 100);
 canvas.top = 100;
 ```
 
-See also: [`bottom`](#bottom), [`marginTop`](#margintop), [`marginBottom`](#marginbottom)
-
 ### visible
 
 ```ts
@@ -782,8 +672,6 @@ visible: boolean
 ```
 
 Whether the canvas is displayed, as `show()` and `hide()` say. It keeps its place in the layout.
-
-See also: [`opacity`](#opacity), [`overflow`](#overflow), [`coating`](#coating)
 
 ### width
 
@@ -797,8 +685,6 @@ The width of the canvas, in points or as a percentage of its parent. `undefined`
 var canvas = new Canvas(100, 100);
 canvas.width = 150;
 ```
-
-See also: [`minWidth`](#minwidth), [`maxWidth`](#maxwidth)
 
 ### windowDrag
 
@@ -832,8 +718,6 @@ var canvas2 = new Canvas(10, 10);
 canvas.add(canvas2);
 ```
 
-See also: [`insertBefore()`](#insertbefore), [`insertAfter()`](#insertafter), [`removeFromParent()`](#removefromparent), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild)
-
 ### addSubCanvas()
 
 ```ts
@@ -843,8 +727,6 @@ addSubCanvas(canvas: Canvas): void
 The same as `Canvas.add()`.
 
 - `canvas`: The canvas to add
-
-See also: [`add()`](#add)
 
 ### bringToFront()
 
@@ -864,8 +746,6 @@ document.canvas.add(canvas2);
 canvas.bringToFront();
 ```
 
-See also: [`sendToBack()`](#sendtoback), [`getChildren()`](#getchildren), [`add()`](#add), [`getFirstChild()`](#getfirstchild), [`getLastChild()`](#getlastchild)
-
 ### clear()
 
 ```ts
@@ -881,8 +761,6 @@ ctx.fillStyle = "red";
 ctx.fillRect(10, 10, 100,100);
 canvas.clear();
 ```
-
-See also: [`getContext()`](#getcontext), [`setContext()`](#setcontext)
 
 ### getChildren()
 
@@ -907,8 +785,6 @@ canvas2.bringToFront(); // brings canvas2 to the front of the display list.
 var list = document.canvas.getChildren(); // returns [canvas1, canvas3, canvas2]
 ```
 
-See also: [`add()`](#add), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild), [`getLastChild()`](#getlastchild), [`getNextSibling()`](#getnextsibling)
-
 ### getContext()
 
 ```ts
@@ -930,8 +806,6 @@ var canvas = new Canvas(200, 100);
 context.fillStyle = "red";
 context.fillRect(0, 0, 200, 100);
 ```
-
-See also: [`setContext()`](#setcontext), [`clear()`](#clear)
 
 ### getDimensions()
 
@@ -956,8 +830,6 @@ The size and the place the last layout gave to the canvas.
 
 The layout is made once per frame: the values are `NaN` before the first one, and the ones of the last frame after a change.
 
-See also: [`layoutWidth`](#layoutwidth), [`layoutHeight`](#layoutheight), [`layoutLeft`](#layoutleft), [`layoutTop`](#layouttop), [`getVisibleRect()`](#getvisiblerect)
-
 ### getFirstChild()
 
 ```ts
@@ -973,8 +845,6 @@ var canvas = new Canvas(200, 100);
 var child = canvas.getFirstChild();
 ```
 
-See also: [`add()`](#add), [`getParent()`](#getparent), [`getLastChild()`](#getlastchild), [`getNextSibling()`](#getnextsibling), [`getPrevSibling()`](#getprevsibling)
-
 ### getLastChild()
 
 ```ts
@@ -988,8 +858,6 @@ The last child is the direct child with the highest z-index.
 var canvas = new Canvas(200, 100);
 var child = canvas.getLastChild();
 ```
-
-See also: [`add()`](#add), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild), [`getNextSibling()`](#getnextsibling), [`getPrevSibling()`](#getprevsibling)
 
 ### getNextSibling()
 
@@ -1010,8 +878,6 @@ var next = canvas2.getNextSibling(); // returns canvas3
 var nothing = canvas3.getNextSibling(); // returns null
 ```
 
-See also: [`add()`](#add), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild), [`getLastChild()`](#getlastchild), [`getPrevSibling()`](#getprevsibling)
-
 ### getParent()
 
 ```ts
@@ -1026,8 +892,6 @@ If the canvas has no parent, null is returned.
 var canvas = new Canvas(200, 100);
     var parent = canvas.getParent();
 ```
-
-See also: [`add()`](#add), [`getFirstChild()`](#getfirstchild), [`getLastChild()`](#getlastchild), [`getNextSibling()`](#getnextsibling), [`getPrevSibling()`](#getprevsibling)
 
 ### getPrevSibling()
 
@@ -1047,8 +911,6 @@ document.canvas.add(canvas3);
 var prev = canvas2.getPrevSibling(); // returns canvas1
 var nothing = canvas1.getPrevSibling(); // returns null
 ```
-
-See also: [`add()`](#add), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild), [`getLastChild()`](#getlastchild), [`getNextSibling()`](#getnextsibling)
 
 ### getVisibleRect()
 
@@ -1092,8 +954,6 @@ setInterval(function(canv) {
 }, 250, canvas);
 ```
 
-See also: [`show()`](#show)
-
 ### insertAfter()
 
 ```ts
@@ -1105,8 +965,6 @@ Insert a canvas after another canvas.
 - `insert`: Canvas instance to insert
 - `reference`: Canvas instance reference
 
-See also: [`add()`](#add), [`insertBefore()`](#insertbefore), [`removeFromParent()`](#removefromparent), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild)
-
 ### insertBefore()
 
 ```ts
@@ -1117,8 +975,6 @@ Insert a canvas before another canvas.
 
 - `insert`: Canvas instance to insert
 - `reference`: Canvas instance reference
-
-See also: [`add()`](#add), [`insertAfter()`](#insertafter), [`removeFromParent()`](#removefromparent), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild)
 
 ### removeFromParent()
 
@@ -1132,8 +988,6 @@ Takes the canvas, with its children, out of its parent.
 var canvas = new Canvas(200, 100);
 canvas.removeFromParent();
 ```
-
-See also: [`add()`](#add), [`insertBefore()`](#insertbefore), [`insertAfter()`](#insertafter), [`getParent()`](#getparent), [`getFirstChild()`](#getfirstchild)
 
 ### requestPaint()
 
@@ -1161,8 +1015,6 @@ color = "blue";
 canvas.requestPaint();
 ```
 
-See also: [`paint`](#paint), [`ownSurface`](#ownsurface), [`clear()`](#clear)
-
 ### sendToBack()
 
 ```ts
@@ -1182,8 +1034,6 @@ document.canvas.add(canvas2);
 
 canvas2.sendToBack();
 ```
-
-See also: [`bringToFront()`](#bringtofront), [`getChildren()`](#getchildren), [`add()`](#add), [`getFirstChild()`](#getfirstchild), [`getLastChild()`](#getlastchild)
 
 ### setBox()
 
@@ -1210,7 +1060,7 @@ button.setBox(new BoxStyle({background: "#0a66e4", radius: 6}), label);
 document.canvas.add(button);
 ```
 
-See also: [`BoxStyle`](boxstyle.md), [`Paragraph`](paragraph.md), [`setMeasure()`](#setmeasure)
+See also: [`BoxStyle`](boxstyle.md), [`Paragraph`](paragraph.md)
 
 ### setContext()
 
@@ -1221,8 +1071,6 @@ setContext(obj: CanvasRenderingContext2D): void
 Sets the canvas context.
 
 - `obj`: Context object
-
-See also: [`getContext()`](#getcontext), [`clear()`](#clear)
 
 ### setCoordinates()
 
@@ -1242,8 +1090,6 @@ canvas.setCoordinates(30, 50);
 canvas.left = 30;
 canvas.top = 50;
 ```
-
-See also: [`position`](#position), [`setSize()`](#setsize), [`setZoom()`](#setzoom), [`setScale()`](#setscale), [`left`](#left)
 
 ### setLayout()
 
@@ -1280,8 +1126,6 @@ canvas.setLayout({ flexDirection: "row", width: "100%", paddingLeft: 12, marginT
 other.setLayout(canvas); // the same one
 ```
 
-See also: [`setLayoutLength()`](#setlayoutlength), [`setLayoutPosition()`](#setlayoutposition), [`setBox()`](#setbox)
-
 ### setLayoutLength()
 
 ```ts
@@ -1293,8 +1137,6 @@ Changes one length of a layout given by `setLayout()`, which costs much less tha
 - `which`: 0 `top`, 1 `right`, 2 `bottom`, 3 `left`, 4 `width`, 5 `height`, 6 `minWidth`, 7 `minHeight`, 8 `maxWidth`, 9 `maxHeight`
 - `value`: As in `setLayout()`
 
-See also: [`setLayout()`](#setlayout), [`setLayoutPosition()`](#setlayoutposition)
-
 ### setLayoutPosition()
 
 ```ts
@@ -1302,8 +1144,6 @@ setLayoutPosition(left: number, top: number): void
 ```
 
 Changes `left` and `top` of a layout given by `setLayout()`: for animations.
-
-See also: [`setLayout()`](#setlayout), [`setLayoutLength()`](#setlayoutlength)
 
 ### setMeasure()
 
@@ -1346,8 +1186,6 @@ Scales a canvas.
 
 > A leftover that isn't applied everywhere: draw with a transform instead.
 
-See also: [`setCoordinates()`](#setcoordinates), [`setSize()`](#setsize), [`setZoom()`](#setzoom)
-
 ### setSize()
 
 ```ts
@@ -1361,8 +1199,6 @@ var canvas = new Canvas(200, 400);
 var ctx = canvas.getContext("2d");
 canvas.setSize(300, 300);
 ```
-
-See also: [`setCoordinates()`](#setcoordinates), [`setZoom()`](#setzoom), [`setScale()`](#setscale)
 
 ### setSurfaceSize()
 
@@ -1389,8 +1225,6 @@ var ctx = canvas.getContext("2d");
 ctx.fillRect(0, 0, 10, 10);
 ```
 
-See also: [`setCoordinates()`](#setcoordinates), [`setSize()`](#setsize), [`setZoom()`](#setzoom), [`setScale()`](#setscale)
-
 ### setZoom()
 
 ```ts
@@ -1409,8 +1243,6 @@ The content of the canvas is not redrawn (unlike a `Canvas.setScale`).
 var canvas = new Canvas(200, 400);
 canvas.setZoom(2);
 ```
-
-See also: [`setCoordinates()`](#setcoordinates), [`setSize()`](#setsize), [`setScale()`](#setscale)
 
 ### show()
 
@@ -1437,8 +1269,6 @@ setInterval(function(canv) {
 }, 250, canvas);
 ```
 
-See also: [`hide()`](#hide)
-
 ### toDataURL()
 
 ```ts
@@ -1459,7 +1289,7 @@ var url = canvas.toDataURL();
 console.log(url.slice(0, 22)); // data:image/png;base64,
 ```
 
-See also: [`getContext()`](#getcontext), [`setSurfaceSize()`](#setsurfacesize), [`Image.src`](image.md#src)
+See also: [`Image.src`](image.md#src)
 
 ## Events
 
@@ -1510,8 +1340,6 @@ addEventListener("drag", () => void)
 ```
 
 Event fired on the canvas the button was pressed on, while the mouse moves with the button held.
-
-See also: [`dragstart`](#dragstart), [`dragend`](#dragend)
 
 ### dragend
 
@@ -1631,8 +1459,6 @@ addEventListener("mount", () => void)
 
 Event fired when `add()` puts the canvas in a parent.
 
-See also: [`add()`](#add)
-
 ### mousedown
 
 ```ts
@@ -1737,8 +1563,6 @@ addEventListener("paint", () => void)
 
 Event fired during a frame, before the canvas is drawn, when it has to be painted: the first time it's displayed, after its size changed and after `requestPaint()`.
 
-See also: [`requestPaint()`](#requestpaint)
-
 ### resize
 
 ```ts
@@ -1770,8 +1594,6 @@ addEventListener("scroll", (event: {
 
 Event fired before a canvas that is scrollable is scrolled by the wheel or the trackpad. `preventDefault()` cancels the scroll.
 
-See also: [`scrollable`](#scrollable), [`mousewheel`](#mousewheel)
-
 ## Internal
 
 ### \_\_fixed
@@ -1782,8 +1604,6 @@ readonly __fixed: boolean
 
 Findout if there is a fixed ancestor.
 
-See also: [`__outofbound`](#__outofbound)
-
 ### \_\_left
 
 ```ts
@@ -1791,8 +1611,6 @@ readonly __left: number
 ```
 
 Get the calculated value for the left property of the canvas.
-
-See also: [`__top`](#__top)
 
 ### \_\_outofbound
 
@@ -1802,8 +1620,6 @@ readonly __outofbound: boolean
 
 Findout if the canvas is out of bound.
 
-See also: [`__fixed`](#__fixed), [`__visible`](#__visible)
-
 ### \_\_top
 
 ```ts
@@ -1812,8 +1628,6 @@ readonly __top: number
 
 Get the calculated value for the top property of the canvas.
 
-See also: [`__left`](#__left)
-
 ### \_\_visible
 
 ```ts
@@ -1821,5 +1635,3 @@ readonly __visible: boolean
 ```
 
 Findout if the canvas will be displayed.
-
-See also: [`__fixed`](#__fixed), [`__outofbound`](#__outofbound)

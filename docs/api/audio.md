@@ -79,7 +79,7 @@ for (const device of await Audio.getInputs()) {
 }
 ```
 
-See also: [`getOutputs()`](#getoutputs), [`openInput()`](#openinput), [`AudioContext.setSinkId()`](audiocontext.md#setsinkid)
+See also: [`AudioContext.setSinkId()`](audiocontext.md#setsinkid)
 
 ### getOutputs()
 
@@ -97,7 +97,7 @@ for (const device of await Audio.getOutputs()) {
 }
 ```
 
-See also: [`getInputs()`](#getinputs), [`openInput()`](#openinput), [`AudioContext.setSinkId()`](audiocontext.md#setsinkid)
+See also: [`AudioContext.setSinkId()`](audiocontext.md#setsinkid)
 
 ### openInput()
 
@@ -132,4 +132,4 @@ mic.addEventListener("data", ({ samples }) => {
 mic.addEventListener("lost", () => console.log("unplugged"));
 ```
 
-See also: [`AudioInput`](audioinput.md), [`getInputs()`](#getinputs)
+See also: [`AudioInput`](audioinput.md)

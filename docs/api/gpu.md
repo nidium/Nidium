@@ -84,5 +84,3 @@ Asks for the GPU of the system. The promise gives a `GPUAdapter`, or null when t
 
 - `options`: `powerPreference` (`"low-power"` or `"high-performance"`) and `forceFallbackAdapter`
 - Returns: a promise of the adapter
-
-See also: [`getPreferredCanvasFormat()`](#getpreferredcanvasformat)

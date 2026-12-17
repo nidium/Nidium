@@ -10,31 +10,25 @@ products: [frontend, server]
 Makes HTTP requests.
 
 ```js
-new HTTP("http://www.example.com/", function(ev) {
-    if (ev.error) {
-        console.log("Error " + ev.errorCode + " : " + ev.error);
-        return;
-    }
-    console.log(ev.data);
+const http = new HTTP("https://example.org/api/notes");
+
+http.addEventListener("response", ({ statusCode, data }) => {
+    console.log(statusCode, data);      // JSON is converted
+});
+http.addEventListener("error", ({ error }) => console.log("failed", error));
+
+http.request({
+    method: "POST",
+    headers: { Authorization: "Bearer ..." },
+    data: { title: "A note" }           // sent as JSON
 });
 ```
 
+With a callback, the request is sent at once:
+
 ```js
-var h = new HTTP("http://www.example.com/");
-
-h.addEventListener("error", function(ev) {
-    console.log("Error " + ev.errorCode + " : " + ev.error);
-});
-
-h.addEventListener("response", function(ev) {
-    console.log("Received headers", JSON.stringify(ev.headers));
-    console.log("Status code is ", ev.statusCode);
-    console.log("Received data ", ev.data);
-});
-
-h.request({
-    method: "GET",
-    headers: {"foo": "bar"}
+new HTTP("https://example.org/", (event) => {
+    console.log(event.error || event.data);
 });
 ```
 
@@ -67,11 +61,9 @@ interface HTTPOptions {
 }
 ```
 
-HTTP Object constructor.
+With a `callback` the request is sent at once, and the callback is given the `response` event or the `error` one. Otherwise, listen to them and call `request()`.
 
-With a `callback` the request is executed right away, and the callback gets the `response` event or the `error` one (it has an `error` field). Otherwise, you'll have to call the `request` method and listen for the `response` event.
-
-An invalid URL throws.
+Throws when the URL isn't valid.
 
 - `url`: The url to fetch
 
@@ -88,27 +80,6 @@ Sends a request.
 Once it's finished (from the `response` or the `error` listener on), it can be called again: the connection is used again when it can be. Each request starts from the URL of the constructor and the options it's given.
 
 Throws while a request is running, and for an option that can't be sent.
-
-```js
-var h = new HTTP("http://www.example.com/");
-
-h.addEventListener("error", function(ev) {
-    console.log("Error " + ev.errorCode + " : " + ev.error);
-});
-
-h.addEventListener("response", function(ev) {
-    console.log("Received headers", JSON.stringify(ev.headers));
-    console.log("Status code is ", ev.statusCode);
-    console.log("Received data ", ev.data);
-});
-
-h.request({
-    method: "GET",
-    headers: {"foo": "bar"}
-});
-```
-
-See also: [`error`](#error), [`progress`](#progress), [`response`](#response), [`stop()`](#stop)
 
 ### stop()
 
@@ -130,8 +101,6 @@ setImmediate(function() {
 });
 ```
 
-See also: [`request()`](#request)
-
 ## Static methods
 
 ### get()
@@ -147,8 +116,6 @@ HTTP.get("https://example.com/", (error, response) => {
     console.log(error || response.data);
 });
 ```
-
-See also: [`request()`](#request)
 
 ## Events
 
@@ -166,8 +133,6 @@ interface HTTPError {
 Event called if an error occurs.
 
 The error codes: 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or closed before the end of the response), 4 socket error, 6 too many redirections, 7 invalid certificate.
-
-See also: [`response`](#response), [`progress`](#progress)
 
 ### headers
 
@@ -195,8 +160,6 @@ h.addEventListener("headers", function(ev) {
 h.request();
 ```
 
-See also: [`error`](#error), [`progress`](#progress)
-
 ### progress
 
 ```ts
@@ -216,8 +179,6 @@ addEventListener("progress", (event: {
 ```
 
 Event called whenever new data is received (after the headers).
-
-See also: [`error`](#error), [`response`](#response), [`headers`](#headers)
 
 ### response
 
@@ -247,5 +208,3 @@ A status of 404 or 500 is a response, not an error. Interim responses (100, 103)
 * `image/jpeg`, `image/png`, `image/webp`, `image/gif`: event.type='image' and event.data is set to an Image object. (Frontend only)
 * anything else, or no `Content-Type`: event.type='binary' and event.data is set to an ArrayBuffer object.
 * no body: both are `null`.
-
-See also: [`error`](#error), [`progress`](#progress)

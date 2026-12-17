@@ -34,13 +34,13 @@ readonly __nidium__: {
 }
 ```
 
-What is about nidium itself.
+About nidium itself.
 
 ```js
 console.log(__nidium__.version);
 ```
 
-See also: [`navigator`](navigator.md), [`navigator`](#navigator), [`GPU`](gpu.md)
+See also: [`navigator`](navigator.md), [`GPU`](gpu.md)
 
 ### devicePixelRatio
 
@@ -60,8 +60,6 @@ innerHeight: number
 
 Height of the content of the window, in points. Setting it resizes the window.
 
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
-
 ### innerWidth
 
 ```ts
@@ -69,8 +67,6 @@ innerWidth: number
 ```
 
 Width of the content of the window, in points. Setting it resizes the window.
-
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
 
 ### left
 
@@ -80,8 +76,6 @@ left: number
 
 Horizontal position of the window on the screen. Setting it moves the window.
 
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
-
 ### navigator
 
 ```ts
@@ -90,7 +84,7 @@ readonly navigator: Navigator
 
 What the web has to describe a browser.
 
-See also: [`navigator`](navigator.md), [`__nidium__`](#__nidium__)
+See also: [`navigator`](navigator.md)
 
 ### outerHeight
 
@@ -100,8 +94,6 @@ outerHeight: number
 
 The same as `innerHeight`.
 
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
-
 ### outerWidth
 
 ```ts
@@ -109,8 +101,6 @@ outerWidth: number
 ```
 
 The same as `innerWidth`.
-
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
 
 ### title
 
@@ -120,8 +110,6 @@ title: string
 
 Title of the window.
 
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
-
 ### top
 
 ```ts
@@ -129,8 +117,6 @@ top: number
 ```
 
 Vertical position of the window on the screen. Setting it moves the window.
-
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
 
 ## Methods
 
@@ -142,8 +128,6 @@ alert(message: string): void
 
 Shows a message in a box of the system. The application waits until it's closed.
 
-See also: [`openFileDialog()`](#openfiledialog), [`openDirDialog()`](#opendirdialog), [`notify()`](#notify), [`openURL()`](#openurl), [`exec()`](#exec)
-
 ### cancelAnimationFrame()
 
 ```ts
@@ -154,8 +138,6 @@ Cancels a callback registered with `requestAnimationFrame()` that wasn't called 
 
 - `id`: What `requestAnimationFrame()` returned
 
-See also: [`requestAnimationFrame()`](#requestanimationframe)
-
 ### center()
 
 ```ts
@@ -164,8 +146,6 @@ center(): void
 
 Puts the window in the center of the screen.
 
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`setFullscreen()`](#setfullscreen)
-
 ### close()
 
 ```ts
@@ -173,8 +153,6 @@ close(): void
 ```
 
 Hides the window. The application keeps running: `quit()` ends it.
-
-See also: [`open()`](#open), [`quit()`](#quit)
 
 ### dragsWindowAt()
 
@@ -205,8 +183,6 @@ Runs a command in a shell. The application waits until it ends.
 console.log(window.exec("uname -a"));
 ```
 
-See also: [`openFileDialog()`](#openfiledialog), [`openDirDialog()`](#opendirdialog), [`alert()`](#alert), [`notify()`](#notify), [`openURL()`](#openurl)
-
 ### isFullscreen()
 
 ```ts
@@ -216,8 +192,6 @@ isFullscreen(): boolean
 Whether the window has the whole display.
 
 - Returns: true when it does
-
-See also: [`setFullscreen()`](#setfullscreen)
 
 ### notify()
 
@@ -229,8 +203,6 @@ Shows a notification of the system.
 
 - `sound`: Plays a sound. Default: `false`
 
-See also: [`openFileDialog()`](#openfiledialog), [`openDirDialog()`](#opendirdialog), [`alert()`](#alert), [`openURL()`](#openurl), [`exec()`](#exec)
-
 ### open()
 
 ```ts
@@ -238,8 +210,6 @@ open(): void
 ```
 
 Shows the window again after `close()`.
-
-See also: [`close()`](#close), [`quit()`](#quit)
 
 ### openDirDialog()
 
@@ -251,8 +221,6 @@ Lets the user pick a directory (macOS: on Linux it's the dialog for files).
 
 - `fn`: Called with the choice
   - `files`: The directory, in an array
-
-See also: [`openFileDialog()`](#openfiledialog), [`alert()`](#alert), [`notify()`](#notify), [`openURL()`](#openurl), [`exec()`](#exec)
 
 ### openFileDialog()
 
@@ -272,8 +240,6 @@ window.openFileDialog(["png", "jpg"], (files) => {
 });
 ```
 
-See also: [`openDirDialog()`](#opendirdialog), [`alert()`](#alert), [`notify()`](#notify), [`openURL()`](#openurl), [`exec()`](#exec)
-
 ### openURL()
 
 ```ts
@@ -281,8 +247,6 @@ openURL(url: string): void
 ```
 
 Opens a URL in the browser of the system.
-
-See also: [`openFileDialog()`](#openfiledialog), [`openDirDialog()`](#opendirdialog), [`alert()`](#alert), [`notify()`](#notify), [`exec()`](#exec)
 
 ### quit()
 
@@ -292,7 +256,7 @@ quit(): void
 
 Ends the application, once the current script returns.
 
-See also: [`close()`](#close), [`process.exit()`](process.md#exit), [`_onbeforeclose`](#_onbeforeclose)
+See also: [`process.exit()`](process.md#exit)
 
 ### requestAnimationFrame()
 
@@ -317,7 +281,7 @@ requestAnimationFrame(function step(time) {
 });
 ```
 
-See also: [`cancelAnimationFrame()`](#cancelanimationframe), [`Globals.performance`](globals.md#performance)
+See also: [`Globals.performance`](globals.md#performance)
 
 ### resizeByUser()
 
@@ -332,8 +296,6 @@ Gives the window several sizes one after the other, as a drag of its edge does, 
 ```js
 window.resizeByUser([800, 600, 820, 610, 840, 620]);
 ```
-
-See also: [`setSize()`](#setsize)
 
 ### scrollWheel()
 
@@ -350,7 +312,7 @@ Scrolls as the system does, for tests.
 - `state`: 0 starts a gesture, 1 moves, 2 ends it. Default: `1`
 - `flags`: 1 for a gesture, 3 for its momentum, 0 for a notch of a wheel. Default: `0`
 
-See also: [`_onmousewheel`](#_onmousewheel), [`Canvas.scrollable`](canvas.md#scrollable)
+See also: [`Canvas.scrollable`](canvas.md#scrollable)
 
 ### setFrame()
 
@@ -367,8 +329,6 @@ Moves and resizes the window.
 window.setFrame("center", "center", 900, 600);
 ```
 
-See also: [`setSize()`](#setsize), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
-
 ### setFullscreen()
 
 ```ts
@@ -378,8 +338,6 @@ setFullscreen(fullscreen: boolean): void
 Gives the window the whole display, or brings it back to what it was. Its size changes a moment later, as for any resize.
 
 - `fullscreen`: True for the whole display
-
-See also: [`isFullscreen()`](#isfullscreen), [`setSize()`](#setsize)
 
 ### setPosition()
 
@@ -392,8 +350,6 @@ Moves the window. `null` leaves an axis as it is.
 - `x`: Left of the window on the screen
 - `y`: Top of the window on the screen
 
-See also: [`setSize()`](#setsize), [`setFrame()`](#setframe), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
-
 ### setSize()
 
 ```ts
@@ -401,8 +357,6 @@ setSize(width: number, height: number): void
 ```
 
 Resizes the window.
-
-See also: [`setFrame()`](#setframe), [`setPosition()`](#setposition), [`center()`](#center), [`setFullscreen()`](#setfullscreen)
 
 ### setSystemTray()
 
@@ -432,8 +386,6 @@ icon.src = "icon.png";
 window._onsystemtrayclick = (e) => console.log(e.id);
 ```
 
-See also: [`openFileDialog()`](#openfiledialog), [`openDirDialog()`](#opendirdialog), [`alert()`](#alert), [`notify()`](#notify), [`openURL()`](#openurl)
-
 ### setTextInputArea()
 
 ```ts
@@ -446,8 +398,6 @@ Tells the system where the caret of the text being typed is: what an input metho
 - `y`: Top of the caret in the window
 - `width`: Width of the caret
 - `height`: Height of the caret
-
-See also: [`_ontextinput`](#_ontextinput), [`_ontextedit`](#_ontextedit)
 
 ## Events
 
@@ -484,8 +434,6 @@ window.addEventListener("keydown", (e) => {
 });
 ```
 
-See also: [`keyup`](#keyup), [`keypress`](#keypress), [`_ontextinput`](#_ontextinput), [`_ontextedit`](#_ontextedit)
-
 ### keypress
 
 ```ts
@@ -496,8 +444,6 @@ addEventListener("keypress", (event: {
 ```
 
 Event fired when the keyboard types some text, after its layout, the dead keys and the input methods.
-
-See also: [`keydown`](#keydown), [`keyup`](#keyup), [`_ontextinput`](#_ontextinput), [`_ontextedit`](#_ontextedit)
 
 ### keyup
 
@@ -532,8 +478,6 @@ window.addEventListener("keyup", (e) => {
 });
 ```
 
-See also: [`keydown`](#keydown), [`keypress`](#keypress), [`_ontextinput`](#_ontextinput), [`_ontextedit`](#_ontextedit)
-
 ### ready
 
 ```ts
@@ -546,8 +490,6 @@ Event fired when the layout of the application is ready: what scripts add to the
 window.addEventListener("ready", () => console.log("ready"));
 ```
 
-See also: [`_onbeforeclose`](#_onbeforeclose)
-
 ### \_onafterlayout
 
 ```ts
@@ -557,8 +499,6 @@ _onafterlayout = () => boolean | void
 Function that is called by each frame, after the layout. Return `true` to have the layout computed again (4 times at most per frame).
 
 The DOM has its own there: don't replace it in an application that has the DOM.
-
-See also: [`_onbeforelayout`](#_onbeforelayout), [`requestAnimationFrame()`](#requestanimationframe)
 
 ### \_onassetready
 
@@ -575,8 +515,6 @@ _onassetready = (event: {
 
 Function that is called when an asset of the application is loaded.
 
-See also: [`ready`](#ready)
-
 ### \_onbeforeclose
 
 ```ts
@@ -591,8 +529,6 @@ window._onbeforeclose = () => {
 };
 ```
 
-See also: [`quit()`](#quit), [`close()`](#close)
-
 ### \_onbeforelayout
 
 ```ts
@@ -603,8 +539,6 @@ Function that is called by each frame, after the `requestAnimationFrame()` callb
 
 The DOM has its own there: don't replace it in an application that has the DOM.
 
-See also: [`_onafterlayout`](#_onafterlayout), [`requestAnimationFrame()`](#requestanimationframe)
-
 ### \_onblur
 
 ```ts
@@ -612,8 +546,6 @@ _onblur = () => void
 ```
 
 Function that is called when the window stops being the active one.
-
-See also: [`_onfocus`](#_onfocus)
 
 ### \_onFileDrag
 
@@ -634,8 +566,6 @@ _onFileDrag = (event: {
 
 Function that is called while files are dragged over the window (macOS). Return `true` to keep accepting them: without this function the drop is refused.
 
-See also: [`_onFileDragEnter`](#_onfiledragenter), [`_onFileDrop`](#_onfiledrop), [`_onFileDragLeave`](#_onfiledragleave)
-
 ### \_onFileDragEnter
 
 ```ts
@@ -655,8 +585,6 @@ _onFileDragEnter = (event: {
 
 Function that is called when files are dragged into the window (macOS). Return `true` to accept them.
 
-See also: [`_onFileDrag`](#_onfiledrag), [`_onFileDrop`](#_onfiledrop), [`_onFileDragLeave`](#_onfiledragleave)
-
 ### \_onFileDragLeave
 
 ```ts
@@ -675,8 +603,6 @@ _onFileDragLeave = (event: {
 ```
 
 Function that is called when the files that were dragged leave the window (macOS).
-
-See also: [`_onFileDragEnter`](#_onfiledragenter), [`_onFileDrag`](#_onfiledrag), [`_onFileDrop`](#_onfiledrop)
 
 ### \_onFileDrop
 
@@ -706,8 +632,6 @@ window._onFileDrop = (e) => {
 };
 ```
 
-See also: [`_onFileDragEnter`](#_onfiledragenter), [`_onFileDrag`](#_onfiledrag), [`_onFileDragLeave`](#_onfiledragleave)
-
 ### \_onfocus
 
 ```ts
@@ -715,8 +639,6 @@ _onfocus = () => void
 ```
 
 Function that is called when the window becomes the active one.
-
-See also: [`_onblur`](#_onblur)
 
 ### \_onmousedown
 
@@ -737,7 +659,7 @@ _onmousedown = (event: {
 
 Function that is called when a button of the mouse is pressed.
 
-See also: [`_onmousemove`](#_onmousemove), [`_onmouseup`](#_onmouseup), [`_onmousewheel`](#_onmousewheel), [`_onmouseleave`](#_onmouseleave), [`Canvas.mousedown`](canvas.md#mousedown)
+See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
 ### \_onmouseleave
 
@@ -747,7 +669,7 @@ _onmouseleave = () => void
 
 Function that is called when the mouse leaves the window: no mouse event comes until it's back.
 
-See also: [`_onmousemove`](#_onmousemove), [`_onmousedown`](#_onmousedown), [`_onmouseup`](#_onmouseup), [`_onmousewheel`](#_onmousewheel), [`Canvas.mousedown`](canvas.md#mousedown)
+See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
 ### \_onmousemove
 
@@ -770,7 +692,7 @@ _onmousemove = (event: {
 
 Function that is called when the mouse moves over the window.
 
-See also: [`_onmousedown`](#_onmousedown), [`_onmouseup`](#_onmouseup), [`_onmousewheel`](#_onmousewheel), [`_onmouseleave`](#_onmouseleave), [`Canvas.mousedown`](canvas.md#mousedown)
+See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
 ### \_onmouseup
 
@@ -791,7 +713,7 @@ _onmouseup = (event: {
 
 Function that is called when a button of the mouse is released.
 
-See also: [`_onmousemove`](#_onmousemove), [`_onmousedown`](#_onmousedown), [`_onmousewheel`](#_onmousewheel), [`_onmouseleave`](#_onmouseleave), [`Canvas.mousedown`](canvas.md#mousedown)
+See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
 ### \_onmousewheel
 
@@ -810,7 +732,7 @@ _onmousewheel = (event: {
 
 Function that is called when the wheel or the trackpad scrolls.
 
-See also: [`_onmousemove`](#_onmousemove), [`_onmousedown`](#_onmousedown), [`_onmouseup`](#_onmouseup), [`_onmouseleave`](#_onmouseleave), [`Canvas.mousedown`](canvas.md#mousedown)
+See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
 ### \_onsystemtrayclick
 
@@ -822,8 +744,6 @@ _onsystemtrayclick = (event: {
 ```
 
 Function that is called when an item of the menu given to `setSystemTray()` is chosen.
-
-See also: [`setSystemTray()`](#setsystemtray)
 
 ### \_ontextedit
 
@@ -842,8 +762,6 @@ Function that is called while a text is composed: after a dead key (the accent t
 
 The text isn't typed yet: it replaces the one of the previous call, and an empty text ends the composition. What is typed in the end comes in `_ontextinput`.
 
-See also: [`_ontextinput`](#_ontextinput), [`setTextInputArea()`](#settextinputarea)
-
 ### \_ontextinput
 
 ```ts
@@ -859,5 +777,3 @@ Function that is called when the keyboard types some text.
 let text = "";
 window._ontextinput = (e) => { text += e.val; };
 ```
-
-See also: [`keydown`](#keydown), [`keyup`](#keyup), [`keypress`](#keypress), [`_ontextedit`](#_ontextedit)

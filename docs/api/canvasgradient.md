@@ -9,7 +9,7 @@ products: [frontend]
 
 A gradient, made by `createLinearGradient()` and `createRadialGradient()`.
 
-## Static methods
+## Methods
 
 ### addColorStop()
 

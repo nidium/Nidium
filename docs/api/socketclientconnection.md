@@ -52,7 +52,7 @@ socket.onconnect = function(clientSocket) {
 }
 ```
 
-See also: [`sendFile()`](#sendfile), [`write()`](#write), [`HTTPServer`](httpserver.md), [`Socket.connect()`](socket.md#connect), [`Socket.listen()`](socket.md#listen)
+See also: [`HTTPServer`](httpserver.md), [`Socket.connect()`](socket.md#connect), [`Socket.listen()`](socket.md#listen)
 
 ### sendFile()
 
@@ -63,8 +63,6 @@ sendFile(path: string): void
 Send a file of the disk, without reading it in JavaScript.
 
 - `path`: The path of the file on the system
-
-See also: [`write()`](#write), [`disconnect()`](#disconnect)
 
 ### write()
 

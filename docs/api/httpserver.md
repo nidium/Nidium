@@ -43,7 +43,7 @@ new HTTPServer(ip: string, port: number, options?: {
 })
 ```
 
-Constructor for HTTPServer object. The server listens at once, and is kept alive until `stop()`.
+The server listens at once, and is kept alive until `stop()`.
 
 - `ip`: The ip address to bind to
 - `port`: The port to listen to
@@ -58,8 +58,6 @@ stop(): void
 
 Stop listening, and close the connections of the clients. The port is free again.
 
-See also: [`onrequest`](#onrequest)
-
 ## Events
 
 ### onrequest
@@ -71,5 +69,3 @@ onrequest = (request: HTTPRequest, response: HTTPServerResponse) => void
 Event that fires when the server has read the complete http request.
 
 Without it the request is answered 404; when it throws, 500. The requests of a connection are answered one at a time: the next one is given once the response of the one before is ended.
-
-See also: [`stop()`](#stop)

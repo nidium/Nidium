@@ -24,7 +24,7 @@ If the headers were not send yet, a HTTP code 200 will be send. When nothing of 
 - `data`: The data to send out. Default: `true`
 - Returns: false when the response was already ended, or the client is gone
 
-See also: [`HTTPServer`](httpserver.md), [`write()`](#write), [`writeHead()`](#writehead)
+See also: [`HTTPServer`](httpserver.md)
 
 ### setHeader()
 
@@ -38,7 +38,7 @@ Set a header of a response, before its headers are sent.
 - `value`: Its value. An array sends the header once per value. Default: `false`
 - Returns: false when the headers were already sent
 
-See also: [`HTTPServer`](httpserver.md), [`writeHead()`](#writehead)
+See also: [`HTTPServer`](httpserver.md)
 
 ### write()
 
@@ -53,7 +53,7 @@ The response is then sent in chunks (`Transfer-Encoding: chunked`) unless its `C
 - `data`: The data to send out. Default: `false`
 - Returns: false when nothing was written: the response is ended, or the client is gone
 
-See also: [`HTTPServer`](httpserver.md), [`end()`](#end), [`writeHead()`](#writehead)
+See also: [`HTTPServer`](httpserver.md)
 
 ### writeHead()
 
@@ -69,7 +69,7 @@ A status that isn't one (100 to 999) and a header that can't be one (a line feed
 - `kvpairs`: Header data object. A value is converted to a string; an array sends the header once per value (`Set-Cookie`). Default: `true`
 - Returns: false when the headers were already sent
 
-See also: [`HTTPServer`](httpserver.md), [`write()`](#write), [`end()`](#end), [`setHeader()`](#setheader)
+See also: [`HTTPServer`](httpserver.md)
 
 ## Events
 
@@ -80,5 +80,3 @@ onclose = (response: HTTPServerResponse) => void
 ```
 
 Called when the client leaves before the response is ended: nothing more can be written.
-
-See also: [`end()`](#end)

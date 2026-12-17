@@ -46,8 +46,6 @@ Creates an empty paragraph.
 
 - Returns: the paragraph
 
-See also: [`begin()`](#begin)
-
 ## Properties
 
 ### baseline
@@ -58,8 +56,6 @@ readonly baseline: number
 
 How far under the top of the paragraph the baseline of its first line is. Known once the paragraph is laid out.
 
-See also: [`layout()`](#layout)
-
 ### height
 
 ```ts
@@ -67,8 +63,6 @@ readonly height: number
 ```
 
 Height of the lines. Known once the paragraph is laid out.
-
-See also: [`layout()`](#layout)
 
 ### length
 
@@ -78,8 +72,6 @@ readonly length: number
 
 Length of the content: the one of its strings, and one per placeholder.
 
-See also: [`layout()`](#layout)
-
 ### lineCount
 
 ```ts
@@ -87,8 +79,6 @@ readonly lineCount: number
 ```
 
 Number of lines. Known once the paragraph is laid out.
-
-See also: [`layout()`](#layout)
 
 ### longestLine
 
@@ -98,8 +88,6 @@ readonly longestLine: number
 
 Width of the longest line. Known once the paragraph is laid out.
 
-See also: [`layout()`](#layout)
-
 ### maxWidth
 
 ```ts
@@ -107,8 +95,6 @@ readonly maxWidth: number
 ```
 
 The width from which the text isn't broken in lines. Known once the paragraph is laid out.
-
-See also: [`layout()`](#layout)
 
 ### minWidth
 
@@ -118,8 +104,6 @@ readonly minWidth: number
 
 The width under which a word doesn't fit on a line. Known once the paragraph is laid out.
 
-See also: [`layout()`](#layout)
-
 ### revision
 
 ```ts
@@ -128,8 +112,6 @@ readonly revision: number
 
 A number that changes each time the lines are made again: what was read from them has to be read again.
 
-See also: [`layout()`](#layout)
-
 ### truncated
 
 ```ts
@@ -137,8 +119,6 @@ readonly truncated: boolean
 ```
 
 True when some text was left out (`maxLines`). Known once the paragraph is laid out.
-
-See also: [`layout()`](#layout)
 
 ## Methods
 
@@ -169,8 +149,6 @@ Everything added after the paragraph was laid out, drawn or asked for something 
 - `style`: The style of the text that has no other one
 - `options`: How the lines are made, all optional
 
-See also: [`text()`](#text), [`push()`](#push), [`placeholder()`](#placeholder), [`layout()`](#layout)
-
 ### caret()
 
 ```ts
@@ -180,8 +158,6 @@ caret(offset: number): number[]
 Where a caret is drawn before the character at an offset (after the last one, for the length of the text).
 
 - Returns: the horizontal position of the caret, its top and its height
-
-See also: [`offsetAt()`](#offsetat), [`cluster()`](#cluster)
 
 ### cluster()
 
@@ -196,8 +172,6 @@ A caret that moves by one character goes to the start or to the end of this rang
 - `offset`: Offset of one of its code units
 - Returns: the offsets of its start and of its end, then its left, top, width and height (a line feed has no width). null at the end of the text
 
-See also: [`caret()`](#caret), [`rects()`](#rects)
-
 ### layout()
 
 ```ts
@@ -209,8 +183,6 @@ Makes the lines of the paragraph for a width. Nothing is done when they were alr
 - `width`: The width of the lines
 - Returns: the height of the lines
 
-See also: [`height`](#height), [`lines()`](#lines), [`maxWidth`](#maxwidth)
-
 ### lines()
 
 ```ts
@@ -220,8 +192,6 @@ lines(): number[]
 The lines of the paragraph.
 
 - Returns: 7 numbers per line: the offsets of its start and of its end, its left, its top, its width, its height, and how far under the top of the paragraph its baseline is
-
-See also: [`layout()`](#layout), [`lineCount`](#linecount)
 
 ### offsetAt()
 
@@ -233,8 +203,6 @@ The offset of the closest place for a caret to a point.
 
 - `x`: Horizontal position, from the left of the paragraph
 - `y`: Vertical position, from its top
-
-See also: [`caret()`](#caret)
 
 ### placeholder()
 
@@ -249,8 +217,6 @@ It counts as one character.
 - `baseline`: How far under the top of the box its baseline is, which is put on the one of the text (its bottom by default)
 - `align`: 0: the baselines are aligned (default). 1: the middle of the box is the one of the text. 2: its top is the one of the line. 3: its bottom is the one of the line. Default: `0`
 
-See also: [`placeholders()`](#placeholders)
-
 ### placeholders()
 
 ```ts
@@ -261,8 +227,6 @@ Where the lines put the boxes added with `placeholder()`, in the order they were
 
 - Returns: 4 numbers per box: left, top, width and height
 
-See also: [`placeholder()`](#placeholder)
-
 ### pop()
 
 ```ts
@@ -271,8 +235,6 @@ pop(): void
 
 Ends the last style that was pushed: the text added from now on has the one before it.
 
-See also: [`push()`](#push)
-
 ### push()
 
 ```ts
@@ -280,8 +242,6 @@ push(style: TextStyle): void
 ```
 
 The text added from now on has this style, until `pop()` is called.
-
-See also: [`pop()`](#pop), [`text()`](#text)
 
 ### rects()
 
@@ -297,8 +257,6 @@ The range has to be made of whole characters (see `cluster()`): a part of one ha
 - `end`: Offset of its end
 - Returns: 4 numbers per rectangle: left, top, width and height
 
-See also: [`cluster()`](#cluster), [`caret()`](#caret)
-
 ### text()
 
 ```ts
@@ -306,5 +264,3 @@ text(text: string): void
 ```
 
 Adds text, in the last style that was pushed. A line feed ends a line.
-
-See also: [`begin()`](#begin), [`push()`](#push)

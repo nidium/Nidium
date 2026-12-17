@@ -70,7 +70,7 @@ var server = new Socket("0.0.0.0", 8005);
 server.listen();
 ```
 
-See also: [`HTTPServer`](httpserver.md), [`encoding`](#encoding), [`readline`](#readline), [`binary`](#binary), [`SocketClientConnection`](socketclientconnection.md)
+See also: [`HTTPServer`](httpserver.md), [`SocketClientConnection`](socketclientconnection.md)
 
 ## Properties
 
@@ -90,8 +90,6 @@ socket.onread = function(clientSocket, data) {
 }
 ```
 
-See also: [`encoding`](#encoding), [`timeout`](#timeout), [`readline`](#readline)
-
 ### encoding
 
 ```ts
@@ -109,8 +107,6 @@ socket.onread = function(data) {
     console.log("=>", data);
 }
 ```
-
-See also: [`readline`](#readline), [`binary`](#binary)
 
 ### readline
 
@@ -135,8 +131,6 @@ socket.onread = function(data) {
 }
 ```
 
-See also: [`encoding`](#encoding), [`onread`](#onread), [`binary`](#binary)
-
 ### timeout
 
 ```ts
@@ -144,8 +138,6 @@ timeout: number
 ```
 
 How long the connection can be silent before it's checked (TCP keep-alive), in seconds. 0 for never.
-
-See also: [`encoding`](#encoding), [`readline`](#readline), [`binary`](#binary)
 
 ## Methods
 
@@ -172,7 +164,7 @@ var client = new Socket("example.com", 80).connect();
 var client = new Socket("google.com", 80).connect("ssl");
 ```
 
-See also: [`listen()`](#listen), [`write()`](#write), [`disconnect()`](#disconnect), [`sendTo()`](#sendto), [`SocketClientConnection.disconnect()`](socketclientconnection.md#disconnect)
+See also: [`SocketClientConnection.disconnect()`](socketclientconnection.md#disconnect)
 
 ### disconnect()
 
@@ -182,7 +174,7 @@ disconnect(): void
 
 Close the socket, once what was written is sent. For a server: stop listening.
 
-See also: [`listen()`](#listen), [`connect()`](#connect), [`write()`](#write), [`sendTo()`](#sendto), [`SocketClientConnection.write()`](socketclientconnection.md#write)
+See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 
 ### listen()
 
@@ -206,7 +198,7 @@ socket.onaccept = function(clientSocket) {
 }
 ```
 
-See also: [`connect()`](#connect), [`write()`](#write), [`disconnect()`](#disconnect), [`sendTo()`](#sendto), [`SocketClientConnection.disconnect()`](socketclientconnection.md#disconnect)
+See also: [`SocketClientConnection.disconnect()`](socketclientconnection.md#disconnect)
 
 ### sendTo()
 
@@ -229,7 +221,7 @@ s.onaccept = function(clientSocket) {
 }
 ```
 
-See also: [`listen()`](#listen), [`connect()`](#connect), [`write()`](#write), [`disconnect()`](#disconnect), [`SocketClientConnection.write()`](socketclientconnection.md#write)
+See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 
 ### write()
 
@@ -242,7 +234,7 @@ Write data.
 - `data`: Data to send
 - Returns: bytes written
 
-See also: [`listen()`](#listen), [`connect()`](#connect), [`disconnect()`](#disconnect), [`sendTo()`](#sendto), [`SocketClientConnection.write()`](socketclientconnection.md#write)
+See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 
 ## Events
 
@@ -260,8 +252,6 @@ socket.onaccept = function(clientSocket) {
     clientSocket.write("hello !\n");
 }
 ```
-
-See also: [`onconnect`](#onconnect), [`onread`](#onread), [`ondrain`](#ondrain), [`onmessage`](#onmessage), [`ondisconnect`](#ondisconnect)
 
 ### onconnect
 
@@ -288,8 +278,6 @@ socket.onconnect = function( clientSocket ) {
 }
 ```
 
-See also: [`onaccept`](#onaccept), [`onread`](#onread), [`ondrain`](#ondrain), [`onmessage`](#onmessage), [`ondisconnect`](#ondisconnect)
-
 ### ondisconnect
 
 ```ts
@@ -298,7 +286,7 @@ ondisconnect = (client?: SocketClientConnection) => void
 
 Function to execute on a socket upon the disconnect event.
 
-See also: [`SocketClientConnection.ondisconnect`](socketclientconnection.md#ondisconnect), [`onconnect`](#onconnect), [`onaccept`](#onaccept), [`onread`](#onread), [`ondrain`](#ondrain)
+See also: [`SocketClientConnection.ondisconnect`](socketclientconnection.md#ondisconnect)
 
 ### ondrain
 
@@ -309,8 +297,6 @@ ondrain = () => void
 Function to execute on a socket if it has been drained.
 
 That is: after a `Socket.write` call, when everything was written, and the socket is ready for writing again.
-
-See also: [`binary`](#binary), [`readline`](#readline), [`onconnect`](#onconnect), [`onaccept`](#onaccept), [`onread`](#onread)
 
 ### onmessage
 
@@ -328,8 +314,6 @@ socket.onmessage = function(data, details) {
 }
 ```
 
-See also: [`binary`](#binary), [`readline`](#readline), [`onconnect`](#onconnect), [`onaccept`](#onaccept), [`onread`](#onread)
-
 ### onread
 
 ```ts
@@ -338,5 +322,3 @@ onread = (client: SocketClientConnection, data: string | ArrayBuffer) => void   
 ```
 
 Function to execute on a socket upon the read event.
-
-See also: [`binary`](#binary), [`readline`](#readline), [`onconnect`](#onconnect), [`onaccept`](#onaccept), [`ondrain`](#ondrain)

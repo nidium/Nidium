@@ -177,8 +177,6 @@ Puts a node at the end of this one. A node that is somewhere leaves it first. Th
 
 - `child`: The node to add
 
-See also: [`insertBefore()`](#insertbefore), [`remove()`](#remove)
-
 ### closest()
 
 ```ts
@@ -189,8 +187,6 @@ The node, or the closest of its parents, that matches.
 
 - `selector`: A list of CSS selectors. A `SyntaxError` is thrown when it isn't one
 - Returns: the node found or null
-
-See also: [`matches()`](#matches), [`querySelector()`](#queryselector), [`querySelectorAll()`](#queryselectorall)
 
 ### getAttribute()
 
@@ -203,8 +199,6 @@ The value of an attribute.
 - `name`: Name of the attribute
 - Returns: the value, or null without this attribute
 
-See also: [`setAttribute()`](#setattribute), [`removeAttribute()`](#removeattribute)
-
 ### getState()
 
 ```ts
@@ -215,8 +209,6 @@ What `setState()` said of a state.
 
 - `name`: Name of the state
 - Returns: true, false, or null when it wasn't set
-
-See also: [`setState()`](#setstate)
 
 ### insertBefore()
 
@@ -229,8 +221,6 @@ Puts a node in this one, before one of its children.
 - `child`: The node to add
 - `before`: The child it goes before, null for the end
 
-See also: [`appendChild()`](#appendchild), [`remove()`](#remove)
-
 ### matches()
 
 ```ts
@@ -241,8 +231,6 @@ Whether the node matches one of the selectors of a list.
 
 - `selector`: A list of CSS selectors. A `SyntaxError` is thrown when it isn't one
 - Returns: true when it does
-
-See also: [`closest()`](#closest), [`querySelector()`](#queryselector), [`querySelectorAll()`](#queryselectorall)
 
 ### querySelector()
 
@@ -255,8 +243,6 @@ The first node under this one that matches, in the order of the tree. `:scope` i
 - `selector`: A list of CSS selectors. A `SyntaxError` is thrown when it isn't one
 - Returns: the node found or null
 
-See also: [`matches()`](#matches), [`closest()`](#closest), [`querySelectorAll()`](#queryselectorall)
-
 ### querySelectorAll()
 
 ```ts
@@ -267,8 +253,6 @@ All the nodes under this one that match, in the order of the tree.
 
 - `selector`: A list of CSS selectors. A `SyntaxError` is thrown when it isn't one
 
-See also: [`matches()`](#matches), [`closest()`](#closest), [`querySelector()`](#queryselector)
-
 ### remove()
 
 ```ts
@@ -276,8 +260,6 @@ remove(): void
 ```
 
 Takes the node out of what it's in.
-
-See also: [`appendChild()`](#appendchild), [`insertBefore()`](#insertbefore)
 
 ### removeAttribute()
 
@@ -289,8 +271,6 @@ Removes an attribute.
 
 - `name`: Name of the attribute
 
-See also: [`setAttribute()`](#setattribute), [`getAttribute()`](#getattribute)
-
 ### setAttribute()
 
 ```ts
@@ -301,8 +281,6 @@ Gives an attribute to the node, for the selectors like `[name=value]`.
 
 - `name`: Name of the attribute
 - `value`: Its value
-
-See also: [`getAttribute()`](#getattribute), [`removeAttribute()`](#removeattribute), [`setInsensitiveAttributes()`](#setinsensitiveattributes)
 
 ### setState()
 
@@ -323,7 +301,7 @@ item.setState("hover", true);
 console.log(item.matches(":hover"));     // true
 ```
 
-See also: [`getState()`](#getstate), [`StyleRules.defineState()`](stylerules.md#definestate)
+See also: [`StyleRules.defineState()`](stylerules.md#definestate)
 
 ## Static methods
 
@@ -340,8 +318,6 @@ Names the attributes whose values are compared whatever their case, for the node
 ```js
 StyleNode.setInsensitiveAttributes(["type", "dir"]);
 ```
-
-See also: [`foldsCase`](#foldscase)
 
 ### specificity()
 

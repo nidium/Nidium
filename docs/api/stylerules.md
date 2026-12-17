@@ -50,8 +50,6 @@ readonly length: number
 
 How many rules there are.
 
-See also: [`add()`](#add), [`clear()`](#clear)
-
 ## Methods
 
 ### add()
@@ -66,8 +64,6 @@ Adds a rule. Throws a `SyntaxError`, and adds nothing, when the text isn't a sel
 - `layer`: The rules of a higher layer win over the others, whatever their specificity. Default: `0`
 - Returns: the number of the rule: 0, then 1...
 
-See also: [`match()`](#match), [`clear()`](#clear)
-
 ### clear()
 
 ```ts
@@ -75,8 +71,6 @@ clear(): void
 ```
 
 Removes all the rules. The numbers start again from 0.
-
-See also: [`add()`](#add)
 
 ### defineState()
 
@@ -114,8 +108,6 @@ The rules a node matches, the one that wins last: by layer, then specificity, th
 - `pseudoElement`: Only the rules for this pseudo-element (`"before"`)
 - Returns: the numbers of the rules
 
-See also: [`signature()`](#signature), [`matched()`](#matched)
-
 ### matched()
 
 ```ts
@@ -126,8 +118,6 @@ What a number given by `signature()` stands for.
 
 - `signature`: What `signature()` returned
 - Returns: `[rule, selector, rule, selector...]` in the order of the cascade: each rule, with which selector of its list matched
-
-See also: [`signature()`](#signature)
 
 ### signature()
 
@@ -141,5 +131,3 @@ What is worked out of the rules (a style) can then be made once per number. The 
 
 - `pseudoElement`: Only the rules for this pseudo-element (`"before"`)
 - Returns: the number, 0 when no rule matches
-
-See also: [`match()`](#match), [`matched()`](#matched)

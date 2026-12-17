@@ -82,7 +82,7 @@ A `TypeError` is thrown for a format a canvas can't have.
 
 - `configuration`: How the canvas is drawn
 
-See also: [`unconfigure()`](#unconfigure), [`getCurrentTexture()`](#getcurrenttexture), [`GPU.getPreferredCanvasFormat()`](gpu.md#getpreferredcanvasformat)
+See also: [`GPU.getPreferredCanvasFormat()`](gpu.md#getpreferredcanvasformat)
 
 ### getConfiguration()
 
@@ -94,8 +94,6 @@ What `configure()` was given, with the defaults; null when the canvas isn't conf
 
 - Returns: the configuration
 
-See also: [`configure()`](#configure)
-
 ### getCurrentTexture()
 
 ```ts
@@ -106,8 +104,6 @@ The texture the canvas shows at the next frame: the same one until the window is
 
 It has the size of the bitmap of the canvas, in pixels. An `InvalidStateError` is thrown when the canvas isn't configured.
 
-See also: [`configure()`](#configure)
-
 ### unconfigure()
 
 ```ts
@@ -115,5 +111,3 @@ unconfigure(): void
 ```
 
 Takes its device from the canvas, which shows nothing anymore.
-
-See also: [`configure()`](#configure)

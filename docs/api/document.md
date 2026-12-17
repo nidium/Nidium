@@ -39,7 +39,7 @@ Adds a canvas to the window.
 
 Keep a reference to it: a canvas of the window that nothing refers to is collected, and disappears.
 
-See also: [`Canvas.add()`](canvas.md#add), [`canvas`](#canvas)
+See also: [`Canvas.add()`](canvas.md#add)
 
 ### getCanvasById()
 
@@ -52,8 +52,6 @@ Select an canvas element for further manipulation.
 - `id`: Canvas identifier
 - Returns: the selected element or null
 
-See also: [`getScreenData()`](#getscreendata)
-
 ### getCanvasByIdx()
 
 ```ts
@@ -64,7 +62,7 @@ The canvas that has a number.
 
 - Returns: the canvas or null
 
-See also: [`Canvas.idx`](canvas.md#idx), [`getCanvasById()`](#getcanvasbyid)
+See also: [`Canvas.idx`](canvas.md#idx)
 
 ### getFrameStats()
 
@@ -91,8 +89,6 @@ A frame is run when something may have changed (some JavaScript ran, an event ar
 
 A frame that is drawn only draws the parts of the window that changed, when the platform can do it (macOS): `partial` counts these frames and `pixels` what all the frames drew, in device pixels.
 
-See also: [`getScreenData()`](#getscreendata), [`showFPS()`](#showfps)
-
 ### getPasteBuffer()
 
 ```ts
@@ -102,8 +98,6 @@ getPasteBuffer(): string | null
 The text of the clipboard of the system.
 
 - Returns: the text, or null when there is none
-
-See also: [`setPasteBuffer()`](#setpastebuffer)
 
 ### getScreenData()
 
@@ -121,8 +115,6 @@ getScreenData(element: Canvas): {
 Provides information about an canvas object.
 
 - `element`: Canvas instance
-
-See also: [`getCanvasById()`](#getcanvasbyid)
 
 ### loadFont()
 
@@ -148,8 +140,6 @@ document.loadFont({
 });
 ```
 
-See also: [`parseNML()`](#parsenml)
-
 ### parseNML()
 
 ```ts
@@ -161,8 +151,6 @@ The tree of a string of NML, as nidium reads the `<layout>` of an application (i
 - `nml`: The markup
 - Returns: the elements, each with its children
 
-See also: [`run()`](#run)
-
 ### run()
 
 ```ts
@@ -173,8 +161,6 @@ Stops the application and starts the one of another NML file.
 
 - `location`: The NML file
 
-See also: [`showFPS()`](#showfps)
-
 ### setPasteBuffer()
 
 ```ts
@@ -184,8 +170,6 @@ setPasteBuffer(content: string): void
 Puts a text in the clipboard of the system.
 
 - `content`: PasteBuffer text
-
-See also: [`getPasteBuffer()`](#getpastebuffer)
 
 ### showFPS()
 
@@ -203,8 +187,6 @@ var ctx = canvas.getContext("2d");
 document.showFPS(true);
 ```
 
-See also: [`run()`](#run)
-
 ### toDataArray()
 
 ```ts
@@ -220,4 +202,4 @@ toDataArray(): {
 
 What the window shows, as a PNG.
 
-See also: [`getScreenData()`](#getscreendata), [`Canvas.toDataURL()`](canvas.md#todataurl)
+See also: [`Canvas.toDataURL()`](canvas.md#todataurl)

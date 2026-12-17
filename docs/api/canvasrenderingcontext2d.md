@@ -19,8 +19,6 @@ fillStyle: string | CanvasGradient | CanvasPattern
 
 What shapes and texts are filled with: a color of CSS, a gradient or a pattern.
 
-See also: [`strokeStyle`](#strokestyle), [`fontStyle`](#fontstyle), [`lineWidth`](#linewidth), [`lineCap`](#linecap), [`lineJoin`](#linejoin)
-
 ### font
 
 ```ts
@@ -28,8 +26,6 @@ font: string
 ```
 
 The font, as CSS writes it (`bold 14px Menlo`). Only in an application that has the DOM: elsewhere, use `fontSize`, `fontFamily` and `fontStyle`.
-
-See also: [`fontSize`](#fontsize), [`fontFamily`](#fontfamily), [`fontStyle`](#fontstyle)
 
 ### fontFamily
 
@@ -39,8 +35,6 @@ fontFamily: string
 
 The font: one loaded with `document.loadFont()`, or one of the system.
 
-See also: [`fontStyle`](#fontstyle), [`fontSize`](#fontsize), [`fontSkew`](#fontskew), [`fontFile`](#fontfile)
-
 ### fontFile
 
 ```ts
@@ -48,8 +42,6 @@ fontFile: string
 ```
 
 A font file to use directly.
-
-See also: [`fontStyle`](#fontstyle), [`fontSize`](#fontsize), [`fontFamily`](#fontfamily), [`fontSkew`](#fontskew)
 
 ### fontSize
 
@@ -59,8 +51,6 @@ fontSize: number
 
 The size of the font, in points.
 
-See also: [`fontStyle`](#fontstyle), [`fontFamily`](#fontfamily), [`fontSkew`](#fontskew), [`fontFile`](#fontfile)
-
 ### fontSkew
 
 ```ts
@@ -69,8 +59,6 @@ fontSkew: number
 
 How much `"italic"` slants the text.
 
-See also: [`fontStyle`](#fontstyle), [`fontSize`](#fontsize), [`fontFamily`](#fontfamily), [`fontFile`](#fontfile)
-
 ### fontStyle
 
 ```ts
@@ -78,8 +66,6 @@ fontStyle: string
 ```
 
 `"bold"`, `"italic"`, both, or neither.
-
-See also: [`fillStyle`](#fillstyle), [`strokeStyle`](#strokestyle), [`fontSize`](#fontsize), [`fontFamily`](#fontfamily), [`fontSkew`](#fontskew)
 
 ### fontText
 
@@ -91,8 +77,6 @@ Get or set a text that is saved and restored with the state of the context.
 
 The context doesn't read it: its font is what `fontSize`, `fontFamily` and `fontStyle` say. A standard application (an NML file without `dom="none"`) has the `font` property of HTML instead, which sets them from a font of CSS and keeps its text here.
 
-See also: [`fontSize`](#fontsize), [`fontFamily`](#fontfamily), [`fontStyle`](#fontstyle)
-
 ### globalAlpha
 
 ```ts
@@ -100,8 +84,6 @@ globalAlpha: number
 ```
 
 The opacity of what is drawn, from 0 to 1.
-
-See also: [`globalCompositeOperation`](#globalcompositeoperation)
 
 ### globalCompositeOperation
 
@@ -111,8 +93,6 @@ globalCompositeOperation: "source-over" | "source-in" | "source-out" | "source-a
 
 How what is drawn is mixed with what is there. Reading it isn't implemented.
 
-See also: [`globalAlpha`](#globalalpha)
-
 ### height
 
 ```ts
@@ -121,7 +101,7 @@ height: number
 
 The height of the surface, in pixels.
 
-See also: [`Canvas`](canvas.md), [`Image`](image.md), [`width`](#width)
+See also: [`Canvas`](canvas.md), [`Image`](image.md)
 
 ### imageSmoothingEnabled
 
@@ -141,8 +121,6 @@ lineCap: "butt" | "round" | "square"
 
 The ends of the lines.
 
-See also: [`lineWidth`](#linewidth), [`lineJoin`](#linejoin)
-
 ### lineDashOffset
 
 ```ts
@@ -150,8 +128,6 @@ lineDashOffset: number
 ```
 
 Where the dashes start.
-
-See also: [`lineWidth`](#linewidth), [`setLineDash()`](#setlinedash), [`getLineDash()`](#getlinedash)
 
 ### lineJoin
 
@@ -161,8 +137,6 @@ lineJoin: "miter" | "round" | "bevel"
 
 The corners of the lines.
 
-See also: [`lineWidth`](#linewidth), [`lineCap`](#linecap)
-
 ### lineWidth
 
 ```ts
@@ -170,8 +144,6 @@ lineWidth: number
 ```
 
 The width of the lines.
-
-See also: [`lineCap`](#linecap), [`lineJoin`](#linejoin)
 
 ### miterLimit
 
@@ -181,8 +153,6 @@ miterLimit: number
 
 How far the corner of two lines can go when `lineJoin` is `"miter"`.
 
-See also: [`lineWidth`](#linewidth), [`lineCap`](#linecap), [`lineJoin`](#linejoin)
-
 ### shadowBlur
 
 ```ts
@@ -190,8 +160,6 @@ shadowBlur: number
 ```
 
 How blurred the shadow of what is drawn is.
-
-See also: [`shadowOffsetX`](#shadowoffsetx), [`shadowOffsetY`](#shadowoffsety), [`shadowColor`](#shadowcolor)
 
 ### shadowColor
 
@@ -201,8 +169,6 @@ shadowColor: string
 
 The color of the shadow of what is drawn.
 
-See also: [`shadowOffsetX`](#shadowoffsetx), [`shadowOffsetY`](#shadowoffsety), [`shadowBlur`](#shadowblur)
-
 ### shadowOffsetX
 
 ```ts
@@ -210,8 +176,6 @@ shadowOffsetX: number
 ```
 
 How far to the right the shadow of what is drawn is.
-
-See also: [`shadowOffsetY`](#shadowoffsety), [`shadowBlur`](#shadowblur), [`shadowColor`](#shadowcolor)
 
 ### shadowOffsetY
 
@@ -221,8 +185,6 @@ shadowOffsetY: number
 
 How far down the shadow of what is drawn is.
 
-See also: [`shadowOffsetX`](#shadowoffsetx), [`shadowBlur`](#shadowblur), [`shadowColor`](#shadowcolor)
-
 ### strokeStyle
 
 ```ts
@@ -230,8 +192,6 @@ strokeStyle: string | CanvasGradient
 ```
 
 The color or the gradient of what is stroked. Patterns aren't supported.
-
-See also: [`fillStyle`](#fillstyle), [`lineWidth`](#linewidth), [`stroke()`](#stroke)
 
 ### textAlign
 
@@ -241,8 +201,6 @@ textAlign: "left" | "start" | "center" | "right" | "end"
 
 Which side of a text is at the position it's drawn at.
 
-See also: [`textBaseline`](#textbaseline)
-
 ### textBaseline
 
 ```ts
@@ -250,8 +208,6 @@ textBaseline: "alphabetic" | "top" | "hanging" | "middle" | "ideographic" | "bot
 ```
 
 Which line of a text is at the position it's drawn at.
-
-See also: [`textAlign`](#textalign)
 
 ### width
 
@@ -261,7 +217,7 @@ width: number
 
 The width of the surface, in pixels.
 
-See also: [`Canvas`](canvas.md), [`Image`](image.md), [`height`](#height)
+See also: [`Canvas`](canvas.md), [`Image`](image.md)
 
 ## Methods
 
@@ -273,8 +229,6 @@ arc(x: number, y: number, radius: number, start: number, end: number, ccw?: bool
 
 Adds an arc of a circle to the path. The angles are in radians.
 
-See also: [`rect()`](#rect)
-
 ### arcTo()
 
 ```ts
@@ -282,8 +236,6 @@ arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void
 ```
 
 Adds an arc to the path with the given control points and radius, connected to the previous point by a straight line.
-
-See also: [`rect()`](#rect), [`arc()`](#arc)
 
 ### attachFragmentShader()
 
@@ -293,8 +245,6 @@ attachFragmentShader(glsl: string): CanvasGLProgram
 
 Puts a fragment shader over what the context drew, and gives its program. `setShader()` is easier to use. Throws when the shader doesn't compile.
 
-See also: [`detachFragmentShader()`](#detachfragmentshader)
-
 ### beginPath()
 
 ```ts
@@ -302,8 +252,6 @@ beginPath(): void
 ```
 
 Starts a path.
-
-See also: [`moveTo()`](#moveto), [`lineTo()`](#lineto), [`closePath()`](#closepath), [`quadraticCurveTo()`](#quadraticcurveto), [`bezierCurveTo()`](#beziercurveto)
 
 ### bezierCurveTo()
 
@@ -316,8 +264,6 @@ Adds a cubic curve to the path: its two control points, then where it ends.
 - `cx1`: CX1position
 - `cy1`: CY1position
 - `cx2`: CX2position
-
-See also: [`beginPath()`](#beginpath), [`moveTo()`](#moveto), [`lineTo()`](#lineto), [`closePath()`](#closepath), [`quadraticCurveTo()`](#quadraticcurveto)
 
 ### boxBorders()
 
@@ -337,8 +283,6 @@ A side without color (`null`) or without width isn't drawn: borders of a box wit
 // A card with a thick blue side
 ctx.boxBorders(20, 20, 200, 100, 8, [1, 1, 1, 6], ["#cccccc", "#cccccc", "#cccccc", "#0080ff"]);
 ```
-
-See also: [`strokeRect()`](#strokerect), [`boxShadow()`](#boxshadow)
 
 ### boxShadow()
 
@@ -365,7 +309,7 @@ ctx.fillRect(20, 20, 200, 100, 8, 8);
 ctx.boxShadow(20, 20, 200, 100, 8, 0, 0, 0, 1, "rgba(0, 0, 0, 0.2)", true);
 ```
 
-See also: [`shadowBlur`](#shadowblur), [`fillRect()`](#fillrect), [`Canvas.coating`](canvas.md#coating)
+See also: [`Canvas.coating`](canvas.md#coating)
 
 ### breakText()
 
@@ -405,8 +349,6 @@ for (var i = 0; i < text.lines.length; i++) {
 }
 ```
 
-See also: [`fontSize`](#fontsize), [`fillText()`](#filltext), [`strokeText()`](#stroketext), [`measureText()`](#measuretext)
-
 ### clearRect()
 
 ```ts
@@ -423,7 +365,7 @@ var canvas = new Canvas(100, 100);
     ctx.clearRect( 40, 40, 20, 20 );
 ```
 
-See also: [`Canvas`](canvas.md), [`rect()`](#rect), [`strokeRect()`](#strokerect)
+See also: [`Canvas`](canvas.md)
 
 ### clip()
 
@@ -433,8 +375,6 @@ clip(): void
 
 Clip a region of any shape or size.
 
-See also: [`fill()`](#fill), [`stroke()`](#stroke)
-
 ### closePath()
 
 ```ts
@@ -442,8 +382,6 @@ closePath(): void
 ```
 
 Close the path.
-
-See also: [`beginPath()`](#beginpath), [`moveTo()`](#moveto), [`lineTo()`](#lineto), [`quadraticCurveTo()`](#quadraticcurveto), [`bezierCurveTo()`](#beziercurveto)
 
 ### createImageData()
 
@@ -453,7 +391,7 @@ createImageData(x: number, y: number): ImageData
 
 Makes an empty `ImageData`.
 
-See also: [`Image`](image.md), [`drawImage()`](#drawimage)
+See also: [`Image`](image.md)
 
 ### createLinearGradient()
 
@@ -462,8 +400,6 @@ createLinearGradient(x1: number, y1: number, x2: number, y2: number): CanvasGrad
 ```
 
 Makes a gradient along a line.
-
-See also: [`createRadialGradient()`](#createradialgradient), [`createImageData()`](#createimagedata), [`createPattern()`](#createpattern)
 
 ### createPattern()
 
@@ -475,8 +411,6 @@ Makes a pattern of an image.
 
 - `mode`: Pattern mode. Default: `repeat`
 
-See also: [`createLinearGradient()`](#createlineargradient), [`createRadialGradient()`](#createradialgradient), [`createImageData()`](#createimagedata)
-
 ### createRadialGradient()
 
 ```ts
@@ -485,8 +419,6 @@ createRadialGradient(x1: number, y1: number, r1: number, x2: number, y2: number,
 
 Makes a gradient between two circles.
 
-See also: [`createLinearGradient()`](#createlineargradient), [`createImageData()`](#createimagedata), [`createPattern()`](#createpattern)
-
 ### detachFragmentShader()
 
 ```ts
@@ -494,8 +426,6 @@ detachFragmentShader(): void
 ```
 
 Does nothing: a canvas keeps its shader.
-
-See also: [`attachFragmentShader()`](#attachfragmentshader)
 
 ### drawImage()
 
@@ -506,8 +436,6 @@ drawImage(source: Image | Canvas, sx: number, sy: number, sw: number, sh: number
 ```
 
 Draws an `Image` or a canvas, whole or in part.
-
-See also: [`getImageData()`](#getimagedata), [`putImageData()`](#putimagedata), [`createImageData()`](#createimagedata)
 
 ### drawParagraph()
 
@@ -537,8 +465,6 @@ Adds an ellipse to the path. Only in an application that has the DOM.
 - `endAngle`: Where it ends, in radians
 - `counterclockwise`: The way it turns. Default: `false`
 
-See also: [`arc()`](#arc)
-
 ### fill()
 
 ```ts
@@ -547,8 +473,6 @@ fill(): void
 
 Fill a path.
 
-See also: [`stroke()`](#stroke), [`clip()`](#clip)
-
 ### fillRect()
 
 ```ts
@@ -556,8 +480,6 @@ fillRect(x1: number, y1: number, width: number, height: number, rx?: number, ry?
 ```
 
 Fills a rectangle. With radii, its corners are round.
-
-See also: [`fillText()`](#filltext)
 
 ### fillText()
 
@@ -569,8 +491,6 @@ Draws a text in one font, without line breaks. For real text, see `drawParagraph
 
 - `maxWidth`: Maximum width where the text must fit in.
 
-See also: [`breakText()`](#breaktext), [`fontSize`](#fontsize), [`strokeText()`](#stroketext), [`measureText()`](#measuretext)
-
 ### getImageData()
 
 ```ts
@@ -579,7 +499,7 @@ getImageData(left: number, top: number, width: number, height: number): ImageDat
 
 Returns an `ImageData` object that copies the pixel data for the specified rectangle on a canvas.
 
-See also: [`Image`](image.md), [`putImageData()`](#putimagedata), [`createImageData()`](#createimagedata), [`drawImage()`](#drawimage)
+See also: [`Image`](image.md)
 
 ### getLineDash()
 
@@ -590,8 +510,6 @@ getLineDash(): number[]
 Get the dashes of what is stroked: the list given to `setLineDash` (twice, if it had an odd number of lengths).
 
 - Returns: lengths of the dashes and of the gaps
-
-See also: [`lineWidth`](#linewidth), [`setLineDash()`](#setlinedash), [`lineDashOffset`](#linedashoffset)
 
 ### getPathBounds()
 
@@ -610,8 +528,6 @@ getPathBounds(): {
 
 The rectangle the path is in, in pixels of the surface.
 
-See also: [`isPointInPath()`](#ispointinpath)
-
 ### isPointInPath()
 
 ```ts
@@ -622,8 +538,6 @@ Whether a point is in the current path, in pixels of the surface.
 
 - Returns: true when it is
 
-See also: [`getPathBounds()`](#getpathbounds)
-
 ### iTransform()
 
 ```ts
@@ -631,8 +545,6 @@ iTransform(scaleX: number, skewX: number, skewY: number, scaleY: number, transla
 ```
 
 Transform a drawing.
-
-See also: [`transform()`](#transform), [`setTransform()`](#settransform)
 
 ### lineTo()
 
@@ -657,8 +569,6 @@ ctx.lineTo(200,200);
 ctx.stroke();
 ```
 
-See also: [`beginPath()`](#beginpath), [`moveTo()`](#moveto), [`closePath()`](#closepath), [`quadraticCurveTo()`](#quadraticcurveto), [`bezierCurveTo()`](#beziercurveto)
-
 ### measureText()
 
 ```ts
@@ -670,8 +580,6 @@ measureText(text: string): {
 
 Determine the size of text.
 
-See also: [`breakText()`](#breaktext), [`fontSize`](#fontsize), [`fillText()`](#filltext), [`strokeText()`](#stroketext)
-
 ### moveTo()
 
 ```ts
@@ -679,8 +587,6 @@ moveTo(x: number, y: number): void
 ```
 
 Goes to a point without drawing a line.
-
-See also: [`beginPath()`](#beginpath), [`lineTo()`](#lineto), [`closePath()`](#closepath), [`quadraticCurveTo()`](#quadraticcurveto), [`bezierCurveTo()`](#beziercurveto)
 
 ### putImageData()
 
@@ -690,8 +596,6 @@ putImageData(image: ImageData, width: number, height: number): void
 
 Puts the image data (from a specified `ImageData` object) back onto the canvas.
 
-See also: [`getImageData()`](#getimagedata), [`createImageData()`](#createimagedata), [`drawImage()`](#drawimage)
-
 ### quadraticCurveTo()
 
 ```ts
@@ -699,8 +603,6 @@ quadraticCurveTo(cx: number, cy: number, x: number, y: number): void
 ```
 
 Adds a quadratic curve to the path: its control point, then where it ends.
-
-See also: [`beginPath()`](#beginpath), [`moveTo()`](#moveto), [`lineTo()`](#lineto), [`closePath()`](#closepath), [`bezierCurveTo()`](#beziercurveto)
 
 ### rect()
 
@@ -710,8 +612,6 @@ rect(x: number, y: number, width: number, height: number): void
 
 Adds a rectangle to the path.
 
-See also: [`arc()`](#arc)
-
 ### resetTransform()
 
 ```ts
@@ -719,8 +619,6 @@ resetTransform(): void
 ```
 
 Goes back to no transform. Only in an application that has the DOM: elsewhere, use `setTransform(1, 0, 0, 1, 0, 0)`.
-
-See also: [`setTransform()`](#settransform)
 
 ### restore()
 
@@ -730,8 +628,6 @@ restore(): void
 
 Restore a drawing.
 
-See also: [`save()`](#save)
-
 ### rotate()
 
 ```ts
@@ -739,8 +635,6 @@ rotate(angle: number): void
 ```
 
 Rotate the current drawing.
-
-See also: [`scale()`](#scale), [`translate()`](#translate), [`transform()`](#transform)
 
 ### roundRect()
 
@@ -752,8 +646,6 @@ Adds a rectangle with round corners to the path.
 
 - `radius`: Radius of the corners. Default: `0`
 
-See also: [`rect()`](#rect), [`clip()`](#clip), [`fill()`](#fill)
-
 ### save()
 
 ```ts
@@ -762,8 +654,6 @@ save(): void
 
 Save a drawing.
 
-See also: [`restore()`](#restore)
-
 ### scale()
 
 ```ts
@@ -771,8 +661,6 @@ scale(x: number, y: number): void
 ```
 
 Scale the current drawing.
-
-See also: [`rotate()`](#rotate), [`translate()`](#translate), [`transform()`](#transform)
 
 ### setLineDash()
 
@@ -794,8 +682,6 @@ ctx.moveTo(10, 50);
 ctx.lineTo(190, 50);
 ctx.stroke();
 ```
-
-See also: [`lineWidth`](#linewidth), [`getLineDash()`](#getlinedash), [`lineDashOffset`](#linedashoffset)
 
 ### setShader()
 
@@ -830,7 +716,7 @@ var uniforms = ctx.setShader(`
 uniforms.amount = 0.5;
 ```
 
-See also: [`setShaderFile()`](#setshaderfile), [`attachFragmentShader()`](#attachfragmentshader), [`BackgroundEffect`](backgroundeffect.md)
+See also: [`BackgroundEffect`](backgroundeffect.md)
 
 ### setShaderFile()
 
@@ -843,8 +729,6 @@ The same as `setShader()`, with a shader read from a file.
 - `path`: The file
 - Returns: the uniforms, as `setShader()` gives them
 
-See also: [`setShader()`](#setshader)
-
 ### setTransform()
 
 ```ts
@@ -852,8 +736,6 @@ setTransform(scaleX: number, skewX: number, skewY: number, scaleY: number, trans
 ```
 
 Replaces the transform.
-
-See also: [`transform()`](#transform), [`iTransform()`](#itransform)
 
 ### setVertexOffset()
 
@@ -873,8 +755,6 @@ stroke(): void
 
 Actually draw a path.
 
-See also: [`fill()`](#fill), [`clip()`](#clip)
-
 ### strokeRect()
 
 ```ts
@@ -891,7 +771,7 @@ var canvas = new Canvas(100, 100);
     ctx.clearRect( 40, 40, 20, 20 );
 ```
 
-See also: [`Canvas`](canvas.md), [`rect()`](#rect), [`clearRect()`](#clearrect)
+See also: [`Canvas`](canvas.md)
 
 ### strokeText()
 
@@ -903,8 +783,6 @@ Draws the outline of a text.
 
 - `maxWidth`: Maximum width where the text must fit in.
 
-See also: [`breakText()`](#breaktext), [`fontSize`](#fontsize), [`fillText()`](#filltext), [`measureText()`](#measuretext)
-
 ### transform()
 
 ```ts
@@ -913,8 +791,6 @@ transform(scaleX: number, skewX: number, skewY: number, scaleY: number, translat
 
 Transform the current drawing.
 
-See also: [`rotate()`](#rotate), [`scale()`](#scale), [`translate()`](#translate), [`iTransform()`](#itransform), [`setTransform()`](#settransform)
-
 ### translate()
 
 ```ts
@@ -922,5 +798,3 @@ translate(x: number, y: number): void
 ```
 
 Translate the current drawing.
-
-See also: [`rotate()`](#rotate), [`scale()`](#scale), [`transform()`](#transform)

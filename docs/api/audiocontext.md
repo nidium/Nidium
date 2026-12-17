@@ -40,7 +40,7 @@ readonly backend: string
 
 What plays the sound: the library nidium was built with, `"portaudio"` or `"cubeb"`, the latter followed by the backend it picked on this machine (`"cubeb/audiounit-rust"` on macOS, `"cubeb/pulse"`, `"cubeb/alsa"`...).
 
-See also: [`Audio`](audio.md), [`volume`](#volume), [`bufferSize`](#buffersize), [`channels`](#channels), [`sampleRate`](#samplerate)
+See also: [`Audio`](audio.md)
 
 ### bufferSize
 
@@ -50,7 +50,7 @@ readonly bufferSize: number
 
 How many samples a block has, per channel.
 
-See also: [`Audio`](audio.md), [`volume`](#volume), [`channels`](#channels), [`sampleRate`](#samplerate)
+See also: [`Audio`](audio.md)
 
 ### channels
 
@@ -60,7 +60,7 @@ readonly channels: number
 
 How many channels the output has.
 
-See also: [`Audio`](audio.md), [`volume`](#volume), [`bufferSize`](#buffersize), [`sampleRate`](#samplerate)
+See also: [`Audio`](audio.md)
 
 ### latency
 
@@ -72,7 +72,7 @@ The time, in seconds, between a block of samples leaving the graph and its sound
 
 It's 0 until the output is opened (the `target` node is created), and it moves while sound plays.
 
-See also: [`Audio`](audio.md), [`volume`](#volume), [`bufferSize`](#buffersize), [`channels`](#channels), [`sampleRate`](#samplerate)
+See also: [`Audio`](audio.md)
 
 ### sampleRate
 
@@ -82,7 +82,7 @@ readonly sampleRate: number
 
 The sample rate of the graph.
 
-See also: [`Audio`](audio.md), [`volume`](#volume), [`bufferSize`](#buffersize), [`channels`](#channels)
+See also: [`Audio`](audio.md)
 
 ### sinkId
 
@@ -92,8 +92,6 @@ readonly sinkId: string
 
 The id of the output chosen with `setSinkId()`, an empty string for the one of the system.
 
-See also: [`setSinkId()`](#setsinkid)
-
 ### underruns
 
 ```ts
@@ -102,7 +100,7 @@ readonly underruns: number
 
 How many times the output device asked for sound and got less than it wanted while a source was playing, since the context exists. Each one is a gap that was heard: the audio thread was late (a custom node that takes too long, a machine that is too busy).
 
-See also: [`Audio`](audio.md), [`volume`](#volume), [`bufferSize`](#buffersize), [`channels`](#channels), [`sampleRate`](#samplerate)
+See also: [`Audio`](audio.md)
 
 ### volume
 
@@ -119,7 +117,7 @@ dsp.volume = 0.5;
 console.log("Volume is now " + dsp.volume);
 ```
 
-See also: [`Audio`](audio.md), [`bufferSize`](#buffersize), [`channels`](#channels), [`sampleRate`](#samplerate)
+See also: [`Audio`](audio.md)
 
 ## Methods
 
@@ -134,7 +132,7 @@ Connect an output channel to an input channel.
 - `output`: Output Channel
 - `input`: Input Channel
 
-See also: [`Audio`](audio.md), [`run()`](#run), [`createNode()`](#createnode), [`disconnect()`](#disconnect), [`pFFT()`](#pfft)
+See also: [`Audio`](audio.md)
 
 ### createNode()
 
@@ -170,7 +168,7 @@ try {
 }
 ```
 
-See also: [`Audio`](audio.md), [`run()`](#run), [`connect()`](#connect), [`disconnect()`](#disconnect)
+See also: [`Audio`](audio.md)
 
 ### disconnect()
 
@@ -185,7 +183,7 @@ One channel needs to be an input channel, the other channel needs to be an outpu
 - `output`: Channel 1
 - `input`: Channel 2
 
-See also: [`Audio`](audio.md), [`run()`](#run), [`createNode()`](#createnode), [`connect()`](#connect), [`pFFT()`](#pfft)
+See also: [`Audio`](audio.md)
 
 ### run()
 
@@ -205,7 +203,7 @@ dsp.run(function() {
 });
 ```
 
-See also: [`Audio`](audio.md), [`createNode()`](#createnode), [`connect()`](#connect), [`disconnect()`](#disconnect), [`pFFT()`](#pfft)
+See also: [`Audio`](audio.md)
 
 ### setSinkId()
 
@@ -219,7 +217,7 @@ The choice is kept by the contexts that come after, not by the next launch. The 
 
 - `id`: The `id` of one of `Audio.getOutputs()`, or an empty string for the one of the system
 
-See also: [`Audio.getOutputs()`](audio.md#getoutputs), [`sinkId`](#sinkid)
+See also: [`Audio.getOutputs()`](audio.md#getoutputs)
 
 ## Static methods
 
@@ -236,4 +234,4 @@ A fast Fourier transform, in place.
 - `length`: Length of the transformed axis
 - `dir`: Direction (-1 for reverse or +1 for forward)
 
-See also: [`Audio`](audio.md), [`run()`](#run), [`createNode()`](#createnode), [`connect()`](#connect), [`disconnect()`](#disconnect)
+See also: [`Audio`](audio.md)

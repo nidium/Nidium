@@ -36,8 +36,6 @@ Creates a tree whose nodes are displayed in a canvas.
 
 - `canvas`: The canvas, which has no other tree
 
-See also: [`root`](#root)
-
 ## Properties
 
 ### paragraphsBuilt
@@ -83,8 +81,6 @@ p.appendChild(tree.createText("Some text"));
 tree.root.appendChild(p);
 ```
 
-See also: [`canStyle()`](#canstyle), [`createElement()`](#createelement), [`clearSheets()`](#clearsheets)
-
 ### clearSheets()
 
 ```ts
@@ -92,8 +88,6 @@ clearSheets(): void
 ```
 
 Forgets the stylesheets that aren't the ones of the user agent.
-
-See also: [`addSheet()`](#addsheet)
 
 ### createElement()
 
@@ -106,7 +100,7 @@ Creates an element the tree styles from its stylesheets: `setStyle()` isn't call
 - `name`: The name of the element, as type selectors read it
 - `data`: What the node stands for, for who makes it
 
-See also: [`addSheet()`](#addsheet), [`DisplayNode.setAttribute()`](displaynode.md#setattribute), [`DisplayNode.setState()`](displaynode.md#setstate)
+See also: [`DisplayNode.setAttribute()`](displaynode.md#setattribute), [`DisplayNode.setState()`](displaynode.md#setstate)
 
 ### createText()
 
@@ -151,5 +145,3 @@ canStyle(): boolean
 Whether trees can compute styles from stylesheets: nidium has a style engine (Stylo, which is a part of the frontend unless it was built with `-DNIDIUM_STYLO=OFF`).
 
 - Returns: true when they can
-
-See also: [`addSheet()`](#addsheet)

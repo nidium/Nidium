@@ -35,8 +35,6 @@ img.src = "http://www.example.com/image.png";
 new Image()
 ```
 
-Image loader.
-
 ## Properties
 
 ### height
@@ -46,8 +44,6 @@ readonly height: number
 ```
 
 Height of the image in pixels.
-
-See also: [`src`](#src), [`width`](#width)
 
 ### src
 
@@ -59,8 +55,6 @@ Path to the image file, or its bytes.
 
 An `ArrayBuffer` with the bytes of an image file (PNG, JPEG...) is decoded as the file would be: `load` or `error` comes later, as for a path.
 
-See also: [`width`](#width)
-
 ### width
 
 ```ts
@@ -68,8 +62,6 @@ readonly width: number
 ```
 
 Width of the image in pixels.
-
-See also: [`src`](#src)
 
 ## Events
 

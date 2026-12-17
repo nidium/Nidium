@@ -24,8 +24,6 @@ Creates an element, or a text when a string is given.
 - `text`: The text of a text node. Nothing for an element
 - `data`: What the node stands for, for who makes it
 
-See also: [`setStyle()`](#setstyle)
-
 ## Properties
 
 ### className
@@ -194,8 +192,6 @@ appendChild(node: DisplayNode): DisplayNode
 
 Puts a node at the end of this element. It's taken from where it was.
 
-See also: [`insertBefore()`](#insertbefore), [`remove()`](#remove)
-
 ### computed()
 
 ```ts
@@ -250,8 +246,6 @@ insertBefore(node: DisplayNode, before?: DisplayNode): DisplayNode
 Puts a node in this element, before one of its children.
 
 - `before`: A child of this element, or null for the end
-
-See also: [`appendChild()`](#appendchild)
 
 ### remove()
 

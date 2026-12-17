@@ -103,8 +103,6 @@ readonly bitrate: number
 
 The bitrate of the Video, in bits per second.
 
-See also: [`position`](#position), [`metadata`](#metadata), [`duration`](#duration)
-
 ### canvas
 
 ```ts
@@ -123,8 +121,6 @@ The number of pictures of the video that were decoded but not displayed while it
 
 The pictures left out by a seek aren't counted.
 
-See also: [`shownFrames`](#shownframes), [`position`](#position)
-
 ### duration
 
 ```ts
@@ -132,8 +128,6 @@ readonly duration: number
 ```
 
 The duration of the Video in seconds (not a whole number).
-
-See also: [`position`](#position), [`metadata`](#metadata), [`bitrate`](#bitrate)
 
 ### height
 
@@ -143,7 +137,7 @@ readonly height: number
 
 The height of the video in pixels, -1 before `ready`.
 
-See also: [`Canvas`](canvas.md), [`Image`](image.md), [`width`](#width), [`position`](#position), [`duration`](#duration)
+See also: [`Canvas`](canvas.md), [`Image`](image.md)
 
 ### metadata
 
@@ -161,8 +155,6 @@ src.open("test.ogg");
 }
 ```
 
-See also: [`position`](#position), [`duration`](#duration), [`bitrate`](#bitrate)
-
 ### position
 
 ```ts
@@ -179,8 +171,6 @@ src.open("test.ogg");
 src.position += 5; // seek 5 seconds forwards
 ```
 
-See also: [`duration`](#duration), [`metadata`](#metadata), [`bitrate`](#bitrate)
-
 ### shownFrames
 
 ```ts
@@ -191,8 +181,6 @@ The number of pictures of the video that were displayed since it was created.
 
 With `Video.droppedFrames` it tells how well a video plays: a video of 60 pictures per second that plays for 10 seconds shows 600 of them, or drops the ones it doesn't.
 
-See also: [`droppedFrames`](#droppedframes), [`position`](#position)
-
 ### width
 
 ```ts
@@ -201,7 +189,7 @@ readonly width: number
 
 The width of the video in pixels, -1 before `ready`.
 
-See also: [`Canvas`](canvas.md), [`Image`](image.md), [`height`](#height), [`position`](#position), [`duration`](#duration)
+See also: [`Canvas`](canvas.md), [`Image`](image.md)
 
 ## Methods
 
@@ -213,8 +201,6 @@ close(): void
 
 Closes the file and releases what it uses. `open()` can be called again.
 
-See also: [`open()`](#open), [`play`](#play), [`pause`](#pause), [`stop()`](#stop), [`position`](#position)
-
 ### frameAt()
 
 ```ts
@@ -225,8 +211,6 @@ Shows the picture at a time of a video that is paused.
 
 - `time`: The time in seconds
 - `keyframe`: Shows the keyframe before this time, which is faster. Default: `false`
-
-See also: [`nextFrame()`](#nextframe), [`prevFrame()`](#prevframe), [`position`](#position)
 
 ### getAudioNode()
 
@@ -248,8 +232,6 @@ nextFrame(): void
 
 Shows the next picture of a video that is paused.
 
-See also: [`prevFrame()`](#prevframe), [`frameAt()`](#frameat), [`position`](#position)
-
 ### open()
 
 ```ts
@@ -262,8 +244,6 @@ Opening another file closes the one there was.
 
 - `src`: A path in the directory of the application (not a URL), or the bytes of a file
 
-See also: [`play`](#play), [`pause`](#pause), [`stop()`](#stop), [`close()`](#close), [`position`](#position)
-
 ### pause()
 
 ```ts
@@ -271,8 +251,6 @@ pause(): void
 ```
 
 Pauses the video and its sound.
-
-See also: [`open()`](#open), [`play`](#play), [`stop()`](#stop), [`close()`](#close), [`position`](#position)
 
 ### play()
 
@@ -282,8 +260,6 @@ play(): void
 
 Plays the video. Called before `ready`, it plays once it's opened.
 
-See also: [`open()`](#open), [`pause`](#pause), [`stop()`](#stop), [`close()`](#close), [`position`](#position)
-
 ### prevFrame()
 
 ```ts
@@ -291,8 +267,6 @@ prevFrame(): void
 ```
 
 Shows the previous picture of a video that is paused.
-
-See also: [`nextFrame()`](#nextframe), [`frameAt()`](#frameat), [`position`](#position)
 
 ### setSize()
 
@@ -305,8 +279,6 @@ The size the pictures are drawn at, in the middle of the canvas. By default they
 - `width`: The width, or `"auto"` to fit the canvas
 - `height`: The height, or `"auto"` to fit the canvas
 
-See also: [`width`](#width), [`height`](#height)
-
 ### stop()
 
 ```ts
@@ -314,8 +286,6 @@ stop(): void
 ```
 
 Stops the video and goes back to its start.
-
-See also: [`open()`](#open), [`play`](#play), [`pause`](#pause), [`close()`](#close), [`position`](#position)
 
 ## Events
 
@@ -343,8 +313,6 @@ node.addEventListener("buffering", function(ev) {
 });
 ```
 
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`error`](#error), [`ready`](#ready)
-
 ### end
 
 ```ts
@@ -352,8 +320,6 @@ addEventListener("end", () => void)
 ```
 
 Event fired when the source reached the end of the file.
-
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering)
 
 ### error
 
@@ -376,8 +342,6 @@ node.addEventListener("error", function(ev) {
     console.log("Error : " + ev.error + ". Code=" + ev.code);
 });
 ```
-
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`buffering`](#buffering), [`ready`](#ready)
 
 ### frame
 
@@ -409,8 +373,6 @@ addEventListener("pause", () => void)
 
 Event fired when the source is put on pause.
 
-See also: [`play`](#play), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering), [`ready`](#ready)
-
 ### play
 
 ```ts
@@ -418,8 +380,6 @@ addEventListener("play", () => void)
 ```
 
 Event fired when the source is put on play.
-
-See also: [`pause`](#pause), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering), [`ready`](#ready)
 
 ### ready
 
@@ -438,8 +398,6 @@ node.addEventListener("ready", function() {
 });
 ```
 
-See also: [`pause`](#pause), [`play`](#play), [`stop()`](#stop), [`error`](#error), [`buffering`](#buffering)
-
 ### seek
 
 ```ts
@@ -447,5 +405,3 @@ addEventListener("seek", () => void)
 ```
 
 Event fired when a seek ended. A video does one at a time: `position` set meanwhile is ignored.
-
-See also: [`position`](#position)

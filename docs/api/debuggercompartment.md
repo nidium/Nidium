@@ -23,8 +23,6 @@ Create a new instance of a <a href="https://developer.mozilla.org/en-US/docs/Too
 
 - Returns: return a DebuggerCompartment
 
-See also: [`run()`](#run)
-
 ## Static methods
 
 ### run()
