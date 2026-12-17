@@ -120,7 +120,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 195 server tests pass, and 410 of the 412 frontend ones (one less with `-DNIDIUM_STYLO=OFF`: the styled tree of `Display.js`), with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 195 server tests pass, and 427 of the 429 frontend ones (one less with `-DNIDIUM_STYLO=OFF`: the styled tree of `Display.js`), with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -351,6 +351,15 @@ Other tools:
   through what an application can ask), `run.sh display` (211 on `display.js`, 209 on this one: its checks
   ask whichever display is there through the helpers at the top of the test, `place()`, `texts()`...; two
   are about how `display.js` works) and `run.sh targets`: `NIDIUM_DISPLAY=stylo tests/dom/run.sh display`.
+  What is behind a canvas can be drawn by nidium (`canvas.backgroundEffect`, `BoxStyle`'s `effect`, `backdrop-filter`):
+  `Graphics/BackgroundEffect.{h,cpp}` filters what the window has there (blur, colors) and runs a shader (SkSL), `Context::frame()`
+  says when. The canvas keeps the filtered image (`CanvasHandler::backdrop()`) with a number made of everything that was composed
+  under it (`Composed::under`): the same number, the same image, so what moves over it costs no blur. An effect is a part of the key
+  of its canvas, with its own pixels (`Composition::effect`, `effectBounds`). An image that has to be made again reads pixels this
+  frame draws: the parts of a partial redraw are joined until one has all of what it reads (around a part the window has an older
+  frame, with what was over the effect). `NIDIUM_VERIFY_REDRAW=1` makes the effects again for the full redraw: without that join
+  it finds hundreds of frames. The other differences it finds (1 to 5 in 255 on the edge of a round corner cut by a part) are the ones of
+  Skia, with or without effect. `getFrameStats().backdrops` counts the images made.
   A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
   it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
   The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own
@@ -469,6 +478,12 @@ Other tools:
   process ended with `Assertion '!negative' failed`). The call fails instead, and the output gives the latency
   it was told last (`AudioOutputCubeb.cpp`), so that the clocks don't jump. Not reproduced on purpose: the
   patched build wasn't seen getting such an answer.
+  The microphone (`AudioInput.h`, December 2026) is apart from the graph: `AudioInput` is the device (`AudioInputCubeb.cpp`,
+  `AudioInputPortAudio.cpp`, and the ones of the tests, `test:…`, in `AudioInput.cpp`), `AudioCapture` cuts what it
+  hears in blocks for the thread of the loop (a ring buffer, one message at a time), `Binding/JSAudioInput.cpp` is
+  `Audio.openInput()`: found and opened by a worker, the permission of macOS asked in between (`AudioPermission.mm`).
+  `AudioDevice::List()` asks the system, with a context of its own, and `Audio::setOutputDevice()` changes the output
+  under a graph that plays.
   cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
   share without a lock is atomic (the flags of a source, its clock). The tests of what is played
   (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
