@@ -88,6 +88,11 @@ protected:
     NIDIUM_DECL_JSCALL(setAttribute);
     NIDIUM_DECL_JSCALL(setState);
     NIDIUM_DECL_JSCALL(computed);
+    /* Selectors, asked to the engine that styles */
+    NIDIUM_DECL_JSCALL(matches);
+    NIDIUM_DECL_JSCALL(closest);
+    NIDIUM_DECL_JSCALL(querySelector);
+    NIDIUM_DECL_JSCALL(querySelectorAll);
     NIDIUM_DECL_JSGETTERSETTER(id);
     NIDIUM_DECL_JSGETTERSETTER(className);
     NIDIUM_DECL_JSGETTERSETTER(namespace);

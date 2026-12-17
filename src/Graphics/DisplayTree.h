@@ -385,6 +385,15 @@ public:
     /* The computed value of a property, as CSS writes it : empty for an element that isn't styled */
     /* |pseudo| : of one of its pseudo-elements, by its name without colons ("before") */
     std::string computed(const std::string &property, const std::string &pseudo = std::string()) const;
+    /*
+        Selectors, asked to the engine that styles : for an element a tree styles, and for the root of a
+        tree (what is under it). 1, 0, or -1 for a text that isn't a selector ; 0 for any other node.
+    */
+    int matches(const std::string &selector) const;
+    /* The closest element that matches, from this one up, in |found| */
+    int closest(const std::string &selector, DisplayNode **found) const;
+    /* The elements under this node that match, in the order of the tree : only the first unless |all| */
+    int query(const std::string &selector, bool all, std::vector<DisplayNode *> *found) const;
     /* }}} */
 
     bool isLineBreak() const
@@ -480,6 +489,7 @@ private:
     /* The tree that computes its style, its number there, the key of the style it was given and its states */
     DisplayTree *m_Owner  = nullptr;
     uint32_t m_StyleIndex = UINT32_MAX;
+    DisplayTree *styledBy(uint32_t *index, bool orRoot) const;
     uint64_t m_StyleKey   = 0;
     uint64_t m_States     = 0;
     /* One of its children is a text that isn't empty (":empty") */

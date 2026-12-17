@@ -156,8 +156,13 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   - What `display.js` draws on a canvas given to a node (`setCanvas()`): the bar of a box that scrolls, the layers of
     a background (`paint.js`), images, then the text fields and the controls. Each becomes a part of the display tree:
     an application without the DOM has none of them today.
-  - `selectors.js`, which answers `querySelector()` and `matches()`: through Stylo, for which every element needs its
-    native node (today only the ones in the document have one).
+  - `selectors.js`, which answers `querySelector()` and `matches()` of the DOM: the display nodes answer them through
+    Stylo since 2026-12-17 (`node.querySelectorAll()`...), and the DOM is to ask them. For that every element needs
+    its native node (today only the ones in the document have one), a fragment and a document that isn't displayed
+    too. Measured on 200 elements: `querySelectorAll(".sel")` takes 5.3 us in JS and 0.8 us through Stylo, 95 us and
+    0.9 us where there is no JIT; `div:nth-child(2n+1)` 10.8 and 4.0 us, 210 and 4.1 without JIT. `matches()`,
+    `closest()` and `querySelector()` take the same either way with the JIT (0.05 us), and eight to fifteen times
+    less through Stylo without it.
   - `css.js` and `cssvalues.js`: the stylesheets are parsed twice, here for the objects scripts see (CSSOM) and by
     Stylo. To be asked to Stylo.
   - The nodes of the DOM themselves (`tree.js`, `style.js`): what is left to JS is most of the time of a document where

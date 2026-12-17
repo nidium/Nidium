@@ -191,6 +191,24 @@ appendChild(node: DisplayNode): DisplayNode
 
 Puts a node at the end of this element. It's taken from where it was.
 
+### closest()
+
+```ts
+closest(selector: string): DisplayNode | null
+```
+
+The closest element that matches a selector: this element, or the first of its parents that does. For an element its tree styles.
+
+- `selector`: A selector of CSS, or a list of them. An error is thrown for what isn't one
+- Returns: the element, or null
+
+```js
+// Which row was pressed, from what is under the mouse
+var row = tree.nodeAt(x, y)?.closest(".row");
+```
+
+See also: [`matches()`](#matches), [`DisplayTree.nodeAt()`](displaytree.md#nodeat)
+
 ### computed()
 
 ```ts
@@ -245,6 +263,55 @@ insertBefore(node: DisplayNode, before?: DisplayNode): DisplayNode
 Puts a node in this element, before one of its children.
 
 - `before`: A child of this element, or null for the end
+
+### matches()
+
+```ts
+matches(selector: string): boolean
+```
+
+Whether the element matches a selector. Selectors are the ones the stylesheets of its tree are written with, and read the same things: the name, the `id`, the classes, the attributes and the states the element was told, and where it is in the tree. Nothing has to be styled or displayed first.
+
+- `selector`: A selector of CSS, or a list of them. An error is thrown for what isn't one
+- Returns: false for a node no tree styles
+
+```js
+var item = tree.createElement("item");
+
+item.className = "row on";
+item.setState("hover", true);
+
+item.matches("item.on:hover");        // true
+item.matches("list > item");          // false: it's nowhere yet
+```
+
+### querySelector()
+
+```ts
+querySelector(selector: string): DisplayNode | null
+```
+
+The first element under this one that matches a selector, in the order of the tree. On `tree.root`: in the whole tree.
+
+- `selector`: A selector of CSS, or a list of them. `:scope` is this element. An error is thrown for what isn't one
+- Returns: the element, or null
+
+### querySelectorAll()
+
+```ts
+querySelectorAll(selector: string): DisplayNode[]
+```
+
+Every element under this one that matches a selector, in the order of the tree.
+
+- `selector`: A selector of CSS, or a list of them. `:scope` is this element. An error is thrown for what isn't one
+- Returns: an array, which doesn't follow the tree
+
+```js
+for (const row of tree.root.querySelectorAll(".row:not(.on)")) {
+    row.className = "row on";
+}
+```
 
 ### remove()
 

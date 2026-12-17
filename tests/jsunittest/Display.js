@@ -368,6 +368,59 @@ test("names, roots and texts of a styled tree", async ({ tree, page }) => {
     }
 });
 
+test("selectors asked to a styled tree", async ({ tree, page }) => {
+    page.remove();
+
+    const el = (name, className, children = []) => {
+        const node = tree.createElement(name);
+
+        node.className = className;
+
+        for (const child of children) {
+            node.appendChild(child);
+        }
+
+        return node;
+    };
+    const link = el("a", "");
+    const first = el("item", "row"), second = el("item", "row on", [link]);
+    const list = el("list", "", [first, second]);
+    const alone = el("item", "row");
+    const text = new DisplayNode("a text");
+
+    tree.root.appendChild(list);
+
+    Assert.equal(second.matches("list > .row.on:last-child"), true, "an element matches a selector");
+    Assert.equal(first.matches(".on"), false, "or not");
+    Assert.equal(first.matches("item:has(+ .on)"), true, "what follows it");
+    Assert.equal(link.closest(".row"), second, "the closest parent");
+    Assert.equal(link.closest("a"), link, "itself first");
+    Assert.equal(link.closest("table"), null, "none");
+    Assert.equal(tree.root.querySelector(".row"), first, "the first in the tree");
+    Assert.equal(tree.root.querySelectorAll(".row").join(), [first, second].join(), "all of them");
+    Assert.equal(tree.root.querySelectorAll(".row").length, 2, "only what is in the tree");
+    Assert.equal(list.querySelectorAll("item a, .on")[1], link, "in the order of the tree");
+    Assert.equal(list.querySelector(":scope > .on"), second, "from the element");
+    Assert.equal(second.querySelectorAll("item").length, 0, "under the element, not the element");
+    Assert.equal(alone.matches("item.row"), true, "an element that is nowhere");
+    Assert.equal(alone.matches("list item"), false);
+
+    /* What a selector reads is what the element was told last */
+    first.className = "row on";
+    link.setAttribute("href", "there");
+    second.setState("hover", true);
+    Assert.equal(tree.root.querySelectorAll(".on").length, 2, "a class that came");
+    Assert.equal(tree.root.querySelector("[href^=the]"), link, "an attribute");
+    Assert.equal(tree.root.querySelector(":hover"), second, "a state");
+    list.remove();
+    Assert.equal(tree.root.querySelector(".row"), null, "what was removed isn't found");
+
+    Assert.throws(() => first.matches("item >"), "what isn't a selector throws");
+    Assert.throws(() => tree.root.querySelectorAll("a:nope("));
+    Assert.equal(text.matches("item"), false, "a node no tree styles matches nothing");
+    Assert.equal(text.querySelectorAll("item").length, 0);
+});
+
 test("styles from stylesheets", async ({ tree, page }) => {
     page.remove();
 

@@ -22,6 +22,7 @@ use euclid::Size2D;
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
 use selectors::bloom::{BLOOM_HASH_MASK, BloomFilter};
 use selectors::matching::{ElementSelectorFlags, MatchingContext, QuirksMode, VisitedHandlingMode};
+use selectors::parser::SelectorList;
 use selectors::sink::Push;
 use selectors::OpaqueElement;
 use style::CaseSensitivityExt;
@@ -34,6 +35,7 @@ use style::context::{
 use style::data::{ElementDataMut, ElementDataRef, ElementDataWrapper};
 use style::device::Device;
 use style::device::servo::{FontMetricsProvider, MediaData};
+use style::dom_apis;
 use style::dom::{LayoutIterator, NodeInfo, OpaqueNode, TDocument, TElement, TNode, TShadowRoot};
 use style::font_metrics::FontMetrics;
 use style::global_style_data::GLOBAL_STYLE_DATA;
@@ -50,6 +52,7 @@ use style::queries::values::{
     PrefersColorScheme, PrefersContrast, PrefersReducedMotion, PrefersReducedTransparency,
 };
 use style::attr::{AttrIdentifier, AttrValue};
+use style::selector_parser::SelectorParser;
 use style::selector_parser::{
     AttrValue as SelectorAttrValue, NonTSPseudoClass, PseudoElement, RestyleDamage, SelectorImpl, ServoElementSnapshot,
     SnapshotFlags, SnapshotMap,
@@ -876,6 +879,10 @@ pub struct Doc {
     has: Has,
     /// A stylesheet came or went since the last flush
     sheets_changed: bool,
+    /// The selectors that were asked (matches(), query()...), parsed once : none for one that isn't a selector
+    asked: HashMap<String, Option<SelectorList<SelectorImpl>>>,
+    /// What the last query() found
+    pub found: Vec<u32>,
 }
 
 /// A property whose value is asked
@@ -1137,6 +1144,8 @@ impl Doc {
             properties: Vec::new(),
             has: Has::default(),
             sheets_changed: false,
+            asked: HashMap::new(),
+            found: Vec::new(),
         });
         let pointer: *const Doc = &*doc;
 
@@ -1322,6 +1331,64 @@ impl Doc {
 
         changes
     }
+
+    // {{{ Selectors, asked by who has the tree
+    fn selector(&mut self, text: &str) -> Option<SelectorList<SelectorImpl>> {
+        if let Some(known) = self.asked.get(text) {
+            return known.clone();
+        }
+
+        if self.asked.len() >= 1024 {
+            self.asked.clear();
+        }
+
+        let parsed = SelectorParser::parse_author_origin_no_namespace(text, &self.url).ok();
+
+        self.asked.insert(text.to_string(), parsed.clone());
+
+        parsed
+    }
+
+    /// Does an element match a selector ? None for what isn't a selector.
+    pub fn matches(&mut self, index: u32, selector: &str) -> Option<bool> {
+        let list = self.selector(selector)?;
+
+        Some(dom_apis::element_matches(&N(&self.nodes[index as usize]), &list, QuirksMode::NoQuirks))
+    }
+
+    /// The closest element that matches a selector, from an element up : NONE when none does
+    pub fn closest(&mut self, index: u32, selector: &str) -> Option<u32> {
+        let list = self.selector(selector)?;
+        let found = dom_apis::element_closest(N(&self.nodes[index as usize]), &list, QuirksMode::NoQuirks);
+
+        Some(found.map_or(NONE, |element| element.0.index))
+    }
+
+    /// The elements under a node (0 : the whole tree) that match a selector, in the order of the tree, in
+    /// |found| : only the first one unless |all|. False for what isn't a selector.
+    pub fn query(&mut self, index: u32, selector: &str, all: bool) -> bool {
+        self.found.clear();
+
+        let Some(list) = self.selector(selector) else {
+            return false;
+        };
+        let root = N(&self.nodes[index as usize]);
+
+        if all {
+            let mut results = dom_apis::QuerySelectorAllResult::new();
+
+            dom_apis::query_selector::<N, dom_apis::QueryAll>(root, &list, &mut results, dom_apis::MayUseInvalidation::No);
+            self.found.extend(results.iter().map(|element| element.0.index));
+        } else {
+            let mut result = None;
+
+            dom_apis::query_selector::<N, dom_apis::QueryFirst>(root, &list, &mut result, dom_apis::MayUseInvalidation::No);
+            self.found.extend(result.map(|element| element.0.index));
+        }
+
+        true
+    }
+    // }}}
 
     // {{{ The tree
     pub fn create(&mut self, name: &str, id: &str, classes: &str) -> u32 {
@@ -2125,7 +2192,10 @@ mod tests {
         let index = doc.create(name, "", classes);
 
         doc.set_namespace(index, "http://www.w3.org/1999/xhtml");
-        doc.insert(parent, index, NONE);
+
+        if parent != NONE {
+            doc.insert(parent, index, NONE);
+        }
 
         index
     }
@@ -2446,6 +2516,36 @@ mod tests {
         doc.set_properties("border-top-color\nbox-shadow\nbackground-color\nwidth");
         doc.computed_list(div, u32::MAX, key, &mut values);
         assert_eq!(values, "rgb(255, 0, 0)\u{1f}rgb(255, 0, 0) 0px 0px 2px 0px\u{1f}rgba(0, 0, 0, 0)\u{1f}\u{1e}\u{1f}");
+    }
+
+    #[test]
+    fn selectors_are_asked() {
+        let mut doc = doc("");
+        let list = add(&mut doc, 0, "ul", "list");
+        let first = add(&mut doc, list, "li", "item");
+        let second = add(&mut doc, list, "li", "item on");
+        let link = add(&mut doc, second, "a", "");
+        let alone = add(&mut doc, NONE, "li", "item");
+
+        assert_eq!(doc.matches(second, "ul > .item.on:last-child"), Some(true));
+        assert_eq!(doc.matches(first, ".on"), Some(false));
+        assert_eq!(doc.matches(first, "li:has(+ .on)"), Some(true));
+        assert_eq!(doc.matches(first, "li >"), None, "not a selector");
+        assert_eq!(doc.closest(link, ".item"), Some(second));
+        assert_eq!(doc.closest(link, "ul"), Some(list));
+        assert_eq!(doc.closest(link, "table"), Some(NONE));
+        assert!(doc.query(0, ".item", true));
+        assert_eq!(doc.found, [first, second], "in the order of the tree, and only what is in it");
+        assert!(doc.query(list, "li a, .on", true));
+        assert_eq!(doc.found, [second, link]);
+        assert!(doc.query(list, ":scope > .on", false));
+        assert_eq!(doc.found, [second]);
+        assert!(doc.query(second, "li", true));
+        assert_eq!(doc.found, [], "under the element, not the element");
+        assert!(!doc.query(0, "li:nope(", true));
+        /* An element that is nowhere is asked too */
+        assert_eq!(doc.matches(alone, "li.item:only-child"), Some(true));
+        assert_eq!(doc.matches(alone, "ul li"), Some(false));
     }
 
     #[test]

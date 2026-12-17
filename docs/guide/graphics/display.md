@@ -66,6 +66,11 @@ card.computed("background-color");     // "rgb(238, 238, 255)", once a frame sty
   (null: not anymore), `styleText`, `setState(name, on)`. These are only set: the node doesn't give them back.
 - `node.computed(property)` is the computed value of a property, as CSS writes it (a shorthand is made of
   what its longhands computed to).
+- The selectors that style also find: `node.matches(selector)`, `node.closest(selector)`,
+  `node.querySelector(selector)` and `node.querySelectorAll(selector)` (an array, in the order of the tree),
+  on an element or on `tree.root`. Everything the stylesheets can write is understood (`:has()`, `:is()`,
+  `:nth-child(2n of .on)`, attributes, your states), by the same engine, in native code: finding 20 elements
+  among 200 takes a microsecond.
 - There is no stylesheet by default: an element is `display: inline` until a rule says otherwise. Each
   element of `tree.root` is a root of what is styled (`:root`).
 - Names are yours, and keep their case: `tree.createElement("Card")` is matched by the selector `Card`. Nothing

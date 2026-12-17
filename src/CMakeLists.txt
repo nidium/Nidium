@@ -56,7 +56,6 @@ target_link_libraries(apenetwork PRIVATE nidium-options)
 set(core_sources
     Binding/JSConsole.cpp
     Binding/JSDB.cpp
-    Binding/JSStyleNode.cpp
     Binding/StyloLibrary.cpp
     Binding/JSDebug.cpp
     Binding/JSDebugger.cpp
@@ -96,9 +95,6 @@ set(core_sources
     IO/NFSStream.cpp
     IO/Stream.cpp
 
-    Style/Node.cpp
-    Style/RuleSet.cpp
-    Style/Selector.cpp
 
     Net/HTTP.cpp
     Net/HTTPCache.cpp

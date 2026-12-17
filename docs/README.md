@@ -90,7 +90,6 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [Building with Vite](guide/getting-started/vite.md) | building an application with Vite and `vite-plugin-nidium` |
 | [Canvas and 2D](guide/graphics/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
 | [Text](guide/graphics/text.md) | `Paragraph`, `TextStyle`, fonts |
-| [Style nodes](guide/graphics/style.md) | `StyleNode`: a tree of nodes and the selectors that match them, without a document |
 | [Window and input](guide/graphics/window.md) | `window`, `document`, `Image`, input, frame stats, environment variables |
 | [WebGL](guide/graphics/webgl.md) | WebGL 1 and 2 |
 | [WebGPU](guide/graphics/webgpu.md) | WebGPU |

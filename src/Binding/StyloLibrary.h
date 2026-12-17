@@ -33,6 +33,10 @@ namespace Binding {
     computedList     their computed values for an element, the ones whose struct is in the mask (every
                      one with all its bits), each followed by 0x1F : their length, and nothing is written when
                      it's more than the room given (as for computed) : ask again with as much
+    matches          does an element match a selector : 1, 0, or -1 for what isn't a selector
+    closest          the closest element that does, from an element up : 1 and the element, 0, or -1
+    query            the elements under a node (0 : the tree) that do, in the order of the tree, only the
+                     first unless asked for all : null for what isn't a selector. Valid until the next call.
     styleChanges     the style structs that differ between a retained style (its key) and the one an
                      element has : every bit when it can't tell
     setViewport      the size of the window and the pixels of a unit, when they change : media queries,
@@ -67,7 +71,10 @@ namespace Binding {
     X(setProperties, nstylo_set_properties, size_t, (void *, const char *, size_t, uint32_t *, size_t))    \
     X(computedList, nstylo_computed_list, size_t, (void *, uint32_t, uint32_t, uint64_t, char *, size_t))  \
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
-    X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))
+    X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))                              \
+    X(matches, nstylo_matches, int32_t, (void *, uint32_t, const char *, size_t))                          \
+    X(closest, nstylo_closest, int32_t, (void *, uint32_t, const char *, size_t, uint32_t *))              \
+    X(query, nstylo_query, const uint32_t *, (void *, uint32_t, const char *, size_t, bool, size_t *))
 
 struct StyloLibrary
 {

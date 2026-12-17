@@ -152,6 +152,58 @@ pub unsafe extern "C" fn nstylo_restyled(pointer: *mut c_void, count: *mut usize
     doc.restyled.as_ptr()
 }
 
+/// Does an element match a selector ? 1, 0, or -1 for what isn't a selector.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_matches(pointer: *mut c_void, node: u32, selector: *const u8, length: usize) -> i32 {
+    match unsafe { doc(pointer).matches(node, text(selector, length)) } {
+        Some(true) => 1,
+        Some(false) => 0,
+        None => -1,
+    }
+}
+
+/// The closest element that matches a selector, from an element up, in |found| : 1, 0 when there is none, or -1 for
+/// what isn't a selector.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_closest(
+    pointer: *mut c_void,
+    node: u32,
+    selector: *const u8,
+    length: usize,
+    found: *mut u32,
+) -> i32 {
+    match unsafe { doc(pointer).closest(node, text(selector, length)) } {
+        Some(u32::MAX) => 0,
+        Some(index) => {
+            unsafe { *found = index };
+            1
+        },
+        None => -1,
+    }
+}
+
+/// The elements under a node (0 : the whole tree) that match a selector, in the order of the tree : only the
+/// first one unless |all|. Null for what isn't a selector. Valid until the next call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_query(
+    pointer: *mut c_void,
+    node: u32,
+    selector: *const u8,
+    length: usize,
+    all: bool,
+    count: *mut usize,
+) -> *const u32 {
+    let doc = unsafe { doc(pointer) };
+
+    if !doc.query(node, unsafe { text(selector, length) }, all) {
+        return std::ptr::null();
+    }
+
+    unsafe { *count = doc.found.len() };
+
+    doc.found.as_ptr()
+}
+
 /// The size of the window, when it changes
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_set_viewport(pointer: *mut c_void, width: f32, height: f32, ratio: f32) {

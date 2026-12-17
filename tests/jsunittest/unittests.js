@@ -91,7 +91,6 @@ if (args["file"]) {
 
         'Thread.js',
 
-        'Style/StyleNode.js',
 
         'JS/JS_btoa.js',
         'JS/JS_web.js',

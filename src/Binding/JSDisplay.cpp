@@ -437,6 +437,107 @@ bool JSDisplayNode::JS_computed(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
+/* A selector that isn't one */
+static bool NotASelector(JSContext *cx, const std::string &selector)
+{
+    JS_ReportErrorUTF8(cx, "DisplayNode: '%s' is not a valid selector", selector.c_str());
+
+    return false;
+}
+
+/* matches(selector) : for an element its tree styles, false otherwise */
+bool JSDisplayNode::JS_matches(JSContext *cx, JS::CallArgs &args)
+{
+    std::string selector;
+
+    if (!ToUtf8(cx, args.get(0), &selector)) {
+        return false;
+    }
+
+    const int result = m_Node.matches(selector);
+
+    if (result < 0) {
+        return NotASelector(cx, selector);
+    }
+
+    args.rval().setBoolean(result == 1);
+
+    return true;
+}
+
+/* closest(selector) : the element itself or the closest of its parents that matches, null for none */
+bool JSDisplayNode::JS_closest(JSContext *cx, JS::CallArgs &args)
+{
+    std::string selector;
+    DisplayNode *found = nullptr;
+
+    if (!ToUtf8(cx, args.get(0), &selector)) {
+        return false;
+    }
+
+    if (m_Node.closest(selector, &found) < 0) {
+        return NotASelector(cx, selector);
+    }
+
+    args.rval().setObjectOrNull(ObjectOf(found));
+
+    return true;
+}
+
+/* querySelector(selector) : the first element under this one that matches, in the order of the tree */
+bool JSDisplayNode::JS_querySelector(JSContext *cx, JS::CallArgs &args)
+{
+    std::string selector;
+    std::vector<DisplayNode *> found;
+
+    if (!ToUtf8(cx, args.get(0), &selector)) {
+        return false;
+    }
+
+    if (m_Node.query(selector, false, &found) < 0) {
+        return NotASelector(cx, selector);
+    }
+
+    args.rval().setObjectOrNull(found.empty() ? nullptr : ObjectOf(found[0]));
+
+    return true;
+}
+
+/* querySelectorAll(selector) : all of them, an array */
+bool JSDisplayNode::JS_querySelectorAll(JSContext *cx, JS::CallArgs &args)
+{
+    std::string selector;
+    std::vector<DisplayNode *> found;
+
+    if (!ToUtf8(cx, args.get(0), &selector)) {
+        return false;
+    }
+
+    if (m_Node.query(selector, true, &found) < 0) {
+        return NotASelector(cx, selector);
+    }
+
+    JS::RootedValueVector list(cx);
+
+    for (DisplayNode *node : found) {
+        if (JSObject *object = ObjectOf(node)) {
+            if (!list.append(JS::ObjectValue(*object))) {
+                return false;
+            }
+        }
+    }
+
+    JSObject *array = JS::NewArrayObject(cx, list);
+
+    if (!array) {
+        return false;
+    }
+
+    args.rval().setObject(*array);
+
+    return true;
+}
+
 /* What is given to the style engine isn't kept here : these are only set */
 #define DISPLAYNODE_TOLD(name, call)                                            \
     bool JSDisplayNode::JSGetter_##name(JSContext *cx, JS::MutableHandleValue vp) \
@@ -688,6 +789,10 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, setAttribute, 2),
         CLASSMAPPER_FN(JSDisplayNode, setState, 2),
         CLASSMAPPER_FN(JSDisplayNode, computed, 1),
+        CLASSMAPPER_FN(JSDisplayNode, matches, 1),
+        CLASSMAPPER_FN(JSDisplayNode, closest, 1),
+        CLASSMAPPER_FN(JSDisplayNode, querySelector, 1),
+        CLASSMAPPER_FN(JSDisplayNode, querySelectorAll, 1),
         CLASSMAPPER_FN(JSDisplayNode, setCanvas, 1),
         CLASSMAPPER_FN(JSDisplayNode, setIntrinsicSize, 0),
         CLASSMAPPER_FN(JSDisplayNode, placeAtom, 0),

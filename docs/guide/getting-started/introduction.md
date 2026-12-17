@@ -27,7 +27,6 @@ In nidium the DOM is a library, written in JavaScript on top of native parts. Yo
 | [Canvases](../graphics/canvas.md) | The window is a tree of canvases, composed on the GPU. Each has its place in a flexbox layout, its scrolling, its opacity and its mouse events. It shows what you draw in 2D, with WebGL or with WebGPU, or a box that nidium paints: a background, borders, shadows. What is behind it can be blurred, or go through your shader |
 | [The display tree](../graphics/display.md) | Elements and texts with a style, without a document. nidium lays them out, paints them, and follows your changes, with no JavaScript to run at each frame |
 | [Paragraphs](../graphics/text.md) | A rich text is an object. Ask it for its lines, the place of a character, the caret, or which letter is under the mouse: what an editor needs |
-| [Style nodes](../graphics/style.md) | The selectors of CSS and the order of its rules, for any tree of yours |
 
 So you choose the level for each part of an application, and they share the same window. Take React for the settings,
 canvases for a timeline where you decide what is drawn and when, a WebGPU scene in a `<canvas>` between the two. Or

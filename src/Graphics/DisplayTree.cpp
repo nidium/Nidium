@@ -1302,6 +1302,79 @@ std::string DisplayNode::computed(const std::string &property, const std::string
 {
     return m_Owner ? m_Owner->m_Styler->computed(m_StyleIndex, property, pseudo) : std::string();
 }
+
+/* The tree whose engine knows this node, and the number the node has there : the root of a tree is 0 */
+DisplayTree *DisplayNode::styledBy(uint32_t *index, bool orRoot) const
+{
+    if (m_Owner) {
+        *index = m_StyleIndex;
+
+        return m_Owner;
+    }
+
+    if (orRoot && m_Tree && m_Tree->useStyles()) {
+        *index = 0;
+
+        return m_Tree;
+    }
+
+    return nullptr;
+}
+
+int DisplayNode::matches(const std::string &selector) const
+{
+    uint32_t index;
+    DisplayTree *tree = this->styledBy(&index, false);
+
+    return tree ? tree->m_Styler->library->matches(tree->m_Styler->document, index, selector.data(), selector.length()) : 0;
+}
+
+int DisplayNode::closest(const std::string &selector, DisplayNode **found) const
+{
+    uint32_t index, at = kNoStyleIndex;
+    DisplayTree *tree = this->styledBy(&index, false);
+
+    if (!tree) {
+        return 0;
+    }
+
+    DisplayTree::Styler *styler = tree->m_Styler.get();
+
+    const int result = styler->library->closest(styler->document, index, selector.data(), selector.length(), &at);
+
+    if (result == 1) {
+        *found = at < styler->nodes.size() ? styler->nodes[at] : nullptr;
+    }
+
+    return result == 1 && !*found ? 0 : result;
+}
+
+int DisplayNode::query(const std::string &selector, bool all, std::vector<DisplayNode *> *found) const
+{
+    uint32_t index;
+    DisplayTree *tree = this->styledBy(&index, true);
+
+    if (!tree) {
+        return 0;
+    }
+
+    DisplayTree::Styler *styler = tree->m_Styler.get();
+
+    size_t count           = 0;
+    const uint32_t *matched = styler->library->query(styler->document, index, selector.data(), selector.length(), all, &count);
+
+    if (!matched) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < count; i++) {
+        if (DisplayNode *node = matched[i] < styler->nodes.size() ? styler->nodes[matched[i]] : nullptr) {
+            found->push_back(node);
+        }
+    }
+
+    return 1;
+}
 // }}}
 
 // {{{ DisplayTree : what it's told
