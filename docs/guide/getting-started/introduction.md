@@ -33,8 +33,8 @@ nidium isn't a browser: it doesn't aim to display the pages of the web. Its DOM 
 with React and Vue need. There is no grid, no `fetch()`, and the markup is XML.
 [Coming from the browser](from-the-browser.md) lists what differs, and what to use instead.
 
-It's also a work in progress. macOS on Apple Silicon is the main platform. Linux builds and runs, with less (no
-WebGPU, WebGL 1 only). There is no version for Windows nor for phones.
+It's also a work in progress. Phones are the goal; today nidium runs on macOS and Linux. macOS on Apple Silicon is
+the main platform, Linux has less (no WebGPU, WebGL 1 only).
 
 ## With an agent
 
