@@ -92,8 +92,8 @@ tests/bench/run.sh --n=1000 --mode=paint --surface=0   # recorded canvases
 |---|---|
 | 1,000 elements moved every frame with `el.style.left/top` | 4 ms of JS per frame (33 ms when each got a new computed style); 120 fps |
 | 2,000 elements moved every frame | 77 fps |
-| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 2.3 ms of script, 24 ms until the frame is shown at 60 Hz (Chrome: 1.4 ms and 26 ms) |
-| Creating 10,000 rows | 21 ms of script, 156 ms until the frame (Chrome: 10 ms and 95 ms) |
+| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 4.4 ms of script, 17 ms until the frame is shown at 60 Hz (Chrome: 1.4 ms and 26 ms) |
+| Creating 10,000 rows | 39 ms of script, 132 ms until the frame (Chrome: 10 ms and 95 ms) |
 | One step of a window resize on a long text (421 paragraphs, 20,000 words) | 2 ms when the column keeps its width, 6 ms when lines are broken again (32 ms when every style was recomputed) |
 
 What makes the style engine work:

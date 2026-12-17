@@ -56,14 +56,20 @@ const UA = 0, AUTHOR = 1;
     the matching gives back.
 */
 /*
-    NIDIUM_DISPLAY=stylo (see display-stylo.js) : the display tree of nidium computes the styles itself,
-    with Stylo, from the stylesheets and what display-stylo.js tells it of each element. The engine
-    below is then passive : it keeps the stylesheets, tells who displays the document what it's told,
-    and neither matches, queues nor keeps nodes. It still computes a style when a script asks for one
-    (getComputedStyle()).
+    Where nidium has Stylo (DisplayTree.canStyle() : on macOS), its display tree computes the styles itself,
+    from the stylesheets and what display-stylo.js tells it of each element. The engine below is then
+    passive : it keeps the stylesheets, tells who displays the document what it's told, and neither matches,
+    queues nor keeps nodes.
+
+    It's what a document gets. NIDIUM_DISPLAY=js gives it the engine below and display.js instead, as where
+    there is no Stylo, and so does asking for a way to match (NIDIUM_STYLE_MATCH) or NIDIUM_DISPLAY=native.
 */
-const passive = typeof process == "object" && process.env && process.env.NIDIUM_DISPLAY === "stylo"
-                && typeof DisplayTree == "function" && DisplayTree.canStyle();
+const passive = (() => {
+    const env = typeof process == "object" && process.env ? process.env : {};
+    const asked = env.NIDIUM_DISPLAY || (env.NIDIUM_STYLE_MATCH ? "js" : "stylo");
+
+    return asked === "stylo" && typeof DisplayTree == "function" && DisplayTree.canStyle();
+})();
 
 const matching = (() => {
     if (typeof StyleRules != "function" || typeof StyleNode != "function" || passive) {

@@ -148,11 +148,21 @@ All later, each one small and independent:
 
 Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
-- **One native tree for what is displayed** (in progress). An element is a node of the DOM, a box of
-  `display.js`, a canvas and a node of Yoga, kept in step by JS. With `NIDIUM_DISPLAY=stylo` the DOM has one
-  native node per node (`Graphics/DisplayTree`), styled by Stylo and displayed by nidium: it passes what
-  `display.js` passes (the display and interaction tests, the targets). Left: making it the default, then
-  removing from `display.js` and `cascade.js` what it replaces; Linux (Stylo wasn't tried there).
+- **One engine for the styles and the display: Stylo, native, without the DOM** (decided by the user, 2026-12-17: one
+  implementation, as much native code as possible, and none of it knowing the DOM, so that an application without it
+  has all of it). It's what a document gets on macOS since that day (`Graphics/DisplayTree`, `display-stylo.js`);
+  `NIDIUM_DISPLAY=js` is the way back. Next, in this order:
+  - Linux: build the host there (`NIDIUM_STYLO` is off, never tried), then make it the default.
+  - Remove what it replaces: most of `cascade.js`, the boxes and the texts of `display.js`, `display-native.js`,
+    `JSStylo.cpp`. What `display.js` still draws for it (fields, images, scrolling, the layers of a background) is to
+    become native first, as a part of the display tree: an application without the DOM has none of it.
+  - `querySelector()` through the native tree.
+  - The nodes of the DOM themselves (`tree.js`, `style.js`): what is left to JS is most of the time of a document where
+    there is no JIT (5,000 elements moved: 66 ms of script a frame, the display tree alone takes 2).
+  - 10,000 elements moved at each frame take 35 ms, 27 with `display.js`. What is left is spread: the values read from
+    Stylo, a `DisplayStyle` made for each, its template node.
+- **What Stylo doesn't do that `cascade.js` did**: `revert-layer` that comes out of a `var()` (a TODO in Stylo), the
+  styles of `::grammar-error` and `::spelling-error`. Behind preferences of Stylo that are off: `@container`, `@scope`.
 - **Geometry and observers** (on hold: not to be started without asking). `getBoundingClientRect()`,
   `ResizeObserver`, `IntersectionObserver`... What an application does without: `offsetX`/`offsetY` of the event on
   a sheet laid over what is pressed, and `clientWidth`/`clientHeight`.

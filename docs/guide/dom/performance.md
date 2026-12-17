@@ -117,34 +117,34 @@ which includes waiting for the display (60 Hz here: 16 ms at least).
 
 | Operation | nidium script | nidium frame | Chrome script | Chrome frame |
 |---|---|---|---|---|
-| create 1,000 rows | 2.3 ms | 24 ms | 1.4 ms | 26 ms |
-| replace 1,000 rows | 2.0 ms | 22 ms | 2.0 ms | 25 ms |
-| append 1,000 rows to 1,000 | 1.7 ms | 20 ms | 1.0 ms | 25 ms |
+| create 1,000 rows | 4.4 ms | 17 ms | 1.4 ms | 26 ms |
+| replace 1,000 rows | 4.8 ms | 16 ms | 2.0 ms | 25 ms |
+| append 1,000 rows to 1,000 | 3.4 ms | 17 ms | 1.0 ms | 25 ms |
 | clear 1,000 rows | 0.5 ms | 16 ms | 0.8 ms | 15 ms |
 | update every 10th row | 0.4 ms | 16 ms | 0.1 ms | 16 ms |
-| select a row, swap two, remove one | 0.2 ms | 16 ms | under 0.1 ms | 17 ms |
-| create 10,000 rows | 21 ms | 156 ms | 10 ms | 95 ms |
+| select a row, swap two, remove one | 0.3 ms | 16 ms | under 0.1 ms | 17 ms |
+| create 10,000 rows | 39 ms | 132 ms | 10 ms | 95 ms |
 
-The first time is longer, as JavaScript isn't compiled yet: 4.4 ms for the first 1,000 rows.
+The first time is longer, as JavaScript isn't compiled yet.
 
 Call by call, once compiled (nanoseconds, the best of 7 runs):
 
 | Call | nidium | Chrome |
 |---|---|---|
-| `appendChild()` in the document | 57 | 40 |
-| `setAttribute()` in the document | 37 | 35 |
+| `appendChild()` in the document | 207 | 40 |
+| `setAttribute()` in the document | 102 | 35 |
 | `getElementById()` | 16 | 20 |
-| `dispatchEvent()`, 5 levels | 129 | 260 |
-| `createElement()` | 161 | 90 |
-| `textContent = …` | 111 | 60 |
-| `classList.toggle()` | 191 | 80 |
-| `style.left = …` | 146 | 45 |
+| `dispatchEvent()`, 5 levels | 127 | 260 |
+| `createElement()` | 194 | 90 |
+| `textContent = …` | 240 | 60 |
+| `classList.toggle()` | 195 | 80 |
+| `style.left = …` | 149 | 45 |
 | `querySelectorAll(".a")` in 200 elements | 1,600 | 350 |
 
-The DOM of nidium is JavaScript, which the engine compiles: reading and moving nodes costs what it does in Chrome.
-What is slower is what handles text, as the `style` attribute that is written again at each change, and what looks at
-many elements, as `querySelectorAll()`. Several searches in the same part of the document cost less when nothing is
-added or removed between them: search first, then change.
+The DOM of nidium is JavaScript, which the engine compiles: reading nodes costs what it does in Chrome. What changes
+the document costs more, as each element also has a native node, which is what nidium styles, lays out and paints
+without JavaScript. `querySelectorAll()` looks at each element. Several searches in the same part of the document cost
+less when nothing is added or removed between them: search first, then change.
 
 ## Rules of thumb
 

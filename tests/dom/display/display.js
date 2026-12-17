@@ -4,7 +4,7 @@
     changes of the document, and the mouse events of their canvases become
     the ones of the DOM. Prints "DISPLAY <passed>/<checks>".
 
-    Whichever display shows the document (display.js, or nidium with NIDIUM_DISPLAY=stylo) : what is
+    Whichever display shows the document (nidium with Stylo, or display.js with NIDIUM_DISPLAY=js) : what is
     asked of the boxes goes through place(), texts(), spanPlace(), target() and cursorOn(), which ask
     the one that is there. The few things only display.js can tell (how it made a style, what it
     queued) are only checked with it.

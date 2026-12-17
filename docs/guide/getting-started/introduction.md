@@ -51,8 +51,8 @@ another thread or to [native code](../native/write-native-code.md). The window i
 on macOS only the parts that did.
 
 That's why an application that uses these layers can often go further than in a browser, or in what embeds one. It isn't
-automatic. With the DOM, a small change is shown at the next frame, as in Chrome, but making thousands of elements takes
-up to twice as long: [Performance](../concepts/performance.md) has the numbers, and what to do with them.
+automatic. With the DOM, a small change is shown at the next frame, as in Chrome, but making ten thousand
+elements takes 1.4 times as long: [Performance](../concepts/performance.md) has the numbers, and what to do with them.
 
 ## What it's made of
 
