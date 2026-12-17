@@ -1258,7 +1258,12 @@ count isn't a goal). Ask before adding what no target application uses.
   `s_CanceledActivation` for what changes before the listeners run; only a `MouseEvent` does it.
 - `dom/selectors.js` parses selectors (cached by their text) and matches them from right to left; it's what
   `querySelector()`, `matches()` and `closest()` use (`dom/markup.js`) and what the stylesheets will. The states it
-  can't know (`:hover`, `:focus`, `:checked`...) are asked to its `hooks`.
+  can't know (`:hover`, `:focus`, `:checked`...) are asked to its `hooks`. A search (`search()`) looks at the name and
+  the classes the last compound asks before anything else, keeps the place `:nth-child()` found for the last child, and
+  the elements of the root it walked until the script ends (`elementsOf()`, dropped when `structureVersion()` changes:
+  whatever adds, moves or removes a node has to change it). It's as fast as `StyleNode.querySelectorAll()`, the one in
+  C++: the walk is most of it, and slower for a loop that sees many kinds of elements (each class is a shape for the
+  engine). After a change there, compare with the version before on random trees: it's how this one was checked.
 - There is no HTML parser, on purpose. `innerHTML`, `outerHTML` and `insertAdjacentHTML()` (`dom/markup.js`)
   read markup with the XML parser of nidium (`NML.parse()`, rapidxml, also what reads the `<layout>` of an
   application): it must be well formed (`<br/>`, quoted attributes with a value, `&amp;` `&lt;` `&gt;` `&quot;`
