@@ -162,19 +162,27 @@ void UIX11Interface::openFileDialog(const char *files[],
 static int ProcessSystemLoop(void *arg)
 {
     /*
-    SDL_PumpEvents();
-    UIX11Interface *ui = static_cast<UIX11Interface *>(arg);
-
-    if (ui->getNidiumContext()) {
-        ui->makeMainGLCurrent();
-    }
+        GTK only has what nidium shows with it : the console, and dialogs that run their own loop.
+        It's asked every 4 ms while it has something to do, and less and less often when it hasn't
+        (an application at rest was woken 250 times a second for it).
     */
+    static int delay = 4;
 
-    if (SystemUIReady()) {
-        gtk_main_iteration_do(FALSE);
+    if (!SystemUIReady()) {
+        return 500;
     }
 
-    return 4;
+    if (gtk_events_pending()) {
+        delay = 4;
+
+        for (int i = 0; i < 32 && gtk_events_pending(); i++) {
+            gtk_main_iteration_do(FALSE);
+        }
+    } else if (delay < 128) {
+        delay *= 2;
+    }
+
+    return delay;
 }
 
 void UIX11Interface::runLoop()
