@@ -100,8 +100,9 @@ flexbox take what is left:
 ## Colors
 
 Any notation: `#3fbdb9`, `rgb()`, `hsl()`, `oklch()`, `color-mix()`, names, `currentcolor`, and the ones of the system
-(`canvas`, `highlight`, `accentcolor`...). An alpha comes last, also in `#rrggbbaa`. Relative colors (`rgb(from …)`)
-aren't read.
+(`canvas`, `highlight`, `accentcolor`...), relative colors (`rgb(from var(--accent) r g b / 50%)`). An alpha comes
+last, also in `#rrggbbaa`. A color of a wider space than the display (`color(display-p3 …)`) is drawn as the closest
+sRGB color.
 
 `light-dark()` always gives the first color: nidium doesn't know the appearance of the system yet. Put a class on the
 root element to have a dark theme:
@@ -139,7 +140,8 @@ document.documentElement.style.setProperty("--accent", "tomato");
 Elements that match the same rules share their style, which is what makes thousands of them cheap. So prefer classes,
 and keep `element.style` for what is different for each element, or changes at each frame.
 
-Adding a stylesheet computes every style again: add them at the start.
+A stylesheet added after the others only styles what its rules are about. Changing one that is there (a rule
+inserted, a `<style>` whose text changes) computes every style again.
 
 `getComputedStyle()` gives what the CSS says, not the size of the box: a width of `50%` is `"50%"`. Use
 [`clientWidth`](../../api/dom/element.md#clientwidth) for the size.

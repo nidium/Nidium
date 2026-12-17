@@ -42,8 +42,8 @@ nidium (`nidium.app` on macOS, `nidium` on Linux) opens its window and runs it. 
 It is built in one of two ways:
 
 - **The standard DOM**, what an NML file gets by default. `document` is a DOM with HTML elements, CSS
-  stylesheets, events and text fields: enough to run React 19 and Vue 3. It is written in JS on top of the native
-  canvases. This is the way to build new applications. See [The standard DOM](../dom/overview.md).
+  stylesheets, events and text fields: enough to run React 19 and Vue 3. Its nodes are JavaScript; they are styled by Stylo, the
+  style engine of Firefox, and laid out and painted by the native [display tree](../graphics/display.md). This is the way to build new applications. See [The standard DOM](../dom/overview.md).
 - **Native canvases** (`<application dom="none">`: no DOM, `document.canvas` fills the window). You build the tree
   of `Canvas` objects yourself, place them with flexbox properties and draw them with the 2D context, WebGL or
   WebGPU. This is what the DOM is made of; use it directly for a game, a visualization or a custom renderer. See
@@ -60,8 +60,8 @@ All your JavaScript runs on one thread, driven by one event loop (libapenetwork)
 responses, file reads, decoded media events, input events and frames are all callbacks of this loop. There is no
 other JS thread unless you create one with `Thread` ([Globals and threads](../system/system.md)).
 
-The loop sleeps when there is nothing to do: an application at rest uses no CPU (it used 12 to 19% of a core
-before December 2026). It wakes up for a timer, a socket, a message posted by an internal thread (decoded audio,
+The loop sleeps when there is nothing to do: an application at rest runs no JavaScript and draws no frame (what
+is left, asking the system for its events, is under 1% of a core). It wakes up for a timer, a socket, a message posted by an internal thread (decoded audio,
 a finished file read, a task of the thread pool) or a refresh of the display.
 
 After each callback that ran JS from native code, the engine reports the exceptions nobody caught and runs the

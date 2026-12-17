@@ -5,10 +5,10 @@ title: Performance of the DOM
 # Performance of the DOM
 
 What a change to the document costs, seen from an application: how a frame applies the changes, which changes
-are cheap (moving elements with inline styles, toggling a class few selectors use) and which recompute a lot
-(stylesheets that change, `:has()`, structural pseudo-classes), with the numbers of the repository and a
-benchmark against Chrome. The general frame model of nidium (when a frame runs, when the window is drawn) is in
-[How nidium is designed](../concepts/architecture.md) and [Performance](../concepts/performance.md).
+are cheap (inline styles, a class of the element) and which style a lot again (a class of an ancestor, a
+stylesheet that changes), with numbers measured against Chrome. The general frame model of nidium (when a frame
+runs, when the window is drawn) is in [How nidium is designed](../concepts/architecture.md) and
+[Performance](../concepts/performance.md).
 
 - [The frame, seen from the DOM](#the-frame-seen-from-the-dom)
 - [What a change costs](#what-a-change-costs)
@@ -19,19 +19,22 @@ benchmark against Chrome. The general frame model of nidium (when a frame runs, 
 
 ## The frame, seen from the DOM
 
-Changes to the document aren't applied when they are made. Scripts change nodes, attributes and styles; the style
-engine only notes what may now be styled differently. Then, once per frame:
+Changes to the document aren't applied when they are made. Scripts change nodes, attributes and styles; each
+change is told to the native node of its element, and the style engine (Stylo, the one of Firefox) notes what
+may now be styled differently. Then, once per frame:
 
 1. The `requestAnimationFrame()` callbacks run.
 2. `resize` fires if the window changed size.
-3. **The changes are applied** (`Display.flush()`): each element the style engine queued gets its style computed
-   again (each element once, whatever the number of changes); a style that comes out as the same shared object
-   changes nothing, and children are only looked at when their parent's style changed. Then the boxes whose
-   children changed get their canvases, in the order of the document, moved as little as possible. The
-   paragraph of a run of text is only built again when what it's made of changed.
+3. **The styles are computed**, for the elements that need it and no other, in native code. An element whose
+   computed values are the ones it had keeps everything; for the others nidium reads what changed (a length,
+   a color), and only does that part again: the layout of the box, what it paints, or its text. The
+   paragraph of a text is only built again when what it's made of changed.
 4. Yoga computes the layout; inline blocks are placed in their lines (the layout runs again, up to 4 times, when
    one moved); `scroll` events fire.
 5. The window is drawn only if what it shows changed (on macOS with Metal, only the parts that changed).
+
+No JavaScript runs in steps 3 to 5 for what is a box and a text. It does for what the DOM still draws itself:
+text fields, images, the layers of a background, a box that scrolls.
 
 Consequences:
 
@@ -44,24 +47,27 @@ Consequences:
 
 ## What a change costs
 
-From cheapest to most expensive:
+Measured in a document of 5,000 rows of two elements (15,000 elements), from the change to the time the styles
+are known again:
 
-| Change | What is recomputed |
-|---|---|
-| A class that no selector uses, an attribute no selector reads | nothing |
-| The `style` attribute with the same properties, other values (an animation) | that element, without the cascade; see [Animating](#animating) |
-| A class or attribute that selectors only use on their subject (`.on`, `button.primary`) | the style of that element (and its children if what they inherit changed) |
-| A class used on an ancestor in selectors (`.done .label`, `.dark *`) | the element and its subtree |
-| A class used with `+` or `~` | the element and its following siblings |
-| `:hover`, `:active`, `:focus` changing | as much as the selectors that use them need (a `.row:hover .x` restyles the row's subtree) |
-| A node inserted or removed | the new nodes; and if any rule uses a structural pseudo-class (`:first-child`, `:nth-child()`, `:last-child`...) or a sibling combinator, the whole subtree of the parent |
-| Any change of the tree while a rule uses `:has()` | every element of the document |
-| A `<style>` or `<link>` added, removed or edited, a rule changed through the CSSOM | every element of the document, and the rules are indexed again |
-| The window resized | nothing, unless a media query of the sheets changes its answer or a style uses `vw`/`vh`: then every style |
+| Change | What is styled again | Time |
+|---|---|---|
+| A class or an attribute no selector reads | nothing | 0.1 ms |
+| The `style` attribute of an element (`el.style.left = ...`) | that element: its cascade, without matching the rules | 0.4 ms |
+| A class or attribute that selectors read on the element (`.row.on`) | that element, and its children if what they inherit changed | 0.5 ms |
+| A row added at the end | the row | 0.5 to 1 ms |
+| A class of a row, with a `.list:has(.on)` rule in the sheets | the row, and the element the `:has()` is about | 0.8 ms |
+| A stylesheet added after the others | what its rules can be about | 3 ms |
+| A row added first, when a rule uses `+`, `~` or `:nth-child()` on the rows | every row after it, and what they have | 7 ms |
+| A class that selectors read on an ancestor (`.dark .row`, on the body) | the subtree: here every element | 8 ms |
+| A stylesheet removed or changed, a rule changed through the CSSOM | every element: the sheets are given again | 9 ms |
+| The window resized | nothing, unless a media query of the sheets changes its answer or a style uses `vw`/`vh`: then every style | |
 
-A computed style is shared by all the elements that match the same rules with the same `style` attribute under
-parents that give the same inherited values: a list of 10,000 identical rows has a handful of styles, and each
-row costs the creation of its canvases, not a cascade.
+Chrome takes the same time for the class of an ancestor (7.7 ms), and less for the stylesheets (2 ms) and for
+the row added first (0.2 ms: it only looks at the rows a rule can be about).
+
+Elements that end up with the same computed values share one style, and what nidium makes of it: a list of
+10,000 identical rows has a handful of styles, and each row costs its box, not a style.
 
 Text: changing a text node rebuilds the paragraph of its run (shaping by HarfBuzz) and nothing else. A long
 article made of many paragraphs only rebuilds the ones that changed; one huge paragraph edited at each frame is
@@ -72,18 +78,17 @@ words: 32 ms per step of the resize then, 2 ms now, 6 ms when the lines break ag
 ## Animating
 
 There are no CSS transitions nor animations: an animation is a `requestAnimationFrame()` loop that sets inline
-styles. This path is optimized: when an element's `style` attribute keeps the same declarations with other values,
-its new style is derived from the last one without matching rules nor cascading, and for some properties the
-change goes straight to Yoga or to the canvas:
+styles. A `style` attribute that changes doesn't match the rules again, and nidium only reads the values that
+changed:
 
-- **Cheapest**: `left`, `top`, `right`, `bottom`, `width`, `height`, `min-*`, `max-*` (lengths given to Yoga one
-  by one), `opacity` (given to the canvas), `background-color`, `background-image`, `background-size`,
-  `background-position`, `box-shadow`, `border-*-radius` (the box is only painted again).
-- **Derived but applied as a whole**: other non-inherited longhands (`margin-left`, `padding-top`...).
-- **Full recomputation** (about 55 µs per element: rules, cascade, a layout template, a paint): a shorthand
-  (`background`, `margin`, `inset`, `border`), `var()`, an inherited property (`color`, `font-size`), `display`,
-  `position`, borders and outlines, a property that an `!important` rule also sets, a class toggled at each
-  frame, and any element that is inline, a span, or a replaced element (`<img>`, `<canvas>`, `<input>`).
+- **Cheapest**: `left`, `top`, `right`, `bottom`, sizes, margins and paddings (the box is laid out, not painted),
+  `opacity`, `background-color`, `box-shadow`, `border-radius` (painted, not laid out).
+- **More**: an inherited property (`color`, `font-size`): the children are styled again, and a new text style
+  makes the paragraphs again.
+- **Structure**: `display`, `position`, or an inline element that becomes a block: the boxes of the parent are
+  made again.
+
+Shorthands and `var()` cost nothing more than longhands.
 
 ```js
 const dots = Array.from(document.querySelectorAll(".dot"));     // position: absolute in the CSS
@@ -100,13 +105,23 @@ function step(t) {
 requestAnimationFrame(step);
 ```
 
-Use longhands (`style.backgroundColor`, not `style.background`), set the same properties at each frame, keep the
-animated elements `position: absolute` or `relative` blocks, and stop the loop when the animation ends. With this,
-1,000 elements moved at each frame cost 4 ms of JS (33 ms when each one got a full style), and a page that only
-does this runs 1,000 moving elements at 120 fps, 2,000 at 77 fps.
+Keep the animated elements out of the flow (`position: absolute`), so that moving one lays out nothing else, and
+stop the loop when the animation ends. The same page in nidium and in Chrome 159, at 60 frames a second, as the
+processor time of all their processes (a part of one core; neither shows its window, see
+[Performance](../concepts/performance.md#compared-with-a-browser)):
+
+| | nidium | Chrome |
+|---|---|---|
+| 1,000 elements, one moves at each frame | 8.5% | 22% |
+| 1,000 elements, all move at each frame | 45% (1.4 ms of script per frame) | 34% (0.4 ms) |
+| 5,000 elements, all move | a frame takes 18 ms: under 60 fps (3.3 ms of script) | 68% (1.2 ms) |
+
+A few things that move, in a document that otherwise stays as it is, cost less than half what they do in a
+browser. Thousands that move at each frame cost more: each is an element in JavaScript and a native node.
 
 For thousands of small moving things (particles, charts, games), draw on one `<canvas>` instead: one element,
-one layout node.
+one layout node. Or make them nodes of a [display tree](../graphics/display.md), which are styled, laid
+out and painted the same way without the DOM: 5,000 that move take 1.6 ms of script per frame.
 
 ## Numbers
 
@@ -117,13 +132,13 @@ which includes waiting for the display (60 Hz here: 16 ms at least).
 
 | Operation | nidium script | nidium frame | Chrome script | Chrome frame |
 |---|---|---|---|---|
-| create 1,000 rows | 4.4 ms | 17 ms | 1.4 ms | 26 ms |
+| create 1,000 rows | 4.7 ms | 17 ms | 1.4 ms | 26 ms |
 | replace 1,000 rows | 4.8 ms | 16 ms | 2.0 ms | 25 ms |
-| append 1,000 rows to 1,000 | 3.4 ms | 17 ms | 1.0 ms | 25 ms |
+| append 1,000 rows to 1,000 | 3.6 ms | 16 ms | 1.0 ms | 25 ms |
 | clear 1,000 rows | 0.5 ms | 16 ms | 0.8 ms | 15 ms |
 | update every 10th row | 0.4 ms | 16 ms | 0.1 ms | 16 ms |
 | select a row, swap two, remove one | 0.3 ms | 16 ms | under 0.1 ms | 17 ms |
-| create 10,000 rows | 39 ms | 132 ms | 10 ms | 95 ms |
+| create 10,000 rows | 41 ms | 133 ms | 10 ms | 95 ms |
 
 The first time is longer, as JavaScript isn't compiled yet.
 
@@ -131,11 +146,11 @@ Call by call, once compiled (nanoseconds, the best of 7 runs):
 
 | Call | nidium | Chrome |
 |---|---|---|
-| `appendChild()` in the document | 207 | 40 |
+| `appendChild()` in the document | 247 | 60 |
 | `setAttribute()` in the document | 102 | 35 |
 | `getElementById()` | 16 | 20 |
 | `dispatchEvent()`, 5 levels | 127 | 260 |
-| `createElement()` | 194 | 90 |
+| `createElement()` | 203 | 80 |
 | `textContent = …` | 240 | 60 |
 | `classList.toggle()` | 195 | 80 |
 | `style.left = …` | 149 | 45 |
@@ -148,15 +163,14 @@ less when nothing is added or removed between them: search first, then change.
 
 ## Rules of thumb
 
-- Write the stylesheets once, at start; change classes and inline styles afterwards. Never add `<style>`
-  elements in a loop (a CSS-in-JS library that inserts rules as components mount restyles everything each time).
-- Avoid `:has()` in an application whose tree changes often. Keep `:nth-child()`, `:first-child`,
-  `:last-child` and `+`/`~` for small containers, or know that inserting in their parent restyles all its
-  children.
+- Write the stylesheets once, at start; change classes and inline styles afterwards. A `<style>` added after
+  the others is cheap, a sheet that is changed isn't: a CSS-in-JS library that inserts rules in one sheet as
+  components mount (`insertRule()`) styles everything again each time.
+- Keep `:nth-child()`, `+` and `~` for small containers, or add at the end of the big ones: a node that comes
+  before others makes them all styled again. `:has()` on a parent (`.list:has(.on)`) costs little: what it depends on is followed.
 - Prefer classes used on the element itself (`.item.selected`) over ancestor classes that restyle subtrees
   (`.selected .item`), for state that changes often.
-- Animate `left`/`top`/`width`/`height`/`opacity` through `element.style` longhands, in
-  `requestAnimationFrame()`, and stop when done.
+- Animate through `element.style`, in `requestAnimationFrame()`, and stop when done.
 - Batch changes in one task; don't wait for a frame between them.
 - Read sizes after a frame (`requestAnimationFrame()`), and lay out with flexbox rather than with measured
   numbers.

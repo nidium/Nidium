@@ -79,8 +79,9 @@ card.computed("background-color");     // "rgb(238, 238, 255)", once a frame sty
 - Colors are the ones of CSS, in any space: `oklch()`, `color(display-p3 ...)`, `color-mix()` are displayed as
   the sRGB color that is the closest.
 - `node.leaf = true` for an element that isn't made of what it has: its children aren't displayed.
-- Not there: what the window is resized to (media queries keep its first size), the layers of a background
-  (`background-image`), and every limit of the DOM of nidium (flexbox only).
+- Media queries and the lengths of the viewport (`vw`, `vh`) are about the window, and follow its size.
+- Not there: the layers of a background (`background-image`), and every limit of the DOM of nidium (flexbox
+  only).
 
 ## What the boxes are
 
@@ -149,6 +150,8 @@ node another one to change it. All the options are optional.
 
 - A change costs what it touches: the box whose children changed gets its runs compared with what they
   were, and only a paragraph whose content changed is made again.
-- The events of the mouse aren't given to nodes yet (use `nodeAt()` from a listener of the canvas), there
-  are no scroll bars, and a style has no selector: it's an object.
+- The events of the mouse aren't given to nodes yet (use `nodeAt()` from a listener of the canvas, then
+  `closest()` for the element you listen for), and there are no scroll bars.
+- 5,000 nodes whose `styleText` changes at each frame take 1.6 ms of script, and a frame of 15 ms: the styles
+  0.5 µs a node, what nidium reads of them and makes again 1.2 µs, the layout and the window the rest.
 - `transform` doesn't know every alphabet.

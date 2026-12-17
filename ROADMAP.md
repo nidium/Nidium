@@ -167,8 +167,32 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
     Stylo. To be asked to Stylo.
   - The nodes of the DOM themselves (`tree.js`, `style.js`): what is left to JS is most of the time of a document where
     there is no JIT (5,000 elements moved: 66 ms of script a frame, the display tree alone takes 2).
-  - 10,000 elements moved at each frame take 35 ms. What is left is spread: the values read from Stylo as text, a
-    `DisplayStyle` made for each, its template node.
+  - Elements that all move at each frame cost more than in Chrome: 1,000 of them 45% of a core at 60 Hz, 34% in
+    Chrome (every process counted); 5,000 take 18 ms a frame. Through a display tree alone it's the same (44%), so
+    it's the native part, not the DOM. Measured for 5,000 nodes (2026-12-17, a frame of 14.8 ms): Stylo 2.7 ms;
+    giving the styles to the nodes 5.4 ms (per node: the values read as text 0.43 us, the `DisplayStyle` made of
+    the one before 0.27, the structs compared 0.13, `setStyle()` 0.11, the style of before released 0.09, its
+    values copied 0.07); the boxes 1.7 ms; the layout, the composition and the window 2.7 ms; the script 1.7 ms.
+    Nothing dominates: what would cut the second one is values that come typed (a struct the host fills, instead
+    of text written by Stylo and read back), and a length that goes to the Yoga node of the box without a new
+    `DisplayStyle` (what `display.js` did for an element that moved). One element that moves among 1,000 is the
+    other way: 8.5% of a core, 22% in Chrome.
+  - A node added before others is slow when a rule uses `+`, `~` or `:nth-child()`: every sibling after it is
+    styled again with what it has (7 ms for 5,000 rows, 0.2 ms in Chrome). It's what Firefox does too
+    (`children_changed()` in the host follows its flags); Chrome only looks at what a rule can be about.
+  - A stylesheet that is changed (`insertRule()`, the text of a `<style>`) gives every sheet to Stylo again and
+    styles every element (9 ms for 15,000). Only one added after the others is given alone (3 ms). Each sheet could
+    be a sheet of Stylo that is replaced alone. The CSSOM itself (`css.js`) writes a sheet back as text each time.
+- **An application at rest still wakes up** (found 2026-12-17). Nothing is drawn and no JavaScript runs, but the
+  loop asks the system for its events: at each refresh of the display on macOS (0.7% of a core of an Apple Silicon
+  Mac, where Electron is at 0.0%), every 8 ms on Linux (0.45% of a core in the virtual machine, 126 context
+  switches a second; GTK was asked every 4 ms on top of it until 2026-12-18, it's now asked less and less often
+  while it has nothing to do). On a board that runs on a battery it's what keeps the processor from sleeping.
+  What it takes on Linux: the connection of the display in the loop (the file descriptor of X11 or Wayland, which
+  SDL has), so that it only wakes for an event, the timer staying as a slow fallback (Xlib reads events ahead
+  while it waits for an answer: the descriptor alone doesn't tell them all). On macOS the events come from the
+  run loop of the main thread, which the loop of nidium isn't: the display link could stop when nothing was
+  drawn for a while, but something still has to tell that an event waits.
 - **What Stylo doesn't do that the engine in JS did**: `revert-layer` that comes out of a `var()` (a TODO in Stylo), the
   styles of `::grammar-error` and `::spelling-error`. Behind preferences of Stylo that are off: `@container`, `@scope`.
 - **Geometry and observers** (on hold: not to be started without asking). `getBoundingClientRect()`,

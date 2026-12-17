@@ -10,6 +10,7 @@ display, December 2026). The model behind them is in [How nidium is designed](ar
 (see [Measuring](#measuring)).
 
 - [The rules](#the-rules)
+- [Compared with a browser](#compared-with-a-browser)
 - [Frames: what triggers them, what they cost](#frames-what-triggers-them-what-they-cost)
 - [Canvases and drawing](#canvases-and-drawing)
 - [The DOM](#the-dom)
@@ -22,14 +23,14 @@ display, December 2026). The model behind them is in [How nidium is designed](ar
 
 ## The rules
 
-1. **Do nothing when nothing changes.** An application at rest uses 0% of a core. Stop `requestAnimationFrame()`
-   loops and timers when nothing animates; an animation driven from `paint()` stops by itself when its element is
-   hidden.
+1. **Do nothing when nothing changes.** An application at rest runs no JavaScript and draws nothing: what is left
+   is asking the system for its events, under 1% of a core. Stop `requestAnimationFrame()` loops and timers when
+   nothing animates; an animation driven from `paint()` stops by itself when its element is hidden.
 2. **Animate from `requestAnimationFrame()`**, never with a short `setInterval()`. You get one frame per refresh
    at the right time; a timer can run several times per frame or between frames.
-3. **Animate geometry and opacity, not structure.** In the DOM, setting `el.style.left/top/width/height/opacity`
-   every frame on 1,000 elements costs 4 ms of JS per frame. Changing classes, adding or removing nodes, or
-   properties such as `display` and `position` makes the style engine match rules again.
+3. **Change values, not structure.** In the DOM, setting `el.style.left` and `top` every frame on 1,000 elements
+   costs 1.4 ms of JavaScript per frame, and nothing is matched against the rules again. Adding or removing
+   nodes, or a class an ancestor selector reads, styles whole parts of the document again.
 4. **Prefer opaque, simple elements in number.** A translucent element that draws one shape is as cheap as an
    opaque one; a translucent element that draws several things costs a layer (20 µs per element per frame).
 5. **Give a surface only to what needs pixels.** Recorded canvases (every DOM element) cost no memory for pixels
@@ -44,6 +45,50 @@ display, December 2026). The model behind them is in [How nidium is designed](ar
 9. **Read geometry after the layout**, in the next frame or in a `resize` event: nothing forces a layout in the
    middle of a script, so reading right after a change gives the old value (or NaN before the first layout).
 
+## Compared with a browser
+
+Measured on the same Apple Silicon Mac, in December 2026. What a phone or a small board has less of is what is
+counted here: memory, processes, and the processor time that becomes heat and battery.
+
+A small application (a few elements, a counter), in nidium and in Electron 45, which is Chrome with an application
+in it:
+
+| | nidium | Electron |
+|---|---|---|
+| From the launch to the first frame | 0.21 s | 0.26 s |
+| Memory | 45 MB | 80 MB |
+| Processes | 1 | 4 |
+| Size, without the application | 100 MB | 250 MB |
+
+A page of 1,000 elements, the same file in nidium and in Chrome 159, at 60 frames a second. The numbers are the
+processor time of every process of each, as a part of one core, over 10 seconds. Neither shows its window
+(Chrome is headless, the window of nidium is hidden): the frames are made, what the system does to show them
+isn't counted.
+
+| | nidium | Chrome |
+|---|---|---|
+| Nothing changes | under 1% | under 1% |
+| One element moves at each frame | 8.5% | 22% |
+| The 1,000 elements move at each frame | 45% | 34% |
+
+What an application does most of the time is the second line: something changes somewhere. nidium then styles one
+element, lays out, and draws the part of the window that changed, in the process that ran the script. A browser
+goes through its whole pipeline, between several processes, for any change.
+
+The third line is where a browser is ahead: its DOM is native code, the one of nidium is JavaScript over native
+nodes, and each element that changes is told twice. That's where you leave the DOM. The same 1,000 elements as
+nodes of a [display tree](../graphics/display.md) take 0.8 ms of script per frame, and 5,000 take 1.6 ms. Drawn
+by one canvas they are one element, and cost what you draw.
+
+**Where JavaScript can't be compiled.** iOS doesn't let an application generate machine code: an engine it
+embeds interprets. `NIDIUM_NO_JIT=1` runs nidium that way, to know what an application costs there. What is
+native costs the same: the styles (Stylo, the engine of Firefox), the layout, the text, the painting, the
+composition, the selectors (`querySelectorAll()` of a display node finds 20 elements among 200 in 0.9 µs either
+way; the one of the DOM, which is JavaScript, takes 95 µs instead of 5). What is JavaScript costs about ten
+times more: moving 1,000 elements of the DOM takes 13 ms of script per frame instead of 1.4, where 5,000 nodes of
+a display tree still take 2 ms. An interface that has to stay fluid there is made with the display tree and
+canvases, and keeps the DOM for what rarely changes.
+
 ## Frames: what triggers them, what they cost
 
 A frame runs only when JS ran, a message arrived, a window event came, or a `requestAnimationFrame()` callback
@@ -51,7 +96,7 @@ waits. It draws only when the composition changed, and with Metal it redraws onl
 
 | Situation | Cost |
 |---|---|
-| Application at rest | 0% CPU (12–19% of a core before frames were made conditional) |
+| Application at rest | under 1% of a core: no frame, no JavaScript (12–19% before frames were made conditional) |
 | A timer that changes nothing visible (30 Hz) | its JS and the layout; 30 frames run, none drawn |
 | A 20×20 rectangle redrawn every frame, alone, 120 fps | 6.6% of a core |
 | The same with 1,000 other (still) elements | 10.2% of a core (17.4% before partial redraw) |
@@ -90,29 +135,32 @@ tests/bench/run.sh --n=1000 --mode=paint --surface=0   # recorded canvases
 
 | Situation | Cost |
 |---|---|
-| 1,000 elements moved every frame with `el.style.left/top` | 4 ms of JS per frame (33 ms when each got a new computed style); 120 fps |
-| 2,000 elements moved every frame | 77 fps |
-| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 4.4 ms of script, 17 ms until the frame is shown at 60 Hz (Chrome: 1.4 ms and 26 ms) |
-| Creating 10,000 rows | 39 ms of script, 132 ms until the frame (Chrome: 10 ms and 95 ms) |
-| One step of a window resize on a long text (421 paragraphs, 20,000 words) | 2 ms when the column keeps its width, 6 ms when lines are broken again (32 ms when every style was recomputed) |
+| 1,000 elements moved every frame with `el.style.left/top` | 1.4 ms of script per frame; 60 fps, 45% of a core in all |
+| 5,000 elements moved every frame | 3.3 ms of script; a frame takes 18 ms: just under 60 fps |
+| The class of 5,000 elements changed every frame (another background) | 1.2 ms of script; 60 fps |
+| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 4.7 ms of script, 17 ms until the frame is shown at 60 Hz (Chrome: 1.4 ms and 26 ms) |
+| Creating 10,000 rows | 41 ms of script, 133 ms until the frame (Chrome: 10 ms and 95 ms) |
+| One step of a window resize on a long text (421 paragraphs, 20,000 words) | 2 ms when the column keeps its width, 6 ms when lines are broken again |
 
-What makes the style engine work:
+Styles are computed by Stylo, the style engine of Firefox, in native code, and nidium makes the boxes from what
+it computed. What a change costs is what it makes Stylo look at again:
 
-- **Cheap**: changing the `style` attribute (or `el.style.x = ...`) with the same set of declarations and other
-  values, for `left`, `top`, `right`, `bottom`, sizes, `opacity` and painted properties (colors, backgrounds). The
-  style is derived from the previous one, its lengths go to Yoga one by one, the box is repainted only if what it
-  paints changed.
-- **More expensive**: a class or attribute change (rules are matched again for the element and what the selectors
-  say may depend on it: siblings with `:first-child`/`+`/`~`, the subtree, everything with `:has()`), inherited
-  properties (`color`, `font-*`: the subtree gets new styles and its text new paragraphs), `display`, `position`,
-  borders, shorthands and `var()` in an animated `style`.
+- **Cheap**: `el.style.x = ...`, whatever the property (the rules aren't matched again, the cascade of that
+  element is); a class or an attribute that selectors read on the element itself. Then only what changed is
+  read: an element that moves gets its new place, and isn't painted again.
+- **More expensive**: a class that selectors read on an ancestor (`.dark .row`: the subtree), inherited
+  properties (`color`, `font-*`: the subtree gets new styles and its text new paragraphs), a node added
+  elsewhere than at the end of a parent whose children are matched by `+`, `~` or `:nth-child()` (the siblings
+  after it).
+- **A stylesheet**: one that is added after the others only styles again what its rules can be about. One that
+  is removed, or changed, gives them all again: every element is styled.
 - **Resize**: styles are computed again only if a media query changes its result or a style uses `vw`/`vh`/`vmin`/
   `vmax`. Avoid viewport units on text-heavy pages that resize.
-- Elements that match the same rules under the same parent context share one computed style object, and boxes with
-  the same computed style share one layout template: uniform lists are cheap.
+- Elements with the same computed values share one style, and what nidium makes of it (the layout of its box,
+  what it paints, its text style): uniform lists are cheap.
 - `scroll` events fire at most once per frame.
 
-Details in [Performance of the DOM](../dom/performance.md).
+Details, and what each kind of change costs, in [Performance of the DOM](../dom/performance.md).
 
 ## Text
 
@@ -187,9 +235,9 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
   compacted.
 - GPU memory (surfaces, images, video frames) is freed when the JS object is collected: drop references to what
   you don't use, and don't churn big objects per frame.
-- Typical footprint: the kitchen demo (208 elements) is about 430 MB resident with Metal, the HUD demo (shaders,
-  WebGL globe) about 920 MB. A large part of the base is the GPU driver and the font and ICU data.
-- The executable is about 81 MB stripped (macOS, with WebGPU).
+- A small application takes 45 MB (what Activity Monitor calls its memory), in one process. What adds to it is
+  mostly pixels: each surface (a `<canvas>`, a picture, a video frame) is 4 bytes per pixel.
+- The executable is 84 MB stripped (macOS, with WebGL, WebGPU and the style engine).
 
 ## Measuring
 

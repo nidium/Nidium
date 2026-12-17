@@ -207,7 +207,7 @@ See [Globals and threads](../system/system.md#thread).
 - There is no reload: restart the application. There are no tabs and no back button.
 - Uncaught exceptions and unhandled rejections fire `error`/`unhandledrejection` on `window`, and are written on
   stdout unless a listener cancels the event; the application keeps running.
-- A frame is only drawn when something changed; an application at rest uses no CPU. A
+- A frame is only drawn when something changed; an application at rest runs no JavaScript and draws nothing. A
   `requestAnimationFrame()` loop that never stops costs a frame's work each time: stop it when nothing moves
   (see [Performance](../concepts/performance.md)).
 

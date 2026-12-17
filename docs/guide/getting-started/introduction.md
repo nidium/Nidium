@@ -35,12 +35,13 @@ write your own framework: nothing the DOM does is reserved to it.
 ## In control of the performance
 
 There is no browser under your application: no page, no tabs, nothing that runs because the web needs it. One process
-starts, and shows your window. The same small application, in nidium and in Electron, on the same Mac:
+starts, and shows your window. It matters most where there is the least to spend, on a phone or on a small board:
+memory, a processor that heats, a battery. The same small application, in nidium and in Electron, on the same Mac:
 
 | | nidium | Electron 45 |
 |---|---|---|
-| From the launch to the first frame | 0.19 s | 0.24 s |
-| Memory | 50 MB | 83 MB |
+| From the launch to the first frame | 0.21 s | 0.26 s |
+| Memory | 45 MB | 80 MB |
 | Processes | 1 | 4 |
 | Size, without the application | 100 MB | 250 MB |
 
@@ -49,9 +50,15 @@ what is drawn again. Here it's yours: what is recorded and what is a texture, wh
 another thread or to [native code](../native/write-native-code.md). The window is only drawn when something changed, and
 on macOS only the parts that did.
 
-That's why an application that uses these layers can often go further than in a browser, or in what embeds one. It isn't
-automatic. With the DOM, a small change is shown at the next frame, as in Chrome, but making ten thousand
-elements takes 1.4 times as long: [Performance](../concepts/performance.md) has the numbers, and what to do with them.
+The work follows what changes. In a page of a thousand elements where one moves at each frame, nidium uses 8.5% of a
+core and Chrome 22%: it styles that element, and draws that part of the window. The styles are computed by Stylo,
+the engine of Firefox, the layout, the text and the painting are native too, and none of it needs JavaScript to be
+compiled, which a phone doesn't always allow.
+
+That's why an application that uses these layers can go further than in a browser, or in what embeds one. It isn't
+automatic: the DOM itself is JavaScript, and a thousand elements that all change at each frame cost a third more
+than in Chrome. That's when you go below it. [Performance](../concepts/performance.md) has the numbers, and what to
+do with them.
 
 ## What it's made of
 
