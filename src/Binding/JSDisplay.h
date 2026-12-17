@@ -123,7 +123,6 @@ public:
     static JSDisplayTree *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
     static void RegisterAllObjects(JSContext *cx);
     static JSFunctionSpec *ListMethods();
-    static JSFunctionSpec *ListStaticMethods();
     static JSPropertySpec *ListProperties();
 
     void jsTrace(class JSTracer *trc) override;
@@ -133,7 +132,6 @@ protected:
     NIDIUM_DECL_JSCALL(nodeAt);
     NIDIUM_DECL_JSCALL(takeChanged);
     /* Styles : the tree computes the ones of the elements it makes, from stylesheets */
-    NIDIUM_DECL_JSCALL_STATIC(canStyle);
     NIDIUM_DECL_JSCALL(addSheet);
     NIDIUM_DECL_JSCALL(clearSheets);
     NIDIUM_DECL_JSCALL(createElement);

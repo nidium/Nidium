@@ -681,16 +681,6 @@ function parseColorText(text) {
     return clip(result);
 }
 
-/* "rgb(1, 2, 3)" or "rgba(1, 2, 3, 0.5)", as getComputedStyle() gives colors */
-function serializeColor(color) {
-    const r = Math.round(color.r), g = Math.round(color.g), b = Math.round(color.b);
-
-    if (color.a >= 1) {
-        return `rgb(${r}, ${g}, ${b})`;
-    }
-
-    return `rgba(${r}, ${g}, ${b}, ${Math.round(color.a * 1000) / 1000})`;
-}
 /* }}} */
 
 /* {{{ Lengths */
@@ -933,89 +923,9 @@ function round(value) {
     return Math.round(value * 10000) / 10000;
 }
 
-/*
-    The computed value of a length or a percentage : "12px", "50%",
-    "calc(50% + 4px)". Anything else (a keyword) is returned as it is.
-*/
-function computeLength(text, ctx) {
-    const match = reLength.exec(text);
-
-    if (match !== null) {
-        const unit = match[2].toLowerCase();
-
-        if (unit === "px") {
-            return match[1].charCodeAt(0) == 0x2b || /[.e]/i.test(match[1]) ? round(Number(match[1])) + "px" : text;
-        }
-
-        if (unit === "%") {
-            return text;
-        }
-
-        if (unit === "") {
-            /* Only 0 is a length without unit */
-            return Number(match[1]) == 0 ? "0px" : text;
-        }
-
-        const factor = unitToPx(unit, ctx);
-
-        return isNaN(factor) ? text : round(Number(match[1]) * factor) + "px";
-    }
-
-    if (text.includes("(") && /^(calc|min|max|clamp)\(/i.test(text)) {
-        const value = calc(text, ctx);
-
-        if (value !== null && value.unit !== "") {
-            if (value.unit === "px") {
-                return round(value.px) + "px";
-            }
-
-            if (value.px == 0) {
-                return round(value.percent) + "%";
-            }
-
-            return `calc(${round(value.percent)}% ${value.px < 0 ? "-" : "+"} ${round(Math.abs(value.px))}px)`;
-        }
-    }
-
-    return text;
-}
-
 /* A computed length as numbers : { px, percent } ("calc(50% + 4px)" has both), null for a keyword */
 const lengthCache = new Map();
 
-function lengthParts(text) {
-    let parts = lengthCache.get(text);
-
-    if (parts !== undefined) {
-        return parts;
-    }
-
-    parts = null;
-
-    if (text.endsWith("px")) {
-        const value = Number(text.substring(0, text.length - 2));
-
-        parts = isNaN(value) ? null : { px: value, percent: 0 };
-    } else if (text.endsWith("%")) {
-        const value = Number(text.substring(0, text.length - 1));
-
-        parts = isNaN(value) ? null : { px: 0, percent: value };
-    } else if (text.startsWith("calc(")) {
-        const value = calc(text, null);
-
-        parts = value === null ? null : { px: value.px, percent: value.percent };
-    } else if (text === "0") {
-        parts = { px: 0, percent: 0 };
-    }
-
-    if (lengthCache.size >= 4000) {
-        lengthCache.clear();
-    }
-
-    lengthCache.set(text, parts);
-
-    return parts;
-}
 /* }}} */
 
 /* {{{ The properties */
@@ -1761,6 +1671,5 @@ function serializeShorthand(name, get) {
 }
 /* }}} */
 
-export { tokens, split, call, parseColor, serializeColor, CURRENT, calc, computeLength, lengthParts, unitToPx,
-    usage, longhands, shorthands, aliases, inheritedNames, expand, isShorthand, serializeShorthand, borderStyles,
-    wide, RAW, LENGTH, COLOR, KEYWORD, NUMBER, INHERITED };
+export { tokens, split, call, parseColor, CURRENT, calc, unitToPx, longhands, shorthands, aliases, expand,
+    isShorthand, serializeShorthand, wide, COLOR };

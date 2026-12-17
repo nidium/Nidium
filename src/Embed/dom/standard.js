@@ -20,7 +20,7 @@ import * as style from "./style.js";
 import * as windows from "./window.js";
 import * as markup from "./markup.js";
 import * as css from "./css.js";
-import * as cascade from "./cascade.js";
+import * as sheets from "./stylesheets.js";
 import * as display from "./display.js";
 /* Times what the two above do, when nidium is asked for a profile */
 import "./profile.js";
@@ -199,7 +199,7 @@ function install() {
         }
     };
 
-    expose("getComputedStyle", cascade.getComputedStyle);
+    expose("getComputedStyle", sheets.getComputedStyle);
     expose("matchMedia", function matchMedia(query) {
         if (arguments.length < 1) {
             throw new TypeError("matchMedia: 1 argument required");

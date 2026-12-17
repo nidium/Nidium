@@ -4,40 +4,28 @@
     changes of the document, and the mouse events of their canvases become
     the ones of the DOM. Prints "DISPLAY <passed>/<checks>".
 
-    Whichever display shows the document (nidium with Stylo, or display.js with NIDIUM_DISPLAY=js) : what is
-    asked of the boxes goes through place(), texts(), spanPlace(), target() and cursorOn(), which ask
-    the one that is there. The few things only display.js can tell (how it made a style, what it
-    queued) are only checked with it.
+    Nidium displays the document (a DisplayTree, styled by Stylo) : what is asked of the boxes goes
+    through place(), texts() and spanPlace(), which ask the node nidium has for an element.
 */
 const symbolOf = (node, name) => {
     const symbol = Object.getOwnPropertySymbols(node).find((symbol) => symbol.description == name);
 
     return symbol === undefined ? undefined : node[symbol];
 };
-/*
-    The box display.js has for an element : every element that has one with display.js ; with nidium,
-    the elements a script draws (a field, an image, a <canvas>, a box that scrolls)
-*/
+/* The box display.js has for an element a script draws : a field, an image, a <canvas>, a box that scrolls */
 const boxOf = (node) => symbolOf(node, "box");
-/* The node nidium displays a node of the document with, when it does */
+/* The node nidium displays a node of the document with */
 const nodeOf = (node) => symbolOf(node, "display node");
-const native = nodeOf(document) !== undefined;
 /* The canvas of the window : what gets the events of the mouse */
 let viewport = null;
 let screen = null;
 
 /* Where the box of an element is in the window, as getDimensions() tells : null when it has none of its own */
 function place(node) {
-    if (native) {
-        const at = nodeOf(node);
-        const bounds = at === undefined || !at.hasCanvas ? null : at.getBounds();
+    const at = nodeOf(node);
+    const bounds = at === undefined || !at.hasCanvas ? null : at.getBounds();
 
-        return bounds === null ? null : { aleft: bounds.left, atop: bounds.top, width: bounds.width, height: bounds.height };
-    }
-
-    const box = boxOf(node);
-
-    return box === undefined || box.canvas === null ? null : box.canvas.getDimensions();
+    return bounds === null ? null : { aleft: bounds.left, atop: bounds.top, width: bounds.width, height: bounds.height };
 }
 
 /*
@@ -46,54 +34,26 @@ function place(node) {
     (left, top, width, height...), and the canvas an event of the mouse on it has as its target
 */
 function texts(node) {
-    if (native) {
-        return nodeOf(node).getRuns().map((run) => ({
-            place: { aleft: run.left, atop: run.top, width: run.width, height: run.height },
-            left: run.textLeft, top: run.textTop, lineCount: run.lineCount, height: run.textHeight,
-            truncated: run.truncated, placeholders: run.placeholders, target: viewport
-        }));
-    }
-
-    return boxOf(node).runs.map((run) => {
-        const at = run.leaf.getDimensions();
-
-        return {
-            place: at, left: at.aleft, top: at.atop, lineCount: run.paragraph.lineCount, height: run.paragraph.height,
-            truncated: run.paragraph.truncated, placeholders: run.paragraph.placeholders(), target: run.leaf
-        };
-    });
+    return nodeOf(node).getRuns().map((run) => ({
+        place: { aleft: run.left, atop: run.top, width: run.width, height: run.height },
+        left: run.textLeft, top: run.textTop, lineCount: run.lineCount, height: run.textHeight,
+        truncated: run.truncated, placeholders: run.placeholders, target: viewport
+    }));
 }
 
 /* Where the text of an inline element is in the window : a part of the first text of |holder| */
 function spanPlace(holder, node) {
-    if (native) {
-        return nodeOf(node).getBounds();
-    }
-
-    const run = boxOf(holder).runs[0];
-    const at = run.spans.indexOf(boxOf(node));
-    const r = run.paragraph.rects(run.spans[at + 1], run.spans[at + 2]);
-    const leaf = run.leaf.getDimensions();
-
-    return { left: leaf.aleft + r[0], top: leaf.atop + r[1], width: r[2], height: r[3] };
+    return nodeOf(node).getBounds();
 }
 
-/*
-    The canvas nidium says an event of the mouse over the box of an element is on. Nidium finds the
-    element from the place when it displays : the canvas of the window does
-*/
+/* The canvas an event of the mouse over an element is on : the one of the window, nidium finds the element from the place */
 function target(node) {
-    return native ? viewport : boxOf(node).canvas;
+    return viewport;
 }
 
-/* The cursor a canvas under the mouse shows : the one of the window when nidium displays */
+/* The cursor that is shown : the one of the window */
 function cursorOn(canvas) {
-    return (native ? viewport : canvas).cursor;
-}
-
-/* What only display.js can tell : |otherwise| stands for it when nidium displays */
-function inner(tell, otherwise) {
-    return native ? otherwise : tell();
+    return viewport.cursor;
 }
 
 let passed = 0, checks = 0;
@@ -587,17 +547,11 @@ window.addEventListener("load", async () => {
 
         /* Children added to a box whose rules look at their place : they are all looked at again, once */
         const rows = document.getElementById("rows");
-        const engine = document[Object.getOwnPropertySymbols(document).find((symbol) => symbol.description == "styleEngine")];
 
         await draw();
 
         for (let i = 0; i < 50; i++) {
             rows.appendChild(document.createElement("div"));
-        }
-
-        /* How display.js styles : nidium has no such queue */
-        if (!native) {
-            check("children added, their parent queued once", engine.pending.filter((item) => item === rows).length, 1);
         }
 
         rows.insertBefore(document.createElement("div"), rows.firstChild);
@@ -618,7 +572,6 @@ window.addEventListener("load", async () => {
         document.body.appendChild(mover);
         await draw();
 
-        let before = inner(() => boxOf(mover).style, null);
         /* What is under where it goes, and a color over it */
         const under = pixel(215, 515);
         const blended = (color, alpha) => color.map((c, i) => c * alpha + under.split(",")[i] * (1 - alpha));
@@ -628,13 +581,6 @@ window.addEventListener("load", async () => {
         mover.style.top = "510px";
         await draw();
         check("moved by its style attribute", `${rect(mover)} ${pixel(320, 515)}`, "310,510 20x10 1,2,3");
-        /* How display.js makes such a style : nidium has its own way, which only what is displayed tells */
-        if (!native) {
-            check("its style is the one before with these values",
-                  `${boxOf(mover).style.delta.from === before} ${boxOf(mover).style.delta.names} ${boxOf(mover).style.layouts}`,
-                  "true left,top undefined");
-        }
-
         check("which is its computed style", `${getComputedStyle(mover).left} ${getComputedStyle(mover).width}`, "310px 20px");
         mover.style.width = "30px";
         mover.style.height = "2em";
@@ -646,12 +592,9 @@ window.addEventListener("load", async () => {
         mover.style.backgroundColor = "rgb(9, 8, 7)";
         await draw();
         check("a percentage, another color", `${rect(mover)} ${pixel(215, 515)}`, "200,510 30x10 9,8,7");
-        before = inner(() => boxOf(mover).style, null);
         mover.style.opacity = "0.5";
         await draw();
-        check("translucent", `${inner(() => boxOf(mover).canvas.opacity, 0.5)} ${close(pixel(215, 515), blended([9, 8, 7], 0.5))} `
-                             + `${inner(() => boxOf(mover).style.delta.from === before, true)}`,
-              "0.5 true true");
+        check("translucent", close(pixel(215, 515), blended([9, 8, 7], 0.5)), true);
         /* What a translucent box draws over itself is translucent as a whole : its background isn't seen through its border */
         mover.style.border = "4px solid rgb(0, 0, 200)";
         mover.style.backgroundColor = "rgb(200, 0, 0)";
@@ -664,7 +607,7 @@ window.addEventListener("load", async () => {
         await draw();
         mover.style.width = "var(--wide)";
         await draw();
-        check("a variable", `${rect(mover)} ${inner(() => boxOf(mover).style.delta, undefined)}`, "300,500 44x10 undefined");
+        check("a variable", rect(mover), "300,500 44x10");
         mover.setAttribute("style", moved + "; background: rgb(0, 9, 0)");
         await draw();
         mover.setAttribute("style", moved.replace("1, 2, 3", "200, 0, 0") + "; background: rgb(0, 9, 0)");

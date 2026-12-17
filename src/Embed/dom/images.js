@@ -109,11 +109,6 @@ function dataBytes(url) {
     return bytes;
 }
 
-/* Forgets the images : the ones that changed on disk are read again */
-function clear() {
-    cache.clear();
-}
-
 const available = NativeImage !== null;
 
-export { get, clear, available, LOADING, READY, FAILED };
+export { get, available, LOADING, READY, FAILED };

@@ -8,7 +8,7 @@
     Stylesheets (https://drafts.csswg.org/cssom, css-syntax, css-nesting,
     css-conditional, mediaqueries) : the parser of rules, the objects
     scripts see (CSSStyleSheet, CSSStyleRule...), media queries and
-    @supports conditions. What the rules do to the elements is in cascade.js.
+    @supports conditions. What the rules do to the elements is the business of nidium (Stylo).
 */
 
 import DOMException from "./DOMException.js";
@@ -1894,5 +1894,4 @@ const symbols = {
     s_Resolved
 };
 
-export { interfaces, hooks, parseSheet, createSheet, setText, createList, matchMedia, createMediaQueryList,
-    updateMediaQueryLists, importedSheet, registered, supportsCondition, escapeIdent, symbols };
+export { interfaces, hooks, parseSheet, createList, createMediaQueryList, updateMediaQueryLists, symbols };

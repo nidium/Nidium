@@ -5,31 +5,21 @@
 */
 
 /*
-    What displays a document. Each element that has a box gets a canvas of
-    nidium : Yoga lays it out from its computed style (canvas.setLayout()),
-    and it only paints (a "paint" listener, a context) if it has a
-    background, a border or text. The engine of the styles tells what
-    changed; everything is applied once per frame, before the layout
-    (flush(), called by the "_onbeforelayout" hook of the window).
+    What displays a document : nidium does. Each node of the document has a node of a DisplayTree
+    (Graphics/DisplayTree, which knows nothing of the DOM), which is told what the document is
+    told : a node that comes or goes, a text, an attribute, a state. Nidium computes the styles
+    (Stylo), makes the boxes and the texts, lays them out and paints them, without any script.
 
-    This is not the layout of CSS, only what the flexbox of Yoga can do :
-    - a flex container is one;
-    - a block is a column whose children are stretched;
-    - grids, floats and tables aren't laid out (a table row is a row).
+    What is here is what belongs to HTML and to the DOM :
+    - the stylesheets of the document are given to the tree (stylesheets.js has them);
+    - the events of the mouse become the ones of the DOM, with :hover and :active;
+    - what the elements say of their box : scrollTop, clientWidth, getComputedStyle()...
+    - and what nidium doesn't draw yet of a box, which is drawn here on a canvas given to its node
+      as its box (DisplayNode.setCanvas()) : a field, an image, a <canvas>, a control, the layers of
+      a background, a box that scrolls and its bar. To become native, one by one.
 
-    Text is laid out by the paragraphs of nidium (Paragraph, TextStyle) :
-    - what a box has of text and inline boxes, between two blocks, is a
-      "run" : one paragraph, drawn by one canvas that Yoga measures with it
-      (canvas.setMeasure()), so the height of the text is known by the
-      layout. A box that only has text is that canvas itself;
-    - an inline box that only has text (a "span" : no padding, border nor
-      margin) has no canvas : it's a style of the paragraph, and the mouse
-      finds it from the place of its text;
-    - the other inline boxes (inline-block, controls, a span with a padding)
-      are "atoms" : a place kept in the text (a placeholder), where their
-      canvas is put once the layout gave their size and the lines of the
-      text ("_onafterlayout" hook : place()). They don't break in lines;
-    - an inline box that has a block inside is displayed as a block.
+    This is not the layout of CSS, only what the flexbox of Yoga can do : a flex container is
+    one, a block is a column, grids, floats and tables aren't laid out.
 */
 
 import OS from "OS";
@@ -37,7 +27,7 @@ import * as tree from "./tree.js";
 import * as html from "./html.js";
 import * as css from "./css.js";
 import * as values from "./cssvalues.js";
-import * as cascade from "./cascade.js";
+import * as sheets from "./stylesheets.js";
 import * as selectors from "./selectors.js";
 import * as events from "./events.js";
 import * as uievents from "./uievents.js";
@@ -46,16 +36,14 @@ import * as editing from "./editing.js";
 import * as painting from "./paint.js";
 import * as images from "./images.js";
 import * as media from "./media.js";
-import { NativeDisplay } from "./display-native.js";
-import { makeStyloDisplay } from "./display-stylo.js";
 
-const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data } = tree.symbols;
+const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
-const { getAttr } = tree.internals;
+const { getAttr, following } = tree.internals;
 const { s_Value, s_Checked } = html.symbols;
 const { rawValue, selectionOf } = html.internals;
 const { s_Edit } = editing.symbols;
-const { valueOf, SUBTREE } = cascade;
+const { valueOf } = sheets;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
 const { s_Picture, s_Formats, s_Surface } = html.symbols;
@@ -65,8 +53,6 @@ const s_Box = Symbol("box");
 const s_Scrolls = Symbol("scrolls");
 /* What the URLs of the styles are relative to : the document that is displayed */
 let baseURL = "about:blank";
-/* The run of text a canvas draws */
-const s_Run = Symbol("run");
 /* On a canvas that is a part of a box (its bar, the surface of a <canvas>) : this box */
 const s_PartOf = Symbol("partOf");
 /* On the surface of a <canvas> : it was given its layout */
@@ -74,12 +60,6 @@ const s_Fit = Symbol("fit");
 /* How wide the side of a box where its bar is : the mouse there is on the bar */
 const LANE = 15;
 
-/* How a box lays out its children (BLOCK, FLEX), and what a box is in its parent : also an atom of its text */
-const BLOCK = 0, ATOM = 1, FLEX = 2;
-/* In a run : the style that was pushed ends */
-const POP = { pop: true };
-
-const inlineDisplays = new Set(["inline", "inline-block", "inline-flex", "inline-grid", "inline-table"]);
 /* The elements that display something else than their children */
 const leaves = new Set(["input", "textarea", "select", "img", "br", "hr", "canvas", "video", "audio", "iframe",
                         "object", "embed", "svg", "math", "progress", "meter"]);
@@ -130,9 +110,6 @@ function paintColor(text) {
     return color;
 }
 
-function keyword(value, fallback) {
-    return value === "normal" || value === "auto" ? fallback : value;
-}
 /* }}} */
 
 /* {{{ Text */
@@ -264,52 +241,6 @@ function textShadows(value, current) {
     return out;
 }
 
-/* The lines an element draws on its text, null without any */
-function decorationOf(style) {
-    let decoration = style.decoration;
-
-    if (decoration === undefined) {
-    const line = valueOf(style, "text-decoration-line");
-    const lines = (line.indexOf("underline") != -1 ? 1 : 0) | (line.indexOf("overline") != -1 ? 2 : 0)
-                  | (line.indexOf("line-through") != -1 ? 4 : 0);
-
-    if (lines === 0) {
-        decoration = null;
-    } else {
-        const kind = valueOf(style, "text-decoration-style");
-        const color = paintColor(valueOf(style, "text-decoration-color")) || paintColor(style.inh.color) || 0;
-
-        decoration = { lines, color, kind, key: `${lines}/${color}/${kind}` };
-    }
-
-    style.decoration = decoration;
-    }
-
-    return decoration;
-}
-
-/* The lines of an element and the ones of what it's in : the text of its children has both */
-function mergeDecoration(outer, own) {
-    if (own === null || outer === null) {
-    return own === null ? outer : own;
-    }
-
-    const lines = outer.lines | own.lines;
-
-    return lines === own.lines ? own : { lines, color: own.color, kind: own.kind, key: `${lines}/${own.color}/${own.kind}` };
-}
-
-/* How far under its line the text of a box is : vertical-align */
-function shiftOf(style, text) {
-    const align = valueOf(style, "vertical-align");
-
-    if (align === "baseline") {
-    return 0;
-    }
-
-    return align === "super" ? -text.size * 0.4 : (align === "sub" ? text.size * 0.2 : (align.endsWith("px") ? -parseFloat(align) : 0));
-}
-
 /* The TextStyle of the text of a box, with the lines drawn on it, what is behind it and how far under its line it is */
 function nativeStyle(text, decoration, background, shift) {
     if (decoration === null && background === null && shift === 0) {
@@ -375,19 +306,6 @@ function paragraphOf(style) {
     }
 
     return paragraph;
-}
-
-function transformText(text, kind) {
-    switch (kind) {
-    case "uppercase":
-        return text.toUpperCase();
-    case "lowercase":
-        return text.toLowerCase();
-    case "capitalize":
-        return text.replace(/(^|\s)\S/g, (match) => match.toUpperCase());
-    default:
-        return text;
-    }
 }
 
 function setFont(ctx, text) {
@@ -503,202 +421,8 @@ function intrinsicSize(node, style) {
     }
 }
 
-/*
-    What canvas.setLayout() takes, for a box that is a child of a block (|itemOf| is BLOCK), an item of a
-    flex container (FLEX) or an atom of a text (ATOM).
-*/
-function layoutOf(style, itemOf, node) {
-    const display = style.display;
-    const position = valueOf(style, "position");
-    /* An atom is put where its text has its place */
-    const absolute = position === "absolute" || position === "fixed" || itemOf === ATOM;
-    /* "fixed" is for a canvas what isn't scrolled with the rest of its parent : such a box is only out of the flow */
-    const out = {
-    position: itemOf === ATOM || position === "fixed" ? "absolute" : position, boxSizing: valueOf(style, "box-sizing")
-};
-
-    if (display === "contents") {
-        out.display = "contents";
-        return out;
-    }
-
-    /* Its children */
-    if (display === "flex" || display === "inline-flex") {
-        out.flexDirection = valueOf(style, "flex-direction");
-        out.flexWrap = valueOf(style, "flex-wrap");
-        out.justifyContent = valueOf(style, "justify-content");
-        out.alignItems = keyword(valueOf(style, "align-items"), "stretch");
-        out.alignContent = keyword(valueOf(style, "align-content"), "stretch");
-        out.rowGap = length(valueOf(style, "row-gap"));
-        out.columnGap = length(valueOf(style, "column-gap"));
-    } else if (display === "table-row") {
-        out.flexDirection = "row";
-    } else {
-        const align = blockAlign(style);
-
-        if (align !== null) {
-            out.justifyContent = align;
-        }
-    }
-
-    /* Its size, which an inline box only has when it's a picture or a control (a replaced element of CSS) */
-    if (display !== "inline" || (node !== null && intrinsicSize(node, style) !== null)) {
-        out.width = length(valueOf(style, "width"));
-        out.height = length(valueOf(style, "height"));
-        out.minWidth = length(valueOf(style, "min-width"));
-        out.minHeight = length(valueOf(style, "min-height"));
-        out.maxWidth = length(valueOf(style, "max-width"));
-        out.maxHeight = length(valueOf(style, "max-height"));
-
-        const ratio = valueOf(style, "aspect-ratio");
-
-        if (ratio !== "auto") {
-            const parts = ratio.replace("auto", "").split("/");
-
-            out.aspectRatio = parseFloat(parts[0]) / (parts.length > 1 ? parseFloat(parts[1]) : 1);
-        }
-    }
-
-    out.marginTop = length(valueOf(style, "margin-top"));
-    out.marginRight = length(valueOf(style, "margin-right"));
-    out.marginBottom = length(valueOf(style, "margin-bottom"));
-    out.marginLeft = length(valueOf(style, "margin-left"));
-    out.paddingTop = length(valueOf(style, "padding-top"));
-    out.paddingRight = length(valueOf(style, "padding-right"));
-    out.paddingBottom = length(valueOf(style, "padding-bottom"));
-    out.paddingLeft = length(valueOf(style, "padding-left"));
-
-    const borders = bordersOf(style);
-
-    if (borders !== null) {
-        out.borderTopWidth = borders.top;
-        out.borderRightWidth = borders.right;
-        out.borderBottomWidth = borders.bottom;
-        out.borderLeftWidth = borders.left;
-    }
-
-    if (position !== "static" && itemOf !== ATOM) {
-        out.top = length(valueOf(style, "top"));
-        out.right = length(valueOf(style, "right"));
-        out.bottom = length(valueOf(style, "bottom"));
-        out.left = length(valueOf(style, "left"));
-    }
-
-    if (valueOf(style, "overflow-x") !== "visible" || valueOf(style, "overflow-y") !== "visible") {
-        /* What scrolls isn't made smaller to fit */
-        out.overflow = node === null && scrollOf(style) !== null ? "scroll" : "hidden";
-
-        if (out.overflow === "scroll" && out.position === "static") {
-            /*
-                The boxes it has that are out of the flow are placed in it : they are scrolled and
-                clipped by its canvas anyway, and its bar is one of them
-            */
-            out.position = "relative";
-        }
-    }
-
-    if (node !== null) {
-        const size = intrinsicSize(node, style);
-
-        const autoWidth = out.width === undefined || out.width === "auto";
-        const autoHeight = out.height === undefined || out.height === "auto";
-
-        if (size !== null && size.length === 3 && autoWidth !== autoHeight && size[0] > 0 && size[1] > 0) {
-            /* An image that is given one of its sizes : the other follows */
-            const given = autoWidth ? out.height : out.width;
-
-            if (typeof given == "number" && out.aspectRatio === undefined) {
-                /* In pixels : the proportions are the ones of what is inside its paddings and its borders */
-                const outer = out.boxSizing === "border-box";
-                const across = pixels(out.paddingLeft) + pixels(out.paddingRight) + (borders === null ? 0 : borders.left + borders.right);
-                const along = pixels(out.paddingTop) + pixels(out.paddingBottom) + (borders === null ? 0 : borders.top + borders.bottom);
-
-                if (autoHeight) {
-                    out.height = Math.max(given - (outer ? across : 0), 0) * size[1] / size[0] + (outer ? along : 0);
-                } else {
-                    out.width = Math.max(given - (outer ? along : 0), 0) * size[0] / size[1] + (outer ? across : 0);
-                }
-            } else if (out.aspectRatio === undefined) {
-                out.aspectRatio = size[0] / size[1];
-            }
-        } else if (size !== null) {
-            const outer = out.boxSizing === "border-box";
-
-            if (out.width === undefined || out.width === "auto") {
-                out.width = size[0] + (outer ? pixels(out.paddingLeft) + pixels(out.paddingRight)
-                                               + (borders === null ? 0 : borders.left + borders.right) : 0);
-            }
-
-            if (out.height === undefined || out.height === "auto") {
-                out.height = size[1] + (outer ? pixels(out.paddingTop) + pixels(out.paddingBottom)
-                                                + (borders === null ? 0 : borders.top + borders.bottom) : 0);
-            }
-        }
-    }
-
-    /* In its parent */
-    if (absolute) {
-        return out;
-    }
-
-    if (itemOf === FLEX) {
-        out.flexGrow = parseFloat(valueOf(style, "flex-grow")) || 0;
-        out.flexShrink = parseFloat(valueOf(style, "flex-shrink"));
-        out.flexBasis = length(valueOf(style, "flex-basis"));
-        out.alignSelf = valueOf(style, "align-self");
-    } else if (itemOf === BLOCK) {
-        /* A block is as high as what it contains */
-        out.flexShrink = 0;
-
-        if (display === "table-cell") {
-            out.flexGrow = 1;
-            out.flexShrink = 1;
-
-            if (out.width === undefined || out.width === "auto") {
-                out.flexBasis = 0;
-            }
-        }
-    }
-
-    return out;
-}
-
 const sides = ["top", "right", "bottom", "left"];
 
-/* True for a box that has no padding, border nor margin, and paints nothing but a color : what a span can be */
-function isPlain(style) {
-    let plain = style.plain;
-
-    if (plain === undefined) {
-        plain = bordersOf(style) === null && valueOf(style, "background-image") === "none"
-                && valueOf(style, "box-shadow") === "none" && valueOf(style, "backdrop-filter") === "none"
-                && outlineOf(style) === null;
-
-        for (let i = 0; plain && i < 4; i++) {
-            plain = !parseFloat(valueOf(style, `padding-${sides[i]}`)) && !parseFloat(valueOf(style, `margin-${sides[i]}`));
-        }
-
-        style.plain = plain;
-    }
-
-    return plain;
-}
-
-/*
-    Where align-content puts what a block has, when it's higher than it : "center" or "flex-end" (what
-    Yoga calls them), null at its top. It's what centers the label of a button.
-*/
-function blockAlign(style) {
-    const display = style.display;
-
-    if (display === "flex" || display === "inline-flex" || display === "contents" || display === "table-row") {
-        return null;
-    }
-
-    const value = valueOf(style, "align-content").replace(/^(un)?safe\s+/, "");
-
-    return value === "center" ? "center" : (value === "end" || value === "flex-end" ? "flex-end" : null);
-}
 
 /* The directions a box scrolls what it has in (overflow: auto or scroll) : {x, y}, null when it doesn't */
 function scrollOf(style) {
@@ -714,24 +438,6 @@ function scrollOf(style) {
     return scrolls;
 }
 
-/* True when the canvas of a box can be the one of its text : what is around its text is known without Yoga */
-function ownsText(style) {
-    let owns = style.ownsText;
-
-    if (owns === undefined) {
-        /* A text that is moved in its box has its own canvas, that Yoga places */
-        owns = style.display !== "contents" && style.display !== "table-row" && blockAlign(style) === null
-               && scrollOf(style) === null;
-
-        for (let i = 0; owns && i < 4; i++) {
-            owns = !valueOf(style, `padding-${sides[i]}`).endsWith("%");
-        }
-
-        style.ownsText = owns;
-    }
-
-    return owns;
-}
 
 /* How far inside a box its content is : its paddings and its borders */
 function insetsOf(style) {
@@ -882,29 +588,6 @@ function formatted(paragraph, text, look, formats, from, to) {
 }
 /* }}} */
 
-/* What the place of an atom in its text needs : its margins, and how it's aligned (see Paragraph.placeholder()) */
-function atomOf(style) {
-    let atom = style.atom;
-
-    if (atom === undefined) {
-        const margin = (side) => {
-            const value = valueOf(style, `margin-${side}`);
-
-            return value.endsWith("px") ? parseFloat(value) || 0 : 0;
-        };
-        const align = valueOf(style, "vertical-align");
-        const top = margin("top");
-
-        atom = style.atom = {
-            top, width: margin("left") + margin("right"), height: top + margin("bottom"),
-            align: align === "middle" ? 1 : (align === "top" || align === "text-top" ? 2
-                   : (align === "bottom" || align === "text-bottom" ? 3 : 0))
-        };
-    }
-
-    return atom;
-}
-
 /* The widths of the borders that are drawn, null without any */
 function bordersOf(style) {
     let borders = style.borders;
@@ -941,17 +624,6 @@ function outlineOf(style) {
 }
 
 /*
-    NIDIUM_BOX_PAINT chooses who paints the boxes : "native" (canvas.setBox() : a BoxStyle and the
-    paragraph of the box, without a 2D context nor any JS when it's painted) or "js" (Display.paint(),
-    a "paint" listener on the 2D context of the canvas). What native doesn't have is painted in JS
-    either way : the layers of a background, the fields, the images and the controls.
-*/
-const nativePaint = !(typeof process == "object" && process.env && process.env.NIDIUM_BOX_PAINT === "js");
-
-/* Who paints the canvas of a box (box.painter) */
-const NOBODY = 0, SCRIPT = 1, NATIVE = 2;
-
-/*
     backdrop-filter : what is under the box in the window, filtered by nidium (canvas.backgroundEffect), in its
     corners. null for "none", and for what isn't a filter nidium has (drop-shadow(), url()).
 */
@@ -982,28 +654,6 @@ function effectOf(filter, radius) {
 }
 
 const effects = new Map();
-
-/*
-    The BoxStyle of what paintOf() gives, the same one for each box that has this style. |bare| : without
-    its background, for the box that gave it to the window (Display.propagated)
-*/
-function boxStyleOf(paint, bare) {
-    const key = bare ? "bareStyle" : "boxStyle";
-    let style = paint[key];
-
-    if (style === undefined) {
-        const { borders, colors, outline, shadows, background, effect } = paint;
-
-        style = paint[key] = new BoxStyle({
-            background: bare ? null : background,
-            radius: paint.radiusPercent ? `${paint.radius}%` : paint.radius,
-            borderWidth: borders === null ? 0 : [borders.top, borders.right, borders.bottom, borders.left],
-            borderColor: colors, shadows, outline, effect
-        });
-    }
-
-    return style;
-}
 
 function paintOf(style) {
     let paint = style.paint;
@@ -1044,27 +694,6 @@ function paintOf(style) {
 /* }}} */
 
 /*
-    What Display.adjust() knows how to change alone : a length of Yoga (its number for
-    canvas.setLayoutLength()), the opacity, what is painted
-*/
-const LENGTHS = 16, OPACITY = 32, PAINTED = 64;
-const adjustable = new Map([
-    ["top", 0], ["right", 1], ["bottom", 2], ["left", 3], ["width", 4], ["height", 5], ["min-width", 6],
-    ["min-height", 7], ["max-width", 8], ["max-height", 9], ["opacity", OPACITY]
-]);
-
-for (const name of ["background-color", "background-image", "background-size", "background-position",
-                    "background-repeat", "background-origin", "background-clip", "box-shadow",
-                    "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
-                    "border-bottom-left-radius", "backdrop-filter"]) {
-    adjustable.set(name, PAINTED);
-}
-
-/* The properties of a style where what is worked out of it is kept (paintOf(), insetsOf()...) */
-const keptPainted = ["borders", "decoration", "insets", "ownsText", "padding", "paragraph", "scrolls"];
-const kept = keptPainted.concat(["paint", "outline", "plain"]);
-
-/*
     The cursors of CSS that nidium has (canvas.cursor takes these names). "auto" is the default one :
     the text of a page isn't selected, and the fields say "text" in the default stylesheet.
 */
@@ -1079,20 +708,80 @@ function cursorOf(value) {
     return cursors.has(name) ? name : (cursorAliases[name] || "default");
 }
 
+/* {{{ The nodes of nidium */
+/* The native node of a node of the DOM, and the style of an element as display.js reads one */
+const s_Display = Symbol("display node");
+const s_Style = Symbol("style");
+
+/* The states of HTML that come from attributes : nobody can be asked, they are set when they can change */
+const states = ["link", "disabled", "enabled", "checked", "required", "optional", "read-write", "placeholder-shown",
+                "indeterminate", "default", "valid"];
+const stateful = new Set(["a", "area", "button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+/* The ones that disable what they have */
+const containers = new Set(["fieldset", "optgroup"]);
+
+/* {{{ The style of an element, for the functions of display.js */
+/* A value display.js reads and Stylo has another way : "" for one it doesn't have */
+function read(native, name, pseudo = null) {
+    switch (name) {
+        case "white-space": {
+            const collapse = native.computed("white-space-collapse", pseudo);
+            const nowrap = native.computed("text-wrap-mode", pseudo) === "nowrap";
+
+            return collapse === "preserve" ? (nowrap ? "pre" : "pre-wrap")
+                   : (collapse === "preserve-breaks" ? "pre-line" : (nowrap ? "nowrap" : "normal"));
+        }
+        case "vertical-align": {
+            const shift = native.computed("baseline-shift", pseudo);
+            const baseline = native.computed("alignment-baseline", pseudo);
+
+            return baseline !== "baseline" && baseline !== "" ? baseline : (shift === "0px" || shift === "" ? "baseline" : shift);
+        }
+        default:
+            return native.computed(name, pseudo);
+    }
+}
+
+/*
+    What valueOf() takes for a computed style : its values are asked to the node when they are
+    read, and kept. What display.js works out of a style (its paint, its text...) is kept on it too.
+*/
+function makeStyle(native, serial) {
+    const known = new Map();
+    const values = new Proxy({}, {
+        get(target, name) {
+            if (typeof name != "string") {
+                return undefined;
+            }
+
+            let value = known.get(name);
+
+            if (value === undefined) {
+                value = read(native, name);
+                known.set(name, value);
+            }
+
+            /* Without a value : the initial one, which valueOf() knows */
+            return value === "" ? undefined : value;
+        }
+    });
+
+    return {
+        serial, values,
+        inh: { values: {}, fontSize: parseFloat(native.computed("font-size")) || 16, color: native.computed("color") || "rgb(0, 0, 0)" },
+        display: native.computed("display") || "inline"
+    };
+}
+/* }}} */
+
 class Display {
-    constructor(doc, engine) {
+    constructor(doc, styles) {
         const canvas = new Canvas();
 
         this.doc = doc;
-        this.engine = engine;
-        /* The boxes whose children have to be looked at again */
-        this.structure = new Set();
-        /* The runs that have atoms, which are placed after the layout; something may have moved them */
-        this.atomic = new Set();
-        this.moved = false;
+        /* Its stylesheets (stylesheets.js), which tell what the document is told */
+        this.sheets = styles;
         this.passes = 0;
-        this.unsettled = 0;
-        this.stamp = 0;
         this.width = -1;
         this.height = -1;
         this.background = null;
@@ -1118,7 +807,6 @@ class Display {
         this.offsetAt = null;
         /* The canvas under the mouse, and the one that was given a cursor (its name) */
         this.over = null;
-        this.pointed = null;
         this.pointer = "default";
 
         /* Text fields : the one whose text the mouse selects, and the caret, which blinks */
@@ -1140,14 +828,13 @@ class Display {
 
         /* The box of the document : the window */
         this.root = this.createBox(doc, canvas);
-        this.root.holder = this.root;
         this.root.scrolls = { x: false, y: true };
         this.scrollers.add(this.root);
         this.watchScroll(this.root, canvas);
 
         doc.addToRootCanvas(canvas);
 
-        engine.listener = this;
+        styles.listener = this;
         selectors.hooks.isHovered = (element) => this.hovered.has(element);
         selectors.hooks.isActive = (element) => this.active.has(element);
 
@@ -1161,43 +848,651 @@ class Display {
             });
         }
 
-        this.structure.add(this.root);
+        /* Something changed : the background of the window may be another one */
+        this.dirty = true;
+        /* The element whose background is the one of the window */
+        this.backdrop = null;
+        /* The states that may have changed (element, name...) : asked once who changes them is done */
+        this.stale = [];
+        /* The elements whose "style" changed : a script that moves one sets several properties, each one
+           writes the attribute again. It's told once, before nidium styles. */
+        this.restyled = new Set();
+
+        /* What nidium styles and displays : a node for each node of the document */
+        this.tree = new DisplayTree(canvas);
+        /* The fonts of what says nothing are the ones the DOM has by default */
+        this.tree.addSheet(sheets.defaultSheetText + "\n:root { font-family: system-ui; }", true);
+        doc[s_Display] = this.tree.root;
+
+        /* What the document already has */
+        for (let node = doc[s_First]; node !== null; node = node[s_Next]) {
+            this.inserted(node, doc);
+        }
+
+        /* getComputedStyle() : what nidium computed, once it has styled what changed since the last frame */
+        sheets.setComputed((element, name, pseudo) => {
+            const native = element[s_Display];
+
+            if (native === undefined) {
+                return "";
+            }
+
+            if (this.dirty) {
+                this.sync();
+                this.tree.flush();
+            }
+
+            return read(native, name, pseudo);
+        });
     }
+
+
+
+    /* {{{ Nodes */
+    /* The native node of a node, made with the ones of what it has */
+    nodeOf(node) {
+        let native = node[s_Display];
+
+        if (native !== undefined) {
+            return native;
+        }
+
+        const type = node[s_NodeType];
+
+        if (type === ELEMENT_NODE) {
+            const local = node[s_Local], html = node[s_NS] === HTML_NS;
+            const attrs = node[s_Attrs];
+            const leaf = !html || leaves.has(local);
+
+            native = node[s_Display] = this.tree.createElement(local, node);
+
+            if (!html) {
+                native.namespace = node[s_NS] === null ? "" : node[s_NS];
+            }
+
+            if (html && local === "br") {
+                native.lineBreak = true;
+            } else if (leaf) {
+                native.leaf = true;
+                /* What it shows is drawn here */
+                this.scriptBox(node);
+            }
+
+            if (attrs !== null && attrs !== undefined) {
+                for (let i = 0; i < attrs.length; i++) {
+                    if (attrs[i].ns === null) {
+                        this.tell(native, attrs[i].local, attrs[i].value);
+                    }
+                }
+            }
+
+            if (html && stateful.has(local)) {
+                this.states(node, native);
+            }
+
+            for (let child = node[s_First]; child !== null; child = child[s_Next]) {
+                native.appendChild(this.nodeOf(child));
+            }
+        } else {
+            /* A comment is a text that says nothing : every node has a node, the next one is where to put one */
+            native = node[s_Display] = this.tree.createText(type === TEXT_NODE ? node[s_Data] : "", node);
+        }
+
+        return native;
+    }
+
+    tell(native, name, value) {
+        if (name === "class" && value) {
+            native.className = value;
+        } else if (name === "id" && value) {
+            native.id = value;
+        } else if (name === "style") {
+            native.styleText = value;
+        } else {
+            native.setAttribute(name, value);
+        }
+    }
+
+    states(element, native) {
+        for (let i = 0; i < states.length; i++) {
+            native.setState(states[i], selectors.state(element, states[i]));
+        }
+    }
+
+    /* The states of the controls that are in |root|, which what they are in can disable (<fieldset>, <optgroup>) */
+    statesIn(root) {
+        for (let node = root; node !== null; node = following(node, root)) {
+            if (node[s_NodeType] === ELEMENT_NODE && stateful.has(node[s_Local]) && node[s_Display] !== undefined) {
+                this.states(node, node[s_Display]);
+            }
+        }
+    }
+
+    /* The style Stylo computed for an element, as display.js reads one : another object when it's another style */
+    styleOf(element) {
+        const native = element[s_Display];
+        const serial = native.styleSerial;
+        let style = element[s_Style];
+
+        if (style === undefined || style.serial !== serial) {
+            style = element[s_Style] = makeStyle(native, serial);
+        }
+
+        return style;
+    }
+    /* }}} */
+
+    /* {{{ The boxes that are drawn here */
+    /*
+        The box display.js has for an element, whose canvas is the box of its node : made for what
+        nidium doesn't draw
+    */
+    scriptBox(element) {
+        let box = element[s_Box];
+
+        if (box !== undefined && !box.dead) {
+            return box;
+        }
+
+        const canvas = new Canvas();
+
+        canvas.ownSurface = false;
+        box = this.createBox(element, canvas);
+        box.leaf = element[s_NS] !== HTML_NS || leaves.has(element[s_Local]);
+        box.style = this.styleOf(element);
+        box.bar = null;
+        box.surface = null;
+        box.dirty = false;
+        box.up = this.root;
+
+        /* The closest box that is drawn here : where a bar is looked for */
+        for (let parent = element[s_Parent]; parent !== null && parent !== this.doc; parent = parent[s_Parent]) {
+            if (parent[s_Box] !== undefined && !parent[s_Box].dead) {
+                box.up = parent[s_Box];
+                break;
+            }
+        }
+
+        /* Painted by its listener : Display.paint() */
+        canvas.addEventListener("paint", () => {
+            try {
+                this.paint(box);
+            } catch (e) {
+                events.report(e);
+            }
+        });
+        element[s_Display].setCanvas(canvas);
+
+        return box;
+    }
+
+    /* The style of a box that is drawn here, or what it is in its parent, changed */
+    refresh(box) {
+        const element = box.node, native = element[s_Display];
+        const style = box.style = this.styleOf(element);
+
+        if (box.leaf) {
+            const size = intrinsicSize(element, style);
+
+            if (size === null) {
+                native.setIntrinsicSize();
+            } else {
+                native.setIntrinsicSize(size[0], size[1], size.length === 3);
+            }
+
+            if (element[s_Local] === "canvas") {
+                this.fitSurface(box);
+            }
+        }
+
+        const scrolls = box.leaf ? null : scrollOf(style);
+
+        if (scrolls !== box.scrolls) {
+            box.scrolls = scrolls;
+
+            if (scrolls !== null) {
+                this.scrollers.add(box);
+                this.watchScroll(box, box.canvas);
+            }
+        }
+
+        this.around(box);
+        box.canvas.requestPaint();
+    }
+
+    /* A box that was drawn here has nothing left that nidium doesn't draw */
+    release(box) {
+        const element = box.node;
+
+        box.dead = true;
+        element[s_Box] = undefined;
+        this.scrollers.delete(box);
+
+        if (box.bar !== null) {
+            box.bar.removeFromParent();
+            box.bar = null;
+        }
+
+        element[s_Display].setCanvas(null);
+    }
+
+    /* What nidium tells of the elements whose box isn't all its own. True when a box came, went or has another size. */
+    takeChanged() {
+        const changed = this.tree.takeChanged();
+
+        for (let i = 0; i < changed.length; i++) {
+            const native = changed[i], element = native.data;
+            let box = element[s_Box];
+
+            if (box === undefined || box.dead) {
+                if (!native.needsScript) {
+                    continue;
+                }
+
+                box = this.scriptBox(element);
+            } else if (!box.leaf && !native.needsScript) {
+                this.release(box);
+                continue;
+            }
+
+            this.refresh(box);
+        }
+
+        return changed.length > 0;
+    }
+    /* }}} */
+
+    /* {{{ What the document tells */
+    stylesChanged() {
+    }
+
+    inserted(node, parent) {
+        if (parent !== this.doc && parent[s_NodeType] !== ELEMENT_NODE) {
+            /* In a fragment : nothing of it is displayed, its nodes are told when they are put somewhere */
+            return;
+        }
+
+        const moved = node[s_Display] !== undefined;
+        const native = this.nodeOf(node);
+        const holder = parent === this.doc ? this.tree.root : this.nodeOf(parent);
+        const next = node[s_Next];
+        const before = next === null ? undefined : next[s_Display];
+
+        /* Before the next one, when it's already there : the ones that come with it are told after */
+        holder.insertBefore(native, before !== undefined && before.parent === holder ? before : null);
+        this.dirty = true;
+        this.focusMoved(node, parent);
+
+        if (moved && node[s_NodeType] === ELEMENT_NODE) {
+            this.statesIn(node);
+        }
+    }
+
+    /* What has the focus came in |parent|, or left it, with |node| : what it's in may not be ":focus-within" anymore */
+    focusMoved(node, parent) {
+        const active = this.doc[focusing.symbols.s_Active];
+        let within = active === undefined ? null : active;
+
+        while (within !== null && within !== node) {
+            within = within[s_Parent];
+        }
+
+        if (within === null) {
+            return;
+        }
+
+        for (let up = parent; up !== null && up[s_NodeType] === ELEMENT_NODE; up = up[s_Parent]) {
+            this.stale.push(up, "focus-within");
+        }
+    }
+
+    removed(node, parent) {
+        const native = node[s_Display];
+
+        if (native !== undefined) {
+            native.remove();
+            this.dirty = true;
+            this.focusMoved(node, parent);
+        }
+    }
+
+    text(node) {
+        const native = node[s_Display];
+
+        if (native !== undefined) {
+            native.text = node[s_Data];
+        }
+    }
+
+    attribute(element, attr, oldValue, value) {
+        const native = element[s_Display];
+
+        if (native === undefined || attr.ns !== null) {
+            return;
+        }
+
+        this.dirty = true;
+
+        if (attr.local === "style") {
+            this.restyled.add(element);
+        } else {
+            this.tell(native, attr.local, value);
+        }
+
+        if (attr.local === "disabled" && containers.has(element[s_Local])) {
+            this.statesIn(element);
+        } else if (stateful.has(element[s_Local])) {
+            this.states(element, native);
+        }
+
+        const box = element[s_Box];
+
+        /* What a field, an image or a <canvas> shows can depend on any of its attributes */
+        if (box !== undefined && !box.dead && box.leaf) {
+            this.refresh(box);
+        }
+    }
+
+    /*
+        A state may be another one : who says so (the mouse, the focus) often says it before it changed
+        what tells, so it's asked at the next frame
+    */
+    state(element, pseudo) {
+        this.stale.push(element, pseudo);
+        this.dirty = true;
+    }
+
+    settle() {
+        const stale = this.stale;
+
+        this.stale = [];
+
+        for (let i = 0; i < stale.length; i += 2) {
+            const native = stale[i][s_Display];
+
+            if (native !== undefined) {
+                native.setState(stale[i + 1], selectors.state(stale[i], stale[i + 1]));
+            }
+        }
+    }
+
+    control(element) {
+        const native = element[s_Display];
+        const box = element[s_Box];
+
+        if (native !== undefined && stateful.has(element[s_Local])) {
+            this.states(element, native);
+        }
+
+        /* Its image is there, its bitmap has another size, its value is another one */
+        if (box !== undefined && !box.dead) {
+            this.refresh(box);
+        }
+    }
+    /* }}} */
+
+    /* {{{ Once per frame */
+    /* Before the layout, and before nidium styles what changed */
+    flush() {
+        const width = globalThis.innerWidth, height = globalThis.innerHeight;
+        let idle = !this.scrollPass();
+
+        this.passes = 0;
+
+        if (width !== this.width || height !== this.height) {
+            const first = this.width == -1;
+
+            idle = false;
+            this.width = width;
+            this.height = height;
+            this.dirty = true;
+
+            if (!first) {
+                css.updateMediaQueryLists();
+                events.fire(globalThis, new events.Event("resize"));
+            }
+        }
+
+        if (this.sync()) {
+            idle = false;
+        }
+
+        return idle;
+    }
+
+    /* What nidium has to know before it styles : the states that changed, the sheets of the document. True when it had something. */
+    sync() {
+        const sheets = this.sheets;
+        let told = false;
+
+        if (this.restyled.size > 0) {
+            for (const element of this.restyled) {
+                element[s_Display].styleText = getAttr(element, "style") || "";
+            }
+
+            this.restyled.clear();
+            told = true;
+        }
+
+        if (this.stale.length > 0) {
+            this.settle();
+            told = true;
+        }
+
+        if (sheets.changed) {
+            /* The sheets of the document are others */
+            sheets.changed = false;
+            this.dirty = true;
+            this.tree.clearSheets();
+
+            for (const text of sheets.sheetTexts()) {
+                this.tree.addSheet(text, false);
+            }
+
+            told = true;
+        }
+
+        return told;
+    }
+
+    /*
+        After the layout : the styles are the ones of this frame. True when a box that is drawn here
+        came or changed : nidium looks at its tree and lays out again.
+    */
+    place() {
+        const again = this.takeChanged();
+
+        if (this.dirty || again) {
+            this.dirty = false;
+            this.updateBackground();
+        }
+
+        this.clampScroll();
+
+        let moved = false;
+
+        for (const box of this.scrollers) {
+            /* Over what came since : one that is moved has no place until the layout is computed again */
+            if (box.bar !== null && box.bar !== undefined && box.bar.bringToFront()) {
+                moved = true;
+            }
+        }
+
+        this.updateCursor();
+
+        return (again || moved) && ++this.passes < 4 ? true : null;
+    }
+
+    /* The background of the root element (or of the body) is the one of the window */
+    updateBackground() {
+        let from = null, color = null, layers = null;
+
+        for (const element of [this.doc.documentElement, this.doc.body]) {
+            const native = element === null ? undefined : element[s_Display];
+
+            if (native !== undefined && from === null && native.computed("display") !== "none"
+                && native.computed("display") !== "") {
+                const paint = paintOf(this.styleOf(element));
+
+                if (paint !== null && (paint.background !== null || paint.layers !== null)) {
+                    color = paint.background;
+                    layers = paint.layers;
+                    from = element;
+                }
+            }
+        }
+
+        if (from !== this.backdrop) {
+            if (this.backdrop !== null && this.backdrop[s_Display] !== undefined) {
+                this.backdrop[s_Display].noBackground = false;
+            }
+
+            if (from !== null) {
+                from[s_Display].noBackground = true;
+            }
+
+            this.backdrop = from;
+        }
+
+        /* What Display.paint() doesn't paint the background of */
+        const box = from === null ? undefined : from[s_Box];
+
+        this.propagated = box === undefined ? null : box;
+
+        if (color !== this.background || layers !== this.backgroundLayers) {
+            this.background = color;
+            this.backgroundLayers = layers;
+            this.root.canvas.requestPaint();
+        }
+    }
+
+    updateCursor() {
+        const node = this.hover;
+        let name = "default";
+
+        /* A bar has the arrow, whatever is under it */
+        if (this.barOver === null && this.barDrag === null && node !== null && node.isConnected
+            && node[s_Display] !== undefined) {
+            name = cursorOf(node[s_Display].computed("cursor") || "auto");
+        }
+
+        if (name !== this.pointer) {
+            /* The canvas under the mouse has the cursor of the window, unless it has one */
+            this.root.canvas.cursor = name;
+            this.pointer = name;
+        }
+    }
+    /* }}} */
+
+    /* {{{ What display.js asks of the boxes */
+    /* The element that displays what is at the place of an event of the mouse */
+    targetOf(native) {
+        const found = this.tree.nodeAt(native.x, native.y);
+        let node = found === null ? null : found.data;
+
+        while (node !== null && node !== undefined && node[s_NodeType] !== ELEMENT_NODE) {
+            node = node[s_Parent];
+        }
+
+        if (node === null || node === undefined || node === this.doc) {
+            node = this.doc.documentElement;
+        }
+
+        return node !== null && node.isConnected ? node : this.doc.documentElement;
+    }
+
+    /*
+        The box that scrolls whose bar is at a point, from the element that is there : the boxes
+        around it that are drawn here (the others don't scroll), then the window
+    */
+    laneAt(target, native) {
+        const lane = (box) => {
+            if (box === undefined || box === null || box.dead || box.canvas === null || box.scrolls === null
+                || box.scrolls === undefined || !box.scrolls.y) {
+                return false;
+            }
+
+            const at = box.canvas.getDimensions();
+
+            return native.x >= at.aleft + at.width - LANE && native.x < at.aleft + at.width
+                   && native.y >= at.atop && native.y < at.atop + at.height && this.barOf(box) !== null;
+        };
+
+        for (let node = target; node !== null && node !== undefined && node !== this.doc; node = node[s_Parent]) {
+            if (lane(node[s_Box])) {
+                return node[s_Box];
+            }
+        }
+
+        return lane(this.root) ? this.root : null;
+    }
+
+    originOf(target) {
+        const native = target[s_Display];
+        const bounds = native === undefined ? null : native.getBounds();
+
+        if (bounds === null) {
+            return null;
+        }
+
+        return [bounds.left + (parseFloat(native.computed("border-left-width")) || 0),
+                bounds.top + (parseFloat(native.computed("border-top-width")) || 0)];
+    }
+
+    /* clientWidth and clientHeight of an element whose box is nidium's */
+    clientSize(element, horizontal) {
+        const native = element[s_Display];
+        const bounds = native === undefined ? null : native.getBounds();
+
+        if (bounds === null || native.isSpan) {
+            return 0;
+        }
+
+        const borders = horizontal
+            ? (parseFloat(native.computed("border-left-width")) || 0) + (parseFloat(native.computed("border-right-width")) || 0)
+            : (parseFloat(native.computed("border-top-width")) || 0) + (parseFloat(native.computed("border-bottom-width")) || 0);
+
+        return Math.max(Math.round((horizontal ? bounds.width : bounds.height) - borders), 0);
+    }
+
+    rendered(element) {
+        const native = element[s_Display];
+
+        return native !== undefined && native.getBounds() !== null;
+    }
+
+    /* How wide and high what a box scrolls is : what nidium found of what its canvas has */
+    contentOf(box) {
+        const canvas = box.canvas;
+
+        return [Math.max(Math.round(canvas.innerWidth || 0), Math.round(canvas.layoutWidth || 0)),
+                Math.max(Math.round(canvas.innerHeight || 0), Math.round(canvas.layoutHeight || 0))];
+    }
+
+
+
+
+    /* }}} */
+
 
     /* {{{ Boxes */
     createBox(node, canvas = null) {
         const box = {
-            node, canvas, run: false,
-            /* The computed style of an element, null for the document */
+            node, canvas,
+            /* The computed style of an element (see makeStyle()), null for the document */
             style: null,
-            /* What has its canvas : a box, or the run it's an atom of. Null when it isn't displayed */
-            holder: null,
-            /* What its canvas has, in order : boxes and runs */
-            children: [],
-            /* Its runs of text, and the one its own canvas draws when it has nothing else */
-            runs: [], own: null,
-            mode: BLOCK,
-            /* The box of the parent of its node */
+            /* The closest box, around it, that is drawn here too : where a bar is looked for */
             up: null,
-            /* The box, and what it is in it (BLOCK, FLEX, ATOM), the layout was made for */
-            parent: null, itemOf: -1,
-            leaf: false, br: false, inlineLevel: false, outOfFlow: false, field: null,
-            /*
-                An inline box that only has text : a span, a part of the text of |up| without a canvas,
-                unless a block is in it. |level| : how its children have to be looked at with that text.
-            */
-            inline: false, span: false, level: -1,
-            /* An atom : the size and the baseline its text keeps a place for, and where that place is */
-            width: 0, height: 0, baseline: 0, left: 0, top: 0,
-            /* The layout has to be given to the canvas, the box left the tree and may come back, or is gone */
-            dirty: true, stale: false, dead: false,
+            /* An element that isn't made of what it has : a field, an image, a control */
+            leaf: false, field: null,
+            /* Its style or what it shows changed, it's gone */
+            dirty: true, dead: false,
             /* What it scrolls (see scrollOf()), and the canvas of its bar */
             scrolls: null, bar: null, barUntil: 0,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
             surface: null,
             /* Where the thumb of its bar was last drawn and how high, wider under the mouse */
-            barTop: -1, barSize: 0, barWide: false,
-            painter: NOBODY, opacity: 1, stamp: 0
+            barTop: -1, barSize: 0, barWide: false
         };
 
         if (canvas !== null) {
@@ -1210,37 +1505,7 @@ class Display {
         return box;
     }
 
-    boxOf(node) {
-        return node === this.doc ? this.root : node[s_Box];
-    }
 
-    /* The canvas of a box, created when something needs it : a span has none */
-    canvasOf(box) {
-        let canvas = box.canvas;
-
-        if (canvas === null) {
-            canvas = box.canvas = new Canvas();
-            canvas.ownSurface = false;
-            canvas[s_Box] = box;
-            box.bar = null;
-            box.surface = null;
-            box.painter = NOBODY;
-            box.dirty = true;
-
-            if (box.opacity !== 1) {
-                canvas.opacity = box.opacity;
-            }
-
-            if (paintOf(box.style) !== null || box.leaf) {
-                this.paints(box);
-            }
-
-            this.around(box);
-            this.region(box);
-        }
-
-        return canvas;
-    }
 
     /*
         The canvas of a box is drawn around it too, as far as its outline and its shadows go, and has something
@@ -1254,72 +1519,16 @@ class Display {
             box.canvas.coating = coating;
         }
 
-        const effect = paint === null || box.painter === NATIVE ? null : paint.effect;
+        const effect = paint === null ? null : paint.effect;
 
         if (box.canvas !== null && box.canvas.backgroundEffect !== effect) {
             box.canvas.backgroundEffect = effect;
         }
     }
 
-    /*
-        "app-region: drag" : a press on the box, and on what it has, moves the window (one without
-        title bar, <titlebar>hidden</titlebar>); "no-drag" : not on this one (a button in a bar
-        that drags). The canvases tell nidium, which answers the system at each press.
-    */
-    region(box) {
-        if (box.canvas === null) {
-            return;
-        }
 
-        const region = box.style === null ? "none" : valueOf(box.style, "app-region");
-        const drag = region === "drag" ? true : region === "no-drag" ? false : null;
 
-        if ((box.drag ?? null) !== drag) {
-            box.drag = drag;
-            box.canvas.windowDrag = drag;
-        }
-    }
 
-    /* Takes the canvas of a box, or of a run, out of the one it's in */
-    detach(item) {
-        if (item.holder !== null) {
-            item.canvas.removeFromParent();
-            item.holder = null;
-        }
-    }
-
-    /* The box and the ones inside are forgotten (display: none) */
-    drop(box) {
-        if (box.canvas !== null) {
-            this.detach(box);
-        }
-
-        this.forget(box);
-    }
-
-    forget(box) {
-        box.dead = true;
-        box.node[s_Box] = undefined;
-
-        if (box.surface !== null) {
-            /* What the <canvas> draws on is kept by the element : it may be displayed again */
-            box.surface.removeFromParent();
-            box.surface[s_PartOf] = undefined;
-            box.surface = null;
-        }
-        this.structure.delete(box);
-
-        for (const run of box.runs) {
-            run.dead = true;
-            this.atomic.delete(run);
-        }
-
-        for (let node = box.node[s_First]; node !== null; node = node[s_Next]) {
-            if (node[s_NodeType] === ELEMENT_NODE && node[s_Box] !== undefined) {
-                this.forget(node[s_Box]);
-            }
-        }
-    }
 
     /*
         What a <canvas> draws on is a canvas of nidium the element has once a context was asked
@@ -1351,808 +1560,20 @@ class Display {
         }
     }
 
-    /* The canvas paints from now on, or what it paints changed : its style, its text */
-    paints(box) {
-        if (box.painter !== SCRIPT) {
-            const paint = box.style === null ? null : paintOf(box.style);
-            const bare = box === this.propagated;
 
-            if (nativePaint && !box.leaf && box !== this.root && (paint === null || paint.layers === null || bare)) {
-                box.painter = NATIVE;
-                box.canvas.setBox(paint === null ? null : boxStyleOf(paint, bare), box.own === null ? null : box.own.paragraph);
 
-                return;
-            }
 
-            if (box.painter === NATIVE) {
-                /* It has something that is painted here now : it stays so, its canvas has a 2D context */
-                box.canvas.setBox(null);
-            }
 
-            box.painter = SCRIPT;
-            box.canvas.addEventListener("paint", () => this.paint(box));
-        }
 
-        box.canvas.requestPaint();
-    }
 
-    /* The children of |box| have to be looked at again, by the box that has its text when it's a part of one */
-    restructure(box) {
-        while (box.span && box.up !== null) {
-            box = box.up;
-        }
 
-        if (box.inline && box.up !== null) {
-            /* An inline box that had a block inside may be a part of the text of its parent again */
-            let up = box.up;
 
-            while (up.span && up.up !== null) {
-                up = up.up;
-            }
 
-            this.structure.add(up);
-        }
 
-        this.structure.add(box);
-    }
 
-    /*
-        The style of a box is the one it had (|old|) but for the values of a few properties (|names|),
-        what an animation does at each frame : when these are only lengths Yoga takes, the opacity or
-        what is painted, they are given as they are. false when the box has to be looked at as a whole.
-    */
-    adjust(box, style, old, names) {
-        const canvas = box.canvas;
 
-        if (canvas === null || box.leaf || box.inline || box.inlineLevel || box.span || box.dirty
-            || style.display === "contents" || style.display === "table-cell") {
-            return false;
-        }
 
-        let kinds = 0;
 
-        for (let i = 0; i < names.length; i++) {
-            const kind = adjustable.get(names[i]);
-
-            if (kind === undefined) {
-                return false;
-            }
-
-            kinds |= kind < LENGTHS ? LENGTHS : kind;
-        }
-
-        /* What was worked out of the style it had and doesn't read these properties */
-        for (const key of kinds & PAINTED ? keptPainted : kept) {
-            if (old[key] !== undefined) {
-                style[key] = old[key];
-            }
-        }
-
-        box.style = style;
-
-        if (kinds & LENGTHS) {
-            const positioned = valueOf(style, "position") !== "static";
-
-            for (let i = 0; i < names.length; i++) {
-                const which = adjustable.get(names[i]);
-
-                /* "top", "left"... are nothing for a box that is static */
-                if (which < LENGTHS && (which >= 4 || positioned)) {
-                    canvas.setLayoutLength(which, length(valueOf(style, names[i])));
-                }
-            }
-        }
-
-        if (kinds & OPACITY) {
-            const opacity = parseFloat(valueOf(style, "opacity"));
-
-            if (opacity !== box.opacity) {
-                box.opacity = opacity;
-                canvas.opacity = opacity;
-            }
-        }
-
-        if ((kinds & PAINTED) && (box.painter || paintOf(style) !== null)) {
-            this.paints(box);
-            this.around(box);
-        }
-
-        return true;
-    }
-
-    /*
-        Computes the style of an element and gives it a box, or takes its box away.
-        |level| : 2 computes everything under it again, 0 only what depends on what changed.
-        |fromSync| : called for the children of |parentBox|, which lays them out and orders them after.
-    */
-    update(node, parentBox, level, fromSync) {
-        const style = this.engine.compute(node, parentBox.style);
-        let box = node[s_Box];
-
-        if (style.display === "none") {
-            if (box !== undefined) {
-                this.drop(box);
-
-                if (!fromSync) {
-                    this.restructure(parentBox);
-                }
-            }
-
-            return null;
-        }
-
-        const created = box === undefined;
-
-        if (created) {
-            box = this.createBox(node);
-            box.leaf = node[s_NS] !== HTML_NS || leaves.has(node[s_Local]);
-            box.br = node[s_NS] === HTML_NS && node[s_Local] === "br";
-        }
-
-        const old = box.style;
-        const stale = box.stale;
-
-        box.stale = false;
-        box.up = parentBox;
-
-        if (old !== style && !created && !stale && style.delta !== undefined && style.delta.from === old
-            && this.adjust(box, style, old, style.delta.names)) {
-            /* Only where it is, how big, or what it paints : the rest of its style is the one it had */
-        } else if (old !== style) {
-            const display = style.display;
-            const position = valueOf(style, "position");
-            const inlineLevel = inlineDisplays.has(display);
-            const outOfFlow = position === "absolute" || position === "fixed";
-
-            /* What is in the text of its parent, or was, changes that text */
-            if (!fromSync && (created || inlineLevel || box.inlineLevel || outOfFlow !== box.outOfFlow)) {
-                this.restructure(parentBox);
-            }
-
-            box.style = style;
-            box.inlineLevel = inlineLevel;
-            box.outOfFlow = outOfFlow;
-            box.inline = display === "inline" && !box.leaf && !outOfFlow && isPlain(style);
-            box.mode = display === "flex" || display === "inline-flex" ? FLEX : BLOCK;
-            box.dirty = true;
-
-            if (!box.inline) {
-                box.span = false;
-            }
-
-            const opacity = parseFloat(valueOf(style, "opacity"));
-
-            if (opacity !== box.opacity) {
-                box.opacity = opacity;
-
-                if (box.canvas !== null) {
-                    box.canvas.opacity = opacity;
-                }
-            }
-
-            if (box.canvas !== null && (box.painter || paintOf(style) !== null || box.leaf)) {
-                this.paints(box);
-                this.around(box);
-            }
-
-            this.region(box);
-        } else if (stale && !fromSync) {
-            this.restructure(parentBox);
-        }
-
-        if (!box.leaf) {
-            const sync = level === 2 || stale ? 2 : (old !== style ? (created ? 0 : 1) : -1);
-
-            if (sync >= 0) {
-                if (box.inline) {
-                    /* Its children are looked at with the text it's a part of : collect() */
-                    if (sync > box.level) {
-                        box.level = sync;
-                    }
-
-                    if (!fromSync) {
-                        this.restructure(parentBox);
-                    }
-                } else {
-                    this.syncChildren(box, sync);
-                }
-            }
-        }
-
-        if (box.dirty && !fromSync && !box.inlineLevel && box.parent !== null && !this.structure.has(parentBox)) {
-            this.layout(box, box.parent, box.itemOf);
-        }
-
-        return box;
-    }
-
-    /*
-        What the canvas of |box| has, in the order of the document : the boxes of the children of its node
-        and the runs of its text.
-        |level| : 0 for the children that have no box yet, 1 computes the style of each child again,
-        2 the styles of everything under it.
-    */
-    syncChildren(box, level) {
-        this.structure.delete(box);
-
-        if (box.leaf) {
-            return;
-        }
-
-        const canvas = this.canvasOf(box);
-        const flex = box.mode === FLEX;
-        const pen = {
-            box, flex, list: [], runs: 0,
-            wrap: box.style === null || paragraphOf(box.style).options.wrap,
-            /* The run that is collected : see endRun() */
-            ops: [], spans: [], atoms: [], out: [], length: 0, last: 0, content: false, trim: -1, newline: -1
-        };
-
-        this.collect(box, level, pen, true, box.style === null ? null : decorationOf(box.style));
-        this.endRun(pen);
-
-        const runs = box.runs;
-
-        for (let i = pen.runs; i < runs.length; i++) {
-            this.dropRun(runs[i]);
-        }
-
-        if (runs.length > pen.runs) {
-            runs.length = pen.runs;
-        }
-
-        const list = pen.list;
-        const first = list.length === 1 ? list[0] : null;
-        /* A box that only has text is the canvas of that text */
-        const own = first !== null && first.run === true && first.atoms.length === 0 && !flex && ownsText(box.style)
-                    ? first : null;
-
-        if (box.own !== null && box.own !== own) {
-            this.disown(box);
-        }
-
-        if (own !== null) {
-            if (box.own !== own) {
-                if (own.children.length > 0) {
-                    this.order(own, []);
-                }
-
-                this.detach(own);
-                this.order(box, []);
-
-                own.self = true;
-                own.canvas = own.leaf = canvas;
-                own.changed = true;
-                box.own = own;
-                canvas[s_Run] = own;
-            }
-
-            if (own.changed) {
-                own.changed = false;
-                canvas.setMeasure(own.paragraph);
-                this.paints(box);
-            }
-
-            return;
-        }
-
-        /* Text gets narrower in a row, never lower than its lines */
-        const shrink = flex && !valueOf(box.style, "flex-direction").startsWith("column") ? 1 : 0;
-
-        for (let i = 0; i < list.length; i++) {
-            const item = list[i];
-
-            if (item.run === true) {
-                this.settle(item, shrink);
-            } else if (item.dirty || item.itemOf !== box.mode || item.parent !== box) {
-                this.layout(item, box, box.mode);
-            }
-        }
-
-        this.order(box, list);
-    }
-
-    /*
-        Goes through the children of the node of |parent| : the box that is synchronized (|top|) or a span of
-        its text. Text, spans and atoms are added to the run of |pen|, a block ends it.
-        |decoration| : the lines drawn on the text of |parent|.
-        Returns false when a span has a block inside : it isn't one.
-    */
-    collect(parent, level, pen, top, decoration) {
-        const text = parent.style === null ? null : textStyleOf(parent.style);
-        /* The children of a flex container are its items, whatever they are */
-        const items = top && pen.flex;
-
-        for (let node = parent.node[s_First]; node !== null; node = node[s_Next]) {
-            const type = node[s_NodeType];
-
-            if (type === TEXT_NODE) {
-                if (text !== null) {
-                    this.addText(pen, node[s_Data], text);
-                }
-
-                continue;
-            }
-
-            if (type !== ELEMENT_NODE) {
-                continue;
-            }
-
-            let child = node[s_Box];
-
-            if (child === undefined || level > 0 || child.stale) {
-                child = this.update(node, parent, level === 2 ? 2 : 0, true);
-
-                if (child === null) {
-                    continue;
-                }
-            }
-
-            if (child.br) {
-                /* A line ends here */
-                pen.newline = pen.ops.length;
-                pen.ops.push("\n");
-                pen.length++;
-                pen.last = 0;
-                pen.content = true;
-                continue;
-            }
-
-            if (child.outOfFlow) {
-                pen.out.push(child);
-                continue;
-            }
-
-            if (child.inline) {
-                const sync = child.level;
-
-                child.level = -1;
-
-                if (!items) {
-                    const ops = pen.ops, spans = pen.spans, atoms = pen.atoms, out = pen.out;
-                    const mark = [ops.length, spans.length, atoms.length, out.length, pen.length, pen.last, pen.content,
-                                  pen.trim, pen.newline];
-                    const lines = mergeDecoration(decoration, decorationOf(child.style));
-                    const inner = textStyleOf(child.style);
-                    const start = pen.length;
-
-                    ops.push(nativeStyle(inner, lines, paintColor(valueOf(child.style, "background-color")),
-                                         shiftOf(child.style, inner)));
-
-                    if (this.collect(child, sync < 0 ? 0 : sync, pen, false, lines)) {
-                        ops.push(POP);
-                        spans.push(child, start, pen.length);
-
-                        if (!child.span) {
-                            this.toSpan(child);
-                            child.span = true;
-                        }
-
-                        continue;
-                    }
-
-                    /* It has a block : everything it added is taken back, it's a block too */
-                    ops.length = mark[0];
-                    spans.length = mark[1];
-                    atoms.length = mark[2];
-                    out.length = mark[3];
-                    pen.length = mark[4];
-                    pen.last = mark[5];
-                    pen.content = mark[6];
-                    pen.trim = mark[7];
-                    pen.newline = mark[8];
-
-                    if (!top) {
-                        child.level = sync;
-                        return false;
-                    }
-                }
-
-                if (child.span || child.canvas === null || sync >= 0) {
-                    child.span = false;
-                    this.syncChildren(child, sync < 0 ? 0 : sync);
-                }
-            } else if (child.inlineLevel && !items) {
-                /* An atom : a place is kept for it in the text */
-                pen.ops.push(child);
-                pen.atoms.push(child);
-                pen.length++;
-                pen.last = 1;
-                pen.content = true;
-                pen.newline = -1;
-                continue;
-            }
-
-            if (!top) {
-                return false;
-            }
-
-            this.endRun(pen);
-            pen.list.push(child);
-        }
-
-        return true;
-    }
-
-    /* Adds the data of a text node to the run of |pen|, as the white-space of its parent says */
-    addText(pen, data, text) {
-        let string = data;
-
-        if (text.collapse) {
-            string = text.newlines ? string.replace(/[ \t\r\f]*\n[ \t\r\f]*/g, "\n").replace(/[ \t\r\f]+/g, " ")
-                                   : string.replace(/[ \t\n\r\f]+/g, " ");
-
-            /* A space at the start of a line, or after another one, isn't displayed */
-            if (pen.last !== 1 && string.charCodeAt(0) === 32) {
-                string = string.substring(1);
-            }
-        }
-
-        if (string === "") {
-            return;
-        }
-
-        const end = string.charCodeAt(string.length - 1);
-
-        if (text.transform !== "none") {
-            string = transformText(string, text.transform);
-        }
-
-        if (text.nowrap && pen.wrap) {
-            /* Text that doesn't break in a text that does */
-            string = string.replace(/ /g, " ");
-        }
-
-        pen.last = text.collapse ? (end === 32 ? 2 : (end === 10 ? 0 : 1)) : 1;
-        pen.trim = pen.ops.length;
-        pen.newline = end === 10 ? pen.ops.length : -1;
-        pen.ops.push(string);
-        pen.length += string.length;
-        pen.content = true;
-    }
-
-    /*
-        The run of |pen| is complete : it's the next one of its box, which only makes its paragraph again if
-        something changed. A run is what Paragraph is given, in order (|ops|) : a TextStyle to push, POP,
-        a string, or the box of an atom.
-    */
-    endRun(pen) {
-        const list = pen.list;
-
-        if (pen.content) {
-            const ops = pen.ops;
-            const owner = pen.box;
-
-            if (pen.last === 2) {
-                /* The space that ends the last line isn't displayed */
-                ops[pen.trim] = ops[pen.trim].substring(0, ops[pen.trim].length - 1);
-                pen.length--;
-            }
-
-            if (pen.newline >= 0) {
-                /* A line that ends the text has no line after it, but is one even when it's empty */
-                const string = ops[pen.newline].substring(0, ops[pen.newline].length - 1);
-
-                ops[pen.newline] = string === "" && pen.length === 1 ? "​" : string;
-            }
-
-            const index = pen.runs++;
-            let run = owner.runs[index];
-
-            if (run === undefined) {
-                run = owner.runs[index] = {
-                    run: true, owner, paragraph: new Paragraph(),
-                    /* What is in the canvas of the owner, and the canvas that draws the text : the same one without atoms */
-                    canvas: null, leaf: null, holder: null,
-                    /* The canvas of the owner is both */
-                    self: false,
-                    ops: null, key: "", base: null,
-                    /* The spans, with the offsets of their text : box, start, end... (the ones inside first) */
-                    spans: [],
-                    atoms: [], children: [],
-                    /* The paragraph was made again; what the atoms were placed for */
-                    changed: false, revision: -1,
-                    shrink: -1, dead: false, stamp: 0
-                };
-            }
-
-            const key = paragraphOf(owner.style).key;
-            const base = nativeStyle(textStyleOf(owner.style), decorationOf(owner.style), null, 0);
-            const before = run.ops;
-            let same = before !== null && run.key === key && run.base === base && before.length === ops.length;
-
-            for (let i = 0; same && i < ops.length; i++) {
-                same = ops[i] === before[i];
-            }
-
-            run.spans = pen.spans;
-
-            if (!same) {
-                run.ops = ops;
-                run.key = key;
-                run.base = base;
-                run.atoms = pen.atoms;
-                run.changed = true;
-                this.build(run);
-            }
-
-            list.push(run);
-        }
-
-        for (const box of pen.out) {
-            list.push(box);
-        }
-
-        pen.ops = [];
-        pen.spans = [];
-        pen.atoms = [];
-        pen.out = [];
-        pen.length = 0;
-        pen.last = 0;
-        pen.content = false;
-        pen.trim = -1;
-        pen.newline = -1;
-    }
-
-    /* Makes the paragraph of a run */
-    build(run) {
-        const paragraph = run.paragraph;
-        const ops = run.ops;
-
-        paragraph.begin(run.base, paragraphOf(run.owner.style).options);
-
-        for (let i = 0; i < ops.length; i++) {
-            const op = ops[i];
-
-            if (typeof op === "string") {
-                if (op !== "") {
-                    paragraph.text(op);
-                }
-            } else if (op === POP) {
-                paragraph.pop();
-            } else if (op.node !== undefined) {
-                paragraph.placeholder(op.width, op.height, op.baseline, atomOf(op.style).align);
-            } else {
-                paragraph.push(op);
-            }
-        }
-
-        run.revision = -1;
-    }
-
-    /* Gives a run its canvases, and its atoms theirs. |shrink| : how it gets narrower in its box */
-    settle(run, shrink) {
-        const atoms = run.atoms;
-        let leaf = run.leaf;
-
-        if (leaf === null) {
-            leaf = run.leaf = run.canvas = new Canvas();
-            leaf.ownSurface = false;
-            leaf[s_Run] = run;
-
-            if (nativePaint) {
-                leaf.setBox(null, run.paragraph);
-            } else {
-                leaf.addEventListener("paint", () => this.paintRun(run));
-            }
-
-            run.shrink = -1;
-            run.changed = true;
-        }
-
-        if (atoms.length > 0 && run.canvas === leaf) {
-            /* The canvas that measures the text can't have children : both are in another one */
-            const container = new Canvas();
-
-            container.ownSurface = false;
-            container[s_Run] = run;
-            this.detach(run);
-            container.add(leaf);
-            leaf.setLayout({ flexShrink: 0 });
-            run.canvas = container;
-            run.shrink = -1;
-        }
-
-        if (run.shrink !== shrink) {
-            run.shrink = shrink;
-            run.canvas.setLayout(run.canvas === leaf ? { flexShrink: shrink } : { position: "relative", flexShrink: shrink });
-        }
-
-        if (run.changed) {
-            run.changed = false;
-            leaf.setMeasure(run.paragraph);
-            leaf.requestPaint();
-        }
-
-        if (atoms.length > 0 || run.children.length > 0) {
-            for (let i = 0; i < atoms.length; i++) {
-                const atom = atoms[i];
-
-                if (atom.dirty || atom.itemOf !== ATOM || atom.parent !== run.owner) {
-                    this.layout(atom, run.owner, ATOM);
-                }
-            }
-
-            this.order(run, atoms);
-
-            if (atoms.length > 0) {
-                this.atomic.add(run);
-            } else {
-                this.atomic.delete(run);
-            }
-        }
-    }
-
-    /* The canvas of a box isn't the one of its text anymore */
-    disown(box) {
-        const run = box.own;
-
-        box.canvas.setMeasure(null);
-        box.canvas[s_Run] = undefined;
-        box.own = null;
-        this.paints(box);
-
-        run.self = false;
-        run.canvas = run.leaf = null;
-        run.shrink = -1;
-        run.changed = true;
-    }
-
-    dropRun(run) {
-        run.dead = true;
-        this.atomic.delete(run);
-
-        if (run.self) {
-            this.disown(run.owner);
-        } else if (run.canvas !== null) {
-            if (run.children.length > 0) {
-                this.order(run, []);
-            }
-
-            this.detach(run);
-        }
-    }
-
-    /* A box becomes a part of the text of its parent : it has no canvas anymore, nor what was in it */
-    toSpan(box) {
-        for (const run of box.runs) {
-            this.dropRun(run);
-        }
-
-        for (const child of box.children) {
-            if (child.run !== true && child.holder === box) {
-                this.detach(child);
-            }
-        }
-
-        box.runs = [];
-        box.children = [];
-        this.structure.delete(box);
-
-        if (box.canvas !== null) {
-            this.detach(box);
-            box.canvas = null;
-            box.painter = NOBODY;
-            box.parent = null;
-            box.itemOf = -1;
-            box.dirty = true;
-        }
-    }
-
-    /*
-        Puts the canvases of |list| in the one of |holder| (a box, or a run for its atoms), in this order,
-        moving as few as possible, and takes out the ones that aren't in the list anymore
-    */
-    order(holder, list) {
-        const old = holder.children;
-        const canvas = holder.canvas;
-        const stamp = ++this.stamp;
-        let moved = null;
-        let j = 0;
-
-        for (let i = 0; i < list.length; i++) {
-            const child = list[i];
-
-            child.stamp = stamp;
-
-            while (j < old.length && (old[j].holder !== holder || (moved !== null && moved.has(old[j])))) {
-                j++;
-            }
-
-            if (j < old.length && old[j] === child) {
-                j++;
-                continue;
-            }
-
-            /*
-                It may be further in the old list, to be skipped there : one that only changed its
-                place, and one that was taken out of the document and put back (a node that is
-                moved : its holder was forgotten, but the old list still has it)
-            */
-            if (moved === null) {
-                moved = new Set();
-            }
-
-            moved.add(child);
-
-            if (j < old.length) {
-                canvas.insertBefore(child.canvas, old[j].canvas);
-            } else {
-                canvas.add(child.canvas);
-            }
-
-            child.holder = holder;
-        }
-
-        for (let i = 0; i < old.length; i++) {
-            if (old[i].stamp !== stamp && old[i].holder === holder) {
-                this.detach(old[i]);
-            }
-        }
-
-        holder.children = list;
-
-        if (holder.bar) {
-            /* Over what it scrolls */
-            holder.bar.bringToFront();
-        }
-    }
-
-    /* Gives Yoga the style of a box, as a child of |parent| : one of its blocks or items, or an atom of its text */
-    layout(box, parent, itemOf) {
-        const style = box.style;
-        const canvas = this.canvasOf(box);
-
-        box.dirty = false;
-        box.parent = parent;
-        box.itemOf = itemOf;
-
-        if (box.leaf && leaves.has(box.node[s_Local])) {
-            /* Its size also depends on the element */
-            canvas.setLayout(layoutOf(style, itemOf, box.node));
-        } else {
-            /* Boxes that have the same style share what Yoga is given : it's read once, on a canvas kept for that */
-            let templates = style.layouts;
-
-            if (templates === undefined) {
-                templates = style.layouts = [];
-            }
-
-            let template = templates[itemOf];
-
-            if (template === undefined) {
-                template = templates[itemOf] = new Canvas();
-                template.setLayout(layoutOf(style, itemOf, null));
-            }
-
-            canvas.setLayout(template);
-        }
-
-        if (itemOf === ATOM) {
-            /* Where its text put it */
-            canvas.setLayoutPosition(box.left, box.top);
-        }
-
-        if (box.leaf && box.node[s_Local] === "canvas") {
-            this.fitSurface(box);
-        }
-
-        const scrolls = box.leaf ? null : scrollOf(style);
-
-        if (scrolls !== box.scrolls) {
-            box.scrolls = scrolls;
-            canvas.scrollableX = scrolls !== null && scrolls.x;
-            canvas.scrollableY = scrolls !== null && scrolls.y;
-
-            if (scrolls !== null) {
-                this.scrollers.add(box);
-                this.watchScroll(box, canvas);
-            } else {
-                canvas.scrollTop = 0;
-                canvas.scrollLeft = 0;
-            }
-        }
-    }
     /* }}} */
 
     /* {{{ Scrolling */
@@ -2196,29 +1617,6 @@ class Display {
         });
     }
 
-    /* How high and wide what a box scrolls is, from where Yoga put what it has */
-    contentOf(box) {
-        const canvas = box.canvas;
-        const insets = box.style === null ? null : insetsOf(box.style);
-        let width = 0, height = 0;
-
-        for (const item of box.children) {
-            const child = item.canvas;
-
-            if (child !== null && child !== undefined && item.holder === box) {
-                width = Math.max(width, (child.layoutLeft || 0) + (child.layoutWidth || 0));
-                height = Math.max(height, (child.layoutTop || 0) + (child.layoutHeight || 0));
-            }
-        }
-
-        if (insets !== null) {
-            width += insets.right;
-            height += insets.bottom;
-        }
-
-        return [Math.max(Math.round(width), Math.round(canvas.layoutWidth || 0)),
-                Math.max(Math.round(height), Math.round(canvas.layoutHeight || 0))];
-    }
 
     /* After the layout : what was scrolled further than what is left to scroll comes back */
     clampScroll() {
@@ -2399,23 +1797,6 @@ class Display {
         }
     }
 
-    /* The box that scrolls whose bar is at a point, from the element that is there : null when none is */
-    laneAt(target, native) {
-        for (let box = target[s_Box]; box !== undefined && box !== null; box = box.up) {
-            if (box.dead || box.canvas === null || box.scrolls === null || !box.scrolls.y) {
-                continue;
-            }
-
-            const at = box.canvas.getDimensions();
-
-            if (native.x >= at.aleft + at.width - LANE && native.x < at.aleft + at.width
-                && native.y >= at.atop && native.y < at.atop + at.height && this.barOf(box) !== null) {
-                return box;
-            }
-        }
-
-        return null;
-    }
 
     /*
         What the mouse does to a bar : its thumb is dragged, and a press above or under it scrolls
@@ -2562,62 +1943,15 @@ class Display {
         }
 
         this.scrolled.add(box);
-        this.moved = true;
         requestAnimationFrame(() => {});
     }
     /* }}} */
 
     /* {{{ What the engine of the styles and the document tell */
-    stylesChanged() {
-    }
 
-    inserted(node, parent) {
-        const box = this.boxOf(parent);
 
-        if (box !== undefined) {
-            this.restructure(box);
-        }
-    }
 
-    removed(node, parent) {
-        const box = node[s_Box];
 
-        if (box !== undefined) {
-            /* Kept with what it contains : a node that is moved comes back */
-            if (box.canvas !== null) {
-                this.detach(box);
-            }
-
-            box.stale = true;
-        }
-
-        const parentBox = this.boxOf(parent);
-
-        if (parentBox !== undefined) {
-            this.restructure(parentBox);
-        }
-    }
-
-    text(node) {
-        const parent = node[s_Parent];
-        const box = parent === null ? undefined : this.boxOf(parent);
-
-        if (box !== undefined) {
-            this.restructure(box);
-        }
-    }
-
-    attribute(element, attr, oldValue, value) {
-        const box = element[s_Box];
-
-        if (box !== undefined && box.leaf && box.canvas !== null) {
-            if (box.parent !== null) {
-                this.layout(box, box.parent, box.itemOf);
-            }
-
-            box.canvas.requestPaint();
-        }
-    }
 
     /* A <video> has another picture */
     frame(element) {
@@ -2628,324 +1962,13 @@ class Display {
         }
     }
 
-    control(element) {
-        const box = element[s_Box];
-
-        if (box !== undefined && box.canvas !== null) {
-            if (box.leaf && (element[s_Local] === "img" || element[s_Local] === "canvas" || element[s_Local] === "video")
-                && box.parent !== null) {
-                /* Its image is there, or its bitmap has another size : its size is the one of its box */
-                this.layout(box, box.parent, box.itemOf);
-            }
-
-            box.canvas.requestPaint();
-        }
-    }
     /* }}} */
 
     /* {{{ Once per frame */
-    flush() {
-        const engine = this.engine;
-        const width = globalThis.innerWidth, height = globalThis.innerHeight;
 
-        /*
-            True is returned when there was nothing to do: no style to apply, no box to make, no
-            event fired. The frame then doesn't count this call as JS that may have changed
-            something (see _onbeforelayout), and an application at rest runs no frame.
-        */
-        let idle = !this.scrollPass();
 
-        this.passes = 0;
 
-        if (width !== this.width || height !== this.height) {
-            idle = false;
 
-            const first = this.width == -1;
-
-            this.width = width;
-            this.height = height;
-            this.moved = true;
-
-            if (!first) {
-                /* What depends on the size of the window : media queries, vw and vh */
-                engine.resized();
-                css.updateMediaQueryLists();
-                events.fire(globalThis, new events.Event("resize"));
-            }
-        }
-
-        if (!engine.everything && engine.pending.length == 0 && this.structure.size == 0) {
-            this.updateCursor();
-            return idle;
-        }
-
-        const pending = engine.take();
-        const everything = engine.everything;
-
-        this.moved = true;
-
-        engine.everything = false;
-
-        if (everything) {
-            this.syncChildren(this.root, 2);
-        } else {
-            for (let i = 0; i < pending.length; i += 2) {
-                const element = pending[i];
-                const parent = element[s_Parent];
-                const parentBox = parent === null ? undefined : this.boxOf(parent);
-
-                if (parentBox !== undefined && !parentBox.dead && !parentBox.leaf) {
-                    this.update(element, parentBox, pending[i + 1] >= SUBTREE ? 2 : 0, false);
-                }
-            }
-        }
-
-        for (const box of this.structure) {
-            /* A box that left the tree is looked at when it comes back */
-            if (!box.dead && !box.stale && !box.span) {
-                this.syncChildren(box, 0);
-
-                if (box.dirty && box.parent !== null) {
-                    this.layout(box, box.parent, box.itemOf);
-                }
-            }
-        }
-
-        this.structure.clear();
-        this.updateBackground();
-        this.updateCursor();
-    }
-
-    /*
-        The cursor of the mouse is the "cursor" of the element it's over, once this element has the style
-        of what is hovered. A canvas has the cursor of its parent unless it has one : only the canvas
-        under the mouse is given a cursor, and the one before gets the default back.
-    */
-    updateCursor() {
-        const canvas = this.over;
-        const node = this.hover;
-
-        if (canvas === null) {
-            return;
-        }
-
-        let name = "default";
-
-        /* A bar has the arrow, whatever is under it */
-        if (this.barOver === null && this.barDrag === null && node !== null && node.isConnected) {
-            const box = node[s_Box];
-
-            if (box !== undefined && !box.dead && box.style !== null) {
-                name = cursorOf(valueOf(box.style, "cursor"));
-            }
-        }
-
-        if (canvas === this.pointed && name === this.pointer) {
-            return;
-        }
-
-        if (this.pointed !== null && this.pointed !== canvas) {
-            this.pointed.cursor = "default";
-        }
-
-        canvas.cursor = name;
-        this.pointed = canvas;
-        this.pointer = name;
-    }
-
-    /*
-        After the layout : the atoms get the place their text kept for them. A place is as big as its atom
-        was at the last layout, and the atom is put where the lines of the text have it : when one of them
-        changed, true is returned and the layout is computed again.
-    */
-    /* True: the layout has to be computed again. Null: nothing moved, there was nothing to place */
-    place() {
-        if (!this.moved) {
-            return null;
-        }
-
-        let again = false;
-
-        this.clampScroll();
-
-        this.passes++;
-
-        for (const run of this.atomic) {
-            const atoms = run.atoms;
-            const leaf = run.leaf;
-
-            if (run.dead || run.owner.dead || leaf === null) {
-                this.atomic.delete(run);
-                continue;
-            }
-
-            let resized = false;
-
-            for (let i = 0; i < atoms.length; i++) {
-                const atom = atoms[i];
-                const canvas = atom.canvas;
-
-                if (canvas === null) {
-                    continue;
-                }
-
-                const margins = atomOf(atom.style);
-                const width = (canvas.layoutWidth || 0) + margins.width;
-                const height = (canvas.layoutHeight || 0) + margins.height;
-                let baseline = margins.align === 0 ? this.baselineOf(atom) : -1;
-
-                /* Without text, its bottom is on the line */
-                baseline = baseline < 0 ? height : baseline + margins.top;
-
-                if (width !== atom.width || height !== atom.height || baseline !== atom.baseline) {
-                    atom.width = width;
-                    atom.height = height;
-                    atom.baseline = baseline;
-                    resized = true;
-                }
-            }
-
-            if (resized) {
-                this.build(run);
-                leaf.setMeasure(run.paragraph);
-                leaf.requestPaint();
-                again = true;
-                continue;
-            }
-
-            const paragraph = run.paragraph;
-
-            paragraph.layout(leaf.layoutWidth || 0);
-
-            if (paragraph.revision !== run.revision) {
-                const rects = paragraph.placeholders();
-
-                run.revision = paragraph.revision;
-
-                for (let i = 0; i < atoms.length && i * 4 + 1 < rects.length; i++) {
-                    const atom = atoms[i];
-                    const left = Math.round(rects[i * 4]), top = Math.round(rects[i * 4 + 1]);
-
-                    if ((left !== atom.left || top !== atom.top) && atom.canvas !== null) {
-                        atom.left = left;
-                        atom.top = top;
-                        atom.canvas.setLayoutPosition(left, top);
-                        again = true;
-                    }
-                }
-            }
-        }
-
-        if (!again) {
-            this.moved = false;
-            this.unsettled = 0;
-        } else if (this.passes >= 4) {
-            /* Atoms in atoms in atoms : the next frame goes on, unless it never ends */
-            if (++this.unsettled > 8) {
-                this.moved = false;
-                this.unsettled = 0;
-            } else {
-                requestAnimationFrame(() => {});
-            }
-        }
-
-        return again;
-    }
-
-    /* How far under its top the baseline of a box is : the one of its first line of text, -1 without any */
-    baselineOf(box) {
-        if (box.own !== null) {
-            return insetsOf(box.style).top + box.own.paragraph.baseline;
-        }
-
-        if (box.leaf) {
-            const local = box.node[s_Local];
-
-            if ((local === "input" || local === "textarea" || local === "select") && box.canvas !== null) {
-                const type = local === "input" ? (getAttr(box.node, "type") || "text").toLowerCase() : local;
-
-                if (local === "textarea") {
-                    /* Its bottom is on the line, as for what scrolls */
-                    return -1;
-                }
-
-                if (focusing.isTextField(box.node)) {
-                    const place = this.fieldPlace(box);
-
-                    return place.top + place.paragraph.baseline;
-                }
-
-                if (type !== "checkbox" && type !== "radio") {
-                    return Math.round((box.canvas.layoutHeight || 0) / 2 + textStyleOf(box.style).size * 0.36);
-                }
-            }
-
-            return -1;
-        }
-
-        const children = box.children;
-
-        for (let i = 0; i < children.length; i++) {
-            const item = children[i];
-
-            if (item.canvas === null || item.outOfFlow === true) {
-                continue;
-            }
-
-            if (item.run === true) {
-                return (item.canvas.layoutTop || 0) + item.paragraph.baseline;
-            }
-
-            const baseline = this.baselineOf(item);
-
-            if (baseline >= 0) {
-                return (item.canvas.layoutTop || 0) + baseline;
-            }
-        }
-
-        return -1;
-    }
-
-    /* The background of the root element (or of the body) is the one of the window */
-    updateBackground() {
-        const root = this.doc.documentElement;
-        const body = this.doc.body;
-        let from = null;
-        let color = null, layers = null;
-
-        for (const element of [root, body]) {
-            const box = element === null ? undefined : element[s_Box];
-
-            if (box !== undefined && !box.dead && from === null) {
-                const paint = paintOf(box.style);
-
-                if (paint !== null && (paint.background !== null || paint.layers !== null)) {
-                    color = paint.background;
-                    layers = paint.layers;
-                    from = box;
-                }
-            }
-        }
-
-        if (from !== this.propagated) {
-            const before = this.propagated;
-
-            this.propagated = from;
-
-            /* One paints its background again, the other doesn't anymore */
-            for (const box of [before, from]) {
-                if (box !== null && !box.dead && box.canvas !== null) {
-                    this.paints(box);
-                }
-            }
-        }
-
-        if (color !== this.background || layers !== this.backgroundLayers) {
-            this.background = color;
-            this.backgroundLayers = layers;
-            this.root.canvas.requestPaint();
-        }
-    }
     /* }}} */
 
     /* {{{ Painting */
@@ -2964,20 +1987,6 @@ class Display {
         }
     }
 
-    /* The text of a run that has its own canvas */
-    paintRun(run) {
-        const canvas = run.leaf;
-
-        if (run.dead || run.self || canvas === null) {
-            return;
-        }
-
-        const ctx = canvas.getContext("2d");
-
-        canvas.clear();
-        run.paragraph.layout(canvas.layoutWidth || 0);
-        ctx.drawParagraph(run.paragraph, 0, 0);
-    }
 
     paint(box) {
         if (box.dead || box.canvas === null) {
@@ -3058,13 +2067,6 @@ class Display {
             this.paintImage(box, ctx, width, height);
         } else if (box.leaf) {
             this.paintControl(box, ctx, width, height);
-        } else if (box.own !== null) {
-            /* Its text, inside its paddings */
-            const insets = insetsOf(box.style);
-            const paragraph = box.own.paragraph;
-
-            paragraph.layout(Math.max((canvas.layoutWidth || 0) - insets.left - insets.right, 0));
-            ctx.drawParagraph(paragraph, insets.left, insets.top);
         }
     }
 
@@ -3408,86 +2410,7 @@ class Display {
     /* }}} */
 
     /* {{{ Mouse */
-    /* The element under the mouse : the one of the canvas that got the event, or the span of its text that is there */
-    targetOf(native) {
-        const canvas = native.target;
-        let node = null;
 
-        if (canvas) {
-            const run = canvas[s_Run];
-
-            if (run !== undefined && !run.dead) {
-                if (run.spans.length > 0 && canvas === run.leaf) {
-                    if (typeof native.layerX === "number") {
-                        node = this.spanAt(run, native.layerX, native.layerY);
-                    } else {
-                        /* An event that nidium didn't make */
-                        const place = canvas.getDimensions();
-
-                        node = this.spanAt(run, native.x - place.aleft, native.y - place.atop);
-                    }
-                }
-
-                if (node === null) {
-                    node = run.owner.node;
-                }
-            } else {
-                /* The bar of a box is a part of it, as the surface of a <canvas> */
-                const box = canvas[s_Box] || canvas[s_PartOf];
-
-                if (box !== undefined && !box.dead) {
-                    node = box.node;
-                }
-            }
-        }
-
-        if (node === null || node === this.doc) {
-            node = this.doc.documentElement;
-        }
-
-        return node !== null && node.isConnected ? node : this.doc.documentElement;
-    }
-
-    /* The element of the span of |run| whose text is at a point of its canvas, null when none is */
-    spanAt(run, x, y) {
-        const paragraph = run.paragraph;
-        const spans = run.spans;
-        let width = run.leaf.layoutWidth || 0;
-
-        if (run.self) {
-            const insets = insetsOf(run.owner.style);
-
-            x -= insets.left;
-            y -= insets.top;
-            width -= insets.left + insets.right;
-        }
-
-        if (!(x === x && y === y)) {
-            return null;
-        }
-
-        paragraph.layout(Math.max(width, 0));
-
-        /* The closest place between two characters : the point is in the one before or the one after */
-        const offset = paragraph.offsetAt(x, y);
-        let index = -1;
-
-        for (let i = offset > 0 ? offset - 1 : 0; i <= offset && index < 0; i++) {
-            const at = paragraph.cluster(i);
-
-            if (at !== null && x >= at[2] && x < at[2] + at[4] && y >= at[3] && y < at[3] + at[5]) {
-                index = at[0];
-            }
-        }
-
-        for (let i = 0; index >= 0 && i < spans.length; i += 3) {
-            if (index >= spans[i + 1] && index < spans[i + 2] && !spans[i].dead) {
-                return spans[i].node;
-            }
-        }
-
-        return null;
-    }
 
     fire(target, type, native, options = {}) {
         const init = Object.assign({
@@ -3523,19 +2446,6 @@ class Display {
         return events.fire(target, event);
     }
 
-    /* Where the inside of the borders of the box of an element is in the window : [left, top], null without a box */
-    originOf(target) {
-        const box = target[s_Box];
-
-        if (box === undefined || box === null || box.dead || box.canvas === null) {
-            return null;
-        }
-
-        const place = box.canvas.getDimensions();
-        const borders = box.style === null ? null : bordersOf(box.style);
-
-        return [place.aleft + (borders === null ? 0 : borders.left), place.atop + (borders === null ? 0 : borders.top)];
-    }
 
     /* The elements from |element| up to the root */
     chain(element) {
@@ -3551,13 +2461,13 @@ class Display {
     setState(name, before, after) {
         for (const element of before) {
             if (!after.has(element)) {
-                this.engine.state(element, name);
+                this.state(element, name);
             }
         }
 
         for (const element of after) {
             if (!before.has(element)) {
-                this.engine.state(element, name);
+                this.state(element, name);
             }
         }
     }
@@ -3857,40 +2767,15 @@ function defineScrolling() {
 }
 /* }}} */
 
-/*
-    NIDIUM_DISPLAY=native : the boxes are made by nidium from a tree of nodes (DisplayTree, see
-    display-native.js), not here. A work in progress : blocks, flex containers
-    and text, without what the rest of this file does (fields, images, scrolling, the mouse).
-*/
-const nativeDisplay = typeof process == "object" && process.env && process.env.NIDIUM_DISPLAY === "native"
-                      && typeof DisplayTree == "function";
-
-/* What display-native.js uses of this file : what is worked out of a computed style */
-const internals = {
-    layoutOf, paintOf, boxStyleOf, textStyleOf, nativeStyle, paragraphOf, decorationOf, shiftOf, isPlain, ownsText,
-    scrollOf, atomOf, paintColor, bordersOf, intrinsicSize, cursorOf, inlineDisplays, leaves, noPadding, BLOCK, ATOM,
-    FLEX, s_Box, LANE
-};
-
 /* Displays |doc| in the window */
 function install(doc) {
     baseURL = doc.baseURI || doc.URL;
 
-    if (nativeDisplay && !cascade.passive) {
-        main = new NativeDisplay(doc, cascade.engineOf(doc));
-        installHooks();
-
-        return main;
-    }
-
-    /* NIDIUM_DISPLAY=stylo : nidium styles the elements and makes their boxes, see display-stylo.js */
-    main = cascade.passive ? new (makeStyloDisplay(Display, internals))(doc, cascade.engineOf(doc))
-                           : new Display(doc, cascade.engineOf(doc));
+    main = new Display(doc, sheets.stylesOf(doc));
     defineScrolling();
 
     /* What the focus and the text fields ask */
-    focusing.hooks.rendered = (element) => main.rendered !== undefined ? main.rendered(element)
-                                           : element[s_Box] !== undefined && !element[s_Box].dead;
+    focusing.hooks.rendered = (element) => main.rendered(element);
     editing.hooks.reveal = (element) => main.reveal(element);
     editing.hooks.paragraph = (element) => {
         const box = element[s_Box];
@@ -3943,4 +2828,4 @@ function installHooks() {
     });
 }
 
-export { install, Display, s_Box, internals };
+export { install, Display, s_Box };

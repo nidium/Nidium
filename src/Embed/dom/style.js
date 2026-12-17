@@ -496,24 +496,7 @@ function inlineStyle(cls) {
     });
 }
 
-/* The declarations of the style attribute of an element : [{ name, value, important }] */
-function inlineDeclarations(element) {
-    const attribute = getAttr(element, "style");
-
-    if (attribute === null || attribute === "") {
-        return null;
-    }
-
-    let style = element[s_Style];
-
-    if (style === undefined || style === null) {
-        style = element[s_Style] = createStyle(element);
-    }
-
-    return declarationsOf(style);
-}
-
 const symbols = { s_Style, s_Declarations };
 
-export { CSSStyleDeclaration, inlineStyle, inlineDeclarations, parseDeclarations, serialize, properties, supported,
-    createRuleStyle, createComputedStyle, symbols };
+export { CSSStyleDeclaration, inlineStyle, parseDeclarations, supported, createRuleStyle, createComputedStyle,
+    symbols };

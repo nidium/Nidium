@@ -551,8 +551,6 @@ public:
         {{{ Styles : the tree computes the ones of its elements itself, from stylesheets (with Stylo,
         see Binding/StyloLibrary.h and ComputedDisplayStyle.h), instead of being given them
     */
-    /* False without a style engine */
-    static bool CanStyle();
     /* A stylesheet, of the user agent or of the author. False when the tree can't style. */
     bool addSheet(const std::string &css, bool userAgent);
     /* The sheets of the author are forgotten */

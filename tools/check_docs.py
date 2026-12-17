@@ -41,7 +41,7 @@ GLOBALS = {
         "Custom", "CustomSource", "Delay", "Frame", "Gain", "Reverb", "Source", "SourceVideo", "StereoEnhancer",
         "Target", "Threaded")},
     # internal, or of every object that has events
-    "NML": "internal", "Stylo": "internal", "StyloNode": "internal", "__nidiumPreload": "internal",
+    "NML": "internal", "__nidiumPreload": "internal",
     "_onready": "internal", "_onloaded": "internal", "_onbeforelayout": "internal", "_onafterlayout": "internal",
     "clearImmediate": "nothing to clear, setImmediate() gives no id",
 }

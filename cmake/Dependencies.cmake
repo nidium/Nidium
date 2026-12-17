@@ -358,10 +358,11 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
              "-framework Cocoa" "-framework IOKit")
 endif()
 
-# Stylo, behind the C interface of its host (tools/stylo-host, Rust) : built by cargo as a static library, with
+# Stylo, the style engine of Servo and Firefox, is what styles everything nidium displays from stylesheets: a part of
+# the frontend, not an option. Behind the C interface of its host (tools/stylo-host, Rust) : built by cargo as a static library, with
 # the crates its Cargo.lock names (--locked : these versions and checksums, or nothing), which are downloaded
 # when cmake configures. Its sources are the ones of nidium : nothing is fetched but the crates.
-if(NIDIUM_FRONTEND AND NIDIUM_STYLO)
+if(NIDIUM_FRONTEND)
     set(stylo_host ${CMAKE_SOURCE_DIR}/tools/stylo-host)
     set(stylo_cargo "--release --locked --manifest-path '${stylo_host}/Cargo.toml'")
     set(stylo_library target/release/libnidium_stylo.a)

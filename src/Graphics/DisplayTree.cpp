@@ -993,11 +993,6 @@ struct DisplayTree::Styler
     float width = 0, height = 0;
 };
 
-bool DisplayTree::CanStyle()
-{
-    return Binding::LoadStyloLibrary() != nullptr;
-}
-
 bool DisplayTree::useStyles()
 {
     if (m_Styler) {

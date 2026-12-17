@@ -33,14 +33,13 @@ tests/dom/run.sh wpt --update      # writes the new counts in wpt.expected
 tests/dom/run.sh targets
 tests/dom/run.sh display           # what is displayed : pixels, geometry of the boxes, mouse events
 tests/dom/run.sh interact          # what somebody who uses a document does, through what an application can
-                                   # ask : both displays pass it (NIDIUM_DISPLAY=js for display.js)
+                                   # ask
 tests/dom/run.sh styles            # random documents, selectors and changes : the styles of every element have to be the ones
                                    # of the rules it matches() (SEED=<number> and ROUNDS=<number> for other ones)
 tests/dom/run.sh bench
 ```
 
-`wpt.expected` has the counts of the display documents have (Stylo, the same on macOS and Linux): with the other one
-(`NIDIUM_DISPLAY=js`) some 22 files pass less. `run.sh` fails when a file passes less tests than `wpt.expected` says (a line starting with `-`), or when a target
+`run.sh` fails when a file passes less tests than `wpt.expected` says (a line starting with `-`), or when a target
 passes less stages than the number written in `run.sh`. After making the DOM better: check that nothing went down,
 then `--update` and commit `wpt.expected` with the change.
 

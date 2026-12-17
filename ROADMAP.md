@@ -150,19 +150,21 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
 - **One engine for the styles and the display: Stylo, native, without the DOM** (decided by the user, 2026-12-17: one
   implementation, as much native code as possible, and none of it knowing the DOM, so that an application without it
-  has all of it). It's what a document gets since that day, on macOS and on Linux (`Graphics/DisplayTree`, `display-stylo.js`);
-  `NIDIUM_DISPLAY=js` is the way back. Next, in this order:
-  - Linux on a real machine: only tried in a virtual one (Ubuntu arm64, Xvfb), where it passes what it passes on
-    macOS.
-  - Remove what it replaces: most of `cascade.js`, the boxes and the texts of `display.js`, `display-native.js`,
-    `JSStylo.cpp`. What `display.js` still draws for it (fields, images, scrolling, the layers of a background) is to
-    become native first, as a part of the display tree: an application without the DOM has none of it.
-  - `querySelector()` through the native tree.
+  has all of it). Done: Stylo styles and nidium displays every document, on macOS and Linux (in a virtual machine
+  only), and the engines in JS are gone (`cascade.js`, the boxes and texts of `display.js`, `display-native.js`,
+  `JSStylo.cpp`; 2026-12-17). What is still JS, in the order it's to go:
+  - What `display.js` draws on a canvas given to a node (`setCanvas()`): the bar of a box that scrolls, the layers of
+    a background (`paint.js`), images, then the text fields and the controls. Each becomes a part of the display tree:
+    an application without the DOM has none of them today.
+  - `selectors.js`, which answers `querySelector()` and `matches()`: through Stylo, for which every element needs its
+    native node (today only the ones in the document have one).
+  - `css.js` and `cssvalues.js`: the stylesheets are parsed twice, here for the objects scripts see (CSSOM) and by
+    Stylo. To be asked to Stylo.
   - The nodes of the DOM themselves (`tree.js`, `style.js`): what is left to JS is most of the time of a document where
     there is no JIT (5,000 elements moved: 66 ms of script a frame, the display tree alone takes 2).
-  - 10,000 elements moved at each frame take 35 ms, 27 with `display.js`. What is left is spread: the values read from
-    Stylo, a `DisplayStyle` made for each, its template node.
-- **What Stylo doesn't do that `cascade.js` did**: `revert-layer` that comes out of a `var()` (a TODO in Stylo), the
+  - 10,000 elements moved at each frame take 35 ms. What is left is spread: the values read from Stylo as text, a
+    `DisplayStyle` made for each, its template node.
+- **What Stylo doesn't do that the engine in JS did**: `revert-layer` that comes out of a `var()` (a TODO in Stylo), the
   styles of `::grammar-error` and `::spelling-error`. Behind preferences of Stylo that are off: `@container`, `@scope`.
 - **Geometry and observers** (on hold: not to be started without asking). `getBoundingClientRect()`,
   `ResizeObserver`, `IntersectionObserver`... What an application does without: `offsetX`/`offsetY` of the event on

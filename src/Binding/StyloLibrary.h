@@ -11,9 +11,8 @@
 
 /*
     Stylo, the style engine of Servo and Firefox, behind the C interface of its host
-    (tools/stylo-host, see its capi.rs). The host is linked in the frontend when it's built with
-    NIDIUM_STYLO (cmake), and another build of it can be loaded instead from the path NIDIUM_STYLO_LIB
-    gives : without either, there is no library.
+    (tools/stylo-host, see its capi.rs). The host is linked in the frontend (not in the server, which has
+    no library), and another build of it can be loaded instead from the path NIDIUM_STYLO_LIB gives.
 */
 
 namespace Nidium {

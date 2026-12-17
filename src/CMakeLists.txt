@@ -57,7 +57,7 @@ set(core_sources
     Binding/JSConsole.cpp
     Binding/JSDB.cpp
     Binding/JSStyleNode.cpp
-    Binding/JSStylo.cpp
+    Binding/StyloLibrary.cpp
     Binding/JSDebug.cpp
     Binding/JSDebugger.cpp
     Binding/JSEvents.cpp
@@ -313,11 +313,9 @@ if(NIDIUM_WEBGPU)
     target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGPU)
 endif()
-# Stylo : its host is a part of the executable (Binding/JSStylo.cpp fills StyloLibrary with its functions)
-if(NIDIUM_STYLO)
-    target_compile_definitions(nidiumcore-frontend PRIVATE NIDIUM_STYLO)
-    target_link_libraries(nidiumfrontend PUBLIC dep::stylo-host)
-endif()
+# Stylo : its host is a part of the executable (Binding/StyloLibrary.cpp)
+target_compile_definitions(nidiumcore-frontend PRIVATE NIDIUM_STYLO)
+target_link_libraries(nidiumfrontend PUBLIC dep::stylo-host)
 # Skia draws with Metal, in a layer of Metal : no OpenGL context at all
 if(NIDIUM_METAL)
     if(NOT APPLE)

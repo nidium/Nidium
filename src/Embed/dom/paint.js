@@ -694,4 +694,4 @@ function fit(mode, position, imageWidth, imageHeight, width, height) {
 }
 /* }}} */
 
-export { layersOf, drawLayers, shadowsOf, shadowReach, drawShadows, fit, colorOf };
+export { layersOf, drawLayers, shadowsOf, shadowReach, drawShadows, fit };

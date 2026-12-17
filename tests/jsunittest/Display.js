@@ -330,125 +330,123 @@ test("changes of the tree", async ({ tree, page }) => {
     Assert.equal(word.hasCanvas, false, "without one");
 });
 
-/* With a style engine (NIDIUM_STYLO, in the build) : a tree that computes the styles of its elements from stylesheets */
-if (DisplayTree.canStyle()) {
-    test("styles from stylesheets", async ({ tree, page }) => {
-        /* The first element of the root is the one that is styled */
-        page.remove();
+/* A tree that computes the styles of its elements from stylesheets */
+test("styles from stylesheets", async ({ tree, page }) => {
+    /* The first element of the root is the one that is styled */
+    page.remove();
 
-        tree.addSheet(`
-            main, section, p, h1 { display: block }
-            main { width: 400px; height: 300px; background: white; font: 20px/24px Helvetica Neue; color: black }
-            section { margin: 10px; padding: 5px 10px; background: rgb(0, 255, 0); border-left: 4px solid blue }
-            section.wide { margin-left: 100px }
-            section:empty { height: 20px; background: red }
-            b { background: red; color: red }
-            p { margin: 0 }
-            p:hover { background: blue }
-            #last { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; background: blue }
-            [data-kind=row] { display: flex; gap: 10px }
-            [data-kind=row] > * { flex: 1; height: 10px; background: red }
-        `, false);
+    tree.addSheet(`
+        main, section, p, h1 { display: block }
+        main { width: 400px; height: 300px; background: white; font: 20px/24px Helvetica Neue; color: black }
+        section { margin: 10px; padding: 5px 10px; background: rgb(0, 255, 0); border-left: 4px solid blue }
+        section.wide { margin-left: 100px }
+        section:empty { height: 20px; background: red }
+        b { background: red; color: red }
+        p { margin: 0 }
+        p:hover { background: blue }
+        #last { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; background: blue }
+        [data-kind=row] { display: flex; gap: 10px }
+        [data-kind=row] > * { flex: 1; height: 10px; background: red }
+    `, false);
 
-        const el = (name, children = []) => {
-            const node = tree.createElement(name);
+    const el = (name, children = []) => {
+        const node = tree.createElement(name);
 
-            for (const child of children) {
-                node.appendChild(typeof child == "string" ? tree.createText(child) : child);
-            }
-
-            return node;
-        };
-        const bold = el("b", ["bold"]);
-        const text = el("p", ["Some ", bold, " text"]);
-        const section = el("section", [text]);
-        const empty = el("section");
-        const last = el("div");
-        const row = el("div", [el("i"), el("i")]);
-        const main = el("main", [section, empty, row, last]);
-
-        last.id = "last";
-        row.setAttribute("data-kind", "row");
-        tree.root.appendChild(main);
-
-        let at = await readScreen();
-        let bounds = section.getBounds();
-
-        Assert.equal(main.isStyled, true, "an element the tree styles");
-        Assert.equal(main.computed("width"), "400px", "a computed value");
-        Assert.equal(bold.computed("font-size"), "20px", "one that is inherited");
-        near(bounds.left, 10, "the margin of a rule");
-        near(bounds.height, 34, "a line and its paddings");
-        Assert.equal(bold.isSpan, true, "an inline element is a span");
-        assertColor(at(12, 20), [0, 0, 255, 255], "the border");
-        assertColor(at(18, 20), GREEN, "the padding");
-        assertColor(at(bold.getBounds().left + 3, 25), RED, "the text of the span");
-        near(empty.getBounds().height, 30, ":empty, a height and its paddings");
-        assertColor(at(200, 65), RED, "its background");
-        near(last.getBounds().left, 370, "a rule by id");
-        near(row.firstChild.getBounds().width, 195, "a rule by attribute, and flex");
-
-        /* What the selectors read changes */
-        section.className = "wide";
-        empty.appendChild(tree.createText("not empty anymore"));
-        text.setState("hover", true);
-        last.styleText = "width: 60px; background: lime";
-        await frames();
-        at = await readScreen();
-
-        near(section.getBounds().left, 100, "a class");
-        near(empty.getBounds().height, 34, "not :empty anymore");
-        assertColor(at(200, 65), GREEN, "its other background");
-        assertColor(at(350, 20), BLUE, "a state");
-        near(last.getBounds().width, 60, "the style of the element itself");
-        assertColor(at(350, 285), GREEN, "painted");
-
-        text.setState("hover", false);
-        section.className = "";
-        last.styleText = null;
-        row.setAttribute("data-kind", null);
-        await frames();
-        at = await readScreen();
-        near(section.getBounds().left, 10, "no class anymore");
-        assertColor(at(350, 20), GREEN, "no state anymore");
-        near(last.getBounds().width, 30, "no style of its own anymore");
-        Assert.equal(row.firstChild.isSpan, true, "an attribute that is gone");
-
-        /* A style that only moves, fades or paints its element another way leaves its text as it is */
-        await frames();
-
-        const built = tree.paragraphsBuilt;
-
-        for (let i = 1; i <= 5; i++) {
-            section.styleText = `margin-left: ${i * 20}px; opacity: ${1 - i / 10}; background: rgb(0, 0, ${i * 50})`;
-            await frames();
+        for (const child of children) {
+            node.appendChild(typeof child == "string" ? tree.createText(child) : child);
         }
 
-        at = await readScreen();
-        near(section.getBounds().left, 100, "a length that changes at each frame");
-        assertColor(at(350, 20), [127, 127, 252, 255], "with its color and its opacity");
-        Assert.equal(tree.paragraphsBuilt, built, "no paragraph is made again for it");
-        Assert.equal(bold.isSpan, true, "and its spans are still spans");
+        return node;
+    };
+    const bold = el("b", ["bold"]);
+    const text = el("p", ["Some ", bold, " text"]);
+    const section = el("section", [text]);
+    const empty = el("section");
+    const last = el("div");
+    const row = el("div", [el("i"), el("i")]);
+    const main = el("main", [section, empty, row, last]);
 
-        /* The style of its text is another one : this one is */
-        section.styleText = "font-size: 30px";
-        await frames();
-        Assert.equal(tree.paragraphsBuilt, built + 1, "a paragraph for a text that is styled another way");
-        section.styleText = null;
-        await frames();
+    last.id = "last";
+    row.setAttribute("data-kind", "row");
+    tree.root.appendChild(main);
 
-        /* Sheets that change */
-        tree.addSheet("section { background: blue }", false);
-        at = await readScreen();
-        assertColor(at(18, 20), BLUE, "another sheet");
-        tree.clearSheets();
-        tree.addSheet("main { display: block; width: 100px; height: 100px; background: red } section { display: none }", false);
-        at = await readScreen();
-        near(main.getBounds().width, 100, "other sheets");
-        Assert.equal(section.getBounds(), null, "display: none");
-        assertColor(at(50, 50), RED, "painted");
-    });
-}
+    let at = await readScreen();
+    let bounds = section.getBounds();
+
+    Assert.equal(main.isStyled, true, "an element the tree styles");
+    Assert.equal(main.computed("width"), "400px", "a computed value");
+    Assert.equal(bold.computed("font-size"), "20px", "one that is inherited");
+    near(bounds.left, 10, "the margin of a rule");
+    near(bounds.height, 34, "a line and its paddings");
+    Assert.equal(bold.isSpan, true, "an inline element is a span");
+    assertColor(at(12, 20), [0, 0, 255, 255], "the border");
+    assertColor(at(18, 20), GREEN, "the padding");
+    assertColor(at(bold.getBounds().left + 3, 25), RED, "the text of the span");
+    near(empty.getBounds().height, 30, ":empty, a height and its paddings");
+    assertColor(at(200, 65), RED, "its background");
+    near(last.getBounds().left, 370, "a rule by id");
+    near(row.firstChild.getBounds().width, 195, "a rule by attribute, and flex");
+
+    /* What the selectors read changes */
+    section.className = "wide";
+    empty.appendChild(tree.createText("not empty anymore"));
+    text.setState("hover", true);
+    last.styleText = "width: 60px; background: lime";
+    await frames();
+    at = await readScreen();
+
+    near(section.getBounds().left, 100, "a class");
+    near(empty.getBounds().height, 34, "not :empty anymore");
+    assertColor(at(200, 65), GREEN, "its other background");
+    assertColor(at(350, 20), BLUE, "a state");
+    near(last.getBounds().width, 60, "the style of the element itself");
+    assertColor(at(350, 285), GREEN, "painted");
+
+    text.setState("hover", false);
+    section.className = "";
+    last.styleText = null;
+    row.setAttribute("data-kind", null);
+    await frames();
+    at = await readScreen();
+    near(section.getBounds().left, 10, "no class anymore");
+    assertColor(at(350, 20), GREEN, "no state anymore");
+    near(last.getBounds().width, 30, "no style of its own anymore");
+    Assert.equal(row.firstChild.isSpan, true, "an attribute that is gone");
+
+    /* A style that only moves, fades or paints its element another way leaves its text as it is */
+    await frames();
+
+    const built = tree.paragraphsBuilt;
+
+    for (let i = 1; i <= 5; i++) {
+        section.styleText = `margin-left: ${i * 20}px; opacity: ${1 - i / 10}; background: rgb(0, 0, ${i * 50})`;
+        await frames();
+    }
+
+    at = await readScreen();
+    near(section.getBounds().left, 100, "a length that changes at each frame");
+    assertColor(at(350, 20), [127, 127, 252, 255], "with its color and its opacity");
+    Assert.equal(tree.paragraphsBuilt, built, "no paragraph is made again for it");
+    Assert.equal(bold.isSpan, true, "and its spans are still spans");
+
+    /* The style of its text is another one : this one is */
+    section.styleText = "font-size: 30px";
+    await frames();
+    Assert.equal(tree.paragraphsBuilt, built + 1, "a paragraph for a text that is styled another way");
+    section.styleText = null;
+    await frames();
+
+    /* Sheets that change */
+    tree.addSheet("section { background: blue }", false);
+    at = await readScreen();
+    assertColor(at(18, 20), BLUE, "another sheet");
+    tree.clearSheets();
+    tree.addSheet("main { display: block; width: 100px; height: 100px; background: red } section { display: none }", false);
+    at = await readScreen();
+    near(main.getBounds().width, 100, "other sheets");
+    Assert.equal(section.getBounds(), null, "display: none");
+    assertColor(at(50, 50), RED, "painted");
+});
 
 Tests.register("Display arguments", () => {
     const throws = (fn, msg) => {

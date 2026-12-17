@@ -802,14 +802,6 @@ bool JSDisplayTree::JS_nodeAt(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-/* DisplayTree.canStyle() : false when nidium has no style engine (built without NIDIUM_STYLO), trees are then only given styles */
-bool JSDisplayTree::JSStatic_canStyle(JSContext *cx, JS::CallArgs &args)
-{
-    args.rval().setBoolean(DisplayTree::CanStyle());
-
-    return true;
-}
-
 /* addSheet(css, ofTheUserAgent) : the tree styles the elements it makes with it */
 bool JSDisplayTree::JS_addSheet(JSContext *cx, JS::CallArgs &args)
 {
@@ -944,13 +936,6 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, createText, 1),
         JS_FS_END
     };
-
-    return funcs;
-}
-
-JSFunctionSpec *JSDisplayTree::ListStaticMethods()
-{
-    static JSFunctionSpec funcs[] = { CLASSMAPPER_FN_STATIC(JSDisplayTree, canStyle, 0), JS_FS_END };
 
     return funcs;
 }

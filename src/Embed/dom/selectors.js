@@ -1463,10 +1463,6 @@ function state(element, name, argument) {
     return pseudo !== null && matchPseudo(element, pseudo, stateContext);
 }
 
-function matchComplex(element, complex, ctx) {
-    return matchFrom(element, complex, complex.compounds.length - 1, ctx);
-}
-
 function matchList(element, list, ctx) {
     for (let i = 0; i < list.length; i++) {
         if (matchFrom(element, list[i], list[i].compounds.length - 1, ctx)) {
@@ -1679,6 +1675,4 @@ function querySelectorAll(root, text) {
 }
 /* }}} */
 
-export { parse, matches, closest, querySelector, querySelectorAll, matchComplex, matchList, context, hooks, state,
-         insensitiveValues,
-    isDisabled, DESCENDANT, CHILD, NEXT, SUBSEQUENT };
+export { parse, matches, closest, querySelector, querySelectorAll, matchList, context, hooks, state, isDisabled };

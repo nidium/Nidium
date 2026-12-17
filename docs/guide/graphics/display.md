@@ -34,8 +34,7 @@ tree.root.appendChild(node);
 
 ## With stylesheets
 
-When nidium has a style engine (`DisplayTree.canStyle()`: Stylo, a part of nidium unless it was built
-with `-DNIDIUM_STYLO=OFF`), the tree computes the styles itself from CSS, and no `DisplayStyle` is made:
+The tree computes the styles itself from CSS, with Stylo, the style engine of Firefox, and no `DisplayStyle` is made:
 
 ```js
 const tree = new DisplayTree(canvas);
