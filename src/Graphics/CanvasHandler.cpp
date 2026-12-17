@@ -1087,9 +1087,11 @@ void CanvasHandler::scroll(double relX, double relY)
 {
     if (m_ScrollableY && relY != 0) {
         double max = nidium_max(0, this->getContentHeight() - this->getComputedHeight());
-        double pos = SnapScroll(m_Content.scrollTop + relY, &m_ScrollRestY);
+        /* (what is asked, not the pixel it's on: a slow scroll starts with less than one) */
+        double asked = m_Content.scrollTop + relY + m_ScrollRestY;
+        double pos   = SnapScroll(m_Content.scrollTop + relY, &m_ScrollRestY);
 
-        if (!m_AllowNegativeScroll && (pos <= 0 || pos >= max)) {
+        if (!m_AllowNegativeScroll && (asked <= 0 || asked >= max)) {
             /* At an end: nothing is left to add later */
             pos           = nidium_clamp(pos, 0, max);
             m_ScrollRestY = 0;
@@ -1100,9 +1102,10 @@ void CanvasHandler::scroll(double relX, double relY)
 
     if (m_ScrollableX && relX != 0) {
         double max = nidium_max(0, this->getContentWidth() - this->getComputedWidth());
-        double pos = SnapScroll(m_Content.scrollLeft + relX, &m_ScrollRestX);
+        double asked = m_Content.scrollLeft + relX + m_ScrollRestX;
+        double pos   = SnapScroll(m_Content.scrollLeft + relX, &m_ScrollRestX);
 
-        if (!m_AllowNegativeScroll && (pos <= 0 || pos >= max)) {
+        if (!m_AllowNegativeScroll && (asked <= 0 || asked >= max)) {
             pos           = nidium_clamp(pos, 0, max);
             m_ScrollRestX = 0;
         }

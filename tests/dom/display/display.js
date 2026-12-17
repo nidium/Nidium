@@ -293,6 +293,9 @@ window.addEventListener("load", async () => {
             window.fireEvent("keyup", Object.assign({ keyCode }, mods));
         };
         const type = (char) => window.fireEvent("keypress", { char });
+        /* The keys of the system : cmd for the commands and alt for the words on macOS, ctrl for both elsewhere */
+        const mac = navigator.platform.toLowerCase().startsWith("mac");
+        const COMMAND = mac ? { metaKey: true } : { ctrlKey: true }, WORD = mac ? { altKey: true } : { ctrlKey: true };
         const state = (control) => `${control.value}|${control.selectionStart},${control.selectionEnd}`;
         const seen = [];
         let clipboard = "";
@@ -326,15 +329,15 @@ window.addEventListener("load", async () => {
         check("the arrows move the caret and select", state(field) + field.selectionDirection, "abcd|2,3backward");
         type("X");
         check("what is typed replaces the selection", state(field), "abXd|3,3");
-        key(90, { metaKey: true });
+        key(90, COMMAND);
         check("undo", state(field), "abcd|2,3");
-        key(65, { metaKey: true });
-        key(88, { metaKey: true });
+        key(65, COMMAND);
+        key(88, COMMAND);
         check("select all and cut", state(field) + clipboard, "|0,0abcd");
-        key(86, { metaKey: true });
-        key(86, { metaKey: true });
+        key(86, COMMAND);
+        key(86, COMMAND);
         check("paste", state(field), "abcdabcd|8,8");
-        key(8, { altKey: true });
+        key(8, WORD);
         type("é");
         check("a word is deleted", state(field), "é|1,1");
         window._ontextedit({ val: "´", start: 1, length: 0 });
@@ -388,7 +391,7 @@ window.addEventListener("load", async () => {
         key(9);
         check("the Tab key", document.activeElement === area && area.matches(":focus-visible"), true);
         check("a field that was left", seen.join(", "), "change field, focusout field, focusin area");
-        key(38, { metaKey: true });
+        mac ? key(38, COMMAND) : key(36, COMMAND);
         key(40);
         type("2");
         check("the caret goes down a line", state(area), "one\n2two|5,5");
