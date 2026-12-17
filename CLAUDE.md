@@ -519,7 +519,9 @@ Other tools:
   nidium). `docs/api` is the reference, one page per class: a member is `### name` (`### name()` for a method), its
   signature in a `ts` block, what it does, its parameters when there is more to say than their names and types.
   After adding, renaming or removing something JS sees, change its page and run `tools/check_docs.py` (both products
-  built): it fails when the reference and the engine differ
+  built): it fails when the reference and the engine differ.
+  nidium-server is left out of `docs` for now, on purpose (the user found it confusing, 2026-12-17): nidium is
+  the program that runs `.nml` files there, without "frontend" nor "server" products
 
 `libnidiumcore` (Core, IO, Net, most of Binding) is used by both products, `libnidium` is the graphical part.
 A file has to be listed in `src/CMakeLists.txt` to be built.
