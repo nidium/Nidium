@@ -38,7 +38,7 @@ NamespaceDoc("CanvasGradient", "Canvas gradient Class.",
     section="Canvas"
 )
 
-NamespaceDoc("CanvasGLProgram", "Canvas GL program Class.",
+NamespaceDoc("CanvasGLProgram", "The program of a shader put on a canvas, given by `CanvasRenderingContext2D.attachFragmentShader()`.",
     SeesDocs("Canvas|CanvasGLProgram|CanvasPattern|CanvasRenderingContext2D" ),
     NO_Examples,
     section="Canvas"
@@ -133,7 +133,7 @@ FunctionDoc( "CanvasRenderingContext2D.shadow", "Put a shadow around a canvas.",
 """
 
 FunctionDoc( "CanvasRenderingContext2D.clearRect", "Clear a rectangle.",
-    SeesDocs( "CanvasRenderingContext2D|Canvas|CanvasRenderingContext.rect|CanvasRenderingContext2D.clearRect|CanvasRenderingContext2.strokeRect" ),
+    SeesDocs( "CanvasRenderingContext2D|Canvas|CanvasRenderingContext2D.rect|CanvasRenderingContext2D.clearRect|CanvasRenderingContext2D.strokeRect" ),
     [ExampleDoc("""var canvas = new Canvas(100, 100);
     document.canvas.add(canvas);
     var ctx = canvas.getContext('2d');
@@ -147,8 +147,8 @@ FunctionDoc( "CanvasRenderingContext2D.clearRect", "Clear a rectangle.",
     NO_Returns
 )
 
-FunctionDoc( "CanvasRenderingContext2D.strokRect", "draw a rectangle.",
-    SeesDocs( "CanvasRenderingContext2D|Canvas|CanvasRenderingContext.rect|CanvasRenderingContext2D.clearRect|CanvasRenderingContext2.strokeRect" ),
+FunctionDoc( "CanvasRenderingContext2D.strokeRect", "draw a rectangle.",
+    SeesDocs( "CanvasRenderingContext2D|Canvas|CanvasRenderingContext2D.rect|CanvasRenderingContext2D.clearRect|CanvasRenderingContext2D.strokeRect" ),
     [ExampleDoc("""var canvas = new Canvas(100, 100);
     document.canvas.add(canvas);
     var ctx = canvas.getContext('2d');
@@ -546,17 +546,17 @@ FunctionDoc( "CanvasRenderingContext2D.measureText", "Determine the size of text
     ReturnDoc( "dimensions", ObjectDoc([("width", "the width of the bounding box", "float")]) )
 )
 
-FunctionDoc( "CanvasRenderingContext2D.isPointPath", "Determine if the path consists out of points.",
-    SeesDocs( "CanvasRenderingContext2D.isPointPath|CanvasRenderingContext2D.getPathBounds" ),
+FunctionDoc( "CanvasRenderingContext2D.isPointInPath", "Whether a point is in the current path, in pixels of the surface.",
+    SeesDocs( "CanvasRenderingContext2D.isPointInPath|CanvasRenderingContext2D.getPathBounds" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
     [ ParamDoc( "x", "X position", "float", NO_Default, IS_Obligated ),
      ParamDoc( "y", "Y position", "float", NO_Default, IS_Obligated ) ],
-    ReturnDoc( "is it a point path", "boolean" )
+    ReturnDoc( "true when it is", "boolean" )
 )
 
 FunctionDoc( "CanvasRenderingContext2D.getPathBounds", "Get the outer bounds of a path.",
-    SeesDocs( "CanvasRenderingContext2D.isPointPath|CanvasRenderingContext2D.getPathBounds" ),
+    SeesDocs( "CanvasRenderingContext2D.isPointInPath|CanvasRenderingContext2D.getPathBounds" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
     NO_Params,
@@ -592,16 +592,16 @@ FunctionDoc( "CanvasRenderingContext2D.attachFragmentShader", "Attach a shader."
     ReturnDoc( "Program instance", "CanvasGLProgram" )
 )
 
-FunctionDoc( "CanvasGLProgram.getUniformLocation", "Get the uniform location.",
+FunctionDoc( "CanvasGLProgram.getUniformLocation", "Where a uniform is in the program.",
     SeesDocs( "Canvas|CanvasGLProgram|CanvasGLProgram.getUniformLocation|CanvasGLProgram.getActiveUniforms" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
-    [ ParamDoc( "location", "Location", "string", NO_Default, IS_Obligated ) ],
-    ReturnDoc( "location", "integer" )
+    [ ParamDoc( "name", "Name of the uniform", "string", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "The location, -1 when the program has no such uniform", "integer" )
 )
 
-FunctionDoc( "CanvasGLProgram.uniform1i", "Perform a uniform1i call.",
-    SeesDocs( "CanvasGlProgram.uniform1i|CanvasGlProgram.uniform1f|CanvasGlProgram.uniform1iv|CanvasGlProgram.uniform2iv|CanvasGlProgram.uniform3iv|CanvasGlProgram.uniform4iv|CanvasGlProgram.uniform1fv|CanvasGlProgram.uniform2fv|CanvasGlProgram.uniform3fv|CanvasGlProgram.uniform4fv" ),
+FunctionDoc( "CanvasGLProgram.uniform1i", "Sets a uniform of one integer (an `int`, a `bool`, a `sampler2D`).",
+    SeesDocs( "CanvasGLProgram.getUniformLocation|CanvasGLProgram.getActiveUniforms|CanvasGLProgram.uniform1i|CanvasGLProgram.uniform1f|CanvasGLProgram.uniform4fv" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
     [ParamDoc( "location", "Location", "integer", NO_Default, IS_Obligated ),
@@ -610,8 +610,8 @@ FunctionDoc( "CanvasGLProgram.uniform1i", "Perform a uniform1i call.",
     NO_Returns
 )
 
-FunctionDoc( "CanvasGLProgram.uniform1f", "Perform a uniform1f call.",
-    SeesDocs( "CanvasGlProgram.uniform1i|CanvasGlProgram.uniform1f|CanvasGlProgram.uniform1iv|CanvasGlProgram.uniform2iv|CanvasGlProgram.uniform3iv|CanvasGlProgram.uniform4iv|CanvasGlProgram.uniform1fv|CanvasGlProgram.uniform2fv|CanvasGlProgram.uniform3fv|CanvasGlProgram.uniform4fv" ),
+FunctionDoc( "CanvasGLProgram.uniform1f", "Sets a uniform of one float.",
+    SeesDocs( "CanvasGLProgram.getUniformLocation|CanvasGLProgram.getActiveUniforms|CanvasGLProgram.uniform1i|CanvasGLProgram.uniform1f|CanvasGLProgram.uniform4fv" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
     [ParamDoc( "location", "Location", "integer", NO_Default, IS_Obligated ),
@@ -620,38 +620,25 @@ FunctionDoc( "CanvasGLProgram.uniform1f", "Perform a uniform1f call.",
     NO_Returns
 )
 
-items = {"i": "integer", "f": "float" }
-for i, typed in items.items( ):
-    params = [ParamDoc( "location", "Location", "integer", NO_Default, IS_Obligated ) ]
-    for j in range( 1, 4 ):
-        params.append( ParamDoc( "value" + str( j ) , "Value of " + str( j ), typed, NO_Default, IS_Obligated ) ),
-        FunctionDoc( "CanvasGLProgram.uniform" + str( j ) + i, "Perform a uniform call on " + str( j ) + " " + typed + "s.",
-            SeesDocs( "CanvasGlProgram.uniform1i|CanvasGlProgram.uniform1f|CanvasGlProgram.uniform1iv|CanvasGlProgram.uniform2iv|CanvasGlProgram.uniform3iv|CanvasGlProgram.uniform4iv|CanvasGlProgram.uniform1fv|CanvasGlProgram.uniform2fv|CanvasGlProgram.uniform3fv|CanvasGlProgram.uniform4fv" ),
+for i, typed in { "i": "integer", "f": "float" }.items():
+    for j in range( 1, 5 ):
+        FunctionDoc( "CanvasGLProgram.uniform" + str( j ) + i + "v", "Sets a uniform of " + str( j ) + " " + typed + ( "s" if j > 1 else "" ) + ", or an array of them.",
+            SeesDocs( "CanvasGLProgram.getUniformLocation|CanvasGLProgram.getActiveUniforms|CanvasGLProgram.uniform1i|CanvasGLProgram.uniform1f|CanvasGLProgram.uniform4fv" ),
             NO_Examples,
             IS_Static, IS_Public, IS_Fast,
-            params,
+            [ParamDoc( "location", "What `getUniformLocation()` returned", "integer", NO_Default, IS_Obligated ),
+             ParamDoc( "values", "An array or a typed array", "[" + typed + "]", NO_Default, IS_Obligated ) ],
             NO_Returns
         )
 
-FunctionDoc( "CanvasGLProgram.getUniforms", "Get the uniforms.",
+FunctionDoc( "CanvasGLProgram.getActiveUniforms", "The uniforms the program uses.",
     SeesDocs( "Canvas|CanvasGLProgram|CanvasGLProgram.getUniformLocation|CanvasGLProgram.getActiveUniforms" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
     NO_Params,
     ReturnDoc( "Array of objects", ObjectDoc([  ("name", "variable", "string"),
-                                                ("location", "location marker", "integer")],IS_Array) )
-)
-
-FunctionDoc( "CanvasGLProgram.light", "Lights.",
-    SeesDocs( "CanvasRenderingContext2D|CanvasRenderingContext2D.light" ),
-    NO_Examples,
-    IS_Static, IS_Public, IS_Fast,
-    [
-        ParamDoc("x", "X Position", "float", NO_Default, IS_Obligated),
-        ParamDoc("y", "Y Position", "float", NO_Default, IS_Obligated),
-        ParamDoc("z", "Z Position", "float", NO_Default, IS_Obligated)
-    ],
-    NO_Returns
+                                                ("location", "where it is, for `uniform1f()`...", "integer"),
+                                                ("type", "its type, as WebGL numbers them", "integer")],IS_Array) )
 )
 
 FieldDoc( "CanvasRenderingContext2D.imageSmoothingEnabled", "Get or set the imageSmooting flag.",
@@ -826,15 +813,17 @@ The context doesn't read it : its font is what `fontSize`, `fontFamily` and `fon
 )
 
 FieldDoc( "CanvasRenderingContext2D.globalAlpha", "Get or set the globalAlpha.",
-    SeesDocs( "CanvasRenderingContext2D.globalAlpha|CanvasRenderingContext2D.globalCompositionOperation" ),
+    SeesDocs( "CanvasRenderingContext2D.globalAlpha|CanvasRenderingContext2D.globalCompositeOperation" ),
     NO_Examples,
     IS_Static, IS_Public, IS_ReadWrite,
     "float",
     NO_Default,
 )
 
-FieldDoc( "CanvasRenderingContext2D.globalCompositionOperation", "Get or set the globalCompositionOperation.",
-    SeesDocs( "CanvasRenderingContext2D.globalAlpha|CanvasRenderingContext2D.globalCompositionOperation" ),
+FieldDoc( "CanvasRenderingContext2D.globalCompositeOperation", """How what is drawn is mixed with what is there. Reading it isn't implemented.
+
+This may be any of `"source-over"`, `"source-in"`, `"source-out"`, `"source-atop"`, `"destination-over"`, `"destination-in"`, `"destination-out"`, `"destination-atop"`, `"lighter"`, `"darker"`, `"copy"`, `"xor"`, `"lighten"`.""",
+    SeesDocs( "CanvasRenderingContext2D.globalAlpha|CanvasRenderingContext2D.globalCompositeOperation" ),
     NO_Examples,
     IS_Static, IS_Public, IS_ReadWrite,
     "string",
@@ -867,3 +856,77 @@ for i in items:
         NO_Default,
 )
 
+FieldDoc( "CanvasRenderingContext2D.strokeStyle", "The color or the gradient of what is stroked. Patterns aren't supported.",
+    SeesDocs( "CanvasRenderingContext2D.fillStyle|CanvasRenderingContext2D.lineWidth|CanvasRenderingContext2D.stroke" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_ReadWrite,
+    "string|CanvasGradient",
+    NO_Default,
+)
+
+FunctionDoc( "CanvasRenderingContext2D.setShader", """Puts a fragment shader over what the context drew, and gives its uniforms as the properties of an object.
+
+The shader is written in the GLSL of WebGL 1. nidium declares `uniform sampler2D n_texture` (what was drawn), `varying vec2 n_TexCoord` (the place of the pixel in it) and `uniform vec2 n_Resolution` (the size in pixels). Colors are premultiplied by their alpha.
+
+> Not available in a build that draws with Vulkan.""",
+    SeesDocs( "CanvasRenderingContext2D.setShaderFile|CanvasRenderingContext2D.attachFragmentShader|BackgroundEffect" ),
+    [ExampleDoc("""var canvas = new Canvas(200, 100);
+document.canvas.add(canvas);
+
+var ctx = canvas.getContext("2d");
+ctx.fillStyle = "tomato";
+ctx.fillRect(0, 0, 200, 100);
+
+var uniforms = ctx.setShader(`
+    uniform float amount;
+    void main() {
+        vec4 c = texture2D(n_texture, n_TexCoord);
+        float gray = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+        gl_FragColor = vec4(mix(c.rgb, vec3(gray), amount), c.a);
+    }`);
+uniforms.amount = 0.5;""")],
+    IS_Dynamic, IS_Public, IS_Slow,
+    [ ParamDoc( "glsl", "The source of the shader. An error is thrown when it doesn't compile", "string", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "An object with a property for each uniform of type `float`, `vec2` to `vec4`, `int` and `ivec2` to `ivec4`: setting it sets the uniform", "Object" )
+)
+
+FunctionDoc( "CanvasRenderingContext2D.setShaderFile", "The same as `setShader()`, with a shader read from a file.",
+    SeesDocs( "CanvasRenderingContext2D.setShader" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Slow,
+    [ ParamDoc( "path", "The file", "string", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "The uniforms, as `setShader()` gives them", "Object" )
+)
+
+# {{{ Added by the DOM (src/Embed/dom/html.js)
+
+FieldDoc( "CanvasRenderingContext2D.font", "The font, as CSS writes it (`bold 14px Menlo`). Only in an application that has the DOM: elsewhere, use `fontSize`, `fontFamily` and `fontStyle`.",
+    SeesDocs( "CanvasRenderingContext2D.fontSize|CanvasRenderingContext2D.fontFamily|CanvasRenderingContext2D.fontStyle" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_ReadWrite,
+    "string",
+    NO_Default,
+)
+
+FunctionDoc( "CanvasRenderingContext2D.resetTransform", "Goes back to no transform. Only in an application that has the DOM: elsewhere, use `setTransform(1, 0, 0, 1, 0, 0)`.",
+    SeesDocs( "CanvasRenderingContext2D.setTransform" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast, NO_Params, NO_Returns
+)
+
+FunctionDoc( "CanvasRenderingContext2D.ellipse", "Adds an ellipse to the path. Only in an application that has the DOM.",
+    SeesDocs( "CanvasRenderingContext2D.arc" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "x", "X of the center", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "y", "Y of the center", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "radiusX", "Horizontal radius", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "radiusY", "Vertical radius", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "rotation", "Rotation in radians", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "startAngle", "Where it starts, in radians", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "endAngle", "Where it ends, in radians", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "counterclockwise", "The way it turns", "boolean", "false", IS_Optional ) ],
+    NO_Returns
+)
+
+# }}}

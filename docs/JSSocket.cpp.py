@@ -80,7 +80,7 @@ This is particularly useful to design simple protocols like IRC which are line-b
 
 The maximum length of a line is internally set to 8192 bytes.""",
     SeesDocs( "Socket.encoding|Socket.onread|Socket.readline|Socket.binary|Socket" ),
-    [ExampleDoc("""var socket = new Socket("irc.freenode.org", 6667).connect();
+    [ExampleDoc("""var socket = new Socket("irc.libera.chat", 6667).connect();
 socket.readline = true;
 socket.onconnect = function(clientSocket) {
     clientSocket.write("NICKNAME foo\\n");
@@ -121,7 +121,7 @@ This method is called when a new client connects on a listening Socket.""",
     [ ExampleDoc( """var socket = new Socket("0.0.0.0", 8002).listen();
 socket.onaccept = function(clientSocket) {
     clientSocket.write("hello !\\n");
-}""" ), ExampleDoc("""var socket = new Socket("irc.freenode.org", 6667).connect();
+}""" ), ExampleDoc("""var socket = new Socket("irc.libera.chat", 6667).connect();
 socket.onconnect = function( clientSocket ) {
     clientSocket.write("NICKNAME foo\\n");
     clientSocket.write("USER A A A A\\n");
@@ -179,7 +179,7 @@ EventDoc( "SocketClient.onread", "Function to execute on a 'SocketClient', if it
 
 EventDoc( "SocketClient.ondisconnect", "Function to execute on a 'SocketClient' upon the disconnect event.",
     SeesDocs( "Socket.binary|Socket.readline|Socket.onconnect|Socket.onaccept|Socket.onread|Socket.ondrain|Socket.onmessage|Socket.onread|Socket.ondisconnect" ),
-    [ ExampleDoc("""var socket = new Socket("irc.freenode.org", 6667).connect();
+    [ ExampleDoc("""var socket = new Socket("irc.libera.chat", 6667).connect();
 socket.onconnect = function(clientSocket) {
     clientSocket.write("NICKNAME foo\\n");
     clientSocket.disconnect( );
@@ -212,7 +212,7 @@ server.listen();""" ) ],
 FunctionDoc( "Socket.listen", """Starts a server.
 
 The server will listen to the host and port that were specified in the constructor.""",
-    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.SendTo|SocketClient.disconnect|HTTPServer" ),
+    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.sendTo|SocketClient.disconnect|HTTPServer" ),
     [ExampleDoc("""var socket = new Socket("0.0.0.0", 8006).listen();
 
 socket.onaccept = function(clientSocket) {
@@ -227,7 +227,7 @@ socket.onaccept = function(clientSocket) {
 FunctionDoc( "Socket.connect", """Starts a client.
 
 Connect the socket to the tuple host and port that were specified in the constructor.""",
-    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.SendTo|SocketClient.disconnect|HTTPServer" ),
+    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.sendTo|SocketClient.disconnect|HTTPServer" ),
      [ExampleDoc("""var client = new Socket("example.com", 80).connect();"""),
     ExampleDoc("""var client = new Socket("google.com", 80).connect("ssl");""") ] ,
     IS_Dynamic, IS_Public, IS_Fast,
@@ -252,7 +252,7 @@ In order to avoid high memory usage, one should stop calling 'Socket.write' when
 )
 
 FunctionDoc( "Socket.write", "Write data.",
-    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.SendTo|SocketClient.write|SocketClient.disconnect|HTTPServer" ),
+    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.sendTo|SocketClient.write|SocketClient.disconnect|HTTPServer" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
     [ParamDoc( 'data', "data to send", "string|ArrayBuffer", NO_Default, IS_Obligated ) ],
@@ -268,7 +268,7 @@ This can be done by both the server (after the 'Socket.onaccept') and the client
 s.onaccept = function(clientSocket) {
     clientSocket.write("hello !\\n");
     clientSocket.disconnect();
-}"""), ExampleDoc("""var socket = new Socket("irc.freenode.org", 6667).connect();
+}"""), ExampleDoc("""var socket = new Socket("irc.libera.chat", 6667).connect();
 
 socket.onconnect = function(clientSocket) {
     clientSocket.write("NICKNAME foo\\n");
@@ -280,8 +280,16 @@ socket.onconnect = function(clientSocket) {
     NO_Returns
 )
 
-FunctionDoc( "Socket.close", "Close a socket connection.",
-    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.SendTo|SocketClient.write|SocketClient.disconnect|HTTPServer" ),
+FunctionDoc( "SocketClient.sendFile", "Send a file of the disk, without reading it in JavaScript.",
+    SeesDocs( "SocketClient.write|SocketClient.disconnect" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ParamDoc( "path", "The path of the file on the system", "string", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "Socket.disconnect", "Close the socket, once what was written is sent. For a server: stop listening.",
+    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.sendTo|SocketClient.write|SocketClient.disconnect|HTTPServer" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
     NO_Params,
@@ -289,7 +297,7 @@ FunctionDoc( "Socket.close", "Close a socket connection.",
 )
 
 FunctionDoc( "Socket.sendTo", "Send data from a socket server to a client via udp.",
-    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.SendTo|SocketClient.write|SocketClient.disconnect|HTTPServer" ),
+    SeesDocs( "Socket.listen|Socket.connect|Socket.write|Socket.disconnect|Socket.sendTo|SocketClient.write|SocketClient.disconnect|HTTPServer" ),
     [ExampleDoc("""var s = new Socket("0.0.0.0", 8008).listen("udp");
 
 s.onaccept = function(clientSocket) {

@@ -261,16 +261,8 @@ node.addEventListener("seek", function() {
             [ParamDoc("dummy", "Empty parameter, set to 'undefined'", 'any', 'null', IS_Obligated)]
     )
 
-FieldDoc( "AudioNode.type", "Node name.",
-    SeesDocs( "Audio|AudioNode|AudioNodeLink|AudioNode.type|audioNode.input|AudioNode.output" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_Readonly,
-    "string",
-    NO_Default
-)
-
 FieldDoc( "AudioNode.input", "AudioNode Input array.",
-    SeesDocs( "Audio|AudioNode|AudioNodeLink|AudioNode.type|AudioNode.output" ),
+    SeesDocs( "Audio|AudioNode|AudioNodeLink|AudioNode.output" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Readonly,
     "[AudioNodeLink]",
@@ -278,12 +270,97 @@ FieldDoc( "AudioNode.input", "AudioNode Input array.",
 )
 
 FieldDoc( "AudioNode.output", "AudioNode Output array.",
-    SeesDocs( "Audio|AudioNode|AudioNodeLink|AudioNode.type|audioNode.input" ),
+    SeesDocs( "Audio|AudioNode|AudioNodeLink|audioNode.input" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Readonly,
     "[AudioNodeLink]",
     NO_Default
 )
+
+# {{{ The devices and the microphone
+
+for name, what in [ ("getInputs", "microphones"), ("getOutputs", "outputs") ]:
+    FunctionDoc( "Audio." + name, "The " + what + " the machine has. Nothing is asked to the user.",
+        SeesDocs( "Audio.getInputs|Audio.getOutputs|Audio.openInput|AudioContext.setSinkId" ),
+        [ExampleDoc("""for (const device of await Audio.""" + name + """()) {
+    console.log(device.name, device.default);
+}""")],
+        IS_Static, IS_Public, IS_Slow,
+        NO_Params,
+        ReturnDoc( "A promise of the devices", ObjectDoc([("id", "What `openInput()` and `setSinkId()` take", "string"),
+                                        ("name", "The name to show", "string"),
+                                        ("default", "It's the one of the system", "boolean"),
+                                        ("channels", "How many channels it has", "integer"),
+                                        ("sampleRate", "Its sample rate", "integer")], IS_Array) )
+    )
+
+FunctionDoc( "Audio.openInput", """Opens a microphone.
+
+The samples come to the main thread, in blocks that all have the same size, whether something plays or not: no `AudioContext` is needed. On macOS the user is asked the first time, and an application in its own bundle needs `NSMicrophoneUsageDescription` in its `Info.plist`.
+
+The promise is rejected with a `DOMException`: `NotFoundError` (no such microphone), `NotAllowedError` (it was refused) or `NotReadableError` (it doesn't start).""",
+    SeesDocs( "AudioInput|Audio.getInputs" ),
+    [ExampleDoc("""const mic = await Audio.openInput({ sampleRate: 16000, frames: 320 });
+
+mic.addEventListener("data", ({ samples }) => {
+    // a Float32Array, between -1 and 1
+});
+mic.addEventListener("lost", () => console.log("unplugged"));""", run_code=False)],
+    IS_Static, IS_Public, IS_Slow,
+    [ ParamDoc( "options", "All of them are optional", ObjectDoc([("device", "The `id` of one of `getInputs()`, the one of the system by default", "string"),
+                                                                  ("channels", "1 to 8 (1 by default). The samples of several channels are interleaved", "integer"),
+                                                                  ("sampleRate", "8000 to 96000 (the one of the device by default)", "integer"),
+                                                                  ("frames", "The size of a block, per channel: 16 to 96000 (20 ms by default)", "integer")]), NO_Default, IS_Optional ) ],
+    ReturnDoc( "A promise of the microphone", "AudioInput" )
+)
+
+ClassDoc( "AudioInput", "A microphone opened by `Audio.openInput()`. It stays open until `close()`, even when nothing refers to it.",
+    SeesDocs( "Audio.openInput|Audio.getInputs" ),
+    NO_Examples,
+    section="Audio",
+    products=["Frontend"]
+)
+
+EventDoc( "AudioInput.data", "Event fired for each block of samples.",
+    SeesDocs( "Audio.openInput" ), NO_Examples,
+    [ ParamDoc( "event", "Event object", ObjectDoc([("samples", "The samples, between -1 and 1", "Float32Array")]), NO_Default, IS_Obligated ) ]
+)
+
+EventDoc( "AudioInput.lost", "Event fired when the microphone stopped by itself (it was unplugged).",
+    SeesDocs( "Audio.openInput" ), NO_Examples, NO_Params )
+
+for name, typed, description in [
+    ("device", "string", "The id of the device."),
+    ("name", "string", "The name of the device."),
+    ("channels", "integer", "How many channels the samples have."),
+    ("sampleRate", "integer", "The sample rate of the samples."),
+    ("frames", "integer", "The size of a block, per channel."),
+    ("latency", "float", "How late the sound is, in seconds. 0 when the system doesn't tell."),
+    ("dropped", "integer", "How many frames were lost because the main thread was busy for more than four seconds."),
+    ("closed", "boolean", "Whether it was closed."),
+]:
+    FieldDoc( "AudioInput." + name, description, SeesDocs( "Audio.openInput|AudioInput" ), NO_Examples,
+        IS_Dynamic, IS_Public, IS_Readonly, typed, NO_Default )
+
+FunctionDoc( "AudioInput.close", "Closes the microphone.",
+    SeesDocs( "Audio.openInput" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast, NO_Params, NO_Returns )
+
+FunctionDoc( "AudioContext.setSinkId", """Plays on another output. What plays goes on.
+
+The choice is kept by the contexts that come after, not by the next launch. The promise is rejected with `NotFoundError` or `NotReadableError`, and the output doesn't change then.""",
+    SeesDocs( "Audio.getOutputs|AudioContext.sinkId" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Slow,
+    [ ParamDoc( "id", "The `id` of one of `Audio.getOutputs()`, or an empty string for the one of the system", "string", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "A promise", "Promise" )
+)
+
+FieldDoc( "AudioContext.sinkId", "The id of the output chosen with `setSinkId()`, an empty string for the one of the system.",
+    SeesDocs( "AudioContext.setSinkId" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly, "string", NO_Default )
+
+# }}}
 
 FunctionDoc( "AudioContext.pFFT", "Do a FastFourierTransformation.",
     SeesDocs( "Audio|AudioContext|AudioContext.run|AudioContext.load|AudioContext.createNode|AudioContext.connect|AudioContext.disconnect|AudioContext.pFFT" ),
@@ -630,7 +707,7 @@ custom.assignProcessor(function(frame, scope) {
     NO_Returns
 )
 
-FunctionDoc( "AudioNode.get", "Get a value from a custom AudioNode object.\n> Variables passed to custom nodes are *copied* to the audio context (thread).",
+FunctionDoc( "AudioNode.get", "Get a value of a custom node, from the functions of the node on the audio thread (`this.get()`).\n> Variables passed to custom nodes are *copied* to the audio context (thread).",
     SeesDocs( "Audio|AudioNode.send|AudioNode.get|AudioNode.set" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
@@ -638,13 +715,13 @@ FunctionDoc( "AudioNode.get", "Get a value from a custom AudioNode object.\n> Va
     ReturnDoc( "The value belonging to 'key'", "any" )
 )
 
-FunctionDoc( "AudioNode.send", """Send a message from a `custom-source` node or a `custom` node, to the main thread.
+FunctionDoc( "AudioNode.send", """Send a message to the main thread, from the functions of a `custom-source` or a `custom` node on the audio thread (`this.send()`).
 
 The values are copied and can be accessed with the `message` event.""",
     SeesDocs( "Audio|AudioNode.send|AudioNode.get|AudioNode.set|AudioNode.message" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
-    NO_Params,
+    [ ParamDoc( "data", "What to send", "any", NO_Default, IS_Obligated ) ],
     NO_Returns
 )
 
@@ -774,6 +851,57 @@ video.addEventListener("ready", function() {
     ReturnDoc( "Video instance", "Video" )
 )
 
+VIDEO = "Video.open|Video.play|Video.pause|Video.stop|Video.close|Video.position"
+
+FunctionDoc( "Video.open", """Opens a file. The `ready` event tells when its size, its duration and its sound are known, or the `error` one that it can't be played.
+
+Opening another file closes the one there was.""",
+    SeesDocs( VIDEO ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Slow,
+    [ ParamDoc( "src", "A path in the directory of the application (not a URL), or the bytes of a file", "string|ArrayBuffer", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+for name, description in [
+    ("play", "Plays the video. Called before `ready`, it plays once it's opened."),
+    ("pause", "Pauses the video and its sound."),
+    ("stop", "Stops the video and goes back to its start."),
+    ("close", "Closes the file and releases what it uses. `open()` can be called again."),
+]:
+    FunctionDoc( "Video." + name, description, SeesDocs( VIDEO ), NO_Examples,
+        IS_Dynamic, IS_Public, IS_Fast, NO_Params, NO_Returns )
+
+STEPS = "Video.nextFrame|Video.prevFrame|Video.frameAt|Video.position"
+
+FunctionDoc( "Video.nextFrame", "Shows the next picture of a video that is paused.",
+    SeesDocs( STEPS ), NO_Examples, IS_Dynamic, IS_Public, IS_Slow, NO_Params, NO_Returns )
+
+FunctionDoc( "Video.prevFrame", "Shows the previous picture of a video that is paused.",
+    SeesDocs( STEPS ), NO_Examples, IS_Dynamic, IS_Public, IS_Slow, NO_Params, NO_Returns )
+
+FunctionDoc( "Video.frameAt", "Shows the picture at a time of a video that is paused.",
+    SeesDocs( STEPS ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Slow,
+    [ ParamDoc( "time", "The time in seconds", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "keyframe", "Shows the keyframe before this time, which is faster", "boolean", "false", IS_Optional ) ],
+    NO_Returns
+)
+
+FunctionDoc( "Video.setSize", "The size the pictures are drawn at, in the middle of the canvas. By default they fit it.",
+    SeesDocs( "Video.width|Video.height" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "width", "The width, or `\"auto\"` to fit the canvas", "integer|string", NO_Default, IS_Obligated ),
+      ParamDoc( "height", "The height, or `\"auto\"` to fit the canvas", "integer|string", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FieldDoc( "Video.canvas", "The 2D context the video draws on.",
+    SeesDocs( "Video" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly, "CanvasRenderingContext2D", NO_Default )
+
+EventDoc( "Video.seek", "Event fired when a seek ended. A video does one at a time: `position` set meanwhile is ignored.",
+    SeesDocs( "Video.position" ), NO_Examples, NO_Params )
+
 FunctionDoc("Video.getAudioNode", """Get the audio node associated to the video.
 
 This method will return `null` if it's called before the `ready` event of the video""",
@@ -787,16 +915,15 @@ This method will return `null` if it's called before the `ready` event of the vi
 for i in ["Video", "AudioNode" ]:
     if i == "AudioNode":
         more = "\n>This property is only available on `source` node"
-        preExample = """var src = new Video(c);
-src.open("test.ogg");
+        preExample = """var dsp = Audio.getContext();
+var src = dsp.createNode("source", 0, 2);
+src.open("path/to/file.mp3");
         """
 
     else:
         more = "";
-        preExample = """
-var dsp = Audio.getContext();
-var src = dsp.createNode("source", 0, 2);
-src.open("path/to/file.mp3");
+        preExample = """var src = new Video(c);
+src.open("test.ogg");
         """
 
     FieldDoc( i +".position", "The current position in the " + i + " in seconds.\n Can also be used to set the position to a certain time." + more,
@@ -804,7 +931,7 @@ src.open("path/to/file.mp3");
             [ ExampleDoc(preExample + """console.log(src.position); // display the current position in the source
 src.position += 5; // seek 5 seconds forwards""")],
             IS_Dynamic, IS_Public, IS_ReadWrite,
-            "integer",
+            "float",
             NO_Default
     )
 
@@ -816,7 +943,7 @@ src.position += 5; // seek 5 seconds forwards""")],
             NO_Default
     )
 
-    FieldDoc( i +".bitrate", "The bitrate of the " + i + " in samples per buffer." + more,
+    FieldDoc( i +".bitrate", "The bitrate of the " + i + ", in bits per second." + more,
             SeesDocs( i + ".position|" + i + ".metadata|" + i + ".duration" ),
             NO_Examples,
             IS_Dynamic, IS_Public, IS_Readonly,

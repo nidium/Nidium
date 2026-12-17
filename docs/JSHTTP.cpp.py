@@ -178,3 +178,14 @@ EventDoc("HTTP.progress", "Event called whenever new data is received (after the
 )
 # }}}
 
+FunctionDoc( "HTTP.get", "A GET request in one call. Frontend only.",
+    SeesDocs( "HTTP.request" ),
+    [ExampleDoc("""HTTP.get("https://example.com/", (error, response) => {
+    console.log(error || response.data);
+});""", run_code=False)],
+    IS_Static, IS_Public, IS_Fast,
+    [ ParamDoc( "url", "The URL", "string", NO_Default, IS_Obligated ),
+      CallbackDoc( "callback", "Called once", [ ParamDoc( "error", "What the `error` event gives, `undefined` when it worked", "Object", NO_Default, IS_Obligated ),
+                                                ParamDoc( "response", "What the `response` event gives", "Object", NO_Default, IS_Obligated ) ] ) ],
+    NO_Returns
+)

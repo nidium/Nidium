@@ -12,12 +12,20 @@ ClassDoc( "Stream", "Class to work with IO streams.",
     products=["Frontend", "Server"]
 )
 
-FieldDoc( "Stream.fileSize", "The size of the stream in bytes.",
+FieldDoc( "Stream.filesize", "The size of the stream in bytes.",
     [ SeeDoc( "Stream" ), SeeDoc( "File" ), SeeDoc( "Http" ) ],
     NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
+    IS_Dynamic, IS_Public, IS_Readonly,
     'integer',
     NO_Default
+)
+
+FunctionDoc( "Stream.stop", "Stop reading on a stream.",
+    SeesDocs( "Stream|File|Stream.seek|Stream.start|Stream.stop|Stream.getNextPacket" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    NO_Params,
+    NO_Returns
 )
 
 FunctionDoc( "Stream.seek", "Go to a position in the stream, counted from the beginning of the stream.",

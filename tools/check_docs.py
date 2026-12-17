@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+
+"""Compare the API reference (docs/*.py) with what nidium gives to JavaScript.
+
+usage: tools/check_docs.py [--bin bin] [--tools path/to/NidiumTools]
+
+It runs nidium-server and the frontend (window hidden, no sound), lists the members of their classes, and
+says what isn't documented and what is documented but doesn't exist. It fails when there is any: either
+document it, or say why it isn't below. Build both products first, an old executable gives wrong answers.
+"""
+
+import argparse
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# --- What isn't checked, and why
+
+# The specifications of the web are their documentation
+STANDARD = r"""(GPU|WebGL).*|URL|URLSearchParams|TextEncoder|TextDecoder|Temporal|ctypes|performance|navigator
+|AbortController|AbortSignal|DOMException|EventTarget|Message(Channel|Event|Port)|DataTransfer|Touch|.*Event
+|reportError|(request|cancel)IdleCallback|event"""
+
+# Globals that aren't in the reference
+GLOBALS = {
+    # what the classes of the reference are the instances of, or are documented as
+    "NidiumAudio": "Audio", "NidiumFS": "fs", "Debug": "NidiumDebug", "JSEvent": "NidiumEvent",
+    "SocketClientConnection": "SocketClient", "WebSocketClientConnection": "WebSocketServerClient",
+    "HTTPServerClientConnection": "HTTPRequest",
+    # AudioNode has the members of all of them
+    **{"AudioNode" + name: "AudioNode" for name in (
+        "Custom", "CustomSource", "Delay", "Frame", "Gain", "Reverb", "Source", "SourceVideo", "StereoEnhancer",
+        "Target", "Threaded")},
+    # internal, or of every object that has events
+    "NML": "internal", "Stylo": "internal", "StyloNode": "internal", "__nidiumPreload": "internal",
+    "_onready": "internal", "_onloaded": "internal", "_onbeforelayout": "internal", "_onafterlayout": "internal",
+    "global": "global", "clearImmediate": "see clearTimeout()",
+}
+
+EVENTS = {"addEventListener", "removeEventListener", "fireEvent", "on", "emit"}
+
+# Members that aren't in the reference (class: names)
+UNDOCUMENTED = {
+    "AudioContext": {"load"},                                  # throws "Not implemented"
+    "CanvasRenderingContext2D": {"shadow", "onerror"},         # do nothing
+    "Console": {"lazylog", "timeStamp"},
+    "NidiumDocument": {"readyState"},                          # set by preload.js, for the scripts that look at it
+    "GPU": {"wgslLanguageFeatures"},                           # the one of the specification
+    "GPUQueue": {"label", "onSubmittedWorkDone", "submit", "writeBuffer", "writeTexture"},
+    # what the display of the DOM asks
+    "DisplayNode": {"itemOf", "needsScript", "placeAtom", "setCanvas", "setIntrinsicSize", "styleSerial"},
+    "DisplayTree": {"takeChanged"},
+}
+
+# Members the probe can't see: they are only on some instances (class: names)
+UNSEEN = {
+    "AudioNode": {"get", "send"},                              # on the audio thread
+    "SocketClient": {"ip"},                                    # set when it's connected
+    "CanvasRenderingContext2D": {"font", "resetTransform", "ellipse"},     # added by the DOM
+}
+
+# Classes of the reference that aren't classes for JavaScript: the fields of an event, the global of a thread...
+NOT_CLASSES = {"HTTPRequest", "ThreadMessageEvent", "TextInputEvent", "WindowEvent", "NMLEvent", "keyEvent",
+               "_GLOBALThread", "_GLOBALAudioThread", "MouseEvent"}
+
+# What has the members of a class of the reference
+RUNTIME = {
+    "Window": ["window"], "NidiumProcess": ["process"], "NidiumDocument": ["document"], "NidiumDebug": ["Debug"],
+    "Console": ["console"], "fs": ["fs"], "VM": ["module VM"], "OS": ["module OS"], "DB": ["module DB"],
+    "Navigator": ["navigator"], "SocketClient": ["SocketClientConnection"], "NidiumEvent": ["JSEvent"],
+    "WebSocketServerClient": ["WebSocketClientConnection"],
+}
+
+# --- What nidium has
+
+PROBE = r"""
+const skip = new Set(["constructor", "toString"]);
+const ofFunctions = new Set(["length", "name", "prototype", "arguments", "caller"]);
+const names = (object) => Object.getOwnPropertyNames(object)
+    .filter((name) => !skip.has(name) && !(typeof object == "function" && ofFunctions.has(name)));
+const all = (object) => {
+    const found = new Set();
+    for (let o = object; o && o !== Object.prototype && o !== Function.prototype; o = Object.getPrototypeOf(o)) {
+        names(o).forEach((name) => found.add(name));
+    }
+    return [...found];
+};
+const members = {};
+const globals = names(globalThis);
+
+for (const name of globals) {
+    const value = globalThis[name];
+    if (value === globalThis || value === null) continue;
+    if (typeof value == "function") members[name] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
+    else if (typeof value == "object") members[name] = all(value);
+}
+for (const name of ["OS", "VM", "DB"]) {
+    const value = (await import(name)).default;
+    members[`module ${name}`] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
+}
+if (globalThis.Canvas) {
+    const canvas = new Canvas(10, 10), ctx = canvas.getContext("2d"), dsp = Audio.getContext();
+
+    members.window = globals;
+    members.CanvasGradient = all(ctx.createLinearGradient(0, 0, 1, 1));
+    members.ImageData = all(ctx.createImageData(2, 2));
+    members.AudioContext = all(dsp);
+    members.AudioNode = ["source", "custom", "custom-source", "gain", "delay", "target"]
+        .flatMap((type) => all(dsp.createNode(type, 2, 2)));
+}
+console.log("@@" + JSON.stringify({ globals, members }) + "@@");
+setTimeout(() => { globalThis.quit ? quit() : process.exit(0) }, 100);
+"""
+
+NML = """<application dom="none">
+<meta><title>check_docs</title><viewport>200x200</viewport></meta>
+<assets><script type="module" src="probe.js"></script></assets>
+</application>"""
+
+# What the engine has, not nidium
+LANGUAGE = set("""Object Function Array Number parseFloat parseInt Infinity NaN undefined Boolean String Symbol Date
+Promise RegExp Error AggregateError EvalError RangeError ReferenceError SyntaxError TypeError URIError InternalError
+JSON Math Intl ArrayBuffer Uint8Array Int8Array Uint16Array Int16Array Uint32Array Int32Array Float16Array
+Float32Array Float64Array Uint8ClampedArray BigUint64Array BigInt64Array DataView Map BigInt Set WeakMap WeakSet
+WeakRef Proxy Reflect FinalizationRegistry Iterator AsyncIterator SharedArrayBuffer Atomics WebAssembly globalThis
+decodeURI decodeURIComponent encodeURI encodeURIComponent escape unescape eval isFinite isNaN SuppressedError
+DisposableStack AsyncDisposableStack uneval""".split())
+
+
+def probe(command, cwd):
+    env = dict(os.environ, NIDIUM_HIDDEN_WINDOW="1", NIDIUM_MUTE="1")
+    out = b""
+    try:
+        out = subprocess.run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=30).stdout
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout or b""
+    found = re.search(r"@@(\{.*\})@@", out.decode("utf-8", "replace"), re.S)
+    if not found:
+        sys.exit("No answer from %s:\n%s" % (command[0], out.decode("utf-8", "replace")[-2000:]))
+    return json.loads(found.group(1))
+
+
+def runtime(directory):
+    frontend = os.path.join(directory, "nidium.app", "Contents", "MacOS", "nidium")
+    if not os.path.exists(frontend):
+        frontend = os.path.join(directory, "nidium")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, content in (("probe.js", PROBE), ("index.nml", NML)):
+            with open(os.path.join(tmp, name), "w") as f:
+                f.write(content)
+        answers = [
+            probe([os.path.join(directory, "nidium-server"), os.path.join(tmp, "probe.js")], tmp),
+            probe([frontend, os.path.join(tmp, "index.nml"), "-ApplePersistenceIgnoreState", "YES"], tmp)]
+
+    names, members = set(), {}
+    for answer in answers:
+        names.update(answer["globals"])
+        for name, found in answer["members"].items():
+            members.setdefault(name, set()).update(found)
+    return names - LANGUAGE, members
+
+
+# --- What the reference has
+
+def reference(tools):
+    sys.path.insert(0, os.path.join(tools, "src"))
+    sys.dont_write_bytecode = True
+    import dokumentor
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        dokumentor.process(os.path.join(ROOT, "docs") + "/")
+
+    classes = {}
+    for name, parts in sys.modules["DOCC"].DOC["classes"].items():
+        classes[name] = {entry.split(".")[-1] for kind in ("methods", "static_methods", "properties")
+                         for entry in (parts.get(kind) or {})}
+    return classes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--bin", default=os.path.join(ROOT, "bin"), help="directory of the executables")
+    parser.add_argument("--tools", default=os.path.join(os.path.dirname(ROOT), "NidiumTools"))
+    options = parser.parse_args()
+
+    names, members = runtime(os.path.abspath(options.bin))
+    documented = reference(options.tools)
+    standard = re.compile("(" + STANDARD.replace("\n", "") + r")\Z")
+    problems = []
+
+    for name, entries in sorted(documented.items()):
+        if name in NOT_CLASSES or name == "global" or standard.match(name) and name != "NidiumEvent":
+            continue
+        sources = [source for source in RUNTIME.get(name, [name]) if source in members]
+        if not sources:
+            problems.append("%s: documented, but it doesn't exist" % name)
+            continue
+        found = set().union(*(members[source] for source in sources)) - EVENTS
+        for entry in sorted(entries - found - UNSEEN.get(name, set())):
+            problems.append("%s.%s: documented, but it doesn't exist" % (name, entry))
+        if name != "Window":    # its members are globals, below
+            for entry in sorted(found - entries - UNDOCUMENTED.get(name, set())):
+                problems.append("%s.%s: not documented" % (name, entry))
+
+    known = documented["global"] | documented["Window"] | set(documented) | set(GLOBALS) | EVENTS
+    known |= {"console", "process", "document", "window", "module"}
+    for name in sorted(names - known):
+        if not standard.match(name):
+            problems.append("%s: not documented" % name)
+    for name in sorted(documented["global"] - names):
+        problems.append("global.%s: documented, but it doesn't exist" % name)
+
+    print("\n".join(problems) or "The reference has what nidium has: %d classes." % len(documented))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

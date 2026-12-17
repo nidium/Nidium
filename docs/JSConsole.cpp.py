@@ -71,3 +71,42 @@ The string printed will not contain the JS file or line number and new line at t
     [ParamDoc( "text", "The string that should be logged", "string", NO_Default, IS_Optional ) ],
     NO_Returns
 )
+
+# {{{ Added by the frontend (src/Embed/dom/platform.js, src/Embed/additions/console.js)
+
+TEXT = ParamDoc( "data", "What to write", "any", NO_Default, IS_Optional )
+LABEL = ParamDoc( "label", "Its name", "string", "\"default\"", IS_Optional )
+
+for name, description, params in [
+    ("debug", "The same as `console.log()`.", [TEXT]),
+    ("dir", "The same as `console.log()`.", [TEXT]),
+    ("dirxml", "The same as `console.log()`.", [TEXT]),
+    ("table", "The same as `console.log()`: there are no columns.", [TEXT]),
+    ("trace", "Writes what it's given, then the stack.", [TEXT]),
+    ("assert", "Writes a message when a condition isn't true.", [ParamDoc( "condition", "The condition", "any", NO_Default, IS_Obligated ), TEXT]),
+    ("count", "Writes how many times it was called with this label.", [LABEL]),
+    ("countReset", "Starts the count of a label again.", [LABEL]),
+    ("time", "Starts a timer.", [LABEL]),
+    ("timeLog", "Writes the time since `console.time()`.", [LABEL, TEXT]),
+    ("timeEnd", "Writes the time since `console.time()`, and ends the timer.", [LABEL]),
+    ("group", "Writes a title. What follows isn't indented.", [TEXT]),
+    ("groupCollapsed", "The same as `console.group()`.", [TEXT]),
+    ("groupEnd", "Does nothing: groups aren't indented.", NO_Params),
+    ("dump", "Writes values with what they have, objects and arrays included.", [TEXT]),
+]:
+    FunctionDoc( "Console." + name, description,
+        SeesDocs( "Console.log" ), NO_Examples,
+        IS_Static, IS_Public, IS_Fast, params, NO_Returns,
+        products=["Frontend"]
+    )
+
+FunctionDoc( "Console.parse", "The text `console.dump()` writes for a value.",
+    SeesDocs( "Console.dump" ),
+    [ExampleDoc("""console.log(console.parse({ a: [1, 2] }));""")],
+    IS_Static, IS_Public, IS_Fast,
+    [ ParamDoc( "value", "The value", "any", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "The text", "string" ),
+    products=["Frontend"]
+)
+
+# }}}

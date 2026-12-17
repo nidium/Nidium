@@ -16,7 +16,7 @@ Nidium is currently supporting the following context types:
 * WebGL contexts (`webgl`, `webgl2`) are the ones of the [WebGL specifications](https://registry.khronos.org/webgl/specs/latest/).
 * A WebGPU context (`webgpu`).
 
-The 'document' object has a 2D canvas (`document.canvas`) created by default. This is called the "the root canvas".
+In an application without the DOM (`<application dom="none">`), the 'document' object has a canvas that fills the window (`document.canvas`): the root canvas. With the DOM, use a `<canvas>` element.
 Every canvas, except the root canvas, has a parent canvas. Only canvas instances that are descendents of the root canvas are visible on the screen.
 The parent of a canvas can be set by using methods like `Canvas.add`.""",
     SeesDocs( "global|Window|NativeDocument|WebGLRenderingContext|global.document.canvas|Canvas.add" ),
@@ -33,15 +33,7 @@ var ctx= canvas.getContext("2d");
 ctx.fillStyle = "blue";
 ctx.fillRect(0, 0, 100, 100);
 """)],
-    "CanvasInherrit",
     products=["Frontend"]
-
-)
-
-NamespaceDoc( "CanvasInherrit", "Parent/Prototype object for `Canvas`.",
-    [ SeeDoc( "Canvas" ) ],
-    NO_Examples,
-    section="Canvas"
 )
 
 FunctionDoc( "Canvas.show", """Show a previously hidden canvas.""",
@@ -101,7 +93,9 @@ canvas.clear();""") ],
 
 FunctionDoc( "Canvas.setZoom", """Zooms a canvas by a magnifying factor.
 
-The content of the canvas is not redrawn (unlike a 'Canvas.setScale').""",
+The content of the canvas is not redrawn (unlike a 'Canvas.setScale').
+
+> A leftover that isn't applied everywhere: draw with a transform instead.""",
     SeesDocs( "Canvas.setCoordinates|Canvas.setSize|Canvas.setZoom|Canvas.setScale" ),
     [ExampleDoc("""var canvas = new Canvas(200, 400);
 canvas.setZoom(2);""")],
@@ -110,7 +104,7 @@ canvas.setZoom(2);""")],
     NO_Returns
 )
 
-FunctionDoc( "Canvas.setScale", "Set a canvas object to a certain scale.",
+FunctionDoc( "Canvas.setScale", "Scales a canvas.\n\n> A leftover that isn't applied everywhere: draw with a transform instead.",
     SeesDocs( "Canvas.setCoordinates|Canvas.setSize|Canvas.setZoom|Canvas.setScale" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
@@ -298,7 +292,7 @@ var list = document.canvas.getChildren(); // returns [canvas1, canvas3, canvas2]
 )
 
 FunctionDoc( "Canvas.getVisibleRect", "Get the outerbounds of the canvas in absolute coordinates.",
-    SeesDocs( "Canvas.translate|Canvas.getVisibleRect" ),
+    SeesDocs( "Canvas.getVisibleRect" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
     NO_Params,
@@ -318,15 +312,6 @@ canvas.setCoordinates(30, 50);
 //alternative way
 canvas.left = 30;
 canvas.top = 50;""") ],
-    IS_Dynamic, IS_Public, IS_Fast,
-    [ ParamDoc( "left", "Left point", "integer", NO_Default, IS_Obligated ),
-     ParamDoc( "right", "Right point", "integer", NO_Default, IS_Obligated ) ],
-    NO_Returns
-)
-
-FunctionDoc( "Canvas.translate", "Translate a canvas object.",
-    SeesDocs( "Canvas.translate|Canvas.getVisibleRect" ),
-    NO_Examples,
     IS_Dynamic, IS_Public, IS_Fast,
     [ ParamDoc( "left", "Left point", "integer", NO_Default, IS_Obligated ),
      ParamDoc( "right", "Right point", "integer", NO_Default, IS_Obligated ) ],
@@ -397,38 +382,6 @@ FunctionDoc( "Canvas.setContext", "Sets the canvas context.",
     NO_Returns
 )
 
-FieldDoc( "Canvas.position", """Set the coordinate model that is used for the drawing of the canvas layout.
-
-
-This may be any of:
-
-* 'absolute' Placement is relative to the top-left corner of the application window.
-* 'fixed' Placement is relative to the parent canvas but not affected by the scroll position of the parent.
-* 'inline' Placement is relative to the previous sibling. The canvas will be placed to the right of the previous sibling.
-* 'inline-break' Same as inline, but if the canvas does not fit inside his parent, the new canvas will be pushed bellow.
-* 'relative' Placement is relative to the parent-canvas.
-""",
-    NO_Sees,
-    [ExampleDoc("""var canvas = new Canvas(200, 400);
-var ctx = canvas.getContext("2d");
-document.canvas.add(canvas);
-
-ctx.fillStyle = "red";
-ctx.fillRect(0, 0, 100, 100);
-
-canvas.left = 100; // 100px relative to window.canvas
-canvas.top = 50; // 50px relative to window.canvas
-
-// at this stage, canvas is now positioned at (100,50) relative to its parent (window.canvas)
-
-canvas.position = "absolute";
-
-// at this stage, canvas is now positioned at (100,50) relative to the application window""")],
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "string",
-    "relative"
-)
-
 FieldDoc( "Canvas.width", """Get or set the width of the Canvas.",
 
 The operation is slow when the canvas' context is already instantiated with 'Canvas.getContext', because it needs to restructure several things internally.
@@ -488,7 +441,7 @@ FieldDoc( "Canvas.maxHeight", "Get or set the maximum height of the Canvas.",
 FieldDoc( "Canvas.left", """Get or set the position of the top-left corner of the canvas.
 
 The behavior depends on the value of the 'Canvas.position' property.""",
-    SeesDocs( "Canvas.position|Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.marginRight|Canvas.staticLeft|Canvas.staticRight" ),
+    SeesDocs( "Canvas.position|Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.marginRight" ),
     [ExampleDoc("""var canvas = new Canvas(200, 400);
 var ctx = canvas.getContext("2d");
 document.canvas.add(canvas);
@@ -504,7 +457,7 @@ canvas.left = 100;"""
 FieldDoc( "Canvas.right", """Get or set the position of the top-right corner of the canvas.
 
 The behavior depends on the value of the `Canvas.position` property.""",
-    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.marginRight|Canvas.staticLeft|Canvas.staticRight" ),
+    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.marginRight" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,
     "float",
@@ -514,7 +467,7 @@ The behavior depends on the value of the `Canvas.position` property.""",
 FieldDoc( "Canvas.top", """Get or set the top position of the top-left corner of the canvas.
 
 The behavior depends on the value of the `Canvas.position` property.""",
-    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.marginBottom|Canvas.staticTop|Canvas.staticBottom" ),
+    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.marginBottom" ),
     [ExampleDoc("""var canvas = new Canvas(200, 400);
 var ctx = canvas.getContext("2d");
 document.canvas.add(canvas);
@@ -530,7 +483,7 @@ canvas.top = 100;
 FieldDoc( "Canvas.bottom", """Get or set the bottom position of the canvas.
 
 The behavior depends on the value of the `Canvas.position` property.""",
-    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.marginBottom|Canvas.staticTop|Canvas.staticBottom" ),
+    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.marginBottom" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,
     "float",
@@ -711,54 +664,6 @@ The value must be between '0.0' and '1.0'.""",
     NO_Default
 )
 
-FieldDoc( "Canvas.staticLeft", "Get or set the static-left flag of the canvas.",
-    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.marginRight|Canvas.staticLeft|Canvas.staticRight" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
-    NO_Default
-)
-
-FieldDoc( "Canvas.staticRight", "Get or set the static-right flag of the canvas.",
-    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.marginRight|Canvas.staticLeft|Canvas.staticRight" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
-    NO_Default
-)
-
-FieldDoc( "Canvas.staticTop", "Get or set the static-right flag of the canvas.",
-    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.marginBottom|Canvas.staticBottom" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
-    NO_Default
-)
-
-FieldDoc( "Canvas.staticBottom", "Get or set the static-top flag of the canvas.",
-    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.marginBottom|Canvas.staticTop" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
-    NO_Default
-)
-
-FieldDoc( "Canvas.fluidHeight", "Get or set the fluid-height flag of the canvas.",
-    SeesDocs( "Canvas.fluidHeight|Canvas.fluidWidth" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
-    NO_Default
-)
-
-FieldDoc( "Canvas.fluidWidth", "Get or set the fluid-width flag of the canvas.",
-    SeesDocs( "Canvas.fluidHeight" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
-    NO_Default
-)
-
 FieldDoc( "Canvas.id", "Get or set the id for this canvas.",
     NO_Sees,
     NO_Examples,
@@ -768,7 +673,7 @@ FieldDoc( "Canvas.id", "Get or set the id for this canvas.",
 )
 
 FieldDoc( "Canvas.marginLeft", "Get or set the left margin for the canvas.",
-    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginRight|Canvas.staticLeft|Canvas.staticRight" ),
+    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginRight" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,
     "float",
@@ -776,7 +681,7 @@ FieldDoc( "Canvas.marginLeft", "Get or set the left margin for the canvas.",
 )
 
 FieldDoc( "Canvas.marginRight", "Get or set the right margin for the canvas.",
-    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginLeft|Canvas.staticLeft|Canvas.staticRight" ),
+    SeesDocs( "Canvas.left|Canvas.right|Canvas.marginLeft" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,
     "float",
@@ -784,29 +689,19 @@ FieldDoc( "Canvas.marginRight", "Get or set the right margin for the canvas.",
 )
 
 FieldDoc( "Canvas.marginTop", "Get or set the top margin for the canvas.",
-    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginBottom|Canvas.staticTop|Canvas.staticBottom" ),
+    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginBottom" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
+    "float",
     NO_Default
 )
 
 FieldDoc( "Canvas.marginBottom", "Get or set the bottom margin for the canvas.",
-    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop|Canvas.staticTop|Canvas.staticBottom" ),
+    SeesDocs( "Canvas.top|Canvas.bottom|Canvas.marginTop" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_ReadWrite,
-    "boolean",
+    "float",
     NO_Default
-)
-
-FunctionDoc( "Canvas.cursor", """Set the cursor for this canvas.
-
-The cursortype may be any of "default"|"arrow"|"beam"|"text"|"pointer"|"grabbing"|"drag"|"hidden"|"none"|"col-resize".""",
-    NO_Sees,
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_Fast,
-    [ ParamDoc( "type", "Cursor name", "string", NO_Default, IS_Obligated ) ],
-    NO_Returns
 )
 
 FieldDoc( "Canvas.clientWidth", """Get the clientWidth of this canvas.
@@ -860,24 +755,8 @@ FieldDoc( "Canvas.__visible", "Findout if the canvas will be displayed.",
     NO_Default
 )
 
-FieldDoc( "Canvas.contentWidth", "Get the contentWidth of this canvas.",
-    SeesDocs( "Canvas.innerHeight|Canvas.innerWidth|Canvas.contentHeight|Canvas.contentWidth" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_Readonly,
-    "integer",
-    NO_Default
-)
-
-FieldDoc( "Canvas.contentHeight", "Get the contentHeight of this canvas.",
-    SeesDocs( "Canvas.innerHeight|Canvas.innerWidth|Canvas.contentHeight|Canvas.contentWidth" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_Readonly,
-    "integer",
-    NO_Default
-)
-
 FieldDoc( "Canvas.innerWidth", "Get the innerWidth of this canvas.",
-    SeesDocs( "Canvas.innerHeight|Canvas.innerWidth|Canvas.contentHeight|Canvas.contentWidth" ),
+    SeesDocs( "Canvas.innerHeight|Canvas.innerWidth" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Readonly,
     "integer",
@@ -885,7 +764,7 @@ FieldDoc( "Canvas.innerWidth", "Get the innerWidth of this canvas.",
 )
 
 FieldDoc( "Canvas.innerHeight", "Get the innerHeight of this canvas.",
-    SeesDocs( "Canvas.innerHeight|Canvas.innerWidth|Canvas.contentHeight|Canvas.contentWidth" ),
+    SeesDocs( "Canvas.innerHeight|Canvas.innerWidth" ),
     NO_Examples,
     IS_Dynamic, IS_Public, IS_Readonly,
     "integer",
@@ -932,19 +811,183 @@ FieldDoc( "Canvas.__outofbound", "Findout if the canvas is out of bound.",
     NO_Default
 )
 
-FieldDoc( "Canvas.inherrit", "Object instance of CanvasInherrit class.",
-    SeesDocs( "Canvas|CanvasInherrit" ),
-    NO_Examples,
-    IS_Dynamic, IS_Public, IS_Readonly,
-    "CanvasInherrit",
+FieldDoc( "Canvas.position", """Where the canvas is placed. This may be any of:
+
+* `"relative"` Out of the flow: placed by `left` and `top` in its parent.
+* `"absolute"` Out of the flow: placed by `left` and `top` in the window, whatever its parent is, and not clipped by its parents.
+* `"fixed"` In the flow of its parent, but not moved when the parent scrolls.
+* anything else: in the flow of its parent, as the flexbox properties say. It then reads `"default"`.""",
+    SeesDocs( "Canvas.left|Canvas.top|Canvas.flexDirection|Canvas.setLayout" ),
+    [ExampleDoc("""var canvas = new Canvas(200, 400);
+document.canvas.add(canvas);
+
+canvas.position = "relative";
+canvas.left = 100; // 100 points from the left of its parent
+canvas.top = 50;
+
+canvas.position = "absolute"; // the same, from the left of the window""")],
+    IS_Dynamic, IS_Public, IS_ReadWrite,
+    "string",
+    "default"
+)
+
+FieldDoc( "Canvas.cursor", """The cursor shown when the mouse is over the canvas. A canvas without cursor has the one of its parent.
+
+This may be any of `"default"`, `"text"`, `"pointer"`, `"grab"`, `"grabbing"`, `"crosshair"`, `"col-resize"`, `"row-resize"`, `"ew-resize"`, `"ns-resize"`, `"w-resize"`, `"e-resize"`, `"n-resize"`, `"s-resize"`, `"none"`.""",
+    NO_Sees,
+    [ExampleDoc("""canvas.cursor = "pointer";""")],
+    IS_Dynamic, IS_Public, IS_ReadWrite,
+    "string",
     NO_Default
 )
+
+# {{{ Layout: the properties of flexbox (docs/apps/native/canvas.md)
+
+LAYOUT = "Canvas.position|Canvas.flexDirection|Canvas.justifyContent|Canvas.alignItems|Canvas.flexGrow|Canvas.gap|Canvas.setLayout"
+ALIGN = '`"flex-start"`, `"center"`, `"flex-end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"`, `"space-evenly"` or `"auto"`.'
+
+for name, typed, default, description in [
+    ("display", "string", "flex", '`"none"` takes the canvas out of the layout, anything else puts it back.'),
+    ("flexDirection", "string", "column", 'The direction the children are laid out in: `"row"`, `"column"`, `"row-reverse"` or `"column-reverse"`.'),
+    ("flexWrap", "string", "nowrap", 'Whether the children go on several lines: `"nowrap"`, `"wrap"` or `"wrap-reverse"`.'),
+    ("justifyContent", "string", "flex-start", 'How the children share the room of their line: `"flex-start"`, `"center"`, `"flex-end"`, `"space-between"`, `"space-around"` or `"space-evenly"`.'),
+    ("alignItems", "string", "stretch", "How the children are aligned across their line: " + ALIGN),
+    ("alignSelf", "string", "auto", "How the canvas is aligned in its parent, in place of the `alignItems` of the parent: " + ALIGN),
+    ("alignContent", "string", "flex-start", "How the lines are aligned when there are several: " + ALIGN),
+    ("flexGrow", "float", "0", "The share of the free room of its line the canvas takes."),
+    ("flexShrink", "float", "0", "The share of what is missing in its line the canvas gives up."),
+    ("flexBasis", "float|string", "auto", 'The size of the canvas along its line before it grows or shrinks, or `"auto"`.'),
+    ("aspectRatio", "float", NO_Default, "The width for a height of 1, at least 0.1. `null` unsets it."),
+    ("gap", "float|string", NO_Default, 'The room between the children, in points or as a percentage (`"10%"`). `undefined` unsets it.'),
+    ("rowGap", "float|string", NO_Default, "The room between the lines. See `Canvas.gap`."),
+    ("columnGap", "float|string", NO_Default, "The room between the columns. See `Canvas.gap`."),
+]:
+    FieldDoc( "Canvas." + name, description,
+        SeesDocs( LAYOUT ),
+        [ExampleDoc("""var bar = new Canvas(400, 40);
+bar.flexDirection = "row";
+bar.gap = 8;
+bar.alignItems = "center";
+
+var button = new Canvas(80, 24), field = new Canvas(undefined, 24);
+field.flexGrow = 1; // takes what the button leaves
+bar.add(field);
+bar.add(button);
+document.canvas.add(bar);""")] if name == "flexDirection" else NO_Examples,
+        IS_Dynamic, IS_Public, IS_ReadWrite, typed, default )
+
+for side in [ "Left", "Right", "Top", "Bottom" ]:
+    FieldDoc( "Canvas.padding" + side, "Room between the " + side.lower() + ' of the canvas and its children, in points or as a percentage (`"10%"`).',
+        SeesDocs( "Canvas.paddingLeft|Canvas.paddingRight|Canvas.paddingTop|Canvas.paddingBottom|Canvas.margin" + side ), NO_Examples,
+        IS_Dynamic, IS_Public, IS_ReadWrite, "float|string", NO_Default )
+
+FunctionDoc( "Canvas.setLayout", """Gives the canvas a whole layout, with the names and the meanings of CSS.
+
+Every property is set: one that isn't given goes back to its initial value. Don't mix it with the layout properties of the canvas (`Canvas.flexDirection`...).""",
+    SeesDocs( "Canvas.setLayoutLength|Canvas.setLayoutPosition|Canvas.setBox" ),
+    [ExampleDoc("""canvas.setLayout({ flexDirection: "row", width: "100%", paddingLeft: 12, marginTop: "auto" });
+other.setLayout(canvas); // the same one""")],
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "style", "`position`, `display`, `boxSizing`, `overflow`, the properties of flexbox, the sizes, `top`, `right`, `bottom`, `left`, `margin*`, `padding*` and `border*Width`. Or another canvas, whose layout is copied", "Object|Canvas", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "Canvas.setLayoutLength", "Changes one length of a layout given by `setLayout()`, which costs much less than giving it again: for animations.",
+    SeesDocs( "Canvas.setLayout|Canvas.setLayoutPosition" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "which", "0 `top`, 1 `right`, 2 `bottom`, 3 `left`, 4 `width`, 5 `height`, 6 `minWidth`, 7 `minHeight`, 8 `maxWidth`, 9 `maxHeight`", "integer", NO_Default, IS_Obligated ),
+      ParamDoc( "value", "As in `setLayout()`", "float|string", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "Canvas.setLayoutPosition", "Changes `left` and `top` of a layout given by `setLayout()`: for animations.",
+    SeesDocs( "Canvas.setLayout|Canvas.setLayoutLength" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "left", "Left, in points", "float", NO_Default, IS_Obligated ),
+      ParamDoc( "top", "Top, in points", "float", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FunctionDoc( "Canvas.getDimensions", """The size and the place the last layout gave to the canvas.
+
+The layout is made once per frame: the values are `NaN` before the first one, and the ones of the last frame after a change.""",
+    SeesDocs( "Canvas.layoutWidth|Canvas.layoutHeight|Canvas.layoutLeft|Canvas.layoutTop|Canvas.getVisibleRect" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast, NO_Params,
+    ReturnDoc( "dimensions", ObjectDoc([("width", "Width", "float"),
+                                        ("height", "Height", "float"),
+                                        ("left", "Left in the parent", "float"),
+                                        ("top", "Top in the parent", "float"),
+                                        ("aleft", "Left in the window", "float"),
+                                        ("atop", "Top in the window", "float")]))
+)
+
+for name, what in [ ("layoutWidth", "width"), ("layoutHeight", "height"), ("layoutLeft", "left in the parent"), ("layoutTop", "top in the parent") ]:
+    FieldDoc( "Canvas." + name, "The " + what + " the last layout gave to the canvas, as `getDimensions()` says, without making an object.",
+        SeesDocs( "Canvas.getDimensions" ), NO_Examples,
+        IS_Dynamic, IS_Public, IS_Readonly, "float", NO_Default )
+
+# }}}
+
+FunctionDoc( "Canvas.requestPaint", """Asks for a `paint` event before the canvas is next drawn.
+
+A canvas that isn't displayed gets it once it is: an animation that asks for its next step from its `paint` listener stops by itself when the canvas is hidden.""",
+    SeesDocs( "Canvas.paint|Canvas.ownSurface|Canvas.clear" ),
+    [ExampleDoc("""var canvas = new Canvas(100, 100);
+canvas.ownSurface = false;
+
+var ctx = canvas.getContext("2d"), color = "red";
+canvas.addEventListener("paint", function() {
+    canvas.clear();
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 100, 100);
+});
+document.canvas.add(canvas);
+
+color = "blue";
+canvas.requestPaint();""")],
+    IS_Dynamic, IS_Public, IS_Fast, NO_Params, NO_Returns
+)
+
+EventDoc( "Canvas.paint", "Event fired during a frame, before the canvas is drawn, when it has to be painted: the first time it's displayed, after its size changed and after `requestPaint()`.",
+    SeesDocs( "Canvas.requestPaint" ), NO_Examples, NO_Params )
+
+EventDoc( "Canvas.mount", "Event fired when `add()` puts the canvas in a parent.",
+    SeesDocs( "Canvas.add" ), NO_Examples, NO_Params )
+
+EventDoc( "Canvas.drag", "Event fired on the canvas the button was pressed on, while the mouse moves with the button held.",
+    SeesDocs( "Canvas.dragstart|Canvas.dragend" ), NO_Examples, NO_Params )
+
+EventDoc( "Canvas.scroll", "Event fired before a canvas that is scrollable is scrolled by the wheel or the trackpad. `preventDefault()` cancels the scroll.",
+    SeesDocs( "Canvas.scrollable|Canvas.mousewheel" ), NO_Examples,
+    [ ParamDoc( "event", "Event object", ObjectDoc([ ("x", "Horizontal position of the mouse", "integer"),
+                                                     ("y", "Vertical position of the mouse", "integer"),
+                                                     ("relX", "Horizontal distance", "float"),
+                                                     ("relY", "Vertical distance", "float"),
+                                                     ("velocityX", "Horizontal speed", "float"),
+                                                     ("velocityY", "Vertical speed", "float"),
+                                                     ("state", "0 the gesture starts, 1 it moves, 2 it ends", "integer") ]) ) ]
+)
+
+FunctionDoc( "Canvas.addSubCanvas", "The same as `Canvas.add()`.",
+    SeesDocs( "Canvas.add" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    [ ParamDoc( "canvas", "The canvas to add", "Canvas", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FieldDoc( "Canvas.idx", "A number no other canvas has.",
+    SeesDocs( "Canvas.id|NidiumDocument.getCanvasByIdx" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_Readonly, "integer", NO_Default )
+
+FieldDoc( "Canvas.windowDrag", "Whether a press of the mouse on the canvas moves the window, for a window without title bar. `null`: what its parent says.",
+    SeesDocs( "Window.dragsWindowAt" ), NO_Examples,
+    IS_Dynamic, IS_Public, IS_ReadWrite, "boolean", "null" )
 
 ConstructorDoc( "Canvas", """Constructs a canvas instance.
 
 The new canvas is orphaned and doesn't belong to the view hierarchy until added as a child to the root hierarchy.
 A canvas will not be displayed until it is a descendent of the root canvas (`document.canvas`).""",
-    SeesDocs( "CanvasInherrits|document.canvas" ),
+    SeesDocs( "document.canvas" ),
     [ExampleDoc("""// Create a new 200x100 canvas (logical pixels)
 var myCanvas = new Canvas(200, 100);
 // At this stage, myCanvas is an orphaned canvas.
@@ -984,8 +1027,8 @@ EventDoc("Canvas.change", "Callback for change events.\n\nChange event are fired
 baseMouseEventObject = [
     ("x",       "Horizontal cursor position", "integer"),
     ("y",       "Vertical cursor position", "integer"),
-    ("clientX", "??", "integer"),
-    ("clientY", "??", "integer"),
+    ("clientX", "The same as `x`", "integer"),
+    ("clientY", "The same as `y`", "integer"),
     ("layerX",  "Horizontal cursor position relative to the canvas", "integer"),
     ("layerY",  "Vertical cursor position relative to the canvas", "integer"),
     ("target",  "`Canvas` where the event is taking place", "Canvas")

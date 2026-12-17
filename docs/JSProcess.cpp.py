@@ -105,4 +105,10 @@ FunctionDoc( "NidiumProcess.cwd", "Get the current working directory.",
     ReturnDoc( "The current path", "string" )
 )
 
-
+FunctionDoc( "NidiumProcess.shutdown", "Stops the event loop: the process ends once the current script returns, with the code 1. `exit()` chooses the code.",
+    SeesDocs( "NidiumProcess.exit|global.process" ),
+    NO_Examples,
+    IS_Dynamic, IS_Public, IS_Fast,
+    NO_Params,
+    NO_Returns
+)

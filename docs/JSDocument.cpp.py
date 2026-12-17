@@ -9,15 +9,7 @@ NamespaceDoc( "NidiumDocument", """Document class.
 It is not possible to create an instance of this class. 'global.document' is already available.""",
     SeesDocs( "Window|Canvas|NidiumDocument|global.document|global.window" ),
     NO_Examples,
-    products=["Server"]
-)
-
-FunctionDoc( "NidiumDocument.parse", "Parses a NML string and sets this as a document.",
-    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.loadFont" ),
-    NO_Examples,
-    IS_Static, IS_Public, IS_Fast,
-    [ ParamDoc( "ast", "A NML string", "string", NO_Default, IS_Obligated ) ],
-    ReturnDoc( "A document instance", "NidiumDocument" )
+    products=["Frontend"]
 )
 
 FunctionDoc( "NidiumDocument.getCanvasById", "Select an canvas element for further manipulation.",
@@ -51,10 +43,11 @@ A frame that is drawn only draws the parts of the window that changed, when the 
                                       ("drawn", "The ones of them that drew the window", "integer"),
                                       ("partial", "The ones of them that only drew a part of the window", "integer"),
                                       ("pixels", "The pixels drawn by all the frames", "integer"),
+                                      ("backdrops", "How many times what is behind a canvas was filtered for its `BackgroundEffect`", "integer"),
                                       ("mismatches", "With `NIDIUM_VERIFY_REDRAW=1`: the frames whose window wasn't the one a full redraw gives", "integer")]))
 )
 
-FunctionDoc( "NidiumDocument.getPasteBuffer", "Get the content of the paste buffer.",
+FunctionDoc( "NidiumDocument.setPasteBuffer", "Puts a text in the clipboard of the system.",
     SeesDocs( "global.document|NidiumDocument.getPasteBuffer|NidiumDocument.setPasteBuffer" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
@@ -62,12 +55,12 @@ FunctionDoc( "NidiumDocument.getPasteBuffer", "Get the content of the paste buff
     NO_Returns
 )
 
-FunctionDoc( "NidiumDocument.setPasteBuffer", "Set the content of the paste buffer.",
+FunctionDoc( "NidiumDocument.getPasteBuffer", "The text of the clipboard of the system.",
     SeesDocs( "global.document|NidiumDocument.getPasteBuffer|NidiumDocument.setPasteBuffer" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
     NO_Params,
-    ReturnDoc( "Paste buffer contents", "string")
+    ReturnDoc( "The text, or null when there is none", "string", nullable=True )
 )
 
 FunctionDoc( "NidiumDocument.showFPS", "Display the number of frames per second.",
@@ -81,16 +74,16 @@ document.showFPS(true);
     NO_Returns
 )
 
-FunctionDoc( "NidiumDocument.run", "Run the application.",
+FunctionDoc( "NidiumDocument.run", "Stops the application and starts the one of another NML file.",
     SeesDocs( "global.document|NidiumDocument.showFPS|NidiumDocument.run" ),
     NO_Examples,
     IS_Static, IS_Public, IS_Fast,
-    [ ParamDoc( "location", "Location", "string", NO_Default, IS_Obligated ) ],
+    [ ParamDoc( "location", "The NML file", "string", NO_Default, IS_Obligated ) ],
     NO_Returns
 )
 
 FunctionDoc( "NidiumDocument.loadFont", "Load a certain font.",
-    SeesDocs( "global.document|NidiumDocument.parse|NidiumDocument.loadFont" ),
+    SeesDocs( "global.document|NidiumDocument.parseNML|NidiumDocument.loadFont" ),
     [ExampleDoc("""document.loadFont({
     file: "private://assets/fonts/onesize.ttf",
     name: "OneSize"
@@ -104,3 +97,46 @@ FunctionDoc( "NidiumDocument.loadFont", "Load a certain font.",
     ReturnDoc( "success", "boolean" )
 )
 
+FunctionDoc( "NidiumDocument.parseNML", "The tree of a string of NML, as nidium reads the `<layout>` of an application (it's XML). Nothing is displayed.",
+    SeesDocs( "global.document|NidiumDocument.run" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Fast,
+    [ ParamDoc( "nml", "The markup", "string", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "The elements, each with its children", "[Object]" )
+)
+
+FunctionDoc( "NidiumDocument.addToRootCanvas", """Adds a canvas to the window.
+
+Keep a reference to it: a canvas of the window that nothing refers to is collected, and disappears.""",
+    SeesDocs( "Canvas.add|NidiumDocument.canvas" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Fast,
+    [ ParamDoc( "canvas", "The canvas", "Canvas", NO_Default, IS_Obligated ) ],
+    NO_Returns
+)
+
+FieldDoc( "NidiumDocument.canvas", "The root canvas: a canvas that fills the window and follows its size, to add others to. Only in an application without the DOM (`<application dom=\"none\">`).",
+    SeesDocs( "Canvas|Canvas.add" ),
+    [ExampleDoc("""document.canvas.add(new Canvas(200, 100));""")],
+    IS_Static, IS_Public, IS_Readonly,
+    "Canvas",
+    NO_Default
+)
+
+FunctionDoc( "NidiumDocument.getCanvasByIdx", "The canvas that has a number.",
+    SeesDocs( "Canvas.idx|NidiumDocument.getCanvasById" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Fast,
+    [ ParamDoc( "idx", "The `idx` of the canvas", "integer", NO_Default, IS_Obligated ) ],
+    ReturnDoc( "The canvas or null", "Canvas", nullable=True )
+)
+
+FunctionDoc( "NidiumDocument.toDataArray", "What the window shows, as a PNG.",
+    SeesDocs( "NidiumDocument.getScreenData|Canvas.toDataURL" ),
+    NO_Examples,
+    IS_Static, IS_Public, IS_Slow,
+    NO_Params,
+    ReturnDoc( "The picture", ObjectDoc([("width", "Width in pixels", "integer"),
+                                         ("height", "Height in pixels", "integer"),
+                                         ("data", "The bytes of the PNG", "Uint8ClampedArray")]) )
+)
