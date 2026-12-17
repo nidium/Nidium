@@ -6,6 +6,7 @@
     {"title": "Graphics", "folder": "graphics", "pages": ["canvas", "text", "window", "webgl", "webgpu", "style", "display"]},
     {"title": "Media", "folder": "media", "pages": ["audio", "video"]},
     {"title": "System", "folder": "system", "pages": ["modules", "system", "files", "network"]},
+    {"title": "Native code", "folder": "native", "pages": ["write-native-code", "types-and-memory", "callbacks-and-threads"]},
     {"title": "Misc", "folder": "misc", "pages": ["building", "contributing", "reinventing-the-wheel"]},
     {"title": "Internals", "folder": "internals", "pages": ["classmapper", "logging", "rooting"]}
   ],
@@ -22,6 +23,7 @@
     {"title": "Style and display", "folder": "style", "pages": ["stylenode", "stylerules", "displaytree", "displaynode", "displaystyle"]},
     {"title": "Audio and video", "folder": "media", "pages": ["audio", "audiocontext", "audionode", "audionodelink", "audioinput", "video"]},
     {"title": "Network", "folder": "network", "pages": ["http", "httpserver", "httprequest", "httpserverresponse", "websocket", "websocketserver", "websocketclientconnection", "socket", "socketclientconnection"]},
-    {"title": "Files and data", "folder": "files", "pages": ["file", "fs", "stream", "db"]}
+    {"title": "Files and data", "folder": "files", "pages": ["file", "fs", "stream", "db"]},
+    {"title": "Native code", "folder": "native", "pages": ["ctypes"]}
   ]
 }

@@ -27,7 +27,7 @@ There is none of the browser's, on purpose: a nidium application is a program th
 
 - **No sandbox.** An application reads and writes any file the user can (`user://` is the home directory,
   `system://` the root of the disk, see [Files and storage](../system/files.md)), and can even call C libraries
-  through `ctypes` (see [Globals and threads](../system/system.md#native-code-ctypes)).
+  through `ctypes` (see [Write native code](../native/write-native-code.md)).
 - **No same-origin policy, no CORS.** `HTTP` requests go to any host with any headers; nothing checks
   `Access-Control-Allow-Origin`. `location.origin` is `"null"`.
 - **Raw sockets and servers.** An application can open TCP and UDP sockets, and listen: `HTTPServer`,

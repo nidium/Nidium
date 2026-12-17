@@ -19,7 +19,7 @@ that an application can see. Files are in [Files and storage](files.md), the net
 - [Modules](#modules)
 - [Thread](#thread)
 - [VM](#vm)
-- [Native code: ctypes](#native-code-ctypes)
+- [Native code](#native-code)
 - [Errors](#errors)
 - [Garbage collection](#garbage-collection)
 - [Pitfalls](#pitfalls)
@@ -72,7 +72,7 @@ Native, and available everywhere (inside a `Thread`, only `URL`, `URLSearchParam
 | `global`, `self`, `window` | the global object |
 
 Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `crypto` (no `crypto.getRandomValues()` nor
-`randomUUID()`: see [ctypes](#native-code-ctypes) for random bytes of the system), `localStorage`, `Worker`,
+`randomUUID()`: see [Write native code](../native/write-native-code.md#calling-the-system) for random bytes), `localStorage`, `Worker`,
 `Buffer`, `EventSource`. See
 [Coming from the browser](../getting-started/from-the-browser.md) for what replaces them. Every application, with
 `<application dom="none">` too, also has `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,
@@ -225,33 +225,10 @@ compartment: the globals of the application aren't visible, and what the code de
 `filename` and `lineOffset` (for the messages and stack traces), `debugger` (sandbox only). Returns the value of
 the last expression. A sandbox isolates names, not resources: it's not a security boundary for hostile code.
 
-## Native code: ctypes
+## Native code
 
-`ctypes` (js-ctypes, the FFI of SpiderMonkey) is a global: an application can open a shared library and call its
-C functions.
-
-```javascript
-import OS from "OS";
-
-const libc = ctypes.open(OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6");
-const getpid = libc.declare("getpid", ctypes.default_abi, ctypes.int32_t);
-getpid();
-```
-
-It's the same API as in old Firefox extensions (`ctypes.int32_t`, `StructType`, `PointerType`...). A wrong
-declaration crashes the process.
-
-Random bytes for secrets, since there is no `crypto.getRandomValues()` (reading `/dev/urandom` with `File`
-doesn't work, see [Files and storage](files.md#pitfalls)):
-
-```javascript
-// macOS; on Linux, getrandom(buf, size, 0) of libc.so.6 does the same
-const libc = ctypes.open("libSystem.dylib");
-const fill = libc.declare("arc4random_buf", ctypes.default_abi, ctypes.void_t, ctypes.voidptr_t, ctypes.size_t);
-const buf = new (ctypes.uint8_t.array(16))();
-fill(buf.address(), 16);
-const bytes = Uint8Array.from({ length: 16 }, (_, i) => buf[i]);
-```
+An application can open a shared library and call its functions, without a binding to write: see
+[Write native code](../native/write-native-code.md).
 
 ## Errors
 

@@ -76,10 +76,11 @@ list.addEventListener("click", (event) => {
 Events go down to their target and back up, as on the web, with the same options (`once`, `capture`, `signal`). Setting
 `element.onclick = fn` works too. An `onclick="…"` attribute does nothing: it isn't compiled.
 
-What an element does by itself comes after the listeners, unless one of them calls `preventDefault()`: a box is checked, a
-form is submitted, a label clicks its control. A link does nothing, as there are no pages to go to.
+What an element does by itself comes after the listeners, unless one of them calls `preventDefault()`: a box is
+checked, a form is submitted, a label clicks its control. A link does nothing, as there are no pages to go to.
 
-See [`EventTarget`](../../api/dom/eventtarget.md) and [`Event`](../../api/dom/event.md), which lists the classes of events.
+See [`EventTarget`](../../api/dom/eventtarget.md) and [`Event`](../../api/dom/event.md), which lists the classes of
+events.
 
 ## The mouse
 
@@ -103,8 +104,8 @@ handle.addEventListener("pointerdown", (down) => {
 
 Three things differ from a browser:
 
-- **The modifier keys are always false** on the events of the mouse. If a click depends on Shift, follow it with `keydown`
-  and `keyup`.
+- **The modifier keys are always false** on the events of the mouse. If a click depends on Shift, follow it with
+  `keydown` and `keyup`.
 - **Canceling `wheel` doesn't stop the scrolling**: nidium scrolls the boxes itself.
 - There are no touch events, no drag and drop, and no `setPointerCapture()`.
 
@@ -136,8 +137,8 @@ field.
 
 ## The window
 
-`window` is the one of the web (`matchMedia()`, `getComputedStyle()`, `location`...) and the one of nidium (its size, its
-title, its dialogs) at once:
+`window` is the one of the web (`matchMedia()`, `getComputedStyle()`, `location`...) and the one of nidium (its size,
+its title, its dialogs) at once:
 
 ```js
 window.title = "Notes";

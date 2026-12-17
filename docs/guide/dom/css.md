@@ -5,7 +5,8 @@ title: CSS
 # CSS
 
 How an application is styled. Stylesheets work as on the web: the cascade, variables, nesting, layers, media queries.
-What is drawn has limits: the layout is flexbox only, and nothing is animated nor transformed by CSS. Every property that is applied is in the [reference](../../api/dom/css-properties.md).
+What is drawn has limits: the layout is flexbox only, and nothing is animated nor transformed by CSS. Every property
+that is applied is in the [reference](../../api/dom/css-properties.md).
 
 - [Adding styles](#adding-styles)
 - [What works](#what-works)
@@ -99,8 +100,8 @@ flexbox take what is left:
 ## Colors
 
 Any notation: `#3fbdb9`, `rgb()`, `hsl()`, `oklch()`, `color-mix()`, names, `currentcolor`, and the ones of the system
-(`canvas`, `highlight`, `accentcolor`...). An alpha comes last, also in `#rrggbbaa`. Relative colors (`rgb(from …)`) aren't
-read.
+(`canvas`, `highlight`, `accentcolor`...). An alpha comes last, also in `#rrggbbaa`. Relative colors (`rgb(from …)`)
+aren't read.
 
 `light-dark()` always gives the first color: nidium doesn't know the appearance of the system yet. Put a class on the
 root element to have a dark theme:
@@ -121,9 +122,9 @@ They are evaluated again when the window is resized:
 }
 ```
 
-A query can ask for `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display). The
-other ones have a fixed answer: `prefers-color-scheme` is `light`, `prefers-reduced-motion` is `no-preference`, `hover` is
-`hover` and `pointer` is `fine`. The media is `screen`.
+A query can ask for `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display).
+The other ones have a fixed answer: `prefers-color-scheme` is `light`, `prefers-reduced-motion` is `no-preference`,
+`hover` is `hover` and `pointer` is `fine`. The media is `screen`.
 
 From a script, use [`matchMedia()`](../../api/dom/mediaquerylist.md).
 
@@ -135,8 +136,8 @@ ball.style.left = `${x}px`;                            // a value that moves: th
 document.documentElement.style.setProperty("--accent", "tomato");
 ```
 
-Elements that match the same rules share their style, which is what makes thousands of them cheap. So prefer classes, and
-keep `element.style` for what is different for each element, or changes at each frame.
+Elements that match the same rules share their style, which is what makes thousands of them cheap. So prefer classes,
+and keep `element.style` for what is different for each element, or changes at each frame.
 
 Adding a stylesheet computes every style again: add them at the start.
 
@@ -150,5 +151,5 @@ See [`CSSStyleDeclaration`](../../api/dom/cssstyledeclaration.md) and [`CSSStyle
 - A page made for a browser can look wrong without any error: look for what is [not applied](#what-doesnt).
 - Only the first radius of `border-radius` is used, for the four corners.
 - `dashed` and `dotted` borders are drawn `solid`.
-- A `<style>` in the `<layout>` is in an XML file: write `&lt;` for a `<`, as in `(width &lt; 600px)`, or put it in a `.css`
-  file.
+- A `<style>` in the `<layout>` is in an XML file: write `&lt;` for a `<`, as in `(width &lt; 600px)`, or put it in a
+  `.css` file.

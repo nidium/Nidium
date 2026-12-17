@@ -61,7 +61,11 @@ UNDOCUMENTED = {
     # what the display of the DOM asks
     "DisplayNode": {"itemOf", "needsScript", "placeAtom", "setCanvas", "setIntrinsicSize", "styleSerial"},
     "DisplayTree": {"takeChanged"},
+    "ctypes": {"CType", "CData", "prototype", "field", "call", "apply", "getRuntime"},
 }
+
+# Pages whose small members are named in their text, in a table or in the signature of another one
+IN_TEXT = {"ctypes"}
 
 # Members the probe can't see: they are only on some instances (class: names)
 UNSEEN = {
@@ -124,6 +128,7 @@ for (const name of globals) {
     if (typeof value == "function") members[name] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
     else if (typeof value == "object") members[name] = all(value);
 }
+const OS = (await import("OS")).default;
 for (const name of ["OS", "VM", "DB"]) {
     const value = (await import(name)).default;
     members[`module ${name}`] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
@@ -138,6 +143,11 @@ if (globalThis.Canvas) {
     members.AudioNode = ["source", "custom", "custom-source", "gain", "delay", "target"]
         .flatMap((type) => all(dsp.createNode(type, 2, 2)));
 }
+// The functions of ctypes, and what its types, its values and its libraries have
+members.ctypes = [...new Set([ctypes, ctypes.open(`lib${OS.platform == "mac" ? "System.dylib" : "c.so.6"}`), ctypes.int,
+    new ctypes.StructType("S"), ctypes.int.ptr, ctypes.int.array(2), ctypes.FunctionType(ctypes.default_abi, ctypes.int, []),
+    ctypes.int.ptr(), ctypes.int.array(2)(), new (new ctypes.StructType("S", [{ field: ctypes.int }]))(),
+    ctypes.CDataFinalizer.prototype, ctypes.Int64].flatMap(all))];
 console.log("@@" + JSON.stringify({ globals, members }) + "@@");
 setTimeout(() => { globalThis.quit ? quit() : process.exit(0) }, 100);
 """
@@ -240,9 +250,14 @@ def reference(problems):
             entry = heading.replace("\\", "").replace("()", "").split(".")[-1]
             if after != "```ts":
                 problems.append("%s.%s: no signature" % (name, entry))
-            if section not in OTHER_SECTIONS and not heading.startswith("new "):
+            if section not in OTHER_SECTIONS and not heading.startswith("new ") and heading != "Numbers":
                 entries.add(entry)
         classes[name] = entries
+        if name in IN_TEXT:
+            blocks = re.findall(r"^```ts\n(.*?)^```$", text, re.M | re.S)
+            prose = re.sub(r"^```.*?^```$", "", text, flags=re.M | re.S)
+            words = re.findall(r"\w+", " ".join(re.findall(r"`([^`]+)`", prose) + blocks))
+            UNDOCUMENTED.setdefault(name, set()).update(words)
     return classes
 
 
@@ -312,7 +327,7 @@ def main():
     documented = reference(problems)
 
     for name, entries in sorted(documented.items()):
-        if name in NOT_CLASSES or name == "Globals" or standard.match(name) and name != "navigator":
+        if name in NOT_CLASSES or name == "Globals" or standard.match(name) and name not in ("navigator", "ctypes"):
             continue
         found = members.get(RUNTIME.get(name, name))
         if found is None:

@@ -99,6 +99,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [Network](guide/system/network.md) | `Socket`, `HTTP`, `HTTPServer`, `WebSocket`, TLS |
 | [Files and storage](guide/system/files.md) | `File`, `fs`, `Stream`, `DB`, paths and schemes |
 | [Globals and threads](guide/system/system.md) | globals, web APIs, `process`, `OS`, `Thread`, `VM`, modules |
+| [Write native code](guide/native/write-native-code.md) | calling C, C++, Rust, Swift and the libraries of the system |
 | [The standard DOM](guide/dom/overview.md) | the standard DOM: overview and map of its pages |
 
 ## Ten things to know before writing code

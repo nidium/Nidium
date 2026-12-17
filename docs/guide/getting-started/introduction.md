@@ -8,12 +8,33 @@ description: "JavaScript applications with their own window and their own GPU re
 nidium runs applications written in JavaScript, without a browser. It opens its own window and draws it with **its own
 rendering engine**, on the GPU. There is no webview, and no widget of the system.
 
-You write applications as you would for the web: HTML, CSS and modern JavaScript, with React or Vue if you like. Or you
-draw everything yourself, on canvases with 2D, WebGL or WebGPU contexts. Either way you also have what a browser
-doesn't give: files, sockets, threads, native libraries.
+You write applications as you would for the web: HTML, CSS and modern JavaScript, with React or Vue if you like. You
+also have what a browser doesn't give: the layers the DOM itself is made with, files, sockets, threads, [native
+libraries](../native/write-native-code.md).
 
-An application is a directory with an `.nml` file, which says what its window, its scripts and its layout are, and nidium
-is the program that runs it.
+An application is a directory with an `.nml` file, which says what its window, its scripts and its layout are, and
+nidium is the program that runs it.
+
+## Below the DOM
+
+In a browser, an interface is made of elements, and what makes them appear is out of reach: the layout, the text, the
+composition of the window. When CSS can't do something, what is left is a `<canvas>`, where you start again from pixels.
+
+In nidium the DOM is a library, written in JavaScript on top of native parts. Your application can use the same ones:
+
+| | What it gives you |
+|---|---|
+| [Canvases](../graphics/canvas.md) | The window is a tree of canvases, composed on the GPU. Each has its place in a flexbox layout, its scrolling, its opacity and its mouse events. It shows what you draw in 2D, with WebGL or with WebGPU, or a box that nidium paints: a background, borders, shadows. What is behind it can be blurred, or go through your shader |
+| [The display tree](../graphics/display.md) | Elements and texts with a style, without a document. nidium lays them out, paints them, and follows your changes, with no JavaScript to run at each frame |
+| [Paragraphs](../graphics/text.md) | A rich text is an object. Ask it for its lines, the place of a character, the caret, or which letter is under the mouse: what an editor needs |
+| [Style nodes](../graphics/style.md) | The selectors of CSS and the order of its rules, for any tree of yours |
+
+So you choose the level for each part of an application, and they share the same window. Take React for the settings,
+canvases for a timeline where you decide what is drawn and when, a WebGPU scene in a `<canvas>` between the two. Or
+write your own framework: nothing the DOM does is reserved to it.
+
+Whatever the level, nidium does the same work under it: the window is only drawn when something changed, and on macOS
+only the parts that did.
 
 ## What it's made of
 
@@ -40,8 +61,8 @@ the main platform, Linux has less (no WebGPU, WebGL 1 only).
 
 These guides are written for people and for agents: each page says what exists, what it costs, and what doesn't exist.
 Give your agent [llms.txt](https://www.nidium.org/llms.txt), the list of the pages, or
-[llms-full.txt](https://www.nidium.org/llms-full.txt), all of them in one file. Each page is also a markdown file: see its
-"Copy page" button.
+[llms-full.txt](https://www.nidium.org/llms-full.txt), all of them in one file. Each page is also a markdown file: see
+its "Copy page" button.
 
 An application can be run and checked without showing anything: `NIDIUM_HIDDEN_WINDOW=1` hides its window, which is
 still drawn and can be read back.
