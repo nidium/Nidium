@@ -30,7 +30,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_STYLO`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -72,9 +72,9 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-  is 127.0.0.1. Expected (2026-12-17): the 197 server tests, 394 of the 404 frontend ones
+  is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 388 of the 398 frontend ones
   (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
-  `wpt`, `interact`, `styles` and the targets (three-scene is skipped), 191 of 196 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 199 of 204 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -121,7 +121,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 195 server tests pass, and 427 of the 429 frontend ones (one less with `-DNIDIUM_STYLO=OFF`: the styled tree of `Display.js`), with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 189 server tests pass, and 421 of the 423 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -144,7 +144,7 @@ with `cts.expected` as `tests/dom/run.sh wpt` does with `wpt.expected`; `run.sh 
 pages of WebGL 2 on a WebGL 2 context and compares with `cts2.expected`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (145 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (143 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
 
@@ -211,34 +211,22 @@ Other tools:
   life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesHandle()`), never a pointer: the
   sources of `src/AV` send their events this way (`AVSourceEventInterface::setEventTarget()`). Messages are always
   given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
-- `src/Style`: a style engine that is C++ and the standard library only, and knows nothing of the DOM of
-  nidium (what is native must be useful to an application that doesn't use the DOM, and the DOM be one user
-  of it). What is there: `Style::Node`, a node of a tree with a name, an id,
-  classes, attributes and states (names are atoms, `Intern()`), which doesn't own its children; and
-  `Style::Selector`, a list of selectors parsed once (`Selector::Parse()`) and matched from the last
-  compound to the first (`match()` gives which selector of the list matched, for its specificity; `closest()`,
-  `first()`, `all()`). What is about the tree is answered there; any other pseudo-class is a state of the
-  node by its name (`:hover` is the state "hover"), asked to `Selector::Context::state` when the node doesn't
-  say. What HTML has of its own is given, not known: `Node::setFoldsCase()` (names compared in lowercase),
-  `Selector::SetInsensitiveAttributes()`. `Style::RuleSet` is rules: selectors known by the number they
-  were added as, with a layer, indexed by what their last compound asks (an id, a class, a name), and
-  `match(node)` gives the ones that apply in the order of the cascade (layer, specificity, order); what a
-  rule declares is kept by who adds it. JS has them as `StyleNode` and `StyleRules` (`Binding/JSStyleNode.cpp`, in every
-  context, documented in `docs/guide/graphics/style.md`): a node traces what it's in and what it has, so a tree
-  lasts as long as one of its nodes. Tests: `tests/gunittest/style.cpp` (the selectors),
-  `tests/jsunittest/Style/StyleNode.js`.
-  `RuleSet::signature()` is a number for what a node matches (the same for the nodes that match the same
-  rules by the same selectors: what is made of the rules is made once per number), `Node::setNamespace()`
-  tells apart the types that have the same name, and from JS `StyleRules.defineState(name, fn)` gives who
-  to ask for a state a node doesn't say (the function is called while a node is matched). The DOM is its
-  first user, for the rules an element matches (see Styles, in the DOM section: `NIDIUM_STYLE_MATCH`).
-- **Stylo**, the style engine of Servo and Firefox, is what styles the display tree (below), so every document.
-  Decided on 2026-12-17: it's to be the only engine, and what is native never knows the DOM (`ROADMAP.md`).
-  `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.h` is what
+- **Stylo**, the style engine of Servo and Firefox, is the only style engine (since 2026-12-18: the cascade in
+  JS, `cascade.js`, and the selector engine in C++, `src/Style` with `StyleNode` and `StyleRules`, were
+  removed, with the switches that chose between them). It styles the display tree (below), so every document,
+  and what is native never knows the DOM (`ROADMAP.md`).
+  `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.{h,cpp}` is what
   calls the host (`NIDIUM_STYLO_FUNCTIONS` is the list of its functions: one added to `capi.rs` is added there).
-  It can also be given the nodes and the sheets of the DOM by `NIDIUM_STYLE_MATCH=stylo` (the `Stylo` and
-  `StyloNode` classes of `Binding/JSStylo.cpp`, which only exist then), where it styles next to the JS, whose
-  styles stay the ones displayed: to measure and compare (`NIDIUM_STYLO_COMPARE`), not to run applications on.
+  What the host does that Stylo doesn't for such a tree: each child of the root is a root (`roots()`, each a
+  `:root`); names keep their case and have no namespace unless they are given one (the DOM gives the one of
+  HTML); `known()` renames the properties nidium has under another name, in declarations only; the colors
+  given to what paints are sRGB (`displayed_colors()`: `oklch()`, `color()`... converted, `getComputedStyle()`
+  keeps the computed value); `style_changes()` tells which structs of a style differ from the one before
+  (`struct_bit()`: a property that isn't in its list is read again at each restyle), the color of the text
+  included, which `currentcolor` follows; a value that doesn't fit the buffer of the caller gives its length,
+  and C++ asks again (`Styler::read()`). It reads no file: `stylesheets.js` gives it the text of the sheets,
+  the `@import` ones written in place. It also answers the selectors (`matches()`, `closest()`, `query()`:
+  `style::dom_apis`, a cache of parsed selectors), which `DisplayNode` has for JS.
   Stylo has no stable interface: `Cargo.toml` pins the commit the host was written against. Many features of CSS are
   behind preferences that are off by default, without a word (`:has()` never matched until 2026-12-17): `prefs()` in
   `lib.rs` turns on the ones nidium has; look at `stylo_static_prefs/preferences.toml` first when something is ignored.
@@ -246,7 +234,7 @@ Other tools:
   A panic of the host ends the application.
   Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`), which need
   no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
-  The host is a dependency (`NIDIUM_STYLO`, on by default; on Linux since 2026-12-17):
+  The host is a dependency of the frontend, always:
   cargo builds `tools/stylo-host` as a static library when cmake configures (the crates of its `Cargo.lock`
   are downloaded then), again when its sources change, and the frontend links it. It's built as one unit (fat
   LTO): the executable exports its symbols, and its linker would otherwise keep the whole library.
@@ -340,28 +328,28 @@ Other tools:
   `Graphics/DisplayTree.{h,cpp}` makes such boxes from a tree of nodes (`DisplayTree`, `DisplayNode`,
   `DisplayStyle`; `Binding/JSDisplay.cpp` for JS, `docs/guide/graphics/display.md`): elements that have a style
   and texts, of which it makes the boxes, the runs (a paragraph for the text and the inline elements between two
-  blocks), the spans and the atoms that `dom/display.js` makes, with the same algorithm ported function by
-  function (`syncChildren()`, `collect()`, `endRun()`, `settle()`, `order()`, `layout()`, `place()`): the two
-  are meant to be compared, change both. Its canvases are `CanvasHandler`s without a JS object, owned by their
+  blocks), the spans and the atoms (`syncChildren()`, `collect()`, `endRun()`, `settle()`, `order()`,
+  `layout()`, `place()`: the algorithm `dom/display.js` had in JS until 2026-12-18, see Text in the DOM
+  section). Its canvases are `CanvasHandler`s without a JS object, owned by their
   node. The frame calls `flush()` before the layout and `place()` after it (`Context::m_DisplayTrees`). Nodes
   are embedded in their JS object and finalized in any order: an item (a box, a run) takes itself out of what
   holds it when it goes, and a run keeps the text styles it was made with (`shared_ptr`, compared by value:
-  the `DisplayStyle` they come from can be gone). The DOM uses it with `NIDIUM_DISPLAY=native`
-  (`dom/display-native.js`: a node per node of the DOM, a `DisplayStyle` per computed style), a work in progress
-  that only displays blocks, flex containers and text.
-  By default, where nidium has Stylo, the tree also computes the styles (`DisplayTree::addSheet()`, `adopt()`,
-  `styleFlush()`; `Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values, the port of
-  what `display.js` works out of a style: change both): `dom/display-stylo.js` gives each node of the DOM one
-  native node and tells it what the document is told, `cascade.js` is passive. It's a `Display` (`StyloDisplay
-  extends Display`): what the tree doesn't draw (a field, an image, a `<canvas>`, a control, a background with
-  layers, a box that scrolls) is a canvas of `display.js` given to the node as its box (`node.setCanvas()`, a
-  "foreign" box), painted and driven by the code of `display.js`, with a style read from Stylo. `getComputedStyle()`
-  is answered by it too, pseudo-elements included (`cascade.setComputed()`, `node.computed(property, pseudo)`).
-  `NIDIUM_DISPLAY=js` gives a document `cascade.js` and `display.js` alone (to be removed). After a change of either display, both must pass `tests/dom/run.sh interact` (61 checks
-  through what an application can ask), `run.sh display` (211 on `display.js`, 209 on this one: its checks
-  ask whichever display is there through the helpers at the top of the test, `place()`, `texts()`...; two
-  are about how `display.js` works), `run.sh styles` (random documents, selectors and changes: the styles have to be
-  the ones of the rules an element `matches()`) and `run.sh targets`: `NIDIUM_DISPLAY=js tests/dom/run.sh display`.
+  the `DisplayStyle` they come from can be gone).
+  The tree also computes the styles (`DisplayTree::addSheet()`, `adopt()`, `styleFlush()`;
+  `Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values), and is what displays a
+  document: `dom/display.js` gives each node of the DOM one native node and tells it what the document is
+  told (see Display, in the DOM section). What the tree doesn't draw (a field, an image, a `<canvas>`, a
+  control, a background with layers, a box that scrolls) is a canvas of `display.js` given to the node as
+  its box (`node.setCanvas()`, a "foreign" box), painted and driven by the code of `display.js`, with a
+  style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
+  the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
+  After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (61 checks through what an
+  application can ask), `run.sh display` (217; 199 of 204 on Linux), `run.sh styles` (random documents,
+  selectors and changes: the styles have to be the ones of the rules an element `matches()`, which is still
+  `selectors.js`, so two engines are compared) and `run.sh targets`.
+  What 5,000 nodes whose style changes at each frame cost (2026-12-17, a frame of 14.8 ms): Stylo 2.7 ms,
+  giving the styles to the nodes 5.4 ms (the values come as text, a `DisplayStyle` is made of each),
+  the boxes 1.7 ms, the layout and the window 2.7 ms. `ROADMAP.md` has the detail and what would cut it.
   What is behind a canvas can be drawn by nidium (`canvas.backgroundEffect`, `BoxStyle`'s `effect`, `backdrop-filter`):
   `Graphics/BackgroundEffect.{h,cpp}` filters what the window has there (blur, colors) and runs a shader (SkSL), `Context::frame()`
   says when. The canvas keeps the filtered image (`CanvasHandler::backdrop()`) with a number made of everything that was composed
@@ -1130,7 +1118,8 @@ anymore).
   (`resolveId`, external), typed by `vite-plugin-nidium/client` (`client.d.ts`). `run: true` starts nidium after each
   build, again after each one of `vite build --watch`. The dev server of Vite (HMR) doesn't work yet. Tested by
   `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
-- An application at rest draws nothing. A `requestAnimationFrame()` loop that never stops, or a timer, still runs
+- An application at rest draws nothing and runs no JS, but the loop still asks the system for its events
+  (0.7% of a core on macOS, at each refresh; 0.45% on Linux, every 8 ms: `ROADMAP.md`). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
   its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
   there is nothing to animate.
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
@@ -1201,7 +1190,7 @@ anymore).
   `<windowbuttons>x,y</windowbuttons>` says (`UICocoaInterface::applyTitleBar()` makes the title bar as high as it
   takes and puts them again after each resize: AppKit moves them back, and SDL resets the style of the window).
   Such a window is moved from what the application says: `canvas.windowDrag` (true, false, or null for what the
-  parent says), which `app-region: drag | no-drag` sets in a standard application (`Display.region()`; links and
+  parent says), which `app-region: drag | no-drag` sets in a standard application (`--nidium-app-region` for Stylo, which `ComputedDisplayStyle.cpp` reads; links and
   form controls are `no-drag` in the default stylesheet). Each frame lists the canvases that show with what they
   say (`Context::addDragRegion()`, only once a canvas said something), and the hit test of SDL
   (`SDL_SetWindowHitTest()` in `UIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
@@ -1272,9 +1261,9 @@ count isn't a goal). Ask before adding what no target application uses.
   can't know (`:hover`, `:focus`, `:checked`...) are asked to its `hooks`. A search (`search()`) looks at the name and
   the classes the last compound asks before anything else, keeps the place `:nth-child()` found for the last child, and
   the elements of the root it walked until the script ends (`elementsOf()`, dropped when `structureVersion()` changes:
-  whatever adds, moves or removes a node has to change it). It's as fast as `StyleNode.querySelectorAll()`, the one in
-  C++: the walk is most of it, and slower for a loop that sees many kinds of elements (each class is a shape for the
-  engine). After a change there, compare with the version before on random trees: it's how this one was checked.
+  whatever adds, moves or removes a node has to change it). It's five times slower than the selectors of
+  Stylo on the display nodes (5 us against 0.9 for 20 elements among 200, and twenty times more without a JIT):
+  replacing it needs a native node for each element that isn't displayed too (`ROADMAP.md`). After a change there, compare with the version before on random trees: it's how this one was checked.
 - There is no HTML parser, on purpose. `innerHTML`, `outerHTML` and `insertAdjacentHTML()` (`dom/markup.js`)
   read markup with the XML parser of nidium (`NML.parse()`, rapidxml, also what reads the `<layout>` of an
   application): it must be well formed (`<br/>`, quoted attributes with a value, `&amp;` `&lt;` `&gt;` `&quot;`
@@ -1289,68 +1278,38 @@ count isn't a goal). Ask before adding what no target application uses.
   `CSSStyleRule`..., `insertRule()`, `document.styleSheets`, `adoptedStyleSheets`), and evaluates media queries
   (`matchMedia()`) and `@supports` conditions. `dom/cssvalues.js` knows the properties (initial value, inherited
   or not, shorthands and logical names) and the values (colors up to `oklch()` and `color-mix()`, lengths,
-  `calc()`), without the DOM. `dom/cascade.js` has one `StyleEngine` per document: the rules indexed by the id,
-  class or tag of their subject, the cascade (origins, layers, specificity, `!important`), `var()`, inheritance,
-  computed values, the default stylesheet of HTML, and `getComputedStyle()`. Computed styles are shared objects:
-  elements that match the same rules with the same `style` attribute, under parents that let them inherit the
-  same values (`style.inh`), get the same object, so a style that changed is one that isn't the same object.
-  The engine is the observer of its document: for each change it finds what may be styled differently from
-  what the selectors read (`Index.*Features`: the element, its subtree, its siblings, everything for `:has()`)
-  and queues it (`pending`, each element once per level: every child added under a rule like `:first-child`
-  asks for all of them, and what displays the document takes the queue with `take()`).
-  The rules an element matches (`StyleEngine.match()`) are found one of two ways, which `NIDIUM_STYLE_MATCH`
-  chooses: `js` (`matchScript()`: the index of the engine and `selectors.js`) or `native`
-  (`matchNative()`: the style engine of nidium, `src/Style`, which knows nothing of this DOM). Without the
-  variable it's `native` when the engine of JS has no JIT (`NIDIUM_NO_JIT`) and `js` otherwise: with
-  the JIT, keeping the nodes takes back what the matching gives. `check` does both for each element and prints `[style] MISMATCH` with the element and the
-  two lists when they differ: run the suites of `tests/dom` with it after changing either (0 today).
-  What native needs: the rules, given to a `StyleRules` when the index is made (`buildNative()`: the
-  resolved text of each rule, its origin and layer as one number; `signature()` then gives a number for the
-  set of rules, whose entries and cache key are made once, `native.sets`); a rule it would read another
-  way (a namespace prefix, `:state()`) stays matched in JS and is merged (`native.fallback`); and a
-  `StyleNode` for each element (`element[s_Node]`, its `data` is the element), which follows what the
-  observer is told: made when an element is first put somewhere, with what it has (`nodesOf()`), moved
-  and removed with it (`mirrorInserted()`, `mirrorRemoved()`), given its id, its classes and only the
-  attributes the selectors read (`mirrorAttribute()`, `Index.selected`). When new rules read an attribute
-  the nodes don't have, or `:empty`, every node is made again from the document (`engine.mirror` is
-  another object: a node of the tree before isn't used). `:hover`, `:active`, `:focus` and `:focus-visible`
-  are states set on the nodes, from what the engine is told (`state()`, applied before the next match,
-  `settle()`); the other states of HTML (`:disabled`, `:checked`, `:link`, `:focus-within`, `:lang()`...)
-  are asked to `selectors.state()` when a selector wants them (`defineState()`). Whatever makes an
-  element focused, hovered or active without telling the engine is then a wrong style: `focus.js` tells
-  when a focused element is found out of its document.
-  A resized window makes every style computed again (`StyleEngine.resized()`) only when the result of a media
-  query of the rules changed (`Index.queries`) or a style has a length in `vw`, `vh`... (`cssvalues.usage`):
-  new styles are new text styles, and every paragraph is then made and shaped again (32 ms a frame for the
-  long text of `dom-showcase`, 2 ms without).
-  An element whose `style` attribute alone changes (an animation: `el.style.left = ...` at each frame) isn't
-  computed again: the engine remembers what the last style of each element came from (`s_Last`: the rules it
-  matched, its parent context, its declarations), and `derive()` makes the next one from it when the same
-  declarations have other values, for properties nothing else depends on (not inherited, no shorthand, no
-  `var()`, no `!important` rule, not `display`, `position`, the borders: see `derivableProperty()`). Such a
-  style is a copy with these values, says what it was made from (`style.delta`: the style before and the names
-  that differ) and is kept in no cache. `engine.shape` changes with anything that can change what an element
-  matches (the tree, an attribute that isn't `style`, a state): until then the rules of an element aren't
-  matched again. The styles of elements with a `style` attribute are in a cache of their own
-  (`context.inlined`), emptied when it has 2048 of them. Not there: pseudo-elements are only computed
-  (`getComputedStyle(e, "::before")`), no `@scope`, `@container`, animations nor transitions, and a declaration
-  is kept as written (`el.style.margin` isn't normalized).
-- Display: `dom/display.js` gives a canvas to each element that has a box (none for `display: none`, nor for
-  the inline boxes that are only text). `canvas.setLayout(style)` (native) gives Yoga the style of a box with the names and the
-  meanings of CSS (static, relative and absolute positions, borders, `auto` margins, `box-sizing`), without the
-  errata of the other canvases; given another canvas it copies its style, so boxes with the same computed style
-  share one template canvas (`style.layouts`). A canvas only paints (a `paint` listener, so a context) when its
-  box has a background, a border or text. Changes are applied once per frame, in `Display.flush()`, called by
-  the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`, after the `requestAnimationFrame()`
-  callbacks, before the layout): the elements the style engine queued get their style again (a style that is
-  the same object changes nothing; children are computed again only if their parent's changed), then the boxes
-  whose children changed (`structure`) get their canvases in the order of the document (`Display.order()`: a node
-  that is moved was taken out and put back, so it's still in the old list of its holder). A style derived from
-  the one a box had (`style.delta`, see the styles) that only changes `left`, `top`, `right`, `bottom`, the
-  sizes, `opacity` or what is painted isn't looked at as a whole (`Display.adjust()`): what was worked out of
-  the style before is kept, each length is given alone to Yoga (`canvas.setLayoutLength(which, value)`,
-  native) and the box is only painted again if what it paints changed. 1,000 elements moved at each frame
-  cost 4 ms of JS (33 ms when each one got a new style, a template canvas and a `paint`). `align-content`
+  `calc()`), without the DOM: for the CSSOM and for what `display.js` still paints, the styles themselves are
+  computed by Stylo. `dom/stylesheets.js` is what belongs to HTML: the default stylesheet, the sheets of
+  `<style>` and `<link>`, `document.styleSheets` and `adoptedStyleSheets`, and `getComputedStyle()`, which
+  asks the display. Its `DocumentStyles` is the observer of a document: it tells who displays it (its
+  listener, the `Display`) what the document is told, and that the sheets changed. The text of each sheet
+  is written once and kept until the sheet changes (`textOf()`, `css.hooks.changed`); when the sheets the
+  tree was given are still there in the same order, only the ones after them are added (`Display.givenSheets`),
+  and Stylo styles what their rules can be about; anything else clears them and gives them all again, which
+  styles every element. So a sheet is parsed twice (`css.js` for the CSSOM, Stylo to style).
+  The states (`:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled`...) are told to the
+  nodes by `display.js` (`states()`, `setState()`): whatever makes an element focused, hovered or checked
+  without telling it is a wrong style.
+  What a change costs, in a document of 15,000 elements (2026-12-18): the `style` attribute or a class of
+  the element 0.4 to 0.5 ms; a sheet added 3 ms; a row added before 5,000 others when a rule uses `+`, `~` or
+  `:nth-child()` 7 ms (every sibling after it is styled again, as Firefox does: `children_changed()`); a class
+  an ancestor selector reads 8 ms; a sheet changed 9 ms. `docs/guide/dom/performance.md` has the table.
+  Not there: pseudo-elements are only computed (`getComputedStyle(e, "::before")`), `@scope`, `@container`,
+  animations and transitions are read and not applied, and a declaration is kept as written (`el.style.margin`
+  isn't normalized).
+- Display: nidium displays a document, `dom/display.js` is what belongs to HTML. Each node of the document
+  has a node of a `DisplayTree` (`Display.nodeOf()`), which is told what the document is told (`inserted()`,
+  `removed()`, `text()`, `attribute()`, `state()`: the `DocumentStyles` of the document relays). The tree
+  computes the styles, makes the boxes and the texts, lays them out and paints them without any script.
+  What is left in JS: the sheets given to the tree, the events of the mouse, what an element says of its
+  box (`scrollTop`, `clientWidth`, `getComputedStyle()`), and what nidium doesn't draw yet, on a canvas
+  given to the node as its box (`createBox()`, `node.setCanvas()`): a field, an image, a `<canvas>`, a
+  control, the layers of a background, a box that scrolls and its bar. Changes are applied once per frame:
+  `Display.flush()`, called by the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`,
+  after the `requestAnimationFrame()` callbacks, before the layout), gives the tree the sheets that changed
+  and the states, then the tree styles (`styleFlush()`) and tells which of the elements that have a canvas
+  of `display.js` got another style (`takeChanged()`, `stylesChanged()`). 1,000 elements moved at each frame
+  cost 1.4 ms of JS, 5,000 cost 3.3 ms and a frame of 18 ms (`ROADMAP.md` has where it goes). `align-content`
   (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
   has its label in its middle (default stylesheet). This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
@@ -1388,21 +1347,23 @@ count isn't a goal). Ask before adding what no target application uses.
   smooth scrolling, a bar for what is scrolled sideways, `position: sticky`, the horizontal scrolling of a text that
   doesn't wrap (its canvas is as wide as its box), and the clip follows the box, not its round corners.
 - Text is laid out by paragraphs (see Text in the Skia section). What a box has of text and inline boxes between
-  two blocks is a run: one `Paragraph`, drawn by one canvas that Yoga measures with it. `collect()` goes through
-  the children and writes what the paragraph is made of in a list (`ops`: a `TextStyle` to push, `POP`, a string,
+  two blocks is a run: one `Paragraph`, drawn by one canvas that Yoga measures with it. All of this is the
+  display tree's (`Graphics/DisplayTree.cpp`). `collect()` goes through
+  the children and writes what the paragraph is made of in a list (a text style to push, a pop, a string,
   the box of an atom); the paragraph is only built again when this list changed, so looking at a box again is
   cheap. White space is collapsed there, as `white-space` says, across the text nodes of the run.
-  - A box that only has text is the canvas of its run (`box.own`): its paddings are added by Yoga. Otherwise a
+  - A box that only has text is the canvas of its run: its paddings are added by Yoga. Otherwise a
     run has its own canvas, in the order of the document among the blocks.
   - An inline box without padding, border nor margin is a span: no canvas, a style pushed in the paragraph of
-    the box it's in, through any number of spans (`TextStyle` objects are shared: `nativeStyle()`). Its
+    the box it's in, through any number of spans. Its
     `text-decoration` goes to the text of its children, its `background-color` is the one of its text. The mouse
-    finds it from the place of its characters (`spanAt()`), so `:hover` and the events of a link work. An inline
+    finds it from the place of its characters (`tree.nodeAt()`), so `:hover` and the events of a link work. An inline
     box that has a block inside is displayed as a block (`collect()` takes back what it added).
   - The other inline boxes (`inline-block`, `inline-flex`, the controls, a span with a padding) are atoms: a
     placeholder in the paragraph, and their canvas next to the one of the text in a canvas for both (the one
     Yoga measures can't have children), placed out of the flow. A placeholder needs the size of its atom, which
-    the layout gives: after the layout, the `_onafterlayout` hook of the window (`Display.place()`) gives the
+    the layout gives: after the layout, the tree (`DisplayTree::place()`, and `Display.place()` from the
+    `_onafterlayout` hook of the window for the boxes of `display.js`) gives the
     paragraph the sizes that changed and puts the atoms where the lines have them; when something moved it
     returns true and the layout is computed again (`Frontend::Context`, 4 times at most per frame). An atom
     doesn't break in lines.
@@ -1416,11 +1377,9 @@ count isn't a goal). Ask before adding what no target application uses.
     `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
     `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
 - Who paints: a box whose paint is a color, borders, shadows, an outline and a text is painted by nidium
-  (`canvas.setBox()`, a `BoxStyle` made once per computed style: `boxStyleOf()`), and so is the canvas of a run.
-  `Display.paint()` is for the others: the layers of `background-image`, the fields, the images, the controls. A
-  box that was painted by it once stays so (its canvas has a 2D context). `Display.paints(box)` is what tells
-  that the style or the text of a box changed, whoever paints it (`requestPaint()` alone paints what the box
-  was given again). `NIDIUM_BOX_PAINT=js` paints everything in JS, to compare: the pixels have to be the same.
+  (a `BoxContext` with the `BoxStyle` of its `DisplayStyle`, made by `ComputedDisplayStyle.cpp`), and so is
+  the canvas of a run. `Display.paint()` is for the boxes of `display.js`: the layers of `background-image`,
+  the fields, the images, the controls.
 - Paint (`dom/paint.js`): what a box draws behind its content, parsed once per computed style (`paintOf()` in
   `display.js`) and drawn in this order: the shadows around it, its color, the layers of `background-image`
   (the last one first), the shadows inside it, its borders.
