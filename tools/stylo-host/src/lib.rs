@@ -946,7 +946,7 @@ fn struct_bit(name: &str) -> u32 {
         | "background-position-y" | "background-repeat" | "background-origin" | "background-clip" => 0,
         name if name.starts_with("border-") => 1,
         "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" => 2,
-        "opacity" | "box-shadow" | "filter" => 5,
+        "opacity" | "box-shadow" | "filter" | "backdrop-filter" => 5,
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,
         "color" | "white-space-collapse" | "text-wrap-mode" | "letter-spacing" | "word-spacing" | "text-shadow"
@@ -964,6 +964,37 @@ fn struct_bit(name: &str) -> u32 {
     };
 
     1 << index
+}
+
+/// Is the value of a longhand the same in two styles ? For the ones an animation changes, and the ones of the
+/// same structs: false when it isn't known here.
+fn same_value(longhand: LonghandId, old: &ComputedValues, new: &ComputedValues) -> bool {
+    macro_rules! same {
+        ($($id:ident => $get:ident.$field:ident),* $(,)?) => {
+            match longhand {
+                $(LonghandId::$id => old.$get().$field == new.$get().$field,)*
+                _ => false,
+            }
+        };
+    }
+
+    same! {
+        Left => get_position.left, Top => get_position.top, Right => get_position.right,
+        Bottom => get_position.bottom, Width => get_position.width, Height => get_position.height,
+        MinWidth => get_position.min_width, MinHeight => get_position.min_height, MaxWidth => get_position.max_width,
+        MaxHeight => get_position.max_height, AspectRatio => get_position.aspect_ratio,
+        BoxSizing => get_position.box_sizing, FlexDirection => get_position.flex_direction,
+        FlexWrap => get_position.flex_wrap, FlexGrow => get_position.flex_grow,
+        FlexShrink => get_position.flex_shrink, FlexBasis => get_position.flex_basis,
+        JustifyContent => get_position.justify_content, AlignContent => get_position.align_content,
+        AlignItems => get_position.align_items, AlignSelf => get_position.align_self, RowGap => get_position.row_gap,
+        ColumnGap => get_position.column_gap, MarginTop => get_margin.margin_top,
+        MarginRight => get_margin.margin_right, MarginBottom => get_margin.margin_bottom,
+        MarginLeft => get_margin.margin_left, PaddingTop => get_padding.padding_top,
+        PaddingRight => get_padding.padding_right, PaddingBottom => get_padding.padding_bottom,
+        PaddingLeft => get_padding.padding_left, Opacity => get_effects.opacity, BoxShadow => get_effects.box_shadow,
+        BackgroundColor => get_background.background_color,
+    }
 }
 
 fn prefs() {
@@ -1124,9 +1155,11 @@ impl Doc {
     }
 
     /// The computed values of the properties of set_properties() whose struct is in |structs|, in order, each
-    /// followed by the unit separator (0x1F)
-    pub fn computed_list(&self, index: u32, structs: u32, out: &mut String) {
+    /// followed by the unit separator (0x1F). A value that is the one of the style |key| (one that is retained, 0
+    /// for none) is only the record separator (0x1E): writing the values is what takes time.
+    pub fn computed_list(&self, index: u32, structs: u32, key: usize, out: &mut String) {
         let style = self.nodes[index as usize].data.get().and_then(|data| data.styles.get_primary().cloned());
+        let before = self.kept.get(&key);
 
         for (longhand, bit) in &self.properties {
             if bit & structs == 0 && structs != u32::MAX {
@@ -1135,6 +1168,9 @@ impl Doc {
 
             if let Some(style) = &style {
                 match longhand {
+                    Listed::Longhand(longhand) if before.is_some_and(|before| same_value(*longhand, before, style)) => {
+                        out.push('\u{1e}')
+                    },
                     Listed::Longhand(longhand) => {
                         out.push_str(&style.computed_value_to_string(PropertyDeclarationId::Longhand(*longhand)))
                     },

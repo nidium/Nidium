@@ -66,7 +66,7 @@ namespace Binding {
     X(retainStyle, nstylo_retain_style, uint64_t, (void *, uint32_t))                                      \
     X(releaseStyle, nstylo_release_style, void, (void *, uint64_t))                                        \
     X(setProperties, nstylo_set_properties, size_t, (void *, const char *, size_t, uint32_t *, size_t))    \
-    X(computedList, nstylo_computed_list, size_t, (void *, uint32_t, uint32_t, char *, size_t))            \
+    X(computedList, nstylo_computed_list, size_t, (void *, uint32_t, uint32_t, uint64_t, char *, size_t))  \
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
     X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))
 

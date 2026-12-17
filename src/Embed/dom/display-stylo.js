@@ -111,6 +111,9 @@ function makeStyloDisplay(Display, internals) {
             this.backdrop = null;
             /* The states that may have changed (element, name...) : asked once who changes them is done */
             this.stale = [];
+            /* The elements whose "style" changed : a script that moves one sets several properties, each one
+               writes the attribute again. It's told once, before nidium styles. */
+            this.restyled = new Set();
 
             this.tree = new DisplayTree(this.root.canvas);
             /* The fonts of what says nothing are the ones the DOM has by default */
@@ -423,8 +426,13 @@ function makeStyloDisplay(Display, internals) {
                 return;
             }
 
-            this.tell(native, attr.local, value);
             this.dirty = true;
+
+            if (attr.local === "style") {
+                this.restyled.add(element);
+            } else {
+                this.tell(native, attr.local, value);
+            }
 
             if (attr.local === "disabled" && containers.has(element[s_Local])) {
                 this.statesIn(element);
@@ -513,6 +521,15 @@ function makeStyloDisplay(Display, internals) {
         sync() {
             const engine = this.engine;
             let told = false;
+
+            if (this.restyled.size > 0) {
+                for (const element of this.restyled) {
+                    element[s_Display].styleText = tree.internals.getAttr(element, "style") || "";
+                }
+
+                this.restyled.clear();
+                told = true;
+            }
 
             if (this.stale.length > 0) {
                 this.settle();

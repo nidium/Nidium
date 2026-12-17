@@ -913,13 +913,14 @@ struct DisplayTree::Styler
     static constexpr uint32_t kUnknownStruct = 1u << 31;
 
     /*
-        Reads the computed values of an element whose struct is in |structs| into |values|. Returns the
-        parts (ComputedValues::Part) of the ones that are others than what |values| had.
+        Reads the computed values of an element whose struct is in |structs| into |values|, which has the
+        ones of the style |key| (0 : nothing yet). Returns the parts (ComputedValues::Part) of the ones that
+        are others than what |values| had.
     */
-    uint32_t read(uint32_t index, uint32_t structs, ComputedValues *values) const
+    uint32_t read(uint32_t index, uint32_t structs, uint64_t key, ComputedValues *values) const
     {
         char buffer[8192];
-        const size_t length = library->computedList(document, index, structs, buffer, sizeof(buffer));
+        const size_t length = library->computedList(document, index, structs, key, buffer, sizeof(buffer));
         const char *at = buffer, *end = buffer + length;
         uint32_t changed = 0;
 
@@ -932,6 +933,12 @@ struct DisplayTree::Styler
 
             if (!stop) {
                 break;
+            }
+
+            if (stop == at + 1 && *at == 0x1E) {
+                /* The one |values| has */
+                at = stop + 1;
+                continue;
             }
 
             std::string &value = values->value[property];
@@ -1183,7 +1190,7 @@ bool DisplayTree::styleFlush()
                 made.values = before->second.values;
             } else if (structs != Styler::kEveryStruct) {
                 auto values = std::make_shared<ComputedValues>(*before->second.values);
-                const uint32_t parts = styler.read(index, structs | Styler::kUnknownStruct, values.get());
+                const uint32_t parts = styler.read(index, structs | Styler::kUnknownStruct, node->m_StyleKey, values.get());
 
                 if (parts == 0) {
                     made.style  = before->second.style;
@@ -1198,7 +1205,7 @@ bool DisplayTree::styleFlush()
                 NIDIUM_PROFILE_SCOPE("display trees: a DisplayStyle made of computed values");
                 auto values = std::make_shared<ComputedValues>();
 
-                styler.read(index, Styler::kEveryStruct, values.get());
+                styler.read(index, Styler::kEveryStruct, 0, values.get());
                 made.style  = DisplayStyleFromComputed(values);
                 made.values = std::move(values);
             }

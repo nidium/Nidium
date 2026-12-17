@@ -194,18 +194,20 @@ pub unsafe extern "C" fn nstylo_set_properties(
 }
 
 /// The computed values of these properties for an element, the ones whose struct is in |structs| (every one
-/// with all its bits), each followed by 0x1F : their length, 0 when |out| (|capacity| bytes) is too small
+/// with all its bits), each followed by 0x1F : their length, 0 when |out| (|capacity| bytes) is too small. A value
+/// that is the one of the retained style |key| (0 for none) is only 0x1E.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_computed_list(
     pointer: *mut c_void,
     node: u32,
     structs: u32,
+    key: u64,
     out: *mut u8,
     capacity: usize,
 ) -> usize {
     let mut values = String::new();
 
-    unsafe { doc(pointer).computed_list(node, structs, &mut values) };
+    unsafe { doc(pointer).computed_list(node, structs, key as usize, &mut values) };
 
     if values.len() > capacity {
         return 0;
