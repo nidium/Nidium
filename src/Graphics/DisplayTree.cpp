@@ -1305,6 +1305,11 @@ DisplayTree::~DisplayTree()
 {
     this->clear();
 
+    /* The nodes can go after it (they are finalized in any order), and so can their texts */
+    for (DisplayRun *run : m_Atomic) {
+        run->m_AtomicIn = nullptr;
+    }
+
     if (m_Styler) {
         for (DisplayNode *node : m_Styler->nodes) {
             if (node) {

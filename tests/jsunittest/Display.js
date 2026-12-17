@@ -502,6 +502,8 @@ Tests.register("Display arguments", () => {
 test("collected", async ({ tree, page }) => {
     const style = block({ height: 2 }, { background: "#ff0000" });
     const inline = new DisplayStyle({ display: "inline" });
+    /* A box in a text : the tree keeps the texts that have one */
+    const atom = new DisplayStyle({ display: "inline-block", layout: { width: 5, height: 5 } });
 
     for (let round = 0; round < 20; round++) {
         const canvas = new Canvas(50, 50);
@@ -509,6 +511,7 @@ test("collected", async ({ tree, page }) => {
 
         for (let i = 0; i < 100; i++) {
             other.root.appendChild(element(style, ["text ", element(inline, ["span"]), element(style)]));
+            other.root.appendChild(element(style, [element(style, ["a box ", element(atom), " in a text"])]));
         }
 
         if (round % 2) {
