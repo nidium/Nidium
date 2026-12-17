@@ -514,7 +514,10 @@ Other tools:
   Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
   `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
 - `docs/*.py`: API reference, parsed by `dokumentor.py` (https://github.com/nidium/NidiumTools, Python 3).
-  `tools/doc2md.py` writes it as markdown in `docs/en/api`
+  `tools/doc2md.py` writes it as markdown in `docs/en/api`. After adding, renaming or removing something JS sees,
+  run `tools/check_docs.py` (both products built): it fails when the reference and the engine differ.
+- `docs/en/guide/menu.json` is the menu of the guides of www.nidium.org (repository `nidium/website`, `npm run sync-docs`
+  there): the pages of `docs/apps`, and the ones of `docs/en/guide`. A new guide has to be added to it
 
 `libnidiumcore` (Core, IO, Net, most of Binding) is used by both products, `libnidium` is the graphical part.
 A file has to be listed in `src/CMakeLists.txt` to be built.
@@ -1071,7 +1074,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
 - `getContext("webgl")` and `"experimental-webgl"` give WebGL 1, `"webgl2"` WebGL 2 (null without ANGLE: it
   gave a WebGL 1 context before, and what asks for it believes what it gets). A canvas has one context: asking
-  for the other version then gives null. `docs/en/guide/graphics/webgl.md` is what an application has to know.
+  for the other version then gives null. `docs/apps/native/webgl.md` is what an application has to know.
 - Tests: `tests/webgl` (the conformance tests of Khronos, see Tests). After a change of the binding:
   `tests/webgl/run.sh` and `tests/webgl/run.sh --version 2`, which fail when a page passes less checks than
   `cts.expected` (`cts2.expected`) says; `--update` records what got better, and the file is committed with the
