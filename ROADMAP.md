@@ -344,7 +344,7 @@ Applications).
   with `run: true` starts nidium again after each build.
 - **Types of the API of nidium for TypeScript** (later). The DOM has the types of `lib.dom.d.ts`, but what
   nidium adds (`Canvas`, `File`, `Thread`, `OS`, `document.loadFont()`, `setShader()`, `__nidium__.gpu`...) has
-  none: `docs/*.py` describes it, a `.d.ts` could be generated from there, given by the plugin
+  none: the signatures of `docs/api` describe it in TypeScript, a `.d.ts` could be made of them, given by the plugin
   (`vite-plugin-nidium/client`).
 - **The plugin on npm** (to decide: published, and under which name). It is installed from the checkout of
   nidium (`npm install --save-dev /path/to/tools/vite-plugin-nidium`).
@@ -383,7 +383,7 @@ Applications).
 - **`onrequest` that is asynchronous** (to decide). An `async` handler that throws after its first `await`
   rejects a promise nobody looks at: the response stays open until the client leaves. The promise it returns
   could be followed, and answered 500 when it's rejected and nothing was sent.
-- **`fetch()`** (later; `docs/apps/from-the-browser.md` says there is none). The client has what it needs now
+- **`fetch()`** (later; `docs/guide/getting-started/from-the-browser.md` says there is none). The client has what it needs now
   (methods, redirections, bodies of any type, a callback that gets the errors): a `fetch()` in JS over `HTTP`,
   with `Response`, `Headers` and `AbortSignal`, without streams.
 - **The gtest files that aren't built** (later): `tests/gunittest/httpserver.cpp`, `jshttp.cpp`, `filestream.cpp`,

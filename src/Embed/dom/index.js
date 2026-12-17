@@ -5,7 +5,7 @@
 */
 
 /*
-    The DOM of the web, in JS (see docs/en/guide/dom). This file gives the
+    The DOM of the web, in JS (see docs/guide/dom). This file gives the
     window what doesn't depend on the document : it is always loaded.
 */
 

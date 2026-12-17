@@ -52,7 +52,7 @@ nidium ships with its own layout engine. That is, every element has its own memo
 
 The layout engine allows several "layout" operations to be made on each element (relative position, opacity, drag'n'drop, margin, scrolling, overflow, and so on).
 
-On top of it, an NML file gets a standard DOM with CSS, enough to run [Vue.js](https://github.com/vuejs/vue) and [React](https://github.com/facebook/react) unmodified. Applications written for Vite (TypeScript, JSX, Vue single file components) are built for nidium by `tools/vite-plugin-nidium`. See `docs/apps`.
+On top of it, an NML file gets a standard DOM with CSS, enough to run [Vue.js](https://github.com/vuejs/vue) and [React](https://github.com/facebook/react) unmodified. Applications written for Vite (TypeScript, JSX, Vue single file components) are built for nidium by `tools/vite-plugin-nidium`. See the [guides](docs/README.md).
 
 ## Network and event loop
 
@@ -101,12 +101,12 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 
 `tools/package.py frontend` (or `server`) builds a package in `build/package`.
 
-Linux is built with clang, and was checked on Ubuntu 26.04 (arm64): the [building guide](docs/en/guide/misc/building.md) has
+Linux is built with clang, and was checked on Ubuntu 26.04 (arm64): the [building guide](docs/guide/misc/building.md) has
 the packages it needs.
 
 ## Documentation
 
-The documentation is on [www.nidium.org](https://www.nidium.org/docs), and in this repository: the [guides](docs/apps/README.md) for who builds applications, and the API reference (`docs/*.py`, written as markdown in `docs/en/api` by `tools/doc2md.py`, and compared with the engine by `tools/check_docs.py`).
+The documentation is on [www.nidium.org](https://www.nidium.org/docs). It's in this repository, as markdown: the [guides](docs/README.md) and the [API reference](docs/api), which `tools/check_docs.py` compares with the engine.
 
 `nidium.com` doesn't belong to the project anymore: don't download anything from it.
 

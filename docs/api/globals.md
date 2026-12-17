@@ -1,0 +1,171 @@
+---
+title: Globals
+description: "The functions and the values that are there everywhere."
+group: Essentials
+products: [frontend, server]
+---
+
+# Globals
+
+The frontend has more: the ones of [`window`](window.md), and the ones of the DOM.
+
+## Properties
+
+### global
+
+```ts
+readonly global: typeof globalThis
+```
+
+The global object. `self` is the same, and so is `window` in the frontend.
+
+### \_\_dirname
+
+```ts
+readonly __dirname: string
+```
+
+The directory of the script that reads it, with a `/` at the end. In a module, prefer `import.meta.dirname`, which has none.
+
+### \_\_filename
+
+```ts
+readonly __filename: string
+```
+
+The path of the script that reads it. In a module, prefer `import.meta.filename`.
+
+### performance
+
+```ts
+readonly performance: {
+  /** Milliseconds since the process started, with decimals */
+  now(): number
+  /** When the process started, as `Date.now()` counts */
+  timeOrigin: number
+}
+```
+
+The clock of the application, the one `requestAnimationFrame()` uses.
+
+### process
+
+```ts
+readonly process: NidiumProcess
+```
+
+See [`process`](process.md).
+
+### self
+
+```ts
+readonly self: typeof globalThis
+```
+
+The same as `global`.
+
+### window
+
+```ts
+readonly window: Window
+```
+
+See [`window`](window.md). Frontend only.
+
+### Debug
+
+```ts
+readonly Debug: NidiumDebug
+```
+
+See [`Debug`](debug.md).
+
+## Methods
+
+### setTimeout()
+
+```ts
+setTimeout(fn: (...args: any[]) => void, delay?: number, ...args: any[]): number
+```
+
+Calls a function later.
+
+- `delay`: In milliseconds, 8 at least
+- `args`: What the function is given
+- Returns: an identifier for `clearTimeout()`
+
+### setInterval()
+
+```ts
+setInterval(fn: (...args: any[]) => void, delay?: number, ...args: any[]): number
+```
+
+Calls a function again and again, at a steady pace: a call that is late doesn't delay the ones that follow.
+
+- `delay`: In milliseconds, 8 at least
+- `args`: What the function is given
+- Returns: an identifier for `clearInterval()`
+
+### clearTimeout()
+
+```ts
+clearTimeout(id: number): void
+```
+
+Cancels what `setTimeout()` planned.
+
+### clearInterval()
+
+```ts
+clearInterval(id: number): void
+```
+
+Stops what `setInterval()` started.
+
+### setImmediate()
+
+```ts
+setImmediate(fn: (...args: any[]) => void, ...args: any[]): void
+```
+
+Calls a function at the next turn of the event loop. It can't be cancelled.
+
+### queueMicrotask()
+
+```ts
+queueMicrotask(fn: () => void): void
+```
+
+Calls a function once the current script or callback returns, as the reactions of a promise are.
+
+### structuredClone()
+
+```ts
+structuredClone<T>(value: T): T
+```
+
+A deep copy of a value: objects, arrays, `Map`, `Set`, `Date`, typed arrays... Throws for what can't be copied (a function, a native object).
+
+### atob()
+
+```ts
+atob(encoded: string): string
+```
+
+Decodes base64 to a binary string (one character per byte).
+
+### btoa()
+
+```ts
+btoa(binary: string): string
+```
+
+Encodes a binary string in base64. Throws for a character that isn't a byte: for text, use `new TextEncoder().encode(text).toBase64()`.
+
+### load()
+
+```ts
+load(location: string): void
+```
+
+Runs a classic script in the global scope, at once. Local files only. Prefer `import`.
