@@ -111,26 +111,39 @@ one layout node.
 ## Numbers
 
 `tests/dom/apps/rows` creates, updates, swaps and removes rows of three `<span>` with the DOM API alone (the
-operations of the usual framework benchmarks). Median of 5 runs, on an Apple silicon Mac, December 2026: "script"
-is the time of the DOM calls, "frame" the time until the next frame was drawn (it includes waiting for the next
-refresh of the display, about 8 ms at 120 Hz). The same page in Chrome, from `tests/dom/README.md`:
+operations of the usual framework benchmarks). Median of 5 runs, in nidium and in Chrome 159, on the same Apple
+silicon Mac, December 2026. "script" is the time of the DOM calls, "frame" the time until the next frame was drawn,
+which includes waiting for the display (60 Hz here: 16 ms at least).
 
 | Operation | nidium script | nidium frame | Chrome script | Chrome frame |
 |---|---|---|---|---|
-| create 1,000 rows | 7.5 ms | 30 ms | 1.1 ms | 16 ms |
-| replace 1,000 rows | 8.0 ms | 29 ms | | |
-| update every 10th row | 0.4 ms | 13 ms | | |
-| select a row (a class) | 0.2 ms | 11.5 ms | | |
-| swap two rows | 0.2 ms | 12 ms | | |
-| remove a row | 0.1 ms | 16 ms | | |
-| append 1,000 rows to 1,000 | 6.5 ms | 30 ms | | |
-| clear 1,000 rows | 1.7 ms | 12 ms | | |
-| create 10,000 rows | 73 ms | 293 ms | 10 ms | 78 ms |
+| create 1,000 rows | 2.3 ms | 24 ms | 1.4 ms | 26 ms |
+| replace 1,000 rows | 2.0 ms | 22 ms | 2.0 ms | 25 ms |
+| append 1,000 rows to 1,000 | 1.7 ms | 20 ms | 1.0 ms | 25 ms |
+| clear 1,000 rows | 0.5 ms | 16 ms | 0.8 ms | 15 ms |
+| update every 10th row | 0.4 ms | 16 ms | 0.1 ms | 16 ms |
+| select a row, swap two, remove one | 0.2 ms | 16 ms | under 0.1 ms | 17 ms |
+| create 10,000 rows | 21 ms | 156 ms | 10 ms | 95 ms |
 
-So the DOM calls are about 7 times slower than Chrome's (they are JS, Chrome's are C++), and a first frame of
-thousands of new elements 2 to 4 times slower; small updates are a frame. Other numbers from the history of the
-code: a list of 1,500 rows built under a `:first-child` rule shows after 270 ms; a resize step of a 20,000 word
-article costs 2 ms.
+The first time is longer, as JavaScript isn't compiled yet: 4.4 ms for the first 1,000 rows.
+
+Call by call, once compiled (nanoseconds, the best of 7 runs):
+
+| Call | nidium | Chrome |
+|---|---|---|
+| `appendChild()` in the document | 57 | 40 |
+| `setAttribute()` in the document | 37 | 35 |
+| `getElementById()` | 16 | 20 |
+| `dispatchEvent()`, 5 levels | 129 | 260 |
+| `createElement()` | 161 | 90 |
+| `textContent = …` | 111 | 60 |
+| `classList.toggle()` | 191 | 80 |
+| `style.left = …` | 146 | 45 |
+| `querySelectorAll(".a")` in 200 elements | 5,900 | 350 |
+
+The DOM of nidium is JavaScript, which the engine compiles: reading and moving nodes costs what it does in Chrome.
+What is slower is what handles text, as the `style` attribute that is written again at each change, and what looks at
+many elements, as `querySelectorAll()`, which tries them one by one. Keep its result rather than asking again.
 
 ## Rules of thumb
 

@@ -33,8 +33,26 @@ So you choose the level for each part of an application, and they share the same
 canvases for a timeline where you decide what is drawn and when, a WebGPU scene in a `<canvas>` between the two. Or
 write your own framework: nothing the DOM does is reserved to it.
 
-Whatever the level, nidium does the same work under it: the window is only drawn when something changed, and on macOS
-only the parts that did.
+## In control of the performance
+
+There is no browser under your application: no page, no tabs, nothing that runs because the web needs it. One process
+starts, and shows your window. The same small application, in nidium and in Electron, on the same Mac:
+
+| | nidium | Electron 45 |
+|---|---|---|
+| From the launch to the first frame | 0.19 s | 0.24 s |
+| Memory | 50 MB | 83 MB |
+| Processes | 1 | 4 |
+| Size, without the application | 100 MB | 250 MB |
+
+But what counts most is what you can decide. A browser chooses for you what becomes a layer, what is kept in memory and
+what is drawn again. Here it's yours: what is recorded and what is a texture, what is drawn at each frame, what goes to
+another thread or to [native code](../native/write-native-code.md). The window is only drawn when something changed, and
+on macOS only the parts that did.
+
+That's why an application that uses these layers can often go further than in a browser, or in what embeds one. It isn't
+automatic. With the DOM, a small change is shown at the next frame, as in Chrome, but making thousands of elements takes
+up to twice as long: [Performance](../concepts/performance.md) has the numbers, and what to do with them.
 
 ## What it's made of
 

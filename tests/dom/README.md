@@ -71,6 +71,10 @@ One after the other in the same application (`wpt.nml`), not one document each a
 | bench, create 1000 rows | 8 ms of script, 22 ms until the frame (Chrome 1.1 and 16 ms) | | | | | | | | |
 | bench, create 10000 rows | 94 ms and 216 ms (Chrome 10 and 78 ms) | | | | | | | | |
 
+On 2026-12-17, at 60 Hz, the bench gives 2.3 and 24 ms for 1000 rows (Chrome 159: 1.4 and 26 ms), 21 and 156 ms for
+10000 (Chrome: 10 and 95 ms): most likely the compiled code
+of the DOM, which is kept from one collection to the next since 307b0e6a.
+
 The tests are there to catch regressions, not as a goal: the DOM is what React and Vue need, not the one of a
 browser. The numbers went down on purpose when the HTML parser was removed (the `dom-web-spec` branch keeps it,
 with the XML parser, `DOMParser` and `XMLSerializer`): markup is read by the XML parser of nidium, and the files
