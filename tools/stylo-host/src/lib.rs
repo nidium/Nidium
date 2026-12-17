@@ -64,6 +64,7 @@ use style::thread_state::{self, ThreadState};
 use style::traversal::{DomTraversal, recalc_style_at};
 use style::traversal_flags::TraversalFlags;
 use style::values::computed::font::{GenericFontFamily, QueryFontMetricsFlags};
+use style::color::{AbsoluteColor, ColorSpace};
 use style::values::computed::{CSSPixelLength, Length};
 use style::values::{AtomIdent, AtomString, GenericAtomIdent};
 use style::{Atom, LocalName as StyleLocalName, Namespace as StyleNamespace};
@@ -188,7 +189,7 @@ impl Node {
             free: false,
             released: false,
             name: LocalName::from(name),
-            ns: ns!(html),
+            ns: ns!(),
             id: None,
             classes: Vec::new(),
             empty_class: false,
@@ -715,7 +716,9 @@ impl<'a> TElement for N<'a> {
     }
 
     fn is_html_document_body_element(&self) -> bool {
-        self.0.name == local_name!("body") && self.at(self.0.parent).is_some_and(|parent| parent.0.parent == 0)
+        self.0.ns == ns!(html)
+            && self.0.name == local_name!("body")
+            && self.at(self.0.parent).is_some_and(|parent| parent.0.parent == 0)
     }
 
     fn synthesize_presentational_hints_for_legacy_attributes<'h, V>(
@@ -923,8 +926,11 @@ fn known(css: &str) -> std::borrow::Cow<'_, str> {
 
         while let Some(at) = rest.find(name) {
             let after = &rest[at + name.len()..];
-            /* A name of its own, not a part of another one */
-            let alone = !rest[..at].ends_with(part) && !after.starts_with(part);
+            /* The name of a property : a name of its own (not ".app-region", nor a part of another one), before
+               a colon, in a declaration ("app-region:hover {" is a selector : a block comes before its end) */
+            let alone = !rest[..at].ends_with(|c: char| part(c) || c == '.' || c == '#')
+                && after.trim_start().starts_with(':')
+                && !after[..after.find([';', '}']).unwrap_or(after.len())].contains('{');
 
             out.push_str(&rest[..at]);
             out.push_str(if alone { replacement } else { name });
@@ -966,9 +972,87 @@ fn struct_bit(name: &str) -> u32 {
     1 << index
 }
 
+/// The colors of a computed value as what displays reads them : the ones that aren't "rgb()" (a color of
+/// another space, which is computed to itself : "oklch(0.6 0.2 250)", "color(display-p3 1 0 0)") are the sRGB
+/// color that is the closest, so that who paints only has to know one way to write a color.
+fn displayed_colors(value: String) -> String {
+    const FUNCTIONS: [(&str, Option<ColorSpace>); 5] = [
+        ("oklch(", Some(ColorSpace::Oklch)),
+        ("oklab(", Some(ColorSpace::Oklab)),
+        ("lch(", Some(ColorSpace::Lch)),
+        ("lab(", Some(ColorSpace::Lab)),
+        ("color(", None),
+    ];
+
+    if !value.contains("lch(") && !value.contains("lab(") && !value.contains("color(") {
+        return value;
+    }
+
+    let part = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let mut out = String::with_capacity(value.len());
+    let mut rest = &value[..];
+
+    'next: while !rest.is_empty() {
+        for (name, space) in FUNCTIONS {
+            if !rest.starts_with(name) || out.ends_with(part) {
+                continue;
+            }
+
+            let Some(end) = rest.find(')') else {
+                break;
+            };
+            let mut parts = rest[name.len()..end].split_ascii_whitespace().filter(|part| *part != "/");
+            let space = space.or_else(|| match parts.next()? {
+                "srgb" => Some(ColorSpace::Srgb),
+                "srgb-linear" => Some(ColorSpace::SrgbLinear),
+                "display-p3" => Some(ColorSpace::DisplayP3),
+                "a98-rgb" => Some(ColorSpace::A98Rgb),
+                "prophoto-rgb" => Some(ColorSpace::ProphotoRgb),
+                "rec2020" => Some(ColorSpace::Rec2020),
+                "xyz-d50" => Some(ColorSpace::XyzD50),
+                "xyz" | "xyz-d65" => Some(ColorSpace::XyzD65),
+                _ => None,
+            });
+            /* A component that is missing ("none") is none of it */
+            let numbers: Option<Vec<Option<f32>>> =
+                parts.map(|part| if part == "none" { Some(None) } else { part.parse::<f32>().ok().map(Some) }).collect();
+
+            if let (Some(space), Some(numbers)) = (space, numbers)
+                && (numbers.len() == 3 || numbers.len() == 4)
+            {
+                let alpha = numbers.get(3).copied().unwrap_or(Some(1.0));
+                let color = AbsoluteColor::new(space, numbers[0], numbers[1], numbers[2], alpha).to_color_space(ColorSpace::Srgb);
+                let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let (r, g, b) = (byte(color.components.0), byte(color.components.1), byte(color.components.2));
+
+                if color.alpha >= 1.0 {
+                    out.push_str(&format!("rgb({r}, {g}, {b})"));
+                } else {
+                    out.push_str(&format!("rgba({r}, {g}, {b}, {})", color.alpha.max(0.0)));
+                }
+
+                rest = &rest[end + 1..];
+                continue 'next;
+            }
+        }
+
+        let length = rest.chars().next().map_or(1, char::len_utf8);
+
+        out.push_str(&rest[..length]);
+        rest = &rest[length..];
+    }
+
+    out
+}
+
 /// Is the value of a longhand the same in two styles ? For the ones an animation changes, and the ones of the
 /// same structs: false when it isn't known here.
 fn same_value(longhand: LonghandId, old: &ComputedValues, new: &ComputedValues) -> bool {
+    /* A value that can be the color of the text ("currentcolor") is another one when that color is */
+    if matches!(longhand, LonghandId::BoxShadow | LonghandId::BackgroundColor) && old.get_inherited_text().color != new.get_inherited_text().color {
+        return false;
+    }
+
     macro_rules! same {
         ($($id:ident => $get:ident.$field:ident),* $(,)?) => {
             match longhand {
@@ -1098,11 +1182,24 @@ impl Doc {
 
         self.stylist.force_stylesheet_origins_dirty(origins);
 
-        let root = self.nodes[0].first;
-
-        if used && root != NONE {
-            self.hint(root, RestyleHint::recascade_subtree());
+        if used {
+            for root in self.roots() {
+                self.hint(root, RestyleHint::recascade_subtree());
+            }
         }
+    }
+
+    /// The elements at the top of the tree : each one is styled with what is in it, and is a ":root"
+    fn roots(&self) -> Vec<u32> {
+        let mut roots = Vec::new();
+        let mut at = self.nodes[0].first;
+
+        while at != NONE {
+            roots.push(at);
+            at = self.nodes[at as usize].next;
+        }
+
+        roots
     }
 
     /// The sheets of the author are forgotten : the ones of a document whose sheets changed are given again
@@ -1171,9 +1268,9 @@ impl Doc {
                     Listed::Longhand(longhand) if before.is_some_and(|before| same_value(*longhand, before, style)) => {
                         out.push('\u{1e}')
                     },
-                    Listed::Longhand(longhand) => {
-                        out.push_str(&style.computed_value_to_string(PropertyDeclarationId::Longhand(*longhand)))
-                    },
+                    Listed::Longhand(longhand) => out.push_str(&displayed_colors(
+                        style.computed_value_to_string(PropertyDeclarationId::Longhand(*longhand)),
+                    )),
                     Listed::Custom(name) => {
                         out.push_str(style.computed_value_to_string(PropertyDeclarationId::Custom(name)).trim())
                     },
@@ -1215,6 +1312,12 @@ impl Doc {
 
         if old.custom_properties() != new.custom_properties() {
             changes |= CUSTOM_BIT;
+        }
+
+        /* The color of the text is also what "currentcolor" is, in a border, a shadow, an outline, a background,
+           a line under the text, a caret : values of other structs, that didn't change */
+        if old.get_inherited_text().color != new.get_inherited_text().color {
+            changes |= 1 << 0 | 1 << 1 | 1 << 3 | 1 << 5 | 1 << 11 | 1 << 14 | 1 << 19;
         }
 
         changes
@@ -1785,16 +1888,16 @@ impl Doc {
 
     /// Styles what has to be : the elements that came, and the ones that may match something else
     pub fn flush(&mut self) -> u32 {
-        let root = self.nodes[0].first;
+        let roots = self.roots();
 
         self.styled = 0;
         self.restyled.clear();
 
-        if root == NONE {
+        if roots.is_empty() {
             return 0;
         }
 
-        let mut visited: Vec<u32> = Vec::new();
+        let visited: Vec<u32>;
 
         thread_state::enter(ThreadState::LAYOUT);
 
@@ -1804,9 +1907,11 @@ impl Doc {
             let pointer: *const Doc = self;
             /* The stylist is changed while the nodes are read : two parts of the same document */
             let nodes: &Vec<Node> = unsafe { &(&*pointer).nodes };
-            let root = N(&nodes[root as usize]);
+            let invalid = self.stylist.flush(&guards);
 
-            self.stylist.flush(&guards).process_style(root, Some(&self.snapshots));
+            for root in &roots {
+                invalid.process_style(N(&nodes[*root as usize]), Some(&self.snapshots));
+            }
 
             if self.sheets_changed {
                 self.sheets_changed = false;
@@ -1824,15 +1929,18 @@ impl Doc {
                 snapshot_map: &self.snapshots,
                 registered_speculative_painters: &NoPainters,
             };
-            let token = Recalc::pre_traverse(root, &context);
+            let traversal = Recalc { context, styled: AtomicU32::new(0), visited: Mutex::new(Vec::new()) };
 
-            if token.should_traverse() {
-                let traversal = Recalc { context, styled: AtomicU32::new(0), visited: Mutex::new(Vec::new()) };
+            for root in &roots {
+                let token = Recalc::pre_traverse(N(&nodes[*root as usize]), &traversal.context);
 
-                style::driver::traverse_dom(&traversal, token, None);
-                self.styled = traversal.styled.load(Ordering::Relaxed);
-                visited = std::mem::take(&mut *traversal.visited.lock().unwrap());
+                if token.should_traverse() {
+                    style::driver::traverse_dom(&traversal, token, None);
+                }
             }
+
+            self.styled = traversal.styled.load(Ordering::Relaxed);
+            visited = std::mem::take(&mut *traversal.visited.lock().unwrap());
         }
 
         let changed: Vec<usize> = self.snapshots.keys().map(|opaque| opaque.0 - 1).collect();
@@ -2012,9 +2120,11 @@ mod tests {
         doc
     }
 
+    /// An element of HTML
     fn add(doc: &mut Doc, parent: u32, name: &str, classes: &str) -> u32 {
         let index = doc.create(name, "", classes);
 
+        doc.set_namespace(index, "http://www.w3.org/1999/xhtml");
         doc.insert(parent, index, NONE);
 
         index
@@ -2257,4 +2367,95 @@ mod tests {
         doc.set_attribute(b, "id", None);
         assert_eq!([color(&mut doc, a), color(&mut doc, b)], [BLACK, BLACK]);
     }
+
+    /// An element without namespace : its name is the one it was given
+    fn plain(doc: &mut Doc, parent: u32, name: &str) -> u32 {
+        let index = doc.create(name, "", "");
+
+        doc.insert(parent, index, NONE);
+
+        index
+    }
+
+    #[test]
+    fn names_keep_their_case_out_of_html() {
+        let mut doc = doc("Card { color: red } panel { color: red }");
+        let card = plain(&mut doc, 0, "Card");
+        let lower = plain(&mut doc, 0, "card");
+        let panel = plain(&mut doc, 0, "Panel");
+        let html = add(&mut doc, 0, "card", "");
+
+        assert_eq!(color(&mut doc, card), RED);
+        assert_eq!(color(&mut doc, lower), BLACK, "another name");
+        assert_eq!(color(&mut doc, panel), BLACK, "another name");
+        /* An element of HTML is matched whatever the case of the selector */
+        assert_eq!(color(&mut doc, html), RED);
+    }
+
+    #[test]
+    fn every_top_element_is_styled() {
+        let mut doc = doc(".a { color: red } :root.b { color: red }");
+        let first = plain(&mut doc, 0, "first");
+        let second = plain(&mut doc, 0, "second");
+        let inner = plain(&mut doc, second, "inner");
+
+        doc.set_classes(second, "a");
+        assert_eq!(color(&mut doc, first), BLACK);
+        assert_eq!(color(&mut doc, second), RED);
+        assert_eq!(color(&mut doc, inner), RED);
+
+        let third = plain(&mut doc, 0, "third");
+
+        doc.set_classes(third, "b");
+        assert_eq!(color(&mut doc, third), RED, "one that comes later, a root too");
+        doc.set_classes(second, "");
+        assert_eq!(color(&mut doc, inner), BLACK, "a change in one that isn't the first");
+    }
+
+    #[test]
+    fn colors_are_displayed_as_srgb() {
+        let shown = |text: &str| displayed_colors(text.to_string());
+
+        assert_eq!(shown("rgb(1, 2, 3)"), "rgb(1, 2, 3)");
+        assert_eq!(shown("color(srgb 0.5 0 0.5)"), "rgb(128, 0, 128)");
+        assert_eq!(shown("color(srgb 1 0 0 / 0.5)"), "rgba(255, 0, 0, 0.5)");
+        assert_eq!(shown("oklch(0.627955 0.257683 29.2339)"), "rgb(255, 0, 0)");
+        assert_eq!(shown("oklab(1 0 0) 0px 2px 4px 0px, lab(0 0 0) 1px 1px"), "rgb(255, 255, 255) 0px 2px 4px 0px, rgb(0, 0, 0) 1px 1px");
+        assert_eq!(shown("linear-gradient(oklch(none 0 0), color(display-p3 1 1 1))"), "linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255))");
+        /* What isn't a color, or isn't written as one is */
+        assert_eq!(shown("url(color(1).png)"), "url(color(1).png)");
+        assert_eq!(shown("mycolor(srgb 1 1 1)"), "mycolor(srgb 1 1 1)");
+    }
+
+    #[test]
+    fn what_follows_the_color_of_the_text_changes_with_it() {
+        let mut doc = doc("div { color: blue; border: 2px solid; box-shadow: 0 0 2px } .r { color: red }");
+        let div = add(&mut doc, 0, "div", "");
+
+        doc.flush();
+
+        let key = doc.retain_style(div);
+
+        doc.set_classes(div, "r");
+        doc.flush();
+
+        let changes = doc.style_changes(key, div);
+        let mut values = String::new();
+
+        assert_ne!(changes & 1 << 1, 0, "the borders are to be read again");
+        doc.set_properties("border-top-color\nbox-shadow\nbackground-color\nwidth");
+        doc.computed_list(div, u32::MAX, key, &mut values);
+        assert_eq!(values, "rgb(255, 0, 0)\u{1f}rgb(255, 0, 0) 0px 0px 2px 0px\u{1f}rgba(0, 0, 0, 0)\u{1f}\u{1e}\u{1f}");
+    }
+
+    #[test]
+    fn names_that_arent_properties_are_left() {
+        assert_eq!(known(".app-region { app-region: drag }"), ".app-region { --nidium-app-region: drag }");
+        assert_eq!(known("#app-region:hover { -webkit-app-region : no-drag }"), "#app-region:hover { --nidium-app-region : no-drag }");
+        assert_eq!(known("app-region:hover { color: red }"), "app-region:hover { color: red }");
+        assert_eq!(known("a { background: url(-webkit-opacity.png); -webkit-opacity: 0.5 }"),
+                   "a { background: url(-webkit-opacity.png); opacity: 0.5 }");
+        assert_eq!(known("a{transition:-webkit-opacity 1s}"), "a{transition:-webkit-opacity 1s}");
+    }
+
 }

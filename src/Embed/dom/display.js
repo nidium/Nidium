@@ -904,11 +904,8 @@ class Display {
             const attrs = node[s_Attrs];
             const leaf = !html || leaves.has(local);
 
-            native = node[s_Display] = this.tree.createElement(local, node);
-
-            if (!html) {
-                native.namespace = node[s_NS] === null ? "" : node[s_NS];
-            }
+            /* With its namespace : what makes an element one of HTML, for the engine that styles */
+            native = node[s_Display] = this.tree.createElement(local, node, node[s_NS]);
 
             if (html && local === "br") {
                 native.lineBreak = true;

@@ -125,7 +125,7 @@ True for an element that ends a line of the text it's in, and displays nothing e
 namespace: string
 ```
 
-The namespace of an element its tree styles. Only set.
+The namespace of an element its tree styles, when it isn't the one it was created with. Only set.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 

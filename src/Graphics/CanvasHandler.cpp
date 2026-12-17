@@ -1743,11 +1743,12 @@ bool CanvasHandler::_handleEvent(InputEvent *ev)
 
 CanvasHandler::~CanvasHandler()
 {
-    CanvasHandler *cur = m_Children, *cnext;
-
+    /* (its tree deletes the canvases of its boxes, which are children of this one : before they are listed) */
     if (m_DisplayTree) {
         m_DisplayTree->hostIsGone();
     }
+
+    CanvasHandler *cur = m_Children, *cnext;
 
     if (m_DisplayNode) {
         m_DisplayNode->canvasIsGone();

@@ -66,8 +66,13 @@ card.computed("background-color");     // "rgb(238, 238, 255)", once a frame sty
   (null: not anymore), `styleText`, `setState(name, on)`. These are only set: the node doesn't give them back.
 - `node.computed(property)` is the computed value of a property, as CSS writes it (a shorthand is made of
   what its longhands computed to).
-- There is no stylesheet by default: an element is `display: inline` until a rule says otherwise. The first
-  element of `tree.root` is the root of what is styled (`:root`).
+- There is no stylesheet by default: an element is `display: inline` until a rule says otherwise. Each
+  element of `tree.root` is a root of what is styled (`:root`).
+- Names are yours, and keep their case: `tree.createElement("Card")` is matched by the selector `Card`. Nothing
+  of HTML is assumed (an element can be given a namespace, which is how the DOM tells that its elements are
+  HTML's).
+- Colors are the ones of CSS, in any space: `oklch()`, `color(display-p3 ...)`, `color-mix()` are displayed as
+  the sRGB color that is the closest.
 - `node.leaf = true` for an element that isn't made of what it has: its children aren't displayed.
 - Not there: what the window is resized to (media queries keep its first size), the layers of a background
   (`background-image`), and every limit of the DOM of nidium (flexbox only).

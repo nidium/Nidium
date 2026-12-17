@@ -851,6 +851,19 @@ bool JSDisplayTree::JS_createElement(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
+    /* Its namespace, when it has one : an element has none otherwise, and its name is the one that was given */
+    if (args.get(2).isString()) {
+        std::string ns;
+
+        if (!ToUtf8(cx, args.get(2), &ns)) {
+            return false;
+        }
+
+        if (!ns.empty()) {
+            node->m_Node.setNamespace(ns);
+        }
+    }
+
     args.rval().setObject(*object);
 
     return true;

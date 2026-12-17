@@ -1531,6 +1531,57 @@ window.addEventListener("load", async () => {
             box.remove();
         }
         /* }}} */
+
+        /* {{{ What a style says that isn't a number : colors of any space, the color of the text, sheets that import */
+        {
+            const sheet = document.createElement("style"), swatch = document.createElement("div");
+            const at = "position: absolute; left: 300px; top: 600px; width: 40px; height: 40px;";
+
+            sheet.textContent = `@import "imported.css";
+                .swatch { ${at} background-color: oklch(0.627955 0.257683 29.2339) }
+                .swatch.mixed { background-color: color-mix(in srgb, rgb(255, 0, 0), rgb(0, 0, 255)) }
+                .swatch.wide { background-color: color(display-p3 0 1 0) }
+                .swatch.lined { background-color: rgb(255, 255, 255); color: rgb(0, 0, 255); border: 10px solid;
+                                box-shadow: inset 0 0 0 14px }
+                .swatch.lined.warm { color: rgb(255, 0, 0) }
+                .app-region { background-color: rgb(0, 200, 0) }`;
+            document.head.appendChild(sheet);
+            swatch.className = "swatch";
+            document.body.appendChild(swatch);
+            await draw();
+            check("a color of another space", `${getComputedStyle(swatch).backgroundColor} ${pixel(320, 620)}`,
+                  "oklch(0.627955 0.257683 29.2339) 255,0,0");
+            swatch.className = "swatch mixed";
+            await draw();
+            check("a mix of two colors", pixel(320, 620), "128,0,128");
+            swatch.className = "swatch wide";
+            await draw();
+            check("a color the display can't show is the closest it can", pixel(320, 620), "0,255,0");
+            swatch.className = "swatch lined";
+            await draw();
+            check("the color of the text, in a border and a shadow", `${pixel(305, 620)} ${pixel(315, 620)} ${pixel(330, 630)}`,
+                  "0,0,255 0,0,255 255,255,255");
+            swatch.className = "swatch lined warm";
+            await draw();
+            check("which follow it when it changes", `${pixel(305, 620)} ${pixel(315, 620)} ${pixel(330, 630)}`,
+                  "255,0,0 255,0,0 255,255,255");
+            swatch.className = "swatch imported";
+            await draw();
+            check("a sheet that is imported", pixel(320, 620), "1,2,3");
+            swatch.className = "swatch app-region";
+            await draw();
+            check("a class named as a property of nidium", pixel(320, 620), "0,200,0");
+
+            /* A value longer than any buffer */
+            const long = `url("data:image/png;base64,${"A".repeat(20000)}")`;
+
+            swatch.style.backgroundImage = long;
+            await draw();
+            check("a long value is whole", getComputedStyle(swatch).backgroundImage.length, long.length);
+            swatch.remove();
+            sheet.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

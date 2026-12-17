@@ -331,8 +331,44 @@ test("changes of the tree", async ({ tree, page }) => {
 });
 
 /* A tree that computes the styles of its elements from stylesheets */
+test("names, roots and texts of a styled tree", async ({ tree, page }) => {
+    page.remove();
+    tree.addSheet(`
+        Card, panel { display: block; width: 40px; height: 20px; background: rgb(0, 255, 0) }
+        :root.tall { height: 30px }
+        label { color: red; font: 20px/24px Helvetica Neue }
+        SECTION { display: block; width: 50px }
+    `, false);
+
+    const card = tree.createElement("Card"), lower = tree.createElement("card"), panel = tree.createElement("panel");
+    const html = tree.createElement("section", null, "http://www.w3.org/1999/xhtml"), plain = tree.createElement("section");
+    const label = tree.createElement("label");
+
+    /* Every element of the root is styled, not only the first */
+    for (const node of [card, lower, panel, html, plain, label]) {
+        tree.root.appendChild(node);
+    }
+
+    panel.className = "tall";
+    label.appendChild(tree.createText("Text"));
+    await readScreen();
+
+    Assert.equal(card.computed("width"), "40px", "a name keeps its case");
+    Assert.equal(lower.computed("width"), "auto", "and is another one in lower case");
+    Assert.equal(panel.computed("height"), "30px", "each element of the root is a root");
+    near(panel.getBounds().top, 20, "after the one before");
+    Assert.equal(html.computed("width"), "50px", "an element of HTML is matched whatever the case of the selector");
+    Assert.equal(plain.computed("width"), "auto", "which is what its namespace says");
+    /* An inline element and its text, in the root itself */
+    Assert.equal(label.computed("color"), "rgb(255, 0, 0)", "an inline element of the root");
+    near(label.getBounds().height, 24, "its text is displayed");
+
+    for (const node of [card, lower, panel, html, plain, label]) {
+        node.remove();
+    }
+});
+
 test("styles from stylesheets", async ({ tree, page }) => {
-    /* The first element of the root is the one that is styled */
     page.remove();
 
     tree.addSheet(`

@@ -31,8 +31,8 @@ namespace Binding {
                      the style struct of each is written (0 for a name the engine doesn't have). Returns
                      how many they are.
     computedList     their computed values for an element, the ones whose struct is in the mask (every
-                     one with all its bits), each followed by 0x1F : the length of what was written, 0
-                     when it doesn't fit
+                     one with all its bits), each followed by 0x1F : their length, and nothing is written when
+                     it's more than the room given (as for computed) : ask again with as much
     styleChanges     the style structs that differ between a retained style (its key) and the one an
                      element has : every bit when it can't tell
     setViewport      the size of the window and the pixels of a unit, when they change : media queries,

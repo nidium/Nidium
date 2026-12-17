@@ -194,8 +194,9 @@ pub unsafe extern "C" fn nstylo_set_properties(
 }
 
 /// The computed values of these properties for an element, the ones whose struct is in |structs| (every one
-/// with all its bits), each followed by 0x1F : their length, 0 when |out| (|capacity| bytes) is too small. A value
-/// that is the one of the retained style |key| (0 for none) is only 0x1E.
+/// with all its bits), each followed by 0x1F : their length, and nothing is written when |out| (|capacity| bytes)
+/// is too small for it : who asks then asks again with as much room. A value that is the one of the retained
+/// style |key| (0 for none) is only 0x1E.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_computed_list(
     pointer: *mut c_void,
@@ -209,11 +210,9 @@ pub unsafe extern "C" fn nstylo_computed_list(
 
     unsafe { doc(pointer).computed_list(node, structs, key as usize, &mut values) };
 
-    if values.len() > capacity {
-        return 0;
+    if values.len() <= capacity {
+        unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, values.len()) };
     }
-
-    unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, values.len()) };
 
     values.len()
 }
@@ -237,14 +236,15 @@ pub unsafe extern "C" fn nstylo_computed_pseudo(
     capacity: usize,
 ) -> usize {
     let value = unsafe { doc(pointer).computed_pseudo(node, text(pseudo, pseudo_length), text(property, property_length)) };
-    let length = value.len().min(capacity);
+    if value.len() <= capacity {
+        unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, value.len()) };
+    }
 
-    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, length) };
-
-    length
+    value.len()
 }
 
-/// The computed value of a property as text in |out| (|capacity| bytes) : its length, cut if it's longer
+/// The computed value of a property as text in |out| (|capacity| bytes) : its length, and nothing is written
+/// when it's longer (who asks then asks again with as much room)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_computed(
     pointer: *mut c_void,
@@ -255,9 +255,9 @@ pub unsafe extern "C" fn nstylo_computed(
     capacity: usize,
 ) -> usize {
     let value = unsafe { doc(pointer).computed(node, text(property, property_length)) };
-    let length = value.len().min(capacity);
+    if value.len() <= capacity {
+        unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, value.len()) };
+    }
 
-    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, length) };
-
-    length
+    value.len()
 }

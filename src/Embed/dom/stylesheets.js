@@ -139,19 +139,7 @@ class DocumentStyles {
 
     /* The text of each sheet, as it is now (a script may have changed its rules) */
     sheetTexts() {
-        const texts = [];
-
-        for (const sheet of [...this.documentSheets(), ...this.adopted]) {
-            let text = "";
-
-            for (let i = 0; i < sheet.cssRules.length; i++) {
-                text += sheet.cssRules[i].cssText + "\n";
-            }
-
-            texts.push(text);
-        }
-
-        return texts;
+        return [...this.documentSheets(), ...this.adopted].map((sheet) => textOf(sheet, 0));
     }
 
     documentSheets() {
@@ -278,6 +266,47 @@ class DocumentStyles {
         }
     }
     /* }}} */
+}
+
+/*
+    The rules of a sheet as text. The sheets it imports are a part of it : who styles is given text, and reads
+    no file. Each is in what its rule says of it : a layer, a condition, a media query.
+*/
+function textOf(sheet, depth) {
+    let text = "";
+
+    for (let i = 0; i < sheet.cssRules.length; i++) {
+        const rule = sheet.cssRules[i];
+
+        if (rule.type !== 3) {
+            text += rule.cssText + "\n";
+            continue;
+        }
+
+        const imported = depth < 8 ? rule.styleSheet : null;
+
+        if (imported === null || imported === undefined) {
+            continue;
+        }
+
+        let inner = textOf(imported, depth + 1);
+
+        if (rule.media.mediaText) {
+            inner = `@media ${rule.media.mediaText} {\n${inner}}\n`;
+        }
+
+        if (rule.supportsText !== null) {
+            inner = `@supports (${rule.supportsText}) {\n${inner}}\n`;
+        }
+
+        if (rule.layerName !== null) {
+            inner = `@layer ${rule.layerName} {\n${inner}}\n`;
+        }
+
+        text += inner;
+    }
+
+    return text;
 }
 
 const all = new Set();

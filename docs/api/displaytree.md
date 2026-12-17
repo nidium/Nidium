@@ -63,7 +63,7 @@ See also: [`DisplayNode`](displaynode.md)
 addSheet(css: string, userAgent?: boolean): void
 ```
 
-Adds a stylesheet: the tree computes the styles of the elements it makes (`createElement()`) from its sheets. An error is thrown without a style engine.
+Adds a stylesheet: the tree computes the styles of the elements it makes (`createElement()`) from its sheets.
 
 - `css`: The stylesheet
 - `userAgent`: True for a sheet of the user agent: the defaults, which any other sheet wins over. Default: `false`
@@ -91,13 +91,14 @@ Forgets the stylesheets that aren't the ones of the user agent.
 ### createElement()
 
 ```ts
-createElement(name: string, data?: any): DisplayNode
+createElement(name: string, data?: any, namespace?: string): DisplayNode
 ```
 
 Creates an element the tree styles from its stylesheets: `setStyle()` isn't called for it.
 
-- `name`: The name of the element, as type selectors read it
+- `name`: The name of the element, as type selectors read it. Names keep their case: a `Card` is matched by `Card`, not by `card`
 - `data`: What the node stands for, for who makes it
+- `namespace`: The namespace of the element. None by default. An element of `"http://www.w3.org/1999/xhtml"` is one of HTML: selectors match its name whatever their case
 
 See also: [`DisplayNode.setAttribute()`](displaynode.md#setattribute), [`DisplayNode.setState()`](displaynode.md#setstate)
 

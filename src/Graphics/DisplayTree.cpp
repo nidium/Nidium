@@ -919,9 +919,20 @@ struct DisplayTree::Styler
     */
     uint32_t read(uint32_t index, uint32_t structs, uint64_t key, ComputedValues *values) const
     {
-        char buffer[8192];
-        const size_t length = library->computedList(document, index, structs, key, buffer, sizeof(buffer));
-        const char *at = buffer, *end = buffer + length;
+        /* The host says how long the values are, and writes them when they fit : a long one is asked again */
+        char buffer[4096];
+        std::string longer;
+        size_t length  = library->computedList(document, index, structs, key, buffer, sizeof(buffer));
+        const char *at = buffer;
+
+        if (length > sizeof(buffer)) {
+            longer.resize(length);
+            length = library->computedList(document, index, structs, key, longer.data(), longer.size());
+            length = length > longer.size() ? 0 : length;
+            at     = longer.data();
+        }
+
+        const char *end  = at + length;
         uint32_t changed = 0;
 
         for (int property = 0; property < ComputedValues::kCount && at < end; property++) {
@@ -961,13 +972,24 @@ struct DisplayTree::Styler
 
     std::string computed(uint32_t index, const std::string &property, const std::string &pseudo) const
     {
-        char buffer[2048];
-        const size_t length
-            = pseudo.empty() ? library->computed(document, index, property.data(), property.length(), buffer, sizeof(buffer))
-                             : library->computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
-                                                       property.length(), buffer, sizeof(buffer));
+        const auto ask = [&](char *out, size_t capacity) {
+            return pseudo.empty() ? library->computed(document, index, property.data(), property.length(), out, capacity)
+                                  : library->computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
+                                                            property.length(), out, capacity);
+        };
+        char buffer[512];
+        const size_t length = ask(buffer, sizeof(buffer));
 
-        return std::string(buffer, length);
+        if (length <= sizeof(buffer)) {
+            return std::string(buffer, length);
+        }
+
+        /* A long one (a picture in a URL) : asked again with the room it takes */
+        std::string value(length, '\0');
+
+        value.resize(std::min(ask(value.data(), value.size()), value.size()));
+
+        return value;
     }
 
     void unref(uint64_t key)
@@ -1972,7 +1994,9 @@ void DisplayTree::endRun(DisplayPen &pen)
     if (pen.content) {
         std::vector<DisplayOp> &ops = pen.ops;
         DisplayNode *owner          = pen.box;
-        const DisplayStyle &style   = *owner->m_Style;
+        /* The root has none */
+        static const DisplayStyle unstyled;
+        const DisplayStyle &style   = owner->m_Style ? *owner->m_Style : unstyled;
 
         if (pen.last == 2 && pen.trim >= 0 && !ops[pen.trim].text.empty()) {
             /* The space that ends the last line isn't displayed */
