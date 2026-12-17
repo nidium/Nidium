@@ -231,13 +231,20 @@ Other tools:
   tells apart the types that have the same name, and from JS `StyleRules.defineState(name, fn)` gives who
   to ask for a state a node doesn't say (the function is called while a node is matched). The DOM is its
   first user, for the rules an element matches (see Styles, in the DOM section: `NIDIUM_STYLE_MATCH`).
-- **Stylo**, the style engine of Servo and Firefox, is what styles the display tree with `NIDIUM_DISPLAY=stylo`
-  (below). `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.h` is what
+- **Stylo**, the style engine of Servo and Firefox, is what styles the display tree (below), so every document on
+  macOS. Decided on 2026-12-17: it's to be the only engine, and what is native never knows the DOM (`ROADMAP.md`).
+  `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.h` is what
   calls the host (`NIDIUM_STYLO_FUNCTIONS` is the list of its functions: one added to `capi.rs` is added there).
   It can also be given the nodes and the sheets of the DOM by `NIDIUM_STYLE_MATCH=stylo` (the `Stylo` and
   `StyloNode` classes of `Binding/JSStylo.cpp`, which only exist then), where it styles next to the JS, whose
   styles stay the ones displayed: to measure and compare (`NIDIUM_STYLO_COMPARE`), not to run applications on.
-  Stylo has no stable interface: `Cargo.toml` pins the commit the host was written against.
+  Stylo has no stable interface: `Cargo.toml` pins the commit the host was written against. Many features of CSS are
+  behind preferences that are off by default, without a word (`:has()` never matched until 2026-12-17): `prefs()` in
+  `lib.rs` turns on the ones nidium has; look at `stylo_static_prefs/preferences.toml` first when something is ignored.
+  What a `:has()` depends on isn't followed by Stylo in such a host: `has_changed()` and `restyle_anchors()` do it.
+  A panic of the host ends the application.
+  Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`), which need
+  no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
   The host is a dependency (`NIDIUM_STYLO`, on by default on macOS, off on Linux where it wasn't tried):
   cargo builds `tools/stylo-host` as a static library when cmake configures (the crates of its `Cargo.lock`
   are downloaded then), again when its sources change, and the frontend links it. It's built as one unit (fat
@@ -338,8 +345,8 @@ Other tools:
   holds it when it goes, and a run keeps the text styles it was made with (`shared_ptr`, compared by value:
   the `DisplayStyle` they come from can be gone). The DOM uses it with `NIDIUM_DISPLAY=native`
   (`dom/display-native.js`: a node per node of the DOM, a `DisplayStyle` per computed style), a work in progress
-  that only displays blocks, flex containers and text; without the variable `dom/display.js` displays as before.
-  With `NIDIUM_DISPLAY=stylo` the tree also computes the styles, with Stylo (`DisplayTree::addSheet()`, `adopt()`,
+  that only displays blocks, flex containers and text.
+  By default, where nidium has Stylo, the tree also computes the styles (`DisplayTree::addSheet()`, `adopt()`,
   `styleFlush()`; `Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values, the port of
   what `display.js` works out of a style: change both): `dom/display-stylo.js` gives each node of the DOM one
   native node and tells it what the document is told, `cascade.js` is passive. It's a `Display` (`StyloDisplay
@@ -347,10 +354,11 @@ Other tools:
   layers, a box that scrolls) is a canvas of `display.js` given to the node as its box (`node.setCanvas()`, a
   "foreign" box), painted and driven by the code of `display.js`, with a style read from Stylo. `getComputedStyle()`
   is answered by it too, pseudo-elements included (`cascade.setComputed()`, `node.computed(property, pseudo)`).
-  It's meant to replace `display.js`, and isn't the default yet. After a change of either display, both must pass `tests/dom/run.sh interact` (61 checks
+  `NIDIUM_DISPLAY=js` gives a document `cascade.js` and `display.js` alone, as on Linux. After a change of either display, both must pass `tests/dom/run.sh interact` (61 checks
   through what an application can ask), `run.sh display` (211 on `display.js`, 209 on this one: its checks
   ask whichever display is there through the helpers at the top of the test, `place()`, `texts()`...; two
-  are about how `display.js` works) and `run.sh targets`: `NIDIUM_DISPLAY=stylo tests/dom/run.sh display`.
+  are about how `display.js` works), `run.sh styles` (random documents, selectors and changes: the styles have to be
+  the ones of the rules an element `matches()`) and `run.sh targets`: `NIDIUM_DISPLAY=js tests/dom/run.sh display`.
   What is behind a canvas can be drawn by nidium (`canvas.backgroundEffect`, `BoxStyle`'s `effect`, `backdrop-filter`):
   `Graphics/BackgroundEffect.{h,cpp}` filters what the window has there (blur, colors) and runs a shader (SkSL), `Context::frame()`
   says when. The canvas keeps the filtered image (`CanvasHandler::backdrop()`) with a number made of everything that was composed
