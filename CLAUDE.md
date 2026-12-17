@@ -223,7 +223,7 @@ Other tools:
   were added as, with a layer, indexed by what their last compound asks (an id, a class, a name), and
   `match(node)` gives the ones that apply in the order of the cascade (layer, specificity, order); what a
   rule declares is kept by who adds it. JS has them as `StyleNode` and `StyleRules` (`Binding/JSStyleNode.cpp`, in every
-  context, documented in `docs/apps/native/style.md`): a node traces what it's in and what it has, so a tree
+  context, documented in `docs/guide/graphics/style.md`): a node traces what it's in and what it has, so a tree
   lasts as long as one of its nodes. Tests: `tests/gunittest/style.cpp` (the selectors),
   `tests/jsunittest/Style/StyleNode.js`.
   `RuleSet::signature()` is a number for what a node matches (the same for the nodes that match the same
@@ -300,7 +300,7 @@ Other tools:
   `exports` with the `nidium`, `browser`, `import`, `module` and `default` conditions, `module`, `main`), then the
   directories of `NIDIUM_MODULE_PATH`. A shared library (`.dylib`, `.so`, `NIDIUM_JS_REGISTER_MODULE()`) is
   imported by its path. `load()` still runs a classic script in the global scope. See
-  `docs/en/guide/javascript/modules.md`. Only the main context has a loader: `import()` is rejected in a `Thread`.
+  `docs/guide/system/modules.md`. Only the main context has a loader: `import()` is rejected in a `Thread`.
 - `src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
   `CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`), WebGL (`Canvas3DContext`) or WebGPU (`JSGPUCanvasContext`, see the WebGPU section). `Frontend::Context` composes the
   tree on screen (`Context::frame()`): Skia draws the 2D canvases in the framebuffer of the window, each run of them
@@ -326,9 +326,9 @@ Other tools:
   as JS gives). It draws through a `SkiaContext` it makes for the time of the painting and only keeps its
   record (`SkiaContext::takeRecord()`, a `CanvasRecord`: the picture and what the compositor needs to know of it,
   also what a 2D context that records has), which is much lighter than a context. No `paint` event, no JS when it's
-  painted (`docs/apps/native/canvas.md` for applications).
+  painted (`docs/guide/graphics/canvas.md` for applications).
   `Graphics/DisplayTree.{h,cpp}` makes such boxes from a tree of nodes (`DisplayTree`, `DisplayNode`,
-  `DisplayStyle`; `Binding/JSDisplay.cpp` for JS, `docs/apps/native/display.md`): elements that have a style
+  `DisplayStyle`; `Binding/JSDisplay.cpp` for JS, `docs/guide/graphics/display.md`): elements that have a style
   and texts, of which it makes the boxes, the runs (a paragraph for the text and the inline elements between two
   blocks), the spans and the atoms that `dom/display.js` makes, with the same algorithm ported function by
   function (`syncChildren()`, `collect()`, `endRun()`, `settle()`, `order()`, `layout()`, `place()`): the two
@@ -513,11 +513,13 @@ Other tools:
   should have run, not from the time it did. The loop sleeps with a timeout in nanoseconds.
   Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
   `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
-- `docs/*.py`: API reference, parsed by `dokumentor.py` (https://github.com/nidium/NidiumTools, Python 3).
-  `tools/doc2md.py` writes it as markdown in `docs/en/api`. After adding, renaming or removing something JS sees,
-  run `tools/check_docs.py` (both products built): it fails when the reference and the engine differ.
-- `docs/en/guide/menu.json` is the menu of the guides of www.nidium.org (repository `nidium/website`, `npm run sync-docs`
-  there): the pages of `docs/apps`, and the ones of `docs/en/guide`. A new guide has to be added to it
+- `docs`: the documentation, markdown only, published on www.nidium.org/docs (repository `nidium/website`, `docs/`:
+  `npm run sync` there copies it). `docs/menu.json` is its menu: a new page has to be added to it.
+  `docs/guide` has the guides, for who builds applications (and `internals`, `misc/contributing.md`: for who works on
+  nidium). `docs/api` is the reference, one page per class: a member is `### name` (`### name()` for a method), its
+  signature in a `ts` block, what it does, its parameters when there is more to say than their names and types.
+  After adding, renaming or removing something JS sees, change its page and run `tools/check_docs.py` (both products
+  built): it fails when the reference and the engine differ
 
 `libnidiumcore` (Core, IO, Net, most of Binding) is used by both products, `libnidium` is the graphical part.
 A file has to be listed in `src/CMakeLists.txt` to be built.
@@ -749,7 +751,7 @@ headers from its root (`"include/core/SkCanvas.h"`).
   (no GIF), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
 - Text: `Graphics::Paragraph` is the rich text of Skia (skparagraph: styles, line breaking, bidi, fonts with fallback,
   placeholders, shaped by HarfBuzz), exposed to JS as `Paragraph` and `TextStyle` (`Binding/JSParagraph.cpp`,
-  documented in `docs/JSParagraph.cpp.py`, tested by `tests/jsunittest/Paragraph.js`). `ctx.drawParagraph()` draws
+  documented in `docs/api/paragraph.md`, tested by `tests/jsunittest/Paragraph.js`). `ctx.drawParagraph()` draws
   one, and `canvas.setMeasure(paragraph)` makes it the measure function of the Yoga node of a canvas, which must be a
   leaf: the height of a text is known during the layout, and its first baseline is the one of the canvas.
   The 2D context keeps its own text functions (`fillText()`, `measureText()`: one font, no shaping).
@@ -1074,7 +1076,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
 - `getContext("webgl")` and `"experimental-webgl"` give WebGL 1, `"webgl2"` WebGL 2 (null without ANGLE: it
   gave a WebGL 1 context before, and what asks for it believes what it gets). A canvas has one context: asking
-  for the other version then gives null. `docs/apps/native/webgl.md` is what an application has to know.
+  for the other version then gives null. `docs/guide/graphics/webgl.md` is what an application has to know.
 - Tests: `tests/webgl` (the conformance tests of Khronos, see Tests). After a change of the binding:
   `tests/webgl/run.sh` and `tests/webgl/run.sh --version 2`, which fail when a page passes less checks than
   `cts.expected` (`cts2.expected`) says; `--update` records what got better, and the file is committed with the
