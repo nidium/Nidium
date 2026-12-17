@@ -15,17 +15,14 @@ To spearhead the initial step toward this challenging yet exciting goal, we are 
 
 We made it for engineers, coders, hackers, application designers, and people who want to experiment with new concepts.
 
-## Focusing on mobile
+## Where it runs
 
-nidium current development is focused on shipping to the major mobile operating systems (Android, iOS and, Windows Phone).
+nidium runs on macOS, its main platform, and on Linux.
 
 ## How does nidium interoperate with existing JavaScript libraries?
 
-When possible, we try to stick as close as possible to web standards, but don't expect nidium to run most JS libraries out of the box. However, nidium is able to load and play with popular libraries such as:
+We stick as close as possible to web standards, but nidium isn't a browser: a library that needs more of the web than it has doesn't run. These ones are tested, as npm has them:
 
-* __three.js__ (because nidium implements the WebGL standard)
-* __PixiJS__
-* __Phaser.io__
-* __Vue.JS__
-* __React.JS__
-* __Various existing NodeJS libs__ 
+* __React__
+* __Vue__
+* __three.js__, with its WebGPU renderer 

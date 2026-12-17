@@ -128,8 +128,8 @@ editor.textFormats = [
   the parts after it.
 - Not used for a password field nor while the placeholder shows.
 
-`~/dev/nidium-demo/dom-form/rich.js` is a complete editor on a `<textarea>`: one number per code unit for its look,
-a toolbar, and the formats rebuilt after each `input`.
+A complete editor can be made this way on a `<textarea>`: one number per code unit for its look, a toolbar, and the
+formats rebuilt after each `input`.
 
 ## Buttons, checkboxes, radio buttons
 
@@ -144,8 +144,7 @@ a toolbar, and the formats rebuilt after each `input`.
 - `<label>` (`for` or wrapping): a click on it clicks its control.
 
 Most applications make their own controls from elements (a `<div>` with `tabindex="0"`, a class for its state, keys
-handled in `keydown`): `~/dev/nidium-demo/dom-showcase/app.js` has a slider, a switch and a segmented
-control built this way.
+handled in `keydown`): a slider, a switch, a segmented control.
 
 ## Forms
 

@@ -104,6 +104,7 @@ __nidium__.gpu.requestAdapter().then(function(adapter) {
 });""")],
     NO_Extends,
     NO_Inherrits,
+    section="GPU",
     products=["Frontend"]
 )
 
@@ -164,6 +165,7 @@ ClassDoc("GPUQueue", "The queue of a device (`device.queue`), with the methods o
     NO_Examples,
     NO_Extends,
     NO_Inherrits,
+    section="GPU",
     products=["Frontend"]
 )
 

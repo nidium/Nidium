@@ -101,18 +101,14 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 
 `tools/package.py frontend` (or `server`) builds a package in `build/package`.
 
-Linux was not built since nidium was updated (SpiderMonkey 153, Skia m159, SDL3...): the CMake files have what it needs,
-but expect some work. On a Debian based system the dependencies should be:
-
-```
-$ apt-get install git cmake ninja-build clang make patch curl python3 pkg-config cargo cbindgen nasm libgtk-3-dev libnotify-dev libx11-dev libgl-dev libfontconfig1-dev libfreetype-dev libasound2-dev
-```
+Linux is built with clang, and was checked on Ubuntu 26.04 (arm64): the [building guide](docs/en/guide/misc/building.md) has
+the packages it needs.
 
 ## Documentation
 
-The documentation is in this repository: the [guides](docs/en/guide), starting with [hello world](docs/en/guide/getting-started/hello-world.md), and the API reference (`docs/*.py`, written as markdown in `docs/en/api` by `tools/doc2md.py`).
+The documentation is on [www.nidium.org](https://www.nidium.org/docs), and in this repository: the [guides](docs/apps/README.md) for who builds applications, and the API reference (`docs/*.py`, written as markdown in `docs/en/api` by `tools/doc2md.py`, and compared with the engine by `tools/check_docs.py`).
 
-There is no nidium website anymore: `nidium.com` doesn't belong to the project, don't download anything from it.
+`nidium.com` doesn't belong to the project anymore: don't download anything from it.
 
 ## Videos - nidium in action
 

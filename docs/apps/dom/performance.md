@@ -98,8 +98,8 @@ requestAnimationFrame(step);
 
 Use longhands (`style.backgroundColor`, not `style.background`), set the same properties at each frame, keep the
 animated elements `position: absolute` or `relative` blocks, and stop the loop when the animation ends. With this,
-1,000 elements moved at each frame cost 4 ms of JS (33 ms when each one got a full style), and the Animation page
-of `~/dev/nidium-demo/dom-showcase` runs 1,000 moving elements at 120 fps, 2,000 at 77 fps.
+1,000 elements moved at each frame cost 4 ms of JS (33 ms when each one got a full style), and a page that only
+does this runs 1,000 moving elements at 120 fps, 2,000 at 77 fps.
 
 For thousands of small moving things (particles, charts, games), draw on one `<canvas>` instead: one element,
 one layout node.

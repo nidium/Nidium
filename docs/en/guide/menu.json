@@ -1,43 +1,77 @@
-[{
-    "title": "Getting started",
-    "folder": "getting-started",
-    "pages": [
-        {"file": "introduction", "title": "Introduction"},
-        {"file": "hello-world", "title": "Hello World"},
-        {"file": "installing", "title": "Installing"}
-    ]
-},
-{
-    "title": "Graphics",
-    "folder": "graphics",
-    "pages": [
-        {"file": "general-concepts", "title": "General concept"},
-        {"file": "webgl", "title": "WebGL"},
-        {"file": "webgpu", "title": "WebGPU"}
-    ]
-},
-{
-    "title": "JavaScript",
-    "folder": "javascript",
-    "pages": [
-        {"file": "modules", "title": "Modules"}
-    ]
-},
-{
-    "title": "Misc",
-    "folder": "misc",
-    "pages": [
-        {"file": "reinventing-the-wheel", "title": "Reinventing the wheel"},
-        {"file": "contributing", "title": "Contributing"},
-        {"file": "building", "title": "Building from the sources"}
-    ]
-},
-{
-    "title": "Internals",
-    "folder": "internals",
-    "pages": [
-        {"file": "classmapper", "title": "C++ to JavaScript Binding"},
-        {"file": "logging", "title": "Internal logging"},
-        {"file": "rooting", "title": "JSAPI Rooting Howto"}
-    ]
-}]
+[
+    {
+        "title": "Getting started", "folder": "getting-started",
+        "pages": [
+            {"file": "introduction", "title": "Introduction"},
+            {"file": "installing", "title": "Installing"},
+            {"file": "first-application", "title": "Your first application", "source": "apps/getting-started.md"},
+            {"file": "from-the-browser", "title": "Coming from the browser", "source": "apps/from-the-browser.md"},
+            {"file": "vite", "title": "Building with Vite", "source": "apps/vite.md"},
+            {"file": "server", "title": "nidium-server", "source": "apps/server.md"}
+        ]
+    },
+    {
+        "title": "Concepts", "folder": "concepts",
+        "pages": [
+            {"file": "architecture", "title": "How nidium is designed", "source": "apps/architecture.md"},
+            {"file": "performance", "title": "Performance", "source": "apps/performance.md"}
+        ]
+    },
+    {
+        "title": "Interfaces (DOM)", "folder": "dom",
+        "pages": [
+            {"file": "overview", "title": "The standard DOM", "source": "apps/dom/README.md"},
+            {"file": "react-and-vue", "title": "React and Vue", "source": "apps/dom/react-and-vue.md"},
+            {"file": "nodes-and-events", "title": "Nodes and events", "source": "apps/dom/nodes-and-events.md"},
+            {"file": "css", "title": "CSS", "source": "apps/dom/css.md"},
+            {"file": "layout-and-text", "title": "Layout and text", "source": "apps/dom/layout-and-text.md"},
+            {"file": "forms-and-focus", "title": "Forms and focus", "source": "apps/dom/forms-and-focus.md"},
+            {"file": "canvas-and-media", "title": "Canvas, video and audio", "source": "apps/dom/canvas-and-media.md"},
+            {"file": "performance", "title": "Performance of the DOM", "source": "apps/dom/performance.md"}
+        ]
+    },
+    {
+        "title": "Graphics", "folder": "graphics",
+        "pages": [
+            {"file": "canvas", "title": "Canvas and 2D", "source": "apps/native/canvas.md"},
+            {"file": "text", "title": "Text", "source": "apps/native/text.md"},
+            {"file": "window", "title": "Window and input", "source": "apps/native/window.md"},
+            {"file": "webgl", "title": "WebGL", "source": "apps/native/webgl.md"},
+            {"file": "webgpu", "title": "WebGPU", "source": "apps/native/webgpu.md"},
+            {"file": "style", "title": "Style nodes", "source": "apps/native/style.md"},
+            {"file": "display", "title": "The display tree", "source": "apps/native/display.md"}
+        ]
+    },
+    {
+        "title": "Media", "folder": "media",
+        "pages": [
+            {"file": "audio", "title": "Audio", "source": "apps/native/audio.md"},
+            {"file": "video", "title": "Video", "source": "apps/native/video.md"}
+        ]
+    },
+    {
+        "title": "System", "folder": "javascript",
+        "pages": [
+            {"file": "modules", "title": "Modules"},
+            {"file": "system", "title": "Globals and threads", "source": "apps/native/system.md"},
+            {"file": "files", "title": "Files and storage", "source": "apps/native/files.md"},
+            {"file": "network", "title": "Network", "source": "apps/native/network.md"}
+        ]
+    },
+    {
+        "title": "Misc", "folder": "misc",
+        "pages": [
+            {"file": "building", "title": "Building from the sources"},
+            {"file": "contributing", "title": "Contributing"},
+            {"file": "reinventing-the-wheel", "title": "Reinventing the wheel"}
+        ]
+    },
+    {
+        "title": "Internals", "folder": "internals",
+        "pages": [
+            {"file": "classmapper", "title": "C++ to JavaScript Binding"},
+            {"file": "logging", "title": "Internal logging"},
+            {"file": "rooting", "title": "JSAPI Rooting Howto"}
+        ]
+    }
+]

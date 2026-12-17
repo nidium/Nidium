@@ -165,8 +165,7 @@ Events, in the order of HTML: `loadstart`, `durationchange`, `resize`, `loadedme
 - An element that plays is kept alive even if no script refers to it; one removed from its document is paused.
 - Files are local, under the directory of the application.
 
-Not done: `controls` (no built-in bar: make one with elements, as `~/dev/nidium-demo/dom-showcase/media.js`
-does), `playbackRate` (setting another speed throws), `<source>` and `<track>` children, `preload` (everything is
+Not done: `controls` (no built-in bar: make one with elements), `playbackRate` (setting another speed throws), `<source>` and `<track>` children, `preload` (everything is
 opened at once), `progress` and the network events, a `<video>` of a file without a video stream (fails),
 `srcObject`, Media Source Extensions.
 

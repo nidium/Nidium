@@ -14,11 +14,18 @@ $ brew install cmake ninja rust cbindgen
 
 ## GNU/Linux dependencies
 
-nidium was not built on GNU/Linux since its dependencies were updated, expect some work. On a **debian** based system you should need the following dependencies :
+nidium is built with clang, and was checked on Ubuntu 26.04 (arm64). On a **debian** based system :
 
 ```bash
-$ apt-get install git cmake ninja-build clang make patch curl python3 pkg-config cargo cbindgen nasm libgtk-3-dev libnotify-dev libx11-dev libgl-dev libfontconfig1-dev libfreetype-dev libasound2-dev
+$ apt-get install build-essential clang lld llvm libclang-dev cmake ninja-build python3 pkg-config git curl m4 rustc cargo \
+    libgtk-3-dev libnotify-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+    libxkbcommon-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev \
+    libpulse-dev libpng-dev libjpeg-dev libwebp-dev
+$ cargo install cbindgen
+$ export CC=clang CXX=clang++ PATH=$HOME/.cargo/bin:$PATH
 ```
+
+The executables are then `bin/nidium` and `bin/nidium-server`.
 
 ## Building
 

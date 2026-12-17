@@ -6,7 +6,7 @@ from dokumentor import *
 
 # The methods and the constants of WebGL are the ones of its specifications, from whose IDL the binding is
 # generated (tools/webgl) : they aren't listed here. What is particular to nidium is in the guide
-# (docs/en/guide/graphics/webgl.md).
+# (docs/apps/native/webgl.md).
 
 ClassDoc("WebGLRenderingContext", """WebGL 1, as on the web: the context `Canvas.getContext("webgl")` gives, with the methods and the constants of [its specification](https://registry.khronos.org/webgl/specs/latest/1.0/). What a browser documents about them applies.
 

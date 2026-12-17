@@ -128,6 +128,7 @@ A node keeps what it's in and what it has alive.""",
     NO_Examples,
     NO_Extends,
     NO_Inherrits,
+    section="DisplayTree",
     products=["Frontend"]
 )
 
@@ -196,6 +197,7 @@ A style can't be changed once it's created : the same one is given to every node
     NO_Examples,
     NO_Extends,
     NO_Inherrits,
+    section="DisplayTree",
     products=["Frontend"]
 )
 

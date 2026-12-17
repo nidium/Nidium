@@ -4,44 +4,49 @@ description: What is nidium
 
 ## What is nidium?
 
-_tl;dr;_  
-_nidium helps you build mobile applications using JavaScript. You write your application once, it then works on Android and iOS._
+nidium runs applications written in JavaScript, without a browser. It opens its own window and draws it with **its own
+rendering engine**, on the GPU. There is no webview, and no widget of the system.
 
+You write applications as you would for the web: HTML, CSS and modern JavaScript, with React or Vue if you like. Or you
+draw everything yourself, on canvases with 2D, WebGL or WebGPU contexts. Either way you also have what a browser
+doesn't give: files, sockets, servers, threads, native libraries.
 
-nidium is a complete ecosystem for building modern mobile applications using web technologies.  
-In practice, this means that you write your mobile application using **modern JavaScript** and **markup language**.
+There are two executables:
 
-Unlike other commonly used framework, nidium is not based on a webview or any existing rendering engine.  
-Behind the scene, it implements **its own rendering engine** (somewhat comparable to what a Web browser does).
+- **nidium** runs `.nml` files: an application with a window;
+- **nidium-server** runs `.js` files, without a window: servers, tools, network services.
 
-Related topic : [Reinventing the weel]
+## What it's made of
 
-## What problems is nidium trying to solve?
+| | |
+|---|---|
+| JavaScript | SpiderMonkey 153, the engine of Firefox: ES modules, `import()`, top-level `await`, WebAssembly |
+| 2D | Skia, on Metal (macOS) or OpenGL (Linux) |
+| 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: the implementations of Chrome |
+| Interfaces | a DOM with CSS, laid out with flexbox (Yoga), which runs React 19 and Vue 3 as npm has them |
+| Text | paragraphs shaped by HarfBuzz: any script, any direction, emojis |
+| Audio and video | FFmpeg, and an audio graph whose nodes can be written in JavaScript |
+| Network | HTTP, WebSocket and raw sockets, clients and servers, with TLS |
 
-nidium aims to expose an easily hackable environment for app developers.
+## What it isn't
 
-With nidium, you can experiment without being dependent to blink or webkit, like Electron is for example. Moreover, nidium’s footprint is small (about 20 MB statically linked with all dependencies and it typically consumes just a few megabytes of virtual memory).
+nidium isn't a browser: it doesn't aim to display the pages of the web. Its DOM and its CSS have what applications made
+with React and Vue need. There is no grid, no `fetch()`, and the markup is XML.
+[Coming from the browser](../../../apps/from-the-browser.md) lists what differs, and what to use instead.
 
-We strive to target a large spectrum of devices, and our short term goal is to ship on **major mobile operating systems**.
+It's also a work in progress. macOS on Apple Silicon is the main platform. Linux builds and runs, with less (no
+WebGPU, WebGL 1 only). There is no version for Windows nor for phones.
 
-[Reinventing the weel]: {{ Guide.URL('misc', 'reinventing-the-wheel') }}
+## With an agent
 
-## Developer experience and ease of use
+These guides are written for people and for agents: each page says what exists, what it costs, and what doesn't exist.
+Their sources are markdown files in [docs/apps](https://github.com/nidium/Nidium/tree/master/docs/apps): an agent that
+works on your application can read them there. An application can also be run and checked without showing anything:
+`NIDIUM_HIDDEN_WINDOW=1` hides its window, which is still drawn and can be read back.
 
-nidium was designed with **developer experience** (DX) in mind.  
-Unlike existing solutions, nidium doesn't require extensive use of the command line or third-party transpiler like Babel or Webpack.
+## Where to go next
 
-### Debugging
-
-nidium supports **Chrome DevTools** out of the box.
-
-### Emulator
-
-It comes with its own mobile emulator which usually boot in less than **1 second**.
-
-
-## Hello World
-
-```js
-var x = 42;
-```
+1. [Build nidium](../misc/building.md).
+2. [Your first application](../../../apps/getting-started.md): an application in an NML file, and what runs when.
+3. [React and Vue](../../../apps/dom/react-and-vue.md), or [Canvas](../../../apps/native/canvas.md).
+4. [How nidium is designed](../../../apps/architecture.md), to know what is cheap and what isn't.

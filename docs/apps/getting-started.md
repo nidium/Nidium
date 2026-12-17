@@ -16,7 +16,7 @@ run. Then three minimal applications: one with the standard DOM, one with native
 
 ## Running nidium
 
-From the root of a built checkout (the build itself is described in `CLAUDE.md`):
+From the root of a built checkout (see [building nidium](../en/guide/misc/building.md)):
 
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml [arguments]    # macOS

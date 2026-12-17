@@ -2,14 +2,17 @@
 description: Get and install nidium
 ---
 
->Important: Please note that we are actively working on nidium and some key features are still a work in progress:
->* Microsoft Windows support
->* Mobile support
->* App distribution  
->For these reasons, nidium is **not ready** for production apps yet
+>Important: nidium is a work in progress: what it has changes, and it isn't ready for production yet.
 
-## Getting nidium
+There is no binary to download: nidium is built from its sources, with a few commands. See
+[Building from the sources](../misc/building.md).
 
-There are no binaries to download anymore: build nidium from its sources, as the [README](https://github.com/nidium/Nidium#building-nidium) of the repository explains.
+Once it's built, run an application with:
 
-`nidium.com` doesn't belong to the project anymore: don't download anything from it.
+```sh
+./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml     # macOS
+./bin/nidium path/to/index.nml                               # Linux
+./bin/nidium-server script.js                                # without a window
+```
+
+[Your first application](../../../apps/getting-started.md) explains what these files are.

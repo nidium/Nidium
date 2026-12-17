@@ -130,7 +130,7 @@ OS.language;    // frontend only: the language of the user, a BCP 47 tag ("en-US
 ## Modules
 
 nidium only has ES modules: there is no `require()`, no `module.exports`, no CommonJS. The details are in
-`docs/en/guide/javascript/modules.md`; in short:
+[Modules](../../en/guide/javascript/modules.md); in short:
 
 - **Where**: in the server, the file given to `nidium-server` is a module, whatever its extension (`.js` or
   `.mjs`). In the frontend, `<script type="module" src="main.js">` in `<assets>` (deferred: it runs once the

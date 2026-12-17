@@ -82,7 +82,7 @@ list.innerHTML = "<li>a<br></li>";                                              
 ```
 
 React and Vue create their nodes one by one, so this only concerns `dangerouslySetInnerHTML`, `v-html`, and the
-static parts of precompiled Vue templates (see [react-and-vue.md](react-and-vue.md#vue)). `DOMParser`,
+static parts of precompiled Vue templates (see [react-and-vue.md](react-and-vue.md#vue-without-a-build)). `DOMParser`,
 `XMLSerializer` and `document.write()` don't exist.
 
 ## Selectors

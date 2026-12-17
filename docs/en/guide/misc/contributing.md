@@ -2,7 +2,7 @@
 description: Contributing to nidium
 ---
 
-[warning: **nidium** is currently under heavy development and we are looking for contributors to join our efforts. The main goal of nidium is to enable developers to build cross platform application with JavaScript.]
+>Warning: **nidium** is currently under heavy development and we are looking for contributors to join our efforts. The main goal of nidium is to enable developers to build cross platform applications with JavaScript.
 
 Depending of your skills you can help us on various areas : 
 - If you know **C/C++** by porting nidium to a new platform, fixing bugs or, adding new features.
@@ -12,7 +12,7 @@ Depending of your skills you can help us on various areas :
 - Test nidium on your computer/devices and report bugs.
 - Spread the word about nidium : social network, blog, etc.
 
-If you are interested in contributing to nidium, drop us a message on [Slack](http://nidium.slack.com), [IRC](irc://irc.freenode.net/nidium) or [GitHub](https://github.com/nidium/Nidium/issues) so we can help you and give you insights.
+If you are interested in contributing to nidium, open an issue on [GitHub](https://github.com/nidium/Nidium/issues) so we can help you and give you insights.
 
 ## Overview of nidium projects
 
@@ -142,12 +142,8 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
          <td>Low-level tests in C++, based on the <a href="https://github.com/google/googletest">googletest</a> framework.</td>
     </tr>
     <tr>
-          <td><code>tests/jsunittests/</code></td>
+          <td><code>tests/jsunittest/</code></td>
          <td>JavaScript unit-tests for nidium bindings.</td>
-    </tr>
-    <tr>
-          <td><code>tests/jsautotest/</code></td>
-         <td>JavaScript unit-tests automatically created by the examples from the documentation.</td>
     </tr>
      <tr>
           <td><code>tests/tests-server/</code></td>
@@ -170,9 +166,9 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
 - In C++ code, use `nullptr` for pointers. In C code, use `NULL`.
 - Forward-declare classes in your header files instead of including them whenever possible.
 - Don't put an else right after a return. Delete the else, it's unnecessary and increases indentation level.
-- For logging use [nidium logging system](https://github.com/nidium/Nidium/wiki/Logging).
-- For JavaScript binding use [ClassMapper](https://github.com/nidium/Nidium/wiki/ClassMapper).
-- Rooting of JavaScript object/value can be tricky, make sure to read our [rooting guide](https://github.com/nidium/Nidium/wiki/JSAPI-Rooting-Howto).
+- For logging use [nidium logging system](../internals/logging.md).
+- For JavaScript binding use [ClassMapper](../internals/classmapper.md).
+- Rooting of JavaScript object/value can be tricky, make sure to read our [rooting guide](../internals/rooting.md).
 - If you are adding a new features, make sure to add unit-tests and documentation to your code.
 
 ## Coding Style

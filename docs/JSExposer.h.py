@@ -13,7 +13,7 @@ FunctionDoc( "NidiumEvent.stopPropagation", "Stops the propagation of an event."
     SeesDocs( "NidiumEvent.stopPropagation|NidiumEvent.preventDefault|NidiumEvent.forcePropagation" )
 )
 
-FunctionDoc( "NidiumEvent.preventDefault", "Prevents further listener to receive this event.",
+FunctionDoc( "NidiumEvent.preventDefault", "Cancels what the event does by default.",
     SeesDocs( "NidiumEvent.stopPropagation|NidiumEvent.preventDefault|NidiumEvent.forcePropagation" )
 )
 

@@ -67,8 +67,7 @@ UNSEEN = {
 }
 
 # Classes of the reference that aren't classes for JavaScript: the fields of an event, the global of a thread...
-NOT_CLASSES = {"HTTPRequest", "ThreadMessageEvent", "TextInputEvent", "WindowEvent", "NMLEvent", "keyEvent",
-               "_GLOBALThread", "_GLOBALAudioThread", "MouseEvent"}
+NOT_CLASSES = {"HTTPRequest", "ThreadMessageEvent", "_GLOBALThread", "_GLOBALAudioThread"}
 
 # What has the members of a class of the reference
 RUNTIME = {

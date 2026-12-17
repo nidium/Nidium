@@ -254,9 +254,6 @@ import vue from "@vitejs/plugin-vue";
 export default { plugins: [vue({ template: { compilerOptions: { hoistStatic: false } } })] };
 ```
 
-`~/dev/nidium-demo/vue` is an application without a build (counter, filters, a list), with its CSS in the
-`<layout>`.
-
 ## What is tested
 
 The same todo application is written three times, and driven through the DOM by `tests/dom/apps/drive.js` in 8

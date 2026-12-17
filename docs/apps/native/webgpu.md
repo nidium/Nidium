@@ -225,8 +225,7 @@ callbacks for them start one round of polling when they happen.
 
 three.js (r187, from npm) draws with its WebGPU renderer, in a `<canvas>` of a standard application. This is
 tested (`tests/dom/apps/three-scene`: planes, lights, a data texture, a `CanvasTexture`, a `TextureLoader`
-texture, an animation loop, a resize) and shown in `~/dev/nidium-demo/dom-showcase` (`three.js` page: shadows,
-instances, a 2D canvas as texture).
+texture, an animation loop, a resize). Shadows, instances and a 2D canvas as texture work too.
 
 ```javascript
 import * as THREE from "three/webgpu";      // node_modules of the application, see ../getting-started.md

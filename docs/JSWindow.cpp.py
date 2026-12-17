@@ -16,14 +16,6 @@ window.center();""")],
     products=["Frontend"]
 )
 
-EVENTS = "global.window|Window|WindowEvent|keyEvent|TextInputEvent|MouseEvent|NMLEvent"
-
-NamespaceDoc( "MouseEvent", "Class that describes mouse events.", SeesDocs( EVENTS ), NO_Examples )
-NamespaceDoc( "WindowEvent", "Class that describes window events.", SeesDocs( EVENTS ), NO_Examples, section="Window" )
-NamespaceDoc( "TextInputEvent", "Class that describes textinput events.", SeesDocs( EVENTS ), NO_Examples )
-NamespaceDoc( "keyEvent", "Class that describes key events.", SeesDocs( EVENTS ), NO_Examples )
-NamespaceDoc( "NMLEvent", "Class that describes events.", SeesDocs( EVENTS ), NO_Examples )
-
 def Event(fields):
     return [ ParamDoc( "event", "What happened", ObjectDoc(fields), NO_Default, IS_Obligated ) ]
 

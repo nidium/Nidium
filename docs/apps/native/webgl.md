@@ -332,7 +332,7 @@ three.js in nidium is its WebGPU renderer, see [webgpu.md](webgpu.md#threejs).
 - `readPixels()`, `toDataURL()` and `drawImage()` of a WebGL canvas stall on the GPU and read on the CPU: not at
   every frame.
 - `NIDIUM_WEBGL_DEBUG=1` slows every call.
-- A WebGL globe of 6749 points (the `hud` demo of `~/dev/nidium-demo`) used about 62% of a core with ANGLE and
+- A WebGL globe of 6749 points used about 62% of a core with ANGLE and
   60% with the OpenGL of the system when ANGLE was introduced: the same, within what two runs differ by.
 
 ## Pitfalls

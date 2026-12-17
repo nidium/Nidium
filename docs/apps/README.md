@@ -6,8 +6,9 @@ media. On top of the native objects, an embedded library gives applications a st
 React and Vue as published on npm. A headless product, `nidium-server`, runs the same JS without a window.
 
 This directory is the documentation for people (and agents) who **build applications** with nidium. It explains
-what exists, how it behaves, what it costs, and what doesn't exist. It doesn't cover the C++ code: `CLAUDE.md` at
-the root of the repository does.
+what exists, how it behaves, what it costs, and what doesn't exist. It doesn't cover the C++ code: see
+[contributing](../en/guide/misc/contributing.md). It's published on [nidium.org](https://www.nidium.org/docs), with the API
+reference (`docs/*.py`).
 
 ## Start here
 
@@ -125,13 +126,9 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 - `tests/dom/apps`: the same todo application with React and TypeScript and with Vue single file components (both
   built by Vite), and with Vue from npm (no build), and a three.js scene on WebGPU, as tested.
 - `tests/bench`: a benchmark made of native canvases (`<application dom="none">`).
-- `~/dev/nidium-demo` (a separate checkout, not in this repository): `dom-showcase` (every feature of the DOM, with
-  the look of macOS), `dom-form` (a form and a rich text editor), `onde` (a music player: DOM, 2D canvases and WebGL), `vue` (Vue 3
-  without a build), `vite-vue` (Vue, TypeScript and single file components built by Vite). `kitchen`, `hud` and
-  `showcase` there were made with the framework of 2016 and don't run anymore.
 
 ## Versions
 
 This documentation describes nidium as of December 2026: SpiderMonkey 153 ESR, Skia m159, ANGLE and Dawn of
 Chrome 159, Yoga 3.2, HarfBuzz 13, SDL 3.4, FFmpeg 9.1, OpenSSL 4.1. macOS on arm64 is the main platform; Linux
-builds and runs with OpenGL (no WebGPU, WebGL 1 only). What is planned and what is missing is in `ROADMAP.md`.
+builds and runs with OpenGL (no WebGPU, WebGL 1 only).
