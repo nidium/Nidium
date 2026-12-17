@@ -273,6 +273,35 @@ class DocumentStyles {
     no file. Each is in what its rule says of it : a layer, a condition, a media query.
 */
 function textOf(sheet, depth) {
+    if (depth === 0) {
+        /* Written once, until the sheet changes : the same text is the same sheet for who styles */
+        let known = texts.get(sheet);
+
+        if (known === undefined) {
+            texts.set(sheet, known = writeSheet(sheet, 0));
+        }
+
+        return known;
+    }
+
+    imported.add(sheet);
+
+    return writeSheet(sheet, depth);
+}
+
+/* The text of each sheet that is given as it is, and the sheets that are a part of the text of another */
+let texts = new WeakMap();
+const imported = new WeakSet();
+
+function forgetText(sheet) {
+    if (sheet === null || imported.has(sheet)) {
+        texts = new WeakMap();
+    } else {
+        texts.delete(sheet);
+    }
+}
+
+function writeSheet(sheet, depth) {
     let text = "";
 
     for (let i = 0; i < sheet.cssRules.length; i++) {
@@ -522,6 +551,8 @@ Object.defineProperty(documents.Document.prototype, "adoptedStyleSheets", {
 /* A sheet changed : the documents that use it compute their styles again */
 
 css.hooks.changed = (sheet) => {
+    forgetText(sheet);
+
     for (const ref of all) {
         const found = ref.deref();
 

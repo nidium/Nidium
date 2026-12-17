@@ -781,6 +781,8 @@ class Display {
         this.doc = doc;
         /* Its stylesheets (stylesheets.js), which tell what the document is told */
         this.sheets = styles;
+        /* The text of each of them, as it was given to the tree */
+        this.givenSheets = [];
         this.passes = 0;
         this.width = -1;
         this.height = -1;
@@ -1277,14 +1279,33 @@ class Display {
         }
 
         if (sheets.changed) {
-            /* The sheets of the document are others */
+            /*
+                The sheets of the document are others. Most often one was added after the ones that are
+                there (a component that comes with its styles) : it's the only one given, and only what its
+                rules can be about is styled again. Anything else gives them all again.
+            */
             sheets.changed = false;
             this.dirty = true;
-            this.tree.clearSheets();
 
-            for (const text of sheets.sheetTexts()) {
-                this.tree.addSheet(text, false);
+            const texts = sheets.sheetTexts(), given = this.givenSheets;
+            let kept = given.length <= texts.length ? given.length : -1;
+
+            for (let i = 0; i < kept; i++) {
+                if (given[i] !== texts[i]) {
+                    kept = -1;
+                }
             }
+
+            if (kept < 0) {
+                this.tree.clearSheets();
+                kept = 0;
+            }
+
+            for (let i = kept; i < texts.length; i++) {
+                this.tree.addSheet(texts[i], false);
+            }
+
+            this.givenSheets = texts;
 
             told = true;
         }
