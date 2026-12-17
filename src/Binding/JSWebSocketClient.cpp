@@ -24,14 +24,71 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ JSBinding
-JSWebSocket::JSWebSocket(JSContext *cx,
-                         const char *host,
+JSWebSocket::JSWebSocket(const char *host,
                          unsigned short port,
-                         const char *path,
-                         bool ssl,
-                         bool verifyCertificate)
+                         const char *path)
+    : m_WebSocketClient(new WebSocketClient(port, path, host))
 {
-    m_WebSocketClient = new WebSocketClient(port, path, host);
+}
+
+/* The headers of the handshake, as the ones of HTTP : null and undefined aren't sent */
+bool JSWebSocket::setHeaders(JSContext *cx, JS::HandleValue headers)
+{
+    if (!headers.isObject()) {
+        JS_ReportErrorUTF8(cx, "The headers must be an object");
+        return false;
+    }
+
+    JS::RootedObject obj(cx, &headers.toObject());
+    JS::Rooted<JS::IdVector> ids(cx, JS::IdVector(cx));
+
+    if (!JS_Enumerate(cx, obj, &ids)) {
+        return false;
+    }
+
+    for (size_t i = 0; i < ids.length(); i++) {
+        JS::RootedId id(cx, ids[i]);
+        JS::RootedValue value(cx);
+
+        if (!JS_IdToValue(cx, id, &value)) {
+            return false;
+        }
+
+        JS::RootedString str(cx, JS::ToString(cx, value));
+
+        if (!str) {
+            return false;
+        }
+
+        JSAutoByteString name(cx, str), text;
+
+        if (!name.ptr() || !JS_GetPropertyById(cx, obj, id, &value)) {
+            return false;
+        }
+
+        if (value.isNullOrUndefined()) {
+            continue;
+        }
+
+        str = JS::ToString(cx, value);
+
+        /* The bytes of a header are the characters of its string */
+        if (!str || !text.encodeLatin1(cx, str)) {
+            return false;
+        }
+
+        if (strlen(text.ptr()) != text.length()
+            || !m_WebSocketClient->setHeader(name.ptr(), text.ptr())) {
+            JS_ReportErrorUTF8(cx, "Invalid header \"%s\"", name.ptr());
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void JSWebSocket::connect(JSContext *cx, bool ssl, bool verifyCertificate)
+{
     bool ret = m_WebSocketClient->connect(
         ssl, static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
         verifyCertificate);
@@ -203,9 +260,23 @@ JSWebSocket *JSWebSocket::Constructor(JSContext *cx, JS::CallArgs &args,
         return nullptr;
     }
 
-    JSWebSocket *wss
-        = new JSWebSocket(cx, parsed.host.c_str(), parsed.port,
-                          parsed.path.c_str(), parsed.secure, verifyCertificate);
+    JSWebSocket *wss = new JSWebSocket(parsed.host.c_str(), parsed.port,
+                                       parsed.path.c_str());
+
+    NIDIUM_JS_GET_OPT(options, "headers")
+    {
+        if (!wss->setHeaders(cx, __curopt)) {
+            delete wss;
+            return nullptr;
+        }
+    }
+
+    if (JS_IsExceptionPending(cx)) {
+        delete wss;
+        return nullptr;
+    }
+
+    wss->connect(cx, parsed.secure, verifyCertificate);
 
     /* Workaround so we can call root() within ::Constructor */
     wss->m_Instance = obj;

@@ -83,3 +83,48 @@ Tests.registerAsync("WebSocket echo (binary)", function(next) {
         next();
     }
 }, 3000);
+
+Tests.registerAsync("WebSocket : the headers of the handshake", function(next) {
+    var received = "";
+    var server = new Socket("127.0.0.1", 9041).listen();
+
+    server.onread = function(client, data) {
+        received += data;
+
+        if (received.indexOf("\r\n\r\n") == -1) {
+            return;
+        }
+
+        var lines = received.split("\r\n");
+
+        Assert(lines.indexOf("Authorization: Bearer abc") > 0, received);
+        Assert(lines.indexOf("X-Number: 12") > 0, received);
+        Assert(received.indexOf("X-Nothing") == -1, received);
+        Assert(received.indexOf("Sec-WebSocket-Key: ") > 0, received);
+        client.disconnect();
+    };
+
+    var client = new WebSocket("ws://127.0.0.1:9041/somewhere?a=b", {
+        headers: {"Authorization": "Bearer abc", "X-Number": 12, "X-Nothing": undefined}
+    });
+
+    client.onclose = function() {
+        Assert(received != "", "The server was asked");
+        server.disconnect();
+        next();
+    };
+}, 3000);
+
+Tests.register("WebSocket : invalid headers", function() {
+    [{"X-A": "b\r\nX-C: d"}, {"X A": "b"}, {"Host": "other"}, {"Sec-WebSocket-Key": "a"}, "X-A: b"].forEach(function(headers) {
+        var error = null;
+
+        try {
+            new WebSocket("ws://127.0.0.1:9041/", {headers: headers});
+        } catch (e) {
+            error = e;
+        }
+
+        Assert(error !== null, JSON.stringify(headers) + " should have been refused");
+    });
+});

@@ -334,7 +334,9 @@ new WebSocket(url [, protocol] [, options])
 ```
 
 `url` is `ws://host[:port]/path` or `wss://...` (TLS). `protocol` is accepted and ignored (no subprotocol is
-sent). `options`: `{ rejectUnauthorized: false }`.
+sent). `options`: `{ rejectUnauthorized: false }`, and `headers`, an object of headers sent with the handshake
+(`{ Authorization: "Bearer ..." }`; `null` and `undefined` are skipped). One that can't be a header throws, and so
+does one the handshake is made of (`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`).
 
 ```javascript
 const ws = new WebSocket("wss://echo.example.org/socket");

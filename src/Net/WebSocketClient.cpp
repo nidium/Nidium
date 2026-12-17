@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <array>
 #include <string>
 
@@ -81,6 +82,26 @@ WebSocketClient::WebSocketClient(uint16_t port,
                     &rdata[0], NIDIUM_WEBSOCKET_KEY_BYTES);
 
     m_ComputedKey = ape_ws_compute_key(m_HandShakeKey, strlen(m_HandShakeKey));
+}
+
+bool WebSocketClient::setHeader(const char *name, const char *value)
+{
+    if (!HTTPHeaders::IsValidName(name, strlen(name))
+        || !HTTPHeaders::IsValidValue(value, strlen(value))
+        || strncasecmp(name, "sec-websocket-", 14) == 0) {
+        return false;
+    }
+
+    for (const char *own : { "host", "connection", "upgrade", "content-length",
+                             "transfer-encoding" }) {
+        if (strcasecmp(name, own) == 0) {
+            return false;
+        }
+    }
+
+    m_Headers += std::string(name) + ": " + value + "\r\n";
+
+    return true;
 }
 
 bool WebSocketClient::connect(bool ssl, ape_global *ape, bool verifyCertificate)
@@ -209,7 +230,7 @@ void WebSocketClient::onConnected()
         Send the handshake key
     */
     request += m_HandShakeKey;
-    request += "\r\n\r\n";
+    request += "\r\n" + m_Headers + "\r\n";
 
     /* Copied if it can't be sent at once */
     APE_socket_write(m_Socket, const_cast<char *>(request.data()),

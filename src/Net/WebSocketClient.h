@@ -6,6 +6,8 @@
 #ifndef net_websocketclient_h__
 #define net_websocketclient_h__
 
+#include <string>
+
 #include <ape_websocket.h>
 
 #include "Core/Events.h"
@@ -28,6 +30,11 @@ public:
 
     WebSocketClient(uint16_t port, const char *url, const char *ip);
     bool connect(bool ssl, ape_global *ape, bool verifyCertificate = true);
+    /*
+        A header of the handshake (Authorization...), before connect(). False
+        when it can't be one, or is one the handshake is made of.
+    */
+    bool setHeader(const char *name, const char *value);
     void write(uint8_t *data, size_t len, bool binary = false);
     void close();
     void ping();
@@ -58,6 +65,8 @@ private:
     uint16_t m_Port;
     bool m_SSL;
     bool m_HandShakeDone = false;
+    /* The lines of setHeader() */
+    std::string m_Headers;
 
     websocket_state m_WSState;
 };
