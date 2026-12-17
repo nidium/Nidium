@@ -72,8 +72,9 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-  is 127.0.0.1. Expected: the 133 server tests, and 298 of the 308 frontend ones
-  (`ROADMAP.md` has the others; two tests more in each since, PUT and DELETE in `HTTP/HTTPClient.js`, the 7 of `Box.js` and of `Display.js` in the frontend, and the 51 of the HTTP client and server of 2026-12-15, whose two suites pass there: the whole run wasn't done again). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  is 127.0.0.1. Expected (2026-12-17): the 197 server tests, 394 of the 404 frontend ones
+  (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
+  `wpt`, `interact`, `styles` and the targets (three-scene is skipped), 191 of 196 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -231,8 +232,8 @@ Other tools:
   tells apart the types that have the same name, and from JS `StyleRules.defineState(name, fn)` gives who
   to ask for a state a node doesn't say (the function is called while a node is matched). The DOM is its
   first user, for the rules an element matches (see Styles, in the DOM section: `NIDIUM_STYLE_MATCH`).
-- **Stylo**, the style engine of Servo and Firefox, is what styles the display tree (below), so every document on
-  macOS. Decided on 2026-12-17: it's to be the only engine, and what is native never knows the DOM (`ROADMAP.md`).
+- **Stylo**, the style engine of Servo and Firefox, is what styles the display tree (below), so every document.
+  Decided on 2026-12-17: it's to be the only engine, and what is native never knows the DOM (`ROADMAP.md`).
   `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.h` is what
   calls the host (`NIDIUM_STYLO_FUNCTIONS` is the list of its functions: one added to `capi.rs` is added there).
   It can also be given the nodes and the sheets of the DOM by `NIDIUM_STYLE_MATCH=stylo` (the `Stylo` and
@@ -245,10 +246,12 @@ Other tools:
   A panic of the host ends the application.
   Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`), which need
   no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
-  The host is a dependency (`NIDIUM_STYLO`, on by default on macOS, off on Linux where it wasn't tried):
+  The host is a dependency (`NIDIUM_STYLO`, on by default; on Linux since 2026-12-17):
   cargo builds `tools/stylo-host` as a static library when cmake configures (the crates of its `Cargo.lock`
   are downloaded then), again when its sources change, and the frontend links it. It's built as one unit (fat
   LTO): the executable exports its symbols, and its linker would otherwise keep the whole library.
+  On Linux everything but its C interface is then made local (`ld -r`, `objcopy`): SpiderMonkey has the standard
+  library of Rust too, and the linker refuses what is defined twice.
   `NIDIUM_STYLO_LIB` names another build of the host to load instead (the `.dylib` that `cargo build --release`
   makes there), which is how a change of the host is tried without configuring again.
 - `src/IO`, `src/Net`: streams. `Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
@@ -354,7 +357,7 @@ Other tools:
   layers, a box that scrolls) is a canvas of `display.js` given to the node as its box (`node.setCanvas()`, a
   "foreign" box), painted and driven by the code of `display.js`, with a style read from Stylo. `getComputedStyle()`
   is answered by it too, pseudo-elements included (`cascade.setComputed()`, `node.computed(property, pseudo)`).
-  `NIDIUM_DISPLAY=js` gives a document `cascade.js` and `display.js` alone, as on Linux. After a change of either display, both must pass `tests/dom/run.sh interact` (61 checks
+  `NIDIUM_DISPLAY=js` gives a document `cascade.js` and `display.js` alone (to be removed). After a change of either display, both must pass `tests/dom/run.sh interact` (61 checks
   through what an application can ask), `run.sh display` (211 on `display.js`, 209 on this one: its checks
   ask whichever display is there through the helpers at the top of the test, `place()`, `texts()`...; two
   are about how `display.js` works), `run.sh styles` (random documents, selectors and changes: the styles have to be
