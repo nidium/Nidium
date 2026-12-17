@@ -37,6 +37,9 @@ use style::device::servo::{FontMetricsProvider, MediaData};
 use style::dom::{LayoutIterator, NodeInfo, OpaqueNode, TDocument, TElement, TNode, TShadowRoot};
 use style::font_metrics::FontMetrics;
 use style::global_style_data::GLOBAL_STYLE_DATA;
+use style::invalidation::element::invalidation_map::{
+    Dependency, DependencyInvalidationKind, InvalidationMap, NormalDependencyInvalidationKind,
+};
 use style::invalidation::element::restyle_hints::RestyleHint;
 use style::media_queries::{MediaList, MediaType};
 use style::properties::style_structs::Font;
@@ -102,6 +105,44 @@ impl StyloData {
     }
 }
 
+/// What the rules with a ":has()" are about, for a change to be looked at only when one may be
+#[derive(Default)]
+struct Has {
+    used: bool,
+    /// One looks at the siblings that follow its element (":has(+ a)", ":has(~ a b)")
+    siblings: Cell<bool>,
+    /// One is followed by a sibling : "a:has(b) + c"
+    followed: bool,
+}
+
+/// What a change of an attribute may do
+fn of_attribute(map: &InvalidationMap, name: &LocalName) -> Option<bool> {
+    let mut found = None;
+
+    for dependency in map.other_attribute_affecting_selectors.get(name).into_iter().flatten() {
+        join(&mut found, dependency);
+    }
+
+    found
+}
+
+/// What a change may do, from a dependency on what changed : |found| is whether a sibling of the element that
+/// has the ":has()" may be concerned (None : nothing is)
+fn join(found: &mut Option<bool>, dependency: &Dependency) {
+    let mut last = dependency;
+    let mut followed = false;
+
+    while let Some(next) = last.next.as_ref().and_then(|next| next.slice().first()) {
+        last = next;
+        followed |= matches!(
+            last.invalidation_kind(),
+            DependencyInvalidationKind::Normal(NormalDependencyInvalidationKind::Siblings)
+        );
+    }
+
+    *found = Some(found.unwrap_or(false) || followed);
+}
+
 pub struct Node {
     doc: *const Doc,
     index: u32,
@@ -119,6 +160,9 @@ pub struct Node {
     ns: Namespace,
     id: Option<Atom>,
     classes: Vec<Atom>,
+    /// The attributes are there, and say nothing : class="", id=""
+    empty_class: bool,
+    empty_id: bool,
     attrs: Vec<(LocalName, String)>,
     state: ElementState,
     has_text: bool,
@@ -147,8 +191,10 @@ impl Node {
             ns: ns!(html),
             id: None,
             classes: Vec::new(),
+            empty_class: false,
+            empty_id: false,
             attrs: Vec::new(),
-            state: ElementState::empty(),
+            state: ElementState::READONLY,
             has_text: false,
             style_attribute: None,
             data: StyloData::default(),
@@ -157,6 +203,28 @@ impl Node {
             has_snapshot: Cell::new(false),
             handled_snapshot: AtomicBool::new(false),
         }
+    }
+}
+
+impl Node {
+    /// The value of an attribute. The id and the classes aren't with the others.
+    fn attribute(&self, name: &LocalName) -> Option<std::borrow::Cow<'_, str>> {
+        if *name == local_name!("class") {
+            if self.classes.is_empty() {
+                return if self.empty_class { Some("".into()) } else { None };
+            }
+
+            return Some(self.classes.iter().map(|class| &**class).collect::<Vec<&str>>().join(" ").into());
+        }
+
+        if *name == local_name!("id") {
+            return match &self.id {
+                Some(id) => Some((&**id).into()),
+                None => if self.empty_id { Some("".into()) } else { None },
+            };
+        }
+
+        self.attrs.iter().find(|(own, _)| own == name).map(|(_, value)| value.as_str().into())
     }
 }
 
@@ -361,7 +429,7 @@ impl selectors::Element for N<'_> {
         local_name: &GenericAtomIdent<LocalNameStaticSet>,
         operation: &AttrSelectorOperation<&AtomString>,
     ) -> bool {
-        self.0.attrs.iter().any(|(name, value)| *name == local_name.0 && operation.eval_str(value))
+        self.0.attribute(&local_name.0).is_some_and(|value| operation.eval_str(&value))
     }
 
     fn match_non_ts_pseudo_class(
@@ -369,22 +437,11 @@ impl selectors::Element for N<'_> {
         pseudo: &NonTSPseudoClass,
         _context: &mut MatchingContext<Self::Impl>,
     ) -> bool {
-        let state = self.0.state;
-
         match *pseudo {
-            NonTSPseudoClass::Active => state.contains(ElementState::ACTIVE),
-            NonTSPseudoClass::Hover => state.contains(ElementState::HOVER),
-            NonTSPseudoClass::Focus => state.contains(ElementState::FOCUS),
-            NonTSPseudoClass::FocusWithin => state.contains(ElementState::FOCUS_WITHIN),
-            NonTSPseudoClass::FocusVisible => state.contains(ElementState::FOCUSRING),
-            NonTSPseudoClass::Checked => state.contains(ElementState::CHECKED),
-            NonTSPseudoClass::Disabled => state.contains(ElementState::DISABLED),
-            NonTSPseudoClass::Enabled => state.contains(ElementState::ENABLED),
-            NonTSPseudoClass::AnyLink | NonTSPseudoClass::Link => state.intersects(ElementState::VISITED_OR_UNVISITED),
-            NonTSPseudoClass::Required => state.contains(ElementState::REQUIRED),
-            NonTSPseudoClass::Optional => state.contains(ElementState::OPTIONAL_),
-            NonTSPseudoClass::Open => state.contains(ElementState::OPEN),
-            _ => false,
+            NonTSPseudoClass::Lang(ref range) => self.match_element_lang(None, range),
+            /* There are no custom elements : all of them are */
+            NonTSPseudoClass::Defined => true,
+            _ => self.0.state.intersects(pseudo.state_flag()),
         }
     }
 
@@ -397,6 +454,10 @@ impl selectors::Element for N<'_> {
 
         if !own.is_empty() {
             self.0.flags.set(self.0.flags.get() | own);
+
+            if own.contains(ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_SIBLING) {
+                self.doc().has.siblings.set(true);
+            }
         }
 
         let parent = flags.for_parent();
@@ -528,6 +589,14 @@ impl<'a> TElement for N<'a> {
         for (name, _) in &self.0.attrs {
             callback(GenericAtomIdent::cast(name));
         }
+
+        if self.0.id.is_some() || self.0.empty_id {
+            callback(GenericAtomIdent::cast(&local_name!("id")));
+        }
+
+        if !self.0.classes.is_empty() || self.0.empty_class {
+            callback(GenericAtomIdent::cast(&local_name!("class")));
+        }
     }
 
     fn has_dirty_descendants(&self) -> bool {
@@ -601,7 +670,7 @@ impl<'a> TElement for N<'a> {
     }
 
     fn get_attr(&self, attr: &StyleLocalName, _ns: &StyleNamespace) -> Option<String> {
-        self.0.attrs.iter().find(|(name, _)| *name == attr.0).map(|(_, value)| value.clone())
+        self.0.attribute(&attr.0).map(|value| value.into_owned())
     }
 
     fn has_animations(&self, _context: &SharedStyleContext) -> bool {
@@ -625,11 +694,24 @@ impl<'a> TElement for N<'a> {
     }
 
     fn lang_attr(&self) -> Option<SelectorAttrValue> {
-        None
+        self.0.attrs.iter().find(|(name, _)| *name == local_name!("lang")).map(|(_, value)| value.as_str().into())
     }
 
-    fn match_element_lang(&self, _override: Option<Option<SelectorAttrValue>>, _value: &style::selector_parser::Lang) -> bool {
-        false
+    /// The language of an element is the one its closest ancestor says, itself first
+    fn match_element_lang(&self, own: Option<Option<SelectorAttrValue>>, range: &style::selector_parser::Lang) -> bool {
+        let mut lang = own.unwrap_or_else(|| self.lang_attr());
+        let mut at = self.at(self.0.parent);
+
+        while lang.is_none() {
+            let Some(node) = at else {
+                return false;
+            };
+
+            lang = node.lang_attr();
+            at = node.at(node.0.parent);
+        }
+
+        lang.is_some_and(|lang| style::servo::selector_parser::extended_filtering(&lang, range))
     }
 
     fn is_html_document_body_element(&self) -> bool {
@@ -788,6 +870,9 @@ pub struct Doc {
     /// The properties computed_list() gives the values of, in order : what each is and the bit of the style
     /// struct that has it
     properties: Vec<(Listed, u32)>,
+    has: Has,
+    /// A stylesheet came or went since the last flush
+    sheets_changed: bool,
 }
 
 /// A property whose value is asked
@@ -886,6 +971,10 @@ fn prefs() {
 
     ONCE.get_or_init(|| {
         style_config::set_pref!("layout.threads", 1);
+        /* (a selector that isn't known drops its whole rule) */
+        style_config::set_pref!("layout.css.has-selector.enabled", true);
+        style_config::set_pref!("layout.css.nth-child-of.enabled", true);
+        style_config::set_pref!("layout.css.first-line.enabled", true);
         style_config::set_pref!("layout.css.flexbox-balance.enabled", true);
         style_config::set_pref!("layout.css.backdrop-filter.enabled", true);
         style_config::set_pref!("layout.css.background-clip.text.enabled", true);
@@ -931,6 +1020,8 @@ impl Doc {
             kept: HashMap::new(),
             author: Vec::new(),
             properties: Vec::new(),
+            has: Has::default(),
+            sheets_changed: false,
         });
         let pointer: *const Doc = &*doc;
 
@@ -960,6 +1051,7 @@ impl Doc {
         }
 
         self.stylist.append_stylesheet(sheet, &self.guard.read());
+        self.sheets_changed = true;
     }
 
     /// The window has another size : the media queries are asked again, and what has a length of the viewport
@@ -987,6 +1079,8 @@ impl Doc {
         for sheet in std::mem::take(&mut self.author) {
             self.stylist.remove_stylesheet(sheet, &self.guard.read());
         }
+
+        self.sheets_changed = true;
     }
 
     /// Keeps the style an element has now, and gives its key : the same number for the elements that have the
@@ -1136,6 +1230,94 @@ impl Doc {
         self.mark_ancestors_dirty(index);
     }
 
+    /// Something of |index| changed, that a ":has()" may be about : |concerned| is given what the rules of a
+    /// stylesheet depend on, and says whether it is (see join())
+    fn has_changed(&self, index: u32, concerned: impl Fn(&InvalidationMap) -> Option<bool>) {
+        let mut found = None;
+
+        self.stylist.for_each_cascade_data_with_scope(N(&self.nodes[index as usize]), |data, _| {
+            if let Some(followed) = concerned(data.relative_selector_invalidation_map()) {
+                found = Some(found.unwrap_or(false) || followed);
+            }
+        });
+
+        if let Some(followed) = found {
+            self.restyle_anchors(index, followed);
+        }
+    }
+
+    /// The elements a ":has()" was asked about that may see |index| : the ones it's in, and the ones that come
+    /// before it, or before one it's in, in the same parent
+    fn restyle_anchors(&self, index: u32, followed: bool) {
+        let mut at = index;
+
+        while at != NONE && self.nodes[at as usize].element {
+            if self.has.siblings.get() {
+                let mut before = self.nodes[at as usize].prev;
+
+                while before != NONE {
+                    self.restyle_anchor(before, followed);
+                    before = self.nodes[before as usize].prev;
+                }
+            }
+
+            at = self.nodes[at as usize].parent;
+
+            if at != NONE {
+                self.restyle_anchor(at, followed);
+            }
+        }
+    }
+
+    fn restyle_anchor(&self, index: u32, followed: bool) {
+        let flags = self.nodes[index as usize].flags.get();
+
+        if flags.contains(ElementSelectorFlags::ANCHORS_RELATIVE_SELECTOR_NON_SUBJECT) {
+            /* "a:has(b) c" : what is in it */
+            self.hint(index, RestyleHint::restyle_subtree());
+
+            if followed {
+                let mut after = self.nodes[index as usize].next;
+
+                while after != NONE {
+                    self.hint(after, RestyleHint::restyle_subtree());
+                    after = self.nodes[after as usize].next;
+                }
+            }
+        } else if flags.contains(ElementSelectorFlags::ANCHORS_RELATIVE_SELECTOR) {
+            self.hint(index, RestyleHint::RESTYLE_SELF);
+        }
+    }
+
+    /// What the ":has()" of the stylesheets are about : is there one, and is one followed by a sibling
+    fn look_for_has(&self) -> (bool, bool) {
+        let mut used = false;
+        let mut found = None;
+
+        self.stylist.for_each_cascade_data_with_scope(N(&self.nodes[0]), |data, _| {
+            let map = data.relative_selector_invalidation_map();
+            let more = data.relative_invalidation_map_attributes();
+
+            used |= more.used;
+
+            for dependencies in map.class_to_selector.iter().map(|(_, all)| all)
+                .chain(map.id_to_selector.iter().map(|(_, all)| all))
+                .chain(map.other_attribute_affecting_selectors.iter().map(|(_, all)| all))
+                .chain(more.type_to_selector.iter().map(|(_, all)| all))
+            {
+                for dependency in dependencies {
+                    join(&mut found, dependency);
+                }
+            }
+
+            for dependency in &more.any_to_selector {
+                join(&mut found, dependency);
+            }
+        });
+
+        (used, found.unwrap_or(false))
+    }
+
     /// The children of |parent| changed around |child| (which came, or is about to go) : what the
     /// rules that look at the place of an element among its siblings make of it
     fn children_changed(&self, parent: u32, child: u32) {
@@ -1191,6 +1373,10 @@ impl Doc {
 
         over.dirty_descendants.store(true, Ordering::Relaxed);
         self.mark_ancestors_dirty(parent);
+
+        if self.has.used {
+            self.restyle_anchors(child, self.has.followed);
+        }
     }
 
     fn unlink(&mut self, child: u32) {
@@ -1353,9 +1539,11 @@ impl Doc {
 
             if let Some(id) = &node.id {
                 attrs.push((ident(&local_name!("id")), AttrValue::Atom(id.clone())));
+            } else if node.empty_id {
+                attrs.push((ident(&local_name!("id")), AttrValue::Atom(Atom::from(""))));
             }
 
-            if !node.classes.is_empty() {
+            if !node.classes.is_empty() || node.empty_class {
                 let text = node.classes.iter().map(|class| class.to_string()).collect::<Vec<_>>().join(" ");
 
                 attrs.push((ident(&local_name!("class")), AttrValue::TokenList(OnceLock::from(text), node.classes.clone())));
@@ -1388,12 +1576,54 @@ impl Doc {
 
     pub fn set_classes(&mut self, index: u32, classes: &str) {
         self.snapshot(index, Some(&local_name!("class")));
-        self.nodes[index as usize].classes = classes.split_ascii_whitespace().map(Atom::from).collect();
+
+        self.nodes[index as usize].empty_class = false;
+
+        let new: Vec<Atom> = classes.split_ascii_whitespace().map(Atom::from).collect();
+        let old = std::mem::replace(&mut self.nodes[index as usize].classes, new);
+
+        if self.has.used {
+            let new = &self.nodes[index as usize].classes;
+            let changed = old.iter().filter(|class| !new.contains(class)).chain(new.iter().filter(|class| !old.contains(class)));
+            let changed: Vec<&Atom> = changed.collect();
+
+            self.has_changed(index, |map| {
+                let mut found = None;
+
+                for class in &changed {
+                    for dependency in map.class_to_selector.get(class, QuirksMode::NoQuirks).into_iter().flatten() {
+                        join(&mut found, dependency);
+                    }
+                }
+
+                found.or_else(|| of_attribute(map, &local_name!("class")))
+            });
+        }
     }
 
     pub fn set_id(&mut self, index: u32, id: &str) {
         self.snapshot(index, Some(&local_name!("id")));
-        self.nodes[index as usize].id = if id.is_empty() { None } else { Some(Atom::from(id)) };
+
+        self.nodes[index as usize].empty_id = false;
+
+        let new = if id.is_empty() { None } else { Some(Atom::from(id)) };
+        let old = std::mem::replace(&mut self.nodes[index as usize].id, new);
+
+        if self.has.used {
+            let ids = [old, self.nodes[index as usize].id.clone()];
+
+            self.has_changed(index, |map| {
+                let mut found = None;
+
+                for id in ids.iter().flatten() {
+                    for dependency in map.id_to_selector.get(id, QuirksMode::NoQuirks).into_iter().flatten() {
+                        join(&mut found, dependency);
+                    }
+                }
+
+                found.or_else(|| of_attribute(map, &local_name!("id")))
+            });
+        }
     }
 
     /// An attribute; None : it isn't there anymore
@@ -1415,6 +1645,19 @@ impl Doc {
             return;
         }
 
+        /* The two that are kept apart. Unlike with set_classes() and set_id(), an empty one is there. */
+        if name == "class" {
+            self.set_classes(index, value.unwrap_or(""));
+            self.nodes[index as usize].empty_class = value.is_some() && self.nodes[index as usize].classes.is_empty();
+            return;
+        }
+
+        if name == "id" {
+            self.set_id(index, value.unwrap_or(""));
+            self.nodes[index as usize].empty_id = value == Some("");
+            return;
+        }
+
         let name = LocalName::from(name);
 
         self.snapshot(index, Some(&name));
@@ -1427,19 +1670,56 @@ impl Doc {
             (Some(at), None) => {
                 attrs.remove(at);
             },
-            (None, Some(value)) => attrs.push((name, value.to_string())),
+            (None, Some(value)) => attrs.push((name.clone(), value.to_string())),
             (None, None) => {},
+        }
+
+        if name == local_name!("lang") {
+            /* What is in it speaks it too */
+            self.hint(index, RestyleHint::restyle_subtree());
+
+            if self.has.used {
+                self.restyle_anchors(index, self.has.followed);
+            }
+        } else if self.has.used {
+            self.has_changed(index, |map| of_attribute(map, &name));
         }
     }
 
     /// The bits of ElementState (stylo_dom) that are set
     pub fn set_state(&mut self, index: u32, state: u64) {
-        let state = ElementState::from_bits_truncate(state);
+        let mut state = ElementState::from_bits_truncate(state);
 
-        if self.nodes[index as usize].state != state {
+        /* What can't be written in can only be read */
+        state.set(ElementState::READONLY, !state.contains(ElementState::READWRITE));
+
+        let old = self.nodes[index as usize].state;
+
+        if old != state {
             self.snapshot(index, None);
             self.mark_ancestors_dirty(index);
             self.nodes[index as usize].state = state;
+
+            if self.has.used {
+                let changed = old.symmetric_difference(state);
+
+                self.has_changed(index, |map| {
+                    let mut found = None;
+
+                    map.state_affecting_selectors.lookup_with_additional(
+                        N(&self.nodes[index as usize]), QuirksMode::NoQuirks, None, &[], changed,
+                        |dependency| {
+                            if dependency.state.intersects(changed) {
+                                join(&mut found, &dependency.dep);
+                            }
+
+                            true
+                        },
+                    );
+
+                    found
+                });
+            }
         }
     }
 
@@ -1454,7 +1734,14 @@ impl Doc {
             node.has_text = has;
 
             if node.flags.get().contains(ElementSelectorFlags::HAS_EMPTY_SELECTOR) {
+                let alone = node.first == NONE;
+
                 self.hint(index, RestyleHint::restyle_subtree());
+
+                /* ":has(:empty)" : it is, or isn't anymore */
+                if alone && self.has.used {
+                    self.restyle_anchors(index, self.has.followed);
+                }
             }
         }
     }
@@ -1484,6 +1771,11 @@ impl Doc {
             let root = N(&nodes[root as usize]);
 
             self.stylist.flush(&guards).process_style(root, Some(&self.snapshots));
+
+            if self.sheets_changed {
+                self.sheets_changed = false;
+                (self.has.used, self.has.followed) = self.look_for_has();
+            }
 
             let context = SharedStyleContext {
                 traversal_flags: TraversalFlags::empty(),
@@ -1669,3 +1961,264 @@ impl Doc {
 
 #[allow(dead_code)]
 fn unused(_: LonghandId) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A document from a small markup : "main#a.b[lang=fr] > p.c" is a path, each call adds one and gives its last element
+    fn doc(css: &str) -> Box<Doc> {
+        let mut doc = Doc::new(800.0, 600.0, 1.0);
+
+        doc.add_sheet("html, body, div, p { display: block }", true);
+        doc.add_sheet(css, false);
+
+        doc
+    }
+
+    fn add(doc: &mut Doc, parent: u32, name: &str, classes: &str) -> u32 {
+        let index = doc.create(name, "", classes);
+
+        doc.insert(parent, index, NONE);
+
+        index
+    }
+
+    const RED: &str = "rgb(255, 0, 0)";
+    const BLACK: &str = "rgb(0, 0, 0)";
+
+    fn color(doc: &mut Doc, index: u32) -> String {
+        doc.flush();
+        doc.computed(index, "color")
+    }
+
+    #[test]
+    fn has_with_where() {
+        let mut doc = doc("div.foo:has(div:where(.bar)) div:where(.baz) { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let foo = add(&mut doc, root, "div", "foo");
+        let one = add(&mut doc, foo, "div", "");
+        add(&mut doc, one, "div", "bar");
+        let two = add(&mut doc, foo, "div", "");
+        let baz = add(&mut doc, two, "div", "baz");
+
+        assert_eq!(color(&mut doc, baz), RED);
+    }
+
+    #[test]
+    fn has_with_where_in_a_sheet_that_comes_later() {
+        let mut doc = doc("");
+        let root = add(&mut doc, 0, "div", "");
+        let foo = add(&mut doc, root, "div", "foo");
+        let one = add(&mut doc, foo, "div", "");
+        add(&mut doc, one, "div", "bar");
+        let two = add(&mut doc, foo, "div", "");
+        let baz = add(&mut doc, two, "div", "baz");
+
+        assert_eq!(color(&mut doc, baz), BLACK);
+        doc.add_sheet("div.foo:has(div:where(.bar)) div:where(.baz) { color: red }", false);
+        assert_eq!(color(&mut doc, baz), RED);
+    }
+
+    #[test]
+    fn has_follows_what_is_inside() {
+        let mut doc = doc(":has(.a) { color: red } .b:has(.c) .d { color: red } .e:has(+ .f) { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let holder = add(&mut doc, root, "div", "");
+        let child = add(&mut doc, holder, "div", "");
+
+        assert_eq!(color(&mut doc, root), BLACK);
+        doc.set_classes(child, "a");
+        assert_eq!(color(&mut doc, root), RED);
+        doc.set_classes(child, "");
+        assert_eq!(color(&mut doc, root), BLACK);
+
+        let b = add(&mut doc, root, "div", "b");
+        let c = add(&mut doc, b, "div", "");
+        let d = add(&mut doc, b, "div", "d");
+
+        assert_eq!(color(&mut doc, d), BLACK);
+        doc.set_classes(c, "c");
+        assert_eq!(color(&mut doc, d), RED);
+        doc.remove(c);
+        assert_eq!(color(&mut doc, d), BLACK);
+        doc.insert(b, c, d);
+        assert_eq!(color(&mut doc, d), RED);
+
+        let e = add(&mut doc, root, "div", "e");
+        let f = add(&mut doc, root, "div", "");
+
+        assert_eq!(color(&mut doc, e), BLACK);
+        doc.set_classes(f, "f");
+        assert_eq!(color(&mut doc, e), RED);
+        doc.remove(f);
+        assert_eq!(color(&mut doc, e), BLACK);
+    }
+
+    #[test]
+    fn empty_in_has_follows_the_texts() {
+        let mut doc = doc(".a:has(:not(:empty)) { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let a = add(&mut doc, root, "div", "a");
+        let child = add(&mut doc, a, "div", "");
+
+        assert_eq!(color(&mut doc, a), BLACK);
+        doc.set_has_text(child, true);
+        assert_eq!(color(&mut doc, a), RED);
+        doc.set_has_text(child, false);
+        assert_eq!(color(&mut doc, a), BLACK);
+        add(&mut doc, child, "div", "");
+        assert_eq!(color(&mut doc, a), RED);
+    }
+
+    #[test]
+    fn lang_is_inherited() {
+        let mut doc = doc(":lang(fr) { color: red } :not(:lang(fr)) { color: black }");
+        let root = add(&mut doc, 0, "div", "");
+        let child = add(&mut doc, root, "div", "");
+
+        assert_eq!(color(&mut doc, child), BLACK);
+        doc.set_attribute(root, "lang", Some("fr-CA"));
+        assert_eq!(color(&mut doc, child), RED);
+        doc.set_attribute(child, "lang", Some("en"));
+        assert_eq!(color(&mut doc, child), BLACK);
+        doc.set_attribute(child, "lang", None);
+        assert_eq!(color(&mut doc, child), RED);
+        doc.set_attribute(root, "lang", Some("frr"));
+        assert_eq!(color(&mut doc, child), BLACK);
+    }
+
+    #[test]
+    fn states_are_matched() {
+        for name in ["hover", "required", "optional", "read-write", "placeholder-shown", "indeterminate", "default",
+                     "valid", "checked", "disabled"] {
+            let mut doc = doc(&format!("div:{name} {{ color: red }} div:has(:{name}) {{ color: red }}"));
+            let root = add(&mut doc, 0, "div", "");
+            let child = add(&mut doc, root, "div", "");
+            let bit = unsafe { capi::nstylo_state_bit(name.as_ptr(), name.len()) };
+
+            assert_ne!(bit, 0, ":{name} isn't a state");
+            assert_eq!(color(&mut doc, child), BLACK, ":{name}");
+            doc.set_state(child, bit);
+            assert_eq!(color(&mut doc, child), RED, ":{name}");
+            assert_eq!(color(&mut doc, root), RED, ":has(:{name})");
+            doc.set_state(child, 0);
+            assert_eq!(color(&mut doc, root), BLACK, ":has(:{name})");
+        }
+    }
+
+    #[test]
+    fn what_cant_be_written_in_is_read_only() {
+        let mut doc = doc("p:read-only { color: red } p:defined { opacity: 0.5 }");
+        let root = add(&mut doc, 0, "div", "");
+        let p = add(&mut doc, root, "p", "");
+
+        assert_eq!(color(&mut doc, p), RED);
+        assert_eq!(doc.computed(p, "opacity"), "0.5");
+        doc.set_state(p, ElementState::READWRITE.bits());
+        assert_eq!(color(&mut doc, p), BLACK);
+        doc.set_state(p, 0);
+        assert_eq!(color(&mut doc, p), RED);
+    }
+
+    #[test]
+    fn has_and_what_follows() {
+        let mut doc = doc(".a:has(.b) + .c { color: red } .d:has(~ .e .f) { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let a = add(&mut doc, root, "div", "a");
+        let b = add(&mut doc, a, "div", "");
+        let c = add(&mut doc, root, "div", "c");
+        let d = add(&mut doc, root, "div", "d");
+        add(&mut doc, root, "div", "");
+        let e = add(&mut doc, root, "div", "e");
+
+        assert_eq!(color(&mut doc, c), BLACK);
+        doc.set_classes(b, "b");
+        assert_eq!(color(&mut doc, c), RED);
+        doc.set_classes(b, "x");
+        assert_eq!(color(&mut doc, c), BLACK);
+
+        assert_eq!(color(&mut doc, d), BLACK);
+        let f = add(&mut doc, e, "div", "f");
+        assert_eq!(color(&mut doc, d), RED);
+        doc.remove(f);
+        assert_eq!(color(&mut doc, d), BLACK);
+    }
+
+    #[test]
+    fn has_of_an_attribute_and_an_id() {
+        let mut doc = doc(".a:has([open]) { color: red } .b:has(#here) { color: red } .c:has([class~=x]) { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let (a, b, c) = (add(&mut doc, root, "div", "a"), add(&mut doc, root, "div", "b"), add(&mut doc, root, "div", "c"));
+        let (in_a, in_b, in_c) = (add(&mut doc, a, "div", ""), add(&mut doc, b, "div", ""), add(&mut doc, c, "div", ""));
+
+        doc.flush();
+        doc.set_attribute(in_a, "open", Some(""));
+        doc.set_id(in_b, "here");
+        doc.set_classes(in_c, "x");
+        assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [RED, RED, RED]);
+        doc.set_attribute(in_a, "open", None);
+        doc.set_id(in_b, "");
+        doc.set_classes(in_c, "y");
+        assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [BLACK, BLACK, BLACK]);
+    }
+
+    /// A change no ":has()" is about styles nothing more than the element
+    #[test]
+    fn has_ignores_what_it_isnt_about() {
+        let mut doc = doc(".a:has(.b) p { color: red } p:hover { opacity: 0.5 }");
+        let root = add(&mut doc, 0, "div", "a");
+        let mut last = 0;
+
+        for _ in 0..100 {
+            last = add(&mut doc, root, "p", "");
+        }
+
+        doc.flush();
+        doc.set_state(last, ElementState::HOVER.bits());
+        assert!(doc.flush() <= 2);
+        doc.set_classes(last, "c");
+        assert!(doc.flush() <= 2);
+        doc.set_classes(last, "b");
+        assert!(doc.flush() >= 100);
+    }
+
+    #[test]
+    fn nth_child_of() {
+        let mut doc = doc("p:nth-child(2 of .a) { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        add(&mut doc, root, "p", "a");
+        add(&mut doc, root, "p", "");
+        let third = add(&mut doc, root, "p", "a");
+
+        assert_eq!(color(&mut doc, third), RED);
+    }
+
+    #[test]
+    fn attributes_that_are_kept_apart() {
+        let mut doc = doc("[class*=icon-] { color: red } [id^=row] { color: red } [class='a b'] { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let (a, b, c) = (add(&mut doc, root, "div", "x icon-home"), add(&mut doc, root, "div", ""), add(&mut doc, root, "div", "a b"));
+
+        assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [RED, BLACK, RED]);
+        doc.set_id(b, "row-3");
+        doc.set_classes(a, "x");
+        doc.set_classes(c, "a");
+        assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [BLACK, RED, BLACK]);
+    }
+
+    #[test]
+    fn attributes_that_are_empty() {
+        let mut doc = doc("[class] { color: red } p[id] { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let (a, b) = (add(&mut doc, root, "div", ""), add(&mut doc, root, "p", ""));
+
+        assert_eq!([color(&mut doc, a), color(&mut doc, b)], [BLACK, BLACK]);
+        doc.set_attribute(a, "class", Some(""));
+        doc.set_attribute(b, "id", Some(""));
+        assert_eq!([color(&mut doc, a), color(&mut doc, b)], [RED, RED]);
+        doc.set_attribute(a, "class", None);
+        doc.set_attribute(b, "id", None);
+        assert_eq!([color(&mut doc, a), color(&mut doc, b)], [BLACK, BLACK]);
+    }
+}

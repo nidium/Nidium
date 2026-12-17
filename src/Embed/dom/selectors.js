@@ -1487,15 +1487,10 @@ function matchHas(element, list, ctx) {
     for (let i = 0; i < list.length && !found; i++) {
         const complex = list[i];
         const last = complex.compounds.length - 1;
-        let siblings = false;
+        /* Where to look is what the first combinator says : "> a + b" is in the element */
+        const lead = complex.combinators[0];
 
-        for (let j = 0; j < complex.combinators.length; j++) {
-            if (complex.combinators[j] == NEXT || complex.combinators[j] == SUBSEQUENT) {
-                siblings = true;
-            }
-        }
-
-        if (siblings) {
+        if (lead == NEXT || lead == SUBSEQUENT) {
             /* What follows the element, in its parent, and what they contain */
             const parent = element[s_Parent];
 

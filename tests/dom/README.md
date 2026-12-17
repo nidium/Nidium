@@ -34,6 +34,8 @@ tests/dom/run.sh targets
 tests/dom/run.sh display           # what is displayed : pixels, geometry of the boxes, mouse events
 tests/dom/run.sh interact          # what somebody who uses a document does, through what an application can
                                    # ask : every display passes it (NIDIUM_DISPLAY=stylo for the one of nidium)
+tests/dom/run.sh styles            # random documents, selectors and changes : the styles of every element have to be the ones
+                                   # of the rules it matches() (SEED=<number> and ROUNDS=<number> for other ones)
 tests/dom/run.sh bench
 ```
 

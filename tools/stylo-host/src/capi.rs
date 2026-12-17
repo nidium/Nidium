@@ -105,6 +105,14 @@ pub unsafe extern "C" fn nstylo_state_bit(name: *const u8, length: usize) -> u64
         "disabled" => ElementState::DISABLED,
         "enabled" => ElementState::ENABLED,
         "link" => ElementState::UNVISITED,
+        "required" => ElementState::REQUIRED,
+        "optional" => ElementState::OPTIONAL_,
+        /* ("read-only" is the rest) */
+        "read-write" => ElementState::READWRITE,
+        "placeholder-shown" => ElementState::PLACEHOLDER_SHOWN,
+        "indeterminate" => ElementState::INDETERMINATE,
+        "default" => ElementState::DEFAULT,
+        "valid" => ElementState::VALID,
         _ => ElementState::empty(),
     };
 

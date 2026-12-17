@@ -2,7 +2,7 @@
 # Runs the DOM tests : the files of web-platform-tests listed in wpt.expected, the target applications, then
 # what is displayed.
 #
-#   tests/dom/run.sh [wpt|targets|display|interact|bench] [options of wpt-run.js : --filter <text> --verbose --update]
+#   tests/dom/run.sh [wpt|targets|display|interact|styles|bench] [options of wpt-run.js : --filter <text> --verbose --update]
 #
 # NIDIUM=<path of the executable> selects another build (default: bin/). Fails when a file of
 # web-platform-tests passes less tests than wpt.expected says, or when a target passes less stages than below.
@@ -14,7 +14,7 @@ what=all
 status=0
 
 case "$1" in
-    wpt|targets|display|interact|bench) what=$1; shift ;;
+    wpt|targets|display|interact|styles|bench) what=$1; shift ;;
 esac
 
 # run <seconds> <nml> [args] : output of the application, without what macOS logs
@@ -79,6 +79,13 @@ if [ "$what" = all ] || [ "$what" = interact ]; then
     out=$(run 60 interact/index.nml | grep -a -E '^INTERACT|FAIL')
     echo "${out:-INTERACT did not report}"
     echo "$out" | grep -a '^INTERACT' | awk '{ split($2, n, "/"); exit !(n[1] > 0 && n[1] == n[2]) }' || status=1
+fi
+
+# The styles follow the document : random documents, selectors and changes
+if [ "$what" = all ] || [ "$what" = styles ]; then
+    out=$(run 120 styles/index.nml | grep -a -E '^STYLES|FAIL')
+    echo "${out:-STYLES did not report}"
+    echo "$out" | grep -a '^STYLES' | awk '{ split($2, n, "/"); exit !(n[1] > 0 && n[1] == n[2]) }' || status=1
 fi
 
 if [ "$what" = bench ]; then

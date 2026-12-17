@@ -24,6 +24,7 @@ import * as css from "./css.js";
 import * as cascade from "./cascade.js";
 import * as selectors from "./selectors.js";
 import * as events from "./events.js";
+import * as focus from "./focus.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
 const ELEMENT_NODE = 1, TEXT_NODE = 3;
@@ -34,8 +35,11 @@ const s_Display = Symbol("display node");
 const s_Style = Symbol("style");
 
 /* The states of HTML that come from attributes : nobody can be asked, they are set when they can change */
-const states = ["link", "disabled", "enabled", "checked"];
+const states = ["link", "disabled", "enabled", "checked", "required", "optional", "read-write", "placeholder-shown",
+                "indeterminate", "default", "valid"];
 const stateful = new Set(["a", "area", "button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+/* The ones that disable what they have */
+const containers = new Set(["fieldset", "optgroup"]);
 
 /* {{{ The style of an element, for the functions of display.js */
 /* A value display.js reads and Stylo has another way : "" for one it doesn't have */
@@ -189,9 +193,9 @@ function makeStyloDisplay(Display, internals) {
         }
 
         tell(native, name, value) {
-            if (name === "class") {
+            if (name === "class" && value) {
                 native.className = value;
-            } else if (name === "id") {
+            } else if (name === "id" && value) {
                 native.id = value;
             } else if (name === "style") {
                 native.styleText = value;
@@ -203,6 +207,15 @@ function makeStyloDisplay(Display, internals) {
         states(element, native) {
             for (let i = 0; i < states.length; i++) {
                 native.setState(states[i], selectors.state(element, states[i]));
+            }
+        }
+
+        /* The states of the controls that are in |root|, which what they are in can disable (<fieldset>, <optgroup>) */
+        statesIn(root) {
+            for (let node = root; node !== null; node = tree.internals.following(node, root)) {
+                if (node[s_NodeType] === ELEMENT_NODE && stateful.has(node[s_Local]) && node[s_Display] !== undefined) {
+                    this.states(node, node[s_Display]);
+                }
             }
         }
 
@@ -351,6 +364,7 @@ function makeStyloDisplay(Display, internals) {
                 return;
             }
 
+            const moved = node[s_Display] !== undefined;
             const native = this.nodeOf(node);
             const holder = parent === this.doc ? this.tree.root : this.nodeOf(parent);
             const next = node[s_Next];
@@ -359,6 +373,29 @@ function makeStyloDisplay(Display, internals) {
             /* Before the next one, when it's already there : the ones that come with it are told after */
             holder.insertBefore(native, before !== undefined && before.parent === holder ? before : null);
             this.dirty = true;
+            this.focusMoved(node, parent);
+
+            if (moved && node[s_NodeType] === ELEMENT_NODE) {
+                this.statesIn(node);
+            }
+        }
+
+        /* What has the focus came in |parent|, or left it, with |node| : what it's in may not be ":focus-within" anymore */
+        focusMoved(node, parent) {
+            const active = this.doc[focus.symbols.s_Active];
+            let within = active === undefined ? null : active;
+
+            while (within !== null && within !== node) {
+                within = within[s_Parent];
+            }
+
+            if (within === null) {
+                return;
+            }
+
+            for (let up = parent; up !== null && up[s_NodeType] === ELEMENT_NODE; up = up[s_Parent]) {
+                this.stale.push(up, "focus-within");
+            }
         }
 
         removed(node, parent) {
@@ -367,6 +404,7 @@ function makeStyloDisplay(Display, internals) {
             if (native !== undefined) {
                 native.remove();
                 this.dirty = true;
+                this.focusMoved(node, parent);
             }
         }
 
@@ -388,7 +426,9 @@ function makeStyloDisplay(Display, internals) {
             this.tell(native, attr.local, value);
             this.dirty = true;
 
-            if (stateful.has(element[s_Local])) {
+            if (attr.local === "disabled" && containers.has(element[s_Local])) {
+                this.statesIn(element);
+            } else if (stateful.has(element[s_Local])) {
                 this.states(element, native);
             }
 

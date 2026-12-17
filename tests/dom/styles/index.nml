@@ -1,0 +1,12 @@
+<application>
+    <meta>
+        <title>dom styles</title>
+        <viewport>400x300</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="styles.js"></script>
+    </assets>
+    <layout>
+        <div id="root"/>
+    </layout>
+</application>
