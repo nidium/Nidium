@@ -219,8 +219,6 @@ The choice is kept by the contexts that come after, not by the next launch. The 
 
 See also: [`Audio.getOutputs()`](audio.md#getoutputs)
 
-## Static methods
-
 ### pFFT()
 
 ```ts
