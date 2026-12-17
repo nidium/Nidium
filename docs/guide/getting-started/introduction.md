@@ -1,11 +1,9 @@
 ---
 title: Introduction
-description: "What is nidium"
+description: "JavaScript applications with their own window and their own GPU rendering engine."
 ---
 
 # Introduction
-
-## What is nidium?
 
 nidium runs applications written in JavaScript, without a browser. It opens its own window and draws it with **its own
 rendering engine**, on the GPU. There is no webview, and no widget of the system.
