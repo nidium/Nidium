@@ -139,11 +139,12 @@ Call by call, once compiled (nanoseconds, the best of 7 runs):
 | `textContent = …` | 111 | 60 |
 | `classList.toggle()` | 191 | 80 |
 | `style.left = …` | 146 | 45 |
-| `querySelectorAll(".a")` in 200 elements | 5,900 | 350 |
+| `querySelectorAll(".a")` in 200 elements | 1,600 | 350 |
 
 The DOM of nidium is JavaScript, which the engine compiles: reading and moving nodes costs what it does in Chrome.
 What is slower is what handles text, as the `style` attribute that is written again at each change, and what looks at
-many elements, as `querySelectorAll()`, which tries them one by one. Keep its result rather than asking again.
+many elements, as `querySelectorAll()`. Several searches in the same part of the document cost less when nothing is
+added or removed between them: search first, then change.
 
 ## Rules of thumb
 

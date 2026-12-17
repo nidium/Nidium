@@ -20,7 +20,7 @@ const {
     s_NodeType, s_Doc, s_Parent, s_First, s_Prev, s_Next, s_Local, s_NS, s_Attrs, s_IsHTML, s_Data
 } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, CDATA_SECTION_NODE, DOCUMENT_NODE, HTML_NS } = tree.constants;
-const { following, followingSkip, elementById, isConnected } = tree.internals;
+const { following, followingSkip, elementById, isConnected, structureVersion } = tree.internals;
 
 /* Combinators : what links a compound to the one before it */
 const DESCENDANT = 1;
@@ -419,7 +419,9 @@ class Parser {
             ns: undefined,
             id: null, classes: null, attrs: null, pseudos: null, pseudoElement: null,
             /* ids << 16 | classes << 8 | types */
-            specificity: 0
+            specificity: 0,
+            /* What hasClasses() found : "class" attribute -> boolean, and the last one */
+            known: null, classText: null, classFound: false
         };
         let c = this.peek();
         let any = false;
@@ -783,7 +785,7 @@ class Parser {
 /* The compound of the element :has() is asked about */
 const anchorCompound = {
     tag: null, tagLower: null, ns: undefined, id: null, classes: null, attrs: null,
-    pseudos: [{ type: "anchor" }], pseudoElement: null, specificity: 0
+    pseudos: [{ type: "anchor" }], pseudoElement: null, specificity: 0, known: null, classText: null, classFound: false
 };
 
 function mostSpecific(list) {
@@ -826,10 +828,11 @@ function parse(text) {
 /*
     What a match is done for : |scope| is what :scope stands for (an element,
     or the fragment querySelector() is called on), |anchor| the element of
-    the :has() being checked
+    the :has() being checked. |keep| is for a search, during which the tree
+    doesn't change : the places of ":nth-child()" and the like are kept in |places|
 */
 function context(scope) {
-    return { scope, anchor: null };
+    return { scope, anchor: null, keep: false, places: null };
 }
 
 function isHTML(element) {
@@ -962,18 +965,84 @@ function sameType(a, b) {
     return a[s_Local] === b[s_Local] && a[s_NS] === b[s_NS];
 }
 
-/* The place of an element among the children of its parent, from 1 */
+/* Does an element have a place among the ones |pseudo| counts for |element| (":first-of-type" and the like have no list) */
+function counts(node, element, pseudo, ofType, ctx) {
+    return node[s_NodeType] === ELEMENT_NODE && (!ofType || sameType(node, element))
+        && (pseudo.list === null || pseudo.list === undefined || matchList(node, pseudo.list, ctx));
+}
+
+/*
+    The place of an element among the children of its parent, from 1. A search asks it for each child, in
+    their order : it's counted from the last one asked, and not from the start each time.
+*/
 function indexAmong(element, pseudo, fromEnd, ofType, ctx) {
+    if (!ctx.keep) {
+        return countAmong(element, pseudo, fromEnd, ofType, ctx);
+    }
+
+    /* pseudo -> what is counted, and from which side -> parent -> the last one asked and its place */
+    const places = ctx.places === null ? (ctx.places = new Map()) : ctx.places;
+    const parent = element[s_Parent];
+    const what = (fromEnd ? ">" : "<") + (ofType ? element[s_Local] : "");
+    let ofPseudo = places.get(pseudo);
+
+    if (ofPseudo === undefined) {
+        places.set(pseudo, ofPseudo = new Map());
+    }
+
+    let parents = ofPseudo.get(what);
+
+    if (parents === undefined) {
+        ofPseudo.set(what, parents = new Map());
+    }
+
+    const last = parents.get(parent);
+
+    if (last === undefined) {
+        const index = countAmong(element, pseudo, fromEnd, ofType, ctx);
+
+        parents.set(parent, { node: element, index });
+
+        return index;
+    }
+
+    let index = -1;
+
+    if (last.node === element) {
+        return last.index;
+    }
+
+    if (!ofType || sameType(last.node, element)) {
+        let between = 1;
+
+        for (let node = element[s_Prev]; node !== null; node = node[s_Prev]) {
+            if (node === last.node) {
+                index = fromEnd ? last.index - between : last.index + between;
+                break;
+            }
+
+            if (counts(node, element, pseudo, ofType, ctx)) {
+                between++;
+            }
+        }
+    }
+
+    if (index == -1) {
+        index = countAmong(element, pseudo, fromEnd, ofType, ctx);
+    }
+
+    last.node = element;
+    last.index = index;
+
+    return index;
+}
+
+function countAmong(element, pseudo, fromEnd, ofType, ctx) {
     let index = 1;
 
     for (let node = fromEnd ? element[s_Next] : element[s_Prev]; node !== null;
          node = fromEnd ? node[s_Next] : node[s_Prev]) {
-        if (node[s_NodeType] !== ELEMENT_NODE || (ofType && !sameType(node, element))) {
-            continue;
-        }
-
-        /* ":first-of-type" and the like have no list */
-        if (pseudo.list === null || pseudo.list === undefined || matchList(node, pseudo.list, ctx)) {
+        if (counts(node, element, pseudo, ofType, ctx)) {
             index++;
         }
     }
@@ -1214,11 +1283,55 @@ function matchPseudo(element, pseudo, ctx) {
     }
 }
 
-function matchCompound(element, compound, ctx) {
-    const html = isHTML(element);
+/*
+    Does |value|, the "class" attribute of an element, have the classes of |compound|. Elements share a few
+    texts : the answer for each one is kept.
+*/
+function hasClasses(compound, value) {
+    if (value === compound.classText) {
+        return compound.classFound;
+    }
 
-    if (compound.tag !== null && element[s_Local] !== (html ? compound.tagLower : compound.tag)) {
-        return false;
+    let known = compound.known;
+
+    if (known === null) {
+        known = compound.known = new Map();
+    }
+
+    let found = known.get(value);
+
+    if (found === undefined) {
+        const classes = compound.classes;
+
+        found = true;
+
+        for (let i = 0; i < classes.length && found; i++) {
+            found = hasClass(value, classes[i]);
+        }
+
+        if (known.size >= 64) {
+            known.clear();
+        }
+
+        known.set(value, found);
+    }
+
+    compound.classText = value;
+    compound.classFound = found;
+
+    return found;
+}
+
+function matchCompound(element, compound, ctx) {
+    const tag = compound.tag;
+
+    if (tag !== null) {
+        const local = element[s_Local];
+
+        /* (the two are nearly always the same : what the document is isn't asked then) */
+        if (tag === compound.tagLower ? local !== tag : local !== (isHTML(element) ? compound.tagLower : tag)) {
+            return false;
+        }
     }
 
     if (compound.ns === null && element[s_NS] !== null) {
@@ -1234,25 +1347,19 @@ function matchCompound(element, compound, ctx) {
         return false;
     }
 
-    const classes = compound.classes;
-
-    if (classes !== null) {
+    if (compound.classes !== null) {
         const value = attributeValue(element, "class");
 
-        if (value === null) {
+        if (value === null || !hasClasses(compound, value)) {
             return false;
-        }
-
-        for (let i = 0; i < classes.length; i++) {
-            if (!hasClass(value, classes[i])) {
-                return false;
-            }
         }
     }
 
     const attrs = compound.attrs;
 
     if (attrs !== null) {
+        const html = isHTML(element);
+
         for (let i = 0; i < attrs.length; i++) {
             if (!matchAttribute(element, attrs[i], html)) {
                 return false;
@@ -1433,27 +1540,121 @@ function single(list) {
 
 function querySelector(root, text) {
     const list = parse(text);
-    const ctx = context(root);
     const compound = single(list);
 
     /* "#id" in a document : the map of the ids tells */
     if (compound !== null && compound.id !== null && root[s_NodeType] === DOCUMENT_NODE) {
         const element = elementById(root, compound.id);
 
-        return element === null || matchCompound(element, compound, ctx) ? element : scan(root, list, ctx);
+        return element === null || matchCompound(element, compound, context(root)) ? element : search(root, list, null);
     }
 
-    return scan(root, list, ctx);
+    return search(root, list, null);
 }
 
-function scan(root, list, ctx) {
-    if (list.length == 1) {
-        const complex = list[0];
-        const last = complex.compounds.length - 1;
+/* Is a name and classes all that |compound| asks, so that search() has nothing more to look at */
+function isPlain(compound) {
+    return compound.ns === undefined && compound.id === null && compound.attrs === null && compound.pseudos === null
+        && compound.pseudoElement === null && compound.tag === compound.tagLower;
+}
+
+/*
+    The elements in |root|, when it's searched again and no node moved since : walking the tree is most of what
+    a search costs (each kind of element is another class for the engine, which makes every link slower to
+    read). They are forgotten once the script that searches has ended, so nothing is kept alive.
+*/
+const searched = { root: null, version: 0, elements: null };
+
+function forget() {
+    searched.root = null;
+    searched.elements = null;
+}
+
+function elementsOf(root) {
+    const version = structureVersion();
+
+    if (searched.root !== root || searched.version !== version) {
+        if (searched.root === null) {
+            queueMicrotask(forget);
+        }
+
+        searched.root = root;
+        searched.version = version;
+        searched.elements = null;
+
+        return null;
+    }
+
+    if (searched.elements === null) {
+        const elements = searched.elements = [];
 
         for (let node = root[s_First]; node !== null; node = following(node, root)) {
-            if (node[s_NodeType] === ELEMENT_NODE && matchFrom(node, complex, last, ctx)) {
-                return node;
+            if (node[s_NodeType] === ELEMENT_NODE) {
+                elements.push(node);
+            }
+        }
+    }
+
+    return searched.elements;
+}
+
+/*
+    What a search looks for. What the last compound of a selector asks of the name and the classes of an
+    element is looked at first : that's all there is to know for most elements.
+*/
+class Search {
+    constructor(root, list) {
+        this.ctx = context(root);
+        this.ctx.keep = true;
+        this.list = list;
+        this.alone = list.length == 1;
+        this.complex = list[0];
+        this.last = this.complex.compounds.length - 1;
+        this.subject = this.complex.compounds[this.last];
+        this.tag = this.alone ? this.subject.tag : null;
+        this.tagLower = this.alone ? this.subject.tagLower : null;
+        this.classes = this.alone && this.subject.classes !== null;
+        this.plain = this.alone && this.last == 0 && isPlain(this.subject);
+    }
+
+    matches(element) {
+        if (this.tag !== null) {
+            const local = element[s_Local];
+
+            if (local !== this.tag && local !== this.tagLower) {
+                return false;
+            }
+        }
+
+        if (this.classes) {
+            const value = attributeValue(element, "class");
+
+            if (value === null || !hasClasses(this.subject, value)) {
+                return false;
+            }
+        }
+
+        return this.plain || (this.alone ? matchFrom(element, this.complex, this.last, this.ctx)
+                                         : matchList(element, this.list, this.ctx));
+    }
+}
+
+/*
+    The elements in |root| that |list| matches, in their order, added to |found| ; the first one is returned
+    when it's null.
+*/
+function search(root, list, found) {
+    const wanted = new Search(root, list);
+    const elements = elementsOf(root);
+
+    if (elements !== null) {
+        for (let i = 0; i < elements.length; i++) {
+            if (wanted.matches(elements[i])) {
+                if (found === null) {
+                    return elements[i];
+                }
+
+                found.push(elements[i]);
             }
         }
 
@@ -1461,8 +1662,12 @@ function scan(root, list, ctx) {
     }
 
     for (let node = root[s_First]; node !== null; node = following(node, root)) {
-        if (node[s_NodeType] === ELEMENT_NODE && matchList(node, list, ctx)) {
-            return node;
+        if (node[s_NodeType] === ELEMENT_NODE && wanted.matches(node)) {
+            if (found === null) {
+                return node;
+            }
+
+            found.push(node);
         }
     }
 
@@ -1471,28 +1676,9 @@ function scan(root, list, ctx) {
 
 /* Returns an array */
 function querySelectorAll(root, text) {
-    const list = parse(text);
-    const ctx = context(root);
     const found = [];
 
-    if (list.length == 1) {
-        const complex = list[0];
-        const last = complex.compounds.length - 1;
-
-        for (let node = root[s_First]; node !== null; node = following(node, root)) {
-            if (node[s_NodeType] === ELEMENT_NODE && matchFrom(node, complex, last, ctx)) {
-                found.push(node);
-            }
-        }
-
-        return found;
-    }
-
-    for (let node = root[s_First]; node !== null; node = following(node, root)) {
-        if (node[s_NodeType] === ELEMENT_NODE && matchList(node, list, ctx)) {
-            found.push(node);
-        }
-    }
+    search(root, parse(text), found);
 
     return found;
 }

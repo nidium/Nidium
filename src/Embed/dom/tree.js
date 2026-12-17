@@ -95,6 +95,8 @@ const XMLNS_NS = "http://www.w3.org/2000/xmlns/";
     subtree compare to know if they are still right
 */
 let treeVersion = 1;
+/* Changes with the nodes of the trees only, not with their attributes */
+let structureVersion = 1;
 
 /* The document of the node being created by the DOM itself, null otherwise */
 let constructing = null;
@@ -1348,6 +1350,7 @@ function insert(node, parent, child) {
 
     parent[s_ChildVersion]++;
     treeVersion++;
+    structureVersion++;
 
     if (connected) {
         connect(node);
@@ -1392,6 +1395,7 @@ function insert(node, parent, child) {
 
     parent[s_ChildVersion]++;
     treeVersion++;
+    structureVersion++;
 
     for (const current of nodes) {
     if (connected) {
@@ -1418,6 +1422,7 @@ function remove(node, silent = false) {
 
     parent[s_ChildVersion]++;
     treeVersion++;
+    structureVersion++;
 
     if (connected) {
     disconnect(node, parent);
@@ -3182,6 +3187,9 @@ function elementsByClassName(root, names) {
     return subtreeList(root, () => false);
     }
 
+    /* Elements share a few texts : the last one is enough most of the time */
+    let last = null, found = false;
+
     return subtreeList(root, (element) => {
     const value = getAttr(element, "class");
 
@@ -3189,9 +3197,14 @@ function elementsByClassName(root, names) {
         return false;
     }
 
-    const tokens = value.split(reSpaces);
+    if (value !== last) {
+        const tokens = value.split(reSpaces);
 
-    return classes.every((name) => tokens.includes(name));
+        found = classes.every((name) => tokens.includes(name));
+        last = value;
+    }
+
+    return found;
     });
 }
 /* }}} */
@@ -3285,8 +3298,12 @@ const internals = {
     treeVersion() {
         return treeVersion;
     },
+    structureVersion() {
+        return structureVersion;
+    },
     changed() {
         treeVersion++;
+        structureVersion++;
     }
 };
 

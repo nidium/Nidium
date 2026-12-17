@@ -195,6 +195,10 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
 ## Input
 
+- **A slow scroll doesn't move on a display with one pixel per point** (found 2026-12-17, not looked at). Two checks of
+  `tests/dom/run.sh display` fail there, and pass on a Retina one: ten scrolls of 0.4 point give 0 and not 4
+  ("a slow drag adds up"), and a gesture with its momentum 12 and not 16.
+
 - **The bounce at the ends of what scrolls** (next: the user asked for it after the rest, 2026-12-11). Scrolling
   is the one of the system but for the rubber band: at an end a canvas stops dead (`CanvasHandler::scroll()`
   clamps). AppKit doesn't send it, `NSScrollView` does it: past the end the distance is resisted while the
