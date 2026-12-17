@@ -85,7 +85,7 @@ What is applied, by area. Anything not in these lists isn't drawn (see the next 
 `background` and its longhands (`background-color`, `background-image`, `background-size`,
 `background-position`, `background-repeat`, `background-origin`, `background-clip`), `border`, `border-color`,
 `border-style` (any style but `none`/`hidden` is drawn solid), `border-radius` (one radius: the top left one is
-used for the four corners, `%` too), `box-shadow` (several, `inset`, spread, blur), `outline`, `outline-offset`,
+used for the four corners, `%` too), `box-shadow` (several, `inset`, spread, blur), `backdrop-filter` (every function but `drop-shadow()` and `url()`), `outline`, `outline-offset`,
 `opacity`, `visibility` (`hidden` hides the text and the background), `object-fit`, `object-position` (for
 `<img>`, `<video>`), `cursor`.
 
@@ -115,7 +115,7 @@ These parse, cascade and show up in `getComputedStyle()`, but change nothing on 
 - `order`: items are laid out in the order of the document.
 - `float`, `clear`, grids (`grid-template-*`...), tables (`border-collapse`, `border-spacing`, `table-layout`):
   laid out as blocks. A `display: table-row` is a row whose cells share its width.
-- `filter`, `backdrop-filter`, `mix-blend-mode`, `isolation`, `clip-path`, `mask`.
+- `filter`, `mix-blend-mode`, `isolation`, `clip-path`, `mask`.
 - `pointer-events`: an element with `pointer-events: none` still gets the mouse.
 - `user-select`, `resize`, `appearance`, `accent-color`, `will-change`, `zoom`, `content` (no `::before`/`::after`
   boxes), `quotes`, `list-style-*` (lists have no markers), `text-indent`, `word-break`, `overflow-wrap`,

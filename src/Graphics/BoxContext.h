@@ -40,6 +40,8 @@ struct BoxStyle
     uint32_t borderColors[4] = { 0, 0, 0, 0 };
     /* As in box-shadow : the first one is over the others */
     std::vector<Shadow> shadows;
+    /* Behind all that : see CanvasHandler::setBackgroundEffect() */
+    std::shared_ptr<BackgroundEffect> effect;
     /* A line around the box, |outlineOffset| away from it */
     double outlineWidth   = 0;
     double outlineOffset  = 0;
@@ -74,6 +76,11 @@ public:
     {
         m_Style = std::move(style);
         m_Text  = std::move(text);
+    }
+
+    const BoxStyle *style() const
+    {
+        return m_Style.get();
     }
 
     void paint() override;

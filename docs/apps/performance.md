@@ -189,7 +189,7 @@ See [native/network.md](native/network.md), [native/files.md](native/files.md), 
 
 ## Measuring
 
-- `document.getFrameStats()`: `{frames, drawn, partial, pixels, mismatches}`. Sample it twice and compare: how many
+- `document.getFrameStats()`: `{frames, drawn, partial, pixels, backdrops, mismatches}`. Sample it twice and compare: how many
   frames ran, how many drew, how many pixels were drawn.
 - Timestamps given to `requestAnimationFrame()` callbacks: the interval between frames (8.3 ms at 120 Hz). Count
   intervals over 1.5× the median to find missed refreshes, as `tests/bench/main.js` does.

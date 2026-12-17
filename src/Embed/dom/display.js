@@ -671,7 +671,8 @@ function isPlain(style) {
 
     if (plain === undefined) {
         plain = bordersOf(style) === null && valueOf(style, "background-image") === "none"
-                && valueOf(style, "box-shadow") === "none" && outlineOf(style) === null;
+                && valueOf(style, "box-shadow") === "none" && valueOf(style, "backdrop-filter") === "none"
+                && outlineOf(style) === null;
 
         for (let i = 0; plain && i < 4; i++) {
             plain = !parseFloat(valueOf(style, `padding-${sides[i]}`)) && !parseFloat(valueOf(style, `margin-${sides[i]}`));
@@ -951,6 +952,38 @@ const nativePaint = !(typeof process == "object" && process.env && process.env.N
 const NOBODY = 0, SCRIPT = 1, NATIVE = 2;
 
 /*
+    backdrop-filter : what is under the box in the window, filtered by nidium (canvas.backgroundEffect), in its
+    corners. null for "none", and for what isn't a filter nidium has (drop-shadow(), url()).
+*/
+function effectOf(filter, radius) {
+    if (filter === "none" || filter === "") {
+        return null;
+    }
+
+    const key = `${filter} / ${radius}`;
+    let effect = effects.get(key);
+
+    if (effect === undefined) {
+        try {
+            effect = new BackgroundEffect({ filter, radius });
+        } catch {
+            effect = null;
+        }
+
+        if (effects.size > 200) {
+            /* A filter that is animated : the boxes keep the ones they have */
+            effects.clear();
+        }
+
+        effects.set(key, effect);
+    }
+
+    return effect;
+}
+
+const effects = new Map();
+
+/*
     The BoxStyle of what paintOf() gives, the same one for each box that has this style. |bare| : without
     its background, for the box that gave it to the window (Display.propagated)
 */
@@ -959,13 +992,13 @@ function boxStyleOf(paint, bare) {
     let style = paint[key];
 
     if (style === undefined) {
-        const { borders, colors, outline, shadows, background } = paint;
+        const { borders, colors, outline, shadows, background, effect } = paint;
 
         style = paint[key] = new BoxStyle({
             background: bare ? null : background,
             radius: paint.radiusPercent ? `${paint.radius}%` : paint.radius,
             borderWidth: borders === null ? 0 : [borders.top, borders.right, borders.bottom, borders.left],
-            borderColor: colors, shadows, outline
+            borderColor: colors, shadows, outline, effect
         });
     }
 
@@ -990,9 +1023,11 @@ function paintOf(style) {
         const layers = painting.layersOf(style, valueOf, baseURL);
         const shadows = painting.shadowsOf(valueOf(style, "box-shadow"), valueOf(style, "color"));
 
+        const effect = effectOf(valueOf(style, "backdrop-filter"), radius.indexOf("%") != -1 ? radius : parseFloat(radius) || 0);
+
         paint = style.paint = !visible || (background === null && borders === null && outline === null && layers === null
-                                           && shadows === null) ? null : {
-            background, borders, colors, outline, layers, shadows,
+                                           && shadows === null && effect === null) ? null : {
+            background, borders, colors, outline, layers, shadows, effect,
             /* How far around the box it draws */
             reach: Math.max(outline === null ? 0 : Math.ceil(outline.width + Math.max(outline.offset, 0)),
                             shadows === null ? 0 : painting.shadowReach(shadows)),
@@ -1021,7 +1056,7 @@ const adjustable = new Map([
 for (const name of ["background-color", "background-image", "background-size", "background-position",
                     "background-repeat", "background-origin", "background-clip", "box-shadow",
                     "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
-                    "border-bottom-left-radius"]) {
+                    "border-bottom-left-radius", "backdrop-filter"]) {
     adjustable.set(name, PAINTED);
 }
 
@@ -1207,13 +1242,22 @@ class Display {
         return canvas;
     }
 
-    /* The canvas of a box is drawn around it too, as far as its outline and its shadows go */
+    /*
+        The canvas of a box is drawn around it too, as far as its outline and its shadows go, and has something
+        behind it (backdrop-filter) : what setBox() gives to the ones nidium paints
+    */
     around(box) {
         const paint = box.style === null ? null : paintOf(box.style);
         const coating = paint === null ? 0 : paint.reach;
 
         if (box.canvas !== null && box.canvas.coating !== coating) {
             box.canvas.coating = coating;
+        }
+
+        const effect = paint === null || box.painter === NATIVE ? null : paint.effect;
+
+        if (box.canvas !== null && box.canvas.backgroundEffect !== effect) {
+            box.canvas.backgroundEffect = effect;
         }
     }
 

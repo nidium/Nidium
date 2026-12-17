@@ -130,7 +130,7 @@ std::shared_ptr<const BoxStyle> DisplayStyle::bareBox() const
     if (!m_HasBare) {
         m_HasBare = true;
 
-        if (box && (box->hasBorders() || box->outlineWidth > 0 || !box->shadows.empty())) {
+        if (box && (box->hasBorders() || box->outlineWidth > 0 || !box->shadows.empty() || box->effect)) {
             auto bare = std::make_shared<BoxStyle>(*box);
 
             bare->background = 0;

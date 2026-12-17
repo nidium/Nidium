@@ -1,0 +1,428 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#include "Graphics/BackgroundEffect.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorFilter.h"
+#include "include/core/SkData.h"
+#include "include/core/SkMatrix.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkRRect.h"
+#include "include/core/SkShader.h"
+#include "include/core/SkTileMode.h"
+#include "include/effects/SkImageFilters.h"
+#include "include/effects/SkRuntimeEffect.h"
+
+namespace Nidium {
+namespace Graphics {
+
+// {{{ Filters
+/* The matrices of the specification of CSS (Filter Effects Module Level 1) */
+static SkColorMatrix Saturate(float s)
+{
+    return SkColorMatrix(0.213f + 0.787f * s, 0.715f - 0.715f * s, 0.072f - 0.072f * s, 0, 0,
+                         0.213f - 0.213f * s, 0.715f + 0.285f * s, 0.072f - 0.072f * s, 0, 0,
+                         0.213f - 0.213f * s, 0.715f - 0.715f * s, 0.072f + 0.928f * s, 0, 0,
+                         0, 0, 0, 1, 0);
+}
+
+static SkColorMatrix Sepia(float amount)
+{
+    const float s = 1 - amount;
+
+    return SkColorMatrix(0.393f + 0.607f * s, 0.769f - 0.769f * s, 0.189f - 0.189f * s, 0, 0,
+                         0.349f - 0.349f * s, 0.686f + 0.314f * s, 0.168f - 0.168f * s, 0, 0,
+                         0.272f - 0.272f * s, 0.534f - 0.534f * s, 0.131f + 0.869f * s, 0, 0,
+                         0, 0, 0, 1, 0);
+}
+
+static SkColorMatrix HueRotate(float radians)
+{
+    const float c = cosf(radians), s = sinf(radians);
+
+    return SkColorMatrix(0.213f + c * 0.787f - s * 0.213f, 0.715f - c * 0.715f - s * 0.715f, 0.072f - c * 0.072f + s * 0.928f, 0, 0,
+                         0.213f - c * 0.213f + s * 0.143f, 0.715f + c * 0.285f + s * 0.140f, 0.072f - c * 0.072f - s * 0.283f, 0, 0,
+                         0.213f - c * 0.213f - s * 0.787f, 0.715f - c * 0.715f + s * 0.715f, 0.072f + c * 0.928f + s * 0.072f, 0, 0,
+                         0, 0, 0, 1, 0);
+}
+
+/* color * scale + offset, the alpha left alone */
+static SkColorMatrix Linear(float scale, float offset)
+{
+    return SkColorMatrix(scale, 0, 0, 0, offset, 0, scale, 0, 0, offset, 0, 0, scale, 0, offset, 0, 0, 0, 1, 0);
+}
+
+bool BackgroundEffect::addFilter(const std::string &functions)
+{
+    const char *at = functions.c_str();
+    double variance = m_Blur * m_Blur;
+    SkColorMatrix colors = m_Colors;
+    bool changes = m_HasColors;
+
+    auto skip = [&at]() {
+        while (*at == ' ' || *at == '\t' || *at == '\n' || *at == '\r' || *at == '\f') {
+            at++;
+        }
+    };
+
+    /* A word in lower case : a name, a unit */
+    auto word = [&at]() {
+        std::string name;
+
+        while ((*at >= 'a' && *at <= 'z') || (*at >= 'A' && *at <= 'Z') || *at == '-') {
+            name += static_cast<char>(*at >= 'A' && *at <= 'Z' ? *at + 32 : *at);
+            at++;
+        }
+
+        return name;
+    };
+
+    skip();
+
+    if (*at == '\0') {
+        return false;
+    }
+
+    while (*at != '\0') {
+        const std::string name = word();
+
+        if (name == "none" && *at == '\0') {
+            return true;
+        }
+
+        if (name.empty() || *at != '(') {
+            return false;
+        }
+
+        at++;
+        skip();
+
+        /* Without argument : what it is in CSS, 0 for a blur and an angle, 1 for the others */
+        const bool isBlur = name == "blur", isAngle = name == "hue-rotate";
+        double value = isBlur || isAngle ? 0 : 1;
+        std::string unit;
+
+        if (*at != ')') {
+            char *end = nullptr;
+
+            value = strtod(at, &end);
+
+            if (end == at || !std::isfinite(value)) {
+                return false;
+            }
+
+            at = end;
+
+            if (*at == '%') {
+                unit = "%";
+                at++;
+            } else {
+                unit = word();
+            }
+
+            skip();
+        }
+
+        if (*at != ')') {
+            return false;
+        }
+
+        at++;
+        skip();
+
+        if (isBlur) {
+            if (value < 0 || (unit != "px" && (!unit.empty() || value != 0))) {
+                return false;
+            }
+
+            /* One after the other : the squares are added */
+            variance += value * value;
+            continue;
+        }
+
+        if (isAngle) {
+            const double turn = unit == "deg" ? value / 360 : unit == "rad" ? value / (2 * M_PI)
+                                : unit == "grad" ? value / 400 : unit == "turn" ? value : 0;
+
+            if (turn == 0 && value != 0) {
+                return false;
+            }
+
+            colors.postConcat(HueRotate(static_cast<float>(turn * 2 * M_PI)));
+            changes = changes || turn != 0;
+            continue;
+        }
+
+        if (value < 0 || (!unit.empty() && unit != "%")) {
+            return false;
+        }
+
+        const float amount = static_cast<float>(unit == "%" ? value / 100 : value);
+        /* The ones that go from nothing to all of it */
+        const float part = std::min(amount, 1.f);
+
+        if (name == "brightness") {
+            colors.postConcat(Linear(amount, 0));
+        } else if (name == "contrast") {
+            colors.postConcat(Linear(amount, 0.5f - 0.5f * amount));
+        } else if (name == "saturate") {
+            colors.postConcat(Saturate(amount));
+        } else if (name == "grayscale") {
+            colors.postConcat(Saturate(1 - part));
+        } else if (name == "sepia") {
+            colors.postConcat(Sepia(part));
+        } else if (name == "invert") {
+            colors.postConcat(Linear(1 - 2 * part, part));
+        } else if (name == "opacity") {
+            colors.postConcat(SkColorMatrix(1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, part, 0));
+        } else {
+            return false;
+        }
+
+        changes = true;
+    }
+
+    m_Blur      = sqrt(variance);
+    m_Colors    = colors;
+    m_HasColors = changes;
+
+    return true;
+}
+
+void BackgroundEffect::setBlur(double points)
+{
+    m_Blur = std::isfinite(points) ? std::max(points, 0.) : 0;
+}
+// }}}
+
+// {{{ Shader
+bool BackgroundEffect::setShader(const std::string &source, std::string *error)
+{
+    const bool reads = source.find("backdrop") != std::string::npos;
+    /* On the first line of the program : the lines of the errors are the ones of who wrote it */
+    std::string program = "uniform float2 resolution; ";
+
+    if (reads) {
+        program += "uniform shader backdrop; ";
+    }
+
+    program += source;
+
+    SkRuntimeEffect::Result result = SkRuntimeEffect::MakeForShader(SkString(program.c_str(), program.size()));
+
+    if (!result.effect) {
+        *error = result.errorText.c_str();
+
+        return false;
+    }
+
+    if (result.effect->children().size() != (reads ? 1 : 0)) {
+        *error = "the only shader that can be read is backdrop";
+
+        return false;
+    }
+
+    m_Shader      = std::move(result.effect);
+    m_ShaderReads = reads;
+    m_Uniforms.assign(m_Shader->uniformSize(), 0);
+
+    return true;
+}
+
+static size_t CountOf(const SkRuntimeEffect::Uniform &uniform)
+{
+    /* Floats and halfs, vectors and matrices of them, int : four bytes for each */
+    return uniform.sizeInBytes() / sizeof(float);
+}
+
+static bool IsInteger(const SkRuntimeEffect::Uniform &uniform)
+{
+    switch (uniform.type) {
+        case SkRuntimeEffect::Uniform::Type::kInt:
+        case SkRuntimeEffect::Uniform::Type::kInt2:
+        case SkRuntimeEffect::Uniform::Type::kInt3:
+        case SkRuntimeEffect::Uniform::Type::kInt4:
+            return true;
+        default:
+            return false;
+    }
+}
+
+size_t BackgroundEffect::uniformSize(const std::string &name) const
+{
+    const SkRuntimeEffect::Uniform *uniform = m_Shader && name != "resolution" ? m_Shader->findUniform(name) : nullptr;
+
+    return uniform ? CountOf(*uniform) : 0;
+}
+
+bool BackgroundEffect::setUniform(const std::string &name, const float *values, size_t count)
+{
+    if (count == 0 || this->uniformSize(name) != count) {
+        return false;
+    }
+
+    const SkRuntimeEffect::Uniform *uniform = m_Shader->findUniform(name);
+    std::vector<uint8_t> bytes(count * sizeof(float));
+
+    if (IsInteger(*uniform)) {
+        for (size_t i = 0; i < count; i++) {
+            const int32_t value = static_cast<int32_t>(values[i]);
+
+            memcpy(&bytes[i * sizeof(value)], &value, sizeof(value));
+        }
+    } else {
+        memcpy(bytes.data(), values, bytes.size());
+    }
+
+    if (memcmp(&m_Uniforms[uniform->offset], bytes.data(), bytes.size()) != 0) {
+        memcpy(&m_Uniforms[uniform->offset], bytes.data(), bytes.size());
+        m_Version = NextId();
+    }
+
+    return true;
+}
+// }}}
+
+BackgroundEffect::BackgroundEffect() : m_Id(NextId()), m_Version(m_Id)
+{
+}
+
+BackgroundEffect::~BackgroundEffect() = default;
+
+uint64_t BackgroundEffect::NextId()
+{
+    /* Only the thread of the window makes them */
+    static uint64_t last = 0;
+
+    return ++last;
+}
+
+void BackgroundEffect::setRadius(double radius, bool percent)
+{
+    m_Radius        = std::isfinite(radius) ? std::max(radius, 0.) : 0;
+    m_RadiusPercent = percent;
+    m_HasRadius     = true;
+}
+
+void BackgroundEffect::setSpread(double points)
+{
+    m_Spread = std::isfinite(points) ? std::max(points, 0.) : 0;
+}
+
+double BackgroundEffect::cornersOf(double width, double height, double fallback) const
+{
+    const double side = std::min(width, height) + 2 * m_Spread;
+    /* Around the corners of the box, as a shadow */
+    const double radius = !m_HasRadius ? (fallback > 0 ? fallback + m_Spread : 0) : m_RadiusPercent ? m_Radius / 100 * side : m_Radius;
+
+    return std::min(radius, side / 2);
+}
+
+sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, float ratio, Backdrop *kept) const
+{
+    if (!this->hasFilter()) {
+        /* As it is : a copy, what the shader draws goes where it reads */
+        return window->makeImageSnapshot(rect);
+    }
+
+    /* Read once, before anything else is drawn : the window itself, when it can be a texture, or a copy of this part */
+    sk_sp<SkImage> under = window->makeTemporaryImage();
+    SkRect from          = SkRect::Make(rect);
+    const SkRect to      = SkRect::MakeIWH(rect.width(), rect.height());
+
+    if (!under) {
+        under = window->makeImageSnapshot(rect);
+        from  = to;
+    }
+
+    if (!under) {
+        return nullptr;
+    }
+
+    if (!kept->surface || kept->surface->width() != rect.width() || kept->surface->height() != rect.height()) {
+        kept->surface = window->makeSurface(window->imageInfo().makeWH(rect.width(), rect.height()));
+
+        if (!kept->surface) {
+            return nullptr;
+        }
+    }
+
+    sk_sp<SkImageFilter> filter = SkImageFilters::Image(std::move(under), from, to, SkSamplingOptions());
+
+    if (m_Blur > 0) {
+        const float sigma = static_cast<float>(m_Blur * ratio);
+
+        /*
+            Only the pixels under the canvas are read, and mirrored past its edges (as browsers do) : what is
+            next to it can change, or pass, without any effect on it
+        */
+        filter = SkImageFilters::Blur(sigma, sigma, SkTileMode::kMirror, std::move(filter), to);
+    }
+
+    if (m_HasColors) {
+        filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m_Colors), std::move(filter), to);
+    }
+
+    SkPaint paint;
+
+    paint.setImageFilter(std::move(filter));
+
+    kept->image.reset();
+    kept->surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    kept->surface->getCanvas()->drawPaint(paint);
+
+    /* Nothing is drawn on this surface while the image is used */
+    sk_sp<SkImage> image = kept->surface->makeTemporaryImage();
+
+    return image ? image : kept->surface->makeImageSnapshot();
+}
+
+void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, double radius,
+                            const sk_sp<SkImage> &backdrop, const SkRect &at, float opacity) const
+{
+    const float spread  = static_cast<float>(m_Spread);
+    const SkRRect shape = SkRRect::MakeRectXY(SkRect::MakeWH(width, height).makeOutset(spread, spread), radius, radius);
+    sk_sp<SkShader> under;
+    SkPaint paint;
+
+    paint.setAntiAlias(true);
+    paint.setAlphaf(opacity);
+
+    if (backdrop) {
+        const SkMatrix place = SkMatrix::RectToRectOrIdentity(SkRect::Make(backdrop->bounds()), at);
+
+        under = backdrop->makeShader(SkTileMode::kMirror, SkTileMode::kMirror, SkSamplingOptions(SkFilterMode::kLinear), &place);
+    }
+
+    if (under && !m_ShaderReads) {
+        paint.setShader(under);
+        canvas->drawRRect(shape, paint);
+    }
+
+    if (!m_Shader || (m_ShaderReads && !under)) {
+        return;
+    }
+
+    std::vector<uint8_t> uniforms = m_Uniforms;
+    const float resolution[2] = { static_cast<float>(width), static_cast<float>(height) };
+    const SkRuntimeEffect::ChildPtr children[] = { under };
+
+    if (const SkRuntimeEffect::Uniform *uniform = m_Shader->findUniform("resolution")) {
+        memcpy(&uniforms[uniform->offset], resolution, sizeof(resolution));
+    }
+
+    paint.setShader(m_Shader->makeShader(SkData::MakeWithCopy(uniforms.data(), uniforms.size()),
+                                         SkSpan<const SkRuntimeEffect::ChildPtr>(children, m_ShaderReads ? 1 : 0)));
+    canvas->drawRRect(shape, paint);
+}
+
+} // namespace Graphics
+} // namespace Nidium

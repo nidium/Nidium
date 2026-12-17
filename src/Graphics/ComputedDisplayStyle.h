@@ -81,6 +81,7 @@ struct ComputedValues
         kOutlineColor,
         kOutlineOffset,
         kBoxShadow,
+        kBackdropFilter,
         kOpacity,
         kFontSize,
         kFontWeight,

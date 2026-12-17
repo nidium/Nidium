@@ -209,6 +209,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Binding/JSDocument.cpp
     Binding/JSImage.cpp
     Binding/JSParagraph.cpp
+    Binding/JSBackgroundEffect.cpp
     Binding/JSBoxStyle.cpp
     Binding/JSDisplay.cpp
     Binding/JSNML.cpp
@@ -220,6 +221,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Frontend/InputHandler.cpp
     Frontend/NML.cpp
 
+    Graphics/BackgroundEffect.cpp
     Graphics/BoxContext.cpp
     Graphics/ComputedDisplayStyle.cpp
     Graphics/DisplayTree.cpp

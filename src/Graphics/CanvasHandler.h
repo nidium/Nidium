@@ -18,6 +18,7 @@
 
 #include "Core/Events.h"
 #include "Frontend/InputHandler.h"
+#include "Graphics/BackgroundEffect.h"
 #include "Graphics/Geometry.h"
 
 #include <yoga/Yoga.h>
@@ -540,6 +541,21 @@ public:
     */
     bool setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text);
 
+    /*
+        What is drawn behind the canvas, whatever its context is (none included) : the window under it
+        blurred, a shader... Null : nothing but what its box has (BoxStyle::effect)
+    */
+    void setBackgroundEffect(std::shared_ptr<BackgroundEffect> effect);
+    /* The one that is drawn */
+    const BackgroundEffect *getBackgroundEffect() const;
+    /* The corners it has, in points, for the size of the canvas */
+    double getBackgroundRadius() const;
+
+    BackgroundEffect::Backdrop &backdrop()
+    {
+        return m_Backdrop;
+    }
+
     struct Insets
     {
         float top, right, bottom, left;
@@ -809,6 +825,8 @@ private:
     std::shared_ptr<Paragraph> m_Measure;
     /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
     std::unique_ptr<BoxContext> m_Box;
+    std::shared_ptr<BackgroundEffect> m_BackgroundEffect;
+    BackgroundEffect::Backdrop m_Backdrop;
     DisplayTree *m_DisplayTree = nullptr;
     DisplayNode *m_DisplayNode = nullptr;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */

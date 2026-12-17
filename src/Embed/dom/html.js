@@ -699,7 +699,7 @@ define("HTMLImageElement", ["img", "image"], HTMLImageElement);
 const NativeCanvas = typeof Canvas == "function" ? Canvas : null;
 
 /* The canvas of nidium a <canvas> draws on, once a context was asked : null before */
-const s_Surface = Symbol("surface");
+const s_Surface = Symbol("surface"), s_Effect = Symbol("background effect");
 /* Its context, and what it is ("2d", "webgl", "webgl2", "webgpu") */
 const s_Context = Symbol("context");
 const s_ContextType = Symbol("contextType");
@@ -720,6 +720,29 @@ class HTMLCanvasElement extends HTMLElement {
         this[s_Context] = null;
         this[s_ContextType] = null;
         this[s_Fitted] = false;
+        this[s_Effect] = null;
+    }
+
+    /*
+        An addition of nidium : what is drawn behind it, in its box or around it. A BackgroundEffect (the window under
+        it blurred, a shader...) or null. It shows once the element has a context
+    */
+    get backgroundEffect() {
+        return this[s_Effect];
+    }
+
+    set backgroundEffect(effect) {
+        effect = effect === undefined ? null : effect;
+
+        if (effect !== null && !(effect instanceof BackgroundEffect)) {
+            throw new TypeError("backgroundEffect is a BackgroundEffect, or null");
+        }
+
+        this[s_Effect] = effect;
+
+        if (this[s_Surface] !== null) {
+            this[s_Surface].backgroundEffect = effect;
+        }
     }
 
     getContext(type, attributes) {
@@ -823,6 +846,7 @@ class HTMLCanvasElement extends HTMLElement {
             });
         }
 
+        surface.backgroundEffect = this[s_Effect];
         this[s_Surface] = surface;
         this[s_Context] = context;
         this[s_ContextType] = type;

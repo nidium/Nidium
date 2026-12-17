@@ -224,6 +224,7 @@ img.src = "images/logo.png";
 | `drawn` | Frames that drew the window. A frame that would show the same picture draws nothing. |
 | `partial` | Frames that drew only a part of the window (macOS). |
 | `pixels` | Pixels drawn in all. |
+| `backdrops` | Times what is under a canvas was filtered for its [background effect](canvas.md#background-effects-blur-filters-shaders). |
 | `mismatches` | Frames whose partial redraw differed from a full one (only with `NIDIUM_VERIFY_REDRAW=1`). |
 
 Compare two readings: a timer at 30 Hz that changes nothing visible gives about 30 frames run and 0 drawn

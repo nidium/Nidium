@@ -18,6 +18,7 @@
 #include "Graphics/YogaEnums.h"
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Binding/JSBackgroundEffect.h"
 #include "Binding/JSBoxStyle.h"
 #include "Binding/JSParagraph.h"
 #include "Binding/JSWebGL.h"
@@ -1502,6 +1503,32 @@ bool JSCanvas::JSGetter_ctx(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
+/*
+    What is drawn behind the canvas, in its rectangle, whatever draws in it (a context, a box, nothing) : a
+    BackgroundEffect, or null
+*/
+bool JSCanvas::JSGetter_backgroundEffect(JSContext *cx, JS::MutableHandleValue vp)
+{
+    vp.setObjectOrNull(m_BackgroundEffect);
+
+    return true;
+}
+
+bool JSCanvas::JSSetter_backgroundEffect(JSContext *cx, JS::MutableHandleValue vp)
+{
+    JSBackgroundEffect *effect = vp.isObject() ? JSBackgroundEffect::GetInstance(&vp.toObject()) : nullptr;
+
+    if (!effect && !vp.isNullOrUndefined()) {
+        JS_ReportErrorUTF8(cx, "backgroundEffect is a BackgroundEffect, or null");
+        return false;
+    }
+
+    m_BackgroundEffect = effect ? &vp.toObject() : nullptr;
+    m_CanvasHandler->setBackgroundEffect(effect ? effect->effect() : nullptr);
+
+    return true;
+}
+
 bool JSCanvas::JSGetter_opacity(JSContext *cx, JS::MutableHandleValue vp)
 {
     vp.setDouble(m_CanvasHandler->getPropOpacity());
@@ -2216,6 +2243,7 @@ JSPropertySpec *JSCanvas::ListProperties()
         CLASSMAPPER_PROP_GS(JSCanvas, allowNegativeScroll),
         CLASSMAPPER_PROP_GS(JSCanvas, width),
         CLASSMAPPER_PROP_GS(JSCanvas, coating),
+        CLASSMAPPER_PROP_GS(JSCanvas, backgroundEffect),
         CLASSMAPPER_PROP_GS(JSCanvas, height),
         CLASSMAPPER_PROP_GS(JSCanvas, maxWidth),
         CLASSMAPPER_PROP_GS(JSCanvas, maxHeight),
@@ -2290,6 +2318,10 @@ void JSCanvas::jsObjectMoved(JSObject *obj)
 
 void JSCanvas::jsTrace(class JSTracer *trc)
 {
+    if (m_BackgroundEffect) {
+        JS::TraceEdge(trc, &m_BackgroundEffect, "Canvas background effect");
+    }
+
     CanvasHandler *handler = this->getHandler();
 
     if (handler != NULL) {

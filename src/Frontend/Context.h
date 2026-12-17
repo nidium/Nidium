@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <algorithm>
 #include <vector>
 #include <unordered_map>
 
@@ -181,6 +182,12 @@ public:
         return m_PixelsDrawn;
     }
 
+    /* How many times what is under a canvas was filtered for its background effect */
+    uint64_t getBackdropCount() const
+    {
+        return m_BackdropCount;
+    }
+
     uint64_t getRedrawMismatches() const
     {
         return m_RedrawMismatches;
@@ -337,8 +344,30 @@ private:
         int32_t bounds[4];
         /* The size an image is stretched to, when it's not its own */
         float stretchWidth = 0, stretchHeight = 0;
+        /*
+            What is drawn behind it : its effect, and what that one reads of the window (0 without effect), in pixels
+            of its own (|bounds| are the ones of the canvas alone : what changes there doesn't change these)
+        */
+        uint64_t effect         = 0;
+        int32_t effectBounds[4] = { 0, 0, 0, 0 };
 
         bool operator==(const Composition &) const = default;
+
+        bool sameEffect(const Composition &other) const
+        {
+            return effect == other.effect && std::equal(effectBounds, effectBounds + 4, other.effectBounds);
+        }
+
+        /* But for its effect */
+        bool sameContent(const Composition &other) const
+        {
+            Composition copy = other;
+
+            copy.effect = effect;
+            std::copy(effectBounds, effectBounds + 4, copy.effectBounds);
+
+            return *this == copy;
+        }
     };
 
     std::vector<Composition> m_Drawn;
@@ -351,6 +380,7 @@ private:
     uint64_t m_DrawnFrameCount   = 0;
     uint64_t m_PartialFrameCount = 0;
     uint64_t m_PixelsDrawn       = 0;
+    uint64_t m_BackdropCount     = 0;
     uint64_t m_RedrawMismatches  = 0;
     /* NIDIUM_VERIFY_REDRAW : the whole window, drawn to compare */
     sk_sp<SkSurface> m_VerifySurface;

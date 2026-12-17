@@ -16,6 +16,7 @@ and `document.canvas` a canvas that fills the window and follows its size, to ad
 - [Scrolling](#scrolling)
 - [Surfaces and records: what a canvas costs](#surfaces-and-records-what-a-canvas-costs)
 - [Boxes: `setBox()`](#boxes-setbox)
+- [Background effects: blur, filters, shaders](#background-effects-blur-filters-shaders)
 - [The 2D context](#the-2d-context)
 - [Shaders on a canvas](#shaders-on-a-canvas)
 - [Reading pixels and exporting](#reading-pixels-and-exporting)
@@ -285,7 +286,8 @@ const card = new BoxStyle({
     background: "#ffffff", radius: 8,                 // or "50%" (of the smallest side)
     borderWidth: 1, borderColor: "#dddddd",           // or [top, right, bottom, left]
     shadows: [{ x: 0, y: 2, blur: 8, spread: 0, color: "rgba(0, 0, 0, 0.2)", inset: false }],
-    outline: { width: 2, offset: 1, color: "#0a66e4" }
+    outline: { width: 2, offset: 1, color: "#0a66e4" },
+    effect: null                                      // a BackgroundEffect behind it, see below
 });
 const label = new Paragraph();
 
@@ -310,6 +312,86 @@ canvas.setBox(card, label);        // what it paints
   on a canvas that already has a context, or a size given by `setSurfaceSize()`.
 - It's much lighter than a canvas with a 2D context that records, whose listener runs JS each time.
   It's composed as a record is (above). The DOM paints its boxes with it.
+
+## Background effects: blur, filters, shaders
+
+What is **behind** a canvas, in its rectangle, can be something else than what is under it in the window: the same
+thing blurred or with other colors, or what a shader gives. It's drawn when the canvas is composed, before what the
+canvas draws, which needs nothing for it: a canvas without context can have one.
+
+```js
+const glass = new Canvas(300, 160);
+
+glass.backgroundEffect = new BackgroundEffect({ blur: 20, radius: 16 });        // points
+glass.backgroundEffect = new BackgroundEffect({ filter: "blur(20px) saturate(140%)", radius: "50%" });
+glass.setBox(new BoxStyle({ background: "rgba(20, 20, 30, 0.4)", radius: 16,
+                            effect: new BackgroundEffect({ blur: 20 }) }));     // in the corners of the box
+glass.backgroundEffect = null;
+```
+
+| Option | |
+|---|---|
+| `blur` | In points: the standard deviation of the blur, as `blur()` in CSS. |
+| `filter` | The functions of CSS: `blur()`, `brightness()`, `contrast()`, `saturate()`, `grayscale()`, `sepia()`, `hue-rotate()`, `invert()`, `opacity()` (no `drop-shadow()` nor `url()`). The blur comes first wherever it's written. |
+| `radius` | Of the four corners: points, or `"N%"` of the smallest side. Without it, the one of the box. |
+| `spread` | How far around the canvas the effect is drawn too, in points. The canvas gets no mouse events there. |
+| `shader`, `uniforms` | See below. |
+
+An effect can be shared by many canvases. Two on the same canvas: the one of `backgroundEffect` is drawn, not the one
+of its box. The opacity of the canvas is the one of its effect too; an effect isn't clipped by the round corners of a
+parent, only by its rectangle (`overflow = false`).
+
+### Shaders
+
+`shader` is a program in [SkSL](https://skia.org/docs/user/sksl/), the language of Skia, close to GLSL. (It isn't the
+one of [`ctx.setShader()`](#shaders-on-a-canvas), which is about what the canvas drew.) `main()` is given a point,
+from the top left corner of the canvas, and gives its color, **premultiplied** by its alpha. nidium declares:
+
+- `uniform float2 resolution`: the size of the canvas, in points;
+- `uniform shader backdrop`: what is under the canvas, after `blur` and `filter`. `backdrop.eval(point)` gives its
+  color. Out of the canvas, it's mirrored.
+
+```js
+// Nothing is read: a rectangle drawn by the GPU, as cheap as a gradient
+const sky = new BackgroundEffect({
+    shader: `uniform float time; uniform half4 tint;
+             half4 main(float2 at) {
+                 float wave = sin(at.x / 40 + time) * sin(at.y / 30 - time);
+                 return half4(tint.rgb + half3(0.2 * wave), 1);
+             }`,
+    uniforms: { time: 0, tint: "#204080" }
+});
+
+// What is under, blurred around the middle and fading into the window
+const halo = new BackgroundEffect({
+    blur: 12, spread: 80,
+    shader: `half4 main(float2 at) {
+                 float far = length(at - resolution / 2) / (resolution.x / 2 + 80);
+                 return backdrop.eval(at) * half(1 - smoothstep(0.5, 1, far));
+             }`
+});
+
+requestAnimationFrame(function draw(time) {
+    sky.setUniform("time", time / 1000);            // each canvas that has it is drawn again
+    requestAnimationFrame(draw);
+});
+```
+
+A shader without `backdrop` in it is drawn over the filtered one, if there is a `blur` or a `filter`.
+`setUniform(name, value)` takes a number, an array or a typed array, or a color for a uniform of three or four
+components. An error of the shader is thrown by the constructor, with its line.
+
+### What it costs
+
+- **What is kept.** The filtered backdrop is an image the canvas keeps, made again only when something changed
+  **under** it (a canvas moved, was drawn...). What moves over it, next to it, or a uniform that changes, costs no blur.
+  `document.getFrameStats().backdrops` counts how many times one was made.
+- A change under a part of it draws all of it again, and what is over it: a blur over something that moves at each
+  frame is made at each frame.
+- Measured with a card of 461×259 pixels in a window of 1280×720, on the GPU of a Raspberry Pi 4 (a small one): a blur
+  made at each frame 4 ms, kept 0.8 ms, a shader that reads nothing 1 ms; a blur of the whole window 14 ms. On an M5
+  Max, 0.1 ms. **A large blur costs less than a small one**: from 16 pixels up it's made on a smaller image.
+- A shader that reads `backdrop` runs on each pixel of the canvas each time that part of the window is drawn.
 
 ## The 2D context
 

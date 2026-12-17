@@ -30,7 +30,8 @@ ConstructorDoc( "BoxStyle", "Creates the style of a box.",
         ("borderWidth", "Width of its borders in pixels, or an array with the ones of the top, right, bottom and left sides", "float"),
         ("borderColor", "Color of its borders, or an array with the ones of the top, right, bottom and left sides", "string"),
         ("shadows", "Shadows, the first one over the others : objects with `x`, `y`, `blur`, `spread` (0 by default), `color` (black) and `inset` (false), as in box-shadow", "[any]"),
-        ("outline", "A line around the box : an object with its `width`, its `offset` (how far from the box) and its `color`", "any")
+        ("outline", "A line around the box : an object with its `width`, its `offset` (how far from the box) and its `color`", "any"),
+        ("effect", "What is drawn behind the box, in its corners", "BackgroundEffect")
     ]), NO_Default, IS_Optional ) ],
     ReturnDoc( "The style", "BoxStyle" )
 )

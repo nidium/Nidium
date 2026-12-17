@@ -166,6 +166,7 @@ protected:
     NIDIUM_DECL_JSGETTERSETTER(paddingBottom);
 
     NIDIUM_DECL_JSGETTERSETTER(coating);
+    NIDIUM_DECL_JSGETTERSETTER(backgroundEffect);
     NIDIUM_DECL_JSGETTERSETTER(cursor);
     NIDIUM_DECL_JSGETTERSETTER(windowDrag);
 
@@ -203,6 +204,8 @@ protected:
 
 private:
     Graphics::CanvasHandler *m_CanvasHandler;
+    /* The BackgroundEffect it was given */
+    JS::Heap<JSObject *> m_BackgroundEffect;
 
     bool fireInputEvent(int event, JS::HandleObject ev, const Core::SharedMessages::Message &msg);
 };

@@ -15,14 +15,15 @@ namespace Nidium {
 namespace Binding {
 
 /*
-    new BoxStyle({ background, radius, borderWidth, borderColor, shadows, outline }) :
+    new BoxStyle({ background, radius, borderWidth, borderColor, shadows, outline, effect }) :
     what a box of CSS paints of itself, for canvas.setBox().
 
         new BoxStyle({
             background: "#fff", radius: 8,          // or "50%"
             borderWidth: 1, borderColor: "#ccc",    // or [top, right, bottom, left]
             shadows: [{ x: 0, y: 2, blur: 8, spread: 0, color: "rgba(0, 0, 0, .2)", inset: false }],
-            outline: { width: 2, offset: 1, color: "blue" }
+            outline: { width: 2, offset: 1, color: "blue" },
+            effect: new BackgroundEffect({ blur: 20 })      // behind it, with its corners
         })
 
     It can't be changed : the same object is given to every canvas that looks

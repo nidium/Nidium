@@ -245,7 +245,7 @@ Details: [native/system.md](native/system.md), and [dom/react-and-vue.md](dom/re
 - `console.log()` and friends write to stdout (and to the console window of the frontend, when it's open).
 - An exception nobody catches is printed with its stack. In a standard DOM application it first fires `error` (or
   `unhandledrejection`) on `window`.
-- `document.getFrameStats()` gives `{frames, drawn, partial, pixels, mismatches}`: frames run and frames drawn.
+- `document.getFrameStats()` gives `{frames, drawn, partial, pixels, backdrops, mismatches}`: frames run and frames drawn.
 - `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1` runs an application without disturbing anyone, and it can still read its
   own pixels: this is how the tests run.
 - A crash in native code: run the debug build (`bin-debug/`), which checks most misuses of the JS engine.

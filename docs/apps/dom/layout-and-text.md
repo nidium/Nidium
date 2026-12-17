@@ -172,7 +172,7 @@ What a box draws behind its content, in this order: its outer shadows, its backg
 - `visibility: hidden` hides the background, borders and text of the box.
 
 Not done: `conic-gradient()`, `repeating-*-gradient()` (drawn once), `background-attachment`, `border-image`,
-`filter`, `backdrop-filter`, `mask`, `clip-path`, one radius per corner, dashed or dotted borders.
+`filter`, `mask`, `clip-path`, one radius per corner, dashed or dotted borders.
 
 ## Images
 

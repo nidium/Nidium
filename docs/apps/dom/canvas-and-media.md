@@ -46,6 +46,10 @@ ctx.fillRect(10, 10, 100, 50);
   is the box instead, in pixels of the display, a unit is a point, and it follows the box. The element gets a
   `resize` event when the box changes size; what was drawn has to be drawn again then.
 
+- **`canvas.backgroundEffect`** (an addition of nidium): what is drawn behind it, in its box or around it: the page
+  blurred, a shader ([../native/canvas.md](../native/canvas.md#background-effects-blur-filters-shaders)). It shows once
+  the element has a context. Any element can have `backdrop-filter` ([css.md](css.md)).
+
 ```js
 const chart = document.createElement("canvas");
 chart.setAttribute("autosize", "");

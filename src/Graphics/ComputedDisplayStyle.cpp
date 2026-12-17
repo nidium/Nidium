@@ -516,7 +516,18 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined)
 
     Shadows(style[ComputedValues::kBoxShadow], style.color, &box->shadows);
 
-    if (box->background == 0 && !style.hasBorders && !*outlined && box->shadows.empty()) {
+    const std::string &filter = style[ComputedValues::kBackdropFilter];
+
+    if (!filter.empty() && filter != "none") {
+        auto effect = std::make_shared<BackgroundEffect>();
+
+        /* Its corners are the ones of the box */
+        if (effect->addFilter(filter)) {
+            box->effect = std::move(effect);
+        }
+    }
+
+    if (box->background == 0 && !style.hasBorders && !*outlined && box->shadows.empty() && !box->effect) {
         return nullptr;
     }
 
@@ -786,6 +797,7 @@ static const struct
     { "outline-color", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "outline-offset", ComputedValues::kPaintPart },
     { "box-shadow", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "backdrop-filter", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "opacity", ComputedValues::kOtherPart },
     { "font-size", ComputedValues::kTextPart },
     { "font-weight", ComputedValues::kTextPart },
@@ -883,7 +895,8 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
                           && Number(style[ComputedValues::kOutlineWidth]) > 0
                           && Color(style[ComputedValues::kOutlineColor], style.color) != 0;
 
-    out->plain = !style.hasBorders && !outlined && (shadow == "none" || shadow.empty()) && (image == "none" || image.empty());
+    out->plain = !style.hasBorders && !outlined && (shadow == "none" || shadow.empty()) && (image == "none" || image.empty())
+                 && (style[ComputedValues::kBackdropFilter] == "none" || style[ComputedValues::kBackdropFilter].empty());
     /* The layers of a background, and what scrolls, are the business of who made the nodes */
     out->script = (image != "none" && !image.empty()) || style.scrollX || style.scrollY;
 

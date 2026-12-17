@@ -740,11 +740,15 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         /*
             draw current context on top of the root layer
         */
+        const BackgroundEffect *effect = this->getBackgroundEffect();
+        /* How far around it something of it is drawn */
+        const float reach = effect ? nidium_max(static_cast<float>(p_Coating), static_cast<float>(effect->spread())) : p_Coating;
+
         willDraw = (!layerContext.m_Clip || m_CoordPosition == COORD_ABSOLUTE
                     || (layerContext.m_Clip->checkIntersect(
-                      p_Left.getCachedValue() - p_Coating, p_Top.getCachedValue() - p_Coating,
-                      p_Left.getCachedValue() + p_Coating + YGNodeLayoutGetWidth(m_YogaRef),
-                      p_Top.getCachedValue() + p_Coating + YGNodeLayoutGetHeight(m_YogaRef))));
+                      p_Left.getCachedValue() - reach, p_Top.getCachedValue() - reach,
+                      p_Left.getCachedValue() + reach + YGNodeLayoutGetWidth(m_YogaRef),
+                      p_Top.getCachedValue() + reach + YGNodeLayoutGetHeight(m_YogaRef))));
 
         if (willDraw && !m_Loaded) {
             m_Loaded = true;
@@ -806,9 +810,11 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 return;
             }
 
-            /* Nothing to compose without a context */
-            if (m_Context) {
-                m_Context->markFrame(frame);
+            /* Nothing to compose without a context, but what is drawn behind the canvas */
+            if (m_Context || this->getBackgroundEffect()) {
+                if (m_Context) {
+                    m_Context->markFrame(frame);
+                }
 
                 compList.push_back(std::move(compctx));
             }
@@ -1228,10 +1234,42 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
         m_Box->set(std::move(style), std::move(text));
     }
 
+    if (!this->getBackgroundEffect()) {
+        m_Backdrop = BackgroundEffect::Backdrop();
+    }
+
     this->setPropCoating(reach);
     this->invalidate();
 
     return true;
+}
+
+void CanvasHandler::setBackgroundEffect(std::shared_ptr<BackgroundEffect> effect)
+{
+    m_BackgroundEffect = std::move(effect);
+
+    if (!this->getBackgroundEffect()) {
+        m_Backdrop = BackgroundEffect::Backdrop();
+    }
+}
+
+const BackgroundEffect *CanvasHandler::getBackgroundEffect() const
+{
+    if (m_BackgroundEffect) {
+        return m_BackgroundEffect.get();
+    }
+
+    return m_Box && m_Box->style() ? m_Box->style()->effect.get() : nullptr;
+}
+
+double CanvasHandler::getBackgroundRadius() const
+{
+    const BackgroundEffect *effect = this->getBackgroundEffect();
+    const double width = this->getComputedWidth(), height = this->getComputedHeight();
+    const BoxStyle *style = m_Box ? m_Box->style() : nullptr;
+    const double own = !style ? 0 : style->radiusPercent ? style->radius / 100 * std::min(width, height) : style->radius;
+
+    return effect ? effect->cornersOf(width, height, own) : 0;
 }
 
 CanvasHandler::Insets CanvasHandler::getInsets() const
