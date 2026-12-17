@@ -11,7 +11,11 @@
   ],
   "api": [
     {"title": "Essentials", "folder": "essentials", "pages": ["globals", "console", "process", "events", "thread", "vm", "os", "url", "urlsearchparams", "textencoder", "textdecoder", "debug", "debuggercompartment"]},
-    {"title": "Window", "folder": "window", "pages": ["window", "document", "navigator", "image"]},
+    {"title": "DOM", "folder": "dom", "from": "dom", "pages": ["window", "document", "node", "element", "htmlelement", "text", "documentfragment", "domtokenlist", "nodelist"]},
+    {"title": "HTML elements", "folder": "html", "from": "dom", "pages": ["htmlelements", "htmlinputelement", "htmlselectelement", "htmlformelement", "htmlimageelement", "htmlcanvaselement", "htmlmediaelement"]},
+    {"title": "DOM events", "folder": "dom-events", "from": "dom", "pages": ["eventtarget", "event", "mouseevent", "keyboardevent", "inputevent", "abortsignal"]},
+    {"title": "CSS", "folder": "css", "from": "dom", "pages": ["css-properties", "selectors", "cssstyledeclaration", "cssstylesheet", "mediaquerylist"]},
+    {"title": "Native window", "folder": "window", "pages": ["window", "document", "navigator", "image"]},
     {"title": "Canvas", "folder": "canvas", "pages": ["canvas", "canvasrenderingcontext2d", "canvasgradient", "canvaspattern", "canvasglprogram", "imagedata", "backgroundeffect", "boxstyle"]},
     {"title": "Text", "folder": "text", "pages": ["paragraph", "textstyle"]},
     {"title": "WebGL and WebGPU", "folder": "gpu", "pages": ["webglrenderingcontext", "webgl2renderingcontext", "gpu", "gpucanvascontext", "gpuqueue"]},

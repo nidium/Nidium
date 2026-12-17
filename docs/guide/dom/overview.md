@@ -132,10 +132,13 @@ For the network and files, use the native classes of nidium: `HTTP`, `WebSocket`
 
 ## The other pages
 
-- [Nodes and events](nodes-and-events.md): nodes and attributes, markup (`innerHTML` is XML), selectors, events
-  and their classes, mouse and keyboard, the globals of the window, `new Image()`, `new Audio()`, errors.
-- [CSS](css.md): how stylesheets get in, the cascade, every property and value that is understood, what is
-  computed but not applied, `getComputedStyle()`, media queries.
+Every class of the DOM is in the [API reference](../../api/dom/document.md), with the
+[HTML elements](../../api/dom/htmlelements.md), the [properties of CSS](../../api/dom/css-properties.md) and the
+[selectors](../../api/dom/selectors.md). The guides explain:
+
+- [Nodes and events](nodes-and-events.md): finding and changing elements, markup (which is XML), the mouse, the
+  keyboard, errors.
+- [CSS](css.md): how stylesheets get in, what works and what doesn't, colors, media queries.
 - [Layout and text](layout-and-text.md): how boxes are laid out (flexbox of Yoga), scrolling, text (paragraphs,
   spans, inline blocks, fonts), what a box paints (backgrounds, gradients, shadows, borders), `<img>`.
 - [Forms and focus](forms-and-focus.md): the focus, the Tab key, text fields (keys, selection, undo, clipboard,

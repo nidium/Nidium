@@ -153,16 +153,8 @@ ding.play();
 - `<audio>` is never displayed. `new Audio(url)` makes one.
 - The sound of every element goes to the output of nidium through a gain of its own (`volume`, `muted`).
 
-API: `src`, `currentSrc`, `load()`, `play()` (a promise), `pause()`, `currentTime` (setting it seeks),
-`duration`, `paused`, `ended`, `seeking`, `readyState`, `networkState`, `error` (`MediaError`: `code`,
-`message`), `volume`, `muted`, `defaultMuted`, `loop`, `autoplay`, `buffered`, `seekable`, `played`
-(`TimeRanges`), `canPlayType()` (`"maybe"` for MP4, WebM, Ogg, QuickTime, Matroska, MP3, AAC, WAV, FLAC...), and
-for `<video>` `videoWidth`, `videoHeight`, `poster`, `getVideoPlaybackQuality()` (`totalVideoFrames`,
-`droppedVideoFrames`: how a test can tell a video plays smoothly).
-
-Events, in the order of HTML: `loadstart`, `durationchange`, `resize`, `loadedmetadata`, `loadeddata`,
-`canplay`, `canplaythrough`, `play`, `playing`, `waiting`, `pause`, `timeupdate` (every 250 ms while playing),
-`seeking`, `seeked`, `ended`, `volumechange`, `error`, `abort`, `emptied`.
+The properties, the functions and the events are the ones of HTML: see
+[`HTMLMediaElement`](../../api/dom/htmlmediaelement.md).
 
 - Seeks are done one at a time: setting `currentTime` while one is in progress replaces the one that waits.
   While paused, `currentTime` is where it was paused or sent.

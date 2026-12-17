@@ -52,21 +52,18 @@ comes back.
 `<textarea>` and the `<input>` types `text`, `search`, `url`, `tel`, `email`, `password` and `number` (edited as
 text: no arrows, no check of the value) are edited by the user.
 
-- The value: `value` (what the user typed; setting it puts the caret at the end), `defaultValue`, the `value`
-  attribute, `placeholder` (shown in gray while the value is empty), `readOnly`, `disabled`, `maxLength`
-  (applied to typing and pasting).
-- The selection: `selectionStart`, `selectionEnd`, `selectionDirection`, `setSelectionRange(start, end,
-  direction)`, `setRangeText(text, start, end, mode)`, `select()`. Offsets are UTF-16 code units, as in JS; the
-  caret only stops between characters (an emoji made of several code points is one).
-- Events, for each change the user makes: `beforeinput` (cancelable: canceling it refuses the change), then
-  `input` (`InputEvent` with `inputType`: `insertText`, `insertLineBreak`, `insertFromPaste`,
-  `insertCompositionText`, `deleteContentBackward`, `deleteContentForward`, `deleteWordBackward`,
-  `deleteSoftLineBackward`, `deleteByCut`, `historyUndo`, `historyRedo`... and `data`). `change` comes when the field loses the focus or on
-  Enter, if the value changed. Setting `value` from a script fires nothing (as in a browser).
+- **The value** is `value`. Setting it from a script puts the caret at the end, and fires nothing (as in a browser).
+- **The selection** is `selectionStart` and `selectionEnd`, and `setSelectionRange(start, end)` changes it. Offsets are
+  UTF-16 code units, as in JS; the caret only stops between characters (an emoji made of several code points is one).
+- **Each change** the user makes fires `beforeinput`, which can refuse it, then `input`. `change` comes when the field
+  loses the focus or on Enter, if the value changed.
 - Display: the field draws its value as a paragraph, scrolled to keep the caret in view, with the selection,
   a blinking caret of `caret-color`, a bullet per character for a password. The wheel scrolls a `<textarea>`
   that has more than it shows.
 - The mouse: a press puts the caret, a drag selects, a double click selects a word, a triple click the line.
+
+Everything a field has is in [`HTMLInputElement`](../../api/dom/htmlinputelement.md), and what its events say in
+[`InputEvent`](../../api/dom/inputevent.md).
 
 React's controlled inputs and Vue's `v-model` work: the field changes its value as the user does, without going
 through the `value` property that React replaces to know what it wrote itself.
@@ -152,8 +149,6 @@ handled in `keydown`): a slider, a switch, a segmented control.
 
 ## Forms
 
-- `form.elements`, `form.length`, `form.requestSubmit(submitter)`, `form.reset()`, the `form` property of
-  controls, `name`, `action`, `method`...
 - Submitting (a submit button clicked, Enter in an `<input>`) fires `submit` (`SubmitEvent` with `submitter`) on
   the form. **Nothing else happens**: there is no page to send it to, whether `preventDefault()` was called or
   not. Read the values in the listener and send them with `HTTP` if needed.

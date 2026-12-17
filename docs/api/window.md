@@ -8,7 +8,7 @@ group: Window
 
 The window of the application, which is also the global object: `window.setSize()` is `setSize()`.
 
-It is not possible to create an instance of this class, `window` is already available. In an application with the DOM (the default) it's a `Window` of the web too: the keys, the text and the mouse arrive there as DOM events, and the functions whose name starts with `_on` belong to the DOM.
+It is not possible to create an instance of this class, `window` is already available. In an application with the DOM (the default) it's a [`Window`](dom/window.md) of the web too: the keys, the text and the mouse arrive there as DOM events, and the functions whose name starts with `_on` belong to the DOM.
 
 ```js
 window.title = "Notes";

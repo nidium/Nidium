@@ -1,14 +1,12 @@
 ---
 title: document
-description: "Document class"
+description: "What the document of nidium does: fonts, the clipboard, what the window shows"
 group: Window
 ---
 
 # document
 
-Document class.
-
-It is not possible to create an instance of this class. `global.document` is already available.
+What the document of nidium does. With the DOM, these functions are on `document` next to the ones of the [`Document`](dom/document.md) of the web, but for `canvas`.
 
 ## Properties
 

@@ -7,7 +7,9 @@ usage: tools/check_docs.py [--bin bin]
 A page of docs/api has a class: each member is a "### name" followed by its signature in TypeScript. This
 runs nidium-server and the frontend (window hidden, no sound), lists the members of their classes, and
 says what isn't documented, what is documented but doesn't exist, and the members without signature. It
-fails when there is any: either document it, or say why it isn't below. Build both products first, an old executable gives wrong answers.
+fails when there is any: either document it, or say why it isn't below. docs/api/dom has the classes of the
+DOM (src/Embed/dom): a page names the ones it's about ("classes:", its title otherwise), and a class without a
+page is in a table or a sentence of one, with its members. Build both products first, an old executable gives wrong answers.
 """
 
 import argparse
@@ -77,6 +79,28 @@ RUNTIME = {"VM": "module VM", "OS": "module OS", "DB": "module DB", "Events": "J
 # Sections of a page that aren't about the members of its class
 OTHER_SECTIONS = {"Events", "Listening", "In the thread", "On the audio thread"}
 
+# The DOM: what isn't in its reference. The classes nidium has anyway, documented elsewhere or by their specification
+DOM_OTHERS = re.compile(r"""(GPU.*|WebGL(?!ContextEvent).*|URL|URLSearchParams|TextEncoder|TextDecoder|DOMException
+|Navigator|MessagePort|MessageChannel|Image|ImageBitmap|Audio|Window|[a-z_].*)\Z""".replace("\n", ""))
+# Old names, and what always says the same: there for the libraries that look at them
+DOM_LEGACY = {
+    "Event": {"initEvent"}, "CustomEvent": {"initCustomEvent"}, "UIEvent": {"initUIEvent"},
+    "MouseEvent": {"initMouseEvent"}, "KeyboardEvent": {"initKeyboardEvent"},
+    "CompositionEvent": {"initCompositionEvent"},
+    "Element": {"slot", "webkitMatchesSelector"},
+    "Document": {"compatMode", "characterSet", "charset", "inputEncoding", "contentType", "createCDATASection",
+                 "createProcessingInstruction", "domain", "referrer", "cookie", "lastModified", "embeds", "plugins",
+                 "currentScript", "designMode", "fullscreenElement", "pictureInPictureElement", "pointerLockElement",
+                 "location",
+                 # of every node that has children: a document only has <html>
+                 "children", "childElementCount", "firstElementChild", "lastElementChild", "append", "prepend",
+                 "replaceChildren"},
+    "DOMImplementation": {"hasFeature"},
+}
+# Classes a page names, whose members are the ones of their specification
+DOM_NAMED = {"AnimationEvent", "TransitionEvent", "TouchEvent", "Touch", "ProgressEvent", "MessageEvent",
+             "HTMLDocument", "XMLDocument", "HTMLAudioElement"}
+
 # --- What nidium has
 
 PROBE = r"""
@@ -118,6 +142,24 @@ console.log("@@" + JSON.stringify({ globals, members }) + "@@");
 setTimeout(() => { globalThis.quit ? quit() : process.exit(0) }, 100);
 """
 
+DOM_PROBE = r"""
+const classes = {};
+const members = (object) => Object.getOwnPropertyNames(object).filter((name) => name != "constructor");
+for (const name of Object.getOwnPropertyNames(globalThis)) {
+    const value = globalThis[name];
+    if (typeof value != "function" || !value.prototype) continue;
+    classes[name] = {
+        parent: Object.getPrototypeOf(value).name,
+        members: members(value.prototype).concat(members(value).filter((name) => typeof value[name] == "function")),
+    };
+}
+classes.Event.members.push("isTrusted");                  // one per event
+const globals = [];
+for (let o = globalThis; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) globals.push(...members(o));
+console.log("@@" + JSON.stringify({ globals, members: classes }) + "@@");
+setTimeout(() => quit(), 100);
+"""
+
 NML = """<application dom="none">
 <meta><title>check_docs</title><viewport>200x200</viewport></meta>
 <assets><script type="module" src="probe.js"></script></assets>
@@ -147,10 +189,13 @@ def probe(command, cwd):
     return json.loads(found.group(1))
 
 
-def runtime(directory):
+def frontend_of(directory):
     frontend = os.path.join(directory, "nidium.app", "Contents", "MacOS", "nidium")
-    if not os.path.exists(frontend):
-        frontend = os.path.join(directory, "nidium")
+    return frontend if os.path.exists(frontend) else os.path.join(directory, "nidium")
+
+
+def runtime(directory):
+    frontend = frontend_of(directory)
 
     with tempfile.TemporaryDirectory() as tmp:
         for name, content in (("probe.js", PROBE), ("index.nml", NML)):
@@ -166,6 +211,17 @@ def runtime(directory):
         for name, found in answer["members"].items():
             members.setdefault(name, set()).update(found)
     return names - LANGUAGE, members
+
+
+def dom(directory):
+    """The classes of an application that has the DOM: name -> {parent, members}, and its globals"""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, content in (("probe.js", DOM_PROBE), ("index.nml", NML.replace(' dom="none"', ""))):
+            with open(os.path.join(tmp, name), "w") as f:
+                f.write(content)
+        answer = probe([frontend_of(directory), os.path.join(tmp, "index.nml"), "-ApplePersistenceIgnoreState", "YES"],
+                       tmp)
+    return answer["members"], set(answer["globals"])
 
 
 # --- What the reference has
@@ -188,6 +244,61 @@ def reference(problems):
                 entries.add(entry)
         classes[name] = entries
     return classes
+
+
+def check_dom(directory, native, problems):
+    classes, names = dom(directory)
+    # (what nidium has without the DOM is in the rest of the reference)
+    classes = {name: found for name, found in classes.items()
+               if name not in native | LANGUAGE | set(GLOBALS) and not DOM_OTHERS.match(name)}
+    documented, mentioned = {}, []        # class -> names, [the names in the code of a page]
+
+    for path in sorted(glob.glob(os.path.join(ROOT, "docs", "api", "dom", "*.md"))):
+        with open(path) as f:
+            text = f.read()
+        title = re.search(r"^title: (.+)$", text, re.M).group(1)
+        about = re.search(r"^classes: (.+)$", text, re.M)
+        about = [] if about and about.group(1) == "none" else (about.group(1) if about else title).split()
+        blocks = re.findall(r"^```ts\n(.*?)^```$", text, re.M | re.S)
+        entries = set(re.findall(r"^(?:readonly |static )?(\w+)\??[(:]", "".join(blocks), re.M)) - {"addEventListener"}
+        prose = re.sub(r"^```.*?^```$", "", text, flags=re.M | re.S)
+        words = set(re.findall(r"\w+", " ".join(re.findall(r"`([^`]+)`", prose) + blocks)))
+        mentioned.append(words)
+
+        section = ""
+        for level, heading, after in re.findall(r"^(##|###) ([^\n]+)\n+(?=([^\n]*))", text, re.M):
+            if level == "##":
+                section = heading
+            elif after != "```ts":
+                problems.append("%s.%s: no signature" % (title, heading))
+            elif section != "Events" and not heading.startswith("new "):
+                entries.add(heading.replace("()", "").split(".")[-1])
+
+        found = set(names) if title == "Window" else set()
+        for name in about:
+            if name not in classes and name != "Window":
+                problems.append("%s: documented, but it doesn't exist" % name)
+            while name in classes:
+                documented.setdefault(name, set()).update(words)
+                found |= set(classes[name]["members"])
+                name = classes[name]["parent"]
+        if about and title != "EventTarget":
+            for entry in sorted(entries - found):
+                problems.append("%s.%s: documented, but it doesn't exist" % (title, entry))
+
+    for name, found in sorted(classes.items()):
+        if name == "CSSStyleDeclaration":      # the properties of CSS
+            continue
+        pages = [words for words in mentioned if name in words]
+        if not pages and name not in documented:
+            problems.append("%s: not documented" % name)
+            continue
+        known = set().union(*pages, documented.get(name, set()), DOM_LEGACY.get(name, set()))
+        if name not in DOM_NAMED:
+            for entry in sorted(set(found["members"]) - known):
+                if not re.match(r"on[a-z]+\Z|[A-Z_]+\Z|toString\Z", entry):       # the handlers, the constants
+                    problems.append("%s.%s: not documented" % (name, entry))
+    return len(classes)
 
 
 def main():
@@ -221,7 +332,10 @@ def main():
     for name in sorted(documented["Globals"] - names):
         problems.append("%s: documented, but it doesn't exist" % name)
 
-    print("\n".join(problems) or "The reference has what nidium has: %d classes." % len(documented))
+    count = check_dom(os.path.abspath(options.bin), {name for name in names if not standard.match(name)}, problems)
+
+    print("\n".join(problems)
+          or "The reference has what nidium has: %d classes, and %d of the DOM." % (len(documented), count))
     return 1 if problems else 0
 
 
