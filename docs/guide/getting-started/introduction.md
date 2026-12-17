@@ -43,9 +43,12 @@ WebGPU, WebGL 1 only). There is no version for Windows nor for phones.
 ## With an agent
 
 These guides are written for people and for agents: each page says what exists, what it costs, and what doesn't exist.
-Their sources are markdown files in [docs](https://github.com/nidium/Nidium/tree/master/docs): an agent that
-works on your application can read them there. An application can also be run and checked without showing anything:
-`NIDIUM_HIDDEN_WINDOW=1` hides its window, which is still drawn and can be read back.
+Give your agent [llms.txt](https://www.nidium.org/llms.txt), the list of the pages, or
+[llms-full.txt](https://www.nidium.org/llms-full.txt), all of them in one file. Each page is also a markdown file: see its
+"Copy page" button.
+
+An application can be run and checked without showing anything: `NIDIUM_HIDDEN_WINDOW=1` hides its window, which is
+still drawn and can be read back.
 
 ## Where to go next
 
