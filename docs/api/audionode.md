@@ -2,7 +2,6 @@
 title: AudioNode
 description: "AudioNode class"
 group: Audio and video
-products: [frontend]
 ---
 
 # AudioNode

@@ -42,7 +42,7 @@ from the network. `VM.run()` with a `sandbox` isolates names, not access.
 
 ## Two kinds of applications
 
-An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>`) run by the frontend:
+An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>`) run by nidium:
 
 ```xml
 <application>
@@ -75,8 +75,6 @@ An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>
 
 An application written for Vite (TypeScript, JSX, Vue single file components, CommonJS packages such as React) is
 built into an NML file by `vite-plugin-nidium`: see [Building with Vite](vite.md).
-
-The server (`nidium-server`) runs `.js` files without any of this: no window, no DOM (see [nidium-server](server.md)).
 
 ## Markup is XML
 

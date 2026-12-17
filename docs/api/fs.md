@@ -2,7 +2,6 @@
 title: fs
 description: "Lists directories, by their path on the system."
 group: Files and data
-products: [frontend, server]
 ---
 
 # fs

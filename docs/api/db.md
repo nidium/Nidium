@@ -2,7 +2,6 @@
 title: DB
 description: "Key/Value store backed by LevelDB"
 group: Files and data
-products: [frontend, server]
 ---
 
 # DB

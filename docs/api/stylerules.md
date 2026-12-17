@@ -2,7 +2,6 @@
 title: StyleRules
 description: "A list of rules: selectors, each known by the number it was added as"
 group: Style and display
-products: [frontend, server]
 ---
 
 # StyleRules

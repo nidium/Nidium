@@ -2,7 +2,6 @@
 title: DisplayNode
 description: "A node of a DisplayTree: an element, which has a style and children, or a text"
 group: Style and display
-products: [frontend]
 ---
 
 # DisplayNode

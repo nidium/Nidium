@@ -6,7 +6,7 @@ title: Files and storage
 
 How an application reads and writes files (`File`, `fs`), reads any location by packets (`Stream`), stores data
 (`DB`, a LevelDB key-value store), and how paths and URL schemes (`file://`, `embed://`, `user://`, `private://`,
-`system://`, `http://`...) are resolved in the frontend and in the server. Loading code (`import`, `load()`) is in
+`system://`, `http://`...) are resolved. Loading code (`import`, `load()`) is in
 [Globals and threads](system.md).
 
 - [Paths and schemes](#paths-and-schemes)
@@ -24,15 +24,15 @@ The APIs that read a location (`File`, `File.read()`, `Stream`, `DB`, images, `l
 `import` has rules of its own on top (relative to the importing file, packages, and not
 confined to the application's directory: see [Globals and threads](system.md#modules)).
 
-| Location | Frontend | Server |
-|---|---|---|
-| `data/a.json` (relative) | relative to the directory of the NML file | relative to the current directory of the process |
-| `/abs/path`, `file:///abs/path` | only inside the directory of the NML file (see below) | any file |
-| `embed://x.js` | the files of nidium (`src/Embed/`: the DOM), read-only | not available |
-| `private://x` | a directory of the application in the user's cache (below), created when first used | not available |
-| `user://x` | the home directory of the user (`~/x`) | not available |
-| `system://etc/hosts` | the root of the disk (`/etc/hosts`) | not available |
-| `http://...`, `https://...` | read only, asynchronously (`File.read()`, `Stream`, images, `import`) | same |
+| Location | What it is |
+|---|---|
+| `data/a.json` (relative) | relative to the directory of the NML file |
+| `/abs/path`, `file:///abs/path` | only inside the directory of the NML file (see below) |
+| `embed://x.js` | the files of nidium (`src/Embed/`: the DOM), read-only |
+| `private://x` | a directory of the application in the user's cache (below), created when first used |
+| `user://x` | the home directory of the user (`~/x`) |
+| `system://etc/hosts` | the root of the disk (`/etc/hosts`) |
+| `http://...`, `https://...` | read only, asynchronously (`File.read()`, `Stream`, images, `import`) |
 
 `private://` is `~/Library/Caches/nidium/<identifier>/` on macOS and `$XDG_CACHE_HOME/nidium/<identifier>/`
 (`~/.cache/nidium/<identifier>/` by default) on Linux, where `<identifier>` is the `<identifier>` of the `<meta>`
@@ -50,14 +50,10 @@ directory is named `(null)` and is shared by every application without one.
 </application>
 ```
 
-In the frontend, plain paths (relative, absolute, `file://`) are confined to the directory of the NML file: a path
+Plain paths (relative, absolute, `file://`) are confined to the directory of the NML file: a path
 that goes outside it (`..`, `/etc/hosts`) is invalid (`new File("..")` throws "FileIO : Invalid file path",
 `File.readSync("/etc/hosts")` returns null). This is not a security boundary: `user://` and `system://` reach the
 whole disk. It only keeps the paths of an application relative to it.
-
-In the server, the root is `/` and the current directory is the one `nidium-server` was started from: every path
-of the system can be used directly, and the frontend schemes (`private://`, `user://`, `system://`, `embed://`)
-don't exist there. `private://x` is then read as a relative path `private:/x`, which usually fails.
 
 An application loaded over `http://` (an NML URL) has that URL as its root: relative paths are fetched from the
 server, and `file://` locations are refused.
@@ -66,8 +62,8 @@ server, and `file://` locations are refused.
 
 ## File
 
-`File` reads and writes files of the disk, through the local schemes: plain paths, `file://`, and in the
-frontend `private://`, `user://`, `system://`, `embed://` (read). `new File("http://...")` throws: use
+`File` reads and writes files of the disk, through the local schemes: plain paths, `file://`,
+`private://`, `user://`, `system://`, `embed://` (read). `new File("http://...")` throws: use
 `File.read()` or a `Stream` for remote locations.
 
 ### Whole-file helpers
@@ -149,7 +145,7 @@ fs.readDir("/var/log", (entry) => console.log(entry.name));
 
 Lists a directory on a worker thread and calls the callback once per entry (`{ name }`, without `.` and `..`).
 There is no call at the end and no error: a missing directory just gives no entry. The path is a raw path of the
-system, relative to the current directory of the process, without schemes nor the confinement of the frontend.
+system, relative to the current directory of the process, without schemes nor the confinement of the other paths.
 Prefer `new File(dir).listFiles()`, which resolves paths like the rest, gives the types and calls once.
 
 ## Stream
@@ -220,8 +216,8 @@ db.close();
 | `close()` | closes it; using it after throws |
 | `drop()` | deletes the whole database |
 
-`DB` is not a global: it's a module, `import DB from "DB"` (or `await import("DB")` in a classic script). In the frontend use a `private://`
-path; in the server, a plain path (`new DB("data/state")`, its parent directory must exist).
+`DB` is not a global: it's a module, `import DB from "DB"` (or `await import("DB")` in a classic script). Use a `private://`
+path.
 
 Writes are not synced to the disk one by one (LevelDB's default): a crash of the system can lose the last writes,
 not a crash of the process. There is no iteration over the keys, no transactions and no expiry: keep an index
@@ -232,8 +228,8 @@ value yourself if you need to list entries.
 | Need | Use |
 |---|---|
 | Settings, small state, a cache of objects | `DB` on `private://` |
-| A file the user chose or exported | `File` with `user://` or an absolute path (`system://` in the frontend) |
-| Files that come with the application | relative paths (frontend: next to the NML file) |
+| A file the user chose or exported | `File` with `user://` or `system://` |
+| Files that come with the application | relative paths, from the directory of the NML file |
 | A large file, a download, media | `Stream` |
 | Read a whole small file once | `File.read()` (async) or `File.readSync()` |
 
@@ -243,7 +239,7 @@ value yourself if you need to list entries.
   nidium): the main thread (layout, rendering, JS) never waits for the disk. Each `File` object runs its
   operations one after the other; different files run in parallel.
 - `...Sync` methods and `File.readSync()` block the main thread: fine at startup or for small files, not in an
-  animation or a request handler.
+  animation.
 - `DB.get()`/`set()` are synchronous but fast; the cost is the structured clone of the
   value, so store several small keys rather than one huge object you rewrite on each change.
 - Reading without `encoding` (an `ArrayBuffer`) skips the UTF-8 decoding: do it when the data is binary.
@@ -255,8 +251,7 @@ value yourself if you need to list entries.
   truncates every character above U+00FF.
 - Give the application an `<identifier>`, or `private://` is a directory named `(null)` shared with other
   applications.
-- `private://`, `user://`, `system://` and `embed://` don't exist in the server.
-- In the frontend, plain paths can't leave the directory of the NML file: use `user://` or `system://` to reach
+- Plain paths can't leave the directory of the NML file: use `user://` or `system://` to reach
   other files.
 - `File.open(mode)` without a callback throws: the asynchronous methods require their callback.
 - `File.readSync()` returns null on a missing file, it doesn't throw; `openSync()`/`readSync()` on an object

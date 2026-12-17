@@ -8,7 +8,7 @@ title: The display tree
 that have a style, and texts. Nidium makes the boxes of it (the canvases, their layout with Yoga, the
 paragraphs of the text, what each box paints) and keeps them up to date when the tree changes, without any
 JS at each frame. It's what the DOM displays with ([The standard DOM](../dom/overview.md)), and knows nothing
-of it: there is no CSS here, a style is an object you make. Frontend only.
+of it: there is no CSS here, a style is an object you make.
 
 ```js
 const tree = new DisplayTree(canvas);             // what tree.root has is displayed in this canvas
@@ -35,7 +35,7 @@ tree.root.appendChild(node);
 
 ## With stylesheets
 
-When nidium has a style engine (`DisplayTree.canStyle()`: Stylo, a part of the frontend on macOS unless it was built
+When nidium has a style engine (`DisplayTree.canStyle()`: Stylo, a part of nidium on macOS unless it was built
 with `-DNIDIUM_STYLO=OFF`), the tree computes the styles itself from CSS, and no `DisplayStyle` is made:
 
 ```js

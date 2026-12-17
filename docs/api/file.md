@@ -2,7 +2,6 @@
 title: File
 description: "Reads and writes the files of the disk."
 group: Files and data
-products: [frontend, server]
 ---
 
 # File
@@ -31,9 +30,9 @@ File.read("private://notes.json", { encoding: "utf8" }, (error, text) => {
 new File(path: string, options?: { encoding?: "utf8" | string })
 ```
 
-The file isn't opened: see `open()`. Throws for a path outside of the directory of the application (frontend) and for `http://`: use `File.read()` or a `Stream`.
+The file isn't opened: see `open()`. Throws for a path outside of the directory of the application, and for `http://`: use `File.read()` or a `Stream`.
 
-- `path`: A path, or a location like `private://`, `user://` and `system://` (frontend)
+- `path`: A path, or a location like `private://`, `user://` and `system://`
 
 ## Properties
 

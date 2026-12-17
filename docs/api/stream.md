@@ -2,7 +2,6 @@
 title: Stream
 description: "Reads a file or a URL by packets, without keeping it in memory."
 group: Files and data
-products: [frontend, server]
 ---
 
 # Stream

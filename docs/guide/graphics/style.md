@@ -9,8 +9,7 @@ attributes and states, and nothing else. What a node stands for is yours to say:
 list, an item of a menu, an element of a document. This page covers the `StyleNode` global and the
 selectors it understands.
 
-It exists everywhere: in `nidium.app`, with or without the DOM (`<application dom="none">`), in
-`nidium-server`, in threads. It is written in C++ (`src/Style`), needs no document, and is the first
+It exists everywhere: with or without the DOM (`<application dom="none">`), and in threads. It is written in C++ (`src/Style`), needs no document, and is the first
 part of a style engine that the DOM of nidium is meant to use, not the other way round. `StyleRules`
 tells which rules apply to a node, in the order of the cascade; stylesheets and computed values aren't
 there yet: what a rule declares is yours to keep.

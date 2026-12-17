@@ -2,7 +2,6 @@
 title: GPUQueue
 description: "The queue of a device (device.queue), with the methods of the specification: submit(), writeBuffer(), writeTexture(), onSubmittedWorkDone()"
 group: WebGL and WebGPU
-products: [frontend]
 ---
 
 # GPUQueue

@@ -10,12 +10,10 @@ rendering engine**, on the GPU. There is no webview, and no widget of the system
 
 You write applications as you would for the web: HTML, CSS and modern JavaScript, with React or Vue if you like. Or you
 draw everything yourself, on canvases with 2D, WebGL or WebGPU contexts. Either way you also have what a browser
-doesn't give: files, sockets, servers, threads, native libraries.
+doesn't give: files, sockets, threads, native libraries.
 
-There are two executables:
-
-- **nidium** runs `.nml` files: an application with a window;
-- **nidium-server** runs `.js` files, without a window: servers, tools, network services.
+An application is a directory with an `.nml` file, which says what its window, its scripts and its layout are, and nidium
+is the program that runs it.
 
 ## What it's made of
 

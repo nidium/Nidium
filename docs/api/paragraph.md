@@ -2,7 +2,6 @@
 title: Paragraph
 description: "A text and its lines: fonts with fallback, ligatures, emojis, right-to-left scripts, lines broken where the language allows it"
 group: Text
-products: [frontend]
 ---
 
 # Paragraph

@@ -24,13 +24,12 @@ specific to nidium.
 
 ## Where it is
 
-WebGPU is in the frontend on macOS only (nidium built with `NIDIUM_WEBGPU`, the default there). Linux has no
-WebGPU, and `nidium-server` has none either.
+WebGPU is there on macOS only (nidium built with `NIDIUM_WEBGPU`, the default there): Linux has none.
 
 | | |
 |---|---|
-| `__nidium__.gpu` | the `GPU` object, in any frontend application; `undefined` in a build without WebGPU |
-| `navigator.gpu` | the same object (every frontend application has `navigator`) |
+| `__nidium__.gpu` | the `GPU` object, in any application; `undefined` in a build without WebGPU |
+| `navigator.gpu` | the same object (every application has `navigator`) |
 | `GPUDevice`, `GPUBufferUsage`, `GPUTextureUsage`, `GPUValidationError`... | the classes and constants of the specification are globals |
 
 Only the main context has it: a `Thread` has neither `__nidium__` nor the GPU classes.
@@ -274,7 +273,7 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 
 ## Limits
 
-- macOS only, frontend only, main context only.
+- macOS only, main context only.
 - `device.importExternalTexture()` throws (`TypeError: ... it is not supported`), and so does a bind group layout
   entry with `externalTexture`: copy the picture of a `<video>` with `copyExternalImageToTexture()` instead.
 - A canvas with a `webgpu` context can't be a source of `copyExternalImageToTexture()`, `drawImage()` or

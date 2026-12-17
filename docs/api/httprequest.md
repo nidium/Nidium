@@ -2,7 +2,6 @@
 title: HTTPRequest
 description: "HTTP request object spawned by HTTPServer"
 group: Network
-products: [frontend]
 ---
 
 # HTTPRequest

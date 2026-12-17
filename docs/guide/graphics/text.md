@@ -4,12 +4,11 @@ title: Text
 
 # Text
 
-This page covers rich text in the frontend: `TextStyle` (how a run of text looks), `Paragraph` (a text laid
+This page covers rich text: `TextStyle` (how a run of text looks), `Paragraph` (a text laid
 out in lines, with fonts, fallback, shaping, bidi, and the geometry an editor needs), drawing it with
 `ctx.drawParagraph()`, sizing a canvas from it with `canvas.setMeasure()`, and fonts
 (`document.loadFont()`, the fonts of the system). It ends with what the plain `fillText()` of the 2D
-context does and doesn't do. Both classes exist only in the frontend (`nidium.app`), not in
-`nidium-server`. A standard application doesn't need them for its text: the DOM lays out its text with
+context does and doesn't do. A standard application doesn't need them for its text: the DOM lays out its text with
 them ([The standard DOM](../dom/overview.md)); use them directly for text drawn in a `<canvas>` or a native
 canvas.
 
@@ -269,4 +268,3 @@ Use `fillText()` for short labels in one font (numbers on a chart), a `Paragraph
 - `document.loadFont()` paths are relative to the application and can't leave its directory.
 - `"system-ui"` and `"sans-serif"` aren't font names for `TextStyle`; on macOS use `".AppleSystemUIFont"`
   for the system font.
-- `TextStyle` and `Paragraph` don't exist in `nidium-server`.

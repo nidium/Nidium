@@ -2,12 +2,11 @@
 title: console
 description: "Writes on the standard output."
 group: Essentials
-products: [frontend, server]
 ---
 
 # console
 
-Writes on the standard output, errors included. Values are converted with `String()`, so an object is `[object Object]`: use `JSON.stringify()`, or `console.dump()` in the frontend.
+Writes on the standard output, errors included. Values are converted with `String()`, so an object is `[object Object]`: use `JSON.stringify()` or `console.dump()`.
 
 ```js
 console.log("loaded", files.length, "files");
@@ -54,8 +53,6 @@ write(text: string): void
 ```
 
 Writes a text, without a line feed.
-
-## Frontend only
 
 ### debug()
 

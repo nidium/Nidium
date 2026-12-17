@@ -2,7 +2,6 @@
 title: HTTP
 description: "Makes HTTP requests"
 group: Network
-products: [frontend, server]
 ---
 
 # HTTP
@@ -109,7 +108,7 @@ setImmediate(function() {
 get(url: string, callback: (error?: HTTPError, response?: HTTPResponse) => void): void
 ```
 
-A GET request in one call. Frontend only.
+A GET request in one call.
 
 ```js
 HTTP.get("https://example.com/", (error, response) => {
@@ -205,6 +204,6 @@ A status of 404 or 500 is a response, not an error. Interim responses (100, 103)
 * `text/*`, `application/javascript`, XML: event.type='string' and event.data is the text, read as UTF-8 unless the charset is `iso-8859-1`.
 * `application/json` (and `+json`) and valid data: event.type='json' and event.data is the parsed javascript value.
 * `application/json` and invalid data: event.type='string' and event.data is the original string.
-* `image/jpeg`, `image/png`, `image/webp`, `image/gif`: event.type='image' and event.data is set to an Image object. (Frontend only)
+* `image/jpeg`, `image/png`, `image/webp`, `image/gif`: event.type='image' and event.data is set to an Image object.
 * anything else, or no `Content-Type`: event.type='binary' and event.data is set to an ArrayBuffer object.
 * no body: both are `null`.

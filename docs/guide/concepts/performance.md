@@ -170,8 +170,8 @@ See [WebGL](../graphics/webgl.md), [WebGPU](../graphics/webgpu.md).
 - Sockets have `TCP_NODELAY`.
 - Thousands of timers are cheap (a binary heap: 10,000 timers went from 29% to 0.6% of a core).
 - A message from an internal thread wakes the loop at once: no polling, no latency.
-- Asynchronous file work runs on a pool of up to 8 threads; prefer the asynchronous `File` methods in the frontend
-  so the frame never waits for the disk. `DB` (LevelDB) is synchronous: keep its values small.
+- Asynchronous file work runs on a pool of up to 8 threads; prefer the asynchronous `File` methods, so that
+  the frame never waits for the disk. `DB` (LevelDB) is synchronous: keep its values small.
 - `Thread`: each one has its own JS context; arguments and results are copied (structured clone), a round trip
   costs about 1.5 ms. Give it big chunks of work, not many small calls.
 - Timers have a minimum delay of about 8 ms (`setTimeout(fn, 0)` included): use `queueMicrotask()` or a promise to

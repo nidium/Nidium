@@ -2,7 +2,6 @@
 title: AudioNodeLink
 description: "AudioNodeLink opaque object"
 group: Audio and video
-products: [frontend]
 ---
 
 # AudioNodeLink

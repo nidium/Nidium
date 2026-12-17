@@ -2,7 +2,6 @@
 title: document
 description: "Document class"
 group: Window
-products: [frontend]
 ---
 
 # document

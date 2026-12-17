@@ -2,7 +2,6 @@
 title: Image
 description: "Loads a picture, to draw it on a canvas or make a texture of it"
 group: Window
-products: [frontend]
 ---
 
 # Image

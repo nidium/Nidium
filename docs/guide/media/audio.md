@@ -10,9 +10,6 @@ nodes that run on the audio thread, the clock of a source, latency, and what it 
 not the Web Audio API: the names and the model differ. In a standard DOM application, `<audio>` and `<video>`
 are built on it (see [the DOM documentation](../dom/overview.md)).
 
-Audio exists in the frontend only (`nidium.app`, `bin-linux/nidium`). `nidium-server` has no `Audio` and no
-`Video` global.
-
 - [The context](#the-context)
 - [Nodes and wires](#nodes-and-wires)
 - [Built-in nodes](#built-in-nodes)

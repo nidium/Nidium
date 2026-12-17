@@ -11,8 +11,6 @@ what it costs. In a standard DOM application, `<video>` and `<audio>` are built 
 see [the DOM documentation](../dom/overview.md) and use them there instead. For the audio graph itself, see
 [audio](audio.md).
 
-`Video` exists in the frontend only; `nidium-server` has none.
-
 - [Playing a video](#playing-a-video)
 - [API](#api)
 - [Events](#events)

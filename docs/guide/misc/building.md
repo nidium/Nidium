@@ -28,7 +28,7 @@ $ cargo install cbindgen
 $ export CC=clang CXX=clang++ PATH=$HOME/.cargo/bin:$PATH
 ```
 
-The executables are then `bin/nidium` and `bin/nidium-server`.
+The executable is then `bin/nidium`.
 
 ## Building
 
@@ -40,6 +40,6 @@ $ cmake --build --preset release
 $ ./bin/nidium.app/Contents/MacOS/nidium
 ```
 
-The first command downloads and builds the third-party libraries in `build/deps` (the first time only), the second one builds `bin/nidium.app` and `bin/nidium-server`.
+The first command downloads and builds the third-party libraries in `build/deps` (the first time only), the second one builds `bin/nidium.app`.
 
 See the `README.md` of nidium for the presets and the options of the build.

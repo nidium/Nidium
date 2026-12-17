@@ -26,8 +26,7 @@ from pictures, lost contexts, debugging, and what costs what. What a browser doc
 
 ## Which build has what
 
-WebGL exists only in the frontend (`nidium.app`, `bin-linux/nidium`), not in `nidium-server`. There are two
-implementations, chosen when nidium is built:
+There are two implementations, chosen when nidium is built:
 
 | | macOS (default build) | Linux, and macOS builds with `NIDIUM_WEBGL_ANGLE=OFF` |
 |---|---|---|
@@ -352,4 +351,3 @@ three.js in nidium is its WebGPU renderer, see [WebGPU](webgpu.md#threejs).
 - Extensions are off until `getExtension()`: a float texture fails before `getExtension("OES_texture_float")`.
 - Query results and sync status never change within the same turn of the loop: poll from a timer or the next
   frame, and never expect `clientWaitSync()` to block.
-- WebGL is frontend only: `nidium-server` has none.

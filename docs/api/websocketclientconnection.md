@@ -2,7 +2,6 @@
 title: WebSocketClientConnection
 description: "A client of a WebSocketServer."
 group: Network
-products: [frontend, server]
 ---
 
 # WebSocketClientConnection

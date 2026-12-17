@@ -2,7 +2,6 @@
 title: TextEncoder
 description: "Encode strings in UTF-8"
 group: Essentials
-products: [frontend, server]
 ---
 
 # TextEncoder

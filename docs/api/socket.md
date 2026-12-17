@@ -2,7 +2,6 @@
 title: Socket
 description: "An advanced non-blocking socket class"
 group: Network
-products: [frontend, server]
 ---
 
 # Socket

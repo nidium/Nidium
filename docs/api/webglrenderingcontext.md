@@ -2,7 +2,6 @@
 title: WebGLRenderingContext
 description: "WebGL 1, as on the web: the context Canvas.getContext(\"webgl\") gives, with the methods and the constants of its specification"
 group: WebGL and WebGPU
-products: [frontend]
 ---
 
 # WebGLRenderingContext

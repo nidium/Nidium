@@ -2,12 +2,11 @@
 title: Globals
 description: "The functions and the values that are there everywhere."
 group: Essentials
-products: [frontend, server]
 ---
 
 # Globals
 
-The frontend has more: the ones of [`window`](window.md), and the ones of the DOM.
+An application also has the ones of [`window`](window.md), and the ones of the DOM.
 
 ## Properties
 
@@ -17,7 +16,7 @@ The frontend has more: the ones of [`window`](window.md), and the ones of the DO
 readonly global: typeof globalThis
 ```
 
-The global object. `self` is the same, and so is `window` in the frontend.
+The global object. `self` and `window` are the same.
 
 ### \_\_dirname
 
@@ -70,7 +69,7 @@ The same as `global`.
 readonly window: Window
 ```
 
-See [`window`](window.md). Frontend only.
+See [`window`](window.md).
 
 ### Debug
 

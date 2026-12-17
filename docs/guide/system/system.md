@@ -4,7 +4,7 @@ title: Globals and threads
 
 # Globals and threads
 
-What every script has, in the frontend and in the server: the language level, timers and the web globals
+What every script has: the language level, timers and the web globals
 (`URL`, `TextEncoder`, `structuredClone`...), `console`, `process`, the `OS`, `VM` and `DB` modules, `Thread`
 (JavaScript on another thread), modules (`import`, npm packages), and what the garbage collector does
 that an application can see. Files are in [Files and storage](files.md), the network in [Network](network.md).
@@ -34,9 +34,8 @@ default. Checked to work: classes with private fields and static blocks, `using`
 `WeakRef`, `FinalizationRegistry`, `WebAssembly`. Not there: decorators (a syntax error), `SharedArrayBuffer`.
 
 Differences for code written for nidium before 2026 (SpiderMonkey 45): the Mozilla extensions are gone
-(`for each`, array comprehensions, `toSource()`...), there is no `require()` (see [Modules](#modules)), the file
-given to the server is a module and so always strict (`--strict`/`-s` now makes the classic scripts strict too, the
-ones `load()` runs; it used to only add warnings), bound functions can't be given to a `Thread`, and native
+(`for each`, array comprehensions, `toSource()`...), there is no `require()` (see [Modules](#modules)), modules are
+always strict (`--strict`/`-s` now makes the classic scripts strict too; it used to only add warnings), bound functions can't be given to a `Thread`, and native
 modules must be rebuilt.
 
 ## Timers and tasks
@@ -48,10 +47,10 @@ modules must be rebuilt.
 | `clearTimeout(id)`, `clearInterval(id)` | the same function; ignores what isn't a timer id |
 | `setImmediate(fn, ...args)` | runs `fn` at the next turn of the loop. Returns `null`: it can't be cancelled (`clearImmediate` exists but has nothing to clear) |
 | `queueMicrotask(fn)` | runs `fn` when the current script or callback finishes, like a promise reaction |
-| `requestAnimationFrame(fn)` | frontend only, see [Window and input](../graphics/window.md) |
+| `requestAnimationFrame(fn)` | runs `fn` at the next frame, see [Window and input](../graphics/window.md) |
 
 All timers run on the event loop of the main thread. The loop sleeps between them: an application with nothing
-scheduled uses no CPU. In the frontend, every timer that runs makes the frame logic run (layout, then drawing
+scheduled uses no CPU. Every timer that runs makes the frame logic run (layout, then drawing
 only if something visible changed): stop timers you don't need (see [Performance](../concepts/performance.md)).
 
 Promise reactions and microtasks run after each callback that nidium makes into JS (a timer, an event, a socket
@@ -59,7 +58,7 @@ callback), before the next one.
 
 ## Web globals
 
-Native and available in both products (inside a `Thread`, only `URL`, `URLSearchParams`, `TextEncoder` and
+Native, and available everywhere (inside a `Thread`, only `URL`, `URLSearchParams`, `TextEncoder` and
 `TextDecoder`):
 
 | | Notes |
@@ -67,16 +66,16 @@ Native and available in both products (inside a `Thread`, only `URL`, `URLSearch
 | `URL`, `URLSearchParams` | the WHATWG URL parser (ada): `new URL(url, base)`, `URL.parse()`, `URL.canParse()`, `searchParams`, `toJSON()` |
 | `TextEncoder` | UTF-8: `encode()`, `encodeInto()` |
 | `TextDecoder` | **UTF-8 only**: another label (`"latin1"`, `"utf-16le"`) throws a `RangeError`. `fatal`, `ignoreBOM`, `decode(bytes, { stream: true })` |
-| `structuredClone(value)` | deep copy (objects, arrays, `Map`, `Set`, `Date`, `RegExp`, typed arrays, `ArrayBuffer`...). What can't be cloned (a function, a native object) throws a `DataCloneError` `DOMException` in the frontend, a `TypeError` in the server |
-| `atob()`, `btoa()` | base64 of binary strings (one byte per character). `btoa("→")` throws (`InvalidCharacterError` in the frontend, a `TypeError` in the server). For text, go through `TextEncoder`, or `Uint8Array.prototype.toBase64()` |
+| `structuredClone(value)` | deep copy (objects, arrays, `Map`, `Set`, `Date`, `RegExp`, typed arrays, `ArrayBuffer`...). What can't be cloned (a function, a native object) throws a `DataCloneError` |
+| `atob()`, `btoa()` | base64 of binary strings (one byte per character). `btoa("→")` throws (`InvalidCharacterError`). For text, go through `TextEncoder`, or `Uint8Array.prototype.toBase64()` |
 | `performance.now()`, `performance.timeOrigin` | milliseconds with decimals, since the start of the process; the clock `requestAnimationFrame()` times use |
-| `global`, `self` (and `window` in the frontend) | the global object |
+| `global`, `self`, `window` | the global object |
 
 Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `crypto` (no `crypto.getRandomValues()` nor
 `randomUUID()`: see [ctypes](#native-code-ctypes) for random bytes of the system), `localStorage`, `Worker`,
 `Buffer`, `EventSource`. See
-[Coming from the browser](../getting-started/from-the-browser.md) for what replaces them. Every application of the frontend, with
-`<application dom="none">` too, has more: `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,
+[Coming from the browser](../getting-started/from-the-browser.md) for what replaces them. Every application, with
+`<application dom="none">` too, also has `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,
 `MessageChannel`, `navigator`, `requestIdleCallback()`, `reportError()`. Standard applications (every NML file
 but the ones with `dom="none"`) add what needs a document: `location`, `matchMedia()`, `getComputedStyle()`, the
 classes of the nodes... (see [the DOM](../dom/overview.md)).
@@ -89,11 +88,10 @@ classes of the nodes... (see [the DOM](../dom/overview.md)).
 `console.log()`, `console.info()`, `console.warn()` and `console.error()` are the same function: they convert
 each argument with `String()`, join them with spaces and write the line. **Everything goes to stdout**, errors
 included, and objects print as `[object Object]`: log `JSON.stringify(value)`. `console.write(text)` writes
-without a line feed. In the frontend `console.show()`, `console.hide()` and `console.clear()` act on the console
+without a line feed. `console.show()`, `console.hide()` and `console.clear()` act on the console
 window of nidium, when it was built with it.
 
-There is no formatting with `%s`. The server has nothing else. The frontend adds simple versions of the rest of
-the console of the web: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
+There is no formatting with `%s`. The rest of the console of the web has simple versions: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
 (with the stack), `assert()`, `count()`/`countReset()`, `time()`/`timeLog()`/`timeEnd()`, and `group()`/`groupEnd()`
 (which don't indent).
 
@@ -111,33 +109,29 @@ the console of the web: `debug()`, `dir()` and `table()` (which log their argume
 
 | | |
 |---|---|
-| `process.argv` | the arguments. In the server: the script, then what follows it (`nidium-server app.js --port 8080` gives `["app.js", "--port", "8080"]`); the options of `nidium-server` itself are not included |
-| `process.env` | the environment when the process started (a plain object: changing it changes nothing for the system). `process.env.NODE_ENV` is `"development"` in the frontend unless the environment sets it, undefined in the server |
-| `process.workerId` | in the server, the number of the worker (1, 2...); 0 in the frontend |
+| `process.argv` | the arguments: `[executable, file, ...arguments]` |
+| `process.env` | the environment when the process started (a plain object: changing it changes nothing for the system). `process.env.NODE_ENV` is `"development"` unless the environment sets it |
 | `process.cwd()` | the current directory, with a trailing `/` |
 | `process.exit([code])` | ends the process at once, with this code (0 by default). Nothing after it runs, no event is fired |
-| `process.shutdown()` | stops the event loop: the server worker then ends (with the code 1) |
-| `process.setSignalHandler(fn)` | server: called on SIGINT, SIGTERM or SIGQUIT. Return `false` to keep running; anything else lets the process end |
 | `process.getOwner()` | `{ uid, gid, user, group }` |
-| `process.setOwner(user [, group])` | changes the user (and group) of the process, by name or id: drop root privileges after binding a port below 1024 |
+| `process.setOwner(user [, group])` | changes the user (and group) of the process, by name or id |
 
 ## OS
 
 ```javascript
 import OS from "OS";        // or: import { platform, language } from "OS"
 OS.platform;    // "mac" or "linux"
-OS.language;    // frontend only: the language of the user, a BCP 47 tag ("en-US", "fr-FR")
+OS.language;    // the language of the user, a BCP 47 tag ("en-US", "fr-FR")
 ```
 
-`OS` is a module, not a global. In the server `OS.language` is undefined (read `process.env.LANG`).
+`OS` is a module, not a global.
 
 ## Modules
 
 nidium only has ES modules: there is no `require()`, no `module.exports`, no CommonJS. The details are in
 [Modules](modules.md); in short:
 
-- **Where**: in the server, the file given to `nidium-server` is a module, whatever its extension (`.js` or
-  `.mjs`). In the frontend, `<script type="module" src="main.js">` in `<assets>` (deferred: it runs once the
+- **Where**: `<script type="module" src="main.js">` in `<assets>` (deferred: it runs once the
   layout is in the document). `import()` works in any script and returns a promise. `import.meta.url`,
   `import.meta.filename`, `import.meta.dirname`. JSON modules (`import data from "./x.json"`). Top-level `await`.
 - **The modules of nidium** are imported by their name: `import OS from "OS"`, `import DB from "DB"`,
@@ -158,12 +152,12 @@ nidium only has ES modules: there is no `require()`, no `module.exports`, no Com
 - Each location is evaluated once. `import` isn't confined to the application directory.
 
 ```javascript
-// main.js (server) or a <script type="module"> (frontend)
+// main.js: <script type="module" src="main.js">
 import { parse } from "./lib/parser.js";
 import config from "./config.json" with { type: "json" };
 import DB from "DB";
 
-const db = new DB("data/cache");
+const db = new DB("private://cache");
 ```
 
 A shared library made with `NIDIUM_JS_REGISTER_MODULE()` (a `.dylib` on macOS, a `.so` on Linux) is imported by its
@@ -263,8 +257,8 @@ const bytes = Uint8Array.from({ length: 16 }, (_, i) => buf[i]);
 
 An exception nobody catches, in a script or a callback, is written on the console with its file, line and stack,
 and the application goes on: the other callbacks keep running. A rejected promise nobody handles is reported the
-same way. A syntax error in the main script is reported and the process keeps running (the server doesn't exit).
-In a standard frontend application these first become `error` and `unhandledrejection` events of `window`
+same way. A syntax error in the main script is reported and the process keeps running.
+In a standard application these first become `error` and `unhandledrejection` events of `window`
 (see [the DOM](../dom/overview.md)).
 
 ## Garbage collection
@@ -283,7 +277,7 @@ What an application can see of the collector:
   listeners, which is what you want.
 - `WeakRef` and `FinalizationRegistry` work; their callbacks run from the loop.
 
-Allocation patterns matter as usual: a frame or a request handler that allocates many objects makes the
+Allocation patterns matter as usual: a frame that allocates many objects makes the
 collector work more. Reuse arrays and objects in hot paths.
 
 ## Pitfalls

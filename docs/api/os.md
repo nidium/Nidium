@@ -2,7 +2,6 @@
 title: OS
 description: "Operating system-related utility method"
 group: Essentials
-products: [frontend, server]
 ---
 
 # OS

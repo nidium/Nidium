@@ -2,7 +2,6 @@
 title: AudioContext
 description: "The AudioContext represents a set of AudioNode linked together along with audio parameters (buffer size, number of channel, sample rate)"
 group: Audio and video
-products: [frontend]
 ---
 
 # AudioContext

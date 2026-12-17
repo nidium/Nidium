@@ -2,7 +2,6 @@
 title: ImageData
 description: "ImageData Class"
 group: Canvas
-products: [frontend]
 ---
 
 # ImageData

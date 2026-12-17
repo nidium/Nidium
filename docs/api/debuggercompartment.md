@@ -2,7 +2,6 @@
 title: DebuggerCompartment
 description: "For debugging purpose, Nidium use the <a href=\"https://developer.mozilla.org/en-US/docs/Tools/Debugger-API/Debugger\">Debugger of SpiderMonkey</a>"
 group: Essentials
-products: [frontend, server]
 ---
 
 # DebuggerCompartment

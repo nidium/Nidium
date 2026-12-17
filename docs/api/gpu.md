@@ -2,7 +2,6 @@
 title: GPU
 description: "WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: navigator.gpu in a standard application, and __nidium__.gpu in any application (undefined when nidium was built without NIDIUM_WEBGPU)"
 group: WebGL and WebGPU
-products: [frontend]
 ---
 
 # GPU

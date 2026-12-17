@@ -2,7 +2,6 @@
 title: Thread
 description: "Runs a function on another thread, with its own JavaScript context."
 group: Essentials
-products: [frontend, server]
 ---
 
 # Thread

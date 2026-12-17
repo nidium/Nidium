@@ -3,7 +3,7 @@
 nidium runs JavaScript applications without a browser. It draws its own window, with its own rendering engine:
 SpiderMonkey for JS, Skia on Metal or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for
 media. On top of the native objects, an embedded library gives applications a standard DOM with CSS, enough to run
-React and Vue as published on npm. A headless product, `nidium-server`, runs the same JS without a window.
+React and Vue as published on npm.
 
 This directory is the documentation for people (and agents) who **build applications** with nidium. It explains
 what exists, how it behaves, what it costs, and what doesn't exist. It doesn't cover the C++ code: see
@@ -26,7 +26,6 @@ what exists, how it behaves, what it costs, and what doesn't exist. It doesn't c
 | A UI: forms, lists, panels, documents, an app with React or Vue | the standard DOM, what an NML file gets by default | [The standard DOM](guide/dom/overview.md) |
 | A game, a visualization, a custom renderer | a `<canvas>` element, or native `Canvas` objects with 2D, WebGL or WebGPU contexts (`<application dom="none">`) | [Canvas and 2D](guide/graphics/canvas.md) |
 | A UI with a 3D view or a chart in it | the DOM, with a `<canvas>` element (same contexts as a native canvas) | [Canvas, video and audio](guide/dom/canvas-and-media.md) |
-| A server, a CLI tool, a network service | `nidium-server` | [nidium-server](guide/getting-started/server.md) |
 
 An application written with Vite (TypeScript, Vue single file components, JSX, React) is built into an NML file
 by `vite-plugin-nidium`: see [Building with Vite](guide/getting-started/vite.md).
@@ -71,7 +70,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 **Media** ([Audio](guide/media/audio.md), [Video](guide/media/video.md))
 
 - An audio graph on its own thread (sources, gain, delay, stereo enhancer, custom nodes and sources in JS), cubeb
-  output. One `AudioContext` per application, frontend only.
+  output. One `AudioContext` per application.
 - Video with FFmpeg: hardware decoding and GPU frames on macOS, synchronized to the sound, 10-bit and HDR.
 
 **Network and files** ([Network](guide/system/network.md), [Files and storage](guide/system/files.md))
@@ -88,7 +87,6 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [How nidium is designed](guide/concepts/architecture.md) | the design: loop, frames, canvases, composition, threads, GC, platforms |
 | [Performance](guide/concepts/performance.md) | rules and numbers |
 | [Coming from the browser](guide/getting-started/from-the-browser.md) | differences from a browser, API equivalents |
-| [nidium-server](guide/getting-started/server.md) | `nidium-server`: scripts, REPL, workers, daemon |
 | [Building with Vite](guide/getting-started/vite.md) | building an application with Vite and `vite-plugin-nidium` |
 | [Canvas and 2D](guide/graphics/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
 | [Text](guide/graphics/text.md) | `Paragraph`, `TextStyle`, fonts |

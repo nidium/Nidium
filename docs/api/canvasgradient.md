@@ -2,7 +2,6 @@
 title: CanvasGradient
 description: "A gradient, made by createLinearGradient() and createRadialGradient()"
 group: Canvas
-products: [frontend]
 ---
 
 # CanvasGradient

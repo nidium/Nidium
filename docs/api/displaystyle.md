@@ -2,7 +2,6 @@
 title: DisplayStyle
 description: "The style of an element of a DisplayTree: the kind of box it is, its layout, what it paints, its text"
 group: Style and display
-products: [frontend]
 ---
 
 # DisplayStyle

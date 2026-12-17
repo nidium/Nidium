@@ -2,7 +2,6 @@
 title: navigator
 description: "What the web has to describe a browser"
 group: Window
-products: [frontend]
 ---
 
 # navigator

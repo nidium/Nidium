@@ -8,9 +8,7 @@ Nidium only runs ES modules (`import` / `export`). There is no `require()`, no `
 
 ## Running a module
 
-- **Server**: the file given to the server is a module, whatever its extension: `nidium-server main.js` (or
-  `main.mjs`).
-- **Frontend**: a script of `<assets>` with `type="module"`, a file or an inline script:
+- **In an application**: a script of `<assets>` with `type="module"`, a file or an inline script:
 
 ```html
 <assets>
@@ -22,7 +20,7 @@ Nidium only runs ES modules (`import` / `export`). There is no `require()`, no `
 </assets>
 ```
 
-- **Anywhere**: `import()` works in every script, modules or not, and returns a promise of the module.
+- **In any script**: `import()` works in modules and in the others, and returns a promise of the module.
 
 ```javascript
 import("./lib/math.js").then((math) => console.log(math.add(1, 2)));
@@ -104,7 +102,7 @@ bundler that writes ES modules. `tools/vite-plugin-nidium` makes Vite write an a
 and its modules), TypeScript, JSX and the single file components of Vue included: see its `README.md`.
 
 `process.env.NODE_ENV`, that packages read to choose between their development and production builds, is
-`"development"` in the frontend unless the environment says otherwise.
+`"development"` unless the environment says otherwise.
 
 ## import.meta
 

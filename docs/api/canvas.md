@@ -2,7 +2,6 @@
 title: Canvas
 description: "What an application shows is a tree of canvases"
 group: Canvas
-products: [frontend]
 ---
 
 # Canvas

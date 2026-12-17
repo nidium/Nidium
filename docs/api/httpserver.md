@@ -2,7 +2,6 @@
 title: HTTPServer
 description: "Answers HTTP requests"
 group: Network
-products: [frontend, server]
 ---
 
 # HTTPServer

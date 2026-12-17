@@ -2,7 +2,6 @@
 title: DisplayTree
 description: "An interface made of nodes and styles, displayed in a canvas: elements that have a style, and texts, as a document describes them"
 group: Style and display
-products: [frontend]
 ---
 
 # DisplayTree
@@ -142,6 +141,6 @@ The node that displays what is at a point of the window, as it was at the last f
 canStyle(): boolean
 ```
 
-Whether trees can compute styles from stylesheets: nidium has a style engine (Stylo, which is a part of the frontend unless it was built with `-DNIDIUM_STYLO=OFF`).
+Whether trees can compute styles from stylesheets: nidium has a style engine (Stylo, which is a part of nidium unless it was built with `-DNIDIUM_STYLO=OFF`).
 
 - Returns: true when they can

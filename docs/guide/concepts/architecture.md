@@ -35,16 +35,11 @@ Blink. Its parts:
 | Audio, video | FFmpeg 9, cubeb | decoding (VideoToolbox on macOS), an audio graph, output |
 | Network | libapenetwork (nidium's), OpenSSL 4, c-ares | the event loop, timers, TCP, TLS, DNS |
 
-Two products share this core:
+An application is an `.nml` file: an XML file that lists its scripts and its styles and describes its first layout.
+nidium (`nidium.app` on macOS, `nidium` on Linux) opens its window and runs it. See
+[Your first application](../getting-started/first-application.md).
 
-- The **frontend** (`nidium.app` on macOS, `nidium` on Linux) opens a window and runs an `.nml` file: an XML
-  file that lists the scripts and styles of the application and describes its first layout.
-  See [Your first application](../getting-started/first-application.md).
-- The **server** (`nidium-server`) is headless and runs a JS file as an ES module, like Node.js does. It has
-  what isn't graphical: files, sockets, HTTP client and server, WebSocket, threads, the database. Audio and video
-  are frontend only. See [nidium-server](../getting-started/server.md).
-
-A frontend application is built in one of two ways:
+It is built in one of two ways:
 
 - **The standard DOM**, what an NML file gets by default. `document` is a DOM with HTML elements, CSS
   stylesheets, events and text fields: enough to run React 19 and Vue 3. It is written in JS on top of the native

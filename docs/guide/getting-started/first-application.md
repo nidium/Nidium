@@ -5,14 +5,13 @@ title: Your first application
 # Your first application
 
 How to run nidium, how an application is laid out on disk, what an NML file contains and in which order things
-run. Then three minimal applications: one with the standard DOM, one with native canvases, one for the server.
+run. Then two minimal applications: one with the standard DOM, one with native canvases.
 
 - [Running nidium](#running-nidium)
 - [The NML file](#the-nml-file)
 - [What runs when](#what-runs-when)
 - [A standard DOM application](#a-standard-dom-application)
 - [A native canvas application](#a-native-canvas-application)
-- [A server script](#a-server-script)
 - [Modules and npm packages](#modules-and-npm-packages)
 - [Debugging](#debugging)
 - [Shipping an application](#shipping-an-application)
@@ -25,14 +24,12 @@ From the root of a built checkout (see [building nidium](../misc/building.md)):
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml [arguments]    # macOS
 ./bin-linux/nidium path/to/index.nml [arguments]                        # Linux
-./bin/nidium-server script.js [arguments]                               # the server: the file is an ES module
-./bin/nidium-server -i                                                  # the server's REPL
 ```
 
-Without a file the frontend opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
+Without a file nidium opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
 (`[executable, file, ...arguments]`). Arguments starting with `-` aren't taken as files to open.
 
-The frontend reads its JavaScript framework (the DOM, the polyfills) from `src/Embed/` at run time: the executable
+nidium reads its JavaScript framework (the DOM, the polyfills) from `src/Embed/` at run time: the executable
 must stay in a directory at the root of the checkout (`bin/`), unless it was built with `NIDIUM_EMBED`, which packs
 `src/Embed` into it.
 
@@ -212,26 +209,10 @@ window.addEventListener("ready", () => {
 
 The canvas API (layout properties, events, 2D context, shaders) is in [Canvas and 2D](../graphics/canvas.md).
 
-## A server script
-
-```js
-// server.js: ./bin/nidium-server server.js
-const server = new HTTPServer("127.0.0.1", 8080);     // address to bind, port
-server.onrequest = (req, res) => {
-    console.log(req.method, req.url);
-    res.write("hello\n");
-    res.end();
-};
-console.log("listening on 8080");
-```
-
-The server process keeps running when the script ends: it's a server. A script that is done calls
-`process.exit(0)`. See [nidium-server](server.md) and [Network](../system/network.md) for the real API.
-
 ## Modules and npm packages
 
-- nidium only has ES modules: there is no `require()`, no `module.exports`. The file given to the server and a
-  `<script type="module">` are modules; `import()` works in any script.
+- nidium only has ES modules: there is no `require()`, no `module.exports`. A `<script type="module">`
+  is one; `import()` works in any script.
 - The native modules of nidium are imported by their name: `import OS, { platform } from "OS"`, `import DB from
   "DB"`, `import VM from "VM"`.
 - Packages are found in the `node_modules` directories of the importing file and its parents, through
@@ -246,7 +227,7 @@ Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/
 
 ## Debugging
 
-- `console.log()` and friends write to stdout (and to the console window of the frontend, when it's open).
+- `console.log()` and friends write to stdout (and to the console window of nidium, when it's open).
 - An exception nobody catches is printed with its stack. In a standard DOM application it first fires `error` (or
   `unhandledrejection`) on `window`.
 - `document.getFrameStats()` gives `{frames, drawn, partial, pixels, backdrops, mismatches}`: frames run and frames drawn.
@@ -256,7 +237,7 @@ Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/
 
 ## Shipping an application
 
-`tools/package.py frontend` builds a package of the frontend (in `build/package`). An executable built with
+`tools/package.py frontend` builds a package of nidium (in `build/package`). An executable built with
 `-DNIDIUM_EMBED=ON` carries `src/Embed` inside and runs from anywhere. Your application's files are read from its
 directory; nothing is bundled or minified for you, unless it's built with Vite ([Building with Vite](vite.md)).
 
@@ -266,7 +247,6 @@ directory; nothing is bundled or minified for you, unless it's built with Vite (
 - Classic scripts share their globals: use modules, or wrap each script in a block.
 - `document.body` is empty while the classic scripts of `<assets>` run: use a module script, or wait for
   `load`/`ready`.
-- The server doesn't exit by itself: call `process.exit()`.
 - A canvas added with `document.addToRootCanvas()` that no variable refers to is collected after a few seconds and
   disappears. Its own children are kept alive through it, as are the children of `document.canvas`.
 - There is no `fetch()` and no `XMLHttpRequest`: use `HTTP` ([Network](../system/network.md)).

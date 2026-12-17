@@ -19,8 +19,7 @@ If you are interested in contributing to nidium, open an issue on [GitHub](https
 
 ## Overview of nidium projects
 
-- **nidium** : Our main product, also known as **nidium Frontend** enable you to build graphical software with JavaScript. It expose various API including Canvas, WebGL, Audio, Timers, Sockets, Threading, Files, ...
-- **nidium server**: A version of nidium tailored for servers (headless nidium)
+- **nidium** : It enables you to build graphical software with JavaScript. It exposes various API including Canvas, WebGL, Audio, Timers, Sockets, Threading, Files, ...
 - **libnidiumcore**: A library for spidermonkey embedders with all the core features of nidium (Timers, Sockets, Threading, Files)
 - **libapenetwork**: A fast cross-platform async network library. This library is used as the main event loop of nidium.
 
@@ -38,19 +37,17 @@ $ cmake --build --preset debug
 $ ./bin-debug/nidium.app/Contents/MacOS/nidium
 ```
 
-Three presets are available :
+Two presets are available :
 
 - `release` : Optimized build, the executables are in `bin/`.
 - `debug` : Build nidium (and spidermonkey) in debug mode, the executables are in `bin-debug/`. When developping on nidium, you should always use this preset as it will help you to catch errors sooner.
 > Note : debug build result in increased binary size and reduced performance.
 
-- `server` : Only build nidium server.
 
 The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful one are :
 
 - `NIDIUM_ASAN` : Enable clang address sanitizer.
 - `NIDIUM_UNIT_TESTS` : Build the C++ unit-tests.
-- `NIDIUM_SERVER_NO_FORK` : Run the JavaScript in the main process of nidium server, to debug it.
 - `NIDIUM_EMBED` : Package the JavaScript files of `src/Embed/` in the executable.
 
 ## nidium directory structure
@@ -105,7 +102,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>src/Frontend/</code></td>
-         <td>Code related to nidium frontend (NML, Context, Application entrypoint for each OS)</td>
+         <td>Code related to the applications (NML, Context, Application entrypoint for each OS)</td>
     </tr>
     <tr>
           <td><code>src/Graphics/</code></td>
@@ -127,10 +124,6 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     <tr>
           <td><code>src/Net/</code></td>
          <td>Implementation of HTTP and WebSocket protocol (client & server) </td>
-    </tr>
-    <tr>
-          <td><code>src/Server/</code></td>
-         <td>Nidium server implementation</td>
     </tr>
     <tr>
           <td><code>src/libapenetwork/</code></td>

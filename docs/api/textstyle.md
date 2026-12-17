@@ -2,7 +2,6 @@
 title: TextStyle
 description: "How a part of a text is drawn: its font, its color, what is drawn on it and behind it"
 group: Text
-products: [frontend]
 ---
 
 # TextStyle

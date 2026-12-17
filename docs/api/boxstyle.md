@@ -2,7 +2,6 @@
 title: BoxStyle
 description: "What a box of CSS paints of itself: a background, round corners, borders, shadows, an outline"
 group: Canvas
-products: [frontend]
 ---
 
 # BoxStyle

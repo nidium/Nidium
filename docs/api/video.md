@@ -2,7 +2,6 @@
 title: Video
 description: "Video playing"
 group: Audio and video
-products: [frontend]
 ---
 
 # Video

@@ -2,7 +2,6 @@
 title: Audio
 description: "Plays, mixes and records sound"
 group: Audio and video
-products: [frontend]
 ---
 
 # Audio

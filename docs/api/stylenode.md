@@ -2,14 +2,13 @@
 title: StyleNode
 description: "A node of a tree that CSS selectors are matched against"
 group: Style and display
-products: [frontend, server]
 ---
 
 # StyleNode
 
 A node of a tree that CSS selectors are matched against.
 
-It has a name, an id, classes, attributes and states, and nothing else: what it stands for (a canvas, a row of a list, an element of a document) is yours to say. It needs no document, and exists in the frontend, in the server and in the threads.
+It has a name, an id, classes, attributes and states, and nothing else: what it stands for (a canvas, a row of a list, an element of a document) is yours to say. It needs no document, and exists in the threads too.
 
 A tree lasts as long as one of its nodes is kept.
 

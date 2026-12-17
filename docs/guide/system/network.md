@@ -5,8 +5,8 @@ title: Network
 # Network
 
 What an application uses to talk to the network: raw TCP and UDP sockets (`Socket`), an HTTP client (`HTTP`),
-an HTTP server (`HTTPServer`), a WebSocket client and server, and how TLS and DNS behave. All of them exist in
-both products (the frontend and `nidium-server`), as globals, and all are driven by the event loop: nothing
+an HTTP server (`HTTPServer`), a WebSocket client and server, and how TLS and DNS behave. All of them are
+globals, driven by the event loop: nothing
 blocks, every result comes back in a callback or an event.
 
 - [Overview](#overview)
@@ -228,7 +228,7 @@ redirections, 7 invalid certificate (the description says why, e.g. "self-signed
 |---|---|---|
 | `text/*`, `application/javascript`, `application/xml`, `*/*+xml`, `application/x-www-form-urlencoded` | `"string"` | the body as text |
 | `application/json`, `*/*+json` | `"json"` | the parsed value. A body that isn't JSON is given as it is: `"string"` |
-| `image/png`, `image/jpeg`, `image/webp`, `image/gif` (frontend only) | `"image"` | an `Image` (`"binary"` when it can't be decoded) |
+| `image/png`, `image/jpeg`, `image/webp`, `image/gif` | `"image"` | an `Image` (`"binary"` when it can't be decoded) |
 | anything else, or none | `"binary"` | an `ArrayBuffer` |
 
 Text is UTF-8 (what isn't becomes U+FFFD) unless the `Content-Type` says `charset=iso-8859-1` (or `latin1`,
@@ -275,7 +275,7 @@ server.onrequest = (req, res) => {
 
 | Option | Meaning |
 |---|---|
-| `reusePort` | sets `SO_REUSEPORT`, so that several processes can listen on the same port: what the workers of `nidium-server -w N` need (see [nidium-server](../getting-started/server.md)). On Linux the kernel spreads the connections over them; on macOS one process gets them all |
+| `reusePort` | sets `SO_REUSEPORT`, so that several processes can listen on the same port. On Linux the kernel spreads the connections over them; on macOS one process gets them all |
 | `binary` | `true`: `req.data` is an `ArrayBuffer` instead of a string |
 | `maxBodySize` | the biggest body of a request, in bytes: 64 MB by default. Bigger is answered 413 |
 | `timeout` | milliseconds a client can stay silent (between two requests, or in the middle of one) before its connection is closed: 10000 by default, 0 for no limit |

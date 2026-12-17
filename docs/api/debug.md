@@ -2,7 +2,6 @@
 title: Debug
 description: "Writes values as bytes, and reads them back."
 group: Essentials
-products: [frontend, server]
 ---
 
 # Debug

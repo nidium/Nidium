@@ -2,7 +2,6 @@
 title: Events
 description: "What every object that fires events has, and what their listeners are given."
 group: Essentials
-products: [frontend, server]
 ---
 
 # Events

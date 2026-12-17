@@ -51,6 +51,8 @@ UNDOCUMENTED = {
     "AudioContext": {"load"},                                  # throws "Not implemented"
     "CanvasRenderingContext2D": {"shadow", "onerror"},         # do nothing
     "console": {"lazylog", "timeStamp"},
+    # what is about nidium-server, which the documentation leaves out for now
+    "process": {"workerId", "setSignalHandler", "shutdown"},
     "document": {"readyState"},                          # set by preload.js, for the scripts that look at it
     "GPU": {"wgslLanguageFeatures"},                           # the one of the specification
     "GPUQueue": {"label", "onSubmittedWorkDone", "submit", "writeBuffer", "writeTexture"},

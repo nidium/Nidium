@@ -2,7 +2,6 @@
 title: BackgroundEffect
 description: "What is drawn behind a canvas: the window that is under it, blurred or with other colors, a shader, or a shader that reads what is under"
 group: Canvas
-products: [frontend]
 ---
 
 # BackgroundEffect

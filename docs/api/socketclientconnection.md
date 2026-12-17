@@ -2,7 +2,6 @@
 title: SocketClientConnection
 description: "A connected client"
 group: Network
-products: [frontend, server]
 ---
 
 # SocketClientConnection

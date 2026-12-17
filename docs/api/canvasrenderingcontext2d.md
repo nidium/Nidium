@@ -2,7 +2,6 @@
 title: CanvasRenderingContext2D
 description: "Draws on a canvas, as the 2D context of the web does, with additions: fragment shaders, round corners, the shadows and the borders of CSS, paragraphs"
 group: Canvas
-products: [frontend]
 ---
 
 # CanvasRenderingContext2D

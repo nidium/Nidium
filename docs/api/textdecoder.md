@@ -2,7 +2,6 @@
 title: TextDecoder
 description: "Decode UTF-8 bytes (an ArrayBuffer or a typed array) to a string"
 group: Essentials
-products: [frontend, server]
 ---
 
 # TextDecoder

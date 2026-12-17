@@ -2,7 +2,6 @@
 title: window
 description: "The window of the application, which is also the global object: window.setSize() is setSize()"
 group: Window
-products: [frontend]
 ---
 
 # window

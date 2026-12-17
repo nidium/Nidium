@@ -2,7 +2,6 @@
 title: CanvasGLProgram
 description: "The program of a shader put on a canvas, given by CanvasRenderingContext2D.attachFragmentShader()"
 group: Canvas
-products: [frontend]
 ---
 
 # CanvasGLProgram

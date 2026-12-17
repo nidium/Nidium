@@ -2,7 +2,6 @@
 title: AudioInput
 description: "A microphone opened by Audio.openInput()"
 group: Audio and video
-products: [frontend]
 ---
 
 # AudioInput

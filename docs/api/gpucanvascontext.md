@@ -2,7 +2,6 @@
 title: GPUCanvasContext
 description: "The WebGPU context of a canvas: what getContext(\"webgpu\") gives, for a Canvas or a <canvas>"
 group: WebGL and WebGPU
-products: [frontend]
 ---
 
 # GPUCanvasContext

@@ -2,7 +2,6 @@
 title: HTTPServerResponse
 description: "Object for handling HTTP response"
 group: Network
-products: [frontend]
 ---
 
 # HTTPServerResponse

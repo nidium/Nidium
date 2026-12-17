@@ -4,10 +4,10 @@ title: Window and input
 
 # Window and input
 
-This page covers what the frontend gives every application around its canvases: the `window` object
+This page covers what nidium gives every application around its canvases: the `window` object
 (the global object: size, title, frames, dialogs, notifications, keyboard, text input, mouse, files
 dropped on the window), the native `document` object (fonts, frame statistics, the clipboard, reading the
-window back), the `Image` class, and the environment variables that change how the frontend runs. It
+window back), the `Image` class, and the environment variables that change how nidium runs. It
 describes the native objects, which an application with `<application dom="none">` has as they are. In a
 standard application (the default) the global object becomes a DOM `Window`, `document` a DOM `Document` (the native functions below are copied onto it), and
 `Image` is `HTMLImageElement`: input arrives there as DOM events, see [The standard DOM](../dom/overview.md).
@@ -253,8 +253,6 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_WEBGL_DEBUG` | Prints each WebGL error when it happens ([WebGL](webgl.md)). |
 | `NIDIUM_MODULE_PATH` | Directories (separated by `:`) where `import` also looks for packages ([Globals and threads](../system/system.md#modules)). It was `NIDIUM_REQUIRE_PATH` before December 2026. |
 | `NIDIUM_VERBOSITY` | Log level of the network library (a number). |
-
-`NIDIUM_NO_INCREMENTAL_GC`, `NIDIUM_MODULE_PATH` and `NIDIUM_VERBOSITY` are also read by `nidium-server`.
 
 ## Pitfalls
 

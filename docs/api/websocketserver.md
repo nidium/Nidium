@@ -2,7 +2,6 @@
 title: WebSocketServer
 description: "A WebSocket server."
 group: Network
-products: [frontend, server]
 ---
 
 # WebSocketServer

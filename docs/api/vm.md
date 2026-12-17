@@ -2,7 +2,6 @@
 title: VM
 description: "Runs JavaScript given as a string"
 group: Essentials
-products: [frontend, server]
 ---
 
 # VM
