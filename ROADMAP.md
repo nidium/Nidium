@@ -150,9 +150,10 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
 - **One engine for the styles and the display: Stylo, native, without the DOM** (decided by the user, 2026-12-17: one
   implementation, as much native code as possible, and none of it knowing the DOM, so that an application without it
-  has all of it). It's what a document gets on macOS since that day (`Graphics/DisplayTree`, `display-stylo.js`);
+  has all of it). It's what a document gets since that day, on macOS and on Linux (`Graphics/DisplayTree`, `display-stylo.js`);
   `NIDIUM_DISPLAY=js` is the way back. Next, in this order:
-  - Linux: build the host there (`NIDIUM_STYLO` is off, never tried), then make it the default.
+  - Linux on a real machine: only tried in a virtual one (Ubuntu arm64, Xvfb), where it passes what it passes on
+    macOS.
   - Remove what it replaces: most of `cascade.js`, the boxes and the texts of `display.js`, `display-native.js`,
     `JSStylo.cpp`. What `display.js` still draws for it (fields, images, scrolling, the layers of a background) is to
     become native first, as a part of the display tree: an application without the DOM has none of it.
@@ -204,10 +205,6 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   `<canvas>`, text fields).
 
 ## Input
-
-- **A slow scroll doesn't move on a display with one pixel per point** (found 2026-12-17, not looked at). Two checks of
-  `tests/dom/run.sh display` fail there, and pass on a Retina one: ten scrolls of 0.4 point give 0 and not 4
-  ("a slow drag adds up"), and a gesture with its momentum 12 and not 16.
 
 - **The bounce at the ends of what scrolls** (next: the user asked for it after the rest, 2026-12-11). Scrolling
   is the one of the system but for the rubber band: at an end a canvas stops dead (`CanvasHandler::scroll()`
@@ -291,7 +288,7 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   buttons after a resize or the full screen, and the two presses that zoom (they are AppKit's).
 
 - **Linux** (in progress, 2026-12-11). Both products build and run on Ubuntu 26.04 arm64 (an OrbStack
-  machine, see Build in CLAUDE.md): the 133 server tests pass, and 298 of the 308 frontend ones under
+  machine, see Build in CLAUDE.md): the 197 server tests pass, and 394 of the 404 frontend ones (2026-12-17) under
   Xvfb with the OpenGL of Mesa (llvmpipe). Left:
   - The frontend failures but the two known ones: `WebGL points & lines` (an INVALID_VALUE of the core
     profile), `WebGL contexts` (an edge of a resized canvas), `WebGL names of the shader variables` (a
@@ -300,9 +297,9 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
     ones): the bottom of the window is magenta instead of white, and every frame is drawn when nothing
     changed. These come from the three WebGL ones, which leave their canvas in the window when they fail:
     without the tests of WebGL and of the shaders they pass (2026-12-14).
-  - `tests/dom/run.sh display`: 162 of 178. The text fields are tested with the keys of macOS (cmd), the
-    editing code uses ctrl elsewhere; the fonts differ (Menlo, the height of a line); a hover event and
-    two pixels to look at.
+  - `tests/dom/run.sh display`: 191 of 196 (2026-12-17). The fonts differ (Menlo, the height of a line), a hover
+    event and a pixel of a bitmap to look at. The other suites of `tests/dom` pass as on macOS, but three-scene (no
+    WebGPU there).
   - Not tried: a real desktop (only Xvfb, and Wayland in a headless weston: a window manager, a GPU
     driver, an input method), the sound (cubeb with PulseAudio or ALSA), video decoding by the hardware
     (VAAPI is disabled), x86_64, packages. GIF images aren't decoded (Skia's decoder is wuffs, not built;

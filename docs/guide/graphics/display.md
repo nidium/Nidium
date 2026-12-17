@@ -7,7 +7,7 @@ title: The display tree
 `DisplayTree`, `DisplayNode` and `DisplayStyle` make an interface the way a document describes one: elements
 that have a style, and texts. Nidium makes the boxes of it (the canvases, their layout with Yoga, the
 paragraphs of the text, what each box paints) and keeps them up to date when the tree changes, without any
-JS at each frame. It's what [the DOM](../dom/overview.md) displays with on macOS, and it knows nothing of it. A style is an object you make, or comes [from a stylesheet](#with-stylesheets).
+JS at each frame. It's what [the DOM](../dom/overview.md) displays with, and it knows nothing of it. A style is an object you make, or comes [from a stylesheet](#with-stylesheets).
 
 ```js
 const tree = new DisplayTree(canvas);             // what tree.root has is displayed in this canvas
@@ -34,7 +34,7 @@ tree.root.appendChild(node);
 
 ## With stylesheets
 
-When nidium has a style engine (`DisplayTree.canStyle()`: Stylo, a part of nidium on macOS unless it was built
+When nidium has a style engine (`DisplayTree.canStyle()`: Stylo, a part of nidium unless it was built
 with `-DNIDIUM_STYLO=OFF`), the tree computes the styles itself from CSS, and no `DisplayStyle` is made:
 
 ```js

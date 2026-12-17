@@ -56,7 +56,7 @@ const UA = 0, AUTHOR = 1;
     the matching gives back.
 */
 /*
-    Where nidium has Stylo (DisplayTree.canStyle() : on macOS), its display tree computes the styles itself,
+    Where nidium has Stylo (DisplayTree.canStyle()), its display tree computes the styles itself,
     from the stylesheets and what display-stylo.js tells it of each element. The engine below is then
     passive : it keeps the stylesheets, tells who displays the document what it's told, and neither matches,
     queues nor keeps nodes.

@@ -364,16 +364,30 @@ endif()
 if(NIDIUM_FRONTEND AND NIDIUM_STYLO)
     set(stylo_host ${CMAKE_SOURCE_DIR}/tools/stylo-host)
     set(stylo_cargo "--release --locked --manifest-path '${stylo_host}/Cargo.toml'")
+    set(stylo_library target/release/libnidium_stylo.a)
+    set(stylo_private)
+    if(NOT APPLE)
+        # SpiderMonkey has the standard library of Rust too, and the linkers of Linux refuse a symbol that is there
+        # twice (the one of macOS keeps the first) : what isn't the C interface is made local to this library
+        set(stylo_library target/release/libnidium_stylo_c.a)
+        set(stylo_private
+            "ld -r --whole-archive target/release/libnidium_stylo.a -o target/release/nidium_stylo.o"
+            "objcopy --wildcard --keep-global-symbol='nstylo_*' target/release/nidium_stylo.o"
+            "rm -f ${stylo_library}"
+            "ar rcs ${stylo_library} target/release/nidium_stylo.o"
+            "rm target/release/nidium_stylo.o")
+    endif()
     nidium_dependency(stylo-host VERSION 1660a7f
         FETCH "mkdir -p target"
         BUILD "cargo fetch --locked --manifest-path '${stylo_host}/Cargo.toml'"
               "cargo rustc ${stylo_cargo} --lib --crate-type staticlib --target-dir target"
+              ${stylo_private}
         # One unit for the whole library : what the C interface doesn't reach isn't kept. The executable exports
         # its symbols (-rdynamic, for the native modules), so its linker would keep everything : 13.7 MB of the
         # executable without this, 7 with.
         ENV CARGO_PROFILE_RELEASE_LTO=fat
         WATCH ${stylo_host}/src ${stylo_host}/Cargo.toml ${stylo_host}/Cargo.lock
-        LIBRARIES target/release/libnidium_stylo.a)
+        LIBRARIES ${stylo_library})
     if(NOT APPLE)
         target_link_libraries(dep::stylo-host INTERFACE ${CMAKE_DL_LIBS} -lpthread -lm)
     endif()
