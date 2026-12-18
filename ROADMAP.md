@@ -367,12 +367,13 @@ Goal and scope are in `notes/dom.md`: what React and Vue need, not a browser.
   thing to know is whether it's fast enough for the applications without its compilers.
 - **Android** (on hold). Its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - **Intel macs** (later). Not tested since the port.
-- **Packages and releases** (next: the first runs). Nothing of `.github/workflows/build.yml` ran on GitHub
-  yet. Never run at all: the Finder step of `create-dmg` (the layout of the window of the `.dmg`), a
-  signature with a Developer ID, a notarization (`tools/package.py --sign --notarize`: only the hardened
-  runtime and the entitlements were tried, with ad hoc signatures), the job that drafts a release, and
-  the frontend on a macOS runner (its tests run there in a hidden window). The CI doesn't run the
-  suites that need the tests server. Only the frontend is built and released: nidium-server isn't.
+- **Packages and releases** (next: the secrets, then a first tag). The builds, the tests, the packages and
+  the distributions ran on GitHub (2026-12-18: 31 minutes for Linux and 48 for macOS without a cache, 6
+  for Linux with one). Never run at all: a signature with a Developer ID, a notarization
+  (`tools/package.py --sign --notarize`: only the hardened runtime and the entitlements were tried, with
+  ad hoc signatures), and the job that drafts a release: the five `MACOS_*` secrets aren't set. Not
+  looked at: the `.dmg` a runner makes (the Finder step of `create-dmg`, the layout of its window). The
+  CI doesn't run the suites that need the tests server. Only the frontend is built and released: nidium-server isn't.
 - **The Linux of a release** (to decide: how old). It's built on Ubuntu 22.04 (`tools/ci/linux-env.sh`), so
   it needs glibc 2.35: Ubuntu 22.04, Debian 12, Fedora 36, RHEL 10 and what came after them. RHEL 9 and
   its clones (glibc 2.34: three symbols short, `hypot()`, `hypotf()` and the `_dl_find_object()` of the

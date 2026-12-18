@@ -67,8 +67,7 @@ push to master, each pull request (but the ones that only change markdown or `do
 on Linux x86_64, in a container of Ubuntu 22.04 (see the Linux of a release, in [platforms.md](platforms.md)). Only the frontend: nidium-server is neither built nor released there (decided
 2026-12-18; `tools/package.py server` still makes its package by hand). The frontend runs the suites
 that need no tests server, `Paragraph.js`, `Layout.js`, `ImageFormats.js` and the native module of the
-tests (one suite per process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS,
-which no runner ran yet), and `tests/dom/run.sh interact` on Linux; it's packaged with `tools/package.py
+tests (one suite per process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS), and `tests/dom/run.sh interact` on Linux; it's packaged with `tools/package.py
 frontend --from bin`, and what was packaged (stripped, hardened) runs two suites again: the `.dmg` and the
 `.run` are the artifacts of the run (14 days; 90 for a tag). A job in a container is root, and the tests
 of Linux run as a `ci` user (`runuser`): see what root does to them in the x86_64 container, below.
