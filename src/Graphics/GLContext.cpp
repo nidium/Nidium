@@ -6,6 +6,7 @@
 #include "Graphics/GLContext.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "Core/Utils.h"
 
@@ -80,9 +81,20 @@ void GLContext::createInterface()
         The functions SDL finds for the context it made : GLX with X11 and
         EGL with Wayland, where the native interface of Skia is only built
         for one of them.
+
+        Skia also asks for eglQueryString(), to read the extensions of EGL
+        when it gets one. GLX (through libglvnd) never says that it doesn't
+        know a name : it makes a function for it, which does nothing and
+        returns what the register had. On x86_64 that was a pointer Skia
+        then read (a crash when the first context is made); on arm64 it was
+        the display given, null. The functions of EGL are only the ones of a
+        context of EGL.
     */
     m_NativeInterface = GrGLMakeAssembledInterface(
         nullptr, [](void *, const char name[]) -> GrGLFuncPtr {
+            if (strncmp(name, "egl", 3) == 0 && !SDL_EGL_GetCurrentDisplay()) {
+                return nullptr;
+            }
             return SDL_GL_GetProcAddress(name);
         });
 #else
