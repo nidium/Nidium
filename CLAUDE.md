@@ -98,17 +98,23 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   - OpenSSL is configured without what TLS doesn't use (`no-quic`, `no-sm2`...: the list of
     `cmake/Dependencies.cmake`).
   To see where the bytes are: link with `-Wl,-map,file` and add the sizes of the symbols per archive.
+  Link time optimization is only in the host of Stylo. For nidium's own code alone (ThinLTO, measured on
+  macOS) the executable is 0.45 MB bigger: nothing to gain without the engines built for it too.
 - CI (`.github/workflows/build.yml`, GitHub Actions: the repository is public, so its hosted runners are
   free and without a limit of minutes, the Apple Silicon ones included; 20 jobs at once, 5 of macOS): each
   push to master, each pull request (but the ones that only change markdown or `docs/`) and each tag
   `v*` builds the `release` preset with `-DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF` on `macos-26` (arm64) and
-  `ubuntu-26.04` (x86_64). Only the frontend: nidium-server is neither built nor released there (decided
+  on Linux x86_64, in a container of Ubuntu 22.04 (see the Linux of a release, below). Only the frontend: nidium-server is neither built nor released there (decided
   2026-12-18; `tools/package.py server` still makes its package by hand). The frontend runs the suites
-  that need no tests server, `Paragraph.js`, `Layout.js` and the native module of the tests (one suite
-  per process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS, which no runner
-  ran yet), and `tests/dom/run.sh interact` on Linux; it's packaged with `tools/package.py frontend
-  --from bin`, and what was packaged (stripped, hardened) runs two suites again: the `.dmg` and the
-  `.run` are the artifacts of the run (14 days; 90 for a tag).
+  that need no tests server, `Paragraph.js`, `Layout.js`, `ImageFormats.js` and the native module of the
+  tests (one suite per process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS,
+  which no runner ran yet), and `tests/dom/run.sh interact` on Linux; it's packaged with `tools/package.py
+  frontend --from bin`, and what was packaged (stripped, hardened) runs two suites again: the `.dmg` and the
+  `.run` are the artifacts of the run (14 days; 90 for a tag). A job in a container is root, and the tests
+  of Linux run as a `ci` user (`runuser`): see what root does to them in the x86_64 container, below.
+  The `distributions` job then unpacks the `.run` in the containers of other distributions (Debian 12,
+  Ubuntu 24.04 and 26.04, Fedora, AlmaLinux 10, openSUSE Tumbleweed, Arch) and runs
+  `tools/ci/linux-distro-test.sh` there; a release waits for it.
   For a tag, or a run started by hand with `sign`, the packages of macOS are signed and notarized with
   the secrets of the repository (`MACOS_CERTIFICATE`, the `.p12` in base64, `MACOS_CERTIFICATE_PASSWORD`,
   `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER`: the top of the file says what each
@@ -118,10 +124,10 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   build again what changed. The commands of the dependencies have the number of processors (`make -j`), so
   a cache is only good for runners of the same size. A dependency that fails leaves its logs as an artifact.
 - Linux (Ubuntu 26.04 arm64, clang 21): the packages are `build-essential clang lld llvm libclang-dev cmake
-  ninja-build python3 pkg-config git curl m4 rustc cargo libgtk-3-dev libnotify-dev libx11-dev libxext-dev
-  libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libfontconfig-dev
-  libfreetype-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpng-dev
-  libjpeg-dev libwebp-dev`, and `cargo install cbindgen` (SpiderMonkey wants 0.29.4 or later, Ubuntu has 0.29.2).
+  ninja-build python3 pkg-config git curl m4 rustc cargo libgtk-3-dev libx11-dev libxext-dev
+  libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev
+  libdecor-0-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev
+  libasound2-dev libpulse-dev` (without the two of Wayland SDL has no Wayland driver), and `cargo install cbindgen` (SpiderMonkey wants 0.29.4 or later, Ubuntu has 0.29.2).
   On the Mac the Linux build runs in the `ubuntu` machine of OrbStack (`orb -m ubuntu <command>`), on the sources
   of this tree (the machine sees `/Users`), with its own build and dependency directories on its disk, and the
   executables in `bin-linux/` (ignored by `.git/info/exclude`):
@@ -133,9 +139,28 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-  is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 389 of the 399 frontend ones
+  is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 394 of the 403 frontend ones
   (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
   `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 212 of 217 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+- The Linux of a release has to run on other distributions than the one that built it (2026-12-18). What
+  nidium is made of is in the executable, the C++ library included (`-static-libstdc++ -static-libgcc`,
+  and `--as-needed`: `nidium_executable_exports()`), and libpng, libjpeg-turbo and libwebp, which nidium
+  builds for Skia (`libjpeg.so.8` only exists on Debian and Ubuntu). It asks the system for libc, libm,
+  GTK 3 with GLib, fontconfig, FreeType and libGL (nidium's own OpenGL calls and the GLX of Skia), and
+  loads the rest when it's needed: X11, Wayland and libdecor (SDL), PulseAudio or ALSA (cubeb), ICU for
+  the line breaks (any version; without it a message and no window, `Paragraph.cpp`), libnotify at the
+  first notification (`Interface/linux/System.cpp`). `readelf -d bin/nidium | grep NEEDED` is the check
+  after adding a dependency: a library that isn't everywhere is built in or loaded, never linked.
+  An executable needs the glibc it was built with or a later one (`objdump -T bin/nidium | grep -o
+  "GLIBC_[0-9.]*" | sort -V | tail -1`): a release is built in a container of Ubuntu 22.04 (glibc 2.35),
+  where `tools/ci/linux-env.sh` installs the compilers that distribution doesn't have (clang 21 from
+  apt.llvm.org, rustup, cmake from pip; the C++ headers are the ones of GCC 12). Nothing of nidium may
+  call what glibc got after 2.35 (`strlcpy()` is 2.38: the build there fails). `tools/ci/linux-distro-test.sh
+  NIDIUM TESTS` runs an executable in the container of another distribution (`docker run --rm -v ...
+  debian:12 sh .../linux-distro-test.sh ...`): passed on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13,
+  Fedora 45, openSUSE Tumbleweed and AlmaLinux 10 (Xwayland in a headless mutter: RHEL 10 has no Xvfb).
+  AlmaLinux 9 (glibc 2.34) doesn't run it (`ROADMAP.md`). The job of the CI was replayed step by step in
+  such a container, x86_64 and emulated: 65.0 MB stripped, a `.run` of 25.4 MB.
 - x86_64 (2026-12-18) was built and run in a container of OrbStack, emulated (`docker run --platform
   linux/amd64 ubuntu:26.04`, the sources mounted read only, the build and the dependencies in a volume; `nasm`
   is needed for FFmpeg, `xxd` for `NIDIUM_EMBED`): 20 minutes for everything on 18 cores. What is the
@@ -195,7 +220,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 189 server tests pass, and 422 of the 424 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 189 server tests pass, and 426 of the 428 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -712,10 +737,11 @@ as URL of a GitHub archive, only a commit.
 | cubeb-coreaudio-rs | 840f69c | the macOS backend of cubeb, in Rust: the commit cubeb has as a submodule (`git ls-tree <commit> src/` in cubeb gives it), to update with it |
 | PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
+| libpng, libjpeg-turbo, libwebp | 1.6.59, 3.2.2, 1.6.0 | Linux only, static, for the codecs of Skia (CoreGraphics decodes on macOS) |
 
 Not updated: rapidxml 1.13. libcoroutine, basekit and zita-resampler were removed with the coroutines of the audio
 sources (swresample resamples). giflib, gperftools, jemalloc, breakpad and the Android SDK aren't dependencies
-anymore (unused or dead recipes), libnotify is the one of the system (Linux).
+anymore (unused or dead recipes), libnotify is the one of the system, loaded when a notification is sent (Linux).
 
 - OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
   key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
@@ -844,8 +870,8 @@ headers from its root (`"include/core/SkCanvas.h"`).
   in the textures Skia makes of the 10 bits videos (`VUID-vkCmdCopyBufferToImage-pRegions-00173`, llvmpipe).
   The tests that fail are the ones of the shaders of a canvas, and the ones after them that find what they left.
 - Images are decoded by CoreGraphics on macOS (`Image::CreateFromEncoded`) and PNG are encoded by it
-  (`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg and libwebp of the system
-  (no GIF), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
+  (`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg-turbo and libwebp, which nidium builds
+  (no GIF; `tests/jsunittest/ImageFormats.js` decodes one file of each), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
 - Text: `Graphics::Paragraph` is the rich text of Skia (skparagraph: styles, line breaking, bidi, fonts with fallback,
   placeholders, shaped by HarfBuzz), exposed to JS as `Paragraph` and `TextStyle` (`Binding/JSParagraph.cpp`,
   documented in `docs/api/paragraph.md`, tested by `tests/jsunittest/Paragraph.js`). `ctx.drawParagraph()` draws
