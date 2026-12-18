@@ -52,8 +52,8 @@ Tests.register("Paragraph lines", function() {
     Assert.equal(lines.length, 6 * 7, "start, end, left, top, width, height and baseline of each line");
     Assert.equal(lines[0], 0);
     Assert.equal(lines[7], 4, "The second line starts after 'one '");
-    Assert.equal(lines[7 + 3], 30, "under the first one");
-    Assert.equal(lines[5], 30);
+    near(lines[7 + 3], 30, "under the first one");
+    near(lines[5], 30, "The height of a line");
     Assert(lines[6] > 15 && lines[6] < 30, "The baseline is in the line");
     Assert.equal(p.baseline, lines[6]);
 });
@@ -162,7 +162,8 @@ Tests.register("Paragraph characters", function() {
     Assert.equal(p.cluster(1).slice(0, 2).join(","), "0,2", "A letter and its accent");
     Assert.equal(p.cluster(3).slice(0, 2).join(",") + "," + p.cluster(3)[4], "3,4,0", "A line feed has no width");
     near(p.caret(3)[0], p.caret(2)[0] + p.cluster(2)[4], "The caret before it is after the last character of the line");
-    Assert.equal(p.caret(4).join(","), "0,30,30", "The caret after it starts the next line");
+    // The top of a line is a sum of floats : 30.000002 with some fonts
+    Assert.equal(p.caret(4).map(Math.round).join(","), "0,30,30", "The caret after it starts the next line");
 });
 
 Tests.register("Paragraph styles", function() {
