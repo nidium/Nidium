@@ -47,20 +47,33 @@ jobs:
         include:
           # test : what runs a suite of tests/jsunittest, from there. On macOS in a window that
           # is never shown, on Linux in a display that isn't one (with the OpenGL of Mesa)
+          #
+          # Linux is built in a container of Ubuntu 22.04, whatever the runner is : an executable
+          # runs with the C library it was built with and the later ones (glibc 2.35 there, so
+          # the distributions of 2022 and after). tools/ci/linux-env.sh installs the compilers,
+          # which that distribution doesn't have, and the `distributions` job runs what was
+          # packaged on a few others. A job is root in a container, and the tests aren't : root
+          # really changes its user when a test asks (process.setOwner()).
           - name: macOS arm64
             runner: macos-26
+            system: macos-26
             artifact: nidium-macos-arm64
             test: >-
               env NIDIUM_HIDDEN_WINDOW=1 "$GITHUB_WORKSPACE/bin/nidium.app/Contents/MacOS/nidium"
               unittests.nml -ApplePersistenceIgnoreState YES --frontend
           - name: Linux x86_64
             runner: ubuntu-26.04
+            container: ubuntu:22.04
+            system: ubuntu-22.04
             artifact: nidium-linux-x86_64
             test: >-
+              runuser -u ci -- env HOME=/home/ci
               xvfb-run -a -s "-screen 0 1600x1000x24" "$GITHUB_WORKSPACE/bin/nidium"
               unittests.nml --frontend
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    # Nothing for macOS : no container
+    container: ${{ matrix.container }}
     timeout-minutes: 180
     env:
       NIDIUM_MUTE: 1
@@ -68,6 +81,13 @@ jobs:
       SIGN: ${{ (github.ref_type == 'tag' || inputs.sign == true) && secrets.MACOS_CERTIFICATE != '' }}
 
     steps:
+      # Without git the sources would come as an archive, without the submodule
+      - name: git
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends git ca-certificates
+
       - uses: actions/checkout@v7
         with:
           submodules: recursive
@@ -81,17 +101,13 @@ jobs:
               exit 1
           fi
 
-      # cmake, ninja, python, rust and Xcode come with the runners
-      - name: Packages
+      # cmake, ninja, python, rust and Xcode come with the runner of macOS
+      - name: Compilers and packages
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends \
-            clang lld llvm libclang-dev ninja-build pkg-config m4 nasm xxd \
-            libgtk-3-dev libnotify-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
-            libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libfontconfig-dev libfreetype-dev \
-            libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev \
-            libpng-dev libjpeg-dev libwebp-dev xvfb libgl1-mesa-dri
+          sh tools/ci/linux-env.sh
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
 
@@ -113,8 +129,8 @@ jobs:
           path: |
             build/deps
             ~/.cargo/bin/cbindgen
-          key: deps-${{ matrix.runner }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('cmake/**', 'patch/**', 'tools/mozjs/**', 'tools/dawn/**', 'tools/stylo-host/src/**', 'tools/stylo-host/Cargo.*') }}
-          restore-keys: deps-${{ matrix.runner }}-${{ steps.toolchain.outputs.id }}-
+          key: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('cmake/**', 'patch/**', 'tools/mozjs/**', 'tools/dawn/**', 'tools/stylo-host/src/**', 'tools/stylo-host/Cargo.*') }}
+          restore-keys: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-
 
       - name: cbindgen
         run: command -v cbindgen || cargo install --locked cbindgen
@@ -148,6 +164,11 @@ jobs:
       - name: Build
         run: cmake --build --preset release --target all hello-module
 
+      # The tests write next to themselves
+      - name: Tests of somebody who isn't root
+        if: runner.os == 'Linux'
+        run: chown -R ci tests
+
       # The suites that need no tests server, and pass with the OpenGL of Mesa
       - name: Tests without network
         working-directory: tests/jsunittest
@@ -155,14 +176,16 @@ jobs:
         run: |
           for suite in Global/Global_load.js File/File.js Process/process.js Thread.js \
                        JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js VM.js Paragraph.js Layout.js \
-                       Modules/Modules_libHello.js; do
+                       ImageFormats.js Modules/Modules_libHello.js; do
               ${{ matrix.test }} --file=$suite
           done
 
       # What somebody who uses a document does, with the OpenGL of Mesa and no display
       - name: Tests of the DOM
         if: runner.os == 'Linux'
-        run: NIDIUM=bin/nidium xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
+        run: >-
+          runuser -u ci -- env HOME=/home/ci NIDIUM=bin/nidium
+          xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
 
       # The certificate goes in a keychain of its own, which ends with the runner
       - name: Developer ID
@@ -216,10 +239,48 @@ jobs:
           retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
 
   # The packages of a tag, as a release to look at and publish by hand
+  # What was packaged for Linux, on other distributions than the one it was built on : each
+  # installs what a desktop has (GTK 3, OpenGL, ICU, fonts) and runs a few suites, so a
+  # library the executable asks for and a distribution doesn't have fails here, not at
+  # somebody's.
+  distributions:
+    name: Runs on ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-26.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - "debian:12"
+          - "ubuntu:24.04"
+          - "ubuntu:26.04"
+          - "fedora:latest"
+          - "almalinux:10"
+          - "opensuse/tumbleweed"
+          - "archlinux:latest"
+    steps:
+      # Without git in the image : an archive of the sources, which is enough for the tests
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: nidium-linux-x86_64
+          path: package
+
+      # The installer asks whether its license is accepted, then where to install : only
+      # what it carries is taken out
+      - name: Unpack
+        run: echo y | sh package/Nidium_*.run --noexec --nox11 --target "$RUNNER_TEMP/nidium"
+
+      - name: Run
+        run: sh tools/ci/linux-distro-test.sh "$RUNNER_TEMP/nidium/dist/nidium" "$PWD/tests"
+
   release:
     name: Draft of the release
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, distributions]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
