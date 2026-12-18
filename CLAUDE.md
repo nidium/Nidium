@@ -31,7 +31,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   graphical dependency), `sanitize` and `sanitize-frontend` (see Tests). The builds are independent, all can be built
   at any time.
 - Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
-  `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`.
+  `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`, `NIDIUM_ICU_LOCALES`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
   some of its files depend on `NIDIUM_PRODUCT_FRONTEND`.
@@ -58,13 +58,58 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - `tools/package.py frontend|server` builds a package in `build/package`; `--from bin` packages a build that
   exists (configured with `-DNIDIUM_EMBED=ON`, its executables are stripped in place). The `.dmg` is made by
   `tools/installer/osx/create-dmg`, whose AppleScript asks the Finder for the layout of the window: without
-  it (no session) the image is made anyway, without background nor places for its icons.
+  it (no session) the image is made anyway, without background nor places for its icons. A package is named
+  after the tag of its commit (`Nidium_frontend_1.2.3_Darwin_arm64.dmg`), after the date and the commit
+  without one.
+  On macOS what is packaged is signed for the **hardened runtime**, with the entitlements of
+  `resources/osx/nidium.entitlements` (no comment in that file: it's embedded as it is): `allow-jit`, without
+  which `JS_Init()` fails (the server then restarts its worker for ever); `disable-library-validation`,
+  without which `dlopen()` refuses a native module or a library of ctypes that somebody else signed; the
+  microphone. Ad hoc by default; `--sign "Developer ID Application"` signs with that certificate of the
+  keychain, and `--notarize [profile]` sends the `.dmg` (and the server, zipped) to Apple, waits, and
+  staples the ticket to the `.dmg` (credentials: a profile of `xcrun notarytool store-credentials`, or
+  `NIDIUM_NOTARY_KEY`, `NIDIUM_NOTARY_KEY_ID`, `NIDIUM_NOTARY_ISSUER`). The hardened runtime is enforced
+  with an ad hoc signature too, which is how it's tried without a certificate: `codesign --force --options
+  runtime --entitlements resources/osx/nidium.entitlements --sign -` on a copy, then the tests. Signing
+  with a real identity and notarizing were never run (2026-12-18).
+- A release is a tag `v1.2.3` on a commit whose `CMakeLists.txt` has that version (`project(nidium VERSION`:
+  what `NIDIUM_VERSION_STR` and the bundle say; three numbers, for npm later). `tools/release.py 1.2.3` writes
+  the version, commits and tags (`1.2.3-rc.1`: a prerelease of 1.2.3), and pushes nothing: `git push origin
+  master v1.2.3` starts the CI, which checks the tag (`tools/release.py --check`), builds, signs and
+  notarizes, and drafts a release on GitHub with the packages and their `SHA256SUMS`, to publish by hand.
+- The size of the executables (2026-12-18, stripped with `strip -x`, which is all `strip` has to give:
+  0.4 MB more without `-x`): 57.5 MB for the frontend of macOS and 26.9 MB for the server (88.6 and 41.5
+  before), 58.2 and 31.5 on Linux arm64. What made the difference, to keep when something is added:
+  - The executables export a list (`cmake/exports/macos.txt`, `linux.txt`: the API of SpiderMonkey,
+    `Nidium::`, libapenetwork; `nidium_executable_exports()` in `src/CMakeLists.txt`), not everything
+    (`-rdynamic`): an exported symbol is a root for the linker, so nothing was ever removed as dead code.
+    What a native module calls has to be in the list: `hello-module` (below, Tests) is the check.
+  - FFmpeg is configured with `--disable-everything`, then the decoders, parsers and demuxers of the lists
+    of `cmake/Dependencies.cmake`, and its `file` protocol (a `Video` opens a file of the disk by its
+    path). A format that doesn't open isn't in the lists.
+  - The data of ICU in SpiderMonkey (what `Intl` formats with) is built again with the languages of
+    `NIDIUM_ICU_LOCALES` (25 by default, 3.6 MB; `all` keeps the 251 of Firefox, 12.9 MB) by
+    `tools/mozjs/icudata.sh`, before the engine: the tools of ICU, then its data with the filter of
+    Firefox plus the languages (`icu_filter.py`), then the time zone files of the data of Firefox, which
+    are newer than the sources of ICU. A language that isn't there isn't in `Intl.supportedLocalesOf()`
+    and is formatted as the language of the system (how `Intl` resolves any language it doesn't know: its
+    plural rules too); the collator (ICU4X, every language), the boundaries of the segmenter and the time
+    zones don't depend on it.
+  - OpenSSL is configured without what TLS doesn't use (`no-quic`, `no-sm2`...: the list of
+    `cmake/Dependencies.cmake`).
+  To see where the bytes are: link with `-Wl,-map,file` and add the sizes of the symbols per archive.
 - CI (`.github/workflows/build.yml`, GitHub Actions: the repository is public, so its hosted runners are
-  free, the Apple Silicon ones included): each push to master and each pull request builds the `release`
-  preset with `-DNIDIUM_EMBED=ON` on `macos-26` (arm64) and `ubuntu-26.04` (x86_64), runs the suites of the
-  server that need no tests server, `tests/dom/run.sh interact` under Xvfb on Linux (nothing runs the
-  frontend on macOS there yet), and packages with `tools/package.py --from bin`: the `.dmg`, the `.run`
-  and the `.tar.gz` of the server are the artifacts of the run. `build/deps` is cached, by runner, compiler
+  free and without a limit of minutes, the Apple Silicon ones included; 20 jobs at once, 5 of macOS): each
+  push to master, each pull request (but the ones that only change markdown or `docs/`) and each tag
+  `v*` builds the `release` preset with `-DNIDIUM_EMBED=ON` on `macos-26` (arm64) and `ubuntu-26.04`
+  (x86_64), runs the suites of the server that need no tests server and the native module of the tests,
+  `tests/dom/run.sh interact` under Xvfb on Linux (nothing runs the frontend on macOS there yet), packages
+  with `tools/package.py --from bin`, and runs the server that was packaged (stripped, hardened): the
+  `.dmg`, the `.run` and the `.tar.gz` of the server are the artifacts of the run (14 days; 90 for a tag).
+  For a tag, or a run started by hand with `sign`, the packages of macOS are signed and notarized with
+  the secrets of the repository (`MACOS_CERTIFICATE`, the `.p12` in base64, `MACOS_CERTIFICATE_PASSWORD`,
+  `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER`: the top of the file says what each
+  is); a tag without them fails. `build/deps` is cached, by runner, compiler
   and rustc (which the stamps don't know) and by a hash of what describes the dependencies (`cmake`, `patch`,
   `tools/mozjs`, `tools/dawn`, `tools/stylo-host`): a cache of an older commit is restored and the stamps
   build again what changed. The commands of the dependencies have the number of processors (`make -j`), so
@@ -168,6 +213,10 @@ desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them.
 `setup.sh` fetches them, `run.sh` runs the 940 pages of WebGL 1, each in its own hidden nidium, and compares
 with `cts.expected` as `tests/dom/run.sh wpt` does with `wpt.expected`; `run.sh --version 2` runs the 2072
 pages of WebGL 2 on a WebGL 2 context and compares with `cts2.expected`.
+
+`Modules/Modules_libHello.js` (not in the list of suites) loads a native module, `tests/jsunittest/Modules/hello.cpp`,
+built by `cmake --build --preset release --target hello-module`: it only loads if the executable exports what
+a module uses (see the size of the executables, in Build).
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (143 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
@@ -565,6 +614,9 @@ A file has to be listed in `src/CMakeLists.txt` to be built.
 ## SpiderMonkey
 
 `tools/mozjs/fetch.sh` extracts the JS engine from the sources of Firefox ESR, `tools/mozjs/build.sh` builds it with `mach`.
+`build.sh` first runs `tools/mozjs/icudata.sh`, which builds the data of ICU with the languages nidium keeps (see the
+size of the executables, in Build): that takes the sources of the data (`intl/icu/source/data`, 100 MB) and the makefiles
+of the tests of ICU, which its configure reads.
 To update it: change `MOZJS_VERSION` and `MOZJS_SHA256` in `cmake/Dependencies.cmake`.
 
 Rules for the code using it:
@@ -640,14 +692,14 @@ as URL of a GitHub archive, only a commit.
 
 | | version | notes |
 |---|---|---|
-| OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way |
+| OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way. Without what TLS doesn't use (`no-quic`, `no-sm2`...) |
 | c-ares | 1.34.9 | |
 | zlib | 1.4 | SpiderMonkey has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | |
-| FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick |
+| FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick. Only the decoders and demuxers of the lists of `cmake/Dependencies.cmake` |
 | ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
 | Dawn | chromium/8154 | WebGPU (`NIDIUM_WEBGPU`), the branch of Chrome 159 too. No release, no archive, and no such branch on its GitHub mirror: `tools/dawn/fetch.sh` gets a commit from googlesource with git, and what its `DEPS` file names (abseil, the headers of SPIR-V and WebGPU, jinja2 for its generators, the IDL of the specification). Built by its own CMake files, Metal only, as one `libwebgpu_dawn.a` |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
