@@ -262,16 +262,52 @@ if(NIDIUM_SANITIZE MATCHES "address")
         string(APPEND skia_flags " -DCMAKE_${lang}_FLAGS=-fsanitize=address")
     endforeach()
 endif()
+set(skia_images "")
 if(APPLE)
     set(skia_link "-framework Metal" "-framework Foundation")
 else()
-    # What cmake/skia builds it with on Linux : FreeType and fontconfig for the fonts,
-    # libpng, libjpeg and libwebp for the images, GLX for OpenGL, and the ICU of the
-    # system, which it loads (dlopen)
+    # The libraries Skia decodes and encodes images with on Linux (CoreGraphics does it on macOS).
+    # Not the ones of the system : their names differ from a distribution to the other
+    # (libjpeg.so.8 for Debian and Ubuntu, libjpeg.so.62 for the others), and an executable
+    # linked with one doesn't start where the other is.
+    set(image_options "-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF")
+    nidium_dependency(libpng VERSION 1.6.59
+        URL https://github.com/pnggroup/libpng/archive/cd952f49f95bb27154ae77dbb103032d95f6e580.tar.gz
+        SHA256 ef1bccad2b2a58eb3c09e06ffe3b72b8604abda8b5011e4c4bb5391989040f26
+        DEPENDS zlib
+        BUILD_DIR out
+        BUILD "${cmake_configure} ${image_options} -DPNG_SHARED=OFF -DPNG_TESTS=OFF -DPNG_TOOLS=OFF -DZLIB_INCLUDE_DIR='${NIDIUM_DEPS_DIR}/zlib' -DZLIB_LIBRARY='${NIDIUM_DEPS_DIR}/zlib/libz.a' .."
+              "${cmake_build} --target png_static"
+        INCLUDES . out
+        LIBRARIES out/libpng16.a
+        LINK dep::zlib -lm)
+    nidium_dependency(libjpeg-turbo VERSION 3.2.2
+        URL https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz
+        SHA256 6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a
+        BUILD_DIR out
+        BUILD "${cmake_configure} ${image_options} -DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF .."
+              "${cmake_build} --target jpeg-static"
+        INCLUDES src out
+        LIBRARIES out/libjpeg.a)
+    cmake_options(webp_options OFF
+        WEBP_BUILD_ANIM_UTILS WEBP_BUILD_CWEBP WEBP_BUILD_DWEBP WEBP_BUILD_GIF2WEBP WEBP_BUILD_IMG2WEBP
+        WEBP_BUILD_VWEBP WEBP_BUILD_WEBPINFO WEBP_BUILD_WEBPMUX WEBP_BUILD_EXTRAS)
+    nidium_dependency(libwebp VERSION 1.6.0
+        URL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
+        SHA256 e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
+        BUILD_DIR out
+        BUILD "${cmake_configure} ${image_options} ${webp_options} .."
+              "${cmake_build}"
+        INCLUDES src
+        LIBRARIES out/libwebpmux.a out/libwebpdemux.a out/libwebp.a out/libsharpyuv.a
+        LINK -lm)
+    set(skia_images libpng libjpeg-turbo libwebp)
+
+    # What cmake/skia builds it with on Linux besides : FreeType and fontconfig for the
+    # fonts, GLX for OpenGL, and the ICU of the system, which it loads (dlopen)
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SKIA_SYSTEM REQUIRED IMPORTED_TARGET
-        freetype2 fontconfig libpng libjpeg libwebp libwebpdemux libwebpmux gl)
-    set(skia_link PkgConfig::SKIA_SYSTEM ${CMAKE_DL_LIBS})
+    pkg_check_modules(SKIA_SYSTEM REQUIRED IMPORTED_TARGET freetype2 fontconfig gl)
+    set(skia_link dep::libpng dep::libjpeg-turbo dep::libwebp PkgConfig::SKIA_SYSTEM ${CMAKE_DL_LIBS})
 endif()
 # cmake/skia replaces GN : no depot_tools, no third party sources.
 # The bidi files of ICU are the ones that come with SpiderMonkey (fetched above ;
@@ -282,6 +318,9 @@ string(CONCAT skia_text " -DHARFBUZZ_SRC='${NIDIUM_DEPS_DIR}/harfbuzz'"
 if(skia_vulkan)
     string(APPEND skia_text " -DVMA_SRC='${NIDIUM_DEPS_DIR}/vulkanmemoryallocator'")
 endif()
+if(skia_images)
+    string(APPEND skia_text " -DIMAGES_SRC='${NIDIUM_DEPS_DIR}'")
+endif()
 nidium_dependency(skia VERSION m159
     URL ${skia_url}
     SHA256 ${skia_sha256}
@@ -290,7 +329,7 @@ nidium_dependency(skia VERSION m159
     BUILD_DIR ${skia_out}
     BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"
           "${cmake_build}"
-    DEPENDS harfbuzz ${skia_vulkan}
+    DEPENDS harfbuzz ${skia_vulkan} ${skia_images}
     WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
     LIBRARIES ${skia_out}/libskia.a
     LINK ${skia_link})

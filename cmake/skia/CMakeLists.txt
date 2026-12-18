@@ -7,8 +7,8 @@
 # skia_component("skia") of skia/BUILD.gn with :
 #   - Ganesh on OpenGL and on Metal (macOS) or Vulkan (Linux) as GPU backends
 #   - the fonts of CoreText (macOS), or of FreeType and fontconfig (Linux)
-#   - images decoded and encoded by CoreGraphics (macOS), or by the libpng, libjpeg and
-#     libwebp of the system (Linux)
+#   - images decoded and encoded by CoreGraphics (macOS), or by the libpng, libjpeg-turbo and
+#     libwebp nidium builds (Linux : IMAGES_SRC is the directory that has the three)
 #   - the text modules : skparagraph (layout of rich text), skshaper with HarfBuzz
 #     (built here from its single source file) and skunicode, on CoreFoundation and the
 #     bidi files of ICU (macOS), or on the ICU of the system, loaded at run time (Linux)
@@ -106,8 +106,7 @@ else()
         src/gpu/ganesh/gl/glx/GrGLMakeGLXInterface.cpp
         src/gpu/ganesh/gl/glx/GrGLMakeNativeInterface_glx.cpp)
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SYSTEM REQUIRED IMPORTED_TARGET
-        freetype2 fontconfig libpng libjpeg libwebp libwebpdemux libwebpmux gl)
+    pkg_check_modules(SYSTEM REQUIRED IMPORTED_TARGET freetype2 fontconfig gl)
 endif()
 list(TRANSFORM PORT_SOURCES PREPEND ${SKIA_SRC}/)
 
@@ -116,6 +115,9 @@ if(APPLE)
     target_sources(skia PRIVATE SkPngEncoder_CG.cpp)
 else()
     target_include_directories(skia PRIVATE
+        ${IMAGES_SRC}/libpng ${IMAGES_SRC}/libpng/out
+        ${IMAGES_SRC}/libjpeg-turbo/src ${IMAGES_SRC}/libjpeg-turbo/out
+        ${IMAGES_SRC}/libwebp/src
         $<TARGET_PROPERTY:PkgConfig::SYSTEM,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
 

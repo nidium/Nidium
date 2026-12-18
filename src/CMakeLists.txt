@@ -160,6 +160,10 @@ function(nidium_executable_exports target)
     else()
         target_link_options(${target} PRIVATE -Wl,--dynamic-list=${exports}/linux.txt)
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${exports}/linux.txt)
+        # An executable that runs on another distribution than the one it was built on : the
+        # C++ library is in it (the one of the system can be older than the compiler's), and
+        # it only asks for the shared libraries it calls (pkg-config names more).
+        target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
     endif()
 endfunction()
 
@@ -457,7 +461,8 @@ else()
     target_include_directories(nidium PRIVATE Interface/linux)
 
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0 libnotify fontconfig freetype2 gl)
+    # libnotify isn't there : it's loaded when a notification is sent (Interface/linux/System.cpp)
+    pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0 fontconfig freetype2 gl)
     target_compile_definitions(nidium PRIVATE NIDIUM_USE_GTK)
     target_link_libraries(nidium PRIVATE nidiumfrontend PkgConfig::GTK -lrt -ldl)
 endif()

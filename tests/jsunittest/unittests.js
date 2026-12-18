@@ -116,6 +116,7 @@ if (args["file"]) {
             'AV/Video.js',
             'OS.js',
             'Image.js',
+            'ImageFormats.js',
             'Canvas.js',
             'CanvasPixels.js',
             'Layout.js',

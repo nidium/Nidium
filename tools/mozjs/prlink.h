@@ -12,6 +12,7 @@
 #define nidium_prlink_h__
 
 #include <dlfcn.h>
+#include <stdio.h>
 #include <string.h>
 
 #define PR_LD_LAZY 0x1
@@ -39,7 +40,8 @@ static inline const char *PR_DLError_()
     const char *err = dlerror();
 
     if (err) {
-        strlcpy(buf, err, sizeof(buf));
+        // Not strlcpy() : glibc only has it since 2.38
+        snprintf(buf, sizeof(buf), "%s", err);
     }
 
     return buf;

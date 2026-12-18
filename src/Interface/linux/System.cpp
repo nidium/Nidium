@@ -14,8 +14,9 @@
 #include <sys/stat.h>
 #include <sys/param.h>
 
+#include <dlfcn.h>
+
 #include <gtk/gtk.h>
-#include <libnotify/notify.h>
 
 #include "System.h"
 #include "Core/Path.h"
@@ -24,6 +25,41 @@
 
 namespace Nidium {
 namespace Interface {
+
+/*
+    libnotify is loaded when the first notification is sent, not linked : it isn't
+    installed everywhere, and an executable doesn't start at all without a library
+    it's linked with.
+*/
+namespace {
+struct Notify
+{
+    int (*init)(const char *)                                   = nullptr;
+    void *(*create)(const char *, const char *, const char *)   = nullptr;
+    int (*show)(void *, void **)                                = nullptr;
+    bool tried                                                  = false;
+    bool ready                                                  = false;
+
+    bool load()
+    {
+        if (tried) {
+            return ready;
+        }
+        tried = true;
+
+        void *lib = dlopen("libnotify.so.4", RTLD_NOW | RTLD_LOCAL);
+        if (!lib) {
+            return false;
+        }
+        init   = reinterpret_cast<decltype(init)>(dlsym(lib, "notify_init"));
+        create = reinterpret_cast<decltype(create)>(dlsym(lib, "notify_notification_new"));
+        show   = reinterpret_cast<decltype(show)>(dlsym(lib, "notify_notification_show"));
+        ready  = init && create && show && init("Nidium");
+
+        return ready;
+    }
+} s_Notify;
+} // namespace
 
 // {{{ System
 System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
@@ -51,13 +87,10 @@ System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
 
         snprintf(m_EmbedPath, size, "%s/%s", dir, embed);
     }
-
-    notify_init("Nidium");
 }
 
 System::~System()
 {
-    notify_uninit();
 }
 
 float System::backingStorePixelRatio()
@@ -233,10 +266,15 @@ void System::sendNotification(const char *title,
                               const char *content,
                               bool sound)
 {
-    NotifyNotification *notification
-        = notify_notification_new(title, content, nullptr);
+    if (!s_Notify.load()) {
+        return;
+    }
 
-    notify_notification_show(notification, nullptr /* error reporter */);
+    void *notification = s_Notify.create(title, content, nullptr);
+    if (!notification) {
+        return;
+    }
+    s_Notify.show(notification, nullptr /* error reporter */);
 
     g_object_unref(G_OBJECT(notification));
 }

@@ -101,8 +101,8 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 
 `tools/package.py frontend` (or `server`) builds a package in `build/package`.
 
-Linux is built with clang, and was checked on Ubuntu 26.04 (arm64): the [building guide](docs/guide/misc/building.md) has
-the packages it needs.
+Linux is built with clang, and was checked on Ubuntu 22.04 and 26.04 (arm64 and x86_64): the
+[building guide](docs/guide/misc/building.md) has the packages it needs.
 
 ## Documentation
 

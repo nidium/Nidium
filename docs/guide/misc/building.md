@@ -21,14 +21,26 @@ nidium is built with clang, and was checked on Ubuntu 26.04 (arm64). On a **debi
 
 ```bash
 $ apt-get install build-essential clang lld llvm libclang-dev cmake ninja-build python3 pkg-config git curl m4 rustc cargo \
-    libgtk-3-dev libnotify-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
-    libxkbcommon-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev \
-    libpulse-dev libpng-dev libjpeg-dev libwebp-dev
+    libgtk-3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+    libxkbcommon-dev libwayland-dev libdecor-0-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-dev \
+    libdrm-dev libgbm-dev libasound2-dev libpulse-dev
 $ cargo install cbindgen
 $ export CC=clang CXX=clang++ PATH=$HOME/.cargo/bin:$PATH
 ```
 
 The executable is then `bin/nidium`.
+
+### An executable for other systems
+
+What nidium is made of is in the executable: the JavaScript engine, Skia, FFmpeg, OpenSSL, the image decoders, the
+C++ library. It asks the system for the C library, GTK 3 (with GLib), fontconfig, FreeType and OpenGL (`libGL`),
+which a desktop has, and loads the others when it needs them: X11 or Wayland, PulseAudio or ALSA, ICU (any
+version, to break text in lines), libnotify.
+
+An executable runs with the C library it was built with and the later ones, not the earlier. The one of a
+release is therefore built on an old distribution, Ubuntu 22.04 (glibc 2.35), with compilers that are not the
+ones it has: `tools/ci/linux-env.sh` installs them in a container, and `tools/ci/linux-distro-test.sh` runs the
+result in the container of another distribution.
 
 ## Building
 

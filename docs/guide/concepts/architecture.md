@@ -196,7 +196,7 @@ with them. Don't create and drop big objects every frame (an `ImageData`, a new 
 | Video decoding | VideoToolbox (hardware), frames stay on the GPU | FFmpeg on the CPU (several threads) |
 | Window system | Cocoa | X11 first, then Wayland (`SDL_VIDEODRIVER=wayland`) |
 | Pixel ratio | the display's (2 on a Retina display) | 1 |
-| Images | decoded by CoreGraphics | libpng, libjpeg, libwebp (no GIF) |
+| Images | decoded by CoreGraphics | libpng, libjpeg-turbo, libwebp, in the executable (no GIF) |
 | Fonts | CoreText ("Helvetica Neue" by default, `system-ui` is San Francisco) | fontconfig + FreeType |
 
 Write applications that check what they need: `canvas.getContext("webgl2")` returns `null` where WebGL 2 is

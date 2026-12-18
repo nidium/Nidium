@@ -21,6 +21,9 @@
 #include "modules/skunicode/include/SkUnicode_icu.h"
 #endif
 
+#include <stdio.h>
+
+#include "Core/Utils.h"
 #include "Graphics/SkiaContext.h"
 
 using namespace skia::textlayout;
@@ -86,6 +89,17 @@ static sk_sp<SkUnicode> Unicode()
     static sk_sp<SkUnicode> unicode = SkUnicodes::Apple::Make();
 #else
     static sk_sp<SkUnicode> unicode = SkUnicodes::ICU::Make();
+
+    if (!unicode) {
+        /*
+            The ICU of the system, which is loaded and not linked (any version of it) :
+            every desktop has it, a minimal system may not. Skia would abort at the
+            first paragraph, without a word about what is missing.
+        */
+        fprintf(stderr, "nidium needs the ICU library to lay out text (libicuuc.so) : install the "
+                        "libicu package of the system.\n");
+        Core::Utils::Exit(1);
+    }
 #endif
 
     return unicode;
