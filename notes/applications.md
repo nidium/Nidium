@@ -103,7 +103,12 @@ anymore).
   form controls are `no-drag` in the default stylesheet). Each frame lists the canvases that show with what they
   say (`Context::addDragRegion()`, only once a canvas said something), and the hit test of SDL
   (`SDL_SetWindowHitTest()` in `UIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
-  then lets AppKit move the window, and the press isn't one for the application. `window.dragsWindowAt(x, y)` is
+  then lets AppKit move the window, and the press isn't one for the application. Without title bar it isn't
+  SDL that moves it: the title bar that shows nothing is as wide as the window and as high as the buttons need,
+  and AppKit moves a window from its title bar whatever is under it (a slider of the application there moved
+  the window, 2026-12-18). So the window isn't movable (`setMovable:NO` in `applyTitleBar()`), and the monitor
+  of the presses (`setTitleBarHidden()`) starts the move itself where `isWindowDragAt()` says so
+  (`performWindowDragWithEvent:`, which a window that isn't movable still does), before SDL sees the press. `window.dragsWindowAt(x, y)` is
   the same question, for tests. The root canvas
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
   it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A

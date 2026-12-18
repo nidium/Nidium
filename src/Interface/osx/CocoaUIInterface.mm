@@ -463,8 +463,11 @@ void UICocoaInterface::setWindowControlsOffset(double x, double y)
 /*
     A window without title bar (<titlebar>hidden</titlebar>) : what nidium draws fills it up to
     its top, the title bar is still there but shows nothing, and the three buttons of the system
-    stay over the picture. The window is moved from what the application says (the hit test of
-    SDL asks Frontend::Context::isWindowDragAt() at each press).
+    stay over the picture. The window is moved from what the application says, and only from
+    there : the title bar that shows nothing is as wide as the window, and AppKit moves a window
+    from its title bar whatever is drawn under it (a slider there moved the window). So the
+    window isn't movable (applyTitleBar()), and a press where the application says so starts
+    the move (Frontend::Context::isWindowDragAt(), the question the hit test of SDL asks).
 */
 void UICocoaInterface::setTitleBarHidden(int buttonsX, int buttonsY)
 {
@@ -489,13 +492,14 @@ void UICocoaInterface::setTitleBarHidden(int buttonsX, int buttonsY)
     }
 
     /*
-        Two presses where the window is dragged from do what they do on a title bar : what the
-        user chose in the settings of the system (zoom, minimize, nothing)
+        A press where the window is dragged from moves it, and isn't one for the application.
+        Two presses there do what they do on a title bar : what the user chose in the settings
+        of the system (zoom, minimize, nothing)
     */
     if (m_PressMonitor == nullptr) {
         m_PressMonitor = (void *)[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
                                                                        handler:^NSEvent *(NSEvent *event) {
-            if ([event window] != window || [event clickCount] != 2 || !m_NidiumCtx) {
+            if ([event window] != window || !m_NidiumCtx) {
                 return event;
             }
 
@@ -506,6 +510,15 @@ void UICocoaInterface::setTitleBarHidden(int buttonsX, int buttonsY)
             if ([[[[window contentView] superview] hitTest:at] isKindOfClass:[NSButton class]]
                 || !m_NidiumCtx->isWindowDragAt(at.x, height - at.y)) {
                 return event;
+            }
+
+            if ([event clickCount] != 2) {
+                /* In full screen there is nowhere to move it to */
+                if (([window styleMask] & NSWindowStyleMaskFullScreen) == 0) {
+                    [window performWindowDragWithEvent:event];
+                }
+
+                return nil;
             }
 
             NSString *action = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
@@ -535,6 +548,8 @@ void UICocoaInterface::applyTitleBar()
 
     [window setTitlebarAppearsTransparent:YES];
     [window setTitleVisibility:NSWindowTitleHidden];
+    /* Not from its title bar, which is over what the application draws : see setTitleBarHidden() */
+    [window setMovable:NO];
 
     /* In full screen the system has its own bar, which comes down from the top of the display */
     if (m_ButtonsX < 0 || m_ButtonsY < 0 || ([window styleMask] & NSWindowStyleMaskFullScreen) != 0) {
