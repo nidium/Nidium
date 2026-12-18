@@ -111,6 +111,15 @@ jobs:
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
 
+      # The rustc of the runner of macOS is a proxy of rustup, the one of Homebrew, and the
+      # configure of SpiderMonkey fails to ask it where the compiler is ("rustup which rustc"
+      # is answered by rustc) : the compiler itself comes first in the PATH.
+      - name: Rust
+        if: runner.os == 'macOS'
+        run: |
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          dirname "$(rustup which rustc)" >> "$GITHUB_PATH"
+
       # The dependencies (build/deps) take most of the time of a build : they are kept from
       # one run to the next. Their stamps say what has to be built again, so a cache that is
       # a few commits old is still used (restore-keys), but one made with another compiler
