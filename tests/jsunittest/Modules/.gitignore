@@ -1,1 +1,3 @@
 libhello.so
+libhello.dylib
+libhello.dylib.dSYM

@@ -148,6 +148,37 @@ target_compile_definitions(nidiumcore-server PRIVATE NIDIUM_DISABLE_WINDOW_GLOBA
 
 # --- Server ----------------------------------------------------------------------------
 
+# An executable exports what the native modules use of it, and only that (cmake/exports) :
+# the rest of what it's made of can then be removed when nothing refers to it, which the
+# linkers are asked to do (Linux : --gc-sections, with the options of nidium_core()).
+function(nidium_executable_exports target)
+    set(exports ${CMAKE_SOURCE_DIR}/cmake/exports)
+    if(APPLE)
+        target_link_options(${target} PRIVATE
+            -Wl,-dead_strip -Wl,-exported_symbols_list,${exports}/macos.txt)
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${exports}/macos.txt)
+    else()
+        target_link_options(${target} PRIVATE -Wl,--dynamic-list=${exports}/linux.txt)
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${exports}/linux.txt)
+    endif()
+endfunction()
+
+# A native module, for tests/jsunittest/Modules/Modules_libHello.js : only built when it's asked
+# for (--target hello-module), next to its test. It's linked with nothing : what it uses of nidium
+# and of SpiderMonkey is in the executable that imports it, which is what the test tells
+# (a symbol cmake/exports forgot is a module that doesn't load).
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.27)
+    set(hello_dir ${CMAKE_SOURCE_DIR}/tests/jsunittest/Modules)
+    add_library(hello-module MODULE EXCLUDE_FROM_ALL ${hello_dir}/hello.cpp)
+    target_link_libraries(hello-module PRIVATE $<COMPILE_ONLY:nidiumcore-server>)
+    set_target_properties(hello-module PROPERTIES
+        OUTPUT_NAME hello PREFIX lib LIBRARY_OUTPUT_DIRECTORY ${hello_dir})
+    if(APPLE)
+        set_target_properties(hello-module PROPERTIES SUFFIX .dylib)
+        target_link_options(hello-module PRIVATE -undefined dynamic_lookup)
+    endif()
+endif()
+
 if(NIDIUM_SERVER)
     add_executable(nidium-server
         Server/app/main.cpp
@@ -162,8 +193,7 @@ if(NIDIUM_SERVER)
         target_compile_definitions(nidium-server PRIVATE NIDIUM_NO_FORK)
     endif()
     target_link_libraries(nidium-server PRIVATE nidiumcore-server)
-    # The symbols of the executable are used by the native modules
-    target_link_options(nidium-server PRIVATE -rdynamic)
+    nidium_executable_exports(nidium-server)
 endif()
 
 # --- Frontend --------------------------------------------------------------------------
@@ -400,7 +430,6 @@ if(APPLE)
     set_target_properties(nidium PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
 
     target_link_libraries(nidium PRIVATE nidiumfrontend "-framework OpenGL")
-    target_link_options(nidium PRIVATE -Wl,-dead_strip)
 
     # The rest of the bundle : the interface (a directory once compiled) and the
     # signature, which must be done last
@@ -433,5 +462,4 @@ set_source_files_properties(Frontend/app/osx/AppDelegate.mm PROPERTIES
 if(NOT NIDIUM_UI_CONSOLE)
     target_compile_definitions(nidium PRIVATE NIDIUM_DISABLE_UI_CONSOLE)
 endif()
-# The symbols of the executable are used by the native modules
-target_link_options(nidium PRIVATE -rdynamic)
+nidium_executable_exports(nidium)

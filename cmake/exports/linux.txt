@@ -1,0 +1,19 @@
+/*
+    What the executables export : the symbols a native module is linked with when it's
+    loaded, see macos.txt. A dynamic list of ld : the C names, then C++ ones as they read
+    once demangled ("vtable for Nidium::Core::Messages", "JS::Call(JSContext*, ...)").
+*/
+{
+    JS_*;
+    moz_*;
+    mozalloc_*;
+    APE_*;
+    ape_*;
+    extern "C++" {
+        JS_*;
+        *JS::*;
+        *js::*;
+        *mozilla::*;
+        *Nidium::*;
+    };
+};

@@ -1,0 +1,34 @@
+# What the executables export : the symbols a native module is linked with when it's loaded
+# (NIDIUM_JS_REGISTER_MODULE(), docs/guide/system/modules.md), and nothing else. Everything
+# a library of the executable defines was exported before (-rdynamic), which kept all of it
+# from being removed as dead code : 5 MB, and as many names in the symbol table.
+#
+# Patterns of ld (*, ?), on the names as the linker has them : the API of SpiderMonkey
+# (JS_Xxx(), JS::, js::, mozilla::, moz_xmalloc()...), nidium (Nidium::) and libapenetwork.
+# The same list for Linux is linux.txt.
+
+# SpiderMonkey
+_JS_*
+__Z?JS_*
+__Z??JS_*
+__ZN2JS*
+__ZNK2JS*
+__ZN2js*
+__ZNK2js*
+__ZN7mozilla*
+__ZNK7mozilla*
+__ZT?N2JS*
+__ZT?N2js*
+__ZT?N7mozilla*
+_moz_*
+_mozalloc_*
+
+# nidium
+__ZN6Nidium*
+__ZNK6Nidium*
+__ZT?N6Nidium*
+__ZTh*N6Nidium*
+
+# libapenetwork
+_APE_*
+_ape_*

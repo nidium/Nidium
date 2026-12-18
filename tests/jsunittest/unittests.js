@@ -87,8 +87,6 @@ if (args["file"]) {
         'HTTP/HTTPServer.js',
         'HTTP/HTTPClient.js',
         'HTTP/HTTPStream.js',
-        //'Modules/Module_libHello.js',
-
         'Thread.js',
 
 
