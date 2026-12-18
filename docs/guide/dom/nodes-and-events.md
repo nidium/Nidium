@@ -102,6 +102,10 @@ handle.addEventListener("pointerdown", (down) => {
 });
 ```
 
+While the button is held the mouse is the window's: its moves and its release still come when it is out of the
+window, with the place they have (`clientX` is then negative, or larger than the window). A scroll bar that is
+dragged goes on the same way.
+
 Three things differ from a browser:
 
 - **The modifier keys are always false** on the events of the mouse. If a click depends on Shift, follow it with

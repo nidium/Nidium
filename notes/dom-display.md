@@ -37,7 +37,11 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   used with the mouse (`barMouse()`, before anything else in `Display.mouse()`): it comes when the mouse is
   over the side where it is (`laneAt()`, from the place of the boxes: a bar that isn't shown gets no event),
   wider and on a track as long as the mouse stays, its thumb is dragged, a press above or under it scrolls
-  by nearly what is seen. The document gets none of these events (no focus, no click), only the hover. The
+  by nearly what is seen. The document gets none of these events (no focus, no click), only the hover. A thumb that is dragged
+  goes on when the mouse is out of the window: SDL keeps the mouse for the window while a button is down, and
+  the moves and the release that are over no canvas go to the one that was pressed
+  (`Context::triggerHeldEvents()`, after the events of the canvases; before 2026-12-18 they were dropped, and
+  the release never came). It's the same for a selection and for what follows `pointermove` on the document. The
   window tells when the mouse leaves it (`_onmouseleave`, `Display.leave()`): nothing is hovered anymore. Elements have
   `scrollTop`, `scrollLeft`, `scrollHeight`, `scrollWidth`, `clientHeight`, `clientWidth`, `scrollTo()` and
   `scrollBy()`: the sizes are the ones of the last layout (nothing forces one), and a position that is set is

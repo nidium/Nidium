@@ -1513,6 +1513,7 @@ bool Context::frame(bool draw)
     }
 
     this->triggerEvents();
+    this->triggerHeldEvents();
     m_InputHandler.clear();
 
     m_UI->makeMainGLCurrent();
@@ -1556,6 +1557,39 @@ void Context::triggerEvents()
         Reset the 'push' pointer.
     */
     ape_pool_rewind(&m_CanvasEventsCanvas);
+}
+
+/*
+    A button that is held keeps the mouse : the window still gets what it does when it goes out
+    of it (SDL captures the mouse while a button is down), but no canvas is there. These moves,
+    and the release, are for the canvas that was pressed, with the place they have : a scroll bar
+    that is dragged further than the edge of the window, a selection, a slider go on.
+*/
+void Context::triggerHeldEvents()
+{
+    for (InputEvent &ev : *m_InputHandler.getEvents()) {
+        Graphics::CanvasHandler *pressed = m_InputHandler.getCurrentClickedHandler();
+
+        if (!pressed) {
+            return;
+        }
+
+        /* Over a canvas : it was given to it */
+        if (ev.getDepth() != 0) {
+            continue;
+        }
+
+        if (ev.getType() != InputEvent::kMouseMove_Type
+            && (ev.getType() != InputEvent::kMouseClickRelease_Type || ev.m_data[0] != 1)) {
+            continue;
+        }
+
+        InputEvent *held = ev.dupWithHandler(pressed);
+
+        pressed->_handleEvent(held);
+
+        delete held;
+    }
 }
 
 // From Mozilla gfx/gl/GLContext.cpp

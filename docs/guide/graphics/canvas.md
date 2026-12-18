@@ -188,6 +188,8 @@ How mouse events are delivered:
 - There is no `click`, `mouseover`, `mouseout` nor `mouseenter`: use `mouseup` on the canvas that got the
   `mousedown`, and compare `e.target` in a `mousemove` listener on a parent. The window tells when the
   mouse leaves it: `window._onmouseleave` ([Window and input](window.md)).
+- While the left button is held, the moves of the mouse that are out of the window, and its release there,
+  go to the canvas that was pressed, then up through its parents: `x` and `y` are then out of the window.
 - Clicks can't be simulated from outside the process. Tests call `canvas.fireEvent("mousedown", {...})`.
 
 The cursor shown is the `cursor` of the canvas under the mouse, or of its closest parent that has one:

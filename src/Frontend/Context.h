@@ -448,6 +448,7 @@ private:
     Graphics::CanvasHandler *m_CurrentClickedHandler;
 
     void triggerEvents();
+    void triggerHeldEvents();
 
     static bool WriteStructuredCloneOp(JSContext *cx,
                                        JSStructuredCloneWriter *w,
