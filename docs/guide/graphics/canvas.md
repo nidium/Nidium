@@ -265,8 +265,8 @@ Other costs to know:
   until the canvas is drawn again.
 - **Translucent records.** A recorded canvas with `opacity < 1` that draws one shape (a rect, a rounded
   rect, a path) is replayed with the opacity in its paints. One that draws several shapes, or a
-  paragraph, is drawn in a layer: about 20 µs per canvas per frame. 1,000 translucent discs that move went
-  from 29 ms per frame (layers) to less than 8.3 ms with the one-shape path.
+  paragraph, is drawn in a layer: about 20 µs per canvas per frame. 1,000 translucent discs that move,
+  one shape each, take less than 8.3 ms per frame.
 - **Big paths.** A path is drawn by the CPU (about 0.2 ms each for a big one) unless the surface is
   multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
   multisampled (8 samples, about 40 bytes per pixel) for good.

@@ -239,14 +239,13 @@ Use `fillText()` for short labels in one font (numbers on a chart), a `Paragraph
 ## Costs
 
 - Building and laying out a short label takes about 7 µs (measured: 1,000 paragraphs of a few words,
-  created, filled and laid out, in 7 ms). A tokenizer of the system is kept per thread: it used to cost
-  20 µs per paragraph.
+  created, filled and laid out, in 7 ms).
 - `layout(width)` for the width it already has costs nothing. A new width makes the lines again; a text of
   11,000 characters takes about 1 ms.
 - `TextStyle` objects are cheap to create, but sharing them is free.
 - What costs is rebuilding: `begin()` + `text()` throws the shaping away. Keep a paragraph per text and
-  rebuild it only when the text or its styles change, not at each frame. The DOM learned this the hard
-  way: making every paragraph again on a resize cost 32 ms per frame on a long document, 2 ms without.
+  rebuild it only when the text or its styles change, not at each frame. It's what the DOM does: a step of
+  a window resize on a long document (421 paragraphs) takes 2 ms.
 - A canvas measured by a paragraph is measured during the layout, for each width Yoga tries: one
   paragraph per measured canvas, no extra work on your side.
 - `drawParagraph()` records the text (cheap) on a canvas without surface; such a record isn't one shape,

@@ -171,7 +171,7 @@ your JS shouldn't redo that work.
 The GC of SpiderMonkey is generational, incremental and compacting. nidium drives it:
 
 - Every 3 seconds, if some JS ran, a collection starts. The main context collects incrementally, by slices of
-  2 ms run by the loop: no pause of more than a few ms (it was 45 ms before December 2026).
+  2 ms run by the loop: no pause of more than a few ms.
 - After 10 seconds without any JS, one shrinking collection compacts the heap.
 - Native objects (surfaces, images, decoded video frames) are freed when their JS object is collected. Their memory
   isn't known to the engine's heuristics, which is why nidium collects on its own schedule.

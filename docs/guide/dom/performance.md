@@ -70,9 +70,9 @@ Elements that end up with the same computed values share one style, and what nid
 
 Text: changing a text node rebuilds the paragraph of its run (shaping by HarfBuzz) and nothing else. A long
 article made of many paragraphs only rebuilds the ones that changed; one huge paragraph edited at each frame is
-expensive. A new text style (another font size, color, weight) makes the paragraphs that use it again: this is
-what made resizing the window expensive before media query results were remembered (421 paragraphs of 20,000
-words: 32 ms per step of the resize then, 2 ms now, 6 ms when the lines break again).
+expensive. A new text style (another font size, color, weight) makes the paragraphs that use it again. Resizing the
+window makes none, unless a media query changes its answer: with 421 paragraphs of 20,000 words, a step of the
+resize takes 2 ms, 6 ms when the lines break again.
 
 ## Animating
 

@@ -96,27 +96,28 @@ waits. It draws only when the composition changed, and with Metal it redraws onl
 
 | Situation | Cost |
 |---|---|
-| Application at rest | under 1% of a core: no frame, no JavaScript (12–19% before frames were made conditional) |
+| Application at rest | under 1% of a core: no frame, no JavaScript |
 | A timer that changes nothing visible (30 Hz) | its JS and the layout; 30 frames run, none drawn |
 | A 20×20 rectangle redrawn every frame, alone, 120 fps | 6.6% of a core |
-| The same with 1,000 other (still) elements | 10.2% of a core (17.4% before partial redraw) |
+| The same with 1,000 other (still) elements | 10.2% of a core: only the part that changed is drawn |
 | 2,000 canvases composed every frame at 120 fps | 58% of a core |
 
-`NIDIUM_NO_FRAME_SKIP=1`, `NIDIUM_NO_PARTIAL_REDRAW=1` and `NIDIUM_CONTINUOUS_FRAMES=1` turn these optimizations off,
-to compare.
+`NIDIUM_NO_FRAME_SKIP=1` draws every frame that runs, `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window each
+time and `NIDIUM_CONTINUOUS_FRAMES=1` runs a frame at every refresh: to see what each of these saves your
+application.
 
 ## Canvases and drawing
 
 | Situation | Cost |
 |---|---|
-| 1,000 translucent discs that move, before/after the "one shape needs no layer" optimization | 25 ms → under 8.3 ms per frame |
+| 1,000 translucent discs that move (one shape each: no layer) | under 8.3 ms per frame |
 | The same discs opaque | about 3 ms per frame |
 | A translucent recorded canvas that draws several things | about 20 µs per frame each (drawn in a layer) |
 | A recorded canvas expensive to replay (paths, shadows), unchanged for 3 frames | cached in a texture, then free to compose |
 | 2,000 canvases of 40 px, all repainted every frame: surfaces vs records | 40 ms (25 fps) vs 8.6 ms (120 fps) per frame |
 | The same 2,000 canvases, still / moving: surfaces vs records | 59% / 49% and 58% / 55% of a core |
 | Big paths without multisampling | drawn by the CPU, about 0.2 ms each |
-| Looking up a font by name | once per name (it was 0.1 ms per `fontFamily` assignment) |
+| Looking up a font by name | once per name: setting `fontFamily` to a name already used costs nothing |
 
 - A canvas without a context has no surface and costs only its layout: use plain canvases as containers.
 - Composing many 2D canvases is batched by Skia: thousands are fine.
@@ -166,7 +167,7 @@ Details, and what each kind of change costs, in [Performance of the DOM](../dom/
 
 | Situation | Cost |
 |---|---|
-| Laying out a short paragraph | about 5.5 µs (macOS; it was 20 µs before the tokenizer was cached) |
+| Laying out a short paragraph | about 5.5 µs (macOS) |
 | A paragraph whose content and styles didn't change | not rebuilt: the DOM compares what it's made of first |
 | Changing a font property on a parent | every paragraph below is built and shaped again |
 
@@ -181,9 +182,9 @@ See [Text](../graphics/text.md).
 
 | Situation | Cost |
 |---|---|
-| 1080p60 video, hardware decoding, GPU frames | 17% of a core, 428 MB (51% and 583 MB when frames were converted by the CPU) |
+| 1080p60 video, hardware decoding, GPU frames | 17% of a core, 428 MB |
 | 4K60 video | 20% of a core, 549 MB |
-| 4K 10-bit video converted by the CPU to RGBA (before) | 170 ms per picture: unwatchable; now drawn as 16-bit textures |
+| 4K HEVC 10-bit video (HDR), 24 pictures per second | 7% of a core, none dropped: drawn as 16-bit textures |
 | Audio output latency (block of 1024 frames + device) | about 0.11 s with the speakers of a display |
 
 - Video frames never leave the GPU on macOS (VideoToolbox → IOSurface → Metal texture), HDR is tone-mapped on the
@@ -216,7 +217,7 @@ See [WebGL](../graphics/webgl.md), [WebGPU](../graphics/webgpu.md).
 ## Network, files, threads
 
 - Sockets have `TCP_NODELAY`.
-- Thousands of timers are cheap (a binary heap: 10,000 timers went from 29% to 0.6% of a core).
+- Thousands of timers are cheap (a binary heap: 10,000 timers cost 0.6% of a core).
 - A message from an internal thread wakes the loop at once: no polling, no latency.
 - Asynchronous file work runs on a pool of up to 8 threads; prefer the asynchronous `File` methods, so that
   the frame never waits for the disk. `DB` (LevelDB) is synchronous: keep its values small.
