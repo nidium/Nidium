@@ -43,7 +43,7 @@ elif command -v zypper > /dev/null; then
     zypper -n -q install gtk3 Mesa-dri Mesa-libGL1 Mesa-libEGL1 libicu-devel xorg-x11-server-Xvfb xvfb-run xauth dejavu-fonts which \
         > /tmp/install.log 2>&1 || { tail -5 /tmp/install.log; exit 1; }
 elif command -v pacman > /dev/null; then
-    pacman -Sy --noconfirm gtk3 mesa icu xorg-server-xvfb xorg-xauth ttf-dejavu which > /tmp/install.log 2>&1 \
+    pacman -Sy --noconfirm --disable-sandbox gtk3 mesa icu xorg-server-xvfb xorg-xauth ttf-dejavu which > /tmp/install.log 2>&1 \
         || { tail -5 /tmp/install.log; exit 1; }
 else
     echo "No package manager this script knows"
