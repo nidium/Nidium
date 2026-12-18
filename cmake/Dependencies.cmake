@@ -532,32 +532,38 @@ endif()
 
 # Installed in out/ : the root of its sources can't be an include directory, its
 # VERSION file would be included as <version> by the C++ library.
+# Only what nidium plays is built (--disable-everything, then the lists) : the files of the web. FFmpeg has
+# hundreds of decoders and demuxers, all referred to by its tables, which the linker therefore keeps :
+# 15 MB of the executable with all of them. No encoder, no muxer, no device, no filter, and one protocol,
+# "file" : a Video opens a file of the disk by its path, the rest is read by nidium (AVStreamReader). What a decoder needs of the rest (bitstream filters...) is selected
+# by configure. A format that doesn't open ("Invalid data found when processing input") is a line to add here :
+# `ffprobe` names its demuxer and its decoders.
 set(ffmpeg_decoders
-    ac3 aac mp3 vorbis
-    pcm_s16be_planar pcm_s16le pcm_s16le_planar pcm_s24be pcm_s24daud pcm_s24le pcm_s24le_planar
-    pcm_s32be pcm_s32le pcm_s32le_planar pcm_s8 pcm_s8_planar
-    pcm_u16be pcm_u16le pcm_u24be pcm_u24le pcm_u32be pcm_u32le pcm_u8
-    h264 mpeg4 mpeg2video
-    wmv1 wmv2 wmv3 wmv3image wmalossless wmapro wmav1 wmav2 wmavoice vc1 vc1image)
-set(ffmpeg_parsers vorbis mpegaudio mpegvideo mpeg4video h264 vp8 aac vc1)
-set(ffmpeg_demuxers
-    matroska mp3 ogg
-    pcm_alaw pcm_f32be pcm_f32le pcm_f64be pcm_f64le pcm_mulaw
-    pcm_s16be pcm_s16le pcm_s24be pcm_s24le pcm_s32be pcm_s32le pcm_s8
-    pcm_u16be pcm_u16le pcm_u24be pcm_u24le pcm_u32be pcm_u32le pcm_u8
-    h264 mpegvideo aac mov avi wav asf)
+    # video. av1 has no decoder of its own, only the hardware one (macOS)
+    h264 hevc vp8 vp9 av1 theora
+    # audio
+    aac aac_latm mp3float mp3 vorbis opus flac alac ac3 eac3
+    pcm_alaw pcm_mulaw pcm_f32be pcm_f32le pcm_f64be pcm_f64le
+    pcm_s16be pcm_s16be_planar pcm_s16le pcm_s16le_planar pcm_s24be pcm_s24le pcm_s24le_planar
+    pcm_s32be pcm_s32le pcm_s32le_planar pcm_s8 pcm_s8_planar pcm_u8)
+set(ffmpeg_parsers h264 hevc vp8 vp9 av1 vp3 aac aac_latm mpegaudio vorbis opus flac ac3)
+set(ffmpeg_demuxers mov matroska ogg mp3 wav flac aac aiff)
 list(JOIN ffmpeg_decoders "," ffmpeg_decoders)
 list(JOIN ffmpeg_parsers "," ffmpeg_parsers)
 list(JOIN ffmpeg_demuxers "," ffmpeg_demuxers)
 string(JOIN " " ffmpeg_options
     "--prefix='${NIDIUM_DEPS_DIR}/ffmpeg/out'"
     "--disable-shared --disable-programs --disable-doc --disable-avdevice --disable-avfilter"
-    "--disable-vaapi --disable-vdpau --disable-lzma --disable-bzlib"
+    "--disable-vaapi --disable-vdpau --disable-lzma --disable-bzlib --disable-network"
+    "--disable-everything"
     "--enable-decoder=${ffmpeg_decoders}"
     "--enable-parser=${ffmpeg_parsers}"
-    "--enable-demuxer=${ffmpeg_demuxers}")
+    "--enable-demuxer=${ffmpeg_demuxers}"
+    "--enable-protocol=file")
 if(APPLE)
-    string(APPEND ffmpeg_options " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox")
+    # The decoders of VideoToolbox are "hwaccels" of the decoders above
+    string(APPEND ffmpeg_options " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox"
+        " --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,vp9_videotoolbox,av1_videotoolbox")
 else()
     # Nothing of the system it would find by itself (libdrm, xlib, ALSA...)
     string(APPEND ffmpeg_options " --disable-autodetect")
