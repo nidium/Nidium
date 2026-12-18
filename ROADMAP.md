@@ -125,9 +125,6 @@ All later, each one small and independent:
 
 ### Build
 
-- **The codecs FFmpeg is built with** (to decide: which formats are kept?). Every decoder and demuxer is
-  compiled in: the lists of `cmake/Dependencies.cmake` enable what is already enabled (`--disable-everything` is
-  missing). A short list makes the executable smaller and drops formats.
 - **Linux** (with the Linux build, see Platforms). Nothing of this was built there: hardware decoding (VAAPI
   instead of VideoToolbox, with its own textures), and the backend of cubeb that is maintained there, in Rust
   too (cubeb-pulse-rs, see `cmake/Dependencies.cmake`); its C backends (PulseAudio, ALSA) otherwise.
@@ -371,7 +368,27 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   thing to know is whether it's fast enough for the applications without its compilers.
 - **Android** (on hold). Its sources were removed, and SpiderMonkey 153 has to be ported to it first.
 - **Intel macs** (later). Not tested since the port.
-- **Packages** (later). The `.dmg` step of `tools/package.py` wasn't run since the port.
+- **Packages and releases** (next: the first runs). Nothing of `.github/workflows/build.yml` ran on GitHub
+  yet. Never run at all: the Finder step of `create-dmg` (the layout of the window of the `.dmg`), a
+  signature with a Developer ID, a notarization (`tools/package.py --sign --notarize`: only the hardened
+  runtime and the entitlements were tried, with ad hoc signatures), and the job that drafts a release.
+  The CI doesn't run the frontend on macOS, nor the suites that need the tests server.
+- **The identifier of the bundle** (to decide, before the first signed release: it can't change after).
+  `resources/osx/Info.plist` says `com.nidium.www`, a domain that isn't the project's anymore.
+- **nidium on npm** (to decide: the names, and when). What it takes: a package per platform with the
+  executable (`@nidium/darwin-arm64`, `@nidium/linux-x64`, each with its `os` and `cpu`), optional
+  dependencies of a `nidium` package whose `bin` starts the one that was installed, published by the
+  release job (npm takes the identity of the workflow: no token to keep). The releases only have
+  installers (`.dmg`, `.run`): a plain archive of `nidium.app` and of the executable of Linux is needed
+  first, and the `.dmg` in an archive loses nothing (the application inside is signed, macOS asks Apple
+  for its ticket).
+- **The size of the executables** (later; 57 MB for the frontend of macOS, 27 MB for the server, stripped).
+  What is left is engines: SpiderMonkey 17 MB (3.6 of them its ICU data), FFmpeg 8 MB (the decoders of
+  the files of the web: a build that plays less would list less), Stylo 6 MB, the Rust of SpiderMonkey
+  4.4 MB (it has the segmentation data of ICU4X, the dictionaries and the models of Thai, Chinese,
+  Japanese..., not measured apart), Skia 4.4 MB, Dawn 4.2 MB, OpenSSL 3 MB. Not tried: link time optimization of nidium's own code
+  and of the C++ dependencies, `-Os` for what isn't hot. The debug symbols of a release aren't kept
+  anywhere (a `.dSYM` and its Linux counterpart, as artifacts of the tag).
 
 ## Building applications (Vite)
 
