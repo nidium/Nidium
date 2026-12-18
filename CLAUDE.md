@@ -158,7 +158,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   call what glibc got after 2.35 (`strlcpy()` is 2.38: the build there fails). `tools/ci/linux-distro-test.sh
   NIDIUM TESTS` runs an executable in the container of another distribution (`docker run --rm -v ...
   debian:12 sh .../linux-distro-test.sh ...`): passed on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13,
-  Fedora 45, openSUSE Tumbleweed and AlmaLinux 10 (Xwayland in a headless mutter: RHEL 10 has no Xvfb).
+  Fedora 45, openSUSE Tumbleweed, Arch and AlmaLinux 10 (Xwayland in a headless mutter: RHEL 10 has no Xvfb).
   AlmaLinux 9 (glibc 2.34) doesn't run it (`ROADMAP.md`). The job of the CI was replayed step by step in
   such a container, x86_64 and emulated: 65.0 MB stripped, a `.run` of 25.4 MB.
 - x86_64 (2026-12-18) was built and run in a container of OrbStack, emulated (`docker run --platform
