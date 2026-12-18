@@ -1,0 +1,116 @@
+# DOM (work in progress, December 2026)
+
+What displays a document (boxes, scrolling, text, paint, `<canvas>`, media, focus, text fields) is in
+[dom-display.md](dom-display.md).
+
+Goal: run unmodified React 19 and Vue 3 (`react-dom`, the DOM runtime of Vue) on a standard DOM, which replaced the
+elements of the framework of 2016 (where every node, text included, was a canvas). Plan: 1. tests and targets, 2. globals of
+the window, 3. nodes, 4. events, 5. `querySelector` and markup, 6. styles (stylesheets, cascade, on the
+flexbox of Yoga), 7. text and inline layout, 8. focus and text fields; then, not started and not to be started
+without asking: geometry and observers, the other form controls (`<select>`, validation, submission). Steps 1 to
+8 are done.
+The framework of 2016 was removed on 2026-12-11: the DOM is what an NML file gets.
+The DOM and CSS are **what React and Vue need, not the ones of a browser**: simple and fast come first, nothing
+is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
+count isn't a goal). Ask before adding what no target application uses.
+
+- Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
+  `~/dev/nidium-demo/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
+  long document that scrolls and is zoomed, elements animated at each frame, thousands of elements, what a
+  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader, three.js on WebGPU (`three.js`: the package is in its `node_modules`, `npm install` there), a `<video>` with
+  controls made of elements, drawn by canvases, and an `<audio>`; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
+  and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
+- `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
+  compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), a todo
+  application driven through 8 stages, written three times (`react-todo`: React with JSX and TypeScript, built by
+  Vite; `vue-sfc`: single file components of Vue in TypeScript, built by Vite; `vue-todo`: Vue from npm without a
+  build), and a three.js scene drawn with WebGPU (`run.sh targets`: the types of the Vite ones are checked and
+  they are built first), a benchmark with the numbers of Chrome (`run.sh bench`).
+  `setup.sh` fetches the tests and the npm packages (not in the repository; Vite, TypeScript and vue-tsc too).
+- The code is in `src/Embed/dom` (ES modules). `dom/standard.js` replaces `document` by a `Document` (`install()`,
+  before the scripts of `<assets>`), fills its `<body>` with the `<layout>` (`ready()`), then fires its events
+  once the module scripts ran (`loaded()`). The functions of the document of nidium (`loadFont()`,
+  `getFrameStats()`...) are copied on it.
+- `dom/tree.js` has the nodes (`Node`, `Text`, `Element`, attributes, lists, what changes the tree), `dom/html.js`
+  the classes of the HTML elements (reflected attributes, state of the form controls, `<template>`),
+  `dom/document.js` `Document` and `DOMImplementation`, `dom/style.js` `CSSStyleDeclaration` (`element.style`,
+  kept in the `style` attribute). The state of a node is behind symbols exported by `tree.js` (`symbols`), and the
+  functions the other files need are in its `internals`. Children are a linked list; `childNodes`, `children` and
+  the `getElementsBy...` lists are proxies filled when they are read, again once a version counter changed.
+  Attributes are plain records (`{ns, prefix, local, name, value, owner, node}`), their `Attr` node only exists
+  once a script asks for it. A class reacts to its attributes and to the tree by overriding `s_AttrChanged`,
+  `s_Inserted`, `s_Removed`, `s_ChildrenChanged`, `s_Cloned`; what displays the document registers an observer
+  on it (`s_Observer`: `inserted`, `removed`, `text`, `attribute`, `control`).
+  A node is only created by the DOM (`construct()`, `createText()`...): the constructors throw otherwise.
+- `src/Embed/dom/events.js` has `Event`, `EventTarget` and the dispatch: the path of an event is built by calling
+  the `s_GetParent` method of each target, that nodes override. Every class of the web is finished with
+  `finishInterface()` (enumerable members, `Symbol.toStringTag`). `dom/uievents.js` has the other event classes
+  (`MouseEvent`, `KeyboardEvent`...), which only hold what their constructor is given. What a click does (a
+  checkbox, a submit button, a label) is the `s_Activation` method of the element, with `s_PreActivation` and
+  `s_CanceledActivation` for what changes before the listeners run; only a `MouseEvent` does it.
+- `dom/selectors.js` parses selectors (cached by their text) and matches them from right to left; it's what
+  `querySelector()`, `matches()` and `closest()` use (`dom/markup.js`) and what the stylesheets will. The states it
+  can't know (`:hover`, `:focus`, `:checked`...) are asked to its `hooks`. A search (`search()`) looks at the name and
+  the classes the last compound asks before anything else, keeps the place `:nth-child()` found for the last child, and
+  the elements of the root it walked until the script ends (`elementsOf()`, dropped when `structureVersion()` changes:
+  whatever adds, moves or removes a node has to change it). It's five times slower than the selectors of
+  Stylo on the display nodes (5 us against 0.9 for 20 elements among 200, and twenty times more without a JIT):
+  replacing it needs a native node for each element that isn't displayed too (`ROADMAP.md`). After a change there, compare with the version before on random trees: it's how this one was checked.
+- There is no HTML parser, on purpose. `innerHTML`, `outerHTML` and `insertAdjacentHTML()` (`dom/markup.js`)
+  read markup with the XML parser of nidium (`NML.parse()`, rapidxml, also what reads the `<layout>` of an
+  application): it must be well formed (`<br/>`, quoted attributes with a value, `&amp;` `&lt;` `&gt;` `&quot;`
+  `&apos;` `&#...;` only), a `SyntaxError` is thrown otherwise, and text made of spaces only between two tags
+  is dropped. React and Vue create their nodes one by one: markup is for `v-html` and `dangerouslySetInnerHTML`.
+  The compiler of Vue writes the static parts of a template as HTML strings (`<br>`, `<input disabled>`) given
+  to `innerHTML`: build Vue applications with `compilerOptions: { hoistStatic: false }`. What is written
+  (`innerHTML` read) is XML too. The `dom-web-spec` branch has what was removed in December 2026: the HTML
+  parser of the specification, an XML parser in JS, `DOMParser` and `XMLSerializer`.
+- Styles: nothing in JS parses CSS (`css.js`, the parser and the rule objects of the CSSOM, and
+  `cssvalues.js`, the tables of properties, the colors and `calc()`, were removed on 2026-12-18: 3,500 lines).
+  A sheet is its text. `dom/stylesheets.js` is what belongs to HTML: the default stylesheet, the sheets of
+  `<style>` and `<link>` (`CSSStyleSheet`: `disabled`, `media`, `ownerNode`, `href`, `replaceSync()` for the
+  ones a script makes; no `cssRules` nor `insertRule()`, on purpose), `document.styleSheets` and
+  `adoptedStyleSheets`, `getComputedStyle()`, `matchMedia()` and `CSS.supports()`, which ask the display
+  tree (`setDisplay()`). Its `DocumentStyles` is the observer of a document: it tells who displays it (its
+  listener, the `Display`) what the document is told, and that the sheets changed. Each sheet has a version
+  (`changed()`: its text, its media, `disabled`); `Display.sync()` keeps the ones the tree has that are still
+  there in the same order (`givenSheets`: sheet, version, number), removes the others and adds the new ones
+  where they are (`before`), with the file reader of `standard.js` as their importer (`hooks.read`: only the
+  files of the application). `element.style` keeps declarations as written; a property that isn't declared
+  under its name (`style.marginTop` after `margin: 1px`) is asked to `DisplayTree.declared()`, and so is the
+  `font` of a 2D context (`fontOf()` in `html.js`). What `paint.js` and `display.js` read of computed values
+  (lists, functions, `rgb()`) is a few functions at the top of `paint.js` (`values`): they are given colors
+  as they are painted (`computed(name, pseudo, true)`), never another color space.
+  The states (`:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled`...) are told to the
+  nodes by `display.js` (`states()`, `setState()`): whatever makes an element focused, hovered or checked
+  without telling it is a wrong style.
+  What a change costs, in a document of 15,000 elements (2026-12-18): the `style` attribute or a class of
+  the element 0.4 to 0.5 ms; a sheet added, removed, disabled or changed 2 to 2.5 ms (as Chrome); a row added
+  before 5,000 others when a rule uses `+`, `~` or `:nth-child()` 7 ms (every sibling after it is styled again,
+  as Firefox does: `children_changed()`); a class an ancestor selector reads 8 ms. `docs/guide/dom/performance.md` has the table.
+  Not there: pseudo-elements are only computed (`getComputedStyle(e, "::before")`), `@scope`, `@container`,
+  animations and transitions are read and not applied, and a declaration is kept as written (`el.style.margin`
+  isn't normalized).
+- What Vite and the routers ask of the window and of `<link>`, found with a Vue application that uses Pinia and
+  Vue Router (`~/dev/nidium-demo/onde-vue`): `history` only keeps a state (`dom/window.js`: no pages, which is
+  enough for `createMemoryHistory()`); `link.relList.supports()` answers ("stylesheet" only) instead of throwing;
+  `link.href` is resolved; and a stylesheet `<link>` fires `load` (or `error`) once it's read, which the code of
+  Vite waits for before a dynamic `import()` of a part that has styles.
+- In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
+  the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
+  `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the
+  global object (`JSUtils::ReportPendingException()`), which fires `error` or `unhandledrejection` on the
+  window: it's only written on the console if no listener cancels the event.
+- Natives for every context (`JSGlobal.cpp`, `JSWeb.cpp`): `queueMicrotask`, `structuredClone`, `atob`/`btoa`,
+  `performance`, `self`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only). The classes of
+  `JSWeb.cpp` are JS over a few natives (`JSWebScript.h`), also registered in the threads.
+  `JSGlobal::ThrowDOMException()` throws a `DOMException` when the class exists (frontend), a `TypeError` otherwise.
+- npm packages: `import` reads `package.json` (`exports`, `module`, `main`) and looks in the `node_modules` of the
+  parent directories; ES modules only (React, which is CommonJS, goes through Vite). `process.env.NODE_ENV` is
+  `"development"` unless set.
+- `requestAnimationFrame()` callbacks run in the order they were registered and get a time on the clock of
+  `performance.now()`, which never goes back (`Context::callFrame()`): the display tells when its frame will be
+  shown, a frame that isn't one of the display is told now, and a tick that waited goes on with the time it
+  had (an edge of the window dragged for ten seconds was a time ten seconds in the past, and what adds up the
+  time between frames stopped for as long: found with the turntable of Onde, which is drawn 60 times a second
+  at most).

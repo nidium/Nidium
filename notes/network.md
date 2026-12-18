@@ -1,0 +1,71 @@
+# Streams, HTTP, TLS, DNS
+
+## Streams (`src/IO`, `src/Net`)
+
+`Path::CreateStream()` picks the `Stream` class from the scheme: `file://`, `http://`,
+`embed://`, `user://`, `private://`, ...
+
+`HTTPStream` keeps the body in anonymous memory that never moves (packets are read by the audio thread while data
+arrives). Without `Content-Length` it reserves 1 GB of address space; a stream read by packets discards what was read.
+
+## HTTP
+
+In `src/Net`. `HTTPParser` (`HTTPParser.h`) is the only code that calls llhttp, for the client (`HTTP`), the
+connections of the server (`HTTPClientConnection`) and the handshake of a WebSocket client. `parse()` is given
+what was received and stops at the end of each message (llhttp is paused in `on_message_complete`): what a
+complete message leads to (a response to write, the next request, the connection closed, the object deleted) is
+done by the caller once `parse()` returned, never from a callback of llhttp, which is what made the binding
+fragile before 2026-12-15. The two hooks that run inside (`onHTTPHeaders()`, `onHTTPBody()`) can call `reset()`,
+which is applied when llhttp returns (`kStatus_Aborted`), nothing more. It keeps the headers (`HTTPHeaders`:
+lower case names, the values of a name joined; the trailers of a chunked body are read and dropped, merged
+they would pass for headers), and has the limits (64 KB of headers, 512 of them, a body size).
+
+`HTTPURL` (`HTTP.h`) is the URLs of `http(s)://` and `ws(s)://`, read by ada: nothing else parses one.
+
+- Client (`HTTP`, one connection, one request at a time): the delegate is told last (`onRequest()`, `onError()`),
+  and can start another request from there (`m_Generation` tells what follows that the request isn't the same
+  anymore). Interim responses (1xx) are skipped, redirections (301, 302, 303, 307, 308) are followed in
+  `responseEnded()`, the timeout is about silence (`m_LastActivity`), and a kept connection the server closed
+  before any byte of the response is replaced once (`m_Reused`).
+- Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
+  ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
+  waits while the client has more than 1 MB of responses to read (`outputBlocked()`, what the socket still has
+  to send: libapenetwork queues what can't be written without any limit, and never calls `on_drain`, so the
+  timer asks again every 20 ms). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
+  is never deleted while one of its functions runs (`m_Busy`, `m_Destroyed`): JS called from there can stop the
+  server. `HTTPResponse` is detached from its connection when either goes: `write()` and `end()` then do
+  nothing and return false. The headers `writeHead()` gives are sent with the first write, with `end()`, or when
+  the handler returns.
+- Tests: `tests/gunittest/http.cpp` (the parser fed any number of bytes at a time, the limits, the URLs, the
+  request line), and `tests/jsunittest/HTTP`: the client against servers that are sockets, which answer exact
+  bytes (`fakeServer()`), the server with clients that are sockets (`raw()`). A new case goes there, not to the
+  tests server.
+
+## TLS
+
+Clients (`HTTP`, `WebSocket`, `Socket.connect("ssl")`, images, ...) verify the certificate and the name of the server, see
+`ape_ssl_setup_client()`. The authorities are the ones of the system (`ca_files` in `ape_ssl.c`), or the file in the
+`SSL_CERT_FILE` environment variable. The `rejectUnauthorized: false` option of a connection disables the verification.
+The certificate of the tests server is self-signed, so its tests use this option.
+
+A client keeps the sessions the servers give it and offers one at its next connection to the same name, which then
+skips the certificates and their verification (what a handshake costs most: 10 ms and more of the main thread on a
+small processor, for each picture of a page when each one has its connection). They're kept with the `SSL_CTX` of the
+clients (`ape_ssl_sessions_t` in `ape_ssl.c`): 16 names, 8 sessions each, the name used the longest ago goes first.
+Only a session of a connection that was verified is kept, and only such a connection is offered one: nothing is
+resumed with `rejectUnauthorized: false`, nor to an address without a name. A session of TLS 1.3 is used once, but
+the last one of a name, which stays until the server gives another (a burst of connections would find none
+otherwise). The tests server can't check this (its certificate isn't verified); it was checked by hand against
+public servers with `SSL_session_reused()`.
+
+## OpenSSL, DNS, llhttp
+
+- OpenSSL is built with `no-deprecated` and nidium with `OPENSSL_NO_DEPRECATED`: only the current API compiles. The default
+  key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
+  connections, which gives "Disconnected" instead of a TLS error.
+- SHA-1, HMAC and Base64 are the ones of OpenSSL (`Core::Utils`, WebSocket handshake).
+- DNS (`ape_dns.c`) uses `ares_getaddrinfo()`, IPv4 only. A timer runs while queries are pending, so an unreachable resolver
+  ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
+- llhttp is only called by `Net::HTTPParser` (see HTTP, above). It stays in error after a parse error
+  (the connection is closed), and what it reports by pausing (the end of a message, an upgrade) leaves the rest
+  of the data at `llhttp_get_error_pos()`.

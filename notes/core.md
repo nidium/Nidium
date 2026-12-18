@@ -1,0 +1,40 @@
+# Core and the event loop
+
+## Tasks and messages (`src/Core`)
+
+Context, messages between threads (`Messages`/`SharedMessages`), paths & URL schemes (`Path`), LevelDB (`DB`).
+The tasks of a `Managed` object (`addTask()`) run one after the other, in order, on worker threads created when they
+are needed (8 at most, `TaskManager`): an object with tasks waits in one list shared by the workers, which take one
+task at a time, so a slow object doesn't delay the others. A task that is dropped (`cancelTasks()`, end of the
+manager) gets its disposer called instead (`Task::setDisposer()`), to release what its arguments own.
+
+A class running tasks calls `cancelTasks()` first in its destructor, and one that owns the
+payload of its messages (`onMessageLost()`) calls `cleanupMessages()` there: the base destructors run too late for both.
+A message isn't addressed to its `Messages` object but to the target of the object, a block that outlives it (each
+message and each handle has a reference): `postMessage()` returns false once the object stopped accepting messages
+(`cleanupMessages()`, destructor), the message is deleted and what it refers to is left to the caller. A thread whose
+life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesHandle()`), never a pointer: the
+sources of `src/AV` send their events this way (`AVSourceEventInterface::setEventTarget()`). Messages are always
+given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
+
+## The event loop (`src/libapenetwork`)
+
+C: event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
+`APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
+eventfd with epoll), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
+if it has something to do). `Messages::postMessage()` and the display link use it, so a message is
+delivered at once and an idle server doesn't wake up. Nothing has to poll with a short timer anymore.
+
+Timers are in a binary heap (`ape_timers_next.c`); the ones created or executed during `ape_timers_process()` wait in
+a list until it ends, so each runs at most once per call. A timer keeping its interval is scheduled from the time it
+should have run, not from the time it did. The loop sleeps with a timeout in nanoseconds.
+
+Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
+`APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
+
+## Ending a process
+
+A process never ends with `exit()` nor by returning from `main()` once the JS engine runs:
+`Core::Utils::Exit()` (`_exit()` after a flush). `exit()` runs the destructors of the globals while the
+helper threads of SpiderMonkey wait on one of its mutexes, which glibc refuses to destroy: every exit
+crashed on Linux (the frontend, the server on SIGTERM and `dir2nvfs`). macOS only hit it once in a while.

@@ -1,0 +1,140 @@
+# Audio and video (`src/AV`)
+
+## Decode threads
+
+Each audio source that reads a file or a stream has its decode thread
+(`AudioSource::decodeThread()`), which fills the ring buffer of the source and sleeps when it's full; `wakeup()` is
+called by what gives it work (open, seek, play, a block read by the graph). The reads of FFmpeg block in
+`AVStreamReader::_read()` until the main thread has the data; `finish()` makes them fail at once, so always call
+it before joining a thread (the main thread would wait for a read that waits for it).
+
+## Video
+
+A video has its decode thread, which fills a buffer of 16 frames; the main thread displays them with a timer
+(`Video::displayFrame()`): the next picture stays in the buffer until the clock of the video reaches its time
+(`Video::clockNow()`), and the ones that are late are dropped only when a later one is due too. The clock is
+what is heard of its sound (`AudioSource::getHeardClock()`) while some gets to the device, and the time that
+passed otherwise (no sound, none at this place of the file, a sound that ends first). The first picture after
+`play()` or a seek is displayed at once and starts the sound: the next ones wait until it's heard (0.2 s with
+the speakers of a display). The sound of a video never keeps the graph waiting
+(`VideoAudioSource::isReady()`), and the graph wakes the decode thread when it took a block (`wakeup()`). It also decodes the audio of the video: what it shares with the main thread (the audio source,
+the queue of audio packets) is used under `m_AudioLock`. A round of this thread decodes one picture, then
+the sound, and goes on without waiting while the buffer has room: pictures that take longer to decode than
+they last never fill it, and the sound must not wait for that. It reads packets in advance, 64 of each stream
+(`Video::PacketQueue`, which owns them), and no more once one stream has 512 or 64 MB wait: the other may
+have none in this part of the file. The audio source of a video takes its packets from there
+(`VideoAudioSource::buffer()`), in a packet of its own like any source.
+
+## The audio graph
+
+The graph is run by the queue thread (`Audio::processQueue()`), one block per round, and only when every source that
+plays has a block (`isReady()`): a source that doesn't play gives silence, and one that ends gives what it has
+left, which is rarely a block. Each node owns one block per channel (`m_Frames`): a round goes through the nodes
+in order (`Audio::m_Order`), each one gets the sum of what its inputs are wired to in its frames (`AudioNode::run()`)
+and works there (`process()`). A wire is two entries, in the list of the output it comes from and in the one of
+the input it goes to (`NodeLink::m_Wires`). Each time a wire or a node comes or goes, with the queue locked,
+`Audio::updateGraph()` computes which nodes are processed (`m_IsConnected`: a way to a source and a way to a
+target) and their order: a node after the ones it's fed by. In a loop one of them goes first and reads the block
+the other made at the round before: a feedback is a block late.
+swresample converts the samples to what the graph uses (float, the channels of the source node, sample rate of
+the output). The clock of a source (`getClock()`) is what is heard of its file now: each block the graph takes
+from a source is known in the file and in what the graph gave to the output (`m_AnchorPts`, `m_AnchorFrame`,
+`Audio::m_FramesQueued`), and `Audio::getHeardFrame()` tells which of these frames is heard, from what the
+callback of the device took, when, and the latency of the device. It moves with the time (counting what waits
+in the buffers moved by steps of 10 ms). A source that doesn't play is where it will go on from.
+
+## The output
+
+The sound goes out through an `AudioOutput` (`AudioOutput.h`): the default device of the system, opened when the
+`target` node is created, which asks for its samples in a callback of one of its threads. It's the only code
+that knows the library behind, one file each (`AudioOutputCubeb.cpp`, `AudioOutputPortAudio.cpp`, chosen by
+`NIDIUM_AUDIO_BACKEND`); the rest of `src/AV` builds without either (`RingBuffer.h` is nidium's). Between the
+graph and the device, a ring buffer of interleaved samples: the queue thread writes a block while less than
+what the device asks for at once plus one block waits there (`Audio::canWriteFrame()`), so a round that comes a
+period late isn't a gap. A block is 1024 frames by default and the sample rate is the one of the device
+(`Audio.getContext(bufferSize, channels, sampleRate)` chooses otherwise). `Audio::getLatency()` is what waits
+there plus what the device says it takes (`AudioContext.latency`; 0.11 s with the speakers of a display, most of
+it the device), and is what the clock of a source subtracts. `AudioContext.underruns` counts the times the
+device got less than it asked for while a source played: tests can tell a gap without hearing it.
+
+On macOS cubeb plays with its backend in Rust (`AudioContext.backend` is `"cubeb/audiounit-rust"`), the one
+Firefox uses and the only one that is maintained: a repository of its own, fetched as a dependency, copied
+in the sources of cubeb and built by cargo with the crates its `Cargo.lock` names (downloaded when cmake
+configures; bindgen needs the libclang of Xcode), without the private APIs of CoreAudio. The older one in
+C++ is in the library too, and is the only one with `-DNIDIUM_CUBEB_RUST=OFF` (`"cubeb/audiounit"`; cubeb
+says it will remove it). The executable then has three Rust libraries, this one, the one of SpiderMonkey
+and the host of Stylo (`NIDIUM_STYLO`), each with its copy of the standard library: the linker warns about two
+duplicate symbols (`rust_eh_personality`, `EMPTY_PANIC`) and keeps one, which is fine as long as all are built
+by the same rustc.
+
+On Linux cubeb plays with its PulseAudio backend in C, patched (`patch/cubeb_pulse_latency.patch`): it
+asserted that the server never tells a negative latency, in a file that keeps its assertions in every build,
+and PipeWire tells one now and then (seen once, four minutes into a session, with a visualizer drawing; the
+process ended with `Assertion '!negative' failed`). The call fails instead, and the output gives the latency
+it was told last (`AudioOutputCubeb.cpp`), so that the clocks don't jump. Not reproduced on purpose: the
+patched build wasn't seen getting such an answer.
+
+## The microphone, devices, what threads share
+
+The microphone (`AudioInput.h`, December 2026) is apart from the graph: `AudioInput` is the device (`AudioInputCubeb.cpp`,
+`AudioInputPortAudio.cpp`, and the ones of the tests, `test:…`, in `AudioInput.cpp`), `AudioCapture` cuts what it
+hears in blocks for the thread of the loop (a ring buffer, one message at a time), `Binding/JSAudioInput.cpp` is
+`Audio.openInput()`: found and opened by a worker, the permission of macOS asked in between (`AudioPermission.mm`).
+`AudioDevice::List()` asks the system, with a context of its own, and `Audio::setOutputDevice()` changes the output
+under a graph that plays.
+cubeb follows the default device when it changes (not tried), PortAudio doesn't. What the threads of `src/AV`
+share without a lock is atomic (the flags of a source, its clock). The tests of what is played
+(`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
+
+## Custom nodes
+
+The JS of the `custom` and `custom-source` nodes runs on the queue thread, in a context of its own
+(`JSAudioContext::createContext()`) that has the standard classes, `console` and `ctypes`: a node can ask a
+native library for its samples at each block (how `~/dev/nidium-demo/onde-vue` plays what a library decodes),
+`AV/Graph.js` has a test of it.
+
+## The other output
+
+After changing `src/AV`, also run its suites with the other output: `cmake --preset release -B build/portaudio
+-DNIDIUM_AUDIO_BACKEND=portaudio -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-portaudio`.
+
+## Seeking
+
+A source (a `source` node, a `Video`) does one seek at a time, in its decode thread: `position` set meanwhile
+is ignored, and its `seek` event tells when it's done (`SOURCE_EVENT_SEEK`). A `Video` then shows the picture
+that is on screen at the time asked (`Video::seekInternal()`: the file is read from the keyframe before, and
+the pictures before that one are decoded and left out; a time less than a second after what was decoded is
+reached from there), the last one for a time after it. Its sound is paused from the time a seek is asked
+until that picture is displayed: a source that plays and has no block keeps the whole graph waiting
+(`isReady()`), and every other sound with it. A `Video` that plays or is being opened is a root (`JSVideo::updateRoot()`); otherwise it's collected
+with its canvas when nothing refers to it. Durations are in seconds with their decimals (they were truncated)
+
+## FFmpeg and the video frames
+
+- FFmpeg: `src/AV` uses `avcodec_send_packet()`/`avcodec_receive_frame()` and owns its `AVCodecContext`. At the end of a
+  file the decoders are drained (`m_Draining`): any seek has to flush them before they accept packets again. A source
+  reading through its own `AVIOContext` frees it with `freeIOContext()`, FFmpeg doesn't. Durations and metadata
+  can differ from one FFmpeg version to another (`comment-eng`, start time of Ogg files): three tests have such values.
+- A seek of `Video` can be asked while the decode thread fills the buffer of frames: frames have the serial of their seek
+  (`m_SeekSerial`) and `display()` drops the old ones.
+- Video frames aren't copied nor converted by the CPU: the frames of the pool (`Video::m_Frames`) refer to the buffers of
+  the decoder, and `Graphics::VideoFrameImage()` makes a Skia YUV image of one (the GPU converts to RGB when it's
+  drawn, with the matrix and the range of the frame: BT.601/709/2020, limited or full). On macOS, H.264/HEVC/VP9... are
+  decoded by VideoToolbox (`hw_device_ctx`) and the two planes of the IOSurface of a frame are textures of Metal
+  (`MetalContext::WrapIOSurface()`), or rectangle textures of OpenGL (`CGLTexImageIOSurface2D`), so a frame never
+  leaves the GPU. `NIDIUM_NO_HW_DECODING=1` decodes with the CPU (several threads): its planes are uploaded as
+  they are. A video of 10 bits is drawn the same way, with textures of 16 bits: the planes of VideoToolbox have
+  the 10 bits in the high ones, and the planes the decoders of the CPU give (the samples in the low bits) are
+  first made planes of 16 bits by swscale (`Video::convertFrame()`: a shift, 4K at 24 pictures per second was 6
+  when they were converted to RGBA). Only what is left (alpha, palettes, RGB, 4:2:2 from the hardware...) is
+  converted to RGBA by swscale. A frame given to swscale gets the transfer function and the primaries of its
+  source first: it would convert HDR its own way otherwise.
+- HDR (PQ: HDR10, and the base layer of Dolby Vision) is drawn for a display that isn't: the image of such a
+  frame is drawn with a color filter (`Graphics::VideoFrameColorFilter()`, a runtime effect of Skia, so on the
+  GPU) that brings what is brighter than the display back in its range with the curve of BT.2390 (white is
+  203 nits; the brightest of the file is what it says, `MaxCLL` or its mastering display, 1000 nits otherwise),
+  converts BT.2020 to BT.709 and encodes with a gamma of 2.4: what a video that isn't HDR has. Without it
+  the picture is gray and pale. `tests/jsunittest/AV/colors-pq.mp4` checks its numbers.
+- A frame of the pool is "used" (`m_FrameUsed`, under `m_FramesLock`) from the time the decode thread picks it until
+  the main thread has drawn or dropped it. The buffer of frames is only read under this lock, a flush included.
+  Each display timer gets its `TimerItem`: all are known until they fire, so none outlives the video.

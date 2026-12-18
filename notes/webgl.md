@@ -1,0 +1,168 @@
+# WebGL
+
+WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only
+there). Both must keep building and working: Linux only has the second one, so build and test it too after
+changing what they share (`Canvas3DContext`, the canvases; the `build/gl` directory of [skia.md](skia.md)).
+
+- On: WebGL 1 and WebGL 2. A context is a context of ANGLE with the validation of WebGL, drawing with Metal
+  (`Graphics::ANGLEContext`): OpenGL ES 2.0 for `"webgl"`, OpenGL ES 3.0 for `"webgl2"`. Its framebuffer 0 is an IOSurface (with what the context attributes ask for) that Skia composes
+  as an image (`Canvas3DContext::composeImage()`: a texture of Metal, or a rectangle texture of its OpenGL
+  context). The functions are the `GL_Xxx()` entry points of ANGLE, called through `GL_CALL()`
+  (`Binding/JSWebGLCall.h`), which makes the context current (`useANGLE()`): the current context of ANGLE has
+  nothing to do with the one of OpenGL. Shaders are given as they are: ANGLE does what WebGL has and OpenGL
+  doesn't. **Its binding is generated from the IDL** (below).
+- Off: WebGL 1 only (`"webgl2"` is null). A context of the OpenGL of the system, sharing its objects with the main one, drawn by `preComposeOn()`;
+  shaders are translated by the translator of ANGLE (see OpenGL, in [skia.md](skia.md)). Its binding is the one
+  of 2016, written by hand (`Binding/JSWebGLLegacy.{h,cpp}`): it's only fixed, what is new goes in the other.
+
+The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is generated):
+
+- `tools/webgl/generate.py` writes it when nidium is built, into `build/<preset>/src/gen/Binding`, from the IDL
+  of Khronos (`tools/webgl/idl`: `webgl.idl`, `webgl2.idl`, and `extensions.idl`, the IDL of every extension of
+  the registry in one file; `tools/webgl/update_idl.py` makes them from a checkout of the WebGL repository of
+  Khronos, the one `tests/webgl/setup.sh` fetches) and from the headers of ANGLE (`entry_points_gles_*_autogen.h`:
+  the functions it has, with their types). `tools/webidl/idl.py` parses the IDL, as for WebGPU.
+  - For each method of the IDL a native (`WebGLContext::JS_<name>()`) that converts the arguments as Web IDL
+    says (numbers wrap, a `GLfloat` list is a `Float32Array` or anything iterable, an object must be one of
+    the right class: a `TypeError` otherwise), picks the overload (by the number of arguments, then by what one
+    of them is), returns what the IDL says when the context is lost, checks the objects (`validate()`: of
+    this context, not deleted), then calls OpenGL. When the method and a function of ANGLE have the same name,
+    the same number of parameters and types that pair, the call is generated (`gl.clear()` is `GL_Clear()`);
+    otherwise the native calls a method of `WebGLContext` written by hand in `JSWebGL.cpp`, which has the
+    name of the one of the IDL and typed parameters (`void bindBuffer(JSContext *, GLenum, JSWebGLBuffer *)`):
+    `rules.BY_HAND` lists them, with the reason.
+  - `tools/webgl/rules.py` has everything that isn't deduced, as for WebGPU: what is by hand, the functions
+    whose name differs (`GL_FUNCTIONS`), what a lost context returns (`LOST_RESULTS`), the extensions
+    (`EXTENSIONS`: the ones nidium has, each with the extensions of ANGLE it needs; `UNSUPPORTED_EXTENSIONS`:
+    the others, with why). Something of the IDL without a pair and without a rule stops the generation with
+    its name, and so does a rule nothing used.
+  - Also generated: the constants for C++ (`WGL::ARRAY_BUFFER`, `JSWebGLConstants.h`: what `JSWebGL.cpp`
+    uses, never a number), the tables of constants and methods of the interface and of each extension, and
+    `JSWebGLEntryPoints.h`, which declares the functions of the extensions of ANGLE that are called
+    (`<angle_entry_points.h>` only has OpenGL ES 2.0 and a few others; `rules.GL_BY_HAND` names the ones the
+    code written by hand calls).
+  - `JSWebGLRuntime.h` is what the generated code and the code written by hand share: the conversions
+    (`WebGL::Convert()`, `List<T>`, `Bytes`), and the dispatcher of the natives (`WebGL::Native<>`).
+- Objects (`WebGLBuffer`, `WebGLProgram`...): a `WebGLObject` is a name of OpenGL, deleted with its JS object
+  (in its finalizer) or by `deleteXxx()`. The context knows its objects (a list, and maps from the names: what
+  OpenGL gives back, `getParameter(gl.CURRENT_PROGRAM)`, becomes the object again with `objectOf()`), and tells
+  them when it goes first. As in WebGL an object that is bound or attached stays alive without a reference from
+  JS: the context traces what is bound (buffers, textures by unit, the framebuffer, the program, the vertex
+  array), a program its shaders, a framebuffer what is attached, a vertex array its buffers. These are **read
+  back from OpenGL after each call that changes them** (`boundObject()`), not deduced from the arguments: a
+  call OpenGL refused changes nothing. A program or a shader that is deleted while OpenGL uses it stays valid
+  until it isn't used (`m_Zombies`, `sweepDeleted()`).
+- Errors: the ones the binding makes itself (`generateError()`: an object of another context, a list of the
+  wrong length...) are kept and given by `getError()` before the ones of OpenGL. A method that returns null on
+  an error runs its call with `GL_TRY()` (`attempt()`): the errors OpenGL had are taken first, so the one of
+  this call can be told apart. `NIDIUM_WEBGL_DEBUG=1` writes each error on stderr when it's made, with the
+  method and what ANGLE says about it (`WebGL: drawArrays: INVALID_OPERATION : ...`): the first thing to try
+  when something doesn't draw. It asks OpenGL for its errors after each call, so it's slow.
+- Extensions: the context of ANGLE is made with none enabled (`EGL_EXTENSIONS_ENABLED_ANGLE` is false; a
+  `ShaderLayer` keeps them all), so what an application didn't ask for with `getExtension()` isn't there, as
+  WebGL says. An extension is supported when ANGLE has, or can enable, every extension it needs, and
+  `getExtension()` enables them (`GL_RequestExtensionANGLE()`). Its object (`JSWebGLExtension`, the same one
+  each time) has the constants and the methods of the IDL of the extension, generated like the ones of the
+  context (`JSExt_<extension>_<method>`). What an extension adds to `getParameter()` is written by hand
+  there, behind `extensionEnabled()`. Every extension of the registry that ANGLE has on Metal is
+  there (38 for WebGL 1, 37 for WebGL 2), but the timer queries (`rules.UNSUPPORTED_EXTENSIONS` says why for each
+  one left out). The IDL of an extension says which versions have it (`update_idl.py` writes both unless the
+  registry says it's in the core of WebGL 2, or removed there); `"versions"` in its rule says otherwise, and
+  `"gl2"` what it needs of ANGLE in a context of OpenGL ES 3 when that differs (what is core there).
+  `WEBGL_multi_draw` reads each of its lists from an offset (`drawList()`), ANGLE draws.
+- Pixels: `texImage2D()` and `texSubImage2D()` take a typed array, or a picture: an `Image`, a canvas with a 2D
+  or a WebGL context, pixels as an `ImageData` has them (and in a standard application an `<img>`, a `<canvas>`
+  or a `<video>`, wrapped in `html.js`). A picture is read by the CPU as RGBA and converted to the format and
+  the type asked. `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL` are done by the CPU on a copy,
+  OpenGL doesn't have them. The sizes of the arrays are checked by ANGLE (its `Robust` functions, which take
+  the size of the data).
+- Context attributes (`getContext("webgl", { alpha, depth, stencil, antialias, premultipliedAlpha })`,
+  `Canvas3DContext::Attributes`, read by `JSCanvas::JS_getContext()`): with the defaults of the web (no
+  stencil buffer unless it's asked for), and `getContextAttributes()` gives what the buffer has. ANGLE
+  has an EGL config for each combination of depth, stencil and samples (`ConfigFor()` in `ANGLEContext.cpp`).
+  Without alpha the IOSurface is made with an RGB format: ANGLE then never writes its alpha, which stays one,
+  but with antialiasing it forgets the alpha of the samples, so such a buffer is cleared once when it's made
+  (`Canvas3DContext::createFBO()`). Without `premultipliedAlpha` the image given to Skia says its colors
+  aren't multiplied (`IOSurfaceImage::get(..., straight)`), also when the canvas is the source of a texture
+  or of WebGPU. The binding of 2016 ignores the attributes.
+- `preserveDrawingBuffer` is true by default for a canvas of nidium (a buffer keeps what was drawn in it,
+  as it always did) and false, the default of the web, for the `<canvas>` of the DOM (`html.js` gives it).
+  False is two surfaces (`ANGLEContext::Attributes::preserve`): the one that is drawn in and the one that is
+  shown. A frame that finds something was drawn (`Canvas3DContext::composeImage()`, `m_Drawn`) exchanges
+  them (`ANGLEContext::present()`) and clears the one the application gets (`resetDrawingBuffer()`: color,
+  depth and stencil, its state left as it is); one that finds nothing drawn only flushes, so that what was
+  asked gets to the GPU (a sync object, a query). "Drawn" is what `rules.DRAWS` names (`clear()`, the draw
+  calls, `blitFramebuffer()`) while the drawing buffer is the framebuffer (`WebGLContext::drew()`), not any
+  call as for a buffer that is preserved: what only reads after a frame sees the empty buffer and the
+  canvas keeps showing its picture, which the window can be drawn again from. Each surface has its depth,
+  stencil and samples (ANGLE makes them per surface): twice the memory of a preserved buffer.
+- The drawing buffer and the size of the canvas: another size is another buffer, empty, and nothing else
+  of the context changes, the viewport included (it's set once, when the context is made), as WebGL says:
+  the application calls `gl.viewport()`. The same size again changes nothing (`canvas.width = canvas.width`
+  doesn't clear, unlike a 2D canvas). Only a canvas of nidium that follows its layout, which is resized by
+  the layout and not by the application, gets its viewport set each time. A size the GPU can't have (more
+  than 16384 on a side, or than 64 millions of pixels) gives a smaller buffer of the same proportions
+  (`ClampDrawingBuffer()`; Metal aborts otherwise), and a canvas without size a buffer of 1 by 1:
+  `drawingBufferWidth` and `drawingBufferHeight` tell.
+- A vertex array keeps what was given to it (`WebGLVertexArrayState`): the buffer of each attribute, which
+  stays its buffer once deleted while the array isn't bound (OpenGL keeps it too, under a name that is
+  nobody's by then: `getVertexAttrib()` gives the object that is kept), its element buffer, and whether
+  each attribute is normalized (ANGLE answers false for the types that can't be).
+- Float textures: WebGL 1 only has formats without a size (`RGBA` with `FLOAT`), which ANGLE doesn't draw
+  in. Once `OES_texture_float` is enabled, with the extensions of ANGLE for it, `texImage2D()` gives such a
+  texture its sized format (`sizedFormat()`: `RGBA32F`, as Chrome does), so it can be attached to a
+  framebuffer (`WEBGL_color_buffer_float`). An application can't give a sized format itself.
+- Lost contexts (`WEBGL_lose_context`; nothing else loses one). `loseContext()` loses it at once: the
+  objects become the ones of no context (`m_Context` is null: `validate()` refuses them, `isBuffer()` is
+  false), nothing is bound, the objects of the other extensions are lost for good (`JSWebGLExtension::m_Lost`:
+  `getExtension()` makes others once restored), and each native returns what the IDL says for a lost context
+  (`rules.LOST_RESULTS`; `rules.WHEN_LOST` lists the methods that still run: `createXxx()` gives an object
+  of no context). The context of OpenGL stays, and its picture. The canvas is told later, by messages of
+  its handler (`WEBGLCONTEXTLOST_EVENT`, `JSCanvas::onMessage()`): `webglcontextlost`, whose
+  `preventDefault()` makes the context restorable; `restoreContext()` then asks for
+  `WEBGLCONTEXTRESTORED_EVENT`, where the context of ANGLE is replaced by a new one
+  (`Canvas3DContext::recreateContext()`, `WebGLContext::setup()`: what a constructor does) before
+  `webglcontextrestored` is fired. In a standard application the `<canvas>` gets them as
+  `WebGLContextEvent` (`html.js` relays the ones of its surface).
+- WebGL 2 is the same `WebGLContext` with `m_Version` 2, on a context of OpenGL ES 3.0. The generator makes
+  two interfaces from the IDL, `WebGLRenderingContext` and `WebGL2RenderingContext` (the classes
+  `JSWebGLRenderingContext` and `JSWebGL2RenderingContext`, `NIDIUM_WEBGL_CONTEXT_CLASS` in `JSWebGL.h`): a
+  method of `WebGLRenderingContextBase` has one native for both (`JS_<name>`, `WebGL::Native`), the ones of
+  the mixins of WebGL 2 have theirs (`JS2_<name>`, `WebGL::Native2`, which refuses a context of version 1). A
+  method that WebGL 2 overloads again (`texImage2D`, `bufferData`, `readPixels`, `uniform1fv`...) has the
+  overloads of its version, and what is written by hand is declared once per list of types. What is by hand
+  for WebGL 2 is in `JSWebGL2.cpp` (buffers, framebuffers, the textures from a buffer or with an offset,
+  uniforms, queries, samplers, sync objects, transform feedback, vertex arrays, `getParameter2()`,
+  `getIndexedParameter()`); `JSWebGLInternal.h` is what the two files share.
+  - What WebGL 2 says and OpenGL ES 3 doesn't is in the binding: a query result or the status of a sync object
+    never changes in the turn of the loop that asked (`WebGL::Turn()`, a counter a timer of 0 ms moves: the
+    result is read when a later turn asks); `MAX_CLIENT_WAIT_TIMEOUT_WEBGL` is 0, so `clientWaitSync()` never
+    waits; a call that takes an array while a buffer is bound for the pixels (or the reverse) is an
+    INVALID_OPERATION (`pixelBufferIs()`); `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL` are
+    refused for the uploads from a buffer and for the arrays of a 3D texture; what is skipped and taken of a
+    row must be in the row (`unpackIsValid()`, `packIsValid()`); `DEPTH_STENCIL` is still a format of a
+    renderbuffer (`DEPTH24_STENCIL8` for OpenGL, `m_DepthStencilRenderbuffers` remembers which);
+    `PRIMITIVE_RESTART_FIXED_INDEX` is always on and can't be asked for, texture swizzles don't exist;
+    `getFramebufferAttachmentParameter()` and `getInternalformatParameter()` check what they are asked
+    themselves (ANGLE answers for anything).
+  - A picture as a texture (`texImage2D(…, source)`, `texImage3D()`, `texSubImage3D()`) can be a part of it:
+    `sourcePixels()` takes the rows `UNPACK_ROW_LENGTH`, `UNPACK_SKIP_*` and `UNPACK_IMAGE_HEIGHT` say, converts
+    them, and OpenGL gets them with these parameters reset (`resetUnpack()`, `restoreUnpack()`).
+  - The objects a transform feedback or a vertex array keeps are tracked like the others (read back from
+    OpenGL after each call, `syncIndexedBuffer()`), and `getIndexedParameter()` gives the tracked object: a
+    buffer that was deleted has no name anymore.
+- A drawing buffer starts with a depth of one and a stencil of zero, as WebGL says, cleared when it's made
+  (`Canvas3DContext::createFBO()`): the surface of ANGLE starts with zeros, and nothing passed the depth test
+  until the application cleared.
+- Kept from the binding of 2016: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
+  that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
+- `getContext("webgl")` and `"experimental-webgl"` give WebGL 1, `"webgl2"` WebGL 2 (null without ANGLE: it
+  gave a WebGL 1 context before, and what asks for it believes what it gets). A canvas has one context: asking
+  for the other version then gives null. `docs/guide/graphics/webgl.md` is what an application has to know.
+- Tests: `tests/webgl` (the conformance tests of Khronos, see [tests.md](tests.md)). After a change of the binding:
+  `tests/webgl/run.sh` and `tests/webgl/run.sh --version 2`, which fail when a page passes less checks than
+  `cts.expected` (`cts2.expected`) says; `--update` records what got better, and the file is committed with the
+  change. 903 of the 940 pages of WebGL 1 and 1932 of the 2072 of WebGL 2 pass every check (`ROADMAP.md` has
+  what the others miss); `CTS_VERSION=2` runs a page alone on a WebGL 2 context. A page alone, with what it prints:
+  `CTS_PAGE=conformance/... CTS_VERBOSE=1 bin/nidium.app/Contents/MacOS/nidium tests/webgl/cts.nml`
+  (with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`).

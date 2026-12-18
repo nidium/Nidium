@@ -1,0 +1,175 @@
+# Skia: Metal, Vulkan, OpenGL, text
+
+The sources are the `chrome/m159` branch with one patch (`patch/skia_tokenizer.patch`, see the text below). Include its
+headers from its root (`"include/core/SkCanvas.h"`).
+
+- `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
+  option that changes the public headers goes there, not in the `CMakeLists.txt` files.
+- Ganesh is built with its OpenGL backend and its Metal one on macOS (`SK_METAL`), its Vulkan one on Linux (`SK_VULKAN`,
+  with the Vulkan Memory Allocator): the same Skia API for all.
+
+## Metal (`NIDIUM_METAL`)
+
+`NIDIUM_METAL` (macOS only, and the default there) builds a frontend without
+any OpenGL context: `Graphics::MetalContext` (Objective-C++ behind a C++ header) owns the device, the queue and
+the layer of the window. The images of the window are IOSurfaces (2 or 3, 4 at most): each frame draws straight in
+one the window server doesn't use anymore (`SkiaContext::useNextWindowSurface()`), then gives it to the layer as
+its content (`UIInterface::present()`). Nothing waits for the display, as with OpenGL: the drawables of a
+`CAMetalLayer` aren't used, `nextDrawable` blocks the loop (2.5 ms per frame on average at 120 Hz). The last image
+stays the surface of the root canvas until the next frame, so the window can be read back (`readScreenPixel()`).
+
+The IOSurfaces of WebGL and of the video frames are wrapped as
+textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
+are null in such a build, and nothing may call OpenGL.
+
+What the frame and the window ask `MetalContext` (the next image, what changed, present, read back) is the
+interface `Graphics::WindowRenderer`, for another backend to have it: what is there because the window isn't
+drawn with OpenGL is under `#ifdef NIDIUM_WINDOW_RENDERER`, what is about Metal, IOSurfaces or ANGLE on Metal
+(`ShaderLayer`) under `#ifdef NIDIUM_METAL`.
+
+OpenGL is what Linux has by default, so it must keep building and working on macOS too. After changing what draws, also
+build and run the frontend tests of the OpenGL one, next to the default build: `cmake --preset release -B build/gl
+-DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (everything on the OpenGL of the system,
+as on Linux: `NIDIUM_METAL` is then off by default), and the one with `-DNIDIUM_METAL=OFF` alone (Skia on OpenGL,
+WebGL through ANGLE). A build directory configured before Metal was the default keeps `NIDIUM_METAL=OFF`
+in its cache: `cmake --preset release -UNIDIUM_METAL`.
+
+The shader (or the deformed vertices) of a 2D canvas is then a `Graphics::ShaderLayer`: a GLES program run by ANGLE
+in its own context, which draws the texture of the Skia surface of the canvas (used as it is: an EGL image of the
+Metal texture, ANGLE is created on the device of Skia) in an IOSurface that the compositor draws as the image of
+the canvas (`Canvas2DContext::composeImage()`), like a WebGL canvas. Skia and ANGLE have each their queue of
+commands: Skia signals a shared event once the canvas is drawn (`MetalContext::SignalWhenDrawn()`) and ANGLE waits
+for it on the GPU (`ANGLEContext::waitEvent()`); the other way, `ANGLEContext::flush()` waits until the commands
+are scheduled. A canvas that wasn't drawn again (`SkSurface::generationID()`) needs neither, and one whose program
+didn't change either keeps its image. Vertices moved out of the canvas (`setVertexOffset()`) make the IOSurface
+bigger than the canvas, by steps of 64 pixels on the sides that need it: `composeImage()` then gives where the
+image starts (`Composed::origin`). Difference with OpenGL: `u_opacity` doesn't exist (Skia applies the opacity).
+
+The images of the window keep what was drawn in them: a frame only draws what changed (see the frames, in
+[graphics.md](graphics.md)).
+
+Metal is the default on macOS since December 2026: Skia (Ganesh) for the window, ANGLE for WebGL and the shaders of the 2D canvases, and the
+video frames as textures of Metal. `cmake/angle` builds libANGLE with its Metal backend as a static library
+(`ANGLE_METAL`), with only the `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of
+the system for the whole executable). It's a choice made at build time: Linux stays a target, so the OpenGL path
+must keep building and working.
+
+## Vulkan (`NIDIUM_VULKAN`)
+
+`NIDIUM_VULKAN` (Linux only, off by default, with `-DNIDIUM_WEBGL_ANGLE=ON` or `-DNIDIUM_WEBGL=OFF`) builds a frontend that draws with Vulkan 1.1:
+for a GPU without OpenGL 3.2, and to draw only what changed. `Graphics::VulkanContext` is its `WindowRenderer`. Skia
+draws in an image of ours and `present()` copies what changed in it to the next image of the swapchain, which
+keeps what it had (`clipped` is false): an image of the swapchain can't be read once presented
+(`readScreenPixel()`), and getting one waits for the display. A window that isn't displayed gives nothing back, and
+Mesa on Wayland then waits in `vkQueuePresentKHR()` without end: nothing is presented to a window SDL says is hidden,
+nor before the display took the frame before (`VK_KHR_present_wait`, `canPresent()`); what wasn't presented is
+(`presentPending()`, asked at each tick), and after a second without an answer through a new swapchain (a compositor
+whose output is off drops frames without saying). Check a change there with a window hidden, minimized, and the
+display off (`wlopm --off`), on Wayland and X11. The copy costs the GPU when the whole window changes, and the
+processor for each of its rectangles where the driver makes a job of the GPU of each (v3dv: some 11 calls of the
+kernel and 3 mappings): over `kMaxCopies` (4) rectangles, what holds them all is copied as one. SDL
+loads the library and gives the functions, nothing links with it. Not there: the shaders and the
+vertices of a 2D canvas (`attachFragmentShader()` throws): `ShaderLayer` is for Metal.
+
+WebGL 1 and 2 are ANGLE there too (`NIDIUM_WEBGL_ANGLE`, the generated bindings), with its OpenGL backend on the
+OpenGL ES of the system, which `cmake/angle` builds on Linux (`libangle_gl.a`; it loads `libEGL.so.1` when a
+display is made, the "surfaceless" one of Mesa: no window, no X11 nor Wayland). What an IOSurface is on macOS is a
+`VulkanContext::SharedImage` here: an image of the device of the window exported as a dma-buf, in a layout of
+memory (a DRM modifier) both sides have, that ANGLE imports as an EGLImage and Skia as a texture (of the
+"external" kind: clamped, no mipmaps). ANGLE can't have it as its framebuffer 0, which is a pbuffer with the
+samples, the depth and the stencil: `ANGLEContext::resolve()` copies what was drawn to the image when it's shown,
+with the state of the application put back (the framebuffers, the scissor), for which the context has two
+extensions WebGL doesn't (`GL_OES_EGL_image`, `GL_ANGLE_framebuffer_blit`). Nothing waits: Vulkan reads after
+OpenGL ES drew because the kernel orders what is done with a dma-buf (implicit synchronization, checked with the
+V3D driver; a driver without it would need fences). Differences with macOS: a drawing buffer stops at what the GPU
+has (`ANGLEContext::MaxSize()`, 4096 on a small one), a stencil buffer comes with a depth buffer (Mesa has no
+config without), a uniform the driver optimizes out has no location, and `getContext()` is null on a device that
+can't export an image (llvmpipe: the WebGL tests need a GPU).
+
+After a change, run the frontend tests with the validation layers, synchronization included: they see what the
+tests don't (`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`). Known there: an overlap reported
+in the textures Skia makes of the 10 bits videos (`VUID-vkCmdCopyBufferToImage-pRegions-00173`, llvmpipe).
+
+The tests that fail are the ones of the shaders of a canvas, and the ones after them that find what they left.
+
+## Images
+
+Images are decoded by CoreGraphics on macOS (`Image::CreateFromEncoded`) and PNG are encoded by it
+(`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg-turbo and libwebp, which nidium builds
+(no GIF; `tests/jsunittest/ImageFormats.js` decodes one file of each), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
+
+## Text (`Graphics::Paragraph`)
+
+Text: `Graphics::Paragraph` is the rich text of Skia (skparagraph: styles, line breaking, bidi, fonts with fallback,
+placeholders, shaped by HarfBuzz), exposed to JS as `Paragraph` and `TextStyle` (`Binding/JSParagraph.cpp`,
+documented in `docs/api/paragraph.md`, tested by `tests/jsunittest/Paragraph.js`). `ctx.drawParagraph()` draws
+one, and `canvas.setMeasure(paragraph)` makes it the measure function of the Yoga node of a canvas, which must be a
+leaf: the height of a text is known during the layout, and its first baseline is the one of the canvas.
+
+The 2D context keeps its own text functions (`fillText()`, `measureText()`: one font, no shaping).
+
+- Offsets are UTF-16 code units, as in JS. Skia only gives the geometry of whole characters (grapheme clusters: an
+  emoji made of several, a letter and its accent): a range that cuts one has no rectangle. `Paragraph::cluster()`
+  gives the character of a code unit, `caret()` uses it, and `offsetAt()` (the offset at a point) gives a side
+  of the character there: Skia answers with code units (between an emoji and its variation selector).
+- The lines Skia gives are wrong after a last line break (the empty line that follows has the range of the
+  one before): use `Paragraph::lines()`, which `caret()` and the `lines()` of JS do.
+- A paragraph that was laid out, drawn or asked for something is built: what is added after is ignored until
+  `begin()`. `layout(width)` does nothing for the width it already has, so call it before reading any geometry
+  (the measure function may have laid it out for another width since).
+- On macOS the boundaries (lines, words, graphemes) come from CoreFoundation (`SK_UNICODE_APPLE_IMPLEMENTATION`)
+  and only the bidi files of ICU are compiled, from the sources that come with SpiderMonkey: the SDK has no ICU
+  headers, and the data of the ICU of SpiderMonkey has no break rules. The patch: Skia created a
+  `CFStringTokenizer` for each paragraph, which loads these rules each time (20 us, three quarters of the layout
+  of a short text); each thread now keeps one per kind of boundary.
+- The fonts are one `FontCollection` for all the paragraphs (`Paragraph::Fonts()`): the ones loaded with
+  `document.loadFont()` first, by their name, then the ones of the system, which also give the characters a font
+  doesn't have. A style that names no family gets "Helvetica Neue" on macOS: CoreText knows no "sans-serif", and
+  without a default each character would get the font the system finds for it alone.
+- On Linux they come from the ICU of the system (`SkUnicodes::ICU`), which `cmake/skia/SkUnicode_icu_runtime_linux.cpp`
+  loads when the first paragraph is made (`libicuuc.so`, or the library of a version, and the symbols with
+  their suffix): the ICU of SpiderMonkey has no break iterators (it segments with ICU4X). The headers are the
+  ones that come with SpiderMonkey, for the types only. Nothing is linked to the system's, so the two never mix.
+
+## Paths, strokes, state
+
+- Big paths are drawn by the CPU (0.2ms each) unless the surface supports multisampling, which needs ~40 bytes per pixel. Every
+  element is a canvas, so it's only enabled for the ones that draw a lot of them, see `SkiaContext::updateMultisampling()`.
+- The path of a canvas (`m_CurrentPath`) is in device pixels: points are transformed when they are added. Reset the matrix
+  before using it.
+- What `save()` must preserve goes in `_State`.
+- A stroke (`stroke()`) is drawn with the transform of the time it's drawn, as in HTML: its width and its dashes
+  (`setLineDash()`, `lineDashOffset`: a path effect of the paint of the strokes, saved with the state) are scaled
+  by it, while the points keep the transform they were added with (`drawCurrentPath()` brings the path back to the
+  units of the context). Before December 2026 the width only had the ratio of the display.
+- `window.devicePixelRatio` is the ratio of the display (it was always 1): what a standard application sizes the
+  bitmap of a `<canvas>` with.
+
+## OpenGL (compositor & WebGL)
+
+- With OpenGL, WebGL canvases have their own GL context, and Skia expects its own to be current whenever it's used, GC included.
+  `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in
+  `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
+- nidium's own GL calls use `NIDIUM_GL_CALL*`, which switches the context too. After changing the state of the main context,
+  call `SkiaContext::resetGrBackendContext()`.
+- `Graphics/GLHeader.h` only declares the core profile. Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
+- Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
+- ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function
+  for OpenGL). Give the names to OpenGL through `ShaderMappedName()` and translate the ones it returns with
+  `ShaderOriginalName()` (`Graphics/ShaderNames.h`), as `JSWebGLLegacy.cpp` does. A lookup with the plain name returns -1 silently.
+- The translator only has the 1.50 core and later outputs. To update ANGLE: change the commit in `cmake/Dependencies.cmake`,
+  and fix the lists of `cmake/angle/CMakeLists.txt` if CMake complains (they follow the `translator` target of `BUILD.gn`).
+- What WebGL has but not the core profile is emulated in `JSWebGLLegacy.cpp` (luminance & alpha textures, some parameters).
+- A canvas drawn with `preComposeOn()` (`Canvas2DContext::drawTexture()`) is sampled with the parameters of
+  its texture: Skia leaves the sampler it last drew with on the unit, which wins over them, so it's unbound
+  for the draw and put back after (Skia remembers what it bound). A 2D canvas with a shader has a
+  transparent border (what its shader reads out of the canvas is nothing), a WebGL canvas is clamped to its
+  edge (one that is stretched would fade along its sides). In the shader of a 2D canvas `gl_FragCoord` is
+  relative to the canvas, from its bottom left corner, in pixels, as with Metal (`getCoopFragmentShader()`
+  defines it; from 2017 to December 2026 it was the one of the window).
+
+## Updating Skia
+
+To update Skia: change the commit in `cmake/Dependencies.cmake`, fix the lists of `cmake/skia/CMakeLists.txt` if CMake complains, then
+compare the rendering of a few apps, not only the tests.

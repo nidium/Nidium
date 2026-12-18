@@ -1,0 +1,51 @@
+# Dependencies
+
+`cmake/{skia,angle}` replace the build systems of Skia and ANGLE (on Linux too): no GN, depot_tools nor third party
+dependencies. They read the lists of files from the upstream `.gni`.
+
+Versions (December 2026), declared in `cmake/Dependencies.cmake`. To update one, change its URL (a release, or the
+archive of a commit on GitHub) and its `SHA256` there: cmake downloads and builds it again. Never use a branch or a tag
+as URL of a GitHub archive, only a commit.
+
+| | version | notes |
+|---|---|---|
+| OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way. Without what TLS doesn't use (`no-quic`, `no-sm2`...) |
+| c-ares | 1.34.9 | |
+| zlib | 1.4 | SpiderMonkey has its own copy |
+| LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
+| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |
+| HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
+| SDL | 3.4.22 | |
+| FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick. Only the decoders and demuxers of the lists of `cmake/Dependencies.cmake` |
+| ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
+| Dawn | chromium/8154 | WebGPU (`NIDIUM_WEBGPU`), the branch of Chrome 159 too. No release, no archive, and no such branch on its GitHub mirror: `tools/dawn/fetch.sh` gets a commit from googlesource with git, and what its `DEPS` file names (abseil, the headers of SPIR-V and WebGPU, jinja2 for its generators, the IDL of the specification). Built by its own CMake files, Metal only, as one `libwebgpu_dawn.a` |
+| llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
+| ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
+| leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
+| cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch |
+| cubeb-coreaudio-rs | 840f69c | the macOS backend of cubeb, in Rust: the commit cubeb has as a submodule (`git ls-tree <commit> src/` in cubeb gives it), to update with it |
+| PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
+| googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
+| libpng, libjpeg-turbo, libwebp | 1.6.59, 3.2.2, 1.6.0 | Linux only, static, for the codecs of Skia (CoreGraphics decodes on macOS) |
+
+Not updated: rapidxml 1.13. libcoroutine, basekit and zita-resampler were removed with the coroutines of the audio
+sources (swresample resamples). giflib, gperftools, jemalloc, breakpad and the Android SDK aren't dependencies
+anymore (unused or dead recipes), libnotify is the one of the system, loaded when a notification is sent (Linux).
+
+## Yoga, SDL
+
+- Yoga is patched (`patch/yoga_flex_freeze.patch`): when an item of a line was frozen at its minimum (or its
+  maximum), the items after it were given what it left to work out their own share of the free space, with the
+  free space of the whole line: the next one was frozen at its minimum too, the space that was missing came out
+  as space to spare, and nothing shrank at all (a name with `flex-shrink: 20` before a search field with a
+  `min-width`: the name came back whole and the field went out of its box). The share of each item is now worked
+  out from the factors of the whole line. `Layout.js` has the case. Yoga still isn't the algorithm of CSS, which
+  freezes items until none is left to freeze.
+- Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
+  or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
+  with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative
+  to the padding box of its parent, it was the content box with the old Yoga.
+- SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
+  properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...); nothing asks for them on Linux.
+  Its video drivers are the ones whose headers were installed when it was built (X11, Wayland, KMS), loaded at
+  run time.

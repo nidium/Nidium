@@ -1,12 +1,12 @@
 # Roadmap
 
-What is planned, what waits for a decision and what was put aside, by area. `CLAUDE.md` describes what exists;
+What is planned, what waits for a decision and what was put aside, by area. `CLAUDE.md` and `notes/` describe what exists;
 this file is what doesn't yet.
 
 How to use it:
 
 - Add an item where it belongs, with what it is, why it matters and, when known, where it is in the code and how
-  big it is. Remove it when it's done (what was done goes in `CLAUDE.md` and in the commit).
+  big it is. Remove it when it's done (what was done goes in the note of its area, `notes/`, and in the commit).
 - Each item has a status:
   - **next**: agreed, to do when its turn comes
   - **later**: worth doing, nothing decided
@@ -16,7 +16,7 @@ How to use it:
 
 ## Now
 
-**WebGPU, with Dawn** (started 2026-12-10). `CLAUDE.md` has what is done (WebGPU section): Dawn as a
+**WebGPU, with Dawn** (started 2026-12-10). `notes/webgpu.md` has what is done: Dawn as a
 dependency, the API generated from the IDL of the specification, canvases with a `webgpu` context, pictures as
 textures, and three.js with its WebGPU renderer as a test target and a page of the showcase. What is left:
 
@@ -25,7 +25,7 @@ textures, and three.js with its WebGPU renderer as a test target and a page of t
    doesn't say (`__nidium__.gpu`, the formats of a canvas, what isn't supported).
 2. What is listed under "WebGPU, not done" in Graphics, when an application needs it.
 
-**WebGL, from its IDL** (started 2026-12-11). `CLAUDE.md` has what is done (WebGL section): with ANGLE, the
+**WebGL, from its IDL** (started 2026-12-11). `notes/webgl.md` has what is done: with ANGLE, the
 bindings of WebGL 1 and WebGL 2 are generated from the IDL of Khronos, and their conformance tests measure them
 (`tests/webgl`: 903 of the 940 pages of WebGL 1 pass every check, 360 did with the binding written by hand;
 1932 of the 2072 pages of WebGL 2). What is left, in order:
@@ -61,7 +61,7 @@ The audio and video review ended on 2026-12-10 (see below for what it left).
 
 State in December 2026: cubeb output (Rust backend on macOS), a clock of what is heard, pictures displayed on
 it, exact seeks, 8 and 10 bits pictures drawn from the GPU, HDR (PQ) drawn for a display that isn't. Lip sync was
-checked by ear on a film. `CLAUDE.md` has the details (Architecture, `src/AV`).
+checked by ear on a film. `notes/av.md` has the details.
 
 ### Playing
 
@@ -131,7 +131,7 @@ All later, each one small and independent:
 - **The private APIs of CoreAudio** are off in the Rust backend of cubeb (`NO_PRIVATE_APIS_IN_COREAUDIO`): what
   they bring wasn't looked at.
 - **Dependencies shared by two checkouts** (idea). The keys of the stamps of `nidium_dependency()` have the
-  paths of the sources, so two checkouts can't share a `NIDIUM_DEPS_DIR` (see Build in `CLAUDE.md`). Keys
+  paths of the sources, so two checkouts can't share a `NIDIUM_DEPS_DIR` (see `notes/build.md`). Keys
   without the path of the checkout would let a git worktree build with the dependencies of the first one;
   changing them builds everything again once.
 
@@ -143,7 +143,7 @@ All later, each one small and independent:
 
 ## DOM
 
-Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
+Goal and scope are in `notes/dom.md`: what React and Vue need, not a browser.
 
 - **One engine for the styles and the display: Stylo, native, without the DOM** (decided by the user, 2026-12-17: one
   implementation, as much native code as possible, and none of it knowing the DOM, so that an application without it
@@ -229,7 +229,7 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - **The demos of the framework of 2016** (to decide: port or drop). `~/dev/nidium-demo/kitchen`, `hud`,
   `showcase`, `kitchen-loop` and the `index.nml` at its root used the elements, NSS and `require()` removed on
   2026-12-11: they don't run anymore. Not in a repository.
-- What each part doesn't do yet is listed with it in `CLAUDE.md` ("Not done": layout, scrolling, text, paint,
+- What each part doesn't do yet is listed with it in `notes/dom.md` and `notes/dom-display.md` ("Not done": layout, scrolling, text, paint,
   `<canvas>`, text fields).
 
 ## Input
@@ -316,7 +316,7 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   buttons after a resize or the full screen, and the two presses that zoom (they are AppKit's).
 
 - **Linux** (in progress, 2026-12-11). Both products build and run on Ubuntu 26.04 arm64 (an OrbStack
-  machine, see Build in CLAUDE.md): the 197 server tests pass, and 394 of the 404 frontend ones (2026-12-17) under
+  machine, see `notes/platforms.md`): the 197 server tests pass, and 394 of the 404 frontend ones (2026-12-17) under
   Xvfb with the OpenGL of Mesa (llvmpipe). Left:
   - The frontend failures but the two known ones: `WebGL points & lines` (an INVALID_VALUE of the core
     profile), `WebGL contexts` (an edge of a resized canvas), `WebGL names of the shader variables` (a
@@ -405,8 +405,7 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 
 ## Building applications (Vite)
 
-`tools/vite-plugin-nidium` builds a Vite application (TypeScript, Vue, React) into an NML file (`CLAUDE.md`,
-Applications).
+`tools/vite-plugin-nidium` builds a Vite application (TypeScript, Vue, React) into an NML file (`notes/applications.md`).
 
 - **The dev server of Vite, with hot module replacement** (later; the user asked for the build first,
   2026-12-11). Nidium would load the modules from the server over HTTP (`index.html` read as NML from there, or

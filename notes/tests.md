@@ -1,0 +1,72 @@
+# Tests
+
+The JS tests are in `tests/jsunittest`, the list of suites in `unittests.js`. The suites are ES modules, imported
+by the runner (`tests/testrunner.js`): what they share is on the global object (`Tests`, `Assert`, the locations
+of the tests server). The frontend runs them in `<application dom="none">`, on native canvases. Options are
+`--key value`, or `--key=value` for the frontend (Cocoa takes a value alone for a file to open). The network ones need `tests/tests-server`
+running locally (see its README): 127.0.0.1, ports 8888 & 8443 unless the options below say otherwise.
+`nidium.com` and its subdomains don't belong to the project anymore: nothing (test, example, link) may use them.
+
+```sh
+cd tests/jsunittest
+../../bin/nidium-server unittests.js                                      # tests server on ports 8888 & 8443
+../../bin/nidium-server unittests.js --tests-server 127.0.0.1 --tests-server-port 18888 --tests-server-secure-port 18443
+../../bin/nidium-server unittests.js --file File/File.js                  # a single suite
+cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
+```
+
+Expected on macOS: the 189 server tests pass, and 426 of the 428 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
+
+- `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
+  screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
+  `Layout.js`, which checks the geometry computed by Yoga.
+
+The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server, and the PUT and DELETE ones of
+`HTTP/HTTPClient.js` its `/http/method` route: restart (or rebuild the Docker
+image of) one started before they were added.
+
+`NIDIUM_MUTE=1` makes the audio output silent (the graph runs as usual, the samples that go out are zeros): what runs
+tests or applications nobody listens to sets it, as `tests/dom/run.sh` does.
+`NIDIUM_HIDDEN_WINDOW=1` never shows the window, and on macOS the application has no icon and doesn't come to the
+front (`UIInterface::createWindow()`): everything else runs as usual, frames are drawn at each refresh and the
+window can be read back (`getScreenData()`), so the tests that read pixels pass with it. For test runs on a
+desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them.
+
+`tests/webgl` runs the WebGL conformance tests of Khronos against the WebGL of nidium (see its README):
+`setup.sh` fetches them, `run.sh` runs the 940 pages of WebGL 1, each in its own hidden nidium, and compares
+with `cts.expected` as `tests/dom/run.sh wpt` does with `wpt.expected`; `run.sh --version 2` runs the 2072
+pages of WebGL 2 on a WebGL 2 context and compares with `cts2.expected`.
+
+`Modules/Modules_libHello.js` (not in the list of suites) loads a native module, `tests/jsunittest/Modules/hello.cpp`,
+built by `cmake --build --preset release --target hello-module`: it only loads if the executable exports what
+a module uses (see the size of the executables, in [release.md](release.md)).
+
+C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
+`libnidiumcore-unittests` (143 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+
+## Sanitizers
+
+Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:
+
+```sh
+cmake --preset sanitize && cmake --build --preset sanitize        # ASan + UBSan : build/sanitize/bin (server, gtest)
+cmake --preset sanitize -B build/tsan -DNIDIUM_SANITIZE=thread -DNIDIUM_BIN_DIR=$PWD/build/tsan/bin   # TSan
+cmake --preset sanitize-frontend && cmake --build --preset sanitize-frontend   # ASan + UBSan : bin-sanitize/nidium.app
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ../../build/sanitize/bin/nidium-server unittests.js ...
+```
+
+- The address sanitizer changes the layout of the classes of Skia (`SK_SANITIZE_ADDRESS` adds a member to `TArray`): the
+  frontend then needs a Skia built with it, which cmake builds next to the normal one (`out/Static-asan`). A crash in
+  `GrGLInterface::validate()` at startup means the two don't match.
+- Leaks aren't detected on macOS (`detect_leaks` isn't supported by the clang of Xcode).
+
+## Writing tests for the runner
+
+- The runner takes an exception that gets to the first frame of the stack for a failure, whether that
+  frame catches it or not (`onExceptionUnwind` in `tests/testrunner.js`): in an async test, after an `await`,
+  a `try`/`catch` goes in a function of its own.
+- An asynchronous test that cleans up after a failed assertion must not call `next()` before it throws
+  again: the runner then prints the test as a success and only logs the exception. Three tests of
+  `CanvasPixels.js` did (`done(true)` there removes what is displayed and leaves the result to the
+  exception), which hid two bugs of the OpenGL builds (the sampler and the `gl_FragCoord` of a canvas drawn with
+  `preComposeOn()`, see OpenGL in [skia.md](skia.md)).

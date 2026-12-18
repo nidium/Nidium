@@ -1,0 +1,119 @@
+# Applications (`src/Embed`)
+
+Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. An NML file gets the DOM of the web
+(see [dom.md](dom.md)): `<layout>` is HTML, `document` a `Document`. The framework of 2016 (elements that were
+canvases, NSS, components, `Elements`, `setAnimation()`) was removed on 2026-12-11. `<application dom="none">`
+gives no DOM: the document of nidium, with `document.canvas`, a native `Canvas` that fills the window, for what
+draws its canvases itself (the frontend tests, `tests/bench`). Examples: `~/dev/nidium-demo/` (`dom-showcase`,
+`dom-form`, `onde`, `vue`, `vite-vue`: the hello world of Vite with Vue, TypeScript and single file components,
+see its README; `kitchen/`, `hud/` and `showcase/` were made with the old framework and don't run
+anymore).
+
+- `preload.js` is a module (`NML::loadDefaultItems()`): it imports the DOM, then `__nidiumPreload()` (called with
+  the attributes of `<application>`) installs the document. The scripts of `<assets>` run in their order:
+  a classic one at once, before the layout exists; a module (`type="module"`) waits until the layout is in the
+  document, as the deferred scripts of HTML (`NML::onAssetsBlockReady()`: `_onready()` makes the layout,
+  `readyState` is "interactive", the modules run, then `_onloaded()` fires `DOMContentLoaded`, `ready` and
+  `load`). A module that imports over HTTP or awaits at its top level ends later: nothing waits for it.
+- An inline script can be a CDATA section (`<script type="module"><![CDATA[ ... ]]></script>`): what XML refuses
+  (a `<` in the code) is allowed there. Otherwise the NML file doesn't parse.
+- Classic scripts share one global scope: `const` at the top level of two scripts collide.
+- **Vite** builds applications for nidium: `tools/vite-plugin-nidium` (see its README) writes `dist/index.nml`
+  from the `index.html` Vite built (`html.js`: the scripts are the `<assets>`, the stylesheets and the body the
+  `<layout>`, as XML), next to the modules. TypeScript, the single file components of Vue, JSX, CSS imported by a
+  module and CommonJS packages work as they do for a browser. It sets `base: "./"`, `build.target: "esnext"`,
+  `build.modulePreload: false`, and `hoistStatic: false` for `@vitejs/plugin-vue` (the compiler writes the static
+  parts of templates as HTML for `innerHTML`, which nidium reads as XML). `OS`, `DB` and `VM` stay imports
+  (`resolveId`, external), typed by `vite-plugin-nidium/client` (`client.d.ts`). `run: true` starts nidium after each
+  build, again after each one of `vite build --watch`. The dev server of Vite (HMR) doesn't work yet. Tested by
+  `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
+- An application at rest draws nothing and runs no JS, but the loop still asks the system for its events
+  (0.7% of a core on macOS, at each refresh; 0.45% on Linux, every 8 ms: `ROADMAP.md`). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
+  its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
+  there is nothing to animate.
+- With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
+  Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
+  events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,
+  `e.layerX`/`e.layerY` are relative to it. `position: "relative"` takes a canvas out of the flow (placed by
+  `left`/`top` in its parent), `"absolute"` is relative to the window. `getDimensions()` gives NaN after
+  `bringToFront()` (or before the first layout), until the next frame. A canvas shader reads what was drawn on its
+  canvas in `n_texture` and can output transparent pixels (premultiplied). Layout: the flexbox properties of Yoga,
+  including `gap`/`rowGap`/`columnGap` (a number or `"10%"`), `justifyContent: "space-evenly"` and
+  `alignContent` for wrapped lines.
+- **Scrolling** is what the system says, read as it is. On macOS `UICocoaInterface` listens to the scrolls of
+  the window before SDL (a local monitor of `NSEvent`: SDL keeps a tenth of the distance and nothing of the
+  gestures) and gives `UIInterface::scrollWheel()` the distance in points (`scrollingDeltaX/Y`: the
+  acceleration and the momentum of the system are these numbers; for a wheel, the point delta of the
+  `CGEvent`), the phase of the gesture and whether it's its momentum. That makes two events: `kScroll_type`
+  (what scrolls) and `kMouseWheel_Type` (the `mousewheel` of the canvases, the `wheel` of the DOM;
+  `JSWindow::mouseWheel()`, which nothing called from 2017 to December 2026). `CanvasHandler::handleScroll()`
+  scrolls the closest canvas, from the one under the mouse up, that can move that way
+  (`canScrollBy()`: one at its end lets the one around it scroll), along the axis that moves the most. A
+  gesture keeps the canvas it started on (`InputHandler::m_CurrentScrollHandler`) until its momentum ends:
+  its events are applied at the start of the frame (`Context::scrollLatched()`), without the canvas under
+  the mouse (which is only known once the canvases are drawn, a frame later), so they also go on with the
+  mouse out of the window. Distances and positions are doubles: `scrollTop` is kept on a pixel of the
+  display, what is left is added to the next scroll (`m_ScrollRestX/Y`). No bounce at the ends yet
+  (`ROADMAP.md`). On Linux the distance is the notches of SDL (`getScrollWheelStep()`), without gestures.
+  A finger on a touch screen scrolls too (`Interface/TouchScroll`, where the system only says where the fingers are:
+  Linux): SDL makes mouse events of the first finger, which is what an application sees of a touch (a press, a drag);
+  once the finger moved 10 points the gesture is started to ask the frame whether something scrolls that way under
+  it (`InputHandler::getScrollGestures()` tells when it answered, an event being given to the canvases a frame or
+  two after it's pushed). If nothing does it stays a drag. If something does, the press is let go without a click
+  (`JSWindow::mouseClick(..., kMouse_Cancelled)`: a `mouseup` whose `cancelled` is set, `pointercancel` instead of
+  `pointerup` and no `click` in the DOM), the mouse events of that finger stop, and the finger scrolls with the events
+  of a gesture, then of its momentum (the speed of its last 100 ms, which fades by 0.998 a millisecond, until the
+  end of what it scrolls). A finger that comes down on what still moves stops it and presses nothing.
+  A finger isn't a pointer that stays where it was: its scrolls have no wheel event (`kMouseWheel_Type`, the
+  `wheel` of the DOM: the web has none for a finger either, and each one hovers what is under it), and the
+  presses and releases made of it say so (`kMouse_Touch`, `touch` on the event): after the release the DOM
+  hovers nothing (`Display.leave()`, what the mouse leaving the window does). Only the first
+  finger counts; a trackpad isn't one (`SDL_TOUCH_DEVICE_DIRECT`). A finger has no cursor either: the one of the
+  mouse is hidden from the first event of a finger until a mouse moves (`UIInterface::pointedBy()`; a move that
+  comes less than a second after a finger isn't one, the system moves its pointer where a finger is). The
+  compositor has to give the touches: labwc turns them into a mouse when its `<touch mouseEmulation="yes">` says
+  so, and nothing of this runs then.
+  `window.scrollWheel(x, y, dx, dy, state, flags)` does what the system does, for tests
+  (`tests/dom/display`), since a real wheel can't be driven.
+- Colors of the native contexts are the ones of CSS (`SkiaContext::ParseColor()`): `#rgb`, `#rgba`, `#rrggbb`,
+  `#rrggbbaa` (the alpha is last: 8 digits were read as `#aarrggbb` before December 2026), `rgb()` and `hsl()` with
+  commas or spaces and an alpha that is a number or a percentage, the names, `transparent`. Not `oklch()`,
+  `color-mix()`... which only the styles of the DOM read (`dom/cssvalues.js`).
+- Mouse clicks can't be simulated from outside (events posted to the process are ignored, the ones posted at the HID level
+  only work when the window is frontmost and move the real cursor): tests dispatch events.
+- Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
+  The `keyCode` is the one of the DOM, made from the key of SDL by `SDLKeycodeToDOMCode()`
+  (`src/Interface/SDL_keycode_translate.h`), with `location` 1 and 2 for the left and right modifiers and 3 for
+  the keypad. A key of SDL is either the character it types without a modifier or a key number with
+  `SDLK_SCANCODE_MASK`: the two overlap once the mask is removed (Home is 'J', '9' is Caps Lock), so they aren't
+  looked up together. ASCII punctuation that has no code of its own gives 0 ('$' is the code of Home, which an
+  AZERTY keyboard types without shift), as do the keys that aren't listed.
+  A text being composed (the accent of a dead key, an input method) comes in `window._ontextedit` (`e.val`, and
+  `e.start`: its caret) until it's typed; an empty one ends it. `window.setTextInputArea(x, y, w, h)` tells the
+  system where the caret is, for what it shows next to it.
+- `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size), down to
+  320 by 240 points, or to what `<minsize>900x600</minsize>` says: what the layout of the application needs (under
+  it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. `<titlebar>hidden</titlebar>` (macOS; `titleBar: "hidden"` in the
+  plugin) makes a window without title bar: the content view fills it (`NSWindowStyleMaskFullSizeContentView`, a
+  title bar that is transparent and says nothing), and the three buttons of the system stay over what is drawn, where
+  `<windowbuttons>x,y</windowbuttons>` says (`UICocoaInterface::applyTitleBar()` makes the title bar as high as it
+  takes and puts them again after each resize: AppKit moves them back, and SDL resets the style of the window).
+  Such a window is moved from what the application says: `canvas.windowDrag` (true, false, or null for what the
+  parent says), which `app-region: drag | no-drag` sets in a standard application (`--nidium-app-region` for Stylo, which `ComputedDisplayStyle.cpp` reads; links and
+  form controls are `no-drag` in the default stylesheet). Each frame lists the canvases that show with what they
+  say (`Context::addDragRegion()`, only once a canvas said something), and the hit test of SDL
+  (`SDL_SetWindowHitTest()` in `UIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
+  then lets AppKit move the window, and the press isn't one for the application. `window.dragsWindowAt(x, y)` is
+  the same question, for tests. The root canvas
+  follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
+  it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A
+  canvas created by hand (WebGL) has to be resized by the app (`canvas.width = ...`, then `gl.viewport(0, 0, w, h)`).
+  While an edge is dragged SDL says 60 times a second that the window can be drawn (an "exposed" event its
+  watchers get): a frame runs then if one is needed (`UIInterface::liveResizeUpdate()`), so what moves goes on
+  moving whether the size changes or not (until 2026-12-13 a frame only ran at each change of size).
+  `window.resizeByUser([w, h, w, h...])` gives the window these sizes one after the other as a drag of its edge
+  does, for tests: at the next tick, the system tells each size (`UIInterface::windowResized()`), a frame is
+  drawn from there, and nothing else runs between two steps (while an edge is dragged AppKit keeps the loop:
+  no timer, no frame of the display). `window.setSize()` goes another way: the root canvas is resized by the
+  call and the next frame is an ordinary one.
+- `fontFamily` of the native contexts also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").

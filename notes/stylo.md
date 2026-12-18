@@ -1,0 +1,51 @@
+# Stylo, the style engine
+
+**Stylo**, the style engine of Servo and Firefox, is the only style engine (since 2026-12-18: the cascade in
+JS, `cascade.js`, and the selector engine in C++, `src/Style` with `StyleNode` and `StyleRules`, were
+removed, with the switches that chose between them). It styles the display tree ([graphics.md](graphics.md)), so every document,
+and what is native never knows the DOM (`ROADMAP.md`).
+
+`tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.{h,cpp}` is what
+calls the host (`NIDIUM_STYLO_FUNCTIONS` is the list of its functions: one added to `capi.rs` is added there).
+
+What the host does that Stylo doesn't for such a tree: each child of the root is a root (`roots()`, each a
+`:root`); names keep their case and have no namespace unless they are given one (the DOM gives the one of
+HTML); `known()` renames the properties nidium has under another name, in declarations only; the colors
+given to what paints are sRGB (`displayed_colors()`: `oklch()`, `color()`... converted, `getComputedStyle()`
+keeps the computed value); `style_changes()` tells which structs of a style differ from the one before
+(`struct_bit()`: a property that isn't in its list is read again at each restyle), the color of the text
+included, which `currentcolor` follows; a value that doesn't fit the buffer of the caller gives its length,
+and C++ asks again (`Styler::read()`). It reads no file: a sheet is given as its text, with its
+URL and its media queries, and gets a number (`add_sheet()`, which puts it after the others or before
+the one `before` names; `remove_sheet()`): one that comes or goes only invalidates what its rules can be
+about. What a sheet imports is asked, while it's parsed, to who gives it (`Importer`, a
+`StylesheetLoader` of Stylo over a callback: the `importer` of `tree.addSheet()`), 8 levels deep at most;
+what can't be read is an empty sheet. It also tells what CSS says without a tree: whether media queries
+match the window (`media_matches()`), a condition of `@supports` (`supports()`), what declarations give
+a property (`declared()`: a longhand of a shorthand, a shorthand of its longhands), the longhands
+(`longhands()`). These are `tree.matchMedia()`, `DisplayTree.supports()`, `declared()` and `longhands()`
+for JS, and `node.computed(property, pseudo, true)` gives colors as they are painted. It also answers the selectors (`matches()`, `closest()`, `query()`:
+`style::dom_apis`, a cache of parsed selectors), which `DisplayNode` has for JS.
+
+Stylo has no stable interface: `Cargo.toml` pins the commit the host was written against. Many features of CSS are
+behind preferences that are off by default, without a word (`:has()` never matched until 2026-12-17): `prefs()` in
+`lib.rs` turns on the ones nidium has; look at `stylo_static_prefs/preferences.toml` first when something is ignored.
+What a `:has()` depends on isn't followed by Stylo in such a host: `has_changed()` and `restyle_anchors()` do it.
+
+A panic of the host ends the application.
+
+## Tests and build
+
+Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`), which need
+no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
+
+The host is a dependency of the frontend, always:
+cargo builds `tools/stylo-host` as a static library when cmake configures (the crates of its `Cargo.lock`
+are downloaded then), again when its sources change, and the frontend links it. It's built as one unit (fat
+LTO): the executable exports its symbols, and its linker would otherwise keep the whole library.
+
+On Linux everything but its C interface is then made local (`ld -r`, `objcopy`): SpiderMonkey has the standard
+library of Rust too, and the linker refuses what is defined twice.
+
+`NIDIUM_STYLO_LIB` names another build of the host to load instead (the `.dylib` that `cargo build --release`
+makes there), which is how a change of the host is tried without configuring again.

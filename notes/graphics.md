@@ -1,0 +1,153 @@
+# Canvases, the display tree, frames
+
+## Canvases and the compositor (`src/Graphics`)
+
+`src/Graphics`: `CanvasHandler` is the node of the tree of elements (position, Yoga layout, events) and owns a
+`CanvasContext`, either 2D (`SkiaContext`/`Canvas2DContext`), WebGL (`Canvas3DContext`) or WebGPU (`JSGPUCanvasContext`, see [webgpu.md](webgpu.md)). `Frontend::Context` composes the
+tree on screen (`Context::frame()`): Skia draws the 2D canvases in the framebuffer of the window, each run of them
+as one set of images (`CanvasContext::composeImage()` gives the texture of a canvas, not a copy; drawing them one
+by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
+program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
+its state reset after.
+
+## Canvases that record (`ownSurface = false`)
+
+A 2D canvas with `ownSurface = false` has no surface: its
+`SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
+(`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
+texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
+drawn once in a texture (`cachePicture()`), dropped when the canvas is drawn again. A translucent canvas
+is drawn as a whole (in a layer, 20 us each) unless its record is one shape (`willDraw(cost, flat)`,
+`recordNeedsLayer()`): the frame then plays it with paints that have its opacity (`OpacityCanvas` in
+`Context.cpp`), which is what hundreds of translucent elements that move need. What needs pixels gives the
+context a surface for good (`useSurface()`: reading or writing pixels, `clearRect()` of a part, another blend mode,
+a shader, 5 frames drawn over each other without `clear()`). The state of the SkCanvas is rebuilt on the new canvas
+each time (`restoreCanvasState()`: `_State` keeps the clips and the matrix of each `save()`), so add what changes
+the SkCanvas state there. A function of `SkiaContext` that draws calls `willDraw()`.
+
+## Boxes of CSS (`BoxContext`)
+
+A canvas can also be a box of CSS (`canvas.setBox(boxStyle, paragraph)`, `CanvasHandler::setBox()`): its context
+is a `BoxContext` (`CONTEXT_BOX`), native and owned by the `CanvasHandler`, which paints a background, borders,
+shadows, an outline and a text from a shared `BoxStyle`, with the functions of `SkiaContext` (so the same pixels
+as JS gives). It draws through a `SkiaContext` it makes for the time of the painting and only keeps its
+record (`SkiaContext::takeRecord()`, a `CanvasRecord`: the picture and what the compositor needs to know of it,
+also what a 2D context that records has), which is much lighter than a context. No `paint` event, no JS when it's
+painted (`docs/guide/graphics/canvas.md` for applications).
+
+## The display tree (`DisplayTree`)
+
+`Graphics/DisplayTree.{h,cpp}` makes such boxes from a tree of nodes (`DisplayTree`, `DisplayNode`,
+`DisplayStyle`; `Binding/JSDisplay.cpp` for JS, `docs/guide/graphics/display.md`): elements that have a style
+and texts, of which it makes the boxes, the runs (a paragraph for the text and the inline elements between two
+blocks), the spans and the atoms (`syncChildren()`, `collect()`, `endRun()`, `settle()`, `order()`,
+`layout()`, `place()`: the algorithm `dom/display.js` had in JS until 2026-12-18, see Text in
+[dom-display.md](dom-display.md)). Its canvases are `CanvasHandler`s without a JS object, owned by their
+node. The frame calls `flush()` before the layout and `place()` after it (`Context::m_DisplayTrees`). Nodes
+are embedded in their JS object and finalized in any order: an item (a box, a run) takes itself out of what
+holds it when it goes, and a run keeps the text styles it was made with (`shared_ptr`, compared by value:
+the `DisplayStyle` they come from can be gone).
+
+The tree also computes the styles (`DisplayTree::addSheet()`, `adopt()`, `styleFlush()`;
+`Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values), and is what displays a
+document: `dom/display.js` gives each node of the DOM one native node and tells it what the document is
+told (see Display, in [dom-display.md](dom-display.md)). What the tree doesn't draw (a field, an image, a `<canvas>`, a
+control, a background with layers, a box that scrolls) is a canvas of `display.js` given to the node as
+its box (`node.setCanvas()`, a "foreign" box), painted and driven by the code of `display.js`, with a
+style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
+the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
+
+After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (61 checks through what an
+application can ask), `run.sh display` (230; 212 of 217 on Linux), `run.sh styles` (random documents,
+selectors and changes: the styles have to be the ones of the rules an element `matches()`, which is still
+`selectors.js`, so two engines are compared) and `run.sh targets`.
+
+What 5,000 nodes whose style changes at each frame cost (2026-12-17, a frame of 14.8 ms): Stylo 2.7 ms,
+giving the styles to the nodes 5.4 ms (the values come as text, a `DisplayStyle` is made of each),
+the boxes 1.7 ms, the layout and the window 2.7 ms. `ROADMAP.md` has the detail and what would cut it.
+
+## Background effects
+
+What is behind a canvas can be drawn by nidium (`canvas.backgroundEffect`, `BoxStyle`'s `effect`, `backdrop-filter`):
+`Graphics/BackgroundEffect.{h,cpp}` filters what the window has there (blur, colors) and runs a shader (SkSL), `Context::frame()`
+says when. The canvas keeps the filtered image (`CanvasHandler::backdrop()`) with a number made of everything that was composed
+under it (`Composed::under`): the same number, the same image, so what moves over it costs no blur. An effect is a part of the key
+of its canvas, with its own pixels (`Composition::effect`, `effectBounds`). An image that has to be made again reads pixels this
+frame draws: the parts of a partial redraw are joined until one has all of what it reads (around a part the window has an older
+frame, with what was over the effect). `NIDIUM_VERIFY_REDRAW=1` makes the effects again for the full redraw: without that join
+it finds hundreds of frames. The other differences it finds (1 to 5 in 255 on the edge of a round corner cut by a part) are the ones of
+Skia, with or without effect. `getFrameStats().backdrops` counts the images made.
+
+## A canvas, its context and its surface
+
+A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when
+it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
+
+The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own
+(`canvas.setSurfaceSize()`, `CanvasHandler::hasSurfaceSize()`, before its context is made): the layout then
+leaves it alone, the frame stretches it to the canvas (`Context::frame()`, and `getComposedSize()` for the ones
+drawn with `preComposeOn()`), and a unit of its contexts is a pixel of it. Each context therefore has its
+pixel ratio (`CanvasContext::getPixelRatio()`, `SkiaContext::m_Ratio`): what a context draws or measures never
+asks the system for the one of the display.
+
+A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
+composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
+same size, or released after 1 to 2s (`SurfaceCache::sweep()`). What a context does to the SkCanvas of its
+surface is above a `save()` the surface makes (`CanvasSurface::Guard()`): the first clips of a context have no
+`save()` before them, and a clip can't be made bigger, so `reset()` drops everything down to this one for the
+next canvas. Don't `restoreToCount(1)` such a canvas elsewhere.
+
+## Frames (`src/Frontend`)
+
+`src/Frontend`: NML loading (`NML`), assets, frame & input handling.
+
+A frame is only drawn when something may have changed (`Context::needsFrame()`): some JS ran, a message was
+delivered, an event of the window arrived or a `requestAnimationFrame()` callback waits. Native code changing what is
+displayed without any of these calls `Context::requestFrame()` (see `JSVideo::frameCallback()`).
+
+A frame that runs (callbacks, layout, events, `paint`) only draws and presents the window if it would show something
+else: `Context::frame()` first asks every canvas of the composition list what it displays (`composePicture()`,
+`composeImage()`), and compares the list (`Context::Composition`: the canvas, its position, clip and opacity, and
+what identifies its pixels) with the one of the last frame drawn. JS that changes nothing visible (a timer, drawing
+on a hidden canvas) then costs the layout, not a frame. The two hooks the DOM has in each frame
+(`_onbeforelayout`, `_onafterlayout`) are JS too: one that says it had nothing to do (it returns true, or
+null for the second) isn't counted (`JSWindow::idleEntries()`), so a document at rest runs no frame at all
+(it ran one at each refresh until December 2026). One that did something is counted: the listeners of the
+events it fired can have changed what is displayed after it looked. What identifies the pixels: the id of the record or of the
+snapshot of the surface (Skia changes it when something is drawn), a counter for WebGL through ANGLE (any call) and
+for a `ShaderLayer` (the program ran again). A context that can't tell leaves `Composed::content` to 0 and the window
+is always drawn: the canvases drawn with `preComposeOn()` (shaders and WebGL of the OpenGL builds). With OpenGL the
+same picture is drawn twice before frames are skipped (two buffers). What makes the window lose its content calls
+`Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
+`NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
+`NIDIUM_CONTINUOUS_FRAMES=1` runs and draws a frame at every refresh, as in 2018.
+
+## Partial redraw
+
+A frame that is drawn only draws the parts of the window that changed (Metal only): the difference between the
+two lists gives the damage (`damageBetween()` in `Context::frame()`: where each canvas that changed, came or went
+was and is, `Composition::bounds`; a change of order gives up and draws everything), each part is drawn alone
+(clip, clear, then only the canvases that touch it, in order), and the rest of the image is left as it is. The
+window has 2 or 3 images used in turn, and the one a frame draws in is 2 or 3 frames old: each image accumulates
+the damage of the frames it missed (`MetalContext::addDamage()`, given back by `nextSurface()`), and is drawn
+entirely the first time and after `damageAll()`. Whatever makes a canvas draw somewhere must therefore be in its
+`Composition` (the key that is compared) and inside its `bounds`: something drawn on the window that isn't there
+stays wrong on screen. `NIDIUM_VERIFY_REDRAW=1` checks it: each frame that drew a part of the window is compared,
+pixel by pixel, with the whole window drawn apart, and a difference prints a `[redraw] MISMATCH` line (also
+counted in `document.getFrameStats().mismatches`). Run the frontend tests and a few applications with it after
+changing the composition; `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window, to compare. Known
+differences, which aren't forgotten parts: a background with round corners that is a gradient or an image
+(`dom/paint.js` clips to the round shape, then fills a rectangle) is smoothed differently by Skia when
+another clip is there, so the pixels of such corners differ a little (`dom-showcase`, Animation page).
+
+With OpenGL the
+window is always drawn entirely (the content of the back buffer after a swap isn't known; `EGL_EXT_buffer_age`
+would tell on Linux).
+
+## Pacing
+
+On macOS the frames are paced by the display: a `CVDisplayLink` thread calls `UIInterface::displayTick()` at each
+refresh, which wakes the loop up to run `UIInterface::tick()` (events of the system, then a frame if needed), and the
+buffers are swapped without waiting (swap interval 0), so the loop is never blocked by the display.
+`requestAnimationFrame()` callbacks get the time the frame will be displayed at. When the link doesn't tick (display
+asleep, or `NIDIUM_NO_DISPLAY_LINK=1`), the `HandleEvents` timer runs `tick()` every 8ms as before
