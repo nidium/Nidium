@@ -16,9 +16,11 @@ count isn't a goal). Ask before adding what no target application uses.
 
 - Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
   `~/dev/nidium-demo/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
-  long document that scrolls and is zoomed, elements animated at each frame, thousands of elements, what a
-  box paints, `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader, three.js on WebGPU (`three.js`: the package is in its `node_modules`, `npm install` there), a `<video>` with
-  controls made of elements, drawn by canvases, and an `<audio>`; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements)
+  long document that scrolls and is zoomed, elements animated at each frame (dots on springs, a row of tiles
+  that grow under the mouse on a glass, cards that go to their slots, two columns broken in lines again at
+  each frame), thousands of elements, what a box paints and what it filters behind it (`backdrop-filter`),
+  `<canvas>` with a chart, bitmaps of several resolutions, WebGL and a shader, three.js on WebGPU (`three.js`: the package is in its `node_modules`, `npm install` there), a `<video>` with
+  controls made of elements, drawn by canvases, and an `<audio>`; `app.js` has what the pages share, a slider, a switch and a segmented control made of elements; `showcase.css` has the styles: variables for the colors (the accent is chosen in the sidebar), nesting, `color-mix()`, `:has()`, and a title bar that is a glass over what scrolls, which is why it comes after the pages in the document)
   and `~/dev/nidium-demo/dom-form` (one window: the rich text editor and a form).
 - `tests/dom` measures it (see its README): a subset of web-platform-tests with its own harness (`run.sh wpt`,
   compared to `wpt.expected`: a file that passes fewer tests fails the run, `--update` records progress), a todo
