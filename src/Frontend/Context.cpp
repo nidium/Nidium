@@ -1682,6 +1682,11 @@ static ShShaderOutput GetShaderOutputVersion()
         case 450:
             return SH_GLSL_450_CORE_OUTPUT;
         default:
+            // Later than what the translator writes (4.60 : Mesa, any recent driver),
+            // which reads the GLSL of the versions before
+            if (version > 450) {
+                return SH_GLSL_450_CORE_OUTPUT;
+            }
             ndm_logf(NDM_LOG_ERROR, "Context", "Unexpected GLSL version %d.", version);
             return SH_GLSL_150_CORE_OUTPUT;
     }
