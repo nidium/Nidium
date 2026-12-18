@@ -35,6 +35,12 @@ Timers are in a binary heap (`ape_timers_next.c`); the ones created or executed 
 a list until it ends, so each runs at most once per call. A timer keeping its interval is scheduled from the time it
 should have run, not from the time it did. The loop sleeps with a timeout in nanoseconds.
 
+`setTimeout()` and `setInterval()` (`JSGlobal.cpp`) wait as in browsers (2026-12-19): no minimum, but a timer
+made by a timer is one deeper (`g_TimerNesting`, per thread) and from the fifth level it waits 4 ms at least; an
+interval is one deeper at each call, and waits 1 ms at least (the delay its callback returns to the loop, 0
+would end it). They waited 8 ms at least since 2016, so `setTimeout(f, 0)` ran about once per frame at 120 Hz.
+`setImmediate()` has no minimum.
+
 Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
 `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
 

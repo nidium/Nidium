@@ -30,6 +30,22 @@ namespace Binding {
 static int nidium_timerng_wrapper(void *arg);
 
 
+/*
+    How deep the timer that runs is (as in browsers) : a timer made by a timer is one deeper, and from the fifth
+    one waits 4 ms at least, so that a timer that makes the next one at 0 doesn't keep the loop busy. One per
+    thread, as the loop and the context are.
+*/
+static thread_local int g_TimerNesting  = 0;
+static constexpr int kTimerNestingClamp = 5;
+static constexpr int kTimerClampMs      = 4;
+
+static int nidium_timer_delay(int ms, int nesting)
+{
+    ms = nidium_max(ms, 0);
+
+    return nesting > kTimerNestingClamp ? nidium_max(ms, kTimerClampMs) : ms;
+}
+
 struct nidium_sm_timer
 {
     JSContext *cx;
@@ -39,10 +55,12 @@ struct nidium_sm_timer
     JS::PersistentRootedValue func;
 
     int argc;
+    /* What an interval waits (what the callback returns), 0 for a timeout : it ends after its call */
     int ms;
+    int nesting;
 
     nidium_sm_timer(JSContext *cx)
-        : cx(cx), global(cx), argv(NULL), func(cx), argc(0), ms(0)
+        : cx(cx), global(cx), argv(NULL), func(cx), argc(0), ms(0), nesting(0)
     {
     }
     ~nidium_sm_timer()
@@ -81,10 +99,18 @@ static int nidium_timerng_wrapper(void *arg)
     for (int i = 0; i < params->argc; i++) {
         arr[i].set(params->argv[i]->get());
     }
-    JSUtils::CallFunctionValue(params->cx, global, func, arr, &rval);
+    const int outer = g_TimerNesting;
 
-    // timers_stats_print(&((ape_global
-    // *)NidiumJS::GetContextPrivate(params->cx))->timersng);
+    g_TimerNesting = params->nesting;
+    JSUtils::CallFunctionValue(params->cx, global, func, arr, &rval);
+    g_TimerNesting = outer;
+
+    /* An interval is one deeper at each call (as in browsers) : at least 1 ms (0 would end it), then 4 */
+    if (params->ms > 0) {
+        params->nesting++;
+        params->ms
+            = nidium_max(nidium_timer_delay(params->ms, params->nesting), 1);
+    }
 
     return params->ms;
 }
@@ -272,8 +298,9 @@ bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
 
     params->cx     = cx;
     params->global = m_Instance;
-    params->argc   = nidium_max(0, argc - 2);
-    params->ms     = 0;
+    params->argc    = nidium_max(0, argc - 2);
+    params->ms      = 0;
+    params->nesting = g_TimerNesting + 1;
 
     params->argv = new JS::PersistentRootedValue *[params->argc];
 
@@ -289,8 +316,9 @@ bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
     }
 
     ape_timer_t *timer = APE_timer_create(
-        static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), nidium_max(ms, 8),
-        nidium_timerng_wrapper, static_cast<void *>(params));
+        static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
+        nidium_timer_delay(ms, params->nesting), nidium_timerng_wrapper,
+        static_cast<void *>(params));
 
     APE_timer_unprotect(timer);
     APE_timer_setclearfunc(timer, nidium_timer_deleted);
@@ -331,7 +359,8 @@ bool JSGlobal::JS_setInterval(JSContext *cx, JS::CallArgs &args)
     params->func = args[0];
 
 
-    params->ms = nidium_max(8, ms);
+    params->nesting = g_TimerNesting + 1;
+    params->ms      = nidium_max(nidium_timer_delay(ms, params->nesting), 1);
 
     for (i = 0; i < static_cast<int>(argc) - 2; i++) {
         *params->argv[i] = args.array()[i + 2];

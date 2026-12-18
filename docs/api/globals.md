@@ -89,7 +89,7 @@ setTimeout(fn: (...args: any[]) => void, delay?: number, ...args: any[]): number
 
 Calls a function later.
 
-- `delay`: In milliseconds, 8 at least
+- `delay`: In milliseconds (0 by default: as soon as what runs is over). As in browsers, a timer made by a timer that was made by a timer... waits 4 ms at least from the fifth one
 - `args`: What the function is given
 - Returns: an identifier for `clearTimeout()`
 
@@ -101,7 +101,7 @@ setInterval(fn: (...args: any[]) => void, delay?: number, ...args: any[]): numbe
 
 Calls a function again and again, at a steady pace: a call that is late doesn't delay the ones that follow.
 
-- `delay`: In milliseconds, 8 at least
+- `delay`: In milliseconds, 1 at least, and 4 at least from its fifth call (as in browsers)
 - `args`: What the function is given
 - Returns: an identifier for `clearInterval()`
 
