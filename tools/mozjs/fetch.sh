@@ -50,8 +50,12 @@ PATHS=(
 
 tar xJf "$CACHE" --strip-components 1 \
     --exclude '*/js/src/jit-test' --exclude '*/js/src/tests/test262' --exclude '*/js/src/tests/non262' \
-    --exclude '*/intl/icu/source/data' --exclude '*/intl/icu/source/test' \
     "${PATHS[@]/#/firefox-${VERSION%esr}/}"
+
+# Of the tests of ICU, only what its configure reads : the data of ICU is built again (icudata.sh)
+rm -rf intl/icu/source/test/testdata/*/
+find intl/icu/source/test -type f \
+    ! -name Makefile.in ! -name pkgdataMakefile.in ! -name BUILDRULES.py -delete
 
 # Only keep the members and the patches of the cargo workspace that were extracted,
 # see copy_cargo_toml() in js/src/make-source-package.py

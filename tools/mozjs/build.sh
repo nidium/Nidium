@@ -12,6 +12,9 @@
 # usage: build.sh [release|release-perf|debug]
 #
 # release-perf is release, with what tells a profiler the names of the compiled code (IONPERF)
+#
+# NIDIUM_ICU_LOCALES : the languages of the data of ICU ("en,fr,de"), all of them without it
+# (see icudata.sh)
 
 set -e
 
@@ -61,6 +64,8 @@ export DISABLE_TELEMETRY=1
 export MOZ_NOSPAM=1
 
 mkdir -p "$MOZBUILD_STATE_PATH"
+
+"$TOOLS/icudata.sh" "${NIDIUM_ICU_LOCALES:-all}"
 
 python3 ./mach --no-interactive build
 
