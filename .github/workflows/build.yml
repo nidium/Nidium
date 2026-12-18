@@ -58,7 +58,7 @@ jobs:
       - name: Toolchain
         id: toolchain
         run: |
-          { ${CC:-cc} --version; rustc --version; cmake --version; } | tee toolchain.txt
+          { ${CC:-cc} --version; rustc --version; } | tee toolchain.txt
           echo "id=$(shasum -a 256 toolchain.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
           rm toolchain.txt
 
