@@ -4,6 +4,10 @@
 specification, canvases with a `webgpu` context, and three.js drawing with its WebGPU renderer (a test target).
 `ROADMAP.md` has what is left.
 
+On iOS too (macOS and iOS: Metal). Dawn gave a GPU of iOS no vendor (`GetDevicePCIInfo()` there was 0, so
+`adapter.info.vendor` was empty and Dawn didn't do what it does for Apple's GPUs, a subgroup of 32 for one):
+`patch/dawn_ios_vendor.patch`, applied to the iOS builds only, says Apple (all of them are).
+
 - `__nidium__.gpu` is the `GPU` object (what `navigator.gpu` is on the web), and the classes and constants of
   the specification are globals (`GPUDevice`, `GPUBufferUsage`, `GPUValidationError`...). Only in the main
   context, not in the threads. The instance of Dawn is made the first time an adapter is asked.

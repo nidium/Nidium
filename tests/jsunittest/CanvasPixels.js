@@ -941,7 +941,7 @@ Tests.registerAsync("WebGL drawing buffer that isn't preserved", function(next) 
             var gl = contexts[1];
 
             gl.enable(gl.SCISSOR_TEST);
-            gl.scissor(0, 0, 4, 4);
+            gl.scissor(0, 0, Math.ceil(2 * RATIO), Math.ceil(2 * RATIO)); // 2 points
             gl.clearColor(0, 1, 0, 1);
             gl.clear(gl.COLOR_BUFFER_BIT);
             Assert.equal(gl.getError(), 0);
@@ -1782,9 +1782,9 @@ Tests.register("Canvas2D arguments", function() {
 
     ctx.beginPath();
     ctx.rect(10, 10, 20, 20);
-    // The point is in device pixels : these two give the same answer at 1x and 2x
-    Assert.strictEqual(ctx.isPointInPath(25, 25), true, "isPointInPath() inside");
-    Assert.strictEqual(ctx.isPointInPath(45, 15), false, "isPointInPath() outside");
+    // The point is in device pixels
+    Assert.strictEqual(ctx.isPointInPath(20 * RATIO, 20 * RATIO), true, "isPointInPath() inside");
+    Assert.strictEqual(ctx.isPointInPath(45 * RATIO, 15 * RATIO), false, "isPointInPath() outside");
 });
 
 Tests.register("WebGL arguments", function() {
@@ -2606,11 +2606,12 @@ Tests.registerAsync("Canvas without surface on the window", function(next) {
     var shader = add(document.canvas, "red", 370, 10, 40, false);
     shader.getContext("2d").attachFragmentShader(
         "void main(void) { gl_FragColor = texture2D(n_texture, n_TexCoord).grba; }");
+    // A second row : a phone is 440 points wide
     // Cleared and drawn again at each frame : still no surface
-    var repainted = add(document.canvas, "red", 430, 10, 40, false), frames = 0;
+    var repainted = add(document.canvas, "red", 30, 80, 40, false), frames = 0;
     // Drawn bit by bit without being cleared : it gets one
-    var appended = add(document.canvas, "red", 490, 10, 40, false);
-    var resized = add(document.canvas, "red", 550, 10, 40, false);
+    var appended = add(document.canvas, "red", 90, 80, 40, false);
+    var resized = add(document.canvas, "red", 150, 80, 40, false);
     // Each frame draws what the previous one drew, plus this
     (function frame() {
         var ctx = repainted.getContext("2d");
@@ -2659,12 +2660,12 @@ Tests.registerAsync("Canvas without surface on the window", function(next) {
         assertColor(screen(360, 25), WHITE, "child out of its parent");
 
         assertColor(screen(390, 20), GREEN, "fragment shader");
-        assertColor(screen(440, 20), BLUE, "drawn again at each frame");
-        assertColor(screen(460, 20), WHITE, "cleared at each frame");
-        assertColor(screen(500, 20), RED, "drawn bit by bit");
-        assertColor(screen(492, 45), RED, "drawn bit by bit, first frames");
-        assertColor(screen(570, 20), RED, "content kept after a resize");
-        assertColor(screen(620, 20), RED, "content drawn after a resize");
+        assertColor(screen(40, 90), BLUE, "drawn again at each frame");
+        assertColor(screen(60, 90), WHITE, "cleared at each frame");
+        assertColor(screen(100, 90), RED, "drawn bit by bit");
+        assertColor(screen(92, 115), RED, "drawn bit by bit, first frames");
+        assertColor(screen(170, 90), RED, "content kept after a resize");
+        assertColor(screen(220, 90), RED, "content drawn after a resize");
 
         Assert.strictEqual(ownSurface[1], false, "No surface needed to be displayed");
         Assert.strictEqual(ownSurface[6], false, "No surface needed for the opacity");

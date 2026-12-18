@@ -510,8 +510,12 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
         TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
     cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
     set(dawn ${CMAKE_SOURCE_DIR}/tools/dawn)
+    set(dawn_patches "")
     if(NIDIUM_IOS)
         set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore" "-framework UIKit")
+        # Dawn gives no vendor to a GPU of iOS (0, no name, and none of what it does for Apple's GPUs): every one
+        # is Apple's. Only on iOS, so that the desktop doesn't fetch and build Dawn again for nothing
+        set(dawn_patches PATCHES ${patches}/dawn_ios_vendor.patch)
     else()
         set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
             "-framework Cocoa" "-framework IOKit")
@@ -519,6 +523,7 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
     nidium_dependency(dawn VERSION chromium/8154
         FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
         FETCH_WATCH ${dawn}/fetch.sh
+        ${dawn_patches}
         BUILD_DIR out
         BUILD "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
               "${cmake_build} --target webgpu_dawn"

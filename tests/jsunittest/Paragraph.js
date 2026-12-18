@@ -51,7 +51,8 @@ Tests.register("Paragraph lines", function() {
     near(lines[7 + 3], 30, "under the first one");
     near(lines[5], 30, "The height of a line");
     Assert(lines[6] > 15 && lines[6] < 30, "The baseline is in the line");
-    Assert.equal(p.baseline, lines[6]);
+    // lines() is a Float32Array, the baseline a double
+    Assert(Math.abs(p.baseline - lines[6]) < 0.001, "The baseline of the first line : " + p.baseline + " and " + lines[6]);
 });
 
 Tests.register("Paragraph line breaks", function() {

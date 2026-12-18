@@ -63,6 +63,15 @@ but the test of ctypes. VideoToolbox decodes H.264 and HEVC (10 bits and HDR inc
 and FFmpeg decodes it. The test of a seek where the file has no sound timed out once, at the first launch.
 The microphone's suite only opens the devices of the tests (`test:tone`...): the real one was tried by hand.
 
+The whole frontend's suite on the phone (2026-12-19): 421 of 430 at first, with the tests server on macmax
+(`tests/tests-server` in a venv, `--port 18888 --ssl-port 18443`: minipouce uses 8443 there; the phone reaches it
+on the local network, which the application has to declare, `NSLocalNetworkUsageDescription`; the Studio is only
+reached over Tailscale). What failed was mostly the tests: a window of 440 points (canvases placed up to 620), a
+ratio of 3 (`isPointInPath()` in pixels of the display, a part of a WebGL buffer of 4 pixels), a safe area that
+isn't 0 on a phone, a baseline compared exactly with a `Float32Array`; and Dawn's vendor (`notes/webgpu.md`).
+Then 427 of 430: ctypes, and the two of `skdiff`. A test that is late and ends after the next one began stops the runner ("Tests are
+overlapping"): a network test without its server did that.
+
 ## Sanitizers
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:

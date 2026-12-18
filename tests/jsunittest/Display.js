@@ -655,7 +655,14 @@ test("sheets by their number, what they import, and what CSS says", async ({ tre
 Tests.register("Window.safeAreaInsets", () => {
     const area = window.safeAreaInsets;
 
-    Assert.equal(JSON.stringify(area), JSON.stringify({ top: 0, right: 0, bottom: 0, left: 0 }));
+    Assert.equal(Object.keys(area).join(" "), "top right bottom left");
+    if (navigator.maxTouchPoints == 0) {
+        // A window of a desktop : nothing covers it
+        Assert.equal(JSON.stringify(area), JSON.stringify({ top: 0, right: 0, bottom: 0, left: 0 }));
+    } else {
+        // A phone : what the system covers at its edges (the status bar, the home indicator...)
+        Assert(Object.values(area).every((inset) => inset >= 0), JSON.stringify(area));
+    }
     Assert(window.safeAreaInsets !== area, "a copy each time");
 });
 

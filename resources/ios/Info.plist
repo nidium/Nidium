@@ -60,6 +60,8 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The application connects to machines of the local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The application listens to the microphone.</string>
 </dict>

@@ -1,0 +1,12 @@
+--- a/src/dawn/native/metal/PhysicalDeviceMTL.mm
++++ b/src/dawn/native/metal/PhysicalDeviceMTL.mm
+@@ -176,7 +176,8 @@
+ #elif DAWN_PLATFORM_IS(IOS)
+ 
+ MaybeError GetDevicePCIInfo(id<MTLDevice>, PCIIDs* ids) {
+-    *ids = PCIIDs{0, 0};
++    // Every GPU of iOS is Apple's (nidium) : the vendor, its name ("apple") and what Dawn does for it
++    *ids = PCIIDs{gpu_info::kVendorID_Apple, 0};
+     return {};
+ }
+ 
