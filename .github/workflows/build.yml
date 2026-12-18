@@ -280,8 +280,12 @@ jobs:
 
       # The installer asks whether its license is accepted, then where to install : only
       # what it carries is taken out
+      # The installer checks what it carries with awk, which a desktop has and the image of
+      # openSUSE doesn't.
       - name: Unpack
-        run: echo y | sh package/Nidium_*.run --noexec --nox11 --target "$RUNNER_TEMP/nidium"
+        run: |
+          command -v awk > /dev/null || zypper -n -q install gawk
+          echo y | sh package/Nidium_*.run --noexec --nox11 --target "$RUNNER_TEMP/nidium"
 
       - name: Run
         run: sh tools/ci/linux-distro-test.sh "$RUNNER_TEMP/nidium/dist/nidium" "$PWD/tests"
