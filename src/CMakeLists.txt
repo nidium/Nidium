@@ -170,7 +170,12 @@ endfunction()
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.27)
     set(hello_dir ${CMAKE_SOURCE_DIR}/tests/jsunittest/Modules)
     add_library(hello-module MODULE EXCLUDE_FROM_ALL ${hello_dir}/hello.cpp)
-    target_link_libraries(hello-module PRIVATE $<COMPILE_ONLY:nidiumcore-server>)
+    # Compiled as the core of a product is, whichever is built : both executables load it
+    if(NIDIUM_SERVER)
+        target_link_libraries(hello-module PRIVATE $<COMPILE_ONLY:nidiumcore-server>)
+    else()
+        target_link_libraries(hello-module PRIVATE $<COMPILE_ONLY:nidiumcore-frontend>)
+    endif()
     set_target_properties(hello-module PROPERTIES
         OUTPUT_NAME hello PREFIX lib LIBRARY_OUTPUT_DIRECTORY ${hello_dir})
     if(APPLE)

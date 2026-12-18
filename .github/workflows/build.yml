@@ -1,7 +1,8 @@
 name: Build
 
 # The release build of nidium for macOS arm64 and Linux x86_64, with src/Embed in the
-# executable, and its packages (tools/package.py) as the artifacts of the run.
+# executable, and its package (tools/package.py) as the artifact of the run. nidium-server
+# is neither built nor released.
 #
 # A tag v1.2.3 (tools/release.py) is built the same way, then its packages are a draft
 # release on GitHub. The ones of macOS are then signed with the Developer ID and notarized
@@ -44,16 +45,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # test : what runs a suite of tests/jsunittest, from there. On macOS in a window that
+          # is never shown, on Linux in a display that isn't one (with the OpenGL of Mesa)
           - name: macOS arm64
             runner: macos-26
             artifact: nidium-macos-arm64
+            test: >-
+              env NIDIUM_HIDDEN_WINDOW=1 "$GITHUB_WORKSPACE/bin/nidium.app/Contents/MacOS/nidium"
+              unittests.nml -ApplePersistenceIgnoreState YES --frontend
           - name: Linux x86_64
             runner: ubuntu-26.04
             artifact: nidium-linux-x86_64
+            test: >-
+              xvfb-run -a -s "-screen 0 1600x1000x24" "$GITHUB_WORKSPACE/bin/nidium"
+              unittests.nml --frontend
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     env:
+      NIDIUM_MUTE: 1
       # Steps can't read the secrets in their conditions
       SIGN: ${{ (github.ref_type == 'tag' || inputs.sign == true) && secrets.MACOS_CERTIFICATE != '' }}
 
@@ -110,7 +120,7 @@ jobs:
         run: command -v cbindgen || cargo install --locked cbindgen
 
       - name: Configure (downloads and builds the dependencies)
-        run: cmake --preset release -DNIDIUM_EMBED=ON
+        run: cmake --preset release -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF
 
       - name: Logs of the dependencies
         if: failure()
@@ -138,17 +148,19 @@ jobs:
       - name: Build
         run: cmake --build --preset release --target all hello-module
 
-      # The suites of the server that need no tests server
+      # The suites that need no tests server, and pass with the OpenGL of Mesa
       - name: Tests without network
         working-directory: tests/jsunittest
+        timeout-minutes: 15
         run: |
           for suite in Global/Global_load.js File/File.js Process/process.js Thread.js \
-                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js VM.js Modules/Modules_libHello.js; do
-              ../../bin/nidium-server unittests.js --file $suite
+                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js VM.js Paragraph.js Layout.js \
+                       Modules/Modules_libHello.js; do
+              ${{ matrix.test }} --file=$suite
           done
 
       # What somebody who uses a document does, with the OpenGL of Mesa and no display
-      - name: Tests of the DOM, under Xvfb
+      - name: Tests of the DOM
         if: runner.os == 'Linux'
         run: NIDIUM=bin/nidium xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
 
@@ -186,15 +198,15 @@ jobs:
               set -- --sign "Developer ID Application" --notarize
           fi
           tools/package.py frontend --from bin "$@"
-          tools/package.py server --from bin "$@"
 
       # What is packaged was stripped, and on macOS signed for the hardened runtime, where
       # the JS engine only starts with its entitlement
       - name: What was packaged still runs
         working-directory: tests/jsunittest
+        timeout-minutes: 5
         run: |
-          ../../bin/nidium-server unittests.js --file VM.js
-          ../../bin/nidium-server unittests.js --file Modules/Modules_libHello.js
+          ${{ matrix.test }} --file=VM.js
+          ${{ matrix.test }} --file=Modules/Modules_libHello.js
 
       - uses: actions/upload-artifact@v7
         with:

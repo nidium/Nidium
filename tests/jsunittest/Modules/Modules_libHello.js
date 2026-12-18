@@ -10,6 +10,7 @@ import OS from "OS";
 // is linked with the executable when it's imported. Not in the list of suites : build it first,
 //   cmake --build --preset release --target hello-module
 //   nidium-server unittests.js --file Modules/Modules_libHello.js
+//   nidium unittests.nml --frontend --file=Modules/Modules_libHello.js
 Tests.registerAsync("Modules.libHello", function(next) {
     import("./libhello" + (OS.platform == "mac" ? ".dylib" : ".so")).then(function(lh) {
         var h = new lh.hello("hello");

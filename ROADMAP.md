@@ -371,8 +371,9 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
 - **Packages and releases** (next: the first runs). Nothing of `.github/workflows/build.yml` ran on GitHub
   yet. Never run at all: the Finder step of `create-dmg` (the layout of the window of the `.dmg`), a
   signature with a Developer ID, a notarization (`tools/package.py --sign --notarize`: only the hardened
-  runtime and the entitlements were tried, with ad hoc signatures), and the job that drafts a release.
-  The CI doesn't run the frontend on macOS, nor the suites that need the tests server.
+  runtime and the entitlements were tried, with ad hoc signatures), the job that drafts a release, and
+  the frontend on a macOS runner (its tests run there in a hidden window). The CI doesn't run the
+  suites that need the tests server. Only the frontend is built and released: nidium-server isn't.
 - **The identifier of the bundle** (to decide, before the first signed release: it can't change after).
   `resources/osx/Info.plist` says `com.nidium.www`, a domain that isn't the project's anymore.
 - **nidium on npm** (to decide: the names, and when). What it takes: a package per platform with the
