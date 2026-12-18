@@ -212,13 +212,14 @@ See also: [`matches()`](#matches), [`DisplayTree.nodeAt()`](displaytree.md#nodea
 ### computed()
 
 ```ts
-computed(property: string, pseudo?: string): string
+computed(property: string, pseudo?: string | null, displayed?: boolean): string
 ```
 
 The computed value of a property of an element its tree styles, as CSS writes it. Known once a frame styled the element.
 
 - `property`: The name of a property (a shorthand is written from what its longhands computed to)
 - `pseudo`: A pseudo-element of the element, by its name without colons (`before`, `after`, `placeholder`, `marker`, `selection`, `first-letter`, `first-line`, `backdrop`, `file-selector-button`): the value is then the one of that pseudo-element
+- `displayed`: True to get colors as they are painted: sRGB, as `rgb()` or `rgba()`, whatever they were written as (`oklch()`, `color(display-p3 ...)`). Default: `false`, the computed value as it is
 - Returns: the value, or an empty string
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)

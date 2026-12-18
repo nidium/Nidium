@@ -537,6 +537,120 @@ test("styles from stylesheets", async ({ tree, page }) => {
     assertColor(at(50, 50), RED, "painted");
 });
 
+test("sheets by their number, what they import, and what CSS says", async ({ tree, page }) => {
+    page.remove();
+
+    const box = tree.createElement("box");
+
+    box.className = "a";
+    tree.root.appendChild(box);
+
+    const base = tree.addSheet("box { display: block; width: 50px; height: 50px; color: rgb(1, 1, 1) }");
+    const second = tree.addSheet(".a { color: rgb(2, 2, 2) }", { url: "file:///app/second.css" });
+
+    Assert.equal(typeof base, "number", "a sheet has a number");
+    Assert.notEqual(base, second);
+    await frames();
+    Assert.equal(box.computed("color"), "rgb(2, 2, 2)", "the later sheet wins");
+
+    /* Before the second one : it loses to it, and its other declarations apply */
+    const third = tree.addSheet(".a { color: rgb(3, 3, 3); opacity: 0.5 }", { before: second });
+
+    await frames();
+    Assert.equal(`${box.computed("color")} ${box.computed("opacity")}`, "rgb(2, 2, 2) 0.5", "a sheet put before another");
+    tree.removeSheet(second);
+    await frames();
+    Assert.equal(box.computed("color"), "rgb(3, 3, 3)", "a sheet that is removed");
+    tree.removeSheet(third);
+    tree.removeSheet(123456);
+    await frames();
+    Assert.equal(`${box.computed("color")} ${box.computed("opacity")}`, "rgb(1, 1, 1) 1", "and another");
+
+    /* For other media */
+    tree.addSheet(".a { color: rgb(4, 4, 4) }", { media: "(max-width: 1px)" });
+    tree.addSheet(".a { height: 60px }", { media: "(min-width: 1px)" });
+    await frames();
+    Assert.equal(`${box.computed("color")} ${box.computed("height")}`, "rgb(1, 1, 1) 60px", "the media a sheet is for");
+
+    /* What a sheet imports is asked, with its URL, which is relative to the one of the sheet */
+    const asked = [];
+
+    tree.addSheet(`@import "parts/one.css"; @import url(missing.css); @import "two.css" layer(low);
+                   @layer low { .a { min-width: 70px } }`, {
+        url: "file:///app/css/main.css",
+        importer(url) {
+            asked.push(url);
+
+            switch (url) {
+                case "file:///app/css/parts/one.css": return "@import '../deep.css'; .a { color: rgb(5, 5, 5) }";
+                case "file:///app/css/deep.css": return ".a { opacity: 0.25 }";
+                /* In the layer its rule names : the rule of that layer that comes after it wins */
+                case "file:///app/css/two.css": return ".a { min-width: 80px }";
+                default: return null;
+            }
+        }
+    });
+    await frames();
+    Assert.equal(asked.join(" "), "file:///app/css/parts/one.css file:///app/css/deep.css file:///app/css/missing.css file:///app/css/two.css",
+                 "each sheet that is imported is asked once, in order");
+    Assert.equal(`${box.computed("color")} ${box.computed("opacity")} ${box.computed("min-width")}`, "rgb(5, 5, 5) 0.25 70px",
+                 "what they say applies, in the layer their rule gives");
+
+    /* In a function of its own : the runner takes an exception that gets to the first frame for a failure, caught or not */
+    const thrown = (() => {
+        try {
+            tree.addSheet("@import 'x.css';", { url: "file:///app/a.css", importer() { throw new RangeError("no"); } });
+        } catch (e) {
+            return e;
+        }
+
+        return null;
+    })();
+
+    Assert.equal(thrown instanceof RangeError, true, "what the importer throws is thrown by addSheet()");
+    /* Without an importer, nothing is read */
+    tree.addSheet("@import 'x.css'; .a { height: 61px }", { url: "file:///app/a.css" });
+    await frames();
+    Assert.equal(box.computed("height"), "61px");
+
+    /* Colors as who paints reads them */
+    box.styleText = "background-color: oklch(0.627955 0.257683 29.2339); border-top-color: color(display-p3 0 1 0 / 0.5)";
+    await frames();
+    Assert.equal(box.computed("background-color"), "oklch(0.627955 0.257683 29.2339)", "the computed value");
+    Assert.equal(box.computed("background-color", null, true), "rgb(255, 0, 0)", "and the color that is displayed");
+    Assert.equal(/^rgba\(0, 255, 0, 0\.5\d*\)$/.test(box.computed("border-top-color", null, true)), true,
+                 box.computed("border-top-color", null, true));
+
+    /* Media queries, about the window */
+    Assert.equal(tree.matchMedia(`(min-width: ${window.innerWidth}px)`), true);
+    Assert.equal(tree.matchMedia(`(min-width: ${window.innerWidth + 1}px)`), false);
+    Assert.equal(tree.matchMedia("screen and (min-height: 10px), print"), true);
+    Assert.equal(tree.matchMedia("print"), false);
+    Assert.equal(tree.matchMedia("(nothing: 1)"), false, "a feature that doesn't exist");
+
+    /* What needs no tree */
+    Assert.equal(DisplayTree.supports("(display: flex) and (not (display: nothing))"), true);
+    Assert.equal(DisplayTree.supports("display: flex"), true, "a declaration alone");
+    Assert.equal(DisplayTree.supports("(display: nothing)"), false);
+    Assert.equal(DisplayTree.supports("selector(a:has(> b))"), true);
+    Assert.equal(DisplayTree.supports("not a condition"), false);
+
+    Assert.equal(DisplayTree.declared("margin: 1px 2px 3px 4px", "margin-left"), "4px", "a longhand of a shorthand");
+    Assert.equal(DisplayTree.declared("margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px", "margin"), "1px",
+                 "a shorthand of its longhands");
+    Assert.equal(DisplayTree.declared("margin-top: 1px", "margin"), "", "which aren't all there");
+    Assert.equal(DisplayTree.declared("font: italic bold 12px/20px 'Helvetica Neue', serif", "font-family"), "Helvetica Neue, serif");
+    Assert.equal(DisplayTree.declared("font: italic bold 12px/20px serif", "font-weight"), "bold");
+    Assert.equal(DisplayTree.declared("font: not a font", "font-size"), "", "what isn't a value");
+    Assert.equal(DisplayTree.declared("--x:  a b ", "--x"), "a b");
+    Assert.equal(DisplayTree.declared("color: red", "nothing"), "");
+
+    const longhands = DisplayTree.longhands();
+
+    Assert.equal(longhands.length > 200 && longhands.includes("margin-top") && !longhands.includes("margin"), true,
+                 "the longhands of CSS");
+});
+
 Tests.register("Display arguments", () => {
     const throws = (fn, msg) => {
         let thrown = false;

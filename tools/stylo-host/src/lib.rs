@@ -61,7 +61,16 @@ use style::servo::media_features::PointerCapabilities;
 use style::servo_arc::{Arc, ArcBorrow};
 use style::shared_lock::{Locked, SharedRwLock, StylesheetGuards};
 use style::stylesheets::scope_rule::ImplicitScopeRoot;
-use style::stylesheets::{AllowImportRules, DocumentStyleSheet, Origin, Stylesheet, UrlExtraData};
+use style::stylesheets::import_rule::{ImportLayer, ImportSheet, ImportSupportsCondition};
+use style::stylesheets::supports_rule::parse_condition_or_declaration;
+use style::stylesheets::{
+    AllowImportRules, CssRuleType, CustomMediaEvaluator, DocumentStyleSheet, ImportRule, Origin, Stylesheet,
+    StylesheetLoader, UrlExtraData,
+};
+use style::parser::ParserContext;
+use style::values::CssUrl;
+use style_traits::ParsingMode;
+use cssparser::{Parser, SourceLocation};
 use style::stylist::Stylist;
 use style::thread_state::{self, ThreadState};
 use style::traversal::{DomTraversal, recalc_style_at};
@@ -856,6 +865,88 @@ impl<'dom> DomTraversal<N<'dom>> for Recalc<'_> {
 }
 // }}}
 
+// {{{ What a sheet imports
+/// Gives the text of the sheet at |url| (UTF-8, |length| bytes, kept until the next call), null for one that
+/// can't be read
+pub type ImportFn = unsafe extern "C" fn(
+    context: *mut std::ffi::c_void,
+    url: *const u8,
+    url_length: usize,
+    length: *mut usize,
+) -> *const u8;
+
+/// What Stylo asks for each @import of a sheet that is parsed : the sheet is read and parsed at once, with what
+/// it imports itself
+struct Importer {
+    read: Option<(ImportFn, *mut std::ffi::c_void)>,
+    origin: Origin,
+    /// How many sheets deep : one that imports itself would never end
+    depth: Cell<u32>,
+}
+
+impl Importer {
+    fn text(&self, url: &str) -> Option<String> {
+        let (read, context) = self.read?;
+        let mut length = 0usize;
+        let pointer = unsafe { read(context, url.as_ptr(), url.len(), &mut length) };
+
+        if pointer.is_null() {
+            return None;
+        }
+
+        Some(String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(pointer, length) }).into_owned())
+    }
+}
+
+impl StylesheetLoader for Importer {
+    fn request_stylesheet(
+        &self,
+        url: CssUrl,
+        location: SourceLocation,
+        lock: &SharedRwLock,
+        media: Arc<Locked<MediaList>>,
+        supports: Option<ImportSupportsCondition>,
+        layer: ImportLayer,
+    ) -> Arc<Locked<ImportRule>> {
+        let wanted = supports.as_ref().is_none_or(|supports| supports.enabled) && self.depth.get() < 8;
+        let resolved = url.url().cloned();
+        let text = resolved.as_ref().filter(|_| wanted).and_then(|resolved| self.text(resolved.as_str()));
+
+        let stylesheet = match (text, resolved) {
+            (Some(text), Some(resolved)) => {
+                self.depth.set(self.depth.get() + 1);
+
+                let sheet = Stylesheet::from_str(
+                    &known(&text),
+                    UrlExtraData(resolved),
+                    self.origin,
+                    media,
+                    lock.clone(),
+                    Some(self),
+                    None,
+                    QuirksMode::NoQuirks,
+                    AllowImportRules::Yes,
+                );
+
+                self.depth.set(self.depth.get() - 1);
+
+                ImportSheet::new(Arc::new(sheet))
+            },
+            _ => ImportSheet::new_refused(),
+        };
+
+        Arc::new(lock.wrap(ImportRule { url, stylesheet, supports, layer, source_location: location }))
+    }
+}
+
+/// The URL of what has none
+fn blank() -> UrlExtraData {
+    static BLANK: OnceLock<UrlExtraData> = OnceLock::new();
+
+    BLANK.get_or_init(|| UrlExtraData(Arc::new(url::Url::parse("about:blank").unwrap()))).clone()
+}
+// }}}
+
 // {{{ The document
 pub struct Doc {
     nodes: Vec<Node>,
@@ -871,8 +962,12 @@ pub struct Doc {
     pub restyled: Vec<u64>,
     /// The styles that are retained : a key is an address, which is the one of this style as long as it's kept
     kept: HashMap<usize, Arc<ComputedValues>>,
-    /// The sheets of the author, in order
-    author: Vec<DocumentStyleSheet>,
+    /// The sheets, in the order they were put in : the number add_sheet() gave, whether it's one of the user
+    /// agent, the sheet
+    sheets: Vec<(u32, bool, DocumentStyleSheet)>,
+    next_sheet: u32,
+    /// Who reads what an @import names
+    importer: Option<(ImportFn, *mut std::ffi::c_void)>,
     /// The properties computed_list() gives the values of, in order : what each is and the bit of the style
     /// struct that has it
     properties: Vec<(Listed, u32)>,
@@ -1136,11 +1231,13 @@ impl Doc {
             stylist: Stylist::new(device(width, height, ratio), QuirksMode::NoQuirks),
             snapshots: SnapshotMap::new(),
             animations: DocumentAnimationSet::default(),
-            url: UrlExtraData(Arc::new(url::Url::parse("about:blank").unwrap())),
+            url: blank(),
             styled: 0,
             restyled: Vec::new(),
             kept: HashMap::new(),
-            author: Vec::new(),
+            sheets: Vec::new(),
+            next_sheet: 1,
+            importer: None,
             properties: Vec::new(),
             has: Has::default(),
             sheets_changed: false,
@@ -1154,28 +1251,153 @@ impl Doc {
         doc
     }
 
-    /// A stylesheet, from its text : of the user agent, or of the author
-    pub fn add_sheet(&mut self, css: &str, user_agent: bool) {
+    /// A stylesheet, from its text : of the user agent, or of the author. |url| is where it comes from (what
+    /// its @import and its url() are relative to; empty for none), |media| the media queries it's for (empty
+    /// for all), and |before| a sheet of the same kind it goes before (0 : after the others). Gives its number.
+    pub fn add_sheet(&mut self, css: &str, user_agent: bool, url: &str, media: &str, before: u32) -> u32 {
+        let url = url::Url::parse(url).map_or_else(|_| self.url.clone(), |url| UrlExtraData(Arc::new(url)));
+        let origin = if user_agent { Origin::UserAgent } else { Origin::Author };
+        let media = self.media_list(media);
+        let importer = Importer { read: self.importer, origin, depth: Cell::new(0) };
         let sheet = Stylesheet::from_str(
             &known(css),
-            self.url.clone(),
-            if user_agent { Origin::UserAgent } else { Origin::Author },
-            Arc::new(self.guard.wrap(MediaList::empty())),
+            url,
+            origin,
+            Arc::new(self.guard.wrap(media)),
             self.guard.clone(),
-            None,
+            Some(&importer),
             None,
             QuirksMode::NoQuirks,
             AllowImportRules::Yes,
         );
-
         let sheet = DocumentStyleSheet(Arc::new(sheet));
+        let number = self.next_sheet;
+        let at = self.sheets.iter().position(|(other, agent, _)| before != 0 && *other == before && *agent == user_agent);
 
-        if !user_agent {
-            self.author.push(sheet.clone());
+        self.next_sheet += 1;
+
+        match at {
+            Some(at) => {
+                self.stylist.insert_stylesheet_before(sheet.clone(), self.sheets[at].2.clone(), &self.guard.read());
+                self.sheets.insert(at, (number, user_agent, sheet));
+            },
+            None => {
+                self.stylist.append_stylesheet(sheet.clone(), &self.guard.read());
+                self.sheets.push((number, user_agent, sheet));
+            },
         }
 
-        self.stylist.append_stylesheet(sheet, &self.guard.read());
         self.sheets_changed = true;
+
+        number
+    }
+
+    /// The sheet add_sheet() gave this number isn't applied anymore : only what its rules can be about is
+    /// styled again
+    pub fn remove_sheet(&mut self, number: u32) {
+        if let Some(at) = self.sheets.iter().position(|(other, _, _)| *other == number) {
+            let (_, _, sheet) = self.sheets.remove(at);
+
+            self.stylist.remove_stylesheet(sheet, &self.guard.read());
+            self.sheets_changed = true;
+        }
+    }
+
+    /// Who is asked for the text of the sheets the next ones import
+    pub fn set_importer(&mut self, read: Option<ImportFn>, context: *mut std::ffi::c_void) {
+        self.importer = read.map(|read| (read, context));
+    }
+
+    fn media_list(&self, text: &str) -> MediaList {
+        if text.trim().is_empty() {
+            return MediaList::empty();
+        }
+
+        let mut parser = Parser::new(text);
+        let mut context = ParserContext::new(
+            Origin::Author,
+            &self.url,
+            Some(CssRuleType::Media),
+            ParsingMode::DEFAULT,
+            QuirksMode::NoQuirks,
+            Default::default(),
+            None,
+            None,
+            Default::default(),
+        );
+
+        MediaList::parse(&mut context, &mut parser)
+    }
+
+    /// Whether media queries ("(min-width: 600px)", "screen and (prefers-color-scheme: dark)") are true of
+    /// the window now
+    pub fn media_matches(&self, text: &str) -> bool {
+        self.media_list(text).evaluate(self.stylist.device(), QuirksMode::NoQuirks, &mut CustomMediaEvaluator::none())
+    }
+
+    /// Whether a condition of @supports is true : "(display: grid) and (not (color: nothing))", or a
+    /// declaration alone ("display: grid")
+    pub fn supports(text: &str) -> bool {
+        let text = known(text);
+        let mut parser = Parser::new(&text);
+        let Ok(condition) = parser.parse_entirely(parse_condition_or_declaration) else {
+            return false;
+        };
+        let url = blank();
+        let mut context = ParserContext::new(
+            Origin::Author,
+            &url,
+            Some(CssRuleType::Style),
+            ParsingMode::DEFAULT,
+            QuirksMode::NoQuirks,
+            Default::default(),
+            None,
+            None,
+            Default::default(),
+        );
+
+        condition.eval(&mut context)
+    }
+
+    /// The value of a property in declarations ("margin: 1px 2px; color: red"), as CSS writes it : of a
+    /// longhand a shorthand set ("margin-top" : "1px"), or of a shorthand its longhands make. Empty when
+    /// they don't say.
+    pub fn declared(declarations: &str, property: &str) -> String {
+        let block = style::properties::parse_style_attribute(
+            &known(declarations),
+            &blank(),
+            None,
+            QuirksMode::NoQuirks,
+            CssRuleType::Style,
+        );
+        let property = RENAMED.iter().find(|(name, _)| *name == property).map_or(property, |(_, known)| known);
+        let mut out = String::new();
+
+        let found = if let Some(custom) = property.strip_prefix("--") {
+            block.property_value_to_css(&PropertyId::Custom(style::custom_properties::Name::from(custom)), &mut out)
+        } else {
+            match PropertyId::parse_enabled_for_all_content(property) {
+                Ok(id) => block.property_value_to_css(&id, &mut out),
+                Err(_) => return String::new(),
+            }
+        };
+
+        if found.is_err() {
+            out.clear();
+        }
+
+        out
+    }
+
+    /// The names of the longhands there are, one per line
+    pub fn longhands() -> String {
+        let mut names: Vec<&'static str> = style::properties::NonCustomPropertyId::iter()
+            .filter(|id| id.as_longhand().is_some() && id.to_property_id().enabled_for_all_content())
+            .map(|id| id.name())
+            .collect();
+
+        names.sort_unstable();
+        names.join("\n")
     }
 
     /// The window has another size : the media queries are asked again, and what has a length of the viewport
@@ -1211,9 +1433,13 @@ impl Doc {
         roots
     }
 
-    /// The sheets of the author are forgotten : the ones of a document whose sheets changed are given again
+    /// The sheets of the author are forgotten
     pub fn clear_author_sheets(&mut self) {
-        for sheet in std::mem::take(&mut self.author) {
+        let (agent, author): (Vec<_>, Vec<_>) = std::mem::take(&mut self.sheets).into_iter().partition(|(_, agent, _)| *agent);
+
+        self.sheets = agent;
+
+        for (_, _, sheet) in author {
             self.stylist.remove_stylesheet(sheet, &self.guard.read());
         }
 
@@ -2036,6 +2262,11 @@ impl Doc {
 
     /// The computed value of a property of an element, as text; empty before it's styled
     pub fn computed(&self, index: u32, property: &str) -> String {
+        self.computed_as(index, property, false)
+    }
+
+    /// The same; |displayed| : with its colors as who paints reads them (see displayed_colors())
+    pub fn computed_as(&self, index: u32, property: &str, displayed: bool) -> String {
         let node = &self.nodes[index as usize];
         let Some(data) = node.data.get() else {
             return String::new();
@@ -2044,7 +2275,9 @@ impl Doc {
             return String::new();
         };
 
-        Self::value_of(style, property)
+        let value = Self::value_of(style, property);
+
+        if displayed { displayed_colors(value) } else { value }
     }
 
     /// The same for a pseudo-element of an element ("before", "placeholder"...) : what the rules about it
@@ -2181,8 +2414,8 @@ mod tests {
     fn doc(css: &str) -> Box<Doc> {
         let mut doc = Doc::new(800.0, 600.0, 1.0);
 
-        doc.add_sheet("html, body, div, p { display: block }", true);
-        doc.add_sheet(css, false);
+        doc.add_sheet("html, body, div, p { display: block }", true, "", "", 0);
+        doc.add_sheet(css, false, "", "", 0);
 
         doc
     }
@@ -2232,7 +2465,7 @@ mod tests {
         let baz = add(&mut doc, two, "div", "baz");
 
         assert_eq!(color(&mut doc, baz), BLACK);
-        doc.add_sheet("div.foo:has(div:where(.bar)) div:where(.baz) { color: red }", false);
+        doc.add_sheet("div.foo:has(div:where(.bar)) div:where(.baz) { color: red }", false, "", "", 0);
         assert_eq!(color(&mut doc, baz), RED);
     }
 
@@ -2556,6 +2789,135 @@ mod tests {
         assert_eq!(known("a { background: url(-webkit-opacity.png); -webkit-opacity: 0.5 }"),
                    "a { background: url(-webkit-opacity.png); opacity: 0.5 }");
         assert_eq!(known("a{transition:-webkit-opacity 1s}"), "a{transition:-webkit-opacity 1s}");
+    }
+
+
+    unsafe extern "C" fn read_import(_context: *mut std::ffi::c_void, url: *const u8, length: usize, out: *mut usize) -> *const u8 {
+        static PART: &str = "@import url(deeper.css); .imported { color: rgb(1, 2, 3) }";
+        static DEEPER: &str = ".deeper { color: rgb(4, 5, 6) }";
+        let url = unsafe { std::str::from_utf8(std::slice::from_raw_parts(url, length)).unwrap() };
+        let text = match url {
+            "file:///app/css/part.css" => PART,
+            "file:///app/css/deeper.css" => DEEPER,
+            _ => return std::ptr::null(),
+        };
+
+        unsafe { *out = text.len() };
+        text.as_ptr()
+    }
+
+    /// The sheets a sheet imports are read by who was given, relative to where the sheet is, in the layer
+    /// and under the conditions the rule says
+    #[test]
+    fn imports() {
+        let mut doc = Doc::new(800.0, 600.0, 1.0);
+        let root = doc.create("html", "", "");
+        let a = doc.create("div", "", "imported");
+        let b = doc.create("div", "", "deeper");
+        let c = doc.create("div", "", "missing");
+
+        doc.insert(0, root, NONE);
+        doc.insert(root, a, NONE);
+        doc.insert(root, b, NONE);
+        doc.insert(root, c, NONE);
+        doc.set_importer(Some(read_import), std::ptr::null_mut());
+        doc.add_sheet(
+            "@import 'part.css'; @import 'nothing.css'; @import 'part.css' (max-width: 100px); .missing { color: rgb(7, 8, 9) }",
+            false,
+            "file:///app/css/main.css",
+            "",
+            0,
+        );
+        doc.flush();
+
+        assert_eq!(doc.computed(a, "color"), "rgb(1, 2, 3)");
+        assert_eq!(doc.computed(b, "color"), "rgb(4, 5, 6)");
+        assert_eq!(doc.computed(c, "color"), "rgb(7, 8, 9)");
+    }
+
+    /// A sheet is removed, or put before another, by its number : the others stay
+    #[test]
+    fn sheets_by_number() {
+        let mut doc = Doc::new(800.0, 600.0, 1.0);
+        let root = doc.create("html", "", "");
+        let a = doc.create("div", "", "a");
+
+        doc.insert(0, root, NONE);
+        doc.insert(root, a, NONE);
+
+        let first = doc.add_sheet(".a { color: rgb(1, 1, 1); width: 10px }", false, "", "", 0);
+        let second = doc.add_sheet(".a { color: rgb(2, 2, 2) }", false, "", "", 0);
+
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(2, 2, 2)");
+
+        /* Before the second one : it loses to it */
+        let third = doc.add_sheet(".a { color: rgb(3, 3, 3); height: 30px }", false, "", "", second);
+
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(2, 2, 2)");
+        assert_eq!(doc.computed(a, "height"), "30px");
+
+        doc.remove_sheet(second);
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(3, 3, 3)");
+
+        doc.remove_sheet(third);
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(1, 1, 1)");
+        assert_eq!(doc.computed(a, "height"), "auto");
+
+        /* A sheet for other media isn't applied */
+        doc.add_sheet(".a { color: rgb(9, 9, 9) }", false, "", "(max-width: 100px)", 0);
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(1, 1, 1)");
+
+        /* Until the window is one of them, and the same for what a sheet imports for some media */
+        doc.set_viewport(90.0, 600.0, 1.0);
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(9, 9, 9)");
+        doc.set_viewport(800.0, 600.0, 1.0);
+        doc.flush();
+        assert_eq!(doc.computed(a, "color"), "rgb(1, 1, 1)");
+
+        doc.remove_sheet(first);
+        doc.flush();
+        assert_eq!(doc.computed(a, "width"), "auto");
+    }
+
+    #[test]
+    fn media_supports_and_declarations() {
+        let doc = Doc::new(800.0, 600.0, 2.0);
+
+        assert!(doc.media_matches("(min-width: 600px)"));
+        assert!(!doc.media_matches("(min-width: 900px)"));
+        assert!(doc.media_matches("screen and (min-resolution: 2dppx), print"));
+        assert!(!doc.media_matches("print"));
+        assert!(doc.media_matches(""));
+        assert!(!doc.media_matches("(nothing: 1)"));
+
+        assert!(Doc::supports("(display: flex)"));
+        assert!(Doc::supports("display: flex"));
+        assert!(!Doc::supports("(display: nothing)"));
+        assert!(Doc::supports("(display: nothing) or (color: red)"));
+        assert!(Doc::supports("not (display: nothing)"));
+        assert!(Doc::supports("selector(a > b)"));
+        assert!(!Doc::supports("nothing"));
+
+        assert_eq!(Doc::declared("margin: 1px 2px", "margin-top"), "1px");
+        assert_eq!(Doc::declared("margin: 1px 2px", "margin-left"), "2px");
+        assert_eq!(Doc::declared("margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px", "margin"), "1px");
+        assert_eq!(Doc::declared("margin-top: 1px", "margin"), "");
+        assert_eq!(Doc::declared("font: italic bold 12px/20px Arial, sans-serif", "font-size"), "12px");
+        assert_eq!(Doc::declared("font: italic bold 12px/20px Arial, sans-serif", "font-family"), "Arial, sans-serif");
+        assert_eq!(Doc::declared("font: nothing", "font-size"), "");
+        assert_eq!(Doc::declared("--a: 1; color: red", "--a"), "1");
+        assert_eq!(Doc::declared("color: red", "nothing"), "");
+
+        let longhands = Doc::longhands();
+
+        assert!(longhands.lines().any(|name| name == "margin-top"));
+        assert!(!longhands.lines().any(|name| name == "margin"));
     }
 
 }

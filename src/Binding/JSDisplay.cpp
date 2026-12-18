@@ -414,8 +414,9 @@ bool JSDisplayNode::JS_setState(JSContext *cx, JS::CallArgs &args)
 }
 
 /*
-    computed(property, pseudo) : its computed value as CSS writes it, "" when the element isn't styled.
-    |pseudo| : the one of a pseudo-element of the element ("before").
+    computed(property, pseudo, displayed) : its computed value as CSS writes it, "" when the element isn't
+    styled. |pseudo| : the one of a pseudo-element of the element ("before"). |displayed| : with its colors
+    as sRGB ones ("rgb()", "rgba()"), whatever the space they were written in : what paints reads.
 */
 bool JSDisplayNode::JS_computed(JSContext *cx, JS::CallArgs &args)
 {
@@ -425,7 +426,7 @@ bool JSDisplayNode::JS_computed(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    const std::string value = m_Node.computed(name, pseudo);
+    const std::string value = m_Node.computed(name, pseudo, JS::ToBoolean(args.get(2)));
     JSString *str           = JSUtils::NewStringWithEncoding(cx, value.data(), value.length(), "utf8");
 
     if (!str) {
@@ -907,19 +908,190 @@ bool JSDisplayTree::JS_nodeAt(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-/* addSheet(css, ofTheUserAgent) : the tree styles the elements it makes with it */
+/*
+    addSheet(css, options) : the tree styles the elements it makes with it. Gives the number of the sheet,
+    for removeSheet() and |before|. |options| : true for a sheet of the user agent, or
+    { userAgent, url, media, before, importer } : where the sheet comes from (its @import and its url() are
+    relative to it), the media queries it's for, the sheet it goes before (after the others without), and a
+    function that gives the text of what it imports, from its URL (null for what can't be read).
+*/
 bool JSDisplayTree::JS_addSheet(JSContext *cx, JS::CallArgs &args)
 {
     std::string css;
+    Graphics::DisplayTree::Sheet sheet;
+    JS::RootedValue importer(cx);
+    bool failed = false;
 
     if (!ToUtf8(cx, args.get(0), &css)) {
         return false;
     }
 
-    if (!m_Tree->addSheet(css, JS::ToBoolean(args.get(1)))) {
+    if (args.get(1).isObject()) {
+        JS::RootedObject options(cx, &args[1].toObject());
+        JS::RootedValue value(cx);
+
+        if (!JS_GetProperty(cx, options, "userAgent", &value)) {
+            return false;
+        }
+
+        sheet.userAgent = JS::ToBoolean(value);
+
+        if (!JS_GetProperty(cx, options, "url", &value) || (!value.isNullOrUndefined() && !ToUtf8(cx, value, &sheet.url))) {
+            return false;
+        }
+
+        if (!JS_GetProperty(cx, options, "media", &value)
+            || (!value.isNullOrUndefined() && !ToUtf8(cx, value, &sheet.media))) {
+            return false;
+        }
+
+        if (!JS_GetProperty(cx, options, "before", &value) || !JS::ToUint32(cx, value, &sheet.before)
+            || !JS_GetProperty(cx, options, "importer", &importer)) {
+            return false;
+        }
+    } else {
+        sheet.userAgent = JS::ToBoolean(args.get(1));
+    }
+
+    if (importer.isObject() && JS::IsCallable(&importer.toObject())) {
+        sheet.importer = [&](const std::string &url, std::string *text) {
+            JS::RootedValue rval(cx);
+            JS::RootedValueArray<1> params(cx);
+            JSString *str = failed ? nullptr : JSUtils::NewStringWithEncoding(cx, url.data(), url.length(), "utf8");
+
+            if (!str) {
+                failed = true;
+                return false;
+            }
+
+            params[0].setString(str);
+
+            /*
+                An exception is the one of addSheet() : the sheets after it aren't asked. Not
+                JSUtils::CallFunctionValue() : this is JS that called a native that calls back, and such
+                a call made from a job of a promise would report the exception instead of leaving it.
+            */
+            if (!JS_CallFunctionValue(cx, nullptr, importer, params, &rval) || (rval.isString() && !ToUtf8(cx, rval, text))) {
+                failed = true;
+                return false;
+            }
+
+            return rval.isString();
+        };
+    }
+
+    const uint32_t number = m_Tree->addSheet(css, sheet);
+
+    if (failed) {
+        return false;
+    }
+
+    if (!number) {
         JS_ReportErrorUTF8(cx, "DisplayTree: no style engine");
         return false;
     }
+
+    args.rval().setNumber(number);
+
+    return true;
+}
+
+/* removeSheet(number) : a sheet addSheet() gave this number isn't applied anymore */
+bool JSDisplayTree::JS_removeSheet(JSContext *cx, JS::CallArgs &args)
+{
+    uint32_t number;
+
+    if (!JS::ToUint32(cx, args.get(0), &number)) {
+        return false;
+    }
+
+    m_Tree->removeSheet(number);
+
+    return true;
+}
+
+/* matchMedia(queries) : whether media queries are true of the window now */
+bool JSDisplayTree::JS_matchMedia(JSContext *cx, JS::CallArgs &args)
+{
+    std::string query;
+
+    if (!ToUtf8(cx, args.get(0), &query)) {
+        return false;
+    }
+
+    args.rval().setBoolean(m_Tree->mediaMatches(query));
+
+    return true;
+}
+
+/* DisplayTree.supports(condition) : whether a condition of @supports is true ("(display: grid)", "display: grid") */
+bool JSDisplayTree::JSStatic_supports(JSContext *cx, JS::CallArgs &args)
+{
+    std::string condition;
+
+    if (!ToUtf8(cx, args.get(0), &condition)) {
+        return false;
+    }
+
+    args.rval().setBoolean(Graphics::DisplayTree::Supports(condition));
+
+    return true;
+}
+
+/*
+    DisplayTree.declared(declarations, property) : the value of a property in declarations, as CSS writes
+    it : "margin-top" in "margin: 1px 2px" is "1px". "" when they don't say.
+*/
+bool JSDisplayTree::JSStatic_declared(JSContext *cx, JS::CallArgs &args)
+{
+    std::string declarations, property;
+
+    if (!ToUtf8(cx, args.get(0), &declarations) || !ToUtf8(cx, args.get(1), &property)) {
+        return false;
+    }
+
+    const std::string value = Graphics::DisplayTree::Declared(declarations, property);
+    JSString *str           = JSUtils::NewStringWithEncoding(cx, value.data(), value.length(), "utf8");
+
+    if (!str) {
+        return false;
+    }
+
+    args.rval().setString(str);
+
+    return true;
+}
+
+/* DisplayTree.longhands() : the names of the longhands of CSS, sorted */
+bool JSDisplayTree::JSStatic_longhands(JSContext *cx, JS::CallArgs &args)
+{
+    const std::string names = Graphics::DisplayTree::Longhands();
+    JS::RootedValueVector list(cx);
+    size_t at = 0;
+
+    while (at < names.length()) {
+        size_t end = names.find('\n', at);
+
+        if (end == std::string::npos) {
+            end = names.length();
+        }
+
+        JSString *str = JSUtils::NewStringWithEncoding(cx, names.data() + at, end - at, "utf8");
+
+        if (!str || !list.append(JS::StringValue(str))) {
+            return false;
+        }
+
+        at = end + 1;
+    }
+
+    JSObject *array = JS::NewArrayObject(cx, list);
+
+    if (!array) {
+        return false;
+    }
+
+    args.rval().setObject(*array);
 
     return true;
 }
@@ -1049,9 +1221,23 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, nodeAt, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeChanged, 0),
         CLASSMAPPER_FN(JSDisplayTree, addSheet, 1),
+        CLASSMAPPER_FN(JSDisplayTree, removeSheet, 1),
         CLASSMAPPER_FN(JSDisplayTree, clearSheets, 0),
+        CLASSMAPPER_FN(JSDisplayTree, matchMedia, 1),
         CLASSMAPPER_FN(JSDisplayTree, createElement, 1),
         CLASSMAPPER_FN(JSDisplayTree, createText, 1),
+        JS_FS_END
+    };
+
+    return funcs;
+}
+
+JSFunctionSpec *JSDisplayTree::ListStaticMethods()
+{
+    static JSFunctionSpec funcs[] = {
+        CLASSMAPPER_FN_STATIC(JSDisplayTree, supports, 1),
+        CLASSMAPPER_FN_STATIC(JSDisplayTree, declared, 2),
+        CLASSMAPPER_FN_STATIC(JSDisplayTree, longhands, 0),
         JS_FS_END
     };
 

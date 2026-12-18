@@ -45,7 +45,15 @@ namespace Binding {
 #define NIDIUM_STYLO_FUNCTIONS(X)                                                                          \
     X(create, nstylo_new, void *, (float, float, float))                                                   \
     X(free, nstylo_free, void, (void *))                                                                   \
-    X(addSheet, nstylo_add_sheet, void, (void *, const char *, size_t, int))                               \
+    X(addSheet, nstylo_add_sheet, uint32_t,                                                                \
+      (void *, const char *, size_t, int, const char *, size_t, const char *, size_t, uint32_t))           \
+    X(removeSheet, nstylo_remove_sheet, void, (void *, uint32_t))                                          \
+    X(setImporter, nstylo_set_importer, void,                                                              \
+      (void *, const char *(*)(void *, const char *, size_t, size_t *), void *))                           \
+    X(mediaMatches, nstylo_media_matches, int32_t, (void *, const char *, size_t))                         \
+    X(supports, nstylo_supports, int32_t, (const char *, size_t))                                          \
+    X(declared, nstylo_declared, size_t, (const char *, size_t, const char *, size_t, char *, size_t))     \
+    X(longhands, nstylo_longhands, size_t, (char *, size_t))                                               \
     X(createNode, nstylo_create, uint32_t,                                                                 \
       (void *, const char *, size_t, const char *, size_t, const char *, size_t))                          \
     X(insert, nstylo_insert, void, (void *, uint32_t, uint32_t, uint32_t))                                 \
@@ -61,9 +69,9 @@ namespace Binding {
     X(setNamespace, nstylo_set_namespace, void, (void *, uint32_t, const char *, size_t))                  \
     X(setHasText, nstylo_set_has_text, void, (void *, uint32_t, int))                                      \
     X(flush, nstylo_flush, uint32_t, (void *))                                                             \
-    X(computed, nstylo_computed, size_t, (void *, uint32_t, const char *, size_t, char *, size_t))         \
+    X(computed, nstylo_computed, size_t, (void *, uint32_t, const char *, size_t, int, char *, size_t))    \
     X(computedPseudo, nstylo_computed_pseudo, size_t,                                                      \
-      (void *, uint32_t, const char *, size_t, const char *, size_t, char *, size_t))                      \
+      (void *, uint32_t, const char *, size_t, const char *, size_t, int, char *, size_t))                 \
     X(restyled, nstylo_restyled, const uint64_t *, (void *, size_t *))                                     \
     X(clearAuthorSheets, nstylo_clear_author_sheets, void, (void *))                                       \
     X(retainStyle, nstylo_retain_style, uint64_t, (void *, uint32_t))                                      \

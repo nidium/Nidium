@@ -28,9 +28,73 @@ pub unsafe extern "C" fn nstylo_free(pointer: *mut c_void) {
     drop(unsafe { Box::from_raw(pointer as *mut Doc) });
 }
 
+/// A stylesheet : its number, see Doc::add_sheet()
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nstylo_add_sheet(pointer: *mut c_void, css: *const u8, length: usize, user_agent: i32) {
-    unsafe { doc(pointer).add_sheet(text(css, length), user_agent != 0) };
+pub unsafe extern "C" fn nstylo_add_sheet(
+    pointer: *mut c_void,
+    css: *const u8,
+    length: usize,
+    user_agent: i32,
+    url: *const u8,
+    url_length: usize,
+    media: *const u8,
+    media_length: usize,
+    before: u32,
+) -> u32 {
+    unsafe {
+        doc(pointer).add_sheet(text(css, length), user_agent != 0, text(url, url_length), text(media, media_length), before)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_remove_sheet(pointer: *mut c_void, sheet: u32) {
+    unsafe { doc(pointer).remove_sheet(sheet) };
+}
+
+/// Who reads the sheets the next ones import, see ImportFn (null : nobody, they are ignored)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_importer(pointer: *mut c_void, read: Option<crate::ImportFn>, context: *mut c_void) {
+    unsafe { doc(pointer).set_importer(read, context) };
+}
+
+/// Whether media queries are true of the window now
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_media_matches(pointer: *mut c_void, query: *const u8, length: usize) -> i32 {
+    unsafe { doc(pointer).media_matches(text(query, length)) as i32 }
+}
+
+/// Whether a condition of @supports is true
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_supports(condition: *const u8, length: usize) -> i32 {
+    unsafe { Doc::supports(text(condition, length)) as i32 }
+}
+
+unsafe fn give(value: &str, out: *mut u8, capacity: usize) -> usize {
+    if value.len() <= capacity {
+        unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, value.len()) };
+    }
+
+    value.len()
+}
+
+/// The value of a property in declarations, see Doc::declared() : its length, and nothing is written when
+/// |out| is too small
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_declared(
+    declarations: *const u8,
+    length: usize,
+    property: *const u8,
+    property_length: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    unsafe { give(&Doc::declared(text(declarations, length), text(property, property_length)), out, capacity) }
+}
+
+/// The names of the longhands, one per line : the same way
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_longhands(out: *mut u8, capacity: usize) -> usize {
+    unsafe { give(&Doc::longhands(), out, capacity) }
 }
 
 #[unsafe(no_mangle)]
@@ -284,10 +348,12 @@ pub unsafe extern "C" fn nstylo_computed_pseudo(
     pseudo_length: usize,
     property: *const u8,
     property_length: usize,
+    displayed: i32,
     out: *mut u8,
     capacity: usize,
 ) -> usize {
     let value = unsafe { doc(pointer).computed_pseudo(node, text(pseudo, pseudo_length), text(property, property_length)) };
+    let value = if displayed != 0 { crate::displayed_colors(value) } else { value };
     if value.len() <= capacity {
         unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, value.len()) };
     }
@@ -303,10 +369,11 @@ pub unsafe extern "C" fn nstylo_computed(
     node: u32,
     property: *const u8,
     property_length: usize,
+    displayed: i32,
     out: *mut u8,
     capacity: usize,
 ) -> usize {
-    let value = unsafe { doc(pointer).computed(node, text(property, property_length)) };
+    let value = unsafe { doc(pointer).computed_as(node, text(property, property_length), displayed != 0) };
     if value.len() <= capacity {
         unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, value.len()) };
     }

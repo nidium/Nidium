@@ -60,12 +60,19 @@ card.styleText = "margin-left: 20px";  // the style of the element itself
 card.computed("background-color");     // "rgb(238, 238, 255)", once a frame styled it
 ```
 
-- `tree.addSheet(css, ofTheUserAgent)`, `tree.clearSheets()` (the ones that aren't the user agent's).
+- `tree.addSheet(css, options)` gives the number of the sheet, for `tree.removeSheet(number)`: a sheet that comes or
+  goes only styles what its rules are about. The options say where it comes from (`url`), the media queries it's
+  for (`media`), the sheet it goes before (`before`), who reads what it imports (`importer`), and whether it's a
+  sheet of defaults (`userAgent`). `tree.clearSheets()` forgets the ones that aren't.
+- `tree.matchMedia(queries)` tells whether media queries match the window, and what CSS says is asked without a
+  tree: `DisplayTree.supports(condition)`, `DisplayTree.declared(declarations, property)` (what `margin: 1px 2px`
+  says of `margin-left`), `DisplayTree.longhands()`.
 - `tree.createElement(name, data)` makes an element the tree styles; `tree.createText(text, data)` a text.
   What the selectors read is told to the element: `id`, `className`, `namespace`, `setAttribute(name, value)`
   (null: not anymore), `styleText`, `setState(name, on)`. These are only set: the node doesn't give them back.
 - `node.computed(property)` is the computed value of a property, as CSS writes it (a shorthand is made of
-  what its longhands computed to).
+  what its longhands computed to); `node.computed(property, null, true)` gives a color as it's painted
+  (`rgb()`, whatever space it was written in), for what draws with it.
 - The selectors that style also find: `node.matches(selector)`, `node.closest(selector)`,
   `node.querySelector(selector)` and `node.querySelectorAll(selector)` (an array, in the order of the tree),
   on an element or on `tree.root`. Everything the stylesheets can write is understood (`:has()`, `:is()`,

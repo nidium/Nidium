@@ -384,7 +384,8 @@ public:
     void setState(const std::string &name, bool on);
     /* The computed value of a property, as CSS writes it : empty for an element that isn't styled */
     /* |pseudo| : of one of its pseudo-elements, by its name without colons ("before") */
-    std::string computed(const std::string &property, const std::string &pseudo = std::string()) const;
+    std::string computed(const std::string &property, const std::string &pseudo = std::string(),
+                         bool displayed = false) const;
     /*
         Selectors, asked to the engine that styles : for an element a tree styles, and for the root of a
         tree (what is under it). 1, 0, or -1 for a text that isn't a selector ; 0 for any other node.
@@ -561,10 +562,33 @@ public:
         {{{ Styles : the tree computes the ones of its elements itself, from stylesheets (with Stylo,
         see Binding/StyloLibrary.h and ComputedDisplayStyle.h), instead of being given them
     */
-    /* A stylesheet, of the user agent or of the author. False when the tree can't style. */
-    bool addSheet(const std::string &css, bool userAgent);
+    struct Sheet
+    {
+        /* One of the user agent : its rules come before the ones of the author */
+        bool userAgent = false;
+        /* Where it comes from : what its @import and its url() are relative to */
+        std::string url;
+        /* The media queries it's for, empty for all */
+        std::string media;
+        /* The number of a sheet of the same kind it goes before, 0 : after the others */
+        uint32_t before = 0;
+        /* Gives the text of a sheet it imports, by its URL : false for one that can't be read. Without it they are ignored. */
+        std::function<bool(const std::string &url, std::string *text)> importer;
+    };
+    /* A stylesheet : its number, 0 when the tree can't style */
+    uint32_t addSheet(const std::string &css, const Sheet &sheet);
+    /* The sheet with this number isn't applied anymore */
+    void removeSheet(uint32_t sheet);
     /* The sheets of the author are forgotten */
     void clearSheets();
+    /* Whether media queries are true of the window now */
+    bool mediaMatches(const std::string &query);
+    /* Whether a condition of @supports is true */
+    static bool Supports(const std::string &condition);
+    /* The value of a property in declarations ("margin: 1px 2px" has a "margin-top"), "" when they don't say */
+    static std::string Declared(const std::string &declarations, const std::string &property);
+    /* The names of the longhands of CSS, one per line */
+    static std::string Longhands();
     /* An element named |name| is styled by this tree from now on */
     bool adopt(DisplayNode *node, const std::string &name);
 
@@ -630,6 +654,7 @@ private:
     struct Styler;
 
     bool useStyles();
+    void syncViewport();
     /* Styles what changed, and gives each element that has another style its DisplayStyle. False when nothing was styled. */
     bool styleFlush();
     /* |node| was put in its parent, is about to be taken out of it, is gone */

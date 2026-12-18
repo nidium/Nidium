@@ -970,13 +970,10 @@ struct DisplayTree::Styler
         library->free(document);
     }
 
-    std::string computed(uint32_t index, const std::string &property, const std::string &pseudo) const
+    /* What the host writes in a buffer it's given, whatever its length : it's asked again when it doesn't fit */
+    template <typename Ask>
+    static std::string Text(Ask ask)
     {
-        const auto ask = [&](char *out, size_t capacity) {
-            return pseudo.empty() ? library->computed(document, index, property.data(), property.length(), out, capacity)
-                                  : library->computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
-                                                            property.length(), out, capacity);
-        };
         char buffer[512];
         const size_t length = ask(buffer, sizeof(buffer));
 
@@ -990,6 +987,16 @@ struct DisplayTree::Styler
         value.resize(std::min(ask(value.data(), value.size()), value.size()));
 
         return value;
+    }
+
+    std::string computed(uint32_t index, const std::string &property, const std::string &pseudo, bool displayed) const
+    {
+        return Text([&](char *out, size_t capacity) {
+            return pseudo.empty()
+                       ? library->computed(document, index, property.data(), property.length(), displayed, out, capacity)
+                       : library->computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
+                                                 property.length(), displayed, out, capacity);
+        });
     }
 
     void unref(uint64_t key)
@@ -1049,16 +1056,95 @@ bool DisplayTree::useStyles()
     return true;
 }
 
-bool DisplayTree::addSheet(const std::string &css, bool userAgent)
+/* What the host asks for each @import of the sheet it's given */
+struct SheetImports
+{
+    const DisplayTree::Sheet *sheet;
+    /* Kept until the next one is asked */
+    std::string text;
+
+    static const char *Read(void *arg, const char *url, size_t urlLength, size_t *length)
+    {
+        SheetImports *imports = static_cast<SheetImports *>(arg);
+
+        if (!imports->sheet->importer(std::string(url, urlLength), &imports->text)) {
+            return nullptr;
+        }
+
+        *length = imports->text.length();
+
+        return imports->text.data();
+    }
+};
+
+uint32_t DisplayTree::addSheet(const std::string &css, const Sheet &sheet)
+{
+    if (!this->useStyles()) {
+        return 0;
+    }
+
+    const Binding::StyloLibrary *library = m_Styler->library;
+    SheetImports imports{ &sheet, {} };
+
+    if (sheet.importer) {
+        library->setImporter(m_Styler->document, SheetImports::Read, &imports);
+    }
+
+    const uint32_t number = library->addSheet(m_Styler->document, css.data(), css.length(), sheet.userAgent, sheet.url.data(),
+                                              sheet.url.length(), sheet.media.data(), sheet.media.length(), sheet.before);
+
+    library->setImporter(m_Styler->document, nullptr, nullptr);
+    m_Context->requestFrame();
+
+    return number;
+}
+
+void DisplayTree::removeSheet(uint32_t sheet)
+{
+    if (m_Styler) {
+        m_Styler->library->removeSheet(m_Styler->document, sheet);
+        m_Context->requestFrame();
+    }
+}
+
+bool DisplayTree::mediaMatches(const std::string &query)
 {
     if (!this->useStyles()) {
         return false;
     }
 
-    m_Styler->library->addSheet(m_Styler->document, css.data(), css.length(), userAgent);
-    m_Context->requestFrame();
+    /* Of the window as it is now, not as of the last frame */
+    this->syncViewport();
 
-    return true;
+    return m_Styler->library->mediaMatches(m_Styler->document, query.data(), query.length());
+}
+
+bool DisplayTree::Supports(const std::string &condition)
+{
+    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
+
+    return library && library->supports(condition.data(), condition.length());
+}
+
+std::string DisplayTree::Declared(const std::string &declarations, const std::string &property)
+{
+    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
+
+    if (!library) {
+        return std::string();
+    }
+
+    return Styler::Text([&](char *out, size_t capacity) {
+        return library->declared(declarations.data(), declarations.length(), property.data(), property.length(), out, capacity);
+    });
+}
+
+std::string DisplayTree::Longhands()
+{
+    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
+
+    return library ? Styler::Text([&](char *out, size_t capacity) { return library->longhands(out, capacity); })
+                   : std::string();
 }
 
 void DisplayTree::clearSheets()
@@ -1151,11 +1237,11 @@ void DisplayTree::styleGone(DisplayNode *node)
     node->m_Owner = nullptr;
 }
 
-bool DisplayTree::styleFlush()
+/* A window that was resized : other media queries, other lengths of the viewport */
+void DisplayTree::syncViewport()
 {
     Styler &styler = *m_Styler;
 
-    /* A window that was resized : other media queries, other lengths of the viewport */
     if (Interface::UIInterface *ui = Interface::__NidiumUI) {
         const float width = ui->getWidth(), height = ui->getHeight();
 
@@ -1166,6 +1252,13 @@ bool DisplayTree::styleFlush()
                                         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
         }
     }
+}
+
+bool DisplayTree::styleFlush()
+{
+    Styler &styler = *m_Styler;
+
+    this->syncViewport();
 
     {
         NIDIUM_PROFILE_SCOPE("display trees: the styles (Stylo)");
@@ -1298,9 +1391,9 @@ void DisplayNode::setState(const std::string &name, bool on)
     }
 }
 
-std::string DisplayNode::computed(const std::string &property, const std::string &pseudo) const
+std::string DisplayNode::computed(const std::string &property, const std::string &pseudo, bool displayed) const
 {
-    return m_Owner ? m_Owner->m_Styler->computed(m_StyleIndex, property, pseudo) : std::string();
+    return m_Owner ? m_Owner->m_Styler->computed(m_StyleIndex, property, pseudo, displayed) : std::string();
 }
 
 /* The tree whose engine knows this node, and the number the node has there : the root of a tree is 0 */
