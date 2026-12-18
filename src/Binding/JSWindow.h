@@ -134,6 +134,8 @@ protected:
     NIDIUM_DECL_JSCALL(setSystemTray);
     NIDIUM_DECL_JSCALL(openURL);
     void JS_setTextInputArea(JSContext *cx, double x, double y, double width, double height);
+    NIDIUM_DECL_JSCALL(startTextInput);
+    void JS_stopTextInput(JSContext *cx);
     bool JS_dragsWindowAt(JSContext *cx, double x, double y);
     bool JS_resizeByUser(JSContext *cx, JS::HandleObject sizes);
     void JS_scrollWheel(JSContext *cx, double x, double y, double dx, double dy,

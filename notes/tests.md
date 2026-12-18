@@ -42,7 +42,7 @@ built by `cmake --build --preset release --target hello-module`: it only loads i
 a module uses (see the size of the executables, in [release.md](release.md)).
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (143 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (133 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
 ## Sanitizers
 

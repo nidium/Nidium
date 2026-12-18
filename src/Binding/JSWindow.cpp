@@ -1265,6 +1265,67 @@ void JSWindow::JS_setTextInputArea(JSContext *cx, double x, double y, double wid
 }
 
 /*
+    startTextInput(options) : a field that text is typed in has the focus. Where the keyboard
+    is on the screen it comes, made for what |options| says : { type, enterKey,
+    autocapitalize (strings), autocorrect, multiline (booleans) } (Interface::TextInputOptions).
+    stopTextInput() : no field has it anymore, the keyboard of the screen goes.
+*/
+bool JSWindow::JS_startTextInput(JSContext *cx, JS::CallArgs &args)
+{
+    Interface::TextInputOptions options;
+
+    if (args.length() > 0 && args[0].isObject()) {
+        JS::RootedObject obj(cx, &args[0].toObject());
+        JS::RootedValue val(cx);
+
+        auto string = [&](const char *name, std::string *out) -> bool {
+            if (!JS_GetProperty(cx, obj, name, &val)) {
+                return false;
+            }
+
+            if (val.isString()) {
+                JS::RootedString str(cx, val.toString());
+                JSAutoByteString bytes(cx, str);
+
+                if (bytes.ptr()) {
+                    *out = bytes.ptr();
+                }
+            }
+
+            return true;
+        };
+        auto boolean = [&](const char *name, bool *out) -> bool {
+            if (!JS_GetProperty(cx, obj, name, &val)) {
+                return false;
+            }
+
+            if (val.isBoolean()) {
+                *out = val.toBoolean();
+            }
+
+            return true;
+        };
+
+        if (!string("type", &options.type)
+            || !string("enterKey", &options.enterKey)
+            || !string("autocapitalize", &options.autocapitalize)
+            || !boolean("autocorrect", &options.autocorrect)
+            || !boolean("multiline", &options.multiline)) {
+            return false;
+        }
+    }
+
+    Context::GetObject<Frontend::Context>(cx)->getUI()->startTextInput(options);
+
+    return true;
+}
+
+void JSWindow::JS_stopTextInput(JSContext *cx)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->stopTextInput();
+}
+
+/*
     setFullscreen(on) : the window alone on its display, or back to what it was. Its size
     changes as when the user resizes it, a moment later (the system does it).
 */
@@ -1524,6 +1585,8 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN(JSWindow, setSystemTray, 1),
         CLASSMAPPER_FN(JSWindow, openURL, 1),
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
+        CLASSMAPPER_FN(JSWindow, startTextInput, 0),
+        CLASSMAPPER_FN_TYPED(JSWindow, stopTextInput),
         CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
         CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
         CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),

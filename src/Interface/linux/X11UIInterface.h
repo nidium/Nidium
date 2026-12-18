@@ -6,7 +6,7 @@
 #ifndef interface_linux_x11uiinterface_h__
 #define interface_linux_x11uiinterface_h__
 
-#include "UIInterface.h"
+#include "Interface/sdl/SDLUIInterface.h"
 #include <gtk/gtk.h>
 
 namespace Nidium {
@@ -42,7 +42,7 @@ private:
 // }}}
 
 // {{{ UIX11Interface
-class UIX11Interface : public UIInterface
+class UIX11Interface : public SDLUIInterface
 {
     friend class UIX11Console;
 

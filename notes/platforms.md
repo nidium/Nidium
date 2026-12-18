@@ -63,12 +63,13 @@ tests, `tests/dom/run.sh interact`, and the frontend tests as on arm64.
 What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
 
 - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
-  the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
+  the OpenGL functions from `SDL_GL_GetProcAddress()` (`SDLUIInterface::getGLProcAddress()`, which
+  `GLContext::createInterface()` asks), so the same executable
   runs with X11 (GLX) and Wayland (EGL). The names of EGL Skia asks for (`eglQueryString`) are only
   looked up when the context is one of EGL (`SDL_EGL_GetCurrentDisplay()`): GLX makes a function that does
   nothing for any name it's asked, whose result is what a register had (null on arm64, a pointer Skia read
   on x86_64: every start crashed there). SDL is asked for X11 first, then Wayland (`SDL_HINT_VIDEO_DRIVER`
-  in `UIInterface::createWindow()`): X11 is what the tests run with, `SDL_VIDEODRIVER=wayland` forces the
+  in `SDLUIInterface::createWindow()`): X11 is what the tests run with, `SDL_VIDEODRIVER=wayland` forces the
   other (checked in a headless weston only). The window has one pixel per point (no
   `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
 - GTK (dialogs, the console window) is initialized with `gtk_init_check()` after the window exists; without a

@@ -45,7 +45,7 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
   with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative
   to the padding box of its parent, it was the content box with the old Yoga.
-- SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `UIInterface` calls `SDL_StartTextInput()`. Native handles come from the
+- SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `SDLUIInterface` calls `SDL_StartTextInput()` (when a field gets the focus where the keyboard is on the screen). Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...); nothing asks for them on Linux.
   Its video drivers are the ones whose headers were installed when it was built (X11, Wayland, KMS), loaded at
   run time.

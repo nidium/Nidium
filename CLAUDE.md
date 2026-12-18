@@ -73,7 +73,7 @@ tests/webgl/run.sh [--version 2]                        # WebGL conformance (see
 ```
 
 Expected on macOS: the 189 server tests, and 426 of the 428 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 189, and 394 of 403. C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 143 and
+need `skdiff`, which isn't built). On Linux: 189, and 394 of 403. C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133 and
 67, all pass. The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
@@ -168,7 +168,8 @@ Releases and documentation:
 | The documentation | `docs/`, `tools/check_docs.py` | `notes/docs.md` |
 | What isn't done | | `ROADMAP.md` |
 
-Not in a note: `src/Interface` is the window and the OS, one directory per platform; `src/Embed` is the JS of the
+Not in a note: `src/Interface` is the window and the OS, one directory per platform (`sdl/` is the window and the events of
+macOS and Linux, which the two derive from; `UIInterface` has no SDL); `src/Embed` is the JS of the
 frontend (`preload.js`, the first module of an application, `dom/`, and `additions/` to the native classes).
 Example applications are in `~/dev/nidium-demo/` (`dom-showcase`, `dom-form`, `onde-vue`, `vite-vue`).
 

@@ -264,9 +264,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/CanvasContext.cpp
     Graphics/CanvasHandler.cpp
     Graphics/CanvasSurface.cpp
-    Graphics/GLContext.cpp
     Graphics/GLResources.cpp
-    Graphics/GLState.cpp
     Graphics/Gradient.cpp
     Graphics/Image.cpp
     Graphics/Paragraph.cpp
@@ -351,6 +349,14 @@ endif()
 # Stylo : its host is a part of the executable (Binding/StyloLibrary.cpp)
 target_compile_definitions(nidiumcore-frontend PRIVATE NIDIUM_STYLO)
 target_link_libraries(nidiumfrontend PUBLIC dep::stylo-host)
+# The window drawn with the OpenGL of the system : its contexts, and the programs that
+# draw the canvases that have one (a shader, deformed vertices). Not with Metal, which
+# has no OpenGL at all (Vulkan has no OpenGL context either, but still builds them)
+if(NOT NIDIUM_METAL)
+    target_sources(nidiumfrontend PRIVATE
+        Graphics/GLContext.cpp
+        Graphics/GLState.cpp)
+endif()
 # Skia draws with Metal, in a layer of Metal : no OpenGL context at all
 if(NIDIUM_METAL)
     if(NOT APPLE)
@@ -413,8 +419,9 @@ if(NIDIUM_AUDIO)
         dep::audio-output dep::ffmpeg)
 endif()
 
-# The application : the window and the integration with the system
-set(app_sources Interface/UIInterface.cpp Interface/TouchScroll.cpp)
+# The application : the window and the integration with the system. The window and its
+# events are made by SDL on macOS and Linux (Interface/sdl)
+set(app_sources Interface/UIInterface.cpp Interface/TouchScroll.cpp Interface/sdl/SDLUIInterface.cpp)
 if(APPLE)
     list(APPEND app_sources
         Frontend/app/osx/AppDelegate.mm
@@ -438,7 +445,11 @@ if(APPLE)
     configure_file(${resources}/Info.plist Info.plist)
     set_target_properties(nidium PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
 
-    target_link_libraries(nidium PRIVATE nidiumfrontend "-framework OpenGL")
+    target_link_libraries(nidium PRIVATE nidiumfrontend)
+    # Metal has no OpenGL at all
+    if(NOT NIDIUM_METAL)
+        target_link_libraries(nidium PRIVATE "-framework OpenGL")
+    endif()
 
     # The rest of the bundle : the interface (a directory once compiled) and the
     # signature, which must be done last

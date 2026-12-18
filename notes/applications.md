@@ -83,14 +83,21 @@ anymore).
   only work when the window is frontmost and move the real cursor): tests dispatch events.
 - Typed text arrives in `window._ontextinput` (`e.val`), keys in the `keydown` event of `window` (`keyCode` 13, 8, 9, 27...).
   The `keyCode` is the one of the DOM, made from the key of SDL by `SDLKeycodeToDOMCode()`
-  (`src/Interface/SDL_keycode_translate.h`), with `location` 1 and 2 for the left and right modifiers and 3 for
+  (`src/Interface/sdl/SDL_keycode_translate.h`), with `location` 1 and 2 for the left and right modifiers and 3 for
   the keypad. A key of SDL is either the character it types without a modifier or a key number with
   `SDLK_SCANCODE_MASK`: the two overlap once the mask is removed (Home is 'J', '9' is Caps Lock), so they aren't
   looked up together. ASCII punctuation that has no code of its own gives 0 ('$' is the code of Home, which an
   AZERTY keyboard types without shift), as do the keys that aren't listed.
   A text being composed (the accent of a dead key, an input method) comes in `window._ontextedit` (`e.val`, and
   `e.start`: its caret) until it's typed; an empty one ends it. `window.setTextInputArea(x, y, w, h)` tells the
-  system where the caret is, for what it shows next to it.
+  system where the caret is, for what it shows next to it. `window.startTextInput(options)` and
+  `stopTextInput()` say that a field takes text, or none does anymore: a text field of the DOM calls them when
+  it gets and loses the focus (`dom/editing.js`, `textInputOptions()` reads `type`, `inputmode`,
+  `enterkeyhint`, `autocapitalize` and `autocorrect` as browsers on phones do; the stop waits for a microtask,
+  so going from a field to another doesn't hide the keyboard). Where the keyboard is on the screen (SDL:
+  `SDL_HasScreenKeyboardSupport()`, Wayland without a keyboard; a phone) it comes and goes then, made for
+  the options; elsewhere text input is on from the start and the calls do nothing. An application without
+  the DOM that takes text on a touch screen calls them itself.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size), down to
   320 by 240 points, or to what `<minsize>900x600</minsize>` says: what the layout of the application needs (under
   it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. `<titlebar>hidden</titlebar>` (macOS; `titleBar: "hidden"` in the
@@ -102,7 +109,7 @@ anymore).
   parent says), which `app-region: drag | no-drag` sets in a standard application (`--nidium-app-region` for Stylo, which `ComputedDisplayStyle.cpp` reads; links and
   form controls are `no-drag` in the default stylesheet). Each frame lists the canvases that show with what they
   say (`Context::addDragRegion()`, only once a canvas said something), and the hit test of SDL
-  (`SDL_SetWindowHitTest()` in `UIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
+  (`SDL_SetWindowHitTest()` in `SDLUIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
   then lets AppKit move the window, and the press isn't one for the application. Without title bar it isn't
   SDL that moves it: the title bar that shows nothing is as wide as the window and as high as the buttons need,
   and AppKit moves a window from its title bar whatever is under it (a slider of the application there moved

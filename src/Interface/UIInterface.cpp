@@ -10,8 +10,6 @@
 #include <stdbool.h>
 #include <signal.h>
 
-#include <SDL3/SDL.h>
-
 #include "Core/TaskManager.h"
 #include "Core/Utils.h"
 #include "Net/HTTPStream.h"
@@ -35,7 +33,6 @@
 #include "Graphics/VulkanContext.h"
 #endif
 #include "Binding/JSWindow.h"
-#include "SDL_keycode_translate.h"
 
 #define NIDIUM_TITLEBAR_HEIGHT 0
 #define NIDIUM_VSYNC 1
@@ -60,179 +57,12 @@ extern UIInterface *__NidiumUI;
 // {{{ UIInterface
 UIInterface::UIInterface()
     : m_CurrentCursor(UIInterface::ARROW), m_NidiumCtx(NULL), m_Nml(NULL),
-      m_Win(NULL), m_Gnet(APE_init()), m_Width(0), m_Height(0),
-      m_FilePath(NULL), m_Initialized(false), m_IsOffscreen(false),
-      m_ReadPixelInBuffer(false), m_Hidden(false), m_FBO(0),
-      m_FrameBuffer(NULL), m_Console(NULL), m_MainGLCtx(NULL),
-      m_SystemMenu(this)
+      m_Gnet(APE_init()), m_Width(0), m_Height(0), m_FilePath(NULL),
+      m_Initialized(false), m_IsOffscreen(false), m_ReadPixelInBuffer(false),
+      m_Hidden(false), m_FBO(0), m_FrameBuffer(NULL), m_Console(NULL),
+      m_MainGLCtx(NULL), m_SystemMenu(this)
 {
     this->setSignalHandler();
-}
-
-void UIInterface::setGLContextAttribute()
-{
-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
-    SDL_GL_SetAttribute(SDL_GL_BUFFER_SIZE, 32);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-}
-
-bool UIInterface::createWindow(int width, int height)
-{
-    if (!m_Initialized) {
-        /*
-            NIDIUM_HIDDEN_WINDOW=1 : the window is never shown, and the
-            application neither comes to the front nor has an icon (macOS).
-            Everything else runs as if it was : frames are drawn at each
-            refresh and the window can be read back. For what runs tests on
-            the desktop of somebody.
-        */
-        const char *hiddenEnv = getenv("NIDIUM_HIDDEN_WINDOW");
-        SDL_WindowFlags hidden = hiddenEnv != nullptr && hiddenEnv[0] != '\0' && hiddenEnv[0] != '0'
-                                     ? SDL_WINDOW_HIDDEN
-                                     : 0;
-
-        if (hidden) {
-            SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
-        }
-
-#ifdef __linux__
-        /*
-            X11 when there's an X server (XWayland included), since that's
-            what is tested ; Wayland otherwise. SDL_VIDEODRIVER overrides it.
-        */
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
-#endif
-
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-            ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't init SDL:  %s", SDL_GetError());
-            return false;
-        }
-
-#ifdef NIDIUM_VULKAN
-        const char *turn = getenv("NIDIUM_TURN");
-
-        m_Turn = turn != nullptr ? atoi(turn) : 0;
-
-        if (m_Turn != 90 && m_Turn != 180 && m_Turn != 270) {
-            m_Turn = 0;
-        }
-#endif
-
-        bool side = m_Turn == 90 || m_Turn == 270;
-
-        if (this->hasFixedSize()) {
-            const SDL_DisplayMode *mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
-
-            if (mode != nullptr) {
-                width  = side ? mode->h : mode->w;
-                height = side ? mode->w : mode->h;
-            }
-        }
-
-        /* Ignored by SDL if it isn't initialized */
-        this->setGLContextAttribute();
-
-#ifdef NIDIUM_METAL
-        m_Win = SDL_CreateWindow(
-            "nidium", width, height,
-            SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
-#else
-#ifdef __linux__
-        /*
-            TODO: the scale of the display. Until then the window has one
-            pixel per point, and a compositor that scales (Wayland) enlarges
-            it.
-        */
-        m_Win = SDL_CreateWindow("nidium", side ? height : width, side ? width : height,
-#ifdef NIDIUM_VULKAN
-                                 SDL_WINDOW_VULKAN | hidden);
-#else
-                                 SDL_WINDOW_OPENGL | hidden);
-#endif
-#else
-        m_Win = SDL_CreateWindow(
-            "nidium", width, height,
-            SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
-#endif
-#endif
-
-        if (m_Win == NULL) {
-            ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't create window (SDL) : %s", SDL_GetError());
-            return false;
-        }
-
-        this->setupWindow();
-
-        m_Width  = width;
-        m_Height = height;
-
-#ifdef NIDIUM_METAL
-        /* No OpenGL context : the window is a layer of Metal */
-        if ((m_Renderer = Graphics::MetalContext::Create(m_Win)) == NULL) {
-            return false;
-        }
-#elif defined(NIDIUM_VULKAN)
-        /* No OpenGL context either */
-        if ((m_Renderer = Graphics::VulkanContext::Create(m_Win, m_Turn)) == NULL) {
-            return false;
-        }
-#else
-        if ((m_MainGLCtx = SDL_GL_CreateContext(m_Win)) == NULL) {
-            ndm_logf(NDM_LOG_ERROR, "UIInterface", "Failed to create OpenGL context : %s", SDL_GetError());
-            return false;
-        }
-#endif
-
-        m_Held      = this->hasFixedSize();
-        m_HeldSince = SDL_GetTicks();
-
-        this->initControls();
-
-        /*
-            Text input isn't enabled by default (SDL3) : without this,
-            only the key events are sent
-        */
-        SDL_StartTextInput(m_Win);
-
-#ifndef NIDIUM_WINDOW_RENDERER
-        /*
-            Enable vertical sync
-        */
-        if (!SDL_GL_SetSwapInterval(m_DisplayPaced ? 0 : NIDIUM_VSYNC)) {
-            ndm_log(NDM_LOG_ERROR, "UIInterface", "Can't vsync");
-        }
-
-        // glViewport(0, 0, width*2, height*2);
-        ndm_logf(NDM_LOG_INFO, "UIInterface", "OpenGL version : %s", glGetString(GL_VERSION));
-#endif
-
-        this->onWindowCreated();
-
-        /*
-            While the user resizes the window the events are not polled:
-            a watcher is called as soon as the size changes
-        */
-        SDL_AddEventWatch(UIInterface::WatchEvents, this);
-
-        this->m_Initialized = true;
-    }
-
-    this->setWindowFrame(NIDIUM_WINDOWPOS_UNDEFINED_MASK,
-                         NIDIUM_WINDOWPOS_UNDEFINED_MASK, width, height);
-
-    /*
-        This will create root canvas, initial size and so on
-    */
-    m_NidiumCtx->setUIObject(this);
-
-    return true;
 }
 
 /*
@@ -268,255 +98,164 @@ void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int
     m_NidiumCtx->requestFrame();
 }
 
-bool UIInterface::hasFixedSize() const
+JSWindow *UIInterface::eventWindow()
 {
-    const char *driver = SDL_GetCurrentVideoDriver();
+    if (!this->isContextReady()) {
+        return nullptr;
+    }
 
-    return driver != nullptr && strcmp(driver, "kmsdrm") == 0;
+    this->makeMainGLCurrent();
+
+    return JSWindow::GetObject(this->m_NidiumCtx->getNJS());
 }
 
-void UIInterface::turnEvent(SDL_Event *event) const
+void UIInterface::windowFocused(bool focused)
 {
-    if (m_Turn == 0) {
+    JSWindow *window = this->eventWindow();
+
+    if (!window) {
         return;
     }
 
-    /* From the window, |width| x |height|, to the picture. */
-    auto point = [this](float *x, float *y, float width, float height) {
-        float wx = *x, wy = *y;
-
-        *x = m_Turn == 90 ? height - wy : (m_Turn == 180 ? width - wx : wy);
-        *y = m_Turn == 90 ? wx : (m_Turn == 180 ? height - wy : width - wx);
-    };
-    auto vector = [this](float *x, float *y) {
-        float wx = *x, wy = *y;
-
-        *x = m_Turn == 90 ? -wy : (m_Turn == 180 ? -wx : wy);
-        *y = m_Turn == 90 ? wx : (m_Turn == 180 ? -wy : -wx);
-    };
-
-    bool side = m_Turn == 90 || m_Turn == 270;
-    /* The last pixel, not the edge : a position is in the pixel that has it */
-    float width  = (side ? m_Height : m_Width) - 1;
-    float height = (side ? m_Width : m_Height) - 1;
-
-    switch (event->type) {
-        case SDL_EVENT_FINGER_MOTION:
-        case SDL_EVENT_FINGER_DOWN:
-        case SDL_EVENT_FINGER_UP:
-            point(&event->tfinger.x, &event->tfinger.y, 1, 1);
-            vector(&event->tfinger.dx, &event->tfinger.dy);
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-            point(&event->motion.x, &event->motion.y, width, height);
-            vector(&event->motion.xrel, &event->motion.yrel);
-            break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-        case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            point(&event->button.x, &event->button.y, width, height);
-            break;
-        case SDL_EVENT_MOUSE_WHEEL:
-            /* How it's turned is how the content goes, whichever way the display is */
-            point(&event->wheel.mouse_x, &event->wheel.mouse_y, width, height);
-            break;
-        default:
-            break;
+    if (focused) {
+        window->windowFocus();
+    } else {
+        window->windowBlur();
     }
 }
 
-void UIInterface::handleEvent(const SDL_Event *event)
+void UIInterface::windowMouseLeft()
 {
-    float pixelRatio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
-    JSWindow *window = NULL;
+    JSWindow *window = this->eventWindow();
 
+    /* No mouse event comes anymore : what was under the mouse isn't */
+    if (window) {
+        window->windowMouseLeave();
+    }
+}
+
+void UIInterface::windowExposed()
+{
+    /* What the window shows may be lost : drawn again whatever changed */
     if (this->isContextReady()) {
-        this->makeMainGLCurrent();
-        window = JSWindow::GetObject(this->m_NidiumCtx->getNJS());
+        this->m_NidiumCtx->forceDraw();
+    }
+}
+
+void UIInterface::windowCloseRequested()
+{
+    JSWindow *window = this->eventWindow();
+
+    if (window && !window->onClose()) {
+        return;
     }
 
-    switch (event->type) {
-        case SDL_EVENT_WINDOW_FOCUS_GAINED:
-            if (window) {
-                window->windowFocus();
-            }
-            break;
-        case SDL_EVENT_WINDOW_FOCUS_LOST:
-            if (window) {
-                window->windowBlur();
-            }
-            break;
-        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-            /* No mouse event comes anymore : what was under the mouse isn't */
-            if (window) {
-                window->windowMouseLeave();
-            }
-            break;
-        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
-            this->onDisplayChanged();
-            [[fallthrough]];
-        case SDL_EVENT_WINDOW_EXPOSED:
-        case SDL_EVENT_WINDOW_SHOWN:
-        case SDL_EVENT_WINDOW_RESTORED:
-        case SDL_EVENT_WINDOW_RESIZED:
-        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            /* What the window shows may be lost : drawn again whatever changed */
-            if (this->isContextReady()) {
-                this->m_NidiumCtx->forceDraw();
-            }
-            break;
-        case SDL_EVENT_FINGER_MOTION:
-        case SDL_EVENT_FINGER_DOWN:
-        case SDL_EVENT_FINGER_UP: {
-            /*
-                A finger on a touch screen : what it does to what scrolls
-                (TouchScroll). A trackpad says where its fingers are too, and
-                isn't one : what they scroll comes as a wheel.
-            */
-            if (SDL_GetTouchDeviceType(event->tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) {
-                break;
-            }
+    this->quit();
+}
 
-            this->pointedBy(true);
+void UIInterface::finger(int phase, uint64_t id, float x, float y)
+{
+    /* What a finger on a touch screen does to what scrolls (TouchScroll) */
+    this->pointedBy(true);
 
-            int width = m_Width, height = m_Height;
+    m_TouchScroll.finger(static_cast<TouchScroll::Finger>(phase), id, x,
+                         y - NIDIUM_TITLEBAR_HEIGHT);
+}
 
-            /* SDL says where it is from 0 to 1 across the window, a little out of it at times */
-            m_TouchScroll.finger(event->type == SDL_EVENT_FINGER_DOWN
-                                     ? TouchScroll::kDown
-                                     : (event->type == SDL_EVENT_FINGER_UP ? TouchScroll::kUp : TouchScroll::kMotion),
-                                 event->tfinger.fingerID, nidium_clamp(event->tfinger.x, 0.0f, 1.0f) * width,
-                                 nidium_clamp(event->tfinger.y, 0.0f, 1.0f) * height - NIDIUM_TITLEBAR_HEIGHT);
-        } break;
-        case SDL_EVENT_TEXT_EDITING:
-            if (window && event->edit.text) {
-                if (strlen(event->edit.text) > 0) {
-                    window->onCompositionStart();
-                    window->onCompositionUpdate(event->edit.text);
-                    window->onCompositionEnd();
-                }
-
-                /* The text being composed (a dead key, an input method), empty once it ends */
-                window->textEdit(event->edit.text, event->edit.start,
-                                 event->edit.length);
-            }
-            break;
-        case SDL_EVENT_TEXT_INPUT:
-            if (window && event->text.text
-                && strlen(event->text.text) > 0) {
-                window->onKeyPress(event->text.text);
-                window->textInput(event->text.text);
-            }
-            break;
-        case SDL_EVENT_USER:
-            break;
-        case SDL_EVENT_QUIT:
-            if (window && !window->onClose()) {
-                break;
-            }
-            this->quit();
-
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-            if (event->motion.which != SDL_TOUCH_MOUSEID && (event->motion.xrel != 0 || event->motion.yrel != 0)) {
-                this->pointedBy(false);
-            }
-
-            if (event->motion.which == SDL_TOUCH_MOUSEID && !m_TouchScroll.passes(TouchScroll::kMove)) {
-                break;
-            }
-
-            if (window) {
-                int x = event->motion.x;
-                int y = event->motion.y;
-                int xrel = event->motion.xrel;
-                int yrel = event->motion.yrel;
-
-                window->mouseMove(x, y - NIDIUM_TITLEBAR_HEIGHT, xrel, yrel);
-            }
-            break;
-        case SDL_EVENT_MOUSE_WHEEL: {
-            /*
-                What SDL makes of the wheel: notches (parts of them with a wheel
-                that has no notches), positive away from the user and to the
-                right. macOS doesn't come here: its events say more, and
-                UICocoaInterface reads them itself.
-            */
-            double step = this->getScrollWheelStep();
-
-            this->scrollWheel(event->wheel.mouse_x, event->wheel.mouse_y, event->wheel.x * step,
-                              -event->wheel.y * step, InputEvent::kScrollState_move, 0);
-            break;
-        }
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-        case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            /* The ones SDL makes of a finger : not for the application while that finger scrolls */
-            if (event->button.which == SDL_TOUCH_MOUSEID
-                && !m_TouchScroll.passes(event->button.down ? TouchScroll::kPress : TouchScroll::kRelease)) {
-                break;
-            }
-
-            if (window) {
-                int x = event->button.x;
-                int y = event->button.y;
-
-                window->mouseClick(x, y - NIDIUM_TITLEBAR_HEIGHT,
-                                   event->button.down ? 1 : 0, event->button.button,
-                                   event->button.clicks,
-                                   event->button.which == SDL_TOUCH_MOUSEID ? JSWindow::kMouse_Touch : 0);
-            }
-            break;
-        case SDL_EVENT_KEY_DOWN:
-        case SDL_EVENT_KEY_UP: {
-            int keyCode = 0;
-            int mod     = 0;
-
-            if (event->key.key == SDLK_R
-                && (event->key.mod & SDL_KMOD_CTRL)
-                && event->type == SDL_EVENT_KEY_DOWN) {
-
-                if (m_PendingRefresh) {
-                    break;
-                }
-
-                m_PendingRefresh = true;
-
-                this->hitRefresh();
-
-                break;
-            }
-            keyCode = SDLKeycodeToDOMCode(event->key.key);
-
-            if (event->key.mod & SDL_KMOD_SHIFT
-                || SDL_KEYCODE_GET_CODE(keyCode) == 16) {
-                mod |= InputEvent::kKeyModifier_Shift;
-            }
-            if (event->key.mod & SDL_KMOD_ALT
-                || SDL_KEYCODE_GET_CODE(keyCode) == 18) {
-                mod |= InputEvent::kKeyModifier_Alt;
-            }
-            if (event->key.mod & SDL_KMOD_CTRL
-                || SDL_KEYCODE_GET_CODE(keyCode) == 17) {
-                mod |= InputEvent::kKeyModifier_Control;
-            }
-            if (event->key.mod & SDL_KMOD_GUI
-                || SDL_KEYCODE_GET_CODE(keyCode) == 91) {
-                mod |= InputEvent::kKeyModifier_Meta;
-            }
-            if (window) {
-                window->onKeyUpDown(SDL_KEYCODE_GET_CODE(keyCode),
-                                    SDL_KEYCODE_GET_LOCATION(keyCode),
-                                    mod, event->key.repeat,
-                                    event->type == SDL_EVENT_KEY_UP ? true : false);
-
-                // Legacy method
-                window->keyupdown(SDL_KEYCODE_GET_CODE(keyCode), mod,
-                                  event->key.down ? 1 : 0, event->key.repeat,
-                                  SDL_KEYCODE_GET_LOCATION(keyCode));
-            }
-
-            break;
-        }
+void UIInterface::mouseMoved(int x, int y, int xrel, int yrel, bool byFinger)
+{
+    if (!byFinger && (xrel != 0 || yrel != 0)) {
+        this->pointedBy(false);
     }
+
+    /* The ones the system makes of a finger : not for the application while that finger scrolls */
+    if (byFinger && !m_TouchScroll.passes(TouchScroll::kMove)) {
+        return;
+    }
+
+    JSWindow *window = this->eventWindow();
+
+    if (window) {
+        window->mouseMove(x, y - NIDIUM_TITLEBAR_HEIGHT, xrel, yrel);
+    }
+}
+
+void UIInterface::mouseButton(int x,
+                              int y,
+                              bool down,
+                              int button,
+                              int clicks,
+                              bool byFinger)
+{
+    if (byFinger
+        && !m_TouchScroll.passes(down ? TouchScroll::kPress
+                                      : TouchScroll::kRelease)) {
+        return;
+    }
+
+    JSWindow *window = this->eventWindow();
+
+    if (window) {
+        window->mouseClick(x, y - NIDIUM_TITLEBAR_HEIGHT, down ? 1 : 0, button,
+                           clicks, byFinger ? JSWindow::kMouse_Touch : 0);
+    }
+}
+
+void UIInterface::keyEvent(int code,
+                           int location,
+                           int mods,
+                           bool repeat,
+                           bool up)
+{
+    /* Ctrl+R : the application is loaded again */
+    if (code == 82 && (mods & InputEvent::kKeyModifier_Control) && !up) {
+        if (!m_PendingRefresh) {
+            m_PendingRefresh = true;
+
+            this->hitRefresh();
+        }
+
+        return;
+    }
+
+    JSWindow *window = this->eventWindow();
+
+    if (!window) {
+        return;
+    }
+
+    window->onKeyUpDown(code, location, mods, repeat, up);
+
+    // Legacy method
+    window->keyupdown(code, mods, up ? 0 : 1, repeat, location);
+}
+
+void UIInterface::textInput(const char *text)
+{
+    JSWindow *window = this->eventWindow();
+
+    if (window && text && strlen(text) > 0) {
+        window->onKeyPress(text);
+        window->textInput(text);
+    }
+}
+
+void UIInterface::textEditing(const char *text, int start, int length)
+{
+    JSWindow *window = this->eventWindow();
+
+    if (!window || !text) {
+        return;
+    }
+
+    if (strlen(text) > 0) {
+        window->onCompositionStart();
+        window->onCompositionUpdate(text);
+        window->onCompositionEnd();
+    }
+
+    /* The text being composed (a dead key, an input method), empty once it ends */
+    window->textEdit(text, start, length);
 }
 
 /* The display link stopped (display asleep...) if it didn't tick for this long */
@@ -535,7 +274,7 @@ void UIInterface::startDisplayPacing()
     /* The frames are started by the display : the swap doesn't wait for it */
     if (m_MainGLCtx) {
         this->makeMainGLCurrent();
-        SDL_GL_SetSwapInterval(0);
+        this->setGLSwapInterval(0);
     }
 }
 
@@ -551,7 +290,7 @@ void UIInterface::stopDisplayPacing()
 
     if (m_MainGLCtx) {
         this->makeMainGLCurrent();
-        SDL_GL_SetSwapInterval(NIDIUM_VSYNC);
+        this->setGLSwapInterval(NIDIUM_VSYNC);
     }
 }
 
@@ -606,16 +345,9 @@ void UIInterface::tick(uint64_t frameTime)
 {
     UIInterface *uii = this;
 
-    SDL_Event event;
-    bool gotEvents = false;
-
     FrameTrace::Count(FrameTrace::Ticks);
 
-    while (SDL_PollEvent(&event)) {
-        uii->turnEvent(&event);
-        uii->handleEvent(&event);
-        gotEvents = true;
-    }
+    bool gotEvents = uii->pollEvents();
 
     if (!uii->m_UserResize.empty()) {
         std::vector<int> sizes;
@@ -623,13 +355,7 @@ void UIInterface::tick(uint64_t frameTime)
         sizes.swap(uii->m_UserResize);
 
         for (size_t i = 0; i + 1 < sizes.size(); i += 2) {
-            /*
-                The window is given a size nidium doesn't have : the event that comes
-                (WatchEvents()) is the one of a resize by the user
-            */
-            SDL_SetWindowSize(uii->m_Win, sizes[i], sizes[i + 1]);
-            SDL_SyncWindow(uii->m_Win);
-            uii->windowResized(sizes[i], sizes[i + 1]);
+            uii->applyUserResize(sizes[i], sizes[i + 1]);
         }
 
         gotEvents = true;
@@ -682,7 +408,9 @@ void UIInterface::tick(uint64_t frameTime)
 
         /* This frame is the first one that shows the application */
         if (uii->m_Held
-            && (uii->m_NidiumCtx->isApplicationReady() || SDL_GetTicks() - uii->m_HeldSince > 10000)) {
+            && (uii->m_NidiumCtx->isApplicationReady()
+                || Core::Utils::GetTick() - uii->m_HeldSince
+                       > 10000 * 1000000ULL)) {
             uii->m_Held = false;
         }
 
@@ -740,25 +468,9 @@ void UIInterface::onNMLLoaded()
     this->setWindowResizable(this->m_Nml->getMetaResizable(), this->m_Nml->getMetaMinWidth(),
                              this->m_Nml->getMetaMinHeight());
 
-    /*
-        A press where the application says so drags the window (canvas.windowDrag) : what a
-        window without title bar is moved from. SDL asks at each press.
-    */
-    SDL_SetWindowHitTest(this->m_Win, [](SDL_Window *, const SDL_Point *at, void *data) -> SDL_HitTestResult {
-        UIInterface *ui = static_cast<UIInterface *>(data);
-
-        return ui->m_Turn == 0 && ui->m_NidiumCtx && ui->m_NidiumCtx->isWindowDragAt(at->x, at->y) ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
-    }, this);
-
     if (this->m_Nml->getMetaTitleBarHidden()) {
         this->setTitleBarHidden(this->m_Nml->getMetaButtonsX(), this->m_Nml->getMetaButtonsY());
     }
-}
-
-bool UIInterface::makeMainGLCurrent()
-{
-    if (!m_MainGLCtx) return false;
-    return SDL_GL_MakeCurrent(this->m_Win, m_MainGLCtx);
 }
 
 void UIInterface::present()
@@ -773,7 +485,7 @@ void UIInterface::present()
     }
 #else
     this->makeMainGLCurrent();
-    SDL_GL_SwapWindow(m_Win);
+    this->swapGLBuffers();
 #endif
 }
 
@@ -787,56 +499,6 @@ void UIInterface::presentPending()
 #endif
 }
 
-SDL_GLContext UIInterface::getCurrentGLContext()
-{
-    return SDL_GL_GetCurrentContext();
-}
-
-bool UIInterface::makeGLCurrent(SDL_GLContext ctx)
-{
-    return SDL_GL_MakeCurrent(this->m_Win, ctx);
-}
-
-SDL_GLContext UIInterface::createSharedContext(bool webgl)
-{
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-
-    SDL_GLContext created = SDL_GL_CreateContext(this->m_Win);
-
-    return created;
-}
-
-void UIInterface::setWindowTitle(const char *name)
-{
-    SDL_SetWindowTitle(m_Win,
-                       (name == NULL || *name == '\0' ? "nidium" : name));
-}
-
-const char *UIInterface::getWindowTitle() const
-{
-    return SDL_GetWindowTitle(m_Win);
-}
-
-void UIInterface::setClipboardText(const char *text)
-{
-    SDL_SetClipboardText(text);
-}
-
-void UIInterface::setTextInputArea(int x, int y, int width, int height)
-{
-    SDL_Rect rect = { x, y, width, height };
-
-    if (m_Win) {
-        SDL_SetTextInputArea(m_Win, &rect, 0);
-    }
-}
-
-char *UIInterface::getClipboardText()
-{
-    return SDL_GetClipboardText();
-}
-
-
 void UIInterface::setCursor(CURSOR_TYPE type)
 {
     if (m_CurrentCursor != type) {
@@ -847,15 +509,10 @@ void UIInterface::setCursor(CURSOR_TYPE type)
 }
 
 
-void UIInterface::deleteGLContext(SDL_GLContext ctx)
-{
-    SDL_GL_DestroyContext(ctx);
-}
-
 void UIInterface::quit()
 {
     this->stopApplication();
-    SDL_Quit();
+    this->shutdownWindowSystem();
     /* Ends the process */
     this->quitApplication();
 }
@@ -870,10 +527,9 @@ void UIInterface::refresh()
 
     this->present();
 #else
-    int oswap = 0;
+    int oswap = this->getGLSwapInterval();
 
-    SDL_GL_GetSwapInterval(&oswap);
-    SDL_GL_SetSwapInterval(0);
+    this->setGLSwapInterval(0);
 
     if (this->m_NidiumCtx) {
         this->makeMainGLCurrent();
@@ -881,9 +537,9 @@ void UIInterface::refresh()
         this->m_NidiumCtx->frame();
     }
 
-    SDL_GL_SwapWindow(this->m_Win);
+    this->swapGLBuffers();
 
-    SDL_GL_SetSwapInterval(oswap);
+    this->setGLSwapInterval(oswap);
 #endif
 }
 
@@ -908,38 +564,6 @@ void UIInterface::signalHandler(int sig)
     }
 }
 
-void UIInterface::centerWindow()
-{
-    SDL_SetWindowPosition(this->m_Win, SDL_WINDOWPOS_CENTERED,
-                          SDL_WINDOWPOS_CENTERED);
-}
-
-void UIInterface::getScreenSize(int *width, int *height)
-{
-    SDL_Rect bounds;
-    memset(&bounds, 0, sizeof(bounds));
-
-    SDL_GetDisplayBounds(SDL_GetDisplayForWindow(this->m_Win), &bounds);
-
-    if (width) *width = bounds.w;
-    if (height) *height = bounds.h;
-}
-
-void UIInterface::setWindowPosition(int x, int y)
-{
-    SDL_SetWindowPosition(this->m_Win, (x == NIDIUM_WINDOWPOS_UNDEFINED_MASK)
-                                           ? SDL_WINDOWPOS_UNDEFINED_MASK
-                                           : x,
-                          (y == NIDIUM_WINDOWPOS_UNDEFINED_MASK)
-                              ? SDL_WINDOWPOS_UNDEFINED_MASK
-                              : y);
-}
-
-void UIInterface::getWindowPosition(int *x, int *y)
-{
-    SDL_GetWindowPosition(this->m_Win, x, y);
-}
-
 void UIInterface::setWindowSize(int w, int h)
 {
     if (this->hasFixedSize()) {
@@ -948,50 +572,6 @@ void UIInterface::setWindowSize(int w, int h)
 
     this->m_Width  = w;
     this->m_Height = h;
-
-    if (m_Turn == 90 || m_Turn == 270) {
-        std::swap(w, h);
-    }
-
-    SDL_SetWindowSize(this->m_Win, w, h);
-}
-
-void UIInterface::setWindowResizable(bool resizable, int minWidth, int minHeight)
-{
-    if (this->hasFixedSize()) {
-        return;
-    }
-
-    if (m_Turn == 90 || m_Turn == 270) {
-        std::swap(minWidth, minHeight);
-    }
-
-    SDL_SetWindowResizable(this->m_Win, resizable);
-
-    if (resizable) {
-        /* What the application says it needs (<minsize>), or a size nothing is readable under */
-        SDL_SetWindowMinimumSize(this->m_Win, minWidth > 0 ? minWidth : 320, minHeight > 0 ? minHeight : 240);
-    }
-}
-
-bool UIInterface::WatchEvents(void *arg, SDL_Event *event)
-{
-    UIInterface *UI = static_cast<UIInterface *>(arg);
-
-    if (event->type == SDL_EVENT_WINDOW_RESIZED
-        && event->window.windowID == SDL_GetWindowID(UI->m_Win)) {
-
-        bool side = UI->m_Turn == 90 || UI->m_Turn == 270;
-
-        UI->windowResized(side ? event->window.data2 : event->window.data1,
-                          side ? event->window.data1 : event->window.data2);
-    } else if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1
-               && event->window.windowID == SDL_GetWindowID(UI->m_Win)) {
-        /* SDL says so 60 times a second while an edge of the window is dragged */
-        UI->liveResizeUpdate();
-    }
-
-    return true;
 }
 
 void UIInterface::liveResizeUpdate()
@@ -1039,24 +619,17 @@ void UIInterface::windowResized(int w, int h)
 
 void UIInterface::setWindowFrame(int x, int y, int w, int h)
 {
-    if (x == NIDIUM_WINDOWPOS_CENTER_MASK) x = SDL_WINDOWPOS_CENTERED;
-    if (y == NIDIUM_WINDOWPOS_CENTER_MASK) y = SDL_WINDOWPOS_CENTERED;
-
     this->setWindowSize(w, h);
     this->setWindowPosition(x, y);
 }
 
-void UIInterface::setWindowFullscreen(bool on)
+void UIInterface::setWindowTitle(const char *title)
 {
-    if (m_Win != nullptr && !SDL_SetWindowFullscreen(m_Win, on)) {
-        ndm_logf(NDM_LOG_ERROR, "UIInterface", "The window can't be %s : %s", on ? "made full screen" : "taken out of full screen",
-                 SDL_GetError());
-    }
 }
 
-bool UIInterface::isWindowFullscreen() const
+const char *UIInterface::getWindowTitle() const
 {
-    return m_Win != nullptr && (SDL_GetWindowFlags(m_Win) & SDL_WINDOW_FULLSCREEN) != 0;
+    return "";
 }
 
 void UIInterface::toggleOfflineBuffer(bool val)
@@ -1215,7 +788,7 @@ int UIInterface::useOffScreenRendering(bool val)
 
         m_FrameBuffer = (uint8_t *)malloc(m_Width * m_Height * 4);
 
-        SDL_HideWindow(m_Win);
+        this->hideWindow();
 
         return fbo;
     }
@@ -1292,7 +865,7 @@ void UIInterface::stopApplication()
     glClearColor(1, 1, 1, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     /* Also clear the front buffer */
-    SDL_GL_SwapWindow(this->m_Win);
+    this->swapGLBuffers();
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 #endif
 }
@@ -1307,7 +880,6 @@ void UIInterface::hideWindow()
 {
     if (!m_Hidden) {
         m_Hidden = true;
-        SDL_HideWindow(m_Win);
 
         APE_timer_setlowresolution(this->m_Gnet, 1);
     }
@@ -1317,7 +889,6 @@ void UIInterface::showWindow()
 {
     if (m_Hidden) {
         m_Hidden = false;
-        SDL_ShowWindow(m_Win);
 
         APE_timer_setlowresolution(this->m_Gnet, 0);
     }
@@ -1340,15 +911,6 @@ void UIInterface::pointedBy(bool finger)
     if (m_FingerPoints != finger) {
         m_FingerPoints      = finger;
         m_CursorNeedsUpdate = true;
-    }
-}
-
-void UIInterface::hideCursor(bool state)
-{
-    if (state) {
-        SDL_HideCursor();
-    } else {
-        SDL_ShowCursor();
     }
 }
 

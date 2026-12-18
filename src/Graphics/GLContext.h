@@ -13,7 +13,6 @@
 
 #include "Frontend/Context.h"
 
-typedef struct SDL_GLContextState *SDL_GLContext;
 struct GrGLInterface;
 
 namespace Nidium {
@@ -46,6 +45,22 @@ namespace Graphics {
     } while (false)
 #endif
 
+#ifdef NIDIUM_METAL
+/*
+    No OpenGL at all with Metal (and none on iOS) : nothing has a context of it, these
+    calls are never reached. The program of a canvas is run by ANGLE (ShaderLayer).
+*/
+#define NIDIUM_GL_CALL(IFACE, X)                                           \
+    do {                                                                   \
+        ndm_logf(NDM_LOG_ERROR, "GLContext", "gl%s() without OpenGL", #X); \
+    } while (false)
+
+#define NIDIUM_GL_CALL_RET(IFACE, X, RET)                                  \
+    do {                                                                   \
+        ndm_logf(NDM_LOG_ERROR, "GLContext", "gl%s() without OpenGL", #X); \
+        (RET) = {};                                                        \
+    } while (false)
+#else
 #define NIDIUM_GL_CALL(IFACE, X)     \
     do {                             \
         (IFACE)->makeCurrent();      \
@@ -59,6 +74,7 @@ namespace Graphics {
         (RET) = gl##X;                    \
         NIDIUM_GL_CHECK_ERROR(X);         \
     } while (false)
+#endif
 
 #define NIDIUM_GL_CALL_MAIN(X) NIDIUM_GL_CALL((NIDIUM_GL_MAIN_IFACE), X)
 
@@ -76,13 +92,13 @@ public:
         resources with the main one
     */
     GLContext(Interface::UIInterface *ui,
-              SDL_GLContext wrappedCtx = NULL,
-              bool webgl = false);
+              Interface::NativeGLContext wrappedCtx = NULL,
+              bool webgl                            = false);
     ~GLContext();
 
-    inline SDL_GLContext getGLContext() const
+    inline Interface::NativeGLContext getGLContext() const
     {
-        return m_SDLGLCtx;
+        return m_NativeGLCtx;
     }
 
     /*
@@ -93,7 +109,7 @@ public:
 
     inline bool makeCurrent()
     {
-        return m_UI->makeGLCurrent(m_SDLGLCtx);
+        return m_UI->makeGLCurrent(m_NativeGLCtx);
     }
 
     Interface::UIInterface *getUI() const
@@ -104,7 +120,7 @@ public:
 private:
     void createInterface();
 
-    SDL_GLContext m_SDLGLCtx;
+    Interface::NativeGLContext m_NativeGLCtx;
     Interface::UIInterface *m_UI;
     bool m_Wrapped;
     sk_sp<const GrGLInterface> m_NativeInterface;

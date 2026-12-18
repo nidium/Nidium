@@ -28,7 +28,7 @@ namespace Interface {
 
 // {{{ UIX11Interface
 UIX11Interface::UIX11Interface()
-    : UIInterface(), m_Mainjs({ 0, 0, 0 }), m_Console(NULL)
+    : SDLUIInterface(), m_Mainjs({ 0, 0, 0 }), m_Console(NULL)
 {
 }
 

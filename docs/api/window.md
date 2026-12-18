@@ -398,6 +398,31 @@ Tells the system where the caret of the text being typed is: what an input metho
 - `width`: Width of the caret
 - `height`: Height of the caret
 
+### startTextInput()
+
+```ts
+startTextInput(options?: {
+    type?: string, enterKey?: string, autocapitalize?: string,
+    autocorrect?: boolean, multiline?: boolean
+}): void
+```
+
+Tells the system that text is going to be typed in a field: where the keyboard is on the screen (a touch screen without a keyboard), it comes, made for what `options` says. A text field of the DOM does it when it gets the focus, from its attributes (`type`, `inputmode`, `enterkeyhint`, `autocapitalize`, `autocorrect`). Where there is a keyboard, text is typed whether this was called or not.
+
+- `type`: What is typed: `"text"` (the default), `"email"`, `"url"`, `"tel"`, `"number"`, `"decimal"`, `"search"` or `"password"`
+- `enterKey`: What the return key says: `"enter"` (the default), `"done"`, `"go"`, `"next"`, `"previous"`, `"search"` or `"send"`
+- `autocapitalize`: `"none"`, `"sentences"` (the default), `"words"` or `"characters"`
+- `autocorrect`: Whether the words typed are corrected (`true` by default)
+- `multiline`: Whether return makes a new line (`false` by default)
+
+### stopTextInput()
+
+```ts
+stopTextInput(): void
+```
+
+No field takes text anymore: the keyboard of the screen goes away. A text field of the DOM does it when it loses the focus.
+
 ## Events
 
 ### keydown

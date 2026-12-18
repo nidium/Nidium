@@ -6,7 +6,7 @@
 #ifndef interface_osx_cocoauiinterface_h__
 #define interface_osx_cocoauiinterface_h__
 
-#include "UIInterface.h"
+#include "Interface/sdl/SDLUIInterface.h"
 
 #import <Cocoa/Cocoa.h>
 
@@ -20,7 +20,7 @@ namespace Interface {
 
 class UICocoaConsole;
 
-class UICocoaInterface : public UIInterface
+class UICocoaInterface : public SDLUIInterface
 {
 public:
     UICocoaInterface();

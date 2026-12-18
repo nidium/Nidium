@@ -81,6 +81,10 @@ char *CanvasContext::ProcessShader(const char *content, shaderType type)
 
 uint32_t CanvasContext::CompileShader(const char *data[], int numdata, int type)
 {
+#ifdef NIDIUM_METAL
+    /* No OpenGL : a program is compiled by ANGLE (ShaderLayer) */
+    return 0;
+#else
     GLuint shaderHandle = glCreateShader(type);
 
     std::vector<int> lens;
@@ -112,6 +116,7 @@ uint32_t CanvasContext::CompileShader(const char *data[], int numdata, int type)
     }
 
     return shaderHandle;
+#endif
 }
 
 Vertices *CanvasContext::BuildVerticesStripe(int resolution)
@@ -190,9 +195,11 @@ Vertices *CanvasContext::BuildVerticesStripe(int resolution)
 
 void CanvasContext::resetGLContext()
 {
+#ifndef NIDIUM_METAL
     if (m_GLState) {
         m_GLState->setActive();
     }
+#endif
 }
 
 uint32_t CanvasContext::TranslateAndCompileShader(const char *content[],
@@ -245,6 +252,9 @@ uint32_t CanvasContext::CreatePassThroughFragment()
 
 uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
 {
+#ifdef NIDIUM_METAL
+    return 0;
+#else
     uint32_t vertexshader   = CanvasContext::CreatePassThroughVertex();
     uint32_t fragmentshader = CanvasContext::CreatePassThroughFragment();
 
@@ -289,6 +299,7 @@ uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
     }
 
     return programHandle;
+#endif
 }
 
 CanvasContext::CanvasContext(CanvasHandler *handler)
@@ -324,10 +335,12 @@ CanvasContext::~CanvasContext()
         m_Handler->m_Context = nullptr;
     }
 
+#ifndef NIDIUM_METAL
     if (m_GLState) {
         m_GLState->destroy();
         m_GLState = NULL;
     }
+#endif
 }
 
 

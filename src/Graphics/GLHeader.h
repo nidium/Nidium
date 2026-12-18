@@ -6,7 +6,14 @@
 #ifndef graphics_openglheader_h__
 #define graphics_openglheader_h__
 
-#if __APPLE__
+#if defined(NIDIUM_METAL)
+/*
+    No OpenGL at all (as on iOS) : the types and the names of what ANGLE runs, from
+    its headers of OpenGL ES. Its functions are called GL_Xxx() (angle_entry_points.h).
+*/
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#elif __APPLE__
 #define GL_SILENCE_DEPRECATION
 /* Only what exists in the core profile */
 #include <OpenGL/gl3.h>

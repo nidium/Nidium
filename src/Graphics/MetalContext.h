@@ -14,7 +14,6 @@
 
 #include "Graphics/WindowRenderer.h"
 
-struct SDL_Window;
 class GrBackendTexture;
 
 namespace Nidium {
@@ -48,8 +47,13 @@ public:
         kRG16_Format,
     };
 
-    /* Gives a Metal layer to |window|, created with SDL_WINDOW_METAL */
-    static MetalContext *Create(SDL_Window *window);
+    /*
+        Draws in a layer of its own, added to |host| (a CALayer : the one of
+        the view of the window, whose bounds and contentsScale are the size of
+        the window). |view| : that view (an NSView, to know whether the user
+        resizes the window), null where there's no such thing.
+    */
+    static MetalContext *Create(void *host, void *view);
     ~MetalContext() override;
 
     /* See WindowRenderer */
@@ -108,7 +112,7 @@ private:
     bool createBuffer(GrDirectContext *gr, int width, int height, Buffer *out);
     void releaseBuffers();
 
-    /* SDL_MetalView, CALayer * (the one of the view, then ours), id<MTLDevice>, id<MTLCommandQueue> */
+    /* NSView *, CALayer * (the one of the view, then ours), id<MTLDevice>, id<MTLCommandQueue> */
     void *m_View    = nullptr;
     void *m_Host    = nullptr;
     void *m_Layer   = nullptr;

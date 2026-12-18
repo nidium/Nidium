@@ -22,6 +22,15 @@ The IOSurfaces of WebGL and of the video frames are wrapped as
 textures of Metal (`MetalContext::WrapIOSurface()`). `Context::getGLState()` and the `m_GLState` of the contexts
 are null in such a build, and nothing may call OpenGL.
 
+`MetalContext::Create(host, view)` adds its layer to |host|, the layer of the view of the window (the one
+`SDL_Metal_CreateView()` makes, whose bounds and `contentsScale` are the size of the window), and asks |view|
+(an `NSView`) whether the user resizes the window: nothing of SDL nor of AppKit is in it but under
+`TARGET_OS_OSX`, for a view of UIKit. A Metal build has no OpenGL at all, as iOS: `GLContext.cpp` and `GLState.cpp`
+aren't built, `NIDIUM_GL_CALL*` do nothing (an error in the log: nothing reaches them), the few direct calls are
+under `#ifndef NIDIUM_METAL`, `GLHeader.h` gives the types and names of the headers of OpenGL ES of ANGLE, and the
+executable doesn't link `OpenGL.framework` (`nm -u` lists no `gl` function: check after a change there). Vulkan has
+no OpenGL context either, but still builds them.
+
 What the frame and the window ask `MetalContext` (the next image, what changed, present, read back) is the
 interface `Graphics::WindowRenderer`, for another backend to have it: what is there because the window isn't
 drawn with OpenGL is under `#ifdef NIDIUM_WINDOW_RENDERER`, what is about Metal, IOSurfaces or ANGLE on Metal
@@ -153,7 +162,7 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
 - nidium's own GL calls use `NIDIUM_GL_CALL*`, which switches the context too. After changing the state of the main context,
   call `SkiaContext::resetGrBackendContext()`.
-- `Graphics/GLHeader.h` only declares the core profile. Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
+- `Graphics/GLHeader.h` only declares the core profile (OpenGL ES 3 with Metal). Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
 - Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
 - ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function
   for OpenGL). Give the names to OpenGL through `ShaderMappedName()` and translate the ones it returns with

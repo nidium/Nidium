@@ -6,16 +6,16 @@
 #include "Graphics/MetalContext.h"
 #include "Interface/FrameTrace.h"
 
-#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX
+#import <AppKit/AppKit.h>
+#endif
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 
 #include <math.h>
-
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_metal.h>
 
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkImageInfo.h"
@@ -53,7 +53,7 @@ static id<MTLDevice> Device()
     return g_Device;
 }
 
-MetalContext *MetalContext::Create(SDL_Window *window)
+MetalContext *MetalContext::Create(void *hostLayer, void *view)
 {
     @autoreleasepool {
         id<MTLDevice> device = Device();
@@ -63,23 +63,23 @@ MetalContext *MetalContext::Create(SDL_Window *window)
             return nullptr;
         }
 
-        SDL_MetalView view = SDL_Metal_CreateView(window);
+        CALayer *host = (CALayer *)hostLayer;
 
-        if (!view) {
-            ndm_logf(NDM_LOG_ERROR, "MetalContext", "Can't create the Metal view : %s",
-                     SDL_GetError());
+        if (!host) {
+            ndm_log(NDM_LOG_ERROR, "MetalContext", "No layer to draw in");
             return nullptr;
         }
 
         /*
-            The layer of the view SDL made is only where ours is : none of
-            its drawables is ever asked
+            The layer of the view is only where ours is : if it's a
+            CAMetalLayer, none of its drawables is ever asked
         */
-        CALayer *host  = (CALayer *)SDL_Metal_GetLayer(view);
         CALayer *layer = [CALayer layer];
 
-        layer.frame            = host.bounds;
+        layer.frame = host.bounds;
+#if TARGET_OS_OSX
         layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+#endif
         /* An image always fills the window : stretched while it's resized */
         layer.contentsGravity = kCAGravityResize;
         layer.opaque          = YES;
@@ -116,10 +116,6 @@ MetalContext::~MetalContext()
     [(id)m_Device release];
     [(id)m_Layer release];
     [(id)m_Host release];
-
-    if (m_View) {
-        SDL_Metal_DestroyView(m_View);
-    }
 }
 
 sk_sp<GrDirectContext> MetalContext::createGrContext(const GrContextOptions &options)
@@ -237,7 +233,7 @@ sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr, SkRegion *dirty)
 
     @autoreleasepool {
         CALayer *host = (CALayer *)m_Host;
-        /* In pixels : SDL keeps the scale of the layer of its view */
+        /* In pixels : the view keeps the scale of its layer */
         CGSize size   = host.bounds.size;
         CGFloat scale = host.contentsScale;
         int width     = nidium_max(static_cast<int>(lround(size.width * scale)), 1);
@@ -354,7 +350,13 @@ void MetalContext::present(GrDirectContext *gr)
             stretch it to the old size for a moment (the elements far from
             the left edge would wobble).
         */
-        if (!((NSView *)m_View).inLiveResize) {
+#if TARGET_OS_OSX
+        bool inLiveResize = m_View && ((NSView *)m_View).inLiveResize;
+#else
+        bool inLiveResize = false;
+#endif
+
+        if (!inLiveResize) {
             [CATransaction flush];
             Interface::FrameTrace::Count(Interface::FrameTrace::Flushes);
         } else {

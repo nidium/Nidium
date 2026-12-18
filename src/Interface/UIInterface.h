@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include <string>
 #include <vector>
 
 #include "Interface/TouchScroll.h"
@@ -19,10 +20,7 @@
 #define NIDIUM_WINDOWPOS_UNDEFINED_MASK 0xFFFFFFF0
 #define NIDIUM_WINDOWPOS_CENTER_MASK 0xFFFFFFF1
 
-struct SDL_Window;
 typedef struct _ape_global ape_global;
-typedef union SDL_Event SDL_Event;
-typedef struct SDL_GLContextState *SDL_GLContext;
 
 namespace Nidium {
 namespace Frontend {
@@ -39,6 +37,23 @@ class WindowRenderer;
 namespace Interface {
 
 class UIInterface;
+
+/* A context of the OpenGL of the system, as the platform makes it (SDL : an SDL_GLContext) */
+typedef struct NativeGLContextState *NativeGLContext;
+
+/* What is typed in a field (startTextInput()) : what a keyboard on the screen is made for */
+struct TextInputOptions
+{
+    /* "text", "email", "url", "tel", "number", "decimal", "search", "password" */
+    std::string type = "text";
+    /* What the return key says : "enter", "done", "go", "next", "previous", "search", "send" */
+    std::string enterKey = "enter";
+    /* "none", "sentences", "words", "characters" */
+    std::string autocapitalize = "sentences";
+    bool autocorrect           = true;
+    /* Return makes a new line */
+    bool multiline = false;
+};
 
 // {{{ SystemMenuItem
 class SystemMenuItem
@@ -188,15 +203,10 @@ public:
 
 
     /*
-        Set OpenGL context attribute
-     */
-    virtual void setGLContextAttribute();
-
-    /*
         Create the initial window
         ::onWindowCreated() is then called on the subclass
     */
-    virtual bool createWindow(int width, int height);
+    virtual bool createWindow(int width, int height) = 0;
 
     /*
         Set the system window title
@@ -239,7 +249,7 @@ public:
     */
     virtual void setCursor(CURSOR_TYPE);
 
-    virtual void hideCursor(bool state);
+    virtual void hideCursor(bool state) {};
 
     /*
         What points is a finger on a touch screen, or a mouse : a finger has
@@ -268,13 +278,18 @@ public:
         The window alone on its display, without its title bar nor what the desktop has around
         it; or back to what it was. The system tells its new size as it does for any resize.
     */
-    virtual void setWindowFullscreen(bool on);
-    bool isWindowFullscreen() const;
+    virtual void setWindowFullscreen(bool on) {};
+    virtual bool isWindowFullscreen() const
+    {
+        return false;
+    }
 
     /*
         Let the user resize the window, down to a size (0: the default one)
     */
-    virtual void setWindowResizable(bool resizable, int minWidth = 0, int minHeight = 0);
+    virtual void setWindowResizable(bool resizable,
+                                    int minWidth  = 0,
+                                    int minHeight = 0) {};
 
     std::vector<int> m_UserResize;
 
@@ -285,9 +300,9 @@ public:
 
     /*
         While the user drags an edge of the window the system keeps the loop : nothing calls
-        tick(). SDL says 60 times a second that the window can be drawn (an "exposed" event
-        that its watchers get) : a frame runs then if one is needed, so what moves goes on
-        moving, whether the size changes or not.
+        tick(). The platform says 60 times a second that the window can be drawn (SDL : an
+        "exposed" event that its watchers get) : a frame runs then if one is needed, so what
+        moves goes on moving, whether the size changes or not.
     */
     void liveResizeUpdate();
 
@@ -305,10 +320,21 @@ public:
     virtual void
     setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a){};
     virtual void setWindowControlsOffset(double x, double y){};
-    virtual void setClipboardText(const char *text);
+    virtual void setClipboardText(const char *text) {};
+    /*
+        A field that text is typed in has the focus, or doesn't anymore : where the keyboard
+        is on the screen (a touch screen) it's shown, or hidden. Where there's a keyboard,
+        text is typed whether a field has the focus or not.
+    */
+    virtual void startTextInput(const TextInputOptions &options) {};
+    virtual void stopTextInput() {};
     /* Where text is typed in the window : the windows of the input methods open next to it */
-    virtual void setTextInputArea(int x, int y, int width, int height);
-    virtual char *getClipboardText();
+    virtual void setTextInputArea(int x, int y, int width, int height) {};
+    /* Allocated with malloc(), or null */
+    virtual char *getClipboardText()
+    {
+        return nullptr;
+    }
     virtual void
     openFileDialog(const char *files[],
                    void (*cb)(void *nof, const char *lst[], uint32_t len),
@@ -316,10 +342,18 @@ public:
                    int flags = 0)
         = 0;
 
-    virtual void getScreenSize(int *width, int *height);
-    virtual void setWindowPosition(int x, int y);
-    virtual void getWindowPosition(int *x, int *y);
-    virtual void centerWindow();
+    virtual void getScreenSize(int *width, int *height)
+    {
+        if (width) *width = m_Width;
+        if (height) *height = m_Height;
+    }
+    virtual void setWindowPosition(int x, int y) {};
+    virtual void getWindowPosition(int *x, int *y)
+    {
+        if (x) *x = 0;
+        if (y) *y = 0;
+    }
+    virtual void centerWindow() {};
 
     virtual void refresh();
 
@@ -343,20 +377,90 @@ public:
     }
 
     /* Without window system the window is the display, whatever size is asked */
-    bool hasFixedSize() const;
+    virtual bool hasFixedSize() const
+    {
+        return false;
+    }
 
     virtual void hideWindow();
     virtual void showWindow();
 
-    virtual bool makeMainGLCurrent();
-    virtual bool makeGLCurrent(SDL_GLContext ctx);
-    virtual SDL_GLContext getCurrentGLContext();
+    /*
+        The contexts of the OpenGL of the system, in a build where the window is drawn
+        with it (not NIDIUM_WINDOW_RENDERER). The platform makes them.
+    */
+    virtual bool makeMainGLCurrent()
+    {
+        return false;
+    }
+    virtual bool makeGLCurrent(NativeGLContext ctx)
+    {
+        return false;
+    }
+    virtual NativeGLContext getCurrentGLContext()
+    {
+        return nullptr;
+    }
+    virtual NativeGLContext createSharedContext(bool webgl = false)
+    {
+        return nullptr;
+    }
+    virtual void deleteGLContext(NativeGLContext ctx) {};
+    /* A function of OpenGL for the current context, null if it has none of that name */
+    virtual void *getGLProcAddress(const char *name)
+    {
+        return nullptr;
+    }
+    /* Shows what was drawn with OpenGL in the window */
+    virtual void swapGLBuffers() {};
+    /* 0 : the swap doesn't wait for the display, 1 : it does */
+    virtual void setGLSwapInterval(int interval) {};
+    virtual int getGLSwapInterval()
+    {
+        return 0;
+    }
     virtual int useOffScreenRendering(bool val);
     virtual void toggleOfflineBuffer(bool val);
     virtual void enableSysTray(){};
     virtual void disableSysTray(){};
 
-    virtual void handleEvent(const SDL_Event *ev);
+    /*
+        What the platform says, as the application sees it : a platform (SDL, UIKit...)
+        turns its events into these calls. Positions are points of the window, from its
+        top left corner.
+    */
+    /* The window has the focus of the keyboard, or lost it */
+    void windowFocused(bool focused);
+    /* The mouse left the window : no event of it comes anymore */
+    void windowMouseLeft();
+    /* What the window shows may be lost : drawn again whatever changed */
+    void windowExposed();
+    /* The user asks to close the window */
+    void windowCloseRequested();
+    /* |byFinger| : made by the system of a finger on a touch screen */
+    void mouseMoved(int x, int y, int xrel, int yrel, bool byFinger);
+    /* |button| : 1 left, 2 middle, 3 right... |clicks| : how many in a row */
+    void mouseButton(int x,
+                     int y,
+                     bool down,
+                     int button,
+                     int clicks,
+                     bool byFinger);
+    /* A finger on a touch screen (|phase| : a TouchScroll::Finger) */
+    void finger(int phase, uint64_t id, float x, float y);
+    /*
+        A key. |code| is the keyCode of the DOM, |location| its location
+        (KeyboardEvent), |mods| InputEvent::KeyModifiers.
+    */
+    void keyEvent(int code, int location, int mods, bool repeat, bool up);
+    /* Text typed (UTF-8) */
+    void textInput(const char *text);
+    /*
+        The text being composed (a dead key, an input method), and where its cursor
+        and its selection are in it ; empty once it ends
+    */
+    void textEditing(const char *text, int start, int length);
+
     /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
     /* |wheel| : false when it isn't a wheel for the application (its "wheel" event), only what scrolls */
     void scrollWheel(int x, int y, double dx, double dy, int state, int flags, bool wheel = true);
@@ -372,7 +476,7 @@ public:
         return m_ReadPixelInBuffer;
     }
 
-    SDL_GLContext getGLContext()
+    NativeGLContext getGLContext()
     {
         return m_MainGLCtx;
     }
@@ -387,11 +491,6 @@ public:
     void present();
     /* Show the one that couldn't be (WindowRenderer::presentPending()), if any */
     void presentPending();
-
-    SDL_GLContext createSharedContext(bool webgl = false);
-
-
-    void deleteGLContext(SDL_GLContext ctx);
 
     int getFBO() const
     {
@@ -429,8 +528,6 @@ public:
     {
         return m_DisplayPaced;
     }
-    static bool WatchEvents(void *arg, SDL_Event *event);
-
     static void OnNMLLoaded(void *arg);
 
     class UIConsole
@@ -448,7 +545,6 @@ public:
 
     Frontend::Context *m_NidiumCtx;
     Frontend::NML *m_Nml;
-    SDL_Window *m_Win;
     ape_global *m_Gnet;
     int m_Argc    = 0;
     char **m_Argv = nullptr;
@@ -481,10 +577,8 @@ protected:
         files are loaded, and a frame was drawn since. For 10 s at most.
     */
     bool m_Held          = false;
+    /* Utils::GetTick() */
     uint64_t m_HeldSince = 0;
-
-    /* An event of SDL as if the window wasn't shown turned (m_Turn) */
-    void turnEvent(SDL_Event *event) const;
 
     int m_Width;
     int m_Height;
@@ -503,6 +597,23 @@ protected:
 
     /* Events, then a frame if needed. |frameTime| : 0 if it's not known */
     void tick(uint64_t frameTime);
+    /*
+        The events of the platform that wait, given to the calls above (windowFocused()...).
+        True if there were some.
+    */
+    virtual bool pollEvents()
+    {
+        return false;
+    }
+    /* For resizeByUser() : the window takes this size, as when the user drags its edge */
+    virtual void applyUserResize(int width, int height)
+    {
+        this->windowResized(width, height);
+    }
+    /* The window system ends, before quitApplication() */
+    virtual void shutdownWindowSystem() {};
+    /* The JS object of the window, once the application runs (and its OpenGL context current) */
+    Binding::JSWindow *eventWindow();
 
     /* Called by the platform once its display link exists (and before it's destroyed) */
     void startDisplayPacing();
@@ -532,7 +643,7 @@ protected:
 
 
     UIConsole *m_Console;
-    SDL_GLContext m_MainGLCtx;
+    NativeGLContext m_MainGLCtx;
     Graphics::WindowRenderer *m_Renderer = nullptr;
     /* The fingers of a touch screen */
     TouchScroll m_TouchScroll{ this };

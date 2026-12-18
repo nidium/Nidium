@@ -793,10 +793,77 @@ function drag(element, anchor, offset, clicks) {
     }
 }
 
+/* {{{ The keyboard of the system */
+/*
+    What the keyboard on the screen is made for (a touch screen : window.startTextInput()), from
+    the attributes of the field, as browsers on phones do
+*/
+function textInputOptions(element) {
+    const attr = (name) => {
+        const value = getAttr(element, name);
+
+        return value === null ? "" : value.trim().toLowerCase();
+    };
+    const multiline = element[s_Local] === "textarea";
+    const kind = multiline ? "text" : (attr("type") || "text");
+    const modes = { none: "text", text: "text", decimal: "decimal", numeric: "number", tel: "tel",
+                    search: "search", email: "email", url: "url" };
+    const enterKeys = new Set(["enter", "done", "go", "next", "previous", "search", "send"]);
+    /* Names, addresses and secrets are typed as they are */
+    const verbatim = kind === "email" || kind === "url" || kind === "password";
+    let capitalize = attr("autocapitalize");
+
+    if (capitalize === "off") {
+        capitalize = "none";
+    } else if (capitalize === "on") {
+        capitalize = "sentences";
+    } else if (!["none", "sentences", "words", "characters"].includes(capitalize)) {
+        capitalize = verbatim ? "none" : "sentences";
+    }
+
+    const correct = attr("autocorrect") || attr("spellcheck");
+
+    return {
+        type: kind === "password" ? "password" : (modes[attr("inputmode")] ?? kind),
+        enterKey: enterKeys.has(attr("enterkeyhint")) ? attr("enterkeyhint") : (kind === "search" ? "search" : "enter"),
+        autocapitalize: capitalize,
+        autocorrect: correct === "" ? !verbatim : correct === "on" || correct === "true",
+        multiline
+    };
+}
+
+/*
+    The keyboard goes when no field has the focus anymore : not between two fields, where the
+    focus leaves one before it enters the other
+*/
+let textInputEnds = false;
+
+function textInput(element) {
+    textInputEnds = false;
+
+    if (isEditable(element) && typeof globalThis.startTextInput == "function") {
+        globalThis.startTextInput(textInputOptions(element));
+    }
+}
+
+function endTextInput() {
+    textInputEnds = true;
+
+    queueMicrotask(() => {
+        if (textInputEnds && typeof globalThis.stopTextInput == "function") {
+            textInputEnds = false;
+            globalThis.stopTextInput();
+        }
+    });
+}
+/* }}} */
+
 focusing.hooks.entered = (element, source) => {
     if (!focusing.isTextField(element)) {
         return;
     }
+
+    textInput(element);
 
     const state = stateOf(element);
 
@@ -826,6 +893,7 @@ focusing.hooks.leaving = (element) => {
 
     commit(element);
     hooks.reveal(element);
+    endTextInput();
 };
 /* }}} */
 

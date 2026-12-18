@@ -273,7 +273,7 @@ void UICocoaInterface::stopApplication()
 }
 
 UICocoaInterface::UICocoaInterface() :
-    UIInterface(), m_StatusItem(NULL), m_DragNSView(nil)
+    SDLUIInterface(), m_StatusItem(NULL), m_DragNSView(nil)
 {
     m_Wrapper = [[UICocoaInterfaceWrapper alloc] initWithUI:this];
 }
@@ -717,7 +717,7 @@ void UICocoaInterface::quit()
 {
     this->stopDisplayLink();
     this->stopApplication();
-    SDL_Quit();
+    this->shutdownWindowSystem();
     [[NSApplication sharedApplication] terminate:nil];
 }
 

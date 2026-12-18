@@ -12,7 +12,6 @@
 
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #ifdef __linux__
-#include <SDL3/SDL.h>
 #include "include/gpu/ganesh/gl/GrGLAssembleInterface.h"
 #endif
 
@@ -21,22 +20,24 @@ using Nidium::Interface::UIInterface;
 namespace Nidium {
 namespace Graphics {
 
-GLContext::GLContext(UIInterface *ui, SDL_GLContext wrappedCtx, bool webgl)
-    : m_SDLGLCtx(wrappedCtx), m_UI(ui), m_Wrapped(wrappedCtx != NULL)
+GLContext::GLContext(UIInterface *ui,
+                     Interface::NativeGLContext wrappedCtx,
+                     bool webgl)
+    : m_NativeGLCtx(wrappedCtx), m_UI(ui), m_Wrapped(wrappedCtx != NULL)
 {
     if (m_Wrapped) {
         return;
     }
 
-    SDL_GLContext oldctx = m_UI->getCurrentGLContext();
+    Interface::NativeGLContext oldctx = m_UI->getCurrentGLContext();
 
     /* The new context share with the "main" GL context */
     if (!m_UI->makeMainGLCurrent()) {
         ndm_log(NDM_LOG_ERROR, "GLContext", "Can't make main current");
     }
 
-    m_SDLGLCtx = m_UI->createSharedContext(webgl);
-    if (m_SDLGLCtx == NULL) {
+    m_NativeGLCtx = m_UI->createSharedContext(webgl);
+    if (m_NativeGLCtx == NULL) {
         ndm_log(NDM_LOG_ERROR, "GLContext", "Can't create context");
     }
 
@@ -54,7 +55,7 @@ GLContext::~GLContext()
             TODO: LEAK :
             Whenever we try to delete a GL ctx, the screen become black.
         */
-        // m_UI->deleteGLContext(m_SDLGLCtx);
+        // m_UI->deleteGLContext(m_NativeGLCtx);
     }
 }
 
@@ -78,24 +79,14 @@ void GLContext::createInterface()
 
 #ifdef __linux__
     /*
-        The functions SDL finds for the context it made : GLX with X11 and
-        EGL with Wayland, where the native interface of Skia is only built
-        for one of them.
-
-        Skia also asks for eglQueryString(), to read the extensions of EGL
-        when it gets one. GLX (through libglvnd) never says that it doesn't
-        know a name : it makes a function for it, which does nothing and
-        returns what the register had. On x86_64 that was a pointer Skia
-        then read (a crash when the first context is made); on arm64 it was
-        the display given, null. The functions of EGL are only the ones of a
-        context of EGL.
+        The functions the platform finds for the context it made (SDL : GLX
+        with X11 and EGL with Wayland), where the native interface of Skia is
+        only built for one of them.
     */
     m_NativeInterface = GrGLMakeAssembledInterface(
-        nullptr, [](void *, const char name[]) -> GrGLFuncPtr {
-            if (strncmp(name, "egl", 3) == 0 && !SDL_EGL_GetCurrentDisplay()) {
-                return nullptr;
-            }
-            return SDL_GL_GetProcAddress(name);
+        m_UI, [](void *ui, const char name[]) -> GrGLFuncPtr {
+            return reinterpret_cast<GrGLFuncPtr>(
+                static_cast<UIInterface *>(ui)->getGLProcAddress(name));
         });
 #else
     m_NativeInterface = GrGLMakeNativeInterface();
