@@ -13,8 +13,11 @@
 
 #include <ape_events_loop.h>
 
+#include "Binding/JSUtils.h"
 #include "Core/Utils.h"
+#include "Core/Messages.h"
 #include "Frontend/Context.h"
+#include "Frontend/NML.h"
 #include "Graphics/MetalContext.h"
 #include "Graphics/SkiaContext.h"
 #include "include/core/SkGraphics.h"
@@ -76,19 +79,37 @@ void UIKitUIInterface::stopSystemMomentum()
     (another thread). Not while a turn of the loop or a frame runs already (a
     run loop that runs inside one : an alert, what UIKit waits for).
 */
+/*
+    The display link stops once this many of its ticks in a row drew nothing (a quarter of a second
+    at 120 Hz) : an application at rest doesn't wake the processor 120 times a second. What may need
+    a frame wakes it up : an event of the system (queueEvent()), a turn of the loop where JS ran or a
+    message was handled (stepLoop(), as Context::needsFrame() counts them), the keyboard that moves.
+*/
+static const int kIdleTicks = 30;
+
 void UIKitUIInterface::displayRefreshed(uint64_t time)
 {
     if (m_Busy) {
         return;
     }
 
+    NidiumView *view = static_cast<NidiumView *>(m_View);
+
     m_Busy = true;
     /* Its size first : given to the application before this frame */
-    [static_cast<NidiumView *>(m_View) keyboardStep];
+    [view keyboardStep];
     /* Where the field typed in is now (the page scrolled) */
     [static_cast<NidiumTextInput *>(m_TextInput) follow];
     this->displayRefresh(time);
     m_Busy = false;
+
+    if (m_TickRanFrame || !m_Events.empty() || m_TouchScroll.busy() || view.keyboardMoves || m_TextPending > 0) {
+        m_IdleTicks = 0;
+    } else if (++m_IdleTicks >= kIdleTicks && m_DisplayLink) {
+        /* At rest */
+        static_cast<CADisplayLink *>(m_DisplayLink).paused = YES;
+        m_DisplayIdle = true;
+    }
 }
 
 UIKitUIInterface::~UIKitUIInterface()
@@ -135,6 +156,58 @@ void UIKitUIInterface::setView(void *view)
     }
 }
 
+unsigned long UIKitUIInterface::s_Orientations = UIInterfaceOrientationMaskAllButUpsideDown;
+
+/*
+    What the NML asks of the window : the only way it turns (<orientation>), and the size it needs at
+    least (<minsize>), down to which it's scaled on a smaller screen (NidiumContainer). The pixels of
+    the canvases are then the ones of the screen : the ratio is the one of the screen, scaled too, for
+    the size the screen has in the orientation of the application.
+*/
+void UIKitUIInterface::fitApplication()
+{
+    NidiumView *view           = static_cast<NidiumView *>(m_View);
+    NidiumContainer *container = [view.superview isKindOfClass:[NidiumContainer class]]
+                                     ? static_cast<NidiumContainer *>(view.superview)
+                                     : nil;
+
+    if (!container || !m_Nml) {
+        return;
+    }
+
+    const Frontend::NML::Orientation orientation = m_Nml->getMetaOrientation();
+
+    s_Orientations = orientation == Frontend::NML::kOrientation_Landscape  ? UIInterfaceOrientationMaskLandscape
+                     : orientation == Frontend::NML::kOrientation_Portrait ? UIInterfaceOrientationMaskPortrait
+                                                                           : UIInterfaceOrientationMaskAllButUpsideDown;
+
+    UIWindow *window = view.window;
+    CGSize size      = container.bounds.size;
+    bool tall        = size.height > size.width;
+
+    if (window && orientation != Frontend::NML::kOrientation_Any) {
+        UIWindowSceneGeometryPreferencesIOS *preferences =
+            [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:static_cast<UIInterfaceOrientationMask>(s_Orientations)];
+
+        [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+        [window.windowScene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+        [preferences release];
+
+        /* It turns later : what the size will be */
+        if ((orientation == Frontend::NML::kOrientation_Landscape) == tall) {
+            size = CGSizeMake(size.height, size.width);
+        }
+    }
+
+    container.fitSize = CGSizeMake(m_Nml->getMetaMinWidth(), m_Nml->getMetaMinHeight());
+    [container layoutIfNeeded];
+
+    CGFloat screen = window ? window.traitCollection.displayScale : 2;
+
+    static_cast<System *>(SystemInterface::GetInstance())
+        ->setBackingStorePixelRatio(static_cast<float>(screen * [container scaleFor:size]));
+}
+
 bool UIKitUIInterface::createWindow(int width, int height)
 {
     NidiumView *view = static_cast<NidiumView *>(m_View);
@@ -145,6 +218,8 @@ bool UIKitUIInterface::createWindow(int width, int height)
     }
 
     if (!m_Initialized) {
+        this->fitApplication();
+
         /* The size the application asks for is the one of the view : the screen, or what the system gives */
         m_Width  = static_cast<int>(view.bounds.size.width);
         m_Height = static_cast<int>(view.bounds.size.height);
@@ -206,9 +281,17 @@ void UIKitUIInterface::stepLoop()
         return;
     }
 
+    uint64_t entries  = Binding::JSAutoEntry::Count();
+    uint64_t messages = Core::Messages::HandledCount();
+
     m_Busy       = true;
     int64_t next = APE_loop_step(m_Gnet, 0);
     m_Busy       = false;
+
+    if (Binding::JSAutoEntry::Count() != entries || Core::Messages::HandledCount() != messages) {
+        /* What ran may have changed what is displayed */
+        this->wakeDisplay();
+    }
 
     /* The callbacks of a CFFileDescriptor are given once : asked again */
     if (m_LoopFD) {
@@ -244,6 +327,9 @@ void UIKitUIInterface::startDisplayLink()
 
 void UIKitUIInterface::stopDisplayLink()
 {
+    m_DisplayIdle = false;
+    m_IdleTicks   = 0;
+
     if (!m_DisplayLink) {
         return;
     }
@@ -295,6 +381,23 @@ void UIKitUIInterface::memoryWarning()
 void UIKitUIInterface::queueEvent(std::function<void()> event)
 {
     m_Events.push_back(std::move(event));
+    this->wakeDisplay();
+}
+
+
+void UIKitUIInterface::wakeDisplay()
+{
+    m_IdleTicks = 0;
+
+    if (!m_DisplayIdle) {
+        return;
+    }
+
+    m_DisplayIdle = false;
+
+    if (m_DisplayLink) {
+        static_cast<CADisplayLink *>(m_DisplayLink).paused = NO;
+    }
 }
 
 bool UIKitUIInterface::pollEvents()

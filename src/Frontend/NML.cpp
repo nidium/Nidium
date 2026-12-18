@@ -633,6 +633,18 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
                 m_Meta.min.width  = width;
                 m_Meta.min.height = height;
             }
+        } else if (is("orientation")) {
+            /*
+                <orientation>landscape</orientation> : where the screen turns (a phone), the window
+                only does in that one ("portrait", "landscape" ; anything else : both)
+            */
+            std::string value(child->value(), child->value_size());
+
+            m_Meta.orientation = strcasecmp(value.c_str(), "landscape") == 0
+                                     ? kOrientation_Landscape
+                                 : strcasecmp(value.c_str(), "portrait") == 0
+                                     ? kOrientation_Portrait
+                                     : kOrientation_Any;
         } else if (is("resizable")) {
             /*
                 <resizable>true</resizable> : the user can resize the window

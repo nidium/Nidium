@@ -455,6 +455,14 @@ if(NIDIUM_IOS)
     # Nothing loads a library there : what nothing refers to goes
     target_link_options(nidium PRIVATE -Wl,-dead_strip)
 
+    # The authorities TLS checks servers against : iOS has no file of them (its own store is for the
+    # verification of the system, SecTrust, which OpenSSL doesn't use yet : ROADMAP.md). The ones of
+    # the Mac that builds, in the bundle (main.mm gives them as SSL_CERT_FILE). Before the signature.
+    set(NIDIUM_IOS_CA_FILE "/etc/ssl/cert.pem" CACHE FILEPATH "iOS : the certificates of the authorities put in the bundle")
+    add_custom_command(TARGET nidium POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy ${NIDIUM_IOS_CA_FILE} $<TARGET_BUNDLE_DIR:nidium>/cacert.pem
+        VERBATIM)
+
     # A device runs what a team signed, with a provisioning profile that lists it (Xcode makes them : the
     # wildcard one of the team does, for a development identifier). Without a profile, signed without
     # identity : what the simulator runs

@@ -510,6 +510,11 @@ public:
     */
     void fingerMomentum(double dx, double dy);
     void fingerMomentumEnded();
+    /* The finger that comes next came down on what the system still moved (TouchScroll::caught()) */
+    void fingerCaught()
+    {
+        m_TouchScroll.caught();
+    }
     /* What scrolls doesn't anymore (its end, a finger came down) : the system stops its momentum */
     virtual void stopSystemMomentum(){};
     /*
@@ -526,6 +531,9 @@ public:
     void textEditing(const char *text, int start, int length);
     /* The system selected from |start| to |end| in the field (UTF-16 offsets of setTextInputState()) */
     void textSelect(int start, int end);
+
+    /* Something may need a frame : the display ticks again (m_DisplayIdle) */
+    virtual void wakeDisplay(){};
 
     /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
     /* |wheel| : false when it isn't a wheel for the application (its "wheel" event), only what scrolls */
@@ -726,6 +734,14 @@ protected:
     Graphics::WindowRenderer *m_Renderer = nullptr;
     /* The fingers of a touch screen */
     TouchScroll m_TouchScroll{ this };
+    /*
+        The display doesn't tick : nothing was drawn for a while, the platform stopped asking (iOS,
+        for the battery). HandleEvents() ticks seldom then, in case native code needs a frame
+        without waking it ; whatever wakes it up calls wakeDisplay().
+    */
+    bool m_DisplayIdle = false;
+    /* The last tick() ran a frame */
+    bool m_TickRanFrame = false;
     /* Size of m_FrameBuffer, in bytes */
     size_t m_FrameBufferSize = 0;
     SystemMenu m_SystemMenu;

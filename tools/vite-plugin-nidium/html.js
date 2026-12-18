@@ -211,7 +211,7 @@ function writeScript(script) {
 /* }}} */
 
 /*
-    |options| : { width, height, resizable, minWidth, minHeight, titleBar, windowButtons, identifier, title }
+    |options| : { width, height, resizable, minWidth, minHeight, orientation, titleBar, windowButtons, identifier, title }
 */
 export function htmlToNML(html, options = {}, warn = () => {}) {
     const root = parse(html, warn);
@@ -270,6 +270,11 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
         if (options.minWidth || options.minHeight) {
             meta.push(`        <minsize>${options.minWidth || 320}x${options.minHeight || 240}</minsize>`);
         }
+    }
+
+    /* Where the screen turns (a phone): the only way the window does */
+    if (options.orientation === "landscape" || options.orientation === "portrait") {
+        meta.push(`        <orientation>${options.orientation}</orientation>`);
     }
 
     /* No title bar: the page fills the window, the buttons of the system stay over it (macOS) */

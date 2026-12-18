@@ -117,6 +117,16 @@ public:
     {
         return m_Meta.min.height;
     }
+    /* <orientation> : kOrientation_* */
+    enum Orientation {
+        kOrientation_Any,
+        kOrientation_Portrait,
+        kOrientation_Landscape
+    };
+    Orientation getMetaOrientation() const
+    {
+        return m_Meta.orientation;
+    }
 
     rapidxml::xml_node<> *getLST() const
     {
@@ -178,6 +188,7 @@ private:
         bool loaded;
         bool resizable;
         bool titleBarHidden;
+        Orientation orientation;
         struct
         {
             int x;

@@ -45,8 +45,23 @@ class UIKitUIInterface;
 - (void)tellSize;
 /* At each frame : the window follows the keyboard of the screen while it moves (window.keyboardResize) */
 - (void)keyboardStep;
+/* The keyboard moves, and the window with it */
+@property (nonatomic, readonly) BOOL keyboardMoves;
 /* What the system scrolls by itself once a finger left stops */
 - (void)stopMomentum;
+@end
+
+/*
+    The view of the controller, which has NidiumView : at the size of the screen, unless the
+    application needs more than that (its <minsize>, fitSize) ; then the window has that much at
+    least, scaled down to fit (a transform : the touches, the keyboard and the text fields are in
+    the points of the window)
+*/
+@interface NidiumContainer : UIView
+@property (nonatomic, readonly) NidiumView *nidiumView;
+@property (nonatomic) CGSize fitSize;
+/* How much the window is scaled down for a size of the screen (1 : not) */
+- (CGFloat)scaleFor:(CGSize)size;
 @end
 
 #endif

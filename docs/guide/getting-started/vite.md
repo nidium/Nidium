@@ -61,7 +61,8 @@ The dev server of Vite (hot module replacement) doesn't work yet.
 |---|---|---|
 | `width`, `height` | 1024, 768 | size of the window, in points (`<viewport>`) |
 | `resizable` | `true` | the user can resize the window |
-| `minWidth`, `minHeight` | 320, 240 | the smallest size the user can give it, in points (`<minsize>`): what the layout needs |
+| `minWidth`, `minHeight` | 320, 240 | the smallest size the user can give it, in points (`<minsize>`): what the layout needs. On a smaller screen (a phone) the window is scaled down to fit |
+| `orientation` | | `"landscape"` or `"portrait"` (`<orientation>`): where the screen turns (a phone), the only way the window does |
 | `titleBar` | | `"hidden"`: no title bar (`<titlebar>`), see [Getting started](first-application.md) |
 | `windowButtons` | | with it, `[x, y]`: where the buttons of the window are (`<windowbuttons>`) |
 | `title` | the `<title>` of the page | title of the window |

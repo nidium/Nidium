@@ -36,6 +36,9 @@ test("the page Vite builds", () => {
     assert.match(htmlToNML("<html><body></body></html>", { minWidth: 900, minHeight: 600 }), /<minsize>900x600<\/minsize>/);
     assert.match(htmlToNML("<html><body></body></html>", { minWidth: 900 }), /<minsize>900x240<\/minsize>/);
     assert.doesNotMatch(htmlToNML("<html><body></body></html>", { minWidth: 900, resizable: false }), /minsize/);
+    assert.doesNotMatch(nml, /orientation/);
+    assert.match(htmlToNML("<html><body></body></html>", { orientation: "landscape" }), /<orientation>landscape<\/orientation>/);
+    assert.doesNotMatch(htmlToNML("<html><body></body></html>", { orientation: "sideways" }), /orientation/);
     /* No title bar, and where the buttons of the window are */
     assert.doesNotMatch(nml, /titlebar|windowbuttons/);
     assert.match(htmlToNML("<html><body></body></html>", { titleBar: "hidden", windowButtons: [20, 24] }),

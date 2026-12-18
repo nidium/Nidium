@@ -46,7 +46,12 @@ bool TouchScroll::passes(Mouse what)
 {
     if (what == kPress) {
         /* A finger on what still moves stops it, and that's all it does */
-        m_Swallow = m_Momentum;
+        m_Swallow = m_Momentum || m_Caught;
+        m_Caught  = false;
+
+        if (m_Swallow && !m_Momentum) {
+            return false;
+        }
 
         if (m_Momentum) {
             this->stopMomentum();

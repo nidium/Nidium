@@ -360,6 +360,8 @@ static const NSTimeInterval kRepeatInterval = 1.0 / 30;
     back in the middle once it stopped.
 */
 static const CGFloat kScrollArea = 1e7;
+/* How long after the momentum ended a finger that comes down still only stops it (seconds) */
+static const CFTimeInterval kCaughtAfter = 0.15;
 
 @implementation NidiumView
 {
@@ -370,6 +372,8 @@ static const CGFloat kScrollArea = 1e7;
     /* Where it was when it was last told, and whether it decelerates after a finger */
     CGPoint m_ScrollerAt;
     BOOL m_Momentum;
+    /* When the momentum of the system ended by itself : a finger just after still catches it */
+    CFTimeInterval m_MomentumEndedAt;
     NidiumKeys *m_Keys;
     /* How much of the bottom the keyboard of the screen covers, in points */
     CGFloat m_Keyboard;
@@ -510,6 +514,10 @@ static const CGFloat kScrollArea = 1e7;
 {
     UIKitUIInterface *ui = self.ui;
 
+    if (m_Momentum) {
+        m_MomentumEndedAt = CACurrentMediaTime();
+    }
+
     if (m_Momentum && ui) {
         ui->queueEvent([ui] { ui->fingerMomentumEnded(); });
     }
@@ -549,8 +557,8 @@ static const CGFloat kScrollArea = 1e7;
     CGFloat scale = self.window ? self.window.traitCollection.displayScale : 0;
 
     if (scale > 0) {
-        /* MetalContext makes images of this many pixels per point */
-        self.layer.contentsScale = scale;
+        /* MetalContext makes images of this many pixels per point (of the window, which may be scaled down) */
+        self.layer.contentsScale = scale * self.transform.a;
     }
 
     if (self.ui) {
@@ -582,6 +590,11 @@ static const CGFloat kScrollArea = 1e7;
 
     if (!window || !frame) {
         return;
+    }
+
+    /* The display may be at rest : the window follows the keyboard at each of its ticks */
+    if (self.ui) {
+        self.ui->wakeDisplay();
     }
 
     /* Where it will be, in the screen */
@@ -662,6 +675,11 @@ static const CGFloat kScrollArea = 1e7;
     }
 }
 
+- (BOOL)keyboardMoves
+{
+    return m_KeyboardMoves;
+}
+
 - (void)keyboardCovers:(CGFloat)covered
 {
     if (covered != m_Keyboard) {
@@ -732,10 +750,19 @@ static const CGFloat kScrollArea = 1e7;
         return;
     }
 
-    /* A finger on what still goes on stops it (TouchScroll also makes it press nothing) */
-    if (m_Momentum || m_Scroller.decelerating) {
+    /*
+        A finger on what still goes on stops it, and presses nothing, as in any list of the system.
+        Said here, before the press : the scroll view stops by itself when the finger comes down, and
+        may say that its momentum ended before (scrollViewDidEndDecelerating), and what moved slowly a
+        moment ago is still moving for the eye.
+    */
+    if (m_Momentum || m_Scroller.decelerating || CACurrentMediaTime() - m_MomentumEndedAt < kCaughtAfter) {
         [m_Scroller setContentOffset:m_Scroller.contentOffset animated:NO];
         m_Momentum = NO;
+
+        if (!m_Primary) {
+            ui->queueEvent([ui] { ui->fingerCaught(); });
+        }
     }
 
     for (UITouch *touch in touches) {
@@ -849,5 +876,79 @@ static const CGFloat kScrollArea = 1e7;
     }
 }
 
+@end
+// }}}
+
+// {{{ NidiumContainer
+@implementation NidiumContainer
+{
+    NidiumView *m_View;
+}
+
+@synthesize fitSize;
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+
+    if (self) {
+        self.backgroundColor = [UIColor blackColor];
+        m_View               = [[NidiumView alloc] initWithFrame:self.bounds];
+        [self addSubview:m_View];
+    }
+
+    return self;
+}
+
+- (void)dealloc
+{
+    [m_View release];
+    [super dealloc];
+}
+
+- (NidiumView *)nidiumView
+{
+    return m_View;
+}
+
+- (CGFloat)scaleFor:(CGSize)size
+{
+    CGSize fit = self.fitSize;
+
+    if (fit.width <= 0 || fit.height <= 0 || size.width <= 0 || size.height <= 0) {
+        return 1;
+    }
+
+    return MIN(1, MIN(size.width / fit.width, size.height / fit.height));
+}
+
+- (void)setFitSize:(CGSize)size
+{
+    fitSize = size;
+    [self setNeedsLayout];
+}
+
+- (void)layoutSubviews
+{
+    [super layoutSubviews];
+
+    CGSize size   = self.bounds.size;
+    CGFloat scale = [self scaleFor:size];
+    CGRect inside = CGRectMake(0, 0, size.width / scale, size.height / scale);
+
+    if (!CGRectEqualToRect(m_View.bounds, inside) || m_View.transform.a != scale) {
+        m_View.transform = CGAffineTransformIdentity;
+        m_View.bounds    = inside;
+        m_View.center    = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+        m_View.transform = CGAffineTransformMakeScale(scale, scale);
+        [m_View setNeedsLayout];
+    }
+}
+
+/* The keys of a keyboard go to the view */
+- (BOOL)canBecomeFirstResponder
+{
+    return NO;
+}
 @end
 // }}}

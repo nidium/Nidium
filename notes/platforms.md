@@ -92,6 +92,14 @@ one view, `NidiumView` (`src/Interface/ios`, `src/Frontend/app/ios/main.mm`), wh
   loop, which the display link of macOS needs from its own thread; `targetTimestamp` is the clock of
   `Utils::GetTick()`), up to 120 Hz (`CADisableMinimumFrameDurationOnPhone`). Neither runs inside the other (a run
   loop that runs inside a turn, an alert: `m_Busy`). The `HandleEvents` timer stays, for when the link doesn't tick.
+  At rest the link stops (2026-12-18): after 30 ticks in a row that drew nothing (a quarter of a second),
+  with no event waiting, no keyboard that moves and nothing `TouchScroll` goes on with, it's paused
+  (`m_DisplayIdle`). What may need a frame wakes it (`wakeDisplay()`): an event of the system
+  (`queueEvent()`), a turn of the loop where JS ran or a message was handled (`stepLoop()`, the counts
+  `Context::needsFrame()` uses), the keyboard that starts to move. While it's paused `HandleEvents` ticks every
+  500 ms, for native code that would need a frame otherwise. Measured in the simulator, 10 s at rest: a
+  document that draws nothing 0.02 s of processor (0.06 s with the link always on); `dom-showcase`, which
+  draws twice a second, 0.10 s (0.11 s). A timer that changes the document is shown at once.
 - **Events.** What the view gets (touches, the keys of a keyboard, its size) waits in a queue and is given to
   `UIInterface` at the next tick (`pollEvents()`), as the events of SDL are elsewhere. The first finger is also a
   mouse, as SDL makes one: it moves, then presses, before the finger is told (`TouchScroll::passes()` relies on
@@ -102,6 +110,10 @@ the velocity it measured, and what it moves by then is the momentum (`TouchScrol
 nidium's, since only the frame knows what scrolls under it. Tried by hand on the iPhone (2026-12-18): it feels as
 the lists of the system. A key is its `UIKey`: the letters and digits are the ones the layout
   types, the rest its usage of USB (`HIDToDOM()`), and what it types is `textInput()` when no shortcut is held.
+  A finger that comes down on what still moves only stops it, as in the lists of the system (2026-12-18): the
+  scroll view stops by itself when the finger comes down and may say its momentum ended before the touch
+  is queued, so `NidiumView` decides it (coasting, decelerating, or ended less than 150 ms ago) and tells
+  `TouchScroll` before the press (`fingerCaught()`): the press presses nothing, the finger can still drag.
 - **The keyboard** (2026-12-18). While a field has the focus (`startTextInput()`), the first responder is
   `NidiumTextInput`: a view of its own over the caret (`setTextInputArea()`), which draws nothing and takes no
   touch, and is a `UITextInput`, so the keyboard of the screen comes, made for the field (`TextInputOptions`
@@ -165,6 +177,30 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   A script, with or without the DOM, reads it in `window.safeAreaInsets` and is told by `safeareachange`
   (`JSWindow::safeAreaChanged()`, which `setSafeArea()` calls; `dom/window.js` fires it as a DOM event). The scale of the screen is the pixel ratio (`System::setBackingStorePixelRatio()`,
   given before the application runs) and the `contentsScale` of the layer.
+- **The size of an application.** `<orientation>landscape</orientation>` (or `portrait`) is the only way the
+  window turns (the controller's `supportedInterfaceOrientations`, and a request to the scene when it starts).
+  An application that needs more than the screen (`<minsize>`) gets it, scaled down to fit:
+  `NidiumContainer`, the view of the controller, has `NidiumView` scaled by a transform, so touches, the
+  keyboard and the text field are in the points of the window without anything else to do; the layer has
+  the pixels of the screen (`contentsScale` times the scale), and so has the pixel ratio nidium is given,
+  decided in `createWindow()` for the size the screen has in the orientation asked for. onde-rpi-vue
+  (`<minsize>1180x620</minsize>`) is 1347 x 620 points on an iPhone 18 Pro Max on its side, scaled by 0.71.
+  The pixel ratio isn't changed afterwards: an application whose scale changes as it turns keeps the first.
+- **Arguments** reach `process.argv` (`devicectl device process launch ... org.nidium.dev app/index.nml
+  --an=option`). **TLS**: iOS has no file of authorities; the ones of the Mac that builds are put in the
+  bundle (`cacert.pem`, `NIDIUM_IOS_CA_FILE`) and given as `SSL_CERT_FILE`, until OpenSSL is checked by the
+  system (`ROADMAP.md`).
+- **A real application without JIT** (2026-12-18): onde-rpi-vue (Vue, Pinia, its pages of lists and its
+  desk, MilkDrop on WebGPU) on an iPhone 18 Pro Max, with the library kept by onde-vue on the Mac (its
+  player, librespot through ctypes, can't be there: nothing plays). Its probe (`--probe`, a benchmark added
+  for this) measured: a page is shown 10 to 155 ms after it's asked for (a record or a playlist about 130),
+  then 118 to 120 frames a second; a fling through the 28,600 points of the tracks that were kept, 40
+  points a frame, at 114 to 120 frames a second (3 frames over 12.5 ms out of 229, the slowest 59 ms, as
+  rows come); MilkDrop running (its equations in JS at each frame) 111 to 120 frames a second, the heaviest
+  preset found without JIT on the Mac included. On the Mac (M-series, the same benchmark) with its JIT the
+  pages take 11 to 68 ms, without it (the interpreter alone, slower than the baseline interpreter of iOS)
+  9 to 107 ms; the lists and MilkDrop are at 120 frames a second in the three cases. What the phone spends is
+  in the first layout of a page (Vue renders it whole), not in its frames.
 - **The lifecycle.** The engine belongs to the application (`main.mm`), a scene lends it its view: a scene the
   system discards and connects again gives a new view, where `MetalContext::setHost()` moves the layer. In the
   background (`sceneDidEnterBackground`) the display link stops and `m_Suspended` keeps

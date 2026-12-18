@@ -39,6 +39,12 @@ public:
     */
     void setView(void *view);
 
+    /* What the controller allows (UIInterfaceOrientationMask) : what the application asked for */
+    static unsigned long SupportedOrientations()
+    {
+        return s_Orientations;
+    }
+
     bool createWindow(int width, int height) override;
     /* Doesn't block : the loop is now driven by the run loop of the main thread */
     void runLoop() override;
@@ -94,6 +100,8 @@ public:
     void stepLoop();
 
     void stopSystemMomentum() override;
+    /* The display link ticks again (it stops once nothing was drawn for a while) */
+    void wakeDisplay() override;
 
     /* A field has the focus : NidiumTextInput is the first responder, the keyboard of the screen comes */
     void startTextInput(const TextInputOptions &options) override;
@@ -113,6 +121,7 @@ protected:
 
 private:
     void startDisplayLink();
+    void fitApplication();
     void stopDisplayLink();
 
     void *m_View        = nullptr; /* NidiumView */
@@ -124,8 +133,11 @@ private:
     void *m_TextInput   = nullptr; /* NidiumTextInput : a field is typed in */
     /* A turn of the loop or a frame runs : not another one inside it */
     bool m_Busy = false;
+    /* Ticks of the display link in a row that drew nothing */
+    int m_IdleTicks = 0;
 
     std::vector<std::function<void()>> m_Events;
+    static unsigned long s_Orientations;
     std::string m_Pasted;
     int m_TextPending = 0;
     bool m_HasPasted  = false;

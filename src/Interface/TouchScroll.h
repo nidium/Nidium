@@ -65,6 +65,11 @@ public:
 
     /* At each turn of the loop : what goes on without a finger */
     void tick();
+    /* tick() has something to do : what it scrolls goes on (computed here), or it decides */
+    bool busy() const
+    {
+        return m_State == kDeciding || (m_Momentum && !m_SystemMomentum);
+    }
 
     /*
         Where the system scrolls by itself once the finger left (iOS : a UIScrollView whose
@@ -79,6 +84,14 @@ public:
     }
     void momentum(double dx, double dy);
     void momentumEnded();
+    /*
+        The finger that comes next came down on what moved by itself, as the system saw it (its
+        momentum may have been told as ended before the finger) : it stops it, and presses nothing
+    */
+    void caught()
+    {
+        m_Caught = true;
+    }
 
 private:
     enum State {
@@ -119,6 +132,8 @@ private:
     uint64_t m_AskedFrame = 0;
     /* The mouse events of the finger that is down aren't for the application */
     bool m_Swallow = false;
+    /* caught() : the next press is on what moved */
+    bool m_Caught = false;
     /* Where the finger was lately : how fast it went when it left */
     std::deque<Sample> m_Samples;
 

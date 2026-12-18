@@ -16,6 +16,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <vector>
+
 #include "Interface/ios/NidiumView.h"
 #include "Interface/ios/System.h"
 #include "Interface/ios/UIKitUIInterface.h"
@@ -42,7 +44,7 @@ using Nidium::Interface::UIKitUIInterface;
 
 - (void)loadView
 {
-    self.view = [[[NidiumView alloc] initWithFrame:CGRectZero] autorelease];
+    self.view = [[[NidiumContainer alloc] initWithFrame:CGRectZero] autorelease];
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -50,7 +52,13 @@ using Nidium::Interface::UIKitUIInterface;
     [super viewDidAppear:animated];
 
     /* The keys of a keyboard go to the view */
-    [self.view becomeFirstResponder];
+    [static_cast<NidiumContainer *>(self.view).nidiumView becomeFirstResponder];
+}
+
+/* What the application asks for (<orientation>) */
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations
+{
+    return static_cast<UIInterfaceOrientationMask>(UIKitUIInterface::SupportedOrientations());
 }
 
 @end
@@ -67,6 +75,13 @@ static UIKitUIInterface *g_UI = nullptr;
 /* The application, the first time a scene connects : it has a view to draw in */
 static void StartApplication(NidiumView *view, UIWindow *window)
 {
+    /* The authorities TLS checks servers against : the ones of the bundle (src/CMakeLists.txt) */
+    NSString *authorities = [[NSBundle mainBundle] pathForResource:@"cacert" ofType:@"pem"];
+
+    if (authorities) {
+        setenv("SSL_CERT_FILE", authorities.fileSystemRepresentation, 0);
+    }
+
     static_cast<System *>(Nidium::Interface::SystemInterface::GetInstance())
         ->setBackingStorePixelRatio(window.traitCollection.displayScale);
 
@@ -76,6 +91,16 @@ static void StartApplication(NidiumView *view, UIWindow *window)
 
     NSArray<NSString *> *arguments = [NSProcessInfo processInfo].arguments;
     const char *path               = "embed://default.nml";
+
+    /* process.argv : the ones devicectl (or Xcode) gives, kept for the life of the process */
+    static std::vector<char *> argv;
+
+    for (NSString *one in arguments) {
+        argv.push_back(strdup(one.UTF8String));
+    }
+
+    argv.push_back(nullptr);
+    g_UI->setArguments(static_cast<int>(arguments.count), argv.data());
 
     /*
         What the system adds (-NSDocumentRevisionsDebugMode YES...) starts with a dash. A path that
@@ -127,10 +152,11 @@ static void StartApplication(NidiumView *view, UIWindow *window)
     [win makeKeyAndVisible];
 
     /* The view has the size of the window from here */
-    NidiumView *view = static_cast<NidiumView *>(root.view);
+    NidiumContainer *container = static_cast<NidiumContainer *>(root.view);
+    NidiumView *view           = container.nidiumView;
 
-    view.frame = win.bounds;
-    [view layoutIfNeeded];
+    container.frame = win.bounds;
+    [container layoutIfNeeded];
 
     if (g_UI) {
         /* Connected again : the application goes on in the new view */

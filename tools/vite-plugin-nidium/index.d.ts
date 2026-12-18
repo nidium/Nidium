@@ -10,6 +10,11 @@ export interface NidiumOptions {
     minWidth?: number;
     minHeight?: number;
     /**
+     * Where the screen turns (a phone): the only way the window does. Without it, both. On a screen
+     * smaller than minWidth x minHeight the window is scaled down to fit.
+     */
+    orientation?: "landscape" | "portrait";
+    /**
      * "hidden": the window has no title bar, the page fills it and the buttons of the system stay over it
      * (macOS). The window is then moved from what has `app-region: drag` in CSS.
      */
