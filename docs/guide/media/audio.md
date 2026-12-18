@@ -193,8 +193,8 @@ source.addEventListener("error", (e) => console.log(e.errorCode, e.error));
 source.open("sounds/theme.mp3");
 ```
 
-A `source` node decodes a file with FFmpeg (any format FFmpeg 9 reads: MP3, AAC, FLAC, Ogg/Vorbis, Opus, WAV...,
-and the first audio track of a video file). What it decodes is converted to the channels of the node (a stereo
+A `source` node decodes a file with FFmpeg: MP3, AAC (alone or in MP4/M4A), Vorbis and Opus (in Ogg or WebM),
+FLAC, ALAC, AC-3, WAV and AIFF, and the first audio track of a video file. What it decodes is converted to the channels of the node (a stereo
 file in a node with 1 output is mixed down, a mono file is copied to both outputs of a stereo node) and resampled
 to the rate of the context.
 

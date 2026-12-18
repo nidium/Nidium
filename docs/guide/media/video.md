@@ -168,9 +168,10 @@ The sound of a video never makes the graph wait: if it has nothing ready, the ot
 
 ## Formats, decoding and colors
 
-- Containers and codecs: what the decoders of FFmpeg 9 itself decode (MP4/MOV, WebM/Matroska, Ogg, AVI...; H.264,
-  HEVC, VP8, VP9, Theora, ProRes, MPEG-4...). Every native decoder and demuxer is built in, but no external
-  library (no dav1d, libvpx...): AV1 has no software decoder.
+- Containers and codecs: MP4/MOV, WebM/Matroska and Ogg, with H.264, HEVC, VP8, VP9 or Theora, and the sounds
+  a `source` node plays (see [Audio](audio.md)). They are decoded by FFmpeg 9 itself, without any external
+  library (no dav1d, libvpx...): AV1 has no software decoder, and only plays where the hardware decodes it.
+  Nothing else is built in: nidium is built with the list of what it plays, to stay small.
 - On macOS, what VideoToolbox can decode (H.264 of 8 bits, HEVC of 8 and 10 bits, and more depending on the Mac)
   is decoded by the hardware, and FFmpeg falls back to the CPU by itself for the rest. `NIDIUM_NO_HW_DECODING=1`
   decodes everything with the CPU (on several threads).

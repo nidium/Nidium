@@ -130,8 +130,9 @@ endif()
 set(mozjs_out obj-${mozjs_variant}/nidium)
 # The languages Intl has data for (dates, numbers, currencies, time zones, names of languages and
 # regions) : each one is 0.05 to 0.2 MB of the executable, and the 251 of ICU 11 MB. Another one
-# is formatted as the root locale says and isn't in Intl.supportedLocalesOf(). "all" keeps the data
-# that comes with SpiderMonkey. tools/mozjs/icudata.sh builds it.
+# isn't in Intl.supportedLocalesOf() and is formatted as the language of the system, as any language
+# Intl doesn't know. "all" keeps the data that comes with SpiderMonkey. tools/mozjs/icudata.sh
+# builds it.
 set(NIDIUM_ICU_LOCALES "en;fr;de;es;it;pt;nl;sv;da;nb;fi;pl;cs;ru;uk;tr;ar;he;hi;ja;ko;zh;th;id;vi"
     CACHE STRING "Languages of the data of ICU (Intl), or \"all\"")
 list(JOIN NIDIUM_ICU_LOCALES "," mozjs_locales)

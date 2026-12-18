@@ -10,7 +10,7 @@ AudioNode class.
 
 An `AudioNode` can be either a source a processor or a target.
 
-* A source delivers a stream, which can be decoded and played (mp3, wav, ogg, wma, aac).
+* A source delivers a stream, which can be decoded and played (MP3, AAC, Ogg, FLAC, WAV...).
 * A processor can change the stream of data (gain, reverb, delay, ...).
 * A target is the audio system output (speakers).
 
@@ -312,7 +312,7 @@ open(src: string): void
 
 Opens an audio file. You can use any stream supported by Nidium.
 
-Supported Audio Formats: mp3, wav, ogg, wma, aac.
+Supported audio formats: MP3, AAC (alone or in MP4/M4A), Vorbis and Opus (in Ogg or WebM), FLAC, ALAC, AC-3, WAV and AIFF.
 >This method is only available on source node.
 
 - `src`: The file or stream to open

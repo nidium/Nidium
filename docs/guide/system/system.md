@@ -30,8 +30,17 @@ The engine is SpiderMonkey 153 ESR (the one of Firefox 153 ESR): current JavaScr
 default. Checked to work: classes with private fields and static blocks, `using` and `DisposableStack`, top-level
 `await` in modules, `Temporal`, iterator helpers, the new `Set` methods, `Promise.withResolvers()`/`Promise.try()`,
 `Array.fromAsync()`, `Object.groupBy()`, `RegExp.escape()`, `Uint8Array.fromBase64()`, `Float16Array`,
-`Math.sumPrecise()`, `Error.isError()`, `Intl` with full locale data (`Intl.Segmenter`, number and date formats),
+`Math.sumPrecise()`, `Error.isError()`, `Intl` (`Intl.Segmenter`, number and date formats),
 `WeakRef`, `FinalizationRegistry`, `WebAssembly`. Not there: decorators (a syntax error), `SharedArrayBuffer`.
+
+`Intl` has the data of 25 languages, with their regions and scripts: Arabic, Chinese, Czech, Danish, Dutch,
+English, Finnish, French, German, Hebrew, Hindi, Indonesian, Italian, Japanese, Korean, Norwegian (Bokmål),
+Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese. Another language
+isn't in `Intl.DateTimeFormat.supportedLocalesOf()`, and what is asked in it is formatted in the language of
+the system, as for any language `Intl` doesn't know (its plural rules are then the ones of that language
+too). `Intl.Collator` sorts in every language, and time zones and the boundaries `Intl.Segmenter` finds don't
+depend on that list. A build of nidium chooses its languages (`-DNIDIUM_ICU_LOCALES="en;fr;el"`, or `all`):
+each one is 0.05 to 0.2 MB of the executable.
 
 Differences for code written for nidium before 2026 (SpiderMonkey 45): the Mozilla extensions are gone
 (`for each`, array comprehensions, `toSource()`...), there is no `require()` (see [Modules](#modules)), modules are
