@@ -2,12 +2,34 @@ name: Build
 
 # The release build of nidium for macOS arm64 and Linux x86_64, with src/Embed in the
 # executable, and its packages (tools/package.py) as the artifacts of the run.
+#
+# A tag v1.2.3 (tools/release.py) is built the same way, then its packages are a draft
+# release on GitHub. The ones of macOS are then signed with the Developer ID and notarized
+# by Apple, which needs these secrets of the repository :
+#   MACOS_CERTIFICATE            the "Developer ID Application" certificate with its key,
+#                                exported from the keychain as a .p12 : base64 -i file.p12
+#   MACOS_CERTIFICATE_PASSWORD   the password given to the export
+#   MACOS_NOTARY_KEY             a key of App Store Connect (Users and Access, Integrations,
+#                                Team Keys, "Developer" access) : the content of its .p8 file
+#   MACOS_NOTARY_KEY_ID          its key ID
+#   MACOS_NOTARY_ISSUER          the issuer ID shown above the keys
+# Without a tag the packages of macOS have an ad hoc signature, unless the run is started
+# by hand with "sign".
 
 on:
   push:
     branches: [master]
+    tags: ["v[0-9]*"]
+    # A tag is always built : paths aren't looked at for it
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: "macOS: sign with the Developer ID and notarize"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,11 +53,23 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
+    env:
+      # Steps can't read the secrets in their conditions
+      SIGN: ${{ (github.ref_type == 'tag' || inputs.sign == true) && secrets.MACOS_CERTIFICATE != '' }}
 
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: Version of the release
+        if: github.ref_type == 'tag'
+        run: |
+          tools/release.py --check "$GITHUB_REF_NAME"
+          if [ "$RUNNER_OS" = macOS ] && [ "$SIGN" != true ]; then
+              echo "::error::A release is signed : the MACOS_* secrets aren't there (see build.yml)"
+              exit 1
+          fi
 
       # cmake, ninja, python, rust and Xcode come with the runners
       - name: Packages
@@ -99,15 +133,17 @@ jobs:
             ~/.cargo/bin/cbindgen
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+      # hello-module is the native module of a test : it loads if the executables export
+      # what a module uses (cmake/exports)
       - name: Build
-        run: cmake --build --preset release
+        run: cmake --build --preset release --target all hello-module
 
       # The suites of the server that need no tests server
       - name: Tests without network
         working-directory: tests/jsunittest
         run: |
           for suite in Global/Global_load.js File/File.js Process/process.js Thread.js \
-                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js VM.js; do
+                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js VM.js Modules/Modules_libHello.js; do
               ../../bin/nidium-server unittests.js --file $suite
           done
 
@@ -116,14 +152,85 @@ jobs:
         if: runner.os == 'Linux'
         run: NIDIUM=bin/nidium xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
 
-      - name: Package
-        timeout-minutes: 15
+      # The certificate goes in a keychain of its own, which ends with the runner
+      - name: Developer ID
+        if: runner.os == 'macOS' && env.SIGN == 'true'
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
         run: |
-          tools/package.py frontend --from bin
-          tools/package.py server --from bin
+          keychain=$RUNNER_TEMP/signing.keychain-db
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -f pkcs12 \
+              -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # codesign may use the key without a dialog nobody would answer
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain
+          echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+
+      # Apple answers in a few minutes, most of the time
+      - name: Package
+        timeout-minutes: 45
+        env:
+          NIDIUM_NOTARY_KEY: ${{ runner.temp }}/notary.p8
+          NIDIUM_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NIDIUM_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && [ "$SIGN" = true ]; then
+              set -- --sign "Developer ID Application" --notarize
+          fi
+          tools/package.py frontend --from bin "$@"
+          tools/package.py server --from bin "$@"
+
+      # What is packaged was stripped, and on macOS signed for the hardened runtime, where
+      # the JS engine only starts with its entitlement
+      - name: What was packaged still runs
+        working-directory: tests/jsunittest
+        run: |
+          ../../bin/nidium-server unittests.js --file VM.js
+          ../../bin/nidium-server unittests.js --file Modules/Modules_libHello.js
 
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: build/package/Nidium_*
           if-no-files-found: error
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
+
+  # The packages of a tag, as a release to look at and publish by hand
+  release:
+    name: Draft of the release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nidium-*
+          path: packages
+          merge-multiple: true
+
+      - name: Release
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum Nidium_* > SHA256SUMS
+          cat SHA256SUMS
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              # The run of a tag started again
+              gh release upload "$GITHUB_REF_NAME" --clobber Nidium_* SHA256SUMS
+          else
+              case "$GITHUB_REF_NAME" in *-*) set -- --prerelease ;; esac
+              gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+                  --title "nidium ${GITHUB_REF_NAME#v}" "$@" Nidium_* SHA256SUMS
+          fi
