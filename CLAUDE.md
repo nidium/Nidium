@@ -13,7 +13,7 @@ Two products share the same core:
 - **server**: `bin/nidium-server`, headless, runs `.js` files (has a REPL with `-i`)
 
 The code dates from 2016-2018. In December 2026 it was ported to arm64 macOS / Python 3, then to SpiderMonkey 153 and
-Skia m159, and built again on Linux (Ubuntu 26.04 arm64, see Build). Intel macs weren't tested since.
+Skia m159, and built again on Linux (Ubuntu 26.04, arm64 and x86_64, see Build). Intel macs weren't tested since.
 Android isn't supported anymore: SpiderMonkey 153 wasn't ported to it, and its sources were removed (git has them, before
 December 2026). The Windows code of libapenetwork, which never built, was removed too.
 
@@ -55,7 +55,20 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - `-DNIDIUM_SERVER_NO_FORK=ON` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
 - `build/<preset>/compile_commands.json` is generated for the editors.
-- `tools/package.py frontend|server` builds a package in `build/package` (the `.dmg` step wasn't run since it was ported).
+- `tools/package.py frontend|server` builds a package in `build/package`; `--from bin` packages a build that
+  exists (configured with `-DNIDIUM_EMBED=ON`, its executables are stripped in place). The `.dmg` is made by
+  `tools/installer/osx/create-dmg`, whose AppleScript asks the Finder for the layout of the window: without
+  it (no session) the image is made anyway, without background nor places for its icons.
+- CI (`.github/workflows/build.yml`, GitHub Actions: the repository is public, so its hosted runners are
+  free, the Apple Silicon ones included): each push to master and each pull request builds the `release`
+  preset with `-DNIDIUM_EMBED=ON` on `macos-26` (arm64) and `ubuntu-26.04` (x86_64), runs the suites of the
+  server that need no tests server, `tests/dom/run.sh interact` under Xvfb on Linux (nothing runs the
+  frontend on macOS there yet), and packages with `tools/package.py --from bin`: the `.dmg`, the `.run`
+  and the `.tar.gz` of the server are the artifacts of the run. `build/deps` is cached, by runner, compiler
+  and rustc (which the stamps don't know) and by a hash of what describes the dependencies (`cmake`, `patch`,
+  `tools/mozjs`, `tools/dawn`, `tools/stylo-host`): a cache of an older commit is restored and the stamps
+  build again what changed. The commands of the dependencies have the number of processors (`make -j`), so
+  a cache is only good for runners of the same size. A dependency that fails leaves its logs as an artifact.
 - Linux (Ubuntu 26.04 arm64, clang 21): the packages are `build-essential clang lld llvm libclang-dev cmake
   ninja-build python3 pkg-config git curl m4 rustc cargo libgtk-3-dev libnotify-dev libx11-dev libxext-dev
   libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libfontconfig-dev
@@ -75,10 +88,23 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 389 of the 399 frontend ones
   (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
   `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 212 of 217 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+- x86_64 (2026-12-18) was built and run in a container of OrbStack, emulated (`docker run --platform
+  linux/amd64 ubuntu:26.04`, the sources mounted read only, the build and the dependencies in a volume; `nasm`
+  is needed for FFmpeg, `xxd` for `NIDIUM_EMBED`): 20 minutes for everything on 18 cores. What is the
+  container's and not nidium's: GNU tar extracts nothing under the emulation (`openat2` isn't there:
+  `libarchive-tools`, and `bsdtar` as `tar` first in the `PATH`); the tests run as root, where
+  `process.setOwner(1000, 1000)` of `Process/process.js` really changes the user, so every test after it that
+  writes a file fails (errno 13: 1 of the server ones, 9 of the frontend ones); no sound server (19 tests of
+  `AV`); `gdb` can't trace an emulated process (a `SIGSEGV` handler in a library given to `LD_PRELOAD`, with
+  `backtrace_symbols_fd()`, then `llvm-symbolizer`, is what found the crash below). With that: the 189 server
+  tests, `tests/dom/run.sh interact`, and the frontend tests as on arm64.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
-    runs with X11 (GLX) and Wayland (EGL). SDL is asked for X11 first, then Wayland (`SDL_HINT_VIDEO_DRIVER`
+    runs with X11 (GLX) and Wayland (EGL). The names of EGL Skia asks for (`eglQueryString`) are only
+    looked up when the context is one of EGL (`SDL_EGL_GetCurrentDisplay()`): GLX makes a function that does
+    nothing for any name it's asked, whose result is what a register had (null on arm64, a pointer Skia read
+    on x86_64: every start crashed there). SDL is asked for X11 first, then Wayland (`SDL_HINT_VIDEO_DRIVER`
     in `UIInterface::createWindow()`): X11 is what the tests run with, `SDL_VIDEODRIVER=wayland` forces the
     other (checked in a headless weston only). The window has one pixel per point (no
     `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
