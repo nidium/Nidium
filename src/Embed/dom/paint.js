@@ -14,8 +14,137 @@
     repeated or not in the part of the box that shows it.
 */
 
-import * as values from "./cssvalues.js";
 import * as images from "./images.js";
+
+/* {{{ Splitting values */
+/*
+    The parts of |text| separated by spaces, at the top level (not in
+    parentheses nor strings). "/" and "," are parts of their own.
+*/
+function tokens(text) {
+    const list = [];
+    const length = text.length;
+    let start = -1, depth = 0;
+
+    for (let i = 0; i < length; i++) {
+        const c = text.charCodeAt(i);
+
+        if (c == 0x22 || c == 0x27) {
+            if (start == -1) {
+                start = i;
+            }
+
+            i++;
+
+            while (i < length && text.charCodeAt(i) != c) {
+                i += text.charCodeAt(i) == 0x5c ? 2 : 1;
+            }
+        } else if (c == 0x28) {
+            if (start == -1) {
+                start = i;
+            }
+
+            depth++;
+        } else if (c == 0x29) {
+            if (depth > 0) {
+                depth--;
+            }
+        } else if (depth == 0 && (c == 0x20 || c == 0x09 || c == 0x0a || c == 0x0d || c == 0x0c)) {
+            if (start != -1) {
+                list.push(text.substring(start, i));
+                start = -1;
+            }
+        } else if (depth == 0 && (c == 0x2c || c == 0x2f)) {
+            if (start != -1) {
+                list.push(text.substring(start, i));
+                start = -1;
+            }
+
+            list.push(text[i]);
+        } else if (start == -1) {
+            start = i;
+        }
+    }
+
+    if (start != -1) {
+        list.push(text.substring(start));
+    }
+
+    return list;
+}
+
+/* |text| cut at the |separator| characters of the top level */
+function split(text, separator) {
+    const list = [];
+    const length = text.length;
+    const code = separator.charCodeAt(0);
+    let start = 0, depth = 0;
+
+    for (let i = 0; i < length; i++) {
+        const c = text.charCodeAt(i);
+
+        if (c == 0x22 || c == 0x27) {
+            i++;
+
+            while (i < length && text.charCodeAt(i) != c) {
+                i += text.charCodeAt(i) == 0x5c ? 2 : 1;
+            }
+        } else if (c == 0x28 || c == 0x5b || c == 0x7b) {
+            depth++;
+        } else if (c == 0x29 || c == 0x5d || c == 0x7d) {
+            if (depth > 0) {
+                depth--;
+            }
+        } else if (c == code && depth == 0) {
+            list.push(text.substring(start, i).trim());
+            start = i + 1;
+        }
+    }
+
+    list.push(text.substring(start).trim());
+
+    return list;
+}
+
+/* "name(arguments)" : the arguments, or null when |text| isn't a call of |name| */
+function call(text, name) {
+    if (text.length > name.length + 1 && text.charCodeAt(name.length) == 0x28 && text.endsWith(")")
+        && text.substring(0, name.length).toLowerCase() == name) {
+        return text.substring(name.length + 1, text.length - 1);
+    }
+
+    return null;
+}
+/* }}} */
+
+/* {{{ Colors */
+const CURRENT = { current: true };
+
+/*
+    A color as a computed value has it for who paints (node.computed(name, pseudo, true) : "rgb(1, 2, 3)",
+    "rgba(1, 2, 3, 0.5)", whatever it was written as) : { r, g, b, a } (0 to 255, alpha from 0 to 1),
+    CURRENT for "currentcolor", null for anything else
+*/
+const reColor = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*([\d.]+)(%?)\s*)?\)$/i;
+
+function parseColor(text) {
+    const match = reColor.exec(text);
+
+    if (match !== null) {
+        const alpha = match[4] === undefined ? 1 : Number(match[4]) / (match[5] === "%" ? 100 : 1);
+
+        return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), a: alpha };
+    }
+
+    switch (text.toLowerCase()) {
+        case "currentcolor": return CURRENT;
+        case "transparent": return { r: 0, g: 0, b: 0, a: 0 };
+        default: return null;
+    }
+}
+/* }}} */
+
+const values = { tokens, split, call, parseColor, CURRENT };
 
 /* {{{ Values */
 /* "10px", "50%" or "0" : {px, percent}, null for anything else */
@@ -694,4 +823,4 @@ function fit(mode, position, imageWidth, imageHeight, width, height) {
 }
 /* }}} */
 
-export { layersOf, drawLayers, shadowsOf, shadowReach, drawShadows, fit };
+export { layersOf, drawLayers, shadowsOf, shadowReach, drawShadows, fit, values };

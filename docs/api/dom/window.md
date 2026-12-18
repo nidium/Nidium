@@ -81,7 +81,6 @@ readonly CSS: {
     supports(condition: string): boolean
     supports(property: string, value: string): boolean
     escape(text: string): string
-    registerProperty(definition: PropertyDefinition): void
 }
 ```
 

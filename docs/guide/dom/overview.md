@@ -119,7 +119,7 @@ A module script reaches the elements of the layout at once; a classic script wai
 |---|---|---|
 | Nodes | `Node`, `Element`, `Text`, `Comment`, `DocumentFragment`, `<template>`, attributes, `classList`, `dataset`, `innerHTML` (as XML) | shadow DOM, custom elements, `MutationObserver`, `Range`/`Selection`, `TreeWalker`, an HTML parser, `DOMParser` |
 | Events | capture/bubble, `once`/`passive`/`signal`, mouse, pointer, wheel, keyboard, focus, input, composition, clipboard, `submit` | touch, drag and drop, pointer capture, modifier keys on mouse events |
-| CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()` | transitions, animations, transforms, `z-index`, grid, float, table layout, `::before`/`::after` content |
+| CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()` | transitions, animations, transforms, `z-index`, grid, float, table layout, `::before`/`::after` content, rule objects (`cssRules`, `insertRule()`) |
 | Layout | flexbox (Yoga) with the names of CSS, blocks as columns, `relative`/`absolute`, scrolling boxes | `getBoundingClientRect()`, `offsetWidth`..., `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
 | Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `document.loadFont()` | `@font-face`, `text-indent`, hyphens, selecting the text of the page |
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |

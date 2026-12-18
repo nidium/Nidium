@@ -140,8 +140,10 @@ document.documentElement.style.setProperty("--accent", "tomato");
 Elements that match the same rules share their style, which is what makes thousands of them cheap. So prefer classes,
 and keep `element.style` for what is different for each element, or changes at each frame.
 
-A stylesheet added after the others only styles what its rules are about. Changing one that is there (a rule
-inserted, a `<style>` whose text changes) computes every style again.
+A stylesheet that is added, removed, disabled, or whose text changes, only styles what its rules are about.
+A sheet is its text, parsed once by nidium: there are no rule objects (`sheet.cssRules`, `insertRule()`). A
+library that writes its rules one by one in a sheet (some CSS-in-JS ones do) needs its mode that writes the
+text of a `<style>` instead.
 
 `getComputedStyle()` gives what the CSS says, not the size of the box: a width of `50%` is `"50%"`. Use
 [`clientWidth`](../../api/dom/element.md#clientwidth) for the size.

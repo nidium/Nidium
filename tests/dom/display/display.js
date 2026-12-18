@@ -1582,6 +1582,83 @@ window.addEventListener("load", async () => {
             sheet.remove();
         }
         /* }}} */
+
+        /* {{{ The sheets of the document, one by one, and what a script asks about styles */
+        {
+            const one = document.createElement("style"), two = document.createElement("style");
+            const mark = document.createElement("div");
+            const color = () => getComputedStyle(mark).color;
+
+            one.textContent = ".mark { color: rgb(1, 1, 1); width: 11px }";
+            two.textContent = ".mark { color: rgb(2, 2, 2) }";
+            mark.className = "mark";
+            document.head.append(one, two);
+            document.body.appendChild(mark);
+            await draw();
+            check("the later sheet wins", color(), "rgb(2, 2, 2)");
+
+            const between = document.createElement("style");
+
+            between.textContent = ".mark { color: rgb(3, 3, 3); height: 13px }";
+            document.head.insertBefore(between, two);
+            await draw();
+            check("a sheet put between two others is between them",
+                  `${color()} ${getComputedStyle(mark).height}`, "rgb(2, 2, 2) 13px");
+
+            two.textContent = ".mark { color: rgb(4, 4, 4) }";
+            await draw();
+            check("the text of a sheet that changes", color(), "rgb(4, 4, 4)");
+
+            two.sheet.disabled = true;
+            check("a sheet that is disabled, at once", color(), "rgb(3, 3, 3)");
+            await draw();
+            check("and after a frame", color(), "rgb(3, 3, 3)");
+            two.sheet.disabled = false;
+            between.media = "(max-width: 10px)";
+            one.remove();
+            await draw();
+            check("a sheet for other media, and one that is removed",
+                  `${color()} ${getComputedStyle(mark).height} ${getComputedStyle(mark).width}`, "rgb(4, 4, 4) auto auto");
+
+            const adopted = new CSSStyleSheet();
+
+            adopted.replaceSync(".mark { color: rgb(5, 5, 5) }");
+            document.adoptedStyleSheets = [adopted];
+            await draw();
+            check("a sheet made by a script", color(), "rgb(5, 5, 5)");
+            adopted.replaceSync(".mark { color: rgb(6, 6, 6) }");
+            await draw();
+            check("which is replaced", color(), "rgb(6, 6, 6)");
+            document.adoptedStyleSheets = [];
+            await draw();
+            check("then dropped", `${color()} ${document.styleSheets.length >= 2} ${Array.from(document.styleSheets).includes(two.sheet)} ${document.styleSheets[0] instanceof CSSStyleSheet}`,
+                  "rgb(4, 4, 4) true true true");
+            between.remove();
+            two.remove();
+
+            check("media queries are asked to nidium",
+                  [`(min-width: ${innerWidth}px)`, `(min-width: ${innerWidth + 1}px)`, "screen", "print",
+                   "(prefers-color-scheme: light)", "not all"].map((query) => matchMedia(query).matches).join(" "),
+                  "true false true false true false");
+            check("and what CSS supports",
+                  [CSS.supports("display", "flex"), CSS.supports("display", "nothing"), CSS.supports("(display: flex) and (not (color: nothing))"),
+                   CSS.supports("color: red"), CSS.supports("selector(a:has(b))"), CSS.supports("selector(:nothing)")].join(" "),
+                  "true false true true true false");
+
+            mark.style.cssText = "margin: 1px 2px; padding-top: 3px; padding-right: 3px; padding-bottom: 3px; padding-left: 3px";
+            check("what a shorthand of the style of an element says of its longhands, and the reverse",
+                  `${mark.style.marginTop} ${mark.style.marginLeft} ${mark.style.padding} ${mark.style.margin} [${mark.style.borderTopWidth}]`,
+                  "1px 2px 3px 1px 2px []");
+            mark.style.cssText = "";
+
+            const computed = getComputedStyle(mark);
+            const names = Array.from({ length: computed.length }, (unused, i) => computed.item(i));
+
+            check("a computed style lists the longhands", `${names.length > 200} ${names.includes("margin-top")} ${names.includes("margin")}`,
+                  "true true false");
+            mark.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

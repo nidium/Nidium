@@ -152,8 +152,8 @@ it computed. What a change costs is what it makes Stylo look at again:
   properties (`color`, `font-*`: the subtree gets new styles and its text new paragraphs), a node added
   elsewhere than at the end of a parent whose children are matched by `+`, `~` or `:nth-child()` (the siblings
   after it).
-- **A stylesheet**: one that is added after the others only styles again what its rules can be about. One that
-  is removed, or changed, gives them all again: every element is styled.
+- **A stylesheet** that is added, removed or changed only styles again what its rules can be about: the others
+  stay as they are.
 - **Resize**: styles are computed again only if a media query changes its result or a style uses `vw`/`vh`/`vmin`/
   `vmax`. Avoid viewport units on text-heavy pages that resize.
 - Elements with the same computed values share one style, and what nidium makes of it (the layout of its box,

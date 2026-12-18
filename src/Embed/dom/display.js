@@ -25,8 +25,6 @@
 import OS from "OS";
 import * as tree from "./tree.js";
 import * as html from "./html.js";
-import * as css from "./css.js";
-import * as values from "./cssvalues.js";
 import * as sheets from "./stylesheets.js";
 import * as selectors from "./selectors.js";
 import * as events from "./events.js";
@@ -44,6 +42,8 @@ const { s_Value, s_Checked } = html.symbols;
 const { rawValue, selectionOf } = html.internals;
 const { s_Edit } = editing.symbols;
 const { valueOf } = sheets;
+/* What reads computed values : lists, functions, colors */
+const { values } = painting;
 const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
 
 const { s_Picture, s_Formats, s_Surface } = html.symbols;
@@ -503,8 +503,9 @@ function formatStyle(look, key, format, composed) {
                 options.size = format.size;
             }
 
-            const color = format.color === undefined ? null : paintColor(format.color);
-            const background = format.background === undefined ? null : paintColor(format.background);
+            /* Colors an application wrote : nidium reads them */
+            const color = format.color === undefined ? null : `${format.color}`;
+            const background = format.background === undefined ? null : `${format.background}`;
 
             if (color !== null && !look.hidden) {
                 options.color = color;
@@ -722,7 +723,7 @@ const containers = new Set(["fieldset", "optgroup"]);
 
 /* {{{ The style of an element, for the functions of display.js */
 /* A value display.js reads and Stylo has another way : "" for one it doesn't have */
-function read(native, name, pseudo = null) {
+function read(native, name, pseudo = null, displayed = true) {
     switch (name) {
         case "white-space": {
             const collapse = native.computed("white-space-collapse", pseudo);
@@ -738,7 +739,8 @@ function read(native, name, pseudo = null) {
             return baseline !== "baseline" && baseline !== "" ? baseline : (shift === "0px" || shift === "" ? "baseline" : shift);
         }
         default:
-            return native.computed(name, pseudo);
+            /* |displayed| : with the colors as who paints reads them */
+            return native.computed(name, pseudo, displayed);
     }
 }
 
@@ -768,7 +770,10 @@ function makeStyle(native, serial) {
 
     return {
         serial, values,
-        inh: { values: {}, fontSize: parseFloat(native.computed("font-size")) || 16, color: native.computed("color") || "rgb(0, 0, 0)" },
+        inh: {
+            values: {}, fontSize: parseFloat(native.computed("font-size")) || 16,
+            color: native.computed("color", null, true) || "rgb(0, 0, 0)"
+        },
         display: native.computed("display") || "inline"
     };
 }
@@ -781,7 +786,7 @@ class Display {
         this.doc = doc;
         /* Its stylesheets (stylesheets.js), which tell what the document is told */
         this.sheets = styles;
-        /* The text of each of them, as it was given to the tree */
+        /* The ones the tree was given, in their order : { sheet, version, number } */
         this.givenSheets = [];
         this.passes = 0;
         this.width = -1;
@@ -872,7 +877,7 @@ class Display {
         }
 
         /* getComputedStyle() : what nidium computed, once it has styled what changed since the last frame */
-        sheets.setComputed((element, name, pseudo) => {
+        sheets.setDisplay((element, name, pseudo) => {
             const native = element[s_Display];
 
             if (native === undefined) {
@@ -884,8 +889,8 @@ class Display {
                 this.tree.flush();
             }
 
-            return read(native, name, pseudo);
-        });
+            return read(native, name, pseudo, false);
+        }, (query) => this.tree.matchMedia(query));
     }
 
 
@@ -1102,7 +1107,9 @@ class Display {
     /* }}} */
 
     /* {{{ What the document tells */
+    /* A sheet was changed, disabled, adopted : what asks for a style before the next frame gets the new one */
     stylesChanged() {
+        this.dirty = true;
     }
 
     inserted(node, parent) {
@@ -1247,7 +1254,7 @@ class Display {
             this.dirty = true;
 
             if (!first) {
-                css.updateMediaQueryLists();
+                sheets.updateMediaQueryLists();
                 events.fire(globalThis, new events.Event("resize"));
             }
         }
@@ -1261,7 +1268,7 @@ class Display {
 
     /* What nidium has to know before it styles : the states that changed, the sheets of the document. True when it had something. */
     sync() {
-        const sheets = this.sheets;
+        const own = this.sheets;
         let told = false;
 
         if (this.restyled.size > 0) {
@@ -1278,35 +1285,50 @@ class Display {
             told = true;
         }
 
-        if (sheets.changed) {
+        if (own.changed) {
             /*
-                The sheets of the document are others. Most often one was added after the ones that are
-                there (a component that comes with its styles) : it's the only one given, and only what its
-                rules can be about is styled again. Anything else gives them all again.
+                The sheets of the document are others. The ones nidium has and that are still there, in
+                the same order, stay : the others are removed, and the new ones put where they are in the
+                document. Only what the rules of these can be about is then styled again.
             */
-            sheets.changed = false;
+            own.changed = false;
             this.dirty = true;
 
-            const texts = sheets.sheetTexts(), given = this.givenSheets;
-            let kept = given.length <= texts.length ? given.length : -1;
+            const wanted = own.applied(), kept = new Map();
+            let after = 0;
 
-            for (let i = 0; i < kept; i++) {
-                if (given[i] !== texts[i]) {
-                    kept = -1;
+            for (const entry of this.givenSheets) {
+                const index = wanted.indexOf(entry.sheet);
+
+                /* Gone, changed, or now before one it was after */
+                if (index < after || entry.version !== sheets.versionOf(entry.sheet)) {
+                    this.tree.removeSheet(entry.number);
+                    continue;
                 }
+
+                after = index + 1;
+                kept.set(entry.sheet, entry);
             }
 
-            if (kept < 0) {
-                this.tree.clearSheets();
-                kept = 0;
+            const given = new Array(wanted.length);
+            let before = 0;
+
+            for (let i = wanted.length - 1; i >= 0; i--) {
+                const sheet = wanted[i];
+                let entry = kept.get(sheet);
+
+                if (entry === undefined) {
+                    const { text, options } = sheets.given(sheet);
+
+                    options.before = before;
+                    entry = { sheet, version: sheets.versionOf(sheet), number: this.tree.addSheet(text, options) };
+                }
+
+                before = entry.number;
+                given[i] = entry;
             }
 
-            for (let i = kept; i < texts.length; i++) {
-                this.tree.addSheet(texts[i], false);
-            }
-
-            this.givenSheets = texts;
-
+            this.givenSheets = given;
             told = true;
         }
 

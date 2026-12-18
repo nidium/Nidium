@@ -57,14 +57,13 @@ are known again:
 | A class or attribute that selectors read on the element (`.row.on`) | that element, and its children if what they inherit changed | 0.5 ms |
 | A row added at the end | the row | 0.5 to 1 ms |
 | A class of a row, with a `.list:has(.on)` rule in the sheets | the row, and the element the `:has()` is about | 0.8 ms |
-| A stylesheet added after the others | what its rules can be about | 3 ms |
+| A stylesheet added, removed, disabled, or whose text changed | what its rules can be about | 2 to 2.5 ms |
 | A row added first, when a rule uses `+`, `~` or `:nth-child()` on the rows | every row after it, and what they have | 7 ms |
 | A class that selectors read on an ancestor (`.dark .row`, on the body) | the subtree: here every element | 8 ms |
-| A stylesheet removed or changed, a rule changed through the CSSOM | every element: the sheets are given again | 9 ms |
 | The window resized | nothing, unless a media query of the sheets changes its answer or a style uses `vw`/`vh`: then every style | |
 
-Chrome takes the same time for the class of an ancestor (7.7 ms), and less for the stylesheets (2 ms) and for
-the row added first (0.2 ms: it only looks at the rows a rule can be about).
+Chrome takes the same time for the class of an ancestor (7.7 ms) and for the stylesheets (2 to 3 ms), and less
+for the row added first (0.2 ms: it only looks at the rows a rule can be about).
 
 Elements that end up with the same computed values share one style, and what nidium makes of it: a list of
 10,000 identical rows has a handful of styles, and each row costs its box, not a style.
@@ -163,9 +162,9 @@ less when nothing is added or removed between them: search first, then change.
 
 ## Rules of thumb
 
-- Write the stylesheets once, at start; change classes and inline styles afterwards. A `<style>` added after
-  the others is cheap, a sheet that is changed isn't: a CSS-in-JS library that inserts rules in one sheet as
-  components mount (`insertRule()`) styles everything again each time.
+- Write the stylesheets once, at start; change classes and inline styles afterwards. A sheet that comes, goes
+  or changes costs what its rules can be about, which is a walk of the document (2 ms for 15,000 elements):
+  fine when a component mounts, not at each frame.
 - Keep `:nth-child()`, `+` and `~` for small containers, or add at the end of the big ones: a node that comes
   before others makes them all styled again. `:has()` on a parent (`.list:has(.on)`) costs little: what it depends on is followed.
 - Prefer classes used on the element itself (`.item.selected`) over ancestor classes that restyle subtrees

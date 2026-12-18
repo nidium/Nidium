@@ -6,28 +6,30 @@
 
 /*
     The stylesheets of a document, and what a script asks about styles. The styles themselves are
-    computed by nidium (Stylo, in the display tree : see display.js) : nothing here matches a
-    selector nor computes a value.
+    computed by nidium (Stylo, in the display tree : see display.js) : nothing here parses CSS,
+    matches a selector nor computes a value. A sheet is its text, which nidium is given as it is.
 
     What is here is what belongs to HTML : the default stylesheet, the sheets of <style> and
-    <link>, document.styleSheets and adoptedStyleSheets, and getComputedStyle(), which asks who
-    displays the document.
+    <link>, document.styleSheets and adoptedStyleSheets, getComputedStyle(), matchMedia() and
+    CSS.supports(), which ask nidium.
+
+    There are no rule objects (cssRules, insertRule()...) : a script changes the styles of a
+    document with the text of a <style>, with classes, or with the style of an element.
 
     A DocumentStyles belongs to a document, and is its observer : it tells who displays the document
     (its listener) what the document is told, and that the sheets changed.
 */
 
+import DOMException from "./DOMException.js";
 import * as events from "./events.js";
 import * as tree from "./tree.js";
 import * as html from "./html.js";
 import * as documents from "./document.js";
 import * as styles from "./style.js";
-import * as css from "./css.js";
-import * as values from "./cssvalues.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Doc, s_Observer } = tree.symbols;
 const { getAttr } = tree.internals;
-const { s_Disabled } = css.symbols;
+const { Event, EventTarget, finishInterface } = events;
 const { s_URL } = documents.symbols;
 
 const ELEMENT_NODE = 1;
@@ -125,6 +127,201 @@ legend { padding-inline: 2px; }
 /* }}} */
 
 /* {{{ The styles of a document */
+/* {{{ Sheets */
+/*
+    A sheet is a text : nidium parses it when it's given (display.js), with what it imports. What a
+    script sees of it is where it comes from and whether it's applied.
+*/
+const s_Text = Symbol("text");
+const s_Base = Symbol("baseURL");
+const s_Media = Symbol("media");
+const s_Disabled = Symbol("disabled");
+const s_Owner = Symbol("ownerNode");
+const s_Href = Symbol("href");
+const s_Title = Symbol("title");
+const s_Constructed = Symbol("constructed");
+/* Another number when what the sheet is given as changed : its text, its media */
+const s_Version = Symbol("version");
+
+/* What the module asks : |read| gives the text of a sheet from its URL (null if it can't) */
+const hooks = {
+    read(url) {
+        return null;
+    }
+};
+
+class MediaList {
+    constructor() {
+        throw new TypeError("Illegal constructor");
+    }
+
+    get mediaText() {
+        return this[s_Text];
+    }
+
+    set mediaText(value) {
+        this[s_Text] = value === null ? "" : `${value}`.trim();
+        changed(this[s_Owner]);
+    }
+
+    toString() {
+        return this[s_Text];
+    }
+}
+
+class StyleSheet {
+    constructor() {
+        throw new TypeError("Illegal constructor");
+    }
+
+    get type() {
+        return "text/css";
+    }
+
+    get href() {
+        return this[s_Href];
+    }
+
+    get ownerNode() {
+        return this[s_Owner];
+    }
+
+    get parentStyleSheet() {
+        return null;
+    }
+
+    get title() {
+        return this[s_Title];
+    }
+
+    get media() {
+        return this[s_Media];
+    }
+
+    set media(value) {
+        this[s_Media].mediaText = value;
+    }
+
+    get disabled() {
+        return this[s_Disabled];
+    }
+
+    set disabled(value) {
+        value = Boolean(value);
+
+        if (value !== this[s_Disabled]) {
+            this[s_Disabled] = value;
+            changed(this);
+        }
+    }
+}
+
+function initSheet(sheet, text, options) {
+    const media = Object.create(MediaList.prototype);
+
+    media[s_Text] = options.media === undefined || options.media === null ? "" : `${options.media}`.trim();
+    media[s_Owner] = sheet;
+
+    sheet[s_Text] = text;
+    sheet[s_Owner] = options.ownerNode || null;
+    sheet[s_Href] = options.href || null;
+    sheet[s_Title] = options.title || null;
+    sheet[s_Base] = options.baseURL || null;
+    sheet[s_Disabled] = Boolean(options.disabled);
+    sheet[s_Constructed] = false;
+    sheet[s_Media] = media;
+    sheet[s_Version] = 0;
+
+    return sheet;
+}
+
+class CSSStyleSheet extends StyleSheet {
+    constructor(options = {}) {
+        const sheet = initSheet(Object.create(new.target.prototype), "", {
+            media: options && options.media instanceof MediaList ? options.media.mediaText : options && options.media,
+            disabled: options && options.disabled, baseURL: options && options.baseURL
+        });
+
+        sheet[s_Constructed] = true;
+
+        return sheet;
+    }
+
+    get ownerRule() {
+        return null;
+    }
+
+    replaceSync(text) {
+        if (!this[s_Constructed]) {
+            throw new DOMException("Only a sheet made by a script can be replaced", "NotAllowedError");
+        }
+
+        this[s_Text] = `${text}`;
+        changed(this);
+    }
+
+    replace(text) {
+        try {
+            this.replaceSync(text);
+        } catch (e) {
+            return Promise.reject(e);
+        }
+
+        return Promise.resolve(this);
+    }
+}
+
+/* What nidium is given of a sheet : DisplayTree.addSheet(text, options) */
+function given(sheet) {
+    return {
+        text: sheet[s_Text],
+        /* A sheet made by a script imports nothing */
+        options: { url: sheet[s_Base] || "", media: sheet[s_Media][s_Text], importer: sheet[s_Constructed] ? null : hooks.read }
+    };
+}
+
+function versionOf(sheet) {
+    return sheet[s_Version];
+}
+
+/* document.styleSheets : the sheets of the document, read by their index */
+class StyleSheetList {
+    constructor() {
+        throw new TypeError("Illegal constructor");
+    }
+
+    get length() {
+        return this[s_Text]().length;
+    }
+
+    item(index) {
+        const items = this[s_Text]();
+
+        index >>>= 0;
+
+        return index < items.length ? items[index] : null;
+    }
+
+    [Symbol.iterator]() {
+        return this[s_Text]()[Symbol.iterator]();
+    }
+}
+
+const listHandler = {
+    get(target, key, receiver) {
+        if (typeof key == "string" && /^(0|[1-9]\d*)$/.test(key)) {
+            return target[s_Text]()[Number(key)];
+        }
+
+        return Reflect.get(target, key, target);
+    },
+    has(target, key) {
+        return typeof key == "string" && /^(0|[1-9]\d*)$/.test(key) ? Number(key) < target[s_Text]().length
+                                                                    : Reflect.has(target, key);
+    }
+};
+/* }}} */
+
 class DocumentStyles {
     constructor(doc) {
         this.doc = doc;
@@ -137,9 +334,11 @@ class DocumentStyles {
         this.changed = true;
     }
 
-    /* The text of each sheet, as it is now (a script may have changed its rules) */
-    sheetTexts() {
-        return [...this.documentSheets(), ...this.adopted].map((sheet) => textOf(sheet, 0));
+    /* The sheets that style the document, in their order : each once, where it's last */
+    applied() {
+        const list = [...this.documentSheets(), ...this.adopted].filter((sheet) => !sheet[s_Disabled]);
+
+        return list.filter((sheet, index) => list.lastIndexOf(sheet) === index);
     }
 
     documentSheets() {
@@ -268,76 +467,6 @@ class DocumentStyles {
     /* }}} */
 }
 
-/*
-    The rules of a sheet as text. The sheets it imports are a part of it : who styles is given text, and reads
-    no file. Each is in what its rule says of it : a layer, a condition, a media query.
-*/
-function textOf(sheet, depth) {
-    if (depth === 0) {
-        /* Written once, until the sheet changes : the same text is the same sheet for who styles */
-        let known = texts.get(sheet);
-
-        if (known === undefined) {
-            texts.set(sheet, known = writeSheet(sheet, 0));
-        }
-
-        return known;
-    }
-
-    imported.add(sheet);
-
-    return writeSheet(sheet, depth);
-}
-
-/* The text of each sheet that is given as it is, and the sheets that are a part of the text of another */
-let texts = new WeakMap();
-const imported = new WeakSet();
-
-function forgetText(sheet) {
-    if (sheet === null || imported.has(sheet)) {
-        texts = new WeakMap();
-    } else {
-        texts.delete(sheet);
-    }
-}
-
-function writeSheet(sheet, depth) {
-    let text = "";
-
-    for (let i = 0; i < sheet.cssRules.length; i++) {
-        const rule = sheet.cssRules[i];
-
-        if (rule.type !== 3) {
-            text += rule.cssText + "\n";
-            continue;
-        }
-
-        const imported = depth < 8 ? rule.styleSheet : null;
-
-        if (imported === null || imported === undefined) {
-            continue;
-        }
-
-        let inner = textOf(imported, depth + 1);
-
-        if (rule.media.mediaText) {
-            inner = `@media ${rule.media.mediaText} {\n${inner}}\n`;
-        }
-
-        if (rule.supportsText !== null) {
-            inner = `@supports (${rule.supportsText}) {\n${inner}}\n`;
-        }
-
-        if (rule.layerName !== null) {
-            inner = `@layer ${rule.layerName} {\n${inner}}\n`;
-        }
-
-        text += inner;
-    }
-
-    return text;
-}
-
 const all = new Set();
 
 /*
@@ -417,25 +546,22 @@ function sheetOf(element) {
 
     const doc = element[s_Doc];
     const base = doc[s_URL] || null;
+    const options = { ownerNode: element, media: getAttr(element, "media"), title: getAttr(element, "title"), baseURL: base };
 
     if (element[s_Local] === "style") {
         const type = getAttr(element, "type");
 
         if (type === null || type.trim() === "" || type.trim().toLowerCase() === "text/css") {
-            sheet = css.parseSheet(element.textContent, {
-                ownerNode: element, media: getAttr(element, "media"), title: getAttr(element, "title"), baseURL: base
-            });
+            sheet = initSheet(Object.create(CSSStyleSheet.prototype), element.textContent, options);
         }
     } else if (isStyleSheetLink(element)) {
         try {
             const url = new URL(getAttr(element, "href"), base || undefined).href;
-            const text = css.hooks.read(url);
+            const text = hooks.read(url);
 
             if (typeof text == "string") {
-                sheet = css.parseSheet(text, {
-                    ownerNode: element, media: getAttr(element, "media"), title: getAttr(element, "title"),
-                    baseURL: url, href: url
-                });
+                options.baseURL = options.href = url;
+                sheet = initSheet(Object.create(CSSStyleSheet.prototype), text, options);
             }
         } catch (e) {
             sheet = null;
@@ -493,8 +619,10 @@ Object.defineProperty(documents.Document.prototype, "styleSheets", {
         let list = doc[s_SheetOf];
 
         if (list === undefined) {
-            list = doc[s_SheetOf] = css.createList(css.interfaces.StyleSheetList,
-                                                    () => stylesOf(doc).documentSheets());
+            const target = Object.create(StyleSheetList.prototype);
+
+            target[s_Text] = () => stylesOf(doc).documentSheets();
+            list = doc[s_SheetOf] = new Proxy(target, listHandler);
         }
 
         return list;
@@ -511,7 +639,7 @@ Object.defineProperty(documents.Document.prototype, "adoptedStyleSheets", {
             /* An array whose changes are seen */
             list = this[s_Adopted] = new Proxy(own.adopted, {
                 set(target, key, value) {
-                    if (key !== "length" && !(value instanceof css.interfaces.CSSStyleSheet)) {
+                    if (key !== "length" && !(value instanceof CSSStyleSheet)) {
                         throw new TypeError("Not a CSSStyleSheet");
                     }
 
@@ -536,7 +664,7 @@ Object.defineProperty(documents.Document.prototype, "adoptedStyleSheets", {
         const list = Array.from(sheets);
 
         for (const sheet of list) {
-            if (!(sheet instanceof css.interfaces.CSSStyleSheet)) {
+            if (!(sheet instanceof CSSStyleSheet)) {
                 throw new TypeError("Not a CSSStyleSheet");
             }
         }
@@ -548,10 +676,9 @@ Object.defineProperty(documents.Document.prototype, "adoptedStyleSheets", {
     enumerable: true, configurable: true
 });
 
-/* A sheet changed : the documents that use it compute their styles again */
-
-css.hooks.changed = (sheet) => {
-    forgetText(sheet);
+/* A sheet changed : the documents give their sheets again, and this one is another one for who styles */
+function changed(sheet) {
+    sheet[s_Version]++;
 
     for (const ref of all) {
         const found = ref.deref();
@@ -562,14 +689,44 @@ css.hooks.changed = (sheet) => {
             found.reset();
         }
     }
-};
+}
 /* }}} */
+/* }}} */
+
+/* {{{ What is asked to who displays the document */
+/*
+    |computed| : (element, name, pseudo) gives the computed value of a property, "" for one it doesn't
+    have. |pseudo| : of a pseudo-element of the element ("before"), null for the element.
+    |matchMedia| : (queries) tells whether media queries are true of the window.
+*/
+const display = {
+    computed: null,
+    matchMedia: null
+};
+
+function setDisplay(computed, matchMedia) {
+    display.computed = computed;
+    display.matchMedia = matchMedia;
+}
 /* }}} */
 
 /* {{{ getComputedStyle() */
-const computedNames = [...values.longhands.keys()].sort();
+/*
+    The value of a property in a style of display.js (Display.styleOf()) : the initial one when the
+    element has no style yet
+*/
+const initials = {
+    "backdrop-filter": "none", "background-color": "rgba(0, 0, 0, 0)", "background-image": "none",
+    "background-size": "auto", "background-position": "0% 0%", "background-repeat": "repeat",
+    "background-origin": "padding-box", "background-clip": "border-box", "border-top-left-radius": "0px",
+    "box-shadow": "none", "caret-color": "auto", "direction": "ltr", "font-family": "system-ui", "font-style": "normal",
+    "font-weight": "400", "letter-spacing": "normal", "line-clamp": "none", "line-height": "normal",
+    "object-fit": "fill", "object-position": "50% 50%", "outline-offset": "0px", "outline-style": "none",
+    "overflow-x": "visible", "overflow-y": "visible", "text-align": "start", "text-overflow": "clip",
+    "text-shadow": "none", "text-transform": "none", "visibility": "visible", "white-space": "normal",
+    "word-spacing": "0px", "cursor": "auto", "opacity": "1"
+};
 
-/* The value of a longhand in a computed style : the initial one when nothing set it */
 function valueOf(style, name) {
     let value = style.values[name];
 
@@ -594,29 +751,21 @@ function valueOf(style, name) {
         case "outline-color": case "text-decoration-color": case "-webkit-text-fill-color":
             return style.inh.color;
         case "border-top-width": case "border-right-width": case "border-bottom-width": case "border-left-width":
-        case "outline-width":
+        case "outline-width": case "padding-top": case "padding-right": case "padding-bottom": case "padding-left":
             return "0px";
+        case "border-top-style": case "border-right-style": case "border-bottom-style": case "border-left-style":
+            return "none";
     }
 
-    const property = values.longhands.get(name);
-
-    return property === undefined ? "" : property.initial;
+    return initials[name] || "";
 }
 
 const knownPseudoElements = new Set(["before", "after", "first-line", "first-letter", "marker", "placeholder",
                                      "selection", "backdrop", "file-selector-button", "details-content",
                                      "target-text", "spelling-error", "grammar-error", "checkmark", "picker-icon"]);
 
-/*
-    Who answers getComputedStyle() : (element, name, pseudo) gives the computed value of a longhand or
-    of a custom property, "" for one it doesn't have. |pseudo| : of a pseudo-element of the element
-    ("before"), null for the element. Given by who displays the document.
-*/
-let computedBy = null;
-
-function setComputed(fn) {
-    computedBy = fn;
-}
+/* The names a computed style lists : the longhands nidium has */
+let computedNames = null;
 
 function getComputedStyle(element, pseudo = null) {
     if (arguments.length < 1 || element === null || typeof element != "object" || element[s_NodeType] !== ELEMENT_NODE) {
@@ -637,36 +786,189 @@ function getComputedStyle(element, pseudo = null) {
         pseudoName = match[1].toLowerCase();
     }
 
-    const lookup = (name) => {
-        /* An element that isn't in a document that is displayed has no style */
-        if (computedBy === null || !element.isConnected) {
-            return "";
-        }
+    if (computedNames === null) {
+        computedNames = typeof DisplayTree == "function" ? DisplayTree.longhands() : [];
+    }
 
-        if (name.charCodeAt(0) == 0x2d && name.charCodeAt(1) == 0x2d) {
-            return computedBy(element, name, pseudoName);
-        }
-
-        const asked = (longhand) => {
-            const value = computedBy(element, longhand, pseudoName);
-
-            if (value !== "") {
-                return value;
-            }
-
-            /* A property who styles doesn't have */
-            const property = values.longhands.get(longhand);
-
-            return property === undefined ? "" : property.initial;
-        };
-
-        name = values.aliases.get(name) || name;
-
-        return values.shorthands.has(name) ? values.serializeShorthand(name, asked) : asked(name);
-    };
+    /* An element that isn't in a document that is displayed has no style */
+    const lookup = (name) => (display.computed === null || !element.isConnected ? "" : display.computed(element, name, pseudoName));
 
     return styles.createComputedStyle(lookup, computedNames);
 }
 /* }}} */
 
-export { setComputed, defaultSheetText, stylesOf, getComputedStyle, valueOf };
+/* {{{ Media queries */
+const s_Query = Symbol("query");
+const s_Matches = Symbol("matches");
+
+function matches(query) {
+    return display.matchMedia !== null && display.matchMedia(query);
+}
+
+/* What window.matchMedia() returns : updateMediaQueryLists() fires "change" when the answer is another one */
+class MediaQueryList extends EventTarget {
+    constructor() {
+        throw new TypeError("Illegal constructor");
+    }
+
+    get media() {
+        return this[s_Query];
+    }
+
+    get matches() {
+        return matches(this[s_Query]);
+    }
+
+    addListener(listener) {
+        this.addEventListener("change", listener);
+    }
+
+    removeListener(listener) {
+        this.removeEventListener("change", listener);
+    }
+}
+
+const eventHandlers = new WeakMap();
+
+Object.defineProperty(MediaQueryList.prototype, "onchange", {
+    get() {
+        return eventHandlers.get(this) || null;
+    },
+    set(value) {
+        const previous = eventHandlers.get(this);
+
+        if (previous) {
+            this.removeEventListener("change", previous);
+        }
+
+        if (typeof value == "function") {
+            eventHandlers.set(this, value);
+            this.addEventListener("change", value);
+        } else {
+            eventHandlers.delete(this);
+        }
+    },
+    enumerable: true, configurable: true
+});
+
+class MediaQueryListEvent extends Event {
+    constructor(type, init = {}) {
+        super(type, init);
+
+        this[s_Query] = init && init.media !== undefined ? `${init.media}` : "";
+        this[s_Matches] = Boolean(init && init.matches);
+    }
+
+    get media() {
+        return this[s_Query];
+    }
+
+    get matches() {
+        return this[s_Matches];
+    }
+}
+
+/* The lists that have listeners must stay alive, the others are only reached while a script has them */
+const queryLists = new Set();
+
+function createMediaQueryList(query) {
+    const list = Reflect.construct(EventTarget, [], MediaQueryList);
+
+    list[s_Query] = `${query}`.trim();
+    list[s_Matches] = matches(list[s_Query]);
+    queryLists.add(new WeakRef(list));
+
+    return list;
+}
+
+/* The window changed (its size...) : tells the lists whose answer isn't the same anymore */
+function updateMediaQueryLists() {
+    for (const ref of queryLists) {
+        const list = ref.deref();
+
+        if (list === undefined) {
+            queryLists.delete(ref);
+            continue;
+        }
+
+        const now = matches(list[s_Query]);
+
+        if (now !== list[s_Matches]) {
+            list[s_Matches] = now;
+            list.dispatchEvent(new MediaQueryListEvent("change", { media: list[s_Query], matches: now }));
+        }
+    }
+}
+/* }}} */
+
+/* {{{ The CSS namespace */
+const reIdent = /[\0-\x1f\x7f]|^-?\d|^-$|[^\w\-\u0080-￿]/;
+
+/* https://drafts.csswg.org/cssom/#serialize-an-identifier */
+function escapeIdent(text) {
+    text = `${text}`;
+
+    if (!reIdent.test(text)) {
+        return text;
+    }
+
+    let result = "";
+
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+
+        if (c == 0) {
+            result += "�";
+        } else if (c <= 0x1f || c == 0x7f || (c >= 0x30 && c <= 0x39 && (i == 0 || (i == 1 && text[0] === "-")))) {
+            result += "\\" + c.toString(16) + " ";
+        } else if (i == 0 && c == 0x2d && text.length == 1) {
+            result += "\\-";
+        } else if (c >= 0x80 || c == 0x2d || c == 0x5f || (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a)
+                   || (c >= 0x61 && c <= 0x7a)) {
+            result += text[i];
+        } else {
+            result += "\\" + text[i];
+        }
+    }
+
+    return result;
+}
+
+const CSS = Object.create(Object.prototype, {
+    [Symbol.toStringTag]: { value: "CSS", configurable: true }
+});
+
+function namespaceFunction(name, fn) {
+    Object.defineProperty(CSS, name, { value: fn, writable: true, enumerable: true, configurable: true });
+}
+
+namespaceFunction("escape", function escape(ident) {
+    if (arguments.length < 1) {
+        throw new TypeError("CSS.escape: 1 argument required");
+    }
+
+    return escapeIdent(ident);
+});
+
+namespaceFunction("supports", function supports(property, value) {
+    if (arguments.length < 1) {
+        throw new TypeError("CSS.supports: 1 argument required");
+    }
+
+    if (typeof DisplayTree != "function") {
+        return false;
+    }
+
+    /* A property and a value, or a condition as @supports has it (a declaration alone needs no parentheses) */
+    return DisplayTree.supports(arguments.length >= 2 ? `(${`${property}`.trim()}: ${`${value}`.trim()})` : `${property}`.trim());
+});
+/* }}} */
+
+for (const [name, cls] of Object.entries({ StyleSheetList, MediaList, MediaQueryList, MediaQueryListEvent, StyleSheet, CSSStyleSheet })) {
+    finishInterface(cls, name);
+}
+
+const interfaces = { CSS, StyleSheetList, MediaList, MediaQueryList, MediaQueryListEvent, StyleSheet, CSSStyleSheet };
+
+export { interfaces, hooks, setDisplay, defaultSheetText, stylesOf, getComputedStyle, valueOf, given, versionOf,
+    createMediaQueryList, updateMediaQueryLists };

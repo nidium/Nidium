@@ -8,12 +8,13 @@
     CSSStyleDeclaration (https://drafts.csswg.org/cssom) : a list of
     declarations, the "style" attribute of an element when it has an owner.
     The declarations are kept as they are written : what they mean (the
-    shorthands, the values) is the business of what computes the styles.
+    shorthands, the values) is the business of what computes the styles,
+    which is asked for the value of a property that isn't declared under
+    its name (DisplayTree.declared()).
 */
 
 import DOMException from "./DOMException.js";
 import * as tree from "./tree.js";
-import * as values from "./cssvalues.js";
 
 const { getAttr, setAttr } = tree.internals;
 
@@ -252,43 +253,14 @@ function writable(style) {
 /*
     The value of a property that isn't declared under its name : a longhand
     set by a shorthand ("margin-top" of "margin: 1px"), or a shorthand when
-    all its longhands are set
+    all its longhands are set. Nidium knows what the declarations mean.
 */
 function derivedValue(declarations, name) {
-    if (values.isShorthand(name)) {
-        return values.serializeShorthand(values.aliases.get(name) || name, (longhand) => {
-            const index = find(declarations, longhand);
-
-            return index != -1 ? declarations[index].value : longhandValue(declarations, longhand);
-        });
+    if (declarations.length == 0 || typeof DisplayTree != "function") {
+        return "";
     }
 
-    return longhandValue(declarations, values.aliases.get(name) || name);
-}
-
-function longhandValue(declarations, name) {
-    for (let i = declarations.length - 1; i >= 0; i--) {
-        const declaration = declarations[i];
-
-        if (declaration.name === name) {
-            return declaration.value;
-        }
-
-        if (declaration.name.charCodeAt(1) != 0x2d && (values.isShorthand(declaration.name)
-                                                      || values.aliases.has(declaration.name))) {
-            const longhands = [];
-
-            if (values.expand(declaration.name, declaration.value, longhands)) {
-                for (let j = 0; j < longhands.length; j += 2) {
-                    if (longhands[j] === name) {
-                        return longhands[j + 1];
-                    }
-                }
-            }
-        }
-    }
-
-    return "";
+    return DisplayTree.declared(serialize(declarations), name);
 }
 
 function propertyName(name) {
@@ -458,15 +430,6 @@ function createStyle(owner, notify = null) {
     return style;
 }
 
-/* The style of a rule : |notify| is called when a script changes it */
-function createRuleStyle(declarations, notify) {
-    const style = createStyle(null, notify);
-
-    style[s_Declarations] = declarations;
-
-    return style;
-}
-
 /* What getComputedStyle() returns : |lookup| gives the value of a property when it's asked */
 function createComputedStyle(lookup, names) {
     const style = createStyle(null);
@@ -498,5 +461,4 @@ function inlineStyle(cls) {
 
 const symbols = { s_Style, s_Declarations };
 
-export { CSSStyleDeclaration, inlineStyle, parseDeclarations, supported, createRuleStyle, createComputedStyle,
-    symbols };
+export { CSSStyleDeclaration, inlineStyle, parseDeclarations, supported, createComputedStyle, symbols };

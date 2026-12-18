@@ -163,8 +163,9 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
     0.9 us where there is no JIT; `div:nth-child(2n+1)` 10.8 and 4.0 us, 210 and 4.1 without JIT. `matches()`,
     `closest()` and `querySelector()` take the same either way with the JIT (0.05 us), and eight to fifteen times
     less through Stylo without it.
-  - `css.js` and `cssvalues.js`: the stylesheets are parsed twice, here for the objects scripts see (CSSOM) and by
-    Stylo. To be asked to Stylo.
+  - What `paint.js` still reads of computed values (the lists of `background-*`, the gradients, the shadows): a few
+    functions that split a value and read an `rgb()`, which go with the canvases of `display.js` when nidium
+    paints what they do.
   - The nodes of the DOM themselves (`tree.js`, `style.js`): what is left to JS is most of the time of a document where
     there is no JIT (5,000 elements moved: 66 ms of script a frame, the display tree alone takes 2).
   - Elements that all move at each frame cost more than in Chrome: 1,000 of them 45% of a core at 60 Hz, 34% in
@@ -180,9 +181,8 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   - A node added before others is slow when a rule uses `+`, `~` or `:nth-child()`: every sibling after it is
     styled again with what it has (7 ms for 5,000 rows, 0.2 ms in Chrome). It's what Firefox does too
     (`children_changed()` in the host follows its flags); Chrome only looks at what a rule can be about.
-  - A stylesheet that is changed (`insertRule()`, the text of a `<style>`) gives every sheet to Stylo again and
-    styles every element (9 ms for 15,000). Only one added after the others is given alone (3 ms). Each sheet could
-    be a sheet of Stylo that is replaced alone. The CSSOM itself (`css.js`) writes a sheet back as text each time.
+  - A stylesheet that comes, goes or changes walks the document to find what its rules are about (2 to 2.5 ms for
+    15,000 elements, as in Chrome): fine for a component that mounts, not for a sheet written at each frame.
 - **An application at rest still wakes up** (found 2026-12-17). Nothing is drawn and no JavaScript runs, but the
   loop asks the system for its events: at each refresh of the display on macOS (0.7% of a core of an Apple Silicon
   Mac, where Electron is at 0.0%), every 8 ms on Linux (0.45% of a core in the virtual machine, 126 context

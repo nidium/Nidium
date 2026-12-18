@@ -19,7 +19,6 @@ import * as documents from "./document.js";
 import * as style from "./style.js";
 import * as windows from "./window.js";
 import * as markup from "./markup.js";
-import * as css from "./css.js";
 import * as sheets from "./stylesheets.js";
 import * as display from "./display.js";
 /* Times what the two above do, when nidium is asked for a profile */
@@ -170,20 +169,12 @@ function install() {
 
     expose("CSSStyleDeclaration", style.CSSStyleDeclaration);
 
-    for (const name of Object.keys(css.interfaces)) {
-        expose(name, css.interfaces[name]);
+    for (const name of Object.keys(sheets.interfaces)) {
+        expose(name, sheets.interfaces[name]);
     }
 
-    /* What media queries and the lengths relative to the window are computed with */
-    const nativeWindow = globalThis;
-
-    css.hooks.environment = () => ({
-        width: Number(nativeWindow.innerWidth) || 0, height: Number(nativeWindow.innerHeight) || 0,
-        resolution: Number(nativeWindow.devicePixelRatio) || 1, dark: false
-    });
-
     /* The sheets of <link> and @import : only the files of the application */
-    css.hooks.read = (url) => {
+    sheets.hooks.read = (url) => {
         const location = URL.parse(url);
 
         if (location === null || location.protocol !== "file:" || typeof File != "function") {
@@ -205,7 +196,7 @@ function install() {
             throw new TypeError("matchMedia: 1 argument required");
         }
 
-        return css.createMediaQueryList(query);
+        return sheets.createMediaQueryList(query);
     });
     expose("document", main);
 

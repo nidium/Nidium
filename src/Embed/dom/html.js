@@ -17,7 +17,6 @@ import * as tree from "./tree.js";
 import * as style from "./style.js";
 import * as focusing from "./focus.js";
 import * as images from "./images.js";
-import * as values from "./cssvalues.js";
 import * as media from "./media.js";
 import * as uievents from "./uievents.js";
 
@@ -995,6 +994,37 @@ const contextFonts = {
     "ui-rounded": "Helvetica Neue"
 };
 
+/* What a "font" of CSS says, as nidium reads it : null for what isn't one. Asked once per text. */
+const contextFontTexts = new Map();
+
+function fontOf(value) {
+    let font = contextFontTexts.get(value);
+
+    if (font !== undefined) {
+        return font;
+    }
+
+    const text = `font: ${value}`;
+
+    font = null;
+
+    if (!value.includes(";") && typeof DisplayTree == "function" && DisplayTree.declared(text, "font-size") !== "") {
+        font = {};
+
+        for (const name of ["font-size", "font-family", "font-weight", "font-style"]) {
+            font[name] = DisplayTree.declared(text, name);
+        }
+    }
+
+    if (contextFontTexts.size >= 256) {
+        contextFontTexts.clear();
+    }
+
+    contextFontTexts.set(value, font);
+
+    return font;
+}
+
 /* The size of a font of CSS in pixels : undefined for what isn't known without an element */
 function fontPixels(size) {
     const match = /^([0-9.]+)(px|pt|pc|in|cm|mm|q|em|rem)?$/i.exec(size);
@@ -1025,23 +1055,18 @@ function completeContext2D(cls) {
                 return this.fontText || "10px sans-serif";
             },
             set(value) {
-                const parts = [];
-
                 value = String(value);
 
-                if (!values.expand("font", value, parts)) {
+                const font = fontOf(value);
+
+                if (font === null) {
                     /* Not a font : it stays what it was */
                     return;
                 }
 
-                const font = {};
-
-                for (let i = 0; i < parts.length; i += 2) {
-                    font[parts[i]] = parts[i + 1];
-                }
-
                 const size = fontPixels(font["font-size"]);
-                const family = values.split(font["font-family"], ",")[0].trim().replace(/^(["'])(.*)\1$/, "$2");
+                const first = /^\s*(?:"([^"]*)"|'([^']*)'|([^,]*))/.exec(font["font-family"]);
+                const family = (first[1] || first[2] || first[3] || "").trim();
                 const weight = font["font-weight"];
                 const bold = weight === "bold" || weight === "bolder" || Number(weight) >= 600;
 
