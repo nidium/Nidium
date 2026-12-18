@@ -101,11 +101,14 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - CI (`.github/workflows/build.yml`, GitHub Actions: the repository is public, so its hosted runners are
   free and without a limit of minutes, the Apple Silicon ones included; 20 jobs at once, 5 of macOS): each
   push to master, each pull request (but the ones that only change markdown or `docs/`) and each tag
-  `v*` builds the `release` preset with `-DNIDIUM_EMBED=ON` on `macos-26` (arm64) and `ubuntu-26.04`
-  (x86_64), runs the suites of the server that need no tests server and the native module of the tests,
-  `tests/dom/run.sh interact` under Xvfb on Linux (nothing runs the frontend on macOS there yet), packages
-  with `tools/package.py --from bin`, and runs the server that was packaged (stripped, hardened): the
-  `.dmg`, the `.run` and the `.tar.gz` of the server are the artifacts of the run (14 days; 90 for a tag).
+  `v*` builds the `release` preset with `-DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF` on `macos-26` (arm64) and
+  `ubuntu-26.04` (x86_64). Only the frontend: nidium-server is neither built nor released there (decided
+  2026-12-18; `tools/package.py server` still makes its package by hand). The frontend runs the suites
+  that need no tests server, `Paragraph.js`, `Layout.js` and the native module of the tests (one suite
+  per process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS, which no runner
+  ran yet), and `tests/dom/run.sh interact` on Linux; it's packaged with `tools/package.py frontend
+  --from bin`, and what was packaged (stripped, hardened) runs two suites again: the `.dmg` and the
+  `.run` are the artifacts of the run (14 days; 90 for a tag).
   For a tag, or a run started by hand with `sign`, the packages of macOS are signed and notarized with
   the secrets of the repository (`MACOS_CERTIFICATE`, the `.p12` in base64, `MACOS_CERTIFICATE_PASSWORD`,
   `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER`: the top of the file says what each
