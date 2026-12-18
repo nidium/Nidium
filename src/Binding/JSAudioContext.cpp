@@ -474,10 +474,17 @@ bool JSAudioContext::createContext()
         With ctypes, as the main context has: a node that plays what a library gives (a decoder,
         a synthesizer) asks it for each block from here, without going through the main thread
     */
-    if (!JS::InitRealmStandardClasses(m_JsTcx) || !JS::InitCTypesClass(m_JsTcx, global)) {
+    if (!JS::InitRealmStandardClasses(m_JsTcx)) {
         fprintf(stderr, "Failed to init std class");
         return false;
     }
+#ifdef JS_HAS_CTYPES
+    /* An engine without it (iOS) has no ctypes */
+    if (!JS::InitCTypesClass(m_JsTcx, global)) {
+        fprintf(stderr, "Failed to init ctypes");
+        return false;
+    }
+#endif
     JS_FireOnNewGlobalObject(m_JsTcx, global);
     JSConsole::RegisterObject(m_JsTcx);
     JSAudioNodeThreaded::RegisterObject(m_JsTcx);

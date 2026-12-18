@@ -5,7 +5,13 @@
 */
 
 // SkPngEncoder implemented with CoreGraphics rather than libpng
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX
 #include <ApplicationServices/ApplicationServices.h>
+#else
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
+#endif
 
 #include "include/core/SkBitmap.h"
 #include "include/core/SkColorSpace.h"

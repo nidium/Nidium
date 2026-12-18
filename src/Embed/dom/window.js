@@ -236,6 +236,11 @@ function install(doc) {
         globalThis[name] = EventTarget.prototype[name];
     }
 
+    /* What the system covers at the edges of the window changed : window.safeAreaInsets has it */
+    listen.call(globalThis, "safeareachange", () => {
+        fire(globalThis, new Event("safeareachange"));
+    });
+
     globalThis._onfocus = () => {
         fire(globalThis, new Event("focus"));
     };

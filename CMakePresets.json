@@ -40,6 +40,35 @@
             }
         },
         {
+            "name": "ios-sim",
+            "displayName": "iOS simulator",
+            "description": "The frontend for the simulator of iOS (arm64), in build/ios-sim, with its own dependencies in build/deps-ios-sim. The application is in bin-ios-sim/",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/ios-sim",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_SYSTEM_NAME": "iOS",
+                "CMAKE_OSX_SYSROOT": "iphonesimulator",
+                "CMAKE_OSX_ARCHITECTURES": "arm64",
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "18.0",
+                "NIDIUM_DEPS_DIR": "${sourceDir}/build/deps-ios-sim",
+                "NIDIUM_BIN_DIR": "${sourceDir}/bin-ios-sim"
+            }
+        },
+        {
+            "name": "ios",
+            "displayName": "iOS",
+            "description": "The frontend for iOS devices (arm64), in build/ios, with its own dependencies in build/deps-ios. The application is in bin-ios/",
+            "inherits": "ios-sim",
+            "binaryDir": "${sourceDir}/build/ios",
+            "cacheVariables": {
+                "CMAKE_OSX_SYSROOT": "iphoneos",
+                "NIDIUM_DEPS_DIR": "${sourceDir}/build/deps-ios",
+                "NIDIUM_BIN_DIR": "${sourceDir}/bin-ios"
+            }
+        },
+        {
             "name": "sanitize-frontend",
             "displayName": "Sanitizers (frontend)",
             "description": "nidium.app with the address and undefined behavior sanitizers, in build/sanitize-frontend (executable in bin-sanitize/). Builds a second Skia, with the address sanitizer",
@@ -57,6 +86,8 @@
         { "name": "debug", "configurePreset": "debug" },
         { "name": "server", "configurePreset": "server" },
         { "name": "sanitize", "configurePreset": "sanitize" },
-        { "name": "sanitize-frontend", "configurePreset": "sanitize-frontend" }
+        { "name": "sanitize-frontend", "configurePreset": "sanitize-frontend" },
+        { "name": "ios-sim", "configurePreset": "ios-sim" },
+        { "name": "ios", "configurePreset": "ios" }
     ]
 }

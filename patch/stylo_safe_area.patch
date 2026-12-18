@@ -1,0 +1,21 @@
+--- a/style/device/servo.rs	2026-12-18 18:53:40
++++ b/style/device/servo.rs	2026-12-18 18:53:40
+@@ -100,6 +100,9 @@
+     /// The union of the capabilities of all pointer inputs
+     #[ignore_malloc_size_of = "Pure stack type"]
+     pub all_pointer_capabilities: PointerCapabilities,
++    /// What the system covers at the edges of the viewport (env(safe-area-inset-*)), in CSS pixels
++    #[ignore_malloc_size_of = "Pure stack type"]
++    pub safe_area_insets: SideOffsets2D<f32, CSSPixel>,
+ }
+ 
+ impl Device {
+@@ -561,7 +564,7 @@
+ 
+     /// Returns safe area insets
+     pub fn safe_area_insets(&self) -> SideOffsets2D<f32, CSSPixel> {
+-        SideOffsets2D::zero()
++        self.extra.media_data.safe_area_insets
+     }
+ 
+     /// Returns true if the given MIME type is supported

@@ -129,6 +129,21 @@ The other ones have a fixed answer: `prefers-color-scheme` is `light`, `prefers-
 
 From a script, use [`matchMedia()`](../../api/dom/mediaquerylist.md).
 
+## The edges of the screen
+
+On a phone the system covers parts of the window: the status bar, the camera, the bar to go home.
+`env(safe-area-inset-top)`, `-right`, `-bottom` and `-left` give their sizes, and change when the phone is turned.
+They are `0` on a desktop. A script reads the same values in
+[`window.safeAreaInsets`](../../api/window.md#safeareainsets), and is told when they change by the
+`safeareachange` event.
+
+```css
+body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+```
+
 ## Changing styles from a script
 
 ```js

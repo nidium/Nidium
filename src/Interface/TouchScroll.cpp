@@ -82,6 +82,8 @@ void TouchScroll::finger(Finger what, uint64_t id, double x, double y)
             return;
         }
 
+        m_AwaitMomentum = false;
+
         /* SDL sends the press before the finger : m_Swallow says it was on what moved */
         if (m_Momentum) {
             this->stopMomentum();
@@ -108,8 +110,8 @@ void TouchScroll::finger(Finger what, uint64_t id, double x, double y)
         m_Samples.pop_front();
     }
 
-    if (what == kUp) {
-        this->release();
+    if (what == kUp || what == kCancel) {
+        this->release(what == kCancel);
         return;
     }
 
@@ -208,7 +210,7 @@ void TouchScroll::scrollTo(double x, double y)
     }
 }
 
-void TouchScroll::release()
+void TouchScroll::release(bool cancelled)
 {
     State state = m_State;
 
@@ -221,12 +223,26 @@ void TouchScroll::release()
     }
 
     if (state != kScrolling && state != kDeciding) {
+        /* A drag, or a press : what the system would make go on is nothing */
+        if (m_SystemMomentum) {
+            m_UI->stopSystemMomentum();
+        }
         return;
     }
 
     this->send(0, 0, InputEvent::kScrollState_end, InputEvent::kScrollFlag_Gesture);
 
-    if (state != kScrolling || m_Samples.size() < 2) {
+    if (m_SystemMomentum) {
+        /* What the system says next (momentum()) is what goes on */
+        m_AwaitMomentum = state == kScrolling && !cancelled;
+
+        if (!m_AwaitMomentum) {
+            m_UI->stopSystemMomentum();
+        }
+        return;
+    }
+
+    if (state != kScrolling || cancelled || m_Samples.size() < 2) {
         return;
     }
 
@@ -252,6 +268,58 @@ void TouchScroll::release()
 
 void TouchScroll::stopMomentum()
 {
+    m_AwaitMomentum = false;
+
+    if (!m_Momentum) {
+        return;
+    }
+
+    m_Momentum = false;
+    this->send(0, 0, InputEvent::kScrollState_end,
+               InputEvent::kScrollFlag_Gesture | InputEvent::kScrollFlag_Momentum);
+
+    if (m_SystemMomentum) {
+        /* The end of what scrolls, or a finger came down : the system stops too */
+        m_UI->stopSystemMomentum();
+    }
+}
+
+void TouchScroll::momentum(double dx, double dy)
+{
+    if (!m_AwaitMomentum && !m_Momentum) {
+        return;
+    }
+
+    Frontend::Context *ctx = m_UI->getNidiumContext();
+
+    if (!ctx) {
+        return;
+    }
+
+    m_AwaitMomentum = false;
+    m_Momentum      = true;
+
+    Graphics::CanvasHandler *target = ctx->getInputHandler()->getCurrentScrollHandler();
+
+    /* Along the axis of the gesture */
+    dx = m_Vertical ? 0 : dx;
+    dy = m_Vertical ? dy : 0;
+
+    if (!target || !target->canScrollBy(dx, dy)) {
+        this->stopMomentum();
+        return;
+    }
+
+    if (dx != 0 || dy != 0) {
+        this->send(dx, dy, InputEvent::kScrollState_move,
+                   InputEvent::kScrollFlag_Gesture | InputEvent::kScrollFlag_Momentum);
+    }
+}
+
+void TouchScroll::momentumEnded()
+{
+    m_AwaitMomentum = false;
+
     if (!m_Momentum) {
         return;
     }
@@ -267,7 +335,8 @@ void TouchScroll::tick()
         this->decide();
     }
 
-    if (!m_Momentum) {
+    /* The system's goes on by itself */
+    if (!m_Momentum || m_SystemMomentum) {
         return;
     }
 

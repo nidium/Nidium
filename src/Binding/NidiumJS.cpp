@@ -16,11 +16,17 @@
 #include <sys/types.h>
 #include <pthread.h>
 
+#include <algorithm>
+#include <condition_variable>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 
 
 #include "Binding/JSApi.h"
+#include "js/HelperThreadAPI.h"
 
 
 #include "Binding/JSSocket.h"
@@ -424,7 +430,10 @@ JSObject *NidiumJS::CreateJSGlobal(JSContext *cx, NidiumJS *njs)
     JSAutoRealm ac(cx, glob);
 
     JS::InitRealmStandardClasses(cx);
+#ifdef JS_HAS_CTYPES
+    /* An engine without it (iOS, where nothing loads a library) has no ctypes */
     JS::InitCTypesClass(cx, glob);
+#endif
 
     JSGlobal::RegisterObject(cx, glob, njs);
 
@@ -452,6 +461,19 @@ JSContext *NidiumJS::CreateJSContext(NidiumJS *njs, void *data, JSRuntime *paren
 #endif
 
     JS_SetNativeStackQuota(cx, stackSize);
+
+#ifdef ENABLE_PORTABLE_BASELINE_INTERP
+    /*
+        An engine without JIT (NIDIUM_JS_PBL, iOS) : what is called often is run by its portable
+        baseline interpreter, which keeps the inline caches. It's off unless asked.
+        NIDIUM_NO_PBL=1 leaves everything to the interpreter, to compare.
+    */
+    if (!getenv("NIDIUM_NO_PBL")) {
+        JS_SetGlobalJitCompilerOption(
+            cx, JSJITCOMPILER_PORTABLE_BASELINE_ENABLE, 1);
+    }
+#endif
+
     // Let the hooks of a Debugger call the functions of its debuggee
     JS::ContextOptionsRef(cx).setThrowOnDebuggeeWouldRun(false);
     JS_SetGCParameter(cx, JSGC_MAX_BYTES, 0xffffffff);
@@ -496,6 +518,94 @@ void NidiumJS::DestroyJSContext(JSContext *cx)
 }
 
 
+// {{{ Helper threads
+/*
+    The threads the engine does its work in the background with (parsing,
+    collections, compilations) are nidium's, not the pool of the engine : its
+    threads ask for a stack of 2 MB minus 8 KB, which iOS refuses (a stack is a
+    whole number of its pages, of 16 KB), and Gecko gives its own threads too.
+    The engine calls Dispatch() with its lock held : the task is only queued.
+*/
+class HelperThreadPool
+{
+public:
+    static void Start()
+    {
+        unsigned count = std::max(2u, std::thread::hardware_concurrency());
+
+        for (unsigned i = 0; i < count; i++) {
+            pthread_attr_t attrs;
+            pthread_t thread;
+
+            pthread_attr_init(&attrs);
+            pthread_attr_setstacksize(&attrs, kStackSize);
+
+            if (pthread_create(&thread, &attrs, HelperThreadPool::Run, nullptr) == 0) {
+                pthread_detach(thread);
+            } else {
+                count = i;
+            }
+
+            pthread_attr_destroy(&attrs);
+        }
+
+        if (count > 0) {
+            JS::SetHelperThreadTaskCallback(HelperThreadPool::Dispatch, count, kStackSize);
+        }
+    }
+
+private:
+    /* A whole number of pages, whatever their size */
+    static const size_t kStackSize = 2048 * 1024;
+
+    static std::mutex &Lock()
+    {
+        static std::mutex lock;
+        return lock;
+    }
+    static std::condition_variable &Waiting()
+    {
+        static std::condition_variable waiting;
+        return waiting;
+    }
+    static std::deque<JS::HelperThreadTask *> &Tasks()
+    {
+        static std::deque<JS::HelperThreadTask *> tasks;
+        return tasks;
+    }
+
+    static void Dispatch(JS::HelperThreadTask *task)
+    {
+        {
+            std::lock_guard<std::mutex> lock(Lock());
+            Tasks().push_back(task);
+        }
+        Waiting().notify_one();
+    }
+
+    static void *Run(void *arg)
+    {
+#ifdef __APPLE__
+        pthread_setname_np("JS Helper");
+#else
+        pthread_setname_np(pthread_self(), "JS Helper");
+#endif
+        for (;;) {
+            JS::HelperThreadTask *task;
+            {
+                std::unique_lock<std::mutex> lock(Lock());
+                Waiting().wait(lock, [] { return !Tasks().empty(); });
+                task = Tasks().front();
+                Tasks().pop_front();
+            }
+            JS::RunHelperThreadTask(task);
+        }
+
+        return nullptr;
+    }
+};
+// }}}
+
 void NidiumJS::Init()
 {
     static bool _alreadyInit = false;
@@ -514,6 +624,10 @@ void NidiumJS::Init()
             fprintf(stderr, "Failed to init JSAPI (JS_Init())\n");
             return;
         }
+
+        /* Before the first context, which starts them */
+        HelperThreadPool::Start();
+
         _alreadyInit = true;
     }
 }

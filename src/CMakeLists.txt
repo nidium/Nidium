@@ -15,7 +15,9 @@
 
 set(third_party ${CMAKE_SOURCE_DIR}/third-party)
 
-if(APPLE)
+if(NIDIUM_IOS)
+    set(platform ios)
+elseif(APPLE)
     set(platform mac)
 else()
     set(platform linux)
@@ -66,7 +68,6 @@ set(core_sources
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
     Binding/JSModuleLoader.cpp
-    Binding/JSNFS.cpp
     Binding/JSOS.cpp
     Binding/JSProcess.cpp
     Binding/JSWeb.cpp
@@ -123,7 +124,9 @@ function(nidium_core target product)
         __STDC_LIMIT_MACROS
         # The platform, for the headers of SpiderMonkey
         XP_UNIX)
-    if(APPLE)
+    if(NIDIUM_IOS)
+        target_compile_definitions(${target} PUBLIC XP_DARWIN XP_IOS PRIVATE DSO_EXTENSION=".dylib")
+    elseif(APPLE)
         target_compile_definitions(${target} PUBLIC XP_DARWIN XP_MACOSX PRIVATE DSO_EXTENSION=".dylib")
     else()
         target_compile_definitions(${target} PUBLIC XP_LINUX PRIVATE DSO_EXTENSION=".so")
@@ -171,7 +174,8 @@ endfunction()
 # for (--target hello-module), next to its test. It's linked with nothing : what it uses of nidium
 # and of SpiderMonkey is in the executable that imports it, which is what the test tells
 # (a symbol cmake/exports forgot is a module that doesn't load).
-if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.27)
+# Not on iOS, where nothing loads a library that isn't in the application
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.27 AND NOT NIDIUM_IOS)
     set(hello_dir ${CMAKE_SOURCE_DIR}/tests/jsunittest/Modules)
     add_library(hello-module MODULE EXCLUDE_FROM_ALL ${hello_dir}/hello.cpp)
     # Compiled as the core of a product is, whichever is built : both executables load it
@@ -217,20 +221,15 @@ nidium_core(nidiumcore-frontend NIDIUM_PRODUCT_FRONTEND)
 target_link_libraries(nidiumcore-frontend PUBLIC dep::skia dep::rapidxml)
 
 if(NIDIUM_EMBED)
-    # src/Embed in a NFS image, included by IO/NFSStream.cpp as an array
-    add_executable(dir2nvfs Tools/dir2nvfs.cpp)
-    set_target_properties(dir2nvfs PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-    target_compile_definitions(dir2nvfs PRIVATE DIR2NFS_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}/embed.bin")
-    target_link_libraries(dir2nvfs PRIVATE nidiumcore-server)
-
+    # src/Embed in a NFS image, included by IO/NFSStream.cpp as an array. Made by a script :
+    # nothing is built for the machine that builds (a build for iOS can't run what it makes)
     file(GLOB_RECURSE embed_files CONFIGURE_DEPENDS Embed/*)
     set(embed_header ${CMAKE_CURRENT_BINARY_DIR}/nidium_embed_bin.h)
     add_custom_command(
         OUTPUT ${embed_header}
-        COMMAND dir2nvfs ${CMAKE_CURRENT_SOURCE_DIR}/Embed/
-        COMMAND sh -c "{ echo 'unsigned char embed_bin[] = {'; xxd -i < embed.bin; echo '};'; } > nidium_embed_bin.h"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-        DEPENDS dir2nvfs ${embed_files}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/dir2nvfs.py
+                --c-array embed_bin ${CMAKE_CURRENT_SOURCE_DIR}/Embed ${embed_header}
+        DEPENDS ${CMAKE_SOURCE_DIR}/tools/dir2nvfs.py ${embed_files}
         COMMENT "Packaging src/Embed"
         VERBATIM)
     target_sources(nidiumcore-frontend PRIVATE ${embed_header})
@@ -278,7 +277,11 @@ target_include_directories(nidiumfrontend PUBLIC Interface libapenetwork AV)
 target_compile_definitions(nidiumfrontend PUBLIC GL_GLEXT_PROTOTYPES)
 target_link_libraries(nidiumfrontend PUBLIC
     nidiumcore-frontend
-    dep::skia dep::yoga dep::angle dep::SDL3 dep::libzip dep::rapidxml)
+    dep::skia dep::yoga dep::angle dep::libzip dep::rapidxml)
+if(NOT NIDIUM_IOS)
+    # The window and the events (Interface/sdl), and the surface of Vulkan
+    target_link_libraries(nidiumfrontend PUBLIC dep::SDL3)
+endif()
 
 if(NIDIUM_WEBGL)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_WEBGL_ENABLED)
@@ -405,7 +408,9 @@ if(NIDIUM_AUDIO)
 
         Graphics/VideoFrameImage.cpp)
     # The files of the library that plays the sound, and listens
-    if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
+    if(NIDIUM_AUDIO_BACKEND STREQUAL "audiounit")
+        target_sources(nidiumfrontend PRIVATE AV/AudioUnit.mm)
+    elseif(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
         target_sources(nidiumfrontend PRIVATE AV/AudioInputCubeb.cpp AV/AudioOutputCubeb.cpp)
     else()
         target_sources(nidiumfrontend PRIVATE AV/AudioInputPortAudio.cpp AV/AudioOutputPortAudio.cpp)
@@ -417,6 +422,71 @@ if(NIDIUM_AUDIO)
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
     target_link_libraries(nidiumfrontend PUBLIC
         dep::audio-output dep::ffmpeg)
+endif()
+
+if(NIDIUM_IOS)
+    # The application of iOS : a scene of UIKit and its view (Interface/ios), no SDL. A bundle, flat as
+    # iOS has them, signed without identity (what the simulator runs : a device needs a team and a profile)
+    set(NIDIUM_IOS_BUNDLE_ID "org.nidium.app" CACHE STRING "iOS : the identifier of the application")
+    set(app_sources
+        Interface/UIInterface.cpp
+        Interface/TouchScroll.cpp
+        Interface/ios/NidiumView.mm
+        Interface/ios/UIKitUIInterface.mm
+        Interface/ios/System.mm
+        Frontend/app/ios/main.mm)
+    add_executable(nidium MACOSX_BUNDLE ${app_sources})
+    target_include_directories(nidium PRIVATE Interface/ios)
+
+    # The variables of Info.plist
+    set(EXECUTABLE_NAME nidium)
+    if(NIDIUM_RUST_TARGET MATCHES "sim$")
+        set(ios_platform iPhoneSimulator)
+    else()
+        set(ios_platform iPhoneOS)
+    endif()
+    configure_file(${CMAKE_SOURCE_DIR}/resources/ios/Info.plist Info.plist)
+    set_target_properties(nidium PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
+
+    target_link_libraries(nidium PRIVATE nidiumfrontend
+        "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework IOSurface"
+        "-framework CoreVideo" "-framework Foundation")
+    # Nothing loads a library there : what nothing refers to goes
+    target_link_options(nidium PRIVATE -Wl,-dead_strip)
+
+    # A device runs what a team signed, with a provisioning profile that lists it (Xcode makes them : the
+    # wildcard one of the team does, for a development identifier). Without a profile, signed without
+    # identity : what the simulator runs
+    set(NIDIUM_IOS_PROFILE "" CACHE FILEPATH "iOS : the provisioning profile (.mobileprovision) a device build is signed with")
+    set(NIDIUM_IOS_TEAM "" CACHE STRING "iOS : the identifier of the team of the profile")
+    set(NIDIUM_IOS_SIGN_IDENTITY "Apple Development" CACHE STRING "iOS : the certificate a device build is signed with")
+    if(NIDIUM_IOS_PROFILE)
+        if(NOT NIDIUM_IOS_TEAM)
+            message(FATAL_ERROR "iOS : NIDIUM_IOS_PROFILE needs NIDIUM_IOS_TEAM")
+        endif()
+        # What the profile allows (a development build : a debugger can attach)
+        set(ios_entitlements ${CMAKE_CURRENT_BINARY_DIR}/nidium.entitlements)
+        file(WRITE ${ios_entitlements} "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<plist version=\"1.0\"><dict>
+<key>application-identifier</key><string>${NIDIUM_IOS_TEAM}.${NIDIUM_IOS_BUNDLE_ID}</string>
+<key>com.apple.developer.team-identifier</key><string>${NIDIUM_IOS_TEAM}</string>
+<key>get-task-allow</key><true/>
+</dict></plist>
+")
+        add_custom_command(TARGET nidium POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy ${NIDIUM_IOS_PROFILE} $<TARGET_BUNDLE_DIR:nidium>/embedded.mobileprovision
+            COMMAND codesign --force --sign ${NIDIUM_IOS_SIGN_IDENTITY} --entitlements ${ios_entitlements}
+                    --timestamp=none $<TARGET_BUNDLE_DIR:nidium>
+            COMMENT "Signing nidium.app (${NIDIUM_IOS_SIGN_IDENTITY}, team ${NIDIUM_IOS_TEAM})"
+            VERBATIM)
+    else()
+        add_custom_command(TARGET nidium POST_BUILD
+            COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:nidium>
+            COMMENT "Signing nidium.app (no identity)"
+            VERBATIM)
+    endif()
+    return()
 endif()
 
 # The application : the window and the integration with the system. The window and its

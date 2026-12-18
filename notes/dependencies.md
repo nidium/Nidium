@@ -1,7 +1,9 @@
 # Dependencies
 
 `cmake/{skia,angle}` replace the build systems of Skia and ANGLE (on Linux too): no GN, depot_tools nor third party
-dependencies. They read the lists of files from the upstream `.gni`.
+dependencies. They read the lists of files from the upstream `.gni`. On iOS each dependency is built for it, in a directory of its own
+(see "iOS" in [build.md](build.md)): Skia without OpenGL (`GrGLMakeNativeInterface_none.cpp`), ANGLE with its sources for
+iOS, SpiderMonkey with `patch/mozilla_ios.patch`.
 
 Versions (December 2026), declared in `cmake/Dependencies.cmake`. To update one, change its URL (a release, or the
 archive of a commit on GitHub) and its `SHA256` there: cmake downloads and builds it again. Never use a branch or a tag
@@ -15,14 +17,15 @@ as URL of a GitHub archive, only a commit.
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
-| SDL | 3.4.22 | |
+| SDL | 3.4.22 | not on iOS |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick. Only the decoders and demuxers of the lists of `cmake/Dependencies.cmake` |
 | ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
 | Dawn | chromium/8154 | WebGPU (`NIDIUM_WEBGPU`), the branch of Chrome 159 too. No release, no archive, and no such branch on its GitHub mirror: `tools/dawn/fetch.sh` gets a commit from googlesource with git, and what its `DEPS` file names (abseil, the headers of SPIR-V and WebGPU, jinja2 for its generators, the IDL of the specification). Built by its own CMake files, Metal only, as one `libwebgpu_dawn.a` |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
-| cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch |
+| Stylo | 1660a7f | the style engine of Servo, patched (`patch/stylo_safe_area.patch`); built in `tools/stylo-host` by cargo, see [stylo.md](stylo.md) |
+| cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch. Not on iOS (`AV/AudioUnit.mm` there) |
 | cubeb-coreaudio-rs | 840f69c | the macOS backend of cubeb, in Rust: the commit cubeb has as a submodule (`git ls-tree <commit> src/` in cubeb gives it), to update with it |
 | PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |

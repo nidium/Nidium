@@ -180,6 +180,25 @@ void JSWindow::windowBlur()
     }
 }
 
+/*
+    The "safeareachange" event, with what the system covers now at the edges of the window :
+    { top, right, bottom, left }, in points
+*/
+void JSWindow::safeAreaChanged(const float *area)
+{
+    JS::RootedObject obje(m_Cx, JSEvents::CreateEventObject(m_Cx));
+    JSObjectBuilder obj(m_Cx, obje);
+
+    obj.set("top", static_cast<double>(area[0]));
+    obj.set("right", static_cast<double>(area[1]));
+    obj.set("bottom", static_cast<double>(area[2]));
+    obj.set("left", static_cast<double>(area[3]));
+
+    JS::RootedValue evVal(m_Cx, obj.jsval());
+
+    this->fireJSEvent("safeareachange", &evVal);
+}
+
 /* The mouse left the window : the "_onmouseleave" function of the window, if it has one */
 void JSWindow::windowMouseLeave()
 {
@@ -694,6 +713,31 @@ bool JSWindow::JSGetter_devicePixelRatio(JSContext *cx,
 {
     vp.setNumber(static_cast<double>(
         Interface::SystemInterface::GetInstance()->backingStorePixelRatio()));
+
+    return true;
+}
+
+/*
+    safeAreaInsets : what the system covers at the edges of the window (the status bar, the
+    camera, the bar to go home), { top, right, bottom, left } in points. Zeros on a desktop.
+*/
+bool JSWindow::JSGetter_safeAreaInsets(JSContext *cx, JS::MutableHandleValue vp)
+{
+    const float *area = Context::GetObject<Frontend::Context>(cx)->getUI()->getSafeArea();
+    JS::RootedObject obje(cx, JS_NewPlainObject(cx));
+
+    if (!obje) {
+        return false;
+    }
+
+    JSObjectBuilder obj(cx, obje);
+
+    obj.set("top", static_cast<double>(area[0]));
+    obj.set("right", static_cast<double>(area[1]));
+    obj.set("bottom", static_cast<double>(area[2]));
+    obj.set("left", static_cast<double>(area[3]));
+
+    vp.set(obj.jsval());
 
     return true;
 }
@@ -1552,6 +1596,7 @@ JSPropertySpec *JSWindow::ListProperties()
 {
     static JSPropertySpec props[] = {
         CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
+        CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
         CLASSMAPPER_PROP_GS(JSWindow, top),
         CLASSMAPPER_PROP_GS(JSWindow, left),
         CLASSMAPPER_PROP_GS(JSWindow, innerWidth),

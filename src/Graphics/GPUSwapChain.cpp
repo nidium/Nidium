@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include <CoreFoundation/CoreFoundation.h>
-#include <IOSurface/IOSurface.h>
+#include <IOSurface/IOSurfaceRef.h>
 
 #include "Core/Utils.h"
 
@@ -213,7 +213,7 @@ bool GPUSwapChain::present()
 
     if (!drawn && buffer.surface) {
         /* Nothing was drawn : transparent black, not what the surface had two images ago */
-        if (IOSurfaceLock(buffer.surface, 0, nullptr) == kIOReturnSuccess) {
+        if (IOSurfaceLock(buffer.surface, 0, nullptr) == KERN_SUCCESS) {
             memset(IOSurfaceGetBaseAddress(buffer.surface), 0, IOSurfaceGetAllocSize(buffer.surface));
             IOSurfaceUnlock(buffer.surface, 0, nullptr);
         }

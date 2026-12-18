@@ -41,6 +41,8 @@ namespace Binding {
                      element has : every bit when it can't tell
     setViewport      the size of the window and the pixels of a unit, when they change : media queries,
                      vw and vh
+    setSafeArea      what the system covers at the edges of the window (top, right, bottom, left, in
+                     points), when it changes : env(safe-area-inset-*)
 */
 #define NIDIUM_STYLO_FUNCTIONS(X)                                                                          \
     X(create, nstylo_new, void *, (float, float, float))                                                   \
@@ -80,6 +82,7 @@ namespace Binding {
     X(computedList, nstylo_computed_list, size_t, (void *, uint32_t, uint32_t, uint64_t, char *, size_t))  \
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
     X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))                              \
+    X(setSafeArea, nstylo_set_safe_area, void, (void *, float, float, float, float))                      \
     X(matches, nstylo_matches, int32_t, (void *, uint32_t, const char *, size_t))                          \
     X(closest, nstylo_closest, int32_t, (void *, uint32_t, const char *, size_t, uint32_t *))              \
     X(query, nstylo_query, const uint32_t *, (void *, uint32_t, const char *, size_t, bool, size_t *))

@@ -43,6 +43,8 @@ public:
         kDown,
         kMotion,
         kUp,
+        /* The system took the finger (a gesture of its own, a call) : what it scrolled doesn't go on */
+        kCancel,
     };
 
     enum Mouse {
@@ -63,6 +65,20 @@ public:
 
     /* At each turn of the loop : what goes on without a finger */
     void tick();
+
+    /*
+        Where the system scrolls by itself once the finger left (iOS : a UIScrollView whose
+        gesture is the one of the finger, which decelerates as every list of the system), what
+        goes on is what it says instead of what is computed here : how much it moved along the
+        axis of the gesture since the last time (momentum()), and when it stopped
+        (momentumEnded()). Whether the finger scrolls or drags is still decided here.
+    */
+    void setSystemMomentum(bool system)
+    {
+        m_SystemMomentum = system;
+    }
+    void momentum(double dx, double dy);
+    void momentumEnded();
 
 private:
     enum State {
@@ -86,7 +102,7 @@ private:
     void begin(double x, double y);
     void decide();
     void scrollTo(double x, double y);
-    void release();
+    void release(bool cancelled = false);
     void stopMomentum();
     void send(double dx, double dy, int state, int flags);
 
@@ -105,6 +121,10 @@ private:
     bool m_Swallow = false;
     /* Where the finger was lately : how fast it went when it left */
     std::deque<Sample> m_Samples;
+
+    /* The momentum comes from the system (setSystemMomentum()), the finger left what it scrolled */
+    bool m_SystemMomentum = false;
+    bool m_AwaitMomentum  = false;
 
     /* What goes on once the finger left : points a second, along the axis */
     bool m_Momentum       = false;

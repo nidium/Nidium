@@ -651,6 +651,14 @@ test("sheets by their number, what they import, and what CSS says", async ({ tre
                  "the longhands of CSS");
 });
 
+/* What the system covers at the edges : nothing on a desktop, the same values as env() in CSS */
+Tests.register("Window.safeAreaInsets", () => {
+    const area = window.safeAreaInsets;
+
+    Assert.equal(JSON.stringify(area), JSON.stringify({ top: 0, right: 0, bottom: 0, left: 0 }));
+    Assert(window.safeAreaInsets !== area, "a copy each time");
+});
+
 Tests.register("Display arguments", () => {
     const throws = (fn, msg) => {
         let thrown = false;

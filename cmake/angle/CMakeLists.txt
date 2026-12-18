@@ -3,7 +3,7 @@
 # that can be found in the LICENSE file.
 
 # Build the shader translator of ANGLE (ESSL and GLSL outputs) and its GLES
-# implementation : on Metal on macOS (ANGLE_METAL), on the OpenGL ES of the system
+# implementation : on Metal on macOS and iOS (ANGLE_METAL), on the OpenGL ES of the system
 # on Linux (ANGLE_GL), see the end of this file. Without
 # gclient/depot_tools, which fetch most of chromium's toolchain : no abseil,
 # SPIR-V nor the Rust IR.
@@ -109,12 +109,23 @@ if(ANGLE_GL)
 endif()
 
 # What src/libGLESv2.gni adds to libangle_common_sources for a platform
-if(APPLE)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(ANGLE_COMMON_PLATFORM
+        src/common/apple_platform_utils.mm
+        src/common/system_utils_apple.cpp
+        src/common/system_utils_posix.cpp
+        src/common/system_utils_ios.cpp)
+    # What libANGLE and its information on the GPU have for iOS
+    set(ANGLE_METAL_PLATFORM src/libGLESv2.gni:libangle_gpu_info_util_ios_sources)
+elseif(APPLE)
     set(ANGLE_COMMON_PLATFORM
         src/common/apple_platform_utils.mm
         src/common/system_utils_apple.cpp
         src/common/system_utils_posix.cpp
         src/common/system_utils_mac.cpp)
+    set(ANGLE_METAL_PLATFORM
+        src/libGLESv2.gni:libangle_mac_sources
+        src/libGLESv2.gni:libangle_gpu_info_util_mac_sources)
 else()
     set(ANGLE_COMMON_PLATFORM
         src/common/system_utils_linux.cpp
@@ -162,10 +173,9 @@ if(ANGLE_METAL)
     angle_library(angle_metal
         LISTS
             src/libGLESv2.gni:libangle_sources
-            src/libGLESv2.gni:libangle_mac_sources
+            ${ANGLE_METAL_PLATFORM}
             src/libGLESv2.gni:libangle_image_util_sources
             src/libGLESv2.gni:libangle_gpu_info_util_sources
-            src/libGLESv2.gni:libangle_gpu_info_util_mac_sources
             src/libGLESv2.gni:libglesv2_entry_point_sources
             src/compiler.gni:angle_translator_lib_msl_sources
             src/libANGLE/renderer/metal/metal_backend.gni:metal_backend_sources:src/libANGLE/renderer/metal

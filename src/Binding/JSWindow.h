@@ -52,6 +52,8 @@ public:
     bool onClose();
     void assetReady(const Frontend::NMLTag &tag);
     void windowFocus();
+    /* What the system covers at the edges of the window changed (UIInterface::setSafeArea()) */
+    void safeAreaChanged(const float *area);
     void windowBlur();
     void windowMouseLeave();
     void resized(int width, int height);
@@ -144,6 +146,7 @@ protected:
     NIDIUM_DECL_JSCALL(alert);
 
     NIDIUM_DECL_JSGETTER(devicePixelRatio);
+    NIDIUM_DECL_JSGETTER(safeAreaInsets);
 
     NIDIUM_DECL_JSGETTERSETTER(left);
     NIDIUM_DECL_JSGETTERSETTER(top);

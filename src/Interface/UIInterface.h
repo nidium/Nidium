@@ -371,6 +371,17 @@ public:
         return this->m_Width;
     }
 
+    /*
+        What the system covers at the edges of the window (the status bar, the island, the indicator of
+        home...), in points : top, right, bottom, left. What env(safe-area-inset-*) gives. Set by the
+        platform (iOS), 0 elsewhere.
+    */
+    void setSafeArea(float top, float right, float bottom, float left);
+    const float *getSafeArea() const
+    {
+        return m_SafeArea;
+    }
+
     int getHeight() const
     {
         return this->m_Height;
@@ -446,8 +457,21 @@ public:
                      int button,
                      int clicks,
                      bool byFinger);
+    /*
+        The button that is down is let go without being released by the user : the system took
+        the finger that made it (a gesture of its own, a call). Nothing is clicked.
+    */
+    void mouseCancelled(int x, int y, bool byFinger);
     /* A finger on a touch screen (|phase| : a TouchScroll::Finger) */
     void finger(int phase, uint64_t id, float x, float y);
+    /*
+        Where the system scrolls by itself once a finger left (TouchScroll::setSystemMomentum()) :
+        how much it moved, in points, and when it stopped
+    */
+    void fingerMomentum(double dx, double dy);
+    void fingerMomentumEnded();
+    /* What scrolls doesn't anymore (its end, a finger came down) : the system stops its momentum */
+    virtual void stopSystemMomentum(){};
     /*
         A key. |code| is the keyCode of the DOM, |location| its location
         (KeyboardEvent), |mods| InputEvent::KeyModifiers.
@@ -524,6 +548,11 @@ public:
         timer runs tick() every 8ms and the swap waits for the display.
     */
     void displayTick(uint64_t time /* Utils::GetTick() clock */);
+    /*
+        The same, from a display link on the thread of the loop (iOS) : the frame runs now,
+        with no wake up of the loop in between
+    */
+    void displayRefresh(uint64_t time /* Utils::GetTick() clock */);
     bool isPacedByDisplay() const
     {
         return m_DisplayPaced;
@@ -622,6 +651,13 @@ protected:
     virtual void onDisplayChanged() {}
 
     static void DisplayWakeup(ape_global *ape, void *arg);
+
+    /*
+        Nothing is to be drawn (an application of iOS in the background, where the GPU can't be
+        used) : the HandleEvents timer doesn't run frames, and the platform stops its display link
+    */
+    bool m_Suspended = false;
+    float m_SafeArea[4] = { 0, 0, 0, 0 };
 
     std::atomic<uint64_t> m_DisplayTickTime{ 0 };
     std::atomic<bool> m_DisplayTickPending{ false };

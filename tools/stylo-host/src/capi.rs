@@ -274,6 +274,12 @@ pub unsafe extern "C" fn nstylo_set_viewport(pointer: *mut c_void, width: f32, h
     unsafe { doc(pointer).set_viewport(width, height, ratio) };
 }
 
+/// What the system covers at the edges of the window, for env(safe-area-inset-*), when it changes
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_safe_area(pointer: *mut c_void, top: f32, right: f32, bottom: f32, left: f32) {
+    unsafe { doc(pointer).set_safe_area(top, right, bottom, left) };
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_clear_author_sheets(pointer: *mut c_void) {
     unsafe { doc(pointer).clear_author_sheets() };

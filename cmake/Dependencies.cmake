@@ -36,19 +36,88 @@ endif()
 
 # --- Environment & commands ----------------------------------------------------------
 
-set(NIDIUM_DEPS_ENV CC=${CMAKE_C_COMPILER} CXX=${CMAKE_CXX_COMPILER})
-if(APPLE)
-    set(min_version -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
-    list(APPEND NIDIUM_DEPS_ENV
-        MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
-        CPPFLAGS=${min_version} CXXFLAGS=${min_version} LDFLAGS=${min_version})
-endif()
-
 set(make "make -j${NIDIUM_JOBS}")
 # The dependencies are always optimized, whatever the configuration of nidium is
 set(cmake_configure "'${CMAKE_COMMAND}' -G '${CMAKE_GENERATOR}' -DCMAKE_BUILD_TYPE=Release")
 if(CMAKE_MAKE_PROGRAM)
     string(APPEND cmake_configure " -DCMAKE_MAKE_PROGRAM='${CMAKE_MAKE_PROGRAM}'")
+endif()
+# What a configure script that cross-compiles is given (--host)
+set(autoconf_host "")
+
+if(NIDIUM_IOS)
+    # Everything is cross-compiled for iOS or its simulator (arm64). The compiler of each dependency is a
+    # script that gives the target and the SDK to the clang of Xcode : autoconf, make, CMake and the
+    # crates of Rust (the cc crate) then build for iOS without flags in CFLAGS, which the tools a build
+    # makes for itself (and the crates built for the machine) would get too.
+    if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+        set(ios_sdk_name iphonesimulator)
+        set(ios_triple arm64-apple-ios${CMAKE_OSX_DEPLOYMENT_TARGET}-simulator)
+        set(NIDIUM_RUST_TARGET aarch64-apple-ios-sim)
+    else()
+        set(ios_sdk_name iphoneos)
+        set(ios_triple arm64-apple-ios${CMAKE_OSX_DEPLOYMENT_TARGET})
+        set(NIDIUM_RUST_TARGET aarch64-apple-ios)
+    endif()
+    execute_process(COMMAND xcrun --sdk ${ios_sdk_name} --show-sdk-path
+        OUTPUT_VARIABLE ios_sdk OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE result)
+    execute_process(COMMAND xcrun --sdk ${ios_sdk_name} --find clang
+        OUTPUT_VARIABLE ios_clang OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT result EQUAL 0 OR NOT IS_DIRECTORY "${ios_sdk}")
+        message(FATAL_ERROR "The SDK ${ios_sdk_name} isn't there (Xcode, xcode-select)")
+    endif()
+    set(ios_toolchain ${NIDIUM_DEPS_DIR}/.toolchain)
+    foreach(tool cc c++)
+        set(compiler "${ios_clang}")
+        if(tool STREQUAL "c++")
+            set(compiler "${ios_clang}++")
+        endif()
+        file(WRITE ${ios_toolchain}/${tool}
+            "#!/bin/sh\nexec '${compiler}' -target ${ios_triple} -isysroot '${ios_sdk}' \"$@\"\n")
+        file(CHMOD ${ios_toolchain}/${tool} PERMISSIONS
+            OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    endforeach()
+
+    # The standard library of Rust for iOS only comes with rustup (Homebrew's Rust has none) : the
+    # toolchain of the same version as the cargo of the PATH, first in the PATH of the dependencies
+    execute_process(COMMAND rustc --version OUTPUT_VARIABLE rust_version OUTPUT_STRIP_TRAILING_WHITESPACE)
+    string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" rust_version "${rust_version}")
+    set(NIDIUM_RUST_TOOLCHAIN "${rust_version}" CACHE STRING "The toolchain of rustup the dependencies of iOS are built with")
+    find_program(NIDIUM_RUSTUP rustup PATHS /opt/homebrew/opt/rustup/bin $ENV{HOME}/.cargo/bin)
+    if(NOT NIDIUM_RUSTUP)
+        message(FATAL_ERROR "iOS needs rustup (brew install rustup), then : rustup toolchain install "
+            "${NIDIUM_RUST_TOOLCHAIN} --profile minimal --target ${NIDIUM_RUST_TARGET}")
+    endif()
+    execute_process(COMMAND ${NIDIUM_RUSTUP} run ${NIDIUM_RUST_TOOLCHAIN} rustc --print sysroot
+        OUTPUT_VARIABLE rust_sysroot OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE result)
+    if(NOT result EQUAL 0 OR NOT IS_DIRECTORY "${rust_sysroot}/lib/rustlib/${NIDIUM_RUST_TARGET}")
+        message(FATAL_ERROR "The Rust of iOS isn't installed : rustup toolchain install "
+            "${NIDIUM_RUST_TOOLCHAIN} --profile minimal --target ${NIDIUM_RUST_TARGET}")
+    endif()
+
+    set(NIDIUM_DEPS_ENV
+        CC=${ios_toolchain}/cc CXX=${ios_toolchain}/c++
+        # The ones the crates of Rust use for what they build for the machine that builds
+        HOST_CC=/usr/bin/cc HOST_CXX=/usr/bin/c++
+        # For the scripts of tools/ (and in the keys of the builds : another target, another build)
+        NIDIUM_IOS_TRIPLE=${ios_triple} NIDIUM_IOS_SDK=${ios_sdk} NIDIUM_RUST_TARGET=${NIDIUM_RUST_TARGET})
+    string(APPEND cmake_configure " -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64"
+        " -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_SYSROOT='${ios_sdk}'"
+        " -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    # The minimum version for rustc and the cc crate. Only theirs : the clang of Xcode builds for iOS
+    # whatever it builds when it's in the environment, the tools a build makes for itself included
+    set(rust_ios_env IPHONEOS_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
+    # Before the rest of the PATH (NidiumDependency.cmake) : its cargo and rustc
+    set(NIDIUM_DEPS_PATH ${rust_sysroot}/bin)
+    set(autoconf_host " --host=aarch64-apple-darwin")
+else()
+    set(NIDIUM_DEPS_ENV CC=${CMAKE_C_COMPILER} CXX=${CMAKE_CXX_COMPILER})
+    if(APPLE)
+        set(min_version -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
+        list(APPEND NIDIUM_DEPS_ENV
+            MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
+            CPPFLAGS=${min_version} CXXFLAGS=${min_version} LDFLAGS=${min_version})
+    endif()
 endif()
 set(cmake_build "'${CMAKE_COMMAND}' --build . --parallel ${NIDIUM_JOBS}")
 
@@ -81,7 +150,7 @@ nidium_dependency(lz4 VERSION 1.10.0
 nidium_dependency(c-ares VERSION 1.34.9
     URL https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz
     SHA256 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
-    BUILD "./configure --enable-shared=no --disable-tests"
+    BUILD "./configure --enable-shared=no --disable-tests${autoconf_host}"
           "${make}"
     INCLUDES include
     LIBRARIES src/lib/.libs/libcares.a)
@@ -103,10 +172,17 @@ string(APPEND openssl_options
 if(NOT APPLE)
     string(APPEND openssl_options " -fPIC")
 endif()
+# Its target, where it isn't the machine that builds (the compiler is the one of NIDIUM_DEPS_ENV)
+set(openssl_target "")
+if(NIDIUM_IOS AND NIDIUM_RUST_TARGET MATCHES "sim$")
+    set(openssl_target " iossimulator-arm64-xcrun")
+elseif(NIDIUM_IOS)
+    set(openssl_target " ios64-xcrun")
+endif()
 nidium_dependency(openssl VERSION 4.1.1
     URL https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
     SHA256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
-    BUILD "./Configure ${openssl_options}"
+    BUILD "./Configure${openssl_target} ${openssl_options}"
           "${make} build_libs"
     INCLUDES include
     LIBRARIES libssl.a libcrypto.a)
@@ -127,6 +203,27 @@ elseif(NIDIUM_JS_PERF)
 else()
     set(mozjs_variant release)
 endif()
+# Without JIT (see NIDIUM_JS_PBL) : another build of the engine. What mach is given besides what build.sh says
+set(mozjs_options "")
+if(NIDIUM_JS_PBL)
+    string(APPEND mozjs_variant -pbl)
+    list(APPEND mozjs_options --enable-portable-baseline-interp)
+endif()
+if(NIDIUM_IOS)
+    # Its configure knows iOS (XP_IOS). Nothing there loads a library : no js-ctypes, so no libffi
+    list(APPEND mozjs_options --target=${NIDIUM_RUST_TARGET} --with-ios-sdk=${ios_sdk}
+        --enable-ios-target=${CMAKE_OSX_DEPLOYMENT_TARGET} --disable-ctypes)
+endif()
+# On iOS : the JS shell (built for the objects of libmozglue.a, see build.sh) without system()
+set(mozjs_patches ${patches}/mozilla_macos.patch)
+if(NIDIUM_IOS)
+    list(APPEND mozjs_patches ${patches}/mozilla_ios.patch)
+endif()
+set(mozjs_env "")
+if(mozjs_options)
+    list(JOIN mozjs_options " " mozjs_options)
+    set(mozjs_env "NIDIUM_MOZJS_OPTIONS=${mozjs_options}")
+endif()
 set(mozjs_out obj-${mozjs_variant}/nidium)
 # The languages Intl has data for (dates, numbers, currencies, time zones, names of languages and
 # regions) : each one is 0.05 to 0.2 MB of the executable, and the 251 of ICU 11 MB. Another one
@@ -139,10 +236,10 @@ list(JOIN NIDIUM_ICU_LOCALES "," mozjs_locales)
 nidium_dependency(spidermonkey VERSION ${MOZJS_VERSION}
     FETCH "'${mozjs}/fetch.sh' ${MOZJS_VERSION} ${MOZJS_SHA256} '${NIDIUM_DEPS_DIR}/.download'"
     FETCH_WATCH ${mozjs}/fetch.sh
-    PATCHES ${patches}/mozilla_macos.patch
+    PATCHES ${mozjs_patches}
     VARIANT ${mozjs_variant}
     BUILD "'${mozjs}/build.sh' ${mozjs_variant}"
-    ENV NIDIUM_ICU_LOCALES=${mozjs_locales}
+    ENV NIDIUM_ICU_LOCALES=${mozjs_locales} ${mozjs_env}
     WATCH ${mozjs}/build.sh ${mozjs}/icudata.sh ${mozjs}/icu_filter.py ${mozjs}/prerror.h ${mozjs}/prlink.h
     INCLUDES obj-${mozjs_variant}/dist/include
     # js-config.h must be included first by everything that uses the engine
@@ -152,7 +249,9 @@ set(NIDIUM_JS_CONFIG_H ${NIDIUM_DEPS_DIR}/spidermonkey/${mozjs_out}/js-config.h)
 # The engine decompresses its sources with zlib : after it on the command line, for the
 # linker of Linux, which only looks for a symbol in the libraries that follow
 target_link_libraries(dep::spidermonkey INTERFACE dep::zlib)
-if(APPLE)
+if(NIDIUM_IOS)
+    # Nothing : no js-ctypes
+elseif(APPLE)
     # js-ctypes
     target_link_libraries(dep::spidermonkey INTERFACE -lffi)
 else()
@@ -263,7 +362,11 @@ if(NIDIUM_SANITIZE MATCHES "address")
     endforeach()
 endif()
 set(skia_images "")
-if(APPLE)
+if(NIDIUM_IOS)
+    # What AppKit brings on macOS : fonts, images
+    set(skia_link "-framework Metal" "-framework Foundation" "-framework CoreText" "-framework CoreGraphics"
+        "-framework ImageIO" "-framework CoreFoundation" "-framework MobileCoreServices")
+elseif(APPLE)
     set(skia_link "-framework Metal" "-framework Foundation")
 else()
     # The libraries Skia decodes and encodes images with on Linux (CoreGraphics does it on macOS).
@@ -354,7 +457,12 @@ if(NIDIUM_FRONTEND AND "${NIDIUM_SANITIZE}" MATCHES "address")
         string(APPEND angle_flags " -DCMAKE_${lang}_FLAGS=-fsanitize=address")
     endforeach()
 endif()
-if(APPLE)
+if(NIDIUM_IOS)
+    set(angle_metal ${angle_out}/libangle_metal.a)
+    set(angle_metal_includes ${angle_out}/include)
+    set(angle_link LINK "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
+                        "-framework UIKit")
+elseif(APPLE)
     set(angle_metal ${angle_out}/libangle_metal.a)
     set(angle_metal_includes ${angle_out}/include)
     set(angle_link LINK "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
@@ -402,6 +510,12 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
         TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
     cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
     set(dawn ${CMAKE_SOURCE_DIR}/tools/dawn)
+    if(NIDIUM_IOS)
+        set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore" "-framework UIKit")
+    else()
+        set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
+            "-framework Cocoa" "-framework IOKit")
+    endif()
     nidium_dependency(dawn VERSION chromium/8154
         FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
         FETCH_WATCH ${dawn}/fetch.sh
@@ -411,8 +525,7 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
         INCLUDES include out/gen/include
         LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
         FILES src/dawn/dawn.json third_party/gpuweb/webgpu.idl
-        LINK "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
-             "-framework Cocoa" "-framework IOKit")
+        LINK ${dawn_link})
 endif()
 
 # Stylo, the style engine of Servo and Firefox, is what styles everything nidium displays from stylesheets: a part of
@@ -420,9 +533,33 @@ endif()
 # the crates its Cargo.lock names (--locked : these versions and checksums, or nothing), which are downloaded
 # when cmake configures. Its sources are the ones of nidium : nothing is fetched but the crates.
 if(NIDIUM_FRONTEND)
+    # Stylo itself, at the commit tools/stylo-host/Cargo.toml names, patched : the device of Servo has no
+    # safe area (env(safe-area-inset-*) was 0), the embedder gives it now (MediaData::safe_area_insets).
+    # Cargo builds the crates of this repository from here instead of their git source ([patch], given on
+    # its command line : the directory of the dependencies isn't always the same)
+    nidium_dependency(stylo VERSION 1660a7f
+        URL https://github.com/servo/stylo/archive/1660a7f8b08e3e3f48d1546b88d18b3c4c4011c6.tar.gz
+        SHA256 3694a55b79b4e2f00920197ace6436291653430d58c6f4a7a4c993d96e1c182d
+        PATCHES ${patches}/stylo_safe_area.patch)
+    set(stylo_patch "")
+    foreach(crate
+            stylo:style stylo_traits:style_traits stylo_dom:stylo_dom stylo_atoms:stylo_atoms
+            stylo_derive:style_derive stylo_malloc_size_of:malloc_size_of stylo_static_prefs:stylo_static_prefs
+            selectors:selectors servo_arc:servo_arc to_shmem:to_shmem to_shmem_derive:to_shmem_derive)
+        string(REPLACE ":" ";" crate "${crate}")
+        list(GET crate 0 name)
+        list(GET crate 1 dir)
+        string(APPEND stylo_patch
+            " --config 'patch.\"https://github.com/servo/stylo\".${name}.path=\"${NIDIUM_DEPS_DIR}/stylo/${dir}\"'")
+    endforeach()
+
     set(stylo_host ${CMAKE_SOURCE_DIR}/tools/stylo-host)
     set(stylo_cargo "--release --locked --manifest-path '${stylo_host}/Cargo.toml'")
     set(stylo_library target/release/libnidium_stylo.a)
+    if(NIDIUM_IOS)
+        string(APPEND stylo_cargo " --target ${NIDIUM_RUST_TARGET}")
+        set(stylo_library target/${NIDIUM_RUST_TARGET}/release/libnidium_stylo.a)
+    endif()
     set(stylo_private)
     if(NOT APPLE)
         # SpiderMonkey has the standard library of Rust too, and the linkers of Linux refuse a symbol that is there
@@ -437,13 +574,14 @@ if(NIDIUM_FRONTEND)
     endif()
     nidium_dependency(stylo-host VERSION 1660a7f
         FETCH "mkdir -p target"
-        BUILD "cargo fetch --locked --manifest-path '${stylo_host}/Cargo.toml'"
-              "cargo rustc ${stylo_cargo} --lib --crate-type staticlib --target-dir target"
+        BUILD "cargo fetch --locked --manifest-path '${stylo_host}/Cargo.toml'${stylo_patch}"
+              "cargo rustc ${stylo_cargo}${stylo_patch} --lib --crate-type staticlib --target-dir target"
               ${stylo_private}
         # One unit for the whole library : what the C interface doesn't reach isn't kept. The executable exports
         # its symbols (-rdynamic, for the native modules), so its linker would keep everything : 13.7 MB of the
         # executable without this, 7 with.
-        ENV CARGO_PROFILE_RELEASE_LTO=fat
+        ENV CARGO_PROFILE_RELEASE_LTO=fat ${rust_ios_env}
+        DEPENDS stylo
         WATCH ${stylo_host}/src ${stylo_host}/Cargo.toml ${stylo_host}/Cargo.lock
         LIBRARIES ${stylo_library})
     if(NOT APPLE)
@@ -479,7 +617,8 @@ nidium_dependency(libzip VERSION 1.12.1
     INCLUDES lib out
     LIBRARIES out/lib/libzip.a)
 
-# Window, events and OpenGL context only
+# Window, events and OpenGL context only. Not on iOS, where the window is the one of UIKit (Interface/ios)
+if(NOT NIDIUM_IOS)
 cmake_options(sdl_options OFF
     SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL
     SDL_AUDIO SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_SENSOR SDL_GPU)
@@ -497,6 +636,7 @@ if(APPLE)
     endforeach()
     target_link_libraries(dep::SDL3 INTERFACE -liconv)
 endif()
+endif()
 
 if(NOT NIDIUM_AUDIO)
     return()
@@ -505,7 +645,13 @@ endif()
 # --- Audio & video -------------------------------------------------------------------
 
 # What plays the sound, see src/AV/AudioOutput.h. Only the one that is chosen is fetched
-if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
+if(NIDIUM_AUDIO_BACKEND STREQUAL "audiounit")
+    # iOS : the AudioUnit of the system and the session of the application (AV/AudioUnit.mm), nothing to fetch
+    add_library(nidium-audiounit INTERFACE)
+    target_link_libraries(nidium-audiounit INTERFACE
+        "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreAudio")
+    add_library(dep::audio-output ALIAS nidium-audiounit)
+elseif(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
     # The audio output of Firefox. It has no release : a commit of its master branch (December 2026).
     # The resampler of speex comes with it.
     #
@@ -542,11 +688,12 @@ if(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
     else()
         string(APPEND cubeb_off " -DBUILD_RUST_LIBS=OFF")
     endif()
+    # Its PulseAudio backend ended the process when the server told a negative latency
+    set(cubeb_patches ${patches}/cubeb_pulse_latency.patch)
     nidium_dependency(cubeb VERSION a68c257
         URL https://github.com/mozilla/cubeb/archive/a68c2574424a06f2058936b3e9aaca0c6cc655d3.tar.gz
         SHA256 9fd956fccebeb1b89aa3f446ee4dc2e39a9da8d8649435745375892d142ae4f7
-        # Its PulseAudio backend ended the process when the server told a negative latency
-        PATCHES ${patches}/cubeb_pulse_latency.patch
+        PATCHES ${cubeb_patches}
         BUILD_DIR ${cubeb_out}
         BUILD ${cubeb_steps}
               "${cmake_configure}${cubeb_off}${cubeb_on} .."
@@ -617,6 +764,11 @@ string(JOIN " " ffmpeg_options
     "--enable-parser=${ffmpeg_parsers}"
     "--enable-demuxer=${ffmpeg_demuxers}"
     "--enable-protocol=file")
+if(NIDIUM_IOS)
+    # The compiler of NIDIUM_DEPS_ENV, for the target ; what FFmpeg builds for itself with the one of the machine
+    string(APPEND ffmpeg_options " --enable-cross-compile --target-os=darwin --arch=aarch64"
+        " --cc='${ios_toolchain}/cc' --cxx='${ios_toolchain}/c++' --host-cc=/usr/bin/cc")
+endif()
 if(APPLE)
     # The decoders of VideoToolbox are "hwaccels" of the decoders above
     string(APPEND ffmpeg_options " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox"

@@ -1,0 +1,14 @@
+# Stylo is built from build/deps/stylo, the commit of Cargo.toml with patch/stylo_safe_area.patch (cmake
+# configures it, and gives the same on the command line of cargo for another directory of dependencies)
+[patch."https://github.com/servo/stylo"]
+stylo = { path = "../../build/deps/stylo/style" }
+stylo_traits = { path = "../../build/deps/stylo/style_traits" }
+stylo_dom = { path = "../../build/deps/stylo/stylo_dom" }
+stylo_atoms = { path = "../../build/deps/stylo/stylo_atoms" }
+stylo_derive = { path = "../../build/deps/stylo/style_derive" }
+stylo_malloc_size_of = { path = "../../build/deps/stylo/malloc_size_of" }
+stylo_static_prefs = { path = "../../build/deps/stylo/stylo_static_prefs" }
+selectors = { path = "../../build/deps/stylo/selectors" }
+servo_arc = { path = "../../build/deps/stylo/servo_arc" }
+to_shmem = { path = "../../build/deps/stylo/to_shmem" }
+to_shmem_derive = { path = "../../build/deps/stylo/to_shmem_derive" }

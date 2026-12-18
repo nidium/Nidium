@@ -2,7 +2,7 @@
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 
-# Build libskia.a for macOS and Linux without GN, depot_tools nor skia's third party
+# Build libskia.a for macOS, iOS and Linux without GN, depot_tools nor skia's third party
 # dependencies. The lists of files come from skia's own .gni files, what is built is
 # skia_component("skia") of skia/BUILD.gn with :
 #   - Ganesh on OpenGL and on Metal (macOS) or Vulkan (Linux) as GPU backends
@@ -79,9 +79,13 @@ set(PORT_SOURCES
     src/sfnt/SkOTUtils.cpp)
 if(APPLE)
     gni_sources(PLATFORM_SOURCES gn/ports.gni:skia_ports_fontmgr_coretext_sources)
-    list(APPEND PORT_SOURCES
-        src/gpu/ganesh/gl/mac/GrGLMakeNativeInterface_mac.cpp
-        src/ports/SkImageGeneratorCG.cpp)
+    list(APPEND PORT_SOURCES src/ports/SkImageGeneratorCG.cpp)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        # No OpenGL there : Ganesh is only drawn with Metal
+        list(APPEND PORT_SOURCES src/gpu/ganesh/gl/GrGLMakeNativeInterface_none.cpp)
+    else()
+        list(APPEND PORT_SOURCES src/gpu/ganesh/gl/mac/GrGLMakeNativeInterface_mac.cpp)
+    endif()
 else()
     # What "skia_use_freetype", "skia_use_fontconfig", "skia_use_libpng_decode|encode",
     # "skia_use_libjpeg_turbo_decode|encode" and "skia_use_libwebp_decode|encode" add

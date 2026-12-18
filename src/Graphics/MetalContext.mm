@@ -11,7 +11,7 @@
 #if TARGET_OS_OSX
 #import <AppKit/AppKit.h>
 #endif
-#import <IOSurface/IOSurface.h>
+#import <IOSurface/IOSurfaceRef.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -105,6 +105,30 @@ MetalContext *MetalContext::Create(void *hostLayer, void *view)
 
         return self;
     }
+}
+
+void MetalContext::setHost(void *hostLayer, void *view)
+{
+    CALayer *host  = (CALayer *)hostLayer;
+    CALayer *layer = (CALayer *)m_Layer;
+
+    if (!host || host == m_Host) {
+        return;
+    }
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [layer removeFromSuperlayer];
+    layer.frame = host.bounds;
+    [host addSublayer:layer];
+    [CATransaction commit];
+
+    [(id)m_Host release];
+    m_Host = [host retain];
+    m_View = view;
+
+    /* What the new host shows is drawn entirely */
+    this->damageAll();
 }
 
 MetalContext::~MetalContext()
@@ -238,6 +262,19 @@ sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr, SkRegion *dirty)
         CGFloat scale = host.contentsScale;
         int width     = nidium_max(static_cast<int>(lround(size.width * scale)), 1);
         int height    = nidium_max(static_cast<int>(lround(size.height * scale)), 1);
+
+        /*
+            Our layer has the size of its host : AppKit makes it follow (its
+            autoresizingMask), UIKit doesn't (a rotation, a split view on an iPad)
+        */
+        CALayer *layer = (CALayer *)m_Layer;
+
+        if (!CGRectEqualToRect(layer.frame, host.bounds)) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            layer.frame = host.bounds;
+            [CATransaction commit];
+        }
 
         if (!m_Buffers.empty()
             && (m_Buffers[0].m_Width != width || m_Buffers[0].m_Height != height)) {

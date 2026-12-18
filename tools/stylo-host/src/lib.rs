@@ -16,7 +16,7 @@ use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use app_units::Au;
-use euclid::Scale;
+use euclid::{Scale, SideOffsets2D};
 use euclid::default::Size2D as PlainSize2D;
 use euclid::Size2D;
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
@@ -799,7 +799,10 @@ impl FontMetricsProvider for NoFonts {
     }
 }
 
-fn device(width: f32, height: f32, ratio: f32) -> Device {
+/// The edges the system covers (env(safe-area-inset-*)) : top, right, bottom, left, in CSS pixels
+type SafeArea = SideOffsets2D<f32, style_traits::CSSPixel>;
+
+fn device(width: f32, height: f32, ratio: f32, safe_area: SafeArea) -> Device {
     let size = Size2D::new(width, height);
 
     Device::new(
@@ -819,6 +822,7 @@ fn device(width: f32, height: f32, ratio: f32) -> Device {
             prefers_reduced_transparency: PrefersReducedTransparency::NoPreference,
             primary_pointer_capabilities: PointerCapabilities::default(),
             all_pointer_capabilities: PointerCapabilities::default(),
+            safe_area_insets: safe_area,
         },
     )
 }
@@ -1228,7 +1232,7 @@ impl Doc {
             nodes: Vec::new(),
             unused: Vec::new(),
             guard: SharedRwLock::new(),
-            stylist: Stylist::new(device(width, height, ratio), QuirksMode::NoQuirks),
+            stylist: Stylist::new(device(width, height, ratio, SafeArea::zero()), QuirksMode::NoQuirks),
             snapshots: SnapshotMap::new(),
             animations: DocumentAnimationSet::default(),
             url: blank(),
@@ -1404,11 +1408,12 @@ impl Doc {
     /// is styled again
     pub fn set_viewport(&mut self, width: f32, height: f32, ratio: f32) {
         let used = self.stylist.device().used_viewport_size();
+        let safe_area = self.stylist.device().safe_area_insets();
         let guard = self.guard.clone();
         let origins = {
             let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
 
-            self.stylist.set_device(device(width, height, ratio), &guards)
+            self.stylist.set_device(device(width, height, ratio, safe_area), &guards)
         };
 
         self.stylist.force_stylesheet_origins_dirty(origins);
@@ -1417,6 +1422,33 @@ impl Doc {
             for root in self.roots() {
                 self.hint(root, RestyleHint::recascade_subtree());
             }
+        }
+    }
+
+    /// What the system covers at the edges of the window (the bar of the status, the island, the indicator of
+    /// home...), for env(safe-area-inset-*) : everything is styled again, any value can use it
+    pub fn set_safe_area(&mut self, top: f32, right: f32, bottom: f32, left: f32) {
+        let safe_area = SafeArea::new(top, right, bottom, left);
+        let current = self.stylist.device();
+
+        if current.safe_area_insets() == safe_area {
+            return;
+        }
+
+        let size = current.au_viewport_size();
+        let (width, height) = (size.width.to_f32_px(), size.height.to_f32_px());
+        let ratio = current.device_pixel_ratio().get();
+        let guard = self.guard.clone();
+        let origins = {
+            let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
+
+            self.stylist.set_device(device(width, height, ratio, safe_area), &guards)
+        };
+
+        self.stylist.force_stylesheet_origins_dirty(origins);
+
+        for root in self.roots() {
+            self.hint(root, RestyleHint::recascade_subtree());
         }
     }
 
@@ -2439,6 +2471,29 @@ mod tests {
     fn color(doc: &mut Doc, index: u32) -> String {
         doc.flush();
         doc.computed(index, "color")
+    }
+
+    #[test]
+    fn safe_area_is_what_the_embedder_says() {
+        let mut doc = doc("div { padding-top: env(safe-area-inset-top, 7px); padding-left: env(safe-area-inset-left) }");
+        let root = add(&mut doc, 0, "div", "");
+
+        doc.flush();
+        assert_eq!(doc.computed(root, "padding-top"), "0px");
+
+        doc.set_safe_area(59.0, 0.0, 34.0, 12.0);
+        doc.flush();
+        assert_eq!(doc.computed(root, "padding-top"), "59px");
+        assert_eq!(doc.computed(root, "padding-left"), "12px");
+
+        /* A resize keeps it */
+        doc.set_viewport(400.0, 800.0, 3.0);
+        doc.flush();
+        assert_eq!(doc.computed(root, "padding-top"), "59px");
+
+        doc.set_safe_area(0.0, 0.0, 0.0, 0.0);
+        doc.flush();
+        assert_eq!(doc.computed(root, "padding-top"), "0px");
     }
 
     #[test]

@@ -15,6 +15,8 @@
 #
 # NIDIUM_ICU_LOCALES : the languages of the data of ICU ("en,fr,de"), all of them without it
 # (see icudata.sh)
+# NIDIUM_MOZJS_OPTIONS : more options of configure, after the ones of this script (which they
+# override) : the target (iOS), the portable baseline interpreter (cmake/Dependencies.cmake)
 
 set -e
 
@@ -47,9 +49,13 @@ OBJ=obj-${1:-release}
         echo "ac_add_options --enable-jitdump"
     fi
 
-    if [ "$(uname -s)" = "Darwin" ]; then
+    if [ "$(uname -s)" = "Darwin" ] && [ -z "$NIDIUM_IOS_SDK" ]; then
         echo "ac_add_options --enable-macos-target=${MACOSX_DEPLOYMENT_TARGET:-11.0}"
     fi
+
+    for option in $NIDIUM_MOZJS_OPTIONS; do
+        echo "ac_add_options $option"
+    done
 } > mozconfig.nidium
 
 # The flags of the other dependencies are not wanted

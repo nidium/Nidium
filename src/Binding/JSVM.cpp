@@ -242,10 +242,16 @@ JSObject *JSVMSandbox::CreateGlobal(JSContext *cx,
 
     JSAutoRealm ar(cx, gbl);
 
-    if (!JS::InitRealmStandardClasses(cx) || !JS::InitCTypesClass(cx, gbl)
+    if (!JS::InitRealmStandardClasses(cx)
         || (debugger && !JS_DefineDebuggerObject(cx, gbl))) {
         return nullptr;
     }
+#ifdef JS_HAS_CTYPES
+    /* An engine without it (iOS, where nothing loads a library) has no ctypes */
+    if (!JS::InitCTypesClass(cx, gbl)) {
+        return nullptr;
+    }
+#endif
 
     // From now on, the new properties are also set on the object of the user
     JS::RootedObject wrapped(cx, userObject);

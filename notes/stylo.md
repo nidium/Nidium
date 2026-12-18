@@ -36,8 +36,17 @@ A panic of the host ends the application.
 
 ## Tests and build
 
-Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`), which need
-no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
+Stylo is the commit `tools/stylo-host/Cargo.toml` names, built from `build/deps/stylo` (a dependency of its own,
+the archive of that commit) with `patch/stylo_safe_area.patch`: the device of Servo answered 0 for
+`env(safe-area-inset-*)`, it answers what the embedder gives now (`MediaData::safe_area_insets`,
+`Doc::set_safe_area()`, `nstylo_set_safe_area()`; `UIInterface::setSafeArea()` on the side of nidium, which iOS
+calls). Cargo takes its eleven crates from there instead of git: `[patch]` given on its command line by cmake (the
+directory of the dependencies can be another one), and in `tools/stylo-host/.cargo/config.toml` for `build/deps`.
+`Cargo.lock` has them without source. Another commit of Stylo: its URL and SHA-256 in `cmake/Dependencies.cmake`,
+the patch made again, and the lock updated (`cargo fetch` without `--locked`, with the same `[patch]`).
+
+Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`; it needs
+`build/deps/stylo`, which cmake fetches), which need no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
 
 The host is a dependency of the frontend, always:
 cargo builds `tools/stylo-host` as a static library when cmake configures (the crates of its `Cargo.lock`

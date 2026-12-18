@@ -74,6 +74,17 @@ process ended with `Assertion '!negative' failed`). The call fails instead, and 
 it was told last (`AudioOutputCubeb.cpp`), so that the clocks don't jump. Not reproduced on purpose: the
 patched build wasn't seen getting such an answer.
 
+On iOS (`NIDIUM_AUDIO_BACKEND=audiounit`, the only one there, `AudioContext.backend` is `"audiounit"`) the output
+and the microphone are the AudioUnit of the system that is both (RemoteIO, `AV/AudioUnit.mm`): cubeb doesn't build
+for iOS (its AudioUnit backend calls the HAL of macOS everywhere, 159 errors). The session of the application
+(`AVAudioSession`) plays (the switch of the phone doesn't silence it), and plays and records once a microphone
+was opened, which is kept (changing the category stops what plays for a moment); the rate and the latency asked
+are preferences it follows as it can. There is one output, where the session routes the sound, and the
+microphones are the inputs of the session (`setPreferredInput:`). An interruption (a call) is a lost
+microphone; for the output, the end of an interruption makes the session active again and starts the unit. Not
+played yet (every run so far was muted). The category is `Playback` once something plays, which stops the music of
+the other applications: an application can't choose another (ambient, mixed) yet (`ROADMAP.md`).
+
 ## The microphone, devices, what threads share
 
 The microphone (`AudioInput.h`, December 2026) is apart from the graph: `AudioInput` is the device (`AudioInputCubeb.cpp`,

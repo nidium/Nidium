@@ -101,6 +101,21 @@ outerWidth: number
 
 The same as `innerWidth`.
 
+### safeAreaInsets
+
+```ts
+readonly safeAreaInsets: { top: number, right: number, bottom: number, left: number }
+```
+
+What the system covers at the edges of the window, in points: on a phone, the status bar and the camera at
+the top, the bar to go home at the bottom, the sides when it's turned. Zeros on a desktop. The same values as
+`env(safe-area-inset-*)` in CSS: an application drawn with canvases keeps what matters inside them. The
+`safeareachange` event tells when they change.
+
+```js
+const { top, bottom } = window.safeAreaInsets;
+```
+
 ### title
 
 ```ts
@@ -457,6 +472,20 @@ window.addEventListener("keydown", (e) => {
     if (e.keyCode == 13) console.log("Enter");
 });
 ```
+
+### safeareachange
+
+```ts
+addEventListener("safeareachange", (event: {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}) => void)
+```
+
+Event fired when what the system covers at the edges of the window changes (the phone is turned): the new
+`safeAreaInsets`. In a document it's a plain `Event` on `window`: read `window.safeAreaInsets`.
 
 ### keypress
 

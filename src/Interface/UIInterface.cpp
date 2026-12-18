@@ -162,6 +162,16 @@ void UIInterface::finger(int phase, uint64_t id, float x, float y)
                          y - NIDIUM_TITLEBAR_HEIGHT);
 }
 
+void UIInterface::fingerMomentum(double dx, double dy)
+{
+    m_TouchScroll.momentum(dx, dy);
+}
+
+void UIInterface::fingerMomentumEnded()
+{
+    m_TouchScroll.momentumEnded();
+}
+
 void UIInterface::mouseMoved(int x, int y, int xrel, int yrel, bool byFinger)
 {
     if (!byFinger && (xrel != 0 || yrel != 0)) {
@@ -198,6 +208,20 @@ void UIInterface::mouseButton(int x,
     if (window) {
         window->mouseClick(x, y - NIDIUM_TITLEBAR_HEIGHT, down ? 1 : 0, button,
                            clicks, byFinger ? JSWindow::kMouse_Touch : 0);
+    }
+}
+
+void UIInterface::mouseCancelled(int x, int y, bool byFinger)
+{
+    if (byFinger && !m_TouchScroll.passes(TouchScroll::kRelease)) {
+        return;
+    }
+
+    JSWindow *window = this->eventWindow();
+
+    if (window) {
+        window->mouseClick(x, y - NIDIUM_TITLEBAR_HEIGHT, 0, 1, 1,
+                           JSWindow::kMouse_Cancelled | (byFinger ? JSWindow::kMouse_Touch : 0));
     }
 }
 
@@ -307,6 +331,17 @@ void UIInterface::displayTick(uint64_t time)
     }
 }
 
+void UIInterface::displayRefresh(uint64_t time)
+{
+    m_DisplayTickTime.store(time);
+    m_LastDisplayTick = Core::Utils::GetTick();
+
+    FrameTrace::Count(FrameTrace::DisplayTicks);
+    FrameTrace::Line(time);
+
+    this->tick(time);
+}
+
 /* The loop was woken up, maybe by something else */
 void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
 {
@@ -325,6 +360,10 @@ void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
 int UIInterface::HandleEvents(void *arg)
 {
     UIInterface *uii = static_cast<UIInterface *>(arg);
+
+    if (uii->m_Suspended) {
+        return 100;
+    }
 
     if (uii->m_DisplayPaced
         && Core::Utils::GetTick() - uii->m_LastDisplayTick
@@ -561,6 +600,26 @@ void UIInterface::signalHandler(int sig)
         case SIGHUP:
             this->m_DoRefresh = true;;
             break;
+    }
+}
+
+void UIInterface::setSafeArea(float top, float right, float bottom, float left)
+{
+    const float area[4] = { top, right, bottom, left };
+
+    if (memcmp(area, m_SafeArea, sizeof(area)) == 0) {
+        return;
+    }
+
+    memcpy(m_SafeArea, area, sizeof(area));
+
+    /* The application is told ("safeareachange"); the styles that use it are computed at the next frame (DisplayTree::syncViewport()) */
+    if (JSWindow *window = this->eventWindow()) {
+        window->safeAreaChanged(m_SafeArea);
+    }
+
+    if (m_NidiumCtx) {
+        m_NidiumCtx->requestFrame();
     }
 }
 

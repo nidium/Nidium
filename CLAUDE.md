@@ -33,7 +33,8 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
 - Presets: `release` (`bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server`, `sanitize`,
-  `sanitize-frontend`. Independent of each other.
+  `sanitize-frontend`, `ios-sim` and `ios` (cross-compiled, with their own dependencies; they need rustup:
+  "iOS" in `notes/build.md`). Independent of each other.
 - The dependencies are in `cmake/Dependencies.cmake` (an archive with its SHA-256, or a commit: never a branch
   nor a tag), built when cmake configures, in `build/deps`. Logs: `build/deps/.log/<name>.log`. To force one:
   delete `build/deps/.stamp/<name>.build` (or `.fetch`) and configure again.
@@ -72,8 +73,8 @@ tests/dom/run.sh wpt|interact|display|styles|targets    # the DOM (see tests/dom
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 189 server tests, and 426 of the 428 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 189, and 394 of 403. C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133 and
+Expected on macOS: the 189 server tests, and 427 of the 429 frontend ones (`Canvas.fillRect` and `Canvas.left`
+need `skdiff`, which isn't built). On Linux: 189, and 395 of 404. C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133 and
 67, all pass. The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:

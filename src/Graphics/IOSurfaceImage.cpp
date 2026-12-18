@@ -7,7 +7,7 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
-#include <IOSurface/IOSurface.h>
+#include <IOSurface/IOSurfaceRef.h>
 
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
@@ -111,7 +111,9 @@ sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height,
     m_Image.reset();
     m_Version = version;
 
-    if (!surface || IOSurfaceLock(surface, kIOSurfaceLockReadOnly, nullptr) != kIOReturnSuccess) {
+    if (!surface
+        || IOSurfaceLock(surface, kIOSurfaceLockReadOnly, nullptr)
+               != KERN_SUCCESS) {
         return nullptr;
     }
 

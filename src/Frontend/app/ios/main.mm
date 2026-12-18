@@ -1,0 +1,215 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+/*
+    The application of iOS : a scene (UIKit requires them) whose window has one
+    view, the one nidium draws in (NidiumView). The application is the NML
+    given as the first argument (simctl launch <device> <identifier> <path>),
+    relative to Documents if it isn't absolute, or the one of src/Embed
+    (embed://default.nml).
+*/
+#import <UIKit/UIKit.h>
+
+#include <time.h>
+#include <unistd.h>
+
+#include "Interface/ios/NidiumView.h"
+#include "Interface/ios/System.h"
+#include "Interface/ios/UIKitUIInterface.h"
+
+/* The file is built without ARC : what is kept is retained by hand */
+
+unsigned long _ape_seed;
+
+namespace Nidium {
+namespace Interface {
+SystemInterface *SystemInterface::_interface = new System();
+UIInterface *__NidiumUI;
+} // namespace Interface
+} // namespace Nidium
+
+using Nidium::Interface::System;
+using Nidium::Interface::UIKitUIInterface;
+
+// {{{ NidiumViewController
+@interface NidiumViewController : UIViewController
+@end
+
+@implementation NidiumViewController
+
+- (void)loadView
+{
+    self.view = [[[NidiumView alloc] initWithFrame:CGRectZero] autorelease];
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+
+    /* The keys of a keyboard go to the view */
+    [self.view becomeFirstResponder];
+}
+
+@end
+// }}}
+
+// {{{ The application
+/*
+    The engine belongs to the application, not to a scene : a scene the system
+    discarded (in the background) and connects again gets a new view, where the
+    application goes on.
+*/
+static UIKitUIInterface *g_UI = nullptr;
+
+/* The application, the first time a scene connects : it has a view to draw in */
+static void StartApplication(NidiumView *view, UIWindow *window)
+{
+    static_cast<System *>(Nidium::Interface::SystemInterface::GetInstance())
+        ->setBackingStorePixelRatio(window.traitCollection.displayScale);
+
+    g_UI                          = new UIKitUIInterface();
+    Nidium::Interface::__NidiumUI = g_UI;
+    g_UI->setView(view);
+
+    NSArray<NSString *> *arguments = [NSProcessInfo processInfo].arguments;
+    const char *path               = "embed://default.nml";
+
+    /*
+        What the system adds (-NSDocumentRevisionsDebugMode YES...) starts with a dash. A path that
+        isn't absolute nor a URL is in Documents, where an application can be copied (devicectl device
+        copy to --domain-type appDataContainer, then the path from Documents)
+    */
+    NSString *argument = arguments.count > 1 && ![arguments[1] hasPrefix:@"-"] ? arguments[1] : nil;
+
+    if (argument && ![argument hasPrefix:@"/"] && [argument rangeOfString:@"://"].location == NSNotFound) {
+        NSString *documents
+            = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+
+        argument = [documents stringByAppendingPathComponent:argument];
+    }
+
+    if (argument) {
+        path = argument.UTF8String;
+    }
+
+    _ape_seed = time(NULL) ^ (getpid() << 16);
+
+    if (!g_UI->runApplication(path)) {
+        NSLog(@"nidium : can't run %s", path);
+        return;
+    }
+
+    g_UI->runLoop();
+}
+// }}}
+
+// {{{ NidiumSceneDelegate
+@interface NidiumSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, retain) UIWindow *window;
+@end
+
+@implementation NidiumSceneDelegate
+
+@synthesize window;
+
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
+      options:(UISceneConnectionOptions *)options
+{
+    UIWindowScene *windowScene = static_cast<UIWindowScene *>(scene);
+    UIWindow *win              = [[[UIWindow alloc] initWithWindowScene:windowScene] autorelease];
+    NidiumViewController *root = [[[NidiumViewController alloc] init] autorelease];
+
+    win.rootViewController = root;
+    self.window            = win;
+    [win makeKeyAndVisible];
+
+    /* The view has the size of the window from here */
+    NidiumView *view = static_cast<NidiumView *>(root.view);
+
+    view.frame = win.bounds;
+    [view layoutIfNeeded];
+
+    if (g_UI) {
+        /* Connected again : the application goes on in the new view */
+        g_UI->setView(view);
+        g_UI->setActive(true);
+    } else {
+        StartApplication(view, win);
+    }
+}
+
+/* Nothing is drawn in the background : the GPU can't be used there */
+- (void)sceneDidEnterBackground:(UIScene *)scene
+{
+    if (g_UI) {
+        g_UI->setActive(false);
+    }
+}
+
+- (void)sceneWillEnterForeground:(UIScene *)scene
+{
+    if (g_UI) {
+        g_UI->setActive(true);
+    }
+}
+
+/* The system discarded the scene (the application stays) : its view goes */
+- (void)sceneDidDisconnect:(UIScene *)scene
+{
+    if (g_UI) {
+        g_UI->setActive(false);
+        g_UI->setView(nullptr);
+    }
+}
+
+- (void)dealloc
+{
+    [window release];
+    [super dealloc];
+}
+
+@end
+// }}}
+
+// {{{ NidiumAppDelegate
+@interface NidiumAppDelegate : UIResponder <UIApplicationDelegate>
+@end
+
+@implementation NidiumAppDelegate
+
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options
+{
+    return YES;
+}
+
+- (UISceneConfiguration *)application:(UIApplication *)application
+    configurationForConnectingSceneSession:(UISceneSession *)session
+                                   options:(UISceneConnectionOptions *)options
+{
+    UISceneConfiguration *configuration =
+        [[[UISceneConfiguration alloc] initWithName:@"Default" sessionRole:session.role] autorelease];
+
+    configuration.delegateClass = [NidiumSceneDelegate class];
+
+    return configuration;
+}
+
+- (void)applicationDidReceiveMemoryWarning:(UIApplication *)application
+{
+    if (g_UI) {
+        g_UI->memoryWarning();
+    }
+}
+
+@end
+// }}}
+
+int main(int argc, char *argv[])
+{
+    @autoreleasepool {
+        return UIApplicationMain(argc, argv, nil, NSStringFromClass([NidiumAppDelegate class]));
+    }
+}

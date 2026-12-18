@@ -3,6 +3,8 @@ build
 bin
 bin-debug
 bin-sanitize
+bin-ios
+bin-ios-sim
 tests/jsautotest/autotests.js
 **.pyc
 **.venv

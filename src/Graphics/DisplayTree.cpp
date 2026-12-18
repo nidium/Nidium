@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string.h>
 
 #include "Binding/NativeProfile.h"
 #include "Binding/StyloLibrary.h"
@@ -1020,6 +1021,8 @@ struct DisplayTree::Styler
     uint32_t bits[ComputedValues::kCount] = {};
     /* The size of the window the document was last told */
     float width = 0, height = 0;
+    /* What the platform says the system covers at the edges (UIInterface::getSafeArea()) */
+    float safeArea[4] = { 0, 0, 0, 0 };
 };
 
 bool DisplayTree::useStyles()
@@ -1250,6 +1253,13 @@ void DisplayTree::syncViewport()
             styler.height = height;
             styler.library->setViewport(styler.document, width, height,
                                         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+        }
+
+        const float *area = ui->getSafeArea();
+
+        if (memcmp(area, styler.safeArea, sizeof(styler.safeArea)) != 0) {
+            memcpy(styler.safeArea, area, sizeof(styler.safeArea));
+            styler.library->setSafeArea(styler.document, area[0], area[1], area[2], area[3]);
         }
     }
 }

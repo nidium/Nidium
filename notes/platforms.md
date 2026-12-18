@@ -18,7 +18,7 @@ doesn't always make ninja configure again there (the times of the files through 
 `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
 the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
 `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 394 of the 403 frontend ones
+is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 395 of the 404 frontend ones
 (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
 `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 212 of 217 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 
@@ -49,7 +49,7 @@ such a container, x86_64 and emulated: 65.0 MB stripped, a `.run` of 25.4 MB.
 
 x86_64 (2026-12-18) was built and run in a container of OrbStack, emulated (`docker run --platform
 linux/amd64 ubuntu:26.04`, the sources mounted read only, the build and the dependencies in a volume; `nasm`
-is needed for FFmpeg, `xxd` for `NIDIUM_EMBED`): 20 minutes for everything on 18 cores. What is the
+is needed for FFmpeg): 20 minutes for everything on 18 cores. What is the
 container's and not nidium's: GNU tar extracts nothing under the emulation (`openat2` isn't there:
 `libarchive-tools`, and `bsdtar` as `tar` first in the `PATH`); the tests run as root, where
 `process.setOwner(1000, 1000)` of `Process/process.js` really changes the user, so every test after it that
@@ -78,6 +78,69 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. `OS.language` is a BCP 47 tag made from
   `LC_MESSAGES` ("fr_FR.UTF-8" gives "fr-FR").
+
+## iOS
+
+The application of iOS (December 2026: runs in the simulator and on an iPhone 18 Pro Max with iOS 27.2) is a scene of UIKit with
+one view, `NidiumView` (`src/Interface/ios`, `src/Frontend/app/ios/main.mm`), whose layer is the host of the one
+`MetalContext` draws in: no SDL. How it's built is in "iOS" in [build.md](build.md).
+
+- **The loop.** UIKit owns the main thread, so `APE_loop_run()` isn't called: `UIKitUIInterface::runLoop()` makes
+  the kqueue of libapenetwork a source of the run loop of the main thread (a `CFFileDescriptor`, enabled again
+  after each turn) and its next timer a `CFRunLoopTimer`, both calling `APE_loop_step(ape, 0)`, and returns. A
+  `CADisplayLink` on the same run loop runs the frame itself (`UIInterface::displayRefresh()`: no wake up of the
+  loop, which the display link of macOS needs from its own thread; `targetTimestamp` is the clock of
+  `Utils::GetTick()`), up to 120 Hz (`CADisableMinimumFrameDurationOnPhone`). Neither runs inside the other (a run
+  loop that runs inside a turn, an alert: `m_Busy`). The `HandleEvents` timer stays, for when the link doesn't tick.
+- **Events.** What the view gets (touches, the keys of a keyboard, its size) waits in a queue and is given to
+  `UIInterface` at the next tick (`pollEvents()`), as the events of SDL are elsewhere. The first finger is also a
+  mouse, as SDL makes one: it moves, then presses, before the finger is told (`TouchScroll::passes()` relies on
+  that order); the others are fingers only. What a finger that scrolled throws goes on as UIKit makes it go on: a `UIScrollView`
+that shows nothing, whose pan recognizer is on the view (it never takes a touch from nidium), decelerates with
+the velocity it measured, and what it moves by then is the momentum (`TouchScroll::setSystemMomentum()`,
+`UIInterface::fingerMomentum()`); whether the finger scrolls or drags, and the scroll while it's down, stay
+nidium's, since only the frame knows what scrolls under it. Tried by hand on the iPhone (2026-12-18): it feels as
+the lists of the system. A key is its `UIKey`: the letters and digits are the ones the layout
+  types, the rest its usage of USB (`HIDToDOM()`), and what it types is `textInput()` when no shortcut is held.
+- **The window** is the view: `hasFixedSize()`, its size is the bounds of the view, and a rotation is a resize
+  (`layoutSubviews`). Its safe area (what the status bar, the island and the indicator of home cover) is
+  `env(safe-area-inset-*)` (`safeAreaInsetsDidChange`, `UIInterface::setSafeArea()`): seen right on the iPhone.
+  A script, with or without the DOM, reads it in `window.safeAreaInsets` and is told by `safeareachange`
+  (`JSWindow::safeAreaChanged()`, which `setSafeArea()` calls; `dom/window.js` fires it as a DOM event). The scale of the screen is the pixel ratio (`System::setBackingStorePixelRatio()`,
+  given before the application runs) and the `contentsScale` of the layer.
+- **The lifecycle.** The engine belongs to the application (`main.mm`), a scene lends it its view: a scene the
+  system discards and connects again gives a new view, where `MetalContext::setHost()` moves the layer. In the
+  background (`sceneDidEnterBackground`) the display link stops and `m_Suspended` keeps
+  the `HandleEvents` timer from running frames: the GPU can't be used there. Measured in the simulator: 0% of the
+  processor there, and the window drawn again when the application comes back. A memory warning runs the GC and
+  empties the caches of Skia (its textures, its glyphs).
+- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `openFileDialog()` gives nothing (TODO: a
+  document picker), `quitApplication()` ends the process (only tests ask for it), alerts are logged. The cache is
+  `Library/Caches/nidium`, the user directory `Documents`.
+- **The application run** is the NML given as the first argument (relative to `Documents` if it isn't absolute
+  nor a URL), else `embed://default.nml`. In the simulator a path of the Mac can be given: `xcrun simctl install <device> bin-ios-sim/nidium.app`, then
+  `SIMCTL_CHILD_NIDIUM_MUTE=1 xcrun simctl launch <device> org.nidium.app ~/dev/nidium-demo/dom-showcase/index.nml`
+  (`SIMCTL_CHILD_` passes a variable to the application). `xcrun simctl io <device> screenshot out.png` reads the
+  screen. Nothing simulates a touch from a script (no `idb` installed): the touches weren't tried yet.
+- What was seen running, 2026-12-18, iOS 27.2 simulator (iPhone 18 Pro) on macmax: `default.nml` (its animation)
+  and `dom-showcase` (rich text, emoji, the system font, idle at 2 frames a second): Metal, IOSurfaces given to
+  the layer as its contents (which isn't documented on iOS, and works), and the engine without JIT.
+- **On a device**: configure with a team and a profile that lists the device (`NIDIUM_IOS_TEAM`,
+  `NIDIUM_IOS_PROFILE`, `NIDIUM_IOS_SIGN_IDENTITY`, and a development identifier, `NIDIUM_IOS_BUNDLE_ID`): the
+  build copies the profile in the bundle and signs it with the entitlements it allows. The wildcard profile of
+  the team (`iOS Team Provisioning Profile: *`) does for a development identifier: Xcode makes it list a new
+  device when a project of that team is built for it with `-allowProvisioningUpdates`. Then
+  `xcrun devicectl device install app --device <udid> bin-ios/nidium.app`, an application copied in its
+  container (`xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --domain-identifier
+  <identifier> --source <dir> --destination Documents/<dir>`), and
+  `xcrun devicectl device process launch --device <udid> --environment-variables '{"NIDIUM_MUTE":"1"}'
+  <identifier> <dir>/index.nml` (`--console` for its output, `capture screenshot` for its screen, `copy from
+  --domain-type systemCrashLogs` for its crashes). Used with `org.nidium.dev` on 2026-12-18.
+- What only a device found: it refuses a stack whose size isn't a multiple of its pages, of 16 KB, which the
+  simulator takes: the helper threads of SpiderMonkey asked for 2 MB minus 8 KB (`patch/mozilla_ios.patch`).
+- The simulator of the Mac Studio stopped launching anything that day (Settings included, on any device), after a
+  launch of nidium was killed while it waited: CoreSimulator kept helpers of the day before (some of root), and
+  restarting its service didn't help. The cause wasn't found; macmax was used instead. A reboot is the likely cure.
 
 ## Platforms that are gone
 

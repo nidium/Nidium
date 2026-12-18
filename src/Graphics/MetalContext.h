@@ -54,6 +54,8 @@ public:
         resizes the window), null where there's no such thing.
     */
     static MetalContext *Create(void *host, void *view);
+    /* The window has another view (a scene of iOS that was connected again) : the layer moves into it */
+    void setHost(void *host, void *view);
     ~MetalContext() override;
 
     /* See WindowRenderer */

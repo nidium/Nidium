@@ -84,6 +84,10 @@ endfunction()
 # Execute shell commands in a directory, the output goes in a log
 function(_nidium_dep_run label dir script log)
     set(content "set -e\n")
+    # Directories before the ones of the PATH (NIDIUM_DEPS_PATH : the Rust of iOS)
+    foreach(path ${NIDIUM_DEPS_PATH})
+        string(APPEND content "export PATH='${path}':\"$PATH\"\n")
+    endforeach()
     foreach(var ${NIDIUM_DEPS_ENV} ${DEP_ENV})
         string(REGEX MATCH "^([^=]+)=(.*)$" _ "${var}")
         string(APPEND content "export ${CMAKE_MATCH_1}='${CMAKE_MATCH_2}'\n")
@@ -225,6 +229,10 @@ function(nidium_dependency name)
     _nidium_dep_hash_files(hashes ${DEP_WATCH})
     string(SHA256 build_key
         "${fetch_key}|${DEP_BUILD}|${DEP_BUILD_DIR}|${NIDIUM_DEPS_ENV}|${DEP_ENV}|${keys}|${hashes}")
+    if(NIDIUM_DEPS_PATH)
+        # Only where there is one : the builds of the other platforms keep their keys
+        string(SHA256 build_key "${build_key}|${NIDIUM_DEPS_PATH}")
+    endif()
     set_property(GLOBAL PROPERTY NIDIUM_DEP_KEY_${name} "${build_key}")
 
     set(outputs "")

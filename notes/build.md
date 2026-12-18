@@ -12,9 +12,9 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
 - Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
-  graphical dependency), `sanitize` and `sanitize-frontend` (see [tests.md](tests.md)). The builds are independent, all can be built
-  at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+  graphical dependency), `sanitize` and `sanitize-frontend` (see [tests.md](tests.md)), `ios-sim` and `ios` (below). The
+  builds are independent, all can be built at any time.
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`; `audiounit` on iOS), `NIDIUM_CUBEB_RUST`, `NIDIUM_JS_PBL`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`, `NIDIUM_ICU_LOCALES`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -32,10 +32,51 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   the first one. Give a second checkout its own directory (the default), or build other commits in place.
 - The frontend finds `src/Embed` relatively to its bundle (`<root>/<dir>/nidium.app`), so the executables must be in a
   directory of the root of the sources, unless `NIDIUM_EMBED` is used: `src/Embed` is then an image in the
-  executable (packed by `dir2nvfs`), which runs from anywhere. A script read from it keeps its URL as a name
+  executable (packed by `tools/dir2nvfs.py`, which writes it as a C array: nothing built for the machine that
+  builds runs, as a build for iOS needs), which runs from anywhere. A script read from it keeps its URL as a name
   (`embed://preload.js`, `Assets::Item::download()`), so that its `import "./dom/index.js"` is looked for in
   the image. Checked on Linux (2026-12-11: the DOM tests give the same results and `default.nml` starts), not on
   macOS.
 - `-DNIDIUM_SERVER_NO_FORK=ON` runs the JS in the main process. Use it to debug: otherwise a crashed worker is restarted
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
 - `build/<preset>/compile_commands.json` is generated for the editors.
+
+## iOS
+
+`cmake --preset ios-sim` (the simulator, arm64) and `cmake --preset ios` (devices) cross-compile everything for iOS
+18 (`CMAKE_SYSTEM_NAME=iOS`), the dependencies included, each target in its own directories (`build/ios-sim`,
+`build/deps-ios-sim`, `bin-ios-sim/`; the same with `ios`): `bin-ios-sim/nidium.app`, `bin-ios/nidium.app`. The
+application, how it's signed and run: "iOS" in [platforms.md](platforms.md).
+
+- Only the frontend (`NIDIUM_SERVER=OFF`), with Metal, `NIDIUM_EMBED` (an application of iOS has its files in it),
+  `NIDIUM_JS_PBL` (the engine without JIT, below) and the audio of `AV/AudioUnit.mm` (`audiounit`, see
+  [av.md](av.md)); no SDL (the window will be the one of UIKit), no ctypes (`JS_HAS_CTYPES` isn't defined: nothing
+  loads a library there), no native modules. The configure says so when an option asks for another.
+- The compiler of the dependencies is a script in `<deps>/.toolchain` (`cc`, `c++`) that gives the target
+  (`arm64-apple-ios18.0[-simulator]`) and the SDK to the clang of Xcode: autoconf, make, CMake and the cc crate of
+  Rust use it, and nothing is put in `CFLAGS`, which what a build makes for itself (a tool of ICU, the build
+  scripts of Rust, `HOST_CC`) would get too. `IPHONEOS_DEPLOYMENT_TARGET` is only given to the builds of Rust:
+  with it in the environment, the clang of Xcode builds for iOS whatever it builds. The CMake ones are given
+  `CMAKE_SYSTEM_NAME=iOS`, the SDK and `CMAKE_SYSTEM_PROCESSOR` (Skia adds its x86 sources without it); the
+  autoconf ones `--host`; OpenSSL its `ios64-xcrun` / `iossimulator-arm64-xcrun` targets, FFmpeg
+  `--enable-cross-compile`.
+- Rust: Homebrew's has no standard library for iOS. `brew install rustup`, then `rustup toolchain install <the
+  version of the rustc of the PATH> --profile minimal --target aarch64-apple-ios --target aarch64-apple-ios-sim`
+  (the configure says it when it's missing); the bin directory of that toolchain is put first in the `PATH` of the
+  dependencies (`NIDIUM_DEPS_PATH`, which only the keys of iOS have).
+- SpiderMonkey: `--target=aarch64-apple-ios[-sim]` (its configure knows iOS: `XP_IOS`), `--with-ios-sdk`,
+  `--enable-ios-target`, `--disable-ctypes`, given by `NIDIUM_MOZJS_OPTIONS` to `tools/mozjs/build.sh`. Its JS shell
+  is still built (`libmozglue.a` is made of the objects it links): `patch/mozilla_ios.patch` takes `system()` out
+  of it, and turns off on iOS the write protection of the code a JIT makes (`has_apple_fast_wx`), which calls the
+  `be_memory_inline_jit_restrict_*` of BrowserEngineKit (for the browsers that have its entitlement) and wouldn't
+  link: an engine without JIT writes no code to run.
+- The helper threads of the engine are nidium's (`HelperThreadPool` in `NidiumJS.cpp`, given with
+  `JS::SetHelperThreadTaskCallback()`), on every platform: the pool of the engine asks for a stack of 2 MB minus
+  8 KB, which iOS refuses on a device (a stack is a whole number of its pages, of 16 KB; the simulator takes it),
+  and the engine crashed when it started. As Gecko does, which never uses that pool.
+- `NIDIUM_JS_PBL` (always on iOS, possible elsewhere as another build of the engine, `release-pbl`): the engine
+  without JIT, with its portable baseline interpreter (`--enable-portable-baseline-interp`), which runs the inline
+  caches of CacheIR without making code. `NidiumJS` switches it on
+  (`JSJITCOMPILER_PORTABLE_BASELINE_ENABLE`), `NIDIUM_NO_PBL=1` leaves everything to the interpreter.
+- `NIDIUM_EMBED` packs `src/Embed` with `tools/dir2nvfs.py`, which builds nothing.
+
