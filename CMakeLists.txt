@@ -142,6 +142,7 @@ if(NIDIUM_IOS)
 endif()
 
 include(cmake/Dependencies.cmake)
+include(cmake/NidiumModule.cmake)
 add_subdirectory(src)
 if(NIDIUM_UNIT_TESTS)
     add_subdirectory(tests/gunittest)

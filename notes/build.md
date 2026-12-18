@@ -41,6 +41,25 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
 - `build/<preset>/compile_commands.json` is generated for the editors.
 
+## Native modules linked into the application
+
+`NIDIUM_MODULES` (a list of directories, `cmake/NidiumModule.cmake`, 2026-12-18): each has a `CMakeLists.txt` that
+calls `nidium_module(<name> SOURCES ... LIBRARIES ...)`, a static library compiled with the headers, definitions
+and options of `nidiumcore-frontend` (`$<COMPILE_ONLY:...>`) and `NIDIUM_LINKED_MODULE`, linked into the executable
+of the frontend (the application on iOS) with `$<LINK_LIBRARY:WHOLE_ARCHIVE,...>`: nothing refers to a module, and
+its registration would be left out. `nidium_cargo_library(<name> MANIFEST LIB)` builds a crate of Rust as a static
+library of the target (`cargo rustc --crate-type staticlib`, whatever the crate says; for iOS with the environment
+of the dependencies: the toolchain of rustup, `IPHONEOS_DEPLOYMENT_TARGET`, the compilers of `.toolchain`), at each
+build (cargo does nothing when nothing changed; `--locked` when the crate has a `Cargo.lock`; its `MANIFEST` from the
+directory of the module; the environment of the dependencies on the desktop too, with `MACOSX_DEPLOYMENT_TARGET`). A
+second library of Rust brings its standard library again: the linker of Apple keeps the first and warns
+(`duplicate symbol '_rust_eh_personality'`); the ones of Linux would refuse it, so `nidium_cargo_library()` stops the
+configure there (what Stylo's build does, `objcopy --keep-global-symbol`, would have to be done for it too). Needs
+CMake 3.27 (`$<COMPILE_ONLY>`). The names of the modules are for the plugin of Vite too (`nativeModules`), which
+otherwise bundles what is imported.
+Not for nidium-server (its core is another build). Tried: the `hello` of the tests on macOS
+(`tests/jsunittest/Modules`, `Modules/Modules_linked.js`), and onde's player (librespot, Rust, 0.8) on an iPhone.
+
 ## iOS
 
 `cmake --preset ios-sim` (the simulator, arm64) and `cmake --preset ios` (devices) cross-compile everything for iOS

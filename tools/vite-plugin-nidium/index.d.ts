@@ -21,6 +21,11 @@ export interface NidiumOptions {
     titleBar?: "hidden";
     /** With `titleBar: "hidden"`: the left of the first button of the window and their top, in points */
     windowButtons?: [x: number, y: number];
+    /**
+     * The native modules linked into the application (NIDIUM_MODULES of the build of nidium): their names stay
+     * imports for nidium (import greeter from "greeter"), as the ones of nidium (OS, VM, DB) do
+     */
+    nativeModules?: string[];
     /** <identifier> of the NML file */
     identifier?: string;
     /** Title of the window, instead of the <title> of the page */

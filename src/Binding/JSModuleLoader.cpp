@@ -5,6 +5,8 @@
 */
 #include "Binding/JSModuleLoader.h"
 
+#include <stdio.h>
+
 #include <algorithm>
 #include <vector>
 
@@ -377,6 +379,143 @@ JSModuleLoader::NativeCallback JSModuleLoader::FindNative(const std::string &nam
     return found == Natives().end() ? nullptr : found->second;
 }
 
+/* The native modules linked into the application, by name (NIDIUM_JS_MODULE()) */
+static std::unordered_map<std::string, JSModuleLoader::ModuleConstructor> &
+Linked()
+{
+    static std::unordered_map<std::string, JSModuleLoader::ModuleConstructor>
+        linked;
+
+    return linked;
+}
+
+bool JSModuleLoader::RegisterLinked(const char *name,
+                                    ModuleConstructor constructor)
+{
+    /* Two modules of the same name : the first one stays, and it's said (before main(), on the console) */
+    if (!Linked().emplace(name, constructor).second) {
+        fprintf(stderr,
+                "[modules] Two native modules are named \"%s\" : the second "
+                "one is left out\n",
+                name);
+    }
+
+    return true;
+}
+
+JSModuleLoader::ModuleConstructor JSModuleLoader::FindLinked(
+    const std::string &name)
+{
+    auto found = Linked().find(name);
+
+    return found == Linked().end() ? nullptr : found->second;
+}
+
+/*
+    The exports of a linked module, once per context : kept on the global object (a property nothing
+    enumerates), so that import and nativeModule() give the same object, and a class is exposed once
+*/
+static const char *kLinkedExports = "__nidiumLinkedModules";
+
+JSObject *JSModuleLoader::MakeLinked(JSContext *cx, const std::string &name)
+{
+    ModuleConstructor constructor = FindLinked(name);
+
+    if (!constructor) {
+        std::string names;
+
+        for (auto &linked : Linked()) {
+            names += (names.empty() ? "" : ", ") + linked.first;
+        }
+
+        JS_ReportErrorUTF8(cx,
+                           "No native module \"%s\" is linked into the "
+                           "application (linked : %s)",
+                           name.c_str(),
+                           names.empty() ? "none" : names.c_str());
+        return nullptr;
+    }
+
+    JS::RootedObject global(cx, JS::CurrentGlobalOrNull(cx));
+    JS::RootedValue kept(cx);
+
+    if (!global || !JS_GetProperty(cx, global, kLinkedExports, &kept)) {
+        return nullptr;
+    }
+
+    if (!kept.isObject()) {
+        JS::RootedObject table(cx, JS_NewPlainObject(cx));
+
+        if (!table
+            || !JS_DefineProperty(cx, global, kLinkedExports, table,
+                                  JSPROP_PERMANENT | JSPROP_READONLY)) {
+            return nullptr;
+        }
+
+        kept.setObject(*table);
+    }
+
+    JS::RootedObject table(cx, &kept.toObject());
+    JS::RootedValue found(cx);
+
+    if (!JS_GetProperty(cx, table, name.c_str(), &found)) {
+        return nullptr;
+    }
+
+    if (found.isObject()) {
+        return &found.toObject();
+    }
+
+    JS::RootedObject exports(cx, JS_NewPlainObject(cx));
+
+    if (!exports || !constructor(cx, exports)) {
+        if (!JS_IsExceptionPending(cx)) {
+            JS_ReportErrorUTF8(cx,
+                               "The native module \"%s\" failed to register",
+                               name.c_str());
+        }
+        return nullptr;
+    }
+
+    if (!JS_DefineProperty(cx, table, name.c_str(), exports,
+                           JSPROP_PERMANENT | JSPROP_READONLY
+                               | JSPROP_ENUMERATE)) {
+        return nullptr;
+    }
+
+    return exports;
+}
+
+static bool JSNativeModule(JSContext *cx, unsigned argc, JS::Value *vp)
+{
+    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
+
+    if (args.length() < 1 || !args[0].isString()) {
+        JS_ReportErrorUTF8(cx, "nativeModule(name) : the name of a module "
+                               "linked into the application");
+        return false;
+    }
+
+    JS::RootedString str(cx, args[0].toString());
+    JSAutoByteString name(cx, str);
+    JSObject *exports
+        = name.ptr() ? JSModuleLoader::MakeLinked(cx, name.ptr()) : nullptr;
+
+    if (!exports) {
+        return false;
+    }
+
+    args.rval().setObject(*exports);
+
+    return true;
+}
+
+bool JSModuleLoader::DefineNativeModule(JSContext *cx, JS::HandleObject global)
+{
+    return JS_DefineFunction(cx, global, "nativeModule", JSNativeModule, 1, 0)
+           != nullptr;
+}
+
 typedef bool (*register_module_t)(JSContext *cx, JS::HandleObject exports);
 
 /*
@@ -389,8 +528,11 @@ bool JSModuleLoader::nativeExports(JSContext *cx,
                                    JS::MutableHandleValue exports)
 {
     if (location.url.compare(0, 7, "nidium:") == 0) {
-        NativeCallback callback = FindNative(location.url.substr(7));
-        JS::RootedObject obj(cx, callback ? callback(cx) : nullptr);
+        const std::string name  = location.url.substr(7);
+        NativeCallback callback = FindNative(name);
+        /* Nidium's own, or one linked into the application */
+        JS::RootedObject obj(cx,
+                             callback ? callback(cx) : MakeLinked(cx, name));
 
         if (!obj) {
             if (!JS_IsExceptionPending(cx)) {
@@ -576,12 +718,14 @@ bool JSModuleLoader::resolve(JSContext *cx,
                && (specifier[0] == '/'
                    || specifier.find("://") != std::string::npos)) {
         target = specifier;
-    } else if (!specifier.empty() && FindNative(specifier)) {
+    } else if (!specifier.empty()
+               && (FindNative(specifier) || FindLinked(specifier))) {
         out->url  = "nidium:" + specifier;
         out->kind = kKind_Native;
 
         return true;
-    } else if (specifier.empty() || !this->resolvePackage(specifier, dir, &target)) {
+    } else if (specifier.empty()
+               || !this->resolvePackage(specifier, dir, &target)) {
         JS_ReportErrorUTF8(cx, "Cannot find the module \"%s\" imported from %s",
                            specifier.c_str(), from);
         return false;

@@ -222,9 +222,9 @@ threads](callbacks-and-threads.md#long-work).
 
 ## With or without ctypes
 
-A shared library can also be made with the headers of nidium and [imported as a
-module](../system/modules.md#shared-libraries). It can then give classes and events to JavaScript, but it's C++ that
-has to be built again for each version of nidium.
+A [native module](native-modules.md) is made with the headers of nidium: it can give classes and events to
+JavaScript, and it's linked into the application, which is the only way to have native code on iOS (there is no
+`ctypes` there). But it's C++ that has to be built again for each version of nidium.
 
 Start with `ctypes`: your library stays an ordinary one, that other programs can use and that you can test alone.
 

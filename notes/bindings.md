@@ -31,7 +31,19 @@ module makes is the default export, and each of its own properties, the methods 
 (`import OS, { platform } from "OS"`, `loadNative()`). Then packages (`modules`, `node_modules`, `package.json`:
 `exports` with the `nidium`, `browser`, `import`, `module` and `default` conditions, `module`, `main`), then the
 directories of `NIDIUM_MODULE_PATH`. A shared library (`.dylib`, `.so`, `NIDIUM_JS_REGISTER_MODULE()`) is
-imported by its path. `load()` still runs a classic script in the global scope. See
+imported by its path. A native module linked into the application (`Binding/NativeModule.h`:
+`NIDIUM_JS_MODULE(name, register)`, built by `nidium_module()` with `NIDIUM_LINKED_MODULE`, 2026-12-18) registers its
+name before `main()` (`JSModuleLoader::RegisterLinked()`, a registry made when it's first asked for, so the order of
+the static initializers doesn't matter) and is imported by it, after nidium's own (`nidium:<name>`, `MakeLinked()`:
+`register` fills a plain object, once per context: kept on the global, `__nidiumLinkedModules`, so that `import` and
+`nativeModule()` give the same object and a class is exposed once). A second module of a name is left out, and said on
+the console; the name of `NIDIUM_JS_MODULE()` is checked against the one of `nidium_module()` (`NIDIUM_MODULE_NAME`,
+a `static_assert`). Where nothing can be imported (a `Thread`, the thread of the
+audio) the global `nativeModule(name)` gives the same (`DefineNativeModule()`, in the three kinds of context of the frontend;
+nidium-server links no module and has none). A typed array is given to C with `JSUtils::WithTypedArray<T>()` (its
+memory and its length, with no collection possible while the function has it; the error is thrown after). The
+same source built as a shared library is the `NIDIUM_JS_REGISTER_MODULE()` of before. See
+`docs/guide/native/native-modules.md`. `load()` still runs a classic script in the global scope. See
 `docs/guide/system/modules.md`. Only the main context has a loader: `import()` is rejected in a `Thread`.
 
 ## SpiderMonkey

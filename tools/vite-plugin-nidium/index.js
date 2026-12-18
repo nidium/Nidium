@@ -44,6 +44,9 @@ function executable(option) {
 }
 
 export default function nidium(options = {}) {
+    /* And the native modules linked into the application (nativeModules: ["greeter"]) */
+    const natives = new Set([...NATIVE_MODULES, ...(options.nativeModules || [])]);
+
     let config = null;
     let running = null;
     const written = [];
@@ -123,11 +126,11 @@ export default function nidium(options = {}) {
             };
         },
 
-        /* import OS from "OS" isn't a package of npm: it stays an import, for nidium */
+        /* import OS from "OS" isn't a package of npm: it stays an import, for nidium (as a linked module does) */
         resolveId: {
             order: "pre",
             handler(source) {
-                return NATIVE_MODULES.has(source) ? { id: source, external: true } : null;
+                return natives.has(source) ? { id: source, external: true } : null;
             }
         },
 

@@ -5,12 +5,13 @@
 */
 
 /*
-    A native module : a shared library that is linked with the executable when it's
-    imported, so with what the executable exports (cmake/exports). It uses what such a
-    module does : a class of ClassMapper, the API of SpiderMonkey, a class of nidium.
+    A native module, built both ways : a shared library that is linked with the executable
+    when it's imported, so with what the executable exports (cmake/exports) ; or linked into
+    the application (NIDIUM_MODULES=tests/jsunittest/Modules, the CMakeLists.txt here). It uses
+    what such a module does : a class of ClassMapper, the API of SpiderMonkey, a class of nidium.
 */
 
-#include "Binding/ClassMapper.h"
+#include "Binding/NativeModule.h"
 #include "Binding/JSUtils.h"
 #include "Core/Path.h"
 
@@ -77,4 +78,5 @@ static bool RegisterHello(JSContext *cx, JS::HandleObject exports)
            != nullptr;
 }
 
-NIDIUM_JS_REGISTER_MODULE(RegisterHello)
+/* Imported by its path when it's a shared library, by its name ("hello") when it's linked into the application */
+NIDIUM_JS_MODULE("hello", RegisterHello)

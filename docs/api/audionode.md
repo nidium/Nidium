@@ -148,6 +148,7 @@ assignInit(callback: (scope: object) => void): void
 Assign a function to a `custom-source` or `custom` node called when the node is initialized.
 
 > * Nodes are initialized when they are starting to process data.
+> * The thread of the audio has `nativeModule()`: what a [native module](../guide/native/native-modules.md) linked into the application exports (a decoder that gives what is played).
 
 - `callback`: Function to execute when the node is initialized
   - `scope`: Global Object of the Audio thread

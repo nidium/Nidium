@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include "Binding/JSModuleLoader.h"
 #include "Binding/JSAudioContext.h"
 #include "Binding/JSAudioInput.h"
 #include "Binding/JSAudioNode.h"
@@ -485,6 +486,8 @@ bool JSAudioContext::createContext()
         return false;
     }
 #endif
+    /* What plays may come from a native module linked into the application (a decoder) */
+    JSModuleLoader::DefineNativeModule(m_JsTcx, global);
     JS_FireOnNewGlobalObject(m_JsTcx, global);
     JSConsole::RegisterObject(m_JsTcx);
     JSAudioNodeThreaded::RegisterObject(m_JsTcx);

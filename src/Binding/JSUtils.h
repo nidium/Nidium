@@ -9,6 +9,9 @@
 #include <mutex>
 
 #include "Binding/JSApi.h"
+
+#include <js/experimental/TypedData.h>
+#include <type_traits>
 #include "Binding/JSInstancePtr.h"
 
 #include "Binding/JSMacros.h"
@@ -26,6 +29,95 @@ struct NidiumConstDoubleSpec
 class JSUtils
 {
 public:
+    /*
+        The memory of |value|, a typed array of the kind of T (float : Float32Array, double :
+        Float64Array, int32_t, uint32_t, int16_t, uint16_t, int8_t, uint8_t), and its length in
+        elements ; null when it's something else (nothing is thrown : nothing may call the engine
+        while |nogc| lives, and the pointer is valid only then). WithTypedArray() does it all.
+    */
+    template<typename T>
+    static T *TypedArrayData(JS::HandleValue value,
+                             size_t *length,
+                             const JS::AutoRequireNoGC &nogc)
+    {
+        bool shared   = false;
+        T *data       = nullptr;
+        JSObject *obj = value.isObject() ? &value.toObject() : nullptr;
+
+        if (obj) {
+            if constexpr (std::is_same_v<T, float>) {
+                data = JS_IsFloat32Array(obj)
+                           ? JS_GetFloat32ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, double>) {
+                data = JS_IsFloat64Array(obj)
+                           ? JS_GetFloat64ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, int32_t>) {
+                data = JS_IsInt32Array(obj)
+                           ? JS_GetInt32ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, uint32_t>) {
+                data = JS_IsUint32Array(obj)
+                           ? JS_GetUint32ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, int16_t>) {
+                data = JS_IsInt16Array(obj)
+                           ? JS_GetInt16ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, uint16_t>) {
+                data = JS_IsUint16Array(obj)
+                           ? JS_GetUint16ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, int8_t>) {
+                data = JS_IsInt8Array(obj)
+                           ? JS_GetInt8ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            } else if constexpr (std::is_same_v<T, uint8_t>) {
+                data = JS_IsUint8Array(obj)
+                           ? JS_GetUint8ArrayData(obj, &shared, nogc)
+                           : nullptr;
+            }
+        }
+
+        *length = data ? JS_GetTypedArrayLength(obj) : 0;
+
+        return data;
+    }
+
+    /*
+        Calls |use|(data, length) with the memory of |value|, a typed array of the kind of T, without
+        a copy : how a native module gives one to C (docs/guide/native/native-modules.md). |use| may
+        not call the engine (nothing may be collected while it has the pointer). False, with an
+        exception thrown after, when |value| isn't such an array. Give C the length too, always.
+    */
+    template<typename T, typename F>
+    static bool WithTypedArray(JSContext *cx, JS::HandleValue value, F &&use)
+    {
+        bool found = false;
+
+        {
+            JS::AutoCheckCannotGC nogc;
+            size_t length = 0;
+            T *data       = TypedArrayData<T>(value, &length, nogc);
+
+            if (data) {
+                found = true;
+                use(data, length);
+            }
+        }
+
+        if (!found) {
+            JS_ReportErrorUTF8(cx,
+                               "Not a typed array of the kind expected (a %s)",
+                               std::is_same_v<T, float>    ? "Float32Array"
+                               : std::is_same_v<T, double> ? "Float64Array"
+                                                           : "typed array");
+        }
+
+        return found;
+    }
+
     /*
         Define some read-only numbers. The list ends with a null name.
     */

@@ -436,6 +436,10 @@ JSObject *NidiumJS::CreateJSGlobal(JSContext *cx, NidiumJS *njs)
 #endif
 
     JSGlobal::RegisterObject(cx, glob, njs);
+#ifdef NIDIUM_PRODUCT_FRONTEND
+    /* (import works here : nativeModule() is there for the code that runs in a Thread too) */
+    JSModuleLoader::DefineNativeModule(cx, glob);
+#endif
 
     JS_FireOnNewGlobalObject(cx, glob);
 

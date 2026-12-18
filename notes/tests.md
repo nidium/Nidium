@@ -15,7 +15,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 189 server tests pass, and 427 of the 429 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
+Expected on macOS: the 189 server tests pass, and 428 of the 430 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -39,7 +39,9 @@ pages of WebGL 2 on a WebGL 2 context and compares with `cts2.expected`.
 
 `Modules/Modules_libHello.js` (not in the list of suites) loads a native module, `tests/jsunittest/Modules/hello.cpp`,
 built by `cmake --build --preset release --target hello-module`: it only loads if the executable exports what
-a module uses (see the size of the executables, in [release.md](release.md)).
+a module uses (see the size of the executables, in [release.md](release.md)). `Modules/Modules_linked.js` imports the
+same module linked into the frontend instead (`cmake --preset release -DNIDIUM_MODULES=$PWD/tests/jsunittest/Modules`,
+then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (133 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.

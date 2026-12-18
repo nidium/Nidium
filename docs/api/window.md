@@ -219,6 +219,18 @@ Whether the window has the whole display.
 
 - Returns: true when it does
 
+### nativeModule()
+
+```ts
+nativeModule(name: string): object
+```
+
+What a [native module](../guide/native/native-modules.md) linked into the application exports, where nothing can be imported: the code of a `Thread`, and the JavaScript of an audio node that runs on the thread of the audio. In the main context, `import x from "name"` gives the same. Throws when no module of that name is linked.
+
+```js
+const decoder = nativeModule("decoder");
+```
+
 ### notify()
 
 ```ts

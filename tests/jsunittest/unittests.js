@@ -125,6 +125,7 @@ if (args["file"]) {
             'BackgroundEffect.js',
             'Display.js',
             'DB.js', // Only for frontend, because server does not support "cache://"
+            'Modules/Modules_linked.js', // Native modules : nativeModule() is the frontend's
         ]);
 
         // A build option (NIDIUM_WEBGPU)

@@ -50,6 +50,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
 | `width`, `height` | 1024, 768 | size of the window, in points |
 | `resizable` | `true` | the user can resize the window |
 | `minWidth`, `minHeight` | 320, 240 | the smallest size the user can give it, in points: what the layout needs. On a smaller screen (a phone) the window is scaled down to fit |
+| `nativeModules` | `[]` | the names of the native modules linked into the application: they stay imports for nidium (see the guide of native modules) |
 | `orientation` | | `"landscape"` or `"portrait"`: where the screen turns (a phone), the only way the window does |
 | `titleBar` | | `"hidden"`: no title bar, the page fills the window and the buttons of the system stay over it (macOS). The window is moved from what has `app-region: drag` in CSS |
 | `windowButtons` | | with `titleBar: "hidden"`, `[x, y]`: the left of the first button and their top, in points |

@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include "Binding/JSModuleLoader.h"
 #include "Binding/JSThread.h"
 #include "Binding/JSWeb.h"
 
@@ -61,6 +62,10 @@ JSObject *_CreateJSGlobal(JSContext *cx)
     JS::InitRealmStandardClasses(cx);
     JS_DefineDebuggerObject(cx, glob);
     JS_DefineFunctions(cx, glob, glob_funcs_threaded);
+#ifdef NIDIUM_PRODUCT_FRONTEND
+    /* What can't be imported here : the native modules linked into the application (the frontend has them) */
+    JSModuleLoader::DefineNativeModule(cx, glob);
+#endif
     JS_FireOnNewGlobalObject(cx, glob);
 
     return glob;

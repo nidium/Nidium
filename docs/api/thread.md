@@ -23,7 +23,7 @@ worker.oncomplete = (event) => console.log("result", event.data);
 worker.start(items, 2);
 ```
 
-A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder` and `TextDecoder`. It has no timers, no files, no network and no canvas.
+A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, and `nativeModule()` for the [native modules](../guide/native/native-modules.md) linked into the application (it can't import). It has no timers, no files, no network and no canvas.
 
 ## Constructor
 

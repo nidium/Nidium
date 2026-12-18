@@ -452,6 +452,8 @@ if(NIDIUM_IOS)
     target_link_libraries(nidium PRIVATE nidiumfrontend
         "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework IOSurface"
         "-framework CoreVideo" "-framework Foundation")
+    # The native modules of the application (NIDIUM_MODULES) : on iOS, the only way to have native code
+    nidium_link_modules(nidium)
     # Nothing loads a library there : what nothing refers to goes
     target_link_options(nidium PRIVATE -Wl,-dead_strip)
 
@@ -563,3 +565,5 @@ if(NOT NIDIUM_UI_CONSOLE)
     target_compile_definitions(nidium PRIVATE NIDIUM_DISABLE_UI_CONSOLE)
 endif()
 nidium_executable_exports(nidium)
+# The native modules of the application (NIDIUM_MODULES)
+nidium_link_modules(nidium)

@@ -78,8 +78,9 @@ console.log(platform == OS.platform);
 
 ## Shared libraries
 
-A shared library made with `NIDIUM_JS_REGISTER_MODULE()` is imported by its path: a `.dylib` on macOS, a `.so` on
-Linux. What it registers is the default export, and its properties are named exports.
+A [native module](../native/native-modules.md) linked into the application is imported by its name
+(`import greeter from "greeter"`). Built as a shared library instead, it's imported by its path: a `.dylib` on macOS,
+a `.so` on Linux. What it registers is the default export, and its properties are named exports.
 
 ```javascript
 import { hello } from "./libhello.dylib";     // what the library registered: a class named hello

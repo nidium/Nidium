@@ -91,6 +91,22 @@ public:
     static void RegisterNative(const char *name, NativeCallback callback);
     static NativeCallback FindNative(const std::string &name);
 
+    /*
+        A native module linked into the application (NIDIUM_JS_MODULE(), Binding/NativeModule.h) :
+        imported by its name as the ones of nidium are, its |constructor| fills the object it exports
+        once per context. Registered before main() : the registry is made when it's first asked for.
+    */
+    typedef bool (*ModuleConstructor)(JSContext *cx, JS::HandleObject exports);
+    static bool RegisterLinked(const char *name, ModuleConstructor constructor);
+    static ModuleConstructor FindLinked(const std::string &name);
+    /* The object a linked module exports, made in |cx| (null, with an exception, when it can't be) */
+    static JSObject *MakeLinked(JSContext *cx, const std::string &name);
+    /*
+        nativeModule(name), a function of |global| : what a module linked into the application exports,
+        where nothing can be imported (a Thread, the thread of the audio)
+    */
+    static bool DefineNativeModule(JSContext *cx, JS::HandleObject global);
+
 private:
     class Fetch;
     struct Request;
