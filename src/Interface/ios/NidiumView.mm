@@ -17,6 +17,7 @@
 /* The file is built without ARC : what is kept is retained by hand */
 
 using Nidium::Frontend::InputEvent;
+using Nidium::Interface::UIInterface;
 using Nidium::Interface::UIKitUIInterface;
 using Nidium::Interface::TouchScroll;
 
@@ -152,6 +153,202 @@ static int KeyModifiers(UIKeyModifierFlags flags, int code)
 }
 // }}}
 
+// {{{ NidiumKeys
+/* What a key types, without a shortcut (command, control) : nil for the ones that type nothing */
+static NSString *KeyText(UIKey *key)
+{
+    /*
+        The keys that type nothing have a name instead ("UIKeyInputUpArrow", "UIKeyInputEscape"...),
+        or a character of the private use of AppKit
+    */
+    NSString *typed = key.characters;
+
+    if (typed.length == 0 || [typed hasPrefix:@"UIKeyInput"]
+        || (key.modifierFlags & (UIKeyModifierCommand | UIKeyModifierControl))) {
+        return nil;
+    }
+
+    unichar first = [typed characterAtIndex:0];
+
+    if (first < 32 || first == 127 || (first >= 0xF700 && first <= 0xF8FF)) {
+        return nil;
+    }
+
+    return typed;
+}
+
+/* The modifiers and caps lock don't repeat */
+static bool KeyRepeats(int code)
+{
+    return code != 16 && code != 17 && code != 18 && code != 20 && code != 91 && code != 92 && code != 93;
+}
+
+/*
+    A key held repeats after kRepeatDelay, every kRepeatInterval : what macOS does by default
+    (UIKit has no setting, and repeats nothing a view takes itself)
+*/
+static const NSTimeInterval kRepeatDelay    = 0.5;
+static const NSTimeInterval kRepeatInterval = 1.0 / 30;
+
+@implementation NidiumKeys
+{
+    NidiumView *m_View; /* Not retained : it owns this */
+    /* What the system gets of what was pressed (in a field, what types) */
+    NSMutableSet<UIPress *> *m_System;
+    /* The key that repeats (not retained : only compared), and with what */
+    NSTimer *m_Repeat;
+    UIPress *m_RepeatPress;
+    int m_RepeatCode, m_RepeatLocation, m_RepeatMods;
+}
+
+- (instancetype)initWithView:(NidiumView *)view
+{
+    self = [super init];
+
+    if (self) {
+        m_View   = view;
+        m_System = [[NSMutableSet alloc] init];
+    }
+
+    return self;
+}
+
+- (void)dealloc
+{
+    [self stop];
+    [m_System release];
+    [super dealloc];
+}
+
+- (void)stop
+{
+    [m_Repeat invalidate];
+    [m_Repeat release];
+    m_Repeat = nil;
+}
+
+- (void)repeatAfter:(NSTimeInterval)delay
+{
+    [self stop];
+
+    m_Repeat = [[NSTimer timerWithTimeInterval:delay target:self selector:@selector(repeat:) userInfo:nil
+                                       repeats:delay == kRepeatInterval] retain];
+    [[NSRunLoop mainRunLoop] addTimer:m_Repeat forMode:NSRunLoopCommonModes];
+}
+
+- (void)repeat:(NSTimer *)timer
+{
+    /* stop() releases it while it fires */
+    [[timer retain] autorelease];
+
+    UIKitUIInterface *ui = m_View.ui;
+    int code = m_RepeatCode, location = m_RepeatLocation, mods = m_RepeatMods;
+
+    if (ui) {
+        ui->queueEvent([ui, code, location, mods] { ui->keyEvent(code, location, mods, true, false); });
+    }
+
+    if (timer.timeInterval != kRepeatInterval) {
+        /* The delay is over */
+        [self repeatAfter:kRepeatInterval];
+    }
+}
+
+- (NSSet<UIPress *> *)began:(NSSet<UIPress *> *)presses inField:(BOOL)field composing:(BOOL)composing
+{
+    UIKitUIInterface *ui    = m_View.ui;
+    NSMutableSet *others = [NSMutableSet set];
+
+    for (UIPress *press in presses) {
+        UIKey *key = press.key;
+
+        /*
+            What the field gave to the system goes up the responders (the view is the next one) :
+            the system only composes what none of them took
+        */
+        if (!key || !ui || (!field && [m_System containsObject:press])) {
+            [others addObject:press];
+            continue;
+        }
+
+        int location = 0;
+        int code     = KeyCode(key, &location);
+        int mods     = KeyModifiers(key.modifierFlags, code);
+
+        ui->queueEvent([ui, code, location, mods] { ui->keyEvent(code, location, mods, false, false); });
+
+        NSString *typed = KeyText(key);
+
+        if (field && (typed || composing)) {
+            /*
+                In a field the system gets what types (it composes, corrects, repeats it : the text
+                comes to the field, NidiumTextInput), and every key while it composes
+            */
+            [m_System addObject:press];
+            [others addObject:press];
+            continue;
+        }
+
+        if (typed) {
+            std::string text = typed.UTF8String;
+
+            ui->queueEvent([ui, text] { ui->textInput(text.c_str()); });
+        }
+
+        if (KeyRepeats(code)) {
+            /* The last key pressed repeats, as on the other platforms */
+            m_RepeatCode     = code;
+            m_RepeatLocation = location;
+            m_RepeatMods     = mods;
+            m_RepeatPress    = press;
+            [self repeatAfter:kRepeatDelay];
+        }
+    }
+
+    return others;
+}
+
+- (NSSet<UIPress *> *)ended:(NSSet<UIPress *> *)presses inField:(BOOL)field
+{
+    UIKitUIInterface *ui    = m_View.ui;
+    NSMutableSet *others = [NSMutableSet set];
+
+    for (UIPress *press in presses) {
+        UIKey *key = press.key;
+
+        if (press == m_RepeatPress) {
+            [self stop];
+            m_RepeatPress = nil;
+        }
+
+        if ([m_System containsObject:press]) {
+            /* It goes up to the view, which lets it go (and forgets it) */
+            [others addObject:press];
+
+            if (!field) {
+                [m_System removeObject:press];
+                continue;
+            }
+        }
+
+        if (!key || !ui) {
+            [others addObject:press];
+            continue;
+        }
+
+        int location = 0;
+        int code     = KeyCode(key, &location);
+        int mods     = KeyModifiers(key.modifierFlags, code);
+
+        ui->queueEvent([ui, code, location, mods] { ui->keyEvent(code, location, mods, false, true); });
+    }
+
+    return others;
+}
+
+@end
+// }}}
+
 // {{{ NidiumView
 /*
     What goes on once a finger that scrolled left is what a UIScrollView does, as
@@ -173,6 +370,18 @@ static const CGFloat kScrollArea = 1e7;
     /* Where it was when it was last told, and whether it decelerates after a finger */
     CGPoint m_ScrollerAt;
     BOOL m_Momentum;
+    NidiumKeys *m_Keys;
+    /* How much of the bottom the keyboard of the screen covers, in points */
+    CGFloat m_Keyboard;
+    /*
+        While it moves : a view that moves as it does (its duration, its curve), whose place is
+        read at each frame (keyboardStep), and where it goes
+    */
+    UIView *m_KeyboardTracker;
+    CGFloat m_KeyboardFrom, m_KeyboardTarget;
+    BOOL m_KeyboardMoves;
+    /* Its animation is there (it starts after the notification, a frame may come before) */
+    BOOL m_KeyboardStarted;
 }
 
 @synthesize ui;
@@ -209,17 +418,39 @@ static const CGFloat kScrollArea = 1e7;
         pan.maximumNumberOfTouches = 1;
         [self addGestureRecognizer:pan];
 
+        m_Keys = [[NidiumKeys alloc] initWithView:self];
+
+        /* Displayed from the start : a view that was never displayed isn't animated */
+        m_KeyboardTracker                        = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+        m_KeyboardTracker.userInteractionEnabled = NO;
+        m_KeyboardTracker.alpha                  = 0;
+        [self addSubview:m_KeyboardTracker];
+
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(keyboardWillChange:)
+                                                     name:UIKeyboardWillChangeFrameNotification
+                                                   object:nil];
+
         [self recenter];
     }
 
     return self;
 }
 
+- (NidiumKeys *)keys
+{
+    return m_Keys;
+}
+
 - (void)dealloc
 {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     m_Scroller.delegate = nil;
     [self removeGestureRecognizer:m_Scroller.panGestureRecognizer];
     [m_Scroller release];
+    [m_Keys stop];
+    [m_Keys release];
+    [m_KeyboardTracker release];
     [super dealloc];
 }
 
@@ -323,12 +554,154 @@ static const CGFloat kScrollArea = 1e7;
     }
 
     if (self.ui) {
-        self.ui->viewResized(static_cast<int>(self.bounds.size.width), static_cast<int>(self.bounds.size.height));
+        [self tellSize];
         [self safeAreaInsetsDidChange];
     }
 }
 
-/* What the status bar, the island and the indicator of home cover : env(safe-area-inset-*) */
+/*
+    The window of the application is what the keyboard of the screen doesn't cover : it's
+    shorter while the keyboard is there, as on Android (and Flutter), so what is laid out at the
+    bottom (the field of a chat) is above it, and the display shows the field that has the focus
+*/
+- (void)tellSize
+{
+    UIKitUIInterface *ui = self.ui;
+
+    if (ui) {
+        CGSize size = self.bounds.size;
+
+        ui->viewResized(static_cast<int>(size.width), static_cast<int>(MAX(size.height - m_Keyboard, 1)));
+    }
+}
+
+- (void)keyboardWillChange:(NSNotification *)notification
+{
+    UIWindow *window = self.window;
+    NSValue *frame   = notification.userInfo[UIKeyboardFrameEndUserInfoKey];
+
+    if (!window || !frame) {
+        return;
+    }
+
+    /* Where it will be, in the screen */
+    CGRect keyboard = [self convertRect:frame.CGRectValue fromCoordinateSpace:window.screen.coordinateSpace];
+    CGRect bounds   = self.bounds;
+    CGFloat covered = 0;
+
+    /* Only a keyboard at the bottom covers something : not one that floats (iPad), nor one that left */
+    if (CGRectIntersectsRect(keyboard, bounds) && CGRectGetMaxY(keyboard) >= CGRectGetMaxY(bounds) - 1) {
+        covered = MAX(CGRectGetMaxY(bounds) - CGRectGetMinY(keyboard), 0);
+    }
+
+    UIKitUIInterface *ui         = self.ui;
+    NSTimeInterval duration      = [notification.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationCurve curve   = static_cast<UIViewAnimationCurve>(
+        [notification.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue]);
+    const bool animated          = ui && ui->getKeyboardResize() == UIInterface::kKeyboardResize_Animated;
+
+    if (!animated || duration <= 0) {
+        m_KeyboardMoves = NO;
+        [m_KeyboardTracker.layer removeAllAnimations];
+        [self keyboardCovers:covered];
+
+        return;
+    }
+
+    if (covered == (m_KeyboardMoves ? m_KeyboardTarget : m_Keyboard)) {
+        return;
+    }
+
+    /* It moves as the keyboard does, from where it is now (it may already move) */
+    m_KeyboardFrom    = m_Keyboard;
+    m_KeyboardTarget  = covered;
+    m_KeyboardMoves   = YES;
+    m_KeyboardStarted = YES;
+
+    CGFloat bottom  = CGRectGetMaxY(bounds);
+    UIView *tracker = m_KeyboardTracker;
+    CALayer *layer  = tracker.layer;
+
+    [UIView performWithoutAnimation:^{
+        [layer removeAllAnimations];
+        tracker.frame = CGRectMake(0, bottom - m_Keyboard, 1, 1);
+    }];
+
+    /*
+        The notification comes inside the animation of the keyboard : a change made here is animated
+        by it, with its curve (7, which isn't public) and its timing
+    */
+    tracker.frame = CGRectMake(0, bottom - covered, 1, 1);
+
+    if (layer.animationKeys.count == 0) {
+        /* Not inside it : the same duration and curve (the old API takes the curve as it is) */
+        [UIView performWithoutAnimation:^{
+            tracker.frame = CGRectMake(0, bottom - m_Keyboard, 1, 1);
+        }];
+        [UIView beginAnimations:nil context:NULL];
+        [UIView setAnimationDuration:duration];
+        [UIView setAnimationCurve:curve];
+        tracker.frame = CGRectMake(0, bottom - covered, 1, 1);
+        [UIView commitAnimations];
+    }
+
+    /*
+        What is read at a tick of the display is on the screen a frame or two later, the keyboard is
+        where it should be at that time : the tracker is ahead by two frames
+    */
+    NSInteger fps       = window.screen.maximumFramesPerSecond;
+    CFTimeInterval lead = 2.0 / (fps > 0 ? fps : 60);
+
+    for (NSString *key in layer.animationKeys) {
+        CAAnimation *animation = [[[layer animationForKey:key] copy] autorelease];
+        CFTimeInterval begins  = animation.beginTime > 0 ? [layer convertTime:animation.beginTime toLayer:nil]
+                                                         : CACurrentMediaTime();
+
+        animation.beginTime = [layer convertTime:begins - lead fromLayer:nil];
+        [layer addAnimation:animation forKey:key];
+    }
+}
+
+- (void)keyboardCovers:(CGFloat)covered
+{
+    if (covered != m_Keyboard) {
+        m_Keyboard = covered;
+        [self tellSize];
+        [self safeAreaInsetsDidChange];
+    }
+}
+
+- (void)keyboardStep
+{
+    if (!m_KeyboardMoves || !m_KeyboardStarted) {
+        return;
+    }
+
+    CALayer *now = m_KeyboardTracker.layer.presentationLayer;
+
+    if (!now || m_KeyboardTracker.layer.animationKeys.count == 0) {
+        /* It's where it goes */
+        m_KeyboardMoves = NO;
+        [self keyboardCovers:m_KeyboardTarget];
+
+        return;
+    }
+
+    /* In whole points : the window has a size in points */
+    CGFloat covered = round(CGRectGetMaxY(self.bounds) - CGRectGetMinY(now.frame));
+
+    if (covered < MIN(m_KeyboardFrom, m_KeyboardTarget) || covered > MAX(m_KeyboardFrom, m_KeyboardTarget)) {
+        /* Not on its way yet (the first frame of the animation may not be there) */
+        return;
+    }
+
+    [self keyboardCovers:covered];
+}
+
+/*
+    What the status bar, the island and the indicator of home cover : env(safe-area-inset-*). The
+    bottom isn't what the keyboard covers (the window ends above it)
+*/
 - (void)safeAreaInsetsDidChange
 {
     [super safeAreaInsetsDidChange];
@@ -337,7 +710,8 @@ static const CGFloat kScrollArea = 1e7;
     UIEdgeInsets insets  = self.safeAreaInsets;
 
     if (ui) {
-        float top = insets.top, right = insets.right, bottom = insets.bottom, left = insets.left;
+        float top = insets.top, right = insets.right, left = insets.left;
+        float bottom = static_cast<float>(MAX(insets.bottom - m_Keyboard, 0));
 
         ui->queueEvent([ui, top, right, bottom, left] { ui->setSafeArea(top, right, bottom, left); });
     }
@@ -448,84 +822,31 @@ static const CGFloat kScrollArea = 1e7;
     }
 }
 
-/*
-    The keys of a keyboard (an iPad's, the Mac's in the simulator). What a key types
-    comes with its press until the field is a UITextInput : UIKit doesn't repeat a key
-    that is held, nor compose (dead keys, input methods) this way.
-*/
 - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
 {
-    UIKitUIInterface *ui = self.ui;
-    BOOL handled         = NO;
+    NSSet<UIPress *> *others = [m_Keys began:presses inField:NO composing:NO];
 
-    for (UIPress *press in presses) {
-        UIKey *key = press.key;
-
-        if (!key || !ui) {
-            continue;
-        }
-
-        int location = 0;
-        int code     = KeyCode(key, &location);
-        int mods     = KeyModifiers(key.modifierFlags, code);
-
-        ui->queueEvent([ui, code, location, mods] { ui->keyEvent(code, location, mods, false, false); });
-
-        /*
-            What it types, without a shortcut (command, control). The keys that type nothing have
-            a name instead ("UIKeyInputUpArrow", "UIKeyInputEscape"...), or a character of the
-            private use of AppKit
-        */
-        NSString *typed = key.characters;
-
-        if (typed.length > 0 && ![typed hasPrefix:@"UIKeyInput"]
-            && !(key.modifierFlags & (UIKeyModifierCommand | UIKeyModifierControl))) {
-            unichar first = [typed characterAtIndex:0];
-
-            if (first >= 32 && first != 127 && !(first >= 0xF700 && first <= 0xF8FF)) {
-                std::string text = typed.UTF8String;
-
-                ui->queueEvent([ui, text] { ui->textInput(text.c_str()); });
-            }
-        }
-
-        handled = YES;
-    }
-
-    if (!handled) {
-        [super pressesBegan:presses withEvent:event];
+    if (others.count > 0) {
+        [super pressesBegan:others withEvent:event];
     }
 }
 
 - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
 {
-    UIKitUIInterface *ui = self.ui;
-    BOOL handled         = NO;
+    NSSet<UIPress *> *others = [m_Keys ended:presses inField:NO];
 
-    for (UIPress *press in presses) {
-        UIKey *key = press.key;
-
-        if (!key || !ui) {
-            continue;
-        }
-
-        int location = 0;
-        int code     = KeyCode(key, &location);
-        int mods     = KeyModifiers(key.modifierFlags, code);
-
-        ui->queueEvent([ui, code, location, mods] { ui->keyEvent(code, location, mods, false, true); });
-
-        handled = YES;
-    }
-
-    if (!handled) {
-        [super pressesEnded:presses withEvent:event];
+    if (others.count > 0) {
+        [super pressesEnded:others withEvent:event];
     }
 }
 
 - (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
 {
-    [self pressesEnded:presses withEvent:event];
+    NSSet<UIPress *> *others = [m_Keys ended:presses inField:NO];
+
+    if (others.count > 0) {
+        [super pressesCancelled:others withEvent:event];
+    }
 }
 
 @end

@@ -317,6 +317,20 @@ log.append(line);
 log.scrollTop = log.scrollHeight;
 ```
 
+### scrollIntoView()
+
+```ts
+scrollIntoView(alignToTop?: boolean): void
+scrollIntoView(options: { block?: string, inline?: string }): void
+```
+
+Scrolls the boxes around it, then the window, for it to be seen. `block` (vertically) and `inline` (horizontally) say where: `"start"`, `"center"`, `"end"`, or `"nearest"`, which scrolls just enough and not at all when it's already seen. By default `block` is `"start"` and `inline` is `"nearest"`; `false` is `{ block: "end" }`. It's done at the next frame, once what was just added is laid out, and at once: there is no smooth scrolling.
+
+```js
+list.append(item);
+item.scrollIntoView({ block: "nearest" });
+```
+
 ### scrollTo()
 
 ```ts

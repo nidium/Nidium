@@ -343,6 +343,32 @@ bool Paragraph::caret(size_t offset, float *x, float *top, float *height)
     return true;
 }
 
+size_t Paragraph::offsetAt(float x, float y)
+{
+    skia::textlayout::Paragraph *paragraph = this->get();
+
+    if (!paragraph) {
+        return 0;
+    }
+
+    size_t offset = paragraph->getGlyphPositionAtCoordinate(x, y).position;
+    size_t start = 0, end = 0;
+    SkRect bounds;
+    bool rtl = false;
+
+    /*
+        Skia gives code units : a caret isn't inside a character made of
+        several (an emoji and its variation selector), it's on the side of
+        it the point is the closest to
+    */
+    if (this->cluster(offset, &start, &end, &bounds, &rtl) && offset > start
+        && offset < end) {
+        offset = (x < bounds.centerX()) != rtl ? start : end;
+    }
+
+    return offset;
+}
+
 bool Paragraph::cluster(size_t offset, size_t *start, size_t *end, SkRect *bounds, bool *rtl)
 {
     skia::textlayout::Paragraph *paragraph = this->get();

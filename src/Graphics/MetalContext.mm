@@ -38,6 +38,20 @@
 namespace Nidium {
 namespace Graphics {
 
+/*
+    The layer that is drawn in goes in |host|. On iOS under the subviews of its view : UIKit puts
+    the layer of a subview right above the one of the subview before, so above this one it would be
+    under it, and the field typed in (NidiumTextInput) has the caret and the selection UIKit draws
+*/
+static void AddLayer(CALayer *host, CALayer *layer)
+{
+#if TARGET_OS_IPHONE
+    [host insertSublayer:layer atIndex:0];
+#else
+    [host addSublayer:layer];
+#endif
+}
+
 /* More would mean the window server is several frames late */
 static const size_t kMaxBuffers = 4;
 
@@ -90,7 +104,7 @@ MetalContext *MetalContext::Create(void *hostLayer, void *view)
             @"position" : [NSNull null]
         };
 
-        [host addSublayer:layer];
+        AddLayer(host, layer);
 
         MetalContext *self = new MetalContext();
 
@@ -120,7 +134,7 @@ void MetalContext::setHost(void *hostLayer, void *view)
     [CATransaction setDisableActions:YES];
     [layer removeFromSuperlayer];
     layer.frame = host.bounds;
-    [host addSublayer:layer];
+    AddLayer(host, layer);
     [CATransaction commit];
 
     [(id)m_Host release];

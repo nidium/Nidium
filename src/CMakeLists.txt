@@ -431,6 +431,7 @@ if(NIDIUM_IOS)
     set(app_sources
         Interface/UIInterface.cpp
         Interface/TouchScroll.cpp
+        Interface/ios/NidiumTextInput.mm
         Interface/ios/NidiumView.mm
         Interface/ios/UIKitUIInterface.mm
         Interface/ios/System.mm

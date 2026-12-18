@@ -7,6 +7,7 @@
 #define interface_ios_uikituiinterface_h__
 
 #include <functional>
+#include <string>
 #include <vector>
 
 #include "Interface/UIInterface.h"
@@ -58,9 +59,28 @@ public:
     void getScreenSize(int *width, int *height) override;
     void setClipboardText(const char *text) override;
     char *getClipboardText() override;
+    /* What the menu pastes, read when the user asked (later the system would ask) : the next getClipboardText() */
+    void setPasted(const char *text)
+    {
+        m_Pasted    = text;
+        m_HasPasted = true;
+    }
 
     /* From the main thread : given to the application at the next tick */
     void queueEvent(std::function<void()> event);
+    /*
+        What the system did in the field typed in (NidiumTextInput) : while some of it is still on its
+        way, what the application says of the field is older than the copy, and isn't taken
+        (setTextInputState())
+    */
+    void queueTextEvent(std::function<void()> event)
+    {
+        m_TextPending++;
+        this->queueEvent([this, event] {
+            m_TextPending--;
+            event();
+        });
+    }
     /* The view has another size (rotation, split view), in points. Its safe area : UIInterface::setSafeArea() */
     void viewResized(int width, int height);
     /* In the background nothing is drawn (the GPU can't be used there) : UIInterface::m_Suspended */
@@ -74,6 +94,16 @@ public:
     void stepLoop();
 
     void stopSystemMomentum() override;
+
+    /* A field has the focus : NidiumTextInput is the first responder, the keyboard of the screen comes */
+    void startTextInput(const TextInputOptions &options) override;
+    void stopTextInput() override;
+    void setTextInputArea(int x, int y, int width, int height) override;
+    void setTextInputState(const char *text, int start, int end) override;
+    bool setTextInputLayout(uint64_t canvas,
+                            std::shared_ptr<Graphics::Paragraph> paragraph,
+                            float x,
+                            float y) override;
 
 protected:
     void setSystemCursor(CURSOR_TYPE cursor) override
@@ -91,10 +121,14 @@ private:
     void *m_LoopFD      = nullptr; /* CFFileDescriptorRef */
     void *m_LoopSource  = nullptr; /* CFRunLoopSourceRef */
     void *m_LoopTimer   = nullptr; /* CFRunLoopTimerRef */
+    void *m_TextInput   = nullptr; /* NidiumTextInput : a field is typed in */
     /* A turn of the loop or a frame runs : not another one inside it */
     bool m_Busy = false;
 
     std::vector<std::function<void()>> m_Events;
+    std::string m_Pasted;
+    int m_TextPending = 0;
+    bool m_HasPasted  = false;
 };
 
 } // namespace Interface

@@ -190,6 +190,8 @@ function install(doc) {
         if ((!fireKey(doc, "keydown", native) || keyDefault(doc, native)) && typeof native.preventDefault == "function") {
             native.preventDefault();
         }
+
+        editing.syncTextInput(focusing.activeOf(doc), true);
     });
 
     listen.call(globalThis, "keyup", (native) => {
@@ -218,6 +220,8 @@ function install(doc) {
         if (allowed && target !== null && code >= 32 && code != 127) {
             editing.insert(target, char);
         }
+
+        editing.syncTextInput(target, true);
     });
 
     /* Text that is being composed (see editing.js) */
@@ -226,6 +230,17 @@ function install(doc) {
 
         if (target !== null) {
             editing.compose(target, `${native.val}`, typeof native.start == "number" ? native.start : -1);
+            editing.syncTextInput(target, true);
+        }
+    });
+
+    /* The system selected in the field (a correction, the caret moved on the keyboard of the screen) */
+    expose("_ontextselect", (native) => {
+        const target = focusing.activeOf(doc);
+
+        if (target !== null) {
+            editing.selectRange(target, native.start, native.end);
+            editing.syncTextInput(target, true);
         }
     });
 

@@ -838,11 +838,15 @@ function textInputOptions(element) {
 */
 let textInputEnds = false;
 
+/* What the system was last given of the field that has the focus (syncTextInput()) */
+let synced = null;
+
 function textInput(element) {
     textInputEnds = false;
 
     if (isEditable(element) && typeof globalThis.startTextInput == "function") {
         globalThis.startTextInput(textInputOptions(element));
+        syncTextInput(element, true);
     }
 }
 
@@ -852,9 +856,50 @@ function endTextInput() {
     queueMicrotask(() => {
         if (textInputEnds && typeof globalThis.stopTextInput == "function") {
             textInputEnds = false;
+            synced = null;
             globalThis.stopTextInput();
         }
     });
+}
+
+/*
+    Where the system edits a copy of the field itself (iOS : the keyboard of the screen, its
+    corrections, the input methods), the copy is the field again (window.setTextInputState()) :
+    when it changed, and with |force| after what the system did, which the field may not have
+    done (a maxlength, a listener that refused it).
+*/
+function syncTextInput(element, force = false) {
+    if (element === null || !isEditable(element) || typeof globalThis.setTextInputState != "function") {
+        return;
+    }
+
+    const value = rawValue(element), selection = selectionOf(element);
+
+    if (!force && synced !== null && synced.element === element && synced.value === value
+        && synced.start === selection.start && synced.end === selection.end) {
+        return;
+    }
+
+    synced = { element, value, start: selection.start, end: selection.end };
+    globalThis.setTextInputState(value, selection.start, selection.end);
+}
+
+/* The system selected from |start| to |end| (UTF-16 offsets of the value) : a correction, a move of the caret */
+function selectRange(element, start, end) {
+    if (!isEditable(element)) {
+        return;
+    }
+
+    const state = stateOf(element);
+
+    if (state.composition !== null) {
+        return;
+    }
+
+    state.kind = "";
+    state.goal = -1;
+    setSelection(element, Math.max(start | 0, 0), Math.max(end | 0, start | 0), "none");
+    hooks.reveal(element);
 }
 /* }}} */
 
@@ -899,4 +944,4 @@ focusing.hooks.leaving = (element) => {
 
 const symbols = { s_Edit };
 
-export { hooks, keydown, insert, compose, press, drag, selectAll, isEditable, focusOf, symbols };
+export { hooks, keydown, insert, compose, press, drag, selectAll, isEditable, focusOf, syncTextInput, selectRange, symbols };

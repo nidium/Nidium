@@ -213,6 +213,28 @@ window.addEventListener("load", async () => {
         await draw();
         check("a press under its thumb is a page", scroller.scrollTop, 130);
         check("which nothing else gets", document.activeElement === document.body || document.activeElement === null, true);
+
+        /* scrollIntoView() : rows of 40, a box of 100 that scrolls up to 140 */
+        const rows = scroller.children;
+
+        rows[5].scrollIntoView();
+        await draw();
+        check("scrollIntoView(), in its limits", scroller.scrollTop, 140);
+        rows[0].scrollIntoView({ block: "nearest" });
+        await draw();
+        check("nearest, above", scroller.scrollTop, 0);
+        rows[2].scrollIntoView({ block: "center" });
+        await draw();
+        check("center", scroller.scrollTop, 50);
+        rows[3].scrollIntoView({ block: "nearest" });
+        await draw();
+        check("nearest, below", scroller.scrollTop, 60);
+        rows[3].scrollIntoView({ block: "nearest" });
+        await draw();
+        check("nearest, already seen", scroller.scrollTop, 60);
+        rows[2].scrollIntoView(false);
+        await draw();
+        check("false is the end", scroller.scrollTop, 20);
         mouse("mousemove", 300, 25);
         scroller.scrollTop = 0;
         await draw();

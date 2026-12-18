@@ -121,6 +121,9 @@ public:
     */
     bool cluster(size_t offset, size_t *start, size_t *end, SkRect *bounds, bool *rtl);
 
+    /* The place between two characters that is the closest to |x|, |y| : its offset (0 before a layout) */
+    size_t offsetAt(float x, float y);
+
 private:
     std::unique_ptr<skia::textlayout::ParagraphBuilder> m_Builder;
     std::unique_ptr<skia::textlayout::Paragraph> m_Paragraph;

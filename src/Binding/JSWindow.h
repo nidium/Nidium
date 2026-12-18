@@ -79,6 +79,8 @@ public:
 
     void textInput(const char *data);
     void textEdit(const char *data, int start = -1, int length = -1);
+    /* The system selected in the field : "_ontextselect" */
+    void textSelect(int start, int end);
     void keyupdown(int keycode, int mod, int state, int repeat, int location);
 
     void onKeyUpDown(int keyCode, int location, int mod, bool repeat, bool isUpKey);
@@ -138,6 +140,15 @@ protected:
     void JS_setTextInputArea(JSContext *cx, double x, double y, double width, double height);
     NIDIUM_DECL_JSCALL(startTextInput);
     void JS_stopTextInput(JSContext *cx);
+    bool JS_setTextInputLayout(JSContext *cx,
+                               class JSCanvas *canvas,
+                               class JSParagraph *paragraph,
+                               double x,
+                               double y);
+    void JS_setTextInputState(JSContext *cx,
+                              JS::HandleString text,
+                              double start,
+                              double end);
     bool JS_dragsWindowAt(JSContext *cx, double x, double y);
     bool JS_resizeByUser(JSContext *cx, JS::HandleObject sizes);
     void JS_scrollWheel(JSContext *cx, double x, double y, double dx, double dy,
@@ -151,6 +162,7 @@ protected:
     NIDIUM_DECL_JSGETTERSETTER(left);
     NIDIUM_DECL_JSGETTERSETTER(top);
     NIDIUM_DECL_JSGETTERSETTER(innerWidth);
+    NIDIUM_DECL_JSGETTERSETTER(keyboardResize);
     NIDIUM_DECL_JSGETTERSETTER(innerHeight);
     NIDIUM_DECL_JSGETTERSETTER(title);
 

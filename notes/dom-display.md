@@ -217,3 +217,12 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     replaces `document.setPasteBuffer` and `getPasteBuffer` first: they are the clipboard of who runs it.
   - Not done: `<select>`, `contenteditable`, the selection of the text of the page, `type="number"` as more
     than text, scrollbars, drag and drop of text, spell checking.
+
+## Bringing an element into view
+
+`Display.bringIntoView(element, block, inline, margin)` scrolls the boxes that scroll around an element, then the window,
+for it to be where `block` and `inline` say (`start`, `center`, `end`, `nearest`), from where the last layout put it
+(`DisplayNode.getBounds()`: any element, drawn in a canvas of its own or in its parent's). `Element.scrollIntoView()`
+asks for it at the next frame, and again for two frames while the element has no place (just added);
+`showFocus()` brings the field that has the focus into view (`nearest`, 8 points around it) when it gets the focus or
+its caret moves, and when the window changed size (the keyboard of a phone). 2026-12-18.

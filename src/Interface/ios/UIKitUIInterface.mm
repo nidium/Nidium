@@ -8,6 +8,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 
+#include <algorithm>
 #include <mach/mach_time.h>
 
 #include <ape_events_loop.h>
@@ -18,6 +19,7 @@
 #include "Graphics/SkiaContext.h"
 #include "include/core/SkGraphics.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
+#include "NidiumTextInput.h"
 #include "NidiumView.h"
 #include "System.h"
 
@@ -81,6 +83,10 @@ void UIKitUIInterface::displayRefreshed(uint64_t time)
     }
 
     m_Busy = true;
+    /* Its size first : given to the application before this frame */
+    [static_cast<NidiumView *>(m_View) keyboardStep];
+    /* Where the field typed in is now (the page scrolled) */
+    [static_cast<NidiumTextInput *>(m_TextInput) follow];
     this->displayRefresh(time);
     m_Busy = false;
 }
@@ -88,6 +94,7 @@ void UIKitUIInterface::displayRefreshed(uint64_t time)
 UIKitUIInterface::~UIKitUIInterface()
 {
     this->stopDisplayLink();
+    this->stopTextInput();
     this->setView(nullptr);
 }
 
@@ -112,10 +119,18 @@ void UIKitUIInterface::setView(void *view)
 
     next.ui = this;
 
+    if (m_TextInput) {
+        /* The field is typed in from the new view */
+        NidiumTextInput *field = static_cast<NidiumTextInput *>(m_TextInput);
+
+        [next addSubview:field];
+        [field becomeFirstResponder];
+    }
+
     /* A scene connected again : what is drawn goes in the new view, which may have another size */
     if (m_Initialized && m_Renderer) {
         static_cast<Graphics::MetalContext *>(m_Renderer)->setHost(next.layer, nullptr);
-        this->viewResized(static_cast<int>(next.bounds.size.width), static_cast<int>(next.bounds.size.height));
+        [next tellSize];
         [next safeAreaInsetsDidChange];
     }
 }
@@ -308,6 +323,99 @@ void UIKitUIInterface::viewResized(int width, int height)
     this->queueEvent([this, width, height] { this->windowResized(width, height); });
 }
 
+// {{{ Text input
+void UIKitUIInterface::startTextInput(const TextInputOptions &options)
+{
+    NidiumView *view = static_cast<NidiumView *>(m_View);
+
+    if (!view) {
+        return;
+    }
+
+    NidiumTextInput *field = static_cast<NidiumTextInput *>(m_TextInput);
+
+    if (!field) {
+        field       = [[NidiumTextInput alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+        m_TextInput = field;
+    }
+
+    if (field.superview != view) {
+        [view addSubview:field];
+    }
+
+    /* The application gives the field next (setTextInputState()) */
+    [field clear];
+    [field setOptions:options];
+
+    if (!field.isFirstResponder) {
+        [field becomeFirstResponder];
+    }
+}
+
+void UIKitUIInterface::stopTextInput()
+{
+    NidiumTextInput *field = static_cast<NidiumTextInput *>(m_TextInput);
+
+    if (!field) {
+        return;
+    }
+
+    m_TextInput = nullptr;
+
+    if (field.isFirstResponder) {
+        /* The view gets the keys of a keyboard again, the one of the screen goes */
+        NidiumView *view = static_cast<NidiumView *>(m_View);
+
+        if (!view || ![view becomeFirstResponder]) {
+            [field resignFirstResponder];
+        }
+    }
+
+    [field removeFromSuperview];
+    [field release];
+}
+
+void UIKitUIInterface::setTextInputArea(int x, int y, int width, int height)
+{
+    if (m_TextInput) {
+        [static_cast<NidiumTextInput *>(m_TextInput) setCaret:CGRectMake(x, y, width, height)];
+    }
+}
+
+bool UIKitUIInterface::setTextInputLayout(uint64_t canvas,
+                                          std::shared_ptr<Graphics::Paragraph> paragraph,
+                                          float x,
+                                          float y)
+{
+    NidiumTextInput *field = static_cast<NidiumTextInput *>(m_TextInput);
+
+    if (!field) {
+        return false;
+    }
+
+    const bool known = canvas != 0 && paragraph != nullptr;
+
+    [field setLayoutCanvas:known ? canvas : 0 paragraph:std::move(paragraph) x:x y:y];
+
+    /* UITextInteraction draws the caret and the selection */
+    return known;
+}
+
+void UIKitUIInterface::setTextInputState(const char *text, int start, int end)
+{
+    if (!m_TextInput || !text || m_TextPending > 0) {
+        return;
+    }
+
+    NSString *value = [NSString stringWithUTF8String:text] ?: @"";
+
+    start = std::max(start, 0);
+    end   = std::max(end, start);
+
+    [static_cast<NidiumTextInput *>(m_TextInput) setText:value selection:NSMakeRange(start, end - start)];
+}
+// }}}
+
 void UIKitUIInterface::quitApplication()
 {
     /* An application of iOS isn't supposed to end itself : only for what asks for it (tests) */
@@ -339,6 +447,12 @@ void UIKitUIInterface::setClipboardText(const char *text)
 
 char *UIKitUIInterface::getClipboardText()
 {
+    if (m_HasPasted) {
+        m_HasPasted = false;
+
+        return strdup(m_Pasted.c_str());
+    }
+
     /* Reading it shows the system's banner (or asks) : it's done on a paste the user asked for */
     NSString *text = [UIPasteboard generalPasteboard].string;
 

@@ -282,6 +282,13 @@ void UIInterface::textEditing(const char *text, int start, int length)
     window->textEdit(text, start, length);
 }
 
+void UIInterface::textSelect(int start, int end)
+{
+    if (JSWindow *window = this->eventWindow()) {
+        window->textSelect(start, end);
+    }
+}
+
 /* The display link stopped (display asleep...) if it didn't tick for this long */
 #define NIDIUM_DISPLAY_TICK_TIMEOUT_NS (100 * 1000000ULL)
 

@@ -67,6 +67,18 @@ innerWidth: number
 
 Width of the content of the window, in points. Setting it resizes the window.
 
+### keyboardResize
+
+```ts
+keyboardResize: "animated" | "once"
+```
+
+What the window does while the keyboard of a phone comes or goes: the window is the part of the screen above the keyboard. With `"animated"` (the default) its height follows the keyboard at each frame, so what is at the bottom of the window (the field of a chat) moves with it; each frame is laid out again. With `"once"` it changes once, when the keyboard starts to move: what is laid out at the bottom jumps to its place, and the layout is done once. Has no effect on a desktop.
+
+```js
+window.keyboardResize = "once";
+```
+
 ### left
 
 ```ts
@@ -412,6 +424,22 @@ Tells the system where the caret of the text being typed is: what an input metho
 - `y`: Top of the caret in the window
 - `width`: Width of the caret
 - `height`: Height of the caret
+
+### setTextInputLayout()
+
+```ts
+setTextInputLayout(canvas: Canvas | null, paragraph: Paragraph | null, x: number, y: number): boolean
+```
+
+Tells the system where the text of the field that is typed in is drawn: `paragraph` at `x`, `y` in `canvas`, the field. On a phone the system then shows the caret, the selection and its handles itself, the magnifier and the menu (cut, copy, paste), asking the paragraph where each character is. Returns `true` when it does: the field doesn't draw its caret and its selection then. Call it after `startTextInput()`, and again when the text is drawn elsewhere (it scrolled in the field); `null` when the text isn't known (a password, whose paragraph has dots). A text field of the DOM does it.
+
+### setTextInputState()
+
+```ts
+setTextInputState(text: string, selectionStart: number, selectionEnd: number): void
+```
+
+Tells the system what the field that is typed in has now: its text, and its selection (offsets in UTF-16 code units, as `selectionStart` in the DOM). On a phone the keyboard of the screen reads it to correct and predict words, and to capitalize where a sentence starts. Call it after `startTextInput()` and whenever the field changes, and again after each `_ontextinput`, `_ontextedit` or `_ontextselect`, even when the field refused what came. A text field of the DOM does it.
 
 ### startTextInput()
 
@@ -830,3 +858,16 @@ Function that is called when the keyboard types some text.
 let text = "";
 window._ontextinput = (e) => { text += e.val; };
 ```
+
+### \_ontextselect
+
+```ts
+_ontextselect = (event: {
+  /** Where the selection starts, in UTF-16 code units of the text given to setTextInputState() */
+  start: number
+  /** Where it ends */
+  end: number
+}) => void
+```
+
+Function that is called when the system moves the caret or selects in the field: a finger that moves the caret on the keyboard of a phone, or before what replaces a word (a correction, a prediction: it's selected, then comes in `_ontextinput`).

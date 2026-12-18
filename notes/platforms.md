@@ -102,6 +102,63 @@ the velocity it measured, and what it moves by then is the momentum (`TouchScrol
 nidium's, since only the frame knows what scrolls under it. Tried by hand on the iPhone (2026-12-18): it feels as
 the lists of the system. A key is its `UIKey`: the letters and digits are the ones the layout
   types, the rest its usage of USB (`HIDToDOM()`), and what it types is `textInput()` when no shortcut is held.
+- **The keyboard** (2026-12-18). While a field has the focus (`startTextInput()`), the first responder is
+  `NidiumTextInput`: a view of its own over the caret (`setTextInputArea()`), which draws nothing and takes no
+  touch, and is a `UITextInput`, so the keyboard of the screen comes, made for the field (`TextInputOptions`
+  to the traits). Its questions are synchronous: it answers from a copy of the field (text, selection, what is
+  composed), which the DOM gives again whenever it differs (`window.setTextInputState()`, from
+  `editing.syncTextInput()`: when the field is drawn, and after each thing the system did, which the field
+  may have refused). What the system does changes the copy at once, then goes to the application as on the
+  other platforms: `insertText` is `textInput()` (its "\n" is the Return key), `deleteBackward` the Backspace
+  key, `setMarkedText` and `unmarkText` are `textEditing()` (`editing.compose()`), and a correction or a
+  prediction (`replaceRange`) and the caret moved on the keyboard (`setSelectedTextRange`) are `textSelect()`
+  (`_ontextselect`, `editing.selectRange()`) then the text. Only the caret has a place: every rectangle
+  asked for is the view's.
+  The keys of a keyboard (`NidiumKeys`, for the view and the field): their keydown and keyup go to nidium;
+  in a field, what types (and every key while something is composed) also goes to `super`. It has to reach
+  no responder: the view is the next one, and lets what the field passed on go by. Only then does the system
+  compose it (dead keys, input methods), capitalize and correct it, and give it back as `insertText`. The
+  other keys (arrows, Backspace, Return, Tab, shortcuts) are the field's own (`editing.keydown()`), and a key
+  held repeats (0.5 s, then 30 times a second: UIKit repeats nothing a view takes). Seen in the simulator
+  (its keyboard of the screen, and the Mac's): typing, a suggestion that replaces the word, the capitals of
+  a field, Backspace, the arrows, Tab, Return in a `<textarea>`, a tap elsewhere ends it. Where a keyboard is
+  attached the one of the screen is minimized, as in any application.
+  The caret, the selection, its handles, the magnifier and the menu are UIKit's (`UITextInteraction`,
+  2026-12-18): the DOM gives the canvas of the field, its `Paragraph` and where the text is in it
+  (`window.setTextInputLayout()`, at each paint of the field), and doesn't draw its own caret and selection
+  then (`field.system`, not for a password). `NidiumTextInput` then covers the field (the place of its
+  canvas, read at each frame: the page may scroll) and answers the geometry from the paragraph, natively
+  (`caretRectForPosition`, `selectionRectsForRange`, `closestPositionToPoint`: `Paragraph::offsetAt()`).
+  The menu's commands are the keys of the field (`copy:` is ⌘C...); `paste:` reads the pasteboard at once
+  (`setPasted`: later the system would ask). Its touches go to the application too (scrolling a
+  `<textarea>`), but a press in the field already typed in is left to UIKit's gestures (`display.js`: it
+  would put the caret under the finger, on a handle). Pitfalls seen: `UITextInteraction` brings its own
+  `UITextSelectionDisplayInteraction`, which it only activates after one of its gestures: it's activated
+  when the field is typed in (a second one drew everything twice); its caret only blinks when it's told
+  (`cursorView.blinking`); the layer `MetalContext` draws in has to be under the subviews (`AddLayer()`),
+  or it covers what UIKit draws; the view has to take touches all the time, or UIKit takes the first
+  responder from it and the keyboard goes between two fields; and while what the system did is on its way
+  to the application (`queueTextEvent()`), what the application says of the field is older than the copy
+  and isn't taken: each step of a handle that is dragged came back over the next one.
+  While the keyboard of the screen is there, the window is what it doesn't cover, as on Android and in Flutter
+  (not as in Safari, whose page stays and is panned): `NidiumView` takes its end frame
+  (`UIKeyboardWillChangeFrameNotification`; a keyboard that floats on an iPad covers nothing) from the height
+  it gives (`tellSize`) and from the bottom of the safe area. Once laid out in that size, `display.js` scrolls
+  the field that has the focus into view, in the boxes that scroll around it then in the window
+  (`showFocus()`, also when the focus comes to a field). Seen on the iPhone: the field of a chat at the bottom
+  of a flex column is right above the keyboard, a field hidden in a list that scrolls comes into view.
+  The height follows the keyboard at each frame (`window.keyboardResize`, `"animated"` by default; `"once"`
+  changes it when the keyboard starts to move): the notification comes inside the animation of the
+  keyboard, so a view that draws nothing (`m_KeyboardTracker`), moved there, is animated by it, with its
+  curve (7, which isn't public: an animation of our own with it, through the options of
+  `animateWithDuration`, has another easing, which could be seen) and its timing; at each tick of the
+  display link, before the frame, `keyboardStep` reads where its presentation layer is and gives that
+  size. What is read at a tick is on the screen a frame or two later: the animations of the tracker begin
+  two frames earlier (`beginTime`), or the window is behind the keyboard and ends after it. If the
+  notification isn't inside an animation, the old API (`setAnimationCurve:`, which takes curve 7) does the
+  same. Pitfalls seen on the iPhone (2026-12-18): a view created then isn't animated, so the tracker is made
+  with the view; the first frame may still have the old place, which is skipped (outside the way from
+  where to where). Measured: one size per frame at 120 Hz, 0.38 s each way.
 - **The window** is the view: `hasFixedSize()`, its size is the bounds of the view, and a rotation is a resize
   (`layoutSubviews`). Its safe area (what the status bar, the island and the indicator of home cover) is
   `env(safe-area-inset-*)` (`safeAreaInsetsDidChange`, `UIInterface::setSafeArea()`): seen right on the iPhone.

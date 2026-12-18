@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@ class JSWindow;
 }
 namespace Graphics {
 class WindowRenderer;
+class Paragraph;
 }
 
 namespace Interface {
@@ -330,6 +332,26 @@ public:
     virtual void stopTextInput() {};
     /* Where text is typed in the window : the windows of the input methods open next to it */
     virtual void setTextInputArea(int x, int y, int width, int height) {};
+    /*
+        The field that has the focus : its text (UTF-8) and its selection (UTF-16 offsets). Where
+        the system edits a copy of it (iOS), the copy is this again.
+    */
+    virtual void setTextInputState(const char *text, int start, int end) {};
+    /*
+        Where the text of that field is drawn : |paragraph| (its offsets are the ones of the text) at
+        |x|, |y| in the canvas whose identifier is |canvas|, which is the field (0 : not known, a
+        password). Where the system shows the selection itself, with its handles, its magnifier and
+        its menu (iOS), it asks the paragraph where the text is. True when the system draws the caret
+        and the selection : the field doesn't.
+    */
+    virtual bool setTextInputLayout(
+        uint64_t canvas,
+        std::shared_ptr<Graphics::Paragraph> paragraph,
+        float x,
+        float y)
+    {
+        return false;
+    }
     /* Allocated with malloc(), or null */
     virtual char *getClipboardText()
     {
@@ -380,6 +402,24 @@ public:
     const float *getSafeArea() const
     {
         return m_SafeArea;
+    }
+
+    /*
+        What the window does while the keyboard of the screen comes or goes (window.keyboardResize) :
+        its height follows the keyboard at each frame, or changes once, when it starts to move
+    */
+    enum KeyboardResize
+    {
+        kKeyboardResize_Animated,
+        kKeyboardResize_Once
+    };
+    void setKeyboardResize(KeyboardResize mode)
+    {
+        m_KeyboardResize = mode;
+    }
+    KeyboardResize getKeyboardResize() const
+    {
+        return m_KeyboardResize;
     }
 
     int getHeight() const
@@ -484,6 +524,8 @@ public:
         and its selection are in it ; empty once it ends
     */
     void textEditing(const char *text, int start, int length);
+    /* The system selected from |start| to |end| in the field (UTF-16 offsets of setTextInputState()) */
+    void textSelect(int start, int end);
 
     /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
     /* |wheel| : false when it isn't a wheel for the application (its "wheel" event), only what scrolls */
@@ -658,6 +700,7 @@ protected:
     */
     bool m_Suspended = false;
     float m_SafeArea[4] = { 0, 0, 0, 0 };
+    KeyboardResize m_KeyboardResize = kKeyboardResize_Animated;
 
     std::atomic<uint64_t> m_DisplayTickTime{ 0 };
     std::atomic<bool> m_DisplayTickPending{ false };

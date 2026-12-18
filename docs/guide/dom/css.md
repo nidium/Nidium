@@ -144,6 +144,13 @@ body {
 }
 ```
 
+While the keyboard of a phone is shown, the window is the part above it: `innerHeight` is smaller, `resize`
+is fired, and `env(safe-area-inset-bottom)` is `0` (the keyboard covers the bar to go home). What is laid out
+at the bottom of the window, as the field of a chat, is then right above the keyboard, and moves with it
+while it comes and goes (a layout at each frame: [`window.keyboardResize`](../../api/window.md#keyboardresize)
+`= "once"` changes the window once instead). The field that has the focus is scrolled into view, in the boxes
+that scroll around it and in the window.
+
 ## Changing styles from a script
 
 ```js

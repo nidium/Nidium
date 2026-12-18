@@ -23,6 +23,7 @@
 #include "Graphics/SkiaContext.h"
 #include "Binding/JSCanvas.h"
 #include "Binding/JSImage.h"
+#include "Binding/JSParagraph.h"
 
 using Nidium::Frontend::NML;
 using Nidium::Frontend::NMLTag;
@@ -338,6 +339,25 @@ void JSWindow::textEdit(const char *data, int start, int length)
         && JS::IsCallable(&ontextedit.toObject())) {
         JS::RootedValue rval(m_Cx);
         JSUtils::CallFunctionValue(m_Cx, event, ontextedit, jevent, &rval);
+    }
+}
+
+void JSWindow::textSelect(int start, int end)
+{
+    JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &TextEvent_class));
+    EVENT_PROP("start", start);
+    EVENT_PROP("end", end);
+
+    JS::RootedValueArray<1> jevent(m_Cx);
+    jevent[0].setObjectOrNull(event);
+
+    JS::RootedValue ontextselect(m_Cx);
+    JS::RootedObject obj(m_Cx, m_Instance);
+    if (JS_GetProperty(m_Cx, obj, "_ontextselect", &ontextselect)
+        && ontextselect.isObject()
+        && JS::IsCallable(&ontextselect.toObject())) {
+        JS::RootedValue rval(m_Cx);
+        JSUtils::CallFunctionValue(m_Cx, event, ontextselect, jevent, &rval);
     }
 }
 
@@ -869,6 +889,48 @@ bool JSWindow::JSGetter_title(JSContext *cx,
     return true;
 }
 
+/*
+    keyboardResize : what the window does while the keyboard of the screen comes or goes (a phone) :
+    "animated" (its height follows the keyboard at each frame) or "once" (it changes when the
+    keyboard starts to move)
+*/
+bool JSWindow::JSGetter_keyboardResize(JSContext *cx, JS::MutableHandleValue vp)
+{
+    UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+    const char *mode
+        = ui->getKeyboardResize() == UIInterface::kKeyboardResize_Once ? "once" : "animated";
+
+    JSString *str = JS_NewStringCopyZ(cx, mode);
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
+
+    return true;
+}
+
+bool JSWindow::JSSetter_keyboardResize(JSContext *cx, JS::MutableHandleValue vp)
+{
+    UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+    JS::RootedString str(cx, JS::ToString(cx, vp));
+
+    if (!str) {
+        return false;
+    }
+
+    JSAutoByteString mode(cx, str);
+
+    if (mode.ptr() && strcmp(mode.ptr(), "once") == 0) {
+        ui->setKeyboardResize(UIInterface::kKeyboardResize_Once);
+    } else if (mode.ptr() && strcmp(mode.ptr(), "animated") == 0) {
+        ui->setKeyboardResize(UIInterface::kKeyboardResize_Animated);
+    }
+
+    return true;
+}
+
 bool JSWindow::JSSetter_title(JSContext *cx,
     JS::MutableHandleValue vp)
 {
@@ -1370,6 +1432,44 @@ void JSWindow::JS_stopTextInput(JSContext *cx)
 }
 
 /*
+    setTextInputLayout(canvas, paragraph, x, y) : where the text of the field that has the focus is
+    drawn, |paragraph| at |x|, |y| in |canvas| (null : not known). Returns true when the system draws
+    the caret and the selection (iOS), with its handles : the field doesn't.
+*/
+bool JSWindow::JS_setTextInputLayout(JSContext *cx,
+                                     JSCanvas *canvas,
+                                     JSParagraph *paragraph,
+                                     double x,
+                                     double y)
+{
+    UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+
+    if (!canvas || !paragraph) {
+        return ui->setTextInputLayout(0, nullptr, 0, 0);
+    }
+
+    return ui->setTextInputLayout(canvas->getHandler()->getIdentifier(),
+                                  paragraph->paragraph(), static_cast<float>(x),
+                                  static_cast<float>(y));
+}
+
+/*
+    setTextInputState(text, selectionStart, selectionEnd) : the field that has the focus, as it is
+    now (UTF-16 offsets). The system keeps a copy of it where it edits it itself (iOS).
+*/
+void JSWindow::JS_setTextInputState(JSContext *cx,
+                                    JS::HandleString text,
+                                    double start,
+                                    double end)
+{
+    JSAutoByteString bytes(cx, text);
+
+    Context::GetObject<Frontend::Context>(cx)->getUI()->setTextInputState(
+        bytes.ptr() ? bytes.ptr() : "", static_cast<int>(start),
+        static_cast<int>(end));
+}
+
+/*
     setFullscreen(on) : the window alone on its display, or back to what it was. Its size
     changes as when the user resizes it, a moment later (the system does it).
 */
@@ -1602,6 +1702,7 @@ JSPropertySpec *JSWindow::ListProperties()
         CLASSMAPPER_PROP_GS(JSWindow, innerWidth),
         CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerWidth, innerWidth),
         CLASSMAPPER_PROP_GS(JSWindow, innerHeight),
+        CLASSMAPPER_PROP_GS(JSWindow, keyboardResize),
         CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerHeight, innerHeight),
         CLASSMAPPER_PROP_GS(JSWindow, title),
         JS_PS_END
@@ -1632,6 +1733,8 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
         CLASSMAPPER_FN(JSWindow, startTextInput, 0),
         CLASSMAPPER_FN_TYPED(JSWindow, stopTextInput),
+        CLASSMAPPER_FN_TYPED(JSWindow, setTextInputState),
+        CLASSMAPPER_FN_TYPED(JSWindow, setTextInputLayout),
         CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
         CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
         CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),
