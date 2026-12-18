@@ -423,7 +423,8 @@ Tests.registerAsync("Graph : the position of a source moves with the time", func
                 var pace = (readings[readings.length - 1][1] - readings[0][1])
                            / (readings[readings.length - 1][0] - readings[0][0]);
 
-                Assert(readings.length > 50, "Only " + readings.length + " readings");
+                // A timer waits 8 ms at least (setTimeout()), a little more on a phone : about 50 in 500 ms
+                Assert(readings.length > 40, "Only " + readings.length + " readings");
                 Assert(steps <= readings.length / 20, steps + " readings of " + readings.length + " are off by more than 4 ms");
                 Assert(Math.abs(pace - 1) < 0.02, "A second of sound in " + (1 / pace) + " s");
                 // What is heard is behind what was read from the file, never ahead

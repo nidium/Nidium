@@ -216,10 +216,8 @@ function testVideoColors(name, file, expected) {
         var player = new Video(canvas);
         var checked = false;
 
-        // Pixels are read in device pixels
-        var probe = new Canvas(10, 10).getContext("2d");
-        probe.fillRect(0, 0, 10, 10);
-        var ratio = probe.getImageData(15, 15, 1, 1).data[3] ? 2 : 1;
+        // Pixels are read in device pixels (3 on most iPhones)
+        var ratio = window.devicePixelRatio;
 
         function check(x, y, expected) {
             var color = Array.from(context.getImageData(x * ratio, y * ratio, 1, 1).data);

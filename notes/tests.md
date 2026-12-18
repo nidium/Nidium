@@ -46,6 +46,23 @@ then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (133 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
 
+## On iOS
+
+The frontend's suites run in the simulator, reading the checkout (`xcrun simctl launch --console
+<device> org.nidium.app $PWD/tests/jsunittest/unittests.nml --frontend [--file=AV/Video.js]`, with
+`SIMCTL_CHILD_NIDIUM_MUTE=1`). On 2026-12-18 on macmax (no tests server): 366 of 430. Failing: the network
+(HTTP, sockets, WebSocket, `Image.src`: the tests server), what iOS doesn't have (`process.setOwner`, ctypes), the
+two of `skdiff`, and to look at: the WebGL and WebGPU ones (a WebGL canvas reads black, no vendor name: maybe the
+simulator's Metal), `Canvas without surface`, `setSurfaceSize`, `Paragraph lines`, `Window.safeAreaInsets`. The
+audio and video suites pass (VideoToolbox doesn't start in the simulator: FFmpeg decodes in software). A test that
+reads pixels takes `window.devicePixelRatio` (3 on an iPhone), not a guess between 1 and 2.
+
+On the iPhone 18 Pro Max (2026-12-19; the suites copied in the container of the application, `Documents/tests`,
+launched by `devicectl` with `tests/jsunittest/unittests.nml --frontend --file=AV/...`): every suite of `AV/` passes
+but the test of ctypes. VideoToolbox decodes H.264 and HEVC (10 bits and HDR included); VP9 has no decoder there
+and FFmpeg decodes it. The test of a seek where the file has no sound timed out once, at the first launch.
+The microphone's suite only opens the devices of the tests (`test:tone`...): the real one was tried by hand.
+
 ## Sanitizers
 
 Sanitizers (only nidium and libapenetwork are instrumented, not the dependencies). All the runs below are clean:

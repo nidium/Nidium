@@ -81,8 +81,13 @@ for iOS (its AudioUnit backend calls the HAL of macOS everywhere, 159 errors). T
 was opened, which is kept (changing the category stops what plays for a moment); the rate and the latency asked
 are preferences it follows as it can. There is one output, where the session routes the sound, and the
 microphones are the inputs of the session (`setPreferredInput:`). An interruption (a call) is a lost
-microphone; for the output, the end of an interruption makes the session active again and starts the unit. Not
-played yet (every run so far was muted). The category is `Playback` once something plays, which stops the music of
+microphone; for the output, the end of an interruption makes the session active again and starts the unit. Played
+on an iPhone on 2026-12-18 (onde, its records from a native module through a `custom-source` node: play, pause,
+seeks, the next record, nothing heard wrong). Video and the microphone on the same phone on 2026-12-19, by hand:
+1080p at 60 pictures per second in H.264 and HEVC 10 bits HDR (VideoToolbox), the sound in sync with the
+picture (a flash and a beep each second); the microphone is "iPhone Microphone", 48 kHz, mono, blocks of 20 ms,
+22 ms of latency, iOS asks the first time, and what was recorded plays back through a `custom-source` node. An
+interruption and a change of route weren't tried. The category is `Playback` once something plays, which stops the music of
 the other applications: an application can't choose another (ambient, mixed) yet (`ROADMAP.md`).
 
 ## The microphone, devices, what threads share

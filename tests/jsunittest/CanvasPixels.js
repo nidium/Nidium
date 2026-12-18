@@ -14,11 +14,7 @@ const TRANSPARENT = [0, 0, 0, 0], BLACK = [0, 0, 0, 255], WHITE = [255, 255, 255
 const RED = [255, 0, 0, 255], GREEN = [0, 255, 0, 255], BLUE = [0, 0, 255, 255];
 
 // Pixels are read in device pixels, everything else is in logical ones
-const RATIO = (function() {
-    var ctx = new Canvas(10, 10).getContext("2d");
-    ctx.fillRect(0, 0, 10, 10);
-    return ctx.getImageData(15, 15, 1, 1).data[3] ? 2 : 1;
-})();
+const RATIO = window.devicePixelRatio;
 
 function create(width, height) {
     return new Canvas(width || 100, height || 100).getContext("2d");
