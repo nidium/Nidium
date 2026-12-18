@@ -111,9 +111,35 @@ Three things differ from a browser:
 - **The modifier keys are always false** on the events of the mouse. If a click depends on Shift, follow it with
   `keydown` and `keyup`.
 - **Canceling `wheel` doesn't stop the scrolling**: nidium scrolls the boxes itself.
-- There are no touch events, no drag and drop, and no `setPointerCapture()`.
+- There is no drag and drop, and no `setPointerCapture()`.
 
 See [`MouseEvent`](../../api/dom/mouseevent.md).
+
+## Fingers
+
+On a touch screen (a phone, a touch display on Linux) each finger is a pointer of its own: `pointerdown`,
+`pointermove`, `pointerup` with `pointerType: "touch"`, a `pointerId` for each finger, and `isPrimary` for the first
+one. A finger's pointer events go to what it came down on, wherever it moves. The touch events of the web come too
+(`touchstart`, `touchmove`, `touchend`, `touchcancel`, with `touches` and `changedTouches`), and the first finger is
+also the mouse, so a page made for the mouse works: `mousedown`, `mouseup` and `click` come after the touches of a
+tap, as in a browser.
+
+- A finger that drags what scrolls scrolls it: its pointer gets `pointercancel` (nothing is clicked), its touch
+  events go on.
+- `preventDefault()` on `touchstart` keeps the finger: it scrolls nothing, and makes no mouse. On `touchmove`, it
+  keeps it from scrolling. `touch-action: none` does the same for an element (a canvas that is drawn on, a slider).
+- A finger that stays down half a second without moving fires `contextmenu`, and its release clicks nothing (not in
+  a text field, where the system shows its magnifier).
+- A finger that comes down on what still scrolls stops it, and presses nothing.
+
+```js
+const fingers = new Map();
+
+pad.style.touchAction = "none";
+pad.addEventListener("pointerdown", (event) => fingers.set(event.pointerId, [event.clientX, event.clientY]));
+pad.addEventListener("pointermove", (event) => fingers.has(event.pointerId) && fingers.set(event.pointerId, [event.clientX, event.clientY]));
+pad.addEventListener("pointerup", (event) => fingers.delete(event.pointerId));
+```
 
 ## The keyboard
 

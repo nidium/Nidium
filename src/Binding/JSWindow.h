@@ -81,6 +81,11 @@ public:
     void textEdit(const char *data, int start = -1, int length = -1);
     /* The system selected in the field : "_ontextselect" */
     void textSelect(int start, int end);
+    /*
+        A finger of a touch screen : the "finger" event, { phase ("start", "move", "end",
+        "cancel"), id (from 1), x, y }. True when the application kept it (preventDefault())
+    */
+    bool finger(int phase, int id, float x, float y);
     void keyupdown(int keycode, int mod, int state, int repeat, int location);
 
     void onKeyUpDown(int keyCode, int location, int mod, bool repeat, bool isUpKey);
@@ -150,6 +155,11 @@ protected:
                               double start,
                               double end);
     bool JS_dragsWindowAt(JSContext *cx, double x, double y);
+    void JS_touch(JSContext *cx,
+                  JS::HandleString phase,
+                  double id,
+                  double x,
+                  double y);
     bool JS_resizeByUser(JSContext *cx, JS::HandleObject sizes);
     void JS_scrollWheel(JSContext *cx, double x, double y, double dx, double dy,
                         std::optional<int32_t> state, std::optional<int32_t> flags);

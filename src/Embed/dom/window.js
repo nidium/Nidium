@@ -251,6 +251,13 @@ function install(doc) {
         globalThis[name] = EventTarget.prototype[name];
     }
 
+    /* A finger of a touch screen : its pointer and touch events ; kept when the document says so */
+    listen.call(globalThis, "finger", (native) => {
+        if (hooks.finger(native) && typeof native.preventDefault == "function") {
+            native.preventDefault();
+        }
+    });
+
     /* What the system covers at the edges of the window changed : window.safeAreaInsets has it */
     listen.call(globalThis, "safeareachange", () => {
         fire(globalThis, new Event("safeareachange"));
@@ -349,4 +356,10 @@ function loaded(doc) {
     fire(globalThis, new Event("load"));
 }
 
-export { Window, install, loaded };
+/* What the display of the document does (display.js sets them) */
+const hooks = {
+    /* A finger of a touch screen : true when it's kept (Display.finger()) */
+    finger: (native) => false
+};
+
+export { Window, install, loaded, hooks };

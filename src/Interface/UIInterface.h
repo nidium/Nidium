@@ -502,7 +502,12 @@ public:
         the finger that made it (a gesture of its own, a call). Nothing is clicked.
     */
     void mouseCancelled(int x, int y, bool byFinger);
-    /* A finger on a touch screen (|phase| : a TouchScroll::Finger) */
+    /*
+        A finger on a touch screen (|phase| : a TouchScroll::Finger), what a platform gives of it all :
+        the application gets each finger (the "finger" event of the window : the touch events of the
+        DOM), the first one is also its mouse (mouseMoved(), mouseButton() with |byFinger|), and
+        TouchScroll scrolls with it. A platform makes no mouse of a finger itself.
+    */
     void finger(int phase, uint64_t id, float x, float y);
     /*
         Where the system scrolls by itself once a finger left (TouchScroll::setSystemMomentum()) :
@@ -734,6 +739,20 @@ protected:
     Graphics::WindowRenderer *m_Renderer = nullptr;
     /* The fingers of a touch screen */
     TouchScroll m_TouchScroll{ this };
+    /* The finger that is the mouse (finger()), where it is in whole points, and the taps in a row */
+    struct
+    {
+        bool down;
+        /* The application kept it (touchstart prevented) : no mouse */
+        bool held;
+        uint64_t id;
+        int x, y;
+        int clicks;
+        uint64_t pressedAt;
+        int pressedX, pressedY;
+    } m_Primary = {};
+    /* The fingers that are down, and the number the application knows each by (from 1) */
+    std::vector<std::pair<uint64_t, int>> m_Fingers;
     /*
         The display doesn't tick : nothing was drawn for a while, the platform stopped asking (iOS,
         for the battery). HandleEvents() ticks seldom then, in case native code needs a frame

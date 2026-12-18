@@ -34,6 +34,7 @@ import * as editing from "./editing.js";
 import * as painting from "./paint.js";
 import * as images from "./images.js";
 import * as media from "./media.js";
+import * as windowing from "./window.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
@@ -44,7 +45,10 @@ const { s_Edit } = editing.symbols;
 const { valueOf } = sheets;
 /* What reads computed values : lists, functions, colors */
 const { values } = painting;
-const { MouseEvent, PointerEvent, WheelEvent } = uievents.interfaces;
+const { MouseEvent, PointerEvent, WheelEvent, Touch, TouchEvent } = uievents.interfaces;
+
+/* How long a finger stays down for a long press (contextmenu), in ms : what Android takes */
+const LONG_PRESS = 500;
 
 const { s_Picture, s_Formats, s_Surface } = html.symbols;
 
@@ -806,6 +810,8 @@ class Display {
         this.active = new Set();
         this.down = null;
         this.buttons = 0;
+        /* The fingers that are down (finger()) : id -> {id, pointerId, target, x, y, primary, cancelled} */
+        this.fingers = new Map();
         this.clicks = 0;
         this.lastClick = 0;
         /* Where the last press was */
@@ -2593,6 +2599,137 @@ class Display {
     }
     /* }}} */
 
+    /* {{{ Fingers */
+    /*
+        A finger of a touch screen (the "finger" event of the window : {phase, id, x, y}) : its pointer
+        events (pointerType "touch", a pointerId each, captured by what it came down on, as browsers do)
+        and its touch events. The first one is also the mouse (mousedown, click...), which nidium makes.
+        True when the finger is kept : its touchstart or touchmove was prevented, or what it came down
+        on says it scrolls nothing (touch-action: none) ; it then scrolls nothing, and a kept start
+        makes no mouse.
+    */
+    finger(native) {
+        const id = native.id | 0, phase = `${native.phase}`;
+        let finger = this.fingers.get(id);
+
+        if (phase === "start") {
+            const target = this.targetOf(native);
+
+            finger = { id, pointerId: id + 1, target, x: native.x, y: native.y, startX: native.x, startY: native.y,
+                       primary: this.fingers.size === 0, cancelled: false, press: null };
+            this.fingers.set(id, finger);
+
+            /* A long press : the menu of what it's on (not in a text field, where it's the system's magnifier) */
+            if (finger.primary && !focusing.isTextField(target)) {
+                finger.press = setTimeout(() => this.longPress(finger), LONG_PRESS);
+            }
+        }
+
+        if (finger === undefined) {
+            return false;
+        }
+
+        finger.x = native.x;
+        finger.y = native.y;
+
+        if (finger.press !== null && (phase !== "start" && phase !== "move"
+                                      || Math.hypot(native.x - finger.startX, native.y - finger.startY) > 10)) {
+            clearTimeout(finger.press);
+            finger.press = null;
+        }
+
+        const down = phase === "start" || phase === "move";
+        const ends = phase === "end" || phase === "cancel";
+
+        if (!finger.cancelled) {
+            this.firePointer(finger, { start: "pointerdown", move: "pointermove", end: "pointerup", cancel: "pointercancel" }[phase],
+                             down);
+        }
+
+        if (ends) {
+            if (!finger.cancelled && finger.target.isConnected) {
+                /* A pointer leaves with its finger */
+                this.firePointer(finger, "pointerout", false);
+                this.firePointer(finger, "pointerleave", false, false);
+            }
+
+            this.fingers.delete(id);
+        }
+
+        const allowed = this.fireTouch(finger, { start: "touchstart", move: "touchmove", end: "touchend", cancel: "touchcancel" }[phase]);
+
+        return !allowed || (phase === "start" && this.touchActionNone(finger.target));
+    }
+
+    /* A finger stayed down without moving : "contextmenu" ; what its release would click isn't */
+    longPress(finger) {
+        finger.press = null;
+
+        if (this.fingers.get(finger.id) !== finger || finger.cancelled || !finger.target.isConnected) {
+            return;
+        }
+
+        this.pressedLong = true;
+        this.fire(finger.target, "contextmenu", { x: finger.x, y: finger.y }, {
+            pointerId: finger.pointerId, pointerType: "touch", isPrimary: true, button: 2, buttons: 1
+        });
+    }
+
+    /* The pointer of the first finger : cancelled, what it pressed scrolls (TouchScroll) */
+    cancelPointer() {
+        for (const finger of this.fingers.values()) {
+            if (finger.press !== null) {
+                clearTimeout(finger.press);
+                finger.press = null;
+            }
+
+            if (finger.primary && !finger.cancelled) {
+                this.firePointer(finger, "pointercancel", false);
+                finger.cancelled = true;
+            }
+        }
+    }
+
+    firePointer(finger, type, down, bubbles = true) {
+        const native = { x: finger.x, y: finger.y };
+
+        return this.fire(finger.target.isConnected ? finger.target : this.doc.documentElement, type, native, {
+            bubbles, cancelable: type !== "pointercancel" && type !== "pointerleave",
+            pointerId: finger.pointerId, pointerType: "touch", isPrimary: finger.primary,
+            button: type === "pointermove" ? -1 : 0, buttons: down ? 1 : 0,
+            width: 1, height: 1, pressure: down ? 0.5 : 0
+        });
+    }
+
+    fireTouch(finger, type) {
+        const touch = (one) => new Touch({
+            identifier: one.id, target: one.target, clientX: one.x, clientY: one.y, screenX: one.x, screenY: one.y,
+            radiusX: 1, radiusY: 1, force: 0.5
+        });
+        const all = [...this.fingers.values()].map(touch);
+        const target = finger.target.isConnected ? finger.target : this.doc.documentElement;
+
+        return events.fire(target, new TouchEvent(type, {
+            bubbles: true, cancelable: type !== "touchcancel", composed: true, view: globalThis,
+            touches: all, targetTouches: all.filter((one) => one.target === finger.target), changedTouches: [touch(finger)]
+        }));
+    }
+
+    /* What a finger came down on says it scrolls nothing (touch-action: none, on it or around it) */
+    touchActionNone(element) {
+        for (let node = element; node !== null && node[s_NodeType] === ELEMENT_NODE; node = node[s_Parent]) {
+            const native = node[s_Display];
+            const action = native === undefined ? "" : native.computed("touch-action");
+
+            if (action === "none") {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    /* }}} */
+
     /* {{{ Mouse */
 
 
@@ -2601,15 +2738,21 @@ class Display {
             bubbles: true, cancelable: true, composed: true, view: globalThis, detail: 0,
             clientX: native.x, clientY: native.y, screenX: native.x, screenY: native.y, button: 0, buttons: this.buttons
         }, options);
+        const pointer = type.startsWith("pointer");
 
-        if (type.startsWith("pointer")) {
+        if (pointer && init.pointerType === undefined) {
+            /* The mouse a finger makes : its pointer events are the ones of the finger (finger()) */
+            if (native.touch || this.fingers.size > 0) {
+                return true;
+            }
+
             init.pointerId = 1;
             init.pointerType = "mouse";
             init.isPrimary = true;
-
         }
 
-        const event = new (init.pointerId === 1 ? PointerEvent : type == "wheel" ? WheelEvent : MouseEvent)(type, init);
+        /* (a contextmenu of a finger is a pointer event too, as in browsers) */
+        const event = new (pointer || init.pointerType !== undefined ? PointerEvent : type == "wheel" ? WheelEvent : MouseEvent)(type, init);
 
         if (native.x >= 0) {
             /* Where the mouse is in the box of the target, from the inside of its borders */
@@ -2803,13 +2946,23 @@ class Display {
                 */
                 const cancelled = Boolean(native.cancelled);
 
+                if (cancelled && native.touch) {
+                    /* What the finger pressed scrolls instead : its pointer is cancelled, its touch goes on */
+                    this.cancelPointer();
+                }
+
                 this.fire(target, cancelled ? "pointercancel" : "pointerup", native, { button, detail: this.clicks });
                 this.fire(target, "mouseup", native, { button, detail: this.clicks });
 
                 /* A finger that leaves isn't a mouse that stays where it is : there is no pointer anymore */
                 const gone = cancelled || Boolean(native.touch);
 
-                if (!cancelled && down !== null && down.isConnected) {
+                /* A long press showed a menu (longPress()) : its release clicks nothing */
+                const pressedLong = this.pressedLong === true && Boolean(native.touch);
+
+                this.pressedLong = false;
+
+                if (!cancelled && !pressedLong && down !== null && down.isConnected) {
                     /* A click is for what has both the element pressed and the one released */
                     let common = target;
 
@@ -2981,6 +3134,9 @@ function install(doc) {
 
     main = new Display(doc, sheets.stylesOf(doc));
     defineScrolling();
+
+    /* The fingers of a touch screen */
+    windowing.hooks.finger = (native) => main.finger(native);
 
     /* What the focus and the text fields ask */
     focusing.hooks.rendered = (element) => main.rendered(element);

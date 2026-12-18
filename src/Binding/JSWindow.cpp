@@ -342,6 +342,31 @@ void JSWindow::textEdit(const char *data, int start, int length)
     }
 }
 
+bool JSWindow::finger(int phase, int id, float x, float y)
+{
+    static const char *phases[] = { "start", "move", "end", "cancel" };
+    JS::RootedObject obje(m_Cx, JSEvents::CreateEventObject(m_Cx));
+
+    if (!obje || phase < 0 || phase > 3) {
+        return false;
+    }
+
+    JSObjectBuilder obj(m_Cx, obje);
+
+    obj.set("phase", phases[phase]);
+    obj.set("id", static_cast<int32_t>(id));
+    obj.set("x", static_cast<double>(x));
+    obj.set("y", static_cast<double>(y));
+
+    JS::RootedValue evVal(m_Cx, obj.jsval());
+
+    this->fireJSEvent("finger", &evVal);
+
+    JS::RootedValue prevented(m_Cx);
+
+    return JS_GetProperty(m_Cx, obje, "defaultPrevented", &prevented) && prevented.isTrue();
+}
+
 void JSWindow::textSelect(int start, int end)
 {
     JS::RootedObject event(m_Cx, JS_NewObject(m_Cx, &TextEvent_class));
@@ -988,6 +1013,23 @@ void JSWindow::JS_scrollWheel(JSContext *cx, double x, double y, double dx, doub
 {
     Context::GetObject<Frontend::Context>(cx)->getUI()->scrollWheel(
         x, y, dx, dy, state.value_or(InputEvent::kScrollState_move), flags.value_or(0));
+}
+
+/*
+    touch(phase, id, x, y) : a finger of a touch screen, as the system gives one ("start", "move",
+    "end", "cancel"), for tests : the application gets it, its mouse and what scrolls with it
+*/
+void JSWindow::JS_touch(JSContext *cx, JS::HandleString phase, double id, double x, double y)
+{
+    JSAutoByteString name(cx, phase);
+    const char *what = name.ptr() ? name.ptr() : "";
+    int value        = strcmp(what, "start") == 0  ? Interface::TouchScroll::kDown
+                       : strcmp(what, "end") == 0    ? Interface::TouchScroll::kUp
+                       : strcmp(what, "cancel") == 0 ? Interface::TouchScroll::kCancel
+                                                     : Interface::TouchScroll::kMotion;
+
+    Context::GetObject<Frontend::Context>(cx)->getUI()->finger(
+        value, static_cast<uint64_t>(id), static_cast<float>(x), static_cast<float>(y));
 }
 
 /*
@@ -1735,6 +1777,7 @@ JSFunctionSpec *JSWindow::ListMethods()
         CLASSMAPPER_FN_TYPED(JSWindow, stopTextInput),
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputState),
         CLASSMAPPER_FN_TYPED(JSWindow, setTextInputLayout),
+        CLASSMAPPER_FN_TYPED(JSWindow, touch),
         CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
         CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
         CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),

@@ -92,6 +92,16 @@ public:
     {
         m_Caught = true;
     }
+    /*
+        The application keeps finger |id| (preventDefault() of its touchstart or touchmove, touch-action) :
+        it scrolls nothing, unless it already does
+    */
+    void hold(uint64_t id)
+    {
+        if (m_State != kIdle && m_Finger == id && m_State != kScrolling) {
+            m_State = kDragging;
+        }
+    }
 
 private:
     enum State {

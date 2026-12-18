@@ -68,7 +68,10 @@ anymore).
   `wheel` of the DOM: the web has none for a finger either, and each one hovers what is under it), and the
   presses and releases made of it say so (`kMouse_Touch`, `touch` on the event): after the release the DOM
   hovers nothing (`Display.leave()`, what the mouse leaving the window does). Only the first
-  finger counts; a trackpad isn't one (`SDL_TOUCH_DEVICE_DIRECT`). A finger has no cursor either: the one of the
+  finger is the mouse: `UIInterface::finger()` makes it for every platform (SDL makes none: `SDL_HINT_TOUCH_MOUSE_EVENTS`
+  is 0; 2026-12-18), after it gave the finger to the application (the "finger" event of the window, which a document
+  turns into a touch pointer and touch events, `Display.finger()`: its answer keeps the finger, see the DOM guide); a
+  trackpad isn't one (`SDL_TOUCH_DEVICE_DIRECT`). A finger has no cursor either: the one of the
   mouse is hidden from the first event of a finger until a mouse moves (`UIInterface::pointedBy()`; a move that
   comes less than a second after a finger isn't one, the system moves its pointer where a finger is). The
   compositor has to give the touches: labwc turns them into a mouse when its `<touch mouseEmulation="yes">` says

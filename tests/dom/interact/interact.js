@@ -235,6 +235,85 @@ window.addEventListener("load", async () => {
         rows[2].scrollIntoView(false);
         await draw();
         check("false is the end", scroller.scrollTop, 20);
+
+        /* {{{ Fingers (window.touch() : as a touch screen gives them) */
+        const seen2 = [];
+        const record = (event) => seen2.push(event.pointerType ? `${event.type}:${event.pointerType}${event.isPrimary ? "" : "2"}` : event.type);
+        const kinds = ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchmove", "touchcancel",
+                       "mousedown", "mouseup", "click"];
+
+        for (const kind of kinds) {
+            button.addEventListener(kind, record);
+        }
+
+        await draw();
+        window.touch("start", 1, 50, 25);
+        window.touch("end", 1, 50, 25);
+        await draw();
+        /* As a browser does for a quick tap : the pointer and the touches, then the mouse (at the frame) */
+        check("a tap", seen2.join(" "), "pointerdown:touch touchstart pointerup:touch touchend mousedown mouseup click");
+
+        /* Kept by the document : no mouse */
+        seen2.length = 0;
+        const keep = (event) => event.preventDefault();
+
+        button.addEventListener("touchstart", keep);
+        window.touch("start", 1, 50, 25);
+        window.touch("end", 1, 50, 25);
+        await draw();
+        check("a touchstart prevented makes no mouse", seen2.join(" "), "pointerdown:touch touchstart pointerup:touch touchend");
+        button.removeEventListener("touchstart", keep);
+
+        seen2.length = 0;
+        button.style.touchAction = "none";
+        await draw();
+        window.touch("start", 1, 50, 25);
+        window.touch("end", 1, 50, 25);
+        await draw();
+        check("touch-action: none makes no mouse", seen2.join(" "), "pointerdown:touch touchstart pointerup:touch touchend");
+        button.style.touchAction = "";
+
+        /* A second finger : another pointer, not the primary one */
+        seen2.length = 0;
+        const touched = [];
+
+        button.addEventListener("touchstart", (event) => touched.push(`${event.touches.length}/${event.changedTouches[0].identifier}`));
+        window.touch("start", 1, 50, 25);
+        window.touch("start", 2, 60, 25);
+        window.touch("end", 2, 60, 25);
+        window.touch("end", 1, 50, 25);
+        await draw();
+        check("two fingers", seen2.filter((one) => one.startsWith("pointerdown")).join(" "), "pointerdown:touch pointerdown:touch2");
+        check("their touches", touched.join(" "), "1/1 2/2");
+
+        /* A long press : the menu, and no click */
+        seen2.length = 0;
+        button.addEventListener("contextmenu", record);
+        window.touch("start", 1, 50, 25);
+        await new Promise((done) => setTimeout(done, 650));
+        window.touch("end", 1, 50, 25);
+        await draw();
+        check("a long press", seen2.filter((one) => one.startsWith("contextmenu") || one === "click").join(" "), "contextmenu:touch");
+
+        /* A finger that drags the box that scrolls : it scrolls, its pointer is cancelled, its touches go on */
+        const moved = [];
+
+        scroller.scrollTop = 0;
+        await draw();
+        scroller.addEventListener("pointercancel", (event) => moved.push(event.type));
+        scroller.addEventListener("touchmove", () => moved.length < 3 && moved.push("touchmove"));
+        window.touch("start", 1, 100, 200);
+
+        for (let y = 190; y >= 140; y -= 10) {
+            window.touch("move", 1, 100, y);
+            await draw();
+        }
+
+        window.touch("end", 1, 100, 140);
+        await draw();
+        check("a finger scrolls", scroller.scrollTop > 20, true);
+        check("its pointer is cancelled, its touches go on", moved.includes("pointercancel") && moved.includes("touchmove"), true);
+        /* }}} */
         mouse("mousemove", 300, 25);
         scroller.scrollTop = 0;
         await draw();

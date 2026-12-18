@@ -365,9 +365,8 @@ static const CFTimeInterval kCaughtAfter = 0.15;
 
 @implementation NidiumView
 {
-    /* The touch that is a mouse for the application (the first one), and where it was */
-    UITouch *m_Primary;
-    CGPoint m_PrimaryAt;
+    /* How many fingers are down */
+    int m_Touches;
     UIScrollView *m_Scroller;
     /* Where it was when it was last told, and whether it decelerates after a finger */
     CGPoint m_ScrollerAt;
@@ -735,13 +734,6 @@ static const CFTimeInterval kCaughtAfter = 0.15;
     }
 }
 
-/*
-    The first finger is also a mouse, as SDL makes one on the other platforms :
-    it moves where the finger is and presses when it comes down, before the
-    finger itself is told (TouchScroll::passes() relies on this order). The
-    others are fingers only. A touch the system takes (its own gesture, a call)
-    is cancelled : nothing is clicked, nothing goes on.
-*/
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
     UIKitUIInterface *ui = self.ui;
@@ -760,7 +752,7 @@ static const CFTimeInterval kCaughtAfter = 0.15;
         [m_Scroller setContentOffset:m_Scroller.contentOffset animated:NO];
         m_Momentum = NO;
 
-        if (!m_Primary) {
+        if (m_Touches == 0) {
             ui->queueEvent([ui] { ui->fingerCaught(); });
         }
     }
@@ -770,17 +762,7 @@ static const CFTimeInterval kCaughtAfter = 0.15;
         uint64_t id = reinterpret_cast<uintptr_t>(touch);
         float x = at.x, y = at.y;
 
-        if (!m_Primary) {
-            int clicks  = static_cast<int>(touch.tapCount);
-            m_Primary   = touch;
-            m_PrimaryAt = CGPointMake(lround(at.x), lround(at.y));
-
-            ui->queueEvent([ui, x, y, clicks] {
-                ui->mouseMoved(x, y, 0, 0, true);
-                ui->mouseButton(x, y, true, 1, clicks > 0 ? clicks : 1, true);
-            });
-        }
-
+        m_Touches++;
         ui->queueEvent([ui, id, x, y] { ui->finger(TouchScroll::kDown, id, x, y); });
     }
 }
@@ -798,16 +780,6 @@ static const CFTimeInterval kCaughtAfter = 0.15;
         uint64_t id = reinterpret_cast<uintptr_t>(touch);
         float x = at.x, y = at.y;
 
-        if (touch == m_Primary) {
-            /* In whole points, as the mouse is told : a slow move adds up instead of being 0 each time */
-            CGPoint whole = CGPointMake(lround(at.x), lround(at.y));
-            int dx = static_cast<int>(whole.x - m_PrimaryAt.x), dy = static_cast<int>(whole.y - m_PrimaryAt.y);
-
-            m_PrimaryAt = whole;
-
-            ui->queueEvent([ui, x, y, dx, dy] { ui->mouseMoved(x, y, dx, dy, true); });
-        }
-
         ui->queueEvent([ui, id, x, y] { ui->finger(TouchScroll::kMotion, id, x, y); });
     }
 }
@@ -822,6 +794,11 @@ static const CFTimeInterval kCaughtAfter = 0.15;
     [self touches:touches leftCancelled:YES];
 }
 
+/*
+    The fingers are all the application gets : UIInterface::finger() gives each one to it, makes
+    its mouse of the first one, and scrolls with it (TouchScroll). A touch the system takes (its own
+    gesture, a call) is cancelled : nothing is clicked, nothing goes on.
+*/
 - (void)touches:(NSSet<UITouch *> *)touches leftCancelled:(BOOL)cancelled
 {
     UIKitUIInterface *ui = self.ui;
@@ -832,16 +809,7 @@ static const CFTimeInterval kCaughtAfter = 0.15;
         float x = at.x, y = at.y;
         int phase = cancelled ? TouchScroll::kCancel : TouchScroll::kUp;
 
-        if (touch == m_Primary) {
-            int clicks = static_cast<int>(touch.tapCount);
-            m_Primary  = nil;
-
-            if (ui && cancelled) {
-                ui->queueEvent([ui, x, y] { ui->mouseCancelled(x, y, true); });
-            } else if (ui) {
-                ui->queueEvent([ui, x, y, clicks] { ui->mouseButton(x, y, false, 1, clicks > 0 ? clicks : 1, true); });
-            }
-        }
+        m_Touches = MAX(m_Touches - 1, 0);
 
         if (ui) {
             ui->queueEvent([ui, id, x, y, phase] { ui->finger(phase, id, x, y); });

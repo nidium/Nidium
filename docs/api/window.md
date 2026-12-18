@@ -441,6 +441,18 @@ setTextInputState(text: string, selectionStart: number, selectionEnd: number): v
 
 Tells the system what the field that is typed in has now: its text, and its selection (offsets in UTF-16 code units, as `selectionStart` in the DOM). On a phone the keyboard of the screen reads it to correct and predict words, and to capitalize where a sentence starts. Call it after `startTextInput()` and whenever the field changes, and again after each `_ontextinput`, `_ontextedit` or `_ontextselect`, even when the field refused what came. A text field of the DOM does it.
 
+### touch()
+
+```ts
+touch(phase: string, id: number, x: number, y: number): void
+```
+
+A finger of a touch screen, as the system gives one, for tests: the application gets it (`finger`), the first finger is also its mouse, and it scrolls what it drags.
+
+- `phase`: `"start"`, `"move"`, `"end"` or `"cancel"`
+- `id`: Which finger: the same one from its start to its end
+- `x`, `y`: Where it is in the window, in points
+
 ### startTextInput()
 
 ```ts
@@ -514,6 +526,22 @@ addEventListener("safeareachange", (event: {
 
 Event fired when what the system covers at the edges of the window changes (the phone is turned): the new
 `safeAreaInsets`. In a document it's a plain `Event` on `window`: read `window.safeAreaInsets`.
+
+### finger
+
+```ts
+addEventListener("finger", (event: {
+  /** "start", "move", "end", or "cancel" (the system took it: a gesture of its own, a call) */
+  phase: string
+  /** Which finger, from 1: the same one from its start to its end */
+  id: number
+  /** Where it is in the window, in points */
+  x: number
+  y: number
+}) => void)
+```
+
+Event fired for each finger of a touch screen. The first finger down is also the mouse (`mousedown`, `mouseup`...), as a browser makes one of a touch, and a finger that moves scrolls what it drags. `preventDefault()` keeps the finger: it scrolls nothing, and a `start` that is prevented makes no mouse. A document gets pointer and touch events of its own from it (`pointerType: "touch"`, `TouchEvent`).
 
 ### keypress
 
