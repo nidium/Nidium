@@ -330,8 +330,9 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
     WebGPU there).
   - Not tried: a real desktop (only Xvfb, and Wayland in a headless weston: a window manager, a GPU
     driver, an input method), the sound (cubeb with PulseAudio or ALSA), video decoding by the hardware
-    (VAAPI is disabled), x86_64, packages. GIF images aren't decoded (Skia's decoder is wuffs, not built;
-    CoreGraphics does it on macOS).
+    (VAAPI is disabled), a notification that a desktop shows (libnotify is loaded and called, without a
+    daemon to answer). GIF images aren't decoded (Skia's decoder is wuffs, not built; CoreGraphics does
+    it on macOS).
   - Found by the review of 2026-12-11 and not fixed (the ones that stopped it from being used were: every
     exit crashed, `window.quit()` did nothing, Wayland and a missing display crashed at startup, the
     colors broke with a decimal comma, the keys, `NIDIUM_EMBED`):
@@ -342,8 +343,6 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
     - The console window (`UIX11Console`): once shown then hidden, the logs don't go back to stdout
       (`hide()` keeps `m_IsOpen`), `clear()` is empty, and the handler of `delete-event` returns nothing
       where GTK reads a boolean.
-    - `Context.cpp` doesn't know GLSL 4.60 (Mesa): "Unexpected GLSL version 460", the shaders of WebGL
-      are translated for 1.50. Maybe what fails in the three WebGL tests.
     - An emoji that the font of the text has (😀 in DejaVu Sans) is drawn with it, in black and white,
       instead of with the color font.
     - `alert()` and the file dialog block the loop (`gtk_dialog_run`): an NML that fails to load waits
@@ -374,6 +373,16 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   runtime and the entitlements were tried, with ad hoc signatures), the job that drafts a release, and
   the frontend on a macOS runner (its tests run there in a hidden window). The CI doesn't run the
   suites that need the tests server. Only the frontend is built and released: nidium-server isn't.
+- **The Linux of a release** (to decide: how old). It's built on Ubuntu 22.04 (`tools/ci/linux-env.sh`), so
+  it needs glibc 2.35: Ubuntu 22.04, Debian 12, Fedora 36, RHEL 10 and what came after them. RHEL 9 and
+  its clones (glibc 2.34: three symbols short, `hypot()`, `hypotf()` and the `_dl_find_object()` of the
+  unwinder), Debian 11 and Ubuntu 20.04 don't run it. Reaching them means building on one of them (the
+  images of manylinux 2.28 are AlmaLinux 8), with compilers to find there: not tried. Left besides: arm64
+  isn't built by the CI (GitHub has runners for it), the package is an installer that asks questions
+  (`.run`, which needs xdg-utils) and not an archive, and what was packaged only ran in containers.
+  The line breaks of the text are still the ICU of the system, loaded (any version): a system without
+  it gets a message and no window. The engine has ICU4X for its own segmenter, and Skia a `SkUnicode`
+  made of it: that would be the last library a desktop may not have.
 - **The identifier of the bundle** (to decide, before the first signed release: it can't change after).
   `resources/osx/Info.plist` says `com.nidium.www`, a domain that isn't the project's anymore.
 - **nidium on npm** (to decide: the names, and when). What it takes: a package per platform with the
@@ -387,8 +396,11 @@ Goal and scope are in `CLAUDE.md` (DOM): what React and Vue need, not a browser.
   What is left is engines: SpiderMonkey 17 MB (3.6 of them its ICU data), FFmpeg 8 MB (the decoders of
   the files of the web: a build that plays less would list less), Stylo 6 MB, the Rust of SpiderMonkey
   4.4 MB (it has the segmentation data of ICU4X, the dictionaries and the models of Thai, Chinese,
-  Japanese..., not measured apart), Skia 4.4 MB, Dawn 4.2 MB, OpenSSL 3 MB. Not tried: link time optimization of nidium's own code
-  and of the C++ dependencies, `-Os` for what isn't hot. The debug symbols of a release aren't kept
+  Japanese..., not measured apart), Skia 4.4 MB, Dawn 4.2 MB, OpenSSL 3 MB. Link time optimization of
+  nidium's own code alone (ThinLTO) makes it 0.45 MB bigger: what would count is the whole program, so
+  SpiderMonkey, Skia and Dawn built for it too (not tried, and the links would take minutes). Not tried
+  either: `-Os` for what isn't hot, and on Linux the dependencies built with a section per function
+  (nidium's code is: the linker only drops whole files of the others). The debug symbols of a release aren't kept
   anywhere (a `.dSYM` and its Linux counterpart, as artifacts of the tag).
 
 ## Building applications (Vite)
