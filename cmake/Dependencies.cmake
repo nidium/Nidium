@@ -91,6 +91,15 @@ endif()
 
 # no-deprecated : only the current API is built, see OPENSSL_NO_DEPRECATED
 set(openssl_options "no-shared no-tests no-docs no-deprecated")
+# What TLS with the servers of today never uses, and nidium neither : the linker keeps what the
+# tables of the library name, whether it's called or not (1.2 MB, half of it the curve of SM2).
+# Kept : what TLS 1.2 and 1.3 negotiate (AES, ChaCha20, the curves, RSA, DH, ML-KEM, the
+# post-quantum signatures), and DES and scrypt, which the keys of PEM files are encrypted with.
+string(APPEND openssl_options
+    " no-quic no-dtls no-sctp no-srp no-cms no-ts no-ct no-cmp no-ocsp no-comp no-rfc3779"
+    " no-sm2 no-sm3 no-sm4 no-gost no-idea no-rc2 no-rc4 no-rc5 no-bf no-cast no-seed"
+    " no-camellia no-aria no-md4 no-mdc2 no-whirlpool no-rmd160 no-dsa no-ec2m no-argon2"
+    " no-siv no-ocb no-legacy no-ssl-trace no-ui-console")
 if(NOT APPLE)
     string(APPEND openssl_options " -fPIC")
 endif()
