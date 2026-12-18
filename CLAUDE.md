@@ -72,9 +72,9 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
   the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
   `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-  is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 388 of the 398 frontend ones
+  is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 389 of the 399 frontend ones
   (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
-  `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 199 of 204 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+  `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 212 of 217 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 - What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   - Nothing calls X11 or GLX directly: the window, the events and the cursors are the ones of SDL, and Skia gets
     the OpenGL functions from `SDL_GL_GetProcAddress()` (`GLContext::createInterface()`), so the same executable
@@ -121,7 +121,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS: the 189 server tests pass, and 421 of the 423 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
+Expected on macOS: the 189 server tests pass, and 422 of the 424 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in the Skia section). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -224,8 +224,16 @@ Other tools:
   keeps the computed value); `style_changes()` tells which structs of a style differ from the one before
   (`struct_bit()`: a property that isn't in its list is read again at each restyle), the color of the text
   included, which `currentcolor` follows; a value that doesn't fit the buffer of the caller gives its length,
-  and C++ asks again (`Styler::read()`). It reads no file: `stylesheets.js` gives it the text of the sheets,
-  the `@import` ones written in place. It also answers the selectors (`matches()`, `closest()`, `query()`:
+  and C++ asks again (`Styler::read()`). It reads no file: a sheet is given as its text, with its
+  URL and its media queries, and gets a number (`add_sheet()`, which puts it after the others or before
+  the one `before` names; `remove_sheet()`): one that comes or goes only invalidates what its rules can be
+  about. What a sheet imports is asked, while it's parsed, to who gives it (`Importer`, a
+  `StylesheetLoader` of Stylo over a callback: the `importer` of `tree.addSheet()`), 8 levels deep at most;
+  what can't be read is an empty sheet. It also tells what CSS says without a tree: whether media queries
+  match the window (`media_matches()`), a condition of `@supports` (`supports()`), what declarations give
+  a property (`declared()`: a longhand of a shorthand, a shorthand of its longhands), the longhands
+  (`longhands()`). These are `tree.matchMedia()`, `DisplayTree.supports()`, `declared()` and `longhands()`
+  for JS, and `node.computed(property, pseudo, true)` gives colors as they are painted. It also answers the selectors (`matches()`, `closest()`, `query()`:
   `style::dom_apis`, a cache of parsed selectors), which `DisplayNode` has for JS.
   Stylo has no stable interface: `Cargo.toml` pins the commit the host was written against. Many features of CSS are
   behind preferences that are off by default, without a word (`:has()` never matched until 2026-12-17): `prefs()` in
@@ -344,7 +352,7 @@ Other tools:
   style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
   the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
   After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (61 checks through what an
-  application can ask), `run.sh display` (217; 199 of 204 on Linux), `run.sh styles` (random documents,
+  application can ask), `run.sh display` (230; 212 of 217 on Linux), `run.sh styles` (random documents,
   selectors and changes: the styles have to be the ones of the rules an element `matches()`, which is still
   `selectors.js`, so two engines are compared) and `run.sh targets`.
   What 5,000 nodes whose style changes at each frame cost (2026-12-17, a frame of 14.8 ms): Stylo 2.7 ms,
@@ -538,6 +546,10 @@ Rules for the code using it:
 - Include `Binding/JSApi.h`, never `<jsapi.h>`.
 - **Calls from C++ to JS go through `JSUtils::CallFunction*()`** (or need a `JSAutoEntry` on the stack). Once the outermost
   one returns, uncaught exceptions are reported and the jobs of the Promises are executed. The engine does neither by itself.
+  The exception: a native that calls a function it was given before it returns (the `importer` of
+  `tree.addSheet()`) calls `JS_CallFunctionValue()`, so that what the function throws is thrown by the native.
+  Through `JSUtils`, such a call made from a job of a promise (after an `await`) is the outermost one: the
+  exception was reported and the native failed without one.
 - Objects have no private pointer: `JSUtils::GetPrivate()` uses the first reserved slot, so the slots of nidium are only
   accessible with `JSUtils::GetSlot()/SetSlot()` and are declared with `NIDIUM_JSCLASS_HAS_SLOTS(n)`.
 - A `ClassMapper` deleted by the GC has a null `m_Instance`: check it in the destructors using the JS object. Destructors run
@@ -816,6 +828,9 @@ OpenGL (compositor & WebGL):
   edge (one that is stretched would fade along its sides). In the shader of a 2D canvas `gl_FragCoord` is
   relative to the canvas, from its bottom left corner, in pixels, as with Metal (`getCoopFragmentShader()`
   defines it; from 2017 to December 2026 it was the one of the window).
+- The runner takes an exception that gets to the first frame of the stack for a failure, whether that
+  frame catches it or not (`onExceptionUnwind` in `tests/testrunner.js`): in an async test, after an `await`,
+  a `try`/`catch` goes in a function of its own.
 - An asynchronous test that cleans up after a failed assertion must not call `next()` before it throws
   again: the runner then prints the test as a success and only logs the exception. Three tests of
   `CanvasPixels.js` did (`done(true)` there removes what is displayed and leaves the result to the
@@ -1273,27 +1288,29 @@ count isn't a goal). Ask before adding what no target application uses.
   to `innerHTML`: build Vue applications with `compilerOptions: { hoistStatic: false }`. What is written
   (`innerHTML` read) is XML too. The `dom-web-spec` branch has what was removed in December 2026: the HTML
   parser of the specification, an XML parser in JS, `DOMParser` and `XMLSerializer`.
-- Styles: `dom/css.js` parses stylesheets (nested rules, `@media`, `@supports`, `@layer`, `@import` of local
-  files, `@property`, `@keyframes` and `@font-face` kept for later) into the objects scripts see (`CSSStyleSheet`,
-  `CSSStyleRule`..., `insertRule()`, `document.styleSheets`, `adoptedStyleSheets`), and evaluates media queries
-  (`matchMedia()`) and `@supports` conditions. `dom/cssvalues.js` knows the properties (initial value, inherited
-  or not, shorthands and logical names) and the values (colors up to `oklch()` and `color-mix()`, lengths,
-  `calc()`), without the DOM: for the CSSOM and for what `display.js` still paints, the styles themselves are
-  computed by Stylo. `dom/stylesheets.js` is what belongs to HTML: the default stylesheet, the sheets of
-  `<style>` and `<link>`, `document.styleSheets` and `adoptedStyleSheets`, and `getComputedStyle()`, which
-  asks the display. Its `DocumentStyles` is the observer of a document: it tells who displays it (its
-  listener, the `Display`) what the document is told, and that the sheets changed. The text of each sheet
-  is written once and kept until the sheet changes (`textOf()`, `css.hooks.changed`); when the sheets the
-  tree was given are still there in the same order, only the ones after them are added (`Display.givenSheets`),
-  and Stylo styles what their rules can be about; anything else clears them and gives them all again, which
-  styles every element. So a sheet is parsed twice (`css.js` for the CSSOM, Stylo to style).
+- Styles: nothing in JS parses CSS (`css.js`, the parser and the rule objects of the CSSOM, and
+  `cssvalues.js`, the tables of properties, the colors and `calc()`, were removed on 2026-12-18: 3,500 lines).
+  A sheet is its text. `dom/stylesheets.js` is what belongs to HTML: the default stylesheet, the sheets of
+  `<style>` and `<link>` (`CSSStyleSheet`: `disabled`, `media`, `ownerNode`, `href`, `replaceSync()` for the
+  ones a script makes; no `cssRules` nor `insertRule()`, on purpose), `document.styleSheets` and
+  `adoptedStyleSheets`, `getComputedStyle()`, `matchMedia()` and `CSS.supports()`, which ask the display
+  tree (`setDisplay()`). Its `DocumentStyles` is the observer of a document: it tells who displays it (its
+  listener, the `Display`) what the document is told, and that the sheets changed. Each sheet has a version
+  (`changed()`: its text, its media, `disabled`); `Display.sync()` keeps the ones the tree has that are still
+  there in the same order (`givenSheets`: sheet, version, number), removes the others and adds the new ones
+  where they are (`before`), with the file reader of `standard.js` as their importer (`hooks.read`: only the
+  files of the application). `element.style` keeps declarations as written; a property that isn't declared
+  under its name (`style.marginTop` after `margin: 1px`) is asked to `DisplayTree.declared()`, and so is the
+  `font` of a 2D context (`fontOf()` in `html.js`). What `paint.js` and `display.js` read of computed values
+  (lists, functions, `rgb()`) is a few functions at the top of `paint.js` (`values`): they are given colors
+  as they are painted (`computed(name, pseudo, true)`), never another color space.
   The states (`:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled`...) are told to the
   nodes by `display.js` (`states()`, `setState()`): whatever makes an element focused, hovered or checked
   without telling it is a wrong style.
   What a change costs, in a document of 15,000 elements (2026-12-18): the `style` attribute or a class of
-  the element 0.4 to 0.5 ms; a sheet added 3 ms; a row added before 5,000 others when a rule uses `+`, `~` or
-  `:nth-child()` 7 ms (every sibling after it is styled again, as Firefox does: `children_changed()`); a class
-  an ancestor selector reads 8 ms; a sheet changed 9 ms. `docs/guide/dom/performance.md` has the table.
+  the element 0.4 to 0.5 ms; a sheet added, removed, disabled or changed 2 to 2.5 ms (as Chrome); a row added
+  before 5,000 others when a rule uses `+`, `~` or `:nth-child()` 7 ms (every sibling after it is styled again,
+  as Firefox does: `children_changed()`); a class an ancestor selector reads 8 ms. `docs/guide/dom/performance.md` has the table.
   Not there: pseudo-elements are only computed (`getComputedStyle(e, "::before")`), `@scope`, `@container`,
   animations and transitions are read and not applied, and a declaration is kept as written (`el.style.margin`
   isn't normalized).
