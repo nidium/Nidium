@@ -71,6 +71,8 @@ on run (volumeName)
 			set waitTime to waitTime + 1
 			
 			if (do shell script "[ -f " & dsStore & " ]; echo $?") = "0" then set ejectMe to true
+			-- A Finder that never writes it (no session to draw in) : the image is made without its layout
+			if waitTime > 30 then set ejectMe to true
 		end repeat
 		log "waited " & waitTime & " seconds for .DS_STORE to be created."
 	end tell

@@ -11,6 +11,10 @@ Build and package nidium, in build/package :
     tools/package.py server                         .tar.gz
 
 The frontend is built with its framework (src/Embed) inside the executable.
+
+--from DIR packages what was already built there instead (the directory of the
+executables of a build configured with -DNIDIUM_EMBED=ON, which they are stripped in) :
+what the CI does, to build once.
 """
 
 import argparse
@@ -167,9 +171,15 @@ def main():
     parser.add_argument("flavour", choices=["frontend", "server"])
     parser.add_argument("--sign", metavar="IDENTITY",
                         help="macOS: sign the application with this \"Developer ID Application\" identity")
+    parser.add_argument("--from", dest="bin_dir", metavar="DIR",
+                        help="package the executables of this directory, without building")
     args = parser.parse_args()
 
-    bin_dir = build(args.flavour)
+    if args.bin_dir:
+        bin_dir = os.path.abspath(args.bin_dir)
+        os.makedirs(PACKAGE_DIR, exist_ok=True)
+    else:
+        bin_dir = build(args.flavour)
     if args.flavour == "frontend":
         package = package_frontend(bin_dir, args.sign)
     else:

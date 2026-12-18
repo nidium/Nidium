@@ -145,8 +145,7 @@ MOUNT_DIR="/Volumes/${VOLUME_NAME}"
 
 # try unmount dmg if it was mounted previously (e.g. developer mounted dmg, installed app and forgot to unmount it)
 echo "Unmounting disk image..."
-DEV_NAME=$(hdiutil info | egrep '^/dev/' | sed 1q | awk '{print $1}')
-test -d "${MOUNT_DIR}" && hdiutil detach "${DEV_NAME}"
+test -d "${MOUNT_DIR}" && hdiutil detach "${MOUNT_DIR}"
 
 echo "Mount directory: $MOUNT_DIR"
 DEV_NAME=$(hdiutil attach -readwrite -noverify -noautoopen "${DMG_TEMP_NAME}" | egrep '^/dev/' | sed 1q | awk '{print $1}')
@@ -187,9 +186,12 @@ chmod -Rf go-w "${MOUNT_DIR}" &> /dev/null || true
 echo "Done fixing permissions."
 
 # make the top window open itself on mount:
-echo "Blessing started"
-bless --folder "${MOUNT_DIR}" --openfolder "${MOUNT_DIR}"
-echo "Blessing finished"
+# (bless refuses --openfolder on Apple Silicon)
+if [ "$(uname -m)" != "arm64" ]; then
+  echo "Blessing started"
+  bless --folder "${MOUNT_DIR}" --openfolder "${MOUNT_DIR}"
+  echo "Blessing finished"
+fi
 
 if ! test -z "$VOLUME_ICON_FILE"; then
    # tell the volume that it has a special file attribute
@@ -197,8 +199,13 @@ if ! test -z "$VOLUME_ICON_FILE"; then
 fi
 
 # unmount
+# (something may still read the volume : Spotlight, the Finder)
 echo "Unmounting disk image..."
-hdiutil detach "${DEV_NAME}"
+for attempt in 1 2 3 4 5 6; do
+  hdiutil detach "${DEV_NAME}" && break
+  test $attempt = 6 && exit 1
+  sleep 5
+done
 
 # compress image
 echo "Compressing disk image..."
