@@ -236,6 +236,11 @@ window.addEventListener("load", async () => {
         await draw();
         check("false is the end", scroller.scrollTop, 20);
 
+        /* The system's appearance and pointer, as the media queries see them */
+        check("prefers-color-scheme is window.colorScheme",
+              matchMedia("(prefers-color-scheme: dark)").matches, window.colorScheme === "dark");
+        check("a desktop has a fine pointer that hovers", matchMedia("(pointer: fine) and (hover: hover)").matches, true);
+
         /* {{{ Fingers (window.touch() : as a touch screen gives them) */
         const seen2 = [];
         const record = (event) => seen2.push(event.pointerType ? `${event.type}:${event.pointerType}${event.isPrimary ? "" : "2"}` : event.type);

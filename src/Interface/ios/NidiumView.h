@@ -45,6 +45,8 @@ class UIKitUIInterface;
 - (void)tellSize;
 /* At each frame : the window follows the keyboard of the screen while it moves (window.keyboardResize) */
 - (void)keyboardStep;
+/* Gives the application whether the system is dark (prefers-color-scheme) */
+- (void)tellColorScheme;
 /* The keyboard moves, and the window with it */
 @property (nonatomic, readonly) BOOL keyboardMoves;
 /* What the system scrolls by itself once a finger left stops */

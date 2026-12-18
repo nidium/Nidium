@@ -274,6 +274,12 @@ pub unsafe extern "C" fn nstylo_set_viewport(pointer: *mut c_void, width: f32, h
     unsafe { doc(pointer).set_viewport(width, height, ratio) };
 }
 
+/// Whether the system is dark, for prefers-color-scheme, when it changes
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_color_scheme(pointer: *mut c_void, dark: i32) {
+    unsafe { doc(pointer).set_color_scheme(dark != 0) };
+}
+
 /// What the system covers at the edges of the window, for env(safe-area-inset-*), when it changes
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_set_safe_area(pointer: *mut c_void, top: f32, right: f32, bottom: f32, left: f32) {

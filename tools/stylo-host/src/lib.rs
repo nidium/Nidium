@@ -802,7 +802,7 @@ impl FontMetricsProvider for NoFonts {
 /// The edges the system covers (env(safe-area-inset-*)) : top, right, bottom, left, in CSS pixels
 type SafeArea = SideOffsets2D<f32, style_traits::CSSPixel>;
 
-fn device(width: f32, height: f32, ratio: f32, safe_area: SafeArea) -> Device {
+fn device(width: f32, height: f32, ratio: f32, safe_area: SafeArea, scheme: PrefersColorScheme) -> Device {
     let size = Size2D::new(width, height);
 
     Device::new(
@@ -816,7 +816,7 @@ fn device(width: f32, height: f32, ratio: f32, safe_area: SafeArea) -> Device {
             device_size: size * Scale::new(ratio),
             device_pixel_ratio: Scale::new(ratio),
             quirks_mode: QuirksMode::NoQuirks,
-            prefers_color_scheme: PrefersColorScheme::Light,
+            prefers_color_scheme: scheme,
             prefers_contrast: PrefersContrast::NoPreference,
             prefers_reduced_motion: PrefersReducedMotion::NoPreference,
             prefers_reduced_transparency: PrefersReducedTransparency::NoPreference,
@@ -1232,7 +1232,7 @@ impl Doc {
             nodes: Vec::new(),
             unused: Vec::new(),
             guard: SharedRwLock::new(),
-            stylist: Stylist::new(device(width, height, ratio, SafeArea::zero()), QuirksMode::NoQuirks),
+            stylist: Stylist::new(device(width, height, ratio, SafeArea::zero(), PrefersColorScheme::Light), QuirksMode::NoQuirks),
             snapshots: SnapshotMap::new(),
             animations: DocumentAnimationSet::default(),
             url: blank(),
@@ -1409,11 +1409,12 @@ impl Doc {
     pub fn set_viewport(&mut self, width: f32, height: f32, ratio: f32) {
         let used = self.stylist.device().used_viewport_size();
         let safe_area = self.stylist.device().safe_area_insets();
+        let scheme = self.stylist.device().color_scheme();
         let guard = self.guard.clone();
         let origins = {
             let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
 
-            self.stylist.set_device(device(width, height, ratio, safe_area), &guards)
+            self.stylist.set_device(device(width, height, ratio, safe_area, scheme), &guards)
         };
 
         self.stylist.force_stylesheet_origins_dirty(origins);
@@ -1438,11 +1439,40 @@ impl Doc {
         let size = current.au_viewport_size();
         let (width, height) = (size.width.to_f32_px(), size.height.to_f32_px());
         let ratio = current.device_pixel_ratio().get();
+        let scheme = current.color_scheme();
         let guard = self.guard.clone();
         let origins = {
             let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
 
-            self.stylist.set_device(device(width, height, ratio, safe_area), &guards)
+            self.stylist.set_device(device(width, height, ratio, safe_area, scheme), &guards)
+        };
+
+        self.stylist.force_stylesheet_origins_dirty(origins);
+
+        for root in self.roots() {
+            self.hint(root, RestyleHint::recascade_subtree());
+        }
+    }
+
+    /// Whether the system is dark (prefers-color-scheme) : the media queries are asked again, everything
+    /// is styled again
+    pub fn set_color_scheme(&mut self, dark: bool) {
+        let scheme = if dark { PrefersColorScheme::Dark } else { PrefersColorScheme::Light };
+        let current = self.stylist.device();
+
+        if current.color_scheme() == scheme {
+            return;
+        }
+
+        let size = current.au_viewport_size();
+        let (width, height) = (size.width.to_f32_px(), size.height.to_f32_px());
+        let ratio = current.device_pixel_ratio().get();
+        let safe_area = current.safe_area_insets();
+        let guard = self.guard.clone();
+        let origins = {
+            let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
+
+            self.stylist.set_device(device(width, height, ratio, safe_area, scheme), &guards)
         };
 
         self.stylist.force_stylesheet_origins_dirty(origins);
@@ -2474,7 +2504,20 @@ mod tests {
     }
 
     #[test]
-    fn safe_area_is_what_the_embedder_says() {
+    fn the_color_scheme_is_the_system_s() {
+        let mut doc = Doc::new(800.0, 600.0, 2.0);
+
+        assert!(!doc.media_matches("(prefers-color-scheme: dark)"));
+        doc.set_color_scheme(true);
+        assert!(doc.media_matches("(prefers-color-scheme: dark)"));
+        doc.set_viewport(400.0, 300.0, 2.0);
+        assert!(doc.media_matches("(prefers-color-scheme: dark)"), "kept when the window changes");
+        doc.set_color_scheme(false);
+        assert!(doc.media_matches("(prefers-color-scheme: light)"));
+    }
+
+    #[test]
+        fn safe_area_is_what_the_embedder_says() {
         let mut doc = doc("div { padding-top: env(safe-area-inset-top, 7px); padding-left: env(safe-area-inset-left) }");
         let root = add(&mut doc, 0, "div", "");
 

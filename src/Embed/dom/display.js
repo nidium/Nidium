@@ -3137,6 +3137,7 @@ function install(doc) {
 
     /* The fingers of a touch screen */
     windowing.hooks.finger = (native) => main.finger(native);
+    windowing.hooks.media = () => sheets.updateMediaQueryLists();
 
     /* What the focus and the text fields ask */
     focusing.hooks.rendered = (element) => main.rendered(element);

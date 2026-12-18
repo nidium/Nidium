@@ -125,7 +125,11 @@ They are evaluated again when the window is resized:
 
 A query can ask for `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display).
 The other ones have a fixed answer: `prefers-color-scheme` is `light`, `prefers-reduced-motion` is `no-preference`,
-`hover` is `hover` and `pointer` is `fine`. The media is `screen`.
+On a desktop `hover` is `hover` and `pointer` is `fine`; on a phone `pointer` is `coarse` and `hover` is `none`.
+`prefers-color-scheme` is the appearance of the system (`window.colorScheme`), and follows it when it changes. The
+system colors (`Canvas`, `Field`, the fields drawn by default) are dark only on an element whose `color-scheme` says
+it can be (`color-scheme: light dark`, on `:root` for the whole page), as in browsers. The
+media is `screen`.
 
 From a script, use [`matchMedia()`](../../api/dom/mediaquerylist.md).
 

@@ -110,7 +110,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly platform: string
 ```
 
-The system: `MacIntel` on macOS.
+The system: `MacIntel` on macOS, `Linux x86_64` on Linux, `iPhone` on iOS (what libraries look for, as browsers say it).
 
 See also: [`window.navigator`](window.md#navigator)
 

@@ -819,6 +819,15 @@ class MediaQueryList extends EventTarget {
         return matches(this[s_Query]);
     }
 
+    /* A list that is listened to stays alive (a script may keep only its listener), as in browsers */
+    addEventListener(type, listener, options) {
+        if (`${type}` === "change" && listener !== null && listener !== undefined) {
+            listened.add(this);
+        }
+
+        return super.addEventListener(type, listener, options);
+    }
+
     addListener(listener) {
         this.addEventListener("change", listener);
     }
@@ -868,8 +877,9 @@ class MediaQueryListEvent extends Event {
     }
 }
 
-/* The lists that have listeners must stay alive, the others are only reached while a script has them */
+/* The lists, reached while a script has them ; and the ones that were listened to, kept alive */
 const queryLists = new Set();
+const listened = new Set();
 
 function createMediaQueryList(query) {
     const list = Reflect.construct(EventTarget, [], MediaQueryList);

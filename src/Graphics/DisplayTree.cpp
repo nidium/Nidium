@@ -1023,6 +1023,8 @@ struct DisplayTree::Styler
     float width = 0, height = 0;
     /* What the platform says the system covers at the edges (UIInterface::getSafeArea()) */
     float safeArea[4] = { 0, 0, 0, 0 };
+    /* What the platform says of the system (UIInterface::isDark()) : -1 before it was told */
+    int dark = -1;
 };
 
 bool DisplayTree::useStyles()
@@ -1260,6 +1262,14 @@ void DisplayTree::syncViewport()
         if (memcmp(area, styler.safeArea, sizeof(styler.safeArea)) != 0) {
             memcpy(styler.safeArea, area, sizeof(styler.safeArea));
             styler.library->setSafeArea(styler.document, area[0], area[1], area[2], area[3]);
+        }
+
+        /* prefers-color-scheme */
+        const int dark = ui->isDark() ? 1 : 0;
+
+        if (dark != styler.dark) {
+            styler.dark = dark;
+            styler.library->setColorScheme(styler.document, dark);
         }
     }
 }

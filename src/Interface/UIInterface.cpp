@@ -761,6 +761,24 @@ void UIInterface::setSafeArea(float top, float right, float bottom, float left)
     }
 }
 
+void UIInterface::setColorScheme(bool dark)
+{
+    if (dark == m_Dark) {
+        return;
+    }
+
+    m_Dark = dark;
+
+    /* The application is told ("colorschemechange"); the styles that use it are computed at the next frame */
+    if (JSWindow *window = this->eventWindow()) {
+        window->colorSchemeChanged(dark);
+    }
+
+    if (m_NidiumCtx) {
+        m_NidiumCtx->requestFrame();
+    }
+}
+
 void UIInterface::setWindowSize(int w, int h)
 {
     if (this->hasFixedSize()) {

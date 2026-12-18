@@ -399,6 +399,16 @@ public:
         platform (iOS), 0 elsewhere.
     */
     void setSafeArea(float top, float right, float bottom, float left);
+
+    /*
+        Whether the system is dark (its appearance, prefers-color-scheme, window.colorScheme). Set by
+        the platform when it says, and each time it changes
+    */
+    void setColorScheme(bool dark);
+    bool isDark() const
+    {
+        return m_Dark;
+    }
     const float *getSafeArea() const
     {
         return m_SafeArea;
@@ -714,6 +724,7 @@ protected:
     bool m_Suspended = false;
     float m_SafeArea[4] = { 0, 0, 0, 0 };
     KeyboardResize m_KeyboardResize = kKeyboardResize_Animated;
+    bool m_Dark                     = false;
 
     std::atomic<uint64_t> m_DisplayTickTime{ 0 };
     std::atomic<bool> m_DisplayTickPending{ false };

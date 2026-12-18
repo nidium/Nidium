@@ -251,6 +251,12 @@ function install(doc) {
         globalThis[name] = EventTarget.prototype[name];
     }
 
+    /* The system became dark, or light : the media queries of the scripts are asked again (prefers-color-scheme) */
+    listen.call(globalThis, "colorschemechange", () => {
+        hooks.media();
+        fire(globalThis, new Event("colorschemechange"));
+    });
+
     /* A finger of a touch screen : its pointer and touch events ; kept when the document says so */
     listen.call(globalThis, "finger", (native) => {
         if (hooks.finger(native) && typeof native.preventDefault == "function") {
@@ -359,7 +365,9 @@ function loaded(doc) {
 /* What the display of the document does (display.js sets them) */
 const hooks = {
     /* A finger of a touch screen : true when it's kept (Display.finger()) */
-    finger: (native) => false
+    finger: (native) => false,
+    /* What the media queries of the scripts say may have changed (MediaQueryList) */
+    media: () => {}
 };
 
 export { Window, install, loaded, hooks };

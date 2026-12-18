@@ -1638,7 +1638,7 @@ window.addEventListener("load", async () => {
 
             check("media queries are asked to nidium",
                   [`(min-width: ${innerWidth}px)`, `(min-width: ${innerWidth + 1}px)`, "screen", "print",
-                   "(prefers-color-scheme: light)", "not all"].map((query) => matchMedia(query).matches).join(" "),
+                   `(prefers-color-scheme: ${window.colorScheme})`, "not all"].map((query) => matchMedia(query).matches).join(" "),
                   "true false true false true false");
             check("and what CSS supports",
                   [CSS.supports("display", "flex"), CSS.supports("display", "nothing"), CSS.supports("(display: flex) and (not (color: nothing))"),

@@ -40,7 +40,17 @@ Stylo is the commit `tools/stylo-host/Cargo.toml` names, built from `build/deps/
 the archive of that commit) with `patch/stylo_safe_area.patch`: the device of Servo answered 0 for
 `env(safe-area-inset-*)`, it answers what the embedder gives now (`MediaData::safe_area_insets`,
 `Doc::set_safe_area()`, `nstylo_set_safe_area()`; `UIInterface::setSafeArea()` on the side of nidium, which iOS
-calls). Cargo takes its eleven crates from there instead of git: `[patch]` given on its command line by cmake (the
+calls). And `patch/stylo_color_scheme.patch`: the system colors (`Canvas`, `Field`, what the fields are drawn
+with) followed the preference of the system on an element with `color-scheme: normal`, so a page that never said it
+could be dark got dark fields; they stay light now, as in browsers (`Device::is_dark_color_scheme()`).
+
+The device has what the system says (2026-12-18): `prefers-color-scheme` from `UIInterface::isDark()`
+(`SDL_GetSystemTheme()` and `SDL_EVENT_SYSTEM_THEME_CHANGED`; on iOS the trait `userInterfaceStyle` of the view,
+`registerForTraitChanges`), given by `DisplayTree::syncViewport()` to `Doc::set_color_scheme()` and kept when the
+viewport changes; scripts get `window.colorScheme` and `colorschemechange`, the lists of `matchMedia()` fire `change`
+(a list that was listened to is kept alive: a script often keeps only the listener). `pointer` and `hover` are
+Stylo's default for the target (`PointerCapabilities::default()`): `coarse` and `none` on iOS, `fine` and `hover`
+elsewhere. Cargo takes its eleven crates from there instead of git: `[patch]` given on its command line by cmake (the
 directory of the dependencies can be another one), and in `tools/stylo-host/.cargo/config.toml` for `build/deps`.
 `Cargo.lock` has them without source. Another commit of Stylo: its URL and SHA-256 in `cmake/Dependencies.cmake`,
 the patch made again, and the lock updated (`cargo fetch` without `--locked`, with the same `[patch]`).

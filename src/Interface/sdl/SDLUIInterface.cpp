@@ -217,6 +217,9 @@ bool SDLUIInterface::createWindow(int width, int height)
                  glGetString(GL_VERSION));
 #endif
 
+        /* Whether the system is dark (prefers-color-scheme), and later when it changes (SDL_EVENT_SYSTEM_THEME_CHANGED) */
+        this->setColorScheme(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
+
         this->onWindowCreated();
 
         /*
@@ -346,6 +349,9 @@ void SDLUIInterface::handleEvent(const SDL_Event *event)
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
             this->onDisplayChanged();
             [[fallthrough]];
+        case SDL_EVENT_SYSTEM_THEME_CHANGED:
+            this->setColorScheme(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
+            break;
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_SHOWN:
         case SDL_EVENT_WINDOW_RESTORED:

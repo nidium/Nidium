@@ -423,6 +423,12 @@ static const CFTimeInterval kCaughtAfter = 0.15;
 
         m_Keys = [[NidiumKeys alloc] initWithView:self];
 
+        /* Whether the system is dark (prefers-color-scheme), when it changes */
+        [self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ]
+                          withHandler:^(NidiumView *view, UITraitCollection *previous) {
+                              [view tellColorScheme];
+                          }];
+
         /* Displayed from the start : a view that was never displayed isn't animated */
         m_KeyboardTracker                        = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
         m_KeyboardTracker.userInteractionEnabled = NO;
@@ -671,6 +677,16 @@ static const CFTimeInterval kCaughtAfter = 0.15;
 
         animation.beginTime = [layer convertTime:begins - lead fromLayer:nil];
         [layer addAnimation:animation forKey:key];
+    }
+}
+
+- (void)tellColorScheme
+{
+    UIKitUIInterface *ui = self.ui;
+    bool dark            = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+
+    if (ui) {
+        ui->queueEvent([ui, dark] { ui->setColorScheme(dark); });
     }
 }
 

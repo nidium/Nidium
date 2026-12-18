@@ -41,6 +41,14 @@ console.log(__nidium__.version);
 
 See also: [`navigator`](navigator.md), [`GPU`](gpu.md)
 
+### colorScheme
+
+```ts
+readonly colorScheme: "light" | "dark"
+```
+
+Whether the system is in its dark appearance: what `prefers-color-scheme` says in CSS and to `matchMedia()`. The `colorschemechange` event tells when it changes.
+
 ### devicePixelRatio
 
 ```ts
@@ -538,6 +546,14 @@ addEventListener("safeareachange", (event: {
 
 Event fired when what the system covers at the edges of the window changes (the phone is turned): the new
 `safeAreaInsets`. In a document it's a plain `Event` on `window`: read `window.safeAreaInsets`.
+
+### colorschemechange
+
+```ts
+addEventListener("colorschemechange", (event: { scheme: "light" | "dark" }) => void)
+```
+
+Event fired when the system goes to its dark appearance, or back: the new `colorScheme`. In a document, the styles that depend on `prefers-color-scheme` follow at the next frame, and the lists of `matchMedia()` fire their `change`.
 
 ### finger
 

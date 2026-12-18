@@ -231,6 +231,7 @@ bool UIKitUIInterface::createWindow(int width, int height)
         UIEdgeInsets insets = view.safeAreaInsets;
 
         this->setSafeArea(insets.top, insets.right, insets.bottom, insets.left);
+        this->setColorScheme(view.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
 
         this->initControls();
         this->onWindowCreated();

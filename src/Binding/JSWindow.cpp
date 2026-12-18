@@ -200,6 +200,24 @@ void JSWindow::safeAreaChanged(const float *area)
     this->fireJSEvent("safeareachange", &evVal);
 }
 
+/* The "colorschemechange" event : { scheme : "light" or "dark" } */
+void JSWindow::colorSchemeChanged(bool dark)
+{
+    JS::RootedObject obje(m_Cx, JSEvents::CreateEventObject(m_Cx));
+
+    if (!obje) {
+        return;
+    }
+
+    JSObjectBuilder obj(m_Cx, obje);
+
+    obj.set("scheme", dark ? "dark" : "light");
+
+    JS::RootedValue evVal(m_Cx, obj.jsval());
+
+    this->fireJSEvent("colorschemechange", &evVal);
+}
+
 /* The mouse left the window : the "_onmouseleave" function of the window, if it has one */
 void JSWindow::windowMouseLeave()
 {
@@ -783,6 +801,21 @@ bool JSWindow::JSGetter_safeAreaInsets(JSContext *cx, JS::MutableHandleValue vp)
     obj.set("left", static_cast<double>(area[3]));
 
     vp.set(obj.jsval());
+
+    return true;
+}
+
+/* colorScheme : "dark" when the system is (its appearance), "light" otherwise */
+bool JSWindow::JSGetter_colorScheme(JSContext *cx, JS::MutableHandleValue vp)
+{
+    const bool dark = Context::GetObject<Frontend::Context>(cx)->getUI()->isDark();
+    JSString *str   = JS_NewStringCopyZ(cx, dark ? "dark" : "light");
+
+    if (!str) {
+        return false;
+    }
+
+    vp.setString(str);
 
     return true;
 }
@@ -1739,6 +1772,7 @@ JSPropertySpec *JSWindow::ListProperties()
     static JSPropertySpec props[] = {
         CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
         CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
+        CLASSMAPPER_PROP_G(JSWindow, colorScheme),
         CLASSMAPPER_PROP_GS(JSWindow, top),
         CLASSMAPPER_PROP_GS(JSWindow, left),
         CLASSMAPPER_PROP_GS(JSWindow, innerWidth),

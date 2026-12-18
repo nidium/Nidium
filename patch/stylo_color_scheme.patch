@@ -1,0 +1,18 @@
+--- a/style/device/servo.rs
++++ b/style/device/servo.rs
+@@ -436,8 +436,13 @@
+             return supports_dark_mode;
+         }
+ 
+-        // If either both or none are supported, then use the preferred color scheme
+-        // to determine whether the user wants dark mode.
++        // None supported (color-scheme: normal) : the page didn't say it can be dark, it stays light
++        // as in browsers
++        if !supports_dark_mode {
++            return false;
++        }
++
++        // Both are supported : the preferred color scheme says whether the user wants dark mode.
+         return self.color_scheme() == PrefersColorScheme::Dark;
+     }
+ 
