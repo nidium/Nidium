@@ -102,6 +102,8 @@ public:
     void stopSystemMomentum() override;
     /* The bars of the system : the controller of the window answers UIKit from them */
     void setSystemBars(const SystemBars &bars) override;
+    /* Says it on the screen, and the process goes on : one that ends looks like a crash */
+    void applicationFailed(const char *reason) override;
     /* The feedback generators of UIKit, and Core Haptics for a pattern */
     bool haptic(Haptic kind, float intensity) override;
     bool hapticPattern(const std::vector<HapticEvent> &events) override;

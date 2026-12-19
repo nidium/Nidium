@@ -100,6 +100,9 @@ which: `Native modules linked into nidium : nidium-module-greeter`.
 - `LIBRARIES`: what the module calls, static libraries, frameworks (`"-framework Security"`), and the targets of
   `nidium_cargo_library()`.
 
+An application built for iOS with `NIDIUM_APP` ([An application for iOS](../getting-started/ios.md)) needs none of
+this: the modules in its `native/` directory are linked into it.
+
 It needs CMake 3.27 or later. A name linked twice keeps the first module and says so when the application starts.
 Modules are linked into the frontend and the application of iOS, not into nidium-server.
 

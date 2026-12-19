@@ -438,6 +438,41 @@ void UIKitUIInterface::setSystemBars(const SystemBars &bars)
     [controller setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
 }
 
+/* A message over the view, in the style of the system (its colors, dark or light, and its font) */
+void UIKitUIInterface::applicationFailed(const char *reason)
+{
+    NidiumView *view = static_cast<NidiumView *>(m_View);
+    UIView *host     = view.superview ?: view;
+
+    ndm_logf(NDM_LOG_ERROR, "nidium", "The application can't be run : %s", reason ? reason : "unknown error");
+
+    if (!host) {
+        return;
+    }
+
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectInset(host.bounds, 32, 0)];
+
+    label.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    label.numberOfLines    = 0;
+    label.textAlignment    = NSTextAlignmentCenter;
+    label.font             = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    label.textColor        = [UIColor secondaryLabelColor];
+    NSString *why = reason ? @(reason) : @"unknown error";
+
+    /* (The reason is a part of a sentence elsewhere : its own here) */
+    why        = [[[why substringToIndex:MIN(why.length, 1)] uppercaseString] stringByAppendingString:why.length > 0 ? [why substringFromIndex:1] : @""];
+    label.text = [NSString stringWithFormat:@"This application can't be opened.\n\n%@.", why];
+
+    UIView *screen = [[UIView alloc] initWithFrame:host.bounds];
+
+    screen.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    screen.backgroundColor  = [UIColor systemBackgroundColor];
+    [screen addSubview:label];
+    [host addSubview:screen];
+    [label release];
+    [screen release];
+}
+
 // {{{ Haptics
 /* What the system has : the generators of UIKit, made once and kept (prepared, the next one is on time) */
 bool UIKitUIInterface::haptic(Haptic kind, float intensity)

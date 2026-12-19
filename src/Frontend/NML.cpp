@@ -16,6 +16,7 @@
 #include "Core/Utils.h"
 
 #include "Interface/SystemInterface.h"
+#include "Interface/UIInterface.h"
 
 #include "Binding/JSWindow.h"
 #include "Binding/JSDocument.h"
@@ -82,9 +83,8 @@ void NML::loadFile(const char *file, NMLLoadedCallback cb, void *arg)
 
     m_Stream = Stream::Create(path);
     if (m_Stream == NULL) {
-        SystemInterface::GetInstance()->alert("NML error : stream error",
-                                              SystemInterface::ALERT_CRITIC);
-        Core::Utils::Exit(1);
+        Interface::__NidiumUI->applicationFailed("its file can't be opened");
+        return;
     }
     /*
         Set the global working directory at the NML location
@@ -345,9 +345,7 @@ void NML::onMessage(const SharedMessages::Message &msg)
             break;
         }
         case Stream::kEvents_Error: {
-            SystemInterface::GetInstance()->alert(
-                "NML error : stream error", SystemInterface::ALERT_CRITIC);
-            Core::Utils::Exit(1);
+            Interface::__NidiumUI->applicationFailed("its file can't be read");
             break;
         }
         default:
@@ -385,10 +383,8 @@ void NML::onGetContent(const char *data, size_t len)
             m_JSObjectLST.set(m_Njs->getJSContext(), this->buildLST(*m_LST));
         }
     } else {
-        /*
-            TODO: Don't close ! (load a default NML?)
-        */
-        Core::Utils::Exit(1);
+        /* Not a valid NML (what is wrong was written on the console) */
+        Interface::__NidiumUI->applicationFailed("its file isn't a valid NML");
     }
 
     /* Invalidate LST node since memory pool is free'd */

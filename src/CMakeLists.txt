@@ -454,6 +454,53 @@ if(NIDIUM_IOS)
     add_executable(nidium MACOSX_BUNDLE ${app_sources})
     target_include_directories(nidium PRIVATE Interface/ios)
 
+    # An application of its own (-DNIDIUM_APP=<dir> : the directory of its NML, or what Vite built) : its files
+    # are in the bundle and run at launch, the <identifier> and the <title> of its NML are the ones of the
+    # bundle, its native modules (<dir>/native/*/CMakeLists.txt) are linked, its icon.png (1024 x 1024) is the
+    # icon, its PrivacyInfo.xcprivacy replaces nidium's. Without it, the application runs the NML it's given
+    # as argument (a development build : NIDIUM_IOS_BUNDLE_ID)
+    set(NIDIUM_APP "" CACHE PATH "iOS : the directory of the application the bundle is made of (its NML and its files)")
+    set(NIDIUM_APP_NML "index.nml" CACHE STRING "iOS : the NML of NIDIUM_APP that runs at launch")
+    set(ios_name nidium)
+    set(ios_bundle_id ${NIDIUM_IOS_BUNDLE_ID})
+    set(ios_application "")
+    set(ios_privacy ${CMAKE_SOURCE_DIR}/resources/ios/PrivacyInfo.xcprivacy)
+    if(NIDIUM_APP)
+        get_filename_component(app_dir ${NIDIUM_APP} ABSOLUTE)
+        set(app_nml ${app_dir}/${NIDIUM_APP_NML})
+        if(NOT EXISTS ${app_nml})
+            message(FATAL_ERROR "NIDIUM_APP : ${app_nml} isn't there")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${app_nml})
+        file(READ ${app_nml} nml)
+        if(NOT nml MATCHES "<identifier>[ \t\r\n]*([^< \t\r\n]+)[ \t\r\n]*</identifier>")
+            message(FATAL_ERROR "NIDIUM_APP : ${app_nml} has no <identifier>, which is the identifier of its bundle")
+        endif()
+        set(ios_bundle_id ${CMAKE_MATCH_1})
+        if(NOT ios_bundle_id MATCHES "^[A-Za-z0-9.-]+$")
+            message(FATAL_ERROR "NIDIUM_APP : <identifier>${ios_bundle_id}</identifier> isn't one of a bundle (letters, digits, dots and dashes)")
+        endif()
+        if(nml MATCHES "<title>([^<]+)</title>")
+            string(STRIP "${CMAKE_MATCH_1}" ios_name)
+            string(REPLACE "&" "&amp;" ios_name "${ios_name}")
+        endif()
+        set(ios_application "app/${NIDIUM_APP_NML}")
+        if(EXISTS ${app_dir}/PrivacyInfo.xcprivacy)
+            set(ios_privacy ${app_dir}/PrivacyInfo.xcprivacy)
+        endif()
+        # Its native modules, linked as the ones of NIDIUM_MODULES
+        file(GLOB app_natives LIST_DIRECTORIES true ${app_dir}/native/*)
+        foreach(module ${app_natives})
+            if(EXISTS ${module}/CMakeLists.txt)
+                if(CMAKE_VERSION VERSION_LESS 3.27)
+                    message(FATAL_ERROR "The native modules of NIDIUM_APP need CMake 3.27 or later")
+                endif()
+                list(APPEND NIDIUM_MODULES ${module})
+            endif()
+        endforeach()
+        message(STATUS "iOS application : ${ios_name} (${ios_bundle_id}), from ${app_dir}")
+    endif()
+
     # The variables of Info.plist
     set(EXECUTABLE_NAME nidium)
     if(NIDIUM_RUST_TARGET MATCHES "sim$")
@@ -475,6 +522,47 @@ if(NIDIUM_IOS)
 
     # (The certificates of servers are checked by the system : libapenetwork's ape_ssl.c, SecTrust)
 
+    # What the bundle has besides the executable, before the signature : the privacy manifest (the reasons of
+    # the APIs Apple asks them for), and the application with its icon
+    set(bundle $<TARGET_BUNDLE_DIR:nidium>)
+    add_custom_command(TARGET nidium POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy ${ios_privacy} ${bundle}/PrivacyInfo.xcprivacy
+        VERBATIM)
+    if(NIDIUM_APP)
+        add_custom_command(TARGET nidium POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundle}/app
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${app_dir} ${bundle}/app
+            # Built into the executable, not files of the application
+            COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundle}/app/native ${bundle}/app/PrivacyInfo.xcprivacy
+            COMMENT "The application ${ios_name} in nidium.app"
+            VERBATIM)
+        if(EXISTS ${app_dir}/icon.png)
+            # Its icon : an asset catalog compiled as Xcode does (actool), what it adds to Info.plist merged in
+            set(catalog ${CMAKE_CURRENT_BINARY_DIR}/Assets.xcassets)
+            file(WRITE ${catalog}/Contents.json "{ \"info\" : { \"author\" : \"nidium\", \"version\" : 1 } }\n")
+            file(WRITE ${catalog}/AppIcon.appiconset/Contents.json "{
+  \"images\" : [ { \"filename\" : \"icon.png\", \"idiom\" : \"universal\", \"platform\" : \"ios\", \"size\" : \"1024x1024\" } ],
+  \"info\" : { \"author\" : \"nidium\", \"version\" : 1 }
+}
+")
+            if(ios_platform STREQUAL "iPhoneSimulator")
+                set(actool_platform iphonesimulator)
+            else()
+                set(actool_platform iphoneos)
+            endif()
+            add_custom_command(TARGET nidium POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy ${app_dir}/icon.png ${catalog}/AppIcon.appiconset/icon.png
+                COMMAND xcrun actool ${catalog} --compile ${bundle} --platform ${actool_platform}
+                        --minimum-deployment-target ${CMAKE_OSX_DEPLOYMENT_TARGET} --app-icon AppIcon
+                        --target-device iphone --target-device ipad
+                        --output-partial-info-plist ${CMAKE_CURRENT_BINARY_DIR}/icon.plist --compress-pngs
+                COMMAND /usr/libexec/PlistBuddy -c "Merge ${CMAKE_CURRENT_BINARY_DIR}/icon.plist" ${bundle}/Info.plist
+                COMMAND ${CMAKE_COMMAND} -E rm -f ${bundle}/app/icon.png
+                COMMENT "The icon of ${ios_name}"
+                VERBATIM)
+        endif()
+    endif()
+
     # A device runs what a team signed, with a provisioning profile that lists it (Xcode makes them : the
     # wildcard one of the team does, for a development identifier). Without a profile, signed without
     # identity : what the simulator runs
@@ -485,14 +573,20 @@ if(NIDIUM_IOS)
         if(NOT NIDIUM_IOS_TEAM)
             message(FATAL_ERROR "iOS : NIDIUM_IOS_PROFILE needs NIDIUM_IOS_TEAM")
         endif()
-        # What the profile allows (a development build : a debugger can attach)
+        # What the profile allows : a debugger can attach to a development build, not to one signed for
+        # the App Store (an identity "Apple Distribution", which refuses get-task-allow)
+        if(NIDIUM_IOS_SIGN_IDENTITY MATCHES "Distribution")
+            set(ios_debuggable false)
+        else()
+            set(ios_debuggable true)
+        endif()
         set(ios_entitlements ${CMAKE_CURRENT_BINARY_DIR}/nidium.entitlements)
         file(WRITE ${ios_entitlements} "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
 <plist version=\"1.0\"><dict>
-<key>application-identifier</key><string>${NIDIUM_IOS_TEAM}.${NIDIUM_IOS_BUNDLE_ID}</string>
+<key>application-identifier</key><string>${NIDIUM_IOS_TEAM}.${ios_bundle_id}</string>
 <key>com.apple.developer.team-identifier</key><string>${NIDIUM_IOS_TEAM}</string>
-<key>get-task-allow</key><true/>
+<key>get-task-allow</key><${ios_debuggable}/>
 </dict></plist>
 ")
         add_custom_command(TARGET nidium POST_BUILD

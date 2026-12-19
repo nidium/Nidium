@@ -229,6 +229,12 @@ public:
         Run the NML at the specified path
     */
     virtual bool runApplication(const char *path);
+    /*
+        The application can't be run (its NML is missing, can't be read or isn't valid, there is no window) :
+        |reason| says why. On a desktop an alert says it and the process ends ; a phone shows it instead
+        (iOS : a process that ends looks like a crash)
+    */
+    virtual void applicationFailed(const char *reason);
 
     /*
         Stop the current running nml application
@@ -866,6 +872,9 @@ private:
     bool m_DoRefresh = false;
 };
 // }}}
+
+/* The interface of the window of the process (set by its main()) */
+extern UIInterface *__NidiumUI;
 
 } // namespace Interface
 } // namespace Nidium

@@ -7,13 +7,16 @@
 	<key>CFBundleExecutable</key>
 	<string>${EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
-	<string>${NIDIUM_IOS_BUNDLE_ID}</string>
+	<string>${ios_bundle_id}</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>nidium</string>
+	<string>${ios_name}</string>
 	<key>CFBundleDisplayName</key>
-	<string>nidium</string>
+	<string>${ios_name}</string>
+	<!-- The application the bundle is made of (NIDIUM_APP), opened at launch : empty for a development build -->
+	<key>NidiumApplication</key>
+	<string>${ios_application}</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -60,6 +63,9 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- The encryption of nidium is the one of TLS (HTTPS, WebSocket), which export rules exempt -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The application connects to machines of the local network.</string>
 	<key>NSMicrophoneUsageDescription</key>

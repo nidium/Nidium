@@ -8,8 +8,8 @@
     The application of iOS : a scene (UIKit requires them) whose window has one
     view, the one nidium draws in (NidiumView). The application is the NML
     given as the first argument (simctl launch <device> <identifier> <path>),
-    relative to Documents if it isn't absolute, or the one of src/Embed
-    (embed://default.nml).
+    relative to Documents if it isn't absolute, else the one the bundle is made
+    of (NIDIUM_APP, in app/), else the one of src/Embed (embed://default.nml).
 */
 #import <UIKit/UIKit.h>
 
@@ -146,14 +146,19 @@ static void StartApplication(NidiumView *view, UIWindow *window)
         argument = [documents stringByAppendingPathComponent:argument];
     }
 
+    /* An application the bundle is made of (NIDIUM_APP : its files are in app/, Info.plist says which NML) */
+    NSString *bundled = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NidiumApplication"];
+
     if (argument) {
         path = argument.UTF8String;
+    } else if ([bundled isKindOfClass:[NSString class]] && bundled.length > 0) {
+        path = [[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:bundled].UTF8String;
     }
 
     _ape_seed = time(NULL) ^ (getpid() << 16);
 
     if (!g_UI->runApplication(path)) {
-        NSLog(@"nidium : can't run %s", path);
+        g_UI->applicationFailed("its file wasn't found");
         return;
     }
 

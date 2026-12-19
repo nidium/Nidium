@@ -638,12 +638,23 @@ void UIInterface::OnNMLLoaded(void *arg)
     UI->onNMLLoaded();
 }
 
+void UIInterface::applicationFailed(const char *reason)
+{
+    std::string message = std::string("The application can't be run : ")
+                          + (reason ? reason : "unknown error");
+
+    SystemInterface::GetInstance()->alert(message.c_str(),
+                                          SystemInterface::ALERT_CRITIC);
+    Core::Utils::Exit(1);
+}
+
 void UIInterface::onNMLLoaded()
 {
     if (!this->createWindow(this->m_Nml->getMetaWidth(),
                             this->m_Nml->getMetaHeight()
                                 + NIDIUM_TITLEBAR_HEIGHT)) {
-        Core::Utils::Exit(2);
+        this->applicationFailed("no window could be made");
+        return;
     }
 
     this->setWindowTitle(this->m_Nml->getMetaTitle());

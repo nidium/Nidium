@@ -57,6 +57,19 @@ second library of Rust brings its standard library again: the linker of Apple ke
 configure there (what Stylo's build does, `objcopy --keep-global-symbol`, would have to be done for it too). Needs
 CMake 3.27 (`$<COMPILE_ONLY>`). The names of the modules are for the plugin of Vite too (`nativeModules`), which
 otherwise bundles what is imported.
+An application for iOS (2026-12-19): `-DNIDIUM_APP=<dir>` (and `NIDIUM_APP_NML`, `index.nml` by default) makes the
+bundle that application. The configure reads its NML (`<identifier>`, which has to be one of a bundle: it's
+`CFBundleIdentifier`, and the one of the entitlements; `<title>`, `CFBundleName` and `CFBundleDisplayName`) and adds
+its `native/*/CMakeLists.txt` to `NIDIUM_MODULES`. Before the signature the build copies the directory into the bundle
+(`app/`, without `native/`), compiles its `icon.png` with `actool` (an asset catalog of one image of 1024 points, made
+in the build directory; what it adds to `Info.plist`, `CFBundleIcons`, is merged in with PlistBuddy), and copies the
+privacy manifest (`resources/ios/PrivacyInfo.xcprivacy`, or the application's). `Info.plist` says which NML to open
+(`NidiumApplication`), which `main.mm` opens when it isn't given one. `ITSAppUsesNonExemptEncryption` is false (TLS
+only), and a signature with an identity of distribution leaves `get-task-allow` out. Tried in the simulator with
+`dom-showcase` (2026-12-19): installed as `org.nidium.showcase`, it opens by itself, with its name and its icon on the
+home screen. The reasons of the privacy manifest are the APIs the executable calls (`nm -u`): `stat` and its family,
+`mach_absolute_time`. A failed load shows why on the screen on iOS (`UIInterface::applicationFailed()`) instead of
+ending the process.
 Not for nidium-server (its core is another build). Tried: the `hello` of the tests on macOS
 (`tests/jsunittest/Modules`, `Modules/Modules_linked.js`), and onde's player (librespot, Rust, 0.8) on an iPhone.
 
