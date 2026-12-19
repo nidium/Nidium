@@ -156,15 +156,22 @@ void spt_init(int argc, char *argv[]) {
 	nul = &base[strlen(base)];
 	end = nul + 1;
 
+	/*
+	 * nidium: only the strings that follow each other, as the system lays
+	 * them out on the stack, are the area of the title. This took any
+	 * string at a higher address for its end: one a library had set
+	 * before main() (CoreFoundation does, and its copy is in the heap),
+	 * and setproctitle() then cleared everything between the stack and it.
+	 */
 	for (i = 0; i < argc || (i >= argc && argv[i]); i++) {
-		if (!argv[i] || argv[i] < end)
+		if (!argv[i] || argv[i] != end)
 			continue;
 
 		end = argv[i] + strlen(argv[i]) + 1;
 	}
 
 	for (i = 0; envp[i]; i++) {
-		if (envp[i] < end)
+		if (envp[i] != end)
 			continue;
 
 		end = envp[i] + strlen(envp[i]) + 1;

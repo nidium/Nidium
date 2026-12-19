@@ -29,7 +29,7 @@ public:
     virtual ~Context();
 
     template <typename T>
-    static T *GetObject(struct JSContext *cx)
+    static T *GetObject(v8::Isolate *cx)
     {
         return static_cast<T *>(Binding::NidiumJS::GetObject(cx)->getContext());
     }

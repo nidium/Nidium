@@ -9,6 +9,10 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 #include <arpa/inet.h>
 #include <netinet/in.h>
 
@@ -57,6 +61,23 @@ static __inline uint64_t monotonic_time_ns()
 
 /* TODO: iOS :
  * http://shiftedbits.org/2008/10/01/mach_absolute_time-on-the-iphone/ */
+uint64_t Utils::PhysicalMemory()
+{
+#ifdef __APPLE__
+    uint64_t memory = 0;
+    size_t size     = sizeof(memory);
+
+    return sysctlbyname("hw.memsize", &memory, &size, nullptr, 0) == 0 ? memory
+                                                                       : 0;
+#else
+    long pages = sysconf(_SC_PHYS_PAGES), page = sysconf(_SC_PAGE_SIZE);
+
+    return pages > 0 && page > 0
+               ? static_cast<uint64_t>(pages) * static_cast<uint64_t>(page)
+               : 0;
+#endif
+}
+
 uint64_t Utils::GetTick(bool ms)
 {
     return monotonic_time_ns() / (ms ? 1000000LL : 1LL);

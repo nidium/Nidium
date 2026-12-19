@@ -25,7 +25,7 @@ Blink. Its parts:
 
 | Part | Library | What it does for you |
 |---|---|---|
-| JavaScript | SpiderMonkey 153 ESR (the engine of Firefox) | modern JS: ES modules, async/await, classes with private fields, `Intl`, typed arrays, `WeakRef`... |
+| JavaScript | V8 15.9 (the engine of Chrome) | modern JS: ES modules, async/await, classes with private fields, `Intl`, typed arrays, `WeakRef`... |
 | 2D drawing | Skia m159 (the 2D library of Chrome) on Metal (macOS) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
 | Layout | Yoga 3 (flexbox) | the position and size of every canvas |
 | Text | Skia paragraphs, HarfBuzz 13 | shaping, bidi, line breaking, font fallback |
@@ -168,11 +168,11 @@ your JS shouldn't redo that work.
 
 ## Memory and the garbage collector
 
-The GC of SpiderMonkey is generational, incremental and compacting. nidium drives it:
+The GC of V8 is generational, incremental and concurrent, and compacts the heap. nidium tells it what it can't know:
 
-- Every 3 seconds, if some JS ran, a collection starts. The main context collects incrementally, by slices of
-  2 ms run by the loop: no pause of more than a few ms.
-- After 10 seconds without any JS, one shrinking collection compacts the heap.
+- Every 3 seconds, if some JS ran, a memory pressure notification: the memory of the native objects isn't counted by
+  the engine, which would otherwise keep them for long.
+- After some time without any JS, a low memory notification: one full collection.
 - Native objects (surfaces, images, decoded video frames) are freed when their JS object is collected. Their memory
   isn't known to the engine's heuristics, which is why nidium collects on its own schedule.
 

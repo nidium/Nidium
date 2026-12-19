@@ -14,7 +14,7 @@ namespace Binding {
 
 // {{{ Implementation
 
-bool JSConsole::JS_hide(JSContext *cx, JS::CallArgs &args)
+bool JSConsole::JS_hide(v8::Isolate *cx, JSCallArgs &args)
 {
 
     NidiumJS::GetObject(cx)->getContext()->logHide();
@@ -22,7 +22,7 @@ bool JSConsole::JS_hide(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSConsole::JS_show(JSContext *cx, JS::CallArgs &args)
+bool JSConsole::JS_show(v8::Isolate *cx, JSCallArgs &args)
 {
 
     NidiumJS::GetObject(cx)->getContext()->logShow();
@@ -30,7 +30,7 @@ bool JSConsole::JS_show(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSConsole::JS_clear(JSContext *cx, JS::CallArgs &args)
+bool JSConsole::JS_clear(v8::Isolate *cx, JSCallArgs &args)
 {
 
     NidiumJS::GetObject(cx)->getContext()->logClear();
@@ -38,14 +38,14 @@ bool JSConsole::JS_clear(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSConsole::JS_log(JSContext *cx, JS::CallArgs &args)
+bool JSConsole::JS_log(v8::Isolate *cx, JSCallArgs &args)
 {
     // Also used by threads, and toString() could log something else
     std::string line;
 
     for (unsigned i = 0; i < args.length(); i++) {
-        JS::RootedString str(cx, JS::ToString(cx, args[i]));
-        if (!str) {
+        v8::Local<v8::String> str = JSUtils::ToString(cx, args[i]);
+        if (str.IsEmpty()) {
             return false;
         }
 
@@ -68,10 +68,10 @@ bool JSConsole::JS_log(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSConsole::JS_write(JSContext *cx, JS::CallArgs &args)
+bool JSConsole::JS_write(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString str(cx, JS::ToString(cx, args[0]));
-    if (!str) {
+    v8::Local<v8::String> str = JSUtils::ToString(cx, args[0]);
+    if (str.IsEmpty()) {
         return false;
     }
 
@@ -104,7 +104,7 @@ JSFunctionSpec *JSConsole::ListMethods()
     return funcs;
 }
 
-void JSConsole::RegisterObject(JSContext *cx)
+void JSConsole::RegisterObject(v8::Isolate *cx)
 {
     JSConsole::ExposeClass(cx, "Console");
     JSConsole::CreateUniqueInstance(cx, new JSConsole(), "console");

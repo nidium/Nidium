@@ -16,7 +16,7 @@ class JSProcess : public ClassMapper<JSProcess>
 public:
     virtual ~JSProcess(){};
 
-    static void RegisterObject(JSContext *cx, char **argv,
+    static void RegisterObject(v8::Isolate *cx, char **argv,
       int argc, int workerId = 0);
 
     static JSFunctionSpec *ListMethods();

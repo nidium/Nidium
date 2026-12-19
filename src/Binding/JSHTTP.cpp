@@ -13,8 +13,6 @@
 
 #include <string>
 
-#include <js/JSON.h>
-
 #include "Binding/JSUtils.h"
 
 using Nidium::Net::HTTP;
@@ -29,39 +27,39 @@ using Nidium::Graphics::Image;
 namespace Nidium {
 namespace Binding {
 
-static void getOptionsAndCallback(JSContext *cx,
-                                  JS::CallArgs *args,
+static void getOptionsAndCallback(v8::Isolate *cx,
+                                  JSCallArgs *args,
                                   int argsOffset,
-                                  JS::MutableHandleObject options,
-                                  JS::MutableHandleValue callback)
+                                  v8::Local<v8::Object> *options,
+                                  v8::Local<v8::Value> *callback)
 {
-    JS::RootedValue arg1(cx, args->get(argsOffset));
-    JS::RootedValue arg2(cx, args->get(argsOffset + 1));
+    v8::Local<v8::Value> arg1 = args->get(argsOffset);
+    v8::Local<v8::Value> arg2 = args->get(argsOffset + 1);
 
     bool arg1Callable
-        = arg1.isObject() && JS::IsCallable(arg1.toObjectOrNull());
+        = arg1->IsObject() && JSUtils::IsCallable(JSUtils::ToObjectOrNull(arg1));
     bool arg2Callable
-        = arg2.isObject() && JS::IsCallable(arg2.toObjectOrNull());
+        = arg2->IsObject() && JSUtils::IsCallable(JSUtils::ToObjectOrNull(arg2));
 
-    callback.set(JS::NullHandleValue);
+    *callback = v8::Null(cx);
 
     if (arg1Callable) {
         // Only callback providen
-        callback.set(arg1);
-    } else if (arg1.isObject()) {
+        *callback = arg1;
+    } else if (arg1->IsObject()) {
         // Options and maybe a callback
-        options.set(arg1.toObjectOrNull());
+        *options = JSUtils::ToObjectOrNull(arg1);
         if (arg2Callable) {
-            callback.set(arg2);
+            *callback = arg2;
         }
     }
 }
 
-JSHTTP *JSHTTP::Constructor(JSContext *cx,
-                            JS::CallArgs &args,
-                            JS::HandleObject obj)
+JSHTTP *JSHTTP::Constructor(v8::Isolate *cx,
+                            JSCallArgs &args,
+                            v8::Local<v8::Object> obj)
 {
-    JS::RootedString url(cx);
+    v8::Local<v8::String> url;
 
     if (!ConvertArgs(cx, args, 1, &url)) {
         return nullptr;
@@ -76,7 +74,7 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx,
     HTTPRequest *req = new HTTPRequest(curl.ptr());
 
     if (!req->isValid()) {
-        JS_ReportErrorUTF8(cx, "Invalid URL");
+        JSUtils::ReportError(cx, "Invalid URL");
 
         delete req;
 
@@ -92,8 +90,8 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx,
 
     // Shorthand arguments
     if (args.length() > 1) {
-        JS::RootedObject options(cx);
-        JS::RootedValue callback(cx);
+        v8::Local<v8::Object> options;
+        v8::Local<v8::Value> callback;
 
         getOptionsAndCallback(cx, &args, 1, &options, &callback);
 
@@ -104,7 +102,7 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx,
         */
         AssociateObject(cx, jshttp, obj);
 
-        if (options && !jshttp->parseOptions(cx, options)) {
+        if (!options.IsEmpty() && !jshttp->parseOptions(cx, options)) {
             return nullptr;
         }
 
@@ -112,7 +110,8 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx,
         jshttp->m_Prepared = true;
 
         // Have a callback, directly execute the request
-        if (!callback.isNull() && !jshttp->request(cx, nullptr, callback)) {
+        if (!callback->IsNull()
+            && !jshttp->request(cx, v8::Local<v8::Object>(), callback)) {
             return nullptr;
         }
     }
@@ -120,10 +119,10 @@ JSHTTP *JSHTTP::Constructor(JSContext *cx,
     return jshttp;
 }
 
-bool JSHTTP::JS_request(JSContext *cx, JS::CallArgs &args)
+bool JSHTTP::JS_request(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedObject options(cx);
-    JS::RootedValue callback(cx, JS::NullValue());
+    v8::Local<v8::Object> options;
+    v8::Local<v8::Value> callback = v8::Null(cx);
 
     getOptionsAndCallback(cx, &args, 0, &options, &callback);
 
@@ -136,7 +135,7 @@ bool JSHTTP::JS_request(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSHTTP::JS_stop(JSContext *cx, JS::CallArgs &args)
+bool JSHTTP::JS_stop(v8::Isolate *cx, JSCallArgs &args)
 {
     /* Nothing is told about a request that is stopped : nothing to wait for */
     m_HTTP->stopRequest();
@@ -148,11 +147,12 @@ bool JSHTTP::JS_stop(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-void JSHTTP::finish(const char *name, JS::HandleValue ev)
+void JSHTTP::finish(const char *name, v8::Local<v8::Value> ev)
 {
-    JS::RootedObject thisobj(m_Cx, m_Instance);
-    JS::RootedValue callback(m_Cx, m_JSCallback);
-    JS::RootedValue event(m_Cx, ev);
+    v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> thisobj = m_Instance;
+    v8::Local<v8::Value> callback = m_JSCallback.get(m_Cx);
+    v8::Local<v8::Value> event    = ev;
 
     /*
         The request is over. Before the listeners are told : one of them
@@ -160,37 +160,34 @@ void JSHTTP::finish(const char *name, JS::HandleValue ev)
     */
     this->unroot();
 
-    if (!thisobj) {
+    if (thisobj.IsEmpty()) {
         return;
     }
 
-    ClassMapperWithEvents<JSHTTP>::fireJSEvent(name, &event);
+    ClassMapperWithEvents<JSHTTP>::fireJSEvent(name, event);
 
-    if (!callback.isObject() || !JS::IsCallable(&callback.toObject())) {
+    if (!JSUtils::IsCallable(callback)) {
         return;
     }
 
-    JS::RootedValueArray<1> args(m_Cx);
-    JS::RootedValue rval(m_Cx);
+    v8::Local<v8::Value> args[1];
+    v8::Local<v8::Value> rval;
 
-    args[0].set(event);
+    args[0] = event;
+
+    /* What the callback throws is reported, it's nobody's to catch */
+    JSAutoReport report(m_Cx);
 
     JSUtils::CallFunctionValue(m_Cx, thisobj, callback, args, &rval);
-
-    if (JS_IsExceptionPending(m_Cx)) {
-        if (!JSUtils::ReportPendingException(m_Cx)) {
-            JS_ClearPendingException(m_Cx);
-        }
-    }
 }
 
-bool JSHTTP::request(JSContext *cx,
-                     JS::HandleObject options,
-                     JS::HandleValue callback)
+bool JSHTTP::request(v8::Isolate *cx,
+                     v8::Local<v8::Object> options,
+                     v8::Local<v8::Value> callback)
 {
     /* Before anything is changed : the request in progress goes on */
     if (!m_HTTP->canDoRequest()) {
-        JS_ReportErrorUTF8(cx, "A request is already pending.");
+        JSUtils::ReportError(cx, "A request is already pending.");
         return false;
     }
 
@@ -206,17 +203,17 @@ bool JSHTTP::request(JSContext *cx,
 
     m_Prepared = false;
 
-    if (options && !this->parseOptions(cx, options)) {
+    if (!options.IsEmpty() && !this->parseOptions(cx, options)) {
         return false;
     }
 
     /* Reading the options runs JS (a getter), which can have started one */
     if (!m_HTTP->canDoRequest()) {
-        JS_ReportErrorUTF8(cx, "A request is already pending.");
+        JSUtils::ReportError(cx, "A request is already pending.");
         return false;
     }
 
-    if (!callback.isNull()) {
+    if (!callback.IsEmpty() && !callback->IsNull()) {
         m_JSCallback = callback;
     }
 
@@ -227,16 +224,9 @@ bool JSHTTP::request(JSContext *cx,
     if (!m_HTTP->request(m_HTTPRequest, this)) {
         this->unroot();
 
-        JS_ReportErrorUTF8(cx, "Failed to exec request");
+        JSUtils::ReportError(cx, "Failed to exec request");
         return false;
     }
-
-    return true;
-}
-
-static bool AppendJSON(const char16_t *buf, uint32_t len, void *data)
-{
-    static_cast<std::u16string *>(data)->append(buf, len);
 
     return true;
 }
@@ -245,40 +235,28 @@ static bool AppendJSON(const char16_t *buf, uint32_t len, void *data)
     The body of the request : the bytes of a buffer (or of a view of one),
     an object as JSON, anything else as text (UTF-8)
 */
-bool JSHTTP::setData(JSContext *cx, JS::HandleValue val)
+bool JSHTTP::setData(v8::Isolate *cx, v8::Local<v8::Value> val)
 {
-    JS::RootedString str(cx);
+    v8::Local<v8::String> str;
 
-    if (val.isObject()) {
-        JS::RootedObject obj(cx, &val.toObject());
+    if (val->IsObject()) {
+        v8::Local<v8::Object> obj = val.As<v8::Object>();
 
-        bool isView   = JS_IsArrayBufferViewObject(obj);
-        bool isBuffer = JS::IsArrayBufferObject(obj);
+        uint8_t *bytes = nullptr;
+        size_t len     = 0;
 
-        if (isView || isBuffer) {
-            size_t len = isView ? JS_GetArrayBufferViewByteLength(obj)
-                                : JS::GetArrayBufferByteLength(obj);
+        if ((obj->IsArrayBufferView() || obj->IsArrayBuffer())
+            && JSUtils::GetBufferData(obj, &bytes, &len)) {
             char *data = static_cast<char *>(malloc(len + 1));
 
-            if (data == nullptr) {
-                JS_ReportOutOfMemory(cx);
+            if (!data) {
+                JSUtils::ReportOutOfMemory(cx);
                 return false;
             }
 
-            {
-                /*
-                    TODO: Add a zeroCopy option that use
-                    JS_StealArrayBufferContents instead
-                */
-                JS::AutoCheckCannotGC nogc;
-                bool isShared;
-                void *bytes
-                    = isView ? JS_GetArrayBufferViewData(obj, &isShared, nogc)
-                             : JS::GetArrayBufferData(obj, &isShared, nogc);
-
-                if (len) {
-                    memcpy(data, bytes, len);
-                }
+            /* A copy : the buffer stays the one of the script */
+            if (len) {
+                memcpy(data, bytes, len);
             }
 
             m_HTTPRequest->setDataReleaser(free);
@@ -287,22 +265,20 @@ bool JSHTTP::setData(JSContext *cx, JS::HandleValue val)
             return true;
         }
 
-        if (!JS::IsCallable(obj)) {
-            std::u16string json;
-            JS::RootedValue value(cx, val);
+        if (!JSUtils::IsCallable(obj)) {
+            v8::Local<v8::String> json;
 
-            if (!JS_Stringify(cx, &value, nullptr, JS::NullHandleValue,
-                              AppendJSON, &json)) {
+            if (!v8::JSON::Stringify(cx->GetCurrentContext(), val)
+                     .ToLocal(&json)) {
                 return false;
             }
 
-            /* Empty : nothing JSON can describe (toJSON() gave undefined) */
-            if (!json.empty()) {
-                str = JS_NewUCStringCopyN(cx, json.data(), json.size());
-
-                if (!str) {
-                    return false;
-                }
+            /*
+                V8 gives the text "undefined", which no JSON is, for what
+                JSON can't describe (toJSON() gave undefined)
+            */
+            if (!json->StringEquals(JSUtils::Name(cx, "undefined"))) {
+                str = json;
 
                 if (m_HTTPRequest->getHeader("Content-Type") == nullptr) {
                     m_HTTPRequest->setHeader("Content-Type",
@@ -312,8 +288,12 @@ bool JSHTTP::setData(JSContext *cx, JS::HandleValue val)
         }
     }
 
-    if (!str && !(str = JS::ToString(cx, val))) {
-        return false;
+    if (str.IsEmpty()) {
+        str = JSUtils::ToString(cx, val);
+
+        if (str.IsEmpty()) {
+            return false;
+        }
     }
 
     JSAutoByteString chars(cx, str);
@@ -326,8 +306,8 @@ bool JSHTTP::setData(JSContext *cx, JS::HandleValue val)
     size_t len = chars.length();
     char *data = static_cast<char *>(malloc(len + 1));
 
-    if (data == nullptr) {
-        JS_ReportOutOfMemory(cx);
+    if (!data) {
+        JSUtils::ReportOutOfMemory(cx);
         return false;
     }
 
@@ -339,21 +319,21 @@ bool JSHTTP::setData(JSContext *cx, JS::HandleValue val)
     return true;
 }
 
-bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
+bool JSHTTP::parseOptions(v8::Isolate *cx, v8::Local<v8::Object> options)
 {
-    JS::RootedValue opt(cx);
+    v8::Local<v8::Value> opt;
 
 #define GET_OPT(name)                               \
-    if (!JS_GetProperty(cx, options, name, &opt)) { \
+    if (!JSUtils::GetProperty(cx, options, name, &opt)) { \
         return false;                               \
     }                                               \
-    if (!opt.isNullOrUndefined())
+    if (!opt->IsNullOrUndefined())
 
     GET_OPT("method")
     {
-        JS::RootedString method(cx, JS::ToString(cx, opt));
+        v8::Local<v8::String> method = JSUtils::ToString(cx, opt);
 
-        if (!method) {
+        if (method.IsEmpty()) {
             return false;
         }
 
@@ -365,7 +345,7 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
         if (!HTTPRequest::MethodFromName(cmethod.ptr(),
                                          &m_HTTPRequest->m_Method)) {
-            JS_ReportErrorUTF8(cx,
+            JSUtils::ReportError(cx,
                                "Invalid HTTP method \"%s\" (GET, POST, "
                                "HEAD, PUT, DELETE, PATCH or OPTIONS)",
                                cmethod.ptr());
@@ -375,45 +355,47 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
     GET_OPT("headers")
     {
-        if (!opt.isObject()) {
-            JS_ReportErrorUTF8(cx, "The headers must be an object");
+        if (!opt->IsObject()) {
+            JSUtils::ReportError(cx, "The headers must be an object");
             return false;
         }
 
-        JS::RootedObject headers(cx, &opt.toObject());
-        JS::Rooted<JS::IdVector> ida(cx, JS::IdVector(cx));
+        v8::Local<v8::Object> headers = opt.As<v8::Object>();
+        v8::Local<v8::Array> ida;
 
-        if (!JS_Enumerate(cx, headers, &ida)) {
+        if (!JSUtils::OwnKeys(cx, headers, &ida)) {
             return false;
         }
 
-        for (size_t i = 0; i < ida.length(); i++) {
-            JS::RootedId id(cx, ida[i]);
-            JS::RootedValue idval(cx);
+        for (uint32_t i = 0; i < ida->Length(); i++) {
+            v8::HandleScope each(cx);
+            v8::Local<v8::Value> id;
+            v8::Local<v8::Value> idval;
 
-            if (!JS_IdToValue(cx, id, &idval)) {
+            if (!JSUtils::GetElement(cx, ida, i, &id)) {
                 return false;
             }
 
-            JS::RootedString idstr(cx, JS::ToString(cx, idval));
+            v8::Local<v8::String> idstr = JSUtils::ToString(cx, id);
 
-            if (idstr == nullptr) {
+            if (idstr.IsEmpty()) {
                 return false;
             }
 
             JSAutoByteString cidstr(cx, idstr);
 
-            if (!cidstr.ptr() || !JS_GetPropertyById(cx, headers, id, &idval)) {
+            if (!cidstr.ptr()
+                || !JSUtils::GetProperty(cx, headers, id, &idval)) {
                 return false;
             }
 
             /* Not a header : { "X-Trace": debug ? "1" : undefined } */
-            if (idval.isNullOrUndefined()) {
+            if (idval->IsNullOrUndefined()) {
                 continue;
             }
 
-            idstr = JS::ToString(cx, idval);
-            if (idstr == nullptr) {
+            idstr = JSUtils::ToString(cx, idval);
+            if (idstr.IsEmpty()) {
                 return false;
             }
 
@@ -426,7 +408,7 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
             if (strlen(cvalstr.ptr()) != cvalstr.length()
                 || !m_HTTPRequest->setHeader(cidstr.ptr(), cvalstr.ptr())) {
-                JS_ReportErrorUTF8(cx, "Invalid header \"%s\"", cidstr.ptr());
+                JSUtils::ReportError(cx, "Invalid header \"%s\"", cidstr.ptr());
                 return false;
             }
         }
@@ -449,7 +431,7 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
     {
         double timeout;
 
-        if (!JS::ToNumber(cx, opt, &timeout)) {
+        if (!JSUtils::ToNumber(cx, opt, &timeout)) {
             return false;
         }
 
@@ -463,7 +445,7 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
     {
         int32_t max;
 
-        if (!JS::ToInt32(cx, opt, &max)) {
+        if (!JSUtils::ToInt32(cx, opt, &max)) {
             return false;
         }
 
@@ -472,24 +454,24 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
 
     GET_OPT("followLocation")
     {
-        m_HTTP->setFollowLocation(JS::ToBoolean(opt));
+        m_HTTP->setFollowLocation(JSUtils::ToBoolean(cx, opt));
     }
 
     GET_OPT("rejectUnauthorized")
     {
-        m_HTTPRequest->setVerifyCertificate(JS::ToBoolean(opt));
+        m_HTTPRequest->setVerifyCertificate(JSUtils::ToBoolean(cx, opt));
     }
 
     GET_OPT("eval")
     {
-        m_Eval = JS::ToBoolean(opt);
+        m_Eval = JSUtils::ToBoolean(cx, opt);
     }
 
     GET_OPT("path")
     {
-        JS::RootedString path(cx, JS::ToString(cx, opt));
+        v8::Local<v8::String> path = JSUtils::ToString(cx, opt);
 
-        if (!path) {
+        if (path.IsEmpty()) {
             return false;
         }
 
@@ -500,7 +482,7 @@ bool JSHTTP::parseOptions(JSContext *cx, JS::HandleObject options)
         }
 
         if (!m_HTTPRequest->setPath(cstr.ptr())) {
-            JS_ReportErrorUTF8(cx, "Invalid path \"%s\"", cstr.ptr());
+            JSUtils::ReportError(cx, "Invalid path \"%s\"", cstr.ptr());
             return false;
         }
     }
@@ -518,11 +500,11 @@ void JSHTTP::onError(HTTP::HTTPError err)
         description += " (" + m_HTTP->getCertificateError() + ")";
     }
 
-    JS::RootedObject eventObject(
-        m_Cx, JSEvents::CreateErrorEventObject(m_Cx, err, description.c_str()));
-    JS::RootedValue eventValue(m_Cx, JS::ObjectOrNullValue(eventObject));
+    v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> eventObject
+        = JSEvents::CreateErrorEventObject(m_Cx, err, description.c_str());
 
-    this->finish("error", eventValue);
+    this->finish("error", JSUtils::ObjectOrNullValue(m_Cx, eventObject));
 }
 
 /* How much of |data| ends with a whole character of UTF-8 */
@@ -549,10 +531,17 @@ static bool IsLatin1(const std::string &charset)
            || charset == "windows-1252" || charset == "us-ascii";
 }
 
-JSString *JSHTTP::newString(const char *data, size_t len)
+/* Empty when the engine can't have a string that long */
+v8::Local<v8::String> JSHTTP::newString(const char *data, size_t len)
 {
-    return JSUtils::NewStringWithEncoding(
+    v8::Local<v8::String> str = JSUtils::NewStringWithEncoding(
         m_Cx, data, len, IsLatin1(m_HTTP->getCharset()) ? NULL : "utf8");
+
+    if (len && (str.IsEmpty() || str->Length() == 0)) {
+        return v8::Local<v8::String>();
+    }
+
+    return str;
 }
 
 void JSHTTP::onProgress(size_t offset,
@@ -560,10 +549,11 @@ void JSHTTP::onProgress(size_t offset,
                         HTTP::HTTPData *h,
                         HTTP::DataType type)
 {
-    JS::RootedObject eventObject(m_Cx, JSEvents::CreateEventObject(m_Cx));
+    v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> eventObject = JSEvents::CreateEventObject(m_Cx);
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
-    JS::RootedValue eventValue(m_Cx, eventBuilder.jsval());
-    JS::RootedValue data(m_Cx);
+    v8::Local<v8::Value> eventValue = eventBuilder.jsval();
+    v8::Local<v8::Value> data;
 
     eventBuilder.set("total", static_cast<double>(h->m_ContentLength));
     eventBuilder.set("read", static_cast<double>(offset + len));
@@ -587,18 +577,16 @@ void JSHTTP::onProgress(size_t offset,
                 count = CompleteUTF8(&h->m_Data->data[m_ProgressSent], count);
             }
 
-            data.setString(JS_GetEmptyString(m_Cx));
+            data = v8::String::Empty(m_Cx);
 
             if (count) {
-                JSString *str
+                v8::Local<v8::String> str
                     = this->newString(reinterpret_cast<const char *>(
                                           &h->m_Data->data[m_ProgressSent]),
                                       count);
 
-                if (str) {
-                    data.setString(str);
-                } else {
-                    JS_ClearPendingException(m_Cx);
+                if (!str.IsEmpty()) {
+                    data = str;
                 }
 
                 m_ProgressSent += count;
@@ -608,8 +596,9 @@ void JSHTTP::onProgress(size_t offset,
             break;
         }
         default:
-            data.setObjectOrNull(JSUtils::NewArrayBufferWithCopiedContents(
-                m_Cx, len, &h->m_Data->data[offset]));
+            data = JSUtils::ObjectOrNullValue(
+                m_Cx, JSUtils::NewArrayBufferWithCopiedContents(
+                          m_Cx, len, &h->m_Data->data[offset]));
 
             eventBuilder.set("type", "binary");
             break;
@@ -617,26 +606,25 @@ void JSHTTP::onProgress(size_t offset,
 
     eventBuilder.set("data", data);
 
-    ClassMapperWithEvents<JSHTTP>::fireJSEvent("progress", &eventValue);
+    ClassMapperWithEvents<JSHTTP>::fireJSEvent("progress", eventValue);
 }
 
 /* The names in lower case. A header that came several times : "a, b" */
-JSObject *JSHTTP::headersToJSObject()
+v8::Local<v8::Object> JSHTTP::headersToJSObject()
 {
-    JS::RootedObject obj(m_Cx, JS_NewPlainObject(m_Cx));
+    v8::Local<v8::Object> obj = JSUtils::NewObject(m_Cx);
 
-    if (!obj) {
-        return nullptr;
+    if (obj.IsEmpty()) {
+        return obj;
     }
 
     for (const auto &field : m_HTTP->headers().fields()) {
-        JS::RootedString jstr(m_Cx, JS_NewStringCopyN(m_Cx, field.value.c_str(),
-                                                      field.value.size()));
+        v8::Local<v8::String> jstr = JSUtils::NewStringLatin1(
+            m_Cx, field.value.c_str(), field.value.size());
 
-        if (!jstr
-            || !JS_DefineProperty(m_Cx, obj, field.name.c_str(), jstr,
-                                  JSPROP_ENUMERATE)) {
-            JS_ClearPendingException(m_Cx);
+        if (!jstr.IsEmpty()) {
+            JSUtils::DefineProperty(m_Cx, obj, field.name.c_str(), jstr,
+                                    JSPROP_ENUMERATE);
         }
     }
 
@@ -645,37 +633,39 @@ JSObject *JSHTTP::headersToJSObject()
 
 void JSHTTP::onHeader()
 {
-    JS::RootedObject eventObject(m_Cx, JSEvents::CreateEventObject(m_Cx));
+    v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> eventObject = JSEvents::CreateEventObject(m_Cx);
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
-    JS::RootedValue eventValue(m_Cx, eventBuilder.jsval());
+    v8::Local<v8::Value> eventValue = eventBuilder.jsval();
 
-    JS::RootedValue headersVal(
-        m_Cx, JS::ObjectOrNullValue(this->headersToJSObject()));
+    v8::Local<v8::Value> headersVal
+        = JSUtils::ObjectOrNullValue(m_Cx, this->headersToJSObject());
 
     m_ProgressSent = 0;
 
     eventBuilder.set("headers", headersVal);
     eventBuilder.set("statusCode", m_HTTP->getStatusCode());
 
-    ClassMapperWithEvents<JSHTTP>::fireJSEvent("headers", &eventValue);
+    ClassMapperWithEvents<JSHTTP>::fireJSEvent("headers", eventValue);
 }
 
 void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 {
-    JS::RootedObject eventObject(m_Cx, JSEvents::CreateEventObject(m_Cx));
+    v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> eventObject = JSEvents::CreateEventObject(m_Cx);
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
-    JS::RootedValue eventValue(m_Cx, eventBuilder.jsval());
-    JS::RootedValue jsdata(m_Cx);
+    v8::Local<v8::Value> eventValue = eventBuilder.jsval();
+    v8::Local<v8::Value> jsdata;
 
-    JS::RootedValue headersVal(
-        m_Cx, JS::ObjectOrNullValue(this->headersToJSObject()));
+    v8::Local<v8::Value> headersVal
+        = JSUtils::ObjectOrNullValue(m_Cx, this->headersToJSObject());
 
     eventBuilder.set("headers", headersVal);
     eventBuilder.set("statusCode", h->m_StatusCode);
 
     if (h->m_Data == NULL || h->m_Data->used == 0) {
-        eventBuilder.set("data", JS::NullHandleValue);
-        eventBuilder.set("type", JS::NullHandleValue);
+        eventBuilder.set("data", v8::Null(m_Cx));
+        eventBuilder.set("type", v8::Null(m_Cx));
 
         this->finish("response", eventValue);
 
@@ -693,27 +683,24 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
     switch (type) {
         case HTTP::DATA_STRING:
         case HTTP::DATA_JSON: {
-            JS::RootedString str(m_Cx, this->newString(body, len));
+            v8::Local<v8::String> str = this->newString(body, len);
 
-            if (!str) {
+            if (str.IsEmpty()) {
                 /* Too big for a string : the bytes are given instead */
-                JS_ClearPendingException(m_Cx);
                 break;
             }
 
             name = "string";
-            jsdata.setString(str);
+            jsdata = str;
 
             if (type == HTTP::DATA_JSON) {
-                JS::RootedValue parsed(m_Cx);
+                v8::Local<v8::Value> parsed;
 
-                if (JS_ParseJSON(m_Cx, str, &parsed)) {
+                if (JSUtils::ParseJSON(m_Cx, str, &parsed)) {
                     name = "json";
-                    jsdata.set(parsed);
-                } else {
-                    /* Not JSON whatever its type says : it stays a string */
-                    JS_ClearPendingException(m_Cx);
+                    jsdata = parsed;
                 }
+                /* Not JSON whatever its type says : it stays a string */
             }
             break;
         }
@@ -723,12 +710,12 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 
             /* Bytes that aren't an image stay bytes */
             if (nimg) {
-                JS::RootedObject imgObj(m_Cx,
-                                        JSImage::BuildImageObject(m_Cx, nimg));
+                v8::Local<v8::Object> imgObj
+                    = JSImage::BuildImageObject(m_Cx, nimg);
 
-                if (imgObj) {
+                if (!imgObj.IsEmpty()) {
                     name = "image";
-                    jsdata.setObject(*imgObj);
+                    jsdata = imgObj;
                 }
             }
             break;
@@ -738,9 +725,9 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
             break;
     }
 
-    if (jsdata.isUndefined()) {
-        jsdata.setObjectOrNull(
-            JSUtils::NewArrayBufferWithCopiedContents(m_Cx, len, body));
+    if (jsdata.IsEmpty()) {
+        jsdata = JSUtils::ObjectOrNullValue(
+            m_Cx, JSUtils::NewArrayBufferWithCopiedContents(m_Cx, len, body));
     }
 
     eventBuilder.set("type", name);
@@ -749,7 +736,7 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
     this->finish("response", eventValue);
 }
 
-JSHTTP::JSHTTP(char *url) : m_JSCallback(JS::NullValue())
+JSHTTP::JSHTTP(char *url)
 {
     m_URL = strdup(url);
 }
@@ -776,7 +763,7 @@ JSFunctionSpec *JSHTTP::ListMethods()
     return funcs;
 }
 
-void JSHTTP::RegisterObject(JSContext *cx)
+void JSHTTP::RegisterObject(v8::Isolate *cx)
 {
     /* TODO : canvas_props */
     JSHTTP::ExposeClass(cx, "HTTP");

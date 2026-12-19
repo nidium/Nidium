@@ -22,7 +22,6 @@
 
 #include <ape_array.h>
 
-struct JSContext;
 
 namespace Nidium {
 namespace IO {

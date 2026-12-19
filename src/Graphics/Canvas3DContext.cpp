@@ -89,7 +89,7 @@ Canvas3DContext::~Canvas3DContext()
 }
 
 Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
-                                 JSContext *cx,
+                                 v8::Isolate *cx,
                                  int width,
                                  int height,
                                  UIInterface *ui,
@@ -114,6 +114,9 @@ Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
     ClampDrawingBuffer(&m_Device.width, &m_Device.height);
 
     this->createFBO(m_Device.width, m_Device.height);
+    /* Its drawing buffer : its colors, and its depth and stencil (eight bytes a pixel) */
+    this->setPixelBytes(static_cast<size_t>(m_Device.width)
+                        * static_cast<size_t>(m_Device.height) * 8);
 }
 
 
@@ -143,6 +146,9 @@ void Canvas3DContext::setSize(float width, float height, bool redraw)
     ClampDrawingBuffer(&m_Device.width, &m_Device.height);
 
     this->createFBO(m_Device.width, m_Device.height);
+    /* Its drawing buffer : its colors, and its depth and stencil (eight bytes a pixel) */
+    this->setPixelBytes(static_cast<size_t>(m_Device.width)
+                        * static_cast<size_t>(m_Device.height) * 8);
 }
 
 void Canvas3DContext::setScale(double x, double y, double px, double py)

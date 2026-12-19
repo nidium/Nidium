@@ -40,23 +40,22 @@ public:
 
     /*
         Stop every thread started by the current one. Must be called before its
-        JSContext is destroyed, it's the parent of the ones of the threads.
+        v8::Isolate is destroyed, it's the parent of the ones of the threads.
     */
     static void StopAll();
 
-    static void RegisterObject(JSContext *cx);
-    void onComplete(JS::HandleValue vp);
+    static void RegisterObject(v8::Isolate *cx);
+    void onComplete(v8::Local<v8::Value> vp);
     void onMessage(const Nidium::Core::SharedMessages::Message &msg) override;
     void onMessageLost(const Nidium::Core::SharedMessages::Message &msg) override;
-    static JSThread *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSThread *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
     static JSFunctionSpec *ListMethods();
 
     // Source of the function to execute
     std::string m_JsFunction;
-    JSRuntime *m_ParentRuntime;
     // Context of the thread. m_JsCxLock must be held by the other threads
-    JSContext *m_JsCx;
+    v8::Isolate *m_JsCx;
     std::mutex m_JsCxLock;
     NidiumJS *m_Njs;
     struct

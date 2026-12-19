@@ -47,7 +47,7 @@ protected:
     NIDIUM_DECL_JSCALL(end);
 
 private:
-    bool setHeaderValue(JSContext *cx, const char *name, JS::HandleValue val);
+    bool setHeaderValue(v8::Isolate *cx, const char *name, v8::Local<v8::Value> val);
 };
 // }}}
 
@@ -84,9 +84,9 @@ class JSHTTPServer
     , public Net::HTTPServer
 {
 public:
-    static JSHTTPServer *Constructor(JSContext *cx,
-                                     JS::CallArgs &args,
-                                     JS::HandleObject obj);
+    static JSHTTPServer *Constructor(v8::Isolate *cx,
+                                     JSCallArgs &args,
+                                     v8::Local<v8::Object> obj);
 
     JSHTTPServer(uint16_t port, const char *ip = "0.0.0.0");
     virtual ~JSHTTPServer();
@@ -102,7 +102,7 @@ public:
     virtual bool onRequest(Net::HTTPClientConnection *client) override;
 
     static JSFunctionSpec *ListMethods();
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
 protected:
     NIDIUM_DECL_JSCALL(stop);

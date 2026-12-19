@@ -4,17 +4,17 @@ What `CLAUDE.md` doesn't say about the build. Packages, releases and the CI are 
 in [platforms.md](platforms.md), the versions of the dependencies in [dependencies.md](dependencies.md).
 
 CMake only (3.25+, with Ninja): no other repository, no `PYTHONPATH`. `src/libapenetwork` is a git submodule.
-On macOS this needs Xcode, `cmake`, `ninja`, `python3`, `rust` and `cbindgen`.
+On macOS this needs Xcode, `cmake`, `ninja`, `python3`, `git` and `rust` (and `llvm-ar`, of an LLVM, for iOS).
 
 ```sh
 cmake --preset release            # build/release, also downloads and builds the dependencies (once, ~4 min on 18 cores)
 cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
-- Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server` (no frontend, so no
+- Presets: `release` (RelWithDebInfo, `bin/`), `debug` (debug V8, `bin-debug/`), `server` (no frontend, so no
   graphical dependency), `sanitize` and `sanitize-frontend` (see [tests.md](tests.md)), `ios-sim` and `ios` (below). The
   builds are independent, all can be built at any time.
-- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`; `audiounit` on iOS), `NIDIUM_CUBEB_RUST`, `NIDIUM_JS_PBL`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
+- Options: `NIDIUM_FRONTEND`, `NIDIUM_SERVER`, `NIDIUM_AUDIO`, `NIDIUM_AUDIO_BACKEND` (`cubeb`, the default, or `portaudio`; `audiounit` on iOS), `NIDIUM_CUBEB_RUST`, `NIDIUM_WEBGL`, `NIDIUM_WEBGL_ANGLE`, `NIDIUM_WEBGPU`, `NIDIUM_METAL`, `NIDIUM_VULKAN`, `NIDIUM_UI_CONSOLE`, `NIDIUM_EMBED`,
   `NIDIUM_GL_DEBUG`, `NIDIUM_SERVER_NO_FORK`, `NIDIUM_SANITIZE`, `NIDIUM_UNIT_TESTS`, `NIDIUM_DEPS_DIR`, `NIDIUM_BIN_DIR`, `NIDIUM_ICU_LOCALES`.
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
@@ -24,11 +24,11 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   built **when cmake configures**, in `build/deps` (shared by all the presets, `NIDIUM_DEPS_DIR`), and used through the
   `dep::<name>` targets. Logs: `build/deps/.log/<name>.log`.
 - A dependency is fetched again when its description or one of its patches changes, and built again when its commands,
-  a dependency or a watched file (`cmake/skia`, `cmake/angle`, `cmake/yoga`, `tools/mozjs`) changes: the stamps in
+  a dependency or a watched file (`cmake/skia`, `cmake/angle`, `cmake/yoga`, `tools/v8`) changes: the stamps in
   `build/deps/.stamp` are hashes of all that, and ninja reruns cmake when one of these files changes. To force a
   dependency: delete its `.stamp/<name>.build` (or `.fetch`) and rerun `cmake --preset ...`.
 - The stamps have the paths of the sources (the scripts of `tools/`): another checkout (a git worktree)
-  configured with the same `NIDIUM_DEPS_DIR` fetches SpiderMonkey again there, which removes what was built for
+  configured with the same `NIDIUM_DEPS_DIR` fetches V8 again there, which removes what was built for
   the first one. Give a second checkout its own directory (the default), or build other commits in place.
 - The frontend finds `src/Embed` relatively to its bundle (`<root>/<dir>/nidium.app`), so the executables must be in a
   directory of the root of the sources, unless `NIDIUM_EMBED` is used: `src/Embed` is then an image in the
@@ -68,9 +68,9 @@ Not for nidium-server (its core is another build). Tried: the `hello` of the tes
 application, how it's signed and run: "iOS" in [platforms.md](platforms.md).
 
 - Only the frontend (`NIDIUM_SERVER=OFF`), with Metal, `NIDIUM_EMBED` (an application of iOS has its files in it),
-  `NIDIUM_JS_PBL` (the engine without JIT, below) and the audio of `AV/AudioUnit.mm` (`audiounit`, see
-  [av.md](av.md)); no SDL (the window will be the one of UIKit), no ctypes (`JS_HAS_CTYPES` isn't defined: nothing
-  loads a library there), no native modules. The configure says so when an option asks for another.
+  V8 without JIT (below) and the audio of `AV/AudioUnit.mm` (`audiounit`, see [av.md](av.md)); no SDL (the window
+  is the one of UIKit), no ctypes (`NIDIUM_CTYPES` isn't defined: nothing loads a library there, and there is no
+  libffi), and the native modules are linked into the application (`NIDIUM_MODULES`). The configure says so when an option asks for another.
 - The compiler of the dependencies is a script in `<deps>/.toolchain` (`cc`, `c++`) that gives the target
   (`arm64-apple-ios18.0[-simulator]`) and the SDK to the clang of Xcode: autoconf, make, CMake and the cc crate of
   Rust use it, and nothing is put in `CFLAGS`, which what a build makes for itself (a tool of ICU, the build
@@ -83,19 +83,9 @@ application, how it's signed and run: "iOS" in [platforms.md](platforms.md).
   version of the rustc of the PATH> --profile minimal --target aarch64-apple-ios --target aarch64-apple-ios-sim`
   (the configure says it when it's missing); the bin directory of that toolchain is put first in the `PATH` of the
   dependencies (`NIDIUM_DEPS_PATH`, which only the keys of iOS have).
-- SpiderMonkey: `--target=aarch64-apple-ios[-sim]` (its configure knows iOS: `XP_IOS`), `--with-ios-sdk`,
-  `--enable-ios-target`, `--disable-ctypes`, given by `NIDIUM_MOZJS_OPTIONS` to `tools/mozjs/build.sh`. Its JS shell
-  is still built (`libmozglue.a` is made of the objects it links): `patch/mozilla_ios.patch` takes `system()` out
-  of it, and turns off on iOS the write protection of the code a JIT makes (`has_apple_fast_wx`), which calls the
-  `be_memory_inline_jit_restrict_*` of BrowserEngineKit (for the browsers that have its entitlement) and wouldn't
-  link: an engine without JIT writes no code to run.
-- The helper threads of the engine are nidium's (`HelperThreadPool` in `NidiumJS.cpp`, given with
-  `JS::SetHelperThreadTaskCallback()`), on every platform: the pool of the engine asks for a stack of 2 MB minus
-  8 KB, which iOS refuses on a device (a stack is a whole number of its pages, of 16 KB; the simulator takes it),
-  and the engine crashed when it started. As Gecko does, which never uses that pool.
-- `NIDIUM_JS_PBL` (always on iOS, possible elsewhere as another build of the engine, `release-pbl`): the engine
-  without JIT, with its portable baseline interpreter (`--enable-portable-baseline-interp`), which runs the inline
-  caches of CacheIR without making code. `NidiumJS` switches it on
-  (`JSJITCOMPILER_PORTABLE_BASELINE_ENABLE`), `NIDIUM_NO_PBL=1` leaves everything to the interpreter.
+- V8: `tools/v8/build.sh ios` (`ios-sim` for the simulator), its own build files with `target_os = "ios"`: without
+  JIT, without WebAssembly, without pointer compression nor the cage of its C++ heap (see
+  [bindings.md](bindings.md)). It needs the `llvm-ar` of an LLVM, and the tools it runs on the Mac (`mksnapshot`,
+  `torque`) are linked by the linker of Xcode.
 - `NIDIUM_EMBED` packs `src/Embed` with `tools/dir2nvfs.py`, which builds nothing.
 

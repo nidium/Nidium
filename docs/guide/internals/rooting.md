@@ -1,210 +1,84 @@
 ---
-title: JSAPI Rooting Howto
-description: "JavaScript rooting API - nidium"
+title: Handles and lifetime
+description: "What native code keeps of JavaScript, with V8 - nidium"
 ---
 
-# JSAPI Rooting Howto
+# Handles and lifetime
 
-Rooting remains the hardest part to handle when using JSAPI though the rules are pretty simple.
+The engine of nidium is V8. What C++ holds of JavaScript is always a handle: the collector moves objects and frees
+what nothing reaches, so native code never keeps a raw pointer to a JS value. There are three kinds of handles,
+by how long they live.
 
-There are two main rooting things :
+## On the stack: `v8::Local<T>`
 
-* Values created on the **Stack** (short lived on the C++ scope)
-* Values living on the **Heap** (long lived on the C++ scope)
-
-## Stack
-This is the simplest form of rooting yet it's the most verbose.
-There are 4 kinds of "type" of GC things :
-
-### JS::Value / JSObject (and so on)
-
-Those are unboxed values and not rooted. They are usually returned by a function call (e.g. JS_NewObject).
-
-### JS::Rooted<T>
-
-Those are used in order to root a value or object returned by a JSAPI call (or any call). JSAPI always returns unboxed values (non rooted). This is needed if you need to call JSAPI with a value or object as argument.
+A `v8::Local<v8::Object>` (or `v8::String`, `v8::Value`...) lives as long as the `v8::HandleScope` it was made in. A
+native called from JavaScript has the scope of its call, a callback of the event loop has the one of the turn of
+the loop: neither opens one. A loop that makes handles at each step opens its own scope inside, or they pile up
+until the call returns.
 
 ```cpp
-JS::RootedObject obj(cx, JS_NewObject(cx, nullptr, JS::NullPtr(), JS::NullPtr()));
-```
-
-### JS::Handle<T>
-
-Those are boxed version of JS::Value, JSObject, etc... They must be used as the input of a function argument. They ensure that you're not calling a function with a non rooted thing at compile time. Whenever you create a method that takes a JS::Value/JSObject (or any GC thing) as argument input. **Use this**. A JS::Rooted<t> automatically convert to this type when needed.
-
-```cpp
-void foobar(JS::HandleObject obj)
+bool MyClass::JS_names(v8::Isolate *cx, JSCallArgs &args)
 {
-  // you can use obj without rooting it. (You can call into JSAPI directly with it)
-}
+    v8::Local<v8::Array> list = JSUtils::NewArray(cx, m_Names.size());
 
-JS::RootedObject obj(cx, JS_NewObject(cx, nullptr, JS::NullPtr(), JS::NullPtr()));
-foobar(obj);
-```
+    for (uint32_t i = 0; i < m_Names.size(); i++) {
+        v8::HandleScope scope(cx);      // the string of each step goes with it
+        v8::Local<v8::String> name = JSUtils::NewString(cx, m_Names[i].c_str());
 
-### JS::MutableHandle<T>
-
-Used as output parameter of a function call. This is the mutable version of ```JS::Handle<T>```.
-
-```cpp
-bool foobar(JS::HandleObject obj, JS::MutableHandleValue out)
-{
-  out.setInt32(42);
-  return true;
-}
-
-JS::RootedObject obj(cx, JS_NewObject(cx, nullptr, JS::NullPtr(), JS::NullPtr()));
-JS::RootedValue out(cx);
-foobar(obj, &out);
-```
-
-*TODO: AutoRooter explanation (for Array)*
-
-Rules :
-
-- Never create a method or function that take an ***unboxed*** value/object as argument.
-- Always return an ***unboxed*** value/object from a function/method.
-
-## Heap
-
-This is the most difficult one. How to root a long lived JS thing.  
-It often happen that we need to keep a reference to a JS thing (be it JSObject or JS::Value) that is invisible to the JS user land.
-
-Example :
-
-```javascript
-function run() {
-    var socket = new Socket("0.0.0.0", 8000).listen();
-    socket.onaccept = function(client) {
-        client.write("Hello");
+        if (name.IsEmpty() || !list->Set(cx->GetCurrentContext(), i, name).FromMaybe(false)) {
+            return false;
+        }
     }
-}
 
-run();
+    args.rval().setObject(list);
+
+    return true;
+}
 ```
 
-Here, after the end of the ```run()``` function, the Javascript thing that ```socket``` became unreachable and tell the GC to recollect its memory. It has no way to know by itself that the ```onaccept``` callback can be called later by a persistant state the engine is not aware of (in that case, a listening socket).
+An empty `Local` is not `undefined`: given to V8, it crashes the process. A value that may be read before it's set
+starts as `v8::Undefined(cx)`. What V8 gives back as a `MaybeLocal` is empty when an exception was thrown: check it
+(`ToLocal()`) and return `false`.
 
-We thus need to tell the engine that ```socket``` is still reachable and alive in our C++ code, and we have multiple way to achieve this fate.
+## In a native object: `JSHeap<T>`
 
-Since you're not allowed to store an unboxed value/object on the heap, there are two way to keep a reference to  JS::Value/JSObject/JSWhatever on the Heap :
-
-### JS::Heap<T>
-
-This are boxed value of GC things. But they are ***not rooted***! It's exactly like storing a bare unboxed value/object (though in the correct way).
+A native object that keeps a JS value (a callback, the JS object of a child) keeps a `JSHeap<T>` (a
+`v8::TracedReference`) and visits it in its `jsTrace()`: the value lives as long as the native object is reachable
+from JavaScript, and nothing more.
 
 ```cpp
-class foobar
+class MyClass : public ClassMapper<MyClass>
 {
 public:
-    JS::Heap<JSObject *> m_MyObject;
-}
+    void jsTrace(JSTracer *trc) override
+    {
+        m_Callback.trace(trc);
+    }
 
-JS::RootedObject obj(cx, JS_NewObject(cx, nullptr, JS::NullPtr(), JS::NullPtr()));
-
-foobar *foo = new foobar();
-foo->m_MyObject = obj;
-
-// We now need to somehow root foo.m_MyObject
+private:
+    JSHeap<v8::Function> m_Callback;
+};
 ```
 
-### JS::PersistentRooted<T>
+Nothing has to be done when an object moves. The address of a JS object is never a key: use
+`GetIdentityHash()`, or keep the handle.
 
-This are boxed value of GC things but automatically rooted and unrooted upon deletion (be it through ```delete``` or whatever).
+## A root: `JSPersistent<T>`
 
-```cpp
-class foobar
-{
-public:
-    foobar(JSContext *cx) : m_MyObject(cx) {};
-    JS::PersistentRooted<JSObject *> m_MyObject;
-}
+A `JSPersistent<T>` (a `v8::Global`) keeps its value alive whatever reaches it, until it's reset: for what must
+live without an owner in JavaScript, as the promise of a request that waits for the network. A native object that
+waits for something calls `root()` (a persistent to itself) and `unroot()` when it's done.
 
-JS::RootedObject obj(cx, JS_NewObject(cx, nullptr, JS::NullPtr(), JS::NullPtr()));
+## The native object and its JS object
 
-foobar *foo = new foobar(cx); // We need a cx in order to initialize the JS::PersistentRooted
-foo->m_MyObject = obj;
+The JS object of a native object is bound to a small cell of the C++ heap of V8, which traces the native object
+(its `jsTrace()`) and deletes it when the JS object is collected. `m_Instance`, the JS object of a native one, is
+weak: it reads as empty between the collection and the destructor, so code reached without going through
+JavaScript (a message of another thread, a callback of the loop) checks it. Destructors run on the thread of the
+isolate, in any order: they use no JavaScript and no other native object.
 
-// m_MyObject is rooted and will live as long as ```foo``` lives.
+## Threads
 
-[...]
-delete foo; /* m_MyObject will be deleted along with our object, and m_MyObject will thus be unrooted */
-```
-The guideline from Mozilla, is to use this only when no other choice are possible. Also, Nidium often use the model where we delete the C++ object when the JSObject become unreachable. We would have a circular dependency issue in that case.
-
-### Use of JS_SetReservedSlot
-
-*TODO*
-
-### Use a custom tracer
-
-This is the most interesting way to root things along with JS::Heap.
-Nidium already provides a convenient way to root a JSObject : ```NativeJS::rootObjectUntilShutdown(JSObject *obj)```.
-
-This will keep the object alive until you either call ```NativeJS::unrootObject(JSObject *obj)```, or until Nidium is closed or refreshed.
-
-It internally uses a custom tracer using ```JS_AddExtraGCRootsTracer()``` and a APE hashtable. That is, the address of the given JSObject is used as an Hashtable key. Every time the GC runs, it calls the callback given to ```JS_AddExtraGCRootsTracer``` where Nidium iterate through the Hashtable ans says *this should not be free'd* using ```JS_CallObjectTracer()``` on the stored address (given by ```NativeJS::rootObjectUntilShutdown```).
-In that case, you can also instruct JSAPI to call a custom function given by the JSClass of that JSObject and trace dependents JS::Value or JSObject of that JSObject.
-
-This is very useful when you have an internal object graph. Nidium has an example of this with ```NativeCanvasHandler```. The main canvas (the root canvas named document) is rooted using ```NativeJS::rootObjectUntilShutdown()```. The user can create new canvas and add them to the tree (```Canvas.add(child)```). A canvas can have multiple children, which in turn can have multiple children and so on.  
-A user can move a canvas from one parent to another, remove it, etc... It would be cumbersome to manage the rooting/unrooting of each canvas and their subtree (e.g. you want to unroot each sub canvas of the hierarchy whenever a parent got detached from its own parent).
-
-```
-                +---------------+
-                |               |
-                |  Root canvas  +----> NativeJS::rootObjectUntilShutdown(rootCanvas);
-                |               |
-                ++-------------++
-                 |             |
-                 |             |
-                 |             |
-   +-------------v-+      +----v----------+
-   |               |      |               |
-   |    Child A    |      |    Child B    |
-   |               |      |               |
-   +------+--------+      +----------+----+
-          |                          |
-          |                          |
-+---------v-----+                +---v-----------+
-|               |                |               |
-|    Child C    |                |    Child D    |
-|               |                |               |
-+---------------+                +---------------+
-
-```
-
-Every children (A, B, C, D) are reachable through the root canvas.  
-Whenever the GC kicks in, it calls our custom tracer : [link](https://github.com/nidium/NativeJSCore/blob/de69f3dbb31b55f722cc5c0e040aed907145b2a5/NativeJS.cpp#L462-L483)
-
-The consequence to this, is that JSAPI will not collect this object and call a callback we've defined in the JSClass definition : [link](https://github.com/nidium/NativeStudio/blob/c4078b59de26bc317b5b2251512f696eb199037e/src/NativeJSCanvas.cpp#L110)
-where we in turns iterate over the children of this canvas, and tell the GC to not collect them, etc...
-[link](https://github.com/nidium/NativeStudio/blob/b4f00377ae56d5a4b5b820a3a75cf651a07ef61a/src/NativeJSCanvas.cpp#L1580-L1593)
-
-So what happen if we break a link in the object graph?
-
-```
-                +---------------+
-                |               |
-                |  Root canvas  +----> NativeJS::rootObjectUntilShutdown(rootCanvas);
-                |               |
-                ++--------------+
-                 |
-                 |
-                 |                  +--------------->No parent (orphaned)
-   +-------------v-+                |
-   |               |           +----+----------+
-   |    Child A    |           |               |
-   |               |           |    Child B    |
-   +------+--------+           |               |
-          |                    +----------+----+
-          |                               |
-+---------v-----+                         |
-|               |                     +---v-----------+
-|    Child C    |                     |               |
-|               |                     |    Child D    |
-+---------------+                     |               |
-                                      +---------------+
-```
-
-```Child B``` has no parent (because of a call to ```childb.removeFromParent()``` for instance).
-It's no longer reachable through the Root Canvas, and will never enter our iteration. The GC will then claim the memory of ```Child B``` and then automatically all of its subtree (in that case ```Child D```).
+An isolate belongs to the thread that made it (the main one, a `Thread`, the thread of the audio). A handle of one
+isolate is never used in another: values go from one to the other serialized (`JSUtils::WriteStructuredClone()`,
+`JSTransferable`).

@@ -13,80 +13,112 @@ namespace Binding {
 
 /*
     The JS object of a native one (ClassMapper::m_Instance). It's a weak
-    pointer : the JS object owns the C++ one, and deletes it when it's
-    finalized.
+    handle : the JS object owns the C++ one, which is deleted once the
+    collector found the JS object dead.
 
-    - A compacting collection moves objects : the pointer is updated by
-      ClassMapper::JSObjectMoved().
-    - During an incremental collection, an object found dead still exists
-      until its finalizer runs, possibly several slices later. Reading the
-      pointer then gives null : such an object must not be given back to JS.
-    - Otherwise the read barrier of JS::Heap applies : an object read during
-      an incremental marking is marked.
+    - Between the collection that finds it dead and the one that deletes the
+      native object (the sweeping of the C++ heap, later), reading the handle
+      gives nothing : such an object can't be given back to JS.
+    - setStrong() makes it a root (ClassMapper::root()).
+
+    Only for the thread of its isolate.
 */
 class JSInstancePtr
 {
 public:
     JSInstancePtr() = default;
 
-    JSInstancePtr &operator=(JSObject *obj)
+    void set(v8::Isolate *cx, v8::Local<v8::Object> obj)
     {
-        m_Obj = obj;
+        if (obj.IsEmpty()) {
+            m_Obj.Reset();
+            return;
+        }
+
+        m_Obj.Reset(cx, obj);
+
+        if (!m_Strong) {
+            m_Obj.SetWeak();
+        }
+    }
+
+    void reset()
+    {
+        m_Obj.Reset();
+        m_Strong = false;
+    }
+
+    /* For the isolate of the thread */
+    JSInstancePtr &operator=(v8::Local<v8::Object> obj)
+    {
+        this->set(v8::Isolate::GetCurrent(), obj);
+
         return *this;
     }
 
-    operator JSObject *() const
+    JSInstancePtr &operator=(std::nullptr_t)
+    {
+        m_Obj.Reset();
+
+        return *this;
+    }
+
+    operator v8::Local<v8::Object>() const
     {
         return this->get();
     }
 
-    /* Doesn't use the barriers : can be used during a collection */
+    operator v8::Local<v8::Value>() const
+    {
+        return this->get();
+    }
+
     explicit operator bool() const
     {
-        return m_Obj.unbarrieredGet() != nullptr;
+        return !m_Obj.IsEmpty();
     }
 
-    JSObject *get() const
+    /* An empty handle once the object is dead */
+    v8::Local<v8::Object> get(v8::Isolate *cx) const
     {
-        JSObject *obj = m_Obj.unbarrieredGet();
+        return m_Obj.Get(cx);
+    }
 
-        if (!obj) {
-            return nullptr;
+    v8::Local<v8::Object> get() const
+    {
+        return m_Obj.Get(v8::Isolate::GetCurrent());
+    }
+
+    void setStrong(bool strong)
+    {
+        if (strong == m_Strong) {
+            return;
         }
 
-        if (!JS::RuntimeHeapIsMinorCollecting()) {
-            /* Found dead by a collection in progress, not finalized yet */
-            if (js::gc::EdgeNeedsSweepUnbarriered(&obj)) {
-                return nullptr;
-            }
+        m_Strong = strong;
 
-            /* Moved, and the pointer wasn't updated yet */
-            if (obj != m_Obj.unbarrieredGet()) {
-                m_Obj.unbarrieredSet(obj);
-            }
+        if (m_Obj.IsEmpty()) {
+            return;
         }
 
-        return m_Obj.get();
+        if (strong) {
+            m_Obj.ClearWeak<void>();
+        } else {
+            m_Obj.SetWeak();
+        }
     }
 
-    JSObject *unbarrieredGet() const
+    bool isStrong() const
     {
-        return m_Obj.unbarrieredGet();
-    }
-
-    void unbarrieredSet(JSObject *obj) const
-    {
-        m_Obj.unbarrieredSet(obj);
-    }
-
-    /* To trace it */
-    JS::Heap<JSObject *> &heap()
-    {
-        return m_Obj;
+        return m_Strong;
     }
 
 private:
-    mutable JS::Heap<JSObject *> m_Obj;
+    JSInstancePtr(const JSInstancePtr &) = delete;
+    JSInstancePtr &operator=(const JSInstancePtr &) = delete;
+
+    v8::Global<v8::Object> m_Obj;
+    bool m_Strong = false;
 };
 
 } // namespace Binding

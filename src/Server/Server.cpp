@@ -24,7 +24,7 @@
 
 #include "Core/Utils.h"
 #include "Binding/JSProcess.h"
-#include "Binding/JSModuleLoader.h"
+#include "Binding/NidiumJS.h"
 
 #include "Server/Server.h"
 #include "Server/Context.h"

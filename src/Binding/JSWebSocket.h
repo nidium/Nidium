@@ -25,10 +25,10 @@ public:
                       unsigned short port);
     virtual ~JSWebSocketServer();
     bool start();
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
     void onMessage(const Core::SharedMessages::Message &msg);
-    static JSWebSocketServer *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSWebSocketServer *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
     void forgetClient(JSWebSocketClientConnection *client)
     {
         m_Clients.erase(client);

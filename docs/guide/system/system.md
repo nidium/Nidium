@@ -26,26 +26,25 @@ that an application can see. Files are in [Files and storage](files.md), the net
 
 ## The language
 
-The engine is SpiderMonkey 153 ESR (the one of Firefox 153 ESR): current JavaScript, with what Firefox ships by
-default. Checked to work: classes with private fields and static blocks, `using` and `DisposableStack`, top-level
-`await` in modules, `Temporal`, iterator helpers, the new `Set` methods, `Promise.withResolvers()`/`Promise.try()`,
-`Array.fromAsync()`, `Object.groupBy()`, `RegExp.escape()`, `Uint8Array.fromBase64()`, `Float16Array`,
-`Math.sumPrecise()`, `Error.isError()`, `Intl` (`Intl.Segmenter`, number and date formats),
-`WeakRef`, `FinalizationRegistry`, `WebAssembly`. Not there: decorators (a syntax error), `SharedArrayBuffer`.
+The engine is V8 15.9 (the one of Chrome 159): current JavaScript. Checked to work: classes with private fields and
+static blocks, `using` and `DisposableStack`, top-level `await` in modules, iterator helpers, the new `Set` methods,
+`Promise.withResolvers()`/`Promise.try()`, `Array.fromAsync()`, `Object.groupBy()`, `RegExp.escape()`,
+`Uint8Array.fromBase64()`, `Float16Array`, `Math.sumPrecise()`, `Error.isError()`, the `v` flag of regular
+expressions, `Intl` (`Intl.Segmenter`, number and date formats), `WeakRef`, `FinalizationRegistry`,
+`SharedArrayBuffer`, and `WebAssembly` on macOS and Linux. Not there: `Temporal`, decorators (a syntax error), and
+`WebAssembly` on iOS (it would need to generate machine code).
 
-`Intl` has the data of 25 languages, with their regions and scripts: Arabic, Chinese, Czech, Danish, Dutch,
-English, Finnish, French, German, Hebrew, Hindi, Indonesian, Italian, Japanese, Korean, Norwegian (Bokmål),
-Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese. Another language
-isn't in `Intl.DateTimeFormat.supportedLocalesOf()`, and what is asked in it is formatted in the language of
-the system, as for any language `Intl` doesn't know (its plural rules are then the ones of that language
-too). `Intl.Collator` sorts in every language, and time zones and the boundaries `Intl.Segmenter` finds don't
-depend on that list. A build of nidium chooses its languages (`-DNIDIUM_ICU_LOCALES="en;fr;el"`, or `all`):
-each one is 0.05 to 0.2 MB of the executable.
+`Intl` has the data of about 45 languages, the ones of Chromium on iOS (among them Arabic, Chinese, Czech, Danish,
+Dutch, English, Finnish, French, German, Greek, Hebrew, Hindi, Indonesian, Italian, Japanese, Korean, Norwegian,
+Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese). Another language is
+formatted in the language of the system, as for any language `Intl` doesn't know. `Intl.Segmenter` has no
+dictionary of the words of Chinese: its words are cut at each character.
 
-Differences for code written for nidium before 2026 (SpiderMonkey 45): the Mozilla extensions are gone
-(`for each`, array comprehensions, `toSource()`...), there is no `require()` (see [Modules](#modules)), modules are
-always strict (`--strict`/`-s` now makes the classic scripts strict too; it used to only add warnings), bound functions can't be given to a `Thread`, and native
-modules must be rebuilt.
+Differences for code written for nidium before 2026 (SpiderMonkey 45) and before December 2026 (SpiderMonkey 153):
+the Mozilla extensions are gone (`for each`, array comprehensions, `toSource()`...), there is no `require()` (see
+[Modules](#modules)), modules are always strict (`--strict`/`-s` makes the classic scripts strict too), a function
+inside an object given to a `Thread` throws (a function alone still goes), the text of the error messages and of
+`error.stack` is V8's, and native modules must be rebuilt against V8.
 
 ## Timers and tasks
 
@@ -171,7 +170,7 @@ const db = new DB("private://cache");
 
 A shared library made with `NIDIUM_JS_REGISTER_MODULE()` (a `.dylib` on macOS, a `.so` on Linux) is imported by its
 path: `import { hello } from "./libhello.dylib"`, or `await import(...)`. What it registers is the default export, and
-its properties are named exports. It must be built against this version of nidium and SpiderMonkey.
+its properties are named exports. It must be built against this version of nidium and of its JavaScript engine.
 
 ## Thread
 
@@ -251,8 +250,9 @@ In a standard application these first become `error` and `unhandledrejection` ev
 
 What an application can see of the collector:
 
-- nidium starts a collection every 3 seconds when some JavaScript ran since the last one: the engine doesn't know
-  the memory held by native objects (surfaces, images, buffers), so this releases them in time.
+- The engine knows what the pixels of canvases and images weigh, and collects them when they weigh. What it isn't
+  told about (the buffers and textures of WebGL and WebGPU, connections) is released by a collection nidium starts
+  every 10 seconds when some JavaScript ran since the last one.
 - In the main thread, collections are incremental: slices of 2 ms, one per turn of the loop, so a collection
   doesn't freeze a frame. Threads collect in one go. `NIDIUM_NO_INCREMENTAL_GC=1` makes every collection
   non-incremental (to compare).

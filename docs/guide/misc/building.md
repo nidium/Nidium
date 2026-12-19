@@ -9,10 +9,11 @@ nidium is built with [CMake](https://cmake.org). In order to build it you need a
 
 ## macOS dependencies
 
-Building nidium on macOS (Apple Silicon) requires Xcode, CMake 3.25 or later, Ninja, Python 3, Rust and cbindgen :
+Building nidium on macOS (Apple Silicon) requires Xcode, CMake 3.25 or later, Ninja, Python 3, git and Rust (the
+build of V8 fetches it with git), and LLVM for the builds of iOS (V8 archives with its `llvm-ar`):
 
 ```bash
-$ brew install cmake ninja rust cbindgen
+$ brew install cmake ninja rust llvm
 ```
 
 ## GNU/Linux dependencies
@@ -23,8 +24,7 @@ nidium is built with clang, and was checked on Ubuntu 26.04 (arm64). On a **debi
 $ apt-get install build-essential clang lld llvm libclang-dev cmake ninja-build python3 pkg-config git curl m4 rustc cargo \
     libgtk-3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
     libxkbcommon-dev libwayland-dev libdecor-0-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-dev \
-    libdrm-dev libgbm-dev libasound2-dev libpulse-dev
-$ cargo install cbindgen
+    libdrm-dev libgbm-dev libasound2-dev libpulse-dev libffi-dev
 $ export CC=clang CXX=clang++ PATH=$HOME/.cargo/bin:$PATH
 ```
 

@@ -6,7 +6,7 @@ nidium is an ongoing effort for a general purpose rendering engine to create app
 
 nidium helps you create graphical software with Javascript. It's **not** a NodeJS, QT, Chromium, or WebKit derivative. It has been designed from scratch and has a small codebase written in C++.
 
-It leverages the combination of **Skia** Graphics from Google, and Mozilla's JavaScript Engine (**SpiderMonkey**) together with many more awesome libraries.
+It leverages the combination of **Skia** Graphics and the **V8** JavaScript engine, both from Google, together with many more awesome libraries.
 
 It supports various common and well known APIs such as:
 
@@ -36,7 +36,6 @@ We're not trying to copy the Web. Think of it as a sandbox where you can quickly
 
 Also, nidium aims to target a large spectrum of devices and our short term goal is to run it on low-power devices (mobile, rpi, ...)
 
-By the way, it uses SpiderMonkey as its JavaScript engine, and we believe that Mozilla needs some love too!
 
 ## Work in progress
 
@@ -62,10 +61,10 @@ nidium uses its own high-performance library ([libapenetwork](https://github.com
 
 nidium is built with [CMake](https://cmake.org). `src/libapenetwork` is a git submodule, clone with `--recursive`.
 
-On macOS (Apple Silicon) you need Xcode, CMake 3.25 or later, Ninja, Python 3, Rust and cbindgen (both used by SpiderMonkey):
+On macOS (Apple Silicon) you need Xcode, CMake 3.25 or later, Ninja, Python 3, git and Rust (and LLVM, for iOS):
 
 ```
-$ brew install cmake ninja rust cbindgen
+$ brew install cmake ninja rust llvm
 $ git clone --recursive https://github.com/nidium/Nidium.git
 $ cd Nidium
 $ cmake --preset release
@@ -81,7 +80,7 @@ The log of each dependency is in `build/deps/.log`. `cmake --build` then builds 
 | Preset | | Executables |
 |---|---|---|
 | `release` | Optimized, with symbols | `bin/` |
-| `debug` | Debug build, with a debug build of SpiderMonkey | `bin-debug/` |
+| `debug` | Debug build, with a debug build of V8 (the checks of its API) | `bin-debug/` |
 | `server` | `nidium-server` alone, without the graphical dependencies | `bin/` |
 
 Options (`cmake --preset release -DNIDIUM_EMBED=ON`):

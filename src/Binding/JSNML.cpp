@@ -10,22 +10,22 @@
 namespace Nidium {
 namespace Binding {
 
-bool JSNML::JSStatic_parse(JSContext *cx, JS::CallArgs &args)
+bool JSNML::JSStatic_parse(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "parse() first argument must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "parse() first argument must be a string");
         return false;
     }
 
     JSAutoByteString str;
 
-    str.encodeUtf8(cx, JS::RootedString(cx, args[0].toString()));
+    str.encodeUtf8(cx, args[0].As<v8::String>());
 
-    JS::RootedObject tree(cx, Frontend::NML::BuildLST(cx, str.ptr()));
+    v8::Local<v8::Object> tree = Frontend::NML::BuildLST(cx, str.ptr());
 
     // NML::BuildLST() may throw an exception is case of multiple
     // properties defined with the same name.
-    if (JS_IsExceptionPending(cx)) {
+    if (JSUtils::IsExceptionPending(cx)) {
         return false;
     }
 
@@ -45,7 +45,7 @@ JSFunctionSpec *JSNML::ListStaticMethods()
 }
 
 
-void JSNML::RegisterObject(JSContext *cx)
+void JSNML::RegisterObject(v8::Isolate *cx)
 {
     JSNML::ExposeClass<0>(cx, "NML");
 }

@@ -128,8 +128,8 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   `begin()`. `layout(width)` does nothing for the width it already has, so call it before reading any geometry
   (the measure function may have laid it out for another width since).
 - On macOS the boundaries (lines, words, graphemes) come from CoreFoundation (`SK_UNICODE_APPLE_IMPLEMENTATION`)
-  and only the bidi files of ICU are compiled, from the sources that come with SpiderMonkey: the SDK has no ICU
-  headers, and the data of the ICU of SpiderMonkey has no break rules. The patch: Skia created a
+  and only the bidi files of ICU are compiled, from the sources that come with V8 (with a suffix on their names,
+  V8 has a whole ICU of its own): the SDK has no ICU headers. The patch: Skia created a
   `CFStringTokenizer` for each paragraph, which loads these rules each time (20 us, three quarters of the layout
   of a short text); each thread now keeps one per kind of boundary.
 - The fonts are one `FontCollection` for all the paragraphs (`Paragraph::Fonts()`): the ones loaded with
@@ -138,8 +138,7 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   without a default each character would get the font the system finds for it alone.
 - On Linux they come from the ICU of the system (`SkUnicodes::ICU`), which `cmake/skia/SkUnicode_icu_runtime_linux.cpp`
   loads when the first paragraph is made (`libicuuc.so`, or the library of a version, and the symbols with
-  their suffix): the ICU of SpiderMonkey has no break iterators (it segments with ICU4X). The headers are the
-  ones that come with SpiderMonkey, for the types only. Nothing is linked to the system's, so the two never mix.
+  their suffix). The headers are the ones that come with V8, for the types only. Nothing is linked to the system's, so the two never mix.
 
 ## Paths, strokes, state
 

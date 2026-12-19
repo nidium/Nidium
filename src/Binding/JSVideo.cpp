@@ -32,7 +32,7 @@ using Nidium::Interface::SystemInterface;
 namespace Nidium {
 namespace Binding {
 
-JSVideo::JSVideo(Canvas2DContext *canvasCtx, JSContext *cx)
+JSVideo::JSVideo(Canvas2DContext *canvasCtx, v8::Isolate *cx)
     : m_CanvasCtx(canvasCtx)
 {
     m_Video = new Video((ape_global *)NidiumJS::GetContextPrivate(cx));
@@ -55,8 +55,14 @@ void JSVideo::onSourceMessage(const SharedMessages::Message &msg)
             this->setSize(m_Width, m_Height);
             break;
         case SOURCE_EVENT_READY:
+            m_Opening = false;
+            break;
         case SOURCE_EVENT_ERROR:
             m_Opening = false;
+            m_Seeking = false;
+            break;
+        case SOURCE_EVENT_SEEK:
+            m_Seeking = m_Video->seekPending();
             break;
         default:
             break;
@@ -66,17 +72,30 @@ void JSVideo::onSourceMessage(const SharedMessages::Message &msg)
 }
 
 /*
-    A video that plays, or that is being opened, lives without anybody
-    referring to it : its events are waited for. One that is paused or
+    A video that plays, that is being opened or that seeks, lives without
+    anybody referring to it : its events are waited for. One that is paused or
     stopped is collected, with its canvas, when nothing refers to it.
 */
 void JSVideo::updateRoot()
 {
-    if (m_Opening || m_Video->m_Playing) {
+    if (m_Opening || m_Seeking || m_Video->m_Playing) {
         this->root();
     } else {
         this->unroot();
     }
+}
+
+bool JSVideo::JSSetter_position(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    if (!JSAVSourceBase::JSSetter__position(cx, vp)) {
+        return false;
+    }
+
+    /* Its "seek" event is waited for, also when nothing refers to it */
+    m_Seeking = m_Video->seekPending();
+    this->updateRoot();
+
+    return true;
 }
 
 /* The size of what the video draws on, in the units of its context */
@@ -113,7 +132,7 @@ void JSVideo::FrameCallback(AVFrame *frame, void *custom)
 void JSVideo::frameCallback(AVFrame *avFrame)
 {
     SkiaContext *surface = m_CanvasCtx->getSkiaContext();
-    JSContext *cx        = m_Cx;
+    v8::Isolate *cx        = m_Cx;
     float canvasWidth, canvasHeight;
 
     if (!surface) {
@@ -143,16 +162,16 @@ void JSVideo::frameCallback(AVFrame *avFrame)
             SkSamplingOptions(SkFilterMode::kLinear), &paint);
     }
 
-    JS::RootedValue onframe(cx);
-    JS::RootedObject vobj(cx, this->getJSObject());
-    JS::RootedObject evObj(cx);
+    v8::Local<v8::Value> onframe;
+    v8::Local<v8::Object> vobj = this->getJSObject();
+    v8::Local<v8::Object> evObj;
 
     evObj = JSEvents::CreateEventObject(cx);
     JSObjectBuilder ev(cx, evObj);
     ev.set("video", vobj);
-    JS::RootedValue evjsval(cx, ev.jsval());
+    v8::Local<v8::Value> evjsval = ev.jsval();
 
-    this->fireJSEvent("frame", &evjsval);
+    this->fireJSEvent("frame", evjsval);
 }
 
 void JSVideo::setSize(int width, int height)
@@ -209,7 +228,7 @@ void JSVideo::setSize(int width, int height)
     m_Video->setSize(width, height);
 }
 
-bool JSVideo::JS_getAudioNode(JSContext *cx, JS::CallArgs &args)
+bool JSVideo::JS_getAudioNode(v8::Isolate *cx, JSCallArgs &args)
 {
     JSAudioContext *jaudio = JSAudioContext::GetContext();
     if (!jaudio) {
@@ -217,7 +236,7 @@ bool JSVideo::JS_getAudioNode(JSContext *cx, JS::CallArgs &args)
     }
 
     if (this->m_AudioNode != nullptr) {
-        JS::RootedObject retObj(cx, this->m_AudioNode->getJSObject());
+        v8::Local<v8::Object> retObj = this->m_AudioNode->getJSObject();
         args.rval().setObjectOrNull(retObj);
         return true;
     }
@@ -244,7 +263,7 @@ void JSVideo::JS_prevFrame()
     this->m_Video->prevFrame();
 }
 
-bool JSVideo::JS_frameAt(JSContext *cx, JS::CallArgs &args)
+bool JSVideo::JS_frameAt(v8::Isolate *cx, JSCallArgs &args)
 {
     double time;
     bool keyframe = false;
@@ -258,28 +277,28 @@ bool JSVideo::JS_frameAt(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSVideo::JS_setSize(JSContext *cx, JS::CallArgs &args)
+bool JSVideo::JS_setSize(v8::Isolate *cx, JSCallArgs &args)
 {
     uint32_t width, height;
 
-    JS::RootedValue jwidth(cx, args[0]);
-    JS::RootedValue jheight(cx, args[1]);
+    v8::Local<v8::Value> jwidth = args[0];
+    v8::Local<v8::Value> jheight = args[1];
 
-    if (jwidth.isString()) {
+    if (jwidth->IsString()) {
         width = -1;
-    } else if (jwidth.isNumber()) {
-        JS::ToUint32(cx, jwidth, &width);
+    } else if (jwidth->IsNumber()) {
+        JSUtils::ToUint32(cx, jwidth, &width);
     } else {
-        JS_ReportErrorUTF8(cx, "Wrong argument type for width");
+        JSUtils::ReportError(cx, "Wrong argument type for width");
         return false;
     }
 
-    if (jheight.isString()) {
+    if (jheight->IsString()) {
         height = -1;
-    } else if (jheight.isNumber()) {
-        JS::ToUint32(cx, jheight, &height);
+    } else if (jheight->IsNumber()) {
+        JSUtils::ToUint32(cx, jheight, &height);
     } else {
-        JS_ReportErrorUTF8(cx, "Wrong argument type for height");
+        JSUtils::ReportError(cx, "Wrong argument type for height");
         return false;
     }
 
@@ -288,15 +307,15 @@ bool JSVideo::JS_setSize(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSVideo::JSGetter_canvas(JSContext *cx, JS::MutableHandleValue vp)
+bool JSVideo::JSGetter_canvas(v8::Isolate *cx, JSRval vp)
 {
-    JS::RootedObject canvasObj(cx, this->m_CanvasCtx->getJSObject());
+    v8::Local<v8::Object> canvasObj = this->m_CanvasCtx->getJSObject();
     vp.setObjectOrNull(canvasObj);
 
     return true;
 }
 
-bool JSVideo::JSGetter_width(JSContext *cx, JS::MutableHandleValue vp)
+bool JSVideo::JSGetter_width(v8::Isolate *cx, JSRval vp)
 {
     if (m_Video->m_CodecCtx) {
         vp.setInt32(m_Video->m_CodecCtx->width);
@@ -307,7 +326,7 @@ bool JSVideo::JSGetter_width(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSVideo::JSGetter_height(JSContext *cx, JS::MutableHandleValue vp)
+bool JSVideo::JSGetter_height(v8::Isolate *cx, JSRval vp)
 {
     if (m_Video->m_CodecCtx) {
         vp.setInt32(this->m_Video->m_CodecCtx->height);
@@ -318,44 +337,44 @@ bool JSVideo::JSGetter_height(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSVideo::JSGetter_shownFrames(JSContext *cx, JS::MutableHandleValue vp)
+bool JSVideo::JSGetter_shownFrames(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_Video->m_ShownFrames.load());
 
     return true;
 }
 
-bool JSVideo::JSGetter_droppedFrames(JSContext *cx, JS::MutableHandleValue vp)
+bool JSVideo::JSGetter_droppedFrames(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_Video->m_DroppedFrames.load());
 
     return true;
 }
 
-JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
-                              JS::HandleObject obj)
+JSVideo *JSVideo::Constructor(v8::Isolate *cx, JSCallArgs &args,
+                              v8::Local<v8::Object> obj)
 {
-    JS::RootedObject canvas(cx);
+    v8::Local<v8::Object> canvas;
     if (!ConvertArgs(cx, args, 1, &canvas)) {
         return nullptr;
     }
 
     JSCanvas *jscanvas = JSCanvas::GetInstance(canvas);
     if (!jscanvas) {
-        JS_ReportErrorUTF8(cx, "Video constructor argument must be Canvas");
+        JSUtils::ReportError(cx, "Video constructor argument must be Canvas");
         return nullptr;
     }
 
     CanvasHandler *handler = jscanvas->getHandler();
 
     if (!handler) {
-        JS_ReportErrorUTF8(cx, "Video constructor argument must be Canvas");
+        JSUtils::ReportError(cx, "Video constructor argument must be Canvas");
         return nullptr;
     }
 
     CanvasContext *ncc = handler->getContext();
     if (ncc == NULL || ncc->m_Mode != CanvasContext::CONTEXT_2D) {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx,
             "Invalid canvas context. Did you called canvas.getContext('2d') ?");
         return nullptr;
@@ -367,7 +386,7 @@ JSVideo *JSVideo::Constructor(JSContext *cx, JS::CallArgs &args,
     return vid;
 }
 
-bool JSVideo::JS_open(JSContext *cx, JS::CallArgs &args)
+bool JSVideo::JS_open(v8::Isolate *cx, JSCallArgs &args)
 {
     // Opening closes the current video, which deletes its audio source :
     // the node of the previous one can't be used anymore
@@ -385,7 +404,7 @@ bool JSVideo::JS_open(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSVideo::JS_play(JSContext *cx, JS::CallArgs &args)
+bool JSVideo::JS_play(v8::Isolate *cx, JSCallArgs &args)
 {
     bool ok = JSAVSourceBase::JS__play(cx, args);
 
@@ -395,7 +414,7 @@ bool JSVideo::JS_play(JSContext *cx, JS::CallArgs &args)
     return ok;
 }
 
-bool JSVideo::JS_close(JSContext *cx, JS::CallArgs &args)
+bool JSVideo::JS_close(v8::Isolate *cx, JSCallArgs &args)
 {
     // The audio node needs to be released too
     delete m_AudioNode;
@@ -404,6 +423,7 @@ bool JSVideo::JS_close(JSContext *cx, JS::CallArgs &args)
     bool ok = JSAVSourceBase::JS__close(cx, args);
 
     m_Opening = false;
+    m_Seeking = false;
     this->updateRoot();
 
     return ok;
@@ -453,12 +473,12 @@ JSVideo::~JSVideo()
     delete m_Video;
 }
 
-void JSVideo::RegisterObject(JSContext *cx)
+void JSVideo::RegisterObject(v8::Isolate *cx)
 {
     JSVideo::ExposeClass<1>(cx, "Video");
 }
 
-void JSVideo::RegisterAllObjects(JSContext *cx)
+void JSVideo::RegisterAllObjects(v8::Isolate *cx)
 {
     JSVideo::RegisterObject(cx);
     JSAudioNodeSourceVideo::RegisterObject(cx);

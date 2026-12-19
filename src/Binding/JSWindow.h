@@ -35,19 +35,22 @@ public:
 
     static JSClass *GetJSClass();
 
-    static inline JSWindow *GetInstance(JSObject *obj,
-        JSContext *cx = nullptr)
+    static inline JSWindow *GetInstance(v8::Local<v8::Object> obj,
+        v8::Isolate *cx = nullptr)
     {
         return ClassMapper<JSWindow>::GetInstanceSingleton();
     }
 
-    static inline JSWindow *GetInstanceUnsafe(JS::HandleObject obj,
-        JSContext *cx = nullptr)
+    /* The window is the global object : not an object of its class */
+    static constexpr bool kInstanceOfContext = true;
+
+    static inline JSWindow *GetInstanceUnsafe(v8::Local<v8::Object> obj,
+        v8::Isolate *cx = nullptr)
     {
         return GetInstance(obj, cx);
     }
 
-    void onReady(JS::HandleObject layout);
+    void onReady(v8::Local<v8::Object> layout);
     void onLoaded();
     bool onClose();
     void assetReady(const Frontend::NMLTag &tag);
@@ -96,7 +99,7 @@ public:
     void onCompositionUpdate(const char *data);
     void onCompositionEnd();
 
-    uint32_t addFrameCallback(JS::HandleValue cb);
+    uint32_t addFrameCallback(v8::Local<v8::Value> cb);
     void cancelFrameCallback(uint32_t id);
     void callFrameCallbacks(double ts, bool garbage = false);
     /*
@@ -121,9 +124,9 @@ public:
     void initDataBase();
 
     static JSWindow *
-    RegisterObject(JSContext *cx, int width, int height, JS::HandleObject doc);
+    RegisterObject(v8::Isolate *cx, int width, int height, v8::Local<v8::Object> doc);
 
-    static JSWindow *GetObject(JSContext *cx);
+    static JSWindow *GetObject(v8::Isolate *cx);
     static JSWindow *GetObject(NidiumJS *njs);
 
 protected:
@@ -144,26 +147,26 @@ protected:
     NIDIUM_DECL_JSCALL(open);
     NIDIUM_DECL_JSCALL(setSystemTray);
     NIDIUM_DECL_JSCALL(openURL);
-    void JS_setTextInputArea(JSContext *cx, double x, double y, double width, double height);
+    void JS_setTextInputArea(v8::Isolate *cx, double x, double y, double width, double height);
     NIDIUM_DECL_JSCALL(startTextInput);
-    void JS_stopTextInput(JSContext *cx);
-    bool JS_setTextInputLayout(JSContext *cx,
+    void JS_stopTextInput(v8::Isolate *cx);
+    bool JS_setTextInputLayout(v8::Isolate *cx,
                                class JSCanvas *canvas,
                                class JSParagraph *paragraph,
                                double x,
                                double y);
-    void JS_setTextInputState(JSContext *cx,
-                              JS::HandleString text,
+    void JS_setTextInputState(v8::Isolate *cx,
+                              v8::Local<v8::String> text,
                               double start,
                               double end);
-    bool JS_dragsWindowAt(JSContext *cx, double x, double y);
-    void JS_touch(JSContext *cx,
-                  JS::HandleString phase,
+    bool JS_dragsWindowAt(v8::Isolate *cx, double x, double y);
+    void JS_touch(v8::Isolate *cx,
+                  v8::Local<v8::String> phase,
                   double id,
                   double x,
                   double y);
-    bool JS_resizeByUser(JSContext *cx, JS::HandleObject sizes);
-    void JS_scrollWheel(JSContext *cx, double x, double y, double dx, double dy,
+    bool JS_resizeByUser(v8::Isolate *cx, v8::Local<v8::Object> sizes);
+    void JS_scrollWheel(v8::Isolate *cx, double x, double y, double dx, double dy,
                         std::optional<int32_t> state, std::optional<int32_t> flags);
     NIDIUM_DECL_JSCALL(exec);
     NIDIUM_DECL_JSCALL(alert);
@@ -190,9 +193,9 @@ private:
     {
         uint32_t m_Id;
         bool m_Cancelled = false;
-        JS::PersistentRootedValue m_Cb;
+        JSPersistent<v8::Value> m_Cb;
 
-        FrameCallback(JSContext *cx, uint32_t id, JS::HandleValue cb)
+        FrameCallback(v8::Isolate *cx, uint32_t id, v8::Local<v8::Value> cb)
             : m_Id(id), m_Cb(cx, cb)
         {
         }
@@ -205,7 +208,7 @@ private:
     uint32_t m_LastFrameCallbackId = 0;
 
     bool m_Dragging;
-    JS::Heap<JSObject *> m_DraggedFiles;
+    JSHeap<v8::Object> m_DraggedFiles;
 };
 
 } // namespace Binding

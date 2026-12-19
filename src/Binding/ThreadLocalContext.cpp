@@ -18,15 +18,19 @@ NidiumLocalContext *NidiumLocalContext::Get()
 
 void NidiumLocalContext::Init()
 {
-    pthread_key_create(&g_NidiumThreadContextKey, NidiumLocalContext::_destroy);
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+
+    pthread_once(&once, []() {
+        pthread_key_create(&g_NidiumThreadContextKey, NidiumLocalContext::_destroy);
+    });
 }
 
-void NidiumLocalContext::InitJSThread(JSContext *cx)
+void NidiumLocalContext::InitJSThread(v8::Isolate *cx)
 {
+    NidiumLocalContext::Init();
+
     NidiumLocalContext *nlc = new NidiumLocalContext(cx);
     pthread_setspecific(g_NidiumThreadContextKey, nlc);
-
-    JS_AddExtraGCRootsTracer(cx, NidiumLocalContext::_jstrace, nlc);
 }
 
 void NidiumLocalContext::_destroy(void *data)
@@ -36,94 +40,18 @@ void NidiumLocalContext::_destroy(void *data)
     delete nlc;
 }
 
-void NidiumLocalContext::_jstrace(JSTracer *trc, void *data)
-{
-    NidiumLocalContext *nlc = static_cast<NidiumLocalContext *>(data);
-
-    if (nlc->isShuttingDown()) {
-        return;
-    }
-
-    _jstraceMember(trc, nlc->m_RootedThings);
-    _jstraceMember(trc, nlc->m_RootedThingsRef);
-
-    JS::TraceEdge(trc, &nlc->m_MainGlobal, "nidiumMainGlobal");
-
-    for (auto &it : nlc->m_Protocache) {
-        JS::TraceEdge(trc, &it.second, "nidiumProtoCache");
-    }
-}
-
-template <typename T>
-void NidiumLocalContext::_jstraceMember(JSTracer *trc, T &map)
-{
-
-    for (auto &it : map) {
-        nidiumRootedThing &thing = it.second;
-
-        switch(thing.m_Type) {
-            case nidiumRootedThing::Type::kHeapObj:
-                JS::TraceEdge(trc, thing.heapobj, "nidiumrootHeapObj");
-                break;
-            case nidiumRootedThing::Type::kHeapValue:
-                JS::TraceEdge(trc, thing.heapvalue, "nidiumrootHeapValue");
-                break;
-            case nidiumRootedThing::Type::kHeapStr:
-                JS::TraceEdge(trc, thing.heapstr, "nidiumrootHeapString");
-                break;
-            default:
-            break;
-        }
-    }
-}
-
-nidiumRootedThingRef *NidiumLocalContext::RootNonHeapObjectUntilShutdown(JSObject *obj)
+nidiumRootedThingRef *
+NidiumLocalContext::RootNonHeapObjectUntilShutdown(v8::Local<v8::Object> obj)
 {
     NidiumLocalContext *nlc = Get();
     uint64_t uid = nlc->getUniqueId();
 
     nidiumRootedThingRef &thing = nlc->m_RootedThingsRef[uid];
-    thing.m_Ref = obj;
+    thing.m_Ref.Reset(nlc->cx, obj);
     thing.m_Id  = uid;
-    thing.m_Type = nidiumRootedThing::Type::kHeapObj;
-    thing.heapobj = &thing.m_Ref;
 
     return &thing;
 }
-
-void NidiumLocalContext::RootObjectUntilShutdown(JS::Heap<JSObject *> &obj)
-{
-    uintptr_t addr = (uintptr_t)&obj;
-    NidiumLocalContext *nlc = Get();
-
-    nidiumRootedThing &thing = nlc->m_RootedThings[addr];
-
-    thing.m_Type = nidiumRootedThing::Type::kHeapObj;
-    thing.heapobj = &obj;
-}
-
-void NidiumLocalContext::RootObjectUntilShutdown(JS::Heap<JSString *> &obj)
-{
-    uintptr_t addr = (uintptr_t)&obj;
-    NidiumLocalContext *nlc = Get();
-
-    nidiumRootedThing &thing = nlc->m_RootedThings[addr];
-
-    thing.m_Type = nidiumRootedThing::Type::kHeapStr;
-    thing.heapstr = &obj;
-}
-
-void NidiumLocalContext::RootObjectUntilShutdown(JS::Heap<JS::Value> &obj)
-{
-    uintptr_t addr = (uintptr_t)&obj;
-    NidiumLocalContext *nlc = Get();
-
-    nidiumRootedThing &thing = nlc->m_RootedThings[addr];
-
-    thing.m_Type = nidiumRootedThing::Type::kHeapValue;
-    thing.heapvalue = &obj;
-}
-
 
 }
 }

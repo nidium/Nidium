@@ -261,7 +261,7 @@ Context::Context(ape_global *net)
     m_JS->setStructuredCloneAddition(Context::WriteStructuredCloneOp,
                                      Context::ReadStructuredCloneOp);
 
-    JS::RootedObject globalObj(m_JS->m_Cx, JS::CurrentGlobalOrNull(m_JS->m_Cx));
+    v8::Local<v8::Object> globalObj = m_JS->m_Cx->GetCurrentContext()->Global();
 }
 
 
@@ -292,7 +292,7 @@ void Context::loadNativeObjects(int width, int height)
 {
     assert(m_UI != NULL);
 
-    JSContext *cx = m_JS->m_Cx;
+    v8::Isolate *cx = m_JS->m_Cx;
 
     Canvas2DContext::RegisterObject(cx);
     JSCanvas::RegisterObject(cx);
@@ -311,7 +311,7 @@ void Context::loadNativeObjects(int width, int height)
 #ifdef NIDIUM_WEBGL_ENABLED
     JSWebGLRenderingContext::RegisterAllObjects(cx);
 #endif
-    JS::RootedObject docObj(cx, JSDocument::RegisterObject(cx));
+    v8::Local<v8::Object> docObj = JSDocument::RegisterObject(cx);
     m_JSWindow = JSWindow::RegisterObject(cx, width, height, docObj);
 #ifdef NIDIUM_WEBGPU
     JSWebGPU::RegisterObject(cx);
@@ -1801,94 +1801,88 @@ void Context::initHandlers(int width, int height)
     m_RootHandler->getContext()->setGLState(this->getGLState());
 }
 
-bool Context::WriteStructuredCloneOp(JSContext *cx,
-                                     JSStructuredCloneWriter *w,
-                                     JS::HandleObject obj,
-                                     bool *sameProcessScopeRequired,
+bool Context::WriteStructuredCloneOp(v8::Isolate *cx,
+                                     v8::ValueSerializer *w,
+                                     v8::Local<v8::Object> obj,
                                      void *closure)
 {
-
-    JS::RootedValue vobj(cx, JS::ObjectValue(*obj));
-    JSType type = JS_TypeOfValue(cx, vobj);
-
-    if (type != JSTYPE_OBJECT) {
+    if (!JSImageData::InstanceOf(obj)) {
         return false;
     }
 
-    if (JSImageData::InstanceOf(obj)) {
-        uint32_t dwidth, dheight;
+    v8::Local<v8::Value> iwidth, iheight, idata;
+    uint8_t *bytes = nullptr;
+    size_t length  = 0;
 
-        JS::RootedValue iwidth(cx);
-        if (!JS_GetProperty(cx, obj, "width", &iwidth)) {
-            return false;
-        }
-        JS::RootedValue iheight(cx);
-        if (!JS_GetProperty(cx, obj, "height", &iheight)) {
-            return false;
-        }
-        JS::RootedValue idata(cx);
-        if (!JS_GetProperty(cx, obj, "data", &idata)) {
-            return false;
-        }
-
-        dwidth  = iwidth.toInt32();
-        dheight = iheight.toInt32();
-
-        JS_WriteUint32Pair(w, NIDIUM_SCTAG_IMAGEDATA,
-                           (sizeof(uint32_t) * 2) + dwidth * dheight * 4);
-
-        JS_WriteBytes(w, &dwidth, sizeof(uint32_t));
-        JS_WriteBytes(w, &dheight, sizeof(uint32_t));
-        JS_WriteTypedArray(w, idata);
-
-        return true;
+    if (!JSUtils::GetProperty(cx, obj, "width", &iwidth)
+        || !JSUtils::GetProperty(cx, obj, "height", &iheight)
+        || !JSUtils::GetProperty(cx, obj, "data", &idata)) {
+        return false;
     }
 
-    return false;
+    if (!iwidth->IsUint32() || !iheight->IsUint32()
+        || !JSUtils::GetBufferData(idata, &bytes, &length)) {
+        return false;
+    }
+
+    w->WriteUint32(NIDIUM_SCTAG_IMAGEDATA);
+    w->WriteUint32(iwidth.As<v8::Uint32>()->Value());
+    w->WriteUint32(iheight.As<v8::Uint32>()->Value());
+    w->WriteUint32(static_cast<uint32_t>(length));
+    w->WriteRawBytes(bytes, length);
+
+    return true;
 }
 
-JSObject *Context::ReadStructuredCloneOp(JSContext *cx,
-                                         JSStructuredCloneReader *r,
-                                         const JS::CloneDataPolicy &policy,
-                                         uint32_t tag,
-                                         uint32_t data,
-                                         void *closure)
+v8::Local<v8::Object> Context::ReadStructuredCloneOp(v8::Isolate *cx,
+                                                     v8::ValueDeserializer *r,
+                                                     uint32_t tag,
+                                                     void *closure)
 {
-    switch (tag) {
-        case NIDIUM_SCTAG_IMAGEDATA: {
-            if (data < sizeof(uint32_t) * 2 + 1) {
-                JS::RootedObject obj(
-                    cx,
-                    JS_NewPlainObject(cx));
-                return obj;
-            }
-            uint32_t width, height;
-
-            JS_ReadBytes(r, &width, sizeof(uint32_t));
-            JS_ReadBytes(r, &height, sizeof(uint32_t));
-
-            JS::RootedValue arr(cx);
-            JS_ReadTypedArray(r, &arr);
-
-            JS::RootedObject dataObject(cx,
-              JSImageData::CreateObject(cx, new JSImageData()));
-
-            JS_DefineProperty(cx, dataObject, "width", width,
-                              JSPROP_PERMANENT | JSPROP_ENUMERATE
-                                  | JSPROP_READONLY);
-            JS_DefineProperty(cx, dataObject, "height", height,
-                              JSPROP_PERMANENT | JSPROP_ENUMERATE
-                                  | JSPROP_READONLY);
-            JS_DefineProperty(cx, dataObject, "data", arr,
-                              JSPROP_PERMANENT | JSPROP_ENUMERATE
-                                  | JSPROP_READONLY);
-
-            return dataObject;
-        }
-        default:
-            break;
+    if (tag != NIDIUM_SCTAG_IMAGEDATA) {
+        return JSUtils::NewObject(cx);
     }
-    return JS_NewPlainObject(cx);
+
+    uint32_t width, height, length;
+    const void *bytes;
+
+    /* What is read can be anything : the sizes are the ones of the bytes that are there */
+    if (!r->ReadUint32(&width) || !r->ReadUint32(&height)
+        || !r->ReadUint32(&length) || !r->ReadRawBytes(length, &bytes)
+        || static_cast<uint64_t>(width) * height * 4 != length) {
+        return {};
+    }
+
+    v8::Local<v8::ArrayBuffer> buffer
+        = Binding::JSUtils::NewArrayBuffer(cx, length);
+
+    if (buffer.IsEmpty()) {
+        return {};
+    }
+
+    if (length) {
+        memcpy(buffer->Data(), bytes, length);
+    }
+
+    v8::Local<v8::Value> arr = v8::Uint8ClampedArray::New(buffer, 0, length);
+    v8::Local<v8::Object> dataObject
+        = JSImageData::CreateObject(cx, new JSImageData());
+
+    if (dataObject.IsEmpty()) {
+        return {};
+    }
+
+    JSUtils::DefineProperty(cx, dataObject, "width", width,
+                            JSPROP_PERMANENT | JSPROP_ENUMERATE
+                                | JSPROP_READONLY);
+    JSUtils::DefineProperty(cx, dataObject, "height", height,
+                            JSPROP_PERMANENT | JSPROP_ENUMERATE
+                                | JSPROP_READONLY);
+    JSUtils::DefineProperty(cx, dataObject, "data", arr,
+                            JSPROP_PERMANENT | JSPROP_ENUMERATE
+                                | JSPROP_READONLY);
+
+    return dataObject;
 }
 
 Context::~Context()

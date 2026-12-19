@@ -31,14 +31,14 @@ public:
     JSGPUCanvasContext(Graphics::CanvasHandler *handler, int width, int height);
     virtual ~JSGPUCanvasContext();
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
     /* The context keeps its canvas alive, and the device it's configured with */
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
-    JSObject *getJSInstance() override
+    v8::Local<v8::Object> getJSInstance() override
     {
         return this->getJSObject();
     }
@@ -46,6 +46,8 @@ public:
     // {{{ CanvasContext
     void translate(double x, double y) override {}
     void setSize(float width, float height, bool redraw = true) override;
+    /* Tells V8 what its textures take (CanvasContext::setPixelBytes()) */
+    void countPixels();
     void setScale(double x, double y, double px = 1, double py = 1) override {}
     void clear(uint32_t color = 0x00000000) override {}
     void flush() override {}
@@ -80,10 +82,10 @@ private:
     Graphics::GPUSwapChain *m_Previous = nullptr;
     uint64_t m_PreviousGeneration      = 0;
     /* What configure() was given, null when it isn't configured */
-    JS::Heap<JSObject *> m_Device;
+    JSHeap<v8::Object> m_Device;
     std::string m_ColorSpace, m_ToneMapping;
     /* The GPUTexture of the current texture of the swap chain */
-    JS::Heap<JSObject *> m_Texture;
+    JSHeap<v8::Object> m_Texture;
     /* Counts the swap chains : with the one of the images, what identifies the pixels */
     uint64_t m_Generation = 1;
 };

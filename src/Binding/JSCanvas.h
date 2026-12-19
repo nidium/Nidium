@@ -24,7 +24,7 @@ namespace Binding {
 
 
 #define JSCANVAS_GENERIC_PERCENT_PROP_GETTER(name, prop) \
-    bool JSCanvas::JSGetter_##prop(JSContext *cx, JS::MutableHandleValue vp) \
+    bool JSCanvas::JSGetter_##prop(v8::Isolate *cx, JSRval vp) \
     { \
         float name = m_CanvasHandler->getProp##name(); \
         if (isnan(name)) { \
@@ -34,18 +34,18 @@ namespace Binding {
         if (m_CanvasHandler->p_##name.isPercentageValue()) { \
             char ret[32]; \
             int len = snprintf(ret, sizeof(ret), "%.2f%%", name); \
-            vp.setString(JS_NewStringCopyN(cx, ret, len)); \
+            vp.setString(JSUtils::NewStringLatin1(cx, ret, len)); \
             return true; \
         }   \
-        vp.setNumber(m_CanvasHandler->getProp##name()); \
+        vp.setNumber(static_cast<double>(m_CanvasHandler->getProp##name())); \
         return true; \
     }
 
 #define JSCANVAS_GENERIC_PERCENT_PROP_SETTER(name, prop) \
-    bool JSCanvas::JSSetter_##prop(JSContext *cx, JS::MutableHandleValue vp) \
+    bool JSCanvas::JSSetter_##prop(v8::Isolate *cx, v8::Local<v8::Value> vp) \
     { \
         double dval; \
-        if (vp.isNullOrUndefined()) { \
+        if (vp->IsNullOrUndefined()) { \
             m_CanvasHandler->setProp##name(NAN); \
             return true; \
         } \
@@ -59,7 +59,7 @@ class JSCanvas : public ClassMapperWithEvents<JSCanvas>, public Core::Messages
 public:
     virtual void onMessage(const Core::SharedMessages::Message &msg) override;
     virtual void onMessageLost(const Core::SharedMessages::Message &msg) override;
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
     JSCanvas(Graphics::CanvasHandler *handler);
     virtual ~JSCanvas();
@@ -70,15 +70,15 @@ public:
     }
 
 
-    static JSCanvas *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSCanvas *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     /*
         Gives a Yoga node the style setLayout() reads in an object, with the
         names and the meanings of CSS. |fixed| : "position: fixed",
         |clips| : an overflow that isn't visible.
     */
-    static bool ReadLayout(JSContext *cx, JS::HandleObject style, YGNodeRef node, bool *fixed, bool *clips);
+    static bool ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed, bool *clips);
 
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
@@ -92,8 +92,6 @@ public:
 
     NIDIUM_DECL_JSTRACER();
 
-    /* The handler has a copy of m_Instance */
-    void jsObjectMoved(JSObject *obj) override;
 protected:
 
     bool JS_requestPaint();
@@ -101,9 +99,9 @@ protected:
     void JS_setMeasure(class JSParagraph *paragraph);
     NIDIUM_DECL_JSCALL(setBox);
     void JS_setLayoutPosition(double left, double top);
-    void JS_setLayoutLength(JSContext *cx, int32_t which, JS::HandleValue value);
+    void JS_setLayoutLength(v8::Isolate *cx, int32_t which, v8::Local<v8::Value> value);
     bool JS_setSurfaceSize(int32_t width, int32_t height);
-    JSString *JS_toDataURL(JSContext *cx);
+    v8::Local<v8::String> JS_toDataURL(v8::Isolate *cx);
     NIDIUM_DECL_JSGETTER(layoutWidth);
     NIDIUM_DECL_JSGETTER(layoutHeight);
     NIDIUM_DECL_JSGETTER(layoutLeft);
@@ -205,9 +203,9 @@ protected:
 private:
     Graphics::CanvasHandler *m_CanvasHandler;
     /* The BackgroundEffect it was given */
-    JS::Heap<JSObject *> m_BackgroundEffect;
+    JSHeap<v8::Object> m_BackgroundEffect;
 
-    bool fireInputEvent(int event, JS::HandleObject ev, const Core::SharedMessages::Message &msg);
+    bool fireInputEvent(int event, v8::Local<v8::Object> ev, const Core::SharedMessages::Message &msg);
 };
 
 } // namespace Binding

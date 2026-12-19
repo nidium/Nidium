@@ -8,7 +8,6 @@
 #include <string>
 
 #include <ada.h>
-#include <js/experimental/TypedData.h>
 
 #include "Binding/JSUtils.h"
 #include "Binding/JSWebScript.h"
@@ -41,12 +40,12 @@ static void AppendUTF8(std::string &out, uint32_t cp)
 }
 
 /* The code point at |*index| of the string, which is moved after it */
-static uint32_t NextCodePoint(JSLinearString *str, size_t len, size_t *index)
+static uint32_t NextCodePoint(const std::u16string &str, size_t len, size_t *index)
 {
-    char16_t c = JS::GetLinearStringCharAt(str, (*index)++);
+    char16_t c = str[(*index)++];
 
     if (c >= 0xD800 && c <= 0xDBFF && *index < len) {
-        char16_t low = JS::GetLinearStringCharAt(str, *index);
+        char16_t low = str[*index];
 
         if (low >= 0xDC00 && low <= 0xDFFF) {
             (*index)++;
@@ -57,21 +56,16 @@ static uint32_t NextCodePoint(JSLinearString *str, size_t len, size_t *index)
     return (c >= 0xD800 && c <= 0xDFFF) ? 0xFFFD : c;
 }
 
-static bool ToUTF8(JSContext *cx, JS::HandleValue value, std::string *out)
+static bool ToUTF8(v8::Isolate *cx, v8::Local<v8::Value> value, std::string *out)
 {
-    JS::RootedString str(cx, JS::ToString(cx, value));
+    v8::Local<v8::String> str = JSUtils::ToString(cx, value);
 
-    if (!str) {
+    if (str.IsEmpty()) {
         return false;
     }
 
-    JS::Rooted<JSLinearString *> linear(cx, JS_EnsureLinearString(cx, str));
-
-    if (!linear) {
-        return false;
-    }
-
-    size_t len = JS::GetLinearStringLength(linear);
+    std::u16string linear = JSUtils::StringChars(cx, str);
+    size_t len            = linear.size();
 
     out->clear();
     out->reserve(len);
@@ -83,9 +77,9 @@ static bool ToUTF8(JSContext *cx, JS::HandleValue value, std::string *out)
     return true;
 }
 
-static JSString *FromUTF8(JSContext *cx, std::string_view str)
+static v8::Local<v8::String> FromUTF8(v8::Isolate *cx, std::string_view str)
 {
-    return JS_NewStringCopyUTF8N(cx, JS::UTF8Chars(str.data(), str.size()));
+    return JSUtils::NewString(cx, str.data(), str.size());
 }
 // }}}
 
@@ -97,8 +91,8 @@ enum {
     kURL_Count
 };
 
-static bool URLComponents(JSContext *cx, const ada::url_aggregator &url,
-                          JS::MutableHandleValue out)
+static bool URLComponents(v8::Isolate *cx, const ada::url_aggregator &url,
+                          JSRval out)
 {
     std::string origin = url.get_origin();
     std::string_view parts[kURL_Count] = {
@@ -107,31 +101,32 @@ static bool URLComponents(JSContext *cx, const ada::url_aggregator &url,
         url.get_pathname(), url.get_search(), url.get_hash()
     };
 
-    JS::RootedValueVector values(cx);
+    std::vector<v8::Local<v8::Value>> values;
 
     for (std::string_view part : parts) {
-        JSString *str = FromUTF8(cx, part);
+        v8::Local<v8::String> str = FromUTF8(cx, part);
 
-        if (!str || !values.append(JS::StringValue(str))) {
+        if (str.IsEmpty()) {
             return false;
         }
+
+        values.push_back(str);
     }
 
-    JSObject *array = JS::NewArrayObject(cx, values);
+    v8::Local<v8::Object> array = JSUtils::NewArray(cx, values);
 
-    if (!array) {
+    if (array.IsEmpty()) {
         return false;
     }
 
-    out.setObject(*array);
+    out.setObject(array);
 
     return true;
 }
 
 /* parse(url, base) : the components of the URL, null when it's invalid */
-static bool URL_parse(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool URL_parse(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
     std::string input, base;
 
     if (!ToUTF8(cx, args.get(0), &input)) {
@@ -140,7 +135,7 @@ static bool URL_parse(JSContext *cx, unsigned argc, JS::Value *vp)
 
     args.rval().setNull();
 
-    if (!args.get(1).isUndefined()) {
+    if (!args.get(1)->IsUndefined()) {
         if (!ToUTF8(cx, args[1], &base)) {
             return false;
         }
@@ -166,13 +161,12 @@ static bool URL_parse(JSContext *cx, unsigned argc, JS::Value *vp)
     of the component was given the value. null when the URL becomes invalid
     (href only : the other setters leave it as it is).
 */
-static bool URL_set(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool URL_set(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
     std::string href, value;
     int32_t component = 0;
 
-    if (!ToUTF8(cx, args.get(0), &href) || !JS::ToInt32(cx, args.get(1), &component)
+    if (!ToUTF8(cx, args.get(0), &href) || !JSUtils::ToInt32(cx, args.get(1), &component)
         || !ToUTF8(cx, args.get(2), &value)) {
         return false;
     }
@@ -209,58 +203,38 @@ static bool URL_set(JSContext *cx, unsigned argc, JS::Value *vp)
 
 // {{{ UTF-8
 /* The bytes of an ArrayBuffer or of a view. False if |value| is neither */
-static bool BytesOf(JS::HandleValue value, JS::AutoCheckCannotGC &nogc,
-                    uint8_t **data, size_t *len)
+static bool BytesOf(v8::Local<v8::Value> value, uint8_t **data, size_t *len)
 {
     *data = nullptr;
     *len  = 0;
 
-    if (!value.isObject()) {
+    if (value->IsSharedArrayBuffer()) {
         return false;
     }
 
-    JSObject *obj = &value.toObject();
-    bool shared   = false;
-
-    if (JS_IsArrayBufferViewObject(obj)) {
-        *data = static_cast<uint8_t *>(JS_GetArrayBufferViewData(obj, &shared, nogc));
-        *len  = JS_GetArrayBufferViewByteLength(obj);
-        return true;
-    }
-
-    if (JS::IsArrayBufferObject(obj)) {
-        *data = JS::GetArrayBufferData(obj, &shared, nogc);
-        *len  = JS::GetArrayBufferByteLength(obj);
-        return true;
-    }
-
-    return false;
+    return JSUtils::GetBufferData(value, data, len);
 }
 
 /* encode(string) : its UTF-8 form, in a Uint8Array */
-static bool Text_encode(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool Text_encode(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
     std::string utf8;
 
     if (!ToUTF8(cx, args.get(0), &utf8)) {
         return false;
     }
 
-    JS::RootedObject array(cx, JS_NewUint8Array(cx, utf8.size()));
+    v8::Local<v8::Object> array = v8::Uint8Array::New(v8::ArrayBuffer::New(cx, (utf8.size()) * 1), 0, utf8.size());
 
-    if (!array) {
+    if (array.IsEmpty()) {
         return false;
     }
 
     if (!utf8.empty()) {
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-
-        memcpy(JS_GetArrayBufferViewData(array, &shared, nogc), utf8.data(), utf8.size());
+        memcpy(static_cast<uint8_t *>(JSUtils::ViewData(array)), utf8.data(), utf8.size());
     }
 
-    args.rval().setObject(*array);
+    args.rval().setObject(array);
 
     return true;
 }
@@ -269,32 +243,24 @@ static bool Text_encode(JSContext *cx, unsigned argc, JS::Value *vp)
     encodeInto(string, Uint8Array) : [read, written], the code units of the
     string that fit in the array (a character is never cut) and their bytes
 */
-static bool Text_encodeInto(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool Text_encodeInto(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-    JS::RootedString str(cx, JS::ToString(cx, args.get(0)));
+    v8::Local<v8::String> str = JSUtils::ToString(cx, args.get(0));
 
-    if (!str) {
+    if (str.IsEmpty()) {
         return false;
     }
 
-    JS::Rooted<JSLinearString *> linear(cx, JS_EnsureLinearString(cx, str));
-
-    if (!linear) {
-        return false;
-    }
-
-    size_t len = JS::GetLinearStringLength(linear), read = 0, written = 0;
+    std::u16string linear = JSUtils::StringChars(cx, str);
+    size_t len = linear.size(), read = 0, written = 0;
     bool valid = false;
 
     {
-        /* Nothing may allocate in the engine while the bytes are held */
-        JS::AutoCheckCannotGC nogc;
         uint8_t *data;
         size_t capacity;
         std::string one;
 
-        valid = BytesOf(args.get(1), nogc, &data, &capacity);
+        valid = BytesOf(args.get(1), &data, &capacity);
 
         while (valid && read < len) {
             size_t next = read;
@@ -317,18 +283,18 @@ static bool Text_encodeInto(JSContext *cx, unsigned argc, JS::Value *vp)
             "TextEncoder.encodeInto : the destination is not a Uint8Array");
     }
 
-    JS::RootedValueArray<2> values(cx);
+    v8::Local<v8::Value> values[2];
 
-    values[0].setNumber(static_cast<double>(read));
-    values[1].setNumber(static_cast<double>(written));
+    values[0] = v8::Number::New(cx, static_cast<double>(read));
+    values[1] = v8::Number::New(cx, static_cast<double>(written));
 
-    JSObject *result = JS::NewArrayObject(cx, values);
+    v8::Local<v8::Object> result = JSUtils::NewArray(cx, values);
 
-    if (!result) {
+    if (result.IsEmpty()) {
         return false;
     }
 
-    args.rval().setObject(*result);
+    args.rval().setObject(result);
 
     return true;
 }
@@ -340,22 +306,20 @@ static bool Text_encodeInto(JSContext *cx, unsigned argc, JS::Value *vp)
     bytes of a character cut at the end aren't decoded : |pending| is their
     number, for the caller to give them again with what follows.
 */
-static bool Text_decode(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool Text_decode(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-    bool fatal        = JS::ToBoolean(args.get(1));
-    bool flush        = JS::ToBoolean(args.get(2));
+    bool fatal        = JSUtils::ToBoolean(cx, args.get(1));
+    bool flush        = JSUtils::ToBoolean(cx, args.get(2));
     std::u16string out;
     size_t pending = 0;
     bool failed    = false;
     bool valid     = false;
 
     {
-        JS::AutoCheckCannotGC nogc;
         uint8_t *data;
         size_t len;
 
-        valid = BytesOf(args.get(0), nogc, &data, &len);
+        valid = BytesOf(args.get(0), &data, &len);
 
         out.reserve(len);
 
@@ -447,68 +411,65 @@ static bool Text_decode(JSContext *cx, unsigned argc, JS::Value *vp)
         return JSUtils::ThrowTypeError(cx, "TextDecoder.decode : the encoded data is not valid");
     }
 
-    JS::RootedString str(cx, JS_NewUCStringCopyN(cx, out.data(), out.size()));
+    v8::Local<v8::String> str = JSUtils::NewStringUTF16(cx, out.data(), out.size());
 
-    if (!str) {
+    if (str.IsEmpty()) {
         return false;
     }
 
-    JS::RootedValueArray<2> values(cx);
+    v8::Local<v8::Value> values[2];
 
-    values[0].setString(str);
-    values[1].setNumber(static_cast<double>(pending));
+    values[0] = str;
+    values[1] = v8::Number::New(cx, static_cast<double>(pending));
 
-    JSObject *result = JS::NewArrayObject(cx, values);
+    v8::Local<v8::Object> result = JSUtils::NewArray(cx, values);
 
-    if (!result) {
+    if (result.IsEmpty()) {
         return false;
     }
 
-    args.rval().setObject(*result);
+    args.rval().setObject(result);
 
     return true;
 }
 // }}}
 
-bool JSWeb::RegisterObject(JSContext *cx, JS::HandleObject global)
+bool JSWeb::RegisterObject(v8::Isolate *cx, v8::Local<v8::Object> global)
 {
     static const JSFunctionSpec natives[] = {
-        JS_FN("parseURL", URL_parse, 2, 0),
-        JS_FN("setURL", URL_set, 3, 0),
-        JS_FN("encode", Text_encode, 1, 0),
-        JS_FN("encodeInto", Text_encodeInto, 2, 0),
-        JS_FN("decode", Text_decode, 3, 0),
+        JS_FN("parseURL", JSNativeCall<URL_parse>, 2, 0),
+        JS_FN("setURL", JSNativeCall<URL_set>, 3, 0),
+        JS_FN("encode", JSNativeCall<Text_encode>, 1, 0),
+        JS_FN("encodeInto", JSNativeCall<Text_encodeInto>, 2, 0),
+        JS_FN("decode", JSNativeCall<Text_decode>, 3, 0),
         JS_FS_END
     };
 
-    JS::RootedObject native(cx, JS_NewPlainObject(cx));
+    v8::Local<v8::Object> native = JSUtils::NewObject(cx);
 
-    if (!native || !JS_DefineFunctions(cx, native, natives)) {
+    if (native.IsEmpty() || !JSUtils::DefineFunctions(cx, native, natives)) {
         return false;
     }
 
     /* A function that returns the one to call with the natives */
-    JS::CompileOptions options(cx);
-    options.setFileAndLine("nidium:web", 1);
+    v8::Local<v8::Function> factory = JSUtils::CompileFunction(
+        cx, "nidium:web", g_WebScript, strlen(g_WebScript));
 
-    JS::RootedFunction factory(cx, JSUtils::CompileFunction(cx, options, g_WebScript,
-                                                            strlen(g_WebScript)));
-
-    if (!factory) {
+    if (factory.IsEmpty()) {
         return false;
     }
 
-    JS::RootedValue setup(cx);
+    v8::Local<v8::Value> setup;
 
-    if (!JSUtils::CallFunction(cx, global, factory, JS::HandleValueArray::empty(), &setup)
-        || !setup.isObject()) {
+    if (!JSUtils::CallFunctionValue(cx, global, factory, JSCallValues(), &setup)
+        || !setup->IsObject()) {
         return false;
     }
 
-    JS::RootedValueArray<1> params(cx);
-    JS::RootedValue rval(cx);
+    v8::Local<v8::Value> params[1];
+    v8::Local<v8::Value> rval;
 
-    params[0].setObject(*native);
+    params[0] = native;
 
     return JSUtils::CallFunctionValue(cx, global, setup, params, &rval);
 }

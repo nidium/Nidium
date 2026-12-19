@@ -1,19 +1,17 @@
 /*
     What the executables export : the symbols a native module is linked with when it's
     loaded, see macos.txt. A dynamic list of ld : the C names, then C++ ones as they read
-    once demangled ("vtable for Nidium::Core::Messages", "JS::Call(JSContext*, ...)").
+    once demangled ("vtable for Nidium::Core::Messages", "v8::Object::New(v8::Isolate*)").
 */
 {
-    JS_*;
-    moz_*;
-    mozalloc_*;
     APE_*;
     ape_*;
     extern "C++" {
-        JS_*;
-        *JS::*;
-        *js::*;
-        *mozilla::*;
+        *v8::*;
+        *cppgc::*;
         *Nidium::*;
+        JSAutoByteString::*;
+        JSRval::*;
+        JSCallArgs::*;
     };
 };

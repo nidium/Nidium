@@ -10,7 +10,7 @@
     A native module : C++ that gives classes and functions to JavaScript, as the modules of nidium
     do. Its source ends with
 
-        static bool Register(JSContext *cx, JS::HandleObject exports) { ...fills exports... }
+        static bool Register(v8::Isolate *cx, v8::Local<v8::Object> exports) { ...fills exports... }
         NIDIUM_JS_MODULE("name", Register)
 
     and is built one of two ways, without a change :

@@ -63,8 +63,9 @@ cargo builds `tools/stylo-host` as a static library when cmake configures (the c
 are downloaded then), again when its sources change, and the frontend links it. It's built as one unit (fat
 LTO): the executable exports its symbols, and its linker would otherwise keep the whole library.
 
-On Linux everything but its C interface is then made local (`ld -r`, `objcopy`): SpiderMonkey has the standard
-library of Rust too, and the linker refuses what is defined twice.
+On Linux everything but its C interface is then made local (`ld -r`, `objcopy`): another Rust library (a native
+module made with `nidium_cargo_library()`) has the standard library of Rust too, and the linker refuses what is
+defined twice.
 
 `NIDIUM_STYLO_LIB` names another build of the host to load instead (the `.dylib` that `cargo build --release`
 makes there), which is how a change of the host is tried without configuring again.

@@ -71,6 +71,7 @@ IN_TEXT = {"ctypes"}
 UNSEEN = {
     "AudioNode": {"get", "send"},                              # on the audio thread
     "SocketClientConnection": {"ip"},                          # set when it's connected
+    "ctypes": {"isNull", "readString"},                        # of a pointer a function returned
     "CanvasRenderingContext2D": {"font", "resetTransform", "ellipse"},     # added by the DOM
 }
 
@@ -143,11 +144,10 @@ if (globalThis.Canvas) {
     members.AudioNode = ["source", "custom", "custom-source", "gain", "delay", "analyser", "target"]
         .flatMap((type) => all(dsp.createNode(type, 2, 2)));
 }
-// The functions of ctypes, and what its types, its values and its libraries have
-members.ctypes = [...new Set([ctypes, ctypes.open(`lib${OS.platform == "mac" ? "System.dylib" : "c.so.6"}`), ctypes.int,
-    new ctypes.StructType("S"), ctypes.int.ptr, ctypes.int.array(2), ctypes.FunctionType(ctypes.default_abi, ctypes.int, []),
-    ctypes.int.ptr(), ctypes.int.array(2)(), new (new ctypes.StructType("S", [{ field: ctypes.int }]))(),
-    ctypes.CDataFinalizer.prototype, ctypes.Int64].flatMap(all))];
+// The functions of ctypes, and what its types, its values and its libraries have (no ctypes on iOS)
+members.ctypes = typeof ctypes == "undefined" ? [] : [...new Set([ctypes,
+    ctypes.open(`lib${OS.platform == "mac" ? "System.dylib" : "c.so.6"}`), ctypes.int, ctypes.int.ptr,
+    ctypes.int.array(2)].flatMap(all))];
 console.log("@@" + JSON.stringify({ globals, members }) + "@@");
 setTimeout(() => { globalThis.quit ? quit() : process.exit(0) }, 100);
 """

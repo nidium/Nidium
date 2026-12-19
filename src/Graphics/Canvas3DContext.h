@@ -59,7 +59,7 @@ public:
         width and height is in logical pixel
     */
     Canvas3DContext(CanvasHandler *handler,
-                    struct JSContext *cx,
+                    v8::Isolate *cx,
                     int width,
                     int height,
                     Interface::UIInterface *ui,

@@ -41,7 +41,7 @@ namespace WebGPU {
 class Scratch
 {
 public:
-    Scratch(JSContext *cx, const char *where) : cx(cx), where(where), m_Kept(cx)
+    Scratch(v8::Isolate *cx, const char *where) : cx(cx), where(where)
     {
     }
 
@@ -78,9 +78,11 @@ public:
         The object a handle was taken from stays alive until the call ends :
         a getter can give an object nothing else refers to.
     */
-    bool keep(JSObject *obj)
+    bool keep(v8::Local<v8::Object> obj)
     {
-        return m_Kept.append(obj);
+        m_Kept.emplace_back(cx, obj);
+
+        return true;
     }
 
     /* Called when the call ends */
@@ -89,12 +91,13 @@ public:
         m_Later.push_back(std::move(release));
     }
 
-    JSContext *cx;
+    v8::Isolate *cx;
     /* "GPUDevice.createBuffer" : what the messages of the errors start with */
     const char *where;
 
 private:
-    JS::RootedObjectVector m_Kept;
+    /* Roots : a handle can be the one of a scope that ends before the call does */
+    std::vector<v8::Global<v8::Object>> m_Kept;
     std::vector<void *> m_Blocks;
     std::vector<std::function<void()>> m_Later;
 };
@@ -116,22 +119,22 @@ enum IntMode {
     kClamp
 };
 
-bool ToIntegerNumber(Scratch &s, JS::HandleValue v, double *out, const char *what, IntMode mode, double min,
+bool ToIntegerNumber(Scratch &s, v8::Local<v8::Value> v, double *out, const char *what, IntMode mode, double min,
                      double max);
 
 template <typename T>
-bool ToInt(Scratch &s, JS::HandleValue v, T *out, const char *what, IntMode mode)
+bool ToInt(Scratch &s, v8::Local<v8::Value> v, T *out, const char *what, IntMode mode)
 {
-    if (v.isInt32() && v.toInt32() >= 0
-        && static_cast<uint64_t>(v.toInt32()) <= static_cast<uint64_t>(std::numeric_limits<T>::max())) {
-        *out = static_cast<T>(v.toInt32());
+    if (v->IsInt32() && v.As<v8::Int32>()->Value() >= 0
+        && static_cast<uint64_t>(v.As<v8::Int32>()->Value()) <= static_cast<uint64_t>(std::numeric_limits<T>::max())) {
+        *out = static_cast<T>(v.As<v8::Int32>()->Value());
         return true;
     }
 
     if (mode == kWrap) {
         uint64_t number;
 
-        if (!JS::ToUint64(s.cx, v, &number)) {
+        if (!JSUtils::ToUint64(s.cx, v, &number)) {
             return false;
         }
 
@@ -158,11 +161,11 @@ bool ToInt(Scratch &s, JS::HandleValue v, T *out, const char *what, IntMode mode
 }
 
 /* restricted : not NaN nor infinite */
-bool ToFloat(Scratch &s, JS::HandleValue v, float *out, const char *what, bool restricted);
-bool ToFloat(Scratch &s, JS::HandleValue v, double *out, const char *what, bool restricted);
+bool ToFloat(Scratch &s, v8::Local<v8::Value> v, float *out, const char *what, bool restricted);
+bool ToFloat(Scratch &s, v8::Local<v8::Value> v, double *out, const char *what, bool restricted);
 
 /* UTF-8, in the memory of the call */
-bool ToStringView(Scratch &s, JS::HandleValue v, WGPUStringView *out);
+bool ToStringView(Scratch &s, v8::Local<v8::Value> v, WGPUStringView *out);
 
 struct EnumName {
     const char *name;
@@ -170,25 +173,25 @@ struct EnumName {
 };
 
 /* names : sorted, as strcmp() does. type : the name of the enum, for the error */
-bool FindEnum(Scratch &s, JS::HandleValue v, const EnumName *names, size_t count, uint32_t *out,
+bool FindEnum(Scratch &s, v8::Local<v8::Value> v, const EnumName *names, size_t count, uint32_t *out,
               const char *what, const char *type);
 
 /* The handle of an object of Dawn, from the JS object of its class */
 template <typename T>
-bool ToHandle(Scratch &s, JS::HandleValue v, typename T::Handle *out, const char *what, bool nullable)
+bool ToHandle(Scratch &s, v8::Local<v8::Value> v, typename T::Handle *out, const char *what, bool nullable)
 {
-    if (nullable && v.isNullOrUndefined()) {
+    if (nullable && v->IsNullOrUndefined()) {
         *out = nullptr;
         return true;
     }
 
-    T *native = v.isObject() ? T::GetInstance(&v.toObject()) : nullptr;
+    T *native = v->IsObject() ? T::GetInstance(v.As<v8::Object>()) : nullptr;
 
     if (!native) {
         return Throw(s, "%s is not a %s", what, T::Name());
     }
 
-    if (!s.keep(&v.toObject())) {
+    if (!s.keep(v.As<v8::Object>())) {
         return false;
     }
 
@@ -198,25 +201,25 @@ bool ToHandle(Scratch &s, JS::HandleValue v, typename T::Handle *out, const char
 }
 
 /* A dictionary : null when it isn't given, which is an empty one */
-bool ToDictionary(Scratch &s, JS::HandleValue v, JS::MutableHandleObject obj, const char *what);
+bool ToDictionary(Scratch &s, v8::Local<v8::Value> v, v8::Local<v8::Object> *obj, const char *what);
 /* undefined for a dictionary that wasn't given */
-bool GetMember(Scratch &s, JS::HandleObject obj, const char *name, JS::MutableHandleValue out);
+bool GetMember(Scratch &s, v8::Local<v8::Object> obj, const char *name, v8::Local<v8::Value> *out);
 /* The values of an iterable (an array, a typed array...) */
-bool ToSequence(Scratch &s, JS::HandleValue v, JS::MutableHandleValueVector items, const char *what);
+bool ToSequence(Scratch &s, v8::Local<v8::Value> v, std::vector<v8::Local<v8::Value>> *items, const char *what);
 /* The same, for what can also be something else : iterable is then false */
-bool ToOptionalSequence(Scratch &s, JS::HandleValue v, JS::MutableHandleValueVector items, bool *iterable,
+bool ToOptionalSequence(Scratch &s, v8::Local<v8::Value> v, std::vector<v8::Local<v8::Value>> *items, bool *iterable,
                         const char *what);
 
 /* A texture stands for a view of all of it, released when the call ends */
-bool ToTextureView(Scratch &s, JS::HandleValue v, WGPUTextureView *out, const char *what);
+bool ToTextureView(Scratch &s, v8::Local<v8::Value> v, WGPUTextureView *out, const char *what);
 /* "auto" is no layout */
-bool ToPipelineLayout(Scratch &s, JS::HandleValue v, WGPUPipelineLayout *out, const char *what);
+bool ToPipelineLayout(Scratch &s, v8::Local<v8::Value> v, WGPUPipelineLayout *out, const char *what);
 
 /* The bytes of an ArrayBuffer or of a view, and the size of an element of it (1 unless it's a typed array) */
-bool GetBytes(Scratch &s, JS::HandleValue v, uint8_t **data, size_t *length, size_t *elementSize,
-              const char *what, const JS::AutoRequireNoGC &nogc);
+bool GetBytes(Scratch &s, v8::Local<v8::Value> v, uint8_t **data, size_t *length, size_t *elementSize,
+              const char *what);
 
-bool ReturnEnum(JSContext *cx, JS::MutableHandleValue vp, const char *name);
+bool ReturnEnum(v8::Isolate *cx, JSRval vp, const char *name);
 
 struct NamedNumber {
     const char *name;
@@ -224,7 +227,7 @@ struct NamedNumber {
 };
 
 /* An object of the global one with these numbers : GPUBufferUsage... */
-bool DefineConstants(JSContext *cx, const char *name, const NamedNumber *constants, size_t count);
+bool DefineConstants(v8::Isolate *cx, const char *name, const NamedNumber *constants, size_t count);
 // }}}
 
 // {{{ GPUObject
@@ -258,11 +261,11 @@ public:
     }
 
     /* The JS object of a handle : takes its reference. Null with an exception pending */
-    static JSObject *New(JSContext *cx, H handle, const WGPUStringView *label = nullptr)
+    static v8::Local<v8::Object> New(v8::Isolate *cx, H handle, const WGPUStringView *label = nullptr)
     {
         if (!handle) {
-            JS_ReportErrorUTF8(cx, "WebGPU: the object could not be created");
-            return nullptr;
+            JSUtils::ReportError(cx, "WebGPU: the object could not be created");
+            return {};
         }
 
         T *native = new T(handle);
@@ -271,20 +274,20 @@ public:
             native->m_Label.assign(label->data, label->length);
         }
 
-        JSObject *obj = ClassMapper<T>::CreateObject(cx, native);
+        v8::Local<v8::Object> obj = ClassMapper<T>::CreateObject(cx, native);
 
-        if (!obj) {
+        if (obj.IsEmpty()) {
             delete native;
         }
 
         return obj;
     }
 
-    bool getLabel(JSContext *cx, JS::MutableHandleValue vp)
+    bool getLabel(v8::Isolate *cx, JSRval vp)
     {
-        JSString *str = JSUtils::NewString(cx, m_Label.c_str(), m_Label.size());
+        v8::Local<v8::String> str = JSUtils::NewString(cx, m_Label.c_str(), m_Label.size());
 
-        if (!str) {
+        if (str.IsEmpty()) {
             return false;
         }
 
@@ -293,7 +296,7 @@ public:
         return true;
     }
 
-    bool setLabel(JSContext *cx, JS::MutableHandleValue vp)
+    bool setLabel(v8::Isolate *cx, v8::Local<v8::Value> vp)
     {
         Scratch s(cx, "label");
         WGPUStringView label = WGPU_STRING_VIEW_INIT;
@@ -314,26 +317,26 @@ protected:
 };
 
 template <typename T>
-bool ReturnObject(JSContext *cx, JS::CallArgs &args, typename T::Handle handle,
+bool ReturnObject(v8::Isolate *cx, JSCallArgs &args, typename T::Handle handle,
                   const WGPUStringView *label = nullptr)
 {
-    JSObject *obj = T::New(cx, handle, label);
+    v8::Local<v8::Object> obj = T::New(cx, handle, label);
 
-    if (!obj) {
+    if (obj.IsEmpty()) {
         return false;
     }
 
-    args.rval().setObject(*obj);
+    args.rval().setObject(obj);
 
     return true;
 }
 // }}}
 
 // {{{ Members of the classes
-inline void TraceObject(JSTracer *trc, JS::Heap<JSObject *> &obj, const char *name)
+inline void TraceObject(JSTracer *trc, JSHeap<v8::Object> &obj, const char *name)
 {
     if (obj) {
-        JS::TraceEdge(trc, &obj, name);
+        obj.trace(trc);
     }
 }
 
@@ -349,9 +352,9 @@ public:
         TraceObject(trc, m_Hooks, "GPU hooks");
     }
 
-    JS::Heap<JSObject *> m_WGSLFeatures;
+    JSHeap<v8::Object> m_WGSLFeatures;
     /* The functions of JSWebGPUScript.h */
-    JS::Heap<JSObject *> m_Hooks;
+    JSHeap<v8::Object> m_Hooks;
 };
 
 /* GPUAdapter : the objects it always gives */
@@ -365,9 +368,9 @@ public:
         TraceObject(trc, m_Info, "GPUAdapter.info");
     }
 
-    JS::Heap<JSObject *> m_Features;
-    JS::Heap<JSObject *> m_Limits;
-    JS::Heap<JSObject *> m_Info;
+    JSHeap<v8::Object> m_Features;
+    JSHeap<v8::Object> m_Limits;
+    JSHeap<v8::Object> m_Info;
     /* A device was made : an adapter gives one */
     bool m_Consumed = false;
 };
@@ -413,12 +416,12 @@ public:
         TraceObject(trc, m_Lost, "GPUDevice.lost");
     }
 
-    JS::Heap<JSObject *> m_Features;
-    JS::Heap<JSObject *> m_Limits;
-    JS::Heap<JSObject *> m_AdapterInfo;
-    JS::Heap<JSObject *> m_Queue;
+    JSHeap<v8::Object> m_Features;
+    JSHeap<v8::Object> m_Limits;
+    JSHeap<v8::Object> m_AdapterInfo;
+    JSHeap<v8::Object> m_Queue;
     /* The promise */
-    JS::Heap<JSObject *> m_Lost;
+    JSHeap<v8::Object> m_Lost;
     DeviceLink *m_Link = nullptr;
 };
 
@@ -433,7 +436,7 @@ public:
         }
     }
 
-    std::vector<JS::Heap<JSObject *>> m_Ranges;
+    std::vector<JSHeap<v8::Object>> m_Ranges;
 };
 
 /* GPUQueue : its device, which Dawn doesn't tell */

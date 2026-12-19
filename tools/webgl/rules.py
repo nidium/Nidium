@@ -152,8 +152,8 @@ LOST_RESULTS = {
     "checkFramebufferStatus": "setNumber(uint32_t(0x8CDD))",   # FRAMEBUFFER_UNSUPPORTED
     "getError": "setInt32(0)",
     # KHR_parallel_shader_compile : who waits for a shader must not wait for ever
-    "getShaderParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? JS::TrueValue() : JS::NullValue())",
-    "getProgramParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? JS::TrueValue() : JS::NullValue())",
+    "getShaderParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? v8::Local<v8::Value>(v8::True(cx)) : v8::Local<v8::Value>(v8::Null(cx)))",
+    "getProgramParameter": "set(pname == WGL::COMPLETION_STATUS_KHR ? v8::Local<v8::Value>(v8::True(cx)) : v8::Local<v8::Value>(v8::Null(cx)))",
     # WebGL 2
     "getFragDataLocation": "setInt32(-1)",
     "getUniformBlockIndex": "setNumber(uint32_t(0xFFFFFFFF))",   # INVALID_INDEX

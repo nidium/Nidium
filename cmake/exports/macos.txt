@@ -3,28 +3,28 @@
 # a library of the executable defines was exported before (-rdynamic), which kept all of it
 # from being removed as dead code : 5 MB, and as many names in the symbol table.
 #
-# Patterns of ld (*, ?), on the names as the linker has them : the API of SpiderMonkey
-# (JS_Xxx(), JS::, js::, mozilla::, moz_xmalloc()...), nidium (Nidium::) and libapenetwork.
+# Patterns of ld (*, ?), on the names as the linker has them : the API of V8 (v8::, and cppgc::
+# of its C++ heap), nidium (Nidium::) and libapenetwork. V8 is built with the visibility of its
+# symbols hidden but its API (v8_expose_public_symbols, tools/v8/build.sh) : its internals don't
+# match, being hidden.
 # The same list for Linux is linux.txt.
 
-# SpiderMonkey
-_JS_*
-__Z?JS_*
-__Z??JS_*
-__ZN2JS*
-__ZNK2JS*
-__ZN2js*
-__ZNK2js*
-__ZN7mozilla*
-__ZNK7mozilla*
-__ZT?N2JS*
-__ZT?N2js*
-__ZT?N7mozilla*
-_moz_*
-_mozalloc_*
+# V8
+__ZN2v8*
+__ZNK2v8*
+__ZT?N2v8*
+__ZN5cppgc*
+__ZNK5cppgc*
+__ZT?N5cppgc*
 
-# nidium
+# nidium, and the classes of Binding/JSApi.h, which aren't in its namespace
 __ZN6Nidium*
+__ZN16JSAutoByteString*
+__ZNK16JSAutoByteString*
+__ZN6JSRval*
+__ZNK6JSRval*
+__ZN10JSCallArgs*
+__ZNK10JSCallArgs*
 __ZNK6Nidium*
 __ZT?N6Nidium*
 __ZTh*N6Nidium*

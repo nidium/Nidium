@@ -70,7 +70,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
   (`<br/>`), every attribute has a quoted value, the references XML doesn't know are numbers (`&nbsp;` is
   `&#160;`). An `index.html` is read as an application writes it, not as any page of the web: a `<p>` isn't
   closed by the next one.
-- `base` is `"./"`: the files are found next to the NML file. `build.target` is `"esnext"` (SpiderMonkey has
+- `base` is `"./"`: the files are found next to the NML file. `build.target` is `"esnext"` (V8 has
   everything), and `build.modulePreload` is off (the modules are files of the disk). The ones the
   configuration sets are kept.
 - The modules of nidium itself (`import OS from "OS"`, `"DB"`, `"VM"`) aren't packages of npm: they stay

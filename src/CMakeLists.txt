@@ -59,29 +59,28 @@ target_link_libraries(apenetwork PRIVATE nidium-options)
 # --- libnidiumcore ---------------------------------------------------------------------
 
 set(core_sources
-    Binding/JSConsole.cpp
+    Binding/JSThread.cpp
+    Binding/JSVM.cpp
+    Binding/JSWeb.cpp
     Binding/JSDB.cpp
     Binding/StyloLibrary.cpp
     Binding/JSDebug.cpp
-    Binding/JSDebugger.cpp
-    Binding/JSEvents.cpp
-    Binding/JSFile.cpp
     Binding/JSFS.cpp
-    Binding/JSGlobal.cpp
+    Binding/JSFile.cpp
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
     Binding/JSModuleLoader.cpp
     Binding/JSOS.cpp
     Binding/JSProcess.cpp
-    Binding/JSWeb.cpp
     Binding/JSSocket.cpp
     Binding/JSStream.cpp
-    Binding/JSThread.cpp
-    Binding/JSUtils.cpp
-    Binding/NativeProfile.cpp
-    Binding/JSVM.cpp
     Binding/JSWebSocket.cpp
     Binding/JSWebSocketClient.cpp
+    Binding/JSConsole.cpp
+    Binding/JSEvents.cpp
+    Binding/JSGlobal.cpp
+    Binding/JSUtils.cpp
+    Binding/NativeProfile.cpp
     Binding/NidiumJS.cpp
     Binding/ThreadLocalContext.cpp
 
@@ -120,31 +119,39 @@ function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PUBLIC
-        nidium-options apenetwork dep::spidermonkey dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
+        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
+    # ctypes, on the libffi of the system. Not on iOS : nothing loads a library there, and the
+    # system has no libffi
+    if(NOT NIDIUM_IOS)
+        target_sources(${target} PRIVATE Binding/JSCTypes.cpp)
+        target_compile_definitions(${target} PUBLIC NIDIUM_CTYPES)
+        if(APPLE)
+            target_link_libraries(${target} PUBLIC -lffi)
+        else()
+            # Loaded when it's used : its library has another number from one distribution to the next
+            target_compile_definitions(${target} PRIVATE NIDIUM_FFI_RUNTIME)
+            target_link_libraries(${target} PUBLIC ${CMAKE_DL_LIBS})
+        endif()
+    endif()
 
     target_compile_definitions(${target} PUBLIC
         ${product}
-        __STDC_LIMIT_MACROS
-        # The platform, for the headers of SpiderMonkey
-        XP_UNIX)
-    if(NIDIUM_IOS)
-        target_compile_definitions(${target} PUBLIC XP_DARWIN XP_IOS PRIVATE DSO_EXTENSION=".dylib")
-    elseif(APPLE)
-        target_compile_definitions(${target} PUBLIC XP_DARWIN XP_MACOSX PRIVATE DSO_EXTENSION=".dylib")
+        __STDC_LIMIT_MACROS)
+    if(APPLE)
+        target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".dylib")
     else()
-        target_compile_definitions(${target} PUBLIC XP_LINUX PRIVATE DSO_EXTENSION=".so")
+        target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".so")
         target_compile_options(${target} PUBLIC -ffunction-sections -fdata-sections)
         target_link_options(${target} PUBLIC -Wl,--gc-sections)
     endif()
 
-    # What uses SpiderMonkey must be built like it : no RTTI, and with the js-config.h
-    # of its build, which has the defines its public headers depend on
+    # What uses V8 is built like it : no RTTI. The defines its public headers depend
+    # on are in a header its build generates (V8_GN_HEADER, on dep::v8)
     set(cxx "$<COMPILE_LANGUAGE:CXX,OBJCXX>")
     target_compile_options(${target} PUBLIC
         "$<${cxx}:-fno-rtti>"
         "$<${cxx}:-Wno-invalid-offsetof>"
         "$<${cxx}:-Wno-mismatched-tags>"
-        "$<${cxx}:SHELL:-include ${NIDIUM_JS_CONFIG_H}>"
         "$<${cxx}:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/Macros.h>")
 endfunction()
 
@@ -175,7 +182,7 @@ endfunction()
 
 # A native module, for tests/jsunittest/Modules/Modules_libHello.js : only built when it's asked
 # for (--target hello-module), next to its test. It's linked with nothing : what it uses of nidium
-# and of SpiderMonkey is in the executable that imports it, which is what the test tells
+# and of V8 is in the executable that imports it, which is what the test tells
 # (a symbol cmake/exports forgot is a module that doesn't load).
 # Not on iOS, where nothing loads a library that isn't in the application
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.27 AND NOT NIDIUM_IOS)
@@ -219,8 +226,7 @@ if(NOT NIDIUM_FRONTEND)
 endif()
 
 nidium_core(nidiumcore-frontend NIDIUM_PRODUCT_FRONTEND)
-# Some of its files use the headers of the frontend. Skia must stay after SpiderMonkey
-# when linking : they have symbols in common.
+# Some of its files use the headers of the frontend.
 target_link_libraries(nidiumcore-frontend PUBLIC dep::skia dep::rapidxml)
 
 if(NIDIUM_EMBED)
@@ -374,6 +380,10 @@ if(NIDIUM_METAL)
     target_sources(nidiumfrontend PRIVATE Graphics/MetalContext.mm Graphics/ShaderLayer.cpp)
     # NIDIUM_WINDOW_RENDERER : the window isn't drawn with OpenGL (Graphics/WindowRenderer.h)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_METAL NIDIUM_WINDOW_RENDERER)
+    # The shader of a 2D canvas is run by ANGLE, whether there is WebGL or not
+    if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
+        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/IOSurfaceImage.cpp)
+    endif()
 endif()
 # Skia draws with Vulkan, in an image that is copied to the window : no OpenGL context either
 if(NIDIUM_VULKAN)
@@ -458,8 +468,9 @@ if(NIDIUM_IOS)
         "-framework CoreVideo" "-framework Foundation")
     # The native modules of the application (NIDIUM_MODULES) : on iOS, the only way to have native code
     nidium_link_modules(nidium)
-    # Nothing loads a library there : what nothing refers to goes
-    target_link_options(nidium PRIVATE -Wl,-dead_strip)
+    # Nothing loads a library there : what nothing refers to goes, and nothing is exported but main
+    # (the symbols of everything were 7.4 MB of the stripped executable, which strip can't remove)
+    target_link_options(nidium PRIVATE -Wl,-dead_strip -Wl,-exported_symbol,_main)
 
     # The authorities TLS checks servers against : iOS has no file of them (its own store is for the
     # verification of the system, SecTrust, which OpenSSL doesn't use yet : ROADMAP.md). The ones of

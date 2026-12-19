@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <mach/mach_time.h>
 
+#include <ape_common.h>
 #include <ape_events_loop.h>
 
 #include "Binding/JSUtils.h"
@@ -59,6 +60,34 @@ static void LoopTimer(CFRunLoopTimerRef timer, void *info)
 }
 // }}}
 
+
+/*
+    What UIKit calls (the display link, the size of the view, the scene, a warning of
+    memory) is outside of the turns of the loop of nidium, where the handles of the JS
+    engine are made and freed (NidiumJS : the begin and end hooks of the loop). Each
+    one is a turn of its own : without it, what it made of JS (the events of a frame, of
+    the fingers) was kept until the end of the application.
+*/
+class LoopTurn
+{
+public:
+    explicit LoopTurn(ape_global *ape) : m_Ape(ape)
+    {
+        if (m_Ape && m_Ape->turn.begin) {
+            m_Ape->turn.begin(m_Ape, m_Ape->turn.arg);
+        }
+    }
+    ~LoopTurn()
+    {
+        if (m_Ape && m_Ape->turn.end) {
+            m_Ape->turn.end(m_Ape, m_Ape->turn.arg);
+        }
+    }
+
+private:
+    ape_global *m_Ape;
+};
+
 namespace Nidium {
 namespace Interface {
 
@@ -89,6 +118,8 @@ static const int kIdleTicks = 30;
 
 void UIKitUIInterface::displayRefreshed(uint64_t time)
 {
+    LoopTurn turn(m_Gnet);
+
     if (m_Busy) {
         return;
     }
@@ -121,6 +152,8 @@ UIKitUIInterface::~UIKitUIInterface()
 
 void UIKitUIInterface::setView(void *view)
 {
+    LoopTurn turn(m_Gnet);
+
     NidiumView *old = static_cast<NidiumView *>(m_View);
 
     if (old == view) {
@@ -349,6 +382,8 @@ void UIKitUIInterface::stopDisplayLink()
 
 void UIKitUIInterface::setActive(bool active)
 {
+    LoopTurn turn(m_Gnet);
+
     if (m_Suspended == !active) {
         return;
     }
@@ -367,6 +402,8 @@ void UIKitUIInterface::setActive(bool active)
 
 void UIKitUIInterface::memoryWarning()
 {
+    LoopTurn turn(m_Gnet);
+
     if (m_NidiumCtx && m_NidiumCtx->getNJS()) {
         m_NidiumCtx->getNJS()->gc();
     }
@@ -420,6 +457,8 @@ bool UIKitUIInterface::pollEvents()
 
 void UIKitUIInterface::viewResized(int width, int height)
 {
+    LoopTurn turn(m_Gnet);
+
     if (!m_Initialized) {
         return;
     }

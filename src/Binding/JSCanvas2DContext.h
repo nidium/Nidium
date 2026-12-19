@@ -47,14 +47,13 @@ class JSCanvas;
 class JSImage;
 
 /*
-    JSAPI tracer is told to trace JS::Heap stored in this chain of state
+    The tracer is told to trace what this chain of states holds
 */
 // {{{ Canvas2DContextState
 struct Canvas2DContextState
 {
-    Canvas2DContextState()
-        : m_CurrentShader(JS::UndefinedValue()),
-          m_CurrentStrokeShader(JS::UndefinedValue()), m_Next(NULL)
+    /* An empty shader is what undefined was */
+    Canvas2DContextState() : m_Next(NULL)
     {
     }
 
@@ -65,8 +64,8 @@ struct Canvas2DContextState
     }
 
     /* either pattern or gradient (mutual exlusive) */
-    JS::Heap<JS::Value> m_CurrentShader;
-    JS::Heap<JS::Value> m_CurrentStrokeShader;
+    JSHeap<v8::Value> m_CurrentShader;
+    JSHeap<v8::Value> m_CurrentStrokeShader;
 
     Canvas2DContextState *m_Next;
 };
@@ -87,7 +86,7 @@ private:
 class JSCanvasGLProgram : public ClassMapper<JSCanvasGLProgram>
 {
 public:
-    JSCanvasGLProgram(JSContext *cx, int32_t program);
+    JSCanvasGLProgram(v8::Isolate *cx, int32_t program);
     static JSFunctionSpec *ListMethods();
 
 #ifdef NIDIUM_METAL
@@ -109,8 +108,8 @@ protected:
     NIDIUM_DECL_JSCALL(uniform3fv);
     NIDIUM_DECL_JSCALL(uniform4fv);
 private:
-    bool uniformXiv(JSContext *cx, JS::CallArgs &args, int nb);
-    bool uniformXfv(JSContext *cx, JS::CallArgs &args, int nb);
+    bool uniformXiv(v8::Isolate *cx, JSCallArgs &args, int nb);
+    bool uniformXfv(v8::Isolate *cx, JSCallArgs &args, int nb);
     size_t m_Program;
 };
 // }}}
@@ -136,6 +135,8 @@ public:
     uint32_t getTextureID() const override;
     void flush() override;
     virtual void setSize(float width, float height, bool redraw = true) override;
+    /* Tells V8 what its surface takes (CanvasContext::setPixelBytes()) */
+    void countPixels();
 
     void translate(double x, double y) override;
 
@@ -198,11 +199,11 @@ public:
         m_CurrentState = tmp;
     }
 
-    JSObject *getJSInstance() override {
+    v8::Local<v8::Object> getJSInstance() override {
         return this->getJSObject();
     }
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
     Canvas2DContext(Graphics::CanvasHandler *handler,
                     int width,
@@ -212,7 +213,7 @@ public:
 
     /* Without surface of its own, the context records what is drawn */
     Canvas2DContext(Graphics::CanvasHandler *handler,
-                    struct JSContext *cx,
+                    v8::Isolate *cx,
                     int width,
                     int height,
                     Interface::UIInterface *ui,
@@ -238,15 +239,15 @@ protected:
     void JS_clip();
     void JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW);
     NIDIUM_DECL_JSCALL(setLineDash);
-    JSObject *JS_getLineDash(JSContext *cx);
+    v8::Local<v8::Object> JS_getLineDash(v8::Isolate *cx);
     void JS_arcTo(double x1, double y1, double x2, double y2, double radius);
     void JS_rect(double x, double y, double width, double height);
     void JS_roundRect(double x, double y, double width, double height, std::optional<double> radius);
-    void JS_boxShadow(JSContext *cx, double x, double y, double width, double height, double radius,
-                      double offsetX, double offsetY, double blur, double spread, JS::HandleString color,
+    void JS_boxShadow(v8::Isolate *cx, double x, double y, double width, double height, double radius,
+                      double offsetX, double offsetY, double blur, double spread, v8::Local<v8::String> color,
                       std::optional<bool> inset);
-    void JS_boxBorders(JSContext *cx, double x, double y, double width, double height, double radius,
-                       JS::HandleObject widths, JS::HandleObject colors);
+    void JS_boxBorders(v8::Isolate *cx, double x, double y, double width, double height, double radius,
+                       v8::Local<v8::Object> widths, v8::Local<v8::Object> colors);
     void JS_quadraticCurveTo(double cpx, double cpy, double x, double y);
     void JS_bezierCurveTo(double cpx, double cpy, double cpx2, double cpy2, double x, double y);
     void JS_rotate(double angle);

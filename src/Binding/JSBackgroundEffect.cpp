@@ -18,19 +18,19 @@ namespace Binding {
 using Graphics::BackgroundEffect;
 
 /* A number, a list of them (an array, a typed array), or a color for what has three or four components */
-bool JSBackgroundEffect::SetUniform(JSContext *cx, BackgroundEffect *effect, const char *name, JS::HandleValue value)
+bool JSBackgroundEffect::SetUniform(v8::Isolate *cx, BackgroundEffect *effect, const char *name, v8::Local<v8::Value> value)
 {
     const size_t size = effect->uniformSize(name);
     std::vector<float> values;
 
     if (size == 0) {
-        JS_ReportErrorUTF8(cx, "BackgroundEffect: the shader has no uniform %s", name);
+        JSUtils::ReportError(cx, "BackgroundEffect: the shader has no uniform %s", name);
         return false;
     }
 
-    if (value.isNumber() || value.isBoolean()) {
-        values.push_back(value.isNumber() ? static_cast<float>(value.toNumber()) : value.toBoolean());
-    } else if (value.isString()) {
+    if (value->IsNumber() || value->IsBoolean()) {
+        values.push_back(value->IsNumber() ? static_cast<float>(value.As<v8::Number>()->Value()) : value->IsTrue());
+    } else if (value->IsString()) {
         const std::optional<uint32_t> color = ColorValue(cx, value);
 
         if (color && (size == 3 || size == 4)) {
@@ -40,20 +40,20 @@ bool JSBackgroundEffect::SetUniform(JSContext *cx, BackgroundEffect *effect, con
 
             values.resize(size);
         }
-    } else if (value.isObject()) {
-        JS::RootedObject list(cx, &value.toObject());
-        JS::RootedValue item(cx);
+    } else if (value->IsObject()) {
+        v8::Local<v8::Object> list = value.As<v8::Object>();
+        v8::Local<v8::Value> item;
 
-        if (!JS_GetProperty(cx, list, "length", &item)) {
+        if (!JSUtils::GetProperty(cx, list, "length", &item)) {
             return false;
         }
 
-        const double length = item.isNumber() ? item.toNumber() : 0;
+        const double length = item->IsNumber() ? item.As<v8::Number>()->Value() : 0;
 
         for (uint32_t i = 0; length == size && i < size; i++) {
             double number;
 
-            if (!JS_GetElement(cx, list, i, &item) || !JS::ToNumber(cx, item, &number)) {
+            if (!JSUtils::GetElement(cx, list, i, &item) || !JSUtils::ToNumber(cx, item, &number)) {
                 return false;
             }
 
@@ -62,30 +62,30 @@ bool JSBackgroundEffect::SetUniform(JSContext *cx, BackgroundEffect *effect, con
     }
 
     if (!effect->setUniform(name, values.data(), values.size())) {
-        JS_ReportErrorUTF8(cx, "BackgroundEffect: the uniform %s is made of %d number(s)", name, static_cast<int>(size));
+        JSUtils::ReportError(cx, "BackgroundEffect: the uniform %s is made of %d number(s)", name, static_cast<int>(size));
         return false;
     }
 
     return true;
 }
 
-JSBackgroundEffect *JSBackgroundEffect::Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj)
+JSBackgroundEffect *JSBackgroundEffect::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
 {
     auto effect = std::make_shared<BackgroundEffect>();
 
-    if (!args.get(0).isObject()) {
-        JS_ReportErrorUTF8(cx, "BackgroundEffect: an object is expected ({ blur, filter, radius, spread, shader, uniforms })");
+    if (!args.get(0)->IsObject()) {
+        JSUtils::ReportError(cx, "BackgroundEffect: an object is expected ({ blur, filter, radius, spread, shader, uniforms })");
         return nullptr;
     }
 
-    JS::RootedObject options(cx, &args[0].toObject());
-    JS::RootedValue value(cx);
+    v8::Local<v8::Object> options = args[0].As<v8::Object>();
+    v8::Local<v8::Value> value;
 
     effect->setBlur(NumberOption(cx, options, "blur").value_or(0));
 
     if (auto filter = StringOption(cx, options, "filter")) {
         if (!effect->addFilter(*filter)) {
-            JS_ReportErrorUTF8(cx, "BackgroundEffect: not a filter: %s", filter->c_str());
+            JSUtils::ReportError(cx, "BackgroundEffect: not a filter: %s", filter->c_str());
             return nullptr;
         }
     }
@@ -102,28 +102,29 @@ JSBackgroundEffect *JSBackgroundEffect::Constructor(JSContext *cx, JS::CallArgs 
         std::string error;
 
         if (!effect->setShader(*shader, &error)) {
-            JS_ReportErrorUTF8(cx, "BackgroundEffect: the shader doesn't compile: %s", error.c_str());
+            JSUtils::ReportError(cx, "BackgroundEffect: the shader doesn't compile: %s", error.c_str());
             return nullptr;
         }
     }
 
-    if (GetOption(cx, options, "uniforms", &value) && value.isObject()) {
-        JS::RootedObject uniforms(cx, &value.toObject());
-        JS::Rooted<JS::IdVector> names(cx, JS::IdVector(cx));
-        JS::RootedId id(cx);
+    if (GetOption(cx, options, "uniforms", &value) && value->IsObject()) {
+        v8::Local<v8::Object> uniforms = value.As<v8::Object>();
+        v8::Local<v8::Context> context  = cx->GetCurrentContext();
+        v8::Local<v8::Array> names;
 
-        if (!JS_Enumerate(cx, uniforms, &names)) {
+        if (!JSUtils::OwnKeys(cx, uniforms, &names)) {
             return nullptr;
         }
 
-        for (size_t i = 0; i < names.length(); i++) {
-            id = names[i];
+        for (uint32_t i = 0; i < names->Length(); i++) {
+            v8::Local<v8::Value> id;
 
-            if (!id.isString() || !JS_GetPropertyById(cx, uniforms, id, &value)) {
+            if (!names->Get(context, i).ToLocal(&id) || !id->IsString()
+                || !uniforms->Get(context, id).ToLocal(&value)) {
                 continue;
             }
 
-            JS::RootedString string(cx, id.toString());
+            v8::Local<v8::String> string = id.As<v8::String>();
             JSAutoByteString name;
 
             name.encodeUtf8(cx, string);
@@ -141,13 +142,13 @@ JSBackgroundEffect *JSBackgroundEffect::Constructor(JSContext *cx, JS::CallArgs 
     return self;
 }
 
-bool JSBackgroundEffect::JS_setUniform(JSContext *cx, JS::CallArgs &args)
+bool JSBackgroundEffect::JS_setUniform(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString string(cx, JS::ToString(cx, args.get(0)));
-    JS::RootedValue value(cx, args.get(1));
+    v8::Local<v8::String> string = JSUtils::ToString(cx, args.get(0));
+    v8::Local<v8::Value> value = args.get(1);
     JSAutoByteString name;
 
-    if (!string) {
+    if (string.IsEmpty()) {
         return false;
     }
 
@@ -166,7 +167,7 @@ JSFunctionSpec *JSBackgroundEffect::ListMethods()
     return funcs;
 }
 
-void JSBackgroundEffect::RegisterObject(JSContext *cx)
+void JSBackgroundEffect::RegisterObject(v8::Isolate *cx)
 {
     JSBackgroundEffect::ExposeClass(cx, "BackgroundEffect");
 }

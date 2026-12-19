@@ -16,7 +16,7 @@ class JSConsole : public ClassMapper<JSConsole>
 public:
     static JSFunctionSpec *ListMethods();
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 protected:
     NIDIUM_DECL_JSCALL(log);
     NIDIUM_DECL_JSCALL(write);

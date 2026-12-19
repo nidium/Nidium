@@ -48,23 +48,25 @@ static int nidium_timer_delay(int ms, int nesting)
 
 struct nidium_sm_timer
 {
-    JSContext *cx;
+    v8::Isolate *cx;
 
-    JS::PersistentRootedObject global;
-    JS::PersistentRootedValue **argv;
-    JS::PersistentRootedValue func;
+    /* Roots, until the timer is deleted */
+    v8::Global<v8::Object> global;
+    std::vector<v8::Global<v8::Value>> argv;
+    v8::Global<v8::Value> func;
 
-    int argc;
-    /* What an interval waits (what the callback returns), 0 for a timeout : it ends after its call */
     int ms;
     int nesting;
 
-    nidium_sm_timer(JSContext *cx)
-        : cx(cx), global(cx), argv(NULL), func(cx), argc(0), ms(0), nesting(0)
+    nidium_sm_timer(v8::Isolate *cx,
+                    v8::Local<v8::Object> global,
+                    JSCallArgs &args,
+                    unsigned firstArg)
+        : cx(cx), global(cx, global), func(cx, args[0]), ms(0), nesting(0)
     {
-    }
-    ~nidium_sm_timer()
-    {
+        for (unsigned i = firstArg; i < args.length(); i++) {
+            argv.emplace_back(cx, args[i]);
+        }
     }
 };
 
@@ -76,10 +78,6 @@ static int nidium_timer_deleted(void *arg)
         return 0;
     }
 
-    for (int i = 0; i < params->argc; i++) {
-        delete params->argv[i];
-    }
-    delete[] params->argv;
     delete params;
 
     return 1;
@@ -88,31 +86,35 @@ static int nidium_timer_deleted(void *arg)
 static int nidium_timerng_wrapper(void *arg)
 {
     struct nidium_sm_timer *params = static_cast<struct nidium_sm_timer *>(arg);
+    v8::Isolate *cx                = params->cx;
 
-    JS::RootedValue rval(params->cx);
-    JS::RootedValueVector arr(params->cx);
-    JS::RootedValue func(params->cx, params->func);
-    JS::RootedObject global(params->cx, params->global);
+    v8::HandleScope scope(cx);
+    std::vector<v8::Local<v8::Value>> arr;
 
-    arr.resize(params->argc);
+    arr.reserve(params->argv.size());
 
-    for (int i = 0; i < params->argc; i++) {
-        arr[i].set(params->argv[i]->get());
+    for (auto &arg : params->argv) {
+        arr.push_back(arg.Get(cx));
     }
-    const int outer = g_TimerNesting;
 
-    g_TimerNesting = params->nesting;
-    JSUtils::CallFunctionValue(params->cx, global, func, arr, &rval);
-    g_TimerNesting = outer;
+    /* Its depth for this call; an interval is one deeper at each call (as in browsers) : at least 1 ms (0 would end it), then 4 */
+    const int nesting = params->nesting;
 
-    /* An interval is one deeper at each call (as in browsers) : at least 1 ms (0 would end it), then 4 */
     if (params->ms > 0) {
         params->nesting++;
-        params->ms
-            = nidium_max(nidium_timer_delay(params->ms, params->nesting), 1);
+        params->ms = nidium_max(nidium_timer_delay(params->ms, params->nesting), 1);
     }
 
-    return params->ms;
+    /* The timer can be cleared by what it calls : nothing of it is used after */
+    const int ms    = params->ms;
+    const int outer = g_TimerNesting;
+
+    g_TimerNesting = nesting;
+    JSUtils::CallFunctionValue(cx, params->global.Get(cx), params->func.Get(cx),
+                               arr, nullptr);
+    g_TimerNesting = outer;
+
+    return ms;
 }
 
 // }}}
@@ -123,7 +125,7 @@ static int nidium_timerng_wrapper(void *arg)
     Undefined for a script that has no file (code given to VM.run() or to
     Function() without a name)
 */
-bool JSGlobal::JSGetter___filename(JSContext *cx, JS::MutableHandleValue vp)
+bool JSGlobal::JSGetter___filename(v8::Isolate *cx, JSRval vp)
 {
     char *filename = JSUtils::CurrentJSCaller(cx);
 
@@ -133,19 +135,13 @@ bool JSGlobal::JSGetter___filename(JSContext *cx, JS::MutableHandleValue vp)
         return true;
     }
 
-    JSString *str = JSUtils::NewString(cx, filename);
+    vp.setString(JSUtils::NewString(cx, filename));
     free(filename);
-
-    if (!str) {
-        return false;
-    }
-
-    vp.setString(str);
 
     return true;
 }
 
-bool JSGlobal::JSGetter___dirname(JSContext *cx, JS::MutableHandleValue vp)
+bool JSGlobal::JSGetter___dirname(v8::Isolate *cx, JSRval vp)
 {
     char *filename = JSUtils::CurrentJSCaller(cx);
 
@@ -162,27 +158,21 @@ bool JSGlobal::JSGetter___dirname(JSContext *cx, JS::MutableHandleValue vp)
         return true;
     }
 
-    JSString *str = JSUtils::NewString(cx, path.dir());
-
-    if (!str) {
-        return false;
-    }
-
-    vp.setString(str);
+    vp.setString(JSUtils::NewString(cx, path.dir()));
 
     return true;
 }
 
-bool JSGlobal::JSGetter_global(JSContext *cx, JS::MutableHandleValue vp)
+bool JSGlobal::JSGetter_global(v8::Isolate *cx, JSRval vp)
 {
-    vp.setObjectOrNull(m_Instance);
+    vp.setObjectOrNull(m_Instance.get(cx));
 
     return true;
 }
 
-bool JSGlobal::JS_load(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_load(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString script(cx);
+    v8::Local<v8::String> script;
     char *content;
     size_t len;
 
@@ -196,33 +186,34 @@ bool JSGlobal::JS_load(JSContext *cx, JS::CallArgs &args)
     Path::schemeInfo *schemeCwd = Path::GetCwdScheme();
 
     if (scriptpath.path() == NULL) {
-        JS_ReportErrorUTF8(cx, "script error : invalid file location");
-        return false;
+        return JSUtils::ReportError(cx, "script error : invalid file location");
     }
 
     /* only embed are allowed in an http context */
     if (SCHEME_MATCH(schemeCwd, "http")
         && !URLSCHEME_MATCH(scriptstr.ptr(), "embed")) {
-        JS_ReportErrorUTF8(cx, "script access error : Can't load in this context");
-        return false;
+        return JSUtils::ReportError(
+            cx, "script access error : Can't load in this context");
     }
 
     if (!scriptpath.GetScheme()->AllowSyncStream()) {
-        JS_ReportErrorUTF8(cx,
-                       "script error : \"%s\" scheme Can't load in a sync way",
-                       schemeCwd->str);
-        return false;
+        return JSUtils::ReportError(
+            cx, "script error : \"%s\" scheme Can't load in a sync way",
+            schemeCwd->str);
     }
 
     PtrAutoDelete<Stream *> stream(scriptpath.CreateStream());
 
     if (!stream.ptr() || !stream.ptr()->getContentSync(&content, &len, true)) {
-        JS_ReportErrorUTF8(cx, "load() failed read script");
-        return false;
+        return JSUtils::ReportError(cx, "load() failed read script");
     }
 
     if (!m_JS->LoadScriptContent(content, len, scriptpath.path())) {
-        JS_ReportErrorUTF8(cx, "load() failed to load script");
+        /* What the script threw goes up to who called load() */
+        if (!cx->HasPendingException()) {
+            JSUtils::ReportError(cx, "load() failed to load script");
+        }
+
         return false;
     }
 
@@ -231,41 +222,14 @@ bool JSGlobal::JS_load(JSContext *cx, JS::CallArgs &args)
 
 // {{{ Timers
 
-bool JSGlobal::JS_setImmediate(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_setImmediate(v8::Isolate *cx, JSCallArgs &args)
 {
-    struct nidium_sm_timer *params;
-    int i;
-    int argc = args.length();
-
-    params = new nidium_sm_timer(cx);
-
-    if (params == NULL || argc < 1) {
-        if (params) delete params;
-        return true;
-    }
-
-    params->cx     = cx;
-    params->global = m_Instance;
-    params->argc   = argc - 1;
-    params->ms     = 0;
-
-    params->argv = new JS::PersistentRootedValue *[argc - 1];
-
-    for (i = 0; i < argc - 1; i++) {
-        params->argv[i] = new JS::PersistentRootedValue(cx);
-    }
-
     if (!JSUtils::ReportIfNotFunction(cx, args[0])) {
-        delete[] params->argv;
-        delete params;
         return false;
     }
 
-    params->func = args[0];
-
-    for (i = 0; i < static_cast<int>(argc) - 1; i++) {
-        *params->argv[i] = args[i + 1];
-    }
+    struct nidium_sm_timer *params
+        = new nidium_sm_timer(cx, m_Instance.get(cx), args, 1);
 
     ape_timer_async_t *async
         = APE_async(static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
@@ -278,42 +242,19 @@ bool JSGlobal::JS_setImmediate(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_setTimeout(v8::Isolate *cx, JSCallArgs &args)
 {
-    struct nidium_sm_timer *params;
-    int ms = 0, i;
-    int argc = args.length();
+    int ms = 0;
 
     if (!JSUtils::ReportIfNotFunction(cx, args[0])
-        || (argc > 1 && !JS::ToInt32(cx, args[1], &ms))) {
+        || (args.length() > 1 && !JSUtils::ToInt32(cx, args[1], &ms))) {
         return false;
     }
 
-    params = new nidium_sm_timer(cx);
+    struct nidium_sm_timer *params
+        = new nidium_sm_timer(cx, m_Instance.get(cx), args, 2);
 
-    if (!params) {
-        JS_ReportOutOfMemory(cx);
-        return false;
-    }
-
-    params->cx     = cx;
-    params->global = m_Instance;
-    params->argc    = nidium_max(0, argc - 2);
-    params->ms      = 0;
     params->nesting = g_TimerNesting + 1;
-
-    params->argv = new JS::PersistentRootedValue *[params->argc];
-
-    for (i = 0; i < argc - 2; i++) {
-        params->argv[i] = new JS::PersistentRootedValue(cx);
-    }
-
-
-    params->func = args[0];
-
-    for (i = 0; i < static_cast<int>(argc) - 2; i++) {
-        *params->argv[i] = args[i + 2];
-    }
 
     ape_timer_t *timer = APE_timer_create(
         static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
@@ -328,43 +269,20 @@ bool JSGlobal::JS_setTimeout(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSGlobal::JS_setInterval(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_setInterval(v8::Isolate *cx, JSCallArgs &args)
 {
-    struct nidium_sm_timer *params;
-    int ms = 0, i;
-    int argc = args.length();
+    int ms = 0;
 
     if (!JSUtils::ReportIfNotFunction(cx, args[0])
-        || (argc > 1 && !JS::ToInt32(cx, args[1], &ms))) {
+        || (args.length() > 1 && !JSUtils::ToInt32(cx, args[1], &ms))) {
         return false;
     }
 
-    params = new nidium_sm_timer(cx);
-
-    if (!params) {
-        JS_ReportOutOfMemory(cx);
-        return false;
-    }
-
-    params->cx     = cx;
-    params->global = m_Instance;
-    params->argc   = nidium_max(0, argc - 2);
-
-    params->argv = new JS::PersistentRootedValue *[params->argc];
-
-    for (i = 0; i < argc - 2; i++) {
-        params->argv[i] = new JS::PersistentRootedValue(cx);
-    }
-
-    params->func = args[0];
-
+    struct nidium_sm_timer *params
+        = new nidium_sm_timer(cx, m_Instance.get(cx), args, 2);
 
     params->nesting = g_TimerNesting + 1;
     params->ms      = nidium_max(nidium_timer_delay(ms, params->nesting), 1);
-
-    for (i = 0; i < static_cast<int>(argc) - 2; i++) {
-        *params->argv[i] = args.array()[i + 2];
-    }
 
     ape_timer_t *timer = APE_timer_create(
         static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), params->ms,
@@ -378,7 +296,7 @@ bool JSGlobal::JS_setInterval(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSGlobal::JS_clearTimeout(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_clearTimeout(v8::Isolate *cx, JSCallArgs &args)
 {
     double identifier;
 
@@ -403,64 +321,43 @@ bool JSGlobal::JS_clearTimeout(JSContext *cx, JS::CallArgs &args)
 /*
     Both work on "binary strings" : each character is a byte
 */
-bool JSGlobal::JS_btoa(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_btoa(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString str(cx, JS::ToString(cx, args[0]));
+    v8::Local<v8::String> str = JSUtils::ToString(cx, args[0]);
 
-    if (!str) {
+    if (str.IsEmpty()) {
         return false;
     }
 
-    JS::Rooted<JSLinearString *> linear(cx, JS_EnsureLinearString(cx, str));
-
-    if (!linear) {
-        return false;
+    if (!str->ContainsOnlyOneByte()) {
+        return ThrowDOMException(cx, "InvalidCharacterError",
+            "btoa() : the string contains characters outside of the Latin1 range");
     }
 
-    size_t len = JS::GetLinearStringLength(linear);
+    size_t len = static_cast<size_t>(str->Length());
     std::vector<unsigned char> bytes(len);
 
-    for (size_t i = 0; i < len; i++) {
-        char16_t c = JS::GetLinearStringCharAt(linear, i);
-
-        if (c > 0xFF) {
-            return ThrowDOMException(cx, "InvalidCharacterError",
-                "btoa() : the string contains characters outside of the Latin1 range");
-        }
-
-        bytes[i] = static_cast<unsigned char>(c);
+    if (len) {
+        str->WriteOneByte(cx, 0, static_cast<uint32_t>(len), bytes.data());
     }
 
     char *ret = Utils::B64Encode(bytes.data(), len);
 
     if (!ret) {
-        JS_ReportOutOfMemory(cx);
-        return false;
+        return JSUtils::ReportOutOfMemory(cx);
     }
 
-    JSString *out = JS_NewStringCopyZ(cx, ret);
+    args.rval().setString(JSUtils::NewStringLatin1(cx, ret, strlen(ret)));
     free(ret);
-
-    if (!out) {
-        return false;
-    }
-
-    args.rval().setString(out);
 
     return true;
 }
 
-bool JSGlobal::JS_atob(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_atob(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString str(cx, JS::ToString(cx, args[0]));
+    v8::Local<v8::String> str = JSUtils::ToString(cx, args[0]);
 
-    if (!str) {
-        return false;
-    }
-
-    JS::Rooted<JSLinearString *> linear(cx, JS_EnsureLinearString(cx, str));
-
-    if (!linear) {
+    if (str.IsEmpty()) {
         return false;
     }
 
@@ -470,13 +367,18 @@ bool JSGlobal::JS_atob(JSContext *cx, JS::CallArgs &args)
     };
 
     /* "Forgiving base64" : spaces are skipped, the padding is optional */
-    size_t len = JS::GetLinearStringLength(linear);
+    size_t len = static_cast<size_t>(str->Length());
+    std::vector<uint16_t> chars(len);
     std::vector<unsigned char> digits;
+
+    if (len) {
+        str->Write(cx, 0, static_cast<uint32_t>(len), chars.data());
+    }
 
     digits.reserve(len);
 
     for (size_t i = 0; i < len; i++) {
-        char16_t c = JS::GetLinearStringCharAt(linear, i);
+        uint16_t c = chars[i];
 
         if (c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r') {
             continue;
@@ -534,13 +436,7 @@ bool JSGlobal::JS_atob(JSContext *cx, JS::CallArgs &args)
     }
 
     /* The characters of the string are the bytes (Latin1) */
-    JSString *ret = JS_NewStringCopyN(cx, out.data(), out.size());
-
-    if (!ret) {
-        return false;
-    }
-
-    args.rval().setString(ret);
+    args.rval().setString(JSUtils::NewStringLatin1(cx, out.data(), out.size()));
 
     return true;
 }
@@ -548,45 +444,77 @@ bool JSGlobal::JS_atob(JSContext *cx, JS::CallArgs &args)
 
 // {{{ Tasks, clones, time
 /*
-    The callback runs once the current script is done, before anything else
-    (it's a reaction of a resolved promise). What it throws is reported like
-    a rejection nobody handles.
+    The callback runs once the current script is done, before anything else.
+    What it throws is reported like any exception nobody caught.
 */
-bool JSGlobal::JS_queueMicrotask(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_queueMicrotask(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!args[0].isObject() || !JS::IsCallable(&args[0].toObject())) {
+    if (!args[0]->IsFunction()) {
         return JSUtils::ThrowTypeError(cx,
             "queueMicrotask() : the argument is not a function");
     }
 
-    JS::RootedObject callback(cx, &args[0].toObject());
-    JS::RootedObject promise(cx,
-        JS::CallOriginalPromiseResolve(cx, JS::UndefinedHandleValue));
-
-    if (!promise || !JS::CallOriginalPromiseThen(cx, promise, callback, nullptr)) {
-        return false;
-    }
+    cx->EnqueueMicrotask(args[0].As<v8::Function>());
 
     args.rval().setUndefined();
 
     return true;
 }
 
+namespace {
+/* What V8 clones, and nothing else */
+class WebCloneDelegate : public v8::ValueSerializer::Delegate
+{
+public:
+    explicit WebCloneDelegate(v8::Isolate *cx) : m_Cx(cx)
+    {
+    }
+
+    void ThrowDataCloneError(v8::Local<v8::String> message) override
+    {
+        m_Cx->ThrowException(v8::Exception::Error(message));
+    }
+
+private:
+    v8::Isolate *m_Cx;
+};
+} // namespace
+
 /*
-    Without the callbacks of nidium (the ones of the threads, which also take
+    Without the additions of nidium (the ones of the threads, which also take
     functions) : what the web clones, and nothing else
 */
-bool JSGlobal::JS_structuredClone(JSContext *cx, JS::CallArgs &args)
+bool JSGlobal::JS_structuredClone(v8::Isolate *cx, JSCallArgs &args)
 {
-    if (!JS_StructuredClone(cx, args[0], args.rval(), nullptr, nullptr)) {
-        /* What can't be cloned (a function, a native object...) */
-        if (JS_IsExceptionPending(cx)) {
-            JS_ClearPendingException(cx);
-        }
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+    v8::Local<v8::Value> out;
+    bool cloned = false;
 
+    {
+        /* What can't be cloned (a function, a native object...) */
+        v8::TryCatch tc(cx);
+        WebCloneDelegate delegate(cx);
+        v8::ValueSerializer writer(cx, &delegate);
+
+        writer.WriteHeader();
+
+        if (writer.WriteValue(context, args[0]).FromMaybe(false)) {
+            std::pair<uint8_t *, size_t> buffer = writer.Release();
+            v8::ValueDeserializer reader(cx, buffer.first, buffer.second);
+
+            cloned = reader.ReadHeader(context).FromMaybe(false)
+                     && reader.ReadValue(context).ToLocal(&out);
+
+            free(buffer.first);
+        }
+    }
+
+    if (!cloned) {
         return ThrowDOMException(cx, "DataCloneError",
             "structuredClone() : the value could not be cloned");
     }
+
+    args.rval().set(out);
 
     return true;
 }
@@ -617,50 +545,36 @@ double JSGlobal::TimeSinceOrigin(uint64_t ns)
     return ns > g_TimeOrigin ? (ns - g_TimeOrigin) / 1000000.0 : 0;
 }
 
-static bool Performance_now(JSContext *cx, unsigned argc, JS::Value *vp)
+static void Performance_now(const v8::FunctionCallbackInfo<v8::Value> &info)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-
-    args.rval().setNumber(JSGlobal::TimeSinceOrigin());
-
-    return true;
+    info.GetReturnValue().Set(JSGlobal::TimeSinceOrigin());
 }
 
-bool JSGlobal::ThrowDOMException(JSContext *cx, const char *name,
+bool JSGlobal::ThrowDOMException(v8::Isolate *cx, const char *name,
                                  const char *message)
 {
-    JS::RootedObject global(cx, JS::CurrentGlobalOrNull(cx));
-    JS::RootedValue ctor(cx);
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+    v8::Local<v8::Value> ctor;
 
-    if (!JS_GetProperty(cx, global, "DOMException", &ctor)) {
+    if (!JSUtils::GetProperty(cx, context->Global(), "DOMException", &ctor)) {
         return false;
     }
 
-    if (!ctor.isObject() || !JS::IsConstructor(&ctor.toObject())) {
+    if (!ctor->IsFunction() || !ctor.As<v8::Function>()->IsConstructor()) {
         return JSUtils::ThrowTypeError(cx, message);
     }
 
-    JS::RootedValueArray<2> params(cx);
-    JS::RootedString jmessage(cx, JSUtils::NewString(cx, message));
-    JS::RootedString jname(cx, JSUtils::NewString(cx, name));
+    v8::Local<v8::Value> params[2] = { JSUtils::NewString(cx, message),
+                                       JSUtils::NewString(cx, name) };
+    v8::Local<v8::Object> exception;
 
-    if (!jmessage || !jname) {
+    if (!ctor.As<v8::Function>()
+             ->NewInstance(context, 2, params)
+             .ToLocal(&exception)) {
         return false;
     }
 
-    params[0].setString(jmessage);
-    params[1].setString(jname);
-
-    JS::RootedObject exception(cx);
-
-    if (!JS::Construct(cx, ctor, params, &exception)) {
-        return false;
-    }
-
-    JS::RootedValue value(cx, JS::ObjectValue(*exception));
-    JS_SetPendingException(cx, value);
-
-    return false;
+    return JSUtils::Throw(cx, exception);
 }
 // }}}
 // }}}
@@ -669,11 +583,7 @@ bool JSGlobal::ThrowDOMException(JSContext *cx, const char *name,
 
 JSClass *JSGlobal::GetJSClass()
 {
-    static JSClass global_class = {
-        "global",
-        JSCLASS_GLOBAL_FLAGS_WITH_SLOTS(16),
-        &JS::DefaultGlobalClassOps
-    };
+    static JSClass global_class = { "global", 0 };
 
     return &global_class;
 }
@@ -714,29 +624,30 @@ JSFunctionSpec *JSGlobal::ListMethods()
     return funcs;
 }
 
-void JSGlobal::RegisterObject(JSContext *cx,
-    JS::HandleObject global, NidiumJS *njs)
+void JSGlobal::RegisterObject(v8::Isolate *cx,
+    v8::Local<v8::Object> global, NidiumJS *njs)
 {
-    JSGlobal::AssociateObject(cx, new JSGlobal(njs), global, true);
+    JSGlobal *jsglobal = new JSGlobal(njs);
+
+    cx->GetCurrentContext()->SetAlignedPointerInEmbedderDataV2(
+        kEmbedderIndex, jsglobal, kEmbedderTag);
+
+    JSGlobal::AssociateObject(cx, jsglobal, global, true);
 
     /* performance : the clock of the frames, started with the process */
     InitTimeOrigin();
 
-    JS::RootedObject performance(cx, JS_NewPlainObject(cx));
-    JS::RootedValue origin(cx, JS::NumberValue(g_TimeOriginEpochMs));
+    v8::Local<v8::Object> performance = v8::Object::New(cx);
 
-    if (performance
-        && JS_DefineFunction(cx, performance, "now", Performance_now, 0,
-                             JSPROP_ENUMERATE)
-        && JS_DefineProperty(cx, performance, "timeOrigin", origin,
-                             JSPROP_ENUMERATE | JSPROP_READONLY)) {
-        JS_DefineProperty(cx, global, "performance", performance, 0);
+    if (JSUtils::DefineFunction(cx, performance, "now", Performance_now, 0)
+        && JSUtils::DefineProperty(cx, performance, "timeOrigin",
+                                   g_TimeOriginEpochMs,
+                                   JSPROP_ENUMERATE | JSPROP_READONLY)) {
+        JSUtils::DefineProperty(cx, global, "performance", performance, 0);
     }
 
     /* URL, URLSearchParams, TextEncoder, TextDecoder */
-    if (!JSWeb::RegisterObject(cx, global)) {
-        JSUtils::ReportPendingException(cx);
-    }
+    JSWeb::RegisterObject(cx, global);
 }
 
 // }}}

@@ -298,9 +298,13 @@ public:
 
 
     CanvasContext *m_Context;
-    /* Same object as the m_Instance of its JSCanvas, and updated with it */
-    Binding::JSInstancePtr m_JsObj;
-    JSContext *m_JsCx;
+    /*
+        The JS object of its JSCanvas, for who keeps the canvas alive to trace
+        (its parent, its context) : the m_Instance of the JSCanvas is weak.
+        Traced by the JSCanvas too, the engine drops a reference nobody traces.
+    */
+    JSHeap<v8::Object> m_JsObj;
+    v8::Isolate *m_JsCx;
 
     struct
     {

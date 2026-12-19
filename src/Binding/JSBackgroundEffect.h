@@ -31,8 +31,8 @@ namespace Binding {
 class JSBackgroundEffect : public ClassMapper<JSBackgroundEffect>
 {
 public:
-    static JSBackgroundEffect *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSBackgroundEffect *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
 
     const std::shared_ptr<Graphics::BackgroundEffect> &effect() const
@@ -44,7 +44,7 @@ protected:
     NIDIUM_DECL_JSCALL(setUniform);
 
 private:
-    static bool SetUniform(JSContext *cx, Graphics::BackgroundEffect *effect, const char *name, JS::HandleValue value);
+    static bool SetUniform(v8::Isolate *cx, Graphics::BackgroundEffect *effect, const char *name, v8::Local<v8::Value> value);
 
     std::shared_ptr<Graphics::BackgroundEffect> m_Effect;
 };

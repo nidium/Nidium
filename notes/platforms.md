@@ -6,7 +6,7 @@ Linux (Ubuntu 26.04 arm64, clang 21): the packages are `build-essential clang ll
 ninja-build python3 pkg-config git curl m4 rustc cargo libgtk-3-dev libx11-dev libxext-dev
 libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev
 libdecor-0-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev
-libasound2-dev libpulse-dev` (without the two of Wayland SDL has no Wayland driver), and `cargo install cbindgen` (SpiderMonkey wants 0.29.4 or later, Ubuntu has 0.29.2).
+libasound2-dev libpulse-dev` (without the two of Wayland SDL has no Wayland driver), and `libffi-dev` (`ctypes`).
 On the Mac the Linux build runs in the `ubuntu` machine of OrbStack (`orb -m ubuntu <command>`), on the sources
 of this tree (the machine sees `/Users`), with its own build and dependency directories on its disk, and the
 executables in `bin-linux/` (ignored by `.git/info/exclude`):
@@ -18,7 +18,7 @@ doesn't always make ninja configure again there (the times of the files through 
 `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
 the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
 `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-is 127.0.0.1. Expected (2026-12-18): the 189 server tests, 396 of the 405 frontend ones
+is 127.0.0.1. Expected (2026-12-19, V8): the 197 server tests, 406 of the 415 frontend ones
 (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
 `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 212 of 217 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 
@@ -230,7 +230,9 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   <identifier> <dir>/index.nml` (`--console` for its output, `capture screenshot` for its screen, `copy from
   --domain-type systemCrashLogs` for its crashes). Used with `org.nidium.dev` on 2026-12-18.
 - What only a device found: it refuses a stack whose size isn't a multiple of its pages, of 16 KB, which the
-  simulator takes: the helper threads of SpiderMonkey asked for 2 MB minus 8 KB (`patch/mozilla_ios.patch`).
+  simulator takes (the helper threads of SpiderMonkey asked for 2 MB minus 8 KB); and it refuses to reserve a
+  large range of addresses to an application without the entitlement of extended addressing (V8's cages, see
+  [bindings.md](bindings.md)).
 - The simulator of the Mac Studio stopped launching anything that day (Settings included, on any device), after a
   launch of nidium was killed while it waited: CoreSimulator kept helpers of the day before (some of root), and
   restarting its service didn't help. The cause wasn't found; macmax was used instead. A reboot is the likely cure.

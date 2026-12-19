@@ -17,10 +17,10 @@ It provides a way to map constructor, methods, getter and setter in a 1:1 manner
 class MyClass : public ClassMapper<MyClass>
 {
 public:
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
-    static MyClass *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static MyClass *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
@@ -41,7 +41,7 @@ protected:
 
 
 
-void MyClass::RegisterObject(JSContext *cx)
+void MyClass::RegisterObject(v8::Isolate *cx)
 {
     /**
         Expose |MyClass| to the global scope
@@ -60,8 +60,8 @@ void MyClass::RegisterObject(JSContext *cx)
     @param args  A list of arguments provided to the contructor
     @param obj   The JSObject corresponding to the instance
 */
-MyClass *MyClass::Constructor(JSContext *cx, JS::CallArgs &args,
-    JS::HandleObject obj)
+MyClass *MyClass::Constructor(v8::Isolate *cx, JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
     /**
         arguments are available in args() like a regular method call.
@@ -76,13 +76,13 @@ MyClass *MyClass::Constructor(JSContext *cx, JS::CallArgs &args,
     @param args  A list of arguments provided to method call
                  Return value is set via args.rval().setXXX()
 */
-bool MyClass::JS_myMethod(JSContext *cx, JS::CallArgs &args)
+bool MyClass::JS_myMethod(v8::Isolate *cx, JSCallArgs &args)
 {
 
     /*
         Convert the first argument as a string
     */
-    JS::RootedString myparam(cx, JS::ToString(cx, args[0]));
+    v8::Local<v8::String> myparam = JSUtils::ToString(cx, args[0]);
     JSAutoByteString cmyparam;
 
     cmyparam.encodeUtf8(cx, myparam);
@@ -106,7 +106,7 @@ bool MyClass::JS_myMethod(JSContext *cx, JS::CallArgs &args)
     @param vp  The value of "myProperty" to be returned.
                Set using vp.setXXX()
 */
-bool MyClass::JSGetter_myProperty(JSContext *cx, JS::MutableHandleValue vp)
+bool MyClass::JSGetter_myProperty(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(42);
 
@@ -162,7 +162,7 @@ protected:
     // |other| must be a MyClass object, |strict| can be left out
     int32_t JS_compare(MyClass &other, std::optional<bool> strict);
     // null and undefined are accepted, the context is given when it's the first parameter
-    JSObject *JS_wrap(JSContext *cx, MyClass *other, JS::HandleString label);
+    v8::Local<v8::Object> JS_wrap(v8::Isolate *cx, MyClass *other, v8::Local<v8::String> label);
 };
 
 JSFunctionSpec *MyClass::ListMethods()
@@ -182,23 +182,23 @@ JSFunctionSpec *MyClass::ListMethods()
 | Parameter | Argument |
 |---|---|
 | `bool`, `int32_t`, `uint32_t`, `uint16_t`, `int64_t`, `float`, `double` | converted like JavaScript does (`"12"` is 12) |
-| `JS::HandleString`, `JS::HandleObject`, `JS::HandleValue` | the value, rooted during the call |
+| `v8::Local<v8::String>`, `v8::Local<v8::Object>`, `v8::Local<v8::Value>` | the value, rooted during the call |
 | `MyClass &` | the native object of an instance of the class, "Invalid argument" for anything else |
 | `MyClass *` | the same, null for `null` and `undefined` |
 | `std::optional<T>` | an argument that can be left out, after the required ones |
-| `JSContext *` (first) | the context, not an argument |
+| `v8::Isolate *` (first) | the context, not an argument |
 
-The method returns nothing, a `bool`, a number, a `JSObject *`, a `JSString *` or a `JS::Value`. A null object or
+The method returns nothing, a `bool`, a number, a `JSObject *`, a `JSString *` or a `v8::Local<v8::Value>`. A null object or
 string is `null` for the script, unless the method left an exception pending: the call then fails. A method that
-reports its own errors keeps the `JSContext *cx, JS::CallArgs &args` signature, and converts its arguments with
+reports its own errors keeps the `v8::Isolate *cx, JSCallArgs &args` signature, and converts its arguments with
 `ConvertArgs()`, which also picks the conversion from the type of each variable:
 
 ```cpp
-bool MyClass::JS_myMethod(JSContext *cx, JS::CallArgs &args)
+bool MyClass::JS_myMethod(v8::Isolate *cx, JSCallArgs &args)
 {
     double x, y;
     bool relative = false;
-    JS::RootedString name(cx);
+    v8::Local<v8::String> name;
 
     // 3 arguments are required, |relative| keeps its value when it's not given
     if (!ConvertArgs(cx, args, 3, &x, &y, &name, &relative)) {
@@ -237,8 +237,8 @@ The only thing you need to do is to call `root()` on your C++ instance.
 ### Example of C++ controlled lifetime
 
 ```cpp
-MyClass *MyClass::Constructor(JSContext *cx, JS::CallArgs &args,
-    JS::HandleObject obj)
+MyClass *MyClass::Constructor(v8::Isolate *cx, JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
     MyClass *myclass = new MyClass();
     myclass->root(); // Tells the JS engine to keep a
@@ -304,8 +304,7 @@ You can then create an instance from the C++ using `ClassMapper<T>::CreateObject
 
 ```cpp
 MyClass *myclass = new MyClass();
-JS::RootedObject jinstance(m_Cx,
-    MyClass::CreateObject(m_Cx, myclass));
+v8::Local<v8::Object> jinstance = MyClass::CreateObject(m_Cx, myclass);
 ```
 
 ## Relationship between `JSObject` and C++ instance
@@ -316,7 +315,7 @@ You can easily retrieve a `JSObject` from a `ClassMapper<T>` instance and Vice v
 
 ### Get a C++ object from a JSObject
 
-`ClassMapper<T>::GetInstance(JS::HandleObject)` returns the mapped C++ object if existing. Otherwise returns `nullptr`
+`ClassMapper<T>::GetInstance(v8::Local<v8::Object>)` returns the mapped C++ object if existing. Otherwise returns `nullptr`
 
 ```cpp
 MyClass *myclass = MyClass::GetInstance(a_js_object);
@@ -328,7 +327,7 @@ if (myclass != nullptr) {
 ### Get a JSObject from a C++ object
 
 ```cpp
-JS::RootedObject my_js_object(cx, myclass->getJSObject());
+v8::Local<v8::Object> my_js_object = myclass->getJSObject();
 ```
 
 ## Custom JSClass flags and properties
@@ -338,7 +337,7 @@ A default `JSClass *` is created per ClassMapper<T> variant (but has the same ad
 It's possible to pass over custom flags (`.flags` field of `struct JSClass`) via `ClassMapper<T>::ExposeClass` third argument.
 
 ```cpp
-void MyClass::RegisterObject(JSContext *cx)
+void MyClass::RegisterObject(v8::Isolate *cx)
 {
     MyClass::ExposeClass<1>(cx, "MyClass", JSCLASS_HAS_RESERVED_SLOTS(2));
 }

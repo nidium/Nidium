@@ -16,7 +16,7 @@ namespace Binding {
 class JSStream : public ClassMapper<JSStream>, public Nidium::Core::Messages
 {
 public:
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
     JSStream(ape_global *net,
              const char *url);
     ~JSStream();
@@ -26,8 +26,8 @@ public:
     }
 
     void onMessage(const Nidium::Core::SharedMessages::Message &msg);
-    static JSStream *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSStream *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 protected:

@@ -64,7 +64,7 @@ do with them.
 
 | | |
 |---|---|
-| JavaScript | SpiderMonkey 153, the engine of Firefox: ES modules, `import()`, top-level `await`, WebAssembly |
+| JavaScript | V8 15.9, the engine of Chrome: ES modules, `import()`, top-level `await`, WebAssembly (not on iOS) |
 | 2D | Skia, on Metal (macOS) or OpenGL (Linux) |
 | 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: the implementations of Chrome |
 | Interfaces | a DOM with CSS, laid out with flexbox (Yoga), which runs React 19 and Vue 3 as npm has them |

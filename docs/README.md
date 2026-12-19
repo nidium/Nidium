@@ -1,7 +1,7 @@
 # Building applications with nidium
 
 nidium runs JavaScript applications without a browser. It draws its own window, with its own rendering engine:
-SpiderMonkey for JS, Skia on Metal or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for
+V8 for JS, Skia on Metal or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for
 media. On top of the native objects, an embedded library gives applications a standard DOM with CSS, enough to run
 React and Vue as published on npm.
 
@@ -36,7 +36,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 
 **Runtime** ([Globals and threads](guide/system/system.md))
 
-- Modern JavaScript (SpiderMonkey 153 ESR): ES modules, `import()`, top-level `await`, `Intl`, `WeakRef`...
+- Modern JavaScript (V8 15.9): ES modules, `import()`, top-level `await`, `Intl`, `WeakRef`...
 - ES modules only, no `require()`: `import` of the npm packages of `node_modules` that are ES modules, without a
   bundler; CommonJS packages (React) through Vite ([Building with Vite](guide/getting-started/vite.md)).
 - Web globals: timers, `queueMicrotask`, `structuredClone`, `URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`,
@@ -127,6 +127,6 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 
 ## Versions
 
-This documentation describes nidium as of December 2026: SpiderMonkey 153 ESR, Skia m159, ANGLE and Dawn of
+This documentation describes nidium as of December 2026: V8 15.9, Skia m159, ANGLE and Dawn of
 Chrome 159, Yoga 3.2, HarfBuzz 13, SDL 3.4, FFmpeg 9.1, OpenSSL 4.1. macOS on arm64 is the main platform; Linux
 builds and runs with OpenGL (no WebGPU, WebGL 1 only).

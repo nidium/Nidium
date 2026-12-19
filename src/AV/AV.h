@@ -348,6 +348,11 @@ public:
 
     virtual double getClock() = 0;
     virtual void seek(double time) = 0;
+    /* A seek was asked and not done yet : SOURCE_EVENT_SEEK comes when it's done */
+    bool seekPending() const
+    {
+        return m_DoSemek;
+    }
     double getDuration();
     int getBitrate();
     AVDictionary *getMetadata();

@@ -17,8 +17,8 @@ class JSOS : public ClassMapper<JSOS>
 {
 public:
     JSOS();
-    static void RegisterObject(JSContext *cx);
-    static JSObject *RegisterModule(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
+    static v8::Local<v8::Object> RegisterModule(v8::Isolate *cx);
 };
 
 } // namespace Binding

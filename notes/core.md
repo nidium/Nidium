@@ -48,5 +48,5 @@ Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE
 
 A process never ends with `exit()` nor by returning from `main()` once the JS engine runs:
 `Core::Utils::Exit()` (`_exit()` after a flush). `exit()` runs the destructors of the globals while the
-helper threads of SpiderMonkey wait on one of its mutexes, which glibc refuses to destroy: every exit
-crashed on Linux (the frontend, the server on SIGTERM and `dir2nvfs`). macOS only hit it once in a while.
+threads of the engine wait on its mutexes (with SpiderMonkey, glibc refused to destroy one: every exit crashed
+on Linux; V8's platform is never freed either).

@@ -133,12 +133,12 @@ public:
         return m_LST;
     }
 
-    JSObject *getJSObjectLST() const
+    v8::Local<v8::Object> getJSObjectLST() const
     {
         return m_JSObjectLST;
     }
 
-    JSObject *buildLST(rapidxml::xml_node<> &node);
+    v8::Local<v8::Object> buildLST(rapidxml::xml_node<> &node);
 
     void setNJS(Binding::NidiumJS *js);
 
@@ -146,10 +146,10 @@ public:
         str must be null-terminated.
         str is going to be modified
     */
-    static JSObject *BuildLST(JSContext *cx, char *str);
+    static v8::Local<v8::Object> BuildLST(v8::Isolate *cx, char *str);
 
 private:
-    static JSObject *BuildLSTFromNode(JSContext *cx,
+    static v8::Local<v8::Object> BuildLSTFromNode(v8::Isolate *cx,
                                       rapidxml::xml_node<> &node);
 
     bool loadData(char *data, size_t len, rapidxml::xml_document<> &doc);
@@ -210,7 +210,8 @@ private:
     void *m_LoadedArg;
 
     rapidxml::xml_node<> *m_LST = nullptr;
-    JS::Heap<JSObject *> m_JSObjectLST;
+    /* A root : nothing traces the loader */
+    JSPersistent<v8::Object> m_JSObjectLST;
 
     std::vector<std::pair<std::string, std::string>> m_AppAttr;
 

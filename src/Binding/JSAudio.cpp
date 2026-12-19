@@ -16,12 +16,12 @@ namespace Binding {
 // {{{ Devices
 struct JSAudio::DeviceList
 {
-    DeviceList(JSContext *cx, JS::HandleObject promise, bool input)
+    DeviceList(v8::Isolate *cx, v8::Local<v8::Object> promise, bool input)
         : promise(cx, promise), input(input)
     {
     }
 
-    JS::PersistentRootedObject promise;
+    JSPersistent<v8::Object> promise;
     const bool input;
     std::vector<AV::AudioDevice> found;
 };
@@ -33,11 +33,11 @@ JSAudio::~JSAudio()
 }
 
 /* The system is asked by a worker : it can take a while, with a server of sound that starts */
-bool JSAudio::listDevices(JSContext *cx, JS::CallArgs &args, bool input)
+bool JSAudio::listDevices(v8::Isolate *cx, JSCallArgs &args, bool input)
 {
-    JS::RootedObject promise(cx, JS::NewPromiseObject(cx, nullptr));
+    v8::Local<v8::Object> promise = JSUtils::NewPromise(cx);
 
-    if (!promise) {
+    if (promise.IsEmpty()) {
         return false;
     }
 
@@ -57,46 +57,46 @@ bool JSAudio::listDevices(JSContext *cx, JS::CallArgs &args, bool input)
     });
     this->addTask(task);
 
-    args.rval().setObject(*promise);
+    args.rval().setObject(promise);
 
     return true;
 }
 
 void JSAudio::onMessage(const Core::SharedMessages::Message &msg)
 {
-    JSContext *cx = m_Cx;
+    v8::Isolate *cx = m_Cx;
     JSAutoEntry entry(cx);
     std::unique_ptr<DeviceList> list(static_cast<DeviceList *>(msg.dataPtr()));
-    JS::RootedObject array(cx, JS::NewArrayObject(cx, 0));
+    v8::Local<v8::Object> array = JSUtils::NewArray(cx, 0);
 
-    for (size_t i = 0; array && i < list->found.size(); i++) {
+    for (size_t i = 0; !array.IsEmpty() && i < list->found.size(); i++) {
         const AV::AudioDevice &found = list->found[i];
         JSObjectBuilder device(cx);
-        JS::RootedString id(cx, JSUtils::NewString(cx, found.id.c_str(), found.id.size()));
-        JS::RootedString name(cx, JSUtils::NewString(cx, found.name.c_str(), found.name.size()));
+        v8::Local<v8::String> id = JSUtils::NewString(cx, found.id.c_str(), found.id.size());
+        v8::Local<v8::String> name = JSUtils::NewString(cx, found.name.c_str(), found.name.size());
 
-        JS::RootedValue isDefault(cx, JS::BooleanValue(found.isDefault));
+        v8::Local<v8::Value> isDefault = v8::Boolean::New(cx, found.isDefault);
 
-        if (!id || !name) {
+        if (id.IsEmpty() || name.IsEmpty()) {
             break;
         }
 
-        device.set("id", JS::HandleString(id));
-        device.set("name", JS::HandleString(name));
-        device.set("default", JS::HandleValue(isDefault));
+        device.set("id", v8::Local<v8::String>(id));
+        device.set("name", v8::Local<v8::String>(name));
+        device.set("default", v8::Local<v8::Value>(isDefault));
         device.set("channels", static_cast<int32_t>(found.channels));
         device.set("sampleRate", static_cast<int32_t>(found.sampleRate));
 
-        JS::RootedValue value(cx, device.jsval());
+        v8::Local<v8::Value> value = device.jsval();
 
-        if (!JS_SetElement(cx, array, i, value)) {
+        if (!JSUtils::SetElement(cx, array, i, value)) {
             break;
         }
     }
 
-    JS::RootedValue value(cx, JS::ObjectOrNullValue(array));
+    v8::Local<v8::Value> value = JSUtils::ObjectOrNullValue(cx, array);
 
-    JS::ResolvePromise(cx, list->promise, value);
+    JSUtils::ResolvePromise(cx, list->promise, value);
 }
 
 void JSAudio::onMessageLost(const Core::SharedMessages::Message &msg)
@@ -104,17 +104,17 @@ void JSAudio::onMessageLost(const Core::SharedMessages::Message &msg)
     delete static_cast<DeviceList *>(msg.dataPtr());
 }
 
-bool JSAudio::JS_getInputs(JSContext *cx, JS::CallArgs &args)
+bool JSAudio::JS_getInputs(v8::Isolate *cx, JSCallArgs &args)
 {
     return this->listDevices(cx, args, true);
 }
 
-bool JSAudio::JS_getOutputs(JSContext *cx, JS::CallArgs &args)
+bool JSAudio::JS_getOutputs(v8::Isolate *cx, JSCallArgs &args)
 {
     return this->listDevices(cx, args, false);
 }
 
-bool JSAudio::JS_openInput(JSContext *cx, JS::CallArgs &args)
+bool JSAudio::JS_openInput(v8::Isolate *cx, JSCallArgs &args)
 {
     return JSAudioInput::Open(cx, args);
 }
@@ -133,13 +133,13 @@ JSFunctionSpec *JSAudio::ListMethods()
     return funcs;
 }
 
-void JSAudio::RegisterObject(JSContext *cx)
+void JSAudio::RegisterObject(v8::Isolate *cx)
 {
     JSAudio::ExposeClass(cx, "NidiumAudio", NIDIUM_JSCLASS_HAS_SLOTS(1));
     JSAudio::CreateUniqueInstance(cx, new JSAudio(), "Audio");
 }
 
-void JSAudio::RegisterAllObjects(JSContext *cx)
+void JSAudio::RegisterAllObjects(v8::Isolate *cx)
 {
     JSAudio::RegisterObject(cx);
     JSAudioContext::RegisterObject(cx);
@@ -157,7 +157,7 @@ void JSAudio::RegisterAllObjects(JSContext *cx)
     JSAudioNodeTarget::RegisterObject(cx);
 }
 
-bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
+bool JSAudio::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 {
     unsigned int bufferSize, channels, sampleRate;
 
@@ -165,9 +165,9 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
     channels   = 0;
     sampleRate = 0;
 
-    if ((args.length() >= 3 && !JS::ToUint32(cx, args[2], &sampleRate))
-        || (args.length() >= 2 && !JS::ToUint32(cx, args[1], &channels))
-        || (args.length() >= 1 && !JS::ToUint32(cx, args[0], &bufferSize))) {
+    if ((args.length() >= 3 && !JSUtils::ToUint32(cx, args[2], &sampleRate))
+        || (args.length() >= 2 && !JSUtils::ToUint32(cx, args[1], &channels))
+        || (args.length() >= 1 && !JSUtils::ToUint32(cx, args[0], &bufferSize))) {
         return false;
     }
 
@@ -189,7 +189,7 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
             bufferSize *= AV::Audio::FLOAT32;
             break;
         default:
-            JS_ReportErrorUTF8(cx,
+            JSUtils::ReportError(cx,
                            "Unsuported buffer size %d. "
                            "Supported values are : 0, 128, 256, 512, 1024, "
                            "2048, 4096, 8192, 16384\n",
@@ -199,7 +199,7 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
     }
 
     if (channels != 0 && (channels < 1 || channels > 32)) {
-        JS_ReportErrorUTF8(cx,
+        JSUtils::ReportError(cx,
                        "Unsuported channels number %d. Channels must be "
                        "between 1 and 32\n",
                        channels);
@@ -207,7 +207,7 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
     }
 
     if (sampleRate != 0 && (sampleRate < 22050 || sampleRate > 96000)) {
-        JS_ReportErrorUTF8(cx,
+        JSUtils::ReportError(cx,
                        "Unsuported sample rate %dKHz. Sample rate must be "
                        "between 22050 and 96000\n",
                        sampleRate);
@@ -227,7 +227,7 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
     }
 
     if (!paramsChanged && jaudio) {
-        JS::RootedObject retObj(cx, jaudio->getJSObject());
+        v8::Local<v8::Object> retObj = jaudio->getJSObject();
         args.rval().setObjectOrNull(retObj);
         return true;
     }
@@ -240,11 +240,11 @@ bool JSAudio::JS_getContext(JSContext *cx, JS::CallArgs &args)
         = JSAudioContext::GetContext(cx, bufferSize, channels, sampleRate);
 
     if (audioCtx == NULL) {
-        JS_ReportErrorUTF8(cx, "Failed to initialize audio context\n");
+        JSUtils::ReportError(cx, "Failed to initialize audio context\n");
         return false;
     }
 
-    JS::RootedObject jsAudioContext(cx, audioCtx->getJSObject());
+    v8::Local<v8::Object> jsAudioContext = audioCtx->getJSObject();
 
     args.rval().setObjectOrNull(jsAudioContext);
 

@@ -6,10 +6,8 @@
   analyzer). `clang-tidy` isn't in Xcode: `brew install llvm`, then
   `run-clang-tidy -p build/release -extra-arg=-isysroot -extra-arg=$(xcrun --show-sdk-path) 'src/(Core|IO|Net)/'`.
 - `tests/bench` is a benchmark application (N canvases; static, moving, repainted or idle), see its README.
-- `NIDIUM_NO_JIT=1` runs the engine without anything that compiles to machine code
-  (`JS::DisableJitBackend()` before `JS_Init()`, `NidiumJS::Init()`): no baseline interpreter, no compiler,
-  no compiled regular expressions, no WebAssembly. What a platform that forbids it would have (iOS): to see
-  what an application costs there.
+- `NIDIUM_V8_FLAGS=--jitless` runs V8 without anything that compiles to machine code (Ignition alone, no
+  WebAssembly): what iOS has, to see what an application costs there.
 - `NIDIUM_TRACE_FRAMES=1` prints a line each second, from the thread of the display (so also while the main
   one waits), with how many times each stage of a frame ran (`Interface/FrameTrace.h`): the refreshes of the
   display, the loop woken for them, the ticks, the frames needed, run and drawn, the images given to the
@@ -29,9 +27,5 @@
   `end()` (`__nidium__.profile.enabled` tells if anything is timed): `src/Embed/dom/profile.js` does it for
   what the DOM does (the rules an element matches, the styles computed, the boxes, the text, the paint...),
   by wrapping the methods of `StyleEngine` and `Display` when the profile is on, and only then.
-- `-DNIDIUM_JS_PERF=ON` (Linux) builds the engine with `--enable-jitdump`, in its own directory beside the release
-  one: with `IONPERF=func PERF_SPEW_DIR=/tmp/spew` it writes what it compiles in `jit-<pid>.dump`, and `perf` then
-  names the JS (function, file, line, and how it was compiled: Ion, baseline, an inline cache) where it only had
-  addresses: `perf record -k 1 -g -p <pid>`, `perf inject --jit -i perf.data -o jit.data`, `perf report -i jit.data`.
-  The stacks stop at compiled JS (it has no frame pointers): what is under a native called from JS isn't attributed
-  to its callers, `--call-graph dwarf` on a few events (`-e syscalls:sys_enter_ioctl`) is what says who asked.
+- Profiling the JS with `perf` (Linux): V8 writes what it compiles for it with `NIDIUM_V8_FLAGS="--perf-prof"`
+  (`jit-<pid>.dump`, then `perf inject --jit`): not tried since the move to V8 (2026-12-19).

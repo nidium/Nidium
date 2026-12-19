@@ -7,8 +7,8 @@ there, not here ("Keeping this up to date", at the end).
 
 ## What this is
 
-nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR
-(JS), Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS), Stylo
+nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: V8 15.9 (JS;
+SpiderMonkey until 2026-12-19), Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS), Stylo
 (CSS), Yoga 3 (layout), HarfBuzz (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 and cubeb
 (audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with the resolver of the system on macOS and iOS, c-ares on Linux).
 
@@ -25,14 +25,14 @@ x86_64, OpenGL; Vulkan as an option). Intel macs weren't tested since; Android a
 ## Build
 
 CMake only (3.25+, with Ninja). `src/libapenetwork` is a git submodule. On macOS: Xcode, `cmake`, `ninja`,
-`python3`, `rust` and `cbindgen`.
+`python3`, `git` and `rust`; for iOS, `llvm-ar` too (`brew install llvm`: V8's build archives with it).
 
 ```sh
-cmake --preset release            # build/release, also downloads and builds the dependencies (once, ~4 min on 18 cores)
+cmake --preset release            # build/release, also downloads and builds the dependencies (once: ~15 min, V8 is most of it)
 cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 ```
 
-- Presets: `release` (`bin/`), `debug` (debug SpiderMonkey, `bin-debug/`), `server`, `sanitize`,
+- Presets: `release` (`bin/`), `debug` (debug V8, `bin-debug/`), `server`, `sanitize`,
   `sanitize-frontend`, `ios-sim` and `ios` (cross-compiled, with their own dependencies; they need rustup:
   "iOS" in `notes/build.md`). Independent of each other.
 - The dependencies are in `cmake/Dependencies.cmake` (an archive with its SHA-256, or a commit: never a branch
@@ -73,16 +73,16 @@ tests/dom/run.sh wpt|interact|display|styles|targets    # the DOM (see tests/dom
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 189 server tests, and 428 of the 430 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 189, and 396 of 405. On an iPhone, the frontend: 427 of 430 (no ctypes;
-`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133 and
-68, all pass. The other counts are in `notes/tests.md` and in the note of each area.
+Expected on macOS: the 197 server tests, and 438 of the 440 frontend ones (`Canvas.fillRect` and `Canvas.left`
+need `skdiff`, which isn't built). On Linux: 197, and 406 of 415. On an iPhone the
+frontend was 427 of 430 before V8 (no ctypes; `notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133
+and 68 before V8. The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
 
 | Changed | Also run |
 |---|---|
-| Bindings (`src/Binding`) | the tests with the debug engine and `JS_GC_ZEAL` (`notes/bindings.md`) |
+| Bindings (`src/Binding`) | the tests with the debug V8 and its stress flags (`NIDIUM_V8_FLAGS`, `notes/bindings.md`) |
 | What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the two OpenGL builds (`build/gl`, and `-DNIDIUM_METAL=OFF`: `notes/skia.md`), and a run with `NIDIUM_VERIFY_REDRAW=1` |
 | `src/AV` | its suites with the other output (`-DNIDIUM_AUDIO_BACKEND=portaudio`: `notes/av.md`) |
 | The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
@@ -107,16 +107,20 @@ For any change:
   (`git clang-format`), not whole files.
 - What is found and not done goes in `ROADMAP.md`, with its status; what is done is removed from it.
 
-JS engine (the full list is in `notes/bindings.md`: read it before writing a binding):
+JS engine, V8 (the full list is in `notes/bindings.md`: read it before writing a binding):
 
-- Include `Binding/JSApi.h`, never `<jsapi.h>`.
-- Calls from C++ to JS go through `JSUtils::CallFunction*()` (or need a `JSAutoEntry`): exceptions are reported
-  and the jobs of the promises run when the outermost one returns, the engine does neither by itself.
-- A native object never keeps a `JSObject *` nor a `JS::Value`: a `JS::Heap` it traces in `jsTrace()`, or a root.
-- `m_Instance` is weak, and null in a destructor run by the GC: check it in what is reached without going through
-  JS (a message, a callback of the loop). An object that waits for something calls `root()`.
-- A context belongs to a thread; strings for the engine are UTF-8; a native that returns `true` leaves no
-  exception pending.
+- Include `Binding/JSApi.h`, never `<v8.h>` alone.
+- A `v8::Local` lives in a `HandleScope`: a native has the one of its call, a callback of the loop the one of
+  its turn, a loop that makes handles at each step opens its own. A native object never keeps a `Local`: a
+  `JSHeap` it visits in `jsTrace()`, or a `JSPersistent`. An empty `Local` given to V8 crashes it: initialize
+  what may be read before it's set (`v8::Undefined(cx)`).
+- Calls from C++ to JS go through `JSUtils::CallFunction*()` (or need a `JSAutoEntry`): the jobs of the
+  promises run when the outermost one returns. A native throws and returns false; nothing waits to be looked
+  at: what a native must turn into something else (a rejected promise) is caught with a `JSAutoCatch`.
+- `m_Instance` is weak, and null between the collection and the destructor: check it in what is reached without
+  going through JS (a message, a callback of the loop). An object that waits for something calls `root()`.
+  Destructors run when the C++ heap sweeps, in any order: no JS, no other native object.
+- An isolate belongs to a thread; strings for the engine are UTF-8.
 - The bindings of WebGPU and of WebGL (ANGLE) are generated from their IDL (`tools/webgpu`, `tools/webgl`): what
   isn't deduced goes in their `rules.py`, never in the generated files.
 
@@ -157,7 +161,7 @@ Releases and documentation:
 | Style, benchmark, tracing frames, profiling natives and JS | `tests/bench`, `Binding/NativeProfile.h` | `notes/tools.md` |
 | Tasks, messages between threads, the event loop, timers | `src/Core`, `src/libapenetwork` (C) | `notes/core.md` |
 | Streams, HTTP client and server, TLS, DNS | `src/IO`, `src/Net` | `notes/network.md` |
-| Bindings (`ClassMapper`, typed natives), ES modules, SpiderMonkey and its rules, the GC | `src/Binding`, `tools/mozjs` | `notes/bindings.md` |
+| Bindings (`ClassMapper`, typed natives), ES modules, V8 and its rules, the GC, iOS's V8 | `src/Binding`, `tools/v8` | `notes/bindings.md` |
 | Canvases, records, CSS boxes, the display tree, frames, partial redraw | `src/Graphics`, `src/Frontend` | `notes/graphics.md` |
 | Skia, Metal, Vulkan, OpenGL, images, text (`Paragraph`) | `src/Graphics`, `cmake/skia`, `cmake/angle` | `notes/skia.md` |
 | Stylo and its host | `tools/stylo-host`, `Binding/StyloLibrary.*` | `notes/stylo.md` |

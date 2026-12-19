@@ -11,18 +11,14 @@
     conversions of Web IDL (the types of webgl.idl), and what calls them.
 */
 
+#include <cmath>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "Binding/JSApi.h"
 #include "Binding/JSUtils.h"
-
-#include <js/Array.h>
-#include <js/ArrayBuffer.h>
-#include <js/ForOfIterator.h>
-#include <js/SharedArrayBuffer.h>
-#include <js/experimental/TypedData.h>
 
 namespace Nidium {
 namespace Binding {
@@ -55,64 +51,149 @@ struct ExtensionInfo {
 // }}}
 
 // {{{ Values
-inline bool Convert(JSContext *cx, JS::HandleValue v, bool *out)
+/* The type of the elements of a typed array */
+namespace Scalar {
+enum Type {
+    Int8,
+    Uint8,
+    Int16,
+    Uint16,
+    Int32,
+    Uint32,
+    Float32,
+    Float64,
+    Uint8Clamped,
+    BigInt64,
+    BigUint64,
+    Float16,
+    /* What isn't a typed array : a DataView, a buffer */
+    MaxTypedArrayViewType
+};
+
+inline Type Of(v8::Local<v8::Value> v)
 {
-    *out = JS::ToBoolean(v);
+    if (v.IsEmpty() || !v->IsTypedArray()) {
+        return MaxTypedArrayViewType;
+    }
+
+    if (v->IsUint8Array()) return Uint8;
+    if (v->IsFloat32Array()) return Float32;
+    if (v->IsUint16Array()) return Uint16;
+    if (v->IsUint32Array()) return Uint32;
+    if (v->IsInt32Array()) return Int32;
+    if (v->IsUint8ClampedArray()) return Uint8Clamped;
+    if (v->IsInt8Array()) return Int8;
+    if (v->IsInt16Array()) return Int16;
+    if (v->IsFloat64Array()) return Float64;
+    if (v->IsFloat16Array()) return Float16;
+    if (v->IsBigInt64Array()) return BigInt64;
+    if (v->IsBigUint64Array()) return BigUint64;
+
+    return MaxTypedArrayViewType;
+}
+
+inline size_t byteSize(Type type)
+{
+    switch (type) {
+        case Int8:
+        case Uint8:
+        case Uint8Clamped:
+            return 1;
+        case Int16:
+        case Uint16:
+        case Float16:
+            return 2;
+        case Int32:
+        case Uint32:
+        case Float32:
+            return 4;
+        case Float64:
+        case BigInt64:
+        case BigUint64:
+            return 8;
+        default:
+            return 1;
+    }
+}
+} // namespace Scalar
+
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, bool *out)
+{
+    *out = v->BooleanValue(cx);
 
     return true;
 }
 
-inline bool Convert(JSContext *cx, JS::HandleValue v, int32_t *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, int32_t *out)
 {
-    return JS::ToInt32(cx, v, out);
+    /* What most arguments are : no conversion, so nothing that can throw */
+    if (v->IsInt32()) {
+        *out = v.As<v8::Int32>()->Value();
+
+        return true;
+    }
+
+    return JSUtils::ToInt32(cx, v, out);
 }
 
-inline bool Convert(JSContext *cx, JS::HandleValue v, uint32_t *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, uint32_t *out)
 {
-    return JS::ToUint32(cx, v, out);
+    if (v->IsUint32()) {
+        *out = v.As<v8::Uint32>()->Value();
+
+        return true;
+    }
+
+    return JSUtils::ToUint32(cx, v, out);
 }
 
-inline bool Convert(JSContext *cx, JS::HandleValue v, int64_t *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, double *out)
 {
-    return JS::ToInt64(cx, v, out);
+    if (v->IsNumber()) {
+        *out = v.As<v8::Number>()->Value();
+
+        return true;
+    }
+
+    return JSUtils::ToNumber(cx, v, out);
 }
 
-inline bool Convert(JSContext *cx, JS::HandleValue v, uint64_t *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, uint64_t *out)
 {
-    return JS::ToUint64(cx, v, out);
+    return JSUtils::ToUint64(cx, v, out);
 }
 
-inline bool Convert(JSContext *cx, JS::HandleValue v, double *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, int64_t *out)
 {
-    return JS::ToNumber(cx, v, out);
+    return JSUtils::ToInt64(cx, v, out);
 }
 
 /* A DOMString of a sequence, as UTF-8 */
-inline bool Convert(JSContext *cx, JS::HandleValue v, std::string *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, std::string *out)
 {
-    JS::RootedString string(cx, JS::ToString(cx, v));
+    v8::Local<v8::String> string = JSUtils::ToString(cx, v);
 
-    if (!string) {
+    if (string.IsEmpty()) {
         return false;
     }
 
-    JS::UniqueChars chars = JS_EncodeStringToUTF8(cx, string);
+    JSAutoByteString chars(cx, string);
 
-    if (!chars) {
+    if (!chars.ptr()) {
         return false;
     }
 
-    *out = chars.get();
+    *out = chars.ptr();
 
     return true;
 }
 
 /* "unrestricted float" : any number, the closest float */
-inline bool Convert(JSContext *cx, JS::HandleValue v, float *out)
+inline bool Convert(v8::Isolate *cx, v8::Local<v8::Value> v, float *out)
 {
     double number;
 
-    if (!JS::ToNumber(cx, v, &number)) {
+    if (!Convert(cx, v, &number)) {
         return false;
     }
 
@@ -121,26 +202,32 @@ inline bool Convert(JSContext *cx, JS::HandleValue v, float *out)
     return true;
 }
 
-inline bool ToString(JSContext *cx, JS::HandleValue v, JS::MutableHandleString out)
+inline bool ToString(v8::Isolate *cx, v8::Local<v8::Value> v, v8::Local<v8::String> *out)
 {
-    out.set(JS::ToString(cx, v));
+    if (v->IsString()) {
+        *out = v.As<v8::String>();
 
-    return out.get() != nullptr;
+        return true;
+    }
+
+    *out = JSUtils::ToString(cx, v);
+
+    return !out->IsEmpty();
 }
 
-bool NotA(JSContext *cx, const char *what, const char *expected);
+bool NotA(v8::Isolate *cx, const char *what, const char *expected);
 
 /* An object of nidium of the class T, or null when |nullable| */
 template <typename T>
-bool ToObject(JSContext *cx, JS::HandleValue v, T **out, bool nullable, const char *what, const char *interface)
+bool ToObject(v8::Isolate *cx, v8::Local<v8::Value> v, T **out, bool nullable, const char *what, const char *interface)
 {
-    if (v.isNullOrUndefined() && nullable) {
+    if (v->IsNullOrUndefined() && nullable) {
         *out = nullptr;
 
         return true;
     }
 
-    if (v.isObject() && (*out = T::GetInstance(&v.toObject())) != nullptr) {
+    if (v->IsObject() && (*out = T::GetInstance(v.As<v8::Object>(), cx)) != nullptr) {
         return true;
     }
 
@@ -148,20 +235,20 @@ bool ToObject(JSContext *cx, JS::HandleValue v, T **out, bool nullable, const ch
 }
 
 /* The items of anything that is iterated */
-bool ToItems(JSContext *cx, JS::HandleValue v, JS::MutableHandleValueVector items, const char *what);
+bool ToItems(v8::Isolate *cx, v8::Local<v8::Value> v, std::vector<v8::Local<v8::Value>> *items, const char *what);
 
 template <typename T>
-bool ToVector(JSContext *cx, JS::HandleValue v, std::vector<T> *out, const char *what)
+bool ToVector(v8::Isolate *cx, v8::Local<v8::Value> v, std::vector<T> *out, const char *what)
 {
-    JS::RootedValueVector items(cx);
+    std::vector<v8::Local<v8::Value>> items;
 
     if (!ToItems(cx, v, &items, what)) {
         return false;
     }
 
-    out->resize(items.length());
+    out->resize(items.size());
 
-    for (size_t i = 0; i < items.length(); i++) {
+    for (size_t i = 0; i < items.size(); i++) {
         if (!Convert(cx, items[i], &(*out)[i])) {
             return false;
         }
@@ -171,38 +258,28 @@ bool ToVector(JSContext *cx, JS::HandleValue v, std::vector<T> *out, const char 
 }
 
 /* Something that has bytes : a view, an ArrayBuffer, a SharedArrayBuffer */
-inline bool IsBuffer(JS::HandleValue v)
+inline bool IsBuffer(v8::Local<v8::Value> v)
 {
-    if (!v.isObject()) {
-        return false;
-    }
-
-    JSObject *obj = &v.toObject();
-
-    return JS_IsArrayBufferViewObject(obj) || JS::IsArrayBufferObject(obj) || JS::IsSharedArrayBufferObject(obj);
+    return v->IsArrayBufferView() || v->IsArrayBuffer() || v->IsSharedArrayBuffer();
 }
 
 /*
     Float32List, Int32List, Uint32List : a typed array of that type, used
     where it is, or a sequence, which is copied. data() is valid until
-    something can run JS (or collect).
+    something can run JS (the script can detach or resize the buffer).
 */
 template <typename T>
 class List
 {
 public:
-    explicit List(JSContext *cx) : m_Array(cx) {}
+    explicit List(v8::Isolate *cx) {}
 
-    bool from(JSContext *cx, JS::HandleValue v, JS::Scalar::Type type, const char *what)
+    bool from(v8::Isolate *cx, v8::Local<v8::Value> v, Scalar::Type type, const char *what)
     {
-        if (v.isObject()) {
-            JSObject *obj = &v.toObject();
+        if (Scalar::Of(v) == type) {
+            m_Array = v.As<v8::TypedArray>();
 
-            if (JS_IsTypedArrayObject(obj) && JS_GetArrayBufferViewType(obj) == type) {
-                m_Array = obj;
-
-                return true;
-            }
+            return true;
         }
 
         return ToVector(cx, v, &m_Values, what);
@@ -210,66 +287,76 @@ public:
 
     size_t length() const
     {
-        return m_Array ? JS_GetTypedArrayLength(m_Array) : m_Values.size();
+        return !m_Array.IsEmpty() ? m_Array->Length() : m_Values.size();
     }
 
     const T *data() const
     {
-        if (m_Array) {
-            JS::AutoCheckCannotGC nogc;
-            bool shared;
-
-            return static_cast<const T *>(JS_GetArrayBufferViewData(m_Array, &shared, nogc));
+        if (!m_Array.IsEmpty()) {
+            /*
+                A small array (64 bytes at most : a vector, a matrix) is in
+                the JS heap : it's read from a copy, V8 would have to make
+                it a buffer out of the heap to give its address.
+            */
+            return reinterpret_cast<const T *>(m_Array->GetContents(std::span<uint8_t>(m_Small)).data());
         }
 
         return m_Values.data();
     }
 
 private:
-    JS::RootedObject m_Array;
+    v8::Local<v8::TypedArray> m_Array;
     std::vector<T> m_Values;
+    alignas(8) mutable uint8_t m_Small[64];
 };
 
 /*
     An ArrayBufferView or a BufferSource (and null, when the IDL allows it).
-    data() is valid until something can run JS (or collect).
+    data() is valid until something can run JS.
 */
 class Bytes
 {
 public:
-    explicit Bytes(JSContext *cx) : m_Object(cx) {}
+    explicit Bytes(v8::Isolate *cx) {}
 
     /* |views| : only a view is taken (ArrayBufferView), not a buffer */
-    bool from(JSContext *cx, JS::HandleValue v, bool nullable, bool views, const char *what);
+    bool from(v8::Isolate *cx, v8::Local<v8::Value> v, bool nullable, bool views, const char *what);
 
     bool isNull() const
     {
-        return !m_Object;
+        return m_Object.IsEmpty();
     }
 
     uint8_t *data() const;
     size_t length() const;
 
     /* The type of its elements : MaxTypedArrayViewType for what isn't a typed array */
-    JS::Scalar::Type type() const;
-    size_t elementSize() const;
+    Scalar::Type type() const
+    {
+        return Scalar::Of(m_Object);
+    }
 
-    JSObject *object() const
+    size_t elementSize() const
+    {
+        return Scalar::byteSize(this->type());
+    }
+
+    v8::Local<v8::Object> object() const
     {
         return m_Object;
     }
 
 private:
-    JS::RootedObject m_Object;
+    v8::Local<v8::Object> m_Object;
 };
 // }}}
 
 // {{{ Calls
 /* The context of a version of WebGL a native was called on, null (and an exception) for anything else */
-WebGLContext *ContextOf(JSContext *cx, JS::HandleValue thisv, int version);
+WebGLContext *ContextOf(v8::Isolate *cx, v8::Local<v8::Value> thisv, int version);
 /* The same for a method of the object of an extension : the one of rank |extension| */
-WebGLContext *ContextOfExtension(JSContext *cx, JS::HandleValue thisv, int extension);
-bool MissingArguments(JSContext *cx, unsigned required, unsigned given);
+WebGLContext *ContextOfExtension(v8::Isolate *cx, v8::Local<v8::Value> thisv, int extension);
+bool MissingArguments(v8::Isolate *cx, unsigned required, unsigned given);
 
 /*
     NIDIUM_WEBGL_DEBUG=1 : each error of WebGL is written on the console when
@@ -277,11 +364,11 @@ bool MissingArguments(JSContext *cx, unsigned required, unsigned given);
     OpenGL is then asked for its errors after each call, which is slow.
 */
 extern const bool Debugging;
-void DebugEnter(JSContext *cx, const JS::CallArgs &args, WebGLContext *context);
+void DebugEnter(v8::Isolate *cx, const JSCallArgs &args, WebGLContext *context);
 void DebugLeave(WebGLContext *context);
 
 template <auto Method>
-bool Call(JSContext *cx, JS::CallArgs &args, WebGLContext *self)
+bool Call(v8::Isolate *cx, JSCallArgs &args, WebGLContext *self)
 {
     if (!Debugging) {
         return (self->*Method)(cx, args);
@@ -297,53 +384,57 @@ bool Call(JSContext *cx, JS::CallArgs &args, WebGLContext *self)
 }
 
 template <auto Method, unsigned MinArgs, int Version>
-bool NativeOf(JSContext *cx, unsigned argc, JS::Value *vp)
+void NativeOf(const v8::FunctionCallbackInfo<v8::Value> &info)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
+    v8::Isolate *cx = info.GetIsolate();
+    JSCallArgs args(info);
     WebGLContext *self = ContextOf(cx, args.thisv(), Version);
 
     if (self == nullptr) {
-        return false;
+        return;
     }
 
     if (args.length() < MinArgs) {
-        return MissingArguments(cx, MinArgs, args.length());
+        MissingArguments(cx, MinArgs, args.length());
+        return;
     }
 
-    return Call<Method>(cx, args, self);
+    Call<Method>(cx, args, self);
 }
 
 /* A method of WebGLRenderingContext */
 template <auto Method, unsigned MinArgs>
-bool Native(JSContext *cx, unsigned argc, JS::Value *vp)
+void Native(const v8::FunctionCallbackInfo<v8::Value> &info)
 {
-    return NativeOf<Method, MinArgs, 1>(cx, argc, vp);
+    NativeOf<Method, MinArgs, 1>(info);
 }
 
 /* A method of WebGL2RenderingContext : the same natives for what the two have, on a context of WebGL 2 */
 template <auto Method, unsigned MinArgs>
-bool Native2(JSContext *cx, unsigned argc, JS::Value *vp)
+void Native2(const v8::FunctionCallbackInfo<v8::Value> &info)
 {
-    return NativeOf<Method, MinArgs, 2>(cx, argc, vp);
+    NativeOf<Method, MinArgs, 2>(info);
 }
 
 template <int Extension>
 struct ExtensionNative {
     template <auto Method, unsigned MinArgs>
-    static bool Call(JSContext *cx, unsigned argc, JS::Value *vp)
+    static void Call(const v8::FunctionCallbackInfo<v8::Value> &info)
     {
-        JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
+        v8::Isolate *cx = info.GetIsolate();
+        JSCallArgs args(info);
         WebGLContext *self = ContextOfExtension(cx, args.thisv(), Extension);
 
         if (self == nullptr) {
-            return false;
+            return;
         }
 
         if (args.length() < MinArgs) {
-            return MissingArguments(cx, MinArgs, args.length());
+            MissingArguments(cx, MinArgs, args.length());
+            return;
         }
 
-        return WebGL::Call<Method>(cx, args, self);
+        WebGL::Call<Method>(cx, args, self);
     }
 };
 // }}}

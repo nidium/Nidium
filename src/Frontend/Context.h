@@ -450,18 +450,15 @@ private:
     void triggerEvents();
     void triggerHeldEvents();
 
-    static bool WriteStructuredCloneOp(JSContext *cx,
-                                       JSStructuredCloneWriter *w,
-                                       JS::HandleObject obj,
-                                       bool *sameProcessScopeRequired,
+    static bool WriteStructuredCloneOp(v8::Isolate *cx,
+                                       v8::ValueSerializer *w,
+                                       v8::Local<v8::Object> obj,
                                        void *closure);
 
-    static JSObject *ReadStructuredCloneOp(JSContext *cx,
-                                           JSStructuredCloneReader *r,
-                                           const JS::CloneDataPolicy &policy,
-                                           uint32_t tag,
-                                           uint32_t data,
-                                           void *closure);
+    static v8::Local<v8::Object> ReadStructuredCloneOp(v8::Isolate *cx,
+                                                       v8::ValueDeserializer *r,
+                                                       uint32_t tag,
+                                                       void *closure);
 };
 // }}}
 

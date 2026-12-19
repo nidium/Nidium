@@ -9,6 +9,7 @@
 #include "Core/Messages.h"
 #include "IO/Stream.h"
 #include "Binding/ClassMapperWithEvents.h"
+#include <v8-external-memory-accounter.h>
 
 using Nidium::Core::Path;
 
@@ -24,13 +25,13 @@ public:
     JSImage();
     virtual ~JSImage();
     static JSPropertySpec *ListProperties();
-    static JSImage *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSImage *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
-    static Graphics::Image *JSObjectToImage(JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
-    static bool JSObjectIs(JSContext *cx, JS::HandleObject obj);
-    static JSObject *BuildImageObject(JSContext *cx,
+    static Graphics::Image *JSObjectToImage(v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
+    static bool JSObjectIs(v8::Isolate *cx, v8::Local<v8::Object> obj);
+    static v8::Local<v8::Object> BuildImageObject(v8::Isolate *cx,
                                       Graphics::Image *image,
                                       const char name[] = NULL);
 
@@ -49,6 +50,10 @@ private:
     bool setupWithBuffer(buffer *buf);
 
     Graphics::Image *m_Image;
+    /* What m_Image takes, told to V8 (countPixels()) */
+    v8::ExternalMemoryAccounter m_PixelMemory;
+    size_t m_PixelBytes = 0;
+    void countPixels();
     IO::Stream *m_Stream;
     Path *m_Path;
     /* The messages with the bytes of an image (src = buffer) that are on their way */

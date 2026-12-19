@@ -6,11 +6,14 @@
 #ifndef binding_nidiumjs_h__
 #define binding_nidiumjs_h__
 
-/* Time between two collections started by NidiumJS::maybeGC() */
-#define NIDIUM_GC_PERIOD_MS 3000
+/*
+    Time between two collections started by NidiumJS::maybeGC() while JS runs : what the native objects
+    V8 isn't told about weigh (the textures of WebGL, sockets, files), see maybeGC()
+*/
+#define NIDIUM_GC_PERIOD_MS 10000
 /* Time given to each slice of a collection */
 #define NIDIUM_GC_SLICE_MS 2
-/* A collection that also compacts the heap runs after this idle time */
+/* A collection that gives back the memory it can runs after this idle time */
 #define NIDIUM_GC_SHRINK_IDLE_MS 10000
 
 #include <stdint.h>
@@ -39,7 +42,32 @@ typedef struct _ape_global ape_global;
 
 class NidiumJSDelegate;
 
-void reportError(JSContext *cx, const char *message, JSErrorReport *report);
+/*
+    Writes an error on the console of the context : the message, where it was
+    thrown and its stack, when they are known.
+*/
+void reportError(v8::Isolate *cx,
+                 const char *message,
+                 const char *filename = nullptr,
+                 int line             = 0,
+                 const char *stack    = nullptr,
+                 bool warning         = false);
+
+/*
+    What a structured clone does with the objects of the classes of nidium
+    (see JSUtils::WriteStructuredClone()). The one that writes says it wrote
+    nothing by returning false : the object is then an empty one. What it
+    writes starts with a tag (WriteUint32()), NidiumJS::kSctag_Max or more,
+    which the one that reads is given.
+*/
+typedef bool (*WriteStructuredCloneOp)(v8::Isolate *cx,
+                                       v8::ValueSerializer *w,
+                                       v8::Local<v8::Object> obj,
+                                       void *closure);
+typedef v8::Local<v8::Object> (*ReadStructuredCloneOp)(v8::Isolate *cx,
+                                                       v8::ValueDeserializer *r,
+                                                       uint32_t tag,
+                                                       void *closure);
 
 class NidiumJS
 {
@@ -49,22 +77,21 @@ public:
 
     enum Sctag
     {
-        kSctag_Function = JS_SCTAG_USER_MIN + 1,
+        kSctag_Function = 1,
         kSctag_Hidden,
         kSctag_Max
     };
 
-    JSContext *m_Cx;
+    /* The isolate : |cx| everywhere, as it was a v8::Isolate */
+    v8::Isolate *m_Cx;
 
-    Nidium::Core::Hash<JSObject *> m_JsObjects;
-
-    struct _ape_htable *m_RootedObj;
     struct _ape_global *m_Net;
 
-    static NidiumJS *GetObject(JSContext *cx = NULL);
+    static NidiumJS *GetObject(v8::Isolate *cx = NULL);
     static ape_global *GetNet();
     static void InitNet(ape_global *net);
 
+    /* Starts V8, once for the process */
     static void Init();
 
     Core::Context *getContext()
@@ -72,7 +99,7 @@ public:
         return m_Context;
     }
 
-    JSContext *getJSContext() const
+    v8::Isolate *getJSContext() const
     {
         return this->m_Cx;
     }
@@ -84,24 +111,29 @@ public:
 
     void loadGlobalObjects();
 
-    static void CopyProperties(JSContext *cx,
-                               JS::HandleObject source,
-                               JS::MutableHandleObject into);
-    static int LoadScriptReturn(JSContext *cx,
+    static void CopyProperties(v8::Isolate *cx,
+                               v8::Local<v8::Object> source,
+                               v8::Local<v8::Object> into);
+    static int LoadScriptReturn(v8::Isolate *cx,
                                 const char *data,
                                 size_t len,
                                 const char *filename,
-                                JS::MutableHandleValue ret);
-    static int LoadScriptReturn(JSContext *cx,
+                                v8::Local<v8::Value> *ret);
+    static int LoadScriptReturn(v8::Isolate *cx,
                                 const char *filename,
-                                JS::MutableHandleValue ret);
-    int LoadScriptContent(const char *data, size_t len, const char *filename,
-        JS::HandleObject scope = nullptr);
+                                v8::Local<v8::Value> *ret);
+    int LoadScriptContent(const char *data, size_t len, const char *filename);
 
     char *LoadScriptContentAndGetResult(const char *data,
                                         size_t len,
                                         const char *filename);
     int LoadScript(const char *filename);
+
+    /*
+        Whether this is a whole script, or one that only misses its end : what
+        a prompt asks to know if it waits for another line.
+    */
+    bool isCompilableUnit(const char *data, size_t len);
 
     /* The same for ES modules (Binding/JSModuleLoader.h) */
     int LoadModule(const char *filename);
@@ -119,24 +151,6 @@ public:
     bool maybeGC();
     void bindNetObject(ape_global *net);
 
-    static JSStructuredCloneCallbacks *m_JsScc;
-    static JSObject *readStructuredCloneOp(JSContext *cx,
-                                           JSStructuredCloneReader *r,
-                                           const JS::CloneDataPolicy &policy,
-                                           uint32_t tag,
-                                           uint32_t data,
-                                           void *closure);
-
-    static bool writeStructuredCloneOp(JSContext *cx,
-                                       JSStructuredCloneWriter *w,
-                                       JS::HandleObject obj,
-                                       bool *sameProcessScopeRequired,
-                                       void *closure);
-
-    void logf(const char *format, ...);
-    void log(const char *format);
-    void logclear();
-
     void setStructuredCloneAddition(WriteStructuredCloneOp write,
                                     ReadStructuredCloneOp read)
     {
@@ -148,43 +162,51 @@ public:
     {
         return m_StructuredCloneAddition.read;
     }
-    
+
     WriteStructuredCloneOp getWriteStructuredCloneAddition() const
     {
         return m_StructuredCloneAddition.write;
     }
 
-    static JSObject *CreateJSGlobal(JSContext *cx, NidiumJS *njs = nullptr);
+    /*
+        Makes a context with the global object of nidium. It's not entered.
+        The caller has a handle scope.
+    */
+    static v8::Local<v8::Context>
+    CreateJSGlobal(v8::Isolate *cx, NidiumJS *njs = nullptr);
 
     /*
-        Create the JS context of the current thread.
+        Create the isolate of the current thread, which enters it for good.
         |priv| is the value returned by GetContextPrivate().
     */
-    static JSContext *CreateJSContext(NidiumJS *njs, void *priv,
-                                      JSRuntime *parent = nullptr);
-    static void DestroyJSContext(JSContext *cx);
-    static void *GetContextPrivate(JSContext *cx);
-    static void SetContextPrivate(JSContext *cx, void *priv);
+    static v8::Isolate *CreateJSContext(NidiumJS *njs, void *priv);
+    static void DestroyJSContext(v8::Isolate *cx);
+    static void *GetContextPrivate(v8::Isolate *cx);
+    static void SetContextPrivate(v8::Isolate *cx, void *priv);
 
-    static void ReportUnhandledRejections(JSContext *cx);
+    static void ReportUnhandledRejections(v8::Isolate *cx);
+
+    /* Runs what V8 asked the thread of this isolate to run. True if something ran */
+    static bool RunPlatformTasks(v8::Isolate *cx);
 
 private:
     /*
-        Compile & execute some UTF-8 encoded JS. Errors are reported.
+        Compile & execute some UTF-8 encoded JS. What it throws is reported, or
+        goes up to the JS that asked. |rval| can be null.
     */
     bool evaluate(const char *data,
                   size_t len,
                   const char *filename,
-                  JS::HandleObject scope,
-                  JS::MutableHandleValue *rval);
+                  v8::Local<v8::Value> *rval);
 
     JSModuleLoader *m_ModuleLoader = nullptr;
-    JS::Realm *m_OldRealm;
     bool m_JSStrictMode;
     /* State of the last collection asked by maybeGC() */
     uint64_t m_GCEntryCount = 0;
     uint64_t m_GCTime       = 0;
-    /* The heap was compacted since the last time some JS ran */
+    /* When JS ran last (maybeGC()) */
+    uint64_t m_GCIdleSince  = 0;
+    /* The memory was given back since the last time some JS ran */
     bool m_GCShrunk         = true;
     Core::Context *m_Context;
 

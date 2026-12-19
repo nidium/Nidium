@@ -24,7 +24,7 @@
 namespace Nidium {
 namespace Binding {
 
-JSSocketBase::JSSocketBase(JSContext *cx, const char *host,
+JSSocketBase::JSSocketBase(v8::Isolate *cx, const char *host,
                    unsigned short port)
     : m_Socket(NULL), m_Flags(0),
       m_FrameDelimiter('\n'), m_ParentServer(NULL), m_TCPTimeout(0), m_Cx(cx)
@@ -40,34 +40,34 @@ JSSocketBase::JSSocketBase(JSContext *cx, const char *host,
 
 void JSSocketBase::readFrame(const char *buf, size_t len)
 {
-    JS::RootedValue onread(m_Cx);
-    JS::RootedValue rval(m_Cx);
-    JS::RootedValueArray<2> jdata(m_Cx);
-    JS::RootedString tstr(m_Cx, JSUtils::NewStringWithEncoding(
-                                    m_Cx, buf, len, this->getEncoding()));
-    JS::RootedString jstr(m_Cx);
+    v8::Local<v8::Value> onread;
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Value> jdata[2];
+    v8::Local<v8::String> tstr = JSUtils::NewStringWithEncoding(
+                                    m_Cx, buf, len, this->getEncoding());
+    v8::Local<v8::String> jstr;
     jstr = tstr;
 
     if (m_LineBuffer.pos
         && (this->getFlags() & JSSocket::kSocketType_Readline)) {
-        JS::RootedString left(m_Cx, JSUtils::NewStringWithEncoding(
+        v8::Local<v8::String> left = JSUtils::NewStringWithEncoding(
                                         m_Cx, m_LineBuffer.data,
-                                        m_LineBuffer.pos, this->getEncoding()));
+                                        m_LineBuffer.pos, this->getEncoding());
 
-        jstr             = JS_ConcatStrings(m_Cx, left, tstr);
+        jstr             = v8::String::Concat(m_Cx, left, tstr);
         m_LineBuffer.pos = 0;
     }
 
     if (isClientFromOwnServer()) {
-        jdata[0].setObjectOrNull(this->getjsobj());
-        jdata[1].setString(jstr);
+        jdata[0] = JSUtils::ObjectOrNullValue(m_Cx, this->getjsobj());
+        jdata[1] = jstr;
     } else {
-        jdata[0].setString(jstr);
+        jdata[0] = jstr;
     }
 
-    JS::RootedObject obj(m_Cx, getReceiverJSObject());
-    if (JS_GetProperty(m_Cx, obj, "onread", &onread)
-        && JS_TypeOfValue(m_Cx, onread) == JSTYPE_FUNCTION) {
+    v8::Local<v8::Object> obj = getReceiverJSObject();
+    if (JSUtils::GetProperty(m_Cx, obj, "onread", &onread)
+        && onread->IsFunction()) {
         /*
             What the callback writes is sent at once. It can close the
             socket : it's then released later, by a timer.
@@ -87,10 +87,10 @@ bool JSSocketBase::isAttached()
 
 bool JSSocketBase::isJSCallable()
 {
-    if (m_ParentServer && !m_ParentServer->getjsobj()) {
+    if (m_ParentServer && m_ParentServer->getjsobj().IsEmpty()) {
         return false;
     }
-    return (this->getjsobj() != NULL);
+    return !this->getjsobj().IsEmpty();
 }
 
 void JSSocketBase::dettach()
@@ -119,29 +119,28 @@ void JSSocketBase::disconnect()
 
 void JSSocketBase::onRead(const char *data, size_t len)
 {
-    JS::RootedValue onread(m_Cx);
-    JS::RootedValue rval(m_Cx);
+    v8::Local<v8::Value> onread;
+    v8::Local<v8::Value> rval;
 
     if (!isJSCallable()) {
         return;
     }
 
-    JS::RootedValueArray<2> jparams(m_Cx);
+    v8::Local<v8::Value> jparams[2];
     int dataPosition = 0;
 
     if (isClientFromOwnServer()) {
         dataPosition = 1;
-        JS::RootedObject obj(m_Cx, this->getjsobj());
-        jparams[0].setObjectOrNull(obj);
+        v8::Local<v8::Object> obj = this->getjsobj();
+        jparams[0] = JSUtils::ObjectOrNullValue(m_Cx, obj);
     } else {
         dataPosition = 0;
     }
 
     if (this->getFlags() & JSSocket::kSocketType_Binary) {
-        JS::RootedObject arrayBuffer(m_Cx,
-            JSUtils::NewArrayBufferWithCopiedContents(m_Cx, len, data));
+        v8::Local<v8::Object> arrayBuffer = JSUtils::NewArrayBufferWithCopiedContents(m_Cx, len, data);
 
-        jparams[dataPosition].setObject(*arrayBuffer);
+        jparams[dataPosition] = arrayBuffer;
 
     } else if (this->getFlags() & JSSocket::kSocketType_Readline) {
         const char *pBuf = data;
@@ -171,15 +170,15 @@ void JSSocketBase::onRead(const char *data, size_t len)
 
         return;
     } else {
-        JS::RootedString jstr(m_Cx, JSUtils::NewStringWithEncoding(
-                                        m_Cx, data, len, this->getEncoding()));
+        v8::Local<v8::String> jstr = JSUtils::NewStringWithEncoding(
+                                        m_Cx, data, len, this->getEncoding());
 
-        jparams[dataPosition].setString(jstr);
+        jparams[dataPosition] = jstr;
     }
 
-    JS::RootedObject obj(m_Cx, getReceiverJSObject());
-    if (JS_GetProperty(m_Cx, obj, "onread", &onread)
-        && JS_TypeOfValue(m_Cx, onread) == JSTYPE_FUNCTION) {
+    v8::Local<v8::Object> obj = getReceiverJSObject();
+    if (JSUtils::GetProperty(m_Cx, obj, "onread", &onread)
+        && onread->IsFunction()) {
         ape_socket *socket = m_Socket;
 
         APE_socket_cork(socket);
@@ -223,7 +222,7 @@ static void nidium_socket_wrapper_client_onmessage(ape_socket *socket_server,
                                                    struct sockaddr_in *addr,
                                                    void *socket_arg)
 {
-    JSContext *cx;
+    v8::Isolate *cx;
     JSSocket *nsocket = static_cast<JSSocket *>(socket_server->ctx);
 
     if (nsocket == NULL || !nsocket->isJSCallable()) {
@@ -231,44 +230,42 @@ static void nidium_socket_wrapper_client_onmessage(ape_socket *socket_server,
     }
 
     cx = nsocket->getJSContext();
-    JS::RootedValueArray<2> jparams(cx);
-    JS::RootedValue onmessage(cx);
-    JS::RootedValue rval(cx);
+    v8::Local<v8::Value> jparams[2];
+    v8::Local<v8::Value> onmessage;
+    v8::Local<v8::Value> rval;
 
     if (nsocket->m_Flags & JSSocket::kSocketType_Binary) {
-        JS::RootedObject arrayBuffer(cx,
-            JSUtils::NewArrayBufferWithCopiedContents(cx, len, packet));
+        v8::Local<v8::Object> arrayBuffer = JSUtils::NewArrayBufferWithCopiedContents(cx, len, packet);
 
-        jparams[0].setObject(*arrayBuffer);
+        jparams[0] = arrayBuffer;
 
     } else {
         // TODO: new style cast
-        JS::RootedString jstr(
-            cx, JSUtils::NewStringWithEncoding(cx, (char *)(packet), len,
-                                               nsocket->m_Encoding));
+        v8::Local<v8::String> jstr = JSUtils::NewStringWithEncoding(cx, (char *)(packet), len,
+                                               nsocket->m_Encoding);
 
-        jparams[0].setString(jstr);
+        jparams[0] = jstr;
     }
 
-    JS::RootedObject obj(cx, nsocket->getJSObject());
-    if (JS_GetProperty(cx, obj, "onmessage", &onmessage)
-        && JS_TypeOfValue(cx, onmessage) == JSTYPE_FUNCTION) {
+    v8::Local<v8::Object> obj = nsocket->getJSObject();
+    if (JSUtils::GetProperty(cx, obj, "onmessage", &onmessage)
+        && onmessage->IsFunction()) {
 
-        JS::RootedObject remote(cx, JS_NewPlainObject(cx));
+        v8::Local<v8::Object> remote = JSUtils::NewObject(cx);
 
         /*
             TODO: inet_ntoa is not reentrant
         */
         char *cip = inet_ntoa(addr->sin_addr);
-        JS::RootedString jip(cx, JS_NewStringCopyZ(cx, cip));
-        JS::RootedValue vip(cx, JS::StringValue(jip));
+        v8::Local<v8::String> jip = JSUtils::NewString(cx, cip);
+        v8::Local<v8::Value> vip = v8::Local<v8::Value>(jip);
 
-        JS_SetProperty(cx, remote, "ip", vip);
-        JS::RootedValue jport(cx, JS::Int32Value(ntohs(addr->sin_port)));
+        JSUtils::SetProperty(cx, remote, "ip", vip);
+        v8::Local<v8::Value> jport = v8::Integer::New(cx, ntohs(addr->sin_port));
 
-        JS_SetProperty(cx, remote, "port", jport);
+        JSUtils::SetProperty(cx, remote, "port", jport);
 
-        jparams[1].setObject(*remote);
+        jparams[1] = remote;
 
         JSUtils::CallFunctionValue(cx, obj, onmessage, jparams, &rval);
     }
@@ -281,7 +278,7 @@ static void nidium_socket_wrapper_onaccept(ape_socket *socket_server,
                                            ape_global *ape,
                                            void *socket_arg)
 {
-    JSContext *m_Cx;
+    v8::Isolate *m_Cx;
 
     JSSocket *nsocket = static_cast<JSSocket *>(socket_server->ctx);
 
@@ -291,17 +288,16 @@ static void nidium_socket_wrapper_onaccept(ape_socket *socket_server,
 
     m_Cx = nsocket->getJSContext();
 
-    JS::RootedValue onaccept(m_Cx);
-    JS::RootedValue rval(m_Cx);
-    JS::RootedValueArray<1> params(m_Cx);
+    v8::Local<v8::Value> onaccept;
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Value> params[1];
 
     JSSocketClientConnection *sobj =
         new JSSocketClientConnection(m_Cx, APE_socket_ipv4(socket_client), 0);
 
     socket_client->ctx = sobj;
 
-    JS::RootedObject jclient(m_Cx,
-        JSSocketClientConnection::CreateObject(m_Cx, sobj));
+    v8::Local<v8::Object> jclient = JSSocketClientConnection::CreateObject(m_Cx, sobj);
 
     sobj->root();
 
@@ -318,20 +314,20 @@ static void nidium_socket_wrapper_onaccept(ape_socket *socket_server,
     NIDIUM_JSOBJ_SET_PROP_CSTR(jclient, "ip",  APE_socket_ipv4(socket_client));
     NIDIUM_JSOBJ_SET_PROP_INT(jclient, "port", APE_socket_port(socket_client));
 
-    params[0].setObject(*jclient);
+    params[0] = jclient;
 
     if (APE_SOCKET_IS_LZ4(socket_server, tx)) {
         APE_socket_enable_lz4(socket_client,
                               APE_LZ4_COMPRESS_TX | APE_LZ4_COMPRESS_RX);
     }
 
-    JS::RootedObject socketjs(m_Cx, nsocket->getJSObject());
+    v8::Local<v8::Object> socketjs = nsocket->getJSObject();
 
-    if (JS_GetProperty(m_Cx, socketjs, "onaccept", &onaccept)
-        && JS_TypeOfValue(m_Cx, onaccept) == JSTYPE_FUNCTION) {
+    if (JSUtils::GetProperty(m_Cx, socketjs, "onaccept", &onaccept)
+        && onaccept->IsFunction()) {
 
         APE_socket_cork(socket_client);
-        JS::RootedValue onacceptVal(m_Cx, onaccept);
+        v8::Local<v8::Value> onacceptVal = onaccept;
         JSUtils::CallFunctionValue(m_Cx, socketjs, onacceptVal, params, &rval);
         APE_socket_uncork(socket_client);
     }
@@ -356,7 +352,7 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
                                                     ape_global *ape,
                                                     void *socket_arg)
 {
-    JSContext *cx;
+    v8::Isolate *cx;
 
     JSSocketClientConnection *csocket =
         static_cast<JSSocketClientConnection *>(socket_client->ctx);
@@ -374,18 +370,18 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
 
     cx = ssocket->getJSContext();
 
-    JS::RootedValue ondisconnect(cx);
-    JS::RootedValue rval(cx);
+    v8::Local<v8::Value> ondisconnect;
+    v8::Local<v8::Value> rval;
 
-    JS::RootedValueArray<1> jparams(cx);
+    v8::Local<v8::Value> jparams[1];
 
-    jparams[0].setObject(*csocket->getJSObject());
+    jparams[0] = csocket->getJSObject();
 
     csocket->dettach();
 
-    JS::RootedObject obj(cx, ssocket->getJSObject());
-    if (JS_GetProperty(cx, obj, "ondisconnect", &ondisconnect)
-        && JS_TypeOfValue(cx, ondisconnect) == JSTYPE_FUNCTION) {
+    v8::Local<v8::Object> obj = ssocket->getJSObject();
+    if (JSUtils::GetProperty(cx, obj, "ondisconnect", &ondisconnect)
+        && ondisconnect->IsFunction()) {
 
         JSUtils::CallFunctionValue(cx, obj, ondisconnect, jparams, &rval);
     }
@@ -395,10 +391,10 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
 // }}}
 
 
-bool JSSocket::JSSetter_binary(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSSetter_binary(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (vp.isBoolean()) {
-        m_Flags = (vp.toBoolean() == true
+    if (vp->IsBoolean()) {
+        m_Flags = (vp->IsTrue() == true
                    ? m_Flags | kSocketType_Binary
                    : m_Flags & ~kSocketType_Binary);
 
@@ -407,17 +403,17 @@ bool JSSocket::JSSetter_binary(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSSocket::JSGetter_binary(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSGetter_binary(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_Flags & kSocketType_Binary);
 
     return true;
 }
 
-bool JSSocket::JSSetter_readline(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSSetter_readline(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     bool isactive
-        = ((vp.isBoolean() && vp.toBoolean() == true) || vp.isInt32());
+        = ((vp->IsBoolean() && vp->IsTrue() == true) || vp->IsInt32());
 
     if (isactive) {
 
@@ -434,7 +430,7 @@ bool JSSocket::JSSetter_readline(JSContext *cx, JS::MutableHandleValue vp)
             Default delimiter is line feed.
         */
         m_FrameDelimiter
-            = vp.isBoolean() ? '\n' : vp.toInt32() & 0xFF;
+            = vp->IsBoolean() ? '\n' : vp.As<v8::Int32>()->Value() & 0xFF;
 
     } else {
         m_Flags &= ~kSocketType_Readline;
@@ -443,17 +439,17 @@ bool JSSocket::JSSetter_readline(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSSocket::JSGetter_readline(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSGetter_readline(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(m_Flags & kSocketType_Readline);
 
     return true;
 }
 
-bool JSSocket::JSSetter_encoding(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSSetter_encoding(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (vp.isString()) {
-        JSAutoByteString enc(cx, vp.toString());
+    if (vp->IsString()) {
+        JSAutoByteString enc(cx, vp.As<v8::String>());
         if (m_Encoding) {
             free(m_Encoding);
         }
@@ -463,20 +459,20 @@ bool JSSocket::JSSetter_encoding(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSSocket::JSGetter_encoding(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSGetter_encoding(v8::Isolate *cx, JSRval vp)
 {
-    vp.setString(JS_NewStringCopyZ(
+    vp.setString(JSUtils::NewString(
                 cx, m_Encoding ? m_Encoding : "ascii"));
 
     return true;
 }
 
-bool JSSocket::JSSetter_timeout(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSSetter_timeout(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
 
     uint32_t timeout;
 
-    if (!JS::ToUint32(cx, vp, &timeout)) {
+    if (!JSUtils::ToUint32(cx, vp, &timeout)) {
         return true;
     }
 
@@ -486,13 +482,13 @@ bool JSSocket::JSSetter_timeout(JSContext *cx, JS::MutableHandleValue vp)
         && !APE_socket_setTimeout(m_Socket,
                                   m_TCPTimeout)) {
 
-        JS::WarnUTF8(cx, "Couldn't set TCP timeout on socket");
+        JSUtils::ReportWarning(cx, "Couldn't set TCP timeout on socket");
     }
 
     return true;
 }
 
-bool JSSocket::JSGetter_timeout(JSContext *cx, JS::MutableHandleValue vp)
+bool JSSocket::JSGetter_timeout(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_TCPTimeout);
 
@@ -500,10 +496,10 @@ bool JSSocket::JSGetter_timeout(JSContext *cx, JS::MutableHandleValue vp)
 }
 
 
-JSSocket *JSSocket::Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj)
+JSSocket *JSSocket::Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj)
 {
-    JS::RootedString host(cx);
+    v8::Local<v8::String> host;
 
     unsigned int port;
     JSSocket *nsocket;
@@ -519,7 +515,7 @@ JSSocket *JSSocket::Constructor(JSContext *cx, JS::CallArgs &args,
     return nsocket;
 }
 
-bool JSSocket::JS_listen(JSContext *cx, JS::CallArgs &args)
+bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
 {
     ape_socket *socket;
     ape_socket_proto protocol = APE_SOCKET_PT_TCP;
@@ -531,8 +527,8 @@ bool JSSocket::JS_listen(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    if (args.length() > 0 && args[0].isString()) {
-        JS::RootedString farg(cx, args[0].toString());
+    if (args.length() > 0 && args[0]->IsString()) {
+        v8::Local<v8::String> farg = args[0].As<v8::String>();
 
         JSAutoByteString cproto(cx, farg);
 
@@ -544,7 +540,7 @@ bool JSSocket::JS_listen(JSContext *cx, JS::CallArgs &args)
     }
 
     if ((socket = APE_socket_new(protocol, 0, net)) == NULL) {
-        JS_ReportErrorUTF8(cx, "Failed to create socket");
+        JSUtils::ReportError(cx, "Failed to create socket");
         return false;
     }
 
@@ -561,12 +557,12 @@ bool JSSocket::JS_listen(JSContext *cx, JS::CallArgs &args)
 
     if (m_TCPTimeout) {
         if (!APE_socket_setTimeout(socket, m_TCPTimeout)) {
-            JS::WarnUTF8(cx, "Couldn't set TCP timeout on socket\n");
+            JSUtils::ReportWarning(cx, "Couldn't set TCP timeout on socket\n");
         }
     }
 
     if (APE_socket_listen(socket, m_Port, m_Host, 0, 0) == -1) {
-        JS_ReportErrorUTF8(cx, "Can't listen on socket (%s:%d)", m_Host,
+        JSUtils::ReportError(cx, "Can't listen on socket (%s:%d)", m_Host,
                        m_Port);
         /* TODO: close() leak */
         return false;
@@ -586,18 +582,18 @@ bool JSSocket::JS_listen(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSSocket::JS_write(JSContext *cx, JS::CallArgs &args)
+bool JSSocket::JS_write(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!this->isAttached()) {
 
-        JS::WarnUTF8(cx, "socket.write() Invalid socket (not connected)");
+        JSUtils::ReportWarning(cx, "socket.write() Invalid socket (not connected)");
         args.rval().setInt32(-1);
         return true;
     }
 
-    if (args[0].isString()) {
+    if (args[0]->IsString()) {
         JSAutoByteString cdata;
-        JS::RootedString str(cx, args[0].toString());
+        v8::Local<v8::String> str = args[0].As<v8::String>();
         cdata.encodeUtf8(cx, str);
 
         int ret = this->write(reinterpret_cast<unsigned char *>(cdata.ptr()),
@@ -605,28 +601,25 @@ bool JSSocket::JS_write(JSContext *cx, JS::CallArgs &args)
 
         args.rval().setInt32(ret);
 
-    } else if (args[0].isObject()) {
-        JSObject *objdata = args[0].toObjectOrNull();
+    } else if (args[0]->IsObject()) {
+        v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[0]);
 
-        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-            JS_ReportErrorUTF8(cx,
+        if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+            JSUtils::ReportError(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+        uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
 
-        bool shared;
-        JS::AutoCheckCannotGC nogc;
-
-        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JSUtils::BufferData(objdata);
 
         int ret = this->write(data, len, APE_DATA_COPY);
 
         args.rval().setInt32(ret);
 
     } else {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx,
             "write() invalid data (must be either a string or an ArrayBuffer)");
         return false;
@@ -635,10 +628,10 @@ bool JSSocket::JS_write(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSSocket::JS_disconnect(JSContext *cx, JS::CallArgs &args)
+bool JSSocket::JS_disconnect(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!this->isAttached()) {
-        JS::WarnUTF8(cx, "socket.close() Invalid socket (not connected)");
+        JSUtils::ReportWarning(cx, "socket.close() Invalid socket (not connected)");
         args.rval().setInt32(-1);
         return true;
     }
@@ -648,53 +641,51 @@ bool JSSocket::JS_disconnect(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSSocket::JS_sendTo(JSContext *cx, JS::CallArgs &args)
+bool JSSocket::JS_sendTo(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!this->isAttached()) {
         return true;
     }
 
     if (!(m_Flags & JSSocket::kSocketType_Server)) {
-        JS_ReportErrorUTF8(cx, "sendto() is only available on listening socket");
+        JSUtils::ReportError(cx, "sendto() is only available on listening socket");
         return false;
     }
 
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "sendto() IP must be a string");
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "sendto() IP must be a string");
         return false;
     }
 
-    JS::RootedString ip(cx, args[0].toString());
-    unsigned int port = args[1].isNumber() ? args[1].toInt32() : 0;
+    v8::Local<v8::String> ip = args[0].As<v8::String>();
+    unsigned int port = args[1]->IsNumber() ? args[1].As<v8::Int32>()->Value() : 0;
 
     JSAutoByteString cip(cx, ip);
 
-    if (args[2].isString()) {
+    if (args[2]->IsString()) {
         JSAutoByteString cdata;
-        cdata.encodeLatin1(cx, args[2].toString());
+        cdata.encodeLatin1(cx, args[2].As<v8::String>());
 
         ape_socket_write_udp(this->m_Socket, cdata.ptr(), cdata.length(),
                              cip.ptr(), static_cast<uint16_t>(port));
-    } else if (args[2].isObject()) {
-        JSObject *objdata = args[2].toObjectOrNull();
+    } else if (args[2]->IsObject()) {
+        v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[2]);
 
-        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-            JS_ReportErrorUTF8(cx,
+        if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+            JSUtils::ReportError(cx,
                            "sendTo() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+        uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
 
-        bool shared;
-        JS::AutoCheckCannotGC nogc;
-        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JSUtils::BufferData(objdata);
 
         ape_socket_write_udp(this->m_Socket, reinterpret_cast<char *>(data),
                              len, cip.ptr(), static_cast<uint16_t>(port));
 
     } else {
-        JS_ReportErrorUTF8(cx,
+        JSUtils::ReportError(cx,
                        "sendTo() invalid data (must be either a string or an "
                        "ArrayBuffer)");
         return false;
@@ -709,7 +700,7 @@ static void nidium_socket_wrapper_onconnected(ape_socket *s,
                                               ape_global *ape,
                                               void *socket_arg)
 {
-    JSContext *cx;
+    v8::Isolate *cx;
 
     JSSocket *nsocket = static_cast<JSSocket *>(s->ctx);
 
@@ -718,16 +709,16 @@ static void nidium_socket_wrapper_onconnected(ape_socket *s,
     }
 
     cx = nsocket->getJSContext();
-    JS::RootedValue onconnect(cx);
-    JS::RootedValue rval(cx);
+    v8::Local<v8::Value> onconnect;
+    v8::Local<v8::Value> rval;
 
-    JS::RootedObject obj(cx, nsocket->getJSObject());
+    v8::Local<v8::Object> obj = nsocket->getJSObject();
 
-    if (JS_GetProperty(cx, obj, "onconnect", &onconnect)
-        && JS_TypeOfValue(cx, onconnect) == JSTYPE_FUNCTION) {
+    if (JSUtils::GetProperty(cx, obj, "onconnect", &onconnect)
+        && onconnect->IsFunction()) {
 
         APE_socket_cork(s);
-        JSUtils::CallFunctionValue(cx, obj, onconnect, JS::HandleValueArray::empty(),
+        JSUtils::CallFunctionValue(cx, obj, onconnect, JSCallValues(),
                              &rval);
         APE_socket_uncork(s);
     }
@@ -752,7 +743,7 @@ static void nidium_socket_wrapper_disconnect(ape_socket *s,
                                              ape_global *ape,
                                              void *socket_arg)
 {
-    JSContext *cx;
+    v8::Isolate *cx;
     JSSocket *nsocket = static_cast<JSSocket *>(s->ctx);
 
     if (nsocket == NULL || !nsocket->isJSCallable()) {
@@ -765,16 +756,16 @@ static void nidium_socket_wrapper_disconnect(ape_socket *s,
 
     cx = nsocket->getJSContext();
 
-    JS::RootedValue ondisconnect(cx);
-    JS::RootedValue rval(cx);
+    v8::Local<v8::Value> ondisconnect;
+    v8::Local<v8::Value> rval;
 
     nsocket->dettach();
 
-    JS::RootedObject obj(cx, nsocket->getJSObject());
-    if (JS_GetProperty(cx, obj, "ondisconnect", &ondisconnect)
-        && JS_TypeOfValue(cx, ondisconnect) == JSTYPE_FUNCTION) {
+    v8::Local<v8::Object> obj = nsocket->getJSObject();
+    if (JSUtils::GetProperty(cx, obj, "ondisconnect", &ondisconnect)
+        && ondisconnect->IsFunction()) {
         JSUtils::CallFunctionValue(cx, obj, ondisconnect,
-                             JS::HandleValueArray::empty(), &rval);
+                             JSCallValues(), &rval);
     }
 
     nsocket->unroot();
@@ -784,7 +775,7 @@ static void nidium_socket_wrapper_client_ondrain(ape_socket *socket_server,
                                                  ape_global *ape,
                                                  void *socket_arg)
 {
-    JSContext *cx;
+    v8::Isolate *cx;
     JSSocket *nsocket = static_cast<JSSocket *>(socket_server->ctx);
 
     if (nsocket == NULL || !nsocket->isJSCallable()) {
@@ -793,20 +784,20 @@ static void nidium_socket_wrapper_client_ondrain(ape_socket *socket_server,
 
     cx = nsocket->getJSContext();
 
-    JS::RootedValue ondrain(cx);
-    JS::RootedValue rval(cx);
-    JS::RootedObject obj(cx, nsocket->getJSObject());
+    v8::Local<v8::Value> ondrain;
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Object> obj = nsocket->getJSObject();
 
-    if (JS_GetProperty(cx, obj, "ondrain", &ondrain)
-        && JS_TypeOfValue(cx, ondrain) == JSTYPE_FUNCTION) {
-        JSUtils::CallFunctionValue(cx, obj, ondrain, JS::HandleValueArray::empty(),
+    if (JSUtils::GetProperty(cx, obj, "ondrain", &ondrain)
+        && ondrain->IsFunction()) {
+        JSUtils::CallFunctionValue(cx, obj, ondrain, JSCallValues(),
                              &rval);
     }
 }
 // }}}
 
 // {{{ Socket client implementation
-bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
+bool JSSocket::JS_connect(v8::Isolate *cx, JSCallArgs &args)
 {
     ape_socket *socket;
     ape_socket_proto protocol = APE_SOCKET_PT_TCP;
@@ -819,8 +810,8 @@ bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    if (args.length() > 0 && args[0].isString()) {
-        JS::RootedString farg(cx, args[0].toString());
+    if (args.length() > 0 && args[0]->IsString()) {
+        v8::Local<v8::String> farg = args[0].As<v8::String>();
 
         JSAutoByteString cproto(cx, farg);
 
@@ -834,13 +825,13 @@ bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
             isLZ4 = true;
         }
 
-        localport = (args.length() > 1 && args[1].isNumber()
-                         ? static_cast<uint16_t>(args[1].toInt32())
+        localport = (args.length() > 1 && args[1]->IsNumber()
+                         ? static_cast<uint16_t>(args[1].As<v8::Int32>()->Value())
                          : 0);
     }
 
     if ((socket = APE_socket_new(protocol, 0, net)) == NULL) {
-        JS_ReportErrorUTF8(cx, "Failed to create socket");
+        JSUtils::ReportError(cx, "Failed to create socket");
         return false;
     }
 
@@ -856,7 +847,7 @@ bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
 
     if (m_TCPTimeout) {
         if (!APE_socket_setTimeout(socket, m_TCPTimeout)) {
-            JS::WarnUTF8(cx, "Couldn't set TCP timeout on socket\n");
+            JSUtils::ReportWarning(cx, "Couldn't set TCP timeout on socket\n");
         }
     }
 
@@ -866,19 +857,19 @@ bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
     }
 
     // connect([protocol] [, localport] [, options])
-    if (args.length() > 0 && args[args.length() - 1].isObject()) {
-        JS::RootedObject options(cx, &args[args.length() - 1].toObject());
+    if (args.length() > 0 && args[args.length() - 1]->IsObject()) {
+        v8::Local<v8::Object> options = args[args.length() - 1].As<v8::Object>();
 
         NIDIUM_JS_INIT_OPT();
         NIDIUM_JS_GET_OPT_TYPE(options, "rejectUnauthorized", Boolean)
         {
-            APE_socket_set_verify(socket, __curopt.toBoolean());
+            APE_socket_set_verify(socket, __curopt->IsTrue());
         }
     }
 
     if (APE_socket_connect(socket, m_Port, m_Host, localport)
         == -1) {
-        JS_ReportErrorUTF8(cx, "Can't connect on socket (%s:%d)", m_Host,
+        JSUtils::ReportError(cx, "Can't connect on socket (%s:%d)", m_Host,
                        m_Port);
         return false;
     }
@@ -890,12 +881,12 @@ bool JSSocket::JS_connect(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSSocketClientConnection::JS_sendFile(JSContext *cx, JS::CallArgs &args)
+bool JSSocketClientConnection::JS_sendFile(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString file(cx);
+    v8::Local<v8::String> file;
 
     if (!this->isAttached()) {
-        JS::WarnUTF8(cx,
+        JSUtils::ReportWarning(cx,
                          "socket.sendFile() Invalid socket (not connected)");
         args.rval().setInt32(-1);
         return true;
@@ -911,20 +902,20 @@ bool JSSocketClientConnection::JS_sendFile(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSSocketClientConnection::JS_write(JSContext *cx, JS::CallArgs &args)
+bool JSSocketClientConnection::JS_write(v8::Isolate *cx, JSCallArgs &args)
 {
 
     if (!this->isAttached()) {
 
-        JS::WarnUTF8(cx, "socket.write() Invalid socket (not connected)");
+        JSUtils::ReportWarning(cx, "socket.write() Invalid socket (not connected)");
         args.rval().setInt32(-1);
         return true;
     }
 
-    if (args[0].isString()) {
+    if (args[0]->IsString()) {
 
         JSAutoByteString cdata;
-        JS::RootedString str(cx, args[0].toString());
+        v8::Local<v8::String> str = args[0].As<v8::String>();
         cdata.encodeUtf8(cx, str);
 
         int ret = this->write(reinterpret_cast<unsigned char *>(cdata.ptr()),
@@ -932,27 +923,25 @@ bool JSSocketClientConnection::JS_write(JSContext *cx, JS::CallArgs &args)
 
         args.rval().setInt32(ret);
 
-    } else if (args[0].isObject()) {
-        JSObject *objdata = args[0].toObjectOrNull();
+    } else if (args[0]->IsObject()) {
+        v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[0]);
 
-        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-            JS_ReportErrorUTF8(cx,
+        if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+            JSUtils::ReportError(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+        uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
 
-        bool shared;
-        JS::AutoCheckCannotGC nogc;
-        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JSUtils::BufferData(objdata);
 
         int ret = this->write(data, len, APE_DATA_COPY);
 
         args.rval().setInt32(ret);
 
     } else {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx,
             "write() invalid data (must be either a string or an ArrayBuffer)");
         return false;
@@ -961,10 +950,10 @@ bool JSSocketClientConnection::JS_write(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSSocketClientConnection::JS_disconnect(JSContext *cx, JS::CallArgs &args)
+bool JSSocketClientConnection::JS_disconnect(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!this->isAttached()) {
-        JS::WarnUTF8(cx, "socket.close() Invalid socket (not connected)");
+        JSUtils::ReportWarning(cx, "socket.close() Invalid socket (not connected)");
         args.rval().setInt32(-1);
         return true;
     }
@@ -1006,7 +995,7 @@ JSPropertySpec *JSSocket::ListProperties()
     return props;
 }
 
-void JSSocket::RegisterObject(JSContext *cx)
+void JSSocket::RegisterObject(v8::Isolate *cx)
 {
     JSSocket::ExposeClass<2>(cx, "Socket");
     JSSocketClientConnection::ExposeClass(cx, "SocketClientConnection");

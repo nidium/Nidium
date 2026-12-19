@@ -103,7 +103,7 @@ public:
         return m_Deleted;
     }
 
-    virtual JSObject *jsObject() const = 0;
+    virtual v8::Local<v8::Object> jsObject() const = 0;
 
     /* What it keeps alive */
     virtual void trace(JSTracer *trc) {}
@@ -126,12 +126,12 @@ class WebGLObjectClass : public ClassMapper<T>, public WebGLObject
 public:
     WebGLObjectClass(WebGLContext *context, GLuint id) : WebGLObject(context, kType, id) {}
 
-    JSObject *jsObject() const override
+    v8::Local<v8::Object> jsObject() const override
     {
         return ClassMapper<T>::getJSObject();
     }
 
-    void jsTrace(class JSTracer *trc) override
+    void jsTrace(JSTracer *trc) override
     {
         this->trace(trc);
     }
@@ -142,7 +142,7 @@ public:
     {                                                                           \
     public:                                                                     \
         using WebGLObjectClass::WebGLObjectClass;                               \
-        static void RegisterObject(JSContext *cx)                               \
+        static void RegisterObject(v8::Isolate *cx)                               \
         {                                                                       \
             JS##NAME::ExposeClass<0>(cx, #NAME);                                \
         }                                                                       \
@@ -157,7 +157,7 @@ class JSWebGLShader : public WebGLObjectClass<JSWebGLShader, WebGLObject::kShade
 public:
     JSWebGLShader(WebGLContext *context, GLuint id, GLenum type) : WebGLObjectClass(context, id), m_ShaderType(type) {}
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLShader::ExposeClass<0>(cx, "WebGLShader");
     }
@@ -166,7 +166,7 @@ public:
 
     GLenum m_ShaderType;
     /* The source it was given, as it was */
-    JS::Heap<JSString *> m_Source;
+    JSHeap<v8::String> m_Source;
 };
 
 class JSWebGLProgram : public WebGLObjectClass<JSWebGLProgram, WebGLObject::kProgram>
@@ -174,7 +174,7 @@ class JSWebGLProgram : public WebGLObjectClass<JSWebGLProgram, WebGLObject::kPro
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLProgram::ExposeClass<0>(cx, "WebGLProgram");
     }
@@ -182,7 +182,7 @@ public:
     void trace(JSTracer *trc) override;
 
     /* Its shaders : a vertex one, a fragment one */
-    JS::Heap<JSObject *> m_Shaders[2];
+    JSHeap<v8::Object> m_Shaders[2];
     /* Counts the links : the locations of the ones before aren't its anymore */
     uint32_t m_Links = 0;
 };
@@ -192,7 +192,7 @@ class JSWebGLFramebuffer : public WebGLObjectClass<JSWebGLFramebuffer, WebGLObje
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLFramebuffer::ExposeClass<0>(cx, "WebGLFramebuffer");
     }
@@ -200,18 +200,18 @@ public:
     void trace(JSTracer *trc) override;
 
     /* What is attached, by attachment point */
-    std::unordered_map<GLenum, JS::Heap<JSObject *>> m_Attachments;
+    std::unordered_map<GLenum, JSHeap<v8::Object>> m_Attachments;
 };
 
 /* The buffers a vertex array refers to : the one of the context, and each WebGLVertexArrayObjectOES */
 struct WebGLVertexArrayState {
-    JS::Heap<JSObject *> elements;
+    JSHeap<v8::Object> elements;
     /*
         The buffer of each attribute. One that was deleted stays here, and stays
         the buffer of the attribute for OpenGL, while its vertex array isn't the
         one that is bound : its name is nobody's by then, so it's not asked.
     */
-    std::vector<JS::Heap<JSObject *>> attributes;
+    std::vector<JSHeap<v8::Object>> attributes;
     /* What vertexAttribPointer() was told : ANGLE answers false for the types that can't be */
     std::vector<bool> normalized;
 
@@ -229,7 +229,7 @@ class JSWebGLVertexArrayObjectOES : public WebGLObjectClass<JSWebGLVertexArrayOb
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLVertexArrayObjectOES::ExposeClass<0>(cx, "WebGLVertexArrayObjectOES");
     }
@@ -248,7 +248,7 @@ class JSWebGLVertexArrayObject : public WebGLObjectClass<JSWebGLVertexArrayObjec
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLVertexArrayObject::ExposeClass<0>(cx, "WebGLVertexArrayObject");
     }
@@ -268,7 +268,7 @@ class JSWebGLQuery : public WebGLObjectClass<JSWebGLQuery, WebGLObject::kQuery>
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLQuery::ExposeClass<0>(cx, "WebGLQuery");
     }
@@ -284,7 +284,7 @@ class JSWebGLSync : public WebGLObjectClass<JSWebGLSync, WebGLObject::kSync>
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLSync::ExposeClass<0>(cx, "WebGLSync");
     }
@@ -300,16 +300,16 @@ class JSWebGLTransformFeedback : public WebGLObjectClass<JSWebGLTransformFeedbac
 public:
     using WebGLObjectClass::WebGLObjectClass;
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLTransformFeedback::ExposeClass<0>(cx, "WebGLTransformFeedback");
     }
 
     void trace(JSTracer *trc) override;
 
-    std::vector<JS::Heap<JSObject *>> m_Buffers;
+    std::vector<JSHeap<v8::Object>> m_Buffers;
     /* The program it runs with, from beginTransformFeedback() to endTransformFeedback() */
-    JS::Heap<JSObject *> m_Program;
+    JSHeap<v8::Object> m_Program;
 };
 
 /* Where a uniform of a program is, for the link of the program it was asked after */
@@ -318,12 +318,12 @@ class JSWebGLUniformLocation : public ClassMapper<JSWebGLUniformLocation>
 public:
     JSWebGLUniformLocation(JSWebGLProgram *program, GLint location, const std::string &name);
 
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         JSWebGLUniformLocation::ExposeClass<0>(cx, "WebGLUniformLocation");
     }
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
     GLint location() const
     {
@@ -333,7 +333,7 @@ public:
     /* Null when its program was collected : nothing can use it then */
     JSWebGLProgram *program() const;
 
-    JS::Heap<JSObject *> m_Program;
+    JSHeap<v8::Object> m_Program;
     uint32_t m_Links;
     GLint m_Location;
     /* The name it was asked with : getUniform() finds what the uniform is from it */
@@ -344,7 +344,7 @@ public:
     class JS##NAME : public ClassMapper<JS##NAME>         \
     {                                                     \
     public:                                               \
-        static void RegisterObject(JSContext *cx)         \
+        static void RegisterObject(v8::Isolate *cx)         \
         {                                                 \
             JS##NAME::ExposeClass<0>(cx, #NAME);          \
         }                                                 \
@@ -357,18 +357,18 @@ NIDIUM_WEBGL_PLAIN_CLASS(WebGLShaderPrecisionFormat)
 class JSWebGLExtension : public ClassMapper<JSWebGLExtension>
 {
 public:
-    JSWebGLExtension(WebGLContext *context, JSObject *contextObject, int index)
+    JSWebGLExtension(WebGLContext *context, v8::Local<v8::Object> contextObject, int index)
         : m_Context(context), m_ContextObject(contextObject), m_Index(index)
     {
     }
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
     WebGLContext *m_Context;
     /* An extension keeps its context */
-    JS::Heap<JSObject *> m_ContextObject;
+    JSHeap<v8::Object> m_ContextObject;
     int m_Index;
     /* Its context was lost : getExtension() gives another object once it's restored, this one stays lost */
     bool m_Lost = false;
@@ -379,7 +379,7 @@ public:
 class WebGLContext : public Graphics::Canvas3DContext
 {
 public:
-    WebGLContext(Graphics::CanvasHandler *handler, struct JSContext *cx, int width, int height,
+    WebGLContext(Graphics::CanvasHandler *handler, v8::Isolate *cx, int width, int height,
                  Interface::UIInterface *ui, const Attributes &attributes, int version);
     virtual ~WebGLContext();
 
@@ -453,7 +453,7 @@ public:
     /* What rules.PRECONDITIONS names : false, with an error of WebGL, for what OpenGL would take */
     bool textureIsBound(GLenum target, const char *function);
     bool arrayBufferIsBound(int64_t offset, const char *function);
-    bool uniformNameIsValid(JS::HandleString name, const char *function);
+    bool uniformNameIsValid(v8::Local<v8::String> name, const char *function);
     /* The formats of WEBGL_depth_texture, which ANGLE always has, and with more than WebGL allows */
     bool sizedFormat(GLint *internalformat, GLenum type);
     template <typename T>
@@ -470,7 +470,7 @@ public:
     bool programIsLinked(JSWebGLProgram *program, const char *function);
 
     /* The attributes of the IDL */
-    bool getCanvas(JSContext *cx, JS::MutableHandleValue vp);
+    bool getCanvas(v8::Isolate *cx, JSRval vp);
     int drawingBufferWidth();
     int drawingBufferHeight();
 
@@ -490,15 +490,15 @@ private:
     struct Extension {
         bool supported = false;
         bool enabled   = false;
-        JS::Heap<JSObject *> object;
+        JSHeap<v8::Object> object;
     };
 
     /* Makes an object of the class T for a name OpenGL gave */
     template <typename T, typename... Args>
-    JSObject *wrap(JSContext *cx, GLuint id, Args... args);
+    v8::Local<v8::Object> wrap(v8::Isolate *cx, GLuint id, Args... args);
     /* The object of a name OpenGL gives back (what is bound, attached), null for 0 and for names of nobody */
-    JSObject *objectOf(WebGLObject::Type type, GLuint id);
-    JSObject *boundObject(WebGLObject::Type type, GLenum binding);
+    v8::Local<v8::Object> objectOf(WebGLObject::Type type, GLuint id);
+    v8::Local<v8::Object> boundObject(WebGLObject::Type type, GLenum binding);
 
     /* deleteXxx() : marks the object, and forgets its name once OpenGL has */
     template <typename T>
@@ -519,7 +519,7 @@ private:
     /* The same for one of the indexed ones (UNIFORM_BUFFER, TRANSFORM_FEEDBACK_BUFFER) */
     void syncIndexedBuffer(GLenum target, GLuint index);
     /* The buffers of the transform feedback that is bound */
-    std::vector<JS::Heap<JSObject *>> &feedbackBuffers();
+    std::vector<JSHeap<v8::Object>> &feedbackBuffers();
     /* The slot of m_Textures for a target of the active unit, -1 for what isn't a target */
     int textureSlot(GLenum target);
 
@@ -544,10 +544,10 @@ private:
                    const char *function);
     /* WebGL 2 : what a method that gives or takes pixels asks of the buffers that are bound */
     bool pixelBufferIs(GLenum target, bool bound, const char *function);
-    JS::Value getParameter2(JSContext *cx, GLenum pname, bool *known);
+    v8::Local<v8::Value> getParameter2(v8::Isolate *cx, GLenum pname, bool *known);
 
     /* The parameters getParameter() has when an extension is enabled */
-    JS::Value extensionParameter(JSContext *cx, GLenum pname);
+    v8::Local<v8::Value> extensionParameter(v8::Isolate *cx, GLenum pname);
 
     /*
         Runs a call that can fail. True when OpenGL took it ; otherwise its
@@ -565,17 +565,17 @@ private:
 
     /* The pixels of a call of texImage2D() and the like, as OpenGL takes them */
     struct Pixels;
-    bool readSource(JSContext *cx, JS::HandleValue source, Pixels *pixels, const char *function);
+    bool readSource(v8::Isolate *cx, v8::Local<v8::Value> source, Pixels *pixels, const char *function);
     bool convertPixels(Pixels *pixels, GLenum format, GLenum type, const char *function);
     bool preparePixels(WebGL::Bytes &data, GLsizei width, GLsizei height, GLenum format, GLenum type,
                        std::vector<uint8_t> *copy, const uint8_t **out, size_t *length, const char *function,
                        uint64_t srcOffset = 0, bool *tight = nullptr);
     /* WebGL 2 : a picture given with a size, which is the part of it that is taken */
-    bool sourcePixels(JSContext *cx, JS::HandleValue source, GLsizei width, GLsizei height, GLsizei depth,
+    bool sourcePixels(v8::Isolate *cx, v8::Local<v8::Value> source, GLsizei width, GLsizei height, GLsizei depth,
                       GLenum format, GLenum type, Pixels *pixels, const char *function);
-    void texImageSource(JSContext *cx, GLenum target, GLint level, GLint internalformat, GLsizei width,
+    void texImageSource(v8::Isolate *cx, GLenum target, GLint level, GLint internalformat, GLsizei width,
                         GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type,
-                        JS::HandleValue source, bool sub, GLint xoffset, GLint yoffset, GLint zoffset,
+                        v8::Local<v8::Value> source, bool sub, GLint xoffset, GLint yoffset, GLint zoffset,
                         const char *function);
     void texImageData(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth,
                       GLint border, GLenum format, GLenum type, WebGL::Bytes &data, uint64_t srcOffset, bool sub,
@@ -604,27 +604,27 @@ private:
     std::vector<WebGLObject *> m_Zombies;
 
     /* What is bound, kept alive as OpenGL does */
-    JS::Heap<JSObject *> m_ArrayBuffer;
-    JS::Heap<JSObject *> m_Framebuffer;
-    JS::Heap<JSObject *> m_Renderbuffer;
-    JS::Heap<JSObject *> m_Program;
-    JS::Heap<JSObject *> m_VertexArray;
+    JSHeap<v8::Object> m_ArrayBuffer;
+    JSHeap<v8::Object> m_Framebuffer;
+    JSHeap<v8::Object> m_Renderbuffer;
+    JSHeap<v8::Object> m_Program;
+    JSHeap<v8::Object> m_VertexArray;
     /* By texture unit : the 2D one, the cube map, then the ones of WebGL 2 (3D, 2D array) */
-    std::vector<JS::Heap<JSObject *>> m_Textures;
+    std::vector<JSHeap<v8::Object>> m_Textures;
     WebGLVertexArrayState m_DefaultVertexArray;
 
     /* WebGL 2 */
-    JS::Heap<JSObject *> m_ReadFramebuffer;
-    JS::Heap<JSObject *> m_TransformFeedback;
+    JSHeap<v8::Object> m_ReadFramebuffer;
+    JSHeap<v8::Object> m_TransformFeedback;
     /* The buffers of the targets it adds, by target */
-    std::unordered_map<GLenum, JS::Heap<JSObject *>> m_Buffers;
+    std::unordered_map<GLenum, JSHeap<v8::Object>> m_Buffers;
     /* The indexed ones : uniform buffers, and the ones of the transform feedback of the context */
-    std::vector<JS::Heap<JSObject *>> m_UniformBuffers;
-    std::vector<JS::Heap<JSObject *>> m_FeedbackBuffers;
+    std::vector<JSHeap<v8::Object>> m_UniformBuffers;
+    std::vector<JSHeap<v8::Object>> m_FeedbackBuffers;
     /* By texture unit */
-    std::vector<JS::Heap<JSObject *>> m_Samplers;
+    std::vector<JSHeap<v8::Object>> m_Samplers;
     /* The queries that run, by target */
-    std::unordered_map<GLenum, JS::Heap<JSObject *>> m_Queries;
+    std::unordered_map<GLenum, JSHeap<v8::Object>> m_Queries;
     /* What the value of each attribute was given as : FLOAT, INT, UNSIGNED_INT */
     std::vector<GLenum> m_AttribTypes;
 
@@ -674,22 +674,22 @@ uint64_t Turn();
     class NAME : public ClassMapper<NAME>, public WebGLContext                                          \
     {                                                                                                   \
     public:                                                                                             \
-        NAME(Graphics::CanvasHandler *handler, struct JSContext *cx, int width, int height,             \
+        NAME(Graphics::CanvasHandler *handler, v8::Isolate *cx, int width, int height,             \
              Interface::UIInterface *ui, const Attributes &attributes)                                  \
             : WebGLContext(handler, cx, width, height, ui, attributes, VERSION)                         \
         {                                                                                               \
         }                                                                                               \
                                                                                                         \
         /* The context keeps its canvas alive, and what is bound */                                     \
-        void jsTrace(class JSTracer *trc) override                                                      \
+        void jsTrace(JSTracer *trc) override                                                      \
         {                                                                                               \
             this->traceHandler(trc);                                                                    \
             this->trace(trc);                                                                           \
         }                                                                                               \
                                                                                                         \
-        static void RegisterObject(JSContext *cx);                                                      \
+        static void RegisterObject(v8::Isolate *cx);                                                      \
         /* Every class of WebGL, of the two versions (the one of JSWebGLRenderingContext) */            \
-        static void RegisterAllObjects(JSContext *cx);                                                  \
+        static void RegisterAllObjects(v8::Isolate *cx);                                                  \
         static JSFunctionSpec *ListMethods();                                                           \
                                                                                                         \
         static JSPropertySpec *ListProperties()                                                         \
@@ -707,53 +707,53 @@ uint64_t Turn();
             return properties;                                                                          \
         }                                                                                               \
                                                                                                         \
-        JSObject *getJSInstance() override                                                              \
+        v8::Local<v8::Object> getJSInstance() override                                                              \
         {                                                                                               \
             return this->getJSObject();                                                                 \
         }                                                                                               \
                                                                                                         \
-        bool JSGetter_canvas(JSContext *cx, JS::MutableHandleValue vp)                                  \
+        bool JSGetter_canvas(v8::Isolate *cx, JSRval vp)                                  \
         {                                                                                               \
             return this->getCanvas(cx, vp);                                                             \
         }                                                                                               \
                                                                                                         \
-        bool JSGetter_drawingBufferWidth(JSContext *cx, JS::MutableHandleValue vp)                      \
+        bool JSGetter_drawingBufferWidth(v8::Isolate *cx, JSRval vp)                      \
         {                                                                                               \
             vp.setInt32(this->drawingBufferWidth());                                                    \
             return true;                                                                                \
         }                                                                                               \
                                                                                                         \
-        bool JSGetter_drawingBufferHeight(JSContext *cx, JS::MutableHandleValue vp)                     \
+        bool JSGetter_drawingBufferHeight(v8::Isolate *cx, JSRval vp)                     \
         {                                                                                               \
             vp.setInt32(this->drawingBufferHeight());                                                   \
             return true;                                                                                \
         }                                                                                               \
                                                                                                         \
-        bool JSGetter_drawingBufferFormat(JSContext *cx, JS::MutableHandleValue vp)                     \
+        bool JSGetter_drawingBufferFormat(v8::Isolate *cx, JSRval vp)                     \
         {                                                                                               \
             vp.setNumber(WGL::RGBA8);                                                                   \
             return true;                                                                                \
         }                                                                                               \
                                                                                                         \
         /* The colors of nidium are sRGB : the only color space there is */                             \
-        bool JSGetter_drawingBufferColorSpace(JSContext *cx, JS::MutableHandleValue vp)                 \
+        bool JSGetter_drawingBufferColorSpace(v8::Isolate *cx, JSRval vp)                 \
         {                                                                                               \
-            vp.setString(JS_NewStringCopyZ(cx, "srgb"));                                                \
+            vp.setString(JSUtils::NewString(cx, "srgb"));                                                \
             return true;                                                                                \
         }                                                                                               \
                                                                                                         \
-        bool JSSetter_drawingBufferColorSpace(JSContext *cx, JS::MutableHandleValue vp)                 \
+        bool JSSetter_drawingBufferColorSpace(v8::Isolate *cx, v8::Local<v8::Value> vp)                 \
         {                                                                                               \
             return true;                                                                                \
         }                                                                                               \
                                                                                                         \
-        bool JSGetter_unpackColorSpace(JSContext *cx, JS::MutableHandleValue vp)                        \
+        bool JSGetter_unpackColorSpace(v8::Isolate *cx, JSRval vp)                        \
         {                                                                                               \
-            vp.setString(JS_NewStringCopyZ(cx, "srgb"));                                                \
+            vp.setString(JSUtils::NewString(cx, "srgb"));                                                \
             return true;                                                                                \
         }                                                                                               \
                                                                                                         \
-        bool JSSetter_unpackColorSpace(JSContext *cx, JS::MutableHandleValue vp)                        \
+        bool JSSetter_unpackColorSpace(v8::Isolate *cx, v8::Local<v8::Value> vp)                        \
         {                                                                                               \
             return true;                                                                                \
         }                                                                                               \

@@ -34,20 +34,19 @@ module of C++, and one over a library of Rust); a module of C++ should work on L
 using namespace Nidium::Binding;
 
 /* greet(name) : "Hello, name" */
-static bool Greet(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool Greet(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-    JS::RootedString name(cx, JS::ToString(cx, args.get(0)));
+    v8::Local<v8::String> name = JSUtils::ToString(cx, args.get(0));
 
-    if (!name) {
+    if (name.IsEmpty()) {
         return false;
     }
 
     JSAutoByteString text(cx, name);
     std::string greeting = std::string("Hello, ") + (text.ptr() ? text.ptr() : "");
-    JS::RootedString result(cx, JSUtils::NewString(cx, greeting.c_str()));
+    v8::Local<v8::String> result = JSUtils::NewString(cx, greeting.c_str());
 
-    if (!result) {
+    if (result.IsEmpty()) {
         return false;
     }
 
@@ -56,12 +55,12 @@ static bool Greet(JSContext *cx, unsigned argc, JS::Value *vp)
     return true;
 }
 
-static const JSFunctionSpec functions[] = { JS_FN("greet", Greet, 1, 0), JS_FS_END };
+static const JSFunctionSpec functions[] = { JS_FN("greet", JSNativeCall<Greet>, 1, 0), JS_FS_END };
 
 /* Called once in each context that imports the module, with the object it exports */
-static bool Register(JSContext *cx, JS::HandleObject exports)
+static bool Register(v8::Isolate *cx, v8::Local<v8::Object> exports)
 {
-    return JS_DefineFunctions(cx, exports, functions);
+    return JSUtils::DefineFunctions(cx, exports, functions);
 }
 
 NIDIUM_JS_MODULE("greeter", Register)
@@ -70,9 +69,9 @@ NIDIUM_JS_MODULE("greeter", Register)
 `NIDIUM_JS_MODULE(name, register)` names the module: the same name as in `CMakeLists.txt` below (the build stops
 when they differ). `register` puts what JavaScript gets on `exports`, once in each context (the main one, a `Thread`,
 the thread of the audio): functions, values, and classes, made with `ClassMapper` as the classes of nidium are. The
-names of its properties have to be identifiers to be named exports. The rules of native code in nidium hold: no
-`JSObject *` kept by native code (a `JS::Heap` it traces, or a root), strings in UTF-8, and a function that returns
-`true` leaves no exception pending. A module sees the headers of the core of nidium (`Binding/`, `Core/`, `IO/`,
+names of its properties have to be identifiers to be named exports. The rules of native code in nidium hold: the
+engine is V8, a `v8::Local` only lives in the `HandleScope` of the call (native code keeps a `JSHeap` it traces, or a
+`JSPersistent`), strings are UTF-8, and a function that fails throws (`JSUtils::ReportError()`) and returns `false`. A module sees the headers of the core of nidium (`Binding/`, `Core/`, `IO/`,
 `Net/`), not the ones of the window: on iOS it reaches UIKit itself (`UIApplication.sharedApplication`).
 
 `greeter/CMakeLists.txt`:
@@ -203,10 +202,8 @@ be collected while it has the pointer).
 extern "C" int decoder_take(float *out, int max);
 
 /* take(out: Float32Array) : how many samples were written in |out| */
-static bool Take(JSContext *cx, unsigned argc, JS::Value *vp)
+static bool Take(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
-
     return JSUtils::WithTypedArray<float>(cx, args.get(0), [&](float *out, size_t length) {
         args.rval().setInt32(decoder_take(out, static_cast<int>(length)));
     });
@@ -225,7 +222,7 @@ On the desktop, the same source built as a shared library (without `nidium_modul
 import { greet } from "./libgreeter.dylib";
 ```
 
-It must be built against the version of nidium and of SpiderMonkey that runs it, with its headers and definitions,
+It must be built against the version of nidium and of V8 that runs it, with its headers and definitions,
 and without linking what nidium has (on macOS: `-undefined dynamic_lookup`): see
 [Modules](../system/modules.md#shared-libraries).
 

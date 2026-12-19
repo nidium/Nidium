@@ -81,12 +81,13 @@ nodes of a [display tree](../graphics/display.md) take 0.8 ms of script per fram
 by one canvas they are one element, and cost what you draw.
 
 **Where JavaScript can't be compiled.** iOS doesn't let an application generate machine code: an engine it
-embeds interprets. `NIDIUM_NO_JIT=1` runs nidium that way, to know what an application costs there. What is
+embeds interprets (V8 without JIT: its interpreter, Ignition). `NIDIUM_V8_FLAGS=--jitless` runs nidium that way on
+a desktop, to know what an application costs there. What is
 native costs the same: the styles (Stylo, the engine of Firefox), the layout, the text, the painting, the
 composition, the selectors (`querySelectorAll()` of a display node finds 20 elements among 200 in 0.9 µs either
-way; the one of the DOM, which is JavaScript, takes 95 µs instead of 5). What is JavaScript costs about ten
-times more: moving 1,000 elements of the DOM takes 13 ms of script per frame instead of 1.4, where 5,000 nodes of
-a display tree still take 2 ms. An interface that has to stay fluid there is made with the display tree and
+way; the one of the DOM, which is JavaScript, costs more). What is JavaScript costs two to ten times more than
+with the JIT, depending on the kind of work: code that makes many objects and calls many small functions loses the
+most. An interface that has to stay fluid there is made with the display tree and
 canvases, and keeps the DOM for what rarely changes.
 
 ## Frames: what triggers them, what they cost
@@ -232,8 +233,8 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
 
 ## Memory
 
-- The GC collects every 3 s when JS ran, by 2 ms slices: no long pauses. After 10 s without JS the heap is
-  compacted.
+- The GC collects by 2 ms slices: no long pauses. It knows what the pixels of canvases and images weigh; for
+  the rest it runs every 10 s when JS ran. After 10 s without JS the heap is compacted.
 - GPU memory (surfaces, images, video frames) is freed when the JS object is collected: drop references to what
   you don't use, and don't churn big objects per frame.
 - A small application takes 45 MB (what Activity Monitor calls its memory), in one process. What adds to it is

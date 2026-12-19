@@ -20,7 +20,7 @@ namespace Binding {
 class JSWeb
 {
 public:
-    static bool RegisterObject(JSContext *cx, JS::HandleObject global);
+    static bool RegisterObject(v8::Isolate *cx, v8::Local<v8::Object> global);
 };
 
 } // namespace Binding

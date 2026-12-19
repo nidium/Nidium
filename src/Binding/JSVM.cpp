@@ -15,10 +15,9 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ JSVM
-bool JSVM::JSStatic_run(JSContext *cx, JS::CallArgs &args)
+bool JSVM::JSStatic_run(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedValue rval(cx);
-    Options options(cx);
+    Options options;
     std::string data;
 
     if (!JSVM::GetRunData(cx, args[0], &data)) {
@@ -29,57 +28,68 @@ bool JSVM::JSStatic_run(JSContext *cx, JS::CallArgs &args)
         return false;
     }
 
-    JSAutoByteString filename;
-    if (options.filename && !filename.encodeUtf8(cx, options.filename)) {
-        return false;
-    }
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
 
-    JS::RootedObject gbl(cx, JS::CurrentGlobalOrNull(cx));
-    if (options.sandbox) {
-        gbl = JSVMSandbox::CreateGlobal(cx, options.sandbox, options.debugger);
-        if (!gbl) {
+    if (!options.sandbox.IsEmpty()) {
+        context = JSVMSandbox::CreateContext(cx, options.sandbox);
+        if (context.IsEmpty()) {
             return false;
         }
     }
 
-    {
-        JSAutoRealm ar(cx, gbl);
-        JSAutoEntry entry(cx);
+    v8::Context::Scope cs(context);
+    v8::Local<v8::Value> filename = options.filename;
+    v8::Local<v8::Value> rval;
 
-        // Variables are first resolved in the scope, then in the sandbox
-        JS::EnvironmentChain envChain(cx, JS::SupportUnscopables::No);
-        JS::RootedObject *scopes[] = { &options.scope, &options.sandbox };
-
-        for (JS::RootedObject *scope : scopes) {
-            if (*scope
-                && (!JS_WrapObject(cx, scope) || !envChain.append(*scope))) {
-                return false;
-            }
-        }
-
-        JS::CompileOptions compileOptions(cx);
-        compileOptions.setIsRunOnce(true)
-            .setNonSyntacticScope(!envChain.empty())
-            .setFileAndLine(filename.ptr() ? filename.ptr() : "VM.run()",
-                            options.lineOffset);
-
-        JS::SourceText<mozilla::Utf8Unit> source;
-        if (!source.init(cx, data.c_str(), data.length(),
-                         JS::SourceOwnership::Borrowed)) {
-            return false;
-        }
-
-        JS::RootedScript script(cx, JS::Compile(cx, compileOptions, source));
-        if (!script
-            || !(envChain.empty()
-                     ? JS_ExecuteScript(cx, script, &rval)
-                     : JS_ExecuteScript(cx, envChain, script, &rval))) {
-            return false;
-        }
+    if (filename.IsEmpty()) {
+        filename = JSUtils::NewString(cx, "VM.run()");
     }
 
-    if (!JS_WrapValue(cx, &rval)) {
-        return false;
+    if (options.scope.IsEmpty()) {
+        v8::ScriptOrigin origin(filename, options.lineOffset - 1);
+        v8::Local<v8::String> source
+            = JSUtils::NewString(cx, data.c_str(), data.length());
+        v8::Local<v8::Script> script;
+
+        if (source.IsEmpty()
+            || !v8::Script::Compile(context, source, &origin).ToLocal(&script)
+            || !script->Run(context).ToLocal(&rval)) {
+            return false;
+        }
+    } else {
+        /*
+            Names are first resolved in the scope : the code is evaluated by a
+            function that has the object in its chain of scopes, as "with"
+            does. What it declares with "var" is the function's.
+        */
+        std::string code;
+        JSAutoByteString cfilename(cx, filename.As<v8::String>());
+
+        if (options.lineOffset > 1 && options.lineOffset < 100000) {
+            code.append(options.lineOffset - 1, '\n');
+        }
+
+        code += data;
+
+        if (cfilename.ptr() && !strpbrk(cfilename.ptr(), "\r\n")) {
+            code += "\n//# sourceURL=";
+            code += cfilename.ptr();
+        }
+
+        v8::ScriptCompiler::Source source(
+            JSUtils::NewString(cx, "return eval(arguments[0]);"));
+        v8::Local<v8::Object> scopes[] = { options.scope };
+        v8::Local<v8::Function> fn;
+        v8::Local<v8::Value> argv[]
+            = { JSUtils::NewString(cx, code.c_str(), code.length()) };
+
+        if (argv[0].IsEmpty()
+            || !v8::ScriptCompiler::CompileFunction(context, &source, 0,
+                                                    nullptr, 1, scopes)
+                    .ToLocal(&fn)
+            || !fn->Call(context, context->Global(), 1, argv).ToLocal(&rval)) {
+            return false;
+        }
     }
 
     args.rval().set(rval);
@@ -87,61 +97,60 @@ bool JSVM::JSStatic_run(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSVM::ParseOptions(JSContext *cx,
-                        JS::HandleValue optionsValue,
+bool JSVM::ParseOptions(v8::Isolate *cx,
+                        v8::Local<v8::Value> optionsValue,
                         Options *out)
 {
-    if (!optionsValue.isObject()) {
-        JS_ReportErrorUTF8(cx, "run() second argument must be an object");
+    if (!optionsValue->IsObject()) {
+        JSUtils::ReportError(cx, "run() second argument must be an object");
         return false;
     }
 
-    JS::RootedObject options(cx, optionsValue.toObjectOrNull());
+    v8::Local<v8::Object> options = JSUtils::ToObjectOrNull(optionsValue);
 
     NIDIUM_JS_INIT_OPT();
 
     NIDIUM_JS_GET_OPT_TYPE(options, "scope", Object)
     {
-        out->scope = __curopt.toObjectOrNull();
+        out->scope = JSUtils::ToObjectOrNull(__curopt);
 
-        if (JS_IsGlobalObject(out->scope)) {
-            JS_ReportErrorUTF8(cx, "scope options can't be a global object");
+        if (out->scope->StrictEquals(cx->GetCurrentContext()->Global())) {
+            JSUtils::ReportError(cx, "scope options can't be a global object");
             return false;
         }
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "filename", String)
     {
-        out->filename = __curopt.toString();
+        out->filename = __curopt.As<v8::String>();
     }
 
+    /* The Debugger object was the one of SpiderMonkey */
     NIDIUM_JS_GET_OPT_TYPE(options, "debugger", Boolean)
     {
-        out->debugger = __curopt.toBoolean();
+        if (__curopt->IsTrue()) {
+            JSUtils::ReportError(cx, "The debugger option isn't supported anymore");
+            return false;
+        }
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "sandbox", Object)
     {
-        out->sandbox = __curopt.toObjectOrNull();
+        out->sandbox = JSUtils::ToObjectOrNull(__curopt);
     }
 
     NIDIUM_JS_GET_OPT_TYPE(options, "lineOffset", Int32)
     {
-        out->lineOffset = __curopt.toInt32();
-    }
-
-    if (out->debugger && !out->sandbox) {
-        JS_ReportErrorUTF8(cx, "debugger can only be enabled within a sandbox");
-        return false;
+        out->lineOffset = __curopt.As<v8::Int32>()->Value();
     }
 
     return true;
 }
 
-bool JSVM::GetRunData(JSContext *cx, JS::HandleValue arg, std::string *data)
+bool JSVM::GetRunData(v8::Isolate *cx, v8::Local<v8::Value> arg, std::string *data)
 {
-    if (arg.isString()) {
-        JS::RootedString str(cx, arg.toString());
+    if (arg->IsString()) {
+        v8::Local<v8::String> str = arg.As<v8::String>();
         JSAutoByteString code;
 
         if (!code.encodeUtf8(cx, str)) {
@@ -153,28 +162,28 @@ bool JSVM::GetRunData(JSContext *cx, JS::HandleValue arg, std::string *data)
         return true;
     }
 
-    if (!arg.isObject()) {
-        JS_ReportErrorUTF8(cx, "First argument must be a String or Stream instance");
+    if (!arg->IsObject()) {
+        JSUtils::ReportError(cx, "First argument must be a String or Stream instance");
         return false;
     }
 
-    JS::RootedObject obj(cx, arg.toObjectOrNull());
+    v8::Local<v8::Object> obj = JSUtils::ToObjectOrNull(arg);
     if (!JSStream::InstanceOf(obj)) {
-        JS_ReportErrorUTF8(cx, "First argument is not a Stream instance");
+        JSUtils::ReportError(cx, "First argument is not a Stream instance");
         return false;
     }
 
     JSStream *jsStream = JSStream::GetInstance(obj);
     IO::Stream *stream = jsStream ? jsStream->getStream() : nullptr;
     if (!stream) {
-        JS_ReportErrorUTF8(cx, "run() invalid Stream object");
+        JSUtils::ReportError(cx, "run() invalid Stream object");
         return false;
     }
 
     size_t length;
     char *chars;
     if (!stream->getContentSync(&chars, &length)) {
-        JS_ReportErrorUTF8(cx, "Failed to get Stream content");
+        JSUtils::ReportError(cx, "Failed to get Stream content");
         return false;
     }
 
@@ -192,94 +201,184 @@ JSFunctionSpec *JSVM::ListStaticMethods()
     return funcs;
 }
 
-void JSVM::RegisterObject(JSContext *cx)
+void JSVM::RegisterObject(v8::Isolate *cx)
 {
     JSModuleLoader::RegisterNative("VM", JSVM::RegisterModule);
 }
 
-JSObject *JSVM::RegisterModule(JSContext *cx)
+v8::Local<v8::Object> JSVM::RegisterModule(v8::Isolate *cx)
 {
-    JS::RootedObject vm(cx, JSVM::ExposeObject(cx, "VM"));
+    v8::Local<v8::Object> vm = JSVM::ExposeObject(cx, "VM");
 
     return vm;
 }
 // }}}
 
 // {{{ JSVMSandbox
-const JSClass *JSVMSandbox::GetJSClass()
+static v8::Local<v8::Object> SandboxOf(v8::Local<v8::Value> data)
 {
-    static const JSClassOps ops = {
-        JSVMSandbox::AddProperty, // addProperty
-        nullptr,                  // delProperty
-        nullptr,                  // enumerate
-        nullptr,                  // newEnumerate
-        nullptr,                  // resolve
-        nullptr,                  // mayResolve
-        nullptr,                  // finalize
-        nullptr,                  // call
-        nullptr,                  // construct
-        JS_GlobalObjectTraceHook  // trace
-    };
-    static const JSClass sandboxClass
-        = { "SandboxGlobal", JSCLASS_GLOBAL_FLAGS, &ops };
-
-    return &sandboxClass;
+    return data.As<v8::Object>();
 }
 
-JSObject *JSVMSandbox::CreateGlobal(JSContext *cx,
-                                    JS::HandleObject userObject,
-                                    bool debugger)
+/* The context of the object of the user : what is asked to it is asked there */
+static v8::Local<v8::Context> SandboxContext(v8::Isolate *cx,
+                                              v8::Local<v8::Object> sandbox)
 {
-    JS::RealmOptions options;
-    options.creationOptions().setNewCompartmentAndZone();
+    v8::Local<v8::Context> context;
 
-    JS::RootedObject gbl(
-        cx, JS_NewGlobalObject(cx, JSVMSandbox::GetJSClass(), nullptr,
-                               JS::DontFireOnNewGlobalHook, options));
-    if (!gbl) {
-        return nullptr;
+    if (!sandbox->GetCreationContext(cx).ToLocal(&context)) {
+        context = cx->GetCurrentContext();
     }
 
-    JSAutoRealm ar(cx, gbl);
-
-    if (!JS::InitRealmStandardClasses(cx)
-        || (debugger && !JS_DefineDebuggerObject(cx, gbl))) {
-        return nullptr;
-    }
-#ifdef JS_HAS_CTYPES
-    /* An engine without it (iOS, where nothing loads a library) has no ctypes */
-    if (!JS::InitCTypesClass(cx, gbl)) {
-        return nullptr;
-    }
-#endif
-
-    // From now on, the new properties are also set on the object of the user
-    JS::RootedObject wrapped(cx, userObject);
-    if (!JS_WrapObject(cx, &wrapped)) {
-        return nullptr;
-    }
-    JSUtils::SetSlot(gbl, kUserObjectSlot, JS::ObjectValue(*wrapped));
-
-    JS_FireOnNewGlobalObject(cx, gbl);
-
-    return gbl;
+    return context;
 }
 
-bool JSVMSandbox::AddProperty(JSContext *cx,
-                              JS::HandleObject global,
-                              JS::HandleId id,
-                              JS::HandleValue val)
+static v8::Intercepted
+Sandbox_get(v8::Local<v8::Name> name, const v8::PropertyCallbackInfo<v8::Value> &info)
 {
-    JS::RootedValue userObject(cx, JSUtils::GetSlot(global, kUserObjectSlot));
+    v8::Isolate *cx               = info.GetIsolate();
+    v8::Local<v8::Object> sandbox = SandboxOf(info.DataV2().As<v8::Value>());
+    v8::Local<v8::Context> context = SandboxContext(cx, sandbox);
+    v8::Local<v8::Value> value;
 
-    // Standard classes are still being created
-    if (!userObject.isObject()) {
-        return true;
+    if (!sandbox->Has(context, name).FromMaybe(false)
+        || !sandbox->Get(context, name).ToLocal(&value)) {
+        return v8::Intercepted::kNo;
     }
 
-    JS::RootedObject obj(cx, &userObject.toObject());
+    info.GetReturnValue().Set(value);
 
-    return JS_SetPropertyById(cx, obj, id, val);
+    return v8::Intercepted::kYes;
+}
+
+static v8::Intercepted
+Sandbox_set(v8::Local<v8::Name> name, v8::Local<v8::Value> value,
+            const v8::PropertyCallbackInfo<v8::Boolean> &info)
+{
+    v8::Isolate *cx               = info.GetIsolate();
+    v8::Local<v8::Object> sandbox = SandboxOf(info.DataV2().As<v8::Value>());
+
+    if (!sandbox->Set(SandboxContext(cx, sandbox), name, value).FromMaybe(false)) {
+        /* What a setter of the user threw is the error of the assignment */
+        return v8::Intercepted::kYes;
+    }
+
+    info.GetReturnValue().Set(true);
+
+    return v8::Intercepted::kYes;
+}
+
+static v8::Intercepted
+Sandbox_query(v8::Local<v8::Name> name,
+              const v8::PropertyCallbackInfo<v8::Integer> &info)
+{
+    v8::Isolate *cx               = info.GetIsolate();
+    v8::Local<v8::Object> sandbox = SandboxOf(info.DataV2().As<v8::Value>());
+
+    if (!sandbox->Has(SandboxContext(cx, sandbox), name).FromMaybe(false)) {
+        return v8::Intercepted::kNo;
+    }
+
+    info.GetReturnValue().Set(static_cast<int32_t>(v8::None));
+
+    return v8::Intercepted::kYes;
+}
+
+static v8::Intercepted
+Sandbox_delete(v8::Local<v8::Name> name,
+               const v8::PropertyCallbackInfo<v8::Boolean> &info)
+{
+    v8::Isolate *cx                = info.GetIsolate();
+    v8::Local<v8::Object> sandbox  = SandboxOf(info.DataV2().As<v8::Value>());
+    v8::Local<v8::Context> context = SandboxContext(cx, sandbox);
+
+    if (!sandbox->Has(context, name).FromMaybe(false)) {
+        return v8::Intercepted::kNo;
+    }
+
+    info.GetReturnValue().Set(sandbox->Delete(context, name).FromMaybe(false));
+
+    return v8::Intercepted::kYes;
+}
+
+static void Sandbox_enumerate(const v8::PropertyCallbackInfo<v8::Array> &info)
+{
+    v8::Isolate *cx               = info.GetIsolate();
+    v8::Local<v8::Object> sandbox = SandboxOf(info.DataV2().As<v8::Value>());
+    v8::Local<v8::Array> names;
+
+    if (sandbox->GetPropertyNames(SandboxContext(cx, sandbox)).ToLocal(&names)) {
+        info.GetReturnValue().Set(names);
+    }
+}
+
+/* What the code declares (var, function) */
+static v8::Intercepted
+Sandbox_define(v8::Local<v8::Name> name, const v8::PropertyDescriptor &desc,
+               const v8::PropertyCallbackInfo<v8::Boolean> &info)
+{
+    v8::Isolate *cx                = info.GetIsolate();
+    v8::Local<v8::Object> sandbox  = SandboxOf(info.DataV2().As<v8::Value>());
+    v8::Local<v8::Context> context = SandboxContext(cx, sandbox);
+
+    if (desc.has_get() || desc.has_set()) {
+        v8::PropertyDescriptor accessor(
+            desc.has_get() ? desc.get() : v8::Undefined(cx).As<v8::Value>(),
+            desc.has_set() ? desc.set() : v8::Undefined(cx).As<v8::Value>());
+
+        if (desc.has_enumerable()) {
+            accessor.set_enumerable(desc.enumerable());
+        }
+        if (desc.has_configurable()) {
+            accessor.set_configurable(desc.configurable());
+        }
+
+        if (sandbox->DefineProperty(context, name, accessor).FromMaybe(false)) {
+            info.GetReturnValue().Set(true);
+        }
+
+        return v8::Intercepted::kYes;
+    }
+
+    /* A variable that is declared again keeps its value */
+    if (!desc.has_value()
+        && sandbox->Has(context, name).FromMaybe(false)) {
+        info.GetReturnValue().Set(true);
+        return v8::Intercepted::kYes;
+    }
+
+    v8::Local<v8::Value> value
+        = desc.has_value() ? desc.value() : v8::Undefined(cx).As<v8::Value>();
+
+    if (sandbox->Set(context, name, value).FromMaybe(false)) {
+        info.GetReturnValue().Set(true);
+    }
+
+    return v8::Intercepted::kYes;
+}
+
+v8::Local<v8::Context> JSVMSandbox::CreateContext(v8::Isolate *cx,
+                                                  v8::Local<v8::Object> userObject)
+{
+    v8::EscapableHandleScope scope(cx);
+    v8::Local<v8::Context> current = cx->GetCurrentContext();
+    v8::Local<v8::ObjectTemplate> global = v8::ObjectTemplate::New(cx);
+
+    global->SetHandler(v8::NamedPropertyHandlerConfiguration(
+        Sandbox_get, Sandbox_set, Sandbox_query, Sandbox_delete,
+        Sandbox_enumerate, Sandbox_define, nullptr, userObject));
+
+    v8::Local<v8::Context> context = v8::Context::New(cx, nullptr, global);
+
+    if (context.IsEmpty()) {
+        JSUtils::ReportError(cx, "Failed to create the sandbox");
+        return {};
+    }
+
+    /* Objects go both ways between the two */
+    context->SetSecurityToken(current->GetSecurityToken());
+
+    return scope.Escape(context);
 }
 // }}}
 

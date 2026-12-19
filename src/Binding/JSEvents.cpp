@@ -11,16 +11,16 @@ namespace Nidium {
 namespace Binding {
 
 
-JSObject *JSEvents::CreateEventObject(JSContext *cx)
+v8::Local<v8::Object> JSEvents::CreateEventObject(v8::Isolate *cx)
 {
     return JSEvent::CreateObject(cx);
 }
 
-JSObject * JSEvents::CreateErrorEventObject(JSContext *cx,
-    int code, const char *err)
+v8::Local<v8::Object>
+JSEvents::CreateErrorEventObject(v8::Isolate *cx, int code, const char *err)
 {
-    JSContext *m_Cx = cx;
-    JS::RootedObject ret(cx, JSEvent::CreateObject(cx));
+    v8::Isolate *m_Cx         = cx;
+    v8::Local<v8::Object> ret = JSEvent::CreateObject(cx);
 
     NIDIUM_JSOBJ_SET_PROP_INT(ret, "errorCode", code);
     NIDIUM_JSOBJ_SET_PROP_CSTR(ret, "error", err);
@@ -28,37 +28,25 @@ JSObject * JSEvents::CreateErrorEventObject(JSContext *cx,
     return ret;
 }
 
-bool JSEvent::JS_stopPropagation(JSContext *cx, JS::CallArgs &args)
+bool JSEvent::JS_stopPropagation(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedObject inst(cx, m_Instance);
-
-    JS::RootedValue cancelBubble(cx, JS::BooleanValue(true));
-    if (!JS_SetProperty(cx, inst, "cancelBubble", cancelBubble)) {
-        return false;
-    }
-
-    return true;
+    return JSUtils::SetProperty(cx, m_Instance.get(cx), "cancelBubble",
+                                v8::True(cx));
 }
 
-bool JSEvent::JS_preventDefault(JSContext *cx, JS::CallArgs &args)
+bool JSEvent::JS_preventDefault(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedObject inst(cx, m_Instance);
-    JS::RootedValue defaultPrevented(cx, JS::BooleanValue(true));
-
-    if (!JS_SetProperty(cx, inst, "defaultPrevented", defaultPrevented)) {
-        return false;
-    }
-
-    return true;
+    return JSUtils::SetProperty(cx, m_Instance.get(cx), "defaultPrevented",
+                                v8::True(cx));
 }
 
-bool JSEvent::JS_forcePropagation(JSContext *cx, JS::CallArgs &args)
+bool JSEvent::JS_forcePropagation(v8::Isolate *cx, JSCallArgs &args)
 {
     return true;
 }
 
 
-void JSEvent::RegisterObject(JSContext *cx)
+void JSEvent::RegisterObject(v8::Isolate *cx)
 {
     JSEvent::ExposeClass(cx, "JSEvent");
 }

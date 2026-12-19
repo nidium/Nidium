@@ -20,7 +20,7 @@ If you are interested in contributing to nidium, open an issue on [GitHub](https
 ## Overview of nidium projects
 
 - **nidium** : It enables you to build graphical software with JavaScript. It exposes various API including Canvas, WebGL, Audio, Timers, Sockets, Threading, Files, ...
-- **libnidiumcore**: A library for spidermonkey embedders with all the core features of nidium (Timers, Sockets, Threading, Files)
+- **libnidiumcore**: A library for V8 embedders with all the core features of nidium (Timers, Sockets, Threading, Files)
 - **libapenetwork**: A fast cross-platform async network library. This library is used as the main event loop of nidium.
 
 ## Building nidium
@@ -40,7 +40,7 @@ $ ./bin-debug/nidium.app/Contents/MacOS/nidium
 Two presets are available :
 
 - `release` : Optimized build, the executables are in `bin/`.
-- `debug` : Build nidium (and spidermonkey) in debug mode, the executables are in `bin-debug/`. When developping on nidium, you should always use this preset as it will help you to catch errors sooner.
+- `debug` : Build nidium (and V8, with the checks of its API) in debug mode, the executables are in `bin-debug/`. When developping on nidium, you should always use this preset as it will help you to catch errors sooner.
 > Note : debug build result in increased binary size and reduced performance.
 
 

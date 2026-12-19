@@ -15,32 +15,32 @@ namespace Nidium {
 namespace Binding {
 
 
-void JSOS::RegisterObject(JSContext *cx)
+void JSOS::RegisterObject(v8::Isolate *cx)
 {
     JSModuleLoader::RegisterNative("OS", JSOS::RegisterModule);
 }
 
-JSObject *JSOS::RegisterModule(JSContext *cx)
+v8::Local<v8::Object> JSOS::RegisterModule(v8::Isolate *cx)
 {
-    JS::RootedObject exports(cx, JSOS::ExposeObject(cx, "OS"));
+    v8::Local<v8::Object> exports = JSOS::ExposeObject(cx, "OS");
 
     // Platform
-    JS::RootedString platformStr(cx, JSUtils::NewStringWithEncoding(cx,
-                                      NIDIUM_PLATFORM, strlen(NIDIUM_PLATFORM), "utf8"));
-    JS::RootedValue platform(cx, JS::StringValue(platformStr));
+    v8::Local<v8::String> platformStr = JSUtils::NewStringWithEncoding(cx,
+                                      NIDIUM_PLATFORM, strlen(NIDIUM_PLATFORM), "utf8");
+    v8::Local<v8::Value> platform = v8::Local<v8::Value>(platformStr);
 
-    JS_DefineProperty(cx, exports, "platform", platform,
+    JSUtils::DefineProperty(cx, exports, "platform", platform,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
 
     // Language
 #ifdef NIDIUM_PRODUCT_FRONTEND
     Interface::SystemInterface* interface = Interface::SystemInterface::GetInstance();
     const char *clang = interface->getLanguage();
-    JS::RootedString langStr(cx, JSUtils::NewStringWithEncoding(cx,
-                                      clang, strlen(clang), "utf8"));
-    JS::RootedValue lang(cx, JS::StringValue(langStr));
+    v8::Local<v8::String> langStr = JSUtils::NewStringWithEncoding(cx,
+                                      clang, strlen(clang), "utf8");
+    v8::Local<v8::Value> lang = v8::Local<v8::Value>(langStr);
 
-    JS_DefineProperty(cx, exports, "language", lang,
+    JSUtils::DefineProperty(cx, exports, "language", lang,
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
 #endif
 

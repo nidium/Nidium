@@ -32,3 +32,48 @@ Tests.registerVisual("Canvas.left", function(shot) {
     shot();
 });
 
+
+/*
+    A canvas is kept by its parent once added (it traces its children), also when the parent was already
+    marked by a collection in progress : the only other reference is dropped at once. Means something with
+    the debug V8 and --stress-incremental-marking (notes/bindings.md)
+*/
+Tests.registerAsync("Canvas children added while the GC marks", function(next) {
+    var parent = new Canvas(10, 10);
+    var round = 0;
+
+    document.canvas.add(parent);
+
+    function step() {
+        var pending = [];
+        for (var i = 0; i < 50; i++) {
+            pending.push(new Canvas(4, 4));
+        }
+
+        while (pending.length) {
+            parent.add(pending.pop());
+
+            // Something for the collector to do
+            var garbage = [];
+            for (var j = 0; j < 200; j++) {
+                garbage.push({j});
+            }
+        }
+
+        if (++round < 10) {
+            setTimeout(step, 5);
+            return;
+        }
+
+        var children = parent.getChildren();
+        Assert.equal(children.length, 500, "Children were lost");
+        for (var c of children) {
+            Assert.equal(c.width, 4);
+        }
+
+        parent.removeFromParent();
+        next();
+    }
+
+    step();
+}, 10000);

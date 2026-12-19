@@ -31,25 +31,26 @@ notarizes, and drafts a release on GitHub with the packages and their `SHA256SUM
 
 ## Size of the executables
 
-The size of the executables (2026-12-18, stripped with `strip -x`, which is all `strip` has to give:
-0.4 MB more without `-x`): 57.5 MB for the frontend of macOS and 26.9 MB for the server (88.6 and 41.5
-before), 58.2 and 31.5 on Linux arm64. What made the difference, to keep when something is added:
+The size of the executables (2026-12-19, on V8, stripped with `strip -x`): 66.5 MB for the frontend of macOS
+and 37.4 MB for the server (57.5 and 26.9 on SpiderMonkey, 2026-12-18; 105.8 and 76.9 on V8 when all its
+symbols were exported). The executable of iOS is 54.9 MB (64.8 when it exported everything and had all of ICU). What made the difference, to keep when something is added:
 
-- The executables export a list (`cmake/exports/macos.txt`, `linux.txt`: the API of SpiderMonkey,
-  `Nidium::`, libapenetwork; `nidium_executable_exports()` in `src/CMakeLists.txt`), not everything
-  (`-rdynamic`): an exported symbol is a root for the linker, so nothing was ever removed as dead code.
+- The executables export a list (`cmake/exports/macos.txt`, `linux.txt`: `v8::` and `cppgc::`, `Nidium::`,
+  the classes of `Binding/JSApi.h`, libapenetwork; `nidium_executable_exports()` in `src/CMakeLists.txt`),
+  not everything (`-rdynamic`): an exported symbol is a root for the linker, so nothing was ever removed as
+  dead code. V8 is built as Electron builds it: its symbols hidden but its API (`V8_EXPORT`,
+  `v8_expose_public_symbols`, and `gni/v8.gni` changed by `tools/v8/build.sh`, whose monolithic build made
+  them all visible), so `v8::` matches its API only (with its internals, 35 MB more). On iOS, where nothing
+  loads a module, only `main` is exported (`-exported_symbol`): the names of everything were 7.4 MB of the
+  stripped executable.
   What a native module calls has to be in the list: `hello-module` ([tests.md](tests.md)) is the check.
 - FFmpeg is configured with `--disable-everything`, then the decoders, parsers and demuxers of the lists
   of `cmake/Dependencies.cmake`, and its `file` protocol (a `Video` opens a file of the disk by its
   path). A format that doesn't open isn't in the lists.
-- The data of ICU in SpiderMonkey (what `Intl` formats with) is built again with the languages of
-  `NIDIUM_ICU_LOCALES` (25 by default, 3.6 MB; `all` keeps the 251 of Firefox, 12.9 MB) by
-  `tools/mozjs/icudata.sh`, before the engine: the tools of ICU, then its data with the filter of
-  Firefox plus the languages (`icu_filter.py`), then the time zone files of the data of Firefox, which
-  are newer than the sources of ICU. A language that isn't there isn't in `Intl.supportedLocalesOf()`
-  and is formatted as the language of the system (how `Intl` resolves any language it doesn't know: its
-  plural rules too); the collator (ICU4X, every language), the boundaries of the segmenter and the time
-  zones don't depend on it.
+- The data of ICU (what `Intl` formats with) is the one Chromium has for iOS, everywhere (6.3 MB instead of
+  10.7: about 45 languages, no dictionary of the words of Chinese; `tools/v8/build.sh` changes
+  `third_party/icu/BUILD.gn`). With SpiderMonkey it was built again with 25 languages (3.6 MB): doing the
+  same with V8 is in `ROADMAP.md`.
 - OpenSSL is configured without what TLS doesn't use (`no-quic`, `no-sm2`...: the list of
   `cmake/Dependencies.cmake`).
 
@@ -81,6 +82,6 @@ the secrets of the repository (`MACOS_CERTIFICATE`, the `.p12` in base64, `MACOS
 `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER`: the top of the file says what each
 is); a tag without them fails. `build/deps` is cached, by runner, compiler
 and rustc (which the stamps don't know) and by a hash of what describes the dependencies (`cmake`, `patch`,
-`tools/mozjs`, `tools/dawn`, `tools/stylo-host`): a cache of an older commit is restored and the stamps
+`tools/v8`, `tools/dawn`, `tools/stylo-host`): a cache of an older commit is restored and the stamps
 build again what changed. The commands of the dependencies have the number of processors (`make -j`), so
 a cache is only good for runners of the same size. A dependency that fails leaves its logs as an artifact.

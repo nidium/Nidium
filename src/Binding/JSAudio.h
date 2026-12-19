@@ -24,8 +24,8 @@ public:
     void onMessageLost(const Core::SharedMessages::Message &msg) override;
 
     static JSFunctionSpec *ListMethods();
-    static void RegisterObject(JSContext *cx);
-    static void RegisterAllObjects(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
+    static void RegisterAllObjects(v8::Isolate *cx);
 
 protected:
     NIDIUM_DECL_JSCALL(getContext);
@@ -37,7 +37,7 @@ private:
     /* The devices that were asked for, and the promise of them */
     struct DeviceList;
 
-    bool listDevices(JSContext *cx, JS::CallArgs &args, bool input);
+    bool listDevices(v8::Isolate *cx, JSCallArgs &args, bool input);
 };
 
 } // namespace Binding

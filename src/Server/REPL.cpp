@@ -94,10 +94,7 @@ void REPL::onMessage(const SharedMessages::Message &msg)
 {
     buffer_append_string(m_Buffer, static_cast<char *>(msg.dataPtr()));
 
-    JS::RootedObject rgbl(m_JS->m_Cx, JS::CurrentGlobalOrNull(m_JS->m_Cx));
-
-    if (JS_Utf8BufferIsCompilableUnit(m_JS->m_Cx, rgbl,
-                                      (char *)m_Buffer->data, m_Buffer->used)) {
+    if (m_JS->isCompilableUnit((char *)m_Buffer->data, m_Buffer->used)) {
 
         m_Continue = false;
 

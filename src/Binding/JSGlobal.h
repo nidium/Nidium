@@ -21,17 +21,38 @@ public:
 
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
-    static void RegisterObject(JSContext *cx, JS::HandleObject global,
+    static void RegisterObject(v8::Isolate *cx, v8::Local<v8::Object> global,
         NidiumJS *njs);
 
-    static inline JSGlobal *GetInstance(JSObject *obj, JSContext *cx)
+    /*
+        The one of the context that runs : a global object isn't an object of
+        this class, the context has its native object (kEmbedderIndex).
+    */
+    static inline JSGlobal *GetInstance(v8::Local<v8::Object> obj,
+        v8::Isolate *cx = nullptr)
     {
         if (cx == nullptr) {
             return nullptr;
         }
 
-        return static_cast<JSGlobal *>(JSUtils::GetPrivate(JS::CurrentGlobalOrNull(cx)));
+        v8::Local<v8::Context> context = cx->GetCurrentContext();
+
+        if (context.IsEmpty()
+            || context->GetNumberOfEmbedderDataFields() <= kEmbedderIndex) {
+            return nullptr;
+        }
+
+        return static_cast<JSGlobal *>(
+            context->GetAlignedPointerFromEmbedderData(cx, kEmbedderIndex,
+                                                       kEmbedderTag));
     }
+
+    static constexpr bool kInstanceOfContext = true;
+
+    /* Where a context keeps the JSGlobal of its global object */
+    static const int kEmbedderIndex = 1;
+    static const v8::EmbedderDataTypeTag kEmbedderTag
+        = v8::kEmbedderDataTypeTagDefault;
 
     /*
         Override ClassMapper<T>::GetJSClass,
@@ -50,7 +71,7 @@ public:
         Throws the DOMException |name| (a TypeError when the class isn't
         defined). Always returns false
     */
-    static bool ThrowDOMException(JSContext *cx, const char *name,
+    static bool ThrowDOMException(v8::Isolate *cx, const char *name,
                                   const char *message);
 protected:
     NIDIUM_DECL_JSCALL(load);

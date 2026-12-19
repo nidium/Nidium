@@ -42,7 +42,7 @@ static void NML_onAssetsReady(Assets *assets, void *arg);
  * njs'javascript context*/
 NML::NML(ape_global *net)
     : m_Net(net), m_Stream(NULL), m_Njs(NULL), m_Loaded(NULL),
-      m_LoadedArg(NULL), m_JSObjectLST(NULL),
+      m_LoadedArg(NULL),
       m_DefaultItemsLoaded(false)
 {
     m_Meta.title       = NULL;
@@ -181,7 +181,7 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
          child = child->next_sibling()) {
         bool processed = false;
 
-        for (int i = 0; m_NmlTags[i].str != NULL; i++) {
+        for (int i = 0; m_NmlTags[i].str; i++) {
             if (!strncasecmp(m_NmlTags[i].str, child->name(),
                              child->name_size())) {
                 if (callNMLCallback(this, m_NmlTags[i].cb, child)) {
@@ -210,7 +210,7 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
     return true;
 }
 
-JSObject *NML::BuildLST(JSContext *cx, char *str)
+v8::Local<v8::Object> NML::BuildLST(v8::Isolate *cx, char *str)
 {
     using namespace rapidxml;
     char *originalStr = strdup(str);
@@ -224,16 +224,16 @@ JSObject *NML::BuildLST(JSContext *cx, char *str)
     } catch (rapidxml::parse_error &err) {
         int line = findLine(str, originalStr, err.where<char>());
         printf("NML parse error at line %d %s\n", line, err.what());
-        return NULL;
+        return {};
     }
 
     return BuildLSTFromNode(cx, doc);
 }
 
-JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
+v8::Local<v8::Object> NML::BuildLSTFromNode(v8::Isolate *cx, rapidxml::xml_node<> &node)
 {
 #define NODE_PROP(where, name, val)         \
-    JS_DefineProperty(cx, where, name, val, \
+    JSUtils::DefineProperty(cx, where, name, val, \
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
 
 #define NODE_STR(data, len)         \
@@ -242,54 +242,49 @@ JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
 
     using namespace rapidxml;
 
-    JS::RootedObject input(cx, JS::NewArrayObject(cx, 0));
+    v8::Local<v8::Object> input = JSUtils::NewArray(cx, 0);
 
     uint32_t idx = 0;
     for (xml_node<> *child = node.first_node(); child != NULL;
          child = child->next_sibling()) {
-        JS::RootedObject obj(cx, JS_NewPlainObject(cx));
+        v8::Local<v8::Object> obj = JSUtils::NewObject(cx);
         bool skip = false;
 
         switch (child->type()) {
             case node_data:
             case node_cdata: {
-                JS::RootedString typeStr(cx, NODE_STR("textNode", 8));
-                JS::RootedString childStr(
-                    cx, NODE_STR(child->value(), child->value_size()));
+                v8::Local<v8::String> typeStr = NODE_STR("textNode", 8);
+                v8::Local<v8::String> childStr = NODE_STR(child->value(), child->value_size());
                 NODE_PROP(obj, "type", typeStr);
                 NODE_PROP(obj, "text", childStr);
             } break;
             case node_element: {
-                JS::RootedString typeStr(
-                    cx, NODE_STR(child->name(), child->name_size()));
+                v8::Local<v8::String> typeStr = NODE_STR(child->name(), child->name_size());
                 NODE_PROP(obj, "type", typeStr);
 
-                JS::RootedObject obj_attr(
-                    cx, JS_NewPlainObject(cx));
+                v8::Local<v8::Object> obj_attr = JSUtils::NewObject(cx);
                 NODE_PROP(obj, "attributes", obj_attr);
                 for (xml_attribute<> *attr = child->first_attribute();
                      attr != NULL; attr = attr->next_attribute()) {
-                    JS::RootedString str(
-                        cx, NODE_STR(attr->value(), attr->value_size()));
+                    v8::Local<v8::String> str = NODE_STR(attr->value(), attr->value_size());
                     NODE_PROP(obj_attr, attr->name(), str);
                 }
 
                 if (!strncasecmp(child->name(), CONST_STR_LEN("script"))
                         || !strncasecmp(child->name(), CONST_STR_LEN("template"))) {
-                    JS::RootedObject objChildren(cx, JS_NewPlainObject(cx));
-                    JS::RootedObject childrenArray(cx, JS::NewArrayObject(cx, 1));
-                    JS::RootedString typeStr(cx, NODE_STR("textNode", 8));
-                    JS::RootedString childStr(
-                        cx, NODE_STR(child->value(), child->value_size()));
+                    v8::Local<v8::Object> objChildren = JSUtils::NewObject(cx);
+                    v8::Local<v8::Object> childrenArray = JSUtils::NewArray(cx, 1);
+                    v8::Local<v8::String> typeStr = NODE_STR("textNode", 8);
+                    v8::Local<v8::String> childStr = NODE_STR(child->value(), child->value_size());
 
                     NODE_PROP(objChildren, "type", typeStr);
                     NODE_PROP(objChildren, "text", childStr);
 
-                    JS_SetElement(cx, childrenArray, 0, objChildren);
+                    JSUtils::SetElement(cx, childrenArray, 0, objChildren);
 
                     NODE_PROP(obj, "children", childrenArray);
                 } else {
-                    JS::RootedObject objChildren(cx, BuildLSTFromNode(cx, *child));
+                    v8::Local<v8::Object> objChildren = BuildLSTFromNode(cx, *child);
                     NODE_PROP(obj, "children", objChildren);
                 }
             } break;
@@ -302,7 +297,7 @@ JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
             continue;
         }
         /* push to input array */
-        JS_SetElement(cx, input, idx++, obj);
+        JSUtils::SetElement(cx, input, idx++, obj);
     }
     return input;
 #undef NODE_PROP
@@ -314,7 +309,7 @@ JSObject *NML::BuildLSTFromNode(JSContext *cx, rapidxml::xml_node<> &node)
     </canvas>
     <foo></foo>
 */
-JSObject *NML::buildLST(rapidxml::xml_node<> &node)
+v8::Local<v8::Object> NML::buildLST(rapidxml::xml_node<> &node)
 {
     return BuildLSTFromNode(m_Njs->m_Cx, node);
 }
@@ -387,8 +382,7 @@ void NML::onGetContent(const char *data, size_t len)
 
     if (ret) {
         if (m_LST) {
-            m_JSObjectLST = this->buildLST(*m_LST);
-            Binding::NidiumLocalContext::RootObjectUntilShutdown(m_JSObjectLST);
+            m_JSObjectLST.set(m_Njs->getJSContext(), this->buildLST(*m_LST));
         }
     } else {
         /*
@@ -411,10 +405,7 @@ void NML::onGetContent(const char *data, size_t len)
 
 NML::~NML()
 {
-    if (m_JSObjectLST.get()) {
-        Binding::NidiumLocalContext::UnrootObject(m_JSObjectLST);
-        m_JSObjectLST = nullptr;
-    }
+    m_JSObjectLST.reset();
 
     if (m_Stream) {
         delete m_Stream;
@@ -468,28 +459,22 @@ void NML::onAssetsItemReady(Assets::Item *item)
                 }
 
                 if (preload) {
-                    JSContext *cx = m_Njs->getJSContext();
-                    JS::RootedObject gbl(cx, JS::CurrentGlobalOrNull(cx));
-                    JS::RootedValueArray<2> args(cx);
+                    v8::Isolate *cx = m_Njs->getJSContext();
+                    v8::Local<v8::Object> gbl = cx->GetCurrentContext()->Global();
+                    v8::Local<v8::Value> args[2];
                     JSObjectBuilder obj(cx);
-                    JS::RootedValue rval(cx);
+                    v8::Local<v8::Value> rval;
 
-                    args[0].setObjectOrNull(obj.obj());
+                    args[0] = JSUtils::ObjectOrNullValue(cx, obj.obj());
 
                     for (auto &it : m_AppAttr) {
                         obj.set(it.first.c_str(), it.second.c_str());
                     }
 
-                    args[1].setObjectOrNull(m_JSObjectLST);
+                    args[1] = JSUtils::ObjectOrNullValue(cx, m_JSObjectLST);
 
                     JSUtils::CallFunctionName(cx, gbl, "__nidiumPreload", args,
                                         &rval);
-
-                    if (JS_IsExceptionPending(cx)) {
-                        if (!JSUtils::ReportPendingException(cx)) {
-                            JS_ClearPendingException(cx);
-                        }
-                    }
                 }
 
                 break;
@@ -512,7 +497,7 @@ static void NML_onAssetsItemRead(Assets::Item *item, void *arg)
 
 void NML::onAssetsBlockReady(Assets *asset)
 {
-    JS::RootedObject lstObj(m_Njs->m_Cx, m_JSObjectLST);
+    v8::Local<v8::Object> lstObj = m_JSObjectLST;
     JSWindow *window = JSWindow::GetObject(m_Njs);
 
     /* The layout is made */

@@ -111,9 +111,8 @@ jobs:
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
 
-      # The rustc of the runner of macOS is a proxy of rustup, the one of Homebrew, and the
-      # configure of SpiderMonkey fails to ask it where the compiler is ("rustup which rustc"
-      # is answered by rustc) : the compiler itself comes first in the PATH.
+      # The rustc of the runner of macOS is a proxy of rustup : the compiler itself comes
+      # first in the PATH (the host of Stylo, and cubeb, are built with cargo).
       - name: Rust
         if: runner.os == 'macOS'
         run: |
@@ -137,12 +136,9 @@ jobs:
         with:
           path: |
             build/deps
-            ~/.cargo/bin/cbindgen
-          key: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('cmake/**', 'patch/**', 'tools/mozjs/**', 'tools/dawn/**', 'tools/stylo-host/src/**', 'tools/stylo-host/Cargo.*') }}
+          key: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('cmake/**', 'patch/**', 'tools/v8/**', 'tools/dawn/**', 'tools/stylo-host/src/**', 'tools/stylo-host/Cargo.*') }}
           restore-keys: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-
 
-      - name: cbindgen
-        run: command -v cbindgen || cargo install --locked cbindgen
 
       - name: Configure (downloads and builds the dependencies)
         run: cmake --preset release -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF
@@ -165,7 +161,6 @@ jobs:
         with:
           path: |
             build/deps
-            ~/.cargo/bin/cbindgen
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       # hello-module is the native module of a test : it loads if the executables export

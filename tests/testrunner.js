@@ -94,76 +94,46 @@ const TestsRunner = function() {
 TestsRunner.prototype = {
     reportLastException: function() {
             log.error("Exception : " + this.lastException.exception + "\n");
-            var regex = new RegExp( '^' + process.cwd() + '[^/]+$');
-            for (var i = 0; i < this.lastException.trace.length; i++) {
-                var frame = this.lastException.trace[i];
-                // This is not 100% ideal, but the noisyness in the stacktrace is reduced
-                if (!regex.exec(frame.script)) {
-                    var scriptShort = "\t" + i + " ../" + frame.script.split("/").slice(-3).join("/");
-                    console.write(scriptShort + ":" + frame.line + " " + frame.callee + "()\n");
+
+            var stack = this.lastException.exception && this.lastException.exception.stack;
+            if (typeof stack != "string") {
+                return;
+            }
+
+            // The files of the runner itself are noise there
+            var regex = new RegExp(process.cwd() + '[^/]+\\.js:');
+            var lines = stack.split("\n");
+
+            for (var i = 0; i < lines.length; i++) {
+                if (!/^\s+at /.test(lines[i]) || regex.test(lines[i])) {
+                    continue;
                 }
+
+                console.write("\t" + lines[i].trim() + "\n");
             }
     },
 
     initDebugger: function() {
-        // Debugger is catching async exception/assert
-        // synchronous exception/assert are handled in a regular try/catch
-        this.dbgCtx = new DebuggerCompartment();
+        // An exception nobody caught (in a callback : the ones a test throws
+        // while it's called are caught below) fails the test that runs. The
+        // engine gives it to this function of the global object, which says
+        // it was handled : nothing is written to the console.
+        var testRunner = this;
 
-        this.dbgCtx.run(function(dbg, testRunner) {
-            /*
-            dbg.onEnterFrame = function(frame) {
-                console.log("enter frame : " + frame.script.url + ":" + frame.script.getOffsetLine(frame.offset));
-                // For newer version of SM
-                // if (typeof script.getOffsetLocation == "function") {
-                //  line = script.getOffsetLocation(state.offsets[i]).lineNumber;
-                // } else {
-                // }
-            }
-            */
-
-            var oldFrame = null;
-
-            function parseFrame(frame) {
-                var frameName = frame.callee && frame.callee.displayName ? frame.callee.displayName : "anonymous";
-                return {
-                    "callee": frameName,
-                    "script": frame.script.url,
-                    "line": frame.script.getOffsetLocation(frame.offset).lineNumber
-                }
+        globalThis._onuncaught = function(error, promise) {
+            // A rejection nobody handles is only logged, and so is the exception
+            // a test waits for (a module that throws when it's evaluated)
+            if (promise || testRunner.expectUncaught
+                    || !testRunner.currentTest || testRunner.currentTest.finished) {
+                return false;
             }
 
-            dbg.onExceptionUnwind = function(frame, value) {
-                // Older frame is different from last frame
-                // the exception has been intercepted by a try/catch
-                // Reset the stack trace
-                if (oldFrame != frame) {
-                    testRunner.lastException.trace = [];
-                }
-                oldFrame = frame.older;
+            testRunner.lastException.exception = error !== undefined
+                ? error : "No exception error :(";
+            testRunner._reportTest(false);
 
-                // onExceptionUnwind is called for each frame
-                // Use this to build a stacktrace of the error
-                testRunner.lastException.trace.push(parseFrame(frame));
-                testRunner.lastException.exception = 
-                    value ? value.unsafeDereference() : "No exception error :(";
-
-                if (frame.older == null && testRunner.expectUncaught) {
-                    // The test wants this exception : the one of a module that throws
-                    // when it's evaluated, which rejects the promise of import()
-                    return;
-                }
-
-                if (frame.older == null) {
-                    // We have reached the last frame
-                    // report the failure, and run the next test
-                    testRunner._reportTest(false);
-                    
-                    // Prevent the exeception from bubbling up
-                    return {"return": 42};
-                }
-            }
-        }, this);
+            return true;
+        };
     },
 
     register: function(name, fn, watchdogDelay=0, async=false, visual=false) {
@@ -415,12 +385,6 @@ TestsRunner.prototype = {
         console.write("[ " + (test.visual ? "PREPARING" : "RUNNING") + " ] " + test.name);
         console.write("\n");
 
-        /*
-         * Tests are ran in a setImmediate() call, so _nextTest() will be the
-         * last visible frame to the debugger. This is needed for the debugger,
-         * because, to know that an exception hasn't been catched is to check 
-         * if the frame is the last frame on the stack. 
-         */
         var success = false;
         (function() {
             try {
@@ -433,6 +397,7 @@ TestsRunner.prototype = {
                 success = true;
             } catch (err) {
                 success = false;
+                this.lastException.exception = err;
             }
         }.bind(this))();
 

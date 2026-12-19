@@ -3,7 +3,7 @@
 `cmake/{skia,angle}` replace the build systems of Skia and ANGLE (on Linux too): no GN, depot_tools nor third party
 dependencies. They read the lists of files from the upstream `.gni`. On iOS each dependency is built for it, in a directory of its own
 (see "iOS" in [build.md](build.md)): Skia without OpenGL (`GrGLMakeNativeInterface_none.cpp`), ANGLE with its sources for
-iOS, SpiderMonkey with `patch/mozilla_ios.patch`.
+iOS, V8 with `tools/v8/build.sh ios` (or `ios-sim`).
 
 Versions (December 2026), declared in `cmake/Dependencies.cmake`. To update one, change its URL (a release, or the
 archive of a commit on GitHub) and its `SHA256` there: cmake downloads and builds it again. Never use a branch or a tag
@@ -13,7 +13,7 @@ as URL of a GitHub archive, only a commit.
 |---|---|---|
 | OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way. Without what TLS doesn't use (`no-quic`, `no-sm2`...) |
 | c-ares | 1.34.9 | Linux only: macOS and iOS resolve names with the system (`notes/network.md`) |
-| zlib | 1.4 | SpiderMonkey has its own copy |
+| zlib | 1.4 | V8 has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |

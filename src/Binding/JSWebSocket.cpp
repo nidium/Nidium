@@ -22,7 +22,7 @@ namespace Binding {
 
 // {{{ Preamble
 #define SET_PROP(where, name, val)                                    \
-    JS_DefineProperty(cx, where, (const char *)name, val, NULL, NULL, \
+    JSUtils::DefineProperty(cx, where, (const char *)name, val, NULL, NULL, \
                       JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE)
 
 
@@ -55,15 +55,15 @@ JSWebSocketClientConnection *
 
 void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
 {
-    JSContext *cx = m_Cx;
+    v8::Isolate *cx = m_Cx;
 
-    JS::RootedValue oncallback(cx);
-    JS::RootedValue val(cx);
+    v8::Local<v8::Value> oncallback;
+    v8::Local<v8::Value> val;
 
     switch (msg.event()) {
         case NIDIUM_EVENT(WebSocketServer,
                           WebSocketServer::kEvents_ServerFrame): {
-            JS::RootedValueArray<2> arg(cx);
+            v8::Local<v8::Value> arg[2];
 
             const char *data = static_cast<const char *>(msg.m_Args[2].toPtr());
             int len          = msg.m_Args[3].toInt();
@@ -79,19 +79,19 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
             if (!wscc) {
                 return;
             }
-            JS::RootedObject obj(m_Cx, this->getJSObject());
-            if (JS_GetProperty(m_Cx, obj, "onmessage", &oncallback)
-                && JS_TypeOfValue(m_Cx, oncallback) == JSTYPE_FUNCTION) {
+            v8::Local<v8::Object> obj = this->getJSObject();
+            if (JSUtils::GetProperty(m_Cx, obj, "onmessage", &oncallback)
+                && oncallback->IsFunction()) {
 
-                JS::RootedValue jdata(cx);
-                JS::RootedObject event(m_Cx, JS_NewPlainObject(m_Cx));
+                v8::Local<v8::Value> jdata;
+                v8::Local<v8::Object> event = JSUtils::NewObject(m_Cx);
 
                 JSUtils::StrToJsval(m_Cx, data, len, &jdata,
                                     !binary ? "utf8" : NULL);
                 NIDIUM_JSOBJ_SET_PROP(event, "data", jdata);
 
-                arg[0].setObjectOrNull(wscc->getJSObject());
-                arg[1].setObjectOrNull(event);
+                arg[0] = JSUtils::ObjectOrNullValue(cx, wscc->getJSObject());
+                arg[1] = JSUtils::ObjectOrNullValue(cx, event);
 
                 JSUtils::CallFunctionValue(m_Cx, obj, oncallback, arg, &val);
             }
@@ -100,15 +100,15 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
         }
         case NIDIUM_EVENT(WebSocketServer,
                           WebSocketServer::kEvents_ServerConnect): {
-            JS::RootedValueArray<1> arg(cx);
+            v8::Local<v8::Value> arg[1];
 
             JSWebSocketClientConnection *wscc
                 = this->createClient(static_cast<WebSocketClientConnection *>(
                     msg.m_Args[1].toPtr()));
 
-            arg[0].setObjectOrNull(wscc->getJSObject());
+            arg[0] = JSUtils::ObjectOrNullValue(cx, wscc->getJSObject());
 
-            JS::RootedObject obj(cx, this->getJSObject());
+            v8::Local<v8::Object> obj = this->getJSObject();
 
             JSOBJ_CALLFUNCNAME(obj, "onopen", arg);
 
@@ -132,11 +132,11 @@ void JSWebSocketServer::onMessage(const Core::SharedMessages::Message &msg)
             m_Clients.erase(wscc);
             wscc->connectionClosed();
 
-            JS::RootedValueArray<1> arg(cx);
-            JS::RootedObject jclient(cx, wscc->getJSObject());
-            JS::RootedObject obj(cx, this->getJSObject());
+            v8::Local<v8::Value> arg[1];
+            v8::Local<v8::Object> jclient = wscc->getJSObject();
+            v8::Local<v8::Object> obj = this->getJSObject();
 
-            arg[0].setObject(*jclient);
+            arg[0] = jclient;
             JSOBJ_CALLFUNCNAME(obj, "onclose", arg);
 
             wscc->unroot();
@@ -180,7 +180,7 @@ JSWebSocketClientConnection::~JSWebSocketClientConnection()
     }
 }
 
-bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
+bool JSWebSocketClientConnection::JS_send(v8::Isolate *cx, JSCallArgs &args)
 {
     if (!m_WebSocketClientConnection) {
         /* Closed */
@@ -188,9 +188,9 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
         return true;
     }
 
-    if (args[0].isString()) {
+    if (args[0]->IsString()) {
         JSAutoByteString cdata;
-        JS::RootedString str(cx, args[0].toString());
+        v8::Local<v8::String> str = args[0].As<v8::String>();
         cdata.encodeUtf8(cx, str);
 
         m_WebSocketClientConnection->write(
@@ -199,21 +199,18 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
 
         args.rval().setInt32(0);
 
-    } else if (args[0].isObject()) {
-        JSObject *objdata = args[0].toObjectOrNull();
+    } else if (args[0]->IsObject()) {
+        v8::Local<v8::Object> objdata = JSUtils::ToObjectOrNull(args[0]);
 
-        if (!objdata || !JS::IsArrayBufferObject(objdata)) {
-            JS_ReportErrorUTF8(cx,
+        if (objdata.IsEmpty() || !objdata->IsArrayBuffer()) {
+            JSUtils::ReportError(cx,
                            "write() invalid data (must be either a string or "
                            "an ArrayBuffer)");
             return false;
         }
-        uint32_t len  = JS::GetArrayBufferByteLength(objdata);
+        uint32_t len  = objdata.As<v8::ArrayBuffer>()->ByteLength();
 
-        JS::AutoCheckCannotGC nogc;
-        bool shared;
-
-        uint8_t *data = JS::GetArrayBufferData(objdata, &shared, nogc);
+        uint8_t *data = JSUtils::BufferData(objdata);
 
         m_WebSocketClientConnection->write(static_cast<unsigned char *>(data),
                         len, true,
@@ -222,7 +219,7 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
         args.rval().setInt32(0);
 
     } else {
-        JS_ReportErrorUTF8(
+        JSUtils::ReportError(
             cx,
             "write() invalid data (must be either a string or an ArrayBuffer)");
         return false;
@@ -231,7 +228,7 @@ bool JSWebSocketClientConnection::JS_send(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSWebSocketClientConnection::JS_close(JSContext *cx, JS::CallArgs &args)
+bool JSWebSocketClientConnection::JS_close(v8::Isolate *cx, JSCallArgs &args)
 {
     if (m_WebSocketClientConnection) {
         m_WebSocketClientConnection->close();
@@ -244,12 +241,12 @@ bool JSWebSocketClientConnection::JS_close(JSContext *cx, JS::CallArgs &args)
 // }}}
 
 // {{{ WebSocketServer implementation
-JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
-    JS::CallArgs &args,
-    JS::HandleObject obj)
+JSWebSocketServer *JSWebSocketServer::Constructor(v8::Isolate *cx,
+    JSCallArgs &args,
+    v8::Local<v8::Object> obj)
 {
-    JS::RootedString url(cx);
-    JS::RootedString protocol(cx);
+    v8::Local<v8::String> url;
+    v8::Local<v8::String> protocol;
 
     if (!ConvertArgs(cx, args, 1, &url, &protocol)) {
         return nullptr;
@@ -263,7 +260,7 @@ JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
     if (!curl.ptr()
         || !Net::HTTPURL::Parse(curl.ptr(), Net::HTTPURL::kFamily_WebSocket,
                                 &parsed)) {
-        JS_ReportErrorUTF8(cx, "Invalid WebSocketServer URI : %s",
+        JSUtils::ReportError(cx, "Invalid WebSocketServer URI : %s",
                            curl.ptr() ? curl.ptr() : "");
         return nullptr;
     }
@@ -272,7 +269,7 @@ JSWebSocketServer *JSWebSocketServer::Constructor(JSContext *cx,
         = new JSWebSocketServer(parsed.host.c_str(), parsed.port);
 
     if (!wss->start()) {
-        JS_ReportErrorUTF8(cx, "WebSocketServer: failed to bind on %s", curl.ptr());
+        JSUtils::ReportError(cx, "WebSocketServer: failed to bind on %s", curl.ptr());
         delete wss;
         return nullptr;
     }
@@ -298,7 +295,7 @@ JSFunctionSpec * JSWebSocketClientConnection::ListMethods()
     return funcs;
 }
 
-void JSWebSocketServer::RegisterObject(JSContext *cx)
+void JSWebSocketServer::RegisterObject(v8::Isolate *cx)
 {
     JSWebSocketServer::ExposeClass<1>(cx, "WebSocketServer");
     JSWebSocketClientConnection::ExposeClass(cx, "WebSocketClientConnection");

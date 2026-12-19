@@ -14,7 +14,7 @@ set(patches ${CMAKE_SOURCE_DIR}/patch)
 
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 
-set(programs sh make patch curl tar cargo cbindgen)
+set(programs sh make patch curl tar git cargo)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NIDIUM_FRONTEND)
     # Assembler of FFmpeg
     list(APPEND programs nasm)
@@ -31,7 +31,7 @@ if(missing)
     list(JOIN missing ", " missing)
     message(FATAL_ERROR
         "Needed to build the dependencies of nidium, and not found: ${missing}\n"
-        "cargo and cbindgen are used by SpiderMonkey (macOS: brew install rust cbindgen)\n")
+        "git fetches V8, cargo builds the host of Stylo (macOS: brew install rust)\n")
 endif()
 
 # --- Environment & commands ----------------------------------------------------------
@@ -189,73 +189,41 @@ nidium_dependency(openssl VERSION 4.1.1
 
 # --- Core ----------------------------------------------------------------------------
 
-# SpiderMonkey isn't released alone : fetch.sh extracts it from the sources of Firefox
-# ESR, build.sh builds it with mach. The debug configuration of nidium needs a debug
-# build of the engine, because its headers depend on DEBUG.
-set(MOZJS_VERSION 153.9.0esr)
-set(MOZJS_SHA256 ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd56)
-set(mozjs ${CMAKE_SOURCE_DIR}/tools/mozjs)
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    set(mozjs_variant debug)
-elseif(NIDIUM_JS_PERF)
-    # Another build of the engine, beside the one of release : see NIDIUM_JS_PERF
-    set(mozjs_variant release-perf)
+# V8 has no release and no archive : fetch.sh gets a commit with git (the branch of Chrome 159,
+# as Skia, ANGLE and Dawn) and what its DEPS file names of the other repositories, build.sh
+# builds it with its own build files (GN) and the compiler of the system. The debug
+# configuration of nidium has a debug build of the engine : the checks of its API.
+set(v8 ${CMAKE_SOURCE_DIR}/tools/v8)
+if(NIDIUM_IOS AND NIDIUM_RUST_TARGET MATCHES "sim$")
+    set(v8_variant ios-sim)
+elseif(NIDIUM_IOS)
+    set(v8_variant ios)
+elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(v8_variant debug)
 else()
-    set(mozjs_variant release)
+    set(v8_variant release)
 endif()
-# Without JIT (see NIDIUM_JS_PBL) : another build of the engine. What mach is given besides what build.sh says
-set(mozjs_options "")
-if(NIDIUM_JS_PBL)
-    string(APPEND mozjs_variant -pbl)
-    list(APPEND mozjs_options --enable-portable-baseline-interp)
-endif()
-if(NIDIUM_IOS)
-    # Its configure knows iOS (XP_IOS). Nothing there loads a library : no js-ctypes, so no libffi
-    list(APPEND mozjs_options --target=${NIDIUM_RUST_TARGET} --with-ios-sdk=${ios_sdk}
-        --enable-ios-target=${CMAKE_OSX_DEPLOYMENT_TARGET} --disable-ctypes)
-endif()
-# On iOS : the JS shell (built for the objects of libmozglue.a, see build.sh) without system()
-set(mozjs_patches ${patches}/mozilla_macos.patch)
-if(NIDIUM_IOS)
-    list(APPEND mozjs_patches ${patches}/mozilla_ios.patch)
-endif()
-set(mozjs_env "")
-if(mozjs_options)
-    list(JOIN mozjs_options " " mozjs_options)
-    set(mozjs_env "NIDIUM_MOZJS_OPTIONS=${mozjs_options}")
-endif()
-set(mozjs_out obj-${mozjs_variant}/nidium)
-# The languages Intl has data for (dates, numbers, currencies, time zones, names of languages and
-# regions) : each one is 0.05 to 0.2 MB of the executable, and the 251 of ICU 11 MB. Another one
-# isn't in Intl.supportedLocalesOf() and is formatted as the language of the system, as any language
-# Intl doesn't know. "all" keeps the data that comes with SpiderMonkey. tools/mozjs/icudata.sh
-# builds it.
-set(NIDIUM_ICU_LOCALES "en;fr;de;es;it;pt;nl;sv;da;nb;fi;pl;cs;ru;uk;tr;ar;he;hi;ja;ko;zh;th;id;vi"
-    CACHE STRING "Languages of the data of ICU (Intl), or \"all\"")
-list(JOIN NIDIUM_ICU_LOCALES "," mozjs_locales)
-nidium_dependency(spidermonkey VERSION ${MOZJS_VERSION}
-    FETCH "'${mozjs}/fetch.sh' ${MOZJS_VERSION} ${MOZJS_SHA256} '${NIDIUM_DEPS_DIR}/.download'"
-    FETCH_WATCH ${mozjs}/fetch.sh
-    PATCHES ${mozjs_patches}
-    VARIANT ${mozjs_variant}
-    BUILD "'${mozjs}/build.sh' ${mozjs_variant}"
-    ENV NIDIUM_ICU_LOCALES=${mozjs_locales} ${mozjs_env}
-    WATCH ${mozjs}/build.sh ${mozjs}/icudata.sh ${mozjs}/icu_filter.py ${mozjs}/prerror.h ${mozjs}/prlink.h
-    INCLUDES obj-${mozjs_variant}/dist/include
-    # js-config.h must be included first by everything that uses the engine
-    FILES ${mozjs_out}/js-config.h
-    LIBRARIES ${mozjs_out}/libjs_static.a ${mozjs_out}/libjsrust.a ${mozjs_out}/libmozglue.a)
-set(NIDIUM_JS_CONFIG_H ${NIDIUM_DEPS_DIR}/spidermonkey/${mozjs_out}/js-config.h)
-# The engine decompresses its sources with zlib : after it on the command line, for the
-# linker of Linux, which only looks for a symbol in the libraries that follow
-target_link_libraries(dep::spidermonkey INTERFACE dep::zlib)
-if(NIDIUM_IOS)
-    # Nothing : no js-ctypes
-elseif(APPLE)
-    # js-ctypes
-    target_link_libraries(dep::spidermonkey INTERFACE -lffi)
+nidium_dependency(v8 VERSION 15.9.128
+    FETCH "'${v8}/fetch.sh' ac27cdef9f6b34eb0df0842974001cc4fcca4dbc"
+    FETCH_WATCH ${v8}/fetch.sh
+    PATCHES ${patches}/v8_sha256.patch
+    VARIANT ${v8_variant}
+    BUILD "'${v8}/build.sh' ${v8_variant}"
+    WATCH ${v8}/build.sh ${v8}/cc.sh
+    # The second one has v8-gn.h : what the library was built with, for its headers
+    INCLUDES include out/${v8_variant}/gen/include
+    LIBRARIES out/${v8_variant}/obj/libv8_monolith.a)
+target_compile_definitions(dep::v8 INTERFACE V8_GN_HEADER)
+if(APPLE)
+    # The time zones of abseil, which comes with V8
+    target_link_libraries(dep::v8 INTERFACE "-framework CoreFoundation")
+    if(NIDIUM_IOS)
+        # From iOS 17.4 V8 calls the write protection of the code of BrowserEngineCore (a framework of
+        # the SDK). Without JIT it makes no code, but it links them
+        target_link_libraries(dep::v8 INTERFACE "-framework BrowserEngineCore")
+    endif()
 else()
-    target_link_libraries(dep::spidermonkey INTERFACE -lpthread -lrt -ldl)
+    target_link_libraries(dep::v8 INTERFACE -lpthread -ldl -latomic)
 endif()
 
 cmake_options(leveldb_options OFF
@@ -413,11 +381,10 @@ else()
     set(skia_link dep::libpng dep::libjpeg-turbo dep::libwebp PkgConfig::SKIA_SYSTEM ${CMAKE_DL_LIBS})
 endif()
 # cmake/skia replaces GN : no depot_tools, no third party sources.
-# The bidi files of ICU are the ones that come with SpiderMonkey (fetched above ;
-# not a dependency of the build, which would build Skia again for each variant
-# of SpiderMonkey)
+# The bidi files of ICU are the ones that come with V8 (fetched above ; not a
+# dependency of the build, which would build Skia again for each variant of V8)
 string(CONCAT skia_text " -DHARFBUZZ_SRC='${NIDIUM_DEPS_DIR}/harfbuzz'"
-    " -DICU_SRC='${NIDIUM_DEPS_DIR}/spidermonkey/intl/icu/source'")
+    " -DICU_SRC='${NIDIUM_DEPS_DIR}/v8/third_party/icu/source'")
 if(skia_vulkan)
     string(APPEND skia_text " -DVMA_SRC='${NIDIUM_DEPS_DIR}/vulkanmemoryallocator'")
 endif()
@@ -496,6 +463,9 @@ nidium_dependency(angle VERSION chromium/8154
 # it has no archive, and its third party sources are other repositories. Built with its
 # own CMake files as one static library (Tint, the WGSL compiler, and abseil are in it),
 # with the Metal backend only : no SPIR-V, no other shading language, no tool.
+# Its abseil gets a namespace of its own (absl::dawn_absl) : V8 has abseil too, another
+# build of the same names, and the linker would keep one function of each for both
+# (the baseline compiler of V8 then crashed in a hash table of the other).
 if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
     if(NOT APPLE)
         message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
@@ -525,7 +495,9 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
         FETCH_WATCH ${dawn}/fetch.sh
         ${dawn_patches}
         BUILD_DIR out
-        BUILD "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
+        BUILD "perl -pi -e 's/^(#define ABSL_OPTION_USE_INLINE_NAMESPACE) 0/$1 1/' ../third_party/abseil-cpp/absl/base/options.h"
+              "perl -pi -e 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) head/$1 dawn_absl/' ../third_party/abseil-cpp/absl/base/options.h"
+              "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
               "${cmake_build} --target webgpu_dawn"
         INCLUDES include out/gen/include
         LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
@@ -569,8 +541,9 @@ if(NIDIUM_FRONTEND)
     endif()
     set(stylo_private)
     if(NOT APPLE)
-        # SpiderMonkey has the standard library of Rust too, and the linkers of Linux refuse a symbol that is there
-        # twice (the one of macOS keeps the first) : what isn't the C interface is made local to this library
+        # Another Rust library has the standard library of Rust too (a native module made with
+        # nidium_cargo_library()), and the linkers of Linux refuse a symbol that is there twice (the one of
+        # macOS keeps the first) : what isn't the C interface is made local to this library
         set(stylo_library target/release/libnidium_stylo_c.a)
         set(stylo_private
             "ld -r --whole-archive target/release/libnidium_stylo.a -o target/release/nidium_stylo.o"

@@ -22,7 +22,7 @@ namespace Binding {
 class JSFSAsyncHandler : public JSAsyncHandler
 {
 public:
-    JSFSAsyncHandler(JSContext *ctx) : JSAsyncHandler(ctx)
+    JSFSAsyncHandler(v8::Isolate *ctx) : JSAsyncHandler(ctx)
     {
     }
     enum Message
@@ -42,30 +42,29 @@ public:
         switch (msg.event()) {
             case kMessage_ReadDir: {
                 dirent *cur = static_cast<dirent *>(msg.dataPtr());
-                JSContext *cx, *m_Cx = this->getJSContext();
+                v8::Isolate *cx, *m_Cx = this->getJSContext();
 
                 cx = m_Cx;
-                JS::RootedObject callback(cx, this->getCallback(0));
-                JS::RootedValue rval(cx);
-                JS::RootedValueArray<1> params(cx);
+                v8::Local<v8::Object> callback = this->getCallback(0);
+                v8::Local<v8::Value> rval;
+                v8::Local<v8::Value> params[1];
 
-                JS::RootedObject param(cx, JS_NewPlainObject(cx));
-                JS::RootedString str(cx, JSUtils::NewString(cx, cur->d_name));
+                v8::Local<v8::Object> param = JSUtils::NewObject(cx);
+                v8::Local<v8::String> str = JSUtils::NewString(cx, cur->d_name);
 
                 free(cur);
 
-                if (!callback || !param || !str) {
-                    JS_ClearPendingException(cx);
+                if (callback.IsEmpty()) {
                     break;
                 }
 
                 NIDIUM_JSOBJ_SET_PROP_STR(param, "name", str);
 
-                params[0].setObject(*param);
+                params[0] = param;
 
-                JS::RootedValue cb(cx, JS::ObjectValue(*callback));
+                v8::Local<v8::Value> cb = callback;
 
-                JSUtils::CallFunctionValue(cx, nullptr, cb, params, &rval);
+                JSUtils::CallFunctionValue(cx, {}, cb, params, &rval);
 
                 break;
             }
@@ -121,9 +120,9 @@ public:
 // }}}
 
 // {{{ Implementation
-bool JSFS::JS_readDir(JSContext *cx, JS::CallArgs &args)
+bool JSFS::JS_readDir(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString path(cx);
+    v8::Local<v8::String> path;
 
     if (!ConvertArgs(cx, args, 1, &path)) {
         return false;
@@ -142,7 +141,7 @@ bool JSFS::JS_readDir(JSContext *cx, JS::CallArgs &args)
     task->setDisposer([](Task *dropped) { free(dropped->m_Args[0].toPtr()); });
     task->m_Args[0].set(strdup(cpath.ptr()));
 
-    handler->setCallback(0, args[1].toObjectOrNull());
+    handler->setCallback(0, JSUtils::ToObjectOrNull(args[1]));
     handler->addTask(task);
 
     return true;
@@ -159,11 +158,10 @@ JSFunctionSpec *JSFS::ListMethods()
     return funcs;
 }
 
-void JSFS::RegisterObject(JSContext *cx)
+void JSFS::RegisterObject(v8::Isolate *cx)
 {
     JSFS::ExposeClass(cx, "NidiumFS");
-    JS::RootedObject FSObject(cx,
-    JSFS::CreateUniqueInstance(cx, new JSFS(), "fs"));
+    v8::Local<v8::Object> FSObject = JSFS::CreateUniqueInstance(cx, new JSFS(), "fs");
 
 
 }

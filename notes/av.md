@@ -62,7 +62,7 @@ Firefox uses and the only one that is maintained: a repository of its own, fetch
 in the sources of cubeb and built by cargo with the crates its `Cargo.lock` names (downloaded when cmake
 configures; bindgen needs the libclang of Xcode), without the private APIs of CoreAudio. The older one in
 C++ is in the library too, and is the only one with `-DNIDIUM_CUBEB_RUST=OFF` (`"cubeb/audiounit"`; cubeb
-says it will remove it). The executable then has three Rust libraries, this one, the one of SpiderMonkey
+says it will remove it). The executable then has two Rust libraries (three with a native module in Rust), this one
 and the host of Stylo (`NIDIUM_STYLO`), each with its copy of the standard library: the linker warns about two
 duplicate symbols (`rust_eh_personality`, `EMPTY_PANIC`) and keeps one, which is fine as long as all are built
 by the same rustc.
@@ -137,7 +137,7 @@ that is on screen at the time asked (`Video::seekInternal()`: the file is read f
 the pictures before that one are decoded and left out; a time less than a second after what was decoded is
 reached from there), the last one for a time after it. Its sound is paused from the time a seek is asked
 until that picture is displayed: a source that plays and has no block keeps the whole graph waiting
-(`isReady()`), and every other sound with it. A `Video` that plays or is being opened is a root (`JSVideo::updateRoot()`); otherwise it's collected
+(`isReady()`), and every other sound with it. A `Video` that plays, is being opened or seeks (`AVSource::seekPending()`, until its `seek` event: a paused one that seeks was collected before it, found by the debug V8 with `--stress-incremental-marking`, 2026-12-19) is a root (`JSVideo::updateRoot()`); otherwise it's collected
 with its canvas when nothing refers to it. Durations are in seconds with their decimals (they were truncated)
 
 ## FFmpeg and the video frames

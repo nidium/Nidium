@@ -20,16 +20,16 @@ class JSWebSocket : public ClassMapper<JSWebSocket>, public Nidium::Core::Messag
 public:
     JSWebSocket(const char *host, unsigned short port, const char *path);
     virtual ~JSWebSocket();
-    void connect(JSContext *cx, bool ssl, bool verifyCertificate);
-    static void RegisterObject(JSContext *cx);
+    void connect(v8::Isolate *cx, bool ssl, bool verifyCertificate);
+    static void RegisterObject(v8::Isolate *cx);
     void onMessage(const Nidium::Core::SharedMessages::Message &msg);
 
     Nidium::Net::WebSocketClient *ws() const
     {
         return m_WebSocketClient;
     }
-    static JSWebSocket *Constructor(JSContext *cx, JS::CallArgs &args,
-        JS::HandleObject obj);
+    static JSWebSocket *Constructor(v8::Isolate *cx, JSCallArgs &args,
+        v8::Local<v8::Object> obj);
 
     static JSFunctionSpec *ListMethods();
 
@@ -39,7 +39,7 @@ protected:
     NIDIUM_DECL_JSCALL(ping);
 
 private:
-    bool setHeaders(JSContext *cx, JS::HandleValue headers);
+    bool setHeaders(v8::Isolate *cx, v8::Local<v8::Value> headers);
 
     Nidium::Net::WebSocketClient *m_WebSocketClient;
 };

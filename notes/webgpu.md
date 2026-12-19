@@ -95,5 +95,5 @@ On iOS too (macOS and iOS: Metal). Dawn gave a GPU of iOS no vendor (`GetDeviceP
 - Tests: `tests/jsunittest/WebGPU.js` (frontend suite; what is drawn in textures is read back, and the
   canvases are read on the window). Its tests are async functions (`test()` there explains what the runner
   needs for that). `tests/dom/run.sh display` has the `<canvas>` and the elements as pictures. After a
-  change, also run the suite with the two OpenGL builds (the IOSurface paths differ) and the debug engine
-  with `JS_GC_ZEAL`.
+  change, also run the suite with the two OpenGL builds (the IOSurface paths differ) and the debug V8
+  with its stress flags.

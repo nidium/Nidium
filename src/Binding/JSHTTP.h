@@ -20,20 +20,20 @@ class JSHTTP
     , public Nidium::Net::HTTPDelegate
 {
 public:
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
 
     JSHTTP(char *url);
     virtual ~JSHTTP();
 
-    static JSHTTP *Constructor(JSContext *cx,
-                               JS::CallArgs &args,
-                               JS::HandleObject obj);
+    static JSHTTP *Constructor(v8::Isolate *cx,
+                               JSCallArgs &args,
+                               v8::Local<v8::Object> obj);
 
     static JSFunctionSpec *ListMethods();
 
-    bool request(JSContext *cx,
-                 JS::HandleObject options,
-                 JS::HandleValue callback = JS::NullHandleValue);
+    bool request(v8::Isolate *cx,
+                 v8::Local<v8::Object> options,
+                 v8::Local<v8::Value> callback = v8::Local<v8::Value>());
     void onRequest(Net::HTTP::HTTPData *h,
                    Nidium::Net::HTTP::DataType) override;
     void onProgress(size_t offset,
@@ -44,13 +44,13 @@ public:
     void onHeader() override;
 
     /* false with an exception pending : an option that can't be used */
-    bool parseOptions(JSContext *cx, JS::HandleObject options);
+    bool parseOptions(v8::Isolate *cx, v8::Local<v8::Object> options);
 
-    JS::Heap<JS::Value> m_JSCallback;
+    JSHeap<v8::Value> m_JSCallback;
 
     NIDIUM_DECL_JSTRACER()
     {
-        JS::TraceEdge(trc, &m_JSCallback, "JSHTTP callback");
+        m_JSCallback.trace(trc);
     }
 
 protected:
@@ -58,12 +58,13 @@ protected:
     NIDIUM_DECL_JSCALL(stop);
 
 private:
-    JSObject *headersToJSObject();
+    v8::Local<v8::Object> headersToJSObject();
     /* The request is over : its event goes to the listeners and the callback */
-    void finish(const char *name, JS::HandleValue ev);
-    /* A string of the body, read with the charset of the response */
-    JSString *newString(const char *data, size_t len);
-    bool setData(JSContext *cx, JS::HandleValue data);
+    void finish(const char *name, v8::Local<v8::Value> ev);
+    /* A string of the body, read with the charset of the response. Empty
+       when it's too long for one */
+    v8::Local<v8::String> newString(const char *data, size_t len);
+    bool setData(v8::Isolate *cx, v8::Local<v8::Value> data);
 
     Net::HTTP *m_HTTP = nullptr;
 

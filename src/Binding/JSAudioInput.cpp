@@ -21,46 +21,44 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ Promises
-static bool JSAudio_Reject(JSContext *cx, JS::HandleObject promise)
+/* Rejects |promise| with what |thrown| caught (V8 has no exception that waits to be looked at) */
+static bool JSAudio_Reject(v8::Isolate *cx, v8::Local<v8::Object> promise, JSAutoCatch &thrown)
 {
-    JS::RootedValue exception(cx);
-
-    if (!JS_GetPendingException(cx, &exception)) {
+    if (!thrown.caught()) {
         return false;
     }
 
-    JS_ClearPendingException(cx);
+    v8::Local<v8::Value> exception = thrown.exception();
 
-    return JS::RejectPromise(cx, promise, exception);
+    thrown.reset();
+
+    return JSUtils::RejectPromise(cx, promise, exception);
 }
 
-bool JSAudio_ReturnRejected(JSContext *cx, JS::CallArgs &args)
+/* A promise rejected with what |thrown| caught : what a native that returns a promise gives for an error */
+bool JSAudio_ReturnRejected(v8::Isolate *cx, JSCallArgs &args, JSAutoCatch &thrown)
 {
-    /* Not an exception : what can't be caught */
-    if (!JS_IsExceptionPending(cx)) {
+    if (!thrown.caught()) {
         return false;
     }
 
-    JS::RootedValue exception(cx);
+    /* Taken before the promise is made : nothing may be thrown while V8 makes it */
+    v8::Local<v8::Value> exception = thrown.exception();
 
-    if (!JS_GetPendingException(cx, &exception)) {
+    thrown.reset();
+
+    v8::Local<v8::Object> promise = JSUtils::NewPromise(cx);
+
+    if (promise.IsEmpty() || !JSUtils::RejectPromise(cx, promise, exception)) {
         return false;
     }
 
-    JS_ClearPendingException(cx);
-
-    JS::RootedObject promise(cx, JS::NewPromiseObject(cx, nullptr));
-
-    if (!promise || !JS::RejectPromise(cx, promise, exception)) {
-        return false;
-    }
-
-    args.rval().setObject(*promise);
+    args.rval().setObject(promise);
 
     return true;
 }
 
-void JSAudio_Throw(JSContext *cx, AudioError error, bool input)
+void JSAudio_Throw(v8::Isolate *cx, AudioError error, bool input)
 {
     switch (error) {
         case AudioError::kNotFound:
@@ -86,27 +84,27 @@ void JSAudio_Throw(JSContext *cx, AudioError error, bool input)
 
 // {{{ Options
 /* A whole number, left as it is when the option isn't there */
-static bool JSAudioInput_Number(JSContext *cx,
-                                JS::HandleObject options,
+static bool JSAudioInput_Number(v8::Isolate *cx,
+                                v8::Local<v8::Object> options,
                                 const char *name,
                                 int lowest,
                                 int highest,
                                 int *value)
 {
-    JS::RootedValue given(cx);
+    v8::Local<v8::Value> given;
 
-    if (!JS_GetProperty(cx, options, name, &given)) {
+    if (!JSUtils::GetProperty(cx, options, name, &given)) {
         return false;
     }
 
-    if (given.isUndefined()) {
+    if (given->IsUndefined()) {
         return true;
     }
 
-    double number = given.isNumber() ? given.toNumber() : NAN;
+    double number = given->IsNumber() ? given.As<v8::Number>()->Value() : NAN;
 
     if (!(number >= lowest && number <= highest) || floor(number) != number) {
-        JS_ReportErrorUTF8(cx, "openInput() : %s must be a whole number between %d and %d",
+        JSUtils::ReportError(cx, "openInput() : %s must be a whole number between %d and %d",
                            name, lowest, highest);
         return false;
     }
@@ -118,28 +116,30 @@ static bool JSAudioInput_Number(JSContext *cx,
 // }}}
 
 // {{{ JSAudioInput
-bool JSAudioInput::Open(JSContext *cx, JS::CallArgs &args)
+bool JSAudioInput::Open(v8::Isolate *cx, JSCallArgs &args)
 {
+    /* What the options throw rejects the promise */
+    JSAutoCatch thrown(cx);
     std::unique_ptr<JSAudioInput> input(new JSAudioInput());
 
-    if (args.length() > 0 && !args[0].isUndefined()) {
-        if (!args[0].isObject()) {
-            JS_ReportErrorUTF8(cx, "openInput() : the options must be an object");
-            return JSAudio_ReturnRejected(cx, args);
+    if (args.length() > 0 && !args[0]->IsUndefined()) {
+        if (!args[0]->IsObject()) {
+            JSUtils::ReportError(cx, "openInput() : the options must be an object");
+            return JSAudio_ReturnRejected(cx, args, thrown);
         }
 
-        JS::RootedObject options(cx, &args[0].toObject());
-        JS::RootedValue device(cx);
+        v8::Local<v8::Object> options = args[0].As<v8::Object>();
+        v8::Local<v8::Value> device;
 
-        if (!JS_GetProperty(cx, options, "device", &device)
+        if (!JSUtils::GetProperty(cx, options, "device", &device)
             || !JSAudioInput_Number(cx, options, "channels", 1, 8, &input->m_Channels)
             || !JSAudioInput_Number(cx, options, "sampleRate", 8000, 96000, &input->m_SampleRate)
             || !JSAudioInput_Number(cx, options, "frames", 16, 96000, &input->m_Frames)) {
-            return JSAudio_ReturnRejected(cx, args);
+            return JSAudio_ReturnRejected(cx, args, thrown);
         }
 
-        if (device.isString()) {
-            JS::RootedString string(cx, device.toString());
+        if (device->IsString()) {
+            v8::Local<v8::String> string = device.As<v8::String>();
             JSAutoByteString id;
 
             if (!id.encodeUtf8(cx, string)) {
@@ -147,15 +147,15 @@ bool JSAudioInput::Open(JSContext *cx, JS::CallArgs &args)
             }
 
             input->m_Device = id.ptr();
-        } else if (!device.isNullOrUndefined()) {
-            JS_ReportErrorUTF8(cx, "openInput() : device must be the id of one of Audio.getInputs()");
-            return JSAudio_ReturnRejected(cx, args);
+        } else if (!device->IsNullOrUndefined()) {
+            JSUtils::ReportError(cx, "openInput() : device must be the id of one of Audio.getInputs()");
+            return JSAudio_ReturnRejected(cx, args, thrown);
         }
     }
 
-    JS::RootedObject promise(cx, JS::NewPromiseObject(cx, nullptr));
+    v8::Local<v8::Object> promise = JSUtils::NewPromise(cx);
 
-    if (!promise) {
+    if (promise.IsEmpty()) {
         return false;
     }
 
@@ -163,10 +163,10 @@ bool JSAudioInput::Open(JSContext *cx, JS::CallArgs &args)
 
     JSAudioInput::CreateObject(cx, self);
     self->root();
-    self->m_Promise.init(cx, promise);
+    self->m_Promise.set(cx, promise);
     self->run(&JSAudioInput::Find);
 
-    args.rval().setObject(*promise);
+    args.rval().setObject(promise);
 
     return true;
 }
@@ -244,7 +244,7 @@ void JSAudioInput::Start(Task *task)
 void JSAudioInput::onMessage(const SharedMessages::Message &msg)
 {
     /* A listener can close it, and what follows still needs the object */
-    JS::RootedObject kept(m_Cx, this->getJSObject());
+    v8::Local<v8::Object> kept = this->getJSObject();
     AudioError error = AudioError::kNone;
 
     if (msg.event() >= kMessage_Found) {
@@ -288,10 +288,10 @@ void JSAudioInput::onMessage(const SharedMessages::Message &msg)
             break;
         case AudioCapture::kEvent_Lost:
             if (m_Opened && m_Capture) {
-                JS::RootedValue event(m_Cx, JS::ObjectOrNullValue(JSEvents::CreateEventObject(m_Cx)));
+                v8::Local<v8::Value> event = JSUtils::ObjectOrNullValue(m_Cx, JSEvents::CreateEventObject(m_Cx));
 
                 this->stop();
-                this->fireJSEvent("lost", &event);
+                this->fireJSEvent("lost", event);
             }
             break;
     }
@@ -300,26 +300,28 @@ void JSAudioInput::onMessage(const SharedMessages::Message &msg)
 /* The promise of openInput() : this, or why not */
 void JSAudioInput::settle(AudioError error)
 {
-    JSContext *cx = m_Cx;
+    v8::Isolate *cx = m_Cx;
     JSAutoEntry entry(cx);
-    JS::RootedObject promise(cx, m_Promise);
+    v8::Local<v8::Object> promise = m_Promise.get(cx);
 
     m_Promise.reset();
 
     if (error == AudioError::kNone) {
-        JS::RootedValue self(cx, JS::ObjectOrNullValue(this->getJSObject()));
+        v8::Local<v8::Value> self = JSUtils::ObjectOrNullValue(cx, this->getJSObject());
 
-        JS::ResolvePromise(cx, promise, self);
+        JSUtils::ResolvePromise(cx, promise, self);
     } else {
+        JSAutoCatch thrown(cx);
+
         JSAudio_Throw(cx, error, true);
-        JSAudio_Reject(cx, promise);
+        JSAudio_Reject(cx, promise, thrown);
         this->stop();
     }
 }
 
 void JSAudioInput::fireData()
 {
-    JSContext *cx = m_Cx;
+    v8::Isolate *cx = m_Cx;
 
     /* Before it's opened for JS, it waits in the capture */
     if (!m_Opened || !m_Capture) {
@@ -329,27 +331,23 @@ void JSAudioInput::fireData()
     m_Capture->told();
 
     while (m_Capture && m_Capture->read(m_Block.data())) {
-        JS::RootedObject samples(cx, JS_NewFloat32Array(cx, m_Block.size()));
-        JS::RootedObject event(cx, JSEvents::CreateEventObject(cx));
+        v8::Local<v8::Object> samples = v8::Float32Array::New(v8::ArrayBuffer::New(cx, (m_Block.size()) * 4), 0, m_Block.size());
+        v8::Local<v8::Object> event = JSEvents::CreateEventObject(cx);
 
-        if (!samples || !event) {
-            JSUtils::ReportPendingException(cx);
+        if (samples.IsEmpty() || event.IsEmpty()) {
             return;
         }
 
         {
-            JS::AutoCheckCannotGC nogc;
-            bool shared;
-
-            memcpy(JS_GetFloat32ArrayData(samples, &shared, nogc), m_Block.data(),
+            memcpy(static_cast<float *>(JSUtils::ViewData(samples)), m_Block.data(),
                    m_Block.size() * sizeof(float));
         }
 
         JSObjectBuilder(cx, event).set("samples", samples);
 
-        JS::RootedValue value(cx, JS::ObjectValue(*event));
+        v8::Local<v8::Value> value = event;
 
-        this->fireJSEvent("data", &value);
+        this->fireJSEvent("data", value);
     }
 }
 
@@ -363,59 +361,63 @@ void JSAudioInput::stop()
     this->unroot();
 }
 
-bool JSAudioInput::JS_close(JSContext *cx, JS::CallArgs &args)
+bool JSAudioInput::JS_close(v8::Isolate *cx, JSCallArgs &args)
 {
     this->stop();
 
     return true;
 }
 
-bool JSAudioInput::JSGetter_device(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_device(v8::Isolate *cx, JSRval vp)
 {
-    return JSUtils::StrToJsval(cx, m_Device.c_str(), m_Device.size(), vp, "utf8");
+    vp.setString(JSUtils::NewStringWithEncoding(cx, m_Device.c_str(), m_Device.size(), "utf8"));
+
+    return true;
 }
 
-bool JSAudioInput::JSGetter_name(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_name(v8::Isolate *cx, JSRval vp)
 {
-    return JSUtils::StrToJsval(cx, m_Name.c_str(), m_Name.size(), vp, "utf8");
+    vp.setString(JSUtils::NewStringWithEncoding(cx, m_Name.c_str(), m_Name.size(), "utf8"));
+
+    return true;
 }
 
-bool JSAudioInput::JSGetter_channels(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_channels(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_Channels);
 
     return true;
 }
 
-bool JSAudioInput::JSGetter_sampleRate(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_sampleRate(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_SampleRate);
 
     return true;
 }
 
-bool JSAudioInput::JSGetter_frames(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_frames(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_Frames);
 
     return true;
 }
 
-bool JSAudioInput::JSGetter_latency(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_latency(v8::Isolate *cx, JSRval vp)
 {
     vp.setDouble(m_Capture ? m_Capture->latency() : 0);
 
     return true;
 }
 
-bool JSAudioInput::JSGetter_dropped(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_dropped(v8::Isolate *cx, JSRval vp)
 {
     vp.setDouble(static_cast<double>(m_Capture ? m_Capture->dropped() : m_Dropped));
 
     return true;
 }
 
-bool JSAudioInput::JSGetter_closed(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioInput::JSGetter_closed(v8::Isolate *cx, JSRval vp)
 {
     vp.setBoolean(!m_Capture);
 
@@ -447,7 +449,7 @@ JSFunctionSpec *JSAudioInput::ListMethods()
     return funcs;
 }
 
-void JSAudioInput::RegisterObject(JSContext *cx)
+void JSAudioInput::RegisterObject(v8::Isolate *cx)
 {
     JSAudioInput::ExposeClass<0>(cx, "AudioInput");
 }

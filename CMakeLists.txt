@@ -100,22 +100,13 @@ if(NIDIUM_ASAN AND NOT NIDIUM_SANITIZE)
     set(NIDIUM_SANITIZE address)
 endif()
 option(NIDIUM_UNIT_TESTS "Build the C++ unit tests (gtest)" OFF)
-# What iOS allows : no memory that is written then run, so no JIT (an application of the App Store can't have
-# one). The engine is then built with its portable baseline interpreter, which runs the inline caches of
-# CacheIR without making code : faster than its interpreter alone (NIDIUM_NO_JIT=1). Also possible on
-# macOS and Linux, to see what an application costs there (another build of the engine)
-option(NIDIUM_JS_PBL "The JS engine without JIT, with its portable baseline interpreter (always on iOS)" ${NIDIUM_IOS})
-# For a profiler that samples (perf on Linux) to name the JS the engine compiled : run with IONPERF=func and
-# PERF_SPEW_DIR=<a directory>, the engine then writes jit-<pid>.dump there as it compiles. It's another build of
-# the engine, beside the one of release
-option(NIDIUM_JS_PERF "The JS engine tells perf the names of the code it compiles (IONPERF=func), release only" OFF)
 
 # The frontend looks for src/Embed next to the directory of its bundle : the
 # executables must be in a directory of the root of the sources
 set(NIDIUM_BIN_DIR "${CMAKE_SOURCE_DIR}/${bin}" CACHE PATH "Where the executables are built")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${NIDIUM_BIN_DIR}")
 
-# The one of SpiderMonkey
+# What the headers of V8 need
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -132,9 +123,6 @@ if(NIDIUM_IOS)
     endif()
     if(NOT NIDIUM_EMBED)
         message(FATAL_ERROR "iOS : NIDIUM_EMBED, src/Embed has to be in the application")
-    endif()
-    if(NOT NIDIUM_JS_PBL)
-        message(FATAL_ERROR "iOS : NIDIUM_JS_PBL, the JS engine can't have a JIT")
     endif()
     if(NIDIUM_AUDIO AND NOT NIDIUM_AUDIO_BACKEND STREQUAL "audiounit")
         message(FATAL_ERROR "iOS : NIDIUM_AUDIO_BACKEND=audiounit (cubeb doesn't build for iOS)")

@@ -115,7 +115,7 @@ export default function nidium(options = {}) {
                 /* The files are found next to the NML file, not at the root of a server */
                 base: user.base ?? "./",
                 build: {
-                    /* SpiderMonkey has all of it */
+                    /* V8 has all of it */
                     target: user.build?.target ?? "esnext",
                     /*
                         The polyfill of <link rel="modulepreload"> and the preloads of the

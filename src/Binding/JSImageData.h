@@ -14,7 +14,7 @@ namespace Binding {
 class JSImageData : public ClassMapper<JSImageData>
 {
 public:
-    static void RegisterObject(JSContext *cx)
+    static void RegisterObject(v8::Isolate *cx)
     {
         ExposeClass(cx, "ImageData");
     }

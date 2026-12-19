@@ -25,8 +25,8 @@ namespace Binding {
 class JSTextStyle : public ClassMapper<JSTextStyle>
 {
 public:
-    static JSTextStyle *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSTextStyle *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
 
     const skia::textlayout::TextStyle &style() const
     {
@@ -57,8 +57,8 @@ private:
 class JSParagraph : public ClassMapper<JSParagraph>
 {
 public:
-    static JSParagraph *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterObject(JSContext *cx);
+    static JSParagraph *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterObject(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
@@ -75,11 +75,11 @@ protected:
     NIDIUM_DECL_JSCALL(text);
     void JS_placeholder(double width, double height, std::optional<double> baseline, std::optional<int32_t> align);
     double JS_layout(double width);
-    JSObject *JS_rects(JSContext *cx, uint32_t start, uint32_t end);
-    JSObject *JS_placeholders(JSContext *cx);
-    JSObject *JS_lines(JSContext *cx);
-    JSObject *JS_caret(JSContext *cx, uint32_t offset);
-    JSObject *JS_cluster(JSContext *cx, uint32_t offset);
+    v8::Local<v8::Object> JS_rects(v8::Isolate *cx, uint32_t start, uint32_t end);
+    v8::Local<v8::Object> JS_placeholders(v8::Isolate *cx);
+    v8::Local<v8::Object> JS_lines(v8::Isolate *cx);
+    v8::Local<v8::Object> JS_caret(v8::Isolate *cx, uint32_t offset);
+    v8::Local<v8::Object> JS_cluster(v8::Isolate *cx, uint32_t offset);
     double JS_offsetAt(double x, double y);
 
     NIDIUM_DECL_JSGETTER(height);

@@ -87,7 +87,7 @@ import { hello } from "./libhello.dylib";     // what the library registered: a 
 new hello("hi");
 ```
 
-It must be built against the version of nidium and of SpiderMonkey that runs it. To call an ordinary library, nothing has
+It must be built against the version of nidium and of V8 that runs it. To call an ordinary library, nothing has
 to be built: see [Write native code](../native/write-native-code.md).
 
 ## npm packages

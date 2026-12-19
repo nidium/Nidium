@@ -8,13 +8,14 @@
 
 A method that only needs its arguments is a typed native (`Binding/JSArgs.h`): declare it with C++ parameters
 (`void JS_drawArrays(GLenum mode, GLint first, GLsizei count)`) and list it with `CLASSMAPPER_FN_TYPED(cls, drawArrays)`.
-The arguments are converted from the types of the parameters: numbers, `bool`, `JS::HandleString/Object/Value`,
+The arguments are converted from the types of the parameters: numbers, `bool`, `v8::Local<v8::String/Object/Value>`,
 `Foo &` for a native object that must be given and `Foo *` when null is accepted ("Invalid argument" otherwise),
-`std::optional<>` for the last arguments that can be left out, and `JSContext *` first if needed. What it returns
-is the result (a null `JSObject *`/`JSString *` with a pending exception fails the call).
+`std::optional<>` for the last arguments that can be left out, and `v8::Isolate *` first if needed. What it returns
+is the result (an empty `v8::Local<>` is null for JS, or the failure of the call if the method threw).
 
-The other natives convert with `ConvertArgs(cx, args, required, &a, &b...)`, also chosen by the type of each
-variable (a `JS::Rooted` for strings, objects and values); what isn't given is left untouched.
+The other natives (`bool JS_foo(v8::Isolate *cx, JSCallArgs &args)`) convert with `ConvertArgs(cx, args, required,
+&a, &b...)`, also chosen by the type of each variable; what isn't given is left untouched. A static native of a
+table that isn't a method of a class is listed as `JSNativeCall<fn>`.
 
 ## ES modules
 
@@ -35,7 +36,7 @@ imported by its path. A native module linked into the application (`Binding/Nati
 `NIDIUM_JS_MODULE(name, register)`, built by `nidium_module()` with `NIDIUM_LINKED_MODULE`, 2026-12-18) registers its
 name before `main()` (`JSModuleLoader::RegisterLinked()`, a registry made when it's first asked for, so the order of
 the static initializers doesn't matter) and is imported by it, after nidium's own (`nidium:<name>`, `MakeLinked()`:
-`register` fills a plain object, once per context: kept on the global, `__nidiumLinkedModules`, so that `import` and
+`register` fills a plain object, once per context: kept on the global under a private symbol (`v8::Private`, scripts can't reach it), so that `import` and
 `nativeModule()` give the same object and a class is exposed once). A second module of a name is left out, and said on
 the console; the name of `NIDIUM_JS_MODULE()` is checked against the one of `nidium_module()` (`NIDIUM_MODULE_NAME`,
 a `static_assert`). Where nothing can be imported (a `Thread`, the thread of the
@@ -46,76 +47,129 @@ same source built as a shared library is the `NIDIUM_JS_REGISTER_MODULE()` of be
 `docs/guide/native/native-modules.md`. `load()` still runs a classic script in the global scope. See
 `docs/guide/system/modules.md`. Only the main context has a loader: `import()` is rejected in a `Thread`.
 
-## SpiderMonkey
+## V8
 
-`tools/mozjs/fetch.sh` extracts the JS engine from the sources of Firefox ESR, `tools/mozjs/build.sh` builds it with `mach`.
-`build.sh` first runs `tools/mozjs/icudata.sh`, which builds the data of ICU with the languages nidium keeps (see the
-size of the executables, in [release.md](release.md)): that takes the sources of the data (`intl/icu/source/data`, 100 MB) and the makefiles
-of the tests of ICU, which its configure reads.
-To update it: change `MOZJS_VERSION` and `MOZJS_SHA256` in `cmake/Dependencies.cmake`.
+The engine is V8 (15.9, since 2026-12-19; SpiderMonkey before, which `V8_PORT.md` compares it with), a
+dependency like the others: `tools/v8/fetch.sh` gets a commit with git (the branch of Chrome 159, as Skia,
+ANGLE and Dawn) and what its `DEPS` names of the other repositories, `tools/v8/build.sh` builds one static
+library (`libv8_monolith.a`) with its own build files (GN) and the compiler and the C++ library of the system.
+Variants: `release`, `debug` (the checks of its API, the verification of its heap), `ios` and `ios-sim` (below).
+Pointer compression, no sandbox (nidium gives V8 its own memory as it is: a mapped buffer of WebGPU, a frame of
+a video), Intl with the data of ICU in the library, no Rust (Temporal and ICU4X are off). `NIDIUM_V8_FLAGS`
+gives flags to V8 (`--jitless`, `--gc-interval=300`, `--stress-compaction`...). To update it: the commit in
+`cmake/Dependencies.cmake`, then what `build.sh` patches (see its comments).
 
-## Rules for the code using SpiderMonkey
+On iOS (`ios`, `ios-sim`): jitless, built so (Ignition only: no Sparkplug, Maglev nor Turbofan, nothing made
+executable), without WebAssembly, without pointer compression nor the cage of the C++ heap (each reserves
+addresses that iOS refuses to an application without the entitlement of extended addressing: the process
+stopped at its start). `BrowserEngineCore` is linked: from iOS 17.4 V8 calls its write protection of the code,
+which it doesn't use without JIT. Its build needs `llvm-ar` (an LLVM: `brew install llvm`, or
+`NIDIUM_LLVM_AR`), and the tools it builds for the Mac are linked by the linker of Xcode (`build.sh` patches the
+toolchain that wants lld). No `ctypes` there (no libffi on iOS).
 
-- Include `Binding/JSApi.h`, never `<jsapi.h>`.
-- **Calls from C++ to JS go through `JSUtils::CallFunction*()`** (or need a `JSAutoEntry` on the stack). Once the outermost
-  one returns, uncaught exceptions are reported and the jobs of the Promises are executed. The engine does neither by itself.
-  The exception: a native that calls a function it was given before it returns (the `importer` of
-  `tree.addSheet()`) calls `JS_CallFunctionValue()`, so that what the function throws is thrown by the native.
-  Through `JSUtils`, such a call made from a job of a promise (after an `await`) is the outermost one: the
-  exception was reported and the native failed without one.
-- Objects have no private pointer: `JSUtils::GetPrivate()` uses the first reserved slot, so the slots of nidium are only
-  accessible with `JSUtils::GetSlot()/SetSlot()` and are declared with `NIDIUM_JSCLASS_HAS_SLOTS(n)`.
-- A `ClassMapper` deleted by the GC has a null `m_Instance`: check it in the destructors using the JS object. Destructors run
-  during the GC: they can't use other JS objects, nor be postponed after it (their `JS::Heap` members would be dangling).
+V8 is built with its symbols hidden but its API (`v8_expose_public_symbols`, as Electron): the executables export
+`v8::` and `cppgc::`, which is then its API only ([release.md](release.md)). A native module loaded as a library
+calls what it needs of V8 there; `hello-module` (a `JSHeap`, whose inline API calls exported functions of
+`v8::internal`) is the check.
+
+## The lifetime model
+
+A native object is ordinary C++. Its JS object (the wrapper) is bound to a **cell**, a small object of the C++
+heap of V8 (cppgc, `v8::Object::Wrappable`): the cell's `Trace()` calls the `jsTrace()` of the native object,
+and its destructor deletes it (`Binding/ClassMapper.h`, `JSCell`). `m_Instance` (`JSInstancePtr`) is a weak
+persistent to the cell, with the reference to the wrapper: it reads as null between the collection and the
+destructor, so native code reached without going through JS (a message, a callback of the loop) checks it.
+`root()` is a strong persistent to the cell. A native object deleted by hand empties its cell. At shutdown
+cppgc runs every destructor.
+
+The heap of cppgc is marked incrementally, on the thread of the isolate only
+(`MarkingType::kIncremental`): with the default, `jsTrace()` ran on the marker threads, and the native objects
+aren't written to be read by another thread.
+
+## Rules for the code using V8
+
+- Include `Binding/JSApi.h`, never `<v8.h>` alone: it has the names the bindings use (`JSCallArgs`, `JSRval`,
+  `JSHeap`, `JSPersistent`, `JSAutoByteString`, `JS_FN`, `JSFunctionSpec`, `JSPropertySpec`).
+- **Handles**: a `v8::Local` lives in a `HandleScope`. A native has the one of its call; a callback of the loop
+  has the one of its turn (libapenetwork calls `ape->turn.begin` and `end` around what a turn runs, where
+  nidium opens and closes a scope); a native that loops and makes handles at each step opens its own scope
+  in the loop. An empty `Local` given to V8 crashes it (where SpiderMonkey had `undefined`): a `v8::Local<v8::Value>`
+  that may be read before it's set is initialized with `v8::Undefined(cx)`, and `JSUtils::CallFunctionValue()`
+  fills the arguments it's given empty.
+- **Calls from C++ to JS go through `JSUtils::CallFunction*()`** (or need a `JSAutoEntry` on the stack): once the
+  outermost one returns, the jobs of the promises run (`PerformMicrotaskCheckpoint()`). An exception nobody
+  caught goes to the message listener when the depth of calls is back to zero (`JSUtils::ReportUncaught()`,
+  then `_onuncaught` or the console). A native that calls a function it was given before it returns (the
+  `importer` of `tree.addSheet()`) calls it with `v8::Function::Call()`, so that what it throws is thrown by
+  the native.
+- **Exceptions**: a native throws (`JSUtils::ReportError()`, `JSGlobal::ThrowDOMException()`) and returns false;
+  a call into JS gives an empty `MaybeLocal` when it threw. There is no exception that waits to be looked at:
+  what is thrown while nothing would catch it (no native called by a trampoline, no `JSAutoCatch`, no JS on
+  the stack) is reported at once (`JSUtils::Throw()`). The trampolines (`JSNativeCall`, `ClassMapper`) open a
+  `JSNativeScope`: what a native they call throws goes to its caller, also with no JS under it (a native given
+  to `promise.then()` rejects), and in debug builds a native that returns false without throwing (JS would get
+  `undefined`, silently) stops the process. A `JSAutoCatch` is a `TryCatch` (what checking the pending
+  exception and clearing it was). A native that returns a promise
+  catches what its conversions throw with a `JSAutoCatch` and rejects with it (`JSAudio_ReturnRejected()`,
+  `ReturnRejected()` of WebGPU).
+- **What C++ keeps of JS**: a native object never keeps a `v8::Local`. A `JSHeap<T>` (a `TracedReference`) that it
+  visits in `jsTrace()` (`x.trace(trc)`), or a `JSPersistent<T>` (a `Global`: a root). Nothing to do when an object
+  moves. The address of a JS object is never a key (`GetIdentityHash()`, or a handle).
+- A native object that keeps the JS object of another one alive (a node of a tree and its parent) can't trace
+  `m_Instance`, which is weak: a class that says so (`kTracedByOthers`) keeps a `JSHeap` of its own object,
+  which its cell traces, and the others call `native->traceInstance(trc)` (`JSDisplayNode`). A canvas has
+  `CanvasHandler::m_JsObj`, traced by its parent and by its context.
+- **A link between native objects needs a barrier**: V8 marks while JS runs and doesn't trace again a cell it
+  traced, so a child linked to an already traced parent, with no other reference, would be collected while the
+  tree still has it (SpiderMonkey marked what was reachable when it started, V8 needs to be told). Setting a
+  `JSHeap` tells it; a plain C++ link calls `nativeLinked()` on the object whose `jsTrace()` follows it (a Steele
+  barrier on its cell: `JSCanvas` add and insert, `JSDisplayNode` on both ends). `Canvas.js` checks it under
+  `--stress-incremental-marking`.
+- A cell is wrapped with nidium's tag (`JSCell::kTag`): `Unwrap()` gives null for an object a module wrapped
+  with another tag (where V8 compresses its pointers: not on iOS, where only the internal field tells).
+- **Destructors** run when cppgc sweeps, on the thread of the isolate, in any order: they use no JS and no other
+  native object (one that keeps a plain pointer to another native object is told when that one goes: the
+  resources of the WebGL binding of 2016 and their context, `WebGLResource::release()`).
 - A constructor that roots its object (a server that listens, a request already sent) sets `m_Instance` itself
-  first: `AssociateObject()`, which runs after it, keeps that root (until 2026-12-15 it forgot it, `unroot()`
-  then did nothing and every `WebSocket`, and every `HTTP` made with a callback, was kept for ever).
-- `m_Instance` is a weak pointer (`JSInstancePtr`), the JS object owns the native one. It also reads as null between the
-  time an incremental collection finds the object dead and the time its finalizer runs: native code reached without going
-  through JS (a message, a callback of the loop) must check it. `fireJSEvent()` does. An object waiting for
-  something calls `root()`, which avoids the question.
-- JS objects move (compacting collections, nursery). A native object never keeps a `JSObject *` or a `JS::Value`: it uses a
-  `JS::Heap` that it traces in `jsTrace()` (`NIDIUM_DECL_JSTRACER`, every class has the hook) or that is a root
-  (`NidiumLocalContext::RootObjectUntilShutdown()`), and reads it with `get()` or a conversion, not `unbarrieredGet()`.
-  The address of a JS object is never a key (the cache of prototypes uses the `JS::Realm`). `m_Instance` follows its
-  object through `ClassMapper::JSObjectMoved()`; a class with a second copy of it overrides `jsObjectMoved()` (`JSCanvas`).
-  The global of the current thread is `NidiumLocalContext::Get()->getMainGlobal()`.
-- `JSAutoByteString` is UTF-8, like the `JS_ReportErrorUTF8()` arguments must be: the engine drops the error otherwise. Use
-  `encodeLatin1()` for binary strings only, and `JSUtils::NewString()` for text coming from the system.
-- A native returning `true` must not leave an exception pending: check the result of `JS_GetProperty()`, `JS::ToInt32()`, ...
-- The contexts of the `Thread`s are children of the main one: `JSThread::StopAll()` must run before it's destroyed.
-- A context belongs to a thread. Create it with `NidiumJS::CreateJSContext()`, move values with `JSTransferable` or
-  `JSUtils::WriteStructuredClone()`. Even reading a `JS::Heap` of another thread is forbidden (`unbarrieredGet()`).
-- Compile functions with `JSUtils::CompileFunction()`: the UTF-8 version of `JS::CompileFunction()` breaks non-ASCII text.
-- The force-included `js-config.h` is generated by `build.sh` with defines missing from the one of mozilla. Without them
-  nidium and SpiderMonkey disagree on the layout of some classes.
-- `NidiumJS::maybeGC()` is called by the loop at each tick and starts a collection every 3s when some JS ran since the
-  last one: the engine doesn't know the memory owned by the native objects (surfaces...), its heuristics alone would
-  keep them for a long time. Collections of the main context are incremental: each call runs a slice of 2ms until it's
-  done (also for the ones the engine starts); the other threads collect in one go. After 10s without any JS, one
-  shrinking collection compacts the heap (it also discards the compiled code, so not while the application runs).
-  The other collections keep the compiled code of the main realm (`setPreserveJitCode()` in
-  `NidiumJS::CreateJSGlobal()`): without it the engine discards it, with what it learned of each script, at every
-  collection that isn't started from JS, so every 3 seconds an application ran interpreted again until it was
-  compiled again (a fifth of the processor of an application that changes its pages in a loop was the compiler;
-  its pages came one and a half to four times sooner once the code was kept, on a Cortex-A72).
-  `NIDIUM_NO_INCREMENTAL_GC=1` runs every collection in one go. Finalizers therefore run from the loop too, between
-  two callbacks: one that makes a GL context current leaves it so, raw GL calls must select theirs first.
-- Event listeners aren't roots: they are traced by their target (`ClassMapperWithEvents::traceEvents()`), so a target
-  nobody references is collected with its listeners. One that waits for something calls `root()` until it's done.
+  first: `AssociateObject()`, which runs after it, keeps that root.
+- **Strings** for the engine are UTF-8: `JSAutoByteString` is UTF-8 (`encodeLatin1()` for binary strings only),
+  `JSUtils::NewString()` for text coming from the system.
+- **Threads**: an isolate per thread, independent (a `Thread`, the thread of the audio: an isolate the thread
+  makes and enters for good, whose natives open a `HandleScope`, `JS_AUDIO_THREAD_PROLOGUE()`). Make one with
+  `NidiumJS::CreateJSContext()`, move values with `JSTransferable` or `JSUtils::WriteStructuredClone()`. A
+  class is a template of its isolate: an object is made from a class that was registered in the isolate that
+  asks (the audio thread registers what its nodes make, `JSAudioNodeBuffers`).
+- The contents of an `ArrayBuffer` can't be taken from it: what keeps them keeps the backing store, and the
+  buffer is detached. A mapped range of WebGPU is a backing store with a deleter.
+- V8 is told what the pixels of the contexts of the canvases (2D: what has a surface, not a recording; WebGL:
+  the drawing buffer; WebGPU: its two textures) and of the images weigh (`v8::ExternalMemoryAccounter`,
+  `CanvasContext::setPixelBytes()`, `JSImage::countPixels()`): it collects them when they weigh, as it collects
+  anything. The limits of its heap are made from the memory of the device (`ConfigureDefaults()`).
+- `NidiumJS::maybeGC()` is called by the loop: while JS runs, a memory pressure notification every 10 seconds,
+  for what V8 isn't told about (the buffers and textures of WebGL and WebGPU, sockets: an `HTTP` object closes its
+  connection when it's collected, which a test of `HTTPClient.js` checks within 20 s), and one more after 10 s
+  without JS. That notification is the only way of the API to start a collection, and it's one that reduces
+  the memory: it was every 3 s, 7 of them in 20 s of MilkDrop, 1 now (2026-12-19). `gc()` (a warning of the
+  system on iOS) is a low memory notification, several collections at once.
+- Event listeners aren't roots: they are traced by their target (`ClassMapperWithEvents::traceEvents()`), so a
+  target nobody references is collected with its listeners. One that waits for something calls `root()`.
+- Modules: V8 links a graph in one call and can't wait for a file, so the loader fetches the whole graph first,
+  then links and evaluates.
 
-## Differences for the applications since SpiderMonkey 45
+## Differences for the applications
 
-Differences for the applications since SpiderMonkey 45: `--strict` forces the strict mode of the main script (it only enabled
-more warnings), `window.quit()` is asynchronous, bound functions can't be given to a `Thread` or serialized, and the Mozilla
-extensions of JS are gone (`for each`, array comprehensions, `toSource()`, ...). Native modules have to be ported and rebuilt.
+Since SpiderMonkey: a function inside a cloned object throws (the function itself is still cloned, for a
+`Thread`); the text of the error messages and of `error.stack`; `DebuggerCompartment` and the `debugger` option of
+`VM.run()` are gone; `--strict` is a prefix of the script; `ctypes` is a subset over libffi (an array is a typed
+array with `address()`, an integer of 64 bits a number, a number that doesn't fit its type wraps), none on iOS.
 
-## The debug engine and `JS_GC_ZEAL`
+## The debug V8 and its stress flags
 
-After changing bindings, run the tests with the debug engine, it detects most of the misuses of the API (wrong thread, wrong
-compartment, missing roots). `JS_GC_ZEAL` forces collections:
+After changing bindings, run the tests with the debug V8, which checks the use of its API (a handle without a
+scope, the wrong isolate, the wrong thread) and verifies its heap, and force collections with its flags:
 
 ```sh
 cmake --preset debug -DNIDIUM_SERVER_NO_FORK=ON && cmake --build --preset debug
-JS_GC_ZEAL=2,200 ../../bin-debug/nidium-server unittests.js ...     # also 7,10 (nursery), 10,200 (incremental), 14,50 (compacting)
+NIDIUM_V8_FLAGS="--gc-interval=200" ../../bin-debug/nidium-server unittests.js ...
+# also --stress-compaction, --stress-incremental-marking --verify-heap, --stress-scavenge=50
 ```

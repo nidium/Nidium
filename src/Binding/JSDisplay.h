@@ -36,7 +36,7 @@ namespace Binding {
 class JSDisplayStyle : public ClassMapper<JSDisplayStyle>
 {
 public:
-    static JSDisplayStyle *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
+    static JSDisplayStyle *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
 
     const std::shared_ptr<const Graphics::DisplayStyle> &style() const
     {
@@ -60,22 +60,25 @@ public:
         m_Node.m_UserData = this;
     }
 
-    static JSDisplayNode *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
+    static JSDisplayNode *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
     /* The JS object of a node, or null */
-    static JSObject *ObjectOf(const Graphics::DisplayNode *node);
+    static v8::Local<v8::Object> ObjectOf(const Graphics::DisplayNode *node);
 
     Graphics::DisplayNode m_Node;
     /* What the node stands for, for who made it */
-    JS::Heap<JS::Value> m_Data;
+    /* The nodes of its tree keep it alive */
+    static constexpr bool kTracedByOthers = true;
+
+    JSHeap<v8::Value> m_Data;
     /* The root of a tree : the object of the tree */
-    JS::Heap<JSObject *> m_Tree;
+    JSHeap<v8::Object> m_Tree;
     /* The canvas it was given as its box (setCanvas()) */
-    JS::Heap<JSObject *> m_Canvas;
+    JSHeap<v8::Object> m_Canvas;
 
 protected:
     NIDIUM_DECL_JSCALL(appendChild);
@@ -125,13 +128,13 @@ protected:
 class JSDisplayTree : public ClassMapper<JSDisplayTree>
 {
 public:
-    static JSDisplayTree *Constructor(JSContext *cx, JS::CallArgs &args, JS::HandleObject obj);
-    static void RegisterAllObjects(JSContext *cx);
+    static JSDisplayTree *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    static void RegisterAllObjects(v8::Isolate *cx);
     static JSFunctionSpec *ListMethods();
     static JSFunctionSpec *ListStaticMethods();
     static JSPropertySpec *ListProperties();
 
-    void jsTrace(class JSTracer *trc) override;
+    void jsTrace(JSTracer *trc) override;
 
 protected:
     NIDIUM_DECL_JSCALL(flush);
@@ -153,8 +156,8 @@ protected:
 
 private:
     std::unique_ptr<Graphics::DisplayTree> m_Tree;
-    JS::Heap<JSObject *> m_Root;
-    JS::Heap<JSObject *> m_Canvas;
+    JSHeap<v8::Object> m_Root;
+    JSHeap<v8::Object> m_Canvas;
 };
 
 } // namespace Binding

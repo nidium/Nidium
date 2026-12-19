@@ -85,6 +85,8 @@ class Utils
 {
 public:
     static uint64_t GetTick(bool ms = false);
+    /* The memory of the device, in bytes (0 when it can't be known) */
+    static uint64_t PhysicalMemory();
     /*
         Ends the process now. Not exit() : it runs the destructors of the
         globals while the other threads work (the helper threads of the JS

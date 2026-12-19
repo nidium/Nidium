@@ -1,0 +1,37 @@
+V8 hashes with the SHA-256 of BoringSSL (the key of the code cache, the hash of a script the
+inspector gives), which is all it uses of it, and has its own for the processors BoringSSL
+doesn't build for. Use that one everywhere : BoringSSL would be one more library to fetch
+and to build (with its assembly), next to the OpenSSL nidium has.
+
+--- a/BUILD.gn	2026-12-16 00:12:50
++++ b/BUILD.gn	2026-12-16 00:12:50
+@@ -7418,14 +7418,6 @@
+     "//third_party/highway:libhwy",
+   ]
+ 
+-  if (current_cpu != "ppc64" && current_cpu != "s390x" &&
+-      current_cpu != "loong64") {
+-    if (defined(build_with_node) && build_with_node) {
+-      deps += [ "$node_openssl_path" ]
+-    } else {
+-      deps += [ "//third_party/boringssl" ]
+-    }
+-  }
+ 
+   # With checked-in headers, link generated definitions through :v8_base.
+   # A dependency here would make every compile wait for run_torque.
+--- a/src/utils/sha-256.h	2026-12-16 00:12:50
++++ b/src/utils/sha-256.h	2026-12-16 00:12:51
+@@ -10,12 +10,7 @@
+ 
+ #include "include/v8config.h"
+ 
+-#if !defined(V8_HOST_ARCH_PPC64) && !defined(V8_HOST_ARCH_S390X) && \
+-    !defined(V8_HOST_ARCH_LOONG64)
+-#define V8_BORINGSSL_SHA256 1
+-#else
+ #define V8_BORINGSSL_SHA256 0
+-#endif
+ 
+ const size_t kSizeOfSha256Digest = 32;
+ const size_t kSizeOfFormattedSha256Digest = (kSizeOfSha256Digest * 2) + 1;

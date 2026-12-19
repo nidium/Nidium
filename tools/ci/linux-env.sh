@@ -26,7 +26,7 @@ apt-get install -y -q --no-install-recommends \
     build-essential gcc-12 g++-12 libstdc++-12-dev ninja-build python3 python3-pip pkg-config \
     libgtk-3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
     libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libfontconfig-dev libfreetype-dev \
-    libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev \
+    libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libffi-dev \
     xvfb xauth libgl1-mesa-dri
 
 wget -q -O /tmp/llvm.sh https://apt.llvm.org/llvm.sh

@@ -219,7 +219,7 @@ callbacks for them start one round of polling when they happen.
 ## Memory
 
 - The memory of buffers and textures isn't known to the garbage collector: a buffer or texture dropped without
-  `destroy()` lives until the next collection, which nidium starts every 3 seconds when JS ran. Call `destroy()`
+  `destroy()` lives until the next collection, which nidium starts every 10 seconds when JS ran. Call `destroy()`
   on what you replace, especially large textures.
 - `getMappedRange()` returns an `ArrayBuffer` over the memory of the buffer; `unmap()` detaches it.
 - The texture of a canvas belongs to the canvas: don't destroy it.

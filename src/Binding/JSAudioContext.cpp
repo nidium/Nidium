@@ -7,6 +7,9 @@
 #include "Binding/JSAudioContext.h"
 #include "Binding/JSAudioInput.h"
 #include "Binding/JSAudioNode.h"
+#ifdef NIDIUM_CTYPES
+#include "Binding/JSCTypes.h"
+#endif
 #include "Binding/JSConsole.h"
 
 #include "Core/Utils.h"
@@ -22,12 +25,8 @@ namespace Binding {
 JSAudioContext *JSAudioContext::m_Ctx = nullptr;
 std::string JSAudioContext::m_SinkId;
 
-static JSClass Global_AudioThread_class
-    = { "_GLOBALAudioThread", JSCLASS_GLOBAL_FLAGS, &JS::DefaultGlobalClassOps };
-
-
-JSAudioContext::JSAudioContext(JSContext *cx, Audio *audio)
-    : m_Audio(audio), m_JsGlobalObj(nullptr)
+JSAudioContext::JSAudioContext(v8::Isolate *cx, Audio *audio)
+    : m_Audio(audio)
 {
     JSAudioContext::m_Ctx = this;
 
@@ -46,7 +45,7 @@ JSAudioContext *JSAudioContext::GetContext()
     return JSAudioContext::m_Ctx;
 }
 
-JSAudioContext *JSAudioContext::GetContext(JSContext *cx,
+JSAudioContext *JSAudioContext::GetContext(v8::Isolate *cx,
                                            unsigned int bufferSize,
                                            unsigned int channels,
                                            unsigned int sampleRate)
@@ -72,48 +71,50 @@ void JSAudioContext::RunCallback(void *custom)
     JSAudioContext *audio = JSAudioContext::GetContext();
     if (!audio) return;
 
-    char *str = static_cast<char *>(custom);
-    audio->run(str);
-    free(custom);
+    JSTransferableFunction *fun = static_cast<JSTransferableFunction *>(custom);
+
+    audio->run(fun);
+
+    /* By the thread it was read in */
+    delete fun;
 }
 
-bool JSAudioContext::JS_run(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_run(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS::RootedString fn(cx);
-    JS::RootedFunction nfn(cx);
-    if ((nfn = JS_ValueToFunction(cx, args[0])) == nullptr
-        || (fn = JS_DecompileFunction(cx, nfn)) == nullptr) {
-        JS_ReportErrorUTF8(cx, "Failed to read callback function\n");
+    if (!args.get(0)->IsFunction() || !m_JsTcx) {
+        JSUtils::ReportError(cx, "Failed to read callback function\n");
         return false;
     }
 
-    JSAutoByteString source;
-    if (!source.encodeUtf8(cx, fn)) {
-        JS_ReportErrorUTF8(cx,
-                       "Failed to convert callback function to source string");
+    /* Given as its source, and compiled again by the audio thread */
+    JSTransferableFunction *fun = new JSTransferableFunction(m_JsTcx);
+
+    if (!fun->set(cx, args[0])) {
+        delete fun;
         return false;
     }
 
     // Released by RunCallback()
-    char *funStr = strdup(source.ptr());
-
     m_Audio->postMessage(JSAudioContext::RunCallback,
-                         static_cast<void *>(funStr));
+                         static_cast<void *>(fun));
 
     return true;
 }
 
 /* As the one of the Web Audio API : "" is the default output. The device is opened here, as the target node does */
-bool JSAudioContext::JS_setSinkId(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_setSinkId(v8::Isolate *cx, JSCallArgs &args)
 {
+    /* What it throws rejects the promise */
+    JSAutoCatch thrown(cx);
+
     JSAutoByteString id;
 
-    if (!args[0].isString()) {
-        JS_ReportErrorUTF8(cx, "setSinkId() : the id of one of Audio.getOutputs() is expected");
-        return JSAudio_ReturnRejected(cx, args);
+    if (!args[0]->IsString()) {
+        JSUtils::ReportError(cx, "setSinkId() : the id of one of Audio.getOutputs() is expected");
+        return JSAudio_ReturnRejected(cx, args, thrown);
     }
 
-    JS::RootedString string(cx, args[0].toString());
+    v8::Local<v8::String> string = args[0].As<v8::String>();
 
     if (!id.encodeUtf8(cx, string)) {
         return false;
@@ -123,55 +124,57 @@ bool JSAudioContext::JS_setSinkId(JSContext *cx, JS::CallArgs &args)
 
     if (error != AudioError::kNone) {
         JSAudio_Throw(cx, error, false);
-        return JSAudio_ReturnRejected(cx, args);
+        return JSAudio_ReturnRejected(cx, args, thrown);
     }
 
     m_SinkId = id.ptr();
 
-    JS::RootedObject promise(cx, JS::NewPromiseObject(cx, nullptr));
+    v8::Local<v8::Object> promise = JSUtils::NewPromise(cx);
 
-    if (!promise || !JS::ResolvePromise(cx, promise, JS::UndefinedHandleValue)) {
+    if (promise.IsEmpty() || !JSUtils::ResolvePromise(cx, promise, v8::Undefined(cx))) {
         return false;
     }
 
-    args.rval().setObject(*promise);
+    args.rval().setObject(promise);
 
     return true;
 }
 
-bool JSAudioContext::JSGetter_sinkId(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_sinkId(v8::Isolate *cx, JSRval vp)
 {
     const std::string &id = m_Audio->getOutputDevice();
 
-    return JSUtils::StrToJsval(cx, id.c_str(), id.size(), vp, "utf8");
+    vp.setString(JSUtils::NewStringWithEncoding(cx, id.c_str(), id.size(), "utf8"));
+
+    return true;
 }
 
-bool JSAudioContext::JS_load(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_load(v8::Isolate *cx, JSCallArgs &args)
 {
-    JS_ReportErrorUTF8(cx, "Not implemented");
+    JSUtils::ReportError(cx, "Not implemented");
     return false;
 }
 
-bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_createNode(v8::Isolate *cx, JSCallArgs &args)
 {
     int in, out;
-    JS::RootedString name(cx);
+    v8::Local<v8::String> name;
     JSAudioNode *node = nullptr;
-    JS::RootedObject nodeObj(cx);
+    v8::Local<v8::Object> nodeObj;
 
     if (!ConvertArgs(cx, args, 3, &name, &in, &out)) {
         return false;
     }
 
     if (in == 0 && out == 0) {
-        JS_ReportErrorUTF8(cx, "Node must have at least one input or output");
+        JSUtils::ReportError(cx, "Node must have at least one input or output");
         return false;
     } else if (in < 0 || out < 0) {
-        JS_ReportErrorUTF8(cx,
+        JSUtils::ReportError(cx,
                        "Wrong channel count (Must be greater or equal to 0)");
         return false;
     } else if (in > 32 || out > 32) {
-        JS_ReportErrorUTF8(cx,
+        JSUtils::ReportError(cx,
                        "Wrong channel count (Must be lower or equal to 32)");
         return false;
     }
@@ -215,7 +218,7 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
             }
         } else if (strcmp("analyser", cname.ptr()) == 0) {
             if (in < 1 || out != in) {
-                JS_ReportErrorUTF8(
+                JSUtils::ReportError(
                     cx,
                     "An analyser has as many outputs as inputs, one at least");
                 return false;
@@ -229,12 +232,12 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
             node    = tmp;
             nodeObj = tmp->getJSObject();
         } else {
-            JS_ReportErrorUTF8(cx, "Unknown node : %s\n", cname.ptr());
+            JSUtils::ReportError(cx, "Unknown node : %s\n", cname.ptr());
             return false;
         }
     } catch (AudioNodeException *e) {
         delete node;
-        JS_ReportErrorUTF8(cx, "Error while creating node : %s\n", e->what());
+        JSUtils::ReportError(cx, "Error while creating node : %s\n", e->what());
         return false;
     }
 
@@ -243,7 +246,7 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSAudioContext::JS_connect(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_connect(v8::Isolate *cx, JSCallArgs &args)
 {
     JSAudioNodeLink *jlink1 = nullptr;
     JSAudioNodeLink *jlink2 = nullptr;
@@ -253,18 +256,16 @@ bool JSAudioContext::JS_connect(JSContext *cx, JS::CallArgs &args)
 
     Audio *audio = this->m_Audio;
 
-    JS::RootedObject arg0(cx, args[0].isObject() ? args[0].toObjectOrNull()
-                                                 : nullptr);
-    JS::RootedObject arg1(cx, args[1].isObject() ? args[1].toObjectOrNull()
-                                                 : nullptr);
+    v8::Local<v8::Object> arg0 = JSUtils::ToObjectOrNull(args.get(0));
+    v8::Local<v8::Object> arg1 = JSUtils::ToObjectOrNull(args.get(1));
 
-    if (!arg0 || !(jlink1 = JSAudioNodeLink::GetInstance(arg0))) {
-        JS_ReportErrorUTF8(cx, "First argument must be an AudioNodeLink");
+    if (arg0.IsEmpty() || !(jlink1 = JSAudioNodeLink::GetInstance(arg0))) {
+        JSUtils::ReportError(cx, "First argument must be an AudioNodeLink");
         return false;
     }
 
-    if (!arg1 || !(jlink2 = JSAudioNodeLink::GetInstance(arg1))) {
-        JS_ReportErrorUTF8(cx, "Second argument must be an AudioNodeLink");
+    if (arg1.IsEmpty() || !(jlink2 = JSAudioNodeLink::GetInstance(arg1))) {
+        JSUtils::ReportError(cx, "Second argument must be an AudioNodeLink");
         return false;
     }
 
@@ -272,29 +273,29 @@ bool JSAudioContext::JS_connect(JSContext *cx, JS::CallArgs &args)
     link2 = jlink2->get();
 
     if (!link1 || !link2) {
-        JS_ReportErrorUTF8(cx, "Invalid AudioNodeLink");
+        JSUtils::ReportError(cx, "Invalid AudioNodeLink");
         return false;
     }
 
     if (link1->isInput() && link2->isOutput()) {
         if (!audio->connect(link2, link1)) {
-            JS_ReportErrorUTF8(cx, "connect() failed (max connection reached)\n");
+            JSUtils::ReportError(cx, "connect() failed (max connection reached)\n");
             return false;
         }
     } else if (link1->isOutput() && link2->isInput()) {
         if (!audio->connect(link1, link2)) {
-            JS_ReportErrorUTF8(cx, "connect() failed (max connection reached)\n");
+            JSUtils::ReportError(cx, "connect() failed (max connection reached)\n");
             return false;
         }
     } else {
-        JS_ReportErrorUTF8(cx, "connect() expect one input and one output.\n");
+        JSUtils::ReportError(cx, "connect() expect one input and one output.\n");
         return false;
     }
 
     return true;
 }
 
-bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_disconnect(v8::Isolate *cx, JSCallArgs &args)
 {
     JSAudioNodeLink *jlink1 = nullptr;
     JSAudioNodeLink *jlink2 = nullptr;
@@ -304,18 +305,16 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
 
     Audio *audio = this->m_Audio;
 
-    JS::RootedObject arg0(cx, args[0].isObject() ? args[0].toObjectOrNull()
-                                                 : nullptr);
-    JS::RootedObject arg1(cx, args[1].isObject() ? args[1].toObjectOrNull()
-                                                 : nullptr);
+    v8::Local<v8::Object> arg0 = JSUtils::ToObjectOrNull(args.get(0));
+    v8::Local<v8::Object> arg1 = JSUtils::ToObjectOrNull(args.get(1));
 
-    if (!arg0 || !(jlink1 = JSAudioNodeLink::GetInstance(arg0))) {
-        JS_ReportErrorUTF8(cx, "First argument must be an AudioNodeLink");
+    if (arg0.IsEmpty() || !(jlink1 = JSAudioNodeLink::GetInstance(arg0))) {
+        JSUtils::ReportError(cx, "First argument must be an AudioNodeLink");
         return false;
     }
 
-    if (!arg1 || !(jlink2 = JSAudioNodeLink::GetInstance(arg1))) {
-        JS_ReportErrorUTF8(cx, "Second argument must be an AudioNodeLink");
+    if (arg1.IsEmpty() || !(jlink2 = JSAudioNodeLink::GetInstance(arg1))) {
+        JSUtils::ReportError(cx, "Second argument must be an AudioNodeLink");
         return false;
     }
 
@@ -323,7 +322,7 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
     link2 = jlink2->get();
 
     if (!link1 || !link2) {
-        JS_ReportErrorUTF8(cx, "Invalid AudioNodeLink");
+        JSUtils::ReportError(cx, "Invalid AudioNodeLink");
         return false;
     }
 
@@ -332,53 +331,52 @@ bool JSAudioContext::JS_disconnect(JSContext *cx, JS::CallArgs &args)
     } else if (link1->isOutput() && link2->isInput()) {
         audio->disconnect(link1, link2);
     } else {
-        JS_ReportErrorUTF8(cx, "disconnect() expect one input and one output\n");
+        JSUtils::ReportError(cx, "disconnect() expect one input and one output\n");
         return false;
     }
 
     return true;
 }
 
-bool JSAudioContext::JS_pFFT(JSContext *cx, JS::CallArgs &args)
+bool JSAudioContext::JS_pFFT(v8::Isolate *cx, JSCallArgs &args)
 {
     int dir, n;
     double *dx, *dy;
     size_t dlenx, dleny;
 
-    JS::RootedObject x(cx);
-    JS::RootedObject y(cx);
+    v8::Local<v8::Object> x;
+    v8::Local<v8::Object> y;
     if (!ConvertArgs(cx, args, 4, &x, &y, &n, &dir)) {
         return false;
     }
 
-    if (!JS_IsTypedArrayObject(x) || !JS_IsTypedArrayObject(y)) {
-        JS_ReportErrorUTF8(cx, "Bad argument");
+    if (!x->IsTypedArray() || !y->IsTypedArray()) {
+        JSUtils::ReportError(cx, "Bad argument");
         return false;
     }
 
-    bool shared;
+    if (!x->IsFloat64Array() || !y->IsFloat64Array()) {
+        JSUtils::ReportError(cx, "Can't convert typed array (expected Float64Array)");
+        return false;
+    }
 
-    if (JS_GetObjectAsFloat64Array(x, &dlenx, &shared, &dx) == NULL) {
-        JS_ReportErrorUTF8(cx, "Can't convert typed array (expected Float64Array)");
-        return false;
-    }
-    if (JS_GetObjectAsFloat64Array(y, &dleny, &shared, &dy) == NULL) {
-        JS_ReportErrorUTF8(cx, "Can't convert typed array (expected Float64Array)");
-        return false;
-    }
+    dx    = static_cast<double *>(JSUtils::ViewData(x));
+    dy    = static_cast<double *>(JSUtils::ViewData(y));
+    dlenx = x.As<v8::TypedArray>()->Length();
+    dleny = y.As<v8::TypedArray>()->Length();
 
     if (dlenx != dleny) {
-        JS_ReportErrorUTF8(cx, "Buffers size must match");
+        JSUtils::ReportError(cx, "Buffers size must match");
         return false;
     }
 
     if ((n & (n - 1)) != 0 || n < 32 || n > 4096) {
-        JS_ReportErrorUTF8(cx, "Invalid frame size");
+        JSUtils::ReportError(cx, "Invalid frame size");
         return false;
     }
 
     if (n > dlenx) {
-        JS_ReportErrorUTF8(cx, "Buffer is too small");
+        JSUtils::ReportError(cx, "Buffer is too small");
         return false;
     }
 
@@ -387,14 +385,14 @@ bool JSAudioContext::JS_pFFT(JSContext *cx, JS::CallArgs &args)
     return true;
 }
 
-bool JSAudioContext::JSGetter_bufferSize(JSContext *cx,
-                                         JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_bufferSize(v8::Isolate *cx,
+                                         JSRval vp)
 {
     vp.setInt32(m_Audio->m_OutputParameters->m_FramesPerBuffer);
     return true;
 }
 
-bool JSAudioContext::JSGetter_channels(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_channels(v8::Isolate *cx, JSRval vp)
 {
     AudioParameters *params = m_Audio->m_OutputParameters;
     vp.setInt32(params->m_Channels);
@@ -402,8 +400,8 @@ bool JSAudioContext::JSGetter_channels(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSAudioContext::JSGetter_sampleRate(JSContext *cx,
-                                         JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_sampleRate(v8::Isolate *cx,
+                                         JSRval vp)
 {
     AudioParameters *params = m_Audio->m_OutputParameters;
     vp.setInt32(params->m_SampleRate);
@@ -411,26 +409,26 @@ bool JSAudioContext::JSGetter_sampleRate(JSContext *cx,
     return true;
 }
 
-bool JSAudioContext::JSGetter_latency(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_latency(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_Audio->getLatency());
 
     return true;
 }
 
-bool JSAudioContext::JSGetter_underruns(JSContext *cx,
-                                        JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_underruns(v8::Isolate *cx,
+                                        JSRval vp)
 {
     vp.setNumber(static_cast<double>(m_Audio->getUnderruns()));
 
     return true;
 }
 
-bool JSAudioContext::JSGetter_backend(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_backend(v8::Isolate *cx, JSRval vp)
 {
-    JSString *name = JS_NewStringCopyZ(cx, m_Audio->getBackend());
+    v8::Local<v8::String> name = JSUtils::NewString(cx, m_Audio->getBackend());
 
-    if (name == nullptr) {
+    if (name.IsEmpty()) {
         return false;
     }
 
@@ -439,17 +437,17 @@ bool JSAudioContext::JSGetter_backend(JSContext *cx, JS::MutableHandleValue vp)
     return true;
 }
 
-bool JSAudioContext::JSGetter_volume(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioContext::JSGetter_volume(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_Audio->getVolume());
 
     return true;
 }
 
-bool JSAudioContext::JSSetter_volume(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAudioContext::JSSetter_volume(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    if (vp.isNumber()) {
-        m_Audio->setVolume((float)vp.toNumber());
+    if (vp->IsNumber()) {
+        m_Audio->setVolume((float)vp.As<v8::Number>()->Value());
     }
 
     return true;
@@ -459,77 +457,59 @@ bool JSAudioContext::createContext()
 {
     if (m_JsTcx != NULL) return false;
 
-    m_JsTcx = NidiumJS::CreateJSContext(NidiumJS::GetObject(), nullptr);
-    if (m_JsTcx == NULL) {
+    v8::Isolate *cx = NidiumJS::CreateJSContext(NidiumJS::GetObject(), nullptr);
+    if (cx == NULL) {
         fprintf(stderr, "Failed to init JS context");
         return false;
     }
 
-    JS::RealmOptions options;
+    v8::HandleScope scope(cx);
+    v8::Local<v8::Context> context = v8::Context::New(cx);
 
-    JS::RootedObject global(
-        m_JsTcx, JS_NewGlobalObject(m_JsTcx, &Global_AudioThread_class, nullptr,
-                                    JS::DontFireOnNewGlobalHook, options));
+    if (context.IsEmpty()) {
+        fprintf(stderr, "Failed to init JS context");
+        NidiumJS::DestroyJSContext(cx);
+        return false;
+    }
 
-    JSAutoRealm ac(m_JsTcx, global);
+    NidiumLocalContext::Get()->setMainContext(context);
 
-    m_JsGlobalObj = global;
-    NidiumLocalContext::Get()->setMainGlobal(global);
+    /* For good, as the isolate : whatever this thread runs, runs in it */
+    context->Enter();
 
-    // We don't actually needs to root a global object, but we
-    // need to store a reference to the global object in a
-    // JS::Heap and this reference needs to be traced.
-    NidiumLocalContext::RootObjectUntilShutdown(m_JsGlobalObj);
+    m_JsTcx = cx;
 
     /*
-        With ctypes, as the main context has: a node that plays what a library gives (a decoder,
-        a synthesizer) asks it for each block from here, without going through the main thread
+        The standard classes, console, and ctypes as the main context has : a node that
+        plays what a library gives (a decoder, a synthesizer) asks it for each block from
+        here, without going through the main thread
     */
-    if (!JS::InitRealmStandardClasses(m_JsTcx)) {
-        fprintf(stderr, "Failed to init std class");
-        return false;
-    }
-#ifdef JS_HAS_CTYPES
-    /* An engine without it (iOS) has no ctypes */
-    if (!JS::InitCTypesClass(m_JsTcx, global)) {
-        fprintf(stderr, "Failed to init ctypes");
-        return false;
-    }
+    JSConsole::RegisterObject(cx);
+#ifdef NIDIUM_CTYPES
+    JSCTypes::RegisterObject(cx);
 #endif
     /* What plays may come from a native module linked into the application (a decoder) */
-    JSModuleLoader::DefineNativeModule(m_JsTcx, global);
-    JS_FireOnNewGlobalObject(m_JsTcx, global);
-    JSConsole::RegisterObject(m_JsTcx);
-    JSAudioNodeThreaded::RegisterObject(m_JsTcx);
+    JSModuleLoader::DefineNativeModule(cx, context->Global());
+    JSAudioNodeThreaded::RegisterObject(cx);
+    /* An object is made from the template of its class, which each isolate has */
+    JSAudioNodeBuffers::RegisterObject(cx);
 
     return true;
 }
 
-bool JSAudioContext::run(char *str)
+bool JSAudioContext::run(JSTransferableFunction *fun)
 {
     if (!m_JsTcx) {
         fprintf(stderr, "No JS context for audio thread");
         return false;
     }
 
-    JSAutoRealm ac(m_JsTcx, m_JsGlobalObj);
+    v8::HandleScope scope(m_JsTcx);
+    v8::Local<v8::Object> globalObj = m_JsTcx->GetCurrentContext()->Global();
+    v8::Local<v8::Value> rval;
 
-    JS::CompileOptions options(m_JsTcx);
-    JS::RootedObject globalObj(m_JsTcx, JS::CurrentGlobalOrNull(m_JsTcx));
-    options.setIntroductionType("audio Thread");
-
-    JS::RootedFunction fun(
-        m_JsTcx, JSUtils::CompileFunction(m_JsTcx, options, str, strlen(str)));
-
-    if (!fun) {
-        JSUtils::ReportPendingException(m_JsTcx);
-        return false;
-    }
-
-    JS::RootedValue rval(m_JsTcx);
-    JSUtils::CallFunction(m_JsTcx, globalObj, fun, JS::HandleValueArray::empty(), &rval);
-
-    return true;
+    /* What it throws is reported when the call ends : nothing called it */
+    return fun->call(globalObj, JSCallValues(), &rval);
 }
 
 void JSAudioContext::addNode(JSAudioNode *node)
@@ -579,10 +559,17 @@ void JSAudioContext::ShutdownCallback(void *custom)
     }
 #endif
 
-    NidiumLocalContext::UnrootObject(audio->m_JsGlobalObj);
-    audio->m_JsGlobalObj = nullptr;
-
     if (audio->m_JsTcx != NULL) {
+        {
+            v8::HandleScope scope(audio->m_JsTcx);
+            v8::Local<v8::Context> context
+                = NidiumLocalContext::Get()->getMainContext();
+
+            if (!context.IsEmpty()) {
+                context->Exit();
+            }
+        }
+
         NidiumJS::DestroyJSContext(audio->m_JsTcx);
 
         audio->m_JsTcx = NULL;
@@ -633,7 +620,7 @@ void JSAudioContext::CtxCallback(void *custom)
 
     if (!audio->createContext()) {
         fprintf(stderr, "Failed to create audio thread context");
-        // JS_ReportErrorUTF8(jsNode->audio->cx, "Failed to create audio thread
+        // JSUtils::ReportError(jsNode->audio->cx, "Failed to create audio thread
         // context\n");
         // XXX : Can't report error from another thread?
     }
@@ -673,7 +660,7 @@ JSPropertySpec *JSAudioContext::ListProperties()
     return props;
 }
 
-void JSAudioContext::RegisterObject(JSContext *cx)
+void JSAudioContext::RegisterObject(v8::Isolate *cx)
 {
     JSAudioContext::ExposeClass<0>(cx, "AudioContext");
 }

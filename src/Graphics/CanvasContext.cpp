@@ -324,8 +324,27 @@ void CanvasContext::getComposedSize(int *width, int *height) const
     this->getSize(width, height);
 }
 
+void CanvasContext::setPixelBytes(size_t bytes)
+{
+    v8::Isolate *cx = v8::Isolate::TryGetCurrent();
+
+    if (!cx || bytes == m_PixelBytes) {
+        return;
+    }
+
+    m_PixelMemory.Update(cx, static_cast<int64_t>(bytes)
+                                 - static_cast<int64_t>(m_PixelBytes));
+    m_PixelBytes = bytes;
+}
+
 CanvasContext::~CanvasContext()
 {
+    if (m_PixelBytes) {
+        if (v8::Isolate *cx = v8::Isolate::TryGetCurrent()) {
+            m_PixelMemory.Decrease(cx, m_PixelBytes);
+        }
+    }
+
     /*
         The canvas and its context are two JS objects, finalized in any
         order and not always at the same time : the first one to go
@@ -344,10 +363,10 @@ CanvasContext::~CanvasContext()
 }
 
 
-void CanvasContext::traceHandler(class JSTracer *trc)
+void CanvasContext::traceHandler(JSTracer *trc)
 {
-    if (m_Handler && m_Handler->m_JsObj) {
-        JS::TraceEdge(trc, &m_Handler->m_JsObj.heap(), "Canvas of a context");
+    if (m_Handler) {
+        m_Handler->m_JsObj.trace(trc);
     }
 }
 

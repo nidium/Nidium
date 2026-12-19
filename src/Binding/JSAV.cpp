@@ -68,7 +68,7 @@ void JSAVSourceEventInterface::onMessage(const SharedMessages::Message &msg)
     }
 
     const char *evName;
-    JSContext *cx = this->getJSContext();
+    v8::Isolate *cx = this->getJSContext();
 
     this->onSourceMessage(msg);
 
@@ -101,17 +101,16 @@ void JSAVSourceEventInterface::onMessage(const SharedMessages::Message &msg)
             return;
     }
 
-    JS::RootedValue ev(cx);
+    v8::Local<v8::Value> ev;
     AVSourceEvent *cmsg = static_cast<struct AVSourceEvent *>(msg.dataPtr());
 
     if (cmsg->m_Ev == SOURCE_EVENT_ERROR) {
         int errorCode        = cmsg->m_Args[0].toInt();
         const char *errorStr = AV::AVErrorsStr[errorCode];
-        JS::RootedObject evObj(
-            cx, JSEvents::CreateErrorEventObject(cx, errorCode, errorStr));
-        ev.setObject(*evObj);
+        v8::Local<v8::Object> evObj = JSEvents::CreateErrorEventObject(cx, errorCode, errorStr);
+        ev = evObj;
     } else if (cmsg->m_Ev == SOURCE_EVENT_BUFFERING) {
-        JS::RootedObject evObj(cx, JSEvents::CreateEventObject(cx));
+        v8::Local<v8::Object> evObj = JSEvents::CreateEventObject(cx);
         JSObjectBuilder evBuilder(cx, evObj);
 
         evBuilder.set("filesize", cmsg->m_Args[0].toInt());
@@ -120,145 +119,154 @@ void JSAVSourceEventInterface::onMessage(const SharedMessages::Message &msg)
 
         ev = evBuilder.jsval();
     } else {
-        JS::RootedObject evObj(cx, JSEvents::CreateEventObject(cx));
-        ev = JS::ObjectValue(*evObj);
+        v8::Local<v8::Object> evObj = JSEvents::CreateEventObject(cx);
+        ev = evObj;
     }
 
     delete cmsg;
 
-    this->fireJSEvent(evName, &ev);
+    this->fireJSEvent(evName, ev);
 }
 // }}}
 
 // {{{ JSAVSourceBase
-void CopyMetaDataToJS(AVDictionary *dict, JSContext *cx, JS::HandleObject obj)
+void CopyMetaDataToJS(AVDictionary *dict, v8::Isolate *cx, v8::Local<v8::Object> obj)
 {
     AVDictionaryEntry *tag = NULL;
 
     if (!dict) return;
 
     while ((tag = av_dict_get(dict, "", tag, AV_DICT_IGNORE_SUFFIX))) {
-        JS::RootedString val(
-            cx, JSUtils::NewString(cx, tag->value));
-        JS::RootedValue value(cx, JS::StringValue(val));
-        JS_DefineProperty(cx, obj, tag->key, value, JSPROP_ENUMERATE
+        v8::Local<v8::String> val = JSUtils::NewString(cx, tag->value);
+        v8::Local<v8::Value> value = v8::Local<v8::Value>(val);
+        JSUtils::DefineProperty(cx, obj, tag->key, value, JSPROP_ENUMERATE
                                                         | JSPROP_READONLY
                                                         | JSPROP_PERMANENT);
     }
 }
 
-bool JSAVSourceBase::JS__open(JSContext *cx, JS::CallArgs &args)
+bool JSAVSourceBase::JS__open(v8::Isolate *cx, JSCallArgs &args)
 {
     AVSource *source = this->getSource();
 
-    JS::RootedValue src(cx, args[0]);
+    v8::Local<v8::Value> src = args[0];
 
     int ret = -1;
 
-    if (src.isString()) {
-        JSAutoByteString csrc(cx, src.toString());
+    if (src->IsString()) {
+        JSAutoByteString csrc(cx, src.As<v8::String>());
         ret = source->open(csrc.ptr());
-    } else if (src.isObject()) {
-        JS::RootedObject arrayBuff(cx, src.toObjectOrNull());
-        if (!JS::IsArrayBufferObject(arrayBuff)) {
-            JS_ReportErrorUTF8(cx, "Data is not an ArrayBuffer\n");
+    } else if (src->IsObject()) {
+        v8::Local<v8::Object> arrayBuff = JSUtils::ToObjectOrNull(src);
+        if (!arrayBuff->IsArrayBuffer()) {
+            JSUtils::ReportError(cx, "Data is not an ArrayBuffer\n");
             return false;
         }
-        int length           = JS::GetArrayBufferByteLength(arrayBuff);
-        this->m_ArrayContent = JS::StealArrayBufferContents(cx, arrayBuff);
-        ret                  = source->open(m_ArrayContent, length);
+        /*
+            The memory of the buffer is kept for the source, and the buffer is
+            emptied when it can be : what plays isn't changed by the script.
+        */
+        v8::Local<v8::ArrayBuffer> buffer = arrayBuff.As<v8::ArrayBuffer>();
+
+        m_ArrayContent = buffer->GetBackingStore();
+
+        if (buffer->IsDetachable()) {
+            (void)buffer->Detach(v8::Local<v8::Value>());
+        }
+
+        ret = source->open(m_ArrayContent->Data(), m_ArrayContent->ByteLength());
     } else {
-        JS_ReportErrorUTF8(cx, "Invalid argument", ret);
+        JSUtils::ReportError(cx, "Invalid argument", ret);
         return false;
     }
 
     if (ret < 0) {
-        JS_ReportErrorUTF8(cx, "Failed to open stream %d\n", ret);
+        JSUtils::ReportError(cx, "Failed to open stream %d\n", ret);
         return false;
     }
 
     return true;
 }
 
-bool JSAVSourceBase::JS__play(JSContext *cx, JS::CallArgs &args)
+bool JSAVSourceBase::JS__play(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getSource()->play();
 
     // play() may call the JS "onready" callback in a synchronous way
     // thus, if an exception happen in the callback, we should return false
-    return !JS_IsExceptionPending(cx);
+    return !JSUtils::IsExceptionPending(cx);
 }
 
-bool JSAVSourceBase::JS__pause(JSContext *cx, JS::CallArgs &args)
+bool JSAVSourceBase::JS__pause(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getSource()->pause();
 
-    return !JS_IsExceptionPending(cx);
+    return !JSUtils::IsExceptionPending(cx);
 }
 
-bool JSAVSourceBase::JS__stop(JSContext *cx, JS::CallArgs &args)
+bool JSAVSourceBase::JS__stop(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getSource()->stop();
 
-    return !JS_IsExceptionPending(cx);
+    return !JSUtils::IsExceptionPending(cx);
 }
 
-bool JSAVSourceBase::JS__close(JSContext *cx, JS::CallArgs &args)
+bool JSAVSourceBase::JS__close(v8::Isolate *cx, JSCallArgs &args)
 {
     this->getSource()->close();
 
-    return !JS_IsExceptionPending(cx);
+    return !JSUtils::IsExceptionPending(cx);
 }
 
-bool JSAVSourceBase::JSGetter__position(JSContext *cx,
-                                        JS::MutableHandleValue vp)
+bool JSAVSourceBase::JSGetter__position(v8::Isolate *cx,
+                                        JSRval vp)
 {
     vp.setDouble(this->getSource()->getClock());
 
     return true;
 }
 
-bool JSAVSourceBase::JSSetter__position(JSContext *cx,
-                                        JS::MutableHandleValue vp)
+bool JSAVSourceBase::JSSetter__position(v8::Isolate *cx,
+                                        v8::Local<v8::Value> vp)
 {
-    if (vp.isNumber()) {
-        this->getSource()->seek(vp.toNumber());
+    if (vp->IsNumber()) {
+        this->getSource()->seek(vp.As<v8::Number>()->Value());
     }
 
     return true;
 }
 
-bool JSAVSourceBase::JSGetter__duration(JSContext *cx,
-                                        JS::MutableHandleValue vp)
+bool JSAVSourceBase::JSGetter__duration(v8::Isolate *cx,
+                                        JSRval vp)
 {
     vp.setDouble(this->getSource()->getDuration());
     return true;
 }
 
-bool JSAVSourceBase::JSGetter__metadata(JSContext *cx,
-                                        JS::MutableHandleValue vp)
+bool JSAVSourceBase::JSGetter__metadata(v8::Isolate *cx,
+                                        JSRval vp)
 {
     AVFormatContext *avctx = this->getSource()->getAVFormatContext();
 
     if (avctx != NULL) {
         AVDictionary *cmetadata = avctx->metadata;
-        JS::RootedObject metadata(cx, JS_NewPlainObject(cx));
+        v8::Local<v8::Object> metadata = JSUtils::NewObject(cx);
 
         if (cmetadata) {
             CopyMetaDataToJS(cmetadata, cx, metadata);
         }
 
-        JS::RootedObject arr(cx, JS::NewArrayObject(cx, 0));
-        JS_DefineProperty(cx, metadata, "streams", arr, JSPROP_ENUMERATE
+        v8::Local<v8::Object> arr = JSUtils::NewArray(cx, 0);
+        JSUtils::DefineProperty(cx, metadata, "streams", arr, JSPROP_ENUMERATE
                                                             | JSPROP_READONLY
                                                             | JSPROP_PERMANENT);
 
         for (int i = 0; i < avctx->nb_streams; i++) {
-            JS::RootedObject streamMetaData(cx, JS_NewPlainObject(cx));
+            v8::Local<v8::Object> streamMetaData = JSUtils::NewObject(cx);
 
             CopyMetaDataToJS(avctx->streams[i]->metadata, cx, streamMetaData);
 
-            JS_DefineElement(cx, arr, i, streamMetaData, 0);
+            JSUtils::DefineElement(cx, arr, i, streamMetaData);
         }
 
         /*
@@ -270,20 +278,20 @@ bool JSAVSourceBase::JSGetter__metadata(JSContext *cx,
         // XXX : Not tested
         /*
         if (avctx->nb_programs) {
-            JS::RootedObject arr(cx, JS::NewArrayObject(cx, 0));
-            JS_DefineProperty(cx, metadata, "programs", arr,
+            v8::Local<v8::Object> arr = JSUtils::NewArray(cx, 0);
+            JSUtils::DefineProperty(cx, metadata, "programs", arr,
         JSPROP_ENUMERATE|JSPROP_READONLY|JSPROP_PERMANENT);
 
             for (int i = 0; i < avctx->nb_programs; i++) {
-                JS::RootedObject progMetaData(cx, JS_NewObject(cx,
+                v8::Local<v8::Object> progMetaData = JS_NewObject(cx,
         nullptr, nullptr,
-        nullptr));
+        nullptr);
 
                 CopyMetaDataToJS(avctx->programs[i]->metadata, cx,
         progMetaData);
 
-                JS_DefineElement(cx, arr, i,
-        JS::ObjectValue(*progMetaData), nullptr,
+                JSUtils::DefineElement(cx, arr, i,
+        progMetaData, nullptr,
         nullptr, 0);
             }
         }
@@ -297,7 +305,7 @@ bool JSAVSourceBase::JSGetter__metadata(JSContext *cx,
     return true;
 }
 
-bool JSAVSourceBase::JSGetter__bitrate(JSContext *cx, JS::MutableHandleValue vp)
+bool JSAVSourceBase::JSGetter__bitrate(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(this->getSource()->getBitrate());
 

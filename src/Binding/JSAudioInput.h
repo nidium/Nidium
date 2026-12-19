@@ -19,9 +19,9 @@ namespace Nidium {
 namespace Binding {
 
 /* A promise rejected with the exception that is pending, as what a method gives */
-bool JSAudio_ReturnRejected(JSContext *cx, JS::CallArgs &args);
+bool JSAudio_ReturnRejected(v8::Isolate *cx, JSCallArgs &args, class JSAutoCatch &thrown);
 /* Throws why a device wasn't opened, with the names of getUserMedia() and setSinkId() */
-void JSAudio_Throw(JSContext *cx, AV::AudioError error, bool input);
+void JSAudio_Throw(v8::Isolate *cx, AV::AudioError error, bool input);
 
 // {{{ JSAudioInput
 /*
@@ -35,9 +35,9 @@ class JSAudioInput : public ClassMapperWithEvents<JSAudioInput>,
 public:
     virtual ~JSAudioInput();
 
-    static bool Open(JSContext *cx, JS::CallArgs &args);
+    static bool Open(v8::Isolate *cx, JSCallArgs &args);
 
-    static void RegisterObject(JSContext *cx);
+    static void RegisterObject(v8::Isolate *cx);
     static JSPropertySpec *ListProperties();
     static JSFunctionSpec *ListMethods();
 
@@ -85,7 +85,7 @@ private:
     bool m_Opened      = false;
     std::vector<float> m_Block;
     /* Until it's opened */
-    JS::PersistentRootedObject m_Promise;
+    JSPersistent<v8::Object> m_Promise;
 };
 // }}}
 

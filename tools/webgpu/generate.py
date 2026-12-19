@@ -246,13 +246,13 @@ class Generator:
             values = self.enum_values(idl_enum, dawn_enum)
 
             header += [
-                "bool ToEnum(Scratch &s, JS::HandleValue v, %s *out, const char *what);" % c_type,
+                "bool ToEnum(Scratch &s, v8::Local<v8::Value> v, %s *out, const char *what);" % c_type,
                 "const char *FromEnum(%s value);" % c_type,
             ]
 
             source += [
                 "// {{{ %s" % idl_enum,
-                "bool ToEnum(Scratch &s, JS::HandleValue v, %s *out, const char *what)" % c_type,
+                "bool ToEnum(Scratch &s, v8::Local<v8::Value> v, %s *out, const char *what)" % c_type,
                 "{",
                 "    // Sorted : FindEnum() looks for a name by dichotomy",
                 "    static const EnumName names[] = {",
@@ -339,10 +339,10 @@ class Generator:
             ]
 
         if kind == "boolean" and dawn_type == "bool":
-            return ["%s = JS::ToBoolean(%s);" % (out, js)]
+            return ["%s = JSUtils::ToBoolean(cx, %s);" % (out, js)]
 
         if kind == "boolean" and dawn_type == "optional bool":
-            return ["%s = JS::ToBoolean(%s) ? WGPUOptionalBool_True : WGPUOptionalBool_False;" % (out, js)]
+            return ["%s = JSUtils::ToBoolean(cx, %s) ? WGPUOptionalBool_True : WGPUOptionalBool_False;" % (out, js)]
 
         if kind == "string" and dawn_type == "string view":
             return ["if (!ToStringView(s, %s, &%s)) {" % (js, out), "    return false;", "}"]
@@ -393,15 +393,15 @@ class Generator:
 
         lines = [
             "{",
-            "    JS::RootedValueVector items(cx);",
+            "    std::vector<v8::Local<v8::Value>> items;",
             "",
             "    if (!ToSequence(s, %s, &items, %s)) {" % (js, what),
             "        return false;",
             "    }",
             "",
-            "    %s *list = s.alloc<%s>(items.length());" % (c_type, c_type),
+            "    %s *list = s.alloc<%s>(items.size());" % (c_type, c_type),
             "",
-            "    for (size_t i = 0; i < items.length(); i++) {",
+            "    for (size_t i = 0; i < items.size(); i++) {",
         ]
 
         if element.nullable and kind != "interface":
@@ -414,7 +414,7 @@ class Generator:
                 raise Failure("no empty value for an element of %s" % type)
 
             lines += [
-                "        if (items[i].isNullOrUndefined()) {",
+                "        if (items[i]->IsNullOrUndefined()) {",
                 "            list[i] = %s;" % empty,
                 "            continue;",
                 "        }",
@@ -426,7 +426,7 @@ class Generator:
             "    }",
             "",
             "    %s = list;" % out,
-            "    %s = items.length();" % count,
+            "    %s = items.size();" % count,
             "}",
         ]
 
@@ -443,7 +443,7 @@ class Generator:
             return []
 
         if text == "{}" and target.get("annotation") != "const*":
-            return self.convert(type, target, "JS::UndefinedHandleValue", out, what)
+            return self.convert(type, target, "v8::Undefined(cx)", out, what)
 
         if kind == "integer" or kind == "float":
             return ["%s = static_cast<%s>(%s);" % (out, self.c_type(dawn_type), text)]
@@ -562,7 +562,7 @@ class Generator:
                 fallback = ["return Required(s, %s);" % what]
 
             lines += ["", 'if (!GetMember(s, obj, "%s", &m)) {' % member.name, "    return false;", "}", ""]
-            lines += ["if (!m.isUndefined()) {"] + indent(body)
+            lines += ["if (!m->IsUndefined()) {"] + indent(body)
 
             if fallback:
                 lines += ["} else {"] + indent(fallback)
@@ -570,9 +570,9 @@ class Generator:
             lines += ["}"]
 
         return [
-            "JSContext *cx = s.cx;",
-            "JS::RootedObject obj(cx);",
-            "JS::RootedValue m(cx);",
+            "v8::Isolate *cx = s.cx;",
+            "v8::Local<v8::Object> obj;",
+            "v8::Local<v8::Value> m;",
             "",
             "*out = WGPU_%s_INIT;" % snake_upper(structure),
             "",
@@ -589,8 +589,8 @@ class Generator:
         function = self.converter(dictionary, structure)
 
         lines = [
-            "JSContext *cx = s.cx;",
-            "JS::RootedValueVector items(cx);",
+            "v8::Isolate *cx = s.cx;",
+            "std::vector<v8::Local<v8::Value>> items;",
             "bool iterable;",
             "",
             "if (!ToOptionalSequence(s, v, &items, &iterable, what)) {",
@@ -601,8 +601,8 @@ class Generator:
             "    return %s(s, v, out, what);" % function,
             "}",
             "",
-            "if (items.length() < %d || items.length() > %d) {" % (required, len(members)),
-            "    return BadLength(s, what, items.length());",
+            "if (items.size() < %d || items.size() > %d) {" % (required, len(members)),
+            "    return BadLength(s, what, items.size());",
             "}",
             "",
             "*out = WGPU_%s_INIT;" % snake_upper(structure),
@@ -615,7 +615,7 @@ class Generator:
                 raise Failure("the %r of Dawn has no member %s" % (structure, member.name))
 
             out = "out->" + camel_lower(target["name"])
-            lines += ["", "if (items.length() > %d) {" % i]
+            lines += ["", "if (items.size() > %d) {" % i]
             lines += indent(self.convert(sequence.args[0], target, "items[%d]" % i, out, "what"))
 
             if member.default is not None:
@@ -630,7 +630,7 @@ class Generator:
 
         while self.pending:
             (name, structure), type = self.pending.pop(0)
-            signature = "bool %s(Scratch &s, JS::HandleValue v, WGPU%s *out, const char *what)" % (
+            signature = "bool %s(Scratch &s, v8::Local<v8::Value> v, WGPU%s *out, const char *what)" % (
                 name, camel_upper(structure))
 
             try:
@@ -817,8 +817,8 @@ class Generator:
                 properties.append("CLASSMAPPER_PROP_GS(%s, label)," % cls)
                 # The accessors have to be members of the class itself
                 declarations += [
-                    "bool JSGetter_label(JSContext *cx, JS::MutableHandleValue vp) { return this->getLabel(cx, vp); }",
-                    "bool JSSetter_label(JSContext *cx, JS::MutableHandleValue vp) { return this->setLabel(cx, vp); }",
+                    "bool JSGetter_label(v8::Isolate *cx, JSRval vp) { return this->getLabel(cx, vp); }",
+                    "bool JSSetter_label(v8::Isolate *cx, v8::Local<v8::Value> vp) { return this->setLabel(cx, vp); }",
                 ]
                 continue
 
@@ -841,7 +841,7 @@ class Generator:
                 self.problem("%s: %s" % (label, failure))
                 continue
 
-            bodies += ["bool %s::JSGetter_%s(JSContext *cx, JS::MutableHandleValue vp)" % (cls, member.name),
+            bodies += ["bool %s::JSGetter_%s(v8::Isolate *cx, JSRval vp)" % (cls, member.name),
                        "{"] + indent(lines) + ["}", ""]
 
         for operation_name, overloads in operations.items():
@@ -870,7 +870,7 @@ class Generator:
                 self.problem("%s: %s" % (label, failure))
                 continue
 
-            bodies += ["bool %s::JS_%s(JSContext *cx, JS::CallArgs &args)" % (cls, operation_name),
+            bodies += ["bool %s::JS_%s(v8::Isolate *cx, JSCallArgs &args)" % (cls, operation_name),
                        "{"] + indent(lines) + ["}", ""]
 
         base = "GPUObject<%s, %s%s>" % (cls, handle, ", ClassMapperWithEvents" if events else "")
@@ -956,9 +956,9 @@ class Generator:
             field = camel_lower(target["name"])
             c_type = target["type"]
             to_js += [
-                'if (!JS_DefineProperty(cx, obj, "%s", static_cast<double>(limits.%s), JSPROP_ENUMERATE)) {'
+                'if (!JSUtils::DefineProperty(cx, obj, "%s", static_cast<double>(limits.%s), JSPROP_ENUMERATE)) {'
                 % (member.name, field),
-                "    return nullptr;",
+                "    return {};",
                 "}",
                 "",
             ]
@@ -972,19 +972,19 @@ class Generator:
 
         header += [
             "// An object with the limits, as GPUSupportedLimits has them",
-            "JSObject *LimitsToJS(JSContext *cx, const WGPULimits &limits);",
+            "v8::Local<v8::Object> LimitsToJS(v8::Isolate *cx, const WGPULimits &limits);",
             "// False for a name that isn't a limit",
             "bool SetLimit(WGPULimits *limits, const char *name, uint64_t value);",
             "",
         ]
         source += [
             "// {{{ Limits",
-            "JSObject *LimitsToJS(JSContext *cx, const WGPULimits &limits)",
+            "v8::Local<v8::Object> LimitsToJS(v8::Isolate *cx, const WGPULimits &limits)",
             "{",
-            "    JS::RootedObject obj(cx, JS_NewPlainObject(cx));",
+            "    v8::Local<v8::Object> obj = JSUtils::NewObject(cx);",
             "",
-            "    if (!obj) {",
-            "        return nullptr;",
+            "    if (obj.IsEmpty()) {",
+            "        return {};",
             "    }",
             "",
         ]
@@ -1114,14 +1114,14 @@ class Generator:
         header_text += ["// {{{ Enums"] + enums_header + ["// }}}", ""]
         header_text += ["// {{{ Dictionaries"] + converters_header + ["// }}}", ""]
         header_text += ["// {{{ Members converted by hand (JSWebGPU.cpp)"]
-        header_text += ["bool %s(Scratch &s, JS::HandleValue v, WGPU%s *out);" % (function, camel_upper(structure))
+        header_text += ["bool %s(Scratch &s, v8::Local<v8::Value> v, WGPU%s *out);" % (function, camel_upper(structure))
                         for function, structure in sorted(self.custom_members)]
         header_text += ["// }}}", ""]
         header_text += limits_header
         header_text += ["// {{{ Interfaces"] + classes + ["// }}}", ""]
         header_text += [
             "// The classes and the constants, on the global object",
-            "bool RegisterGenerated(JSContext *cx);",
+            "bool RegisterGenerated(v8::Isolate *cx);",
             "",
             "} // namespace WebGPU",
             "} // namespace Binding",
@@ -1141,7 +1141,7 @@ class Generator:
             "",
         ]
         source_text += enums + ["// {{{ Dictionaries"] + converters + ["// }}}", ""] + limits + interfaces
-        source_text += ["bool RegisterGenerated(JSContext *cx)", "{"]
+        source_text += ["bool RegisterGenerated(v8::Isolate *cx)", "{"]
         source_text += indent(registered) + indent(namespaces)
         source_text += [
             "",

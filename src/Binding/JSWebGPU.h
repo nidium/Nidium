@@ -24,7 +24,7 @@ public:
         and the entry point, |__nidium__.gpu| : what |navigator.gpu| is in a
         standard application. Main context only, once its window exists.
     */
-    static bool RegisterObject(JSContext *cx);
+    static bool RegisterObject(v8::Isolate *cx);
 };
 
 } // namespace Binding
