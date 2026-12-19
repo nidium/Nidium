@@ -8,6 +8,12 @@ description: "JavaScript applications with their own window and their own GPU re
 nidium runs applications written in JavaScript, without a browser. It opens its own window and draws it with **its own
 rendering engine**, on the GPU. There is no webview, and no widget of the system.
 
+That engine was **built from scratch**, not cut out of a browser. nidium didn't start from Chrome or Firefox and remove
+what applications don't need: it started from nothing, and each part was written for applications. First a window, an
+event loop and a JavaScript engine, then canvases composed on the GPU, and the DOM came last, as a library on top of
+them. Where a piece existed on its own, as a library, nidium uses it (V8 runs the JavaScript, Skia draws); what joins
+them, and decides what runs and when, is nidium's own.
+
 You write applications as you would for the web: HTML, CSS and modern JavaScript, with React or Vue if you like. You
 also have what a browser doesn't give: the layers the DOM itself is made with, files, sockets, threads, [native
 libraries](../native/write-native-code.md).
@@ -61,6 +67,8 @@ than in Chrome. That's when you go below it. [Performance](../concepts/performan
 do with them.
 
 ## What it's made of
+
+Some of these libraries are the ones browsers use, taken on their own: nidium has no browser code between them.
 
 | | |
 |---|---|
