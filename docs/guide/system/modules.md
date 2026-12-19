@@ -55,8 +55,7 @@ A plain name is looked for:
 
 1. in the modules of nidium: `OS`, `DB` and `VM`.
 2. in the `modules` and `node_modules` directories of the directory of the importing file, then of its parents.
-3. in the directories of the `NIDIUM_MODULE_PATH` environment variable (separated by `:`; it was
-   `NIDIUM_REQUIRE_PATH` before December 2026).
+3. in the directories of the `NIDIUM_MODULE_PATH` environment variable (separated by `:`).
 
 The entry of a package is given by its `package.json`: the `exports` field (a file, conditions, sub paths and
 `./dir/*` patterns; the `nidium`, `browser`, `import`, `module` and `default` conditions are used, in that order),

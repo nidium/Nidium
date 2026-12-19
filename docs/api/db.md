@@ -111,7 +111,7 @@ get(key: string): any
 
 A copy of the value of a key, or `undefined`.
 
-- `key`: The key to get. Default: `false`
+- `key`: The key to get
 
 ```js
 import DB from "DB";
@@ -128,8 +128,8 @@ set(key: string, value: any): void
 
 Stores a value: what `structuredClone()` can copy.
 
-- `key`: The key to set. Default: `false`
-- `value`: The value to set. Default: `false`
+- `key`: The key to set
+- `value`: The value to set
 
 ```js
 import DB from "DB";

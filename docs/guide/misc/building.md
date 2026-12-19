@@ -18,7 +18,7 @@ $ brew install cmake ninja rust llvm
 
 ## GNU/Linux dependencies
 
-nidium is built with clang, and was checked on Ubuntu 26.04 (arm64). On a **debian** based system :
+nidium is built with clang, and was checked on Ubuntu 22.04 and 26.04 (arm64 and x86_64). On a **debian** based system :
 
 ```bash
 $ apt-get install build-essential clang lld llvm libclang-dev cmake ninja-build python3 pkg-config git curl m4 rustc cargo \

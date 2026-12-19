@@ -13,10 +13,10 @@ ImageData Class.
 ### data
 
 ```ts
-readonly data: ArrayBuffer
+readonly data: Uint8ClampedArray
 ```
 
-An `ArrayBuffer` with the actual data (pixels) of the canvas.
+The pixels, four bytes each (red, green, blue, alpha): a copy, which `putImageData()` draws back.
 
 ### height
 

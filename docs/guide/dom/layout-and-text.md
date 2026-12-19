@@ -98,7 +98,7 @@ What comes later in the document is drawn above. An overlay is the last child of
   documentElement.scrollTop = 0`). The sizes are those of the last layout; a position that is set is kept in
   bounds after the next layout, so `box.scrollTop = box.scrollHeight` right after adding rows goes to the end of
   them.
-- Not done: `scrollIntoView()`, `window.scrollX`/`scrollY`/`window.scrollTo()`, smooth scrolling, a bar for
+- Not done: `window.scrollX`/`scrollY`/`window.scrollTo()`, smooth scrolling, a bar for
   horizontal scrolling (the box still scrolls sideways), `position: sticky`, scrolling clipped to round corners.
 
 A scrolling box has to have a bounded height: in a flex column give it `flex: 1; min-height: 0`, or a `height`.

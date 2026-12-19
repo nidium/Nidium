@@ -86,7 +86,7 @@ ctx.putImageData(image, 0, 0);
 
 Give the size too, always: C doesn't know it, and writes past the end without a word.
 
-Texts, structures and pointers are in [Types and memory](types-and-memory.md).
+Texts, pointers and memory are in [Types and memory](types-and-memory.md).
 
 ## In another language
 
@@ -173,8 +173,6 @@ const bytes = new Uint8Array(16);
 fill(bytes, bytes.length);
 ```
 
-[SQLite](types-and-memory.md#an-example-sqlite) is there on every Mac too.
-
 ## Where to put the library
 
 Next to the NML file, and open it with its whole path, made from `process.cwd()`. **A relative path isn't enough**: it's
@@ -198,11 +196,13 @@ to the NML file it writes.
 
 | What you see | Why |
 |---|---|
-| `couldn't open library …` | The file isn't there, or is for another processor. The message says where it was looked for |
-| `couldn't find function symbol in library` | Another name. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`. `nm -gU lib.dylib` lists the names |
-| `can't pass … to argument 1 of …` | The value isn't of the type that is declared. `2.5` isn't an `int`, nor is `"2"` |
-| `number of arguments does not match` | All of them have to be given |
+| `ctypes: couldn't open library …` | The file isn't there, or is for another processor. The message says what the system answered |
+| `ctypes: … has no function named …` | Another name. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`. `nm -gU lib.dylib` lists the names |
+| `ctypes: the argument 1 of f() is not a pointer` | A pointer takes a typed array, an `ArrayBuffer`, a `DataView`, `null`, a pointer a function returned, and a string for a `char *` only |
+| `ctypes: f() takes 2 arguments` | All of them have to be given, and no more |
 | A wrong number, or the application crashes | The declaration isn't the one of the function, a size is wrong, or a pointer isn't valid anymore |
+
+Numbers aren't checked: `2.5` given for an `int` is 2, and a number too big for its type wraps, as a cast of C does.
 
 For a crash, run nidium in a debugger: `lldb -- nidium.app/Contents/MacOS/nidium app/index.nml`, then `run`, and `bt`
 once it stopped. It says more when the library was built with `-g`. Testing the library alone first, with a small C
@@ -212,7 +212,8 @@ A library has all the rights of the application. Only open the ones you trust.
 
 ## What it costs
 
-A call takes less than 0.1 microsecond, and a typed array or a pointer costs nothing more. A text is copied.
+A call with numbers takes about 30 nanoseconds, one with a short text about 45 (the text is copied), one with a typed
+array about 100 (measured on an Apple Silicon Mac, December 2026).
 
 So calls are cheap, but not free: give a whole array to a function, rather than its values one by one.
 
@@ -221,6 +222,10 @@ than a few milliseconds goes to a thread of the library: see [Callbacks and
 threads](callbacks-and-threads.md#long-work).
 
 ## With or without ctypes
+
+`ctypes` calls functions whose arguments and result are numbers and pointers. A function that takes or returns a
+structure by value, one that calls you back (a function given to C), or one with a variable number of arguments
+(`printf`) needs a small C function of your own in front of it, or a native module.
 
 A [native module](native-modules.md) is made with the headers of nidium: it can give classes and events to
 JavaScript, and it's linked into the application, which is the only way to have native code on iOS (there is no

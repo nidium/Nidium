@@ -90,7 +90,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly maxTouchPoints: number
 ```
 
-Always 0.
+5 on iOS, 0 on the other systems.
 
 See also: [`window.navigator`](window.md#navigator)
 

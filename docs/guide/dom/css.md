@@ -104,8 +104,9 @@ Any notation: `#3fbdb9`, `rgb()`, `hsl()`, `oklch()`, `color-mix()`, names, `cur
 last, also in `#rrggbbaa`. A color of a wider space than the display (`color(display-p3 …)`) is drawn as the closest
 sRGB color.
 
-`light-dark()` always gives the first color: nidium doesn't know the appearance of the system yet. Put a class on the
-root element to have a dark theme:
+`light-dark()` gives its second color when the element's `color-scheme` allows `dark` (`color-scheme: light dark` on
+the root) and the system is dark, its first color otherwise, as in browsers. A theme the application chooses itself
+can also be a class on the root element:
 
 ```css
 :root { --bg: white; --text: #222; }
@@ -124,7 +125,7 @@ They are evaluated again when the window is resized:
 ```
 
 A query can ask for `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display).
-The other ones have a fixed answer: `prefers-color-scheme` is `light`, `prefers-reduced-motion` is `no-preference`,
+The other ones have a fixed answer: `prefers-reduced-motion` is `no-preference`,
 On a desktop `hover` is `hover` and `pointer` is `fine`; on a phone `pointer` is `coarse` and `hover` is `none`.
 `prefers-color-scheme` is the appearance of the system (`window.colorScheme`), and follows it when it changes. The
 system colors (`Canvas`, `Field`, the fields drawn by default) are dark only on an element whose `color-scheme` says

@@ -233,13 +233,14 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
 
 ## Memory
 
-- The GC collects by 2 ms slices: no long pauses. It knows what the pixels of canvases and images weigh; for
-  the rest it runs every 10 s when JS ran. After 10 s without JS the heap is compacted.
+- The GC is incremental and concurrent: it marks in small steps while the script runs, and on its own threads, so
+  there are no long pauses. It knows what the pixels of canvases and images weigh; for the rest it runs every 10 s
+  when JS ran. After 10 s without JS the heap is compacted.
 - GPU memory (surfaces, images, video frames) is freed when the JS object is collected: drop references to what
   you don't use, and don't churn big objects per frame.
 - A small application takes 45 MB (what Activity Monitor calls its memory), in one process. What adds to it is
   mostly pixels: each surface (a `<canvas>`, a picture, a video frame) is 4 bytes per pixel.
-- The executable is 84 MB stripped (macOS, with WebGL, WebGPU and the style engine).
+- The executable is 67 MB stripped (macOS, with WebGL, WebGPU and the style engine).
 
 ## Measuring
 

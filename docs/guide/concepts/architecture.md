@@ -51,8 +51,7 @@ It is built in one of two ways:
 
 Both can be mixed: a DOM `<canvas>` gives the same contexts as a native canvas.
 
-(The NML files of 2016 also had their own elements, styles in "NSS" and components. That framework was removed in
-December 2026.)
+
 
 ## One thread, one loop
 
@@ -170,11 +169,11 @@ your JS shouldn't redo that work.
 
 The GC of V8 is generational, incremental and concurrent, and compacts the heap. nidium tells it what it can't know:
 
-- Every 3 seconds, if some JS ran, a memory pressure notification: the memory of the native objects isn't counted by
-  the engine, which would otherwise keep them for long.
-- After some time without any JS, a low memory notification: one full collection.
-- Native objects (surfaces, images, decoded video frames) are freed when their JS object is collected. Their memory
-  isn't known to the engine's heuristics, which is why nidium collects on its own schedule.
+- The pixels of canvases and decoded images are counted by the engine: it collects the ones nothing refers to when
+  they weigh, as it collects anything.
+- What it doesn't count (the buffers and textures of WebGL and WebGPU, connections) is released by a collection
+  nidium asks for every 10 seconds when some JS ran, and once more after 10 seconds without any JS.
+- Native objects (surfaces, images, decoded video frames) are freed when their JS object is collected.
 
 Objects that wait for something keep themselves alive: a video or audio element that plays, a socket that is
 connected, an HTTP request in flight. You don't need to keep a reference to them.
@@ -188,7 +187,7 @@ with them. Don't create and drop big objects every frame (an `ImageData`, a new 
 
 ## Platforms and backends
 
-| | macOS (arm64) | Linux (arm64, x86_64 not tested) |
+| | macOS (arm64) | Linux (arm64, x86_64) |
 |---|---|---|
 | Window drawing | Skia on Metal, partial redraw | Skia on OpenGL 3.2 core, whole window each frame |
 | WebGL | WebGL 1 and 2 through ANGLE on Metal | WebGL 1 only (the older binding) |

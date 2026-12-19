@@ -41,7 +41,7 @@ formatted in the language of the system, as for any language `Intl` doesn't know
 dictionary of the words of Chinese: its words are cut at each character.
 
 Differences for code written for older versions of nidium: the non-standard extensions of their engine are gone (`for each`, array comprehensions, `toSource()`...), there is no `require()` (see
-[Modules](#modules)), modules are always strict (`--strict`/`-s` makes the classic scripts strict too), a function
+[Modules](#modules)), modules are always strict, a function
 inside an object given to a `Thread` throws (a function alone still goes), the text of the error messages and of
 `error.stack` is V8's, and native modules must be rebuilt against V8.
 
@@ -98,7 +98,7 @@ included, and objects print as `[object Object]`: log `JSON.stringify(value)`. `
 without a line feed. `console.show()`, `console.hide()` and `console.clear()` act on the console
 window of nidium, when it was built with it.
 
-There is no formatting with `%s`. The rest of the console of the web has simple versions: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
+There is no formatting with `%s`. In an application with the standard DOM, the rest of the console of the web has simple versions: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
 (with the stack), `assert()`, `count()`/`countReset()`, `time()`/`timeLog()`/`timeEnd()`, and `group()`/`groupEnd()`
 (which don't indent).
 
@@ -117,7 +117,7 @@ There is no formatting with `%s`. The rest of the console of the web has simple 
 | | |
 |---|---|
 | `process.argv` | the arguments: `[executable, file, ...arguments]` |
-| `process.env` | the environment when the process started (a plain object: changing it changes nothing for the system). `process.env.NODE_ENV` is `"development"` unless the environment sets it |
+| `process.env` | the environment when the process started (a plain object: changing it changes nothing for the system). With the standard DOM, `process.env.NODE_ENV` is `"development"` unless the environment sets it |
 | `process.cwd()` | the current directory, with a trailing `/` |
 | `process.exit([code])` | ends the process at once, with this code (0 by default). Nothing after it runs, no event is fired |
 | `process.getOwner()` | `{ uid, gid, user, group }` |
@@ -127,7 +127,7 @@ There is no formatting with `%s`. The rest of the console of the web has simple 
 
 ```javascript
 import OS from "OS";        // or: import { platform, language } from "OS"
-OS.platform;    // "mac" or "linux"
+OS.platform;    // "mac", "linux" or "ios"
 OS.language;    // the language of the user, a BCP 47 tag ("en-US", "fr-FR")
 ```
 
@@ -251,8 +251,8 @@ What an application can see of the collector:
 - The engine knows what the pixels of canvases and images weigh, and collects them when they weigh. What it isn't
   told about (the buffers and textures of WebGL and WebGPU, connections) is released by a collection nidium starts
   every 10 seconds when some JavaScript ran since the last one.
-- In the main thread, collections are incremental: slices of 2 ms, one per turn of the loop, so a collection
-  doesn't freeze a frame. Threads collect in one go. `NIDIUM_NO_INCREMENTAL_GC=1` makes every collection
+- Collections are incremental and concurrent: the engine marks in small steps while the script runs, and on its
+  own threads, so a collection doesn't freeze a frame. `NIDIUM_NO_INCREMENTAL_GC=1` makes every collection
   non-incremental (to compare).
 - After 10 seconds without any JavaScript, one shrinking collection compacts the heap and drops compiled code: the
   first calls after a long idle period are a little slower.

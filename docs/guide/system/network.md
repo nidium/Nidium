@@ -177,8 +177,7 @@ h.request({
 });
 ```
 
-The callback gets the `response` event or the `error` one: test `ev.error`. (Until December 2026 it only got
-responses, and a request that failed never called it.)
+The callback gets the `response` event or the `error` one: test `ev.error`.
 
 ### Options
 

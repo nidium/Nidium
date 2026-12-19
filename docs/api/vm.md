@@ -53,13 +53,13 @@ import VM from "VM";
 // that will expose all of his properties to the scope.
 // Variables from the global object are still available, but
 // the variables from the scope are resolved first.
-var myScope = {"name", "Nidium"};
+var myScope = {"name": "Nidium"};
 VM.run("console.log(`Hello ${name}`)", {"scope": myScope});
 
-// The scope object will also capture variables defined during
-// the execution (only var, no let or class)
-VM.run("var x = 15", {"scope": myScope});
-console.log(myScope.x);
+// Assigning a property of the scope changes it; what the code
+// declares (var, let, class) stays in the code
+VM.run("name = 'nidium'; var x = 15", {"scope": myScope});
+console.log(myScope.name, myScope.x); // "nidium" undefined
 ```
 
 ```js

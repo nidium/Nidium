@@ -52,7 +52,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   added over a box that isn't a part of what it has (its bar) is `position: "fixed"` for `setLayout()`, which
   is neither scrolled nor counted. A box with `position: fixed` in CSS is given as `absolute`. It's also where the absolutely positioned boxes it has are placed
   (`relative` for Yoga, even when it's `static` in CSS): its canvas scrolls and clips them anyway, and its bar
-  is one of them. Not done: `scrollIntoView()`, `window.scrollY` and `scrollTo()`,
+  is one of them. Not done: `window.scrollY` and `scrollTo()`,
   smooth scrolling, a bar for what is scrolled sideways, `position: sticky`, the horizontal scrolling of a text that
   doesn't wrap (its canvas is as wide as its box), and the clip follows the box, not its round corners.
 - Text is laid out by paragraphs (see Text in [skia.md](skia.md)). What a box has of text and inline boxes between

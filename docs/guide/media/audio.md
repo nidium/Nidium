@@ -127,7 +127,7 @@ value is applied by the audio thread at the start of a later block.
 const target = dsp.createNode("target", 2, 0);
 ```
 
-The output device. Creating it opens the device (it throws `Failed to open audio output` when there is none).
+The output device. Creating it opens the device (it throws, with `Failed to open audio output` in the message, when there is none).
 There is only one: a second `createNode("target", ...)` returns the same object, whatever its counts. Give it as
 many inputs as the context has channels (`dsp.channels`, 2 by default): input `i` is channel `i` of the output.
 
@@ -165,8 +165,8 @@ wide.set("width", 1.5);
 ```
 
 Mid/side width on a stereo pair: `width` 1 leaves the sound as it is, less narrows it, more widens it. The default
-is **0, which makes the output mono**: set it. It needs exactly 2 inputs and 2 outputs; other counts log an
-error and `createNode()` returns `null` (it doesn't throw).
+is **0, which makes the output mono**: set it. It needs exactly 2 inputs and 2 outputs: `createNode()` throws with
+other counts.
 
 ### `reverb`
 
@@ -464,7 +464,7 @@ This is not `window.AudioContext` of browsers. What differs:
 - Nodes are never collected. Build the graph once; `close()` sources you don't need.
 - `run()` doesn't work and `load()` isn't implemented. Use `assignInit()` for code to run once on the audio thread,
   and call it first: an init given after the node was used on the audio thread never runs.
-- `reverb` does nothing. `stereo-enhancer` defaults to a width of 0 (mono) and returns `null` with the wrong counts.
+- `reverb` does nothing. `stereo-enhancer` defaults to a width of 0 (mono) and throws with the wrong counts.
 - JS node functions are copied by their source: no closures, no bound functions, no globals of the main script.
   `scope` is shared by all JS nodes.
 - `position` set during a seek is ignored: wait for `seek`.

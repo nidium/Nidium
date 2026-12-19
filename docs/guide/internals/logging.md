@@ -9,8 +9,8 @@ nidium provides various facilities for printing informations on screen (or in de
 
 ## Controlling verbosity
 
-The verbosity level range from `0` (only print errors) to `3` (debug)
-debug build (`--debug`) set the default verbosity to `3` and release build set the default to `0`.
+The verbosity level ranges from `0` (only print errors) to `3` (debug).
+A debug build (the `debug` preset) sets the default verbosity to `3`, a release build to `0`.
 
 You can dynamically change the level using the `NIDIUM_VERBOSITY` environment variable. (`$ NIDIUM_VERBOSITY=3 ./nidium`).
 

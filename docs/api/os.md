@@ -32,12 +32,9 @@ readonly platform: string
 The platform running Nidium
 
 Possible values are:
-* linux
-* win
 * mac
-* android
+* linux
 * ios
-* bsd.
 
 ```js
 import OS from "OS";

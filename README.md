@@ -2,7 +2,7 @@
 
 ## Introduction
 
-nidium is an ongoing effort for a general purpose rendering engine to create apps and games that run on both desktop and mobile. It also offers a way to create server-side applications through **nidium-server** which shares all the non graphics related code base.
+nidium is an ongoing effort for a general purpose rendering engine to create apps and games that run on both desktop and mobile. The same core also builds **nidium-server**, a headless runtime for scripts, which isn't released for now.
 
 nidium helps you create graphical software with Javascript. It's **not** a NodeJS, QT, Chromium, or WebKit derivative. It has been designed from scratch and has a small codebase written in C++.
 
@@ -32,7 +32,7 @@ It can seamlessly run various JavaScript libraries like Three.JS, PixiJS, Phaser
 
 To put it simply, nidium aims to expose something close to web technology but in an easily hackable environment.
 
-We're not trying to copy the Web. Think of it as a sandbox where you can quickly prototype new things, without any dependency to blink/webkit (e.g. like Electron does). This allows us to add various optimizations and non standard things. Moreover, nidium is small (nidium statically linked with all of its dependencies is about 20 MB).
+We're not trying to copy the Web. Think of it as a sandbox where you can quickly prototype new things, without any dependency to blink/webkit (e.g. like Electron does). This allows us to add various optimizations and non standard things. Moreover, nidium is one executable, statically linked with all of its dependencies: about 67 MB on macOS (25 MB compressed).
 
 Also, nidium aims to target a large spectrum of devices and our short term goal is to run it on low-power devices (mobile, rpi, ...)
 
@@ -82,6 +82,9 @@ The log of each dependency is in `build/deps/.log`. `cmake --build` then builds 
 | `release` | Optimized, with symbols | `bin/` |
 | `debug` | Debug build, with a debug build of V8 (the checks of its API) | `bin-debug/` |
 | `server` | `nidium-server` alone, without the graphical dependencies | `bin/` |
+| `sanitize` | `nidium-server` and the unit tests with the address and undefined behavior sanitizers (`-DNIDIUM_SANITIZE=thread` for the thread sanitizer) | `build/sanitize/bin/` |
+| `sanitize-frontend` | `nidium.app` with the address and undefined behavior sanitizers | `bin-sanitize/` |
+| `ios-sim`, `ios` | The frontend for the simulator of iOS and for iOS devices (arm64), with their own dependencies (`notes/build.md`) | `bin-ios-sim/`, `bin-ios/` |
 
 Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 
@@ -90,8 +93,10 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 | `NIDIUM_FRONTEND`, `NIDIUM_SERVER` | `ON` | The products to build |
 | `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE` | `ON` | Features of the frontend |
 | `NIDIUM_METAL` | `ON` on macOS | Draw with Metal. `OFF`: with OpenGL, the only choice on the other systems |
-| `NIDIUM_WEBGL_ANGLE` | `ON` on macOS | WebGL through ANGLE, on Metal. `OFF` (which also turns `NIDIUM_METAL` off): on the OpenGL of the system |
-| `NIDIUM_EMBED` | `OFF` | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |
+| `NIDIUM_WEBGL_ANGLE` | `ON` on macOS | WebGL through ANGLE, on Metal. `OFF`: on the OpenGL of the system (`NIDIUM_METAL` is then `OFF` by default) |
+| `NIDIUM_WEBGPU` | `ON` on macOS | WebGPU, through Dawn (macOS only) |
+| `NIDIUM_VULKAN` | `OFF` | Draw with Vulkan instead of OpenGL (Linux only; WebGL then needs `NIDIUM_WEBGL_ANGLE`) |
+| `NIDIUM_EMBED` | `OFF` (`ON` on iOS) | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |
 | `NIDIUM_GL_DEBUG` | `ON` in debug | Check the errors of OpenGL after each call |
 | `NIDIUM_SERVER_NO_FORK` | `OFF` | Run the JS in the main process of the server, to debug it |
 | `NIDIUM_ASAN` | `OFF` | Address sanitizer |

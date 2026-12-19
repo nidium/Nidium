@@ -101,7 +101,7 @@ Listen with `addEventListener(name, fn)` or an `on<name>` property.
 | `frame` | a picture was drawn on the canvas. `e.video` is the video. Fired for every picture: keep the listener cheap |
 | `seek` | a seek ended (see below) |
 | `end` | the last picture was shown. To play again: `position = 0` (or a time), then `play()` |
-| `error` | `e.errorCode`, `e.error`. Codes: 1 failed to open (also a path the application may not read), 3 no stream information, 5 no video stream, 6 no codec, 7 out of memory, 9 no video converter, 10 the audio of the video failed, 11 decoding failed, 12 seek failed, 13 internal |
+| `error` | `e.errorCode`, `e.error`. Codes: 1 failed to open (also a path the application may not read), 2 reading failed, 3 no stream information, 5 no video stream, 6 no codec, 7 out of memory, 8 no audio resampler, 9 no video converter, 10 the audio of the video failed, 11 decoding failed, 12 seek failed, 13 internal, 14 input/output error |
 
 ## Seeking
 

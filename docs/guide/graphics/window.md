@@ -251,7 +251,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_NO_INCREMENTAL_GC` | Every garbage collection runs in one go. |
 | `NIDIUM_NO_HW_DECODING` | Videos are decoded by the CPU, not by VideoToolbox ([Video](../media/video.md)). |
 | `NIDIUM_WEBGL_DEBUG` | Prints each WebGL error when it happens ([WebGL](webgl.md)). |
-| `NIDIUM_MODULE_PATH` | Directories (separated by `:`) where `import` also looks for packages ([Globals and threads](../system/system.md#modules)). It was `NIDIUM_REQUIRE_PATH` before December 2026. |
+| `NIDIUM_MODULE_PATH` | Directories (separated by `:`) where `import` also looks for packages ([Globals and threads](../system/system.md#modules)). |
 | `NIDIUM_VERBOSITY` | Log level of the network library (a number). |
 
 ## Pitfalls

@@ -65,7 +65,7 @@ Children are drawn after (over) their parent, and a later sibling over an earlie
 
 A canvas keeps its children alive (the GC traces them through it), and the context of a canvas lives as
 long as the canvas. The root canvas doesn't: **a canvas added with `addToRootCanvas()` that no variable
-refers to is collected after a few seconds and disappears**. Keep a reference to the top canvases you add
+refers to is collected at the next collection and disappears**. Keep a reference to the top canvases you add
 (`document.canvas` is a property of the document: what is added to it is kept).
 
 ## Layout

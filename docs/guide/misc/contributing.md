@@ -37,11 +37,13 @@ $ cmake --build --preset debug
 $ ./bin-debug/nidium.app/Contents/MacOS/nidium
 ```
 
-Two presets are available :
+The main presets :
 
 - `release` : Optimized build, the executables are in `bin/`.
 - `debug` : Build nidium (and V8, with the checks of its API) in debug mode, the executables are in `bin-debug/`. When developping on nidium, you should always use this preset as it will help you to catch errors sooner.
 > Note : debug build result in increased binary size and reduced performance.
+
+The others (`server`, `sanitize`, `sanitize-frontend`, `ios-sim`, `ios`) are listed in the `README.md` of the repository.
 
 
 The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful one are :
@@ -66,7 +68,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>docs/</code></td>
-         <td>Documentation of JavaScript bindings using doukmentor</td>
+         <td>This documentation, in markdown: the guides and the reference of the JavaScript API (<code>tools/check_docs.py</code> checks that the reference and the engine agree)</td>
     </tr>
     <tr>
           <td><code>cmake/</code></td>
@@ -106,7 +108,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>src/Graphics/</code></td>
-         <td>OpenGL related code (Canvas 2D & 3D, Image, Skia interactions)</td>
+         <td>What draws: canvases (2D, WebGL, WebGPU), images, text, the display tree, Skia on Metal (macOS) or OpenGL</td>
     </tr>
      <tr>
           <td><code>src/IO/</code></td>
@@ -157,7 +159,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
 
 ## Coding practices
 
-- Nidium use a subset of `C++11`, general usage of the standard library is allowed but :
+- Nidium uses `C++20`, general usage of the standard library is allowed but :
     - Don't use C++ stream.
 - In C++ code, use `nullptr` for pointers. In C code, use `NULL`.
 - Forward-declare classes in your header files instead of including them whenever possible.

@@ -6,74 +6,19 @@ title: Callbacks and threads
 
 How [native code](write-native-code.md) calls JavaScript, and how to do long work without stopping the application.
 
-- [Giving a function to C](#giving-a-function-to-c)
-- [A callback that is called later](#a-callback-that-is-called-later)
-- [Only on the same thread](#only-on-the-same-thread)
+- [Calling JavaScript back](#calling-javascript-back)
 - [Long work](#long-work)
 - [Sending events](#sending-events)
 - [Sound](#sound)
 
-## Giving a function to C
+## Calling JavaScript back
 
-Declare the type of the callback, then make one from a function:
+`ctypes` doesn't give a function of JavaScript to C: a library that wants a callback (a function pointer) gets one of
+yours, written in C, which keeps what happened until JavaScript asks for it. That's also the safe way: JavaScript runs
+on one thread, and many libraries call back from theirs (sound, network, anything that works "in the background").
 
-```c
-typedef int (*Progress)(int percent, void *data);
-
-int convert(const char *path, Progress progress, void *data);      // stops when progress() returns 0
-```
-
-```js
-const Progress = ctypes.FunctionType(ctypes.default_abi, ctypes.int, [ctypes.int, ctypes.voidptr_t]).ptr;
-const convert = lib.declare("convert", ctypes.default_abi, ctypes.int,
-                            ctypes.char.ptr, Progress, ctypes.voidptr_t);
-
-const progress = Progress((percent) => {
-    console.log(percent);
-    return 1;
-});
-convert("movie.mov", progress, null);
-```
-
-The function has to go through its type: `convert(path, (percent) => 1, null)` throws. There is no need for `data`: the
-function remembers what is around it.
-
-**An exception doesn't go through C.** It's written on the console, and C gets 0, or what is given as third argument:
-
-```js
-const progress = Progress(onProgress, null, -1);        // -1 when onProgress throws
-```
-
-Don't give a typed array to a function that calls you back: its memory can move while JavaScript runs. Use an array of
-`ctypes`: see [Arrays](types-and-memory.md#arrays).
-
-## A callback that is called later
-
-C doesn't tell JavaScript that it kept a function. Keep it yourself, as long as the library can call it:
-
-```js
-class Device {
-    constructor() {
-        this.listener = Listener((value) => this.onvalue(value));      // not only a local variable
-        device_listen(this.listener);
-    }
-
-    close() {
-        device_listen(null);
-        this.listener = null;
-    }
-}
-```
-
-Without it the function is collected some seconds later, and the next call crashes.
-
-## Only on the same thread
-
-JavaScript runs on one thread. **A callback called from another one ends the application**, at once and without a
-message.
-
-Many libraries do it without saying so: sound, network, anything that works "in the background". In doubt, don't give
-them a function of JavaScript: give them one in C, which keeps what happened until JavaScript asks for it, as below.
+The two patterns below cover most libraries: one that does long work, one that sends events. A
+[native module](native-modules.md) can call JavaScript directly, on its thread, when polling isn't enough.
 
 ## Long work
 
