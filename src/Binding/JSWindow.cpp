@@ -11,6 +11,9 @@
 #include <string.h>
 #include <strings.h>
 
+#include <algorithm>
+#include <cmath>
+
 #include "Binding/JSFile.h"
 #include "Binding/JSUtils.h"
 
@@ -1290,6 +1293,95 @@ bool JSWindow::JS_setSize(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/*
+    haptic(kind, intensity) : the feedback of the system ("light", "medium", "heavy", "soft", "rigid" : an
+    impact, of intensity 0 to 1 ; "success", "warning", "error" ; "selection"), or haptic([events]) : a pattern,
+    each event { time, duration, intensity, sharpness } (seconds, and 0 to 1 ; a duration of 0 is a tap). True
+    when it's played : false where there is no haptics (a desktop).
+*/
+bool JSWindow::JS_haptic(v8::Isolate *cx, JSCallArgs &args)
+{
+    UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+    v8::Local<v8::Context> context = cx->GetCurrentContext();
+
+    if (args[0]->IsArray()) {
+        v8::Local<v8::Array> list = args[0].As<v8::Array>();
+        std::vector<UIInterface::HapticEvent> events;
+
+        for (uint32_t i = 0; i < list->Length() && i < 4096; i++) {
+            v8::Local<v8::Value> item;
+
+            if (!list->Get(context, i).ToLocal(&item) || !item->IsObject()) {
+                return JSUtils::ReportError(
+                    cx, "haptic() : each event of a pattern is an object");
+            }
+
+            UIInterface::HapticEvent event;
+            v8::Local<v8::Object> obj = item.As<v8::Object>();
+            auto number               = [&](const char *name, double fallback) {
+                v8::Local<v8::Value> value;
+                double out = fallback;
+
+                if (JSUtils::GetProperty(cx, obj, name, &value)
+                    && value->IsNumber()) {
+                    out = value.As<v8::Number>()->Value();
+                }
+
+                return std::isfinite(out) ? out : fallback;
+            };
+
+            event.time      = std::max(number("time", 0), 0.0);
+            event.duration  = std::max(number("duration", 0), 0.0);
+            event.intensity = static_cast<float>(
+                std::min(std::max(number("intensity", 1), 0.0), 1.0));
+            event.sharpness = static_cast<float>(
+                std::min(std::max(number("sharpness", 0.5), 0.0), 1.0));
+            events.push_back(event);
+        }
+
+        args.rval().setBoolean(!events.empty() && ui->hapticPattern(events));
+
+        return true;
+    }
+
+    static const char *const kinds[]
+        = { "light",   "medium",  "heavy", "soft",     "rigid",
+            "success", "warning", "error", "selection" };
+    v8::Local<v8::String> str = JSUtils::ToString(cx, args[0]);
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    JSAutoByteString kind(cx, str);
+    double intensity = 1;
+
+    if (args.length() > 1 && args[1]->IsNumber()) {
+        intensity = args[1].As<v8::Number>()->Value();
+    }
+
+    for (size_t i = 0; kind.ptr() && i < sizeof(kinds) / sizeof(kinds[0]);
+         i++) {
+        if (strcmp(kind.ptr(), kinds[i]) == 0) {
+            const float level = static_cast<float>(
+                std::isfinite(intensity)
+                    ? std::min(std::max(intensity, 0.0), 1.0)
+                    : 1.0);
+
+            args.rval().setBoolean(
+                ui->haptic(static_cast<UIInterface::Haptic>(i), level));
+
+            return true;
+        }
+    }
+
+    return JSUtils::ReportError(cx,
+                                "haptic() : \"%s\" isn't a feedback (light, "
+                                "medium, heavy, soft, rigid, "
+                                "success, warning, error, selection)",
+                                kind.ptr() ? kind.ptr() : "");
+}
+
 bool JSWindow::JS_openURL(v8::Isolate *cx, JSCallArgs &args)
 {
     v8::Local<v8::String> url;
@@ -1968,36 +2060,36 @@ JSPropertySpec *JSWindow::ListProperties()
 
 JSFunctionSpec *JSWindow::ListMethods()
 {
-    static JSFunctionSpec funcs[] = {
-        CLASSMAPPER_FN(JSWindow, requestAnimationFrame, 1),
-        CLASSMAPPER_FN(JSWindow, cancelAnimationFrame, 1),
-        CLASSMAPPER_FN(JSWindow, openFileDialog, 2),
-        CLASSMAPPER_FN(JSWindow, openDirDialog, 1),
-        CLASSMAPPER_FN(JSWindow, setSize, 2),
-        CLASSMAPPER_FN(JSWindow, center, 0),
-        CLASSMAPPER_FN(JSWindow, setPosition, 2),
-        CLASSMAPPER_FN(JSWindow, setFrame, 4),
-        CLASSMAPPER_FN(JSWindow, setFullscreen, 1),
-        CLASSMAPPER_FN(JSWindow, isFullscreen, 0),
-        CLASSMAPPER_FN(JSWindow, notify, 2),
-        CLASSMAPPER_FN(JSWindow, quit, 0),
-        CLASSMAPPER_FN(JSWindow, close, 0),
-        CLASSMAPPER_FN(JSWindow, open, 0),
-        CLASSMAPPER_FN(JSWindow, setSystemTray, 1),
-        CLASSMAPPER_FN(JSWindow, openURL, 1),
-        CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
-        CLASSMAPPER_FN(JSWindow, startTextInput, 0),
-        CLASSMAPPER_FN_TYPED(JSWindow, stopTextInput),
-        CLASSMAPPER_FN_TYPED(JSWindow, setTextInputState),
-        CLASSMAPPER_FN_TYPED(JSWindow, setTextInputLayout),
-        CLASSMAPPER_FN_TYPED(JSWindow, touch),
-        CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
-        CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
-        CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),
-        CLASSMAPPER_FN(JSWindow, exec, 1),
-        CLASSMAPPER_FN(JSWindow, alert, 1),
-        JS_FS_END
-    };
+    static JSFunctionSpec funcs[]
+        = { CLASSMAPPER_FN(JSWindow, requestAnimationFrame, 1),
+            CLASSMAPPER_FN(JSWindow, cancelAnimationFrame, 1),
+            CLASSMAPPER_FN(JSWindow, openFileDialog, 2),
+            CLASSMAPPER_FN(JSWindow, openDirDialog, 1),
+            CLASSMAPPER_FN(JSWindow, setSize, 2),
+            CLASSMAPPER_FN(JSWindow, center, 0),
+            CLASSMAPPER_FN(JSWindow, setPosition, 2),
+            CLASSMAPPER_FN(JSWindow, setFrame, 4),
+            CLASSMAPPER_FN(JSWindow, setFullscreen, 1),
+            CLASSMAPPER_FN(JSWindow, isFullscreen, 0),
+            CLASSMAPPER_FN(JSWindow, notify, 2),
+            CLASSMAPPER_FN(JSWindow, quit, 0),
+            CLASSMAPPER_FN(JSWindow, close, 0),
+            CLASSMAPPER_FN(JSWindow, open, 0),
+            CLASSMAPPER_FN(JSWindow, setSystemTray, 1),
+            CLASSMAPPER_FN(JSWindow, openURL, 1),
+            CLASSMAPPER_FN(JSWindow, haptic, 1),
+            CLASSMAPPER_FN_TYPED(JSWindow, setTextInputArea),
+            CLASSMAPPER_FN(JSWindow, startTextInput, 0),
+            CLASSMAPPER_FN_TYPED(JSWindow, stopTextInput),
+            CLASSMAPPER_FN_TYPED(JSWindow, setTextInputState),
+            CLASSMAPPER_FN_TYPED(JSWindow, setTextInputLayout),
+            CLASSMAPPER_FN_TYPED(JSWindow, touch),
+            CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
+            CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
+            CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),
+            CLASSMAPPER_FN(JSWindow, exec, 1),
+            CLASSMAPPER_FN(JSWindow, alert, 1),
+            JS_FS_END };
 
     return funcs;
 }

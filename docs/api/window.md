@@ -261,6 +261,20 @@ Runs a command in a shell. The application waits until it ends.
 console.log(window.exec("uname -a"));
 ```
 
+### haptic()
+
+```ts
+haptic(kind: "light" | "medium" | "heavy" | "soft" | "rigid" | "success" | "warning" | "error" | "selection", intensity?: number): boolean
+haptic(pattern: { time?: number, duration?: number, intensity?: number, sharpness?: number }[]): boolean
+```
+
+Haptic feedback, on a phone: what the system plays for its own controls, which says what happened. `"light"`, `"medium"`, `"heavy"`, `"soft"` and `"rigid"` are impacts (something that lands, snaps, collides), with an `intensity` from 0 to 1 (1 by default); `"success"`, `"warning"` and `"error"` end an action; `"selection"` is a value that changes (a picker, a slider that steps). A pattern is a list of taps (`duration` 0) and continuous buzzes, each at its `time` from the start, in seconds, with its `intensity` and `sharpness` (0 to 1: soft to crisp). Returns `true` when it's played, `false` where there are no haptics (a desktop; a pattern also needs the hardware for it, which the simulator of iOS doesn't have). Throws for another kind.
+
+```js
+haptic("selection");                      // a picker moved to the next value
+haptic([{ time: 0, intensity: 0.8 }, { time: 0.1, duration: 0.3, intensity: 0.4, sharpness: 0.2 }]);
+```
+
 ### isFullscreen()
 
 ```ts

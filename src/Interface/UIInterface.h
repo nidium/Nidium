@@ -473,6 +473,39 @@ public:
     {
         m_SystemBars = bars;
     }
+
+    /*
+        Haptic feedback (window.haptic()) : what the system has, an impact (with its intensity, 0 to 1), a
+        notification or a selection that changes ; or a pattern of taps (duration 0) and continuous buzzes,
+        each with its time, duration (seconds), intensity and sharpness (0 to 1). False where there is none
+        (a desktop, a phone without the engine of haptics).
+    */
+    enum Haptic {
+        kHaptic_Light,
+        kHaptic_Medium,
+        kHaptic_Heavy,
+        kHaptic_Soft,
+        kHaptic_Rigid,
+        kHaptic_Success,
+        kHaptic_Warning,
+        kHaptic_Error,
+        kHaptic_Selection
+    };
+    struct HapticEvent
+    {
+        double time     = 0;
+        double duration = 0;
+        float intensity = 1;
+        float sharpness = 0.5;
+    };
+    virtual bool haptic(Haptic kind, float intensity)
+    {
+        return false;
+    }
+    virtual bool hapticPattern(const std::vector<HapticEvent> &events)
+    {
+        return false;
+    }
     const SystemBars &getSystemBars() const
     {
         return m_SystemBars;

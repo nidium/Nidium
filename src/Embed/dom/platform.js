@@ -162,8 +162,26 @@ class Navigator {
         }
     }
 
-    vibrate() {
-        return false;
+    /*
+        A pattern of the web (durations, in ms : vibrate, pause, vibrate...) played by the haptics of the
+        phone (window.haptic()) : false where there are none
+    */
+    vibrate(pattern) {
+        const list = typeof pattern == "number" ? [pattern] : Array.from(pattern ?? [], Number);
+        const events = [];
+        let time = 0;
+
+        list.forEach((ms, index) => {
+            ms = Number.isFinite(ms) ? Math.max(ms, 0) : 0;
+
+            if (index % 2 == 0 && ms > 0) {
+                events.push({ time: time / 1000, duration: ms / 1000, intensity: 1, sharpness: 0.5 });
+            }
+
+            time += ms;
+        });
+
+        return events.length > 0 && typeof globalThis.haptic == "function" && globalThis.haptic(events) === true;
     }
 }
 

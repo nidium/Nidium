@@ -5,6 +5,7 @@
 */
 #include "UIKitUIInterface.h"
 
+#import <CoreHaptics/CoreHaptics.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 
@@ -148,6 +149,15 @@ UIKitUIInterface::~UIKitUIInterface()
     this->stopDisplayLink();
     this->stopTextInput();
     this->setView(nullptr);
+
+    for (void *generator : m_Impacts) {
+        [static_cast<id>(generator) release];
+    }
+
+    [static_cast<id>(m_Notifications) release];
+    [static_cast<id>(m_Selection) release];
+    [static_cast<CHHapticEngine *>(m_HapticEngine) stop];
+    [static_cast<id>(m_HapticEngine) release];
 }
 
 void UIKitUIInterface::setView(void *view)
@@ -427,6 +437,127 @@ void UIKitUIInterface::setSystemBars(const SystemBars &bars)
     [controller setNeedsUpdateOfHomeIndicatorAutoHidden];
     [controller setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
 }
+
+// {{{ Haptics
+/* What the system has : the generators of UIKit, made once and kept (prepared, the next one is on time) */
+bool UIKitUIInterface::haptic(Haptic kind, float intensity)
+{
+    switch (kind) {
+        case kHaptic_Success:
+        case kHaptic_Warning:
+        case kHaptic_Error: {
+            if (!m_Notifications) {
+                m_Notifications = [[UINotificationFeedbackGenerator alloc] init];
+            }
+
+            UINotificationFeedbackGenerator *generator = static_cast<UINotificationFeedbackGenerator *>(m_Notifications);
+
+            [generator notificationOccurred:kind == kHaptic_Success   ? UINotificationFeedbackTypeSuccess
+                                            : kind == kHaptic_Warning ? UINotificationFeedbackTypeWarning
+                                                                      : UINotificationFeedbackTypeError];
+            [generator prepare];
+
+            return true;
+        }
+        case kHaptic_Selection: {
+            if (!m_Selection) {
+                m_Selection = [[UISelectionFeedbackGenerator alloc] init];
+            }
+
+            UISelectionFeedbackGenerator *generator = static_cast<UISelectionFeedbackGenerator *>(m_Selection);
+
+            [generator selectionChanged];
+            [generator prepare];
+
+            return true;
+        }
+        default: {
+            static const UIImpactFeedbackStyle styles[] = { UIImpactFeedbackStyleLight, UIImpactFeedbackStyleMedium,
+                                                            UIImpactFeedbackStyleHeavy, UIImpactFeedbackStyleSoft,
+                                                            UIImpactFeedbackStyleRigid };
+            const int index = static_cast<int>(kind);
+
+            if (index < 0 || index >= 5) {
+                return false;
+            }
+
+            if (!m_Impacts[index]) {
+                m_Impacts[index] = [[UIImpactFeedbackGenerator alloc] initWithStyle:styles[index]];
+            }
+
+            UIImpactFeedbackGenerator *generator = static_cast<UIImpactFeedbackGenerator *>(m_Impacts[index]);
+
+            [generator impactOccurredWithIntensity:intensity];
+            [generator prepare];
+
+            return true;
+        }
+    }
+}
+
+/*
+    A pattern : Core Haptics, whose engine is made the first time and started again when the system stopped
+    it (the application went in the background, the audio session was reset)
+*/
+bool UIKitUIInterface::hapticPattern(const std::vector<HapticEvent> &events)
+{
+    if (![CHHapticEngine capabilitiesForHardware].supportsHaptics) {
+        return false;
+    }
+
+    NSError *error = nil;
+
+    if (!m_HapticEngine) {
+        CHHapticEngine *engine = [[CHHapticEngine alloc] initAndReturnError:&error];
+
+        if (!engine) {
+            ndm_logf(NDM_LOG_ERROR, "Haptics", "No engine (%s)", error.localizedDescription.UTF8String);
+            return false;
+        }
+
+        /* What the system ends, the next pattern starts again */
+        engine.playsHapticsOnly = YES;
+        engine.resetHandler     = ^{
+          [engine startAndReturnError:nil];
+        };
+        m_HapticEngine = engine;
+    }
+
+    CHHapticEngine *engine = static_cast<CHHapticEngine *>(m_HapticEngine);
+    NSMutableArray<CHHapticEvent *> *list = [NSMutableArray arrayWithCapacity:events.size()];
+
+    for (const HapticEvent &one : events) {
+        NSArray<CHHapticEventParameter *> *parameters = @[
+            [[[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity
+                                                           value:one.intensity] autorelease],
+            [[[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticSharpness
+                                                           value:one.sharpness] autorelease]
+        ];
+        CHHapticEvent *event = one.duration > 0
+            ? [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
+                                            parameters:parameters
+                                          relativeTime:one.time
+                                              duration:one.duration]
+            : [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient
+                                            parameters:parameters
+                                          relativeTime:one.time];
+
+        [list addObject:event];
+        [event release];
+    }
+
+    CHHapticPattern *pattern = [[[CHHapticPattern alloc] initWithEvents:list parameters:@[] error:&error] autorelease];
+    id<CHHapticPatternPlayer> player = pattern ? [engine createPlayerWithPattern:pattern error:&error] : nil;
+
+    if (!player || ![engine startAndReturnError:&error] || ![player startAtTime:CHHapticTimeImmediate error:&error]) {
+        ndm_logf(NDM_LOG_ERROR, "Haptics", "The pattern isn't played (%s)",
+                 error ? error.localizedDescription.UTF8String : "?");
+        return false;
+    }
+
+    return true;
+}
+// }}}
 
 void UIKitUIInterface::memoryWarning()
 {

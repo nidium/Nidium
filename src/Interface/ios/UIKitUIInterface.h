@@ -102,6 +102,9 @@ public:
     void stopSystemMomentum() override;
     /* The bars of the system : the controller of the window answers UIKit from them */
     void setSystemBars(const SystemBars &bars) override;
+    /* The feedback generators of UIKit, and Core Haptics for a pattern */
+    bool haptic(Haptic kind, float intensity) override;
+    bool hapticPattern(const std::vector<HapticEvent> &events) override;
     /* The display link ticks again (it stops once nothing was drawn for a while) */
     void wakeDisplay() override;
 
@@ -140,6 +143,11 @@ private:
     int m_IdleTicks = 0;
 
     std::vector<std::function<void()>> m_Events;
+    /* Made once asked for, retained : the generators of the impacts (by style), of the notifications, of the selection, and the engine of the patterns */
+    void *m_Impacts[5]    = { nullptr, nullptr, nullptr, nullptr, nullptr };
+    void *m_Notifications = nullptr;
+    void *m_Selection     = nullptr;
+    void *m_HapticEngine  = nullptr;
     static unsigned long s_Orientations;
     std::string m_Pasted;
     int m_TextPending = 0;

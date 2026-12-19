@@ -149,6 +149,7 @@ protected:
     NIDIUM_DECL_JSCALL(open);
     NIDIUM_DECL_JSCALL(setSystemTray);
     NIDIUM_DECL_JSCALL(openURL);
+    NIDIUM_DECL_JSCALL(haptic);
     void JS_setTextInputArea(v8::Isolate *cx, double x, double y, double width, double height);
     NIDIUM_DECL_JSCALL(startTextInput);
     void JS_stopTextInput(v8::Isolate *cx);

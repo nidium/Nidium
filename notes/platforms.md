@@ -202,6 +202,13 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   `prefersStatusBarHidden`, `prefersHomeIndicatorAutoHidden` and `preferredScreenEdgesDeferringSystemGestures`
   answer from them. Seen in the simulator: the light text over a dark application, the bar hidden. On a
   desktop they're kept and do nothing.
+- **Haptics** (2026-12-19): `window.haptic()` (`UIInterface::haptic()`, `hapticPattern()`) plays the feedback
+  generators of UIKit (`UIImpactFeedbackGenerator` by style with its intensity, `UINotificationFeedbackGenerator`,
+  `UISelectionFeedbackGenerator`; made the first time and prepared again after each, so the next one is on time)
+  or a pattern of Core Haptics (`CHHapticEngine`, made the first time and started again before each pattern, its
+  `resetHandler` starting it after the system stopped it). `navigator.vibrate()` of the DOM is a pattern of it.
+  The simulator plays nothing (the generators answer, the engine says the hardware has no haptics). Elsewhere
+  `false`: the trackpads of Macs have haptics too (`NSHapticFeedbackManager`), not given.
 - **Where the keyboard is** (2026-12-19): `keyboardWillChange` also gives the part of the view the keyboard will
   cover, in points of the window, and its duration (`UIInterface::setKeyboardRect()`: `window.keyboardRect`, the
   `keyboardchange` event, an `Event` with `duration` in a document). `keyboardResize = "none"` keeps the size of

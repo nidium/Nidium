@@ -465,7 +465,7 @@ if(NIDIUM_IOS)
     set_target_properties(nidium PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
 
     target_link_libraries(nidium PRIVATE nidiumfrontend
-        "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework IOSurface"
+        "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework IOSurface" "-framework CoreHaptics"
         "-framework CoreVideo" "-framework Foundation")
     # The native modules of the application (NIDIUM_MODULES) : on iOS, the only way to have native code
     nidium_link_modules(nidium)

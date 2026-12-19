@@ -163,9 +163,9 @@ See also: [`window.navigator`](window.md#navigator)
 ### vibrate()
 
 ```ts
-vibrate(): boolean
+vibrate(pattern: number | number[]): boolean
 ```
 
-Does nothing: there is nothing to vibrate.
+Vibrates, as on the web: a duration in milliseconds, or a list of them (vibrate, pause, vibrate...). On a phone it's played by its haptics, as a pattern of [`window.haptic()`](window.md#haptic), which also has the feedback the system plays for its own controls. Returns `false` where there are no haptics (a desktop).
 
 See also: [`window.navigator`](window.md#navigator)
