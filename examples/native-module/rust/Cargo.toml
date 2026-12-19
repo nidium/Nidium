@@ -1,0 +1,13 @@
+[package]
+name = "greeter"
+version = "0.1.0"
+edition = "2021"
+
+# A static library for nidium (nidium_cargo_library() builds it as one whatever this says : a cdylib for
+# ctypes builds the same way)
+[lib]
+name = "greeter"
+crate-type = ["staticlib"]
+
+[profile.release]
+panic = "abort"

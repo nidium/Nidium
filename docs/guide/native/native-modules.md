@@ -101,7 +101,8 @@ which: `Native modules linked into nidium : nidium-module-greeter`.
   `nidium_cargo_library()`.
 
 An application built for iOS with `NIDIUM_APP` ([An application for iOS](../getting-started/ios.md)) needs none of
-this: the modules in its `native/` directory are linked into it.
+this: the modules in its `native/` directory are linked into it. `examples/native-module` in the repository of nidium
+is one to start from: C++ that calls a function of C and one of Rust.
 
 It needs CMake 3.27 or later. A name linked twice keeps the first module and says so when the application starts.
 Modules are linked into the frontend and the application of iOS, not into nidium-server.
