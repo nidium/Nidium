@@ -5,6 +5,7 @@
 */
 #include "Core/Utils.h"
 #include "Binding/NidiumJS.h"
+#include "Binding/LoopPlatform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,7 +94,8 @@ namespace Binding {
 static pthread_key_t gAPE;
 static pthread_key_t gJS;
 
-static v8::Platform *g_Platform = nullptr;
+/* The platform of V8 : LoopPlatform.h */
+static LoopPlatform *g_Platform = nullptr;
 
 /* The slot of v8::Isolate::SetData() that has the ContextPrivate */
 static const uint32_t kPrivateSlot = 0;
@@ -165,8 +167,16 @@ bool NidiumJS::RunPlatformTasks(v8::Isolate *cx)
         What V8 wants this thread to do (a step of a collection, the callbacks
         of what was collected...) waits in its platform until it's asked for.
     */
-    while (v8::platform::PumpMessageLoop(g_Platform, cx)) {
+    while (v8::platform::PumpMessageLoop(g_Platform->defaultPlatform(), cx)) {
         ran = true;
+    }
+
+    /*
+        A task can settle a promise (the timeout of Atomics.waitAsync()) : its
+        jobs run now, not at the next call into JS
+    */
+    if (ran) {
+        JSAutoEntry::RunJobs(cx);
     }
 
     return ran;
@@ -481,7 +491,8 @@ void NidiumJS::DestroyJSContext(v8::Isolate *cx)
     priv->turnScope.reset();
     priv->baseScope.reset();
 
-    v8::platform::NotifyIsolateShutdown(g_Platform, cx);
+    g_Platform->forget(cx);
+    v8::platform::NotifyIsolateShutdown(g_Platform->defaultPlatform(), cx);
 
     cx->Exit();
     cx->Dispose();
@@ -518,7 +529,7 @@ void NidiumJS::Init()
         }
 
         /* Never freed : the threads of V8 use it until the process ends */
-        g_Platform = v8::platform::NewDefaultPlatform().release();
+        g_Platform = new LoopPlatform(v8::platform::NewDefaultPlatform());
 
         v8::V8::InitializePlatform(g_Platform);
         v8::V8::Initialize();
@@ -610,6 +621,8 @@ static void turnEnd(ape_global *ape, void *arg)
 
     if (--priv->turnDepth == 0) {
         NidiumJS::RunPlatformTasks(cx);
+        /* A timer for the next delayed task, if V8 has one (LoopPlatform) */
+        g_Platform->armDelayed(cx);
 
         priv->turnScope.reset();
     }
@@ -702,6 +715,9 @@ void NidiumJS::bindNetObject(ape_global *net)
         net->turn.begin = turnBegin;
         net->turn.end   = turnEnd;
         net->turn.arg   = m_Cx;
+
+        /* What V8 posts for this isolate wakes the loop up */
+        g_Platform->attach(m_Cx, net);
     }
 }
 

@@ -22,8 +22,10 @@ given to `onMessage()` by the thread of the loop, so the object must be destroye
 C: event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
 `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
 eventfd with epoll), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
-if it has something to do). `Messages::postMessage()` and the display link use it, so a message is
-delivered at once and an idle server doesn't wake up. Nothing has to poll with a short timer anymore.
+if it has something to do). `Messages::postMessage()`, the display link and the platform of V8 use it, so a
+message (or a task of V8) is delivered at once and an idle server doesn't wake up. Nothing has to poll with a
+short timer anymore. Any wake up is a turn, and the end of a turn is after the loop computed how long it waits
+next: a timer made there (by `turn.end`) needs one more wake up to be counted.
 
 `APE_loop_run()` keeps the thread until `APE_loop_stop()`. A loop of the system that has to own the thread
 (UIKit's, on iOS) drives it instead: it watches `APE_loop_fd()` (the kqueue, or epoll: readable when there are

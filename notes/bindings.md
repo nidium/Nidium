@@ -96,6 +96,15 @@ aren't written to be read by another thread.
   in the loop. An empty `Local` given to V8 crashes it (where SpiderMonkey had `undefined`): a `v8::Local<v8::Value>`
   that may be read before it's set is initialized with `v8::Undefined(cx)`, and `JSUtils::CallFunctionValue()`
   fills the arguments it's given empty.
+- **The tasks of V8** (the steps and the end of a collection, `FinalizationRegistry`, the timeout of
+  `Atomics.waitAsync()`, the memory reducer) are posted to a platform and run on the thread of the isolate when
+  it's asked: at the end of each turn of the loop (`NidiumJS::RunPlatformTasks()`, then the jobs of the promises
+  they settled, `JSAutoEntry::RunJobs()`). The platform V8 has is `LoopPlatform` (`Binding/LoopPlatform.*`, the
+  default one of libplatform inside, given to `PumpMessageLoop()`): a task posted for an isolate that has a loop
+  wakes it up (`APE_loop_wakeup()`, from any thread), a delayed one arms a timer at its time (`armDelayed()`). Before
+  (2026-12-19), a task waited for something else to make the loop turn (up to the 1 s tick of an idle
+  application), and the jobs of a promise a task settled waited for the next call into JS: a `waitAsync()` of an
+  idle server never resolved. `JS_async.js` checks it. A `Thread` has no loop: its tasks run as before.
 - **Calls from C++ to JS go through `JSUtils::CallFunction*()`** (or need a `JSAutoEntry` on the stack): once the
   outermost one returns, the jobs of the promises run (`PerformMicrotaskCheckpoint()`). An exception nobody
   caught goes to the message listener when the depth of calls is back to zero (`JSUtils::ReportUncaught()`,

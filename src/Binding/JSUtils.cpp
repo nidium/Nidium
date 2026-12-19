@@ -59,6 +59,21 @@ JSAutoEntry::~JSAutoEntry()
 
     g_EntryDepth--;
 }
+
+void JSAutoEntry::RunJobs(v8::Isolate *cx)
+{
+    if (g_EntryDepth != 0) {
+        return;
+    }
+
+    /* The calls made by the jobs are nested, as under an entry */
+    g_EntryDepth++;
+
+    cx->PerformMicrotaskCheckpoint();
+    NidiumJS::ReportUnhandledRejections(cx);
+
+    g_EntryDepth--;
+}
 // }}}
 
 // {{{ Calls

@@ -73,7 +73,7 @@ tests/dom/run.sh wpt|interact|display|styles|targets    # the DOM (see tests/dom
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 197 server tests, and 438 of the 440 frontend ones (`Canvas.fillRect` and `Canvas.left`
+Expected on macOS: the 198 server tests, and 439 of the 441 frontend ones (`Canvas.fillRect` and `Canvas.left`
 need `skdiff`, which isn't built). On Linux: 197, and 406 of 415. On an iPhone the
 frontend was 427 of 430 before V8 (no ctypes; `notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133
 and 68 before V8. The other counts are in `notes/tests.md` and in the note of each area.

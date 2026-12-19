@@ -759,6 +759,13 @@ public:
     /* Number of times this thread called into JS (the nested calls don't count) */
     static uint64_t Count();
 
+    /*
+        Runs the jobs of the promises, as the outermost entry does when it
+        returns, unless one is on the stack (it will) : for what ran JS without
+        an entry (the tasks of V8, NidiumJS::RunPlatformTasks()). Not counted.
+    */
+    static void RunJobs(v8::Isolate *cx);
+
 private:
     v8::Isolate *m_Cx;
 };

@@ -32,3 +32,31 @@ Tests.registerAsync("async/await", function(next) {
         next();
     })();
 }, 1000);
+
+/*
+    The timeout of Atomics.waitAsync() is a delayed task of V8 that settles a promise : the loop is woken up at its
+    time (LoopPlatform), and the jobs run after the task (they waited for the next call into JS)
+*/
+Tests.registerAsync("Atomics.waitAsync timeout, on time", function(next) {
+    const i32 = new Int32Array(new SharedArrayBuffer(4));
+    let left = 3;
+
+    function wait() {
+        const start = Date.now();
+
+        Atomics.waitAsync(i32, 0, 0, 50).value.then((result) => {
+            const took = Date.now() - start;
+
+            Assert.equal(result, "timed-out");
+            Assert(took >= 49 && took < 150, "A wait of 50 ms took " + took + " ms");
+
+            if (--left) {
+                wait();
+            } else {
+                next();
+            }
+        });
+    }
+
+    wait();
+}, 3000);

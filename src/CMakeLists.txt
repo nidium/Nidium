@@ -82,6 +82,7 @@ set(core_sources
     Binding/JSUtils.cpp
     Binding/NativeProfile.cpp
     Binding/NidiumJS.cpp
+    Binding/LoopPlatform.cpp
     Binding/ThreadLocalContext.cpp
 
     Core/Context.cpp
