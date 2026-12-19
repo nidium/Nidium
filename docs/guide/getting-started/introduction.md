@@ -101,5 +101,7 @@ still drawn and can be read back.
 
 1. [Build nidium](../misc/building.md).
 2. [Your first application](first-application.md): an application in an NML file, and what runs when.
-3. [React and Vue](../dom/react-and-vue.md), or [Canvas](../graphics/canvas.md).
-4. [How nidium is designed](../concepts/architecture.md), to know what is cheap and what isn't.
+3. [One application, three ways](../tutorial/three-ways.md): the same application with canvases, the display tree
+   and the DOM.
+4. [React and Vue](../dom/react-and-vue.md), or [Canvas](../graphics/canvas.md).
+5. [How nidium is designed](../concepts/architecture.md), to know what is cheap and what isn't.

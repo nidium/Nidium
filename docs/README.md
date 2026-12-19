@@ -26,6 +26,10 @@ what exists, how it behaves, what it costs, and what doesn't exist. It doesn't c
 | A UI: forms, lists, panels, documents, an app with React or Vue | the standard DOM, what an NML file gets by default | [The standard DOM](guide/dom/overview.md) |
 | A game, a visualization, a custom renderer | a `<canvas>` element, or native `Canvas` objects with 2D, WebGL or WebGPU contexts (`<application dom="none">`) | [Canvas and 2D](guide/graphics/canvas.md) |
 | A UI with a 3D view or a chart in it | the DOM, with a `<canvas>` element (same contexts as a native canvas) | [Canvas, video and audio](guide/dom/canvas-and-media.md) |
+| An interface described by a library of yours (a renderer, a toolkit), without the DOM | the display tree: elements and texts styled by CSS, laid out and drawn by nidium | [The display tree](guide/graphics/display.md) |
+
+[One application, three ways](guide/tutorial/three-ways.md) builds the same application with each: native
+canvases, the display tree, and the DOM.
 
 An application written with Vite (TypeScript, Vue single file components, JSX, React) is built into an NML file
 by `vite-plugin-nidium`: see [Building with Vite](guide/getting-started/vite.md).

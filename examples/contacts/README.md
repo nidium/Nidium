@@ -1,0 +1,17 @@
+# Contacts, three ways
+
+The same application (a list of contacts that scrolls, a detail, buttons, a chart) built with each level nidium
+gives an interface:
+
+- `canvas/`: native `Canvas` objects, laid out by `setLayout()`, painted with `setBox()` and the 2D context;
+- `display-tree/`: a `DisplayTree` of elements and texts, styled by a stylesheet;
+- `dom/`: the standard DOM, with markup in the NML file, `app.css` and `click` events.
+
+They are explained in [One application, three ways](../../docs/guide/tutorial/three-ways.md), whose code is
+taken from these files: change both together.
+
+```sh
+./bin/nidium.app/Contents/MacOS/nidium examples/contacts/dom/index.nml
+```
+
+Each directory has its own copy of `contacts.js` (the data): what an NML file names is read from its directory.

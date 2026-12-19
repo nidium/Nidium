@@ -1,0 +1,36 @@
+<application>
+    <meta>
+        <title>Contacts (DOM)</title>
+        <viewport>760x520</viewport>
+        <resizable>true</resizable>
+        <minsize>560x360</minsize>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+    <layout>
+        <link rel="stylesheet" href="app.css"/>
+        <header>
+            <h1>Contacts</h1>
+            <input id="search" type="search" placeholder="Search"/>
+            <span id="count" class="muted"></span>
+            <button id="favorites-only">Favorites only</button>
+        </header>
+        <main>
+            <ul id="list"></ul>
+            <section id="detail">
+                <div class="head">
+                    <div id="face" class="avatar big"></div>
+                    <div>
+                        <h2 id="name"></h2>
+                        <div id="role" class="muted"></div>
+                    </div>
+                </div>
+                <p id="bio"></p>
+                <button id="favorite"></button>
+                <div class="muted">Activity this week</div>
+                <div id="chart"></div>
+            </section>
+        </main>
+    </layout>
+</application>

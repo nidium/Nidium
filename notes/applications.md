@@ -4,10 +4,10 @@ Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. An N
 (see [dom.md](dom.md)): `<layout>` is HTML, `document` a `Document`. The framework of 2016 (elements that were
 canvases, NSS, components, `Elements`, `setAnimation()`) was removed on 2026-12-11. `<application dom="none">`
 gives no DOM: the document of nidium, with `document.canvas`, a native `Canvas` that fills the window, for what
-draws its canvases itself (the frontend tests, `tests/bench`). Examples: `~/dev/nidium-demo/` (`dom-showcase`,
-`dom-form`, `onde`, `vue`, `vite-vue`: the hello world of Vite with Vue, TypeScript and single file components,
-see its README; `kitchen/`, `hud/` and `showcase/` were made with the old framework and don't run
-anymore).
+draws its canvases itself (the frontend tests, `tests/bench`, `examples/contacts/canvas`). Examples:
+`~/dev/nidium-demo/` (`dom-showcase`, `dom-form`, `onde`, `vue`, `vite-vue`: the hello world of Vite with Vue,
+TypeScript and single file components, see its README; `kitchen/`, `hud/` and `showcase/` were made with the old
+framework and don't run anymore).
 
 - `preload.js` is a module (`NML::loadDefaultItems()`): it imports the DOM, then `__nidiumPreload()` (called with
   the attributes of `<application>`) installs the document. The scripts of `<assets>` run in their order:
@@ -18,6 +18,11 @@ anymore).
 - An inline script can be a CDATA section (`<script type="module"><![CDATA[ ... ]]></script>`): what XML refuses
   (a `<` in the code) is allowed there. Otherwise the NML file doesn't parse.
 - Classic scripts share one global scope: `const` at the top level of two scripts collide.
+- What an NML file names (`<script src>`, `<link href>`) is read through `Path`, which `NML.cpp` chroots to the
+  directory of the file (`Path::Chroot()`): `src="../x.js"` isn't loaded, and nothing says so (found
+  2026-12-20). An `import "../x.js"` of a module isn't held to it.
+- `document.canvas` (`dom="none"`) has no size of its own, only its four edges at 0: given the size of the
+  window (as until 2026-12-20), it kept it when the window was resized.
 - **Vite** builds applications for nidium: `tools/vite-plugin-nidium` (see its README) writes `dist/index.nml`
   from the `index.html` Vite built (`html.js`: the scripts are the `<assets>`, the stylesheets and the body the
   `<layout>`, as XML), next to the modules. TypeScript, the single file components of Vue, JSX, CSS imported by a
