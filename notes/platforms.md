@@ -138,7 +138,14 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   The caret, the selection, its handles, the magnifier and the menu are UIKit's (`UITextInteraction`,
   2026-12-18): the DOM gives the canvas of the field, its `Paragraph` and where the text is in it
   (`window.setTextInputLayout()`, at each paint of the field), and doesn't draw its own caret and selection
-  then (`field.system`, not for a password). `NidiumTextInput` then covers the field (the place of its
+  then (`field.system`). A password too (2026-12-19): its paragraph has a dot for each UTF-16 unit, so its
+  offsets are the ones of the text, and `secureTextEntry` keeps the menu from copying. The caret has
+  `caret-color` (the DOM gives it as `0xRRGGBBAA`, the tint of `NidiumTextInput`, which UIKit draws the caret,
+  the selection and the handles with; `auto` is the system's). Up and down (`positionFromPosition:inDirection:`,
+  the arrows of a keyboard) go to the same place on the line above or below in the paragraph
+  (`position:lines:`, `Paragraph::offsetAt()`), the start of the text above the first line, its end under the
+  last one. Dead keys of a keyboard weren't tried: the Device Hub of Xcode doesn't pass keys sent to it in
+  the background. `NidiumTextInput` then covers the field (the place of its
   canvas, read at each frame: the page may scroll) and answers the geometry from the paragraph, natively
   (`caretRectForPosition`, `selectionRectsForRange`, `closestPositionToPoint`: `Paragraph::offsetAt()`).
   The menu's commands are the keys of the field (`copy:` is ⌘C...); `paste:` reads the pasteboard at once

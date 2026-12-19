@@ -113,7 +113,8 @@ public:
     bool setTextInputLayout(uint64_t canvas,
                             std::shared_ptr<Graphics::Paragraph> paragraph,
                             float x,
-                            float y) override;
+                            float y,
+                            int64_t caretColor) override;
 
 protected:
     void setSystemCursor(CURSOR_TYPE cursor) override

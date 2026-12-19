@@ -342,13 +342,15 @@ public:
         |x|, |y| in the canvas whose identifier is |canvas|, which is the field (0 : not known, a
         password). Where the system shows the selection itself, with its handles, its magnifier and
         its menu (iOS), it asks the paragraph where the text is. True when the system draws the caret
-        and the selection : the field doesn't.
+        and the selection : the field doesn't. |caretColor| is the one of its caret (caret-color,
+        0xRRGGBBAA), -1 for the one of the system.
     */
     virtual bool setTextInputLayout(
         uint64_t canvas,
         std::shared_ptr<Graphics::Paragraph> paragraph,
         float x,
-        float y)
+        float y,
+        int64_t caretColor = -1)
     {
         return false;
     }

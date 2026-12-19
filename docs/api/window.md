@@ -492,10 +492,10 @@ Tells the system where the caret of the text being typed is: what an input metho
 ### setTextInputLayout()
 
 ```ts
-setTextInputLayout(canvas: Canvas | null, paragraph: Paragraph | null, x: number, y: number): boolean
+setTextInputLayout(canvas: Canvas | null, paragraph: Paragraph | null, x: number, y: number, caretColor?: number): boolean
 ```
 
-Tells the system where the text of the field that is typed in is drawn: `paragraph` at `x`, `y` in `canvas`, the field. On a phone the system then shows the caret, the selection and its handles itself, the magnifier and the menu (cut, copy, paste), asking the paragraph where each character is. Returns `true` when it does: the field doesn't draw its caret and its selection then. Call it after `startTextInput()`, and again when the text is drawn elsewhere (it scrolled in the field); `null` when the text isn't known (a password, whose paragraph has dots). A text field of the DOM does it.
+Tells the system where the text of the field that is typed in is drawn: `paragraph` at `x`, `y` in `canvas`, the field. On a phone the system then shows the caret, the selection and its handles itself, the magnifier and the menu (cut, copy, paste), asking the paragraph where each character is, and where the lines above and below are (the arrows of a keyboard). Returns `true` when it does: the field doesn't draw its caret and its selection then. Call it after `startTextInput()`, and again when the text is drawn elsewhere (it scrolled in the field); `null` when the text isn't known. The offsets of the paragraph are the ones of the text: a password draws a dot for each UTF-16 code unit. `caretColor` (`0xRRGGBBAA`) is the color of the caret and of the selection, the one of the system without it (`caret-color: auto`). A text field of the DOM does it.
 
 ### setTextInputState()
 

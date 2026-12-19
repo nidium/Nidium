@@ -713,15 +713,61 @@ static NSRange RangeOf(UITextRange *range)
                              inDirection:(UITextLayoutDirection)direction
                                   offset:(NSInteger)offset
 {
-    /* The lines are the application's : up and down aren't known here */
     switch (direction) {
         case UITextLayoutDirectionLeft:
             return [self positionFromPosition:position offset:-offset];
         case UITextLayoutDirectionRight:
             return [self positionFromPosition:position offset:offset];
         default:
-            return nil;
+            return [self position:OffsetOf(position) lines:direction == UITextLayoutDirectionUp ? -offset : offset];
     }
+}
+
+/*
+    Up and down (the arrows of a keyboard the system handles, a selection extended by lines) : the lines are
+    the ones of the paragraph of the field. The caret goes to the same place on the line above or below, a
+    line at a time ; above the first one it's the start of the text, under the last one its end, as in
+    the fields of the system.
+*/
+- (UITextPosition *)position:(NSUInteger)offset lines:(NSInteger)lines
+{
+    Paragraph *paragraph = self.paragraph;
+    NSUInteger at        = MIN(offset, m_Text.length);
+
+    if (!paragraph) {
+        /* Without its lines the field is one */
+        return [NidiumTextPosition at:lines < 0 ? 0 : m_Text.length];
+    }
+
+    const float height = paragraph->get()->getHeight();
+    float x = 0, top = 0, line = 0;
+
+    if (!paragraph->caret(at, &x, &top, &line)) {
+        return [NidiumTextPosition at:at];
+    }
+
+    for (NSInteger i = 0; i < labs(lines); i++) {
+        /* The middle of the line above, or below */
+        const float y = lines < 0 ? top - line / 2 : top + line * 1.5f;
+
+        if (y < 0) {
+            return [NidiumTextPosition at:0];
+        }
+
+        if (y >= height) {
+            return [NidiumTextPosition at:m_Text.length];
+        }
+
+        at = MIN(paragraph->offsetAt(x, y), m_Text.length);
+
+        float ignored = 0;
+
+        if (!paragraph->caret(at, &ignored, &top, &line)) {
+            break;
+        }
+    }
+
+    return [NidiumTextPosition at:at];
 }
 
 - (NSComparisonResult)comparePosition:(UITextPosition *)position toPosition:(UITextPosition *)other

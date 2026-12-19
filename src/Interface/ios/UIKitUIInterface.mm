@@ -556,7 +556,8 @@ void UIKitUIInterface::setTextInputArea(int x, int y, int width, int height)
 bool UIKitUIInterface::setTextInputLayout(uint64_t canvas,
                                           std::shared_ptr<Graphics::Paragraph> paragraph,
                                           float x,
-                                          float y)
+                                          float y,
+                                          int64_t caretColor)
 {
     NidiumTextInput *field = static_cast<NidiumTextInput *>(m_TextInput);
 
@@ -567,6 +568,22 @@ bool UIKitUIInterface::setTextInputLayout(uint64_t canvas,
     const bool known = canvas != 0 && paragraph != nullptr;
 
     [field setLayoutCanvas:known ? canvas : 0 paragraph:std::move(paragraph) x:x y:y];
+
+    /* The caret, the selection and its handles of UITextInteraction have the tint of the view : caret-color */
+    UIColor *tint = nil;
+
+    if (caretColor >= 0) {
+        const uint32_t rgba = static_cast<uint32_t>(caretColor);
+
+        tint = [UIColor colorWithRed:((rgba >> 24) & 0xff) / 255.0
+                               green:((rgba >> 16) & 0xff) / 255.0
+                                blue:((rgba >> 8) & 0xff) / 255.0
+                               alpha:(rgba & 0xff) / 255.0];
+    }
+
+    if (tint != field.tintColor && ![tint isEqual:field.tintColor]) {
+        field.tintColor = tint;
+    }
 
     /* UITextInteraction draws the caret and the selection */
     return known;

@@ -95,6 +95,20 @@ function pixels(value) {
 const colors = new Map();
 
 /* A computed color as the canvas takes it, null when nothing would be drawn */
+/* caret-color as 0xRRGGBBAA, for the caret the system draws ; undefined for "auto" (its own tint) */
+function caretColorOf(style) {
+    const value = valueOf(style, "caret-color");
+    const parsed = value === "auto" ? null : values.parseColor(value);
+
+    if (parsed === null || parsed === values.CURRENT) {
+        return undefined;
+    }
+
+    const channel = (v) => Math.max(Math.min(Math.round(v), 255), 0);
+
+    return (channel(parsed.r) * 0x1000000) + channel(parsed.g) * 0x10000 + channel(parsed.b) * 0x100 + channel(parsed.a * 255);
+}
+
 function paintColor(text) {
     let color = colors.get(text);
 
@@ -2466,12 +2480,12 @@ class Display {
         const insets = insetsOf(box.style);
         /*
             Where the system shows the caret and the selection itself, with its handles, its magnifier and
-            its menu (iOS), it's told where the text is, and the field doesn't draw them (not for a password :
-            its paragraph has dots, not the characters)
+            its menu (iOS), it's told where the text is, and the field doesn't draw them. A password too :
+            its paragraph has a dot for each UTF-16 unit of the text, so its offsets are the ones of the text.
+            The caret has the color of caret-color ("auto" : the tint of the system)
         */
         const system = focused && typeof globalThis.setTextInputLayout == "function"
-                       && globalThis.setTextInputLayout(node.type === "password" ? null : box.canvas,
-                                                        node.type === "password" ? null : paragraph, x, y) === true;
+                       && globalThis.setTextInputLayout(box.canvas, paragraph, x, y, caretColorOf(box.style)) === true;
 
         field.system = system;
 

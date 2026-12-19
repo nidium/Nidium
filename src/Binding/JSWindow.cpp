@@ -1672,17 +1672,23 @@ bool JSWindow::JS_setTextInputLayout(v8::Isolate *cx,
                                      JSCanvas *canvas,
                                      JSParagraph *paragraph,
                                      double x,
-                                     double y)
+                                     double y,
+                                     std::optional<double> caretColor)
 {
     UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+    /* 0xRRGGBBAA, or the one of the system */
+    const int64_t caret
+        = caretColor && *caretColor >= 0 && *caretColor <= 0xffffffff
+              ? static_cast<int64_t>(*caretColor)
+              : -1;
 
     if (!canvas || !paragraph) {
-        return ui->setTextInputLayout(0, nullptr, 0, 0);
+        return ui->setTextInputLayout(0, nullptr, 0, 0, caret);
     }
 
     return ui->setTextInputLayout(canvas->getHandler()->getIdentifier(),
                                   paragraph->paragraph(), static_cast<float>(x),
-                                  static_cast<float>(y));
+                                  static_cast<float>(y), caret);
 }
 
 /*
