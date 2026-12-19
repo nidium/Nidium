@@ -32,6 +32,13 @@ Tests.register("Audio.getContext() with params", function() {
     Assert.equal(ctx.sampleRate, 22050);
 });
 
+Tests.register("Audio.getContext() without arguments gives the one there is", function() {
+    var ctx = Audio.getContext(512, 2, 22050);
+
+    Assert.strictEqual(Audio.getContext(), ctx, "A buffer size that isn't given is the one it has");
+    Assert.equal(Audio.getContext().bufferSize, 512);
+});
+
 Tests.register("Audio.getContext() with invalid buffer size", function() {
     try {
         var ctx = Audio.getContext(-1024);

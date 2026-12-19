@@ -219,7 +219,8 @@ bool JSAudio::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 
     if (jaudio) {
         AudioParameters *params = jaudio->m_Audio->m_OutputParameters;
-        if (params->m_AskedBufferSize != bufferSize
+        /* 0 (not given) : the one it has, as for the channels and the rate */
+        if ((bufferSize != 0 && params->m_AskedBufferSize != bufferSize)
             || (channels != 0 && params->m_Channels != channels)
             || (sampleRate != 0 && params->m_SampleRate != sampleRate)) {
             paramsChanged = true;
