@@ -125,6 +125,37 @@ cubeb follows the default device when it changes (not tried), PortAudio doesn't.
 share without a lock is atomic (the flags of a source, its clock). The tests of what is played
 (`tests/jsunittest/AV/Graph.js`) listen with a custom node, before a gain of 0: nothing is heard.
 
+## Echo, noise and level of the microphone
+
+`openInput({ echoCancellation, noiseSuppression, autoGainControl })` (December 2026, for Void in Onde: an assistant
+that listens while music plays) runs the audio processing of WebRTC (`AV/InputProcessing.cpp`: AEC3, the noise
+suppression at `kHigh`, AGC2 digital, and the high-pass filter with any of them) on the thread of the input
+device, 10 ms at a time, before the ring of `AudioCapture`. Not as a node: the echo has to be aligned in time
+with what the speakers play, which only the engine knows, and the microphone isn't in the graph.
+
+- What is removed is `EchoReference`, one for the process: the callback of the output (`Audio::OutputCallback()`)
+  writes there what it gives to the device (the first two channels, 2.7 s kept) and when it's heard (the time of
+  the callback and `deviceLatency()`, which the queue thread keeps fresh while a microphone listens), only while
+  one does. `NIDIUM_MUTE` is applied after it, in the callback (it was a volume of 0 in the queue thread): what
+  would be played is still what is removed, which the tests use.
+- Before each block, what was played until what the microphone heard at the end of it (its time minus the
+  latency of the input, kept by the loop thread: `latency()` can't be asked from the callback), plus 30 ms, is
+  given to `ProcessReverseStream()` by blocks of 10 ms of the output. The echo always comes after what makes it;
+  AEC3 finds the rest of the delay itself. The two rates can differ (48 kHz played, 16 kHz heard): WebRTC
+  converts. 10 ms of an output at 22050 Hz aren't a number of frames: it's given at twice its rate (up to 8 times
+  for another rate), between its frames, which keeps the echo a linear filter of it (25.7 dB removed in the test
+  run after `AV/AudioContext.js`, which leaves a context at 22050 Hz). The microphone itself must be at a
+  multiple of 100.
+- Measured (2026-12-19, macmax): the echo of a song (a linear room: 40 ms, 0.3), 25 dB less after 2 s
+  (`AV/AudioInput.js`, with `test:echo`); offline, a voice over the music lost 0.4 to 2.8 dB. A real speaker
+  distorts, which only the suppression after the linear filter removes: not measured with a real room yet.
+  0.05 to 0.09 ms of processing per 10 ms at 16 kHz.
+- What was hit: synthetic signals measure badly. White noise is stationary, and AEC3 takes it for the noise of the
+  room (comfort noise at its level: 20 dB less although the linear filter removed 99 dB); sines and chords
+  without noise give an ambiguous delay (nothing removed). A song does. `test:echo` follows the output without a
+  gap, as a real microphone: one that placed each block from the clock moved the echo by a millisecond at
+  each block, and only 11 dB were removed.
+
 ## Custom nodes
 
 The JS of the `custom` and `custom-source` nodes runs on the queue thread, in a context of its own

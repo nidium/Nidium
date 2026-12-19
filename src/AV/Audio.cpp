@@ -31,6 +31,7 @@ extern "C" {
 }
 
 #include "AudioNodeAnalyser.h"
+#include "InputProcessing.h"
 #include "AudioNodeGain.h"
 #include "AudioNodeDelay.h"
 
@@ -165,6 +166,11 @@ void *Audio::queueThread(void *args)
 
                 audio->processQueue();
 
+                /* For the microphones that remove what is played : when it's heard */
+                if (EchoReference::Get().listened()) {
+                    audio->deviceLatency();
+                }
+
                 if (!audio->m_Output->m_Processed) {
                     break;
                 }
@@ -174,7 +180,8 @@ void *Audio::queueThread(void *args)
                 /* The block of the target node, interleaved, goes to the device */
                 int frames   = audio->m_OutputParameters->m_FramesPerBuffer;
                 int channels = audio->m_OutputParameters->m_Channels;
-                float volume = audio->m_Muted ? 0.0f : audio->m_volume.load();
+                /* NIDIUM_MUTE is applied by OutputCallback : what would be played is the echo to remove */
+                float volume = audio->m_volume.load();
                 float *out   = audio->m_Block;
 
                 for (int i = 0; i < frames; i++) {
@@ -497,6 +504,19 @@ void Audio::OutputCallback(void *user, float *out, int frames)
         if (audio->m_Feeding.load(std::memory_order_relaxed)) {
             audio->m_Underruns.fetch_add(1, std::memory_order_relaxed);
         }
+    }
+
+    EchoReference &reference = EchoReference::Get();
+
+    if (reference.listened()) {
+        reference.write(out, frames, audio->m_OutputParameters->m_Channels,
+                        audio->m_OutputParameters->m_SampleRate,
+                        audio->m_PlayedAt.load(std::memory_order_relaxed),
+                        audio->m_DeviceLatency.load(std::memory_order_relaxed));
+    }
+
+    if (audio->m_Muted) {
+        memset(out, 0, wanted * sizeof(float));
     }
 
     NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueHaveSpace);

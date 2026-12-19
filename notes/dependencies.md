@@ -27,6 +27,8 @@ as URL of a GitHub archive, only a commit.
 | Stylo | 1660a7f | the style engine of Servo, patched (`patch/stylo_safe_area.patch`); built in `tools/stylo-host` by cargo, see [stylo.md](stylo.md) |
 | cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch. Not on iOS (`AV/AudioUnit.mm` there) |
 | cubeb-coreaudio-rs | 840f69c | the macOS backend of cubeb, in Rust: the commit cubeb has as a submodule (`git ls-tree <commit> src/` in cubeb gives it), to update with it |
+| webrtc-audio-processing | 2.1 | the audio processing of WebRTC (AEC3, noise suppression, AGC2) for `openInput()`, from PulseAudio's project (gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing: WebRTC's sources, without the rest). Built by `cmake/webrtc-audio-processing`, whose lists are the ones of its `meson.build` files (no Meson); its output was checked against its Meson build (the same results, 2026-12-19). To update: the lists again, from its `meson.build` files |
+| abseil | 20240722.0 | the release webrtc-audio-processing 2.1 asks for: only the 11 files it links, compiled in its library. Its namespace is `absl::lts_20240722`: V8's copy is `absl::`, so the two never meet |
 | PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 | libpng, libjpeg-turbo, libwebp | 1.6.59, 3.2.2, 1.6.0 | Linux only, static, for the codecs of Skia (CoreGraphics decodes on macOS) |

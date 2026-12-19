@@ -5,8 +5,9 @@
 */
 
 /*
-    The microphone, without one : "test:tone" hears a 440 Hz sine at half of what a sample holds (see
-    src/AV/AudioInput.cpp), so nothing is asked to the user of the machine, and nobody is listened to.
+    The microphone, without one : "test:tone" hears a 440 Hz sine at half of what a sample holds, and
+    "test:echo" what the graph plays, as a microphone in the room would (see src/AV/AudioInput.cpp), so
+    nothing is asked to the user of the machine, and nobody is listened to.
 */
 
 /* Gives |count| blocks of |mic| to |done|, as one array */
@@ -22,6 +23,20 @@ function InputListen(mic, count, done) {
             }
         }
     });
+}
+
+/* The mean power of |blocks|, in dB */
+function InputPower(blocks) {
+    var sum = 0, count = 0;
+
+    for (var block of blocks) {
+        for (var value of block) {
+            sum += value * value;
+        }
+        count += block.length;
+    }
+
+    return 10 * Math.log10(sum / count + 1e-12);
 }
 
 /* The promise must be rejected with an exception that has this name */
@@ -148,7 +163,8 @@ Tests.registerAsync("Audio.openInput() : no such microphone", function(next) {
 }, 10000);
 
 Tests.registerAsync("Audio.openInput() : invalid options", function(next) {
-    var wrong = [12, {device: 12}, {channels: 0}, {channels: 1.5}, {channels: "two"}, {sampleRate: 100}, {sampleRate: NaN}, {frames: 1}];
+    var wrong = [12, {device: 12}, {channels: 0}, {channels: 1.5}, {channels: "two"}, {sampleRate: 100}, {sampleRate: NaN}, {frames: 1},
+                 {sampleRate: 22050, echoCancellation: true}];
 
     Promise.allSettled(wrong.map(function(options) { return Audio.openInput(options); })).then(function(all) {
         all.forEach(function(one, i) {
@@ -230,3 +246,88 @@ Tests.registerAsync("AudioContext.setSinkId()", function(next) {
         });
     });
 }, 15000);
+
+/*
+    The music the graph plays, heard by "test:echo", is removed when it's asked : the tests run with
+    NIDIUM_MUTE=1, the speakers get silence and what would be played is still what is removed.
+*/
+Tests.registerAsync("Audio.openInput() : the echo of what is played is removed", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("source", 0, 2), target = dsp.createNode("target", 2, 0);
+    var rate = dsp.sampleRate % 100 == 0 ? dsp.sampleRate : 48000;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], target.input[i]);
+    }
+
+    source.addEventListener("error", function(ev) {
+        Assert(false, "Failed to play the file : " + ev.error);
+    });
+
+    source.addEventListener("ready", function() {
+        source.play();
+
+        var options = {device: "test:echo", sampleRate: rate, frames: rate / 10};
+
+        Promise.all([Audio.openInput(options), Audio.openInput(Object.assign({echoCancellation: true}, options))]).then(function(mics) {
+            var raw = mics[0], clean = mics[1];
+            var heard = [];
+
+            Assert.equal(raw.echoCancellation, false);
+            Assert.equal(clean.echoCancellation, true);
+            Assert.equal(clean.noiseSuppression, false);
+            Assert.equal(clean.autoGainControl, false);
+
+            // 4 seconds : 2 to learn the room, 2 to measure
+            mics.forEach(function(mic, i) {
+                InputListen(mic, 40, function(blocks) {
+                    heard[i] = blocks.slice(20);
+
+                    if (heard[0] && heard[1]) {
+                        var before = InputPower(heard[0]), after = InputPower(heard[1]);
+
+                        Assert(before > -45, "The microphone hears the music : " + before.toFixed(1) + " dB");
+                        Assert(before - after > 15, "Removed : " + (before - after).toFixed(1) + " dB");
+
+                        raw.close();
+                        clean.close();
+                        source.stop();
+                        source.close();
+                        for (var c = 0; c < 2; c++) {
+                            dsp.disconnect(source.output[c], target.input[c]);
+                        }
+                        next();
+                    }
+                });
+            });
+        });
+    });
+
+    source.open("AV/358232_j_s_song.mp3");
+}, 15000);
+
+Tests.registerAsync("Audio.openInput() : noise suppression and level, in blocks of the size asked", function(next) {
+    var options = {device: "test:tone", sampleRate: 16000, frames: 256, noiseSuppression: true, autoGainControl: true};
+
+    Audio.openInput(options).then(function(mic) {
+        Assert.equal(mic.echoCancellation, false);
+        Assert.equal(mic.noiseSuppression, true);
+        Assert.equal(mic.autoGainControl, true);
+        // A block of 10 ms waits to be whole
+        Assert(mic.latency >= 0.01, "latency " + mic.latency);
+
+        InputListen(mic, 20, function(blocks) {
+            for (var block of blocks) {
+                Assert.equal(block.length, 256);
+
+                for (var value of block) {
+                    Assert(Math.abs(value) <= 1, "A sample is " + value);
+                }
+            }
+
+            mic.close();
+            next();
+        });
+    });
+}, 5000);
+

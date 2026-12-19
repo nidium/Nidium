@@ -113,6 +113,25 @@ static bool JSAudioInput_Number(v8::Isolate *cx,
 
     return true;
 }
+
+/* A boolean, left as it is when the option isn't there */
+static bool JSAudioInput_Boolean(v8::Isolate *cx,
+                                 v8::Local<v8::Object> options,
+                                 const char *name,
+                                 bool *value)
+{
+    v8::Local<v8::Value> given;
+
+    if (!JSUtils::GetProperty(cx, options, name, &given)) {
+        return false;
+    }
+
+    if (!given->IsUndefined()) {
+        *value = given->BooleanValue(cx);
+    }
+
+    return true;
+}
 // }}}
 
 // {{{ JSAudioInput
@@ -132,9 +151,28 @@ bool JSAudioInput::Open(v8::Isolate *cx, JSCallArgs &args)
         v8::Local<v8::Value> device;
 
         if (!JSUtils::GetProperty(cx, options, "device", &device)
-            || !JSAudioInput_Number(cx, options, "channels", 1, 8, &input->m_Channels)
-            || !JSAudioInput_Number(cx, options, "sampleRate", 8000, 96000, &input->m_SampleRate)
-            || !JSAudioInput_Number(cx, options, "frames", 16, 96000, &input->m_Frames)) {
+            || !JSAudioInput_Number(cx, options, "channels", 1, 8,
+                                    &input->m_Channels)
+            || !JSAudioInput_Number(cx, options, "sampleRate", 8000, 96000,
+                                    &input->m_SampleRate)
+            || !JSAudioInput_Number(cx, options, "frames", 16, 96000,
+                                    &input->m_Frames)
+            || !JSAudioInput_Boolean(cx, options, "echoCancellation",
+                                     &input->m_Processing.echoCancellation)
+            || !JSAudioInput_Boolean(cx, options, "noiseSuppression",
+                                     &input->m_Processing.noiseSuppression)
+            || !JSAudioInput_Boolean(cx, options, "autoGainControl",
+                                     &input->m_Processing.autoGainControl)) {
+            return JSAudio_ReturnRejected(cx, args, thrown);
+        }
+
+        /* The processing works on blocks of 10 ms */
+        if (input->m_Processing.any() && input->m_SampleRate != 0
+            && !AV::InputProcessing::CanProcess(input->m_SampleRate)) {
+            JSUtils::ReportError(cx,
+                                 "openInput() : echoCancellation, "
+                                 "noiseSuppression and autoGainControl "
+                                 "need a sampleRate that is a multiple of 100");
             return JSAudio_ReturnRejected(cx, args, thrown);
         }
 
@@ -219,6 +257,11 @@ void JSAudioInput::Find(Task *task)
 
     if (self->m_SampleRate == 0) {
         self->m_SampleRate = found.sampleRate >= 8000 && found.sampleRate <= 96000 ? found.sampleRate : 48000;
+
+        if (self->m_Processing.any()
+            && !AV::InputProcessing::CanProcess(self->m_SampleRate)) {
+            self->m_SampleRate = 48000;
+        }
     }
 
     /* 20 ms */
@@ -235,8 +278,9 @@ void JSAudioInput::Start(Task *task)
 {
     JSAudioInput *self = static_cast<JSAudioInput *>(task->getObject());
 
-    self->m_Capture.reset(new AudioCapture(self->m_Channels, self->m_SampleRate, self->m_Frames,
-                                           self->messagesHandle()));
+    self->m_Capture.reset(
+        new AudioCapture(self->m_Channels, self->m_SampleRate, self->m_Frames,
+                         self->messagesHandle(), self->m_Processing));
 
     self->postMessage(static_cast<uint64_t>(self->m_Capture->open(self->m_Device)), kMessage_Opened);
 }
@@ -424,6 +468,27 @@ bool JSAudioInput::JSGetter_closed(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+bool JSAudioInput::JSGetter_echoCancellation(v8::Isolate *cx, JSRval vp)
+{
+    vp.setBoolean(m_Processing.echoCancellation);
+
+    return true;
+}
+
+bool JSAudioInput::JSGetter_noiseSuppression(v8::Isolate *cx, JSRval vp)
+{
+    vp.setBoolean(m_Processing.noiseSuppression);
+
+    return true;
+}
+
+bool JSAudioInput::JSGetter_autoGainControl(v8::Isolate *cx, JSRval vp)
+{
+    vp.setBoolean(m_Processing.autoGainControl);
+
+    return true;
+}
+
 JSPropertySpec *JSAudioInput::ListProperties()
 {
     static JSPropertySpec props[]
@@ -435,6 +500,9 @@ JSPropertySpec *JSAudioInput::ListProperties()
             CLASSMAPPER_PROP_G(JSAudioInput, latency),
             CLASSMAPPER_PROP_G(JSAudioInput, dropped),
             CLASSMAPPER_PROP_G(JSAudioInput, closed),
+            CLASSMAPPER_PROP_G(JSAudioInput, echoCancellation),
+            CLASSMAPPER_PROP_G(JSAudioInput, noiseSuppression),
+            CLASSMAPPER_PROP_G(JSAudioInput, autoGainControl),
             JS_PS_END };
 
     return props;

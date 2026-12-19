@@ -10,6 +10,16 @@ A microphone opened by `Audio.openInput()`. It stays open until `close()`, even 
 
 ## Properties
 
+### autoGainControl
+
+```ts
+readonly autoGainControl: boolean
+```
+
+Whether a voice is brought to a steady level.
+
+See also: [`Audio.openInput()`](audio.md#openinput)
+
 ### channels
 
 ```ts
@@ -50,6 +60,16 @@ How many frames were lost because the main thread was busy for more than four se
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
+### echoCancellation
+
+```ts
+readonly echoCancellation: boolean
+```
+
+Whether what the application plays is removed from what is heard.
+
+See also: [`Audio.openInput()`](audio.md#openinput)
+
 ### frames
 
 ```ts
@@ -66,7 +86,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly latency: number
 ```
 
-How late the sound is, in seconds. 0 when the system doesn't tell.
+How late the sound is, in seconds: 10 ms more with `echoCancellation`, `noiseSuppression` or `autoGainControl`. 0 when the system doesn't tell.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -77,6 +97,16 @@ readonly name: string
 ```
 
 The name of the device.
+
+See also: [`Audio.openInput()`](audio.md#openinput)
+
+### noiseSuppression
+
+```ts
+readonly noiseSuppression: boolean
+```
+
+Whether the steady noise around a voice is removed.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 

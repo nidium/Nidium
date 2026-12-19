@@ -413,6 +413,7 @@ if(NIDIUM_AUDIO)
         AV/AudioNodeAnalyser.cpp
         AV/AudioNodeGain.cpp
         AV/AV.cpp
+        AV/InputProcessing.cpp
         AV/Video.cpp
 
         Binding/JSAudio.cpp
@@ -437,7 +438,7 @@ if(NIDIUM_AUDIO)
     endif()
     target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_AUDIO_ENABLED)
     target_link_libraries(nidiumfrontend PUBLIC
-        dep::audio-output dep::ffmpeg)
+        dep::audio-output dep::ffmpeg dep::webrtc-audio-processing)
 endif()
 
 if(NIDIUM_IOS)

@@ -124,12 +124,20 @@ openInput(options?: {
   sampleRate?: number
   /** The size of a block, per channel: 16 to 96000 (20 ms by default) */
   frames?: number
+  /** Removes what the application plays from what is heard (false by default) */
+  echoCancellation?: boolean
+  /** Removes the steady noise around a voice (false by default) */
+  noiseSuppression?: boolean
+  /** Brings a voice to a steady level (false by default) */
+  autoGainControl?: boolean
 }): AudioInput
 ```
 
 Opens a microphone.
 
 The samples come to the main thread, in blocks that all have the same size, whether something plays or not: no `AudioContext` is needed. On macOS the user is asked the first time, and an application in its own bundle needs `NSMicrophoneUsageDescription` in its `Info.plist`.
+
+`echoCancellation`, `noiseSuppression` and `autoGainControl` are the ones of `getUserMedia()`, made by the audio processing of WebRTC, for a voice. The echo removed is what the `AudioContext` of the application plays, music included, as it comes back to the microphone through the speakers: someone can talk over it. They need a `sampleRate` that is a multiple of 100, and add 10 ms of latency.
 
 The promise is rejected with a `DOMException`: `NotFoundError` (no such microphone), `NotAllowedError` (it was refused) or `NotReadableError` (it doesn't start).
 
@@ -143,6 +151,9 @@ mic.addEventListener("data", ({ samples }) => {
     // a Float32Array, between -1 and 1
 });
 mic.addEventListener("lost", () => console.log("unplugged"));
+
+// A voice, while the application plays music
+const voice = await Audio.openInput({ sampleRate: 16000, echoCancellation: true, noiseSuppression: true });
 ```
 
 See also: [`AudioInput`](audioinput.md)

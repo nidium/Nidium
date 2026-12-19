@@ -382,6 +382,9 @@ Options of `openInput()`, all of them optional:
 | `channels` | 1 | 1 to 8. More than one: the samples are interleaved |
 | `sampleRate` | the one of the device | 8000 to 96000, converted when the device has another |
 | `frames` | 20 ms | 16 to 96000: the size of a block, per channel |
+| `echoCancellation` | false | removes what the application plays, as it comes back through the speakers |
+| `noiseSuppression` | false | removes the steady noise around a voice |
+| `autoGainControl` | false | brings a voice to a steady level |
 
 The promise is rejected with a `DOMException`, whose names are the ones of `getUserMedia()`: `NotFoundError` (no
 microphone, or none with this id), `NotAllowedError` (the user or the system refused), `NotReadableError` (it
@@ -398,10 +401,16 @@ stays open until `close()`, even when nothing refers to it.
 - **Linux**: nothing is asked. A block can wait for up to 40 ms. With PulseAudio or PipeWire, the server gives another
   source when the microphone is unplugged: `lost` is only for a server that went. What an output plays can be listened
   to with the id of the output and `.monitor`, which isn't in the list.
-- The echo of what the application plays isn't removed.
+- `echoCancellation`, `noiseSuppression` and `autoGainControl` are the ones of `getUserMedia()`, made by the audio
+  processing of WebRTC (what Chrome uses). The echo is what the `AudioContext` of the application plays, music and
+  voices, as the microphone hears it from the speakers: an assistant that listens while music plays gets the voice
+  of the person, and can be interrupted while it speaks. It learns the room in a second or two, and a speaker that
+  is turned up until it distorts leaves more. What other applications play isn't removed. The three need a
+  `sampleRate` that is a multiple of 100 (16000 or 48000 for a voice), and add 10 ms of latency.
 
 For the tests there are microphones that need neither a device nor a permission: `test:tone` (440 Hz, at half of the
-range), `test:lost` (unplugged after 0.2 s) and `test:denied`.
+range), `test:echo` (what the `AudioContext` plays, 40 ms later and at 0.3, as in a room), `test:lost` (unplugged
+after 0.2 s) and `test:denied`.
 
 ## What it costs
 

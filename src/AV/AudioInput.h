@@ -13,6 +13,7 @@
 #include <string>
 
 #include "AV/AudioDevice.h"
+#include "AV/InputProcessing.h"
 #include "Core/Messages.h"
 
 namespace Nidium {
@@ -92,10 +93,13 @@ public:
         kEvent_Lost
     };
 
+    /* |processing| : what is done to what is heard (the sample rate is a multiple of 100 then) */
     AudioCapture(int channels,
                  int sampleRate,
                  int blockFrames,
-                 const Core::Messages::Handle &target);
+                 const Core::Messages::Handle &target,
+                 const InputProcessing::Options &processing
+                 = InputProcessing::Options());
     ~AudioCapture();
 
     AudioCapture(const AudioCapture &) = delete;
@@ -114,6 +118,7 @@ public:
     /* The next block, if it's whole : |block| has room for blockFrames * channels */
     bool read(float *block);
 
+    /* Seconds between a sound and when it can be read (the processing included) */
     double latency();
 
     /* Frames that were lost because nobody read them in time */
@@ -125,13 +130,21 @@ public:
 private:
     static void OnData(void *user, const float *in, int frames);
     static void OnLost(void *user);
+    /* What is heard, processed or not, for the thread of the loop */
+    static void Store(void *user, const float *in, int frames);
+    /* Asks the device again, not more than a few times a second (not from its callback) */
+    void updateLatency();
 
     const int m_Channels;
     const int m_SampleRate;
     const int m_BlockFrames;
     const Core::Messages::Handle m_Target;
     std::unique_ptr<RingBuffer> m_Ring;
+    std::unique_ptr<InputProcessing> m_Processing;
     std::unique_ptr<AudioInput> m_Input;
+    /* What the device says it takes, for its callback, and when it was asked */
+    std::atomic<double> m_Latency{ 0 };
+    int64_t m_LatencyAt = 0;
     /* A message is on its way */
     std::atomic<bool> m_Told{ false };
     std::atomic<uint64_t> m_Dropped{ 0 };

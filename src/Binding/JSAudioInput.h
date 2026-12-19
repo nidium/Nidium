@@ -54,6 +54,9 @@ protected:
     NIDIUM_DECL_JSGETTER(latency);
     NIDIUM_DECL_JSGETTER(dropped);
     NIDIUM_DECL_JSGETTER(closed);
+    NIDIUM_DECL_JSGETTER(echoCancellation);
+    NIDIUM_DECL_JSGETTER(noiseSuppression);
+    NIDIUM_DECL_JSGETTER(autoGainControl);
 
 private:
     /* After the ones of AudioCapture. They all have an AudioError, as a number */
@@ -79,6 +82,7 @@ private:
     int m_SampleRate = 0;
     /* Of a block */
     int m_Frames = 0;
+    AV::InputProcessing::Options m_Processing;
 
     std::unique_ptr<AV::AudioCapture> m_Capture;
     uint64_t m_Dropped = 0;

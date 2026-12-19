@@ -715,6 +715,28 @@ else()
     add_library(dep::audio-output ALIAS dep::portaudio)
 endif()
 
+# What the microphones remove (echo, noise) and level, see src/AV/InputProcessing.h : the audio
+# processing of WebRTC, from the release of PulseAudio's project, built by cmake/webrtc-audio-processing
+# rather than by its Meson, with the few files of abseil it uses (abseil's release that its Meson
+# asks for : its namespace, absl::lts_20240722, isn't the absl:: of the one V8 has).
+nidium_dependency(abseil VERSION 20240722.0
+    URL https://github.com/abseil/abseil-cpp/releases/download/20240722.0/abseil-cpp-20240722.0.tar.gz
+    SHA256 f50e5ac311a81382da7fa75b97310e4b9006474f9560ac46f54a9967f07d4ae3
+    INCLUDES .)
+nidium_dependency(webrtc-audio-processing VERSION 2.1
+    URL https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing/-/archive/v2.1/webrtc-audio-processing-v2.1.tar.gz
+    SHA256 2358883a8551711f3b6169f6799c003dc1a6efd37bdb24a135a015cc9e3d7713
+    BUILD_DIR out
+    BUILD "${cmake_configure} -DWEBRTC_AP_SRC='${NIDIUM_DEPS_DIR}/webrtc-audio-processing' -DABSL_DIR='${NIDIUM_DEPS_DIR}/abseil' '${CMAKE_SOURCE_DIR}/cmake/webrtc-audio-processing'"
+          "${cmake_build}"
+    DEPENDS abseil
+    WATCH ${CMAKE_SOURCE_DIR}/cmake/webrtc-audio-processing
+    INCLUDES webrtc
+    LIBRARIES out/libwebrtc-audio-processing.a)
+target_link_libraries(dep::webrtc-audio-processing INTERFACE dep::abseil)
+target_compile_definitions(dep::webrtc-audio-processing INTERFACE WEBRTC_POSIX
+    $<IF:$<BOOL:${APPLE}>,WEBRTC_MAC,WEBRTC_LINUX>)
+
 # Installed in out/ : the root of its sources can't be an include directory, its
 # VERSION file would be included as <version> by the C++ library.
 # Only what nidium plays is built (--disable-everything, then the lists) : the files of the web. FFmpeg has
