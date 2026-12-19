@@ -18,3 +18,6 @@ tests/dom/apps/*/dist
 # Fetched by tests/webgl/setup.sh, and what run.sh writes
 tests/webgl/khronos
 tests/webgl/gen
+
+# What is planned, ours (CLAUDE.md, "Keeping this up to date"): never pushed, copied between machines with the work
+/ROADMAP.md

@@ -186,6 +186,7 @@ Example applications are in `~/dev/nidium-demo/` (`dom-showcase`, `dom-form`, `o
   area, it goes in the note of that area.
 - `notes/<area>.md`: what exists and how it works, why it's that way, what was measured (with its date), what
   was hit. Change the note in the commit that changes the code; a new note gets a line in the table above.
-- `ROADMAP.md`: what is planned, what waits for a decision, what was put aside.
+- `ROADMAP.md`: what is planned, what waits for a decision, what was put aside. It's ours: ignored by git, never
+  pushed; when the work moves to another machine, it's copied there with the commits.
 - `docs/`: what who builds applications needs, published. The READMEs of `tests/dom`, `tests/webgl`,
   `tests/bench`, `tests/tests-server` and `tools/vite-plugin-nidium` say how to use each.
