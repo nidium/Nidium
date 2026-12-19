@@ -33,7 +33,7 @@ Blink. Its parts:
 | WebGPU | Dawn (macOS) | the WebGPU API |
 | Window, input | SDL3 | the window, mouse, keyboard, text input methods |
 | Audio, video | FFmpeg 9, cubeb | decoding (VideoToolbox on macOS), an audio graph, output |
-| Network | libapenetwork (nidium's), OpenSSL 4, c-ares | the event loop, timers, TCP, TLS, DNS |
+| Network | libapenetwork (nidium's), OpenSSL 4, c-ares (Linux) | the event loop, timers, TCP, TLS, DNS |
 
 An application is an `.nml` file: an XML file that lists its scripts and its styles and describes its first layout.
 nidium (`nidium.app` on macOS, `nidium` on Linux) opens its window and runs it. See

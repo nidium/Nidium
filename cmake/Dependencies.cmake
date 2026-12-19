@@ -147,15 +147,15 @@ nidium_dependency(lz4 VERSION 1.10.0
     INCLUDES lib
     LIBRARIES lib/liblz4.a)
 
-nidium_dependency(c-ares VERSION 1.34.9
-    URL https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz
-    SHA256 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
-    BUILD "./configure --enable-shared=no --disable-tests${autoconf_host}"
-          "${make}"
-    INCLUDES include
-    LIBRARIES src/lib/.libs/libcares.a)
-if(APPLE)
-    target_link_libraries(dep::c-ares INTERFACE -lresolv)
+# DNS on Linux: on Apple's systems, the resolver of the system (ape_dns.c)
+if(NOT APPLE)
+    nidium_dependency(c-ares VERSION 1.34.9
+        URL https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz
+        SHA256 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
+        BUILD "./configure --enable-shared=no --disable-tests${autoconf_host}"
+              "${make}"
+        INCLUDES include
+        LIBRARIES src/lib/.libs/libcares.a)
 endif()
 
 # no-deprecated : only the current API is built, see OPENSSL_NO_DEPRECATED

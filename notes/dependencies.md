@@ -12,7 +12,7 @@ as URL of a GitHub archive, only a commit.
 | | version | notes |
 |---|---|---|
 | OpenSSL | 4.1.1 | supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way. Without what TLS doesn't use (`no-quic`, `no-sm2`...) |
-| c-ares | 1.34.9 | |
+| c-ares | 1.34.9 | Linux only: macOS and iOS resolve names with the system (`notes/network.md`) |
 | zlib | 1.4 | SpiderMonkey has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
 | Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |

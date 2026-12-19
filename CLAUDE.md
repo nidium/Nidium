@@ -10,7 +10,7 @@ there, not here ("Keeping this up to date", at the end).
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: SpiderMonkey 153 ESR
 (JS), Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS), Stylo
 (CSS), Yoga 3 (layout), HarfBuzz (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 and cubeb
-(audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with c-ares).
+(audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with the resolver of the system on macOS and iOS, c-ares on Linux).
 
 Two products share the same core:
 
@@ -76,7 +76,7 @@ tests/webgl/run.sh [--version 2]                        # WebGL conformance (see
 Expected on macOS: the 189 server tests, and 428 of the 430 frontend ones (`Canvas.fillRect` and `Canvas.left`
 need `skdiff`, which isn't built). On Linux: 189, and 396 of 405. On an iPhone, the frontend: 427 of 430 (no ctypes;
 `notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133 and
-67, all pass. The other counts are in `notes/tests.md` and in the note of each area.
+68, all pass. The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
 

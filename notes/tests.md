@@ -44,7 +44,7 @@ same module linked into the frontend instead (`cmake --preset release -DNIDIUM_M
 then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (133 tests) and `network-unittests` (67 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (133 tests) and `network-unittests` (68 tests) in the directory of the executables, all pass.
 
 ## On iOS
 

@@ -401,8 +401,10 @@ The clients (`HTTP` with `https://`, `WebSocket` with `wss://`, `Socket.connect(
 
 ## DNS
 
-Names are resolved asynchronously (c-ares), **IPv4 only**: a host with only an IPv6 address can't be reached, and
-IPv6 literals aren't accepted. An unreachable resolver ends with an error after about 10 seconds.
+Names are resolved asynchronously, **IPv4 only**: a host with only an IPv6 address can't be reached, and IPv6
+literals aren't accepted. On macOS and iOS, the system resolves them, as for the other applications (a VPN,
+encrypted DNS, `/etc/hosts`, `.local` names); on Linux, c-ares asks the servers of `/etc/resolv.conf`, and an
+unreachable server ends with an error after about 10 seconds.
 
 ## Performance
 

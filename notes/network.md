@@ -64,8 +64,22 @@ public servers with `SSL_session_reused()`.
   key share of TLS 1.3 is now post-quantum (X25519MLKEM768, a ClientHello over 1 kB): a few old servers reset such
   connections, which gives "Disconnected" instead of a TLS error.
 - SHA-1, HMAC and Base64 are the ones of OpenSSL (`Core::Utils`, WebSocket handshake).
-- DNS (`ape_dns.c`) uses `ares_getaddrinfo()`, IPv4 only. A timer runs while queries are pending, so an unreachable resolver
-  ends with an error after about 10s. `APE_socket_connect()` returns -1 when the resolution fails synchronously.
+- DNS (`ape_dns.c`), IPv4 only (the sockets only handle it). `APE_socket_connect()` returns -1 when the resolution fails
+  synchronously; the status of the callback is `APE_DNS_SUCCESS` or the error of the resolver.
+  - macOS and iOS (since 2026-12-19): the system, `DNSServiceGetAddrInfo()` (`dns_sd.h`, in libSystem): mDNSResponder
+    resolves, with what it knows (a VPN and its domains, encrypted DNS of a profile, Private Relay, `/etc/hosts`,
+    `.local`). c-ares sent its queries to the server of the network itself: iOS counts that as using the local
+    network, and asks the user first (refused, no name was resolved). One connection to mDNSResponder per loop, made at
+    the first query, shared by the queries (`kDNSServiceFlagsShareConnection`): its Unix socket is in the kqueue, and
+    `DNSServiceProcessResult()` reads an answer when it's readable. The first answer ends a query (an address, a name
+    that doesn't exist, which `kDNSServiceFlagsReturnIntermediates` says at once, or the timeout of the system,
+    `kDNSServiceFlagsTimeout`). `ape_dns_invalidate()` cancels the query at once. If mDNSResponder goes away (it is
+    restarted), the pending queries end with its error and the next query connects again. Measured: `localhost` and
+    a name that doesn't exist in 1 ms, `example.org` in about 25 ms. On the iPhone with the access to the local network
+    refused in the settings, names resolve as before (2026-12-19). Still asking the local network: an address of
+    the local network itself, and `.local` names (multicast).
+  - Linux: c-ares, `ares_getaddrinfo()`. A timer runs while queries are pending, so an unreachable resolver ends with
+    an error after about 10s. The servers are read again when `/etc/resolv.conf` changes.
 - llhttp is only called by `Net::HTTPParser` (see HTTP, above). It stays in error after a parse error
   (the connection is closed), and what it reports by pausing (the end of a message, an upgrade) leaves the rest
   of the data at `llhttp_get_error_pos()`.
