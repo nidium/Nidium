@@ -49,7 +49,7 @@ same source built as a shared library is the `NIDIUM_JS_REGISTER_MODULE()` of be
 
 ## V8
 
-The engine is V8 (15.9, since 2026-12-19; SpiderMonkey before, which `V8_PORT.md` compares it with), a
+The engine is V8 (15.9, since 2026-12-19; SpiderMonkey before, see "Why V8" below), a
 dependency like the others: `tools/v8/fetch.sh` gets a commit with git (the branch of Chrome 159, as Skia,
 ANGLE and Dawn) and what its `DEPS` names of the other repositories, `tools/v8/build.sh` builds one static
 library (`libv8_monolith.a`) with its own build files (GN) and the compiler and the C++ library of the system.
@@ -79,6 +79,26 @@ V8 is built with its symbols hidden but its API (`v8_expose_public_symbols`, as 
 calls what it needs of V8 there; `hello-module` (a `JSHeap`, whose inline API calls exported functions of
 `v8::internal`) is the check.
 
+
+### Why V8 (decided 2026-12-15, measured against SpiderMonkey)
+
+The reason was the speed of applications on small processors and on iOS, where neither engine has a JIT. On a
+Cortex-A72, 56% of the time of a page of Onde was the engine (JS it compiled, its runtime, its collector), so what
+another engine takes off it is what the port is worth.
+
+On an iPhone 18 Pro Max (2026-12-19), SpiderMonkey 153 with its portable baseline interpreter against V8 15.9
+jitless: the JS of an application (11 kinds of work: objects, closures, strings, JSON, regular expressions, sort,
+Map, typed arrays, recursion, Proxy, a virtual DOM) 1075 to 1090 ms against 373 (2.9 times; objects 4.4 times,
+closures 6.2, Proxy 5.3, JSON 1.5, strings 1.4); MilkDrop's engine, a frame median / p90 / max 3.5 / 13.2 / 21 ms
+against 1.35 / 4.8 / 7.7, presets under 8.3 ms 45 of 59 against 59 of 59; Onde's heaviest preset 39 to 40 frames a
+second against 77. A page of Onde costs about the same: most of it is the DOM, the styles and the layout, native
+in both. On a Mac without JIT, 2462 ms against 635; with their JIT, 300 against 243.
+
+Onde on a Mac with the JIT (2026-12-16, `tools/v8/onde`: `bench.py <engine> all` and `report.py`): V8 5 to 15%
+ahead at the start (to the records on screen 369 against 337 ms), a third ahead on what Vue does for a page, the
+same processor while music plays, peak memory 399 against 369 MB. The first visit of the page that imports
+three.js kept the loop 92 ms against 42 (the page settled as soon for both). Without a JIT, three.js four times
+faster on V8.
 ## The lifetime model
 
 A native object is ordinary C++. Its JS object (the wrapper) is bound to a **cell**, a small object of the C++

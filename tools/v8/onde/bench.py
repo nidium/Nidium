@@ -10,7 +10,7 @@
 #   nav       each page from the records and back (nav.js)
 #   busy      12 seconds of a track playing, on the records (busy.js)
 #   busymix   the same on the page of the turntable (three.js on WebGPU)
-#   all       load 8 times, nav twice, busy and busymix once: what the table of V8_PORT.md was made of
+#   all       load 8 times, nav twice, busy and busymix once: what the comparison of notes/bindings.md was made of
 #
 # VAR=value are variables for nidium (NIDIUM_NO_JIT=1, NIDIUM_V8_FLAGS=...); their runs go to
 # out/<engine>-<scenario>-<VAR...>.jsonl.
