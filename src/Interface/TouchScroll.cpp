@@ -97,6 +97,7 @@ void TouchScroll::finger(Finger what, uint64_t id, double x, double y)
 
         m_State  = m_Swallow ? kCaught : kPressed;
         m_Finger = id;
+        m_Pan    = kPan_Both;
         m_StartX = m_LastX = x;
         m_StartY = m_LastY = y;
         m_Samples.clear();
@@ -155,6 +156,13 @@ void TouchScroll::begin(double x, double y)
     }
 
     m_Vertical = fabs(y - m_StartY) >= fabs(x - m_StartX);
+
+    /* Along an axis the application doesn't let scroll (touch-action) : the gesture is its own */
+    if ((m_Vertical && m_Pan == kPan_Horizontal)
+        || (!m_Vertical && m_Pan == kPan_Vertical)) {
+        m_State = kDragging;
+        return;
+    }
 
     ctx->getInputHandler()->setCurrentScrollHandler(nullptr);
     this->send(m_Vertical ? 0 : m_StartX - x, m_Vertical ? m_StartY - y : 0, InputEvent::kScrollState_start,

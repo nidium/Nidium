@@ -372,7 +372,7 @@ void JSWindow::textEdit(const char *data, int start, int length)
     }
 }
 
-bool JSWindow::finger(int phase, int id, float x, float y)
+bool JSWindow::finger(int phase, int id, float x, float y, int *pan)
 {
     static const char *phases[] = { "start", "move", "end", "cancel" };
     v8::Local<v8::Object> obje = JSEvents::CreateEventObject(m_Cx);
@@ -391,6 +391,18 @@ bool JSWindow::finger(int phase, int id, float x, float y)
     v8::Local<v8::Value> evVal = obj.jsval();
 
     this->fireJSEvent("finger", evVal);
+
+    /* What the finger may scroll (touch-action : pan-x, pan-y), set on the event by the document */
+    v8::Local<v8::Value> axis;
+
+    if (pan && JSUtils::GetProperty(m_Cx, obje, "pan", &axis)
+        && axis->IsString()) {
+        JSAutoByteString value(m_Cx, axis.As<v8::String>());
+
+        *pan = value.ptr() && strcmp(value.ptr(), "x") == 0   ? 1
+               : value.ptr() && strcmp(value.ptr(), "y") == 0 ? 2
+                                                              : 0;
+    }
 
     v8::Local<v8::Value> prevented;
 

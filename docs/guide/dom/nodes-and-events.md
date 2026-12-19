@@ -106,12 +106,16 @@ While the button is held the mouse is the window's: its moves and its release st
 window, with the place they have (`clientX` is then negative, or larger than the window). A scroll bar that is
 dragged goes on the same way.
 
-Three things differ from a browser:
+Two things differ from a browser:
 
 - **The modifier keys are always false** on the events of the mouse. If a click depends on Shift, follow it with
   `keydown` and `keyup`.
 - **Canceling `wheel` doesn't stop the scrolling**: nidium scrolls the boxes itself.
-- There is no drag and drop, and no `setPointerCapture()`.
+- There is no drag and drop.
+
+`element.setPointerCapture(event.pointerId)` (in a `pointerdown`) sends the pointer events of that pointer to the
+element wherever the pointer goes, until it's lifted or `releasePointerCapture()`: a slider, a knob, what is dragged.
+`gotpointercapture` and `lostpointercapture` tell it.
 
 See [`MouseEvent`](../../api/dom/mouseevent.md).
 
@@ -127,7 +131,10 @@ tap, as in a browser.
 - A finger that drags what scrolls scrolls it: its pointer gets `pointercancel` (nothing is clicked), its touch
   events go on.
 - `preventDefault()` on `touchstart` keeps the finger: it scrolls nothing, and makes no mouse. On `touchmove`, it
-  keeps it from scrolling. `touch-action: none` does the same for an element (a canvas that is drawn on, a slider).
+  keeps it from scrolling. `touch-action: none` does the same for an element (a canvas that is drawn on, a slider),
+  and `pan-x` or `pan-y` lets it scroll along that axis only: a finger that goes along the other one drags, and
+  its pointer events go on (a carousel that swipes sideways in a list that scrolls up and down). The element's
+  value and the ones of its parents count together, as in browsers.
 - A finger that stays down half a second without moving fires `contextmenu`, and its release clicks nothing (not in
   a text field, where the system shows its magnifier).
 - A finger that comes down on what still scrolls stops it, and presses nothing.

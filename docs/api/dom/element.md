@@ -349,3 +349,17 @@ scrollBy(options: { left?: number, top?: number }): void
 ```
 
 Scrolls from where it is.
+
+### setPointerCapture()
+
+```ts
+setPointerCapture(pointerId: number): void
+releasePointerCapture(pointerId: number): void
+hasPointerCapture(pointerId: number): boolean
+```
+
+The pointer events of `pointerId` go to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released: `gotpointercapture` and `lostpointercapture` are fired. The mouse is only captured while a button is down. Throws a `NotFoundError` for a pointer that isn't there.
+
+```js
+knob.addEventListener("pointerdown", (event) => knob.setPointerCapture(event.pointerId));
+```

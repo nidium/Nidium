@@ -826,6 +826,8 @@ class Display {
         this.buttons = 0;
         /* The fingers that are down (finger()) : id -> {id, pointerId, target, x, y, primary, cancelled} */
         this.fingers = new Map();
+        /* setPointerCapture() : pointerId -> the element its pointer events go to */
+        this.captures = new Map();
         this.clicks = 0;
         this.lastClick = 0;
         /* Where the last press was */
@@ -2672,12 +2674,19 @@ class Display {
                 this.firePointer(finger, "pointerleave", false, false);
             }
 
+            this.releaseCapture(null, finger.pointerId);
             this.fingers.delete(id);
         }
 
         const allowed = this.fireTouch(finger, { start: "touchstart", move: "touchmove", end: "touchend", cancel: "touchcancel" }[phase]);
+        /* What it may scroll (touch-action) : nothing, or along one axis only (native.pan) */
+        const action = phase === "start" ? this.touchActionOf(finger.target) : "";
 
-        return !allowed || (phase === "start" && this.touchActionNone(finger.target));
+        if (action === "x" || action === "y") {
+            native.pan = action;
+        }
+
+        return !allowed || action === "none";
     }
 
     /* A finger stayed down without moving : "contextmenu" ; what its release would click isn't */
@@ -2711,8 +2720,9 @@ class Display {
 
     firePointer(finger, type, down, bubbles = true) {
         const native = { x: finger.x, y: finger.y };
+        const target = this.capturedBy(finger.pointerId) || (finger.target.isConnected ? finger.target : this.doc.documentElement);
 
-        return this.fire(finger.target.isConnected ? finger.target : this.doc.documentElement, type, native, {
+        return this.fire(target, type, native, {
             bubbles, cancelable: type !== "pointercancel" && type !== "pointerleave",
             pointerId: finger.pointerId, pointerType: "touch", isPrimary: finger.primary,
             button: type === "pointermove" ? -1 : 0, buttons: down ? 1 : 0,
@@ -2734,19 +2744,121 @@ class Display {
         }));
     }
 
-    /* What a finger came down on says it scrolls nothing (touch-action: none, on it or around it) */
-    touchActionNone(element) {
+    /*
+        What a finger that came down on |element| may scroll (touch-action, on it and around it, as browsers
+        intersect them) : "none", "x" (pan-x, pan-left, pan-right), "y" (pan-y, pan-up, pan-down), or ""
+        for both. manipulation and pinch-zoom are both : nidium doesn't zoom.
+    */
+    touchActionOf(element) {
+        let x = true, y = true;
+
         for (let node = element; node !== null && node[s_NodeType] === ELEMENT_NODE; node = node[s_Parent]) {
             const native = node[s_Display];
             const action = native === undefined ? "" : native.computed("touch-action");
 
             if (action === "none") {
+                return "none";
+            }
+
+            if (action === "" || action === "auto" || action === "manipulation") {
+                continue;
+            }
+
+            const words = action.split(/\s+/);
+
+            if (!words.some((word) => word.startsWith("pan-x") || word === "pan-left" || word === "pan-right")) {
+                x = false;
+            }
+
+            if (!words.some((word) => word.startsWith("pan-y") || word === "pan-up" || word === "pan-down")) {
+                y = false;
+            }
+        }
+
+        return x && y ? "" : x ? "x" : y ? "y" : "none";
+    }
+
+    /* {{{ Pointer capture */
+    /* The element pointer |pointerId| is captured by, if it's still in the document */
+    capturedBy(pointerId) {
+        const element = this.captures.get(pointerId);
+
+        return element !== undefined && element.isConnected ? element : null;
+    }
+
+    /* Whether |pointerId| is a pointer now : a finger that is down, or the mouse */
+    pointerActive(pointerId) {
+        for (const finger of this.fingers.values()) {
+            if (finger.pointerId === pointerId) {
                 return true;
             }
         }
 
-        return false;
+        return pointerId === 1 && this.fingers.size === 0;
     }
+
+    firePointerCapture(type, element, pointerId) {
+        const touch = this.fingers.size > 0;
+
+        events.fire(element, new PointerEvent(type, {
+            bubbles: true, composed: true, pointerId, pointerType: touch ? "touch" : "mouse",
+            isPrimary: !touch || [...this.fingers.values()].some((one) => one.pointerId === pointerId && one.primary)
+        }));
+    }
+
+    /* element.setPointerCapture() : its pointer events go to |element| until it's released or lifted */
+    setCapture(element, pointerId) {
+        pointerId = Number(pointerId);
+
+        if (!this.pointerActive(pointerId)) {
+            throw new globalThis.DOMException(`setPointerCapture : ${pointerId} isn't an active pointer`, "NotFoundError");
+        }
+
+        if (!element.isConnected) {
+            throw new globalThis.DOMException("setPointerCapture : the element isn't in the document", "InvalidStateError");
+        }
+
+        /* The mouse is only captured while a button is down */
+        if (this.fingers.size === 0 && this.buttons === 0) {
+            return;
+        }
+
+        const before = this.captures.get(pointerId);
+
+        if (before === element) {
+            return;
+        }
+
+        this.captures.set(pointerId, element);
+
+        if (before !== undefined && before.isConnected) {
+            this.firePointerCapture("lostpointercapture", before, pointerId);
+        }
+
+        this.firePointerCapture("gotpointercapture", element, pointerId);
+    }
+
+    /* element.releasePointerCapture(), or the pointer that is lifted (|element| null : whoever has it) */
+    releaseCapture(element, pointerId) {
+        pointerId = Number(pointerId);
+
+        if (element !== null && !this.pointerActive(pointerId)) {
+            throw new globalThis.DOMException(`releasePointerCapture : ${pointerId} isn't an active pointer`, "NotFoundError");
+        }
+
+        const captured = this.captures.get(pointerId);
+
+        if (captured === undefined || (element !== null && captured !== element)) {
+            return;
+        }
+
+        this.captures.delete(pointerId);
+
+        if (captured.isConnected) {
+            this.firePointerCapture("lostpointercapture", captured, pointerId);
+        }
+    }
+    /* }}} */
     /* }}} */
 
     /* {{{ Mouse */
@@ -2908,7 +3020,7 @@ class Display {
 
         switch (type) {
             case "mousemove":
-                this.fire(target, "pointermove", native);
+                this.fire(this.capturedBy(1) || target, "pointermove", native);
                 this.fire(target, "mousemove", native);
 
                 if (this.selecting !== null) {
@@ -2970,7 +3082,13 @@ class Display {
                     this.cancelPointer();
                 }
 
-                this.fire(target, cancelled ? "pointercancel" : "pointerup", native, { button, detail: this.clicks });
+                this.fire(this.capturedBy(1) || target, cancelled ? "pointercancel" : "pointerup", native,
+                          { button, detail: this.clicks });
+
+                if (this.buttons === 0) {
+                    this.releaseCapture(null, 1);
+                }
+
                 this.fire(target, "mouseup", native, { button, detail: this.clicks });
 
                 /* A finger that leaves isn't a mouse that stays where it is : there is no pointer anymore */
@@ -3130,6 +3248,28 @@ function defineScrolling() {
             writable: true, enumerable: true, configurable: true
         },
         scroll: { value: scrollTo, writable: true, enumerable: true, configurable: true },
+        setPointerCapture: {
+            value: function setPointerCapture(pointerId) {
+                if (main !== null) {
+                    main.setCapture(this, pointerId);
+                }
+            },
+            writable: true, enumerable: true, configurable: true
+        },
+        releasePointerCapture: {
+            value: function releasePointerCapture(pointerId) {
+                if (main !== null) {
+                    main.releaseCapture(this, pointerId);
+                }
+            },
+            writable: true, enumerable: true, configurable: true
+        },
+        hasPointerCapture: {
+            value: function hasPointerCapture(pointerId) {
+                return main !== null && main.capturedBy(Number(pointerId)) === this;
+            },
+            writable: true, enumerable: true, configurable: true
+        },
         scrollBy: {
             value: function scrollBy(...args) {
                 const box = scrollerOf(this);

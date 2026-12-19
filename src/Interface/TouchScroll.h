@@ -102,6 +102,17 @@ public:
             m_State = kDragging;
         }
     }
+    /*
+        What finger |id| may scroll (touch-action: pan-x, pan-y) : a gesture along the other axis is the
+        application's (a drag), as a kept finger is. Told when it comes down.
+    */
+    enum Pan { kPan_Both, kPan_Horizontal, kPan_Vertical };
+    void pan(uint64_t id, Pan pan)
+    {
+        if (m_Finger == id) {
+            m_Pan = pan;
+        }
+    }
 
 private:
     enum State {
@@ -135,8 +146,9 @@ private:
     /* Where the finger came down (what the gesture is about), and where it was last */
     double m_StartX = 0, m_StartY = 0;
     double m_LastX = 0, m_LastY = 0;
-    /* The axis the gesture scrolls along, chosen when it starts */
+    /* The axis the gesture scrolls along, chosen when it starts, and the ones the application lets it */
     bool m_Vertical = true;
+    Pan m_Pan       = kPan_Both;
     /* The gestures that had been given what they scroll when this one was started, and the frames that had run */
     uint64_t m_AskedAt    = 0;
     uint64_t m_AskedFrame = 0;

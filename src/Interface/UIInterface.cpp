@@ -188,9 +188,11 @@ void UIInterface::finger(int phase, uint64_t id, float x, float y)
 
     /* The application gets every finger, and may keep it (its touchstart or touchmove prevented, touch-action) */
     bool kept = false;
+    int pan   = 0;
 
     if (JSWindow *window = this->eventWindow()) {
-        kept = window->finger(phase, number, x, y - NIDIUM_TITLEBAR_HEIGHT);
+        kept = window->finger(phase, number, x, y - NIDIUM_TITLEBAR_HEIGHT,
+                              &pan);
     }
 
     if (phase == TouchScroll::kUp || phase == TouchScroll::kCancel) {
@@ -275,6 +277,9 @@ void UIInterface::finger(int phase, uint64_t id, float x, float y)
 
     if (kept) {
         m_TouchScroll.hold(id);
+    } else if (pan != 0) {
+        m_TouchScroll.pan(id, pan == 1 ? TouchScroll::kPan_Horizontal
+                                       : TouchScroll::kPan_Vertical);
     }
 }
 

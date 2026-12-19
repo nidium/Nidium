@@ -318,6 +318,80 @@ window.addEventListener("load", async () => {
         await draw();
         check("a finger scrolls", scroller.scrollTop > 20, true);
         check("its pointer is cancelled, its touches go on", moved.includes("pointercancel") && moved.includes("touchmove"), true);
+
+        /* touch-action along one axis : a finger that goes along the other one drags, its pointer goes on */
+        const upwards = async () => {
+            window.touch("start", 1, 100, 200);
+
+            for (let y = 190; y >= 140; y -= 10) {
+                window.touch("move", 1, 100, y);
+                await draw();
+            }
+
+            window.touch("end", 1, 100, 140);
+            await draw();
+        };
+        const panMoves = [];
+        const countMove = (event) => panMoves.push(event.type);
+
+        /* (A finger that comes down stops what the one before threw) */
+        window.touch("start", 1, 100, 200);
+        window.touch("end", 1, 100, 200);
+        await draw();
+        scroller.addEventListener("pointermove", countMove);
+        scroller.scrollTop = 0;
+        scroller.style.touchAction = "pan-x";
+        moved.length = 0;
+        await draw();
+        await upwards();
+        check("touch-action: pan-x, a finger that goes up scrolls nothing", scroller.scrollTop, 0);
+        check("its pointer goes on", !moved.includes("pointercancel") && panMoves.length > 3, true);
+        scroller.style.touchAction = "pan-y";
+        await draw();
+        await upwards();
+        check("touch-action: pan-y, it scrolls", scroller.scrollTop > 20, true);
+        scroller.style.touchAction = "";
+        scroller.removeEventListener("pointermove", countMove);
+        /* }}} */
+
+        /* {{{ setPointerCapture() : the pointer events go to what captured it, until it's let go */
+        const captured = [];
+        const capture = (event) => button.setPointerCapture(event.pointerId);
+        const note = (event) => captured.push(`${event.type}:${event.target === button ? "btn" : "other"}`);
+        const noted = ["gotpointercapture", "lostpointercapture", "pointermove", "pointerup"];
+
+        mouse("mousemove", 50, 25);
+        await draw();
+        button.addEventListener("pointerdown", capture);
+
+        for (const kind of noted) {
+            document.addEventListener(kind, note);
+        }
+
+        mouse("mousedown", 50, 25);
+        mouse("mousemove", 300, 300);
+        const held = button.hasPointerCapture(1);
+
+        mouse("mouseup", 300, 300);
+        await draw();
+        check("a captured pointer", `${held} ${captured.join(" ")}`,
+              "true gotpointercapture:btn pointermove:btn pointerup:btn lostpointercapture:btn");
+        check("let go once the button is up", button.hasPointerCapture(1), false);
+
+        let refused = "";
+
+        try {
+            button.setPointerCapture(42);
+        } catch (error) {
+            refused = error.name;
+        }
+
+        check("a pointer that isn't there", refused, "NotFoundError");
+        button.removeEventListener("pointerdown", capture);
+
+        for (const kind of noted) {
+            document.removeEventListener(kind, note);
+        }
         /* }}} */
         mouse("mousemove", 300, 25);
         scroller.scrollTop = 0;

@@ -91,7 +91,8 @@ public:
         A finger of a touch screen : the "finger" event, { phase ("start", "move", "end",
         "cancel"), id (from 1), x, y }. True when the application kept it (preventDefault())
     */
-    bool finger(int phase, int id, float x, float y);
+    /* True when the application keeps the finger ; |pan| : what it may scroll (0 both, 1 horizontally, 2 vertically) */
+    bool finger(int phase, int id, float x, float y, int *pan = nullptr);
     void keyupdown(int keycode, int mod, int state, int repeat, int location);
 
     void onKeyUpDown(int keyCode, int location, int mod, bool repeat, bool isUpKey);
