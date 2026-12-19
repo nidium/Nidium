@@ -138,6 +138,8 @@ tap, as in a browser.
 - A finger that stays down half a second without moving fires `contextmenu`, and its release clicks nothing (not in
   a text field, where the system shows its magnifier).
 - A finger that comes down on what still scrolls stops it, and presses nothing.
+- A finger gives the focus when it's lifted from a tap, as on the phones, not when it comes down: one that scrolls
+  doesn't focus the field it started on, nor takes the focus (and the keyboard) from the field typed in.
 
 ```js
 const fingers = new Map();

@@ -74,6 +74,11 @@ anymore).
   trackpad isn't one (`SDL_TOUCH_DEVICE_DIRECT`). The event may also say along which axis alone the finger may
   scroll (`pan`, `"x"` or `"y"`: `touch-action` `pan-x`, `pan-y`, intersected up the parents, `touchActionOf()`;
   2026-12-19): `TouchScroll::pan()`, and a gesture along the other axis is a drag, as a kept finger is.
+  The focus of a finger is given at its release (2026-12-19): its `mousedown` comes when it lands, but the DOM keeps
+  what it pressed (`Display.tapped`) and calls `press()` (the focus, the caret, or the blur of the field typed in)
+  at the `mouseup` of a tap, before the `click`; not when the press was cancelled (it scrolled) or was long. As
+  on iOS: a scroll that starts on a field doesn't focus it, nor closes the keyboard. A finger doesn't select
+  by dragging in a field that isn't focused (the system's handles do once it is).
   `setPointerCapture()` is the DOM's alone (`Display.captures`): the pointer events of that pointer go to the element
   until its finger is lifted, or the buttons of the mouse are up. A finger has no cursor either: the one of the
   mouse is hidden from the first event of a finger until a mouse moves (`UIInterface::pointedBy()`; a move that

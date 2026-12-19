@@ -844,6 +844,8 @@ class Display {
 
         /* Text fields : the one whose text the mouse selects, and the caret, which blinks */
         this.selecting = null;
+        /* What a finger came down on, which it focuses if it lifts from a tap ("mousedown") */
+        this.tapped = null;
         this.caretOn = true;
         this.blinker = null;
         this.windowActive = true;
@@ -3059,7 +3061,16 @@ class Display {
                 focusing.usingKeyboard(false);
 
                 if (this.fire(target, "mousedown", native, { button, detail: this.clicks }) && button == 0) {
-                    this.press(target, native);
+                    if (native.touch) {
+                        /*
+                            A finger gives the focus when it's lifted from a tap, as on the phones : one that
+                            scrolls neither focuses the field it came down on nor takes the focus (and the
+                            keyboard) from the one typed in
+                        */
+                        this.tapped = target;
+                    } else {
+                        this.press(target, native);
+                    }
                 }
                 break;
             }
@@ -3076,10 +3087,19 @@ class Display {
                     let go and nothing is clicked. "pointercancel" is what the web says then.
                 */
                 const cancelled = Boolean(native.cancelled);
+                const tapped = this.tapped;
+
+                this.tapped = null;
 
                 if (cancelled && native.touch) {
                     /* What the finger pressed scrolls instead : its pointer is cancelled, its touch goes on */
                     this.cancelPointer();
+                }
+
+                /* The tap of a finger (see "mousedown") : the focus, before the click, as the phones give it */
+                if (!cancelled && this.pressedLong !== true && tapped !== null && tapped.isConnected) {
+                    this.press(tapped, native);
+                    this.selecting = null;
                 }
 
                 this.fire(this.capturedBy(1) || target, cancelled ? "pointercancel" : "pointerup", native,

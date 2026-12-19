@@ -18,7 +18,7 @@ doesn't always make ninja configure again there (the times of the files through 
 `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
 the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
 `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-is 127.0.0.1. Expected (2026-12-19, V8): the 198 server tests, 407 of the 416 frontend ones
+is 127.0.0.1. Expected (2026-12-19, V8): the 199 server tests, 409 of the 418 frontend ones
 (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
 `wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 212 of 217 for `display`. On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 

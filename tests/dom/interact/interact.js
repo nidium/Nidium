@@ -352,6 +352,45 @@ window.addEventListener("load", async () => {
         check("touch-action: pan-y, it scrolls", scroller.scrollTop > 20, true);
         scroller.style.touchAction = "";
         scroller.removeEventListener("pointermove", countMove);
+
+        /* A finger gives the focus when it lifts from a tap : one that scrolls from a field doesn't focus it */
+        const inner = document.createElement("input");
+
+        inner.style.cssText = "display: block; width: 150px; height: 40px; border: 0; padding: 0; margin: 0;";
+        scroller.insertBefore(inner, scroller.children[1]);
+        window.touch("start", 1, 100, 200);
+        window.touch("end", 1, 100, 200);
+        scroller.scrollTop = 0;
+        await draw();
+        await upwards();
+        check("a finger that scrolls from a field doesn't focus it", `${scroller.scrollTop > 20} ${document.activeElement === inner}`, "true false");
+        window.touch("start", 1, 100, 200);
+        window.touch("end", 1, 100, 200);
+        scroller.scrollTop = 0;
+        await draw();
+        window.touch("start", 1, 100, 200);
+        await draw();
+        check("nor does one that comes down on it", document.activeElement === inner, false);
+        window.touch("end", 1, 100, 200);
+        await draw();
+        check("a tap does", document.activeElement === inner, true);
+        scroller.scrollTop = 0;
+        await draw();
+        window.touch("start", 1, 100, 225);
+
+        for (let y = 215; y >= 165; y -= 10) {
+            window.touch("move", 1, 100, y);
+            await draw();
+        }
+
+        window.touch("end", 1, 100, 165);
+        await draw();
+        check("a finger that scrolls elsewhere leaves the focus where it is", `${scroller.scrollTop > 20} ${document.activeElement === inner}`, "true true");
+        inner.remove();
+        window.touch("start", 1, 100, 200);
+        window.touch("end", 1, 100, 200);
+        scroller.scrollTop = 0;
+        await draw();
         /* }}} */
 
         /* {{{ setPointerCapture() : the pointer events go to what captured it, until it's let go */
