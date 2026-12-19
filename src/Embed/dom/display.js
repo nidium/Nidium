@@ -1282,8 +1282,13 @@ class Display {
             this.height = height;
             this.dirty = true;
 
+            /*
+                Also at the first layout : a list made before it (by a script of the page) has the answer of the
+                size of the NML, and the window can have another one (a phone, a window resized at the start)
+            */
+            sheets.updateMediaQueryLists();
+
             if (!first) {
-                sheets.updateMediaQueryLists();
                 events.fire(globalThis, new events.Event("resize"));
 
                 /* The keyboard of a phone came and the window is shorter : the field typed in stays seen */

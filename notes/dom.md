@@ -74,7 +74,9 @@ count isn't a goal). Ask before adding what no target application uses.
   `<style>` and `<link>` (`CSSStyleSheet`: `disabled`, `media`, `ownerNode`, `href`, `replaceSync()` for the
   ones a script makes; no `cssRules` nor `insertRule()`, on purpose), `document.styleSheets` and
   `adoptedStyleSheets`, `getComputedStyle()`, `matchMedia()` and `CSS.supports()`, which ask the display
-  tree (`setDisplay()`). Its `DocumentStyles` is the observer of a document: it tells who displays it (its
+  tree (`setDisplay()`). The lists of `matchMedia()` are checked again at each size of the window, the first
+  layout included (2026-12-19): a list made by a script before it answered for the size of the NML, and a phone
+  (or a window resized at its start) has another one, with no `change` until then. Its `DocumentStyles` is the observer of a document: it tells who displays it (its
   listener, the `Display`) what the document is told, and that the sheets changed. Each sheet has a version
   (`changed()`: its text, its media, `disabled`); `Display.sync()` keeps the ones the tree has that are still
   there in the same order (`givenSheets`: sheet, version, number), removes the others and adds the new ones
