@@ -1,15 +1,15 @@
 ---
 title: C++ to JavaScript Binding
-description: "Binding between javascript en nidium"
+description: "Exposing C++ classes to JavaScript - nidium"
 ---
 
 # C++ to JavaScript Binding
 
 ## Basic concept
 
-`ClassMapper<T>` is a class template built in nidium that helps creating mapping between C++ classes and exposed Javascript classes.  
-
-It provides a way to map constructor, methods, getter and setter in a 1:1 manner between the two world.  
+`ClassMapper<T>` is a class template of nidium that exposes a C++ class to JavaScript, over V8: its constructor,
+methods, getters and setters map one to one to the ones of a JavaScript class. Include `Binding/ClassMapper.h`
+(it includes `Binding/JSApi.h`, never `<v8.h>` alone).
 
 ### Example
 
@@ -54,11 +54,12 @@ void MyClass::RegisterObject(v8::Isolate *cx)
 }
 
 /**
-    Called during a JS "var obj = new MyClass(param) call"
-    Returning nullptr trigger a JS exception
-    
-    @param args  A list of arguments provided to the contructor
-    @param obj   The JSObject corresponding to the instance
+    Called during a JS "var obj = new MyClass(param)" call.
+    Returning nullptr makes no object : the constructor threw
+    (JSUtils::ReportError())
+
+    @param args  A list of arguments provided to the constructor
+    @param obj   The JS object of the instance
 */
 MyClass *MyClass::Constructor(v8::Isolate *cx, JSCallArgs &args,
     v8::Local<v8::Object> obj)
@@ -70,8 +71,10 @@ MyClass *MyClass::Constructor(v8::Isolate *cx, JSCallArgs &args,
 }
 
 /**
-    Called during a JS "obj.myMethod(param)" call
-    Returning nullptr trigger a JS exception
+    Called during a JS "obj.myMethod(param)" call.
+    Returns false when it threw (JSUtils::ReportError(), or a call into JS
+    that threw) : a method that returns false without throwing gives
+    undefined to the script, and stops the process in a debug build.
 
     @param args  A list of arguments provided to method call
                  Return value is set via args.rval().setXXX()
@@ -95,7 +98,7 @@ bool MyClass::JS_myMethod(v8::Isolate *cx, JSCallArgs &args)
     args.rval().setBoolean(true);
 
     /*
-        No Exception
+        No exception
     */
     return true;
 }
@@ -182,14 +185,14 @@ JSFunctionSpec *MyClass::ListMethods()
 | Parameter | Argument |
 |---|---|
 | `bool`, `int32_t`, `uint32_t`, `uint16_t`, `int64_t`, `float`, `double` | converted like JavaScript does (`"12"` is 12) |
-| `v8::Local<v8::String>`, `v8::Local<v8::Object>`, `v8::Local<v8::Value>` | the value, rooted during the call |
+| `v8::Local<v8::String>`, `v8::Local<v8::Object>`, `v8::Local<v8::Value>` | the value, a handle of the call |
 | `MyClass &` | the native object of an instance of the class, "Invalid argument" for anything else |
 | `MyClass *` | the same, null for `null` and `undefined` |
 | `std::optional<T>` | an argument that can be left out, after the required ones |
 | `v8::Isolate *` (first) | the context, not an argument |
 
-The method returns nothing, a `bool`, a number, a `JSObject *`, a `JSString *` or a `v8::Local<v8::Value>`. A null object or
-string is `null` for the script, unless the method left an exception pending: the call then fails. A method that
+The method returns nothing, a `bool`, a number, or a `v8::Local<>` of an object, a string or a value. An empty object
+or string is `null` for the script, unless the method threw: the exception then goes to the caller. A method that
 reports its own errors keeps the `v8::Isolate *cx, JSCallArgs &args` signature, and converts its arguments with
 `ConvertArgs()`, which also picks the conversion from the type of each variable:
 
@@ -208,11 +211,14 @@ bool MyClass::JS_myMethod(v8::Isolate *cx, JSCallArgs &args)
 }
 ```
 
-## GC Rooting and object lifetime
+## Object lifetime
 
-ClassMapper provides two different ways to handle the lifetime of instantiated objects.  
+ClassMapper provides two different ways to handle the lifetime of instantiated objects.
 
-The default behavior is to let the JS garbage collector handles the destruction of the object. That is, when the object become unreachable from the JS code, the JS engine will finalize the underlying `JSObject` and ClassMapper will `delete` the C++ instance.  
+The default behavior is to let the garbage collector of V8 handle it: when the JS object becomes unreachable, it's
+collected, and ClassMapper `delete`s the C++ instance (when the collector sweeps, in any order: a destructor uses no
+JavaScript and no other native object). What a native object keeps of JavaScript, and of other native objects, is
+in [Handles and lifetime](rooting.md).
 
 ### Example of GC controlled lifetime
 
@@ -242,8 +248,8 @@ MyClass *MyClass::Constructor(v8::Isolate *cx, JSCallArgs &args,
 {
     MyClass *myclass = new MyClass();
     myclass->root(); // Tells the JS engine to keep a
-                     // reference to the underlying JSObject.
-    return myclass();
+                     // reference to its JS object.
+    return myclass;
 }
 ```
 
@@ -253,8 +259,8 @@ function foobar()
     var x = new MyClass("hello");
 
     // After foobar() has returned, |x| becomes unreachable to the JavaScript code.
-    // However, |x| was internally maked as
-    // reachable by calling |myclass->root()| meanings 
+    // However, |x| was marked as reachable
+    // by calling |myclass->root()|, meaning
     // it's still reachable by C++
 }
 
@@ -307,15 +313,15 @@ MyClass *myclass = new MyClass();
 v8::Local<v8::Object> jinstance = MyClass::CreateObject(m_Cx, myclass);
 ```
 
-## Relationship between `JSObject` and C++ instance
+## Relationship between the JS object and the C++ instance
 
-Because `ClassMapper<T>` maps a JS Class to a C++ Class, there is a close relationship between a `JSObject` and its C++ mapped object.
+Because `ClassMapper<T>` maps a JS class to a C++ class, each JS object of the class has its C++ object, and the other
+way round.
 
-You can easily retrieve a `JSObject` from a `ClassMapper<T>` instance and Vice versa.
+### Get a C++ object from a JS object
 
-### Get a C++ object from a JSObject
-
-`ClassMapper<T>::GetInstance(v8::Local<v8::Object>)` returns the mapped C++ object if existing. Otherwise returns `nullptr`
+`ClassMapper<T>::GetInstance(v8::Local<v8::Object>)` returns the mapped C++ object if existing, `nullptr` for an object
+of another class (or one a native module wrapped itself).
 
 ```cpp
 MyClass *myclass = MyClass::GetInstance(a_js_object);
@@ -324,28 +330,30 @@ if (myclass != nullptr) {
 }
 ```
 
-### Get a JSObject from a C++ object
+### Get a JS object from a C++ object
 
 ```cpp
 v8::Local<v8::Object> my_js_object = myclass->getJSObject();
 ```
 
-## Custom JSClass flags and properties
+It's empty once the JS object was collected, before the destructor runs: code that isn't called from JavaScript (a
+message of another thread, a callback of the event loop) checks it.
 
-A default `JSClass *` is created per ClassMapper<T> variant (but has the same address for different instance of the same variant).  
+## Slots
 
-It's possible to pass over custom flags (`.flags` field of `struct JSClass`) via `ClassMapper<T>::ExposeClass` third argument.
+An object can keep JavaScript values with it, in slots: their number is the third argument of `ExposeClass()`, and
+`JSUtils::GetSlot()` and `JSUtils::SetSlot()` read and write them.
 
 ```cpp
 void MyClass::RegisterObject(v8::Isolate *cx)
 {
-    MyClass::ExposeClass<1>(cx, "MyClass", JSCLASS_HAS_RESERVED_SLOTS(2));
+    MyClass::ExposeClass<1>(cx, "MyClass", NIDIUM_JSCLASS_HAS_SLOTS(2));
 }
+
+// later, |obj| being an object of MyClass
+JSUtils::SetSlot(obj, 0, value);
+v8::Local<v8::Value> kept = JSUtils::GetSlot(obj, 0);
 ```
 
-Please note that it's not possible to use `JSCLASS_HAS_PRIVATE` because it's internally used and reserved by ClassMapper.
-
-### Replacing the default JSClass entirely.
-
-It's possible to replace the default JSClass by setting the static method `static JSClass *GetJSClass();` on your Class.
-
+A class can also give its own `JSClass` (its name and its number of slots) with a static method
+`static JSClass *GetJSClass();`.

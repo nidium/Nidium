@@ -22,8 +22,6 @@ run(code: string | Stream, options?: {
   filename?: string
   /** The number of its first line in the errors */
   lineOffset?: number
-  /** Gives a `Debugger` to the sandbox. Default: false */
-  debugger?: boolean
 }): any
 ```
 

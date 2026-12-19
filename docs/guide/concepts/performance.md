@@ -224,8 +224,8 @@ See [WebGL](../graphics/webgl.md), [WebGPU](../graphics/webgpu.md).
   the frame never waits for the disk. `DB` (LevelDB) is synchronous: keep its values small.
 - `Thread`: each one has its own JS context; arguments and results are copied (structured clone), a round trip
   costs about 1.5 ms. Give it big chunks of work, not many small calls.
-- Timers have a minimum delay of about 8 ms (`setTimeout(fn, 0)` included): use `queueMicrotask()` or a promise to
-  run something right after the current code.
+- Timers have no minimum delay, but timers set by timers wait at least 4 ms from the fifth level, as in
+  browsers: use `queueMicrotask()` or a promise to run something right after the current code.
 - Writes made in a socket callback are corked into one packet (up to 64 kB); `res.end(body)` of the HTTP server is
   one write with a `Content-Length`.
 

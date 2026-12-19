@@ -40,8 +40,7 @@ Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Viet
 formatted in the language of the system, as for any language `Intl` doesn't know. `Intl.Segmenter` has no
 dictionary of the words of Chinese: its words are cut at each character.
 
-Differences for code written for nidium before 2026 (SpiderMonkey 45) and before December 2026 (SpiderMonkey 153):
-the Mozilla extensions are gone (`for each`, array comprehensions, `toSource()`...), there is no `require()` (see
+Differences for code written for older versions of nidium: the non-standard extensions of their engine are gone (`for each`, array comprehensions, `toSource()`...), there is no `require()` (see
 [Modules](#modules)), modules are always strict (`--strict`/`-s` makes the classic scripts strict too), a function
 inside an object given to a `Thread` throws (a function alone still goes), the text of the error messages and of
 `error.stack` is V8's, and native modules must be rebuilt against V8.
@@ -50,8 +49,8 @@ inside an object given to a `Thread` throws (a function alone still goes), the t
 
 | | |
 |---|---|
-| `setTimeout(fn, ms, ...args)` | returns a number. **At least 8 ms**: `setTimeout(fn, 0)` runs after about 8 ms |
-| `setInterval(fn, ms, ...args)` | at least 8 ms. An interval keeps its rhythm: the next run is scheduled from when it should have run, so it doesn't drift |
+| `setTimeout(fn, ms, ...args)` | returns a number. No minimum delay, as in browsers: from the fifth timer set by a timer (nested), at least 4 ms |
+| `setInterval(fn, ms, ...args)` | at least 1 ms, then 4 ms from its fifth run. An interval keeps its rhythm: the next run is scheduled from when it should have run, so it doesn't drift |
 | `clearTimeout(id)`, `clearInterval(id)` | the same function; ignores what isn't a timer id |
 | `setImmediate(fn, ...args)` | runs `fn` at the next turn of the loop. Returns `null`: it can't be cancelled (`clearImmediate` exists but has nothing to clear) |
 | `queueMicrotask(fn)` | runs `fn` when the current script or callback finishes, like a promise reaction |
@@ -229,9 +228,8 @@ sandbox.y;                                                  // 2
 
 `VM.run(code, options)`: `code` is a string (or a `Stream`); `options`: `scope` (an object whose properties are
 visible as variables, the globals stay visible), `sandbox` (an object that becomes the global of a new
-compartment: the globals of the application aren't visible, and what the code declares lands on the object),
-`filename` and `lineOffset` (for the messages and stack traces), `debugger` (sandbox only). Returns the value of
-the last expression. A sandbox isolates names, not resources: it's not a security boundary for hostile code.
+context: the globals of the application aren't visible, and what the code declares lands on the object),
+`filename` and `lineOffset` (for the messages and stack traces). Returns the value of the last expression. A sandbox isolates names, not resources: it's not a security boundary for hostile code.
 
 ## Native code
 
@@ -268,8 +266,8 @@ collector work more. Reuse arrays and objects in hot paths.
 
 ## Pitfalls
 
-- `setTimeout(fn, 0)` waits about 8 ms: use `queueMicrotask()` or a resolved promise to run "right after", and
-  `setImmediate()` for the next turn of the loop.
+- `setTimeout(fn, 0)` runs at the next turn of the loop, but a chain of timers that set the next one waits at
+  least 4 ms from the fifth: use `queueMicrotask()` or a resolved promise to run "right after".
 - `console.error()` writes on stdout, and objects print as `[object Object]`.
 - `TextDecoder` is UTF-8 only.
 - `OS`, `DB` and `VM` are modules (`import OS from "OS"`), not globals.

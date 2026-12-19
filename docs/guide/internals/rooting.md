@@ -77,6 +77,29 @@ weak: it reads as empty between the collection and the destructor, so code reach
 JavaScript (a message of another thread, a callback of the loop) checks it. Destructors run on the thread of the
 isolate, in any order: they use no JavaScript and no other native object.
 
+A native object that keeps others alive through plain C++ pointers (the nodes of a tree) traces them in its
+`jsTrace()`: their class sets `kTracedByOthers` (each object then has a traced handle of its own JS object), and the
+owner calls `child->traceInstance(trc)`. V8 marks while JavaScript runs and doesn't trace again an object it already
+traced, so a native that makes such a link calls `nativeLinked()` on the object whose `jsTrace()` follows it, after
+linking: otherwise a child only reachable through that new link can be collected while the tree still has it.
+Setting a `JSHeap` needs nothing: it tells V8 by itself.
+
+```cpp
+bool MyNode::JS_appendChild(v8::Isolate *cx, JSCallArgs &args)
+{
+    MyNode *child = args[0]->IsObject() ? MyNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
+
+    if (!child) {
+        return JSUtils::ReportError(cx, "appendChild: a node is expected");
+    }
+
+    m_Children.push_back(child);
+    this->nativeLinked();    // its jsTrace() reaches |child|
+
+    return true;
+}
+```
+
 ## Threads
 
 An isolate belongs to the thread that made it (the main one, a `Thread`, the thread of the audio). A handle of one
