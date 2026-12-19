@@ -416,13 +416,29 @@ public:
 
     /*
         What the window does while the keyboard of the screen comes or goes (window.keyboardResize) :
-        its height follows the keyboard at each frame, or changes once, when it starts to move
+        its height follows the keyboard at each frame, or changes once, when it starts to move, or
+        doesn't change (the keyboard is over the application, which knows where : keyboardRect)
     */
-    enum KeyboardResize
-    {
+    enum KeyboardResize {
         kKeyboardResize_Animated,
-        kKeyboardResize_Once
+        kKeyboardResize_Once,
+        kKeyboardResize_None
     };
+
+    /*
+        Where the keyboard of the screen goes, in the points of the window : x, y, width, height, all 0
+        when it isn't there (or floats, on an iPad), and how long it takes to get there, in seconds. Told
+        by the platform when the keyboard starts to move ; the application is told ("keyboardchange")
+    */
+    void setKeyboardRect(float x,
+                         float y,
+                         float width,
+                         float height,
+                         double duration);
+    const float *getKeyboardRect() const
+    {
+        return m_KeyboardRect;
+    }
     void setKeyboardResize(KeyboardResize mode)
     {
         m_KeyboardResize = mode;
@@ -430,6 +446,34 @@ public:
     KeyboardResize getKeyboardResize() const
     {
         return m_KeyboardResize;
+    }
+
+    /*
+        The bars of the system over the window, on a phone (window.statusBarText...) : the color of the
+        text of the status bar (dark for a light application, light for a dark one, or the one of the
+        appearance of the system), whether it's hidden, whether the indicator of home hides itself, and
+        whether a swipe from an edge goes to the application before the system (a game). The platform
+        that has them overrides setSystemBars() to apply them (iOS); nothing elsewhere.
+    */
+    enum StatusBarText {
+        kStatusBarText_Auto,
+        kStatusBarText_Dark,
+        kStatusBarText_Light
+    };
+    struct SystemBars
+    {
+        StatusBarText statusBarText = kStatusBarText_Auto;
+        bool statusBarHidden        = false;
+        bool homeIndicatorHidden    = false;
+        bool edgeGesturesDeferred   = false;
+    };
+    virtual void setSystemBars(const SystemBars &bars)
+    {
+        m_SystemBars = bars;
+    }
+    const SystemBars &getSystemBars() const
+    {
+        return m_SystemBars;
     }
 
     int getHeight() const
@@ -723,7 +767,9 @@ protected:
     */
     bool m_Suspended = false;
     float m_SafeArea[4] = { 0, 0, 0, 0 };
+    float m_KeyboardRect[4]         = { 0, 0, 0, 0 };
     KeyboardResize m_KeyboardResize = kKeyboardResize_Animated;
+    SystemBars m_SystemBars;
     bool m_Dark                     = false;
 
     std::atomic<uint64_t> m_DisplayTickTime{ 0 };

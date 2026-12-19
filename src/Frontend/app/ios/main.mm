@@ -40,6 +40,8 @@ using Nidium::Interface::UIKitUIInterface;
 @interface NidiumViewController : UIViewController
 @end
 
+static UIKitUIInterface *g_UI = nullptr;
+
 @implementation NidiumViewController
 
 - (void)loadView
@@ -61,6 +63,43 @@ using Nidium::Interface::UIKitUIInterface;
     return static_cast<UIInterfaceOrientationMask>(UIKitUIInterface::SupportedOrientations());
 }
 
+/* The bars of the system, as the application asked (window.statusBarText..., <statusbar>) */
+- (UIStatusBarStyle)preferredStatusBarStyle
+{
+    if (!g_UI) {
+        return UIStatusBarStyleDefault;
+    }
+
+    switch (g_UI->getSystemBars().statusBarText) {
+        case Nidium::Interface::UIInterface::kStatusBarText_Dark:
+            return UIStatusBarStyleDarkContent;
+        case Nidium::Interface::UIInterface::kStatusBarText_Light:
+            return UIStatusBarStyleLightContent;
+        default:
+            return UIStatusBarStyleDefault;
+    }
+}
+
+- (BOOL)prefersStatusBarHidden
+{
+    return g_UI && g_UI->getSystemBars().statusBarHidden;
+}
+
+- (UIStatusBarAnimation)preferredStatusBarUpdateAnimation
+{
+    return UIStatusBarAnimationFade;
+}
+
+- (BOOL)prefersHomeIndicatorAutoHidden
+{
+    return g_UI && g_UI->getSystemBars().homeIndicatorHidden;
+}
+
+- (UIRectEdge)preferredScreenEdgesDeferringSystemGestures
+{
+    return g_UI && g_UI->getSystemBars().edgeGesturesDeferred ? UIRectEdgeAll : UIRectEdgeNone;
+}
+
 @end
 // }}}
 
@@ -70,8 +109,6 @@ using Nidium::Interface::UIKitUIInterface;
     discarded (in the background) and connects again gets a new view, where the
     application goes on.
 */
-static UIKitUIInterface *g_UI = nullptr;
-
 /* The application, the first time a scene connects : it has a view to draw in */
 static void StartApplication(NidiumView *view, UIWindow *window)
 {

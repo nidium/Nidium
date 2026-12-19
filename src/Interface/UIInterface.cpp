@@ -648,6 +648,21 @@ void UIInterface::onNMLLoaded()
     if (this->m_Nml->getMetaTitleBarHidden()) {
         this->setTitleBarHidden(this->m_Nml->getMetaButtonsX(), this->m_Nml->getMetaButtonsY());
     }
+
+    /* The status bar of a phone (<statusbar>) */
+    const Frontend::NML::StatusBar statusBar = this->m_Nml->getMetaStatusBar();
+
+    if (statusBar != Frontend::NML::kStatusBar_Default) {
+        SystemBars bars = m_SystemBars;
+
+        bars.statusBarHidden = statusBar == Frontend::NML::kStatusBar_Hidden;
+        bars.statusBarText   = statusBar == Frontend::NML::kStatusBar_Dark
+                                   ? kStatusBarText_Dark
+                               : statusBar == Frontend::NML::kStatusBar_Light
+                                   ? kStatusBarText_Light
+                                   : kStatusBarText_Auto;
+        this->setSystemBars(bars);
+    }
 }
 
 void UIInterface::present()
@@ -758,6 +773,25 @@ void UIInterface::setSafeArea(float top, float right, float bottom, float left)
 
     if (m_NidiumCtx) {
         m_NidiumCtx->requestFrame();
+    }
+}
+
+void UIInterface::setKeyboardRect(float x,
+                                  float y,
+                                  float width,
+                                  float height,
+                                  double duration)
+{
+    const float rect[4] = { x, y, width, height };
+
+    if (memcmp(rect, m_KeyboardRect, sizeof(rect)) == 0) {
+        return;
+    }
+
+    memcpy(m_KeyboardRect, rect, sizeof(rect));
+
+    if (JSWindow *window = this->eventWindow()) {
+        window->keyboardChanged(m_KeyboardRect, duration);
     }
 }
 

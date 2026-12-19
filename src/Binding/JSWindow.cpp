@@ -192,6 +192,31 @@ void JSWindow::safeAreaChanged(const float *area)
     this->fireJSEvent("safeareachange", evVal);
 }
 
+/*
+    The "keyboardchange" event : where the keyboard of the screen goes (x, y, width, height in the points
+    of the window, 0 when it leaves) and in how long (duration, in seconds), when it starts to move
+*/
+void JSWindow::keyboardChanged(const float *rect, double duration)
+{
+    v8::Local<v8::Object> obje = JSEvents::CreateEventObject(m_Cx);
+
+    if (obje.IsEmpty()) {
+        return;
+    }
+
+    JSObjectBuilder obj(m_Cx, obje);
+
+    obj.set("x", static_cast<double>(rect[0]));
+    obj.set("y", static_cast<double>(rect[1]));
+    obj.set("width", static_cast<double>(rect[2]));
+    obj.set("height", static_cast<double>(rect[3]));
+    obj.set("duration", duration);
+
+    v8::Local<v8::Value> evVal = obj.jsval();
+
+    this->fireJSEvent("keyboardchange", evVal);
+}
+
 /* The "colorschemechange" event : { scheme : "light" or "dark" } */
 void JSWindow::colorSchemeChanged(bool dark)
 {
@@ -783,6 +808,32 @@ bool JSWindow::JSGetter_safeAreaInsets(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+/*
+    keyboardRect : where the keyboard of the screen is (or goes, while it moves), { x, y, width, height }
+    in the points of the window, all 0 when it isn't there. Zeros on a desktop.
+*/
+bool JSWindow::JSGetter_keyboardRect(v8::Isolate *cx, JSRval vp)
+{
+    const float *rect
+        = Context::GetObject<Frontend::Context>(cx)->getUI()->getKeyboardRect();
+    v8::Local<v8::Object> obje = JSUtils::NewObject(cx);
+
+    if (obje.IsEmpty()) {
+        return false;
+    }
+
+    JSObjectBuilder obj(cx, obje);
+
+    obj.set("x", static_cast<double>(rect[0]));
+    obj.set("y", static_cast<double>(rect[1]));
+    obj.set("width", static_cast<double>(rect[2]));
+    obj.set("height", static_cast<double>(rect[3]));
+
+    vp.set(obj.jsval());
+
+    return true;
+}
+
 /* colorScheme : "dark" when the system is (its appearance), "light" otherwise */
 bool JSWindow::JSGetter_colorScheme(v8::Isolate *cx, JSRval vp)
 {
@@ -927,14 +978,17 @@ bool JSWindow::JSGetter_title(v8::Isolate *cx,
 
 /*
     keyboardResize : what the window does while the keyboard of the screen comes or goes (a phone) :
-    "animated" (its height follows the keyboard at each frame) or "once" (it changes when the
-    keyboard starts to move)
+    "animated" (its height follows the keyboard at each frame), "once" (it changes when the
+    keyboard starts to move) or "none" (it doesn't : the keyboard is over it, keyboardRect says where)
 */
 bool JSWindow::JSGetter_keyboardResize(v8::Isolate *cx, JSRval vp)
 {
     UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
-    const char *mode
-        = ui->getKeyboardResize() == UIInterface::kKeyboardResize_Once ? "once" : "animated";
+    const UIInterface::KeyboardResize resize = ui->getKeyboardResize();
+    const char *mode = resize == UIInterface::kKeyboardResize_Once ? "once"
+                       : resize == UIInterface::kKeyboardResize_None
+                           ? "none"
+                           : "animated";
 
     v8::Local<v8::String> str = JSUtils::NewString(cx, mode);
 
@@ -962,10 +1016,137 @@ bool JSWindow::JSSetter_keyboardResize(v8::Isolate *cx, v8::Local<v8::Value> vp)
         ui->setKeyboardResize(UIInterface::kKeyboardResize_Once);
     } else if (mode.ptr() && strcmp(mode.ptr(), "animated") == 0) {
         ui->setKeyboardResize(UIInterface::kKeyboardResize_Animated);
+    } else if (mode.ptr() && strcmp(mode.ptr(), "none") == 0) {
+        ui->setKeyboardResize(UIInterface::kKeyboardResize_None);
     }
 
     return true;
 }
+
+// {{{ The bars of the system (a phone)
+/*
+    statusBarText : the color of the text of the status bar, "dark" (for a light application),
+    "light" (for a dark one) or "auto" (the one of the appearance of the system)
+*/
+bool JSWindow::JSGetter_statusBarText(v8::Isolate *cx, JSRval vp)
+{
+    const UIInterface::StatusBarText text
+        = Context::GetObject<Frontend::Context>(cx)
+              ->getUI()
+              ->getSystemBars()
+              .statusBarText;
+    v8::Local<v8::String> str = JSUtils::NewString(
+        cx, text == UIInterface::kStatusBarText_Dark    ? "dark"
+            : text == UIInterface::kStatusBarText_Light ? "light"
+                                                        : "auto");
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    vp.setString(str);
+
+    return true;
+}
+
+bool JSWindow::JSSetter_statusBarText(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+    v8::Local<v8::String> str = JSUtils::ToString(cx, vp);
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    JSAutoByteString text(cx, str);
+    UIInterface::SystemBars bars = ui->getSystemBars();
+
+    if (!text.ptr()) {
+        return true;
+    }
+
+    if (strcmp(text.ptr(), "dark") == 0) {
+        bars.statusBarText = UIInterface::kStatusBarText_Dark;
+    } else if (strcmp(text.ptr(), "light") == 0) {
+        bars.statusBarText = UIInterface::kStatusBarText_Light;
+    } else if (strcmp(text.ptr(), "auto") == 0) {
+        bars.statusBarText = UIInterface::kStatusBarText_Auto;
+    } else {
+        /* Ignored, as a value CSS doesn't know */
+        return true;
+    }
+
+    ui->setSystemBars(bars);
+
+    return true;
+}
+
+/* A flag of the bars : read, and given back to the platform once changed */
+static bool SystemBarFlag(v8::Isolate *cx,
+                          bool UIInterface::SystemBars::*flag,
+                          v8::Local<v8::Value> *set,
+                          JSRval *get)
+{
+    UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
+
+    if (get) {
+        get->setBoolean(ui->getSystemBars().*flag);
+        return true;
+    }
+
+    UIInterface::SystemBars bars = ui->getSystemBars();
+
+    bars.*flag = JSUtils::ToBoolean(cx, *set);
+    ui->setSystemBars(bars);
+
+    return true;
+}
+
+/* statusBarHidden : the status bar is hidden (what it covered is the application's : safeAreaInsets) */
+bool JSWindow::JSGetter_statusBarHidden(v8::Isolate *cx, JSRval vp)
+{
+    return SystemBarFlag(cx, &UIInterface::SystemBars::statusBarHidden, nullptr,
+                         &vp);
+}
+
+bool JSWindow::JSSetter_statusBarHidden(v8::Isolate *cx,
+                                        v8::Local<v8::Value> vp)
+{
+    return SystemBarFlag(cx, &UIInterface::SystemBars::statusBarHidden, &vp,
+                         nullptr);
+}
+
+/* homeIndicatorHidden : the bar to go home hides itself a moment after the screen was last touched */
+bool JSWindow::JSGetter_homeIndicatorHidden(v8::Isolate *cx, JSRval vp)
+{
+    return SystemBarFlag(cx, &UIInterface::SystemBars::homeIndicatorHidden,
+                         nullptr, &vp);
+}
+
+bool JSWindow::JSSetter_homeIndicatorHidden(v8::Isolate *cx,
+                                            v8::Local<v8::Value> vp)
+{
+    return SystemBarFlag(cx, &UIInterface::SystemBars::homeIndicatorHidden, &vp,
+                         nullptr);
+}
+
+/*
+    edgeGesturesDeferred : a swipe from an edge of the screen goes to the application first, and to
+    the system (home, notifications) only when it's done again (a game)
+*/
+bool JSWindow::JSGetter_edgeGesturesDeferred(v8::Isolate *cx, JSRval vp)
+{
+    return SystemBarFlag(cx, &UIInterface::SystemBars::edgeGesturesDeferred,
+                         nullptr, &vp);
+}
+
+bool JSWindow::JSSetter_edgeGesturesDeferred(v8::Isolate *cx,
+                                             v8::Local<v8::Value> vp)
+{
+    return SystemBarFlag(cx, &UIInterface::SystemBars::edgeGesturesDeferred,
+                         &vp, nullptr);
+}
+// }}}
 
 bool JSWindow::JSSetter_title(v8::Isolate *cx,
     v8::Local<v8::Value> vp)
@@ -1747,6 +1928,7 @@ JSPropertySpec *JSWindow::ListProperties()
     static JSPropertySpec props[] = {
         CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
         CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
+        CLASSMAPPER_PROP_G(JSWindow, keyboardRect),
         CLASSMAPPER_PROP_G(JSWindow, colorScheme),
         CLASSMAPPER_PROP_GS(JSWindow, top),
         CLASSMAPPER_PROP_GS(JSWindow, left),
@@ -1754,6 +1936,10 @@ JSPropertySpec *JSWindow::ListProperties()
         CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerWidth, innerWidth),
         CLASSMAPPER_PROP_GS(JSWindow, innerHeight),
         CLASSMAPPER_PROP_GS(JSWindow, keyboardResize),
+        CLASSMAPPER_PROP_GS(JSWindow, statusBarText),
+        CLASSMAPPER_PROP_GS(JSWindow, statusBarHidden),
+        CLASSMAPPER_PROP_GS(JSWindow, homeIndicatorHidden),
+        CLASSMAPPER_PROP_GS(JSWindow, edgeGesturesDeferred),
         CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerHeight, innerHeight),
         CLASSMAPPER_PROP_GS(JSWindow, title),
         JS_PS_END

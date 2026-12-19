@@ -127,6 +127,20 @@ public:
     {
         return m_Meta.orientation;
     }
+    /*
+        <statusbar>light</statusbar> : the status bar of a phone from the start, before a script says
+        (window.statusBarText) : "dark" or "light" (the color of its text), "hidden"
+    */
+    enum StatusBar {
+        kStatusBar_Default,
+        kStatusBar_Dark,
+        kStatusBar_Light,
+        kStatusBar_Hidden
+    };
+    StatusBar getMetaStatusBar() const
+    {
+        return m_Meta.statusBar;
+    }
 
     rapidxml::xml_node<> *getLST() const
     {
@@ -189,6 +203,7 @@ private:
         bool resizable;
         bool titleBarHidden;
         Orientation orientation;
+        StatusBar statusBar;
         struct
         {
             int x;

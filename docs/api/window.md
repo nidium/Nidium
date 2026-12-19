@@ -75,13 +75,21 @@ innerWidth: number
 
 Width of the content of the window, in points. Setting it resizes the window.
 
+### keyboardRect
+
+```ts
+readonly keyboardRect: { x: number, y: number, width: number, height: number }
+```
+
+Where the keyboard of a phone is, or goes while it moves, in points of the window: zeros when it isn't there, or when it floats (an iPad). With `keyboardResize` other than `"none"` the window is above the keyboard, so `y` is its height. The `keyboardchange` event tells when it starts to move. Zeros on a desktop.
+
 ### keyboardResize
 
 ```ts
-keyboardResize: "animated" | "once"
+keyboardResize: "animated" | "once" | "none"
 ```
 
-What the window does while the keyboard of a phone comes or goes: the window is the part of the screen above the keyboard. With `"animated"` (the default) its height follows the keyboard at each frame, so what is at the bottom of the window (the field of a chat) moves with it; each frame is laid out again. With `"once"` it changes once, when the keyboard starts to move: what is laid out at the bottom jumps to its place, and the layout is done once. Has no effect on a desktop.
+What the window does while the keyboard of a phone comes or goes: the window is the part of the screen above the keyboard. With `"animated"` (the default) its height follows the keyboard at each frame, so what is at the bottom of the window (the field of a chat) moves with it; each frame is laid out again. With `"once"` it changes once, when the keyboard starts to move: what is laid out at the bottom jumps to its place, and the layout is done once. With `"none"` the window keeps its size and the keyboard covers it: the application moves what it needs from `keyboardRect` (the field that has the focus isn't scrolled into view). Has no effect on a desktop.
 
 ```js
 window.keyboardResize = "once";
@@ -135,6 +143,42 @@ the top, the bar to go home at the bottom, the sides when it's turned. Zeros on 
 ```js
 const { top, bottom } = window.safeAreaInsets;
 ```
+
+### statusBarText
+
+```ts
+statusBarText: "auto" | "dark" | "light"
+```
+
+The color of the text of the status bar of a phone: `"dark"` for a light application, `"light"` for a dark one, `"auto"` (the default) the one of the appearance of the system. `<statusbar>` in the NML sets it from the start. Has no effect on a desktop.
+
+```js
+window.statusBarText = "light";
+```
+
+### statusBarHidden
+
+```ts
+statusBarHidden: boolean
+```
+
+Hides the status bar of a phone (`<statusbar>hidden</statusbar>` from the start). The camera of the screen still covers the top: read `safeAreaInsets`. Has no effect on a desktop.
+
+### homeIndicatorHidden
+
+```ts
+homeIndicatorHidden: boolean
+```
+
+The bar to go home of a phone hides itself a moment after the screen was last touched, and comes back at the next touch: for a video or a game. Has no effect on a desktop.
+
+### edgeGesturesDeferred
+
+```ts
+edgeGesturesDeferred: boolean
+```
+
+A swipe from an edge of the screen of a phone goes to the application first: the system (going home, the notifications, the control center) only acts on a second swipe. For a game whose controls are near the edges. Has no effect on a desktop.
 
 ### title
 
@@ -546,6 +590,27 @@ addEventListener("safeareachange", (event: {
 
 Event fired when what the system covers at the edges of the window changes (the phone is turned): the new
 `safeAreaInsets`. In a document it's a plain `Event` on `window`: read `window.safeAreaInsets`.
+
+### keyboardchange
+
+```ts
+addEventListener("keyboardchange", (event: {
+  x: number
+  y: number
+  width: number
+  height: number
+  duration: number
+}) => void)
+```
+
+Event fired when the keyboard of a phone starts to move: where it goes (the new `keyboardRect`), and how long it takes to get there, in seconds. In a document it's an `Event` on `window` with `duration`: read `window.keyboardRect`.
+
+```js
+window.keyboardResize = "none";
+window.addEventListener("keyboardchange", () => {
+    toolbar.style.bottom = `${innerHeight - window.keyboardRect.y}px`;
+});
+```
 
 ### colorschemechange
 

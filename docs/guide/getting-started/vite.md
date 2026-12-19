@@ -64,6 +64,7 @@ The dev server of Vite (hot module replacement) doesn't work yet.
 | `minWidth`, `minHeight` | 320, 240 | the smallest size the user can give it, in points (`<minsize>`): what the layout needs. On a smaller screen (a phone) the window is scaled down to fit |
 | `nativeModules` | `[]` | the names of the [native modules](../native/native-modules.md) linked into the application: they stay imports for nidium |
 | `orientation` | | `"landscape"` or `"portrait"` (`<orientation>`): where the screen turns (a phone), the only way the window does |
+| `statusBar` | | `"dark"`, `"light"` (the color of its text) or `"hidden"`: the status bar of a phone (`<statusbar>`) |
 | `titleBar` | | `"hidden"`: no title bar (`<titlebar>`), see [Getting started](first-application.md) |
 | `windowButtons` | | with it, `[x, y]`: where the buttons of the window are (`<windowbuttons>`) |
 | `title` | the `<title>` of the page | title of the window |

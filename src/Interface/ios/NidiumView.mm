@@ -618,6 +618,20 @@ static const CFTimeInterval kCaughtAfter = 0.15;
         [notification.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue]);
     const bool animated          = ui && ui->getKeyboardResize() == UIInterface::kKeyboardResize_Animated;
 
+    /* Where it goes, for the application (window.keyboardRect, "keyboardchange") : what it covers of the view */
+    if (ui) {
+        const CGRect seen = covered > 0 ? CGRectIntersection(keyboard, bounds) : CGRectZero;
+        const float x = CGRectGetMinX(seen), y = CGRectGetMinY(seen);
+        const float width = CGRectGetWidth(seen), height = CGRectGetHeight(seen);
+
+        ui->queueEvent([ui, x, y, width, height, duration] { ui->setKeyboardRect(x, y, width, height, duration); });
+    }
+
+    /* The keyboard over the application, which knows where it is : the window keeps its size */
+    if (ui && ui->getKeyboardResize() == UIInterface::kKeyboardResize_None) {
+        covered = 0;
+    }
+
     if (!animated || duration <= 0) {
         m_KeyboardMoves = NO;
         [m_KeyboardTracker.layer removeAllAnimations];

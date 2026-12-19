@@ -211,7 +211,7 @@ function writeScript(script) {
 /* }}} */
 
 /*
-    |options| : { width, height, resizable, minWidth, minHeight, orientation, titleBar, windowButtons, identifier, title }
+    |options| : { width, height, resizable, minWidth, minHeight, orientation, statusBar, titleBar, windowButtons, identifier, title }
 */
 export function htmlToNML(html, options = {}, warn = () => {}) {
     const root = parse(html, warn);
@@ -275,6 +275,11 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
     /* Where the screen turns (a phone): the only way the window does */
     if (options.orientation === "landscape" || options.orientation === "portrait") {
         meta.push(`        <orientation>${options.orientation}</orientation>`);
+    }
+
+    /* The text of the status bar of a phone from the start ("dark", "light"), or none ("hidden") */
+    if (["dark", "light", "hidden"].includes(options.statusBar)) {
+        meta.push(`        <statusbar>${options.statusBar}</statusbar>`);
     }
 
     /* No title bar: the page fills the window, the buttons of the system stay over it (macOS) */

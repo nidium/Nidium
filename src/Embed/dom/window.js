@@ -269,6 +269,15 @@ function install(doc) {
         fire(globalThis, new Event("safeareachange"));
     });
 
+    /* The keyboard of the screen starts to move : window.keyboardRect is where it goes */
+    listen.call(globalThis, "keyboardchange", (native) => {
+        const event = new Event("keyboardchange");
+
+        /* How long it takes to get there, in seconds */
+        Object.defineProperty(event, "duration", { value: native.duration, enumerable: true });
+        fire(globalThis, event);
+    });
+
     globalThis._onfocus = () => {
         fire(globalThis, new Event("focus"));
     };

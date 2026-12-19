@@ -630,6 +630,16 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
                                  : strcasecmp(value.c_str(), "portrait") == 0
                                      ? kOrientation_Portrait
                                      : kOrientation_Any;
+        } else if (is("statusbar")) {
+            /* <statusbar>light</statusbar> : "dark", "light" (the color of its text) or "hidden" */
+            std::string value(child->value(), child->value_size());
+
+            m_Meta.statusBar
+                = strcasecmp(value.c_str(), "dark") == 0    ? kStatusBar_Dark
+                  : strcasecmp(value.c_str(), "light") == 0 ? kStatusBar_Light
+                  : strcasecmp(value.c_str(), "hidden") == 0
+                      ? kStatusBar_Hidden
+                      : kStatusBar_Default;
         } else if (is("resizable")) {
             /*
                 <resizable>true</resizable> : the user can resize the window

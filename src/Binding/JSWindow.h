@@ -57,6 +57,7 @@ public:
     void windowFocus();
     /* What the system covers at the edges of the window changed (UIInterface::setSafeArea()) */
     void safeAreaChanged(const float *area);
+    void keyboardChanged(const float *rect, double duration);
     /* The system became dark, or light : "colorschemechange" */
     void colorSchemeChanged(bool dark);
     void windowBlur();
@@ -173,12 +174,17 @@ protected:
 
     NIDIUM_DECL_JSGETTER(devicePixelRatio);
     NIDIUM_DECL_JSGETTER(safeAreaInsets);
+    NIDIUM_DECL_JSGETTER(keyboardRect);
     NIDIUM_DECL_JSGETTER(colorScheme);
 
     NIDIUM_DECL_JSGETTERSETTER(left);
     NIDIUM_DECL_JSGETTERSETTER(top);
     NIDIUM_DECL_JSGETTERSETTER(innerWidth);
     NIDIUM_DECL_JSGETTERSETTER(keyboardResize);
+    NIDIUM_DECL_JSGETTERSETTER(statusBarText);
+    NIDIUM_DECL_JSGETTERSETTER(statusBarHidden);
+    NIDIUM_DECL_JSGETTERSETTER(homeIndicatorHidden);
+    NIDIUM_DECL_JSGETTERSETTER(edgeGesturesDeferred);
     NIDIUM_DECL_JSGETTERSETTER(innerHeight);
     NIDIUM_DECL_JSGETTERSETTER(title);
 

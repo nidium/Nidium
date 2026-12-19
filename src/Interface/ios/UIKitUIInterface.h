@@ -100,6 +100,8 @@ public:
     void stepLoop();
 
     void stopSystemMomentum() override;
+    /* The bars of the system : the controller of the window answers UIKit from them */
+    void setSystemBars(const SystemBars &bars) override;
     /* The display link ticks again (it stops once nothing was drawn for a while) */
     void wakeDisplay() override;
 

@@ -236,9 +236,19 @@ void UIKitUIInterface::fitApplication()
     [container layoutIfNeeded];
 
     CGFloat screen = window ? window.traitCollection.displayScale : 2;
+    CGFloat scale  = [container scaleFor:size];
+
+    /*
+        The ratio is decided once (nothing follows a change of it yet) : an application that turns has the
+        larger of the scales of the two orientations, so that it's sharp in both (the other one draws a
+        few more pixels than the screen shows)
+    */
+    if (orientation == Frontend::NML::kOrientation_Any) {
+        scale = MAX(scale, [container scaleFor:CGSizeMake(size.height, size.width)]);
+    }
 
     static_cast<System *>(SystemInterface::GetInstance())
-        ->setBackingStorePixelRatio(static_cast<float>(screen * [container scaleFor:size]));
+        ->setBackingStorePixelRatio(static_cast<float>(screen * scale));
 }
 
 bool UIKitUIInterface::createWindow(int width, int height)
@@ -398,6 +408,24 @@ void UIKitUIInterface::setActive(bool active)
     } else {
         this->stopDisplayLink();
     }
+}
+
+void UIKitUIInterface::setSystemBars(const SystemBars &bars)
+{
+    UIInterface::setSystemBars(bars);
+
+    UIViewController *controller = static_cast<NidiumView *>(m_View).window.rootViewController;
+
+    if (!controller) {
+        /* Asked before the window is there : its controller reads them when it shows */
+        return;
+    }
+
+    [UIView animateWithDuration:0.25 animations:^{
+        [controller setNeedsStatusBarAppearanceUpdate];
+    }];
+    [controller setNeedsUpdateOfHomeIndicatorAutoHidden];
+    [controller setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
 }
 
 void UIKitUIInterface::memoryWarning()

@@ -185,7 +185,20 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   the pixels of the screen (`contentsScale` times the scale), and so has the pixel ratio nidium is given,
   decided in `createWindow()` for the size the screen has in the orientation asked for. onde-rpi-vue
   (`<minsize>1180x620</minsize>`) is 1347 x 620 points on an iPhone 18 Pro Max on its side, scaled by 0.71.
-  The pixel ratio isn't changed afterwards: an application whose scale changes as it turns keeps the first.
+  The pixel ratio isn't changed afterwards (nothing in nidium follows a change of it: canvases read it once):
+  an application that turns gets the larger of the scales of its two orientations (2026-12-19), so it's sharp
+  in both, the other one drawing more pixels than the screen shows.
+- **The bars of the system** (2026-12-19): `window.statusBarText` (`"auto"`, `"dark"`, `"light"`: the color of the
+  text), `statusBarHidden`, `homeIndicatorHidden` and `edgeGesturesDeferred` are `UIInterface::SystemBars`; the
+  NML's `<statusbar>` gives the first ones. `UIKitUIInterface::setSystemBars()` asks the controller of the window
+  to read them again (`setNeedsStatusBarAppearanceUpdate`, faded), whose `preferredStatusBarStyle`,
+  `prefersStatusBarHidden`, `prefersHomeIndicatorAutoHidden` and `preferredScreenEdgesDeferringSystemGestures`
+  answer from them. Seen in the simulator: the light text over a dark application, the bar hidden. On a
+  desktop they're kept and do nothing.
+- **Where the keyboard is** (2026-12-19): `keyboardWillChange` also gives the part of the view the keyboard will
+  cover, in points of the window, and its duration (`UIInterface::setKeyboardRect()`: `window.keyboardRect`, the
+  `keyboardchange` event, an `Event` with `duration` in a document). `keyboardResize = "none"` keeps the size of
+  the window: the keyboard covers the application, which moves what it needs.
 - **Arguments** reach `process.argv` (`devicectl device process launch ... org.nidium.dev app/index.nml
   --an=option`). **TLS**: iOS has no file of authorities; the ones of the Mac that builds are put in the
   bundle (`cacert.pem`, `NIDIUM_IOS_CA_FILE`) and given as `SSL_CERT_FILE`, until OpenSSL is checked by the
