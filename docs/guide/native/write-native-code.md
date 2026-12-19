@@ -163,16 +163,6 @@ const getpid = libc.declare("getpid", ctypes.default_abi, ctypes.int);
 console.log(getpid());
 ```
 
-Random bytes for a secret, as there is no `crypto.getRandomValues()`:
-
-```js
-// macOS. On Linux it's getrandom(bytes, size, 0), with one more argument and a ssize_t as result
-const fill = libc.declare("arc4random_buf", ctypes.default_abi, ctypes.void_t, ctypes.voidptr_t, ctypes.size_t);
-
-const bytes = new Uint8Array(16);
-fill(bytes, bytes.length);
-```
-
 ## Where to put the library
 
 Next to the NML file, and open it with its whole path, made from `process.cwd()`. **A relative path isn't enough**: it's

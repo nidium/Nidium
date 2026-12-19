@@ -6,9 +6,10 @@ title: Coming from the browser
 
 What changes for someone who builds web applications: nidium runs JavaScript, HTML-like markup and CSS without a
 browser, as a native program. It has no sandbox, so an application reads and writes local files, opens raw TCP
-sockets and runs servers; it has a subset of the web APIs (a DOM made for React and Vue, canvases, WebGL, WebGPU,
-media elements) and lacks others (`fetch`, `localStorage`, workers). This file lists the differences and what to
-use instead, with links to the reference.
+sockets and runs servers. It has much of the web platform: a DOM made for React and Vue, canvases, WebGL, WebGPU,
+media elements, and the whole Web Crypto API (`crypto.subtle`, with the algorithms of browsers). It lacks other parts
+(`fetch`, `localStorage`, workers). This file lists the differences and what to use instead, with links to the
+reference.
 
 - [The security model](#the-security-model)
 - [Two kinds of applications](#two-kinds-of-applications)
@@ -118,10 +119,11 @@ In a standard application:
 | `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<img>`, `<video>`, `<audio>`, text fields, buttons, checkboxes | `<iframe>`, form submission, `<select>` popups, `contenteditable` |
 | `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | `history`, `location.assign()`, navigation |
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |
+| Web Crypto: `crypto.getRandomValues()`, `randomUUID()`, and [`crypto.subtle`](../../api/crypto.md) with what browsers have (AES-GCM, CBC, CTR and KW, RSA-OAEP, RSA-PSS and PKCS #1, ECDSA and ECDH on the curves of NIST, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF), keys in every format (raw, SPKI, PKCS #8, JWK) | Ed448, X448 |
 | `WebSocket` (nidium's, see below) | `fetch`, `XMLHttpRequest`, `EventSource`, WebRTC |
 | | `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API |
 | | `Worker`, `SharedWorker`, service workers, `SharedArrayBuffer` |
-| | `crypto.getRandomValues()`, `crypto.subtle`, `navigator.clipboard`, geolocation, notifications |
+| | `navigator.clipboard`, geolocation, notifications |
 
 The details of the DOM are in [The standard DOM](../dom/overview.md). The globals that exist everywhere are in
 [Globals and threads](../system/system.md).

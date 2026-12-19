@@ -5,6 +5,7 @@
 */
 #include "Binding/JSGlobal.h"
 #include "Binding/JSWeb.h"
+#include "Binding/JSCrypto.h"
 
 #include <ape_timers_next.h>
 
@@ -648,6 +649,9 @@ void JSGlobal::RegisterObject(v8::Isolate *cx,
 
     /* URL, URLSearchParams, TextEncoder, TextDecoder */
     JSWeb::RegisterObject(cx, global);
+
+    /* crypto, Crypto, SubtleCrypto, CryptoKey */
+    JSCrypto::RegisterObject(cx, global);
 }
 
 // }}}

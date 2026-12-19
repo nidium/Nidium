@@ -214,6 +214,6 @@ window.addEventListener("unhandledrejection", (event) => {
 | `getBoundingClientRect()`, `offsetWidth`... | [`clientWidth`](../../api/dom/element.md#clientwidth) and the like, from the last layout |
 | `ResizeObserver` | the `resize` event of the window |
 | `MutationObserver`, `IntersectionObserver` | |
-| `FormData`, `Blob`, `crypto` | |
+| `FormData`, `Blob` | |
 | `DOMParser`, `XMLSerializer` | `innerHTML` |
 | custom elements, shadow DOM | the components of React or Vue |

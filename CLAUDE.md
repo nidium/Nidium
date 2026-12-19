@@ -73,7 +73,7 @@ tests/dom/run.sh wpt|interact|display|styles|targets    # the DOM (see tests/dom
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 199 server tests, and 441 of the 443 frontend ones (`Canvas.fillRect` and `Canvas.left`
+Expected on macOS: the 223 server tests, and 465 of the 467 frontend ones (`Canvas.fillRect` and `Canvas.left`
 need `skdiff`, which isn't built). On Linux: 199, and 409 of 418. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 133
 and 68 before V8. The other counts are in `notes/tests.md` and in the note of each area.
@@ -161,6 +161,7 @@ Releases and documentation:
 | Style, benchmark, tracing frames, profiling natives and JS | `tests/bench`, `Binding/NativeProfile.h` | `notes/tools.md` |
 | Tasks, messages between threads, the event loop, timers | `src/Core`, `src/libapenetwork` (C) | `notes/core.md` |
 | Streams, HTTP client and server, TLS, DNS | `src/IO`, `src/Net` | `notes/network.md` |
+| Web Crypto (`crypto.subtle`, on OpenSSL) | `Binding/JSCrypto*` | `notes/crypto.md` |
 | Bindings (`ClassMapper`, typed natives), ES modules, V8 and its rules, the GC, iOS's V8 | `src/Binding`, `tools/v8` | `notes/bindings.md` |
 | Canvases, records, CSS boxes, the display tree, frames, partial redraw | `src/Graphics`, `src/Frontend` | `notes/graphics.md` |
 | Skia, Metal, Vulkan, OpenGL, images, text (`Paragraph`) | `src/Graphics`, `cmake/skia`, `cmake/angle` | `notes/skia.md` |

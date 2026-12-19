@@ -8,12 +8,16 @@
 // imported by its name. With the frontend built with it,
 //   cmake --preset release -DNIDIUM_MODULES=$PWD/tests/jsunittest/Modules && cmake --build --preset release
 // the tests use it ; without, they check what a name that isn't linked gives.
-const linked = (() => {
+// (A property of Object.prototype of the name of a module, before it's first asked for, isn't the module)
+Object.prototype.hello = { polluted: true };
+
+const [linked, polluted] = (() => {
     try {
-        nativeModule("hello");
-        return true;
+        return [true, nativeModule("hello").polluted === true];
     } catch (e) {
-        return false;
+        return [false, false];
+    } finally {
+        delete Object.prototype.hello;
     }
 })();
 
@@ -28,6 +32,10 @@ if (!linked) {
         }
     });
 } else {
+    Tests.register("Modules.linked, not what Object.prototype has", function() {
+        Assert.strictEqual(polluted, false);
+    });
+
     Tests.registerAsync("Modules.linked, imported by its name", function(next) {
         import("hello").then(function(module) {
             var h = new module.hello("hello");

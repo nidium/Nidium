@@ -92,6 +92,7 @@ if (args["file"]) {
 
         'JS/JS_btoa.js',
         'JS/JS_web.js',
+        'JS/JS_crypto.js',
         'JS/JS_timers.js',
         'JS/JS_async.js',
         'JS/JS_events.js',

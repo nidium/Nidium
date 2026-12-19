@@ -108,7 +108,8 @@ count isn't a goal). Ask before adding what no target application uses.
   window: it's only written on the console if no listener cancels the event.
 - Natives for every context (`JSGlobal.cpp`, `JSWeb.cpp`): `queueMicrotask`, `structuredClone`, `atob`/`btoa`,
   `performance`, `self`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only). The classes of
-  `JSWeb.cpp` are JS over a few natives (`JSWebScript.h`), also registered in the threads.
+  `JSWeb.cpp` are JS over a few natives (`JSWebScript.h`), also registered in the threads; `crypto` the same way
+  (`JSCrypto.cpp`, `notes/crypto.md`).
   `JSGlobal::ThrowDOMException()` throws a `DOMException` when the class exists (frontend), a `TypeError` otherwise.
 - npm packages: `import` reads `package.json` (`exports`, `module`, `main`) and looks in the `node_modules` of the
   parent directories; ES modules only (React, which is CommonJS, goes through Vite). `process.env.NODE_ENV` is

@@ -41,6 +41,9 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
   bundler; CommonJS packages (React) through Vite ([Building with Vite](guide/getting-started/vite.md)).
 - Web globals: timers, `queueMicrotask`, `structuredClone`, `URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`,
   `atob`/`btoa`, `performance`, `console`.
+- The Web Crypto API, as browsers have it ([Crypto](api/crypto.md)): `crypto.subtle` with AES (GCM, CBC, CTR, KW),
+  RSA, ECDSA and ECDH on the curves of NIST, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF, keys in every format, and
+  keys kept out of reach of JavaScript.
 - `Thread`: JS in parallel, with its own context; arguments and results are copied.
 - `process` (argv, env, exit), `OS`, `VM`.
 
@@ -107,7 +110,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 2. Classic `<script>`s share one global scope; prefer `<script type="module">`.
 3. A module script of `<assets>` is deferred: it runs once the layout is in the document. A classic script runs
    before the layout exists: start it on `window`'s `load`/`ready` event.
-4. There is no `fetch()`, `XMLHttpRequest`, `localStorage`, `Worker`, `crypto` or Node `fs` module: use `HTTP`,
+4. There is no `fetch()`, `XMLHttpRequest`, `localStorage`, `Worker` or Node `fs` module: use `HTTP`,
    `File`, `DB`, `Thread` ([Coming from the browser](guide/getting-started/from-the-browser.md) has the equivalents).
 5. React (CommonJS on npm), JSX, TypeScript and Vue single file components need a build: Vite with
    `vite-plugin-nidium` ([Building with Vite](guide/getting-started/vite.md)). Vue alone runs without a build, imported from `node_modules` (render

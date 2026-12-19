@@ -71,6 +71,7 @@ do with them.
 | Text | paragraphs shaped by HarfBuzz: any script, any direction, emojis |
 | Audio and video | FFmpeg, and an audio graph whose nodes can be written in JavaScript |
 | Network | HTTP, WebSocket and raw sockets, clients and servers, with TLS |
+| Cryptography | the Web Crypto API of browsers ([`crypto.subtle`](../../api/crypto.md)): AES, RSA, ECDSA and ECDH, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF, on OpenSSL |
 
 ## What it isn't
 

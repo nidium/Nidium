@@ -158,7 +158,8 @@ if(NOT APPLE)
         LIBRARIES src/lib/.libs/libcares.a)
 endif()
 
-# no-deprecated : only the current API is built, see OPENSSL_NO_DEPRECATED
+# TLS and crypto.subtle (Binding/JSCrypto.cpp). no-deprecated : only the current API is built, see
+# OPENSSL_NO_DEPRECATED
 set(openssl_options "no-shared no-tests no-docs no-deprecated")
 # What TLS with the servers of today never uses, and nidium neither : the linker keeps what the
 # tables of the library name, whether it's called or not (1.2 MB, half of it the curve of SM2).

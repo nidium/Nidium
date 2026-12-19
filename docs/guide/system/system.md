@@ -65,21 +65,21 @@ callback), before the next one.
 
 ## Web globals
 
-Native, and available everywhere (inside a `Thread`, only `URL`, `URLSearchParams`, `TextEncoder` and
-`TextDecoder`):
+Native, and available everywhere (inside a `Thread`, only `URL`, `URLSearchParams`, `TextEncoder`,
+`TextDecoder` and `crypto`):
 
 | | Notes |
 |---|---|
 | `URL`, `URLSearchParams` | the WHATWG URL parser (ada): `new URL(url, base)`, `URL.parse()`, `URL.canParse()`, `searchParams`, `toJSON()` |
 | `TextEncoder` | UTF-8: `encode()`, `encodeInto()` |
 | `TextDecoder` | **UTF-8 only**: another label (`"latin1"`, `"utf-16le"`) throws a `RangeError`. `fatal`, `ignoreBOM`, `decode(bytes, { stream: true })` |
+| `crypto` | Web Crypto: `getRandomValues()`, `randomUUID()`, and `crypto.subtle` with SHA, HMAC, AES (GCM, CBC, CTR, KW), RSA, ECDSA and ECDH, Ed25519, X25519, PBKDF2 and HKDF ([Crypto](../../api/crypto.md)) |
 | `structuredClone(value)` | deep copy (objects, arrays, `Map`, `Set`, `Date`, `RegExp`, typed arrays, `ArrayBuffer`...). What can't be cloned (a function, a native object) throws a `DataCloneError` |
 | `atob()`, `btoa()` | base64 of binary strings (one byte per character). `btoa("→")` throws (`InvalidCharacterError`). For text, go through `TextEncoder`, or `Uint8Array.prototype.toBase64()` |
 | `performance.now()`, `performance.timeOrigin` | milliseconds with decimals, since the start of the process; the clock `requestAnimationFrame()` times use |
 | `global`, `self`, `window` | the global object |
 
-Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `crypto` (no `crypto.getRandomValues()` nor
-`randomUUID()`: see [Write native code](../native/write-native-code.md#calling-the-system) for random bytes), `localStorage`, `Worker`,
+Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `localStorage`, `Worker`,
 `Buffer`, `EventSource`. See
 [Coming from the browser](../getting-started/from-the-browser.md) for what replaces them. Every application, with
 `<application dom="none">` too, also has `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,
@@ -274,7 +274,5 @@ collector work more. Reuse arrays and objects in hot paths.
 - There is no `require()`: a script written for CommonJS (or a package that is only CommonJS) has to be bundled.
 - A `Thread` function can't use its closure, timers, `import()` or the network, and can't receive messages after
   `start()`.
-- No `crypto.getRandomValues()`: don't use `Math.random()` for secrets; get bytes from the system with
-  `ctypes`.
 - `process.exit()` ends the process immediately, without running anything else (no pending writes are awaited):
   close files and finish responses first.

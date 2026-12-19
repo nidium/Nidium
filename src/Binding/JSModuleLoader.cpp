@@ -525,7 +525,9 @@ v8::Local<v8::Object> JSModuleLoader::MakeLinked(v8::Isolate *cx, const std::str
     }
 
     if (!kept->IsObject()) {
-        v8::Local<v8::Object> table = JSUtils::NewObject(cx);
+        /* Without a prototype : what a script puts on Object.prototype isn't a module */
+        v8::Local<v8::Object> table
+            = v8::Object::New(cx, v8::Null(cx), nullptr, nullptr, 0);
 
         if (table.IsEmpty()
             || global->SetPrivate(context, key, table).IsNothing()) {

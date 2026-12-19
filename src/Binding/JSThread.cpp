@@ -6,6 +6,7 @@
 #include "Binding/JSModuleLoader.h"
 #include "Binding/JSThread.h"
 #include "Binding/JSWeb.h"
+#include "Binding/JSCrypto.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,9 @@ static void nidium_thread_run(JSThread *nthread, v8::Isolate *tcx)
 
     /* URL, URLSearchParams, TextEncoder, TextDecoder */
     JSWeb::RegisterObject(tcx, gbl);
+
+    /* crypto, Crypto, SubtleCrypto, CryptoKey */
+    JSCrypto::RegisterObject(tcx, gbl);
 
     /*
         A function is compiled from its body.

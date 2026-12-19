@@ -62,6 +62,7 @@ set(core_sources
     Binding/JSThread.cpp
     Binding/JSVM.cpp
     Binding/JSWeb.cpp
+    Binding/JSCrypto.cpp
     Binding/JSDB.cpp
     Binding/StyloLibrary.cpp
     Binding/JSDebug.cpp
