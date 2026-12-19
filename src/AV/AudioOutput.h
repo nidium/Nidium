@@ -34,6 +34,27 @@ public:
     /* The library behind : "cubeb", "portaudio" */
     static const char *Backend();
 
+    /*
+        What the sound of the application is among the sound of the others (Audio.sessionType,
+        navigator.audioSession.type) : on iOS the category of its session, applied at once if something
+        plays. Auto and Playback stop the music of the others, Mixed plays with it, Ambient too and is
+        silenced by the switch of the phone, Transient lowers the others while it plays, TransientSolo
+        stops them, PlayAndRecord also listens. Kept, and nothing else, where there is no such thing.
+    */
+    enum SessionType {
+        kSession_Auto,
+        kSession_Playback,
+        kSession_Mixed,
+        kSession_Ambient,
+        kSession_Transient,
+        kSession_TransientSolo,
+        kSession_PlayAndRecord
+    };
+    static void SetSessionType(SessionType type);
+    static SessionType GetSessionType();
+    /* Applies the type to the system, where it has a session (the backend) */
+    static void ApplySession();
+
     /* The same, with what the library itself plays with : "cubeb/audiounit-rust" */
     virtual const char *name()
     {

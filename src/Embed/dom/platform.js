@@ -114,7 +114,32 @@ function reportError(error) {
 /* }}} */
 
 /* {{{ navigator */
+/*
+    navigator.audioSession : what the sound of the application is among the sound of the others
+    (the Audio Session API, as Safari has it) : the type of the session of nidium (Audio.sessionType,
+    the category of the session on iOS ; "mixed", which plays with the others without being silenced
+    by the switch of the phone, is nidium's). The native Audio, kept here before the DOM replaces it
+*/
+const NativeAudio = typeof Audio == "object" && Audio !== null && "sessionType" in Audio ? Audio : null;
+
+class AudioSession extends EventTarget {
+    get type() {
+        return NativeAudio !== null ? NativeAudio.sessionType : "auto";
+    }
+
+    set type(value) {
+        if (NativeAudio !== null) {
+            NativeAudio.sessionType = `${value}`;
+        }
+    }
+}
+
+finishInterface(AudioSession, "AudioSession");
+
+const g_AudioSession = new AudioSession();
+
 class Navigator {
+    get audioSession() { return g_AudioSession; }
     get appCodeName() { return "Mozilla"; }
     get appName() { return "Netscape"; }
     get product() { return "Gecko"; }

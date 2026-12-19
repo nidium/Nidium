@@ -5,6 +5,8 @@
 */
 #include "Audio.h"
 
+#include <atomic>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +38,21 @@ using Nidium::Core::SharedMessages;
 
 namespace Nidium {
 namespace AV {
+
+// {{{ The session of the application
+static std::atomic<int> g_SessionType{ AudioOutput::kSession_Auto };
+
+void AudioOutput::SetSessionType(SessionType type)
+{
+    g_SessionType = type;
+    AudioOutput::ApplySession();
+}
+
+AudioOutput::SessionType AudioOutput::GetSessionType()
+{
+    return static_cast<SessionType>(g_SessionType.load());
+}
+// }}}
 
 // {{{ Audio
 /* The most frames a device is expected to ask for at once */

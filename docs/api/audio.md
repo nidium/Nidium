@@ -28,6 +28,20 @@ src.open("path/to/file.mp3");
 src.play();
 ```
 
+## Properties
+
+### sessionType
+
+```ts
+sessionType: "auto" | "playback" | "mixed" | "ambient" | "transient" | "transient-solo" | "play-and-record"
+```
+
+What the sound of the application is among the sound of the others, on a phone: `"auto"` (the default) and `"playback"` stop the music of the other applications and aren't silenced by the switch of the phone, `"mixed"` plays with it, `"ambient"` too and is silenced by the switch, `"transient"` lowers the others while it plays, `"transient-solo"` stops them, `"play-and-record"` also listens (a call). Changed while something plays, it applies at once. In a document it's also `navigator.audioSession.type`. Kept, and nothing else, on a desktop.
+
+```js
+Audio.sessionType = "mixed";   // a visualizer over the music of another application
+```
+
 ## Static methods
 
 ### getContext()

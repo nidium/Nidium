@@ -38,12 +38,50 @@ static const UInt32 kMaxFrames = 4096;
 
 // {{{ Session
 /*
-    The session plays (the sound isn't silenced by the switch of the phone),
-    and records too once a microphone was opened : that is asked once, and
-    kept, since changing the category stops what plays for a moment.
+    The session plays (by default the sound isn't silenced by the switch of the
+    phone, and stops the music of the others : what the application asks,
+    AudioOutput::SessionType, says otherwise), and records too once a microphone
+    was opened : that is asked once, and kept, since changing the category
+    stops what plays for a moment.
 */
 static std::mutex g_SessionLock;
 static bool g_SessionRecords = false;
+/* Something was started : what the application asks of the session is applied at once */
+static bool g_SessionStarted = false;
+
+/* The category, and its options, for what the application asked and whether it listens */
+static void SessionCategory(bool records, AVAudioSessionCategory *category, AVAudioSessionCategoryOptions *options)
+{
+    const AVAudioSessionCategoryOptions microphone
+        = AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothHFP;
+    const AudioOutput::SessionType type = AudioOutput::GetSessionType();
+
+    if (type == AudioOutput::kSession_PlayAndRecord) {
+        records = true;
+    }
+
+    *category = records ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback;
+    *options  = records ? microphone : 0;
+
+    switch (type) {
+        case AudioOutput::kSession_Mixed:
+            *options |= AVAudioSessionCategoryOptionMixWithOthers;
+            break;
+        case AudioOutput::kSession_Ambient:
+            /* Silenced by the switch : a category of its own, which can't listen */
+            if (records) {
+                *options |= AVAudioSessionCategoryOptionMixWithOthers;
+            } else {
+                *category = AVAudioSessionCategoryAmbient;
+            }
+            break;
+        case AudioOutput::kSession_Transient:
+            *options |= AVAudioSessionCategoryOptionDuckOthers;
+            break;
+        default:
+            break;
+    }
+}
 
 static bool SessionStart(bool record, int sampleRate, int latencyFrames)
 {
@@ -57,12 +95,10 @@ static bool SessionStart(bool record, int sampleRate, int latencyFrames)
             g_SessionRecords = true;
         }
 
-        AVAudioSessionCategory category = g_SessionRecords ? AVAudioSessionCategoryPlayAndRecord
-                                                           : AVAudioSessionCategoryPlayback;
-        AVAudioSessionCategoryOptions options
-            = g_SessionRecords ? AVAudioSessionCategoryOptionDefaultToSpeaker
-                                     | AVAudioSessionCategoryOptionAllowBluetoothHFP
-                               : 0;
+        AVAudioSessionCategory category;
+        AVAudioSessionCategoryOptions options;
+
+        SessionCategory(g_SessionRecords, &category, &options);
 
         if (![session.category isEqualToString:category] || session.categoryOptions != options) {
             if (![session setCategory:category mode:AVAudioSessionModeDefault options:options error:&error]) {
@@ -86,9 +122,25 @@ static bool SessionStart(bool record, int sampleRate, int latencyFrames)
                      error.localizedDescription.UTF8String);
             return false;
         }
+
+        g_SessionStarted = true;
     }
 
     return true;
+}
+
+/* What the application asked changed : the session follows if something plays (otherwise when it will) */
+void AudioOutput::ApplySession()
+{
+    {
+        std::lock_guard<std::mutex> lock(g_SessionLock);
+
+        if (!g_SessionStarted) {
+            return;
+        }
+    }
+
+    SessionStart(false, 0, 0);
 }
 
 static AudioUnit CreateRemoteIO()
@@ -204,7 +256,88 @@ public:
             return AudioError::kNotFound;
         }
 
-        if (!SessionStart(false, sampleRate, latencyFrames)) {
+        m_Callback      = callback;
+        m_User          = user;
+        m_SampleRate    = sampleRate;
+        m_Channels      = channels;
+        m_LatencyFrames = latencyFrames;
+
+        const AudioError error = this->start();
+
+        if (error != AudioError::kNone) {
+            return error;
+        }
+
+        /*
+            Another application took the audio (a call, Siri, an alarm) : the system stopped the
+            unit, and starts nothing again by itself. Once it's over the session is made active
+            again, and the unit started. When the media services of the system were reset (rare :
+            the system calls it a crash of its daemon), the session and the unit are gone, and
+            made again. Retained : no ARC here
+        */
+        NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+
+        m_Observer = [[center addObserverForName:AVAudioSessionInterruptionNotification
+                                          object:nil
+                                           queue:nil
+                                      usingBlock:^(NSNotification *note) {
+                                        NSNumber *type = note.userInfo[AVAudioSessionInterruptionTypeKey];
+                                        if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) {
+                                            this->resume();
+                                        }
+                                      }] retain];
+        m_ResetObserver = [[center addObserverForName:AVAudioSessionMediaServicesWereResetNotification
+                                               object:nil
+                                                queue:nil
+                                           usingBlock:^(NSNotification *note) {
+                                             this->rebuild();
+                                           }] retain];
+
+        return AudioError::kNone;
+    }
+
+    void close() override
+    {
+        AudioUnit unit;
+
+        for (void **observer : { &m_Observer, &m_ResetObserver }) {
+            if (*observer) {
+                [[NSNotificationCenter defaultCenter] removeObserver:(id)*observer];
+                [(id)*observer release];
+                *observer = nullptr;
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(m_Lock);
+            unit   = m_Unit;
+            m_Unit = nullptr;
+        }
+
+        if (unit) {
+            DestroyUnit(unit);
+        }
+    }
+
+    double latency() override
+    {
+        std::lock_guard<std::mutex> lock(m_Lock);
+
+        if (!m_Unit) {
+            return 0;
+        }
+
+        /* What the hardware adds, and the buffer being played */
+        AVAudioSession *session = [AVAudioSession sharedInstance];
+
+        return session.outputLatency + session.IOBufferDuration;
+    }
+
+private:
+    /* The session, and a unit that plays what the callback gives : m_Unit */
+    AudioError start()
+    {
+        if (!SessionStart(false, m_SampleRate, m_LatencyFrames)) {
             return AudioError::kFailed;
         }
 
@@ -215,9 +348,8 @@ public:
             return AudioError::kFailed;
         }
 
-        m_Callback   = callback;
-        m_User       = user;
-        m_SampleRate = sampleRate;
+        const int channels   = m_Channels;
+        const int sampleRate = m_SampleRate;
 
         /* What is given to the speaker : the unit converts it to what the hardware wants */
         AudioStreamBasicDescription format = StreamFormat(channels, sampleRate);
@@ -247,37 +379,16 @@ public:
             return AudioError::kFailed;
         }
 
-        /*
-            Another application took the audio (a call, Siri, an alarm) : the system stopped the
-            unit, and starts nothing again by itself. Once it's over the session is made active
-            again, and the unit started. Retained : no ARC here
-        */
-        m_Observer = [[[NSNotificationCenter defaultCenter]
-            addObserverForName:AVAudioSessionInterruptionNotification
-                        object:nil
-                         queue:nil
-                    usingBlock:^(NSNotification *note) {
-                      NSNumber *type = note.userInfo[AVAudioSessionInterruptionTypeKey];
-                      if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) {
-                          this->resume();
-                      }
-                    }] retain];
-
         std::lock_guard<std::mutex> lock(m_Lock);
         m_Unit = unit;
 
         return AudioError::kNone;
     }
 
-    void close() override
+    /* After a reset of the media services : the old unit is gone with them, a new one plays */
+    void rebuild()
     {
         AudioUnit unit;
-
-        if (m_Observer) {
-            [[NSNotificationCenter defaultCenter] removeObserver:(id)m_Observer];
-            [(id)m_Observer release];
-            m_Observer = nullptr;
-        }
 
         {
             std::lock_guard<std::mutex> lock(m_Lock);
@@ -285,26 +396,17 @@ public:
             m_Unit = nullptr;
         }
 
-        if (unit) {
-            DestroyUnit(unit);
+        if (!unit) {
+            return;
+        }
+
+        DestroyUnit(unit);
+
+        if (this->start() != AudioError::kNone) {
+            ndm_log(NDM_LOG_ERROR, "Audio", "AudioUnit : the output doesn't start again after a reset of the media services");
         }
     }
 
-    double latency() override
-    {
-        std::lock_guard<std::mutex> lock(m_Lock);
-
-        if (!m_Unit) {
-            return 0;
-        }
-
-        /* What the hardware adds, and the buffer being played */
-        AVAudioSession *session = [AVAudioSession sharedInstance];
-
-        return session.outputLatency + session.IOBufferDuration;
-    }
-
-private:
     static OSStatus OnRender(void *user,
                              AudioUnitRenderActionFlags *flags,
                              const AudioTimeStamp *time,
@@ -343,10 +445,13 @@ private:
     AudioUnit m_Unit = nullptr;
     /* For m_Unit : the threads of the sources ask the latency */
     std::mutex m_Lock;
-    void *m_Observer    = nullptr;
-    Callback m_Callback = nullptr;
-    void *m_User        = nullptr;
-    int m_SampleRate    = 0;
+    void *m_Observer      = nullptr;
+    void *m_ResetObserver = nullptr;
+    Callback m_Callback   = nullptr;
+    void *m_User          = nullptr;
+    int m_SampleRate      = 0;
+    int m_Channels        = 0;
+    int m_LatencyFrames   = 0;
 };
 
 AudioOutput *AudioOutput::Create()
@@ -475,6 +580,15 @@ public:
                       }
                     }] retain];
 
+        /* The media services of the system were reset : the unit is gone, the microphone is lost too */
+        m_ResetObserver = [[[NSNotificationCenter defaultCenter]
+            addObserverForName:AVAudioSessionMediaServicesWereResetNotification
+                        object:nil
+                         queue:nil
+                    usingBlock:^(NSNotification *note) {
+                      m_Lost(m_User);
+                    }] retain];
+
         std::lock_guard<std::mutex> lock(m_Lock);
         m_Unit = unit;
 
@@ -491,10 +605,12 @@ public:
             m_Unit = nullptr;
         }
 
-        if (m_Observer) {
-            [[NSNotificationCenter defaultCenter] removeObserver:(id)m_Observer];
-            [(id)m_Observer release];
-            m_Observer = nullptr;
+        for (void **observer : { &m_Observer, &m_ResetObserver }) {
+            if (*observer) {
+                [[NSNotificationCenter defaultCenter] removeObserver:(id)*observer];
+                [(id)*observer release];
+                *observer = nullptr;
+            }
         }
 
         if (unit) {
@@ -553,7 +669,8 @@ private:
     AudioUnit m_RenderUnit = nullptr;
     std::mutex m_Lock;
     std::vector<float> m_Samples;
-    void *m_Observer    = nullptr;
+    void *m_Observer      = nullptr;
+    void *m_ResetObserver = nullptr;
     Callback m_Callback = nullptr;
     LostCallback m_Lost = nullptr;
     void *m_User        = nullptr;

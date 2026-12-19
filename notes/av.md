@@ -81,7 +81,15 @@ for iOS (its AudioUnit backend calls the HAL of macOS everywhere, 159 errors). T
 was opened, which is kept (changing the category stops what plays for a moment); the rate and the latency asked
 are preferences it follows as it can. There is one output, where the session routes the sound, and the
 microphones are the inputs of the session (`setPreferredInput:`). An interruption (a call) is a lost
-microphone; for the output, the end of an interruption makes the session active again and starts the unit. Played
+microphone; for the output, the end of an interruption makes the session active again and starts the unit.
+What the sound is among the others is `AudioOutput::SessionType` (2026-12-19: `Audio.sessionType`, and
+`navigator.audioSession.type` in a document, the names of the Audio Session API of Safari plus `"mixed"`):
+`SessionCategory()` makes the category and its options from it (`Playback`, `MixWithOthers`, `Ambient`,
+`DuckOthers`, `PlayAndRecord` once a microphone is open), applied at once if a session was started
+(`AudioOutput::ApplySession()`; a no-op for cubeb and PortAudio). A reset of the media services of the system
+(`AVAudioSessionMediaServicesWereResetNotification`: their daemon died) makes the output build a new unit with
+what it was opened with (`start()`), and the microphone is lost, as in an interruption. Neither was seen on a
+phone yet: a reset can be caused from the settings of the developer (Reset Media Services). Played
 on an iPhone on 2026-12-18 (onde, its records from a native module through a `custom-source` node: play, pause,
 seeks, the next record, nothing heard wrong). Video and the microphone on the same phone on 2026-12-19, by hand:
 1080p at 60 pictures per second in H.264 and HEVC 10 bits HDR (VideoToolbox), the sound in sync with the

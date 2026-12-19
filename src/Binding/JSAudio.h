@@ -24,6 +24,7 @@ public:
     void onMessageLost(const Core::SharedMessages::Message &msg) override;
 
     static JSFunctionSpec *ListMethods();
+    static JSPropertySpec *ListProperties();
     static void RegisterObject(v8::Isolate *cx);
     static void RegisterAllObjects(v8::Isolate *cx);
 
@@ -32,6 +33,7 @@ protected:
     NIDIUM_DECL_JSCALL(getInputs);
     NIDIUM_DECL_JSCALL(getOutputs);
     NIDIUM_DECL_JSCALL(openInput);
+    NIDIUM_DECL_JSGETTERSETTER(sessionType);
 
 private:
     /* The devices that were asked for, and the promise of them */

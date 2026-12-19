@@ -117,9 +117,24 @@ function install() {
     Audio.prototype = HTMLAudioElement.prototype;
 
     if (typeof NativeAudio == "object" && NativeAudio !== null) {
-        /* An object of nidium : its functions are the ones of its class */
-        for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(NativeAudio))) {
-            if (name != "constructor" && typeof NativeAudio[name] == "function" && !(name in Audio)) {
+        /* An object of nidium : its functions and properties are the ones of its class */
+        const proto = Object.getPrototypeOf(NativeAudio);
+
+        for (const name of Object.getOwnPropertyNames(proto)) {
+            const descriptor = Object.getOwnPropertyDescriptor(proto, name);
+
+            if (name == "constructor" || name in Audio) {
+                continue;
+            }
+
+            if (descriptor.get !== undefined) {
+                /* sessionType : read and set on the native one */
+                Object.defineProperty(Audio, name, {
+                    get: () => NativeAudio[name],
+                    set: descriptor.set !== undefined ? (value) => { NativeAudio[name] = value; } : undefined,
+                    enumerable: true, configurable: true
+                });
+            } else if (typeof NativeAudio[name] == "function") {
                 Audio[name] = NativeAudio[name].bind(NativeAudio);
             }
         }

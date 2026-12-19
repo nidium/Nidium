@@ -353,6 +353,10 @@ device part doesn't change.
   listens to**: tests, CI, an agent driving the app. `dsp.volume = 0` does the same from the application.
 - The library behind is cubeb (the audio output of Firefox) by default; PortAudio is an option of the build.
   cubeb follows the default device when it changes; PortAudio doesn't. `dsp.backend` tells which one runs.
+- On a phone the sound of the application stops the music of the other applications, and isn't silenced by
+  the switch of the phone. [`Audio.sessionType`](../../api/audio.md#sessiontype) (`navigator.audioSession.type`
+  in a document) says otherwise: `"mixed"` plays with them, `"ambient"` too and is silenced by the switch,
+  `"transient"` lowers them while it plays. A call or an alarm stops the sound, which goes on after it.
 
 ## The microphone
 

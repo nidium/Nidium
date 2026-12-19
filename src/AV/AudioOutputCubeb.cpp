@@ -242,6 +242,11 @@ AudioOutput *AudioOutput::Create()
     return output;
 }
 
+/* No session : the type is kept, and nothing else */
+void AudioOutput::ApplySession()
+{
+}
+
 const char *AudioOutput::Backend()
 {
     return "cubeb";

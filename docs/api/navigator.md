@@ -14,6 +14,20 @@ console.log(window.navigator.userAgent);
 
 ## Properties
 
+### audioSession
+
+```ts
+readonly audioSession: { type: "auto" | "playback" | "mixed" | "ambient" | "transient" | "transient-solo" | "play-and-record" }
+```
+
+What the sound of the application is among the sound of the others, on a phone, as the Audio Session API of Safari has it (`"mixed"` is nidium's): the same as [`Audio.sessionType`](audio.md#sessiontype). An `EventTarget`, without events.
+
+```js
+navigator.audioSession.type = "ambient";
+```
+
+See also: [`window.navigator`](window.md#navigator)
+
 ### appCodeName
 
 ```ts

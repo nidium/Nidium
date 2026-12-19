@@ -7,6 +7,7 @@
 #include "Binding/JSAudio.h"
 #include "Binding/JSAudioInput.h"
 #include "Binding/JSAudioNode.h"
+#include "AV/AudioOutput.h"
 
 using namespace Nidium::AV;
 
@@ -119,6 +120,62 @@ bool JSAudio::JS_openInput(v8::Isolate *cx, JSCallArgs &args)
     return JSAudioInput::Open(cx, args);
 }
 // }}}
+
+// {{{ The session
+/* The names of AudioOutput::SessionType, as the Audio Session API of the web has them ("mixed" is nidium's) */
+static const char *const kSessionTypes[]
+    = { "auto",      "playback",       "mixed",          "ambient",
+        "transient", "transient-solo", "play-and-record" };
+
+/* sessionType : what the sound of the application is among the sound of the others (iOS) */
+bool JSAudio::JSGetter_sessionType(v8::Isolate *cx, JSRval vp)
+{
+    v8::Local<v8::String> str = JSUtils::NewString(
+        cx, kSessionTypes[AV::AudioOutput::GetSessionType()]);
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    vp.setString(str);
+
+    return true;
+}
+
+bool JSAudio::JSSetter_sessionType(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    v8::Local<v8::String> str = JSUtils::ToString(cx, vp);
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    JSAutoByteString type(cx, str);
+
+    for (size_t i = 0;
+         type.ptr() && i < sizeof(kSessionTypes) / sizeof(kSessionTypes[0]);
+         i++) {
+        if (strcmp(type.ptr(), kSessionTypes[i]) == 0) {
+            AV::AudioOutput::SetSessionType(
+                static_cast<AV::AudioOutput::SessionType>(i));
+            return true;
+        }
+    }
+
+    /* Another value is ignored, as the web does */
+    return true;
+}
+// }}}
+
+JSPropertySpec *JSAudio::ListProperties()
+{
+    static JSPropertySpec props[] = {
+        CLASSMAPPER_PROP_GS(JSAudio, sessionType),
+        JS_PS_END
+    };
+
+    return props;
+}
 
 JSFunctionSpec *JSAudio::ListMethods()
 {
