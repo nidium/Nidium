@@ -269,7 +269,7 @@ Nidium MIT license should be but at the top of each new file.
 For C/C++/JavaScript :
 ```
 /*
-   Copyright 2017 Nidium Inc. All rights reserved.
+   Copyright 2026 Malloc SAS. All rights reserved.
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
@@ -277,7 +277,7 @@ For C/C++/JavaScript :
 
 For Python and Bash : 
 ```
-# Copyright 2017 Nidium Inc. All rights reserved.
+# Copyright 2026 Malloc SAS. All rights reserved.
 # Use of this source code is governed by a MIT license
 # that can be found in the LICENSE file.
 ```
