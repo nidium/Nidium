@@ -56,7 +56,8 @@ Object.defineProperty(window, "_onloaded", {
 
 /* A canvas of the size of the window, which follows it : what an application without DOM draws in */
 function bare() {
-    const root = new Canvas(window.innerWidth, window.innerHeight);
+    /* No size of its own : its four edges give it the one of the window, whatever it becomes */
+    const root = new Canvas();
 
     root.position = "absolute";
     root.left = 0;
