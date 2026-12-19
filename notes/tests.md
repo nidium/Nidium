@@ -69,7 +69,10 @@ on the local network, which the application has to declare, `NSLocalNetworkUsage
 reached over Tailscale). What failed was mostly the tests: a window of 440 points (canvases placed up to 620), a
 ratio of 3 (`isPointInPath()` in pixels of the display, a part of a WebGL buffer of 4 pixels), a safe area that
 isn't 0 on a phone, a baseline compared exactly with a `Float32Array`; and Dawn's vendor (`notes/webgpu.md`).
-Then 427 of 430: ctypes, and the two of `skdiff`. A test that is late and ends after the next one began stops the runner ("Tests are
+Then 427 of 430: ctypes, and the two of `skdiff`. On V8 (2026-12-19), where iOS has no `ctypes` (its tests
+aren't registered there, `JS_ctypes.js` checks it's absent only on iOS): 433 tests, every one that doesn't use the
+network passes but the two of `skdiff`; the 39 of the network failed at first (the Local Network permission of
+the application was off), then 431 of 433: the two of `skdiff`. A test that is late and ends after the next one began stops the runner ("Tests are
 overlapping"): a network test without its server did that.
 
 ## Sanitizers

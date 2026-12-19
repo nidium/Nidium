@@ -178,6 +178,9 @@ mkdir -p "$OUT"
             echo 'v8_enable_maglev = false'
             echo 'v8_enable_turbofan = false'
             echo 'v8_enable_webassembly = false'
+            # Not the lite mode V8's build gives iOS without Blink : without it the JS is 10% faster for
+            # the same heap (notes/bindings.md, measured on an iPhone)
+            echo 'v8_enable_lite_mode = false'
             # The cage of the compressed pointers reserves 4 GB of addresses at once, which iOS
             # refuses to an application without the entitlement of extended addressing,
             echo 'v8_enable_pointer_compression = false'

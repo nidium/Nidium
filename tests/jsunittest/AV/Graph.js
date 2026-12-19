@@ -328,7 +328,8 @@ Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
     each block. Here the C library fills the block (memset(), with the bytes of 0.747...) and says
     which process it's in.
 */
-Tests.registerAsync("Graph : a library called with ctypes on the audio thread", function(next) {
+// iOS has no ctypes (JS/JS_ctypes.js)
+(typeof ctypes == "undefined" ? () => {} : Tests.registerAsync.bind(Tests))("Graph : a library called with ctypes on the audio thread", function(next) {
     var dsp = Audio.getContext();
     var source = dsp.createNode("custom-source", 0, 2);
     var mute = dsp.createNode("gain", 2, 2);

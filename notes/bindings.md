@@ -67,6 +67,13 @@ which it doesn't use without JIT. Its build needs `llvm-ar` (an LLVM: `brew inst
 `NIDIUM_LLVM_AR`), and the tools it builds for the Mac are linked by the linker of Xcode (`build.sh` patches the
 toolchain that wants lld). No `ctypes` there (no libffi on iOS).
 
+Without lite mode (`v8_enable_lite_mode = false`: V8's build turns it on for iOS without Blink; decided
+2026-12-19). Measured on the iPhone 18 Pro Max that day: the JS benchmark of the comparison of the engines 372 ms
+with it, 344 built without (336 with `--no-lite-mode` at run time); 20 s of MilkDrop at 120 fps either way, 14,914
+collections of the young generation with it (it stays at 1 MB, 103 ms in all), 1,213 without (203 ms); the heap
+after a full collection 8.7 MB either way, with up to 42 MB committed for a moment against 22. The executable has
+the same size (54.96 MB stripped).
+
 V8 is built with its symbols hidden but its API (`v8_expose_public_symbols`, as Electron): the executables export
 `v8::` and `cppgc::`, which is then its API only ([release.md](release.md)). A native module loaded as a library
 calls what it needs of V8 there; `hello-module` (a `JSHeap`, whose inline API calls exported functions of

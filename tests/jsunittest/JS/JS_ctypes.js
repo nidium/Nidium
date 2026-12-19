@@ -11,10 +11,17 @@
 
 import OS from "OS";
 
+// iOS has no ctypes (no libffi there, and nothing to call that isn't linked): its tests aren't registered
+const hasCtypes = typeof ctypes != "undefined";
+const register = hasCtypes ? Tests.register.bind(Tests) : () => {};
 const libc = () => ctypes.open(OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6");
-const abi = ctypes.default_abi;
+const abi = hasCtypes ? ctypes.default_abi : undefined;
 
-Tests.register("ctypes : a function that takes nothing", function() {
+Tests.register("ctypes : there but on iOS", function() {
+    Assert.equal(hasCtypes, OS.platform != "ios");
+});
+
+register("ctypes : a function that takes nothing", function() {
     const getpid = libc().declare("getpid", abi, ctypes.int32_t);
     const pid = getpid();
 
@@ -24,7 +31,7 @@ Tests.register("ctypes : a function that takes nothing", function() {
     Assert.equal(getpid(), pid);
 });
 
-Tests.register("ctypes : numbers", function() {
+register("ctypes : numbers", function() {
     const lib = libc();
     const abs = lib.declare("abs", abi, ctypes.int, ctypes.int);
     const toupper = lib.declare("toupper", abi, ctypes.int32_t, ctypes.int32_t);
@@ -41,7 +48,7 @@ Tests.register("ctypes : numbers", function() {
     Assert.strictEqual(llabs(-4294967296 * 3), 4294967296 * 3, "An integer of 64 bits is a number");
 });
 
-Tests.register("ctypes : a pointer that is returned", function() {
+register("ctypes : a pointer that is returned", function() {
     const lib = libc();
     const strerror = lib.declare("strerror", abi, ctypes.char.ptr, ctypes.int);
     const getenv = lib.declare("getenv", abi, ctypes.char.ptr, ctypes.char.ptr);
@@ -58,7 +65,7 @@ Tests.register("ctypes : a pointer that is returned", function() {
     Assert.strictEqual(strlen.length, 1);
 });
 
-Tests.register("ctypes : a typed array is the address of its bytes", function() {
+register("ctypes : a typed array is the address of its bytes", function() {
     const lib = libc();
     const memset = lib.declare("memset", abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.int, ctypes.size_t);
     const memcpy = lib.declare("memcpy", abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.size_t);
@@ -83,7 +90,7 @@ Tests.register("ctypes : a typed array is the address of its bytes", function() 
     Assert.strictEqual(memset(null, 0, 0).isNull(), true, "null is a null pointer");
 });
 
-Tests.register("ctypes : arrays", function() {
+register("ctypes : arrays", function() {
     const lib = libc();
     const memset = lib.declare("memset", abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.int, ctypes.size_t);
     const Bytes = ctypes.uint8_t.array(16);
@@ -107,7 +114,7 @@ Tests.register("ctypes : arrays", function() {
     Assert.throws(() => ctypes.int32_t.array(-1), /positive integer/);
 });
 
-Tests.register("ctypes : types", function() {
+register("ctypes : types", function() {
     Assert.strictEqual(ctypes.char.ptr, ctypes.char.ptr, "type.ptr is always the same type");
     Assert.equal(ctypes.int32_t.size, 4);
     Assert.equal(ctypes.double.size, 8);
@@ -118,7 +125,7 @@ Tests.register("ctypes : types", function() {
     Assert.equal(String(ctypes.default_abi), "ctypes.default_abi");
 });
 
-Tests.register("ctypes : what is refused", function() {
+register("ctypes : what is refused", function() {
     const lib = libc();
     const strlen = lib.declare("strlen", abi, ctypes.size_t, ctypes.char.ptr);
     const memset = lib.declare("memset", abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.int, ctypes.size_t);
@@ -140,7 +147,7 @@ Tests.register("ctypes : what is refused", function() {
     Assert.throws(() => lib.declare("getpid", abi, ctypes.int), /was closed/);
 });
 
-Tests.registerAsync("ctypes : a function keeps its library", function(next) {
+(hasCtypes ? Tests.registerAsync.bind(Tests) : () => {})("ctypes : a function keeps its library", function(next) {
     let strlen = libc().declare("strlen", abi, ctypes.size_t, ctypes.char.ptr);
 
     // The library object is only known by its function from here
