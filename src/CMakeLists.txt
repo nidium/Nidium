@@ -473,13 +473,7 @@ if(NIDIUM_IOS)
     # (the symbols of everything were 7.4 MB of the stripped executable, which strip can't remove)
     target_link_options(nidium PRIVATE -Wl,-dead_strip -Wl,-exported_symbol,_main)
 
-    # The authorities TLS checks servers against : iOS has no file of them (its own store is for the
-    # verification of the system, SecTrust, which OpenSSL doesn't use yet : ROADMAP.md). The ones of
-    # the Mac that builds, in the bundle (main.mm gives them as SSL_CERT_FILE). Before the signature.
-    set(NIDIUM_IOS_CA_FILE "/etc/ssl/cert.pem" CACHE FILEPATH "iOS : the certificates of the authorities put in the bundle")
-    add_custom_command(TARGET nidium POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy ${NIDIUM_IOS_CA_FILE} $<TARGET_BUNDLE_DIR:nidium>/cacert.pem
-        VERBATIM)
+    # (The certificates of servers are checked by the system : libapenetwork's ape_ssl.c, SecTrust)
 
     # A device runs what a team signed, with a provisioning profile that lists it (Xcode makes them : the
     # wildcard one of the team does, for a development identifier). Without a profile, signed without

@@ -112,13 +112,6 @@ static UIKitUIInterface *g_UI = nullptr;
 /* The application, the first time a scene connects : it has a view to draw in */
 static void StartApplication(NidiumView *view, UIWindow *window)
 {
-    /* The authorities TLS checks servers against : the ones of the bundle (src/CMakeLists.txt) */
-    NSString *authorities = [[NSBundle mainBundle] pathForResource:@"cacert" ofType:@"pem"];
-
-    if (authorities) {
-        setenv("SSL_CERT_FILE", authorities.fileSystemRepresentation, 0);
-    }
-
     static_cast<System *>(Nidium::Interface::SystemInterface::GetInstance())
         ->setBackingStorePixelRatio(window.traitCollection.displayScale);
 

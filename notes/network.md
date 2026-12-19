@@ -44,8 +44,14 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
 ## TLS
 
 Clients (`HTTP`, `WebSocket`, `Socket.connect("ssl")`, images, ...) verify the certificate and the name of the server, see
-`ape_ssl_setup_client()`. The authorities are the ones of the system (`ca_files` in `ape_ssl.c`), or the file in the
-`SSL_CERT_FILE` environment variable. The `rejectUnauthorized: false` option of a connection disables the verification.
+`ape_ssl_setup_client()`. On Linux the authorities are the ones of the system (`ca_files` in `ape_ssl.c`). On macOS
+and iOS the system checks the certificate itself (2026-12-19, `ape_ssl_system_verify()`, the verify callback of the
+context: the chain the server sent and the name asked for go to `SecTrust` with an SSL policy), so its trust store
+counts, with what the user added (iOS has no file of authorities) and what it knows to be revoked; a refusal is the
+error of OpenSSL that says it (expired, not yet valid, name, revoked, self-signed, not trusted). Its answer may need
+the network (an intermediate authority the server didn't send), and the loop waits for it: measured on the Mac,
+a request to a server whose chain is complete answers as fast as before. `SSL_CERT_FILE` (or `SSL_CERT_DIR`), when
+set, is used instead everywhere. The `rejectUnauthorized: false` option of a connection disables the verification.
 The certificate of the tests server is self-signed, so its tests use this option.
 
 A client keeps the sessions the servers give it and offers one at its next connection to the same name, which then

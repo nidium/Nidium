@@ -207,9 +207,8 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   `keyboardchange` event, an `Event` with `duration` in a document). `keyboardResize = "none"` keeps the size of
   the window: the keyboard covers the application, which moves what it needs.
 - **Arguments** reach `process.argv` (`devicectl device process launch ... org.nidium.dev app/index.nml
-  --an=option`). **TLS**: iOS has no file of authorities; the ones of the Mac that builds are put in the
-  bundle (`cacert.pem`, `NIDIUM_IOS_CA_FILE`) and given as `SSL_CERT_FILE`, until OpenSSL is checked by the
-  system (`ROADMAP.md`).
+  --an=option`). **TLS**: the certificates of servers are checked by the system (2026-12-19, as on macOS: see
+  "TLS" in [network.md](network.md)), with the authorities the user added; nothing is put in the bundle.
 - **A real application without JIT** (2026-12-18): onde-rpi-vue (Vue, Pinia, its pages of lists and its
   desk, MilkDrop on WebGPU) on an iPhone 18 Pro Max, with the library kept by onde-vue on the Mac (its
   player, librespot through ctypes, can't be there: nothing plays). Its probe (`--probe`, a benchmark added
