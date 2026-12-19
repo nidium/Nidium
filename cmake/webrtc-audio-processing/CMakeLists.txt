@@ -366,4 +366,5 @@ add_library(webrtc-audio-processing STATIC ${sources} ${absl_sources})
 target_include_directories(webrtc-audio-processing PRIVATE ${w} ${ABSL_DIR})
 target_compile_definitions(webrtc-audio-processing PRIVATE ${defines})
 set_source_files_properties(${w}/third_party/pffft/src/pffft.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
-target_compile_options(webrtc-audio-processing PRIVATE -w)
+# Some of its headers use uint8_t without <cstdint>, which the C++ library of GCC doesn't include for them
+target_compile_options(webrtc-audio-processing PRIVATE -w $<$<COMPILE_LANGUAGE:CXX>:-include cstdint>)
