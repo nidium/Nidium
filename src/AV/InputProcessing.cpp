@@ -5,10 +5,14 @@
 */
 #include "AV/InputProcessing.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
+#include <string>
 #include <cmath>
 
 #include "api/audio/audio_processing.h"
@@ -155,6 +159,122 @@ long EchoReference::read(uint64_t from, float *out, size_t count)
 }
 // }}}
 
+// {{{ AudioDump
+std::string AudioDump::Base()
+{
+    static std::atomic<int> count{ 0 };
+    const char *dir = getenv("NIDIUM_AUDIO_DUMP");
+
+    if (!dir || !*dir) {
+        return std::string();
+    }
+
+    return std::string(dir) + "/mic-" + std::to_string(getpid()) + "-"
+           + std::to_string(count++);
+}
+
+AudioDump::~AudioDump()
+{
+    this->close();
+}
+
+bool AudioDump::open(const std::string &path, int rate, int channels)
+{
+    this->close();
+
+    m_File     = fopen(path.c_str(), "wb");
+    m_Channels = channels;
+    m_Rate     = rate;
+    m_Frames   = 0;
+
+    if (m_File) {
+        this->header();
+    }
+
+    return m_File != nullptr;
+}
+
+/* A WAV of 32 bit floats : its sizes are written again each second, it can be played while it grows */
+void AudioDump::header()
+{
+    uint32_t data = static_cast<uint32_t>(m_Frames * m_Channels * 4);
+    uint32_t value;
+    uint16_t half;
+    long at = ftell(m_File);
+
+    fseek(m_File, 0, SEEK_SET);
+    fwrite("RIFF", 1, 4, m_File);
+    value = 36 + data;
+    fwrite(&value, 4, 1, m_File);
+    fwrite("WAVEfmt ", 1, 8, m_File);
+    value = 16;
+    fwrite(&value, 4, 1, m_File);
+    half = 3; /* IEEE float */
+    fwrite(&half, 2, 1, m_File);
+    half = static_cast<uint16_t>(m_Channels);
+    fwrite(&half, 2, 1, m_File);
+    value = static_cast<uint32_t>(m_Rate);
+    fwrite(&value, 4, 1, m_File);
+    value = static_cast<uint32_t>(m_Rate * m_Channels * 4);
+    fwrite(&value, 4, 1, m_File);
+    half = static_cast<uint16_t>(m_Channels * 4);
+    fwrite(&half, 2, 1, m_File);
+    half = 32;
+    fwrite(&half, 2, 1, m_File);
+    fwrite("data", 1, 4, m_File);
+    fwrite(&data, 4, 1, m_File);
+
+    if (at > 44) {
+        fseek(m_File, at, SEEK_SET);
+    }
+    fflush(m_File);
+}
+
+void AudioDump::write(const float *interleaved, size_t frames)
+{
+    if (!m_File) {
+        return;
+    }
+
+    fwrite(interleaved, sizeof(float), frames * m_Channels, m_File);
+    this->wrote(frames);
+}
+
+void AudioDump::writePlanar(float *const *channels, size_t frames)
+{
+    if (!m_File) {
+        return;
+    }
+
+    for (size_t i = 0; i < frames; i++) {
+        for (int c = 0; c < m_Channels; c++) {
+            fwrite(&channels[c][i], sizeof(float), 1, m_File);
+        }
+    }
+    this->wrote(frames);
+}
+
+void AudioDump::wrote(size_t frames)
+{
+    uint64_t before = m_Frames;
+
+    m_Frames += frames;
+
+    if (before / m_Rate != m_Frames / m_Rate) {
+        this->header();
+    }
+}
+
+void AudioDump::close()
+{
+    if (m_File) {
+        this->header();
+        fclose(m_File);
+        m_File = nullptr;
+    }
+}
+// }}}
+
 // {{{ InputProcessing
 /*
     What is played until a little after what is heard at the end of a block is
@@ -172,9 +292,34 @@ struct InputProcessing::Impl
     std::vector<std::vector<float>> m_Render;
     std::vector<float *> m_RenderPtrs;
     std::vector<float> m_Out;
+
+    /*
+        NIDIUM_AUDIO_DUMP (see AudioDump) : what the microphone heard before the
+        processing, what was given as the echo, and a line per block, to look at
+        the processing afterwards (what came out is the -heard.wav of AudioCapture)
+    */
+    std::string m_DumpBase;
+    AudioDump m_DumpRaw;
+    AudioDump m_DumpEcho;
+    FILE *m_DumpLog      = nullptr;
+    uint64_t m_Blocks    = 0;
+    uint64_t m_RefBlocks = 0;
+    /* What feedEcho() found for the last block : the frame heard, and what was written */
+    double m_Heard     = 0;
+    uint64_t m_Written = 0;
+
+    ~Impl()
+    {
+        if (m_DumpLog) {
+            fclose(m_DumpLog);
+        }
+    }
 };
 
-InputProcessing::InputProcessing(int channels, int rate, const Options &options)
+InputProcessing::InputProcessing(int channels,
+                                 int rate,
+                                 const Options &options,
+                                 const std::string &dump)
     : m_Impl(new Impl()), m_Channels(channels), m_Rate(rate),
       m_BlockFrames(rate / 100), m_Echo(options.echoCancellation),
       m_Pending(static_cast<size_t>(rate / 100) * channels)
@@ -197,6 +342,19 @@ InputProcessing::InputProcessing(int channels, int rate, const Options &options)
         m_Impl->m_CapturePtrs.push_back(channel.data());
     }
     m_Impl->m_Out.resize(static_cast<size_t>(m_BlockFrames) * channels);
+
+    if (!dump.empty()) {
+        m_Impl->m_DumpBase = dump;
+        m_Impl->m_DumpRaw.open(dump + "-raw.wav", rate, channels);
+        m_Impl->m_DumpLog = fopen((dump + ".txt").c_str(), "w");
+
+        if (m_Impl->m_DumpLog) {
+            fprintf(m_Impl->m_DumpLog,
+                    "capture %d Hz, %d channels, echo %d, noise %d, gain %d\n",
+                    rate, channels, options.echoCancellation,
+                    options.noiseSuppression, options.autoGainControl);
+        }
+    }
 
     if (m_Echo) {
         EchoReference::Get().listen(true);
@@ -243,6 +401,18 @@ void InputProcessing::process(const float *in,
                 - static_cast<int64_t>(
                     (latency + static_cast<double>(frames - done) / m_Rate)
                     * 1000000));
+        }
+
+        if (m_Impl->m_DumpLog) {
+            m_Impl->m_DumpRaw.write(m_Pending.data(), m_BlockFrames);
+            /* The block, how many blocks of the echo were given before it, the latency told */
+            fprintf(m_Impl->m_DumpLog,
+                    "block %llu ref %llu latency %.4f at %lld heard %.1f "
+                    "written %llu\n",
+                    static_cast<unsigned long long>(m_Impl->m_Blocks++),
+                    static_cast<unsigned long long>(m_Impl->m_RefBlocks),
+                    latency, static_cast<long long>(now), m_Impl->m_Heard,
+                    static_cast<unsigned long long>(m_Impl->m_Written));
         }
 
         for (int i = 0; i < m_BlockFrames; i++) {
@@ -297,6 +467,9 @@ void InputProcessing::feedEcho(int64_t heard)
 
     int factor = InputProcessing_Factor(format.rate);
 
+    m_Impl->m_Heard   = frame;
+    m_Impl->m_Written = reference.written();
+
     if (factor == 0) {
         m_Following = false;
         return;
@@ -320,6 +493,16 @@ void InputProcessing::feedEcho(int64_t heard)
         m_Generation  = format.generation;
         m_RefChannels = format.channels;
         m_RefRate     = format.rate * factor;
+
+        if (m_Impl->m_DumpLog) {
+            /* A file for each output the echo comes from */
+            m_Impl->m_DumpEcho.open(m_Impl->m_DumpBase + "-echo-"
+                                        + std::to_string(m_Generation) + ".wav",
+                                    m_RefRate, m_RefChannels);
+            fprintf(m_Impl->m_DumpLog,
+                    "echo %d Hz, %d channels, from frame %.1f\n", m_RefRate,
+                    m_RefChannels, std::floor(until - span - 1));
+        }
         m_Position    = std::floor(until - span - 1);
         m_RefBlock.resize((static_cast<size_t>(span) + 3) * m_RefChannels);
         m_Impl->m_Render.assign(m_RefChannels, std::vector<float>(blockFrames));
@@ -373,6 +556,12 @@ void InputProcessing::feedEcho(int64_t heard)
             for (int c = 0; c < m_RefChannels; c++) {
                 m_Impl->m_Render[c][i] = a[c] + (b[c] - a[c]) * frac;
             }
+        }
+
+        if (m_Impl->m_DumpLog) {
+            m_Impl->m_DumpEcho.writePlanar(m_Impl->m_RenderPtrs.data(),
+                                           blockFrames);
+            m_Impl->m_RefBlocks++;
         }
 
         m_Impl->m_Apm->ProcessReverseStream(m_Impl->m_RenderPtrs.data(), config,

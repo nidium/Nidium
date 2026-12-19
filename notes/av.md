@@ -150,6 +150,18 @@ with what the speakers play, which only the engine knows, and the microphone isn
   (`AV/AudioInput.js`, with `test:echo`); offline, a voice over the music lost 0.4 to 2.8 dB. A real speaker
   distorts, which only the suppression after the linear filter removes: not measured with a real room yet.
   0.05 to 0.09 ms of processing per 10 ms at 16 kHz.
+- `NIDIUM_AUDIO_DUMP=<directory>` (`AudioDump`): each microphone opened writes `mic-<pid>-<n>-heard.wav` (what the
+  application gets, processed or not), and with processing `-raw.wav` (before it), `-echo-<n>.wav` (what was given
+  as the echo, at the rate WebRTC was told) and `.txt` (per block of 10 ms: the blocks of echo given before it, the
+  latency of the input, the frame heard). Float WAVs whose sizes are written again each second: they can be played
+  while they grow. To listen to what an application heard, and to measure the echo afterwards (its delay by
+  correlation with the echo given, its coherence: how much a linear filter can remove at most).
+- First room, 2026-12-19, macmax with the Studio Display XDR (its speakers and its microphone, both processed by
+  the display: an array of six speakers, and three microphones that form a beam): the echo comes 80 ms after it's
+  given, the same for 50 s (the timing holds), but its coherence with what was played is 0.1 to 0.5 (0.99 for a
+  linear echo): a linear filter can remove 1 to 3 dB of it. WebRTC removed 30 to 45 dB in most seconds by
+  suppressing, voices with it, and let the music through when it was loud. Not tried yet: the speakers and the
+  microphone of a MacBook, the voice unit of Apple (see ROADMAP).
 - What was hit: synthetic signals measure badly. White noise is stationary, and AEC3 takes it for the noise of the
   room (comfort noise at its level: 20 dB less although the linear filter removed 99 dB); sines and chords
   without noise give an ambiguous delay (nothing removed). A song does. `test:echo` follows the output without a

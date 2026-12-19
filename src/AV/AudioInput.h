@@ -141,6 +141,8 @@ private:
     const Core::Messages::Handle m_Target;
     std::unique_ptr<RingBuffer> m_Ring;
     std::unique_ptr<InputProcessing> m_Processing;
+    /* What the application gets, with NIDIUM_AUDIO_DUMP */
+    AudioDump m_Dump;
     std::unique_ptr<AudioInput> m_Input;
     /* What the device says it takes, for its callback, and when it was asked */
     std::atomic<double> m_Latency{ 0 };

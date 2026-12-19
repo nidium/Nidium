@@ -231,9 +231,15 @@ AudioCapture::AudioCapture(int channels,
           (static_cast<size_t>(sampleRate) * KEPT_SECONDS + blockFrames)
               * channels))
 {
+    std::string dump = AudioDump::Base();
+
+    if (!dump.empty()) {
+        m_Dump.open(dump + "-heard.wav", sampleRate, channels);
+    }
+
     if (processing.any() && InputProcessing::CanProcess(sampleRate)) {
         m_Processing.reset(
-            new InputProcessing(channels, sampleRate, processing));
+            new InputProcessing(channels, sampleRate, processing, dump));
     }
 }
 
@@ -314,6 +320,8 @@ void AudioCapture::OnData(void *user, const float *in, int frames)
 void AudioCapture::Store(void *user, const float *in, int frames)
 {
     AudioCapture *self = static_cast<AudioCapture *>(user);
+
+    self->m_Dump.write(in, frames);
     size_t channels    = self->m_Channels;
     /* Whole frames : half of one would swap the channels from then on */
     size_t fits = std::min(static_cast<size_t>(frames),

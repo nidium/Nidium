@@ -9,8 +9,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <stdio.h>
+
 #include <atomic>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Nidium {
@@ -98,6 +101,42 @@ private:
 };
 // }}}
 
+// {{{ AudioDump
+/*
+    NIDIUM_AUDIO_DUMP=<directory> : each microphone that is opened writes there
+    what the application gets (mic-<pid>-<n>-heard.wav), and with processing
+    what the microphone heard before it (-raw.wav), what was given as the echo
+    (-echo-<n>.wav) and a line per block of 10 ms (.txt). To listen to and to
+    look at afterwards, not for a release : the files are written by the thread
+    of the device.
+*/
+class AudioDump
+{
+public:
+    /* Where the files of a microphone go, without their end. Empty when NIDIUM_AUDIO_DUMP isn't set */
+    static std::string Base();
+
+    AudioDump() = default;
+    ~AudioDump();
+    AudioDump(const AudioDump &)            = delete;
+    AudioDump &operator=(const AudioDump &) = delete;
+
+    bool open(const std::string &path, int rate, int channels);
+    void write(const float *interleaved, size_t frames);
+    void writePlanar(float *const *channels, size_t frames);
+    void close();
+
+private:
+    void header();
+    void wrote(size_t frames);
+
+    FILE *m_File      = nullptr;
+    int m_Channels    = 0;
+    int m_Rate        = 0;
+    uint64_t m_Frames = 0;
+};
+// }}}
+
 // {{{ InputProcessing
 /*
     What a microphone hears, made better for voices with the audio processing of
@@ -122,8 +161,11 @@ public:
     /* What is done with a block that is ready : |frames| interleaved frames */
     typedef void (*Output)(void *user, const float *block, int frames);
 
-    /* |rate| must be a multiple of 100 (blocks of 10 ms) */
-    InputProcessing(int channels, int rate, const Options &options);
+    /* |rate| must be a multiple of 100 (blocks of 10 ms). |dump| : see AudioDump */
+    InputProcessing(int channels,
+                    int rate,
+                    const Options &options,
+                    const std::string &dump = std::string());
     ~InputProcessing();
 
     InputProcessing(const InputProcessing &)            = delete;
