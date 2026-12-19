@@ -38,7 +38,7 @@ GLOBALS = {
     "HTTPServerClientConnection": "HTTPRequest",
     # AudioNode has the members of all of them
     **{"AudioNode" + name: "AudioNode" for name in (
-        "Custom", "CustomSource", "Delay", "Frame", "Gain", "Reverb", "Source", "SourceVideo", "StereoEnhancer",
+        "Analyser", "Custom", "CustomSource", "Delay", "Frame", "Gain", "Reverb", "Source", "SourceVideo", "StereoEnhancer",
         "Target", "Threaded")},
     # internal, or of every object that has events
     "NML": "internal", "__nidiumPreload": "internal",
@@ -140,7 +140,7 @@ if (globalThis.Canvas) {
     members.CanvasGradient = all(ctx.createLinearGradient(0, 0, 1, 1));
     members.ImageData = all(ctx.createImageData(2, 2));
     members.AudioContext = all(dsp);
-    members.AudioNode = ["source", "custom", "custom-source", "gain", "delay", "target"]
+    members.AudioNode = ["source", "custom", "custom-source", "gain", "delay", "analyser", "target"]
         .flatMap((type) => all(dsp.createNode(type, 2, 2)));
 }
 // The functions of ctypes, and what its types, its values and its libraries have

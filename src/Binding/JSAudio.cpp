@@ -147,6 +147,7 @@ void JSAudio::RegisterAllObjects(JSContext *cx)
     JSAudioNodeGain::RegisterObject(cx);
     JSAudioNodeBuffers::RegisterObject(cx);
     JSAudioNodeStereoEnhancer::RegisterObject(cx);
+    JSAudioNodeAnalyser::RegisterObject(cx);
     JSAudioNodeLink::RegisterObject(cx);
     JSAudioNodeDelay::RegisterObject(cx);
     JSAudioNodeReverb::RegisterObject(cx);

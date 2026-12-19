@@ -26,6 +26,7 @@
 
 
 #include "Binding/JSApi.h"
+#include "Binding/NativeProfile.h"
 #include "js/HelperThreadAPI.h"
 
 
@@ -337,6 +338,34 @@ void NidiumJS::SetContextPrivate(JSContext *cx, void *data)
     Called when a Promise is rejected while it has no handler, and when a handler
     is added to such Promise.
 */
+/*
+    NIDIUM_NATIVE_PROFILE : the time of the GC is a row of its own, and isn't counted in the
+    self time of the JS that was running when it happened (a slice of a major GC, a collection
+    of the nursery)
+*/
+static void profileGCSlice(JSContext *cx,
+                           JS::GCProgress progress,
+                           const JS::GCDescription &desc)
+{
+    if (progress == JS::GC_SLICE_BEGIN) {
+        NativeProfile::Begin("the GC: a slice of a major one");
+    } else if (progress == JS::GC_SLICE_END) {
+        NativeProfile::End();
+    }
+}
+
+static void profileGCNursery(JSContext *cx,
+                             JS::GCNurseryProgress progress,
+                             JS::GCReason reason,
+                             void *data)
+{
+    if (progress == JS::GCNurseryProgress::GC_NURSERY_COLLECTION_START) {
+        NativeProfile::Begin("the GC: the nursery");
+    } else {
+        NativeProfile::End();
+    }
+}
+
 static void promiseRejectionTracker(JSContext *cx,
                                     bool mutedErrors,
                                     JS::HandleObject promise,
@@ -483,6 +512,10 @@ JSContext *NidiumJS::CreateJSContext(NidiumJS *njs, void *data, JSRuntime *paren
     JS_SetGCParameter(cx, JSGC_MAX_BYTES, 0xffffffff);
     JS_SetGCParameter(cx, JSGC_PER_ZONE_GC_ENABLED, 1);
     JS_SetGCParameter(cx, JSGC_SLICE_TIME_BUDGET_MS, 5);
+    if (NativeProfile::s_Enabled) {
+        JS::SetGCSliceCallback(cx, profileGCSlice);
+        JS::AddGCNurseryCollectionCallback(cx, profileGCNursery, nullptr);
+    }
 
     if (!js::UseInternalJobQueues(cx) || !JS::InitSelfHostedCode(cx)) {
         JS_DestroyContext(cx);

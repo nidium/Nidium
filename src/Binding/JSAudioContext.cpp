@@ -213,6 +213,16 @@ bool JSAudioContext::JS_createNode(JSContext *cx, JS::CallArgs &args)
                 nodeObj                = tmp->getJSObject();
                 m_Target               = tmp;
             }
+        } else if (strcmp("analyser", cname.ptr()) == 0) {
+            if (in < 1 || out != in) {
+                JS_ReportErrorUTF8(
+                    cx,
+                    "An analyser has as many outputs as inputs, one at least");
+                return false;
+            }
+            JSAudioNodeAnalyser *tmp = new JSAudioNodeAnalyser(cx, in, out);
+            node                     = tmp;
+            nodeObj                  = tmp->getJSObject();
         } else if (strcmp("stereo-enhancer", cname.ptr()) == 0) {
             JSAudioNodeStereoEnhancer *tmp
                 = new JSAudioNodeStereoEnhancer(cx, in, out);

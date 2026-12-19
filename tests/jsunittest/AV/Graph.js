@@ -406,8 +406,9 @@ Tests.registerAsync("Graph : the position of a source moves with the time", func
             (function read() {
                 readings.push([performance.now() / 1000, source.position]);
 
+                // Every 8 ms : a jump of the device's position is then seen once, not over several readings
                 if (performance.now() - start < 500) {
-                    return setTimeout(read, 2);
+                    return setTimeout(read, 8);
                 }
 
                 var steps = 0;
@@ -423,7 +424,7 @@ Tests.registerAsync("Graph : the position of a source moves with the time", func
                 var pace = (readings[readings.length - 1][1] - readings[0][1])
                            / (readings[readings.length - 1][0] - readings[0][0]);
 
-                // A timer waits 8 ms at least (setTimeout()), a little more on a phone : about 50 in 500 ms
+                // About 55 in 500 ms, a little less on a phone
                 Assert(readings.length > 40, "Only " + readings.length + " readings");
                 Assert(steps <= readings.length / 20, steps + " readings of " + readings.length + " are off by more than 4 ms");
                 Assert(Math.abs(pace - 1) < 0.02, "A second of sound in " + (1 / pace) + " s");
@@ -438,4 +439,90 @@ Tests.registerAsync("Graph : the position of a source moves with the time", func
     });
 
     source.open("AV/sine-48k.flac");
+}, 5000);
+
+/*
+    An analyser lets its inputs through and gives what is heard of them: a sine of 1 kHz on the
+    left and one of 3 kHz at half its amplitude on the right, made by a custom source
+*/
+Tests.registerAsync("Graph : an analyser gives the samples heard and their spectrum", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("custom-source", 0, 2);
+    var analyser = dsp.createNode("analyser", 2, 2);
+    var mute = dsp.createNode("gain", 2, 2);
+    var target = dsp.createNode("target", 2, 0);
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], analyser.input[i]);
+        dsp.connect(analyser.output[i], mute.input[i]);
+        dsp.connect(mute.output[i], target.input[i]);
+    }
+
+    mute.set("gain", 0);
+
+    // The processor runs on the audio thread: the rate is given to it
+    source.assignSetter(function(key, value) {
+        this[key] = value;
+    });
+    source.assignProcessor(function(frames, scope) {
+        var rate = this.rate;
+
+        if (!rate) {
+            return;
+        }
+
+        this.at = this.at || 0;
+        for (var i = 0; i < frames.size; i++, this.at++) {
+            frames.data[0][i] = Math.sin(2 * Math.PI * 1000 * this.at / rate);
+            frames.data[1][i] = 0.5 * Math.sin(2 * Math.PI * 3000 * this.at / rate);
+        }
+    });
+
+    var silent = new Float32Array(256);
+    Assert(!analyser.getSamples(silent), "Nothing was heard yet");
+
+    source.set("rate", dsp.sampleRate);
+    source.play();
+
+    setTimeout(function() {
+        var left = new Float32Array(1024), right = new Float32Array(1024), mean = new Float32Array(1024);
+        var peak = function(samples) {
+            var max = 0;
+            for (var i = 0; i < samples.length; i++) max = Math.max(max, Math.abs(samples[i]));
+            return max;
+        };
+        var loudest = function(bins) {
+            var at = 0;
+            for (var i = 1; i < bins.length; i++) if (bins[i] > bins[at]) at = i;
+            return at;
+        };
+
+        Assert(analyser.getSamples(left, 0), "The left channel was heard");
+        Assert(analyser.getSamples(right, 1), "The right channel was heard");
+        Assert(analyser.getSamples(mean), "Their mean was heard");
+        Assert(Math.abs(peak(left) - 1) < 0.02, "The left channel goes up to " + peak(left));
+        Assert(Math.abs(peak(right) - 0.5) < 0.02, "The right channel goes up to " + peak(right));
+
+        // 512 bins of a transform of 1024 samples: a bin is rate / 1024 wide
+        var bins = new Float32Array(512), width = dsp.sampleRate / 1024;
+
+        Assert(analyser.getSpectrum(bins, { channel: 0 }), "The spectrum of the left channel");
+        Assert(Math.abs(loudest(bins) * width - 1000) <= width, "The left channel is at " + loudest(bins) * width + " Hz");
+        // A sine of amplitude 1 gives 1024 / 4 with the window of Hann, spread over two or three bins
+        Assert(bins[loudest(bins)] > 120 && bins[loudest(bins)] < 260, "Its magnitude is " + bins[loudest(bins)]);
+
+        Assert(analyser.getSpectrum(bins, { channel: 1, window: "none" }), "The spectrum of the right channel");
+        Assert(Math.abs(loudest(bins) * width - 3000) <= width, "The right channel is at " + loudest(bins) * width + " Hz");
+
+        Assert.throws(function() { analyser.getSamples(left, 2); });
+        Assert.throws(function() { analyser.getSamples([0, 0]); });
+        Assert.throws(function() { analyser.getSpectrum(new Float32Array(500)); });
+        Assert.throws(function() { analyser.getSpectrum(bins, { window: "blackman" }); });
+        Assert.throws(function() { dsp.createNode("analyser", 2, 1); });
+
+        source.stop();
+        source.assignProcessor(null);
+
+        next();
+    }, 600);
 }, 5000);

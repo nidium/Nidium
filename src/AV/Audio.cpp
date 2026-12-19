@@ -28,6 +28,7 @@ extern "C" {
 #include "libavformat/avformat.h"
 }
 
+#include "AudioNodeAnalyser.h"
 #include "AudioNodeGain.h"
 #include "AudioNodeDelay.h"
 
@@ -358,6 +359,7 @@ int Audio::openOutput()
     }
 
     m_DeviceOpened = true;
+    m_DeviceLatencyAt.store(0);
 
     return 0;
 }
@@ -403,6 +405,9 @@ AudioError Audio::setOutputDevice(const std::string &device)
         m_DeviceId = device;
     }
 
+    /* Another device : its latency is asked again */
+    m_DeviceLatencyAt.store(0);
+
     return error;
 }
 
@@ -416,6 +421,35 @@ static int64_t Audio_Now()
     return std::chrono::duration_cast<std::chrono::microseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
+}
+
+/*
+    What the device says it takes, asked again a few times a second : the
+    system may answer slowly (iOS, two properties of AVAudioSession : 0.3 ms
+    on an iPhone), and the clocks of the sources and the analysers ask at
+    each frame. It changes with the route (headphones), seldom.
+*/
+double Audio::deviceLatency()
+{
+    static constexpr int64_t kAge = 250000;
+
+    if (!m_DeviceOpened) {
+        return 0;
+    }
+
+    int64_t now = Audio_Now();
+    int64_t at  = m_DeviceLatencyAt.load(std::memory_order_acquire);
+
+    if (at != 0 && now - at < kAge) {
+        return m_DeviceLatency.load(std::memory_order_relaxed);
+    }
+
+    double latency = m_Device->latency();
+
+    m_DeviceLatency.store(latency, std::memory_order_relaxed);
+    m_DeviceLatencyAt.store(now, std::memory_order_release);
+
+    return latency;
 }
 
 void Audio::OutputCallback(void *user, float *out, int frames)
@@ -477,7 +511,7 @@ double Audio::getLatency()
                     / m_OutputParameters->m_Channels
                     / m_OutputParameters->m_SampleRate;
 
-    return queued + (m_DeviceOpened ? m_Device->latency() : 0);
+    return queued + this->deviceLatency();
 }
 
 double Audio::getHeardFrame()
@@ -512,8 +546,7 @@ double Audio::getHeardFrame()
         Until then it's what it took before that is, and nothing after the
         last frame it took.
     */
-    double since = (Audio_Now() - at) / 1000000.0
-                   - (m_DeviceOpened ? m_Device->latency() : 0);
+    double since  = (Audio_Now() - at) / 1000000.0 - this->deviceLatency();
     double frames = since * m_OutputParameters->m_SampleRate;
 
     return static_cast<double>(before) + (frames > count ? count : frames);
@@ -604,6 +637,9 @@ AudioNode *Audio::createNode(Audio::Node node, int input, int output)
                 break;
             case STEREO_ENHANCER:
                 return new AudioNodeStereoEnhancer(input, output, this);
+                break;
+            case ANALYSER:
+                return new AudioNodeAnalyser(input, output, this);
                 break;
             case TARGET:
                 if (m_Output == NULL) {

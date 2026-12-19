@@ -398,6 +398,7 @@ if(NIDIUM_AUDIO)
         AV/AudioInput.cpp
         AV/AudioNode.cpp
         AV/AudioNodeDelay.cpp
+        AV/AudioNodeAnalyser.cpp
         AV/AudioNodeGain.cpp
         AV/AV.cpp
         AV/Video.cpp

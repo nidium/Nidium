@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSAudioNode.h"
+#include "AV/AudioNodeAnalyser.h"
 
 #include "Binding/JSEvents.h"
 #include "Binding/JSVideo.h"
@@ -716,6 +717,154 @@ bool JSAudioNodeThreaded::JS_send(JSContext *cx, JS::CallArgs &args)
     m_Node->postMessage(t, JSAudioNodeThreaded::THREADED_MESSAGE);
 
     return true;
+}
+// }}}
+
+// {{{ JSAudioNodeAnalyser
+float *JSAudioNodeAnalyser::output(JSContext *cx,
+                                   JS::CallArgs &args,
+                                   int *count)
+{
+    JS::RootedObject array(cx, args.get(0).isObject() ? &args[0].toObject()
+                                                      : nullptr);
+
+    if (!array || !JS_IsFloat32Array(array)) {
+        JS_ReportErrorUTF8(cx, "The first argument must be a Float32Array");
+        return nullptr;
+    }
+
+    size_t length = JS_GetTypedArrayLength(array);
+
+    if (length < 1 || length > AudioNodeAnalyser::kMaxFrames) {
+        JS_ReportErrorUTF8(cx, "The array must have from 1 to %d elements",
+                           AudioNodeAnalyser::kMaxFrames);
+        return nullptr;
+    }
+
+    bool shared;
+    JS::AutoCheckCannotGC nogc;
+
+    *count = static_cast<int>(length);
+
+    return JS_GetFloat32ArrayData(array, &shared, nogc);
+}
+
+bool JSAudioNodeAnalyser::channel(JSContext *cx,
+                                  JS::HandleValue value,
+                                  int *channel)
+{
+    int32_t c = -1;
+
+    if (m_Node == nullptr) {
+        JS_ReportErrorUTF8(cx, "The node was released");
+        return false;
+    }
+
+    if (!value.isUndefined() && !JS::ToInt32(cx, value, &c)) {
+        return false;
+    }
+
+    if (c < -1 || c >= m_Node->m_InCount) {
+        JS_ReportErrorUTF8(cx, "No input %d (the node has %d)", c,
+                           m_Node->m_InCount);
+        return false;
+    }
+
+    *channel = c;
+
+    return true;
+}
+
+/* getSamples(out, channel = -1) : the samples heard now, see AudioNodeAnalyser::samples() */
+bool JSAudioNodeAnalyser::JS_getSamples(JSContext *cx, JS::CallArgs &args)
+{
+    int count, c;
+
+    if (!this->channel(cx, args.get(1), &c)) {
+        return false;
+    }
+
+    float *out = this->output(cx, args, &count);
+
+    if (out == nullptr) {
+        return false;
+    }
+
+    args.rval().setBoolean(
+        this->getNode<AudioNodeAnalyser>()->samples(out, count, c));
+
+    return true;
+}
+
+/*
+    getSpectrum(out, { channel = -1, window = "hann" }) : the magnitudes of the
+    bins of the transform of 2 x out.length samples, see
+    AudioNodeAnalyser::spectrum()
+*/
+bool JSAudioNodeAnalyser::JS_getSpectrum(JSContext *cx, JS::CallArgs &args)
+{
+    JS::RootedValue channel(cx);
+    bool hann = true;
+    int count, c;
+
+    if (args.get(1).isObject()) {
+        JS::RootedObject options(cx, &args[1].toObject());
+        JS::RootedValue window(cx);
+
+        if (!JS_GetProperty(cx, options, "channel", &channel)
+            || !JS_GetProperty(cx, options, "window", &window)) {
+            return false;
+        }
+
+        if (!window.isUndefined()) {
+            JS::RootedString name(cx, JS::ToString(cx, window));
+            bool none = false, isHann = false;
+
+            if (!name || !JS_StringEqualsLiteral(cx, name, "none", &none)
+                || !JS_StringEqualsLiteral(cx, name, "hann", &isHann)) {
+                return false;
+            }
+
+            if (!none && !isHann) {
+                JS_ReportErrorUTF8(cx, "The window is \"hann\" or \"none\"");
+                return false;
+            }
+
+            hann = isHann;
+        }
+    }
+
+    if (!this->channel(cx, channel, &c)) {
+        return false;
+    }
+
+    float *out = this->output(cx, args, &count);
+
+    if (out == nullptr) {
+        return false;
+    }
+
+    if ((count & (count - 1)) != 0
+        || count > AudioNodeAnalyser::kMaxFrames / 2) {
+        JS_ReportErrorUTF8(
+            cx, "The array must have a power of two of elements, %d at most",
+            AudioNodeAnalyser::kMaxFrames / 2);
+        return false;
+    }
+
+    args.rval().setBoolean(
+        this->getNode<AudioNodeAnalyser>()->spectrum(out, count, c, hann));
+
+    return true;
+}
+
+JSFunctionSpec *JSAudioNodeAnalyser::ListMethods()
+{
+    static JSFunctionSpec funcs[]
+        = { CLASSMAPPER_FN(JSAudioNodeAnalyser, getSamples, 1),
+            CLASSMAPPER_FN(JSAudioNodeAnalyser, getSpectrum, 1), JS_FS_END };
+
+    return funcs;
 }
 // }}}
 

@@ -136,7 +136,7 @@ See also: [`Audio`](audio.md)
 ### createNode()
 
 ```ts
-createNode(type: "source" | "custom-source" | "custom" | "reverb" | "delay" | "gain" | "stereo-enhancer" | "target", inputs: number, outputs: number): AudioNode
+createNode(type: "source" | "custom-source" | "custom" | "reverb" | "delay" | "gain" | "stereo-enhancer" | "analyser" | "target", inputs: number, outputs: number): AudioNode
 ```
 
 Create a new `AudioNode` of the specified type.
@@ -150,9 +150,10 @@ The following nodes are currently supported:
 || `reverb` || Simulate sound reverberation || up to 32 || up to 32 ||
 || `delay` || Delay a sound || up to 32 || up to 32 ||
 || `gain` || Lower or raise the amplitude of the sound || up to 32 || up to 32 ||
+|| `analyser` || Let the sound through and give what is heard of it, and its spectrum ([`getSamples()`](audionode.md#getsamples), [`getSpectrum()`](audionode.md#getspectrum)) || up to 32 || as many as inputs ||
 || `target` || An audio node that represent audio output (computer speaker) || 1 or 2 || 0 ||.
 
-- `type`: Type of node ( 'source'|'target'|'custom-source'|'custom'|'reverb'|'delay'|'gain'|'stereo-enhancer')
+- `type`: Type of node ( 'source'|'target'|'custom-source'|'custom'|'reverb'|'delay'|'gain'|'stereo-enhancer'|'analyser')
 - `inputChannels`: The number of input channels
 - `outputChannels`: The number of output channels
 - Returns: a AudioNode of the specified type

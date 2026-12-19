@@ -63,7 +63,8 @@ public:
         CUSTOM_SOURCE,
         REVERB,
         DELAY,
-        STEREO_ENHANCER
+        STEREO_ENHANCER,
+        ANALYSER
     };
 
     struct CallbackMessage
@@ -157,6 +158,10 @@ private:
     bool m_DeviceOpened = false;
     std::string m_DeviceId;
     AudioError openDevice(const std::string &device);
+    /* What the device says it takes, kept for a moment (see deviceLatency()) */
+    double deviceLatency();
+    std::atomic<double> m_DeviceLatency{ 0 };
+    std::atomic<int64_t> m_DeviceLatencyAt{ 0 };
     /* The members below that are atomic are set by one thread and read by others */
     std::atomic<float> m_volume;
     /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */

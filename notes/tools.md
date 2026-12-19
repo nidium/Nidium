@@ -22,7 +22,9 @@
   what a call costs. `NIDIUM_PROFILE_SCOPE("a name")` times something else the same way: a frame
   (`Context::frame()`), the `requestAnimationFrame()` callbacks, the two hooks of the DOM, what a WebGPU canvas
   shows. The self time of "frame callbacks" is what was JS in them, the natives they called are counted
-  apart: it's how the JS and the bindings of an application are told apart. Without the variable it's the test
+  apart: it's how the JS and the bindings of an application are told apart. The GC has two rows (a slice of a major
+  GC, a collection of the nursery: `JS::SetGCSliceCallback()`, `AddGCNurseryCollectionCallback()`), not counted
+  in the JS that was running. Without the variable it's the test
   of a boolean in each native. JS opens scopes of the same table with `__nidium__.profile.begin("a name")` and
   `end()` (`__nidium__.profile.enabled` tells if anything is timed): `src/Embed/dom/profile.js` does it for
   what the DOM does (the rules an element matches, the styles computed, the boxes, the text, the paint...),

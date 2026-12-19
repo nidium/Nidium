@@ -438,6 +438,42 @@ DEFINE_STD_JS_AUDIO_NODE(StereoEnhancer, Audio::STEREO_ENHANCER)
 #undef DEFINE_STD_JS_AUDIO_NODE
 // }}}
 
+// {{{ JSAudioNodeAnalyser
+/* What is heard, for what draws it : see AV/AudioNodeAnalyser.h */
+class JSAudioNodeAnalyser
+    : public ClassMapper<JSAudioNodeAnalyser>
+    , public JSAudioNode
+{
+public:
+    static void RegisterObject(JSContext *cx)
+    {
+        JSAudioNodeAnalyser::ExposeClass<0>(cx, "AudioNodeAnalyser");
+    }
+
+    static JSFunctionSpec *ListMethods();
+
+    JSAudioNodeAnalyser(JSContext *cx, unsigned int in, unsigned int out)
+    {
+        this->createNode(Audio::ANALYSER, in, out);
+        this->createObject<JSAudioNodeAnalyser>(cx);
+    }
+
+    virtual ~JSAudioNodeAnalyser()
+    {
+    }
+
+protected:
+    NIDIUM_DECL_JSCALL(getSamples);
+    NIDIUM_DECL_JSCALL(getSpectrum);
+
+private:
+    /* The array of |args[0]|, its length in |count|; an error otherwise */
+    float *output(JSContext *cx, JS::CallArgs &args, int *count);
+    /* An input, or -1 for their mean; an error if there is no such input */
+    bool channel(JSContext *cx, JS::HandleValue value, int *channel);
+};
+// }}}
+
 // {{{ JSAudioNodeBuffers
 class JSAudioNodeBuffers : public ClassMapper<JSAudioNodeBuffers>
 {

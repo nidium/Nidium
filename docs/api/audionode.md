@@ -291,6 +291,54 @@ This method will free all associated resource with the node. You'll have to call
 
 See also: [`Audio`](audio.md)
 
+### getSamples()
+
+```ts
+getSamples(out: Float32Array, channel?: number): boolean
+```
+
+Fill `out` with the last samples of an `analyser` node that are heard now: the latency of the output is
+already counted, what the graph made in advance isn't given yet. For what draws the sound (a scope, a
+visualizer) at each frame.
+
+- `out`: Where the samples go, the last one at the end (16384 of them at most)
+- `channel`: An input of the node; the mean of the inputs when left out
+- Returns: `false` when they are all silence
+
+```js
+const analyser = dsp.createNode("analyser", 2, 2);   // between the source and the target
+const left = new Float32Array(1024);
+
+requestAnimationFrame(function draw() {
+    if (analyser.getSamples(left, 0)) {
+        // draw them
+    }
+    requestAnimationFrame(draw);
+});
+```
+
+### getSpectrum()
+
+```ts
+getSpectrum(out: Float32Array, options?: { channel?: number, window?: "hann" | "none" }): boolean
+```
+
+Fill `out` with the spectrum of an `analyser` node: the magnitudes of the `out.length` first bins of the
+Fourier transform of the last `2 × out.length` samples heard. Bin `i` is the frequency `i × sampleRate /
+(2 × out.length)`. The magnitudes aren't scaled: a sine of amplitude 1 on a bin gives `out.length`, half
+as much with the window of Hann (its peak spreads over the bins around).
+
+- `out`: Where the magnitudes go: a power of two of them, 8192 at most
+- `options.channel`: An input of the node; the mean of the inputs when left out
+- `options.window`: `"hann"` (the default) or `"none"`
+- Returns: `false` when the samples are all silence
+
+```js
+const bins = new Float32Array(512);    // 1024 samples, from 0 to 24 kHz at 48 kHz
+
+analyser.getSpectrum(bins);
+```
+
 ### get()
 
 ```ts

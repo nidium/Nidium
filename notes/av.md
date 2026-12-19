@@ -90,6 +90,21 @@ picture (a flash and a beep each second); the microphone is "iPhone Microphone",
 interruption and a change of route weren't tried. The category is `Playback` once something plays, which stops the music of
 the other applications: an application can't choose another (ambient, mixed) yet (`ROADMAP.md`).
 
+## The analyser
+
+`AudioNodeAnalyser` (`"analyser"`, December 2026) is for what draws the sound at each frame (Onde's scope, the
+spectrum of MilkDrop): its inputs go through, and the queue thread copies each block in a ring per input (65536
+frames) at the frame of the graph it will be (`m_FramesQueued` when it's processed: a round that doesn't reach
+the output is made again on the same frames, a round it wasn't in is silence). `getSamples()` and
+`getSpectrum()` read on the thread of JS the window that ends with `Audio::getHeardFrame()`, what is heard now,
+never what the queue thread may be writing (a margin of 16384 frames); the transform is a radix 2 in place, with
+the window of Hann or none. Measured on an iPhone 18 Pro Max (2026-12-19, interpreted JS): reading 2 × 1024 samples
+and three transforms of 1024 in JS took 4.2 ms a frame in MilkDrop, and Onde did one more for its own bands.
+
+`Audio::deviceLatency()` keeps what the device says it takes for 250 ms: the analysers, the clocks of the sources
+and `AudioContext.latency` ask it at each frame, and on iOS it's two properties of `AVAudioSession`, 0.3 ms each
+time (`AudioContext.latency` cost 0.6 ms a frame to Onde).
+
 ## The microphone, devices, what threads share
 
 The microphone (`AudioInput.h`, December 2026) is apart from the graph: `AudioInput` is the device (`AudioInputCubeb.cpp`,
