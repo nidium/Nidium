@@ -224,7 +224,7 @@ jobs:
           for suite in Global/Global_load.js File/File.js Process/process.js Thread.js \
                        JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js JS/JS_modules.js VM.js Paragraph.js \
                        Layout.js ImageFormats.js Modules/Modules_libHello.js \
-                       HTTP/HTTPClient.js HTTP/HTTPServer.js HTTP/HTTPStream.js HTTP/HTTPCache.js \
+                       HTTP/HTTPClient.js HTTP/HTTPServer.js HTTP/HTTPStream.js HTTP/HTTPCache.js HTTP/Fetch.js \
                        Socket/basic.js Socket/websocket-client.js Socket/websocket-server.js; do
               ${{ matrix.test }} --file=$suite
           done
