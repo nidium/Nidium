@@ -242,6 +242,8 @@ jobs:
           ${{ matrix.test }} 2>&1 | tee "$RUNNER_TEMP/frontend.log"
           status=${PIPESTATUS[0]}
           failed=$(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | grep -a -E '^[|] (Success|Failed)|^    - ' | tr -d '\r' | tr '\n' ' ')
+          # A suite that stopped before its report (the runner ends it when two tests overlap) : how it ended
+          [ -n "$failed" ] || failed="No report. The end: $(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | tail -n 12 | tr -d '\r' | tr '\n' ' ')"
           echo "::notice title=Every test of the frontend on ${{ matrix.name }} (exit $status)::$failed"
           exit $status
 
