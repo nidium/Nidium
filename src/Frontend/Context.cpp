@@ -652,6 +652,9 @@ bool Context::frame(bool draw)
 
     m_FrameCount++;
 
+    /* The textures of the records that left the window go back to Skia */
+    CanvasRecord::Sweep();
+
     /* Before the callbacks: they see what was scrolled, and so does the layout */
     this->scrollLatched();
 

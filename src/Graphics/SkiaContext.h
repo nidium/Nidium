@@ -116,8 +116,11 @@ struct CanvasRecord
     int cost     = 0;
     int draws    = 0;
     bool layered = false;
-    /* |picture| drawn in a texture, and the frames it was composed without */
-    sk_sp<SkImage> image;
+    /*
+        The frames |picture| was composed without changing. Kept when its
+        texture is given back : the canvas that shows again is known to be
+        still, its texture is drawn again at once (see cache()).
+    */
     int frames = 0;
 
     /*
@@ -138,12 +141,19 @@ struct CanvasRecord
     */
     sk_sp<SkImage> cache(bool translucent);
 
-    /* |picture| is another one */
-    void changed()
-    {
-        image.reset();
-        frames = 0;
-    }
+    /* |picture| drawn in a texture by cache(), or null */
+    sk_sp<SkImage> image() const;
+
+    /* |picture| is another one : the texture of the one before is given back */
+    void changed(const SkPicture *before);
+
+    /*
+        Once per frame, before the composition : the textures of the records
+        that weren't composed for a few frames are given back (a canvas
+        scrolled out, hidden, destroyed, or a record that changed), to be
+        drawn again from the picture, without JS, if it shows again.
+    */
+    static void Sweep();
 };
 
 class SkiaContext

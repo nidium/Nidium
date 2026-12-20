@@ -3268,6 +3268,78 @@ Tests.registerAsync("Canvas.getContext record", function(next) {
     });
 }, 4000);
 
+// The texture of a record that left the window is given back, and drawn again from the record when it shows
+Tests.registerAsync("Canvas without surface, image given back out of sight", function(next) {
+    var paints = 0;
+    var add = function(left, color) {
+        var canvas = new Canvas(40, 40);
+        canvas.position = "absolute";
+        canvas.left = left;
+        canvas.top = 10;
+        canvas.addEventListener("paint", function() {
+            var ctx = canvas.getContext("2d", { record: true });
+
+            paints++;
+            canvas.clear();
+            ctx.fillStyle = color;
+            // A path : the record is kept as an image
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(40, 0);
+            ctx.lineTo(0, 40);
+            ctx.fill();
+        });
+        document.canvas.add(canvas);
+        return canvas;
+    };
+    var moved = add(10, "red"), hidden = add(60, "red"), changed = add(110, "red");
+    var canvases = [moved, hidden, changed];
+
+    var frames = 0;
+    (function frame() {
+        frames++;
+
+        if (frames == 10) {
+            // Cached by now : out of the window, hidden
+            moved.left = -200;
+            hidden.hide();
+            changed.left = -200;
+        }
+
+        if (frames == 15) {
+            // Drawn while out of sight, in another color
+            var ctx = changed.getContext("2d");
+            changed.clear();
+            ctx.fillStyle = "blue";
+            ctx.fillRect(0, 0, 40, 40);
+        }
+
+        if (frames == 20) {
+            moved.left = 10;
+            hidden.show();
+            changed.left = 110;
+        }
+
+        if (frames < 30) {
+            requestAnimationFrame(frame);
+        } else {
+            check();
+        }
+    })();
+
+    var check = () => readScreen(function(screen) {
+        canvases.forEach(function(canvas) { canvas.removeFromParent(); });
+
+        assertColor(screen(20, 20), RED, "moved out and back");
+        assertColor(screen(45, 45), WHITE, "out of the path, moved");
+        assertColor(screen(70, 20), RED, "hidden and shown");
+        assertColor(screen(95, 45), WHITE, "out of the path, hidden");
+        assertColor(screen(145, 45), BLUE, "drawn while out of sight");
+        Assert.strictEqual(paints, 3, "Shown again without a paint event");
+        next();
+    });
+}, 4000);
+
 Tests.registerAsync("document.toDataArray", function(next) {
     var data = document.toDataArray().data;
 

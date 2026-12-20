@@ -281,6 +281,12 @@ void SkiaContext::init()
 */
 #define NIDIUM_RECORD_CACHE_COST 8
 #define NIDIUM_RECORD_CACHE_FRAMES 3
+/*
+    Its texture is given back when it wasn't composed for this number of
+    frames : a long list that scrolls keeps the textures of the rows in
+    sight, as the surfaces (CanvasSurface::canBeClaimed()).
+*/
+#define NIDIUM_RECORD_CACHE_KEEP_FRAMES 3
 #define NIDIUM_RECORD_COST_PATH 8
 #define NIDIUM_RECORD_COST_SHADOW 8
 
@@ -349,10 +355,12 @@ sk_sp<SkPicture> SkiaContext::picture()
             A record can't be read while it's written : this one ends, and
             the next one starts with it.
         */
+        const sk_sp<SkPicture> before = m_Record.picture;
+
         m_Record.picture = m_Recorder->finishRecordingAsPicture();
         m_RecordDirty    = false;
 
-        m_Record.changed();
+        m_Record.changed(before.get());
 
         this->beginRecording(m_Record.picture);
         this->restoreCanvasState(m_RecordCanvas, matrix);
@@ -368,8 +376,10 @@ CanvasRecord SkiaContext::takeRecord()
     if (m_Recorder) {
         std::swap(record, m_Record);
 
+        const sk_sp<SkPicture> before = record.picture;
+
         record.picture = m_Recorder->finishRecordingAsPicture();
-        record.changed();
+        record.changed(before.get());
 
         m_RecordCanvas = nullptr;
         m_Recorder.reset();
@@ -378,13 +388,83 @@ CanvasRecord SkiaContext::takeRecord()
     return record;
 }
 
-sk_sp<SkImage> CanvasRecord::cache(bool translucent)
+/*
+    The records drawn in a texture, by picture : a record is copied (a box
+    takes the one of its context), the texture goes with its picture. Never
+    destroyed : the process ends without running destructors, Skia first.
+*/
+struct RecordImage
 {
-    if (!picture || image) {
-        return image;
+    sk_sp<SkImage> image;
+    /* The last frame it was composed, see CanvasRecord::Sweep() */
+    uint64_t used;
+};
+
+static std::unordered_map<uint32_t, RecordImage> &RecordImages()
+{
+    static auto *images = new std::unordered_map<uint32_t, RecordImage>();
+
+    return *images;
+}
+
+static uint64_t g_RecordFrame = 0;
+
+sk_sp<SkImage> CanvasRecord::image() const
+{
+    if (!picture) {
+        return nullptr;
     }
 
-    if (++frames <= NIDIUM_RECORD_CACHE_FRAMES) {
+    auto found = RecordImages().find(picture->uniqueID());
+
+    if (found == RecordImages().end()) {
+        return nullptr;
+    }
+
+    found->second.used = g_RecordFrame;
+
+    return found->second.image;
+}
+
+void CanvasRecord::changed(const SkPicture *before)
+{
+    if (before && before != picture.get()) {
+        RecordImages().erase(before->uniqueID());
+    }
+
+    frames = 0;
+}
+
+void CanvasRecord::Sweep()
+{
+    auto &images = RecordImages();
+
+    g_RecordFrame++;
+
+    for (auto it = images.begin(); it != images.end();) {
+        if (it->second.used + NIDIUM_RECORD_CACHE_KEEP_FRAMES < g_RecordFrame) {
+            /* Back to Skia, for the next texture of that size */
+            it = images.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+sk_sp<SkImage> CanvasRecord::cache(bool translucent)
+{
+    if (!picture) {
+        return nullptr;
+    }
+
+    if (sk_sp<SkImage> kept = this->image()) {
+        return kept;
+    }
+
+    /* Still for a few frames (and it stays so when its texture was given back) */
+    if (frames < NIDIUM_RECORD_CACHE_FRAMES) {
+        frames++;
+
         return nullptr;
     }
 
@@ -413,7 +493,9 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
     surface->getCanvas()->clear(0x00000000);
     surface->getCanvas()->drawPicture(picture);
 
-    image = surface->makeImageSnapshot();
+    sk_sp<SkImage> image = surface->makeImageSnapshot();
+
+    RecordImages()[picture->uniqueID()] = RecordImage{ image, g_RecordFrame };
 
     return image;
 }
@@ -442,8 +524,10 @@ bool SkiaContext::useSurface()
 
     m_RecordCanvas = nullptr;
     m_Recorder.reset();
+    const sk_sp<SkPicture> before = m_Record.picture;
+
     m_Record.picture.reset();
-    m_Record.changed();
+    m_Record.changed(before.get());
     m_RecordDirty = false;
 
     m_CSurface       = surface;
@@ -473,8 +557,11 @@ void SkiaContext::clear(uint32_t color)
             this->beginRecording(nullptr);
             this->restoreCanvasState(m_RecordCanvas, matrix);
 
+            const sk_sp<SkPicture> before = m_Record.picture;
+
             m_Record        = CanvasRecord();
             m_RecordAppends = 0;
+            m_Record.changed(before.get());
             m_RecordDirty   = true;
 
             if (color == 0x00000000) {
@@ -891,8 +978,10 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
             this->beginRecording(content);
             this->restoreCanvasState(m_RecordCanvas, matrix);
 
+            const sk_sp<SkPicture> before = m_Record.picture;
+
             m_Record.picture.reset();
-            m_Record.changed();
+            m_Record.changed(before.get());
             m_RecordDirty = true;
         }
 

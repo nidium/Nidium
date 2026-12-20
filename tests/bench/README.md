@@ -24,6 +24,10 @@ after a change, on the same machine: the numbers mean nothing alone.
 `weight/` is another application: what a canvas weighs, in time and in memory, with or without a context
 (its `main.js` says how it's run).
 
+`list/` is a long list that scrolls (rows of 400x40, 20 in sight), its rows painted in a context that records or
+on a surface (its `main.js` says how it's run): what is painted again when rows come back, what a frame costs
+(`NIDIUM_NATIVE_PROFILE=5`) and what memory the process keeps (`footprint -p <pid>` while it runs).
+
 `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window at each frame instead of the parts that changed (macOS),
 `NIDIUM_CONTINUOUS_FRAMES=1` draws every frame even when nothing changed, `NIDIUM_NO_DISPLAY_LINK=1` paces the frames
 with a timer and a blocking swap instead of the display link (macOS).

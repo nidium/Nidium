@@ -16,7 +16,15 @@ A 2D context made with `record: true` has no surface: its
 `SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
 (`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
 texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
-drawn once in a texture (`cachePicture()`), dropped when the canvas is drawn again. A translucent canvas
+drawn once in a texture (`CanvasRecord::cache()`), dropped when the canvas is drawn again, and given back when it
+wasn't composed for 3 frames (`CanvasRecord::Sweep()`, at the start of each frame: a row scrolled out, a canvas
+hidden or destroyed). The textures are kept by picture (`RecordImages()`, a box copies the record of its context),
+and a record that shows again is drawn in a texture at once (its `frames` stay counted), without JS. Measured
+2026-12-20 with `tests/bench/list` (3000 rows of an application, a shadow, paths, gradients, scrolled at 120 rows a
+second, M5 Max): the process stays at 314-336 MB (it went to 1228 MB in 15 s when the textures were kept; the
+pictures themselves weigh about 18 KB a row), a frame 1.3-1.4 ms against 0.9-1.0 ms with surfaces (which repaint
+each row that comes, 0.23 ms of JS each); 300 rows scrolled up and down: 0.42 ms against 0.51 ms, and no `paint`
+event once each row was painted. A translucent canvas
 is drawn as a whole (in a layer, 20 us each) unless its record is one shape (`willDraw(cost, flat)`,
 `recordNeedsLayer()`): the frame then plays it with paints that have its opacity (`OpacityCanvas` in
 `Context.cpp`), which is what hundreds of translucent elements that move need. What needs pixels gives the

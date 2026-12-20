@@ -1874,7 +1874,7 @@ sk_sp<SkImage> Canvas2DContext::composeImage(Composed *info)
     }
 
     if (m_Skia->isRecording()) {
-        image = m_Skia->record().image;
+        image = m_Skia->record().image();
     } else {
         /*
             Not a copy : the image shares the texture of the surface as long as

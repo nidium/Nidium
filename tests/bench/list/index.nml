@@ -1,0 +1,6 @@
+<application dom="none">
+    <meta><title>list</title><viewport>400x800</viewport></meta>
+    <assets>
+        <script src="main.js"></script>
+    </assets>
+</application>

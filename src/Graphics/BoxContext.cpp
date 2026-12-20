@@ -161,8 +161,11 @@ void BoxContext::paint()
         m_Text->paint(skia->getCanvas(), insets.left, insets.top);
     }
 
+    const sk_sp<SkPicture> before = m_Record.picture;
+
     /* A box that shows nothing has no record */
     m_Record = skia->record().draws > 0 ? skia->takeRecord() : CanvasRecord();
+    m_Record.changed(before.get());
 }
 
 sk_sp<SkPicture> BoxContext::composePicture(double opacity, bool *flat)
@@ -175,10 +178,12 @@ sk_sp<SkPicture> BoxContext::composePicture(double opacity, bool *flat)
 
 sk_sp<SkImage> BoxContext::composeImage(Composed *info)
 {
-    info->content = m_Record.image ? m_Record.image->uniqueID() : 0;
-    info->empty   = !m_Record.image;
+    sk_sp<SkImage> image = m_Record.image();
 
-    return m_Record.image;
+    info->content = image ? image->uniqueID() : 0;
+    info->empty   = !image;
+
+    return image;
 }
 // }}}
 
