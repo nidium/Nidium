@@ -231,7 +231,7 @@ jobs:
 
       # The whole suite of the frontend : not what decides yet (on Linux the OpenGL of Mesa
       # on a processor draws a few pictures its own way, and the runner has no sound card).
-      # What failed is a notice of the job.
+      # What failed is a notice of the job (without the "\r" of the report, which ended the notice).
       - name: Every test of the frontend
         working-directory: tests/jsunittest
         timeout-minutes: 30
@@ -241,7 +241,7 @@ jobs:
           set +e
           ${{ matrix.test }} 2>&1 | tee "$RUNNER_TEMP/frontend.log"
           status=${PIPESTATUS[0]}
-          failed=$(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | grep -a -E '^[|] (Success|Failed)|^    - ' | tr '\n' ' ')
+          failed=$(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | grep -a -E '^[|] (Success|Failed)|^    - ' | tr -d '\r' | tr '\n' ' ')
           echo "::notice title=Every test of the frontend on ${{ matrix.name }} (exit $status)::$failed"
           exit $status
 
