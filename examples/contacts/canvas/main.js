@@ -47,12 +47,8 @@ function label(style, string, options = {}) {
 
 /* A canvas with a 2D context: a circle and initials, drawn again when it's asked to */
 function avatar(size) {
-    const canvas = new Canvas();
-
-    canvas.setLayout({ width: size, height: size, flexShrink: 0 });
-    canvas.ownSurface = false;              // a record, not a texture: it's repainted as a whole
-
-    const ctx = canvas.getContext("2d");
+    const canvas = new Canvas({ layout: { width: size, height: size, flexShrink: 0 } });
+    const ctx = canvas.getContext("2d", { record: true });  // a record, not a texture: repainted as a whole
 
     canvas.contact = null;
     canvas.addEventListener("paint", () => {
@@ -105,23 +101,23 @@ function button(string, callback, layout = {}) {
 }
 
 /* ---- The window: a bar, then the list and the detail side by side ---- */
-/* setLayout() takes the flexbox of CSS, with its names: what is left out gets its initial value */
+/* A layout is the flexbox of CSS, with its names: what is left out has its initial value */
 
-const app = new Canvas();
+const app = new Canvas({ layout: { flexGrow: 1, flexDirection: "column" } });
 
-app.setLayout({ flexGrow: 1, flexDirection: "column" });
 app.setBox(box.window);
 document.canvas.add(app);                   // document.canvas fills the window and keeps what it has
 
-const bar = new Canvas();
+const bar = new Canvas({ layout: {
+    flexDirection: "row", alignItems: "center", columnGap: 12, height: 52, flexShrink: 0,
+    paddingLeft: 16, paddingRight: 16, borderBottomWidth: 1
+} });
 
-bar.setLayout({ flexDirection: "row", alignItems: "center", columnGap: 12, height: 52, flexShrink: 0,
-                paddingLeft: 16, paddingRight: 16, borderBottomWidth: 1 });
 bar.setBox(box.bar);
 app.add(bar);
 
 const title = label(text.title, "Contacts");
-const spacer = new Canvas();                // no context, no box: it only takes room
+const spacer = new Canvas({ layout: { flexGrow: 1 } });     // no context, no box: it only takes room
 const count = label(text.muted, "");
 const favoritesOnly = button("Favorites only", () => {
     showFavorites = !showFavorites;
@@ -129,22 +125,21 @@ const favoritesOnly = button("Favorites only", () => {
     fillList();
 }, { alignSelf: "center" });
 
-spacer.setLayout({ flexGrow: 1 });
 bar.add(title);
 bar.add(spacer);
 bar.add(count);
 bar.add(favoritesOnly);
 
-const body = new Canvas();
+const body = new Canvas({ layout: { flexGrow: 1, flexDirection: "row", minHeight: 0 } });
 
-body.setLayout({ flexGrow: 1, flexDirection: "row", minHeight: 0 });
 app.add(body);
 
 /* The list: it scrolls, and clips what is out of it */
-const list = new Canvas();
+const list = new Canvas({ layout: {
+    width: 260, flexShrink: 0, overflow: "scroll", borderRightWidth: 1,
+    paddingLeft: 8, paddingRight: 8, paddingTop: 8, paddingBottom: 8
+} });
 
-list.setLayout({ width: 260, flexShrink: 0, overflow: "scroll", borderRightWidth: 1,
-                 paddingLeft: 8, paddingRight: 8, paddingTop: 8, paddingBottom: 8 });
 list.setBox(box.list);
 list.scrollableY = true;
 body.add(list);
@@ -153,12 +148,13 @@ body.add(list);
 const rows = new Map();                     // canvas -> contact
 
 for (const contact of contacts) {
-    const row = new Canvas(), face = avatar(36), names = new Canvas();
+    const row = new Canvas({ layout: {
+        flexDirection: "row", alignItems: "center", columnGap: 10, flexShrink: 0,
+        paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 6
+    } });
+    const face = avatar(36), names = new Canvas({ layout: { flexGrow: 1, flexShrink: 1, minWidth: 0 } });
 
-    row.setLayout({ flexDirection: "row", alignItems: "center", columnGap: 10, flexShrink: 0,
-                    paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 6 });
     face.contact = contact;
-    names.setLayout({ flexGrow: 1, flexShrink: 1, minWidth: 0 });
     names.add(label(text.name, contact.name, { maxLines: 1, ellipsis: "…" }));
     names.add(label(text.muted, contact.role, { maxLines: 1, ellipsis: "…" }));
     row.add(face);
@@ -206,14 +202,18 @@ document.canvas.addEventListener("mouseup", () => { pressed = null; });
 
 /* ---- The detail of the selected contact ---- */
 
-const detail = new Canvas();
+const detail = new Canvas({ layout: {
+    flexGrow: 1, flexShrink: 1, minWidth: 0, rowGap: 16, overflow: "scroll",
+    paddingLeft: 28, paddingRight: 28, paddingTop: 28, paddingBottom: 28
+} });
 
-detail.setLayout({ flexGrow: 1, flexShrink: 1, minWidth: 0, rowGap: 16, overflow: "scroll",
-                   paddingLeft: 28, paddingRight: 28, paddingTop: 28, paddingBottom: 28 });
 detail.scrollableY = true;                  // it scrolls too, when the window is short
 body.add(detail);
 
-const head = new Canvas(), headText = new Canvas();
+const head = new Canvas({ layout: {
+    flexDirection: "row", alignItems: "center", columnGap: 16, flexShrink: 0
+} });
+const headText = new Canvas({ layout: { flexShrink: 1, minWidth: 0, rowGap: 4 } });
 const bigFace = avatar(72);
 const name = label(text.big, "");
 const role = label(text.muted, "");
@@ -225,20 +225,15 @@ const favorite = button("", () => {
     showContact(contact);
 }, { alignSelf: "flex-start" });
 const chartTitle = label(text.muted, "Activity this week");
-const chart = new Canvas();
+const chart = new Canvas({ layout: { height: 90, flexShrink: 0 } });
 
-head.setLayout({ flexDirection: "row", alignItems: "center", columnGap: 16, flexShrink: 0 });
-headText.setLayout({ flexShrink: 1, minWidth: 0, rowGap: 4 });
 headText.add(name);
 headText.add(role);
 head.add(bigFace);
 head.add(headText);
 
 /* A bar chart, drawn with the 2D context at the width the layout gives */
-chart.setLayout({ height: 90, flexShrink: 0 });
-chart.ownSurface = false;
-
-const ctx = chart.getContext("2d");
+const ctx = chart.getContext("2d", { record: true });
 
 chart.addEventListener("paint", () => {
     const width = chart.layoutWidth, height = chart.layoutHeight;

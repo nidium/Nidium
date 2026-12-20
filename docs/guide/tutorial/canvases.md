@@ -103,12 +103,8 @@ and their initials.
 ```js
 /* A canvas with a 2D context: a circle and initials, drawn again when it's asked to */
 function avatar(size) {
-    const canvas = new Canvas();
-
-    canvas.setLayout({ width: size, height: size, flexShrink: 0 });
-    canvas.ownSurface = false;              // a record, not a texture: it's repainted as a whole
-
-    const ctx = canvas.getContext("2d");
+    const canvas = new Canvas({ layout: { width: size, height: size, flexShrink: 0 } });
+    const ctx = canvas.getContext("2d", { record: true });  // a record, not a texture: repainted as a whole
 
     canvas.contact = null;
     canvas.addEventListener("paint", () => {
@@ -131,12 +127,15 @@ function avatar(size) {
 }
 ```
 
+- `new Canvas({ layout })` makes a canvas with its layout: here a fixed size, that a row can't shrink
+  ([below](#the-window-layout)).
 - The drawing is done in the `paint` event, which nidium sends before the canvas is displayed the first
   time, after its size changed, and after `canvas.requestPaint()`: to show another contact, change
   `canvas.contact` and call `requestPaint()`. A canvas that is out of the window isn't painted.
-- `ownSurface = false` (before `getContext()`) records what is drawn instead of drawing it into a texture of
-  its own: 40 avatars cost no GPU memory, and repainting one is cheap. Keep a surface for a canvas that is
-  drawn bit by bit over time ([Canvas and 2D](../graphics/canvas.md#surfaces-and-records-what-a-canvas-costs)).
+- `record: true` makes a context that records what is drawn instead of drawing it into a texture of its
+  own: 40 avatars cost no GPU memory, and repainting one is cheap. It's said when the context is made, by
+  the first `getContext()`. Keep a surface (the default) for a canvas that is drawn bit by bit over time
+  ([Canvas and 2D](../graphics/canvas.md#surfaces-and-records-what-a-canvas-costs)).
 - The font of the 2D context is set with `fontSize` and `fontFamily`, not `font`. `fillText()` is for short
   strings: a text that wraps, or has emoji or several scripts, is a `Paragraph` (`ctx.drawParagraph()`).
 
@@ -183,27 +182,28 @@ function button(string, callback, layout = {}) {
 - A press that is released elsewhere must be forgotten: the window's canvas does it (in
   [Rows](#rows-hover-and-selection), `pressed = null` on every `mouseup`, which comes after the ones of the
   canvases under the mouse).
-- The text of a box is inside its paddings and the border widths of its layout: `setLayout()` gives the
-  widths of the borders the `BoxStyle` draws.
+- `setLayout(style)` gives a layout to a canvas that exists (here the one `label()` made). The text of a box
+  is inside its paddings and the border widths of its layout: it gives the widths of the borders the
+  `BoxStyle` draws.
 
 ## The window: layout
 
 ```js
-const app = new Canvas();
+const app = new Canvas({ layout: { flexGrow: 1, flexDirection: "column" } });
 
-app.setLayout({ flexGrow: 1, flexDirection: "column" });
 app.setBox(box.window);
 document.canvas.add(app);                   // document.canvas fills the window and keeps what it has
 
-const bar = new Canvas();
+const bar = new Canvas({ layout: {
+    flexDirection: "row", alignItems: "center", columnGap: 12, height: 52, flexShrink: 0,
+    paddingLeft: 16, paddingRight: 16, borderBottomWidth: 1
+} });
 
-bar.setLayout({ flexDirection: "row", alignItems: "center", columnGap: 12, height: 52, flexShrink: 0,
-                paddingLeft: 16, paddingRight: 16, borderBottomWidth: 1 });
 bar.setBox(box.bar);
 app.add(bar);
 
 const title = label(text.title, "Contacts");
-const spacer = new Canvas();                // no context, no box: it only takes room
+const spacer = new Canvas({ layout: { flexGrow: 1 } });     // no context, no box: it only takes room
 const count = label(text.muted, "");
 const favoritesOnly = button("Favorites only", () => {
     showFavorites = !showFavorites;
@@ -211,22 +211,22 @@ const favoritesOnly = button("Favorites only", () => {
     fillList();
 }, { alignSelf: "center" });
 
-spacer.setLayout({ flexGrow: 1 });
 bar.add(title);
 bar.add(spacer);
 bar.add(count);
 bar.add(favoritesOnly);
 
-const body = new Canvas();
+const body = new Canvas({ layout: { flexGrow: 1, flexDirection: "row", minHeight: 0 } });
 
-body.setLayout({ flexGrow: 1, flexDirection: "row", minHeight: 0 });
 app.add(body);
 ```
 
-- `setLayout(style)` gives a canvas the flexbox of CSS, with the names of CSS in camel case: `flexDirection`,
-  `alignItems`, `columnGap`, `paddingLeft`, `minHeight`... Lengths are points, or `"50%"`. **What a call
-  leaves out goes back to its initial value**: give the whole style each time.
-- A canvas without `setLayout()` is a column (`flexDirection: "column"`) whose children are stretched to its
+- The `layout` of a canvas is the flexbox of CSS, with the names of CSS in camel case: `flexDirection`,
+  `alignItems`, `columnGap`, `paddingLeft`, `minHeight`... Lengths are points, or `"50%"`. It's given when
+  the canvas is made (`new Canvas({ layout })`), or after with `canvas.setLayout(style)`, as the button does.
+  **What a layout leaves out has its initial value**: `setLayout()` replaces the whole style, give all of
+  it each time.
+- A canvas without layout is a column (`flexDirection: "column"`) whose children are stretched to its
   width. `app` fills `document.canvas` with `flexGrow: 1`; `body` takes the height `bar` leaves.
 - `document.canvas` (with `dom="none"`) follows the size of the window, and so does everything laid out in it.
 - A canvas without context and without box draws nothing and costs nothing to display: `spacer` is only room
@@ -235,16 +235,17 @@ app.add(body);
   order. A canvas keeps its children alive; `document.canvas` keeps `app`.
 
 The other way to place canvases, properties one by one (`canvas.left = 20`, `canvas.flexDirection = "row"`),
-is in [Canvas and 2D](../graphics/canvas.md#layout-properties). Don't mix it with `setLayout()` on one canvas.
+is in [Canvas and 2D](../graphics/canvas.md#layout-properties). Don't mix it with a layout on one canvas.
 
 ## The list: scrolling
 
 ```js
 /* The list: it scrolls, and clips what is out of it */
-const list = new Canvas();
+const list = new Canvas({ layout: {
+    width: 260, flexShrink: 0, overflow: "scroll", borderRightWidth: 1,
+    paddingLeft: 8, paddingRight: 8, paddingTop: 8, paddingBottom: 8
+} });
 
-list.setLayout({ width: 260, flexShrink: 0, overflow: "scroll", borderRightWidth: 1,
-                 paddingLeft: 8, paddingRight: 8, paddingTop: 8, paddingBottom: 8 });
 list.setBox(box.list);
 list.scrollableY = true;
 body.add(list);
@@ -267,12 +268,13 @@ A row is a canvas in a row (`flexDirection: "row"`): the avatar, then a column w
 const rows = new Map();                     // canvas -> contact
 
 for (const contact of contacts) {
-    const row = new Canvas(), face = avatar(36), names = new Canvas();
+    const row = new Canvas({ layout: {
+        flexDirection: "row", alignItems: "center", columnGap: 10, flexShrink: 0,
+        paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 6
+    } });
+    const face = avatar(36), names = new Canvas({ layout: { flexGrow: 1, flexShrink: 1, minWidth: 0 } });
 
-    row.setLayout({ flexDirection: "row", alignItems: "center", columnGap: 10, flexShrink: 0,
-                    paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 6 });
     face.contact = contact;
-    names.setLayout({ flexGrow: 1, flexShrink: 1, minWidth: 0 });
     names.add(label(text.name, contact.name, { maxLines: 1, ellipsis: "…" }));
     names.add(label(text.muted, contact.role, { maxLines: 1, ellipsis: "…" }));
     row.add(face);
@@ -306,8 +308,8 @@ function fillList() {
 ```
 
 A row that is out of the tree isn't laid out nor drawn, and the `Map` keeps it alive for later. (A canvas can
-also stay in the tree and be left out of the layout with its `display` property, but not one styled by
-`setLayout()`.)
+also stay in the tree and be left out of the layout with its `display` property, but not one that has a
+layout.)
 
 Each row shows one of three looks: selected, under the mouse, or nothing. There is no `mouseover`: one
 `mousemove` listener on the window's canvas gets the moves over everything, and goes up from the canvas under
@@ -343,14 +345,18 @@ document.canvas.addEventListener("mouseup", () => { pressed = null; });
 The detail is a column that takes the rest of the width, and scrolls when the window is too short for it:
 
 ```js
-const detail = new Canvas();
+const detail = new Canvas({ layout: {
+    flexGrow: 1, flexShrink: 1, minWidth: 0, rowGap: 16, overflow: "scroll",
+    paddingLeft: 28, paddingRight: 28, paddingTop: 28, paddingBottom: 28
+} });
 
-detail.setLayout({ flexGrow: 1, flexShrink: 1, minWidth: 0, rowGap: 16, overflow: "scroll",
-                   paddingLeft: 28, paddingRight: 28, paddingTop: 28, paddingBottom: 28 });
 detail.scrollableY = true;                  // it scrolls too, when the window is short
 body.add(detail);
 
-const head = new Canvas(), headText = new Canvas();
+const head = new Canvas({ layout: {
+    flexDirection: "row", alignItems: "center", columnGap: 16, flexShrink: 0
+} });
+const headText = new Canvas({ layout: { flexShrink: 1, minWidth: 0, rowGap: 4 } });
 const bigFace = avatar(72);
 const name = label(text.big, "");
 const role = label(text.muted, "");
@@ -362,10 +368,8 @@ const favorite = button("", () => {
     showContact(contact);
 }, { alignSelf: "flex-start" });
 const chartTitle = label(text.muted, "Activity this week");
-const chart = new Canvas();
+const chart = new Canvas({ layout: { height: 90, flexShrink: 0 } });
 
-head.setLayout({ flexDirection: "row", alignItems: "center", columnGap: 16, flexShrink: 0 });
-headText.setLayout({ flexShrink: 1, minWidth: 0, rowGap: 4 });
 headText.add(name);
 headText.add(role);
 head.add(bigFace);
@@ -374,17 +378,14 @@ head.add(headText);
 
 `flexShrink: 0` keeps a part of the column at its height when the window is short: the column then
 overflows, and scrolls. Yoga, unlike CSS, doesn't stop an item from shrinking under the size of what it has,
-and a style given by `setLayout()` starts with `flexShrink: 1`, as in CSS.
+and a layout starts with `flexShrink: 1`, as in CSS.
 
 The chart is drawn at whatever width the layout gives it: its `paint` event comes again each time that width
 changes, and reads it.
 
 ```js
 /* A bar chart, drawn with the 2D context at the width the layout gives */
-chart.setLayout({ height: 90, flexShrink: 0 });
-chart.ownSurface = false;
-
-const ctx = chart.getContext("2d");
+const ctx = chart.getContext("2d", { record: true });
 
 chart.addEventListener("paint", () => {
     const width = chart.layoutWidth, height = chart.layoutHeight;

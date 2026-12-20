@@ -120,7 +120,7 @@ for (let i = 0; i < 40; i++) {
 | | Canvases | Display tree | DOM |
 |---|---|---|---|
 | What you make | `Canvas` objects | `DisplayNode` elements and texts | HTML elements, in markup or from JS |
-| Layout | `canvas.setLayout({ flexDirection: "row", ... })` | CSS in a stylesheet | CSS in a stylesheet |
+| Layout | `new Canvas({ layout: { flexDirection: "row", ... } })` | CSS in a stylesheet | CSS in a stylesheet |
 | A text | a `Paragraph` given to a canvas | a text node | a text node |
 | A box (background, border, radius) | a `BoxStyle` given to a canvas | CSS | CSS |
 | Changing a text | `paragraph.begin()` again, `setMeasure()`, `setBox()` | `node.text = "..."` | `element.textContent = "..."` |
@@ -129,7 +129,7 @@ for (let i = 0; i < 40; i++) {
 | Scrolling | `overflow: "scroll"` and `scrollableY = true` | `overflow-y: auto` | `overflow-y: auto`, with a scroll bar |
 | Free drawing | the 2D context of a canvas | (a canvas next to the tree) | a `<canvas>` element |
 | Text fields, focus, keyboard navigation | to write yourself | to write yourself | there |
-| `main.js` | 290 lines | 200 lines (45 of them CSS) | 85 lines, and 45 of CSS |
+| `main.js` | 280 lines | 200 lines (45 of them CSS) | 85 lines, and 45 of CSS |
 
 Each level does more for you, and has more to do when something changes: the elements, events and focus of
 the DOM are JavaScript objects on top of a display tree, whose styles and boxes are native, on top of canvases.
