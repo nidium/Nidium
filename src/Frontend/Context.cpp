@@ -64,6 +64,10 @@
 #include "Graphics/WindowRenderer.h"
 #endif
 
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
+
 using Nidium::Core::SharedMessages;
 using Nidium::Core::Path;
 using Nidium::Core::Utils;
@@ -628,9 +632,52 @@ void Context::scrollLatched()
     }
 }
 
+/*
+    NIDIUM_TRACE_MEMORY=1 : a line each second (of frames) with the memory the system counts to the
+    process, and what the caches have of their budget (window.cacheBudget). To see what an application
+    takes on a phone, where nothing else tells.
+*/
+static void TraceMemory()
+{
+    static const bool enabled = getenv("NIDIUM_TRACE_MEMORY") != nullptr;
+    static uint64_t last      = 0;
+
+    if (!enabled) {
+        return;
+    }
+
+    const uint64_t now = Utils::GetTick(true);
+
+    if (now - last < 1000) {
+        return;
+    }
+
+    last = now;
+
+    double footprint = 0;
+
+#ifdef __APPLE__
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+
+    if (task_info(mach_task_self(), TASK_VM_INFO,
+                  reinterpret_cast<task_info_t>(&info), &count)
+        == KERN_SUCCESS) {
+        footprint = info.phys_footprint / 1048576.0;
+    }
+#endif
+
+    fprintf(stderr,
+            "[memory] %.0f MB for the process, caches %.0f of %.0f MB\n",
+            footprint, SkiaContext::GetCacheUsage() / 1048576.0,
+            SkiaContext::GetCacheBudget() / 1048576.0);
+}
+
 bool Context::frame(bool draw)
 {
     NIDIUM_PROFILE_SCOPE("a frame (its self time: the layout, the composition, drawing the window)");
+
+    TraceMemory();
 
     /*
         NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to, and

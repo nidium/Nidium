@@ -3547,6 +3547,71 @@ Tests.registerAsync("Canvas surface kept while out of sight", function(next) {
     });
 }, 8000);
 
+// A document of SVG is an image, drawn again at each size : not the pixels of a small one, stretched
+Tests.registerAsync("Image of SVG", function(next) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="red"/></svg>';
+    var image = new Image();
+
+    image.addEventListener("error", function() {
+        throw new Error("An image of SVG wasn't loaded");
+    });
+    image.addEventListener("load", function() {
+        var ctx = create();
+
+        Assert.strictEqual(image.width, 10, "The size of its viewBox");
+        Assert.strictEqual(image.height, 10);
+
+        // Ten times bigger : a point next to the edge of the disc is all red, or not drawn at all
+        ctx.drawImage(image, 0, 0, 100, 100);
+        assertPixel(ctx, 50, 50, RED, "center");
+        assertPixel(ctx, 16, 16, RED, "inside, next to the edge");
+        assertPixel(ctx, 12, 12, TRANSPARENT, "outside, next to the edge");
+        assertPixel(ctx, 2, 2, TRANSPARENT, "corner");
+
+        // A part of it, in a part of the canvas
+        ctx.clearRect(0, 0, 100, 100);
+        ctx.drawImage(image, 0, 0, 5, 5, 50, 50, 50, 50);
+        assertPixel(ctx, 90, 90, RED, "the top left quarter, drawn in the bottom right one");
+        assertPixel(ctx, 54, 54, TRANSPARENT, "its corner");
+        assertPixel(ctx, 20, 20, TRANSPARENT, "nothing elsewhere");
+        next();
+    });
+
+    image.src = new TextEncoder().encode(svg).buffer;
+}, 4000);
+
+// What nidium keeps to draw faster has a budget
+Tests.register("window.cacheBudget", function() {
+    var budget = window.cacheBudget;
+
+    Assert.strictEqual(typeof budget, "number");
+    Assert.ok(budget >= 8 * 1024 * 1024, "A budget by default");
+    Assert.strictEqual(typeof window.cacheUsage, "number");
+    Assert.ok(window.cacheUsage >= 0);
+
+    window.cacheBudget = 64 * 1024 * 1024;
+    Assert.strictEqual(window.cacheBudget, 64 * 1024 * 1024);
+    Assert.ok(window.cacheUsage <= 64 * 1024 * 1024, "What is kept fits in it");
+    // Never less than what a frame needs
+    window.cacheBudget = 1;
+    Assert.strictEqual(window.cacheBudget, 8 * 1024 * 1024);
+
+    [0, -1, NaN, Infinity].forEach(function(value) {
+        var thrown = false;
+
+        try {
+            window.cacheBudget = value;
+        } catch (e) {
+            thrown = true;
+        }
+
+        Assert.ok(thrown, value + " isn't a budget");
+    });
+
+    window.cacheBudget = budget;
+    Assert.strictEqual(window.cacheBudget, budget);
+});
+
 Tests.registerAsync("document.toDataArray", function(next) {
     var data = document.toDataArray().data;
 

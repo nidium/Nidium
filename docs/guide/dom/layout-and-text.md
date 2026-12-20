@@ -33,7 +33,9 @@ says what to expect from each part, and what to write differently than for a bro
   `<video>` (the video, its poster, or 300x150), `<canvas>` (its bitmap, 300x150 by default), `<input>` (150
   pixels wide, a line high; checkboxes and radios 13x13), `<textarea>` (`cols` and `rows`), `<select>` (100
   pixels), buttons (their label). CSS sizes override it; one size alone keeps the proportions of a picture.
-- `<svg>`, `<iframe>`, `<object>`, `<embed>`, `<math>`, `<progress>` and `<meter>` are boxes that draw nothing.
+- `<svg>` has the size of its `width` and `height` attributes, of its `viewBox` without them (300 by 150 without
+  anything), and keeps its proportions when CSS gives one size. It's drawn in the middle of its box, whole.
+- `<iframe>`, `<object>`, `<embed>`, `<math>`, `<progress>` and `<meter>` are boxes that draw nothing.
 
 ## Layout
 
@@ -228,4 +230,4 @@ numbers.
 - An atom (inline-block, button, image in a text) never breaks across lines.
 - Only the top left corner radius counts.
 - No geometry API: lay out with CSS, or read `clientWidth`/`clientHeight` after a frame.
-- `<svg>` draws nothing.
+- What an `<svg>` has is drawn from its attributes: CSS rules don't style it.

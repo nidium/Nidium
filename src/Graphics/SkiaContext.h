@@ -267,6 +267,17 @@ public:
     */
     static GrDirectContext *GetGrContext(Frontend::Context *fctx = nullptr);
 
+    /*
+        How much memory is kept to draw faster (the caches of Skia : textures,
+        pictures decoded), in bytes : over it, what was used the longest ago
+        is dropped. window.cacheBudget ; what it is without it depends on the
+        platform.
+    */
+    static void SetCacheBudget(size_t bytes);
+    static size_t GetCacheBudget();
+    /* What these caches have now */
+    static size_t GetCacheUsage();
+
     static uint32_t ParseColor(const char *str);
     static void GetStringColor(uint32_t color, char *out);
 

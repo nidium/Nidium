@@ -8,6 +8,9 @@
 - `tests/bench` is a benchmark application (N canvases; static, moving, repainted or idle), see its README.
 - `NIDIUM_V8_FLAGS=--jitless` runs V8 without anything that compiles to machine code (Ignition alone, no
   WebAssembly): what iOS has, to see what an application costs there.
+- `NIDIUM_TRACE_MEMORY=1` prints, each second of frames, the memory the system counts to the process and what
+  the caches have of their budget (`NIDIUM_CACHE_BUDGET=<megabytes>` gives another budget): "The budget of the
+  caches" in [graphics.md](graphics.md). On a phone: `--console` of `devicectl device process launch`.
 - `NIDIUM_TRACE_FRAMES=1` prints a line each second, from the thread of the display (so also while the main
   one waits), with how many times each stage of a frame ran (`Interface/FrameTrace.h`): the refreshes of the
   display, the loop woken for them, the ticks, the frames needed, run and drawn, the images given to the

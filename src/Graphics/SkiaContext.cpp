@@ -17,7 +17,21 @@
 #include <string>
 #include <unordered_map>
 
-#define NIDIUM_SKIA_CACHE_MAX_BYTES (256 * 1024 * 1024)
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
+/*
+    What nidium keeps to draw faster, when the application doesn't say (window.cacheBudget) : see
+    SkiaContext::SetCacheBudget(). Less on a phone, where the memory of an application is counted.
+*/
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+#define NIDIUM_CACHE_BUDGET (96 * 1024 * 1024)
+#else
+#define NIDIUM_CACHE_BUDGET (256 * 1024 * 1024)
+#endif
+/* The pictures decoded by the CPU, before they are textures : never more than this of the budget */
+#define NIDIUM_CACHE_DECODED_MAX (32 * 1024 * 1024)
 
 /* Samples per pixel, for what is antialiased with multisampling */
 #define NIDIUM_SKIA_MSAA_SAMPLES 8
@@ -39,6 +53,7 @@
 #include "include/core/SkData.h"
 #include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
+#include "include/core/SkGraphics.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkMaskFilter.h"
 #include "include/core/SkMatrix.h"
@@ -83,6 +98,8 @@ using Nidium::Frontend::Context;
 
 namespace Nidium {
 namespace Graphics {
+
+static void ApplyCacheBudget(GrDirectContext *gr);
 
 static struct _nidium_blend_mode
 {
@@ -910,7 +927,7 @@ sk_sp<GrDirectContext> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 #endif
 
     if (context) {
-        context->setResourceCacheLimit(NIDIUM_SKIA_CACHE_MAX_BYTES);
+        ApplyCacheBudget(context.get());
     }
 
     return context;
@@ -1842,7 +1859,8 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
         return;
     }
 
-    this->willDraw();
+    /* A document of SVG is paths : what the record costs to draw again, see CanvasRecord::cache() */
+    this->willDraw(image->m_Picture ? NIDIUM_RECORD_COST_PATH : 1);
 
     /* DrawImage must not takes the paint alpha, nor its gradient or pattern */
     paint.setColor(SK_ColorBLACK);
@@ -1869,9 +1887,49 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
     draw(canvas, paint);
 }
 
+/*
+    The picture of a document of SVG, |src| of it in |dst| : drawn again at
+    this size, not stretched as the pixels of a bitmap. The paint is the one
+    of drawImage() : its opacity, what follows it (a filter, a blend mode).
+*/
+static void DrawImagePicture(SkCanvas *canvas,
+                             Image *image,
+                             const SkRect &src,
+                             const SkRect &dst,
+                             const SkPaint &paint)
+{
+    if (src.isEmpty() || dst.isEmpty()) {
+        return;
+    }
+
+    const bool plain = paint.getAlphaf() == 1 && !paint.getImageFilter()
+                       && !paint.getColorFilter() && !paint.getMaskFilter()
+                       && paint.isSrcOver();
+
+    if (plain) {
+        canvas->save();
+    } else {
+        canvas->saveLayer(&dst, &paint);
+    }
+
+    canvas->clipRect(dst);
+    canvas->concat(SkMatrix::RectToRect(src, dst));
+    canvas->drawPicture(image->m_Picture);
+    canvas->restore();
+}
+
 void SkiaContext::drawImage(Image *image, double x, double y)
 {
     drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
+        if (image->m_Picture) {
+            const SkRect bounds = SkRect::MakeIWH(image->m_Image->width(),
+                                                  image->m_Image->height());
+
+            DrawImagePicture(canvas, image, bounds, bounds.makeOffset(x, y),
+                             paint);
+            return;
+        }
+
         canvas->drawImage(image->m_Image, x, y, getSampling(), &paint);
     });
 }
@@ -1882,6 +1940,14 @@ void SkiaContext::drawImage(
     SkRect dst = SkRect::MakeXYWH(x, y, width, height);
 
     drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
+        if (image->m_Picture) {
+            DrawImagePicture(canvas, image,
+                             SkRect::MakeIWH(image->m_Image->width(),
+                                             image->m_Image->height()),
+                             dst, paint);
+            return;
+        }
+
         canvas->drawImageRect(image->m_Image, dst, getSampling(), &paint);
     });
 }
@@ -1900,6 +1966,11 @@ void SkiaContext::drawImage(Image *image,
     SkRect dst = SkRect::MakeXYWH(dx, dy, dwidth, dheight);
 
     drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
+        if (image->m_Picture) {
+            DrawImagePicture(canvas, image, src, dst, paint);
+            return;
+        }
+
         canvas->drawImageRect(image->m_Image, src, dst, getSampling(), &paint,
                               SkCanvas::kStrict_SrcRectConstraint);
     });
@@ -2370,6 +2441,66 @@ double SkiaContext::measureText(const char *str, size_t length)
 {
     return FONT->measureText(str, length, SkTextEncoding::kUTF8);
 }
+
+// {{{ The budget of the caches
+/* 0 : not asked yet */
+static size_t g_CacheBudget = 0;
+
+/*
+    The budget is shared by the two caches of Skia : the pictures decoded by the CPU (a quarter of it, 32 MB
+    at most), and what the GPU has (textures, buffers) for the rest
+*/
+static void ApplyCacheBudget(GrDirectContext *gr)
+{
+    const size_t budget = SkiaContext::GetCacheBudget();
+    const size_t decoded
+        = nidium_min(budget / 4, static_cast<size_t>(NIDIUM_CACHE_DECODED_MAX));
+
+    SkGraphics::SetResourceCacheTotalByteLimit(decoded);
+    gr->setResourceCacheLimit(budget - decoded);
+}
+
+size_t SkiaContext::GetCacheBudget()
+{
+    if (g_CacheBudget == 0) {
+        /* NIDIUM_CACHE_BUDGET=<megabytes> : to try an application with another one */
+        const char *asked      = getenv("NIDIUM_CACHE_BUDGET");
+        const double megabytes = asked ? atof(asked) : 0;
+
+        g_CacheBudget = megabytes > 0
+                            ? static_cast<size_t>(megabytes * 1024 * 1024)
+                            : NIDIUM_CACHE_BUDGET;
+    }
+
+    return g_CacheBudget;
+}
+
+void SkiaContext::SetCacheBudget(size_t bytes)
+{
+    /* Less than what a frame of a window draws with would be drawn slower, not with less memory */
+    g_CacheBudget = nidium_max(bytes, static_cast<size_t>(8 * 1024 * 1024));
+
+    /*
+        Skia keeps what it made to draw (the textures of the pictures, of the texts, of the records
+        kept as images, what the canvases gave back) as long as it has room : over the budget, what
+        was used the longest ago goes first. A smaller budget is applied at once.
+    */
+    if (GrDirectContext *gr = GetGrContext()) {
+        ApplyCacheBudget(gr);
+    }
+}
+
+size_t SkiaContext::GetCacheUsage()
+{
+    size_t bytes = 0;
+
+    if (GrDirectContext *gr = GetGrContext()) {
+        gr->getResourceCacheUsage(nullptr, &bytes);
+    }
+
+    return bytes + SkGraphics::GetResourceCacheTotalBytesUsed();
+}
+// }}}
 
 bool SkiaContext::canGiveSurface() const
 {

@@ -41,6 +41,27 @@ console.log(__nidium__.version);
 
 See also: [`navigator`](navigator.md), [`GPU`](gpu.md)
 
+### cacheBudget
+
+```ts
+cacheBudget: number
+```
+
+How many bytes nidium keeps to draw faster: the textures of the pictures, of the texts and of what was drawn once to be shown many times, and the pictures it decoded. When more is needed, what was used the longest ago is dropped first, and made again if it's shown again. 256 MB by default, 96 MB on a phone; never less than 8 MB. A smaller budget is applied at once.
+
+```js
+// An application that shows many pictures, on a phone
+window.cacheBudget = 64 * 1024 * 1024;
+```
+
+### cacheUsage
+
+```ts
+readonly cacheUsage: number
+```
+
+How many bytes the caches `cacheBudget` limits have now.
+
 ### colorScheme
 
 ```ts

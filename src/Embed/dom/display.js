@@ -33,6 +33,7 @@ import * as focusing from "./focus.js";
 import * as editing from "./editing.js";
 import * as painting from "./paint.js";
 import * as images from "./images.js";
+import * as markup from "./markup.js";
 import * as media from "./media.js";
 import * as windowing from "./window.js";
 
@@ -410,6 +411,31 @@ function intrinsicSize(node, style) {
 
         if (height >= 0) {
             return [natural[1] > 0 ? height * natural[0] / natural[1] : 0, height, true];
+        }
+
+        return [natural[0], natural[1], true];
+    }
+    case "svg": {
+        /*
+            Its width and its height, the size of its viewBox without them, the size of HTML without
+            anything : it keeps its proportions
+        */
+        const width = parseFloat(getAttr(node, "width")), height = parseFloat(getAttr(node, "height"));
+        const percent = /%\s*$/;
+        const sized = [width >= 0 && !percent.test(getAttr(node, "width")), height >= 0 && !percent.test(getAttr(node, "height"))];
+        const box = (getAttr(node, "viewBox") || "").trim().split(/[\s,]+/).map(parseFloat);
+        const natural = box.length === 4 && box[2] > 0 && box[3] > 0 ? [box[2], box[3]] : [300, 150];
+
+        if (sized[0] && sized[1]) {
+            return [width, height, true];
+        }
+
+        if (sized[0]) {
+            return [width, width * natural[1] / natural[0], true];
+        }
+
+        if (sized[1]) {
+            return [height * natural[0] / natural[1], height, true];
         }
 
         return [natural[0], natural[1], true];
@@ -941,7 +967,11 @@ class Display {
         if (type === ELEMENT_NODE) {
             const local = node[s_Local], html = node[s_NS] === HTML_NS;
             const attrs = node[s_Attrs];
-            const leaf = !html || leaves.has(local);
+            const parent = node[s_Parent];
+            /* What an <svg> has is drawn by the <svg>, from its markup : it has nothing of its own */
+            const drawn = !html && parent !== null && parent !== undefined && parent[s_NodeType] === ELEMENT_NODE
+                          && parent[s_NS] !== HTML_NS;
+            const leaf = !drawn && (!html || leaves.has(local));
 
             /* With its namespace : what makes an element one of HTML, for the engine that styles */
             native = node[s_Display] = this.tree.createElement(local, node, node[s_NS]);
@@ -1069,6 +1099,9 @@ class Display {
         if (box.leaf) {
             const size = intrinsicSize(element, style);
 
+            /* What an <svg> draws is read again from what it has */
+            box.vector = null;
+
             if (size === null) {
                 native.setIntrinsicSize();
             } else {
@@ -1159,6 +1192,7 @@ class Display {
         holder.insertBefore(native, before !== undefined && before.parent === holder ? before : null);
         this.dirty = true;
         this.focusMoved(node, parent);
+        this.drawnBy(parent);
 
         if (moved && node[s_NodeType] === ELEMENT_NODE) {
             this.statesIn(node);
@@ -1190,6 +1224,7 @@ class Display {
             native.remove();
             this.dirty = true;
             this.focusMoved(node, parent);
+            this.drawnBy(parent);
         }
     }
 
@@ -1198,6 +1233,22 @@ class Display {
 
         if (native !== undefined) {
             native.text = node[s_Data];
+            this.drawnBy(node[s_Parent]);
+        }
+    }
+
+    /*
+        Something changed in |node|, which an <svg> can be drawing (what an <svg> has isn't displayed by
+        itself, see paintVector()) : the <svg> is drawn again
+    */
+    drawnBy(node) {
+        for (let up = node; up !== null && up !== undefined && up[s_NodeType] === ELEMENT_NODE && up[s_NS] !== HTML_NS; up = up[s_Parent]) {
+            const box = up[s_Box];
+
+            if (up[s_Local] === "svg" && box !== undefined && !box.dead) {
+                this.refresh(box);
+                return;
+            }
         }
     }
 
@@ -1227,6 +1278,8 @@ class Display {
         /* What a field, an image or a <canvas> shows can depend on any of its attributes */
         if (box !== undefined && !box.dead && box.leaf) {
             this.refresh(box);
+        } else if (box === undefined) {
+            this.drawnBy(element[s_Parent]);
         }
     }
 
@@ -2254,6 +2307,8 @@ class Display {
             this.paintField(box, ctx);
         } else if (box.leaf && (box.node[s_Local] === "img" || box.node[s_Local] === "video")) {
             this.paintImage(box, ctx, width, height);
+        } else if (box.leaf && box.node[s_Local] === "svg") {
+            this.paintVector(box, ctx, width, height);
         } else if (box.leaf) {
             this.paintControl(box, ctx, width, height);
         }
@@ -2263,6 +2318,59 @@ class Display {
     repaint(box) {
         if (!box.dead && box.canvas !== null) {
             box.canvas.requestPaint();
+        }
+    }
+
+    /*
+        An <svg> : its markup is given to nidium as an image (Skia draws SVG), which is drawn again at the
+        size of the box, whatever it is. The same markup is one image, however many elements have it (an
+        icon). "currentColor" is the color of the element ; the rules of the sheets don't reach what the
+        <svg> has, only its attributes do (fill, stroke, style...).
+    */
+    paintVector(box, ctx, width, height) {
+        if (valueOf(box.style, "visibility") !== "visible") {
+            return;
+        }
+
+        const color = valueOf(box.style, "color");
+
+        if (box.vector === null || box.vector === undefined || box.vector.color !== color) {
+            /*
+                Its attributes but the ones that are about its box (CSS has them : "width: 20px" in a
+                style isn't the width of what is drawn), then what it has
+            */
+            let source = "<svg xmlns=\"http://www.w3.org/2000/svg\"";
+
+            for (const name of box.node.getAttributeNames()) {
+                if (name !== "style" && name !== "class" && name !== "xmlns") {
+                    source += ` ${name}="${box.node.getAttribute(name).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`;
+                }
+            }
+
+            /* What "currentColor" is : said once, for all it has */
+            if (getAttr(box.node, "color") === null && /^rgb\(/.test(color)) {
+                source += ` color="${color}"`;
+            }
+
+            source += ">" + markup.serializeChildren(box.node) + "</svg>";
+
+            box.vector = { color, picture: images.get("data:image/svg+xml," + encodeURIComponent(source), () => this.repaint(box)) };
+        }
+
+        const picture = box.vector.picture;
+
+        if (picture.state !== images.READY) {
+            return;
+        }
+
+        const insets = insetsOf(box.style);
+        const inner = [Math.max(width - insets.left - insets.right, 0), Math.max(height - insets.top - insets.bottom, 0)];
+        /* In the middle of its box, whole : what preserveAspectRatio is by default */
+        const place = painting.fit("contain", "50% 50%", picture.width, picture.height, inner[0], inner[1]);
+
+        if (place !== null) {
+            ctx.drawImage(picture.image, place[0], place[1], place[2], place[3],
+                          insets.left + place[4], insets.top + place[5], place[6], place[7]);
         }
     }
 

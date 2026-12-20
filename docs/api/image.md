@@ -54,6 +54,8 @@ Path to the image file, or its bytes.
 
 An `ArrayBuffer` with the bytes of an image file (PNG, JPEG...) is decoded as the file would be: `load` or `error` comes later, as for a path.
 
+A file of SVG is an image too. Its `width` and `height` are the ones the document gives (its `width` and `height` attributes, the size of its `viewBox` without them, 300 by 150 without anything), and `drawImage()` draws it again at the size asked: it stays sharp at any size.
+
 ### width
 
 ```ts

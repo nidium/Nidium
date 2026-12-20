@@ -607,6 +607,61 @@ window.addEventListener("load", async () => {
             await draw();
         }
 
+        /* An <svg> : drawn from its markup at the size of its box, again when what it has changes */
+        {
+            const holder = document.createElement("div");
+
+            holder.style.cssText = "position: absolute; left: 270px; top: 580px; width: 125px; height: 60px; display: flex; flex-direction: row; align-items: flex-start; background: rgb(255, 255, 255); color: rgb(0, 0, 255)";
+            holder.innerHTML = '<svg id="vec" viewBox="0 0 10 10" width="40" height="40"><rect id="vecrect" width="10" height="10" fill="rgb(255, 0, 0)"/><circle cx="5" cy="5" r="2" fill="currentColor"/></svg>'
+                               + '<svg id="vecwide" viewBox="0 0 20 10" style="width: 60px; margin-left: 5px"><rect width="20" height="10" fill="rgb(0, 128, 0)"/></svg>';
+            document.body.appendChild(holder);
+            await draw();
+            where = place(holder);
+
+            const vec = document.getElementById("vec"), inside = document.getElementById("vecrect"), wide = document.getElementById("vecwide");
+            const size = (node) => `${place(node).width}x${place(node).height}`;
+
+            check("an <svg> draws its markup, with the color of the element for currentColor",
+                  `${pixel(where.aleft + 5, where.atop + 5)} ${pixel(where.aleft + 20, where.atop + 20)}`, "255,0,0 0,0,255");
+            check("its size is its attributes, or the proportions of its viewBox", `${size(vec)} ${size(wide)}`, "40x40 60x30");
+            check("sharp at any size : the edge of what is drawn", `${pixel(where.aleft + 46, where.atop + 15)} ${pixel(where.aleft + 104, where.atop + 15)}`,
+                  "0,128,0 0,128,0");
+            check("what it has is in the document, and has no box of its own",
+                  `${vec.namespaceURI} ${inside.namespaceURI === vec.namespaceURI} ${boxOf(vec) !== undefined} ${boxOf(inside) === undefined}`,
+                  "http://www.w3.org/2000/svg true true true");
+
+            inside.setAttribute("fill", "rgb(0, 255, 0)");
+            holder.style.color = "rgb(255, 0, 255)";
+            await draw();
+            check("drawn again when what it has changes, or its color", `${pixel(where.aleft + 5, where.atop + 5)} ${pixel(where.aleft + 20, where.atop + 20)}`,
+                  "0,255,0 255,0,255");
+
+            const dot = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+
+            dot.setAttribute("width", "3");
+            dot.setAttribute("height", "3");
+            dot.setAttribute("fill", "rgb(0, 0, 0)");
+            vec.appendChild(dot);
+            await draw();
+            check("and when something is added to it", pixel(where.aleft + 5, where.atop + 5), "0,0,0");
+            dot.remove();
+            await draw();
+            check("or removed", pixel(where.aleft + 5, where.atop + 5), "0,255,0");
+
+            /* A file of SVG is an image as another */
+            const picture = document.createElement("img");
+
+            picture.style.cssText = "width: 20px; height: 20px";
+            picture.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="rgb(0, 0, 128)"/></svg>');
+            holder.textContent = "";
+            holder.appendChild(picture);
+            await new Promise((done) => picture.addEventListener("load", done));
+            await draw();
+            check("an <img> of SVG", `${picture.naturalWidth}x${picture.naturalHeight} ${pixel(where.aleft + 10, where.atop + 10)}`, "4x4 0,0,128");
+            holder.remove();
+            await draw();
+        }
+
         /* Children added to a box whose rules look at their place : they are all looked at again, once */
         const rows = document.getElementById("rows");
 

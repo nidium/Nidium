@@ -849,6 +849,42 @@ bool JSWindow::JSGetter_keyboardRect(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+/*
+    cacheBudget : how many bytes nidium keeps to draw faster (textures, decoded pictures). Over it, what
+    was used the longest ago is dropped. cacheUsage : what is kept now.
+*/
+bool JSWindow::JSGetter_cacheBudget(v8::Isolate *cx, JSRval vp)
+{
+    vp.setDouble(static_cast<double>(Graphics::SkiaContext::GetCacheBudget()));
+
+    return true;
+}
+
+bool JSWindow::JSSetter_cacheBudget(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    double bytes;
+
+    if (!JSUtils::ToNumber(cx, vp, &bytes)) {
+        return false;
+    }
+
+    if (!(bytes > 0) || std::isinf(bytes)) {
+        JSUtils::ReportError(cx, "cacheBudget is a number of bytes");
+        return false;
+    }
+
+    Graphics::SkiaContext::SetCacheBudget(static_cast<size_t>(bytes));
+
+    return true;
+}
+
+bool JSWindow::JSGetter_cacheUsage(v8::Isolate *cx, JSRval vp)
+{
+    vp.setDouble(static_cast<double>(Graphics::SkiaContext::GetCacheUsage()));
+
+    return true;
+}
+
 /* colorScheme : "dark" when the system is (its appearance), "light" otherwise */
 bool JSWindow::JSGetter_colorScheme(v8::Isolate *cx, JSRval vp)
 {
@@ -2035,25 +2071,26 @@ JSClass *JSWindow::GetJSClass()
 
 JSPropertySpec *JSWindow::ListProperties()
 {
-    static JSPropertySpec props[] = {
-        CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
-        CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
-        CLASSMAPPER_PROP_G(JSWindow, keyboardRect),
-        CLASSMAPPER_PROP_G(JSWindow, colorScheme),
-        CLASSMAPPER_PROP_GS(JSWindow, top),
-        CLASSMAPPER_PROP_GS(JSWindow, left),
-        CLASSMAPPER_PROP_GS(JSWindow, innerWidth),
-        CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerWidth, innerWidth),
-        CLASSMAPPER_PROP_GS(JSWindow, innerHeight),
-        CLASSMAPPER_PROP_GS(JSWindow, keyboardResize),
-        CLASSMAPPER_PROP_GS(JSWindow, statusBarText),
-        CLASSMAPPER_PROP_GS(JSWindow, statusBarHidden),
-        CLASSMAPPER_PROP_GS(JSWindow, homeIndicatorHidden),
-        CLASSMAPPER_PROP_GS(JSWindow, edgeGesturesDeferred),
-        CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerHeight, innerHeight),
-        CLASSMAPPER_PROP_GS(JSWindow, title),
-        JS_PS_END
-    };
+    static JSPropertySpec props[]
+        = { CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
+            CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
+            CLASSMAPPER_PROP_G(JSWindow, keyboardRect),
+            CLASSMAPPER_PROP_G(JSWindow, colorScheme),
+            CLASSMAPPER_PROP_G(JSWindow, cacheUsage),
+            CLASSMAPPER_PROP_GS(JSWindow, cacheBudget),
+            CLASSMAPPER_PROP_GS(JSWindow, top),
+            CLASSMAPPER_PROP_GS(JSWindow, left),
+            CLASSMAPPER_PROP_GS(JSWindow, innerWidth),
+            CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerWidth, innerWidth),
+            CLASSMAPPER_PROP_GS(JSWindow, innerHeight),
+            CLASSMAPPER_PROP_GS(JSWindow, keyboardResize),
+            CLASSMAPPER_PROP_GS(JSWindow, statusBarText),
+            CLASSMAPPER_PROP_GS(JSWindow, statusBarHidden),
+            CLASSMAPPER_PROP_GS(JSWindow, homeIndicatorHidden),
+            CLASSMAPPER_PROP_GS(JSWindow, edgeGesturesDeferred),
+            CLASSMAPPER_PROP_GS_ALIAS(JSWindow, outerHeight, innerHeight),
+            CLASSMAPPER_PROP_GS(JSWindow, title),
+            JS_PS_END };
 
     return props;
 }

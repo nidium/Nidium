@@ -154,6 +154,24 @@ same picture is drawn twice before frames are skipped (two buffers). What makes 
 `NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
 `NIDIUM_CONTINUOUS_FRAMES=1` runs and draws a frame at every refresh, as in 2018.
 
+## The budget of the caches (`SkiaContext::SetCacheBudget()`, `window.cacheBudget`)
+
+What is kept to draw faster is the two caches of Skia: what the GPU has (the textures of the pictures, of the
+glyphs, of the records kept as images, what the canvases gave back: `GrDirectContext::setResourceCacheLimit()`)
+and the pictures decoded by the CPU before they are textures (`SkGraphics`, a quarter of the budget, 32 MB at
+most). Over its limit Skia drops what was used the longest ago, and a smaller budget is applied at once.
+256 MB by default, 96 MB on iOS (`NIDIUM_CACHE_BUDGET` in `SkiaContext.cpp`), `NIDIUM_CACHE_BUDGET=<megabytes>`
+in the environment to try another one, `window.cacheBudget` for an application, `window.cacheUsage` for what is
+kept. The surfaces of the canvases aren't in it (they are what the canvases show, `SurfaceCache`).
+`NIDIUM_TRACE_MEMORY=1` prints each second what the system counts to the process (`phys_footprint`, on macOS
+and iOS) and what the caches have.
+
+Measured 2026-12-20, `~/dev/nidium-demo/demos/minipouce-explore` scrolled on the Mac (window hidden): what
+Skia says it has follows the budget (255 MB of 256, 42 MB of 32 with what isn't counted), but the process has
+200 to 330 MB of graphics memory more while it scrolls, whatever the budget (578 MB with 256, 418 with 96,
+361 with 32), which is given back a few seconds after it stops (17 MB). About 130 allocations of 2.7 MB, half
+a window. Not the pool of Objective-C (a pool around each frame changes nothing). Not found yet: `ROADMAP.md`.
+
 ## The walk of a frame (`CanvasHandler::layerize()`)
 
 Each frame goes through the canvases, from the one of the window: it places each one (the cached values of

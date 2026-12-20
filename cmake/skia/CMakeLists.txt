@@ -12,7 +12,10 @@
 #   - the text modules : skparagraph (layout of rich text), skshaper with HarfBuzz
 #     (built here from its single source file) and skunicode, on CoreFoundation and the
 #     bidi files of ICU (macOS), or on the ICU of the system, loaded at run time (Linux)
-#   - no PDF, SVG, XML, skottie, ...
+#   - SVG : the svg module, with skresources (the pictures an <image> names) and SkDOM. The
+#     XML is read by nidium (SkXMLParser on rapidxml, src/Graphics/SkXMLParser.cpp) : skia's own
+#     needs expat
+#   - no PDF, skottie, ...
 #
 # usage: cmake -G Ninja -DSKIA_SRC=path/to/skia -DHARFBUZZ_SRC=path/to/harfbuzz
 #              -DICU_SRC=path/to/icu/source -DVMA_SRC=path/to/vulkanmemoryallocator (Linux)
@@ -213,7 +216,14 @@ else()
     set(ICU_DEFINES U_USING_ICU_NAMESPACE=0)
 endif()
 
-add_library(skiatext OBJECT ${TEXT_SOURCES} ${UNICODE_SOURCES})
+# SVG : skia_component("svg") and ("skresources") of the modules, and the DOM they are read
+# through (src/xml, without SkXMLParser.cpp : see above)
+gni_sources(SVG_SOURCES
+    modules/svg/svg.gni:skia_svg_renderer_sources
+    modules/skresources/skresources.gni:skia_skresources_sources)
+list(APPEND SVG_SOURCES ${SKIA_SRC}/src/xml/SkDOM.cpp ${SKIA_SRC}/src/xml/SkXMLWriter.cpp)
+
+add_library(skiatext OBJECT ${TEXT_SOURCES} ${UNICODE_SOURCES} ${SVG_SOURCES})
 target_compile_features(skiatext PRIVATE cxx_std_20)
 target_compile_options(skiatext PRIVATE -w -ffp-contract=off -fno-exceptions -fno-rtti
     -fvisibility=hidden -fvisibility-inlines-hidden)

@@ -108,6 +108,22 @@ Images are decoded by CoreGraphics on macOS (`Image::CreateFromEncoded`) and PNG
 (`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg-turbo and libwebp, which nidium builds
 (no GIF; `tests/jsunittest/ImageFormats.js` decodes one file of each), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
 
+SVG (2026-12-20): `cmake/skia` builds the svg module of Skia, with skresources and `SkDOM`. Its XML parser
+is on expat, which nidium doesn't have: `src/Graphics/SkXMLParser.cpp` is `SkXMLParser` on rapidxml (what
+`SkDOM` derives from), linked with nidium, not in libskia. `Image::CreateFromEncoded()` takes what starts with
+`<` for a document of SVG (`CreateFromSVG()`): it's rendered once in an `SkPicture` of the size the document
+gives (`m_Picture`; its width and height, its viewBox, or 300 by 150), and `m_Image` is that picture as a lazy
+image of this size, for what wants pixels (a pattern, a texture, `width`). `SkiaContext::drawImage()` draws
+the picture, scaled to the rectangle asked (`DrawImagePicture()`): sharp at any size, and it counts as a path
+for the record (`willDraw(NIDIUM_RECORD_COST_PATH)`), so an icon that doesn't change is kept in a texture.
+In the DOM, an `<svg>` is a leaf drawn by `Display.paintVector()` (`dom/display.js`): its markup (its
+attributes but `style` and `class`, which are about its box, a `color` attribute from its computed color for
+`currentColor`, and what it has, serialized) is a `data:` URL given to `images.js`, so the same icon is one
+image however many elements show it. What an `<svg>` has gets no box (`nodeOf()`), and a change in it draws
+the `<svg>` again (`drawnBy()`). Not done: CSS rules on what an `<svg>` has (Stylo doesn't compute `fill`
+nor `stroke` here), events on its shapes, `<image>` (no resource provider), fonts loaded by the document
+(the font manager of nidium is given). Not built on Linux since (the lists of `cmake/skia` are the same).
+
 ## Text (`Graphics::Paragraph`)
 
 Text: `Graphics::Paragraph` is the rich text of Skia (skparagraph: styles, line breaking, bidi, fonts with fallback,

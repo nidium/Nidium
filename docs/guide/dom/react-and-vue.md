@@ -300,7 +300,9 @@ What React and Vue need is there; what applications built with them often use ma
   tooltips, popovers, virtualized lists and autosizing components that measure don't work.
 - **Portals** work (they are plain DOM nodes elsewhere), but a portal on `document.body` is drawn above only if
   it comes last in the body.
-- **Icons**: inline `<svg>` draws nothing; use images or a font.
+- **Icons**: inline `<svg>` is drawn (icon components work as they are), with `currentColor` for the color of
+  the element. Classes that style what the `<svg>` has (`.heart path { fill: red }`) do nothing: give the
+  colors as attributes, or through `currentColor`.
 - **Routing**: there is one document, and `history` only keeps a state: use the memory mode of the routers.
   Vue Router works with `createMemoryHistory()` (`RouterLink`, `RouterView`, `router.back()`, `<KeepAlive>`),
   not with `createWebHistory()`. Pinia works as it is.

@@ -6,8 +6,16 @@
 #include "Graphics/Image.h"
 
 #include <algorithm>
+#include <cmath>
 
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkPixmap.h"
+#include "include/core/SkStream.h"
+#include "modules/svg/include/SkSVGDOM.h"
+#include "modules/svg/include/SkSVGRenderContext.h"
+#include "modules/svg/include/SkSVGSVG.h"
 #include "include/encode/SkPngEncoder.h"
 #ifdef __APPLE__
 #include "include/ports/SkImageGeneratorCG.h"
@@ -19,8 +27,84 @@
 namespace Nidium {
 namespace Graphics {
 
+/* A document of XML : what no format of bitmap starts with */
+static bool LooksLikeXML(const void *data, size_t len)
+{
+    const unsigned char *bytes = static_cast<const unsigned char *>(data);
+    size_t i                   = 0;
+
+    /* The byte order mark of UTF-8 */
+    if (len >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf) {
+        i = 3;
+    }
+
+    while (i < len
+           && (bytes[i] == ' ' || bytes[i] == '\t' || bytes[i] == '\r'
+               || bytes[i] == '\n')) {
+        i++;
+    }
+
+    return i < len && bytes[i] == '<';
+}
+
+Image *Image::CreateFromSVG(const void *data, size_t len)
+{
+    SkMemoryStream stream(data, len);
+    sk_sp<SkSVGDOM> dom
+        = SkSVGDOM::Builder()
+              .setFontManager(sk_ref_sp(SkiaContext::GetFontMgr()))
+              .make(stream);
+
+    if (!dom || !dom->getRoot()) {
+        return nullptr;
+    }
+
+    /*
+        The size the document says it has : its width and its height, the
+        one of its viewBox without them (or when they are percentages), and
+        the one of HTML without anything
+    */
+    SkSize size
+        = dom->getRoot()->intrinsicSize(SkSVGLengthContext(SkSize::Make(0, 0)));
+
+    if (size.width() <= 0 || size.height() <= 0) {
+        const auto &viewBox = dom->getRoot()->getViewBox();
+
+        size = viewBox.has_value() && viewBox->width() > 0
+                       && viewBox->height() > 0
+                   ? SkSize::Make(viewBox->width(), viewBox->height())
+                   : SkSize::Make(300, 150);
+    }
+
+    SkPictureRecorder recorder;
+
+    dom->setContainerSize(size);
+    dom->render(recorder.beginRecording(SkRect::MakeSize(size)));
+
+    sk_sp<SkPicture> picture = recorder.finishRecordingAsPicture();
+
+    if (!picture) {
+        return nullptr;
+    }
+
+    Image *img = CreateFromSkImage(SkImages::DeferredFromPicture(
+        picture,
+        SkISize::Make(std::ceil(size.width()), std::ceil(size.height())),
+        nullptr, nullptr, SkImages::BitDepth::kU8, SkColorSpace::MakeSRGB()));
+
+    if (img) {
+        img->m_Picture = std::move(picture);
+    }
+
+    return img;
+}
+
 Image *Image::CreateFromEncoded(void *data, size_t len)
 {
+    if (LooksLikeXML(data, len)) {
+        return CreateFromSVG(data, len);
+    }
+
     sk_sp<SkData> skdata = SkData::MakeWithCopy(data, len);
 
 #ifdef __APPLE__

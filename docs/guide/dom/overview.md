@@ -123,7 +123,7 @@ A module script reaches the elements of the layout at once; a classic script wai
 | Layout | flexbox (Yoga) with the names of CSS, blocks as columns, `relative`/`absolute`, scrolling boxes | `getBoundingClientRect()`, `offsetWidth`..., `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
 | Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `document.loadFont()` | `@font-face`, `text-indent`, hyphens, selecting the text of the page |
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |
-| Graphics | `<img>`, backgrounds, gradients, shadows, borders, round corners, outlines, `<canvas>` (2D, WebGL 1 and 2, WebGPU) | SVG (not drawn), `filter`, `mask`, `clip-path`, `conic-gradient()` |
+| Graphics | `<img>`, backgrounds, gradients, shadows, borders, round corners, outlines, `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<svg>` (drawn from its markup) | styling what an `<svg>` has with CSS, `filter`, `mask`, `clip-path`, `conic-gradient()` |
 | Media | `<video>`, `<audio>`, `new Audio()`, the API and events of HTML | `controls`, `playbackRate`, `<source>`, `<track>` |
 | Window | `window`, `location` (read only), `history` (its state only), `navigator`, `matchMedia()`, `getComputedStyle()`, `requestIdleCallback()`, `MessageChannel`, `reportError()` | `fetch`, `XMLHttpRequest`, `localStorage`, navigation between pages, `Blob`, `FormData` |
 
@@ -183,7 +183,8 @@ pixel by pixel).
 - `getComputedStyle()` gives computed values, not used ones: `width` is `"auto"` or what the CSS said
   (`"50%"`, `"calc(100% - 20px)"`), never the width in pixels of the box.
 - `document.title` changes the `<title>` element, not the title of the window: set `window.title` for that.
-- SVG elements are in the tree but draw nothing: icons have to be images (`<img src="icon.png">`, a
-  `background-image`) or drawn on a `<canvas>`.
+- An `<svg>` is drawn from its markup, as a picture: its attributes count (`fill`, `stroke`, `style`...), and
+  `currentColor` is the `color` of the `<svg>` element, but the rules of the stylesheets don't reach what it
+  has (a `.icon path { fill: red }` does nothing), and what it has gets no event of the mouse.
 - The modifier keys of mouse events (`shiftKey`, `metaKey`, `ctrlKey`, `altKey`) are always false: nidium doesn't
   give them with the mouse. Track `keydown`/`keyup` if a click depends on them.

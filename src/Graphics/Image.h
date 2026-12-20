@@ -8,6 +8,7 @@
 
 #include "include/core/SkData.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkPicture.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkSurface.h"
 
@@ -26,6 +27,12 @@ public:
         Create from encoded data source (png, jpeg, ...)
     */
     static Image *CreateFromEncoded(void *data, size_t len);
+    /*
+        Create from a document of SVG : drawn with drawImage(), it's drawn
+        again at the size asked (m_Picture) ; anything else has it as an
+        image of the size the document gives (m_Image)
+    */
+    static Image *CreateFromSVG(const void *data, size_t len);
     /*
         Create from a copy of pixels (not premultiplied)
     */
@@ -60,6 +67,9 @@ public:
     int      getHeight();
 
     sk_sp<SkImage> m_Image;
+    /* What a document of SVG draws, in a rectangle of the size of |m_Image| at the origin : null for a bitmap */
+    sk_sp<SkPicture> m_Picture;
+
 private:
     Image() = default;
 };
