@@ -13,7 +13,8 @@
 # the 2.35, so what is built there runs on the distributions of 2022 and later (Debian 12,
 # Ubuntu 22.04, Fedora 36...). The compilers aren't the ones of that distribution, which are
 # too old : clang comes from apt.llvm.org, rustc from rustup, cmake from pip. The C++ library
-# is the one of GCC 12, and it's linked in the executables.
+# is the one of GCC 12, and it's linked in the executables. python3-venv is for the tests
+# server, gdb for the stack of what crashes (stack-on-crash.sh).
 
 set -e
 
@@ -27,7 +28,7 @@ apt-get install -y -q --no-install-recommends \
     libgtk-3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
     libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libfontconfig-dev libfreetype-dev \
     libgl-dev libegl-dev libgles-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libffi-dev \
-    xvfb xauth libgl1-mesa-dri
+    xvfb xauth libgl1-mesa-dri python3-venv gdb
 
 wget -q -O /tmp/llvm.sh https://apt.llvm.org/llvm.sh
 sh -c "bash /tmp/llvm.sh $LLVM" > /tmp/llvm.log 2>&1 || { tail -20 /tmp/llvm.log; exit 1; }

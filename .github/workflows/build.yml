@@ -2,7 +2,8 @@ name: Build
 
 # The release build of nidium for macOS arm64 and Linux x86_64, with src/Embed in the
 # executable, and its package (tools/package.py) as the artifact of the run. nidium-server
-# is neither built nor released.
+# is neither built nor released. The C++ tests and the suites of the frontend run against
+# the tests server of the repository (tests/tests-server).
 #
 # A tag v1.2.3 (tools/release.py) is built the same way, then its packages are a draft
 # release on GitHub. The ones of macOS are then signed with the Developer ID and notarized
@@ -54,10 +55,15 @@ jobs:
           # which that distribution doesn't have, and the `distributions` job runs what was
           # packaged on a few others. A job is root in a container, and the tests aren't : root
           # really changes its user when a test asks (process.setOwner()).
+          #
+          # as : what runs a command of the tests as the user they run as. A crash on macOS
+          # is in the reports of the system (uploaded when a step fails), on Linux its stack
+          # is printed by gdb (tools/ci/stack-on-crash.sh)
           - name: macOS arm64
             runner: macos-26
             system: macos-26
             artifact: nidium-macos-arm64
+            as: ""
             test: >-
               env NIDIUM_HIDDEN_WINDOW=1 "$GITHUB_WORKSPACE/bin/nidium.app/Contents/MacOS/nidium"
               unittests.nml -ApplePersistenceIgnoreState YES --frontend
@@ -66,9 +72,11 @@ jobs:
             container: ubuntu:22.04
             system: ubuntu-22.04
             artifact: nidium-linux-x86_64
+            as: runuser -u ci -- env HOME=/home/ci
             test: >-
               runuser -u ci -- env HOME=/home/ci
-              xvfb-run -a -s "-screen 0 1600x1000x24" "$GITHUB_WORKSPACE/bin/nidium"
+              xvfb-run -a -s "-screen 0 1600x1000x24"
+              sh "$GITHUB_WORKSPACE/tools/ci/stack-on-crash.sh" "$GITHUB_WORKSPACE/bin/nidium"
               unittests.nml --frontend
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
@@ -122,12 +130,16 @@ jobs:
       # The dependencies (build/deps) take most of the time of a build : they are kept from
       # one run to the next. Their stamps say what has to be built again, so a cache that is
       # a few commits old is still used (restore-keys), but one made with another compiler
-      # or another rustc isn't : the stamps don't know them.
+      # or another rustc isn't : the stamps don't know them. Not the "Target:" line of the
+      # compiler, which on macOS has the version of the system : an image of the runner
+      # with another one found nothing, and built everything again for hours. "before" is
+      # the name of until 2026-12-20, still found.
       - name: Toolchain
         id: toolchain
         run: |
           { ${CC:-cc} --version; rustc --version; } | tee toolchain.txt
-          echo "id=$(shasum -a 256 toolchain.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "id=$({ ${CC:-cc} --version | grep -v '^Target:'; rustc --version; } | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "before=$(shasum -a 256 toolchain.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
           rm toolchain.txt
 
       - name: Dependencies of a run before
@@ -137,11 +149,17 @@ jobs:
           path: |
             build/deps
           key: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('cmake/**', 'patch/**', 'tools/v8/**', 'tools/dawn/**', 'tools/stylo-host/src/**', 'tools/stylo-host/Cargo.*') }}
-          restore-keys: deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-
+          restore-keys: |
+            deps-${{ matrix.system }}-${{ steps.toolchain.outputs.id }}-
+            deps-${{ matrix.system }}-${{ steps.toolchain.outputs.before }}-
+
+      # A job that found nothing builds for hours : its annotations say so
+      - name: What was kept
+        run: echo "::notice title=Dependencies of ${{ matrix.name }}::${{ steps.cache.outputs.cache-matched-key || 'nothing kept by a run before, everything is built' }}"
 
 
       - name: Configure (downloads and builds the dependencies)
-        run: cmake --preset release -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF
+        run: cmake --preset release -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF -DNIDIUM_UNIT_TESTS=ON
 
       - name: Logs of the dependencies
         if: failure()
@@ -173,16 +191,59 @@ jobs:
         if: runner.os == 'Linux'
         run: chown -R ci tests
 
-      # The suites that need no tests server, and pass with the OpenGL of Mesa
-      - name: Tests without network
-        working-directory: tests/jsunittest
+      # libnidiumcore and libapenetwork (gtest). Built with the frontend, not with nidium-server.
+      - name: C++ tests
+        working-directory: tests/gunittest
         timeout-minutes: 15
         run: |
+          ${{ matrix.as }} "$GITHUB_WORKSPACE/bin/libnidiumcore-unittests"
+          ${{ matrix.as }} "$GITHUB_WORKSPACE/bin/network-unittests"
+
+      # What the network tests talk to, on 127.0.0.1 (8888, and 8443 with TLS), until the job ends
+      - name: Tests server
+        working-directory: tests/tests-server
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tests-server"
+          "$RUNNER_TEMP/tests-server/bin/pip" install -q -r requirements.txt
+          nohup "$RUNNER_TEMP/tests-server/bin/python" server.py --ssl > "$RUNNER_TEMP/tests-server.log" 2>&1 &
+          for try in $(seq 1 60); do
+              if python3 -c "import socket; socket.create_connection(('127.0.0.1', 8888), 1)" 2> /dev/null; then
+                  exit 0
+              fi
+              sleep 1
+          done
+          cat "$RUNNER_TEMP/tests-server.log"
+          echo "::error::The tests server doesn't listen"
+          exit 1
+
+      # The suites that pass with the OpenGL of Mesa as with Metal : these decide
+      - name: Tests
+        working-directory: tests/jsunittest
+        timeout-minutes: 20
+        run: |
           for suite in Global/Global_load.js File/File.js Process/process.js Thread.js \
-                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js VM.js Paragraph.js Layout.js \
-                       ImageFormats.js Modules/Modules_libHello.js; do
+                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js JS/JS_modules.js VM.js Paragraph.js \
+                       Layout.js ImageFormats.js Modules/Modules_libHello.js \
+                       HTTP/HTTPClient.js HTTP/HTTPServer.js HTTP/HTTPStream.js HTTP/HTTPCache.js \
+                       Socket/basic.js Socket/websocket-client.js Socket/websocket-server.js; do
               ${{ matrix.test }} --file=$suite
           done
+
+      # The whole suite of the frontend : not what decides yet (on Linux the OpenGL of Mesa
+      # on a processor draws a few pictures its own way, and the runner has no sound card).
+      # What failed is a notice of the job.
+      - name: Every test of the frontend
+        working-directory: tests/jsunittest
+        timeout-minutes: 30
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          ${{ matrix.test }} 2>&1 | tee "$RUNNER_TEMP/frontend.log"
+          status=${PIPESTATUS[0]}
+          failed=$(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | grep -a -E '^[|] (Success|Failed)|^    - ' | tr '\n' ' ')
+          echo "::notice title=Every test of the frontend on ${{ matrix.name }} (exit $status)::$failed"
+          exit $status
 
       # What somebody who uses a document does, with the OpenGL of Mesa and no display
       - name: Tests of the DOM
@@ -190,6 +251,15 @@ jobs:
         run: >-
           runuser -u ci -- env HOME=/home/ci NIDIUM=bin/nidium
           xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
+
+      # What macOS wrote of a crash
+      - name: Reports of the crashes
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}-crashes
+          path: ~/Library/Logs/DiagnosticReports/nidium*
+          if-no-files-found: ignore
 
       # The certificate goes in a keychain of its own, which ends with the runner
       - name: Developer ID

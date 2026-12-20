@@ -64,11 +64,22 @@ macOS) the executable is 0.45 MB bigger: nothing to gain without the engines bui
 CI (`.github/workflows/build.yml`, GitHub Actions: the repository is public, so its hosted runners are
 free and without a limit of minutes, the Apple Silicon ones included; 20 jobs at once, 5 of macOS): each
 push to master, each pull request (but the ones that only change markdown or `docs/`) and each tag
-`v*` builds the `release` preset with `-DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF` on `macos-26` (arm64) and
+`v*` builds the `release` preset with `-DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF -DNIDIUM_UNIT_TESTS=ON` on `macos-26` (arm64) and
 on Linux x86_64, in a container of Ubuntu 22.04 (see the Linux of a release, in [platforms.md](platforms.md)). Only the frontend: nidium-server is neither built nor released there (decided
-2026-12-18; `tools/package.py server` still makes its package by hand). The frontend runs the suites
-that need no tests server, `Paragraph.js`, `Layout.js`, `ImageFormats.js` and the native module of the
-tests (one suite per process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS), and `tests/dom/run.sh interact` on Linux; it's packaged with `tools/package.py
+2026-12-18; `tools/package.py server` still makes its package by hand). The C++ tests run (the core
+library they test is built for them, not nidium-server), then `tests/tests-server` is started (a venv,
+for the rest of the job), and the frontend runs the suites that decide: the ones of the server list that
+pass with the OpenGL of Mesa, the network ones (`HTTP/`, `Socket/`, `JS_modules.js`) included,
+`Paragraph.js`, `Layout.js`, `ImageFormats.js` and the native module of the tests (one suite per
+process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS), and `tests/dom/run.sh
+interact` on Linux. Then the whole frontend suite, which doesn't decide (`continue-on-error`: on Linux
+Mesa draws a few pictures its own way, there is no sound card, and macOS has the two `skdiff` ones): what
+failed is a notice of the job. On Linux the tests run under `tools/ci/stack-on-crash.sh`, gdb printing the
+stack of each thread of what crashes or is stopped by a timeout (the container can't set
+`kernel.core_pattern`, for core dumps); on macOS a
+step that fails uploads the reports of the system (`~/Library/Logs/DiagnosticReports/nidium*`). These
+were written 2026-12-20 and checked locally (the configuration, the C++ tests, the network suites, gdb in
+an Ubuntu 22.04 container), not yet by a run. It's packaged with `tools/package.py
 frontend --from bin`, and what was packaged (stripped, hardened) runs two suites again: the `.dmg` and the
 `.run` are the artifacts of the run (14 days; 90 for a tag). A job in a container is root, and the tests
 of Linux run as a `ci` user (`runuser`): see what root does to them in the x86_64 container, below.
@@ -81,7 +92,9 @@ For a tag, or a run started by hand with `sign`, the packages of macOS are signe
 the secrets of the repository (`MACOS_CERTIFICATE`, the `.p12` in base64, `MACOS_CERTIFICATE_PASSWORD`,
 `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER`: the top of the file says what each
 is); a tag without them fails. `build/deps` is cached, by runner, compiler
-and rustc (which the stamps don't know) and by a hash of what describes the dependencies (`cmake`, `patch`,
+and rustc (which the stamps don't know; not the `Target:` line of `cc --version`, which on macOS has the
+version of the system: a new image of the runner found nothing and built for hours. The name of before
+2026-12-20 is the second restore key, a notice says what was found) and by a hash of what describes the dependencies (`cmake`, `patch`,
 `tools/v8`, `tools/dawn`, `tools/stylo-host`): a cache of an older commit is restored and the stamps
 build again what changed. The commands of the dependencies have the number of processors (`make -j`), so
 a cache is only good for runners of the same size. A dependency that fails leaves its logs as an artifact.
