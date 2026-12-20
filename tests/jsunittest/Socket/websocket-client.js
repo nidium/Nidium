@@ -84,6 +84,45 @@ Tests.registerAsync("WebSocket echo (binary)", function(next) {
     }
 }, 3000);
 
+Tests.registerAsync("WebSocket send() leaves its ArrayBuffer as it is", function(next) {
+    var done = false;
+    var client = new WebSocket(WS_TEST_URL);
+    var bytes = new Uint8Array(1000);
+
+    for (var i = 0; i < bytes.length; i++) {
+        bytes[i] = i & 0xff;
+    }
+
+    function check(what, v) {
+        Assert.equal(v.length, bytes.length, what + " : length");
+
+        for (var i = 0; i < v.length; i++) {
+            if (v[i] != (i & 0xff)) {
+                Assert.equal(v[i], i & 0xff, what + " : byte " + i);
+            }
+        }
+    }
+
+    client.onopen = function() {
+        client.send(bytes.buffer);
+
+        /* A client masks what it sends : in a copy, not in the buffer of the script */
+        check("the buffer after send()", bytes);
+    }
+
+    client.onmessage = function(ev) {
+        check("what came back", new Uint8Array(ev.data));
+
+        client.close();
+        done = true;
+    }
+
+    client.onclose = function() {
+        Assert.equal(done, true, "Connection has been closed before the end of test");
+        next();
+    }
+}, 3000);
+
 Tests.registerAsync("WebSocket : the headers of the handshake", function(next) {
     var received = "";
     var server = new Socket("127.0.0.1", 9041).listen();

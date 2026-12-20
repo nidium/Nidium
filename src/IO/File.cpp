@@ -704,7 +704,8 @@ void File::onMessage(const SharedMessages::Message &msg)
     switch (msg.event()) {
         case File::kEvents_ReadSuccess: {
             buffer *buf = static_cast<buffer *>(msg.m_Args[0].toPtr());
-            buffer_delete(buf);
+            /* buffer_new() made it : its data and the struct (buffer_delete() only freed the data) */
+            buffer_destroy(buf);
             break;
         }
         case File::kEvents_ListFiles: {
@@ -722,7 +723,8 @@ void File::onMessageLost(const SharedMessages::Message &msg)
     switch (msg.event()) {
         case File::kEvents_ReadSuccess: {
             buffer *buf = static_cast<buffer *>(msg.m_Args[0].toPtr());
-            buffer_delete(buf);
+            /* buffer_new() made it : its data and the struct (buffer_delete() only freed the data) */
+            buffer_destroy(buf);
             break;
         }
         case File::kEvents_ListFiles: {

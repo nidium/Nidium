@@ -86,8 +86,14 @@ public:
 
     static bool Load(const std::string &url, Entry *out);
     static void Store(const std::string &url, const Info &info, const void *data, size_t size);
-    /* A response that wasn't modified : |info| gets what its headers say now */
-    static void Renew(const std::string &url, const Headers &headers, int64_t now, Info *info);
+    /*
+        A response that wasn't modified : |info| gets what its headers say now. False when they
+        say it isn't to keep anymore : it's removed, and must not be stored again.
+    */
+    static bool Renew(const std::string &url,
+                      const Headers &headers,
+                      int64_t now,
+                      Info *info);
     static void Remove(const std::string &url);
 
     /* "Wed, 16 Dec 2026 14:29:09 GMT", -1 for anything else */

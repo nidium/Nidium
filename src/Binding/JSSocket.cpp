@@ -564,7 +564,13 @@ bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
     if (APE_socket_listen(socket, m_Port, m_Host, 0, 0) == -1) {
         JSUtils::ReportError(cx, "Can't listen on socket (%s:%d)", m_Host,
                        m_Port);
-        /* TODO: close() leak */
+        /*
+            The loop closed the descriptor : the socket goes now, as it does
+            with this object, which can then listen() again.
+        */
+        this->dettach();
+        APE_socket_shutdown_now(socket);
+
         return false;
     }
 

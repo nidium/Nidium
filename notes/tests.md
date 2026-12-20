@@ -15,7 +15,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS (2026-12-20): the 223 server tests pass, and 475 of the 477 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
+Expected on macOS (2026-12-20): the 227 server tests pass, and 476 of the 478 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
@@ -44,7 +44,7 @@ same module linked into the frontend instead (`cmake --preset release -DNIDIUM_M
 then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (133 tests) and `network-unittests` (68 tests) in the directory of the executables, all pass.
+`libnidiumcore-unittests` (134 tests) and `network-unittests` (77 tests) in the directory of the executables, all pass.
 
 ## On iOS
 

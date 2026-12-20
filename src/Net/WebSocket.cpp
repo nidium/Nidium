@@ -131,6 +131,9 @@ WebSocketClientConnection::~WebSocketClientConnection()
 
         m_PingTimer = 0;
     }
+
+    /* A frame or a message the client didn't end */
+    ape_ws_release(&m_WSState);
 }
 // }}}
 

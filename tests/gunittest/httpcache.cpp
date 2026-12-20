@@ -166,6 +166,41 @@ TEST(HTTPCache, Files)
     EXPECT_FALSE(HTTPCache::Load(url, &entry));
 }
 
+TEST(HTTPCache, Renew)
+{
+    HTTPCache::Info info;
+    std::string url = "https://example.com/renewed.png";
+    int64_t now     = HTTPCache::Now();
+
+    Directory();
+    HTTPCache::Prune(0);
+
+    info.m_Date   = now - 100;
+    info.m_MaxAge = 60;
+    info.m_ETag   = "\"e\"";
+    HTTPCache::Store(url, info, "body", 4);
+    EXPECT_EQ(Files(), 1);
+
+    /* Nothing said : good again, for as long as it was */
+    Map same;
+    EXPECT_TRUE(HTTPCache::Renew(url, From(same), now, &info));
+    EXPECT_EQ(info.m_Date, now);
+    EXPECT_EQ(info.m_MaxAge, 60);
+    EXPECT_EQ(info.m_ETag, "\"e\"");
+
+    /* What the server says of it now */
+    Map other = { { "cache-control", "max-age=10" }, { "etag", "\"f\"" } };
+    EXPECT_TRUE(HTTPCache::Renew(url, From(other), now, &info));
+    EXPECT_EQ(info.m_MaxAge, 10);
+    EXPECT_EQ(info.m_ETag, "\"f\"");
+    EXPECT_EQ(Files(), 1);
+
+    /* Not to keep anymore : it's gone, and who asked is told not to store it again */
+    Map gone = { { "cache-control", "no-store" } };
+    EXPECT_FALSE(HTTPCache::Renew(url, From(gone), now, &info));
+    EXPECT_EQ(Files(), 0);
+}
+
 TEST(HTTPCache, Prune)
 {
     HTTPCache::Info info;

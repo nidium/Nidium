@@ -111,6 +111,63 @@ Tests.registerAsync("Websocket - Client object used after close", function(next)
 }, 3000);
 
 /*
+    A client that is a socket, which sends what a browser does for a long
+    message : several frames, the last one with FIN, and a ping between them.
+*/
+Tests.registerAsync("Websocket - A message in several frames", function(next) {
+    var server = new WebSocketServer("ws://127.0.0.1:9100/");
+    var messages = [];
+    var sent = false;
+
+    function frame(opcode, fin, text) {
+        var key = [0x12, 0x34, 0x56, 0x78];
+        var out = [(fin ? 0x80 : 0) | opcode, 0x80 | text.length].concat(key);
+
+        for (var i = 0; i < text.length; i++) {
+            out.push(text.charCodeAt(i) ^ key[i % 4]);
+        }
+
+        return out;
+    }
+
+    server.onmessage = function(client, ev) {
+        messages.push(ev.data);
+
+        if (messages.length == 2) {
+            Assert.equal(messages[0], "hello world");
+            Assert.equal(messages[1], "ok");
+
+            raw.disconnect();
+            next();
+        }
+    }
+
+    var raw = new Socket("127.0.0.1", 9100).connect();
+
+    raw.onconnect = function() {
+        raw.write("GET / HTTP/1.1\r\nHost: 127.0.0.1:9100\r\nUpgrade: websocket\r\n"
+                  + "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                  + "Sec-WebSocket-Version: 13\r\n\r\n");
+    }
+
+    raw.onread = function(data) {
+        if (sent) {
+            return;
+        }
+        sent = true;
+
+        Assert(data.indexOf(" 101 ") != -1, "The handshake was refused : " + data);
+
+        raw.write(new Uint8Array([].concat(
+            frame(0x1, false, "hello"),
+            frame(0x0, false, " wor"),
+            frame(0x9, true, ""),
+            frame(0x0, true, "ld"),
+            frame(0x1, true, "ok"))).buffer);
+    }
+}, 3000);
+
+/*
 Tests.registerAsync("Websocket - Echo local server (Secure)", function(next) {
     var server = new WebSocketServer("wss://127.0.0.1:9102/");
     var done = false;

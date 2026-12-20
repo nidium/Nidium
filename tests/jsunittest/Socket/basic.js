@@ -148,6 +148,111 @@ Tests.registerAsync("Socket lz4 sendFile", function(next) {
 
 }, 1000);
 
+Tests.registerAsync("Socket sendFile between two writes", function(next) {
+    // 2 MB : more than a socket takes at once, the rest is read as it's sent
+    var path = __dirname + "../AV/test.mp3";
+    var file = new Uint8Array(File.readSync(path, {encoding: null}));
+    /*
+        16 MB, written in four parts: more than the socket takes (Windows
+        takes a whole write while its buffer isn't full: the next ones wait)
+    */
+    var big = new Uint8Array(16 * 1024 * 1024);
+    for (let i = 0; i < big.length; i++) big[i] = (i * 7 + (i >> 12)) & 0xFF;
+
+    var lt = new Uint8Array(["<".charCodeAt(0)]), gt = new Uint8Array([">".charCodeAt(0)]);
+    var join = function(parts) {
+        var len = 0, pos = 0;
+        parts.forEach(function(p) { len += p.length; });
+        var all = new Uint8Array(len);
+        parts.forEach(function(p) { all.set(p, pos); pos += p.length; });
+        return all;
+    };
+
+    // What each step sends, and what the client must get for it
+    var steps = [
+        { send: function(c) { c.write("<"); c.sendFile(path); c.write(">"); },
+          expected: join([lt, file, gt]) },
+        { send: function(c) { writeBig(c); },
+          expected: big },
+        { send: function(c) { c.sendFile(path); writeBig(c); c.sendFile(path); },
+          expected: join([file, big, file]) },
+    ];
+    var writeBig = function(c) {
+        var quarter = big.length / 4;
+        for (let i = 0; i < 4; i++) {
+            c.write(big.buffer.slice(i * quarter, (i + 1) * quarter));
+        }
+    };
+    var step = 0, received = null, got = 0, peer = null;
+
+    var start = function() {
+        received = new Uint8Array(steps[step].expected.length);
+        got = 0;
+        steps[step].send(peer);
+    };
+
+    var server = new Socket("127.0.0.1", 9032).listen();
+    var client = new Socket("127.0.0.1", 9032).connect();
+
+    client.binary = true;
+
+    server.onaccept = function(new_client) {
+        peer = new_client;
+        start();
+    }
+
+    client.onread = function(data) {
+        var bytes = new Uint8Array(data);
+        var expected = steps[step].expected;
+
+        Assert(got + bytes.length <= received.length, "More than what was sent at step " + step);
+        received.set(bytes, got);
+        got += bytes.length;
+
+        if (got < received.length) {
+            return;
+        }
+
+        for (let i = 0; i < expected.length; i++) {
+            if (received[i] != expected[i]) {
+                throw new Error("Step " + step + ": the data differs at byte " + i);
+            }
+        }
+
+        if (++step < steps.length) {
+            start();
+            return;
+        }
+
+        client.disconnect();
+        server.disconnect();
+        next();
+    }
+}, 15000);
+
+Tests.register("Socket listen twice on the same port fails", function() {
+    var first = new Socket("127.0.0.1", 9043).listen();
+    var second = new Socket("127.0.0.1", 9043);
+    var failed = false;
+    try {
+        second.listen();
+    } catch (e) {
+        failed = true;
+    }
+    Assert.strictEqual(failed, true, "the second listen() throws");
+
+    /*
+        A socket whose listen() failed has nothing left of it, and listens once
+        the port is free. Until 2026-12-19 it kept its native socket until it
+        was collected, and the loop then closed its descriptor a second time :
+        the one of whatever the process had opened since (the loop has the test
+        of that, Socket.ListenThatFailsClosesItsDescriptorOnce).
+    */
+    first.disconnect();
+    Assert.strictEqual(second.listen(), second, "listen() again, once the port is free");
+    second.disconnect();
+});
+
 Tests.registerAsync("Socket ssl (untrusted certificate)", function(next) {
     var connect = function(options, callback) {
         var socket = new Socket(TESTS_SERVER_HOST, TESTS_SERVER_SECURE_PORT), data = "";

@@ -384,10 +384,17 @@ const unsigned char *HTTPStream::onGetNextPacket(size_t *len, int *err)
 void HTTPStream::onRequest(HTTP::HTTPData *h, HTTP::DataType)
 {
     if (m_Cached && m_Http->getStatusCode() == 304) {
-        /* What is kept is still good : kept again, with what the server says of it now */
-        HTTPCache::Renew(m_CacheKey, [this](const char *name) { return m_Http->getHeader(name); }, HTTPCache::Now(),
-                         &m_Cached.m_Info);
-        HTTPCache::Store(m_CacheKey, m_Cached.m_Info, m_Cached.m_Data, m_Cached.m_Size);
+        /*
+            What is kept is still good : kept again, with what the server says of it now, unless
+            it says not to (no-store : this content is the last one given from what was kept)
+        */
+        if (HTTPCache::Renew(
+                m_CacheKey,
+                [this](const char *name) { return m_Http->getHeader(name); },
+                HTTPCache::Now(), &m_Cached.m_Info)) {
+            HTTPCache::Store(m_CacheKey, m_Cached.m_Info, m_Cached.m_Data,
+                             m_Cached.m_Size);
+        }
 
         this->useCached();
     } else if (m_Storable && m_Mapped.addr && m_StartPosition == 0) {

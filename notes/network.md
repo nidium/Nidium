@@ -89,3 +89,15 @@ public servers with `SSL_session_reused()`.
 - llhttp is only called by `Net::HTTPParser` (see HTTP, above). It stays in error after a parse error
   (the connection is closed), and what it reports by pausing (the end of a message, an upgrade) leaves the rest
   of the data at `llhttp_get_error_pos()`.
+
+## Bugs fixed on 2026-12-20
+
+Each was reproduced before it was fixed. A listen that fails leaves the socket without
+descriptor (-1), and `JSSocket` releases it at once (the number closed a second time at the collection was another
+descriptor). On macOS `sendfile()` counts what it sent before EAGAIN (`ape_socket_sendfile_bsd()`). A job slot of a
+socket gets the type of its new job only, and a slot done goes after the spare ones (`ape_socket_do_jobs()`): a
+write after a file that blocked was dropped. WebSocket: the frames of a message are joined (`message`), a client
+masks in a copy, a frame's buffer grows as its payload comes (`data_size`), `ape_ws_release()` in the destructors of
+`WebSocketClientConnection` and `WebSocketClient`. Hash tables compare keys with their case, and a key given again
+cleans the value it replaces. `File` frees the buffer of an async read whole (`buffer_destroy()`), and a 304 whose
+`Cache-Control` says `no-store` isn't stored again (`HTTPCache::Renew()` returns false).

@@ -297,7 +297,10 @@ bool HTTPCache::Evaluate(int status, const Headers &headers, int64_t now, Info *
     return true;
 }
 
-void HTTPCache::Renew(const std::string &url, const Headers &headers, int64_t now, Info *info)
+bool HTTPCache::Renew(const std::string &url,
+                      const Headers &headers,
+                      int64_t now,
+                      Info *info)
 {
     bool noStore = false;
     const char *etag = headers("etag"), *modified = headers("last-modified");
@@ -318,7 +321,11 @@ void HTTPCache::Renew(const std::string &url, const Headers &headers, int64_t no
     }
     if (noStore) {
         Remove(url);
+
+        return false;
     }
+
+    return true;
 }
 // }}}
 
