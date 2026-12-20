@@ -7,8 +7,8 @@ gives an interface:
 - `display-tree/`: a `DisplayTree` of elements and texts, styled by a stylesheet;
 - `dom/`: the standard DOM, with markup in the NML file, `app.css` and `click` events.
 
-They are explained in [One application, three ways](../../docs/guide/tutorial/three-ways.md), whose code is
-taken from these files: change both together.
+It's the complete application at the end of [Three ways to build an interface](../../docs/guide/tutorial/three-ways.md),
+whose small steps are in `examples/tutorial`.
 
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium examples/contacts/dom/index.nml

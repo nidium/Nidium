@@ -212,8 +212,8 @@ window.addEventListener("ready", () => {
 
 The canvas API (layout properties, events, 2D context, shaders) is in [Canvas and 2D](../graphics/canvas.md).
 
-A complete application (a list that scrolls, a detail, buttons) built three times, with native canvases, with the
-display tree and with the DOM: [One application, three ways](../tutorial/three-ways.md).
+A card, a layout and a list that scrolls, each built with native canvases, with the display tree and with the DOM:
+[Three ways to build an interface](../tutorial/three-ways.md).
 
 ## Modules and npm packages
 

@@ -1,19 +1,18 @@
 ---
-title: Introduction
+title: Introduction to nidium
 description: "JavaScript applications with their own window and their own GPU rendering engine."
 ---
 
 # Introduction
 
-nidium runs applications written in JavaScript, without a browser. It opens its own window and draws it with **its own
+nidium started in 2012 with the simple goal to runs UI application written in JavaScript, without a browser. It opens its own window and draws it with **its own
 rendering engine**, on the GPU. There is no webview, and no widget of the system.
 
-That engine was **built from scratch**, not cut out of a browser. nidium didn't start from Chrome or Firefox and remove
-what applications don't need: the project began from nothing, in 2012.
+That engine was **built from scratch**, not cut out of a browser. Nidium didn't start from an existing browser engine. 
 
-You write applications as you would for the web: HTML, CSS and modern JavaScript, with React or Vue if you like. You
+You write applications as you would for the web: HTML, CSS and modern JavaScript, with React, Vue or the framework of your choice. You
 also have what a browser doesn't give: the layers the DOM itself is made with, files, sockets, threads, [native
-libraries](../native/write-native-code.md).
+libraries](../native/write-native-code.md) and much more.
 
 An application is a directory with an `.nml` file, which says what its window, its scripts and its layout are, and
 nidium is the program that runs it.
@@ -101,7 +100,7 @@ still drawn and can be read back.
 
 1. [Build nidium](../misc/building.md).
 2. [Your first application](first-application.md): an application in an NML file, and what runs when.
-3. [One application, three ways](../tutorial/three-ways.md): the same application with canvases, the display tree
-   and the DOM.
+3. [Three ways to build an interface](../tutorial/three-ways.md): a card, a layout and a list, with canvases, the
+   display tree and the DOM.
 4. [React and Vue](../dom/react-and-vue.md), or [Canvas](../graphics/canvas.md).
 5. [How nidium is designed](../concepts/architecture.md), to know what is cheap and what isn't.

@@ -1,7 +1,7 @@
 {
   "guide": [
     {"title": "Getting started", "folder": "getting-started", "pages": ["introduction", "installing", "first-application", "from-the-browser", "vite", "ios"]},
-    {"title": "One application, three ways", "folder": "tutorial", "pages": ["three-ways", "canvases", "display-tree", "dom"]},
+    {"title": "Three ways to build an interface", "folder": "tutorial", "pages": ["three-ways", "canvases", "display-tree", "dom"]},
     {"title": "Concepts", "folder": "concepts", "pages": ["architecture", "performance"]},
     {"title": "Interfaces (DOM)", "folder": "dom", "pages": ["overview", "react-and-vue", "nodes-and-events", "css", "layout-and-text", "forms-and-focus", "canvas-and-media", "performance"]},
     {"title": "Graphics", "folder": "graphics", "pages": ["canvas", "text", "window", "webgl", "webgpu", "display"]},

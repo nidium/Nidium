@@ -1,0 +1,21 @@
+<application>
+    <meta>
+        <title>A card (DOM)</title>
+        <viewport>480x320</viewport>
+        <resizable>true</resizable>
+    </meta>
+    <layout>
+        <style>
+            html, body { height: 100%; margin: 0 }
+            body { display: flex; justify-content: center; align-items: center;
+                   background: #f2f2f7; font-family: "Helvetica Neue" }
+            .card { padding: 16px 24px; border-radius: 12px; background: white; text-align: center }
+            h1 { margin: 0; font-size: 20px; font-weight: 600; color: #1d1d1f }
+            p { margin: 0; font-size: 14px; color: #6e6e73 }
+        </style>
+        <div class="card">
+            <h1>Hello, nidium</h1>
+            <p>A card made of markup and CSS</p>
+        </div>
+    </layout>
+</application>

@@ -15,8 +15,9 @@ built): it fails when the reference and the engine differ.
 nidium-server is left out of `docs` for now, on purpose (the user found it confusing, 2026-12-17): nidium is
 the program that runs `.nml` files there, without "frontend" nor "server" products
 
-`docs/guide/tutorial` (2026-12-20) builds one application three times, with canvases, the display tree and the
-DOM: its code blocks are excerpts, verbatim, of `examples/contacts/{canvas,display-tree,dom}` (each block is in
-the file as it is, except a section comment left out). A change to one goes to the other. They were checked by
-running each application hidden, reading the window with `document.getScreenData()` at each step (selection,
-hover, scrolling with `window.scrollWheel()`, the filter, a window resized with `window.setSize()`).
+`docs/guide/tutorial` (2026-12-20) builds three small things (a card, a layout, a list) with canvases, the
+display tree and the DOM: its code blocks are the files of `examples/tutorial/{canvas,display-tree,dom}/<step>`,
+whole and verbatim. A change to one goes to the other. They were checked by running each example hidden and
+reading the window with `document.getScreenData()` (a window resized with `window.setSize()`, a row clicked,
+the list scrolled with `window.scrollWheel()`): the three levels give the same pixels. `examples/contacts`, a
+larger application at the three levels, is only named at the end of the first page.

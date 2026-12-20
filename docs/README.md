@@ -28,7 +28,7 @@ what exists, how it behaves, what it costs, and what doesn't exist. It doesn't c
 | A UI with a 3D view or a chart in it | the DOM, with a `<canvas>` element (same contexts as a native canvas) | [Canvas, video and audio](guide/dom/canvas-and-media.md) |
 | An interface described by a library of yours (a renderer, a toolkit), without the DOM | the display tree: elements and texts styled by CSS, laid out and drawn by nidium | [The display tree](guide/graphics/display.md) |
 
-[One application, three ways](guide/tutorial/three-ways.md) builds the same application with each: native
+[Three ways to build an interface](guide/tutorial/three-ways.md) builds the same small things with each: native
 canvases, the display tree, and the DOM.
 
 An application written with Vite (TypeScript, Vue single file components, JSX, React) is built into an NML file

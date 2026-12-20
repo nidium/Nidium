@@ -1,0 +1,20 @@
+<application>
+    <meta>
+        <title>A list (DOM)</title>
+        <viewport>480x320</viewport>
+        <resizable>true</resizable>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+    <layout>
+        <style>
+            html, body { height: 100%; margin: 0 }
+            ul { height: 100%; overflow-y: auto; margin: 0; padding: 0 8px; list-style: none;
+                 font: 14px "Helvetica Neue"; color: #1d1d1f }
+            li { padding: 10px 12px; border-radius: 8px; cursor: pointer }
+            li.selected { background: #dbe8ff }
+        </style>
+        <ul id="list"></ul>
+    </layout>
+</application>

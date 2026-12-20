@@ -1,0 +1,10 @@
+<application dom="none">
+    <meta>
+        <title>A card (canvases)</title>
+        <viewport>480x320</viewport>
+        <resizable>true</resizable>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+</application>

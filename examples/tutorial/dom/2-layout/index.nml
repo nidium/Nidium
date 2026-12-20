@@ -1,0 +1,23 @@
+<application>
+    <meta>
+        <title>A layout (DOM)</title>
+        <viewport>480x320</viewport>
+        <resizable>true</resizable>
+    </meta>
+    <layout>
+        <style>
+            html, body { height: 100%; margin: 0 }
+            body { display: flex; flex-direction: column; font: 600 15px "Helvetica Neue"; color: #1d1d1f }
+            header { display: flex; align-items: center; height: 48px; flex-shrink: 0; padding-left: 16px;
+                     background: #e5e5ea }
+            main { display: flex; flex-grow: 1 }
+            aside { width: 160px; padding: 16px; background: #f2f2f7 }
+            section { flex-grow: 1; padding: 16px 24px }
+        </style>
+        <header>My application</header>
+        <main>
+            <aside>Sidebar</aside>
+            <section>Content</section>
+        </main>
+    </layout>
+</application>
