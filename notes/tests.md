@@ -15,7 +15,7 @@ cd tests/jsunittest
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 ```
 
-Expected on macOS (2026-12-20): the 229 server tests pass, and 503 of the 505 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
+Expected on macOS (2026-12-20): the 229 server tests pass, and 505 of the 507 frontend ones, with Metal as with the two OpenGL builds (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
 
 - `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to

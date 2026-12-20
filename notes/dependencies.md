@@ -15,7 +15,7 @@ as URL of a GitHub archive, only a commit.
 | c-ares | 1.34.9 | Linux only: macOS and iOS resolve names with the system (`notes/network.md`) |
 | zlib | 1.4 | V8 has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
-| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with one patch (see below) |
+| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with three patches (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | not on iOS |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick. Only the decoders and demuxers of the lists of `cmake/Dependencies.cmake` |
@@ -46,6 +46,14 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   `min-width`: the name came back whole and the field went out of its box). The share of each item is now worked
   out from the factors of the whole line. `Layout.js` has the case. Yoga still isn't the algorithm of CSS, which
   freezes items until none is left to freeze.
+- `patch/yoga_flex_basis_percent.patch`: a `flex-basis` in percents (`flex: 1` gives `0%`) is the size of what the
+  item has while its container's main size isn't definite (Yoga's sizing mode isn't `StretchFit`), as in CSS, and
+  is worked out again at each pass (Yoga keeps a basis from a pass to the next). Yoga took the percentage of the
+  space available: `flex: 1` on an item of a column as high as what it has (a label in a row) gave it 0
+  (2026-12-20, found by an agent that built an application).
+- `patch/yoga_aspect_ratio_definite.patch`: an `aspectRatio` only gives the cross size of a flex item when its style
+  doesn't: a `<canvas>` (its bitmap gives the ratio, `DisplayTree.cpp`) of `width: 100%; flex: 1` in a column was
+  its flexed height times the ratio wide, out of the column. `Layout.js` has both cases.
 - Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
   with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative

@@ -77,6 +77,38 @@ check("flexShrink, when an item is at its minimum", {flexDirection: "row"},
       [{width: 120, flexShrink: 0}, {width: 40, flexShrink: 20, minWidth: 0}, {width: 100, flexShrink: 1, minWidth: 50}],
       ["0,0,120,20", "120,0,0,20", "120,0,80,20"]);
 
+// A ratio only gives a size the style doesn't: a width of 100% stays the one of the column, not its flexed
+// height times the ratio (patch/yoga_aspect_ratio_definite.patch)
+check("aspectRatio of an item whose width is given", {flexDirection: "column"},
+      [{width: 40, height: 20, flexShrink: 0}, {width: "100%", height: "auto", flexGrow: 1, minHeight: 0, aspectRatio: 2}],
+      ["0,0,40,20", "0,20,200,80"]);
+
+/*
+    flex: 1 (a basis of 0%) in a column as high as what it has: the percentage is of a size the column
+    doesn't have, so the basis is what the item has (CSS). Yoga took it of the space available, and the
+    item got 0 (patch/yoga_flex_basis_percent.patch).
+*/
+Tests.registerAsync("Layout flexBasis in percents, in a container of no size", function(next) {
+    var row = new Canvas({layout: {position: "absolute", left: 0, top: 0, width: 200, height: 100,
+                                   flexDirection: "row", alignItems: "center"}});
+    var column = new Canvas({layout: {flexDirection: "column", flexGrow: 1}});
+    var item = new Canvas({layout: {flexGrow: 1, flexBasis: "0%", minHeight: 0}});
+    var other = new Canvas({layout: {width: 40, height: 14}});
+
+    item.add(new Canvas({layout: {width: 40, height: 20, flexShrink: 0}}));
+    column.add(item);
+    column.add(other);
+    row.add(column);
+    document.canvas.add(row);
+
+    setTimeout(function() {
+        var d = item.getDimensions(), c = column.getDimensions();
+        row.removeFromParent();
+        Assert.equal(Math.round(d.height) + " " + Math.round(c.height), "20 34", "Unexpected layout");
+        next();
+    }, 80);
+}, 2000);
+
 check("flexWrap", {flexDirection: "row", flexWrap: "wrap"}, [{width: 120}, {width: 120}],
       ["0,0,120,20", "0,20,120,20"]);
 
