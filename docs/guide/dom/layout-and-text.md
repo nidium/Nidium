@@ -132,7 +132,7 @@ Applied: `font-family` (the whole list, then the fonts of the system for the cha
 `middle`, `top`, `bottom` on atoms), `text-overflow: ellipsis` (with `white-space: nowrap` and
 `overflow: hidden`), `line-clamp`, `visibility`.
 
-Not done: `text-indent`, `word-break`, `overflow-wrap` (long words overflow), `hyphens`, tabs (`tab-size`),
+Not done: `text-indent`, `word-break`, `overflow-wrap` (a word longer than its line is cut where the line ends, as `overflow-wrap: anywhere` would), `hyphens`, tabs (`tab-size`),
 floats around text, `::first-line`, `::first-letter`, list markers, and selecting the text of the page (only
 text fields have a selection).
 
@@ -247,8 +247,8 @@ track.addEventListener("pointerdown", (down) => {
 - `z-index` is ignored: order the document so that what is above comes last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.
 - `calc(100% - Npx)` is ignored for sizes.
-- Long words don't break (`overflow-wrap` isn't applied): give long strings `overflow: hidden` or
-  `text-overflow: ellipsis`.
+- A word longer than its line is cut where the line ends (a browser lets it overflow): give a narrow label
+  `white-space: nowrap`, with `overflow: hidden` and `text-overflow: ellipsis`.
 - An atom (inline-block, button, image in a text) never breaks across lines.
 - Only the top left corner radius counts.
 - No geometry API: lay out with CSS, or read `clientWidth`/`clientHeight` after a frame.

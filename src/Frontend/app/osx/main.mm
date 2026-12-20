@@ -91,5 +91,8 @@ int main(int argc, char *argv[])
         return RunCLI(argc, argv);
     }
 
+    /* What the application logs is read as it comes, also from a file or a pipe (nidium run > log.txt) */
+    setvbuf(stdout, NULL, _IOLBF, 0);
+
     return NSApplicationMain(argc, const_cast<const char **>(argv));
 }

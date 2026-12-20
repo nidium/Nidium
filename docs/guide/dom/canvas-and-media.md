@@ -40,13 +40,14 @@ ctx.fillRect(10, 10, 100, 50);
   a canvas of nidium that the element owns: it's drawn whether the element is displayed or not, inside the
   paddings and borders of its box.
 - **`width` and `height` are the pixels of the bitmap**, 300x150 by default, and the size of the box when CSS
-  gives none (one CSS size alone keeps the proportions). The bitmap is stretched to the box. A unit of the
+  gives none (one CSS size alone keeps the proportions, unless flexbox gives the other: a canvas of
+  `width: 100%; flex: 1` in a column fills it). The bitmap is stretched to the box. A unit of the
   context is a pixel of the bitmap: for a sharp drawing on a Retina display make the bitmap
   `devicePixelRatio` times the size of the box and scale, as on the web.
 - Setting `width` or `height` gives a new, empty bitmap (even with the same value). The state of a 2D context is
   kept, except its transform. A WebGL context only gets a new buffer when the size really changes, and its
   viewport isn't touched (call `gl.viewport()` yourself).
-- **`autosize`** (an attribute of nidium; `canvas.autoSize`), read when the first context is made: the bitmap
+- **`autosize`** (an attribute of nidium, `<canvas autosize=""/>` in markup, which is XML; `canvas.autoSize`), read when the first context is made: the bitmap
   is the box instead, in pixels of the display, a unit is a point, and it follows the box. The element gets a
   `resize` event when the box changes size; what was drawn has to be drawn again then. Such a canvas, when
   it's drawn again as a whole each time, can have a 2D context that records instead of a texture:
@@ -76,8 +77,9 @@ chart.addEventListener("resize", draw);                // redraw at the new size
 
 ## The 2D context
 
-It's the 2D context of nidium (Skia), with `ctx.canvas` giving the element. What the 2D context of HTML has and
-the one of nidium doesn't is added:
+It's the 2D context of nidium (Skia), with `ctx.canvas` giving the element: what it has (paths, `setLineDash()`,
+`textAlign`, `textBaseline`, gradients, shadows...) is listed in [Canvas and 2D](../graphics/canvas.md). What the 2D
+context of HTML has and the one of nidium doesn't is added:
 
 - `font`: a CSS font (`"bold 14px system-ui"`): its size, its first family, bold and italic. The CSS generic
   names are mapped to macOS fonts (`system-ui` and `sans-serif` are Helvetica Neue, `monospace` Menlo).

@@ -108,8 +108,6 @@ dragged goes on the same way.
 
 Two things differ from a browser:
 
-- **The modifier keys are always false** on the events of the mouse. If a click depends on Shift, follow it with
-  `keydown` and `keyup`.
 - **Canceling `wheel` doesn't stop the scrolling**: nidium scrolls the boxes itself.
 - There is no drag and drop.
 

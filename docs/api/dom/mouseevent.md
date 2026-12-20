@@ -83,7 +83,7 @@ readonly metaKey: boolean
 getModifierState(key: string): boolean
 ```
 
-**Always false**: nidium doesn't give the keys with the mouse. Follow them with `keydown` and `keyup`.
+The modifier keys held when the event came (Shift, Control, Alt/Option, Command for `metaKey`).
 
 ### relatedTarget
 

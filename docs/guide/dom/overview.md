@@ -118,7 +118,7 @@ A module script reaches the elements of the layout at once; a classic script wai
 | Area | There | Not there |
 |---|---|---|
 | Nodes | `Node`, `Element`, `Text`, `Comment`, `DocumentFragment`, `<template>`, attributes, `classList`, `dataset`, `innerHTML` (as XML) | shadow DOM, custom elements, `MutationObserver`, `Range`/`Selection`, `TreeWalker`, an HTML parser, `DOMParser` |
-| Events | capture/bubble, `once`/`passive`/`signal`, mouse, pointer, wheel, keyboard, focus, input, composition, clipboard, `submit` | touch, drag and drop, pointer capture, modifier keys on mouse events |
+| Events | capture/bubble, `once`/`passive`/`signal`, mouse, pointer, wheel, keyboard, focus, input, composition, clipboard, `submit` | drag and drop |
 | CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()` | transitions, animations, transforms, `z-index`, grid, float, table layout, `::before`/`::after` content, rule objects (`cssRules`, `insertRule()`) |
 | Layout | flexbox (Yoga) with the names of CSS, blocks as columns, `relative`/`absolute`, scrolling boxes | `getBoundingClientRect()`, `offsetWidth`..., `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
 | Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `document.loadFont()` | `@font-face`, `text-indent`, hyphens, selecting the text of the page |
@@ -186,5 +186,3 @@ pixel by pixel).
 - An `<svg>` is drawn from its markup, as a picture: its attributes count (`fill`, `stroke`, `style`...), and
   `currentColor` is the `color` of the `<svg>` element, but the rules of the stylesheets don't reach what it
   has (a `.icon path { fill: red }` does nothing), and what it has gets no event of the mouse.
-- The modifier keys of mouse events (`shiftKey`, `metaKey`, `ctrlKey`, `altKey`) are always false: nidium doesn't
-  give them with the mouse. Track `keydown`/`keyup` if a click depends on them.

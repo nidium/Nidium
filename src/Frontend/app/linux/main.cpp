@@ -64,6 +64,9 @@ int main(int argc, char **argv)
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
 
+    /* What the application logs is read as it comes, also from a file or a pipe */
+    setvbuf(stdout, NULL, _IOLBF, 0);
+
     Nidium::Interface::UIX11Interface UI;
 
 #ifdef NIDIUM_ENABLE_CRASHREPORTER

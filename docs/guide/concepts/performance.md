@@ -245,8 +245,11 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
   on a phone. Over it, what was used the longest ago is dropped, and made again if it's shown again. A picture
   is decoded when it's first drawn, not when it's loaded: a long page of pictures only has textures for the ones
   it showed lately. `window.cacheUsage` tells what is kept.
-- A small application takes 45 MB (what Activity Monitor calls its memory), in one process. What adds to it is
-  mostly pixels: each surface (a `<canvas>`, a picture, a video frame) is 4 bytes per pixel.
+- A small application takes 45 MB (what Activity Monitor calls its memory), in one process, in a window of 800x600
+  points. What adds to it is mostly pixels, 4 bytes each: the window itself (its images are its size in pixels of
+  the display: 1440x900 points on a Retina display take about 30 MB more), each surface (a `<canvas>`, a
+  picture, a video frame), and a surface that became multisampled ([Canvas and 2D](../graphics/canvas.md)) 40
+  bytes per pixel.
 - The executable is 67 MB stripped (macOS, with WebGL, WebGPU and the style engine).
 
 ## Measuring
