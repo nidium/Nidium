@@ -29,22 +29,20 @@ window.addEventListener("ready", () => {
             continue;
         }
 
-        if (mode === "record" || mode === "painted" || mode === "listener") {
-            canvas.ownSurface = false;
-        }
+        const record = mode === "record" || mode === "painted" || mode === "listener";
 
         root.add(canvas);
 
         if (mode === "listener") {
             canvas.addEventListener("paint", () => {
-                const ctx = canvas.getContext("2d");
+                const ctx = canvas.getContext("2d", { record });
 
                 canvas.clear();
                 ctx.fillStyle = "#336699";
                 ctx.fillRect(0, 0, 20, 10);
             });
         } else if (mode !== "none") {
-            const ctx = canvas.getContext("2d");
+            const ctx = canvas.getContext("2d", { record });
 
             if (mode === "painted" || mode === "surface") {
                 ctx.fillStyle = "#336699";

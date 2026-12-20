@@ -142,8 +142,8 @@ Size of the texture:
 - **A `Canvas` of nidium**: its layout size multiplied by the pixel ratio of the display. A `new Canvas(50, 50)`
   gets a 100x100 texture on a Retina display. The size comes from the layout, computed during the frame after
   the `requestAnimationFrame()` callbacks: when the canvas is resized, what was drawn before keeps being shown,
-  stretched, until something is drawn in a texture of the new size. `canvas.setSurfaceSize(w, h)` before
-  `getContext()` fixes the size in pixels instead.
+  stretched, until something is drawn in a texture of the new size.
+  `canvas.getContext("webgpu", { surfaceSize: { width: w, height: h } })` fixes the size in pixels instead.
 - **A DOM `<canvas>`**: its `width` and `height` attributes, at once (stretched to the CSS box). With the
   `autosize` attribute it follows the box, in pixels of the display.
 

@@ -14,13 +14,15 @@ An element a script draws in, with a 2D, a WebGL or a WebGPU context.
 ### getContext()
 
 ```ts
-getContext(type: "2d"): CanvasRenderingContext2D | null
+getContext(type: "2d", options?: { record?: boolean }): CanvasRenderingContext2D | null
 getContext(type: "webgl", attributes?: WebGLContextAttributes): WebGLRenderingContext | null
 getContext(type: "webgl2", attributes?: WebGLContextAttributes): WebGL2RenderingContext | null
 getContext(type: "webgpu"): GPUCanvasContext | null
 ```
 
 Its context, the same one each time. A canvas only has one kind: asking for another one gives null.
+
+`record` (an addition of nidium, read when the context is made) is the one of [`Canvas.getContext()`](../canvas.md#getcontext), for a canvas with the `autosize` attribute: its 2D context records what is drawn instead of drawing it in a texture. The size of the surface is always the one of the element.
 
 See [`CanvasRenderingContext2D`](../canvasrenderingcontext2d.md), [`WebGLRenderingContext`](../webglrenderingcontext.md), [`WebGL2RenderingContext`](../webgl2renderingcontext.md) and [`GPUCanvasContext`](../gpucanvascontext.md).
 

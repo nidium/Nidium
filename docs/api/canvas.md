@@ -31,14 +31,24 @@ ctx.fillRect(0, 0, 100, 100);
 
 ```ts
 new Canvas(width?: number, height?: number)
+new Canvas(options: CanvasOptions)
+
+interface CanvasOptions {
+  width?: number
+  height?: number
+  layout?: CanvasLayout | Canvas
+}
 ```
 
 Makes a canvas. It's displayed once it's in the tree of the window: see `add()`.
 
 - `width`, `height`: In points. The layout gives the ones that are left out
+- `options`: The same `width` and `height`, and `layout`: what `setLayout()` takes, given to the canvas as it's made. A layout is a whole style: it replaces `width` and `height`, so with a `layout` the size goes in it
 
 ```js
 const canvas = new Canvas(200, 100);
+const same = new Canvas({ width: 200, height: 100 });
+const row = new Canvas({ layout: { flexDirection: "row", height: 52, paddingLeft: 16 } });
 
 document.canvas.add(canvas);
 ```
@@ -474,16 +484,17 @@ Whether the 2D context of the canvas has a surface of its own.
 
 A canvas keeps what is drawn on it in a surface, a texture in the memory of the GPU: it can be drawn bit by bit, read, and it's displayed at each frame without being drawn again.
 
-Set to `false` before the context is created, the canvas has no surface: what is drawn is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and drawn again as a whole when it changes (the boxes of the standard DOM do that). A record that is expensive to draw (paths, shadows) and doesn't change is kept as an image until it does.
+A context made with `record: true` (see `getContext()`) has no surface: what is drawn is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and drawn again as a whole when it changes (the boxes of the standard DOM do that). A record that is expensive to draw (paths, shadows) and doesn't change is kept as an image until it does.
 
 Such a canvas gets a surface, for good, when it needs its pixels: `getImageData()`, `putImageData()`, `clearRect()` of a part of it, a `globalCompositeOperation` other than `source-over`, a shader, or when it's drawn frame after frame without being cleared. Reading the property tells if the canvas has one.
 
+The property can be set too, which is the older way to ask for a context that records: `false` before the context is made is what `record: true` says (the option, when it's given, is the one that counts). Set to `true` on a context that records, it gives it a surface; a surface is never taken back.
+
 ```js
 var canvas = new Canvas(200, 100);
-canvas.ownSurface = false;
 document.canvas.add(canvas);
 
-var ctx = canvas.getContext("2d");
+var ctx = canvas.getContext("2d", { record: true });
 function draw(color) {
     canvas.clear();
     ctx.fillStyle = color;
@@ -787,23 +798,44 @@ var list = document.canvas.getChildren(); // returns [canvas1, canvas3, canvas2]
 ### getContext()
 
 ```ts
-getContext(type: "2d"): CanvasRenderingContext2D | null
-getContext(type: "webgl", attributes?: WebGLContextAttributes): WebGLRenderingContext | null
-getContext(type: "webgl2", attributes?: WebGLContextAttributes): WebGL2RenderingContext | null
-getContext(type: "webgpu"): GPUCanvasContext | null
+getContext(type: "2d", options?: Canvas2DOptions): CanvasRenderingContext2D | null
+getContext(type: "webgl", attributes?: WebGLContextAttributes & SurfaceOptions): WebGLRenderingContext | null
+getContext(type: "webgl2", attributes?: WebGLContextAttributes & SurfaceOptions): WebGL2RenderingContext | null
+getContext(type: "webgpu", options?: SurfaceOptions): GPUCanvasContext | null
+
+interface SurfaceOptions {
+  surfaceSize?: { width: number, height: number }
+}
+
+interface Canvas2DOptions extends SurfaceOptions {
+  record?: boolean
+}
 ```
 
 The context to draw with. It's made the first time, and is the same one after: a canvas has one context, and gives `null` for another type.
 
-- `mode`: Context mode: `2d`, `webgl`, `webgl2` or `webgpu`
-- `attributes`: For WebGL: `alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`
+The options say how the context is made, so they are read the first time only: a canvas that has its context gives it back, whatever the options are.
+
+- `type`: `2d`, `webgl`, `webgl2` or `webgpu`
+- `record`: `true` for a 2D context that records what is drawn instead of drawing it in a surface: no texture, for a canvas that is drawn again as a whole when it changes (see `ownSurface`). `false` by default
+- `surfaceSize`: The surface of the canvas has this many pixels, whatever its layout is, and is stretched to the size the canvas has when it's displayed, as the bitmap of a `<canvas>` of HTML. A unit of the context is then a pixel of the surface, whatever the display is (not a point, which is two pixels on a display with a ratio of 2). `setSurfaceSize()` gives it another size later. Such a canvas doesn't record. Throws when it isn't a `width` and a `height`
+- `attributes`: For WebGL: `alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer`
 - Returns: the context or null
 
 ```js
 var canvas = new Canvas(200, 100);
-    var context = canvas.getContext("2d");
+var context = canvas.getContext("2d");
 context.fillStyle = "red";
 context.fillRect(0, 0, 200, 100);
+
+// Painted as a whole when it changes : a record, no texture
+var label = new Canvas(120, 24);
+var recorded = label.getContext("2d", { record: true });
+
+// 20x10 pixels, stretched to the 200x100 points of the canvas
+var bitmap = new Canvas(200, 100);
+var pixels = bitmap.getContext("2d", { surfaceSize: { width: 20, height: 10 } });
+pixels.fillRect(0, 0, 10, 10); // the left half
 ```
 
 ### getDimensions()
@@ -1000,9 +1032,8 @@ A canvas that isn't displayed gets it once it is: an animation that asks for its
 
 ```js
 var canvas = new Canvas(100, 100);
-canvas.ownSurface = false;
+var ctx = canvas.getContext("2d", { record: true }), color = "red";
 
-var ctx = canvas.getContext("2d"), color = "red";
 canvas.addEventListener("paint", function() {
     canvas.clear();
     ctx.fillStyle = color;
@@ -1205,23 +1236,24 @@ canvas.setSize(300, 300);
 setSurfaceSize(width: number, height: number): boolean
 ```
 
-Gives the surface of the canvas a size of its own, in pixels.
+Gives the surface of the canvas another size of its own, in pixels.
 
-The layout doesn't change the surface anymore: it's stretched to the size the canvas has when it's displayed, as the bitmap of a `<canvas>` of HTML.
-A unit of the contexts of the canvas is then a pixel of the surface, whatever the display is (not a point, which is two pixels on a display with a ratio of 2).
+A surface has its own size when its context was made with one (the `surfaceSize` of `getContext()`): the layout doesn't change it, it's stretched to the size the canvas has when it's displayed, and a unit of the context is a pixel of it. This changes that size: what a 2D context drew is kept, in pixels, and a WebGL context gets another drawing buffer, empty.
 
-It has to be called before the first `Canvas.getContext` (it can then be called again, with another size).
+Called before the first `getContext()`, it does what `surfaceSize` does: the older way, which the option replaces when it's given.
 
 - `width`: Width in pixels
 - `height`: Height in pixels
-- Returns: false for a canvas that got a context before (nothing changes)
+- Returns: false for a canvas whose context was made without a surface size (nothing changes)
 
 ```js
 var canvas = new Canvas(200, 100);
-canvas.setSurfaceSize(20, 10);
-var ctx = canvas.getContext("2d");
+var ctx = canvas.getContext("2d", { surfaceSize: { width: 20, height: 10 } });
 // The left half of the canvas : 100x100 points on screen
 ctx.fillRect(0, 0, 10, 10);
+
+// Twice the pixels, in the same place
+canvas.setSurfaceSize(40, 20);
 ```
 
 ### setZoom()
@@ -1276,7 +1308,7 @@ toDataURL(): string
 
 What the canvas has, as a PNG in a `data:` URL.
 
-A canvas with a 2D context gives its surface, one with a WebGL context its drawing buffer (which is empty after a frame when `preserveDrawingBuffer` is false). The picture has the pixels of the surface: twice the size of the canvas on a display with a ratio of 2, unless `Canvas.setSurfaceSize` gave it its own.
+A canvas with a 2D context gives its surface, one with a WebGL context its drawing buffer (which is empty after a frame when `preserveDrawingBuffer` is false). The picture has the pixels of the surface: twice the size of the canvas on a display with a ratio of 2, unless the canvas has a surface size of its own (the `surfaceSize` of `getContext()`).
 A canvas without context, or with a WebGPU one, has nothing to read: the result is `"data:,"`.
 
 ```js

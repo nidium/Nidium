@@ -10,9 +10,9 @@ by one is ten times slower, Skia tries to merge each draw with the previous ones
 program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
 its state reset after.
 
-## Canvases that record (`ownSurface = false`)
+## Canvases that record (`getContext("2d", { record: true })`)
 
-A 2D canvas with `ownSurface = false` has no surface: its
+A 2D context made with `record: true` has no surface: its
 `SkiaContext` records what is drawn (`CreateRecording()`), and the frame draws the record on the window
 (`composePicture()`), clipped to the size the surface would have. Repainting it costs no render pass, and it has no
 texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) and wasn't changed for 3 frames is
@@ -24,6 +24,22 @@ context a surface for good (`useSurface()`: reading or writing pixels, `clearRec
 a shader, 5 frames drawn over each other without `clear()`). The state of the SkCanvas is rebuilt on the new canvas
 each time (`restoreCanvasState()`: `_State` keeps the clips and the matrix of each `save()`), so add what changes
 the SkCanvas state there. A function of `SkiaContext` that draws calls `willDraw()`.
+
+What a context is made with is an option of the `getContext()` that makes it (2026-12-20):
+`record`, and `surfaceSize: { width, height }` (below), read in `JSCanvas::JS_getContext()` only when the
+canvas has no context yet: a second `getContext()` returns the context and doesn't look at its options
+(no getter runs, `dom/display.js` gives the same frozen object at each paint). They were a property and
+a method to call before `getContext()` (`canvas.ownSurface = false`, `canvas.setSurfaceSize()`), which
+still work: `CanvasHandler::m_OwnSurface` and `m_SurfaceWidth` are what the option sets too, and the
+option wins when both are given. `ownSurface` read tells if the context has a surface now. The options are
+read with getters, which are JS: one that gives the canvas a context throws. A canvas with a surface
+size never records, whatever is asked: a record has no pixels to stretch, and was drawn at the size of
+the surface in pixels of the display (a record of 10x10 in a canvas of 100 points showed 5 points).
+
+`new Canvas({ width, height, layout })` is `new Canvas(width, height)` then `setLayout(layout)`
+(`JSCanvas::ApplyLayout()`, which both call): the layout is read before the canvas has its JS object
+(a layout that throws makes no canvas), and replaces the size as `setLayout()` does. Fields that could
+join them, not added: `id`, `cursor`, `opacity`, `scrollable*`, `coating`.
 
 ## Boxes of CSS (`BoxContext`)
 
@@ -84,7 +100,8 @@ A canvas and its context are two JS objects: the context traces its canvas, and 
 it's destroyed (`CanvasHandler::detachContext()`), `CanvasContext::getHandler()` can be null.
 
 The surface of a canvas has the size of its layout, in pixels of the display, unless it was given its own
-(`canvas.setSurfaceSize()`, `CanvasHandler::hasSurfaceSize()`, before its context is made): the layout then
+(the `surfaceSize` of `getContext()`, `CanvasHandler::hasSurfaceSize()`; `canvas.setSurfaceSize()` changes it
+after, or gives it before the context is made): the layout then
 leaves it alone, the frame stretches it to the canvas (`Context::frame()`, and `getComposedSize()` for the ones
 drawn with `preComposeOn()`), and a unit of its contexts is a pixel of it. Each context therefore has its
 pixel ratio (`CanvasContext::getPixelRatio()`, `SkiaContext::m_Ratio`): what a context draws or measures never

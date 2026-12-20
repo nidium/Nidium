@@ -63,6 +63,11 @@ const s_PartOf = Symbol("partOf");
 const s_Fit = Symbol("fit");
 /* How wide the side of a box where its bar is : the mouse there is on the bar */
 const LANE = 15;
+/*
+    What the canvases of the display get their context with : they are painted as a whole, so what is drawn is
+    recorded and no canvas has a texture (a canvas that has its context doesn't read it)
+*/
+const RECORD = Object.freeze({ record: true });
 
 /* The elements that display something else than their children */
 const leaves = new Set(["input", "textarea", "select", "img", "br", "hr", "canvas", "video", "audio", "iframe",
@@ -855,7 +860,6 @@ class Display {
         this.scrolled = new Set();
         this.barTimer = null;
 
-        canvas.ownSurface = false;
         /* A document that is higher than the window is scrolled */
         canvas.setLayout({ width: "100%", height: "100%", overflow: "scroll" });
         canvas.scrollableY = true;
@@ -1028,7 +1032,6 @@ class Display {
 
         const canvas = new Canvas();
 
-        canvas.ownSurface = false;
         box = this.createBox(element, canvas);
         box.leaf = element[s_NS] !== HTML_NS || leaves.has(element[s_Local]);
         box.style = this.styleOf(element);
@@ -1597,7 +1600,6 @@ class Display {
         };
 
         if (canvas !== null) {
-            canvas.ownSurface = false;
             canvas[s_Box] = box;
         }
 
@@ -1825,11 +1827,10 @@ class Display {
 
         if (bar === null) {
             bar = box.bar = new Canvas();
-            bar.ownSurface = false;
             bar[s_PartOf] = box;
 
             bar.addEventListener("paint", () => {
-                const ctx = bar.getContext("2d");
+                const ctx = bar.getContext("2d", RECORD);
                 const size = bar.getDimensions();
                 const wide = box.barWide ? 11 : 7;
                 /* Where the thumb is now : the box may have been resized since it was shown */
@@ -2162,7 +2163,7 @@ class Display {
     /* {{{ Painting */
     paintViewport() {
         const canvas = this.root.canvas;
-        const ctx = canvas.getContext("2d");
+        const ctx = canvas.getContext("2d", RECORD);
         const { width, height } = canvas.getDimensions();
 
         canvas.clear();
@@ -2182,7 +2183,7 @@ class Display {
         }
 
         const canvas = box.canvas;
-        const ctx = canvas.getContext("2d");
+        const ctx = canvas.getContext("2d", RECORD);
         const { width, height } = canvas.getDimensions();
 
         canvas.clear();

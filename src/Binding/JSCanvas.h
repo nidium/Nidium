@@ -80,6 +80,11 @@ public:
     */
     static bool ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed, bool *clips);
 
+    /* setLayout() : the style of |style| (an object, or a canvas whose style is copied) given to a canvas */
+    static bool ApplyLayout(v8::Isolate *cx,
+                            Graphics::CanvasHandler *handler,
+                            v8::Local<v8::Object> style);
+
     static JSFunctionSpec *ListMethods();
     static JSPropertySpec *ListProperties();
 

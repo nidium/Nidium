@@ -469,8 +469,13 @@ bool JSCanvas::JS_setLayout(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    v8::Local<v8::Object> style = args[0].As<v8::Object>();
+    return ApplyLayout(cx, m_CanvasHandler, args[0].As<v8::Object>());
+}
 
+bool JSCanvas::ApplyLayout(v8::Isolate *cx,
+                           Graphics::CanvasHandler *handler,
+                           v8::Local<v8::Object> style)
+{
     /*
         Another canvas : its style is copied. Many boxes have the same
         style, which is then read once, on a canvas kept for that.
@@ -478,8 +483,8 @@ bool JSCanvas::JS_setLayout(v8::Isolate *cx, JSCallArgs &args)
     if (JSCanvas::InstanceOf(style)) {
         Graphics::CanvasHandler *from = JSCanvas::GetInstanceUnsafe(style)->getHandler();
 
-        if (from != nullptr && from != m_CanvasHandler) {
-            m_CanvasHandler->setLayoutFrom(from->m_YogaRef, !from->canOverflow());
+        if (from != nullptr && from != handler) {
+            handler->setLayoutFrom(from->m_YogaRef, !from->canOverflow());
         }
 
         return true;
@@ -489,7 +494,7 @@ bool JSCanvas::JS_setLayout(v8::Isolate *cx, JSCallArgs &args)
         The boxes of CSS are laid out as the specification says : without
         what the configuration of the other canvases keeps of the old Yoga
     */
-    YGNodeRef node = m_CanvasHandler->m_YogaRef;
+    YGNodeRef node = handler->m_YogaRef;
     bool fixed = false, clips = false;
 
     if (YGNodeGetConfig(node) != Graphics::CanvasHandler::StandardLayoutConfig()) {
@@ -501,9 +506,9 @@ bool JSCanvas::JS_setLayout(v8::Isolate *cx, JSCallArgs &args)
     }
 
     /* Fixed : not scrolled with what its parent has. What is out of the box is drawn unless the canvas clips its content */
-    m_CanvasHandler->setFixedInParent(fixed);
-    m_CanvasHandler->setClipsContent(clips);
-    m_CanvasHandler->m_ContentHasEdges = true;
+    handler->setFixedInParent(fixed);
+    handler->setClipsContent(clips);
+    handler->m_ContentHasEdges = true;
 
     return true;
 }
@@ -1044,6 +1049,83 @@ bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 
     /* The context is lazy-created */
     if (canvasctx == NULL) {
+        /*
+            getContext(type, { surfaceSize: { width, height }, record: true }) :
+            what the context is made with, which a canvas that has one
+            doesn't read. Without them, what the canvas was told before
+            (setSurfaceSize(), ownSurface).
+        */
+        bool record = !m_CanvasHandler->m_OwnSurface;
+
+        if (args.length() > 1 && args[1]->IsObject()) {
+            v8::Local<v8::Object> options = args[1].As<v8::Object>();
+            v8::Local<v8::Value> value;
+
+            if (!JSUtils::GetProperty(cx, options, "surfaceSize", &value)) {
+                return false;
+            }
+
+            if (!value->IsNullOrUndefined()) {
+                v8::Local<v8::Value> side;
+                double size[2] = { NAN, NAN };
+
+                if (!value->IsObject()) {
+                    JSUtils::ReportError(
+                        cx, "surfaceSize is an object : { width, height }");
+                    return false;
+                }
+
+                if (!JSUtils::GetProperty(cx, value.As<v8::Object>(), "width",
+                                          &side)
+                    || !JSUtils::ToNumber(cx, side, &size[0])
+                    || !JSUtils::GetProperty(cx, value.As<v8::Object>(),
+                                             "height", &side)
+                    || !JSUtils::ToNumber(cx, side, &size[1])) {
+                    return false;
+                }
+
+                if (!std::isfinite(size[0]) || !std::isfinite(size[1])) {
+                    JSUtils::ReportError(
+                        cx, "surfaceSize needs a width and a height");
+                    return false;
+                }
+
+                /* As setSurfaceSize() : at least a pixel, what is too much is the matter of the surface */
+                m_CanvasHandler->setSurfaceSize(
+                    static_cast<int>(nidium_clamp(size[0], 1., 1e9)),
+                    static_cast<int>(nidium_clamp(size[1], 1., 1e9)));
+            }
+
+            if (ctxmode == CanvasContext::CONTEXT_2D) {
+                if (!JSUtils::GetProperty(cx, options, "record", &value)) {
+                    return false;
+                }
+
+                if (!value->IsUndefined()) {
+                    record = JSUtils::ToBoolean(cx, value);
+                }
+            }
+        }
+
+        /* The getters above are JS, which can have given the canvas a context */
+        if (m_CanvasHandler->getContext() != NULL) {
+            JSUtils::ReportError(
+                cx, "The canvas got a context while its options were read");
+            return false;
+        }
+
+        /*
+            A surface with its own size is pixels that the frame stretches
+            to the canvas : a record has none, and would be drawn as it is
+        */
+        if (m_CanvasHandler->hasSurfaceSize()) {
+            record = false;
+        }
+
+        if (ctxmode == CanvasContext::CONTEXT_2D) {
+            m_CanvasHandler->m_OwnSurface = !record;
+        }
+
         if (isnan(m_CanvasHandler->p_Width.getCachedValue())) {
             m_CanvasHandler->p_Width.setCachedValue(1.f);
         }
@@ -1065,10 +1147,7 @@ bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
         switch (ctxmode) {
             case CanvasContext::CONTEXT_2D: {
                 Canvas2DContext *ctx2d = new Canvas2DContext(
-                    m_CanvasHandler, cx,
-                    width,
-                    height,
-                    ui, m_CanvasHandler->m_OwnSurface);
+                    m_CanvasHandler, cx, width, height, ui, !record);
 
                 if (ctx2d->getSkiaContext() == NULL) {
                     delete ctx2d;
@@ -2171,18 +2250,52 @@ JSCANVAS_GENERIC_PERCENT_PROP_GETTER(PaddingRight, paddingRight);
 JSCANVAS_GENERIC_PERCENT_PROP_GETTER(PaddingBottom, paddingBottom);
 JSCANVAS_GENERIC_PERCENT_PROP_GETTER(PaddingLeft, paddingLeft);
 
+/*
+    new Canvas(width, height), or new Canvas({ width, height, layout }) :
+    |layout| is what setLayout() takes, given once the canvas has its size
+    (so it replaces it, as setLayout() does).
+*/
 JSCanvas *JSCanvas::Constructor(v8::Isolate *cx, JSCallArgs &args,
     v8::Local<v8::Object> obj)
 {
     double width = NAN, height = NAN;
+    v8::Local<v8::Value> layout = v8::Undefined(cx);
     CanvasHandler *handler;
 
-    if (args.length() >= 1 && !args[0]->IsNullOrUndefined() && !JSUtils::ToNumber(cx, args[0], &width)) {
-        width = NAN;
-    }
+    if (args.length() >= 1 && args[0]->IsObject()) {
+        v8::Local<v8::Object> options = args[0].As<v8::Object>();
+        v8::Local<v8::Value> value;
 
-    if (args.length() >= 2 && !args[1]->IsNullOrUndefined() && !JSUtils::ToNumber(cx, args[1], &height)) {
-        height = NAN;
+        if (!JSUtils::GetProperty(cx, options, "width", &value)
+            || (!value->IsNullOrUndefined()
+                && !JSUtils::ToNumber(cx, value, &width))) {
+            return nullptr;
+        }
+
+        if (!JSUtils::GetProperty(cx, options, "height", &value)
+            || (!value->IsNullOrUndefined()
+                && !JSUtils::ToNumber(cx, value, &height))) {
+            return nullptr;
+        }
+
+        if (!JSUtils::GetProperty(cx, options, "layout", &layout)) {
+            return nullptr;
+        }
+
+        if (!layout->IsNullOrUndefined() && !layout->IsObject()) {
+            JSUtils::ReportError(cx, "The layout of a canvas is an object");
+            return nullptr;
+        }
+    } else {
+        if (args.length() >= 1 && !args[0]->IsNullOrUndefined()
+            && !JSUtils::ToNumber(cx, args[0], &width)) {
+            width = NAN;
+        }
+
+        if (args.length() >= 2 && !args[1]->IsNullOrUndefined()
+            && !JSUtils::ToNumber(cx, args[1], &height)) {
+            height = NAN;
+        }
     }
 
     handler = new CanvasHandler(width, height,
@@ -2190,8 +2303,15 @@ JSCanvas *JSCanvas::Constructor(v8::Isolate *cx, JSCallArgs &args,
 
     handler->m_Context = NULL;
     handler->m_JsCx    = cx;
-    handler->m_JsObj.set(cx, obj);
 
+    /* Its getters are JS : the canvas has no object yet, nothing can reach it */
+    if (layout->IsObject()
+        && !ApplyLayout(cx, handler, layout.As<v8::Object>())) {
+        delete handler;
+        return nullptr;
+    }
+
+    handler->m_JsObj.set(cx, obj);
 
     return new JSCanvas(handler);
 }

@@ -158,6 +158,79 @@ Tests.registerAsync("Layout setLayout", function(next) {
     }, 80);
 }, 1000);
 
+// new Canvas({ width, height, layout }) : the size of new Canvas(width, height), the layout of setLayout()
+Tests.registerAsync("Layout new Canvas(options)", function(next) {
+    var sized = new Canvas({ width: 40, height: 20 });
+
+    Assert.equal(sized.width, 40);
+    Assert.equal(sized.height, 20);
+    Assert.equal(new Canvas({}).width, new Canvas().width, "No size : as new Canvas()");
+    Assert.equal(new Canvas({ width: 30 }).width, 30);
+    Assert.equal(new Canvas({ width: 30, height: undefined, layout: null }).height, new Canvas(30).height);
+
+    // The same tree as the test of setLayout()
+    var container = new Canvas({ layout: {
+        position: "absolute", left: 0, top: 0, width: 200, height: 100, boxSizing: "border-box",
+        paddingLeft: 10, paddingTop: 10, borderLeftWidth: 5, borderTopWidth: 5
+    } });
+    var child = new Canvas({ layout: { width: "40%", height: 20, marginLeft: "auto", boxSizing: "border-box" } });
+    // The style of another canvas
+    var copy = new Canvas({ layout: child });
+    var absolute = new Canvas({ layout: { position: "absolute", width: 10, height: 10 } });
+    // A size and no layout : as new Canvas(width, height)
+    var plain = new Canvas({ width: 40, height: 20 }), reference = new Canvas(40, 20);
+    // The layout is the whole style, as setLayout() : it replaces the size
+    var replaced = new Canvas({ width: 40, height: 20, layout: { height: 8 } });
+
+    var sizes = new Canvas({ layout: { position: "absolute", left: 0, top: 100, width: 200, height: 100 } });
+
+    [child, copy, absolute].forEach(function(canvas) {
+        container.add(canvas);
+    });
+    [plain, reference, replaced].forEach(function(canvas) {
+        sizes.add(canvas);
+    });
+    document.canvas.add(container);
+    document.canvas.add(sizes);
+
+    // What isn't a layout, and a layout that throws : no canvas
+    var thrown = [];
+
+    [12, "row", true].forEach(function(layout) {
+        try {
+            new Canvas({ layout: layout });
+        } catch (e) {
+            thrown.push(layout);
+        }
+    });
+    Assert.equal(thrown.length, 3, "A layout that isn't an object should throw");
+
+    try {
+        new Canvas({ layout: { get width() { throw new Error("thrown by the layout"); } } });
+        thrown = null;
+    } catch (e) {
+        thrown = e.message;
+    }
+    Assert.equal(thrown, "thrown by the layout");
+
+    setTimeout(function() {
+        var boxes = [child, copy, absolute, plain, reference, replaced].map(function(canvas) {
+            var d = canvas.getDimensions();
+            return [d.left, d.top, d.width, d.height].map(Math.round).join(",");
+        });
+
+        container.removeFromParent();
+        sizes.removeFromParent();
+        Assert.equal(boxes.slice(0, 3).join(" "), "126,15,74,20 126,35,74,20 15,15,10,10",
+                     "The layout of the options should be the one setLayout() gives");
+        Assert.equal(boxes[3].split(",").slice(2).join(), boxes[4].split(",").slice(2).join(),
+                     "The size of the options should be the one of new Canvas(width, height)");
+        Assert.equal(boxes[3].split(",").slice(2).join(), "40,20");
+        Assert.equal(boxes[5].split(",").slice(2).join(), "200,8", "A layout replaces the size");
+        next();
+    }, 80);
+}, 1000);
+
 Tests.register("Layout properties", function() {
     var canvas = new Canvas(10, 10);
 

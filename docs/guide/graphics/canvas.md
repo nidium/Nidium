@@ -44,6 +44,10 @@ ctx.fillRect(0, 0, 200, 100);
 `new Canvas(width, height)`: sizes in points (logical pixels). Leave one out (or pass `undefined`) and
 the layout gives it. A new canvas has no context and no surface until `getContext()` is called.
 
+`new Canvas(options)` takes the same in an object, and a layout: `new Canvas({ width: 200, height: 100 })`,
+or `new Canvas({ layout: { flexGrow: 1, flexDirection: "row" } })`, where `layout` is what
+[`setLayout()`](#setlayoutstyle-the-style-with-the-names-of-css) takes.
+
 The window has a root canvas, which has no JS object: `document.addToRootCanvas(canvas)` adds a canvas
 to it. With `dom="none"`, `document.canvas` is already there (the whole window): add your canvases to it
 (`document.canvas.add(box)`). In a standard application the DOM already put its own viewport canvas there:
@@ -122,6 +126,15 @@ a number, `"N%"`, `"auto"`, or nothing.
 card.setLayout({ flexDirection: "row", width: "100%", paddingLeft: 12, paddingRight: 12,
                  borderBottomWidth: 1, marginTop: "auto" });
 other.setLayout(card);   // copies the style of another canvas
+```
+
+A canvas can be made with its layout: `new Canvas({ layout: style })` is `new Canvas()` then
+`setLayout(style)`, and `new Canvas({ layout: card })` copies the style of `card`. The size is then in the
+layout (`layout: { width: 200, height: 100 }`), not in the `width` and `height` of the options, which the
+layout replaces as it replaces everything else.
+
+```js
+const row = new Canvas({ layout: { flexDirection: "row", alignItems: "center", columnGap: 10 } });
 ```
 
 `setLayout()` reads some forty properties. To animate one length, use the setters that change only it:
@@ -236,21 +249,22 @@ On Linux the distance is the notches SDL counts, 64 points each, without gesture
 A 2D context either draws into a **surface** (a GPU texture of the size of the canvas, in pixels of the
 display) or **records** what is drawn and replays the record onto the window at each frame drawn.
 
-| | Surface (`ownSurface = true`, the default) | Record (`ownSurface = false`) |
+| | Surface (the default) | Record (`getContext("2d", { record: true })`) |
 |---|---|---|
 | Memory | width × height × ratio² × 4 bytes | none for the pixels |
 | Drawing on it | a render pass of its own | free until the frame |
 | Each frame drawn | its texture is composed (cheap) | the record is replayed (cheap for a few shapes) |
 | Repainting every frame | expensive | cheap |
 
-Set `canvas.ownSurface = false` **before** `getContext("2d")` for canvases that are painted as a whole in
-their `paint` listener (UI pieces, labels, shapes). Measured with 2,000 canvases of 40 px at 120 Hz:
+Ask for a context that records, `canvas.getContext("2d", { record: true })`, for canvases that are
+painted as a whole in their `paint` listener (UI pieces, labels, shapes). The option is read when the
+context is made, by the first `getContext()` of the canvas. Measured with 2,000 canvases of 40 px at 120 Hz:
 static, 59 % of a core with surfaces / 49 % with records; all repainted at each frame, 40 ms per frame
 (25 fps) with surfaces / 8.6 ms (120 fps) with records. A canvas that is drawn bit by bit over time (a
 paint program, a plot that accumulates) should keep its surface.
 
-A recording context gets a surface for good (`ownSurface` then reads `true`, and it's never taken back)
-when something needs pixels:
+A recording context gets a surface for good (`canvas.ownSurface` then reads `true`, and it's never taken
+back) when something needs pixels:
 
 - `getImageData()`, `putImageData()`, `toDataURL()`, or the canvas used as a source (`drawImage(canvas)`,
   a WebGL texture);
@@ -315,7 +329,7 @@ canvas.setBox(card, label);        // what it paints
   size of the canvas (other paddings).
 - `coating` is set by `setBox()`: what the shadows and the outline need.
 - A box has no `paint` event, `ctx` and `getContext()` are `null`, `clear()` does nothing. `setBox()` throws
-  on a canvas that already has a context, or a size given by `setSurfaceSize()`.
+  on a canvas that already has a context, or a surface size of its own.
 - It's much lighter than a canvas with a 2D context that records, whose listener runs JS each time.
   It's composed as a record is (above). The DOM paints its boxes with it.
 
@@ -404,9 +418,14 @@ components. An error of the shader is thrown by the constructor, with its line.
 `canvas.getContext("2d")` returns the same context each time (`CanvasRenderingContext2D`). A canvas has
 one context: asking for another kind returns `null` with a warning. The context has no `canvas` property.
 
+`getContext("2d", options)` says how the context is made: `record: true` for a context that records
+([above](#surfaces-and-records-what-a-canvas-costs)), `surfaceSize: { width, height }` for a surface of
+its own size ([below](#a-surface-of-its-own-size)). The options are read once, when the context is made:
+a canvas that has its context returns it and doesn't look at them.
+
 Units: drawing is in points; the surface has the pixels of the display (`ctx.width`, `ctx.height`,
-read-only, are in pixels: 200 for a 100-point canvas on a Retina display). After
-`canvas.setSurfaceSize(w, h)` (see below) a unit is a pixel of the surface.
+read-only, are in pixels: 200 for a 100-point canvas on a Retina display). With a `surfaceSize` (see
+below) a unit is a pixel of the surface.
 
 ### What it has from HTML
 
@@ -486,18 +505,20 @@ text broken in lines that fit (simple word wrapping). Reading `fontSize`, `fontF
 ### A surface of its own size
 
 By default the surface follows the layout, in pixels of the display, and a unit is a point.
-`canvas.setSurfaceSize(width, height)`, called before `getContext()`, gives the surface that many pixels
-whatever the layout does: the frame stretches it to the canvas, and a unit of the context is a pixel of
-the surface (what the bitmap of an HTML `<canvas>` is). It returns `false` (and changes nothing) on a
-canvas that already has a context without a surface size; on one that has one, another size resizes the
-surface (what was drawn is kept, in pixels).
+The `surfaceSize` option of `getContext()` gives the surface that many pixels whatever the layout does:
+the frame stretches it to the canvas, and a unit of the context is a pixel of the surface (what the
+bitmap of an HTML `<canvas>` is). It's an option of every kind of context (2D, WebGL, WebGPU). Such a
+canvas has pixels: its 2D context doesn't record, whatever `record` says.
 
 ```js
 const plot = new Canvas(300, 150);
-plot.setSurfaceSize(600, 300);   // sharp on a 2x display
-const ctx = plot.getContext("2d");
+const ctx = plot.getContext("2d", { surfaceSize: { width: 600, height: 300 } });   // sharp on a 2x display
 ctx.width;                       // 600
 ```
+
+`canvas.setSurfaceSize(width, height)` then gives the surface another size (what was drawn is kept, in
+pixels). It returns `false` (and changes nothing) on a canvas whose context was made without a surface
+size. Called before `getContext()`, it does what the option does.
 
 ## Shaders on a canvas
 
@@ -555,9 +576,9 @@ displayed (no frame skipping).
 
 1. Create a context only for canvases that draw. A canvas used only for layout or events costs nothing
    to compose.
-2. Use `ownSurface = false` (before `getContext()`) for canvases that are repainted as a whole, and draw
-   in a `paint` listener with `requestPaint()` when something changes: `paint` isn't called while the
-   canvas is hidden, so animations driven from `paint` stop by themselves.
+2. Use a context that records (`getContext("2d", { record: true })`) for canvases that are repainted as
+   a whole, and draw in a `paint` listener with `requestPaint()` when something changes: `paint` isn't
+   called while the canvas is hidden, so animations driven from `paint` stop by themselves.
 3. Avoid what gives a recording canvas a surface (reading pixels, partial `clearRect()`, other blend
    modes) on canvases that are many or repainted often.
 4. Translucent canvases are cheap when they draw one shape. Several shapes in a translucent recorded
@@ -575,7 +596,7 @@ displayed (no frame skipping).
 - A canvas added to the root with `document.addToRootCanvas()` must stay referenced from JS, or the GC
   collects it and it disappears.
 - `getImageData()`, `putImageData()`, `isPointInPath()` and `getPathBounds()` work in pixels of the
-  surface (points × `window.devicePixelRatio` unless `setSurfaceSize()` was used), while drawing is in
+  surface (points × `window.devicePixelRatio` unless the canvas has a `surfaceSize`), while drawing is in
   points.
 - `drawImage(canvas, x, y)` draws the source at its size in pixels: a 40-point canvas on a 2x display
   is drawn 80 units wide. Give the size: `drawImage(canvas, x, y, 40, 40)`.
@@ -589,8 +610,10 @@ displayed (no frame skipping).
 - Opacity isn't group opacity: overlapping children of a translucent parent show through each other.
 - A transparent canvas without context still takes the mouse events of what is under it. There is no
   `click` event.
-- `ownSurface = false` has to be set before `getContext()`; after, setting `true` gives a surface, setting
-  `false` does nothing.
+- `record` and `surfaceSize` are read by the `getContext()` that makes the context: the next ones return
+  the same context, whatever they are given. (`canvas.ownSurface = false` and `canvas.setSurfaceSize()`
+  before the first `getContext()` are the older way to say the same, and still work; setting
+  `ownSurface = true` on a context that records gives it a surface, setting `false` after does nothing.)
 - `strokeStyle` doesn't take a pattern; `createPattern()` of the native context only takes an `Image`.
 - The native context has no `font` and no `canvas` property.
 - `detachFragmentShader()` does nothing.

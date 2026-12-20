@@ -38,8 +38,7 @@ FORMATS.forEach(function([name, file, tolerance]) {
 
             // A surface of 32 pixels, whatever the display is
             var canvas = new Canvas(32, 32);
-            canvas.setSurfaceSize(32, 32);
-            var ctx = canvas.getContext("2d");
+            var ctx = canvas.getContext("2d", { surfaceSize: { width: 32, height: 32 } });
             ctx.drawImage(img, 0, 0, 32, 32);
 
             near(ctx.getImageData(8, 16, 1, 1).data, [220, 40, 40], tolerance, name + ", left half");

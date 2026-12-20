@@ -719,10 +719,8 @@ Tests.registerAsync("WebGL context attributes", function(next) {
     ["webgl", "webgl2"].forEach(function(type) {
         [true, false].forEach(function(antialias) {
             var canvas = new Canvas(10, 10);
-
-            canvas.setSurfaceSize(10, 10);
-
-            var gl = canvas.getContext(type, { antialias: antialias, stencil: true }), what = type + ", antialias: " + antialias;
+            var gl = canvas.getContext(type, { antialias: antialias, stencil: true, surfaceSize: { width: 10, height: 10 } });
+            var what = type + ", antialias: " + antialias;
             var program = gl.createProgram();
 
             [[gl.VERTEX_SHADER, "attribute vec4 position; void main() { gl_Position = position; }"],
@@ -985,10 +983,7 @@ Tests.register("WebGL drawing buffer and size of the canvas", function() {
 
     // A canvas with its own surface (what a <canvas> is) : a new size changes nothing of the state
     var canvas = new Canvas(10, 10);
-
-    canvas.setSurfaceSize(40, 20);
-
-    var gl = canvas.getContext("webgl"), framebuffer = gl.createFramebuffer();
+    var gl = canvas.getContext("webgl", { surfaceSize: { width: 40, height: 20 } }), framebuffer = gl.createFramebuffer();
 
     Assert.equal(gl.getParameter(gl.VIEWPORT).join(), "0,0,40,20");
     Assert.equal(gl.drawingBufferWidth + "x" + gl.drawingBufferHeight, "40x20");
@@ -2263,9 +2258,7 @@ Tests.registerAsync("Window drawn again where it changed", function(next) {
     };
     var add = function(parent, color, left, top, width, height, recorded, position) {
         var canvas = new Canvas(width, height);
-        if (recorded) {
-            canvas.ownSurface = false;
-        }
+        canvas.getContext("2d", { record: !!recorded });
         canvas.position = position || "absolute";
         canvas.left = left;
         canvas.top = top;
@@ -2417,10 +2410,8 @@ Tests.registerAsync("Window drawn again where it changed", function(next) {
 // A canvas without surface records what is drawn : it's drawn on the window at each frame
 function createRecorded(width, height) {
     var canvas = new Canvas(width || 100, height || 100);
+    var ctx = canvas.getContext("2d", { record: true });
 
-    canvas.ownSurface = false;
-
-    var ctx = canvas.getContext("2d");
     ctx.canvas = canvas;
 
     return ctx;
@@ -2430,10 +2421,12 @@ Tests.register("Canvas without surface", function() {
     var canvas = new Canvas(100, 100);
 
     Assert.strictEqual(canvas.ownSurface, true, "A canvas has a surface by default");
-    canvas.ownSurface = false;
-    Assert.strictEqual(canvas.ownSurface, false);
 
-    var ctx = canvas.getContext("2d");
+    var ctx = canvas.getContext("2d", { record: true });
+    Assert.strictEqual(canvas.ownSurface, false, "A context that records has no surface");
+    Assert.strictEqual(canvas.getContext("2d"), ctx, "The same context");
+    Assert.strictEqual(canvas.getContext("2d", { record: false }), ctx, "A canvas that has a context doesn't read the options");
+    Assert.strictEqual(canvas.ownSurface, false, "...and keeps recording");
     ctx.fillStyle = "red";
     ctx.fillRect(10, 10, 50, 50);
     Assert.strictEqual(canvas.ownSurface, false, "Drawing doesn't need a surface");
@@ -2457,6 +2450,37 @@ Tests.register("Canvas without surface", function() {
     assertPixel(later, 5, 5, RED);
     later.canvas.ownSurface = false;
     Assert.strictEqual(later.canvas.ownSurface, true, "A surface is kept");
+
+    // Without the option, a context has a surface
+    [undefined, null, {}, { record: false }, { record: undefined }, { record: 0 }].forEach(function(options) {
+        var surface = new Canvas(10, 10);
+
+        surface.getContext("2d", options);
+        Assert.strictEqual(surface.ownSurface, true, "A surface with " + JSON.stringify(options));
+    });
+
+    // The older way : the property, before the context. The option, when it's given, is what counts
+    var older = new Canvas(10, 10);
+    older.ownSurface = false;
+    Assert.strictEqual(older.ownSurface, false, "Set before the context");
+    older.getContext("2d");
+    Assert.strictEqual(older.ownSurface, false, "The property, before the context");
+
+    older = new Canvas(10, 10);
+    older.ownSurface = false;
+    older.getContext("2d", { record: false });
+    Assert.strictEqual(older.ownSurface, true, "The option, over the property");
+
+    // The pixels of a surface with its own size are stretched to the canvas : it isn't a record
+    var sized = new Canvas(10, 10);
+    sized.getContext("2d", { record: true, surfaceSize: { width: 4, height: 4 } });
+    Assert.strictEqual(sized.ownSurface, true, "A surface with its own size");
+
+    // The other contexts don't record
+    var gl = new Canvas(10, 10);
+    if (gl.getContext("webgl", { record: true })) {
+        Assert.strictEqual(gl.ownSurface, true, "WebGL");
+    }
 });
 
 // The same drawing on a canvas with a surface and on one that gets its surface while it's drawn
@@ -2574,8 +2598,7 @@ Tests.register("Canvas without surface, operations that need pixels", function()
 Tests.registerAsync("Canvas without surface on the window", function(next) {
     var add = function(parent, color, left, top, size, ownSurface, position) {
         var canvas = new Canvas(size, size);
-        canvas.ownSurface = ownSurface;
-        var ctx = canvas.getContext("2d");
+        var ctx = canvas.getContext("2d", { record: !ownSurface });
         canvas.position = position || "absolute";
         canvas.left = left;
         canvas.top = top;
@@ -2681,7 +2704,7 @@ Tests.registerAsync("Canvas without surface on the window", function(next) {
 Tests.registerAsync("Canvas without surface, record kept as an image", function(next) {
     var add = function(left, opacity) {
         var canvas = new Canvas(40, 40);
-        canvas.ownSurface = false;
+        canvas.getContext("2d", { record: true });
         canvas.position = "absolute";
         canvas.left = left;
         canvas.top = 10;
@@ -3129,6 +3152,120 @@ Tests.registerAsync("Canvas.setSurfaceSize", function(next) {
             });
         });
     }, 250);
+}, 4000);
+
+// getContext(type, { surfaceSize }) : what setSurfaceSize() gives before the context
+Tests.registerAsync("Canvas.getContext surfaceSize", function(next) {
+    // 10x5 pixels stretched to 100x50 points
+    var canvas = new Canvas(100, 50);
+    canvas.position = "absolute";
+    canvas.left = 10;
+    canvas.top = 10;
+
+    var ctx = canvas.getContext("2d", { surfaceSize: { width: 10, height: 5 } });
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 5, 5);
+    ctx.fillStyle = "blue";
+    ctx.fillRect(5, 0, 5, 5);
+    document.canvas.add(canvas);
+
+    // Its units are its pixels, whatever the display is
+    assertColor(Array.from(ctx.getImageData(2, 2, 1, 1).data), RED, "left half of the surface");
+    assertColor(Array.from(ctx.getImageData(9, 4, 1, 1).data), BLUE, "last pixel of the surface");
+    Assert.equal(ctx.getImageData(0, 0, 100, 100).width, 100);
+
+    // A canvas that has a context keeps the size of its surface
+    Assert.strictEqual(canvas.getContext("2d", { surfaceSize: { width: 50, height: 50 } }), ctx);
+    assertColor(Array.from(ctx.getImageData(9, 4, 1, 1).data), BLUE, "the same surface");
+    assertColor(Array.from(ctx.getImageData(20, 4, 1, 1).data), TRANSPARENT, "nothing more");
+
+    // The option, over what setSurfaceSize() said before
+    var twice = new Canvas(10, 10);
+    twice.setSurfaceSize(2, 2);
+    var small = twice.getContext("2d", { surfaceSize: { width: 6, height: 6 } });
+    small.fillStyle = "red";
+    small.fillRect(0, 0, 6, 6);
+    assertColor(Array.from(small.getImageData(5, 5, 1, 1).data), RED, "the size of the option");
+
+    // What isn't a size
+    [4, "10x10", {}, { width: 10 }, { width: 10, height: "a" }, { width: Infinity, height: 10 }].forEach(function(size) {
+        var bad = new Canvas(10, 10), thrown = false;
+
+        try {
+            bad.getContext("2d", { surfaceSize: size });
+        } catch (e) {
+            thrown = true;
+        }
+
+        Assert(thrown, "surfaceSize: " + JSON.stringify(size) + " should throw");
+        Assert.equal(bad.setSurfaceSize(4, 4), true, "...and leave the canvas without context");
+    });
+
+    // Less than a pixel : one
+    var tiny = new Canvas(10, 10).getContext("2d", { surfaceSize: { width: 0, height: -3 } });
+    Assert.equal(tiny.getImageData(0, 0, 1, 1).data.length, 4);
+
+    // null and undefined : no size of its own
+    var plain = new Canvas(10, 10);
+    plain.getContext("2d", { surfaceSize: null });
+    Assert.equal(plain.setSurfaceSize(4, 4), false, "A surface that follows the layout");
+
+    // WebGL : 4x4 pixels in 60x60 points
+    var canvas3d = new Canvas(60, 60);
+    canvas3d.position = "absolute";
+    canvas3d.left = 130;
+    canvas3d.top = 10;
+
+    var gl = canvas3d.getContext("webgl", { surfaceSize: { width: 4, height: 4 } });
+    document.canvas.add(canvas3d);
+    Assert.equal(Array.from(gl.getParameter(gl.VIEWPORT)).join(), "0,0,4,4", "viewport of the surface");
+    gl.clearColor(0, 1, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    // The window is read once frames were drawn
+    setTimeout(function() {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        readScreen(function(screen) {
+            assertColor(screen(10 + 20, 10 + 20), RED, "left half, on screen");
+            assertColor(screen(10 + 80, 10 + 20), BLUE, "right half, on screen");
+            assertColor(screen(10 + 97, 10 + 3), BLUE, "top right corner, on screen");
+            assertColor(screen(130 + 5, 10 + 5), GREEN, "WebGL, on screen");
+            assertColor(screen(130 + 55, 10 + 55), GREEN, "WebGL stretched, on screen");
+
+            // setSurfaceSize() gives it another size after
+            Assert.equal(canvas.setSurfaceSize(20, 10), true, "Another size");
+            canvas.removeFromParent();
+            canvas3d.removeFromParent();
+            next();
+        });
+    }, 250);
+}, 4000);
+
+// getContext("2d", { record: true }) : nothing to read, what is drawn is on the window
+Tests.registerAsync("Canvas.getContext record", function(next) {
+    var canvas = new Canvas(60, 40);
+    canvas.position = "absolute";
+    canvas.left = 10;
+    canvas.top = 10;
+
+    var ctx = canvas.getContext("2d", { record: true });
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 30, 40);
+    ctx.fillStyle = "blue";
+    ctx.fillRect(30, 0, 30, 40);
+    document.canvas.add(canvas);
+
+    readScreen(function(screen) {
+        try {
+            assertColor(screen(10 + 10, 10 + 20), RED, "left half, on screen");
+            assertColor(screen(10 + 50, 10 + 20), BLUE, "right half, on screen");
+            Assert.strictEqual(canvas.ownSurface, false, "Displayed without a surface");
+        } finally {
+            canvas.removeFromParent();
+        }
+        next();
+    });
 }, 4000);
 
 Tests.registerAsync("document.toDataArray", function(next) {

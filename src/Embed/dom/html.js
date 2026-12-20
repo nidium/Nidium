@@ -765,20 +765,22 @@ class HTMLCanvasElement extends HTMLElement {
 
         const surface = new NativeCanvas(this.width, this.height);
         const fitted = getAttr(this, "autosize") !== null;
+        const asked = (typeof attributes === "object" || typeof attributes === "function") && attributes !== null;
 
-        if (!fitted) {
-            surface.setSurfaceSize(this.width, this.height);
-        }
+        /*
+            What the canvas of nidium takes with the attributes of the web : the size of its surface, which is
+            the bitmap of the element unless it follows its box, never a size the application gives. "record"
+            is the one of the application : a bitmap has a surface, so it's for a canvas that follows its box.
+        */
+        attributes = Object.assign({}, asked ? attributes : null,
+                                   { surfaceSize: fitted ? undefined : { width: this.width, height: this.height } });
 
         if (webgl) {
             /*
                 The context attributes of WebGL. A canvas of nidium keeps what was drawn in it ; as on the web,
                 the one of the DOM is cleared once it was shown, unless it's asked not to be
             */
-            const asked = (typeof attributes === "object" || typeof attributes === "function") && attributes !== null;
-
-            attributes = Object.assign({}, asked ? attributes : null,
-                                       { preserveDrawingBuffer: asked ? !!attributes.preserveDrawingBuffer : false });
+            attributes.preserveDrawingBuffer = asked ? !!attributes.preserveDrawingBuffer : false;
         }
 
         const context = surface.getContext(type, attributes);
@@ -872,8 +874,7 @@ class HTMLCanvasElement extends HTMLElement {
         if (surface === null) {
             /* Nothing was drawn : a picture of this size with nothing in it */
             surface = new NativeCanvas(width, height);
-            surface.setSurfaceSize(width, height);
-            surface.getContext("2d");
+            surface.getContext("2d", { surfaceSize: { width, height } });
         }
 
         return surface.toDataURL();

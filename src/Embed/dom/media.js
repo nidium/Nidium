@@ -417,8 +417,7 @@ function open(media, url) {
                 /* What the video draws on : it gets the size of the video once it's known */
                 const surface = new NativeCanvas(2, 2);
 
-                surface.setSurfaceSize(2, 2);
-                surface.getContext("2d");
+                surface.getContext("2d", { surfaceSize: { width: 2, height: 2 } });
                 player = new NativeVideo(surface);
                 media.surface = surface;
             }

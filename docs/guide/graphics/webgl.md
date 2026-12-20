@@ -119,9 +119,9 @@ layout resizes it, it gets a new, empty buffer, and nidium sets the viewport for
   covers it on any display. The default viewport is already right: leave it alone unless you need another one.
   Passing the size in device pixels draws twice too big.
 - `gl.scissor()`, `gl.getParameter(gl.VIEWPORT)`, `gl.readPixels()` and `gl_FragCoord` are in **pixels**.
-- `canvas.setSurfaceSize(w, h)` before the first `getContext()` gives the canvas a buffer of exactly `w` by `h`
-  pixels that the layout leaves alone and the frame stretches to the canvas. Its units are then pixels
-  everywhere (`viewport()` included).
+- `canvas.getContext("webgl", { surfaceSize: { width: w, height: h } })` gives the canvas a buffer of exactly
+  `w` by `h` pixels that the layout leaves alone and the frame stretches to the canvas. Its units are then
+  pixels everywhere (`viewport()` included). `canvas.setSurfaceSize(w, h)` gives it another size later.
 
 **A DOM `<canvas>`** is the canvas of the web: the `width` and `height` attributes (300 by 150 by default) are
 the pixels of the buffer, stretched to the CSS box. For a sharp picture on a display with a ratio of 2, make

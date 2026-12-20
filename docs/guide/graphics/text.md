@@ -41,8 +41,7 @@ p.pop();
 p.text(" \u{1F44B}, this line wraps when the canvas is narrow.");
 
 const canvas = new Canvas(300, 100);
-canvas.ownSurface = false;              // repainted as a whole: no texture needed
-const ctx = canvas.getContext("2d");
+const ctx = canvas.getContext("2d", { record: true });  // repainted as a whole: no texture needed
 canvas.addEventListener("paint", () => {
     ctx.clearRect(0, 0, 300, 100);
     p.layout(300);                      // lines for this width (returns their height)
@@ -178,11 +177,10 @@ the paragraph's (for `alignItems: "baseline"`). `setMeasure(null)` gives the siz
 
 ```js
 const label = new Canvas();          // no size: the text gives it
-label.ownSurface = false;
+const ctx = label.getContext("2d", { record: true });
 label.setMeasure(p);
 column.add(label);
 label.addEventListener("paint", () => {
-    const ctx = label.getContext("2d");
     ctx.clearRect(0, 0, label.layoutWidth, label.layoutHeight);
     p.layout(label.layoutWidth);
     ctx.drawParagraph(p, 0, 0);

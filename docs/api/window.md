@@ -57,7 +57,7 @@ readonly devicePixelRatio: number
 
 How many pixels of the display a point is: 2 on a Retina display.
 
-See also: [`Canvas.setSurfaceSize()`](canvas.md#setsurfacesize)
+See also: [`Canvas.getContext()`](canvas.md#getcontext)
 
 ### innerHeight
 

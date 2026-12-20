@@ -2,7 +2,7 @@
 //        | idle (static, and no script running : measures what an application at rest costs)
 const arg = (name, def) => { const a = process.argv.find(v => v.startsWith("--" + name + "=")); return a ? a.split("=")[1] : def; };
 const N = parseInt(arg("n", "200")), mode = arg("mode", "static"), size = parseInt(arg("size", "40"));
-// --surface=0 : the canvases record what is drawn instead of having a surface (canvas.ownSurface)
+// --surface=0 : the canvases record what is drawn instead of having a surface (getContext("2d", { record: true }))
 const ownSurface = arg("surface", "1") != "0";
 window.addEventListener("ready", () => {
     // --secs=N : quit after N seconds (run.sh uses it)
@@ -16,8 +16,7 @@ window.addEventListener("ready", () => {
         c.left = (i % cols) * (size + 2);
         c.top = (Math.floor(i / cols) * (size + 2)) % 560;
         document.canvas.add(c);
-        c.ownSurface = ownSurface;
-        const ctx = c.getContext("2d");
+        const ctx = c.getContext("2d", { record: !ownSurface });
         ctx.fillStyle = `hsl(${(i * 7) % 360}, 70, 55)`;
         ctx.fillRect(0, 0, size, size);
         items.push([c, ctx, c.left]);

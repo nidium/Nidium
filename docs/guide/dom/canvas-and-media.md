@@ -48,7 +48,10 @@ ctx.fillRect(10, 10, 100, 50);
   viewport isn't touched (call `gl.viewport()` yourself).
 - **`autosize`** (an attribute of nidium; `canvas.autoSize`), read when the first context is made: the bitmap
   is the box instead, in pixels of the display, a unit is a point, and it follows the box. The element gets a
-  `resize` event when the box changes size; what was drawn has to be drawn again then.
+  `resize` event when the box changes size; what was drawn has to be drawn again then. Such a canvas, when
+  it's drawn again as a whole each time, can have a 2D context that records instead of a texture:
+  `getContext("2d", { record: true })` ([Canvas and 2D](../graphics/canvas.md#surfaces-and-records-what-a-canvas-costs)).
+  A bitmap of `width` by `height` pixels always has a surface.
 
 - **`canvas.backgroundEffect`** (an addition of nidium): what is drawn behind it, in its box or around it: the page
   blurred, a shader ([Canvas and 2D](../graphics/canvas.md#background-effects-blur-filters-shaders)). It shows once
