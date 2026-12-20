@@ -5,17 +5,18 @@ description: "JavaScript applications with their own window and their own GPU re
 
 # Introduction
 
-nidium started in 2012 with the simple goal to runs UI application written in JavaScript, without a browser. It opens its own window and draws it with **its own
+nidium started in 2012 with the simple goal to run UI applications written in JavaScript, without a browser. It opens its own window and draws it with **its own
 rendering engine**, on the GPU. There is no webview, and no widget of the system.
 
-That engine was **built from scratch**, not cut out of a browser. Nidium didn't start from an existing browser engine. 
+That engine was **built from scratch**, not cut out of a browser. Nidium didn't start from an existing browser engine.
 
 You write applications as you would for the web: HTML, CSS and modern JavaScript, with React, Vue or the framework of your choice. You
 also have what a browser doesn't give: the layers the DOM itself is made with, files, sockets, threads, [native
 libraries](../native/write-native-code.md) and much more.
 
 An application is a directory with an `.nml` file, which says what its window, its scripts and its layout are, and
-nidium is the program that runs it.
+nidium is the program that runs it. You can then export your application as a desktop or a
+[mobile](ios.md) application.
 
 ## Below the DOM
 
@@ -38,29 +39,18 @@ write your own framework: nothing the DOM does is reserved to it.
 
 There is no browser under your application: no page, no tabs, nothing that runs because the web needs it. One process
 starts, and shows your window. It matters most where there is the least to spend, on a phone or on a small board:
-memory, a processor that heats, a battery. The same small application, in nidium and in Electron, on the same Mac:
-
-| | nidium | Electron 45 |
-|---|---|---|
-| From the launch to the first frame | 0.21 s | 0.26 s |
-| Memory | 45 MB | 80 MB |
-| Processes | 1 | 4 |
-| Size, without the application | 100 MB | 250 MB |
+memory, a processor that heats, a battery.
 
 But what counts most is what you can decide. A browser chooses for you what becomes a layer, what is kept in memory and
 what is drawn again. Here it's yours: what is recorded and what is a texture, what is drawn at each frame, what goes to
 another thread or to [native code](../native/write-native-code.md). The window is only drawn when something changed, and
 on macOS only the parts that did.
 
-The work follows what changes. In a page of a thousand elements where one moves at each frame, nidium uses 8.5% of a
-core and Chrome 22%: it styles that element, and draws that part of the window. The styles are computed by Stylo,
+The work follows what changes. In a page of a thousand elements where one moves at each frame, at 120 frames a
+second, nidium uses about 17% of a core and Chrome about 45%: it styles that element, and draws that part of the
+window. The styles are computed by Stylo,
 the engine of Firefox, the layout, the text and the painting are native too, and none of it needs JavaScript to be
-compiled, which a phone doesn't always allow.
-
-That's why an application that uses these layers can go further than in a browser, or in what embeds one. It isn't
-automatic: the DOM itself is JavaScript, and a thousand elements that all change at each frame cost a third more
-than in Chrome. That's when you go below it. [Performance](../concepts/performance.md) has the numbers, and what to
-do with them.
+compiled, which a phone doesn't always allow. [Performance](../concepts/performance.md) has the numbers.
 
 ## What it's made of
 
@@ -68,10 +58,10 @@ Some of these libraries are the ones browsers use, taken on their own: nidium ha
 
 | | |
 |---|---|
-| JavaScript | V8 15.9, the engine of Chrome: ES modules, `import()`, top-level `await`, WebAssembly (not on iOS) |
+| JavaScript | V8, the engine of Chrome: ES modules, `import()`, top-level `await`, WebAssembly (not on iOS) |
 | 2D | Skia, on Metal (macOS) or OpenGL (Linux) |
 | 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: the implementations of Chrome |
-| Interfaces | a DOM with CSS, laid out with flexbox (Yoga), which runs React 19 and Vue 3 as npm has them |
+| Interfaces | a DOM with CSS, laid out with flexbox (Yoga), that runs React and Vue 3 unmodified |
 | Text | paragraphs shaped by HarfBuzz: any script, any direction, emojis |
 | Audio and video | FFmpeg, and an audio graph whose nodes can be written in JavaScript |
 | Network | HTTP, WebSocket and raw sockets, clients and servers, with TLS |
