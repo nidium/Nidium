@@ -1,0 +1,9 @@
+<application>
+    <meta><title>move</title><viewport>960x640</viewport></meta>
+    <assets><script type="module" src="move.js"></script></assets>
+    <layout>
+        <link rel="stylesheet" href="move.css"/>
+        <div id="root"></div>
+        <div id="out"></div>
+    </layout>
+</application>

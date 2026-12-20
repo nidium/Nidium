@@ -24,6 +24,11 @@ after a change, on the same machine: the numbers mean nothing alone.
 `weight/` is another application: what a canvas weighs, in time and in memory, with or without a context
 (its `main.js` says how it's run).
 
+`move/` is a page of the DOM whose elements move at each frame, the same files in nidium (`index.nml`) and in a
+browser (`index.html`, served over HTTP): what "Compared with a browser" in `docs/guide/concepts/performance.md`
+measures (`move.js` says how). Compare at the refresh rate of the display, each with its window shown: Chrome
+headless draws 60 frames a second whatever the display.
+
 `list/` is a long list that scrolls (rows of 400x40, 20 in sight), its rows painted in a context that records or
 on a surface (its `main.js` says how it's run): what is painted again when rows come back, what a frame costs
 (`NIDIUM_NATIVE_PROFILE=5`) and what memory the process keeps (`footprint -p <pid>` while it runs).

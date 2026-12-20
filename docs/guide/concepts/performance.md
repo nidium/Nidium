@@ -60,23 +60,25 @@ in it:
 | Processes | 1 | 4 |
 | Size, without the application | 100 MB | 250 MB |
 
-A page of 1,000 elements, the same file in nidium and in Chrome 159, at 60 frames a second. The numbers are the
-processor time of every process of each, as a part of one core, over 10 seconds. Neither shows its window
-(Chrome is headless, the window of nidium is hidden): the frames are made, what the system does to show them
-isn't counted.
+A page of 1,000 elements, the same file in nidium and in Chrome 159, each in its window on the 120 Hz display. The
+numbers are the processor time of every process of each, as a part of one core, over 10 seconds, and how many
+frames a second each draws (the display shows 120).
 
 | | nidium | Chrome |
 |---|---|---|
-| Nothing changes | under 1% | under 1% |
-| One element moves at each frame | 8.5% | 22% |
-| The 1,000 elements move at each frame | 45% | 34% |
+| Nothing changes | about 1% | 0.5% |
+| One element moves at each frame | 16 to 19%, 120 frames a second | 44 to 46%, 120 frames a second |
+| The 1,000 elements move at each frame | 58 to 64%, 120 frames a second | 57 to 60%, 120 frames a second |
+| 5,000 elements move at each frame | 100%, 58 frames a second | 117%, 120 frames a second |
 
 What an application does most of the time is the second line: something changes somewhere. nidium then styles one
 element, lays out, and draws the part of the window that changed, in the process that ran the script. A browser
 goes through its whole pipeline, between several processes, for any change.
 
-The third line is where a browser is ahead: its DOM is native code, the one of nidium is JavaScript over native
-nodes, and each element that changes is told twice. That's where you leave the DOM. The same 1,000 elements as
+When everything changes at each frame, a browser is ahead: its DOM is native code, the one of nidium is JavaScript
+over native nodes, each element that changes is told twice, and the whole frame is made on one thread, where Chrome
+spreads it over several processes. 1,000 elements cost the same in both; 5,000 take nidium about 17 ms a frame,
+half the refresh of the display. That's where you leave the DOM. The same 1,000 elements as
 nodes of a [display tree](../graphics/display.md) take 0.8 ms of script per frame, and 5,000 take 1.6 ms. Drawn
 by one canvas they are one element, and cost what you draw.
 
@@ -137,11 +139,11 @@ tests/bench/run.sh --n=1000 --mode=paint --surface=0   # recorded canvases
 
 | Situation | Cost |
 |---|---|
-| 1,000 elements moved every frame with `el.style.left/top` | 1.4 ms of script per frame; 60 fps, 45% of a core in all |
-| 5,000 elements moved every frame | 3.3 ms of script; a frame takes 18 ms: just under 60 fps |
-| The class of 5,000 elements changed every frame (another background) | 1.2 ms of script; 60 fps |
-| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 4.7 ms of script, 17 ms until the frame is shown at 60 Hz (Chrome: 1.4 ms and 26 ms) |
-| Creating 10,000 rows | 41 ms of script, 133 ms until the frame (Chrome: 10 ms and 95 ms) |
+| 1,000 elements moved every frame with `el.style.left/top` | 0.4 ms of script, a frame of 4 to 5 ms: 120 fps, 58 to 64% of a core in all |
+| 5,000 elements moved every frame | 1.5 ms of script; a frame takes about 17 ms: 58 fps |
+| The class of 5,000 elements changed every frame (another background) | 1.5 ms of script; 62 fps |
+| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 3.5 ms of script, 18.5 ms until the frame is shown (Chrome: 1.2 ms and 17 ms) |
+| Creating 10,000 rows | 27 ms of script, 126 ms until the frame (Chrome: 11 ms and 96 ms) |
 | One step of a window resize on a long text (421 paragraphs, 20,000 words) | 2 ms when the column keeps its width, 6 ms when lines are broken again |
 
 Styles are computed by Stylo, the style engine of Firefox, in native code, and nidium makes the boxes from what

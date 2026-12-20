@@ -21,3 +21,8 @@ whole and verbatim. A change to one goes to the other. They were checked by runn
 reading the window with `document.getScreenData()` (a window resized with `window.setSize()`, a row clicked,
 the list scrolled with `window.scrollWheel()`): the three levels give the same pixels. `examples/contacts`, a
 larger application at the three levels, is only named at the end of the first page.
+
+The numbers compared with Chrome (`docs/guide/concepts/performance.md`, `docs/guide/dom/performance.md`) are at the
+refresh rate of the display the pages name, 120 Hz, nidium and Chrome each with its window shown
+(`tests/bench/move`, `tests/dom/apps/rows`; measured again 2026-12-20). Chrome headless can't be used for it: it
+draws 60 frames a second whatever the display, which is why the first numbers, of 2026-12-17, were at 60 Hz.

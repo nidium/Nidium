@@ -1,0 +1,6 @@
+body { margin: 0 }
+#root { position: absolute; left: 0; top: 0; width: 960px; height: 640px; overflow: hidden }
+.dot { position: absolute; width: 10px; height: 10px; border-radius: 3px }
+.a { background: rgb(66, 135, 245) }
+.b { background: rgb(245, 120, 66) }
+#out { position: absolute; left: 0; bottom: 0; font: 12px monospace }
