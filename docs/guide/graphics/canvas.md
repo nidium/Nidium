@@ -178,7 +178,8 @@ Canvases are event targets: `addEventListener(name, fn)` (alias `on`), `removeEv
 
 | Event | When | Fields |
 |---|---|---|
-| `paint` | During a frame, before the canvas is drawn, when it needs painting: the first time it's displayed, after its size changed, after `requestPaint()`. Never while hidden or clipped out. | |
+| `paint` | During a frame, before the canvas is drawn, when it needs painting: the first time it's displayed, after its size changed, after `requestPaint()`, when it shows again after `contextlost`. Never while hidden or clipped out. | |
+| `contextlost` | Its surface was given to another canvas (see [Long lists](#long-lists)): `getContext()` makes a new context, and `load` and `paint` come again when it shows. | |
 | `resize` | During a frame, when the layout gave it another size (the 2D context was resized, its content kept). | |
 | `load` | The first time the canvas is in a visible place of a frame. | |
 | `mount` | When `add()` puts it in a parent (synchronous). There is no `unmount`. | |
@@ -278,7 +279,8 @@ Other costs to know:
 
 - **Records that are expensive to replay are cached.** A record that contains a path that isn't a
   rectangle or an oval, or a shadow, and didn't change for 3 frames, is drawn once into a texture, kept
-  until the canvas is drawn again.
+  until the canvas is drawn again or isn't displayed for 3 frames. When it shows again, the texture is
+  drawn again from the record, without a `paint` event.
 - **Translucent records.** A recorded canvas with `opacity < 1` that draws one shape (a rect, a rounded
   rect, a path) is replayed with the opacity in its paints. One that draws several shapes, or a
   paragraph, is drawn in a layer: about 20 µs per canvas per frame. 1,000 translucent discs that move,
@@ -287,9 +289,26 @@ Other costs to know:
   multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
   multisampled (8 samples, about 40 bytes per pixel) for good.
 - **Surfaces are reused.** The surface of a destroyed canvas is given to the next canvas of the same size,
-  or released after 1 to 2 s.
+  or released after 1 to 2 s. So is the surface of a canvas that wasn't displayed for 3 frames, when another
+  canvas of the same size needs one: that canvas gets `contextlost`, then `paint` when it shows again.
 - **A canvas without context costs nothing to draw**: it's laid out and gets events, but isn't composed.
   Only call `getContext()` on canvases that draw something.
+
+### Long lists
+
+In a list that scrolls, rows come into sight and leave all the time. Paint each row in its `paint` listener
+and make its context there, so a row that is never displayed has none:
+
+- **With records** (`getContext("2d", { record: true })`), a row is painted once. When it comes back, its
+  record is drawn again by nidium, without JS. A row that is expensive to draw is kept in a texture while it's
+  displayed, and the texture is given back when it leaves.
+- **With surfaces**, the rows that left give theirs to the rows that come: each row that comes is painted
+  again, and has to make a new context after `contextlost`.
+
+Measured with `tests/bench/list` (rows of 400 × 40 with a shadow, a gradient, paths and two lines of text,
+20 in sight, scrolled at 120 Hz on an Apple M5 Max): 300 rows scrolled up and down take 0.42 ms per frame with
+records and no JS once every row was painted, 0.51 ms with surfaces and 60 paints a second. Both keep the
+memory of the rows in sight, plus about 18 KB per row painted for the records.
 
 What the frame does with all this (frames only when something changed, frames that draw nothing new are
 skipped, partial redraw on macOS) is in [How nidium is designed](../concepts/architecture.md) and

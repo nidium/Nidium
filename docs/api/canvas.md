@@ -484,7 +484,7 @@ Whether the 2D context of the canvas has a surface of its own.
 
 A canvas keeps what is drawn on it in a surface, a texture in the memory of the GPU: it can be drawn bit by bit, read, and it's displayed at each frame without being drawn again.
 
-A context made with `record: true` (see `getContext()`) has no surface: what is drawn is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and drawn again as a whole when it changes (the boxes of the standard DOM do that). A record that is expensive to draw (paths, shadows) and doesn't change is kept as an image until it does.
+A context made with `record: true` (see `getContext()`) has no surface: what is drawn is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and drawn again as a whole when it changes (the boxes of the standard DOM do that). A record that is expensive to draw (paths, shadows) and doesn't change is kept as an image until it does, or until the canvas isn't displayed anymore; it's drawn again from the record, without a `paint` event, when the canvas shows again.
 
 Such a canvas gets a surface, for good, when it needs its pixels: `getImageData()`, `putImageData()`, `clearRect()` of a part of it, a `globalCompositeOperation` other than `source-over`, a shader, or when it's drawn frame after frame without being cleared. Reading the property tells if the canvas has one.
 
@@ -1339,6 +1339,27 @@ Callback for change events.
 
 Change event are fired when the size of the canvas is updated.
 
+### contextlost
+
+```ts
+addEventListener("contextlost", () => void)
+```
+
+Event fired when the 2D context of the canvas lost its surface: a canvas with a surface that wasn't displayed for a few frames (scrolled out, hidden) gives it to the next canvas of the same size that needs one. Its context is gone: `getContext()` makes a new one, and the canvas gets `load` and `paint` again when it's displayed. A context that records (`getContext("2d", { record: true })`) never loses anything.
+
+```js
+const row = new Canvas({ layout: { height: 40 } });
+let ctx = null;
+
+row.addEventListener("paint", () => {
+    ctx = ctx || row.getContext("2d");
+    ctx.fillStyle = "#eee";
+    ctx.fillRect(0, 0, row.layoutWidth, 40);
+});
+// Its surface went to another row : a new context at the next paint
+row.addEventListener("contextlost", () => { ctx = null; });
+```
+
 ### dblclick
 
 ```ts
@@ -1592,7 +1613,7 @@ Event fired when the mouse wheel is activated onto a canvas.
 addEventListener("paint", () => void)
 ```
 
-Event fired during a frame, before the canvas is drawn, when it has to be painted: the first time it's displayed, after its size changed and after `requestPaint()`.
+Event fired during a frame, before the canvas is drawn, when it has to be painted: the first time it's displayed, after its size changed, after `requestPaint()`, and when it's displayed again after `contextlost`.
 
 ### resize
 

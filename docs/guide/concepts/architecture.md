@@ -113,7 +113,7 @@ A 2D canvas is drawn in one of two ways:
 - **Recorded** (`getContext("2d", { record: true })`, and every element of the DOM): what you draw is recorded as
   a list of commands (an `SkPicture`) and played on the window at each frame where it's needed. Repainting costs
   no render pass and no memory for pixels. A record that is expensive to replay (paths, shadows) and didn't
-  change for 3 frames is cached in a texture automatically.
+  change for 3 frames is cached in a texture automatically, given back when the canvas isn't displayed anymore.
 
 A recorded canvas gets a surface for good when it needs real pixels: reading or writing pixels
 (`getImageData()`, `putImageData()`), `clearRect()` on part of it, a blend mode other than source-over, a shader,
