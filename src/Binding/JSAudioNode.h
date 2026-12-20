@@ -219,6 +219,7 @@ protected:
 
 // {{{ JSAudioNodeCustomBase
 class JSAudioNodeThreaded;
+class JSAudioNodeBuffers;
 class JSAudioNodeCustomBase : public JSAudioNode, virtual public Core::Messages
 {
 public:
@@ -270,6 +271,8 @@ protected:
 private:
     JSTransferableFunction *m_TransferableFuncs[END_FN];
     JSAudioNodeThreaded *m_ThreadedNode = nullptr;
+    /* Audio thread : the object given to the processor, made at the first block */
+    JSAudioNodeBuffers *m_Buffers = nullptr;
 };
 // }}}
 
@@ -484,10 +487,15 @@ public:
     }
 
     JSAudioNodeBuffers(JSAudioContext *cx,
-                       float **data,
                        JSAudioNodeCustomBase *node,
                        AV::AudioParameters *params);
 
+    /*
+        The channels of a block, copied in the arrays of |data| for the
+        processor. They are the same arrays from a block to the next : a
+        processor copies what it keeps.
+    */
+    void load(float **framesData);
     float *getBuffer(unsigned int idx);
     // Return the number of frame
     unsigned int getCount()
@@ -503,12 +511,17 @@ public:
     NIDIUM_DECL_JSTRACER()
     {
         m_DataArray.trace(trc);
+        m_OwnArrays.trace(trc);
     }
 
 private:
     unsigned int m_Count = 0;
     unsigned int m_Size  = 0;
     JSHeap<v8::Object> m_DataArray;
+    /* The arrays the node made, put back in |data| where a processor replaced one */
+    JSHeap<v8::Object> m_OwnArrays;
+    /* Their memory, written at each block */
+    std::vector<std::shared_ptr<v8::BackingStore>> m_Stores;
 };
 // }}}
 

@@ -281,10 +281,20 @@ void JSAudioNodeCustomBase::Processor(const struct NodeEvent *ev)
 
     jsNode->initThreadedNode();
 
-    // XXX : We should re-use the same JSObject each time
-    JSAudioNodeBuffers *buffers
-        = new JSAudioNodeBuffers(audioContext, ev->data, jsNode,
-                                 audioContext->m_Audio->m_OutputParameters);
+    /*
+        The object and its arrays are made once, and each block is copied in
+        them. Until 2026-12-20 an object, an array and an ArrayBuffer per
+        channel were made at each block : a call took 41 us, 29 since (4
+        custom-source and 4 custom nodes, 2 channels, JS included, Mac)
+    */
+    if (!jsNode->m_Buffers) {
+        jsNode->m_Buffers = new JSAudioNodeBuffers(
+            audioContext, jsNode, audioContext->m_Audio->m_OutputParameters);
+    }
+
+    JSAudioNodeBuffers *buffers = jsNode->m_Buffers;
+
+    buffers->load(ev->data);
 
     v8::Local<v8::Object> obj = buffers->getJSObject();
     v8::Local<v8::Object> threadedNodeObj = jsNode->m_ThreadedNode->getJSObject();
@@ -345,6 +355,8 @@ void JSAudioNodeCustomBase::ShutdownCallback(AudioNode *nnode, void *custom)
     JSAudioNodeCustomBase *node = static_cast<JSAudioNodeCustomBase *>(custom);
 
     delete node->m_ThreadedNode;
+    delete node->m_Buffers;
+    node->m_Buffers = nullptr;
 
     for (int i = 0; i < END_FN; i++) {
         delete node->m_TransferableFuncs[i];
@@ -372,7 +384,6 @@ v8::Local<v8::Object> JSAudioNodeCustomBase::getThreadedObject()
 
 // {{{ JSAudioNodeBuffers
 JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
-                                       float **framesData,
                                        JSAudioNodeCustomBase *jsNode,
                                        AudioParameters *params)
 {
@@ -391,14 +402,30 @@ JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
 
     m_DataArray.set(cx, frames);
 
-    for (unsigned int i = 0; i < m_Count; i++) {
-        // TODO : Avoid memcpy (custom allocator for AudioNode?)
-        v8::Local<v8::Object> arrBuff = JSUtils::NewArrayBufferWithCopiedContents(cx, m_Size, framesData[i]);
+    v8::Local<v8::Object> own = JSUtils::NewArray(cx, 0);
 
-        v8::Local<v8::Object> arr = v8::Float32Array::New(
-            arrBuff.As<v8::ArrayBuffer>(), 0, m_Size / sizeof(float));
+    m_OwnArrays.set(cx, own);
+
+    for (unsigned int i = 0; i < m_Count; i++) {
+        v8::Local<v8::ArrayBuffer> arrBuff;
+
+        if (!v8::ArrayBuffer::MaybeNew(
+                 cx, m_Size,
+                 v8::BackingStoreInitializationMode::kZeroInitialized)
+                 .ToLocal(&arrBuff)) {
+            JSUtils::ReportOutOfMemory(cx);
+            m_Stores.clear();
+            m_Count = 0;
+            break;
+        }
+
+        m_Stores.push_back(arrBuff->GetBackingStore());
+
+        v8::Local<v8::Object> arr
+            = v8::Float32Array::New(arrBuff, 0, m_Size / sizeof(float));
 
         JSUtils::DefineElement(cx, frames, i, arr);
+        JSUtils::DefineElement(cx, own, i, arr);
     }
 
     v8::Local<v8::Value> vFrames = frames;
@@ -408,6 +435,47 @@ JSAudioNodeBuffers::JSAudioNodeBuffers(JSAudioContext *audioCtx,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE);
     JSUtils::DefineProperty(cx, obj, "size", vSize,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE);
+
+    /* Until the node shuts down (ShutdownCallback()) */
+    this->root();
+}
+
+void JSAudioNodeBuffers::load(float **framesData)
+{
+    for (unsigned int i = 0; i < m_Count; i++) {
+        memcpy(m_Stores[i]->Data(), framesData[i], m_Size);
+    }
+
+    /*
+        A processor that replaced an array of |data|, or changed its length,
+        gets the arrays of the node again : the block is in them
+    */
+    v8::Isolate *cx            = this->getJSContext();
+    v8::Local<v8::Context> ctx = cx->GetCurrentContext();
+    v8::Local<v8::Object> data = m_DataArray.get(cx);
+    v8::Local<v8::Object> own  = m_OwnArrays.get(cx);
+
+    if (data.IsEmpty() || own.IsEmpty()) {
+        return;
+    }
+
+    if (data->IsArray() && data.As<v8::Array>()->Length() != m_Count) {
+        NIDIUM_JS_QUIET(cx, JSUtils::SetProperty(cx, data, "length",
+                                                 v8::Number::New(cx, m_Count)));
+    }
+
+    for (unsigned int i = 0; i < m_Count; i++) {
+        v8::Local<v8::Value> mine, current;
+
+        if (!own->Get(ctx, i).ToLocal(&mine)) {
+            continue;
+        }
+
+        if (!data->Get(ctx, i).ToLocal(&current)
+            || !current->StrictEquals(mine)) {
+            JSUtils::DefineElement(cx, data, i, mine);
+        }
+    }
 }
 
 /*

@@ -280,7 +280,9 @@ The functions:
   `Float32Array`, one per channel (as many as the larger of the input and output counts), each of `frames.size`
   samples. For a `custom` node they hold the sum of what is wired to its inputs; change them in place and they go
   to its outputs. You can also replace `frames.data[i]` with another `Float32Array` of at least `frames.size`
-  samples. `assignProcessor(null)` removes the processor (a `custom` node then lets the sound through).
+  samples; at the next block `frames.data` has the node's arrays again. `frames` and its arrays are the same
+  objects from a block to the next, nothing is allocated for a block: copy what you keep past the call
+  (`array.slice()`). `assignProcessor(null)` removes the processor (a `custom` node then lets the sound through).
 - `assignInit(fn)`: `fn(scope)` runs once on the audio thread, when the node is first set up there. Call it
   before `set()`, `play()` or a processor runs: given after that, it never runs.
 - `assignSetter(fn)`: `fn(key, value, scope)` runs on the audio thread for each key given to `set()`.

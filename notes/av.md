@@ -174,6 +174,11 @@ The JS of the `custom` and `custom-source` nodes runs on the queue thread, in a 
 (`JSAudioContext::createContext()`) that has the standard classes, `console` and `ctypes`: a node can ask a
 native library for its samples at each block (how `~/dev/nidium-demo/onde-vue` plays what a library decodes),
 `AV/Graph.js` has a test of it.
+The object given to a processor (`AudioNodeFrame`, `JSAudioNodeBuffers`) and its arrays are made at the
+first block and kept by the node until it shuts down (`m_Buffers`, rooted): each block is copied in their
+memory (`load()`), and an array of `data` the processor replaced, or a `data` it shortened, gets the node's
+arrays back. Until 2026-12-20 they were made at each block, on the audio thread: 41 us per call, 29 since
+(4 `custom-source` and 4 `custom` nodes, 2 channels, JS included, Mac).
 
 ## The other output
 

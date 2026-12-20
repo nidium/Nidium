@@ -169,6 +169,8 @@ assignProcessor(processor: (frame: {
 
 Assign to the node a function to be called when the node needs to process audio data.
 
+`frame` and its arrays are the same objects from one call to the next (nothing is allocated for a block): copy what you keep after the call. An array of `data` replaced by the processor is the node's again at the next call.
+
 This can be used to fill the audio buffers of the node to generate sound. This callback runs is another thread than the main nidium UI. If you need to pass Variables you must explicitly set them with `AudioNode.set`.
 
 - `processor`: Callback function for generating sound

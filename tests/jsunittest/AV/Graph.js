@@ -247,6 +247,71 @@ Tests.registerAsync("Graph : a feedback loop is played", function(next) {
 }, 5000);
 
 /*
+    The arrays of a block are the ones of the node, made once (2026-12-20):
+    the same from a block to the next, and a processor that replaces one of them (`frames.data[0] = mine`)
+    gets the block in the array of the node at the next call.
+*/
+Tests.registerAsync("Graph : the arrays of a block are the node's, replaced ones too", function(next) {
+    var dsp = Audio.getContext();
+    var source = dsp.createNode("custom-source", 0, 2);
+    var node = dsp.createNode("custom", 2, 2);
+    var mute = dsp.createNode("gain", 2, 2);
+    var target = dsp.createNode("target", 2, 0);
+    var seen = null;
+
+    for (var i = 0; i < 2; i++) {
+        dsp.connect(source.output[i], node.input[i]);
+        dsp.connect(node.output[i], mute.input[i]);
+        dsp.connect(mute.output[i], target.input[i]);
+    }
+
+    mute.set("gain", 0);
+
+    source.assignProcessor(function(frames, scope) {
+        for (var c = 0; c < 2; c++) {
+            for (var i = 0; i < frames.size; i++) frames.data[c][i] = 0.25;
+        }
+    });
+
+    node.assignProcessor(function(frames, scope) {
+        var n = this.n = (this.n || 0) + 1;
+
+        if (n == 1) {
+            this.right = frames.data[1];
+        } else if (n == 2) {
+            this.mine = new Float32Array(frames.size).fill(9);
+            frames.data[0] = this.mine;
+            frames.data.length = 1;
+        } else if (!this.report) {
+            // After the replacement: the input, in the array of the node
+            this.report = { first: frames.data[0][0], length: frames.data.length,
+                            same: frames.data[0] === this.mine, right: frames.data[1] === this.right };
+            this.send(this.report);
+        }
+    });
+
+    node.addEventListener("message", function(msg) {
+        seen = msg.data;
+    });
+
+    source.play();
+
+    setTimeout(function() {
+        source.stop();
+        source.assignProcessor(null);
+        node.assignProcessor(null);
+
+        Assert(seen !== null, "The processor said nothing");
+        Assert.equal(seen.first, 0.25, "The input of the block, not the array that was put there");
+        Assert.equal(seen.length, 2, "The channels of the node");
+        Assert(!seen.same, "The array of the node");
+        Assert(seen.right, "The same array from a block to the next");
+
+        next();
+    }, 400);
+}, 5000);
+
+/*
     A click on each channel, at different times, through a delay node : each one comes back on its
     channel, 100 ms later. (The two channels used to share one delay line.)
 */
