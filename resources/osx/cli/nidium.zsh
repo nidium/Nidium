@@ -484,10 +484,10 @@ cmd_init() {
         <viewport>800x600</viewport>
     </meta>
     <assets>
-        <style src="style.css"/>
         <script type="module" src="main.js"></script>
     </assets>
     <layout>
+        <link rel="stylesheet" href="style.css"/>
         <main>
             <h1>$xml_name</h1>
             <p id="count">Clicked 0 times</p>

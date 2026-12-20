@@ -709,6 +709,19 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
         xml_attribute<> *src = NULL;
         Assets::Item *item   = NULL;
 
+        if (child->type() != node_element) {
+            continue;
+        }
+
+        /* Only scripts are loaded : the stylesheets of a document are in its <layout> */
+        if (child->name_size() != 6 || strncasecmp(child->name(), "script", 6) != 0) {
+            ndm_logf(NDM_LOG_ERROR, "NML",
+                     "<%.*s> in <assets> is ignored: only <script> goes there; a stylesheet is a "
+                     "<link rel=\"stylesheet\" href=\"...\"/> or a <style> in <layout>",
+                     static_cast<int>(child->name_size()), child->name());
+            continue;
+        }
+
         if ((src = child->first_attribute("src"))) {
             item = new Assets::Item(src->value(), Assets::Item::ITEM_UNKNOWN,
                                     m_Net);
@@ -742,13 +755,10 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
 
         item->setTagName(child->name());
 
-        if (!strncasecmp(child->name(), CONST_STR_LEN("script"))) {
-            xml_attribute<> *type = child->first_attribute("type");
+        xml_attribute<> *type = child->first_attribute("type");
 
-            item->m_FileType = Assets::Item::ITEM_SCRIPT;
-            item->m_IsModule = type && strcasecmp(type->value(), "module") == 0;
-        }
-        // ndm_logf(NDM_LOG_DEBUG, "NML", "Node : %s", child->name());
+        item->m_FileType = Assets::Item::ITEM_SCRIPT;
+        item->m_IsModule = type && strcasecmp(type->value(), "module") == 0;
     }
 
     return NIDIUM_XML_OK;

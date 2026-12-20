@@ -60,7 +60,8 @@ import DB from "DB";
 const db = new DB("private://test");
 const runs = (db.get("runs") || 0) + 1;
 db.set("runs", runs);
-console.log("RESULT runs=" + runs + " dom=" + (typeof document.getElementById));
+console.log("RESULT runs=" + runs + " dom=" + (typeof document.getElementById)
+            + " css=" + getComputedStyle(document.querySelector("main")).display);
 setTimeout(() => process.exit(0), 50);
 EOF
 sips -s format png -z 1024 1024 "$BUNDLE/Contents/Resources/nidium.icns" --out app/icon.png >/dev/null 2>&1
@@ -92,7 +93,7 @@ check "build refuses an application that is there" zsh -c "! '$NIDIUM' build app
 # {{{ The application runs on its own
 OUT1="$("$APP/Contents/MacOS/CLI Test" -ApplePersistenceIgnoreState YES 2>&1)"
 OUT2="$("$APP/Contents/MacOS/CLI Test" help -ApplePersistenceIgnoreState YES 2>&1)"
-check "it runs its own NML, with the DOM" zsh -c "print -r -- '$OUT1' | grep -q 'RESULT runs=1 dom=function'"
+check "it runs its own NML, with the DOM" zsh -c "print -r -- '$OUT1' | grep -q 'RESULT runs=1 dom=function css=flex'"
 check "its data is kept (Application Support), a command is its argument" \
     zsh -c "print -r -- '$OUT2' | grep -q 'RESULT runs=2'"
 check "its data directory" test -d "$DATA"

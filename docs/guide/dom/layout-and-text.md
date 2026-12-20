@@ -216,6 +216,28 @@ So read sizes in a `requestAnimationFrame()` callback after the element was adde
 before its layout: wait two frames to be sure), and lay things out with flexbox rather than with measured
 numbers.
 
+Where an element is in the window, for a slider or a handle that follows the pointer: at `pointerdown` on it,
+`event.clientX - event.offsetX` is the left of its inside (and `clientY - offsetY` the top). Keep it, and follow
+the next moves on `document` (see [dragging](nodes-and-events.md)). `offsetX` is from the target, the innermost
+element under the pointer: a thumb inside the track is a target of its own, so make it a sibling that comes after
+the track (it is then drawn over it), or only start when `down.target === track`:
+
+```js
+track.addEventListener("pointerdown", (down) => {
+    const left = down.clientX - down.offsetX;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const follow = (event) => {
+        const value = Math.min(1, Math.max(0, (event.clientX - left) / track.clientWidth));
+        thumb.style.left = `${value * 100}%`;
+    };
+
+    follow(down);
+    document.addEventListener("pointermove", follow, { signal });
+    document.addEventListener("pointerup", () => controller.abort(), { signal });
+});
+```
+
 ## Pitfalls
 
 - `display: grid` lays out as a column, `float` does nothing, tables are rows of equal cells.

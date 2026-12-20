@@ -87,7 +87,9 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
 - `<meta>` is required. `<viewport>` is in points: on a Retina display the window has twice as many pixels.
   Give an `<identifier>` if you store anything in `private://`: without one, every such application shares the same
   directory.
-- `<assets>` lists the scripts. A `type="module"` script is an ES module (it can `import`) and is deferred, as in
+- `<assets>` lists the scripts, and only them: anything else there (a `<style src>`, a `<link>`) is ignored, with
+  an error in the console. Stylesheets are a `<link rel="stylesheet" href="..."/>` or a `<style>` in `<layout>`,
+  as above. A `type="module"` script is an ES module (it can `import`) and is deferred, as in
   HTML: the module scripts run in order once the layout is in the document. The others are classic scripts, run in
   order at once, before the layout exists, and they **share one global scope** (two top-level `const x` in two
   scripts collide).
