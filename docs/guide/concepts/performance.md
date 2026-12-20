@@ -238,6 +238,11 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
   when JS ran. After 10 s without JS the heap is compacted.
 - GPU memory (surfaces, images, video frames) is freed when the JS object is collected: drop references to what
   you don't use, and don't churn big objects per frame.
+- What nidium keeps to draw faster has a budget, `window.cacheBudget`: the textures of the pictures, of the
+  text and of what was drawn once to be shown many times, and the pictures it decoded. 256 MB by default, 96 MB
+  on a phone. Over it, what was used the longest ago is dropped, and made again if it's shown again. A picture
+  is decoded when it's first drawn, not when it's loaded: a long page of pictures only has textures for the ones
+  it showed lately. `window.cacheUsage` tells what is kept.
 - A small application takes 45 MB (what Activity Monitor calls its memory), in one process. What adds to it is
   mostly pixels: each surface (a `<canvas>`, a picture, a video frame) is 4 bytes per pixel.
 - The executable is 67 MB stripped (macOS, with WebGL, WebGPU and the style engine).

@@ -250,7 +250,8 @@ img.src = "texture.png";
 - In WebGL 1 a texture whose size isn't a power of two is only drawn with `CLAMP_TO_EDGE` and without mipmaps.
 - In WebGL 2 a part of the picture can be uploaded with `UNPACK_ROW_LENGTH`, `UNPACK_SKIP_*` and
   `UNPACK_IMAGE_HEIGHT`.
-- Not handled: SVG images, color profiles, 16 or 10 bits per channel images, EXIF orientation. The colors of a
+- An image of SVG is uploaded at the size its document gives (its `width` and `height`).
+- Not handled: color profiles, 16 or 10 bits per channel images, EXIF orientation. The colors of a
   `<video>` uploaded this way can differ slightly from what the video shows.
 
 ## Reading what was drawn

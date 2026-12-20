@@ -86,7 +86,7 @@ document.body.append(button);
 createElementNS(namespace: string | null, name: string): Element
 ```
 
-Makes an element of another namespace. SVG elements are in the tree, but nothing of them is drawn.
+Makes an element of another namespace. An `<svg>` made this way is drawn, with what it has, as one written in the markup.
 
 ### createTextNode()
 

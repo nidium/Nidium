@@ -36,6 +36,7 @@ its `<title>`, and is resizable by the user only with `<resizable>true</resizabl
 | `left`, `top` | Position of the window on the screen. Setting one moves it. |
 | `title` | Title of the window, read and set. |
 | `devicePixelRatio` | Pixels per point of the display (2 on a Retina display, 1 on Linux). |
+| `cacheBudget` | How many bytes nidium keeps to draw faster (textures, decoded pictures): 256 MB by default, 96 MB on a phone. Over it, what was used the longest ago is dropped. `cacheUsage` is what is kept now. See [Performance](../concepts/performance.md#memory). |
 | `__nidium__` | `{ version, build, revision }`, and `gpu` (the WebGPU object, macOS). |
 
 | Method | |
@@ -243,6 +244,8 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 |---|---|
 | `NIDIUM_HIDDEN_WINDOW=1` | The window is never shown; on macOS the application has no icon and doesn't come to the front. Frames are still drawn and the window can be read back: for tests on a desktop somebody uses. `0` or empty: off. |
 | `NIDIUM_MUTE=1` | The audio output is silent (the audio graph runs as usual). `0` or empty: off. |
+| `NIDIUM_CACHE_BUDGET=<megabytes>` | Another budget for the caches than the default one (`window.cacheBudget`), to try an application with less. |
+| `NIDIUM_TRACE_MEMORY=1` | Prints, each second, the memory the system counts to the process and what the caches have of their budget (macOS and iOS). |
 | `NIDIUM_VERIFY_REDRAW` | Each partially drawn frame is compared with a full redraw; a difference prints `[redraw] MISMATCH` and counts in `getFrameStats().mismatches`. Slow; for checking. |
 | `NIDIUM_NO_PARTIAL_REDRAW` | Draws the whole window at each frame drawn (macOS). |
 | `NIDIUM_NO_FRAME_SKIP` | Draws every frame that runs, even when the picture is the same. |

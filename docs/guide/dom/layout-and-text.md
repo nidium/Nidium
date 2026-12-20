@@ -185,7 +185,7 @@ Not done: `conic-gradient()`, `repeating-*-gradient()` (drawn once), `background
 `<img>` and `url()` share one loader: each URL (relative to the directory of the application, or `http(s):`, or
 `data:`) is loaded once by the image class of nidium and shared by everything that uses it. A box waiting for an
 image is painted again when it arrives. PNG, JPEG, WebP and what the system decodes (CoreGraphics on macOS;
-libpng, libjpeg and libwebp on Linux, so no GIF there).
+libpng, libjpeg and libwebp on Linux, so no GIF there), and SVG, which stays sharp at any size.
 
 `<img>`:
 

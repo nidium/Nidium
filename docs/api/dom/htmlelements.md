@@ -99,6 +99,6 @@ A row shares its width between its cells, and that's all: columns don't line up 
 
 ## Not displayed
 
-`iframe` (`HTMLIFrameElement`: `src`, `name`, `sandbox`), `object`, `embed` and `param` (`HTMLObjectElement`, `HTMLEmbedElement`, `HTMLParamElement`) are boxes without content. So is `svg`, whose elements are `SVGElement`, with a `style`.
+`iframe` (`HTMLIFrameElement`: `src`, `name`, `sandbox`), `object`, `embed` and `param` (`HTMLObjectElement`, `HTMLEmbedElement`, `HTMLParamElement`) are boxes without content. An `svg` is drawn from its markup (its elements are `SVGElement`, with a `style`): see [Layout and text](../../guide/dom/layout-and-text.md).
 
 The tags HTML dropped have a class too: `HTMLFontElement`, `HTMLDirectoryElement`, `HTMLFrameElement`, `HTMLFrameSetElement`, `HTMLMarqueeElement`. A tag nobody knows is an `HTMLUnknownElement`, displayed as a part of the text.

@@ -278,9 +278,12 @@ back) when something needs pixels:
 Other costs to know:
 
 - **Records that are expensive to replay are cached.** A record that contains a path that isn't a
-  rectangle or an oval, or a shadow, and didn't change for 3 frames, is drawn once into a texture, kept
-  until the canvas is drawn again or isn't displayed for 3 frames. When it shows again, the texture is
-  drawn again from the record, without a `paint` event.
+  rectangle or an oval, a shadow or an image of SVG, and didn't change for 3 frames, is drawn once into a
+  texture, kept until the canvas is drawn again or isn't displayed for 3 frames. When it shows again, the
+  texture is drawn again from the record, without a `paint` event.
+- **What is kept has a budget.** These textures, the ones of the pictures and of the text are what
+  `window.cacheBudget` limits (256 MB by default, 96 MB on a phone): over it, what was used the longest ago is
+  dropped. The surfaces of the canvases aren't in it: a canvas keeps its own.
 - **Translucent records.** A recorded canvas with `opacity < 1` that draws one shape (a rect, a rounded
   rect, a path) is replayed with the opacity in its paints. One that draws several shapes, or a
   paragraph, is drawn in a layer: about 20 µs per canvas per frame. 1,000 translucent discs that move,
@@ -473,7 +476,8 @@ below) a unit is a pixel of the surface.
   y1, r1)`, `gradient.addColorStop(offset, color)`, `createPattern(image, repetition)` with an `Image`
   (`"repeat"`, `"repeat-x"`, `"repeat-y"`, `"no-repeat"`, and nidium's `"repeat-mirror"`).
 - Images: `drawImage(source, x, y)`, `drawImage(source, x, y, w, h)`,
-  `drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)`. The source is an `Image` ([Window and input](window.md))
+  `drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)`. The source is an `Image` ([Window and input](window.md):
+  a bitmap, or a file of SVG, which is drawn again at the size asked and stays sharp)
   or a `Canvas` with a 2D or a WebGL context (what it has now; a WebGL canvas gives its drawing buffer,
   empty after a frame unless `preserveDrawingBuffer`). A source without picture draws nothing.
 - Pixels: `createImageData(w, h)`, `getImageData(x, y, w, h)`, `putImageData(data, x, y)` (no dirty

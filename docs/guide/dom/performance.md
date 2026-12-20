@@ -180,7 +180,9 @@ less when nothing is added or removed between them: search first, then change.
   3,000 rows of ten elements each takes 2.4 ms per frame while it scrolls, and 1.5 ms when something else
   on the page is animated (Apple M5 Max).
 - Run React and Vue with `NODE_ENV=production` when measuring (a Vite build is a production build already).
-- Images are loaded once per URL and kept: reusing a URL is free.
+- Images are loaded once per URL and kept: reusing a URL is free. A picture is decoded when it's first drawn,
+  and its texture is part of what `window.cacheBudget` limits: a page with a thousand pictures has textures for
+  the ones it showed lately. The same `<svg>` markup is one picture too, however many elements have it.
 
 ## Measuring
 
