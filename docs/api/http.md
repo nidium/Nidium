@@ -8,6 +8,8 @@ group: Network
 
 Makes HTTP requests.
 
+For the API of the web, use [`fetch()`](globals.md#fetch), which is built on `HTTP`: a promise of a [`Response`](response.md), [`Headers`](headers.md), an `AbortSignal`. `HTTP` has what `fetch()` doesn't: events while the response comes (`headers`, `progress`), a body converted from its `Content-Type` (JSON parsed, an image as an `Image`), and a server whose certificate isn't valid (`rejectUnauthorized: false`, for tests).
+
 ```js
 const http = new HTTP("https://example.org/api/notes");
 
