@@ -23,6 +23,14 @@ const char *PrivateStream::m_BaseDir = nullptr;
 const char *PrivateStream::GetBaseDir()
 {
     if (m_BaseDir == nullptr) {
+        /* An application built on its own : its directory is its data's (Application Support) */
+        if (const char *data
+            = Interface::SystemInterface::GetInstance()->getDataDirectory()) {
+            m_BaseDir = data;
+
+            return m_BaseDir;
+        }
+
         m_BaseDir
             = Interface::SystemInterface::GetInstance()->getCacheDirectory();
 

@@ -10,7 +10,7 @@ Key/Value store backed by LevelDB.
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_base");
+var db = new DB("private://settings");
 db.set("foo", "bar");
 console.log(db.get("foo"));
 ```
@@ -20,16 +20,16 @@ console.log(db.get("foo"));
 ### new DB()
 
 ```ts
-new DB()
+new DB(location: string)
 ```
 
-Open a database
+Opens a database: a directory, made if it isn't there. Give it a location in `private://`, where an application keeps its data (in an application made with `nidium build`, `~/Library/Application Support/<its identifier>/`). A relative path is in the directory of the application, among its files: inside the bundle of a built application, which it must not change.
 
 > You cannot open more than once the same DB.
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_open");
+var db = new DB("private://mydb_open");
 db.set("foo", "bar");
 console.log(db.get("foo"));
 ```
@@ -48,7 +48,7 @@ Force the database to be closed
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_close");
+var db = new DB("private://mydb_close");
 db.set("foo", "bar");
 db.close();
 
@@ -60,7 +60,7 @@ try {
 }
 
 // It's okay to re-use the same DB once it has been closed
-var otherInstance = new DB("mydb");
+var otherInstance = new DB("private://mydb");
 ```
 
 ### delete()
@@ -73,7 +73,7 @@ Delete a key from the DB.
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_delete");
+var db = new DB("private://mydb_delete");
 
 db.set("foo", "bar");
 console.log(db.get("foo"));
@@ -92,7 +92,7 @@ Drop the database (delete it).
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_drop");
+var db = new DB("private://mydb_drop");
 db.drop();
 
 try {
@@ -115,7 +115,7 @@ A copy of the value of a key, or `undefined`.
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_get");
+var db = new DB("private://mydb_get");
 db.set("foo", "bar");
 console.log(db.get("foo"));
 ```
@@ -133,7 +133,7 @@ Stores a value: what `structuredClone()` can copy.
 
 ```js
 import DB from "DB";
-var db = new DB("mydb_set");
+var db = new DB("private://mydb_set");
 db.set("foo", "bar");
 
 // You can store complex JS object too

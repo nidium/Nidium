@@ -24,6 +24,7 @@ public:
     ~System(){};
     float backingStorePixelRatio();
     const char *getCacheDirectory();
+    const char *getDataDirectory() override;
     const char *getEmbedDirectory();
     const char *getUserDirectory();
     void openURLInBrowser(const char *url);

@@ -51,6 +51,8 @@
 			<string>Owner</string>
 		</dict>
 	</array>
+	<key>NidiumEmbedded</key>
+	${NIDIUM_EMBEDDED_PLIST}
 	<key>CFBundleExecutable</key>
 	<string>${EXECUTABLE_NAME}</string>
 	<key>CFBundleIconFile</key>

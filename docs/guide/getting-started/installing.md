@@ -18,3 +18,11 @@ Once it's built, run an application with:
 ```
 
 [Your first application](first-application.md) explains what this file is.
+
+On macOS the executable is also the `nidium` command, which makes applications of macOS: `install-cli` puts it in
+the `PATH`, and [An application for macOS](macos.md) says what it does.
+
+```sh
+./bin/nidium.app/Contents/MacOS/nidium install-cli
+nidium help
+```

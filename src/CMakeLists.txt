@@ -620,14 +620,23 @@ if(APPLE)
     set(resources ${CMAKE_SOURCE_DIR}/resources/osx)
     set(app_resources ${resources}/nidium.icns)
     set(app_localized ${resources}/en.lproj/InfoPlist.strings)
+    # The command line tool (nidium help) : the executable hands its commands to it
+    set(app_cli ${resources}/cli/nidium.zsh)
     set_source_files_properties(${app_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_source_files_properties(${app_localized} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/en.lproj)
+    set_source_files_properties(${app_cli} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/cli)
 
-    add_executable(nidium MACOSX_BUNDLE ${app_sources} ${app_resources} ${app_localized})
+    add_executable(nidium MACOSX_BUNDLE ${app_sources} ${app_resources} ${app_localized} ${app_cli})
     target_include_directories(nidium PRIVATE Interface/osx)
 
     # The variables of Xcode used by Info.plist
     set(EXECUTABLE_NAME nidium)
+    # Whether src/Embed is in the executable : "nidium build" only copies a bundle that has it
+    if(NIDIUM_EMBED)
+        set(NIDIUM_EMBEDDED_PLIST "<true/>")
+    else()
+        set(NIDIUM_EMBEDDED_PLIST "<false/>")
+    endif()
     set(MACOSX_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET})
     configure_file(${resources}/Info.plist Info.plist)
     set_target_properties(nidium PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
@@ -646,7 +655,7 @@ if(APPLE)
                 $<TARGET_BUNDLE_DIR:nidium> ${resources} ${CMAKE_OSX_DEPLOYMENT_TARGET}
         COMMAND ${CMAKE_COMMAND} -E touch nidium.app.stamp
         DEPENDS nidium ${CMAKE_SOURCE_DIR}/tools/osx_bundle.sh
-                ${resources}/en.lproj/MainMenu.xib ${resources}/Info.plist
+                ${resources}/en.lproj/MainMenu.xib ${resources}/Info.plist ${app_cli}
         COMMENT "Finishing nidium.app"
         VERBATIM)
     add_custom_target(nidium-app ALL DEPENDS nidium.app.stamp)

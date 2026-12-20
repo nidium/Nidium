@@ -23,6 +23,35 @@ namespace Nidium {
     }
 }
 
+/*
+    An application built with "nidium build" : its files are in Resources/app, and
+    Info.plist says which NML (NidiumApplication). Null for nidium itself
+*/
+static NSString *BundledApplication()
+{
+    NSString *bundled = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NidiumApplication"];
+
+    return [bundled isKindOfClass:[NSString class]] && bundled.length > 0 ? bundled : nil;
+}
+
+/* The menus of the nib say "Nidium" : a built application has its own name there */
+static void NameMenus(NSMenu *menu, NSString *name)
+{
+    for (NSMenuItem *item in menu.itemArray) {
+        if ([item.title rangeOfString:@"Nidium"].location != NSNotFound) {
+            item.title = [[item.title stringByReplacingOccurrencesOfString:@"NidiumOSX" withString:name]
+                stringByReplacingOccurrencesOfString:@"Nidium" withString:name];
+        }
+
+        if (item.submenu) {
+            if ([item.submenu.title rangeOfString:@"Nidium"].location != NSNotFound) {
+                item.submenu.title = name;
+            }
+            NameMenus(item.submenu, name);
+        }
+    }
+}
+
 @implementation AppDelegate
 
 @synthesize position, appfile;
@@ -39,8 +68,11 @@ namespace Nidium {
     if (self) {
         [[NSAppleEventManager sharedAppleEventManager] setEventHandler:self andSelector:@selector(handleURLEvent:withReplyEvent:) forEventClass:kInternetEventClass andEventID:kAEGetURL];
 
-        CFStringRef bundleID = (CFStringRef)[[NSBundle mainBundle] bundleIdentifier];
-        LSSetDefaultHandlerForURLScheme(CFSTR("nidium"), bundleID);
+        /* nidium:// opens an application in nidium, not in one that was built with it */
+        if (!BundledApplication()) {
+            CFStringRef bundleID = (CFStringRef)[[NSBundle mainBundle] bundleIdentifier];
+            LSSetDefaultHandlerForURLScheme(CFSTR("nidium"), bundleID);
+        }
     }
     return self;
 }
@@ -142,7 +174,18 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
-    [self createMenu];
+    NSString *bundled = BundledApplication();
+
+    if (bundled) {
+        NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
+
+        if ([name isKindOfClass:[NSString class]] && name.length > 0) {
+            NameMenus([NSApp mainMenu], name);
+        }
+    } else {
+        /* Refresh, the console : what the one who writes the application uses */
+        [self createMenu];
+    }
     [[NSUserNotificationCenter defaultUserNotificationCenter] setDelegate:self];
 
     NSUserDefaults *args = [NSUserDefaults standardUserDefaults];
@@ -162,7 +205,9 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
 #endif
         const char *filename;
 
-        if (self.appfile == nil) {
+        if (self.appfile == nil && bundled) {
+            filename = [[[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:bundled] UTF8String];
+        } else if (self.appfile == nil) {
             filename = "embed://default.nml";
         } else {
             filename = [self.appfile UTF8String];
@@ -182,6 +227,11 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename
 {
     NSLog(@"[Cocoa] application:openFile: <%@>", filename);
+
+    /* A built application only runs its own */
+    if (BundledApplication()) {
+        return NO;
+    }
 
     self.appfile = filename;
 

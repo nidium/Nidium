@@ -89,6 +89,7 @@ What to run after a change, beyond the suites of what changed:
 | The host of Stylo | `cargo test --release --locked --lib` in `tools/stylo-host`, then `run.sh styles` |
 | The WebGL binding | `tests/webgl/run.sh` and `--version 2` (`--update` records progress, commit the file) |
 | Something JS sees | its page of `docs/api`, then `tools/check_docs.py` |
+| The CLI of macOS (`resources/osx/cli`, `app/osx`) | `tests/cli/macos.sh`, with a build that embeds (`notes/release.md`) |
 | A dependency, what is linked or exported | `readelf -d bin/nidium \| grep NEEDED` on Linux, `hello-module` (`notes/release.md`, `notes/platforms.md`) |
 
 New graphical tests go in `CanvasPixels.js` (colors of pixels), layout ones in `Layout.js`, HTTP ones in

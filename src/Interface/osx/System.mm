@@ -91,13 +91,78 @@ const char *System::getEmbedDirectory()
     return m_EmbedPath;
 }
 
+/*
+    The identifier of an application built with "nidium build" (NidiumApplication in its
+    Info.plist), null for nidium itself
+*/
+static NSString *BuiltApplicationIdentifier()
+{
+    NSBundle *bundle = [NSBundle mainBundle];
+
+    if (![bundle objectForInfoDictionaryKey:@"NidiumApplication"]) {
+        return nil;
+    }
+
+    NSString *identifier = bundle.bundleIdentifier;
+
+    return identifier.length > 0 ? identifier : nil;
+}
+
+/*
+    A built application keeps its data where macOS keeps the ones of applications,
+    ~/Library/Application Support/<its identifier>/ : the cache (private:// of nidium
+    itself) is a place the system can empty
+*/
+const char *System::getDataDirectory()
+{
+    static char *dir = nullptr;
+
+    if (dir) {
+        return dir;
+    }
+
+    NSString *identifier = BuiltApplicationIdentifier();
+
+    if (!identifier) {
+        return nullptr;
+    }
+
+    NSArray *paths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
+    NSString *base = paths.count ? paths[0] : nil;
+
+    if (!base) {
+        return nullptr;
+    }
+
+    NSString *path = [NSString stringWithFormat:@"%@/%@/", base, identifier];
+
+    [[NSFileManager defaultManager] createDirectoryAtPath:path
+                              withIntermediateDirectories:YES
+                                               attributes:nil
+                                                    error:nil];
+
+    dir = strdup(path.fileSystemRepresentation);
+    /* fileSystemRepresentation has no trailing slash */
+    if (dir[strlen(dir) - 1] != '/') {
+        char *slashed = nullptr;
+
+        asprintf(&slashed, "%s/", dir);
+        free(dir);
+        dir = slashed;
+    }
+
+    return dir;
+}
+
 const char *System::getCacheDirectory()
 {
     NSArray* paths = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
     NSString* cacheDir = [paths objectAtIndex:0];
 
     if (cacheDir) {
-        NSString *path = [NSString stringWithFormat:@"%@/nidium/",cacheDir];
+        /* A built application has its own : nidium's is shared by the applications it runs */
+        NSString *identifier = BuiltApplicationIdentifier();
+        NSString *path = [NSString stringWithFormat:@"%@/%@/", cacheDir, identifier ? identifier : @"nidium"];
         const char *cpath = [path cStringUsingEncoding:NSASCIIStringEncoding];
         if (mkdir(cpath, 0777) == -1 && errno != EEXIST) {
             fprintf(stderr, "Can't create cache directory %s\n", cpath);

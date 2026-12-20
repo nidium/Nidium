@@ -35,6 +35,14 @@ public:
         return NULL;
     }
     virtual const char *getCacheDirectory() = 0;
+    /*
+        Where an application built on its own keeps its data (private://) : null for
+        nidium itself, whose applications each have a directory of its cache
+    */
+    virtual const char *getDataDirectory()
+    {
+        return nullptr;
+    }
     virtual const char *getEmbedDirectory() = 0;
     virtual const char *getUserDirectory()
     {
