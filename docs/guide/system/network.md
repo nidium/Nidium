@@ -24,7 +24,8 @@ blocks, every result comes back in a callback or an event.
 
 | Need | Use |
 |---|---|
-| Fetch a URL (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS) | `new HTTP(url, options, callback)` |
+| Fetch a URL, as in a browser | [`fetch(url, init)`](../../api/globals.md#fetch) |
+| Fetch a URL with progress events, or a body converted from its type | `new HTTP(url, options, callback)` |
 | Read a whole file over HTTP, or stream it by packets | `File.read("https://...")`, `new Stream("https://...")` (see [Files and storage](files.md)) |
 | Serve HTTP | `new HTTPServer(ip, port)` |
 | A WebSocket connection | `new WebSocket("ws://..." or "wss://...")` |
@@ -32,8 +33,8 @@ blocks, every result comes back in a callback or an event.
 | A raw TCP client or server, UDP | `new Socket(host, port)`, then `connect()` or `listen()` |
 
 There is no same-origin policy and no CORS: an application can connect to any host and port, and listen on any
-port the system lets it have. There is no `fetch()` and no `XMLHttpRequest` (see
-[Coming from the browser](../getting-started/from-the-browser.md)).
+port the system lets it have. `fetch()` is the one of the web, over `HTTP`, without streams; there is no
+`XMLHttpRequest` (see [Coming from the browser](../getting-started/from-the-browser.md)).
 
 Objects that wait for the network keep themselves alive: a connected or listening `Socket`, an `HTTP` with a
 request in progress, a `WebSocket` until it's closed and the servers forever (an `HTTPServer` until its

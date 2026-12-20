@@ -70,7 +70,7 @@ Some of these libraries are the ones browsers use, taken on their own: nidium ha
 ## What it isn't
 
 nidium isn't a browser: it doesn't aim to display the pages of the web. Its DOM and its CSS have what applications made
-with React and Vue need. There is no grid, no `fetch()`, and the markup is XML.
+with React and Vue need. There is no grid, and the markup is XML.
 [Coming from the browser](from-the-browser.md) lists what differs, and what to use instead.
 
 It's also a work in progress. Phones are the goal; today nidium runs on macOS and Linux. macOS on Apple Silicon is

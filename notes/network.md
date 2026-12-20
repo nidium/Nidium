@@ -90,6 +90,21 @@ public servers with `SSL_session_reused()`.
   (the connection is closed), and what it reports by pausing (the end of a message, an upgrade) leaves the rest
   of the data at `llhttp_get_error_pos()`.
 
+## fetch() (2026-12-20)
+
+`fetch()`, `Headers`, `Request` and `Response` are JS, in the frontend: `src/Embed/additions/fetch.js`, loaded by
+`preload.js` with or without a DOM (not in nidium-server, which has no `src/Embed`). `http:` and `https:` go through
+`HTTP` with `raw: true` (the bytes, whatever the type), `followLocation` from `redirect`, 20 redirections, and a
+`timeout` of 5 minutes of silence (Firefox's); the files of the application (a relative URL, `file:` in its
+directory, `private://`...) through `File.read()`, which refuses what is outside the directory; `data:` URLs are
+decoded in JS. A relative URL is relative to `location.href`, or to `process.cwd()` without a DOM. The response
+comes once the body is whole (`HTTP`'s `response` event): `body` is `null` (no streams), no `Blob` nor `FormData`.
+`HTTP` gives what the `Response` needs: `statusText` (llhttp's `on_status`, kept by `HTTPParser`), `url` (after the
+redirections) and `redirected`. Each request of an `HTTP` starts from its own options: `eval`, the timeout,
+`followLocation` and `maxRedirects` of the one before were kept until then. `tests/jsunittest/HTTP/Fetch.js`
+(frontend list); the web-platform-tests harness keeps reading the data of a test relative to the test
+(`tests/dom/wpt-harness.js`), the real `fetch()` only gets URLs with a scheme.
+
 ## Bugs fixed on 2026-12-20
 
 Each was reproduced before it was fixed. A listen that fails leaves the socket without

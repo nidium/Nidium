@@ -23,7 +23,7 @@
     {"title": "WebGL and WebGPU", "folder": "gpu", "pages": ["webglrenderingcontext", "webgl2renderingcontext", "gpu", "gpucanvascontext", "gpuqueue"]},
     {"title": "Display", "folder": "style", "pages": ["displaytree", "displaynode", "displaystyle"]},
     {"title": "Audio and video", "folder": "media", "pages": ["audio", "audiocontext", "audionode", "audionodelink", "audioinput", "video"]},
-    {"title": "Network", "folder": "network", "pages": ["http", "httpserver", "httprequest", "httpserverresponse", "websocket", "websocketserver", "websocketclientconnection", "socket", "socketclientconnection"]},
+    {"title": "Network", "folder": "network", "pages": ["http", "headers", "request", "response", "httpserver", "httprequest", "httpserverresponse", "websocket", "websocketserver", "websocketclientconnection", "socket", "socketclientconnection"]},
     {"title": "Files and data", "folder": "files", "pages": ["file", "fs", "stream", "db"]},
     {"title": "Native code", "folder": "native", "pages": ["ctypes"]}
   ]

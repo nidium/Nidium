@@ -795,8 +795,10 @@ function fetch_json(resource) {
 }
 
 /*
-    Some tests read their data with fetch(), which nidium doesn't have yet :
-    a stand-in that only knows the files of the checkout, for these runs
+    Some tests read their data with fetch(), relative to the test : the files of
+    the checkout are read here. nidium's fetch() resolves them against the
+    application (tests/dom), as a browser does against the document, which isn't
+    the directory of the test (the tests of url/ found nothing, 2026-12-20)
 */
 function fetch_local(resource) {
     return new Promise((resolve, reject) => {
@@ -918,9 +920,18 @@ Object.assign(global, {
     assert_throws_dom, assert_throws_exactly, promise_rejects_js, promise_rejects_dom, promise_rejects_exactly
 });
 
-if (typeof global.fetch != "function") {
-    global.fetch = fetch_local;
-}
+const nativeFetch = typeof global.fetch == "function" ? global.fetch : null;
+
+global.fetch = function(resource, init) {
+    const href = resource instanceof Request ? resource.url : String(resource);
+
+    /* A URL with a scheme is fetched for real */
+    if (nativeFetch !== null && /^[a-z][a-z0-9+.-]*:/i.test(href)) {
+        return nativeFetch(resource, init);
+    }
+
+    return fetch_local(href);
+};
 
 global.__wptHarness = harness;
 

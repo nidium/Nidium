@@ -121,6 +121,32 @@ clearInterval(id: number): void
 
 Stops what `setInterval()` started.
 
+### fetch()
+
+```ts
+fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>
+```
+
+Fetches a URL, as on the web: `init` is the one of [`Request`](request.md), and the promise has the [`Response`](response.md) once its body came, or rejects with a `TypeError` (a network error, an invalid certificate) or the reason of its `signal`.
+
+```js
+const response = await fetch("https://example.org/api/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "A note" }),
+    signal: AbortSignal.timeout(10000)
+});
+const note = await response.json();
+```
+
+What it fetches:
+
+- `http:` and `https:`, through [`HTTP`](http.md). A request fails after 5 minutes without anything from the server (as in Firefox); a `signal` is the way to wait less.
+- The files of the application: a relative URL (to the document, or to the directory of the application without one), `file:` in that directory, and nidium's locations (`private://`, `user://`, `system://`, `embed://`), through `File.read()`. `GET` and `HEAD` only; the `Content-Type` comes from the extension.
+- `data:` URLs.
+
+What differs from a browser: no streams (`response.body` is `null`, the promise resolves once the whole body came), no `Blob` nor `FormData` bodies, no cookies, no cache of HTTP, and no CORS: nothing to protect between origins, so a response is never opaque. Bodies aren't decompressed: nidium doesn't ask for compressed ones.
+
 ### setImmediate()
 
 ```ts

@@ -255,5 +255,5 @@ directory; nothing is bundled or minified for you, unless it's built with Vite (
   `load`/`ready`.
 - A canvas added with `document.addToRootCanvas()` that no variable refers to is collected after a few seconds and
   disappears. Its own children are kept alive through it, as are the children of `document.canvas`.
-- There is no `fetch()` and no `XMLHttpRequest`: use `HTTP` ([Network](../system/network.md)).
+- `fetch()` is there, without streams; there is no `XMLHttpRequest` ([Network](../system/network.md)).
 - Don't run applications with sound for others to hear by accident: `NIDIUM_MUTE=1` while testing.

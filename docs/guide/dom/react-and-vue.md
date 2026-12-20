@@ -289,8 +289,8 @@ driving an application from a test.
 
 What React and Vue need is there; what applications built with them often use may not be:
 
-- **Network**: no `fetch` nor `XMLHttpRequest`. Use the `HTTP` class of nidium ([Network](../system/network.md)),
-  or write a small `fetch()` over it for the libraries that want one.
+- **Network**: `fetch()` is there, without streams (`response.body` is `null`), and no `XMLHttpRequest`: axios
+  uses the latter by default, give it its `fetch` adapter (`adapter: "fetch"`) ([Network](../system/network.md)).
 - **Storage**: no `localStorage`: use `File`, `fs` or the `DB` module ([Files and storage](../system/files.md)).
 - **Markup**: `dangerouslySetInnerHTML` and `v-html` need XML (`<br/>`).
 - **Layout**: flexbox only, no grid, no `z-index`, no transforms, no CSS transitions: UI kits that rely on them

@@ -51,6 +51,8 @@ interface HTTPOptions {
   timeout?: number
   /** Converts the response from its `Content-Type`: see the `response` event. Default: true */
   eval?: boolean
+  /** The body as it came, an `ArrayBuffer` whatever its `Content-Type` (what `fetch()` reads). Default: false */
+  raw?: boolean
   /** Follows the redirections. Default: true */
   followLocation?: boolean
   /** Default: 8 */
@@ -144,6 +146,12 @@ addEventListener("headers", (event: {
   headers: object
   /** HTTP status code */
   statusCode: number
+  /** The reason the server gave with the status, as "Not Found" */
+  statusText: string
+  /** The URL of the response, after the redirections */
+  url: string
+  /** Whether a redirection was followed */
+  redirected: boolean
 }) => void)
 ```
 
@@ -187,6 +195,12 @@ addEventListener("response", (event: HTTPResponse) => void)
 interface HTTPResponse {
   /** The status, as 200 */
   statusCode: number
+  /** The reason the server gave with the status, as "OK" */
+  statusText: string
+  /** The URL of the response, after the redirections */
+  url: string
+  /** Whether a redirection was followed */
+  redirected: boolean
   /** Names in lower case. The values of a header sent several times are joined with `, ` */
   headers: Record<string, string>
   /** How `data` was converted. `null` without body */
@@ -207,3 +221,4 @@ A status of 404 or 500 is a response, not an error. Interim responses (100, 103)
 * `image/jpeg`, `image/png`, `image/webp`, `image/gif`: event.type='image' and event.data is set to an Image object.
 * anything else, or no `Content-Type`: event.type='binary' and event.data is set to an ArrayBuffer object.
 * no body: both are `null`.
+* with `raw: true`: event.type='binary' and event.data is an ArrayBuffer, whatever the `Content-Type`.

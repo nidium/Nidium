@@ -145,8 +145,16 @@ int HTTPParser::OnURL(llhttp_t *p, const char *at, size_t len)
 
 int HTTPParser::OnStatus(llhttp_t *p, const char *at, size_t len)
 {
-    /* The reason of a status is for people : only its size matters */
-    return From(p)->countHeaderBytes(len) ? 0 : -1;
+    HTTPParser *self = From(p);
+
+    if (!self->countHeaderBytes(len)) {
+        return -1;
+    }
+
+    /* The reason of a status ("Not Found") : the statusText of fetch() */
+    self->m_StatusText.append(at, len);
+
+    return 0;
 }
 
 int HTTPParser::OnHeaderField(llhttp_t *p, const char *at, size_t len)
@@ -329,6 +337,7 @@ void HTTPParser::clearMessage()
     m_FieldName.clear();
     m_FieldValue.clear();
     m_URL.clear();
+    m_StatusText.clear();
 
     m_HeadersSize      = 0;
     m_StatusCode       = 0;

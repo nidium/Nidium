@@ -1182,3 +1182,40 @@ Tests.registerAsync("HTTP stop() from a progress event", function(next) {
 }, 4000);
 
 // }}}
+
+// What fetch() reads : the reason of the status, the URL after the redirections, whether there was one
+Tests.registerAsync("HTTP response : statusText, url, redirected", function(next) {
+    new HTTP(HTTP_TEST_URL + "/redirect?to=" + encodeURIComponent(HTTP_TEST_URL + "/404"), {}, function(ev) {
+        Assert.equal(ev.statusCode, 404);
+        Assert.strictEqual(ev.statusText, "Not Found");
+        Assert.strictEqual(ev.url, HTTP_TEST_URL + "/404");
+        Assert.strictEqual(ev.redirected, true);
+        next();
+    });
+}, 5000);
+
+// raw : the bytes, whatever the Content-Type ; and the options of a request aren't the next one's (eval and
+// the others were kept until 2026-12-20)
+Tests.registerAsync("HTTP request : raw, and options for one request", function(next) {
+    var h = new HTTP(HTTP_TEST_URL + "/json");
+
+    h.request({ raw: true }, function(ev) {
+        Assert.strictEqual(ev.type, "binary");
+        Assert(ev.data instanceof ArrayBuffer);
+        Assert.strictEqual(new TextDecoder().decode(ev.data), '{"hello":"world"}');
+
+        setImmediate(function() {
+            h.request({ eval: false }, function(ev) {
+                Assert.strictEqual(ev.type, "string");
+
+                setImmediate(function() {
+                    h.request({}, function(ev) {
+                        Assert.strictEqual(ev.type, "json", "eval of the request before isn't kept");
+                        Assert.equal(ev.data.hello, "world");
+                        next();
+                    });
+                });
+            });
+        });
+    });
+}, 5000);

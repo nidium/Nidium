@@ -367,6 +367,12 @@ public:
         return m_Path.c_str();
     }
 
+    /* How many redirections the request followed */
+    int getRedirectCount() const
+    {
+        return m_Redirect.count;
+    }
+
     HTTP(ape_global *n);
     ~HTTP();
 

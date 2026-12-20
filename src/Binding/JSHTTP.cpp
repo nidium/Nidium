@@ -199,6 +199,13 @@ bool JSHTTP::request(v8::Isolate *cx,
         */
         m_HTTPRequest->recycle();
         m_HTTPRequest->resetURL(m_URL);
+
+        /* Nor with the options of the one before (they were kept until 2026-12-20) */
+        m_Eval = true;
+        m_Raw  = false;
+        m_HTTP->setTimeout(HTTP_DEFAULT_TIMEOUT);
+        m_HTTP->setFollowLocation(true);
+        m_HTTP->setMaxRedirect(8);
     }
 
     m_Prepared = false;
@@ -467,6 +474,11 @@ bool JSHTTP::parseOptions(v8::Isolate *cx, v8::Local<v8::Object> options)
         m_Eval = JSUtils::ToBoolean(cx, opt);
     }
 
+    GET_OPT("raw")
+    {
+        m_Raw = JSUtils::ToBoolean(cx, opt);
+    }
+
     GET_OPT("path")
     {
         v8::Local<v8::String> path = JSUtils::ToString(cx, opt);
@@ -645,8 +657,19 @@ void JSHTTP::onHeader()
 
     eventBuilder.set("headers", headersVal);
     eventBuilder.set("statusCode", m_HTTP->getStatusCode());
+    this->setResponseProperties(eventBuilder);
 
     ClassMapperWithEvents<JSHTTP>::fireJSEvent("headers", eventValue);
+}
+
+void JSHTTP::setResponseProperties(JSObjectBuilder &builder)
+{
+    const std::string &text = m_HTTP->getStatusText();
+
+    builder.set("statusText",
+                JSUtils::NewString(m_Cx, text.c_str(), text.size()));
+    builder.set("url", m_HTTP->getPath());
+    builder.set("redirected", m_HTTP->getRedirectCount() > 0);
 }
 
 void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
@@ -662,6 +685,7 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 
     eventBuilder.set("headers", headersVal);
     eventBuilder.set("statusCode", h->m_StatusCode);
+    this->setResponseProperties(eventBuilder);
 
     if (h->m_Data == NULL || h->m_Data->used == 0) {
         eventBuilder.set("data", v8::Null(m_Cx));
@@ -676,7 +700,9 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
     size_t len       = h->m_Data->used;
     const char *name = "binary";
 
-    if (!m_Eval) {
+    if (m_Raw) {
+        type = HTTP::DATA_BINARY;
+    } else if (!m_Eval) {
         type = HTTP::DATA_STRING;
     }
 

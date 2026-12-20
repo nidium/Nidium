@@ -95,7 +95,7 @@ The dev server of Vite (hot module replacement) doesn't work yet.
 
 - The DOM of nidium is what React and Vue need, not a browser ([The standard DOM](../dom/overview.md)): no grid,
   floats, `z-index`, transforms, CSS animations nor transitions. A UI kit that relies on them looks wrong.
-- `fetch`, `localStorage` and the other APIs listed in [Coming from the browser](from-the-browser.md) don't exist:
+- `localStorage` and the other APIs listed in [Coming from the browser](from-the-browser.md) don't exist:
   bundling doesn't add them.
 - Types are only removed by Vite, not checked: run `tsc --noEmit` (or `vue-tsc --noEmit`) yourself, as
   `tests/dom/run.sh targets` does.

@@ -8,7 +8,7 @@ What changes for someone who builds web applications: nidium runs JavaScript, HT
 browser, as a native program. It has no sandbox, so an application reads and writes local files, opens raw TCP
 sockets and runs servers. It has much of the web platform: a DOM made for React and Vue, canvases, WebGL, WebGPU,
 media elements, and the whole Web Crypto API (`crypto.subtle`, with the algorithms of browsers). It lacks other parts
-(`fetch`, `localStorage`, workers). This file lists the differences and what to use instead, with links to the
+(`localStorage`, workers). This file lists the differences and what to use instead, with links to the
 reference.
 
 - [The security model](#the-security-model)
@@ -120,7 +120,7 @@ In a standard application:
 | `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | `history`, `location.assign()`, navigation |
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |
 | Web Crypto: `crypto.getRandomValues()`, `randomUUID()`, and [`crypto.subtle`](../../api/crypto.md) with what browsers have (AES-GCM, CBC, CTR and KW, RSA-OAEP, RSA-PSS and PKCS #1, ECDSA and ECDH on the curves of NIST, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF), keys in every format (raw, SPKI, PKCS #8, JWK) | Ed448, X448 |
-| `WebSocket` (nidium's, see below) | `fetch`, `XMLHttpRequest`, `EventSource`, WebRTC |
+| `fetch()`, `Headers`, `Request`, `Response` (without streams); `WebSocket` (nidium's, see below) | `XMLHttpRequest`, `EventSource`, WebRTC |
 | | `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API |
 | | `Worker`, `SharedWorker`, service workers, `SharedArrayBuffer` |
 | | `navigator.clipboard`, geolocation, notifications |
@@ -132,40 +132,28 @@ The details of the DOM are in [The standard DOM](../dom/overview.md). The global
 
 | Browser | nidium |
 |---|---|
-| `fetch(url)`, `XMLHttpRequest` | `new HTTP(url, options, callback)`: events `headers`, `progress`, `response`, `error` |
+| `fetch(url)` | `fetch(url)`, or `new HTTP(url, options, callback)` for its events (`headers`, `progress`, `response`, `error`) |
+| `XMLHttpRequest` | `fetch()`, or `HTTP` |
 | `new WebSocket(url)` | `new WebSocket(url)`: `onopen`, `onmessage`, `onclose`, `send()`, `close()`; no `readyState`, no `onerror`, no `addEventListener`, and `send()` before `onopen` is lost |
 | `EventSource` | `HTTP` with `progress` events (each chunk as it arrives), or a `Socket` |
 | (a server) | `HTTPServer`, `WebSocketServer`, `Socket.listen()` |
 | (impossible) | raw TCP/UDP: `new Socket(host, port).connect()` |
 | downloading a big file | `new Stream(url)`: reads by packets |
 
-A promise wrapper covers what most code wants from `fetch()`:
+`fetch()` is the one of the web: `Headers`, `Request`, `Response`, an `AbortSignal` to stop it, JSON and
+bytes, and the files of the application by a relative URL.
 
 ```javascript
-function httpRequest(url, { method = "GET", headers = {}, body, rejectUnauthorized } = {}) {
-    return new Promise((resolve, reject) => {
-        const http = new HTTP(url);
-        http.addEventListener("response", (ev) => resolve({
-            status: ev.statusCode,
-            ok: ev.statusCode >= 200 && ev.statusCode < 300,
-            headers: ev.headers,                 // names in lower case
-            text: ev.data,                       // always a string, because of eval: false
-            json() { return JSON.parse(ev.data); },
-        }));
-        http.addEventListener("error", (ev) => reject(new Error(ev.error)));
-        http.request({ method, headers, data: body, eval: false, rejectUnauthorized });
-    });
-}
-
-const res = await httpRequest("https://api.example.org/items");
-const items = res.json();
+const response = await fetch("https://api.example.org/items", { signal: AbortSignal.timeout(10000) });
+if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+const items = await response.json();
 ```
 
-`eval: false` makes the body a UTF-8 string whatever its `Content-Type` (by default, types nidium doesn't know
-arrive as an `ArrayBuffer`). For binary content leave `eval` out and read the `ArrayBuffer`. The differences with
-`fetch()` that matter: one request at a time per `HTTP` object, a request fails after 15 seconds without
-anything received (the `timeout` option), bodies aren't decompressed, there is no cookie jar and no CORS. See
-[Network](../system/network.md).
+What differs: no streams (`response.body` is `null`, the promise resolves once the whole body came), no `Blob` nor
+`FormData`, no cookies, no cache, no CORS (a response is never opaque), and bodies aren't decompressed. `HTTP` has
+what `fetch()` doesn't: progress events, a body converted from its `Content-Type`, an image as an `Image`, a
+server whose certificate isn't valid (`rejectUnauthorized: false`, for tests). See
+[`fetch()`](../../api/globals.md#fetch) and [Network](../system/network.md).
 
 ## Storage
 
@@ -215,8 +203,7 @@ See [Globals and threads](../system/system.md#thread).
 
 ## Pitfalls
 
-- Looking for `fetch`, `localStorage` or `Worker`: they don't exist; use `HTTP`, `DB` and `Thread` (tables
-  above). Libraries that need them (data-fetching hooks, persisted stores) need a small adapter.
+- Looking for `localStorage` or `Worker`: they don't exist; use `DB` and `Thread` (tables above). Libraries that need them (data-fetching hooks, persisted stores) need a small adapter.
 - Markup must be well-formed XML, in the layout and in `innerHTML`.
 - Without `<identifier>`, `private://` is shared with every other application without one.
 - `history` goes nowhere: use the memory mode of routers.

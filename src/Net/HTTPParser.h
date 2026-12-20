@@ -193,6 +193,12 @@ public:
         return m_StatusCode;
     }
 
+    /* The reason of the status of a response, as it came ("OK", "Not Found") */
+    const std::string &getStatusText() const
+    {
+        return m_StatusText;
+    }
+
     /* A request : "GET", "POST"... and the target as it was sent */
     const char *getMethod() const;
 
@@ -323,6 +329,7 @@ private:
     std::string m_FieldName;
     std::string m_FieldValue;
     std::string m_URL;
+    std::string m_StatusText;
     size_t m_HeadersSize = 0;
 
     uint16_t m_StatusCode    = 0;

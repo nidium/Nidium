@@ -79,7 +79,8 @@ Native, and available everywhere (inside a `Thread`, only `URL`, `URLSearchParam
 | `performance.now()`, `performance.timeOrigin` | milliseconds with decimals, since the start of the process; the clock `requestAnimationFrame()` times use |
 | `global`, `self`, `window` | the global object |
 
-Not there: `fetch`, `XMLHttpRequest`, `Blob`, `FormData`, `Headers`, `localStorage`, `Worker`,
+`fetch()`, `Headers`, `Request` and `Response` are there, in the frontend. Not there: `XMLHttpRequest`, `Blob`,
+`FormData`, `localStorage`, `Worker`,
 `Buffer`, `EventSource`. See
 [Coming from the browser](../getting-started/from-the-browser.md) for what replaces them. Every application, with
 `<application dom="none">` too, also has `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,

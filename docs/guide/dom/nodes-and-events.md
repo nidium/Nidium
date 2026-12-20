@@ -208,7 +208,7 @@ window.addEventListener("unhandledrejection", (event) => {
 
 | Not there | Use |
 |---|---|
-| `fetch()`, `XMLHttpRequest` | [`HTTP`](../../api/http.md) |
+| `XMLHttpRequest` | [`fetch()`](../../api/globals.md#fetch), [`HTTP`](../../api/http.md) |
 | `localStorage`, `indexedDB` | [`DB`](../../api/db.md), [`File`](../../api/file.md) |
 | `Worker` | [`Thread`](../../api/thread.md) |
 | `getBoundingClientRect()`, `offsetWidth`... | [`clientWidth`](../../api/dom/element.md#clientwidth) and the like, from the last layout |

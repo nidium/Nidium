@@ -69,6 +69,10 @@ private:
     Net::HTTP *m_HTTP = nullptr;
 
     bool m_Eval                     = true;
+    /* The body as it came, an ArrayBuffer whatever its Content-Type (fetch()) */
+    bool m_Raw = false;
+    /* What the events of a response have : statusText, url, redirected */
+    void setResponseProperties(JSObjectBuilder &builder);
     char *m_URL                     = nullptr;
     Net::HTTPRequest *m_HTTPRequest = nullptr;
     /* The request has the options of the constructor : request() keeps them */
