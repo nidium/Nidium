@@ -277,7 +277,6 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/GLResources.cpp
     Graphics/Gradient.cpp
     Graphics/Image.cpp
-    Graphics/SkXMLParser.cpp
     Graphics/Paragraph.cpp
     Graphics/SkiaContext.cpp
     Graphics/SurfaceCache.cpp
@@ -665,6 +664,12 @@ else()
     target_compile_definitions(nidium PRIVATE NIDIUM_USE_GTK)
     target_link_libraries(nidium PRIVATE nidiumfrontend PkgConfig::GTK -lrt -ldl)
 endif()
+
+# The XML parser of Skia's SVG (SkXMLParser on rapidxml) : in the executable, not in libnidiumfrontend.
+# Only libskia (SkDOM) refers to it, and ld on Linux reads an archive once, in order : an object of
+# the library before libskia that nothing before needed wasn't taken (no Linux executable linked
+# from 2026-12-20, the SVG, to the fix the same day). ld64 scans the archives again.
+target_sources(nidium PRIVATE Graphics/SkXMLParser.cpp)
 
 set_source_files_properties(Frontend/app/osx/AppDelegate.mm PROPERTIES
     COMPILE_DEFINITIONS NIDIUM_BUILD="${revision}")
