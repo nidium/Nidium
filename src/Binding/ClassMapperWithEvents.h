@@ -241,6 +241,33 @@ public:
         return true;
     }
 
+    /* Somebody gets this event : a listener, or a function as the "on" property of the object */
+    bool hasJSEventListener(const char *name)
+    {
+        if (m_Events) {
+            JSEvents *events = m_Events->get(name);
+
+            if (events && !events->isEmpty()) {
+                return true;
+            }
+        }
+
+        v8::HandleScope scope(m_Cx);
+        v8::Local<v8::Object> thisobj = m_Instance.get(m_Cx);
+
+        if (thisobj.IsEmpty()) {
+            return false;
+        }
+
+        v8::Local<v8::Value> callback = v8::Undefined(m_Cx);
+        std::string onEv              = "on" + std::string(name);
+        /* The getter can throw */
+        JSAutoReport report(m_Cx);
+
+        return JSUtils::GetProperty(m_Cx, thisobj, onEv.c_str(), &callback)
+               && JSUtils::IsCallable(callback);
+    }
+
     void removeJSEvent(char *name)
     {
         if (!m_Events) {

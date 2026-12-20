@@ -293,6 +293,15 @@ public:
         return m_Stats.nframe;
     }
 
+    /*
+        The number of the last walk of the canvases (CanvasHandler::layerize()),
+        which a canvas keeps when it was placed by it : see CanvasHandler::place()
+    */
+    uint64_t getWalk() const
+    {
+        return m_Walk;
+    }
+
     void log(const char *str) override;
     void onMessage(const Core::SharedMessages::Message &msg) override;
     void logClear() override;
@@ -308,6 +317,7 @@ public:
     void removeDisplayTree(Graphics::DisplayTree *tree);
 
     YGConfigRef m_YogaConfig;
+    uint64_t m_Walk             = 0;
     uint64_t m_CanvasCreatedIdx = 8;
     Graphics::SurfaceCache m_ContextCache;
 private:

@@ -1345,7 +1345,7 @@ Change event are fired when the size of the canvas is updated.
 addEventListener("contextlost", () => void)
 ```
 
-Event fired when the 2D context of the canvas lost its surface: a canvas with a surface that wasn't displayed for a few frames (scrolled out, hidden) gives it to the next canvas of the same size that needs one. Its context is gone: `getContext()` makes a new one, and the canvas gets `load` and `paint` again when it's displayed. A context that records (`getContext("2d", { record: true })`) never loses anything.
+Event fired when the 2D context of the canvas lost its surface: a canvas with a surface that wasn't displayed for a few frames (scrolled out, hidden) gives it to the next canvas of the same size that needs one, when it's painted by a `paint` listener (a canvas drawn outside one keeps its surface, and never gets this event). Its context is gone: `getContext()` makes a new one, and the canvas gets `load` and `paint` again when it's displayed. A context that records (`getContext("2d", { record: true })`) never loses anything.
 
 ```js
 const row = new Canvas({ layout: { height: 40 } });

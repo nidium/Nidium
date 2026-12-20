@@ -141,6 +141,12 @@ bool CanvasSurface::canBeClaimed(int width, int height)
 {
     if (m_Width == width && m_Height == height) {
         Frontend::Context *nctx = Frontend::Context::GetObject<Frontend::Context>();
+
+        /* A canvas that was drawn once keeps its surface : nothing would draw it again */
+        if (m_CurrentSkiaContext && !m_CurrentSkiaContext->canGiveSurface()) {
+            return false;
+        }
+
         return m_LastMarkedFrame > 0 && (m_LastMarkedFrame + CANVAS_FRAME_THRESHOLD) < nctx->getCurrentFrame();
     }
 

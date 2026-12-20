@@ -2371,6 +2371,14 @@ double SkiaContext::measureText(const char *str, size_t length)
     return FONT->measureText(str, length, SkTextEncoding::kUTF8);
 }
 
+bool SkiaContext::canGiveSurface() const
+{
+    CanvasHandler *handler
+        = m_Attached2DContext ? m_Attached2DContext->getHandler() : nullptr;
+
+    return handler && handler->canGiveSurface();
+}
+
 void SkiaContext::surfaceIsGone()
 {
     if (m_Attached2DContext) {

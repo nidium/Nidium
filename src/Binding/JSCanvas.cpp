@@ -508,7 +508,11 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
     /* Fixed : not scrolled with what its parent has. What is out of the box is drawn unless the canvas clips its content */
     handler->setFixedInParent(fixed);
     handler->setClipsContent(clips);
-    handler->m_ContentHasEdges = true;
+
+    if (!handler->m_ContentHasEdges) {
+        handler->m_ContentHasEdges = true;
+        handler->spilled();
+    }
 
     return true;
 }
@@ -1546,8 +1550,9 @@ bool JSCanvas::JSGetter___visible(v8::Isolate *cx, JSRval vp)
 
 bool JSCanvas::JSGetter___top(v8::Isolate *cx, JSRval vp)
 {
+    /* From the properties, not from the layout : what was just worked out, as it is */
     m_CanvasHandler->computeAbsolutePosition();
-    vp.setDouble(m_CanvasHandler->getPropTopAbsolute());
+    vp.setDouble(m_CanvasHandler->p_Top.getCachedValue());
 
     return true;
 }
@@ -1555,7 +1560,7 @@ bool JSCanvas::JSGetter___top(v8::Isolate *cx, JSRval vp)
 bool JSCanvas::JSGetter___left(v8::Isolate *cx, JSRval vp)
 {
     m_CanvasHandler->computeAbsolutePosition();
-    vp.setDouble(m_CanvasHandler->getPropLeftAbsolute());
+    vp.setDouble(m_CanvasHandler->p_Left.getCachedValue());
 
     return true;
 }
@@ -2506,6 +2511,9 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             v8::Local<v8::Value> eventValue;
 
             eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+            /* Painted by a listener, it can be painted again : its surface can go to another canvas */
+            m_CanvasHandler->setPaintListened(
+                this->hasJSEventListener("paint"));
             this->fireJSEvent("paint", eventValue);
             break;
         }

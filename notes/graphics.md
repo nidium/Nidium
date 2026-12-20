@@ -117,7 +117,14 @@ asks the system for the one of the display.
 
 A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
 composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
-same size, or released after 1 to 2s (`SurfaceCache::sweep()`). What a context does to the SkCanvas of its
+same size, or released after 1 to 2s (`SurfaceCache::sweep()`). The surface of a canvas that wasn't composed for 3
+frames (scrolled out, hidden) is given too (`CanvasSurface::canBeClaimed()`; its canvas gets `contextlost`, then
+`paint` when it shows), but only when the canvas can draw again what it showed: its last `paint` event had a
+listener (`CanvasHandler::canGiveSurface()`, set by `JSCanvas` when it fires the event, `hasJSEventListener()`).
+A canvas drawn once, as a `<canvas>` of the DOM, keeps its surface: until 2026-12-20 it lost what it showed
+(20 `<canvas>` made while a list was scrolled emptied the ones of 20 rows out of sight). A surface is found by
+the size it was made with: one made before the first layout of its canvas is never given (the TODO of
+`CanvasSurface::resize()`). What a context does to the SkCanvas of its
 surface is above a `save()` the surface makes (`CanvasSurface::Guard()`): the first clips of a context have no
 `save()` before them, and a clip can't be made bigger, so `reset()` drops everything down to this one for the
 next canvas. Don't `restoreToCount(1)` such a canvas elsewhere.
@@ -146,6 +153,47 @@ same picture is drawn twice before frames are skipped (two buffers). What makes 
 `Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
 `NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
 `NIDIUM_CONTINUOUS_FRAMES=1` runs and draws a frame at every refresh, as in 2018.
+
+## The walk of a frame (`CanvasHandler::layerize()`)
+
+Each frame goes through the canvases, from the one of the window: it places each one (the cached values of
+`p_Left` and `p_Top`, in the window), resizes the ones the layout changed, fires the events of the mouse and
+`paint` on the ones that are in the clip, and builds the composition list. It doesn't go into a canvas that clips
+what it has (`overflow: hidden`) and is out of the clip, nor, since 2026-12-20, into one that doesn't clip when
+all it draws is out of the clip: the last walk that went through its children kept how far out of its box
+something of them is drawn (`m_InkLeft`... , `addInk()`: the boxes of its children with what they draw around
+them, `reach()`, and what their own children draw out of them; a child that clips counts for its box). That stays
+true (`m_InkKnown`) until something changes in it:
+
+- its layout: Yoga says which nodes it laid out again (`YGNodeGetHasNewLayout()`: the node, its parents and
+  the direct children of what was laid out; for a child out of the flow, the static parents between it and its
+  containing block too, `AbsoluteLayout.cpp`). The walk clears the flag of what it goes through, and always goes
+  into a canvas that has it. This is what https://www.yogalayout.dev/docs/advanced/incremental-layout describes;
+- what the layout doesn't tell, which calls `spilled()` (the canvas and all its parents are walked again): a
+  canvas shown or hidden, an opacity that leaves 0, `coating`, an effect behind the canvas, `setBox()`, `zoom`,
+  the scroll of a canvas that doesn't clip, `position`, a canvas added or removed. **Whatever else comes to
+  change where a canvas draws without changing its layout has to call it.**
+
+Not known (always walked): a canvas that has a child placed in the window (`position: "absolute"` of the canvases)
+or zoomed. The pixel grid can move what a clean subtree has by a pixel when a parent moves by less (Yoga rounds
+again the whole tree, without the flag): the clip is tested a point further than what is drawn.
+
+What isn't walked keeps its size and what it scrolls (the layout is the same), but not its place, which changes
+when a parent scrolls: `CanvasHandler::place()` works it out when it's asked (`getPropLeftAbsolute()`,
+`getDimensions()`: what `DisplayNode::bounds()` and `DisplayTree::hit()` read), from the closest parent the last
+walk placed (`Frontend::Context::getWalk()`, `m_PlacedWalk`, `m_ChildrenLeft`...). `canvas.__left` and `__top`
+are another thing (from the `left` and `top` properties, `computeAbsolutePosition()`).
+
+Measured 2026-12-20 (M5 Max, 120 Hz, runs of the build before and after, one after the other), a list of the DOM
+of 3,000 rows (a card with a shadow, an avatar with a gradient, two texts, a badge: about ten canvases a row,
+of which a card whose shadow is drawn 2 points out of its row): a frame while nothing moves 3.0-3.5 ms before,
+1.5 ms after; scrolled at 120 rows a second 4.0 ms, 2.35 ms after; 300 rows 1.4 ms, 1.2 ms after. The same list
+made of 3,000 canvases (`tests/bench/list`) and 5,000 squares that move: the same as before (0.3 ms, 1.5 ms,
+4.6 ms). What is left for the DOM list: each row is still looked at (0.7 ms for 3,000).
+
+Tests: `Canvas out of the clip, what it has` (CanvasPixels.js: places asked, something that comes into the clip
+by its layout, shown, made opaque, what is scrolled), the list of `tests/dom/display`. Each fails when its part is
+taken out (the flag of Yoga ignored, `spilled()` or `place()` that do nothing).
 
 ## Partial redraw
 

@@ -179,7 +179,7 @@ Canvases are event targets: `addEventListener(name, fn)` (alias `on`), `removeEv
 | Event | When | Fields |
 |---|---|---|
 | `paint` | During a frame, before the canvas is drawn, when it needs painting: the first time it's displayed, after its size changed, after `requestPaint()`, when it shows again after `contextlost`. Never while hidden or clipped out. | |
-| `contextlost` | Its surface was given to another canvas (see [Long lists](#long-lists)): `getContext()` makes a new context, and `load` and `paint` come again when it shows. | |
+| `contextlost` | Its surface was given to another canvas (see [Long lists](#long-lists)): `getContext()` makes a new context, and `load` and `paint` come again when it shows. Only for a canvas painted by a `paint` listener. | |
 | `resize` | During a frame, when the layout gave it another size (the 2D context was resized, its content kept). | |
 | `load` | The first time the canvas is in a visible place of a frame. | |
 | `mount` | When `add()` puts it in a parent (synchronous). There is no `unmount`. | |
@@ -290,7 +290,9 @@ Other costs to know:
   multisampled (8 samples, about 40 bytes per pixel) for good.
 - **Surfaces are reused.** The surface of a destroyed canvas is given to the next canvas of the same size,
   or released after 1 to 2 s. So is the surface of a canvas that wasn't displayed for 3 frames, when another
-  canvas of the same size needs one: that canvas gets `contextlost`, then `paint` when it shows again.
+  canvas of the same size needs one and the canvas is painted by a `paint` listener: it gets `contextlost`,
+  then `paint` when it shows again. A canvas that was drawn outside a `paint` listener keeps its surface,
+  and what it shows.
 - **A canvas without context costs nothing to draw**: it's laid out and gets events, but isn't composed.
   Only call `getContext()` on canvases that draw something.
 
@@ -303,7 +305,11 @@ and make its context there, so a row that is never displayed has none:
   record is drawn again by nidium, without JS. A row that is expensive to draw is kept in a texture while it's
   displayed, and the texture is given back when it leaves.
 - **With surfaces**, the rows that left give theirs to the rows that come: each row that comes is painted
-  again, and has to make a new context after `contextlost`.
+  again, and has to make a new context after `contextlost`. Rows that are drawn once, without a `paint`
+  listener, keep their surface: one texture per row, for as long as the row exists.
+
+Rows that are out of sight cost almost nothing per frame, whatever they contain: a frame doesn't go through
+the canvases of a row when all the row draws is out of what its list shows.
 
 Measured with `tests/bench/list` (rows of 400 × 40 with a shadow, a gradient, paths and two lines of text,
 20 in sight, scrolled at 120 Hz on an Apple M5 Max): 300 rows scrolled up and down take 0.42 ms per frame with

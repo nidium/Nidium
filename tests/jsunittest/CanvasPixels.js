@@ -3340,6 +3340,213 @@ Tests.registerAsync("Canvas without surface, image given back out of sight", fun
     });
 }, 4000);
 
+// The walk of a frame doesn't go into a canvas that is out of the clip with all it has : what it has is still
+// placed when asked, drawn when it comes into the clip, and what scrolls is as high as it should
+Tests.registerAsync("Canvas out of the clip, what it has", function(next) {
+    var after = function(count, then) {
+        requestAnimationFrame(function frame() {
+            if (--count <= 0) {
+                then();
+            } else {
+                requestAnimationFrame(frame);
+            }
+        });
+    };
+    var colors = ["red", "blue", "#00ff00"];
+    // 100 points seen of rows of 40 : two and a half
+    var box = new Canvas({ layout: {
+        position: "absolute", left: 10, top: 10, width: 100, height: 100, flexDirection: "column", overflow: "scroll"
+    } });
+    var rows = [], squares = [], paints = [];
+
+    box.scrollableY = true;
+
+    for (var i = 0; i < 10; i++) {
+        (function(i) {
+            var row = new Canvas({ layout: { height: 40, flexShrink: 0 } });
+            var square = new Canvas({ layout: { width: 20, height: 20, marginLeft: 10, marginTop: 10, flexShrink: 0 } });
+
+            paints[i] = 0;
+            square.addEventListener("paint", function() {
+                var ctx = square.getContext("2d", { record: true });
+
+                paints[i]++;
+                square.clear();
+                ctx.fillStyle = colors[i % 3];
+                ctx.fillRect(0, 0, 20, 20);
+            });
+            row.add(square);
+            box.add(row);
+            rows.push(row);
+            squares.push(square);
+        })(i);
+    }
+
+    // In the second row, shown later : it would be in the clip once the box is scrolled (it's placed from the box)
+    var late = new Canvas({ layout: { position: "absolute", left: 70, top: 250, width: 20, height: 20 } });
+    late.getContext("2d", { record: true }).fillRect(0, 0, 20, 20);
+    late.hide();
+    rows[1].add(late);
+
+    document.canvas.add(box);
+
+    // What fails is thrown once the box is out of the way of the next tests
+    var step = function(check) {
+        return function(screen) {
+            try {
+                check(screen);
+            } catch (e) {
+                box.removeFromParent();
+                throw e;
+            }
+        };
+    };
+    var end = function() {
+        box.removeFromParent();
+        next();
+    };
+
+    after(5, function() { readScreen(step(function(screen) {
+        assertColor(screen(10 + 20, 10 + 20), RED, "first row");
+        assertColor(screen(10 + 20, 10 + 60), BLUE, "second row");
+        Assert.strictEqual(paints.join(""), "1110000000", "Only what is in the clip is painted");
+        Assert.strictEqual(box.innerHeight, 400, "What it scrolls : the ten rows");
+        // Never in the clip, its row neither
+        Assert.strictEqual(squares[8].getDimensions().atop, 10 + 8 * 40 + 10, "Placed when asked, out of the clip");
+        Assert.strictEqual(squares[8].getDimensions().aleft, 10 + 10);
+
+        box.scrollTop = 240;
+        after(5, function() { readScreen(step(function(screen) {
+            assertColor(screen(10 + 20, 10 + 20), RED, "seventh row, scrolled to");
+            assertColor(screen(10 + 20, 10 + 60), BLUE, "eighth row");
+            assertColor(screen(10 + 60, 10 + 20), WHITE, "nothing else yet");
+            Assert.strictEqual(paints.join(""), "1110001110", "Painted when it comes into the clip");
+            Assert.strictEqual(squares[0].getDimensions().atop, 10 - 240 + 10, "Placed when asked, scrolled out");
+            Assert.strictEqual(squares[9].getDimensions().atop, 10 - 240 + 360 + 10);
+            Assert.strictEqual(rows[9].getDimensions().atop, 10 - 240 + 360);
+
+            // Something of a row that is out of the clip comes into it : its layout, then a canvas that is shown
+            squares[0].marginLeft = 50;
+            squares[0].marginTop = 250;
+            late.show();
+            after(5, function() { readScreen(step(function(screen) {
+                assertColor(screen(10 + 60, 10 + 20), RED, "moved into the clip, its row out of it");
+                assertColor(screen(10 + 80, 10 + 20), BLACK, "shown, its row out of the clip");
+                Assert.strictEqual(box.innerHeight, 400, "The same height scrolled");
+
+                squares[0].marginLeft = 10;
+                squares[0].marginTop = 10;
+                late.opacity = 0;
+                // What is scrolled, with rows the walk doesn't go into
+                var more = new Canvas({ layout: { height: 40, flexShrink: 0 } });
+                box.add(more);
+                after(5, function() { readScreen(step(function(screen) {
+                    assertColor(screen(10 + 60, 10 + 20), WHITE, "moved back");
+                    assertColor(screen(10 + 80, 10 + 20), WHITE, "transparent");
+                    Assert.strictEqual(box.innerHeight, 440, "A row more");
+
+                    late.opacity = 1;
+                    more.hide();
+                    after(5, function() { readScreen(step(function(screen) {
+                        assertColor(screen(10 + 80, 10 + 20), BLACK, "opaque again");
+                        Assert.strictEqual(box.innerHeight, 400, "A hidden row isn't scrolled");
+                        Assert.strictEqual(paints.join(""), "1110001110", "Nothing was painted again");
+                        end();
+                    })); });
+                })); });
+            })); });
+        })); });
+    })); });
+}, 8000);
+
+// A surface only goes to another canvas when its own can paint again
+Tests.registerAsync("Canvas surface kept while out of sight", function(next) {
+    var after = function(count, then) {
+        requestAnimationFrame(function frame() {
+            if (--count <= 0) {
+                then();
+            } else {
+                requestAnimationFrame(frame);
+            }
+        });
+    };
+    var box = new Canvas({ layout: {
+        position: "absolute", left: 10, top: 10, width: 200, height: 60, flexDirection: "column", overflow: "scroll"
+    } });
+    box.scrollableY = true;
+
+    // Drawn once, scrolled out ; drawn once, hidden ; painted by a listener, scrolled out
+    var once = new Canvas(90, 24), hidden = new Canvas(90, 24), painted = new Canvas(90, 24);
+    var filler = new Canvas({ layout: { height: 400, flexShrink: 0 } });
+    var lost = { once: 0, hidden: 0, painted: 0 }, paints = 0;
+
+    [once, hidden, painted, filler].forEach(function(canvas) { box.add(canvas); });
+    document.canvas.add(box);
+
+    once.addEventListener("contextlost", function() { lost.once++; });
+    hidden.addEventListener("contextlost", function() { lost.hidden++; });
+    painted.addEventListener("contextlost", function() { lost.painted++; });
+    painted.addEventListener("paint", function() {
+        var ctx = painted.getContext("2d");
+
+        paints++;
+        ctx.fillStyle = "#00ff00";
+        ctx.fillRect(0, 0, 90, 24);
+    });
+
+    var others = [];
+
+    // Once they are laid out : a surface is found by its size
+    after(3, function() {
+        var ctx = once.getContext("2d");
+        ctx.fillStyle = "red";
+        ctx.fillRect(0, 0, 90, 24);
+
+        ctx = hidden.getContext("2d");
+        ctx.fillStyle = "blue";
+        ctx.fillRect(0, 0, 90, 24);
+
+        after(5, function() {
+            box.scrollTop = 200;
+            hidden.hide();
+
+            after(10, function() {
+                // Three canvases of the same size need a surface
+                for (var i = 0; i < 3; i++) {
+                    var other = new Canvas(90, 24);
+                    other.position = "absolute";
+                    other.left = 10 + i * 100;
+                    other.top = 100;
+                    document.canvas.add(other);
+                    other.getContext("2d").fillRect(0, 0, 90, 24);
+                    others.push(other);
+                }
+
+                after(5, function() {
+                    box.scrollTop = 0;
+                    hidden.show();
+
+                    after(5, function() { readScreen(function(screen) {
+                        var paintedSurface = painted.ownSurface;
+
+                        others.forEach(function(canvas) { canvas.removeFromParent(); });
+                        box.removeFromParent();
+
+                        assertColor(screen(10 + 20, 10 + 10), RED, "drawn once, scrolled out and back");
+                        assertColor(screen(10 + 20, 10 + 24 + 10), BLUE, "drawn once, hidden and shown");
+                        assertColor(screen(10 + 20, 10 + 48 + 10), GREEN, "painted by a listener");
+                        Assert.strictEqual(lost.once + lost.hidden, 0, "What was drawn once keeps its surface");
+                        Assert.strictEqual(lost.painted, 1, "What a listener paints gives its surface");
+                        Assert.strictEqual(paints, 2, "And is painted again when it shows");
+                        Assert.strictEqual(paintedSurface, true);
+                        next();
+                    }); });
+                });
+            });
+        });
+    });
+}, 8000);
+
 Tests.registerAsync("document.toDataArray", function(next) {
     var data = document.toDataArray().data;
 

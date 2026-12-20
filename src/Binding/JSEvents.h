@@ -93,6 +93,12 @@ public:
         }
     }
 
+    /* Nobody listens (anymore) */
+    bool isEmpty() const
+    {
+        return m_Head == NULL;
+    }
+
     void add(JSEventListener *ev)
     {
         ev->prev = m_Queue;

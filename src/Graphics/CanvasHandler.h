@@ -334,11 +334,15 @@ public:
 
     inline float getPropLeftAbsolute()
     {
+        this->place();
+
         return p_Left.getCachedValue();
     }
 
     inline float getPropTopAbsolute()
     {
+        this->place();
+
         return p_Top.getCachedValue();
     }
 
@@ -389,6 +393,10 @@ public:
             }
         }
 
+        if (aleft || atop) {
+            this->place();
+        }
+
         if (aleft) {
             *aleft = p_Left.getCachedValue();
         }
@@ -430,11 +438,17 @@ public:
         return YGNodeLayoutGetHeight(m_YogaRef);
     }
 
-    inline float getComputedAbsoluteLeft() const {
+    inline float getComputedAbsoluteLeft()
+    {
+        this->place();
+
         return p_Left.getCachedValue();
     }
 
-    inline float getComputedAbsoluteTop() const {
+    inline float getComputedAbsoluteTop()
+    {
+        this->place();
+
         return p_Top.getCachedValue();
     }
 
@@ -458,6 +472,10 @@ public:
     }
 
     void setOverflow(bool state) {
+        if (state != m_Overflow) {
+            this->spilled();
+        }
+
         m_Overflow = state;
         /* TODO: We should set YGOverflowScroll only if the view is scrollable */
         YGNodeStyleSetOverflow(m_YogaRef, state ? YGOverflowScroll : YGOverflowHidden);
@@ -465,6 +483,10 @@ public:
 
     /* What is out of the canvas isn't drawn : unlike setOverflow(), the style given to Yoga is left as it is */
     void setClipsContent(bool clips) {
+        if (clips == m_Overflow) {
+            this->spilled();
+        }
+
         m_Overflow = !clips;
     }
 
@@ -582,6 +604,39 @@ public:
     void setScrollTop(double value);
     void setScrollLeft(double value);
     void computeAbsolutePosition();
+    /*
+        Where it is in the window (the cached values of p_Left and p_Top), as
+        the last walk would have placed it : the walk doesn't go into a
+        canvas that is out of the clip with all it has (see m_InkKnown).
+    */
+    void place();
+    /*
+        Something that the layout doesn't tell changed where it, or what it
+        has, can be drawn : the walk goes through its parents again.
+    */
+    void spilled();
+    /* How far around its box something of it is drawn : a shadow, an effect behind it */
+    float reach() const;
+    /*
+        Adds where it draws, with what it has, to |ink| (left, top, right,
+        bottom, from the corner of its parent ; |left| and |top| : how far
+        its parent scrolled it). False when it isn't known.
+    */
+    bool addInk(float left, float top, float ink[4]) const;
+    /* Its "paint" event was listened to : what it shows can be drawn again */
+    void setPaintListened(bool listened)
+    {
+        m_PaintListened = listened;
+    }
+    /*
+        The surface of its context can go to another canvas when it isn't
+        displayed : only if it can be painted again, a canvas drawn once
+        would lose what it shows.
+    */
+    bool canGiveSurface() const
+    {
+        return m_PaintListened;
+    }
     bool isOutOfBound();
     Rect getViewport();
     Rect getVisibleRect();
@@ -692,6 +747,10 @@ public:
     */
     void setFixedInParent(bool fixed)
     {
+        if (fixed != (m_CoordPosition == COORD_FIXED)) {
+            this->spilled();
+        }
+
         if (fixed) {
             m_CoordPosition = COORD_FIXED;
         } else if (m_CoordPosition == COORD_FIXED) {
@@ -823,6 +882,27 @@ private:
         after its padding and its border, as its content starts after them
     */
     bool m_ContentHasEdges = false;
+    /*
+        How far out of its box something of it, or of what it has, is drawn
+        (a shadow, a child that is bigger) : what the last walk that went
+        through its children found (layerize()), until something that the
+        layout doesn't tell changes in it (spilled()). The walk doesn't go
+        into a canvas when all of this is out of the clip. Not known when a
+        canvas it has is placed in the window, or zoomed.
+    */
+    bool m_InkKnown = false;
+    float m_InkLeft = 0, m_InkTop = 0, m_InkRight = 0, m_InkBottom = 0;
+    /* Its last "paint" event had a listener : it can draw again what it shows (see canGiveSurface()) */
+    bool m_PaintListened = false;
+    /*
+        The walk that placed it (Frontend::Context::getWalk()), and what its
+        children are placed from : where it is, and how far they are scrolled.
+        The canvases the walk didn't go to are placed when their place is
+        asked (place()).
+    */
+    uint64_t m_PlacedWalk = 0;
+    float m_ChildrenLeft = 0, m_ChildrenTop = 0;
+    int m_ChildrenScrollLeft = 0, m_ChildrenScrollTop = 0;
     bool m_Loaded;
     int m_Cursor;
     bool m_NeedPaint = true;

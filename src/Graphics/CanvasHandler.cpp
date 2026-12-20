@@ -184,7 +184,11 @@ void CanvasHandler::setLayoutFrom(YGNodeConstRef from, bool clips)
     YGNodeCopyStyle(m_YogaRef, from);
     this->setFixedInParent(false);
     this->setClipsContent(clips);
-    m_ContentHasEdges = true;
+
+    if (!m_ContentHasEdges) {
+        m_ContentHasEdges = true;
+        this->spilled();
+    }
 }
 
 void CanvasHandler::computeLayoutPositions()
@@ -194,6 +198,10 @@ void CanvasHandler::computeLayoutPositions()
 
 void CanvasHandler::setPositioning(CanvasHandler::COORD_POSITION mode)
 {
+    if (mode != m_CoordPosition) {
+        this->spilled();
+    }
+
     m_CoordPosition = mode;
     switch (mode) {
         case CanvasHandler::COORD_DEFAULT:
@@ -387,6 +395,7 @@ void CanvasHandler::setPropCoating(float coating)
     int tmppadding = p_Coating;
 
     p_Coating = nidium_max(coating, 0);
+    this->spilled();
 
     if (m_Context && !this->hasSurfaceSize()) {
         /* The size the layout gave : a canvas whose style has no size has no other */
@@ -425,12 +434,21 @@ void CanvasHandler::setScrollLeft(double value)
 {
     if (value < 0 && !m_AllowNegativeScroll) value = 0;
 
+    /* What a canvas that doesn't clip has goes out of it */
+    if (m_Overflow && value != m_Content.scrollLeft) {
+        this->spilled();
+    }
+
     m_Content.scrollLeft = value;
 }
 
 void CanvasHandler::setScrollTop(double value)
 {
     if (value < 0 && !m_AllowNegativeScroll) value = 0;
+
+    if (m_Overflow && value != m_Content.scrollTop) {
+        this->spilled();
+    }
 
     m_Content.scrollTop = value;
 }
@@ -494,6 +512,7 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
 
     insert->m_Parent = this;
     m_nChildren++;
+    this->spilled();
 }
 
 void CanvasHandler::insertAfter(CanvasHandler *insert, CanvasHandler *ref)
@@ -547,6 +566,7 @@ void CanvasHandler::addChild(CanvasHandler *insert,
 
     insert->m_Parent = this;
     m_nChildren++;
+    this->spilled();
 
     Args arg;
     insert->fireEventSync<CanvasHandler>(MOUNT_EVENT, arg);
@@ -580,6 +600,7 @@ void CanvasHandler::removeFromParent(bool willBeAdopted)
     }
 
     m_Parent->m_nChildren--;
+    m_Parent->spilled();
 
     YGNodeRemoveChild(m_Parent->m_YogaRef, m_YogaRef);
 
@@ -718,6 +739,13 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     }
 
 
+    /* Where its children are placed from, for the ones the walk doesn't go to (place()) */
+    m_PlacedWalk         = m_NidiumContext->getWalk();
+    m_ChildrenLeft       = tmpLeft + layerContext.m_pLeft;
+    m_ChildrenTop        = tmpTop + layerContext.m_pTop;
+    m_ChildrenScrollLeft = -m_Content.scrollLeft;
+    m_ChildrenScrollTop  = -m_Content.scrollTop;
+
     /*
         This is the base surface on top of the window frame buffer
     */
@@ -740,9 +768,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         /*
             draw current context on top of the root layer
         */
-        const BackgroundEffect *effect = this->getBackgroundEffect();
         /* How far around it something of it is drawn */
-        const float reach = effect ? nidium_max(static_cast<float>(p_Coating), static_cast<float>(effect->spread())) : p_Coating;
+        const float reach = this->reach();
 
         willDraw = (!layerContext.m_Clip || m_CoordPosition == COORD_ABSOLUTE
                     || (layerContext.m_Clip->checkIntersect(
@@ -844,6 +871,41 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         }
     }
 
+    /*
+        Out of the clip, with all it has : the last walk that went through
+        its children found how far out of its box something of them is
+        drawn, and nothing changed since (the layout of Yoga is the one it
+        saw, and what the layout doesn't tell calls spilled()). Most of a
+        document that scrolls is such boxes, which cost nothing more than
+        this. What it scrolls is as high and as wide as it was then, and the
+        canvases it has keep the place they had, until it's asked (place()).
+        A point more than what is drawn : what the canvases it has are
+        rounded to (the pixels of the display) can have moved by one.
+    */
+    if (m_Overflow && m_InkKnown && layerContext.m_Clip
+        && layerContext.m_Layer != this && m_CoordPosition != COORD_ABSOLUTE
+        && !YGNodeGetHasNewLayout(m_YogaRef)
+        && !layerContext.m_Clip->checkIntersect(
+            p_Left.getCachedValue() - m_InkLeft - 1,
+            p_Top.getCachedValue() - m_InkTop - 1,
+            p_Left.getCachedValue() + YGNodeLayoutGetWidth(m_YogaRef)
+                + m_InkRight + 1,
+            p_Top.getCachedValue() + YGNodeLayoutGetHeight(m_YogaRef)
+                + m_InkBottom + 1)) {
+        return;
+    }
+
+    YGNodeSetHasNewLayout(m_YogaRef, false);
+
+    /* What this walk finds, when it gets to the end : first what the canvas draws itself */
+    const float ownReach = this->reach();
+    float ink[4]
+        = { -ownReach, -ownReach, YGNodeLayoutGetWidth(m_YogaRef) + ownReach,
+            YGNodeLayoutGetHeight(m_YogaRef) + ownReach };
+    bool inkKnown = m_Zoom == 1.0;
+
+    m_InkKnown = false;
+
     if (m_nChildren) {
         Rect tmpClip;
 
@@ -851,12 +913,16 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         if (layerContext.m_Clip != NULL) {
             memcpy(&tmpClip, layerContext.m_Clip, sizeof(Rect));
         }
-/* Occlusion culling */
+
+        /* A listener of "paint" or of the mouse can have scrolled it */
+        m_ChildrenScrollLeft = -m_Content.scrollLeft;
+        m_ChildrenScrollTop  = -m_Content.scrollTop;
+        /* Occlusion culling */
         for (cur = m_Children; cur != NULL; cur = cur->m_Next) {
             int offsetLeft = 0, offsetTop = 0;
             if (cur->m_CoordPosition != COORD_FIXED) {
-                offsetLeft = -m_Content.scrollLeft;
-                offsetTop  = -m_Content.scrollTop;
+                offsetLeft = m_ChildrenScrollLeft;
+                offsetTop  = m_ChildrenScrollTop;
             }
 
             struct LayerizeContext ctx
@@ -869,6 +935,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                    .m_Drag       = drag};
 
             cur->layerize(ctx, compList, draw, frame);
+
+            if (inkKnown && !cur->addInk(offsetLeft, offsetTop, ink)) {
+                inkKnown = false;
+            }
 
             /*
                 Incrementaly check the bottom/right most children
@@ -900,6 +970,12 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             }
         }
     }
+    m_InkKnown  = inkKnown;
+    m_InkLeft   = -ink[0];
+    m_InkTop    = -ink[1];
+    m_InkRight  = ink[2] - YGNodeLayoutGetWidth(m_YogaRef);
+    m_InkBottom = ink[3] - YGNodeLayoutGetHeight(m_YogaRef);
+
     if (m_Content._height != maxChildrenHeight) {
         m_Content._height = maxChildrenHeight;
 
@@ -946,6 +1022,114 @@ bool CanvasHandler::isDisplayed() const
     }
 
     return (m_Parent ? m_Parent->isDisplayed() : true);
+}
+
+void CanvasHandler::place()
+{
+    const uint64_t walk = m_NidiumContext->getWalk();
+
+    /* The canvas of the window is where the walk left it */
+    if (m_PlacedWalk == walk || !m_Parent) {
+        return;
+    }
+
+    m_Parent->place();
+
+    float left = YGNodeLayoutGetLeft(m_YogaRef),
+          top  = YGNodeLayoutGetTop(m_YogaRef);
+
+    if (isnan(left) || isnan(top)) {
+        /* Not laid out yet */
+        return;
+    }
+
+    /* As layerize() does */
+    left = floorf(left);
+    top  = floorf(top);
+
+    float fromLeft = m_Parent->m_ChildrenLeft,
+          fromTop  = m_Parent->m_ChildrenTop;
+
+    if (m_CoordPosition != COORD_FIXED) {
+        fromLeft += m_Parent->m_ChildrenScrollLeft;
+        fromTop += m_Parent->m_ChildrenScrollTop;
+    }
+
+    p_Left.setCachedValue((m_CoordPosition != COORD_ABSOLUTE ? fromLeft : 0)
+                          + left);
+    p_Top.setCachedValue((m_CoordPosition != COORD_ABSOLUTE ? fromTop : 0)
+                         + top);
+
+    m_PlacedWalk         = walk;
+    m_ChildrenLeft       = left + fromLeft;
+    m_ChildrenTop        = top + fromTop;
+    m_ChildrenScrollLeft = -m_Content.scrollLeft;
+    m_ChildrenScrollTop  = -m_Content.scrollTop;
+}
+
+void CanvasHandler::spilled()
+{
+    /*
+        All of them : one that is hidden was left as it was by the walk,
+        which says nothing of the ones above it
+    */
+    for (CanvasHandler *cur = this; cur != NULL; cur = cur->m_Parent) {
+        cur->m_InkKnown = false;
+    }
+}
+
+float CanvasHandler::reach() const
+{
+    const BackgroundEffect *effect = this->getBackgroundEffect();
+
+    return effect ? nidium_max(static_cast<float>(p_Coating),
+                               static_cast<float>(effect->spread()))
+                  : p_Coating;
+}
+
+bool CanvasHandler::addInk(float scrolledLeft,
+                           float scrolledTop,
+                           float ink[4]) const
+{
+    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0) {
+        /* Draws nothing : showing it calls spilled() */
+        return true;
+    }
+
+    /* Placed in the window, and never clipped */
+    if (m_CoordPosition == COORD_ABSOLUTE || m_Zoom != 1.0) {
+        return false;
+    }
+
+    const float left   = YGNodeLayoutGetLeft(m_YogaRef),
+                top    = YGNodeLayoutGetTop(m_YogaRef);
+    const float width  = YGNodeLayoutGetWidth(m_YogaRef),
+                height = YGNodeLayoutGetHeight(m_YogaRef);
+
+    if (isnan(left) || isnan(top) || isnan(width) || isnan(height)) {
+        return false;
+    }
+
+    float out[4];
+
+    if (!m_Overflow || m_nChildren == 0) {
+        /* What it has is clipped to its box : only what it draws around it */
+        out[0] = out[1] = out[2] = out[3] = this->reach();
+    } else if (m_InkKnown) {
+        out[0] = m_InkLeft;
+        out[1] = m_InkTop;
+        out[2] = m_InkRight;
+        out[3] = m_InkBottom;
+    } else {
+        return false;
+    }
+
+    ink[0] = nidium_min(ink[0], left + scrolledLeft - out[0]);
+    ink[1] = nidium_min(ink[1], top + scrolledTop - out[1]);
+    ink[2] = nidium_max(ink[2], left + scrolledLeft + width + out[2]);
+    ink[3] = nidium_max(ink[3], top + scrolledTop + height + out[3]);
+
+    return true;
 }
 
 void CanvasHandler::computeAbsolutePosition()
@@ -1164,6 +1348,14 @@ void CanvasHandler::setCursor(int cursor)
 
 void CanvasHandler::setHidden(bool val)
 {
+    if (val != (m_Visibility == CANVAS_VISIBILITY_HIDDEN)) {
+        /*
+            Hidden, it drew nothing : where it is wasn't looked at. And
+            what its parent scrolls is counted without it.
+        */
+        this->spilled();
+    }
+
     m_Visibility = (val ? CANVAS_VISIBILITY_HIDDEN : CANVAS_VISIBILITY_VISIBLE);
 }
 
@@ -1171,11 +1363,20 @@ void CanvasHandler::setPropOpacity(float val)
 {
     val = nidium_min(1, nidium_max(0, val));
 
+    if (p_Opacity == 0.0 && val != 0.0) {
+        /* As when it was hidden */
+        this->spilled();
+    }
+
     p_Opacity = val;
 }
 
 void CanvasHandler::setZoom(double zoom)
 {
+    if (zoom != m_Zoom) {
+        this->spilled();
+    }
+
     m_Zoom = zoom;
 }
 // }}}
@@ -1226,6 +1427,9 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
 
     const float reach = style ? style->reach() : 0;
 
+    /* What is drawn around the box (an effect behind it) can be another */
+    this->spilled();
+
     if (!style && !text) {
         this->detachContext();
     } else {
@@ -1250,6 +1454,7 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
 void CanvasHandler::setBackgroundEffect(std::shared_ptr<BackgroundEffect> effect)
 {
     m_BackgroundEffect = std::move(effect);
+    this->spilled();
 
     if (!this->getBackgroundEffect()) {
         m_Backdrop = BackgroundEffect::Backdrop();

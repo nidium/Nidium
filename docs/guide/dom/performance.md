@@ -175,7 +175,10 @@ less when nothing is added or removed between them: search first, then change.
   numbers.
 - Long lists: thousands of rows are fine to create once (10,000 in under 300 ms to the frame); for more, or for
   lists that change constantly, show only what is visible, from `scroll` events, `scrollTop` and
-  `clientHeight` (there is no `IntersectionObserver`).
+  `clientHeight` (there is no `IntersectionObserver`). Rows that are out of sight cost little per frame: nidium
+  doesn't go through the elements of a row when all the row draws is out of what the list shows. A list of
+  3,000 rows of ten elements each takes 2.4 ms per frame while it scrolls, and 1.5 ms when something else
+  on the page is animated (Apple M5 Max).
 - Run React and Vue with `NODE_ENV=production` when measuring (a Vite build is a production build already).
 - Images are loaded once per URL and kept: reusing a URL is free.
 

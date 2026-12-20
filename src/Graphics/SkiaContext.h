@@ -520,6 +520,13 @@ private:
 
     }
 
+    /*
+        Its surface can go to another canvas while its own isn't displayed :
+        only when the canvas can paint again (CanvasHandler::canGiveSurface()),
+        what was drawn once would be lost
+    */
+    bool canGiveSurface() const;
+
     static sk_sp<GrDirectContext> CreateGrContext(Frontend::Context *fctx);
 
     void initPaints();

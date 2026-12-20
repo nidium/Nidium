@@ -545,6 +545,68 @@ window.addEventListener("load", async () => {
         await draw();
         scroller.scrollTop = 0;
 
+        /*
+            A list that scrolls : the frame doesn't go through the rows that are out of what it shows, which are
+            still where they should be for who asks, drawn when they come, and found under the mouse
+        */
+        {
+            const list = document.createElement("div");
+            const squares = [];
+
+            list.style.cssText = "position: absolute; left: 280px; top: 580px; width: 100px; height: 60px; overflow: auto; background: rgb(255, 255, 255)";
+
+            for (let i = 0; i < 12; i++) {
+                const row = document.createElement("div"), square = document.createElement("div");
+
+                row.style.cssText = "height: 30px";
+                /* A shadow : something of it is drawn out of its box */
+                square.style.cssText = `width: 20px; height: 20px; margin: 5px; background: rgb(${i * 20}, 0, 200); box-shadow: 0 0 2px rgb(${i * 20}, 0, 200)`;
+                row.appendChild(square);
+                list.appendChild(row);
+                squares.push(square);
+            }
+
+            document.body.appendChild(list);
+            await draw();
+            where = place(list);
+
+            const top = (node) => Math.round(place(node).atop - where.atop);
+            let clicked = null;
+
+            list.addEventListener("click", (event) => { clicked = squares.indexOf(event.target); });
+
+            check("a row in sight", `${pixel(where.aleft + 15, where.atop + 15)} ${top(squares[0])}`, "0,0,200 5");
+            check("rows that were never in sight are where they should be", `${top(squares[10])} ${top(squares[11])} ${list.scrollHeight}`, "305 335 360");
+
+            list.scrollTop = 240;
+            await draw();
+            check("rows scrolled to are drawn", `${pixel(where.aleft + 15, where.atop + 15)} ${pixel(where.aleft + 15, where.atop + 45)}`, "160,0,200 180,0,200");
+            check("the ones scrolled out are where they should be", `${top(squares[0])} ${top(squares[7])} ${top(squares[8])}`, "-235 -25 5");
+
+            viewport.fireEvent("mousedown", { x: where.aleft + 15, y: where.atop + 15, target: viewport, which: 1 });
+            viewport.fireEvent("mouseup", { x: where.aleft + 15, y: where.atop + 15, target: viewport, which: 1 });
+            check("what is under the mouse is the row that is drawn there", clicked, 8);
+
+            /* Something of a row that is out of sight comes into what is shown */
+            squares[0].style.position = "relative";
+            squares[0].style.top = "250px";
+            squares[0].style.left = "50px";
+            await draw();
+            check("an element moved into what is shown, its row out of it", `${pixel(where.aleft + 65, where.atop + 25)} ${top(squares[0])}`, "0,0,200 15");
+
+            squares[0].style.top = "0px";
+            squares[0].style.left = "0px";
+            list.appendChild(document.createElement("div")).style.cssText = "height: 30px";
+            await draw();
+            check("moved back, and a row more to scroll", `${pixel(where.aleft + 65, where.atop + 25)} ${list.scrollHeight}`, "255,255,255 390");
+
+            list.scrollTop = 0;
+            await draw();
+            check("scrolled back", `${pixel(where.aleft + 15, where.atop + 15)} ${top(squares[0])} ${top(squares[11])}`, "0,0,200 5 335");
+            list.remove();
+            await draw();
+        }
+
         /* Children added to a box whose rules look at their place : they are all looked at again, once */
         const rows = document.getElementById("rows");
 
