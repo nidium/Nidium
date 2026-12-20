@@ -305,6 +305,11 @@ public:
     */
     JSHeap<v8::Object> m_JsObj;
     v8::Isolate *m_JsCx;
+    /*
+        The JSCanvas of this canvas, null for one that has none (the canvases of a
+        display tree) : JSCanvas::LiveObject() is what JS is given of a canvas
+    */
+    Binding::JSCanvas *m_JsCanvas = nullptr;
 
     struct
     {

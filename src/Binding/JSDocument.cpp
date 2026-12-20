@@ -143,11 +143,8 @@ bool JSDocument::JS_getCanvasById(v8::Isolate *cx, JSCallArgs &args)
     JSAutoByteString cid(cx, str);
     CanvasHandler *elem
         = Context::GetObject<Frontend::Context>(cx)->getCanvasById(cid.ptr());
-    if (elem) {
-        args.rval().setObjectOrNull(elem->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* Null too for a canvas the collector found dead and didn't delete yet */
+    args.rval().setObjectOrNull(JSCanvas::LiveObject(elem));
 
     return true;
 }
@@ -167,11 +164,8 @@ bool JSDocument::JS_getCanvasByIdx(v8::Isolate *cx, JSCallArgs &args)
     CanvasHandler *elem =
         Context::GetObject<Frontend::Context>(cx)->getCanvasByIdx(idx);
 
-    if (elem) {
-        args.rval().setObjectOrNull(elem->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* Null too for a canvas the collector found dead and didn't delete yet */
+    args.rval().setObjectOrNull(JSCanvas::LiveObject(elem));
 
 
     return true;

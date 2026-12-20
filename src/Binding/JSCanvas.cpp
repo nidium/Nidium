@@ -792,60 +792,40 @@ bool JSCanvas::JS_sendToBack()
 
 bool JSCanvas::JS_getParent(v8::Isolate *cx, JSCallArgs &args)
 {
-    CanvasHandler *parent = m_CanvasHandler->getParent();
-    if (parent) {
-        args.rval().setObjectOrNull(parent->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* A canvas nothing refers to anymore can be dead and not deleted yet */
+    args.rval().setObjectOrNull(LiveObject(m_CanvasHandler->getParent()));
 
     return true;
 }
 
 bool JSCanvas::JS_getFirstChild(v8::Isolate *cx, JSCallArgs &args)
 {
-    CanvasHandler *val = m_CanvasHandler->getFirstChild();
-    if (val) {
-        args.rval().setObjectOrNull(val->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* A canvas nothing refers to anymore can be dead and not deleted yet */
+    args.rval().setObjectOrNull(LiveObject(m_CanvasHandler->getFirstChild()));
 
     return true;
 }
 
 bool JSCanvas::JS_getLastChild(v8::Isolate *cx, JSCallArgs &args)
 {
-    CanvasHandler *val = m_CanvasHandler->getLastChild();
-    if (val) {
-        args.rval().setObjectOrNull(val->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* A canvas nothing refers to anymore can be dead and not deleted yet */
+    args.rval().setObjectOrNull(LiveObject(m_CanvasHandler->getLastChild()));
 
     return true;
 }
 
 bool JSCanvas::JS_getNextSibling(v8::Isolate *cx, JSCallArgs &args)
 {
-    CanvasHandler *val = m_CanvasHandler->getNextSibling();
-    if (val) {
-        args.rval().setObjectOrNull(val->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* A canvas nothing refers to anymore can be dead and not deleted yet */
+    args.rval().setObjectOrNull(LiveObject(m_CanvasHandler->getNextSibling()));
 
     return true;
 }
 
 bool JSCanvas::JS_getPrevSibling(v8::Isolate *cx, JSCallArgs &args)
 {
-    CanvasHandler *val = m_CanvasHandler->getPrevSibling();
-    if (val) {
-        args.rval().setObjectOrNull(val->m_JsObj);
-    } else {
-        args.rval().setNull();
-    }
+    /* A canvas nothing refers to anymore can be dead and not deleted yet */
+    args.rval().setObjectOrNull(LiveObject(m_CanvasHandler->getPrevSibling()));
 
     return true;
 }
@@ -866,7 +846,8 @@ bool JSCanvas::JS_getChildren(v8::Isolate *cx, JSCallArgs &args)
     m_CanvasHandler->getChildren(list);
     v8::Local<v8::Object> jlist = JSUtils::NewArray(cx, count);
     for (i = 0; i < count; i++) {
-        v8::Local<v8::Value> objVal = JSUtils::ObjectOrNullValue(cx, list[i]->m_JsObj);
+        v8::Local<v8::Value> objVal
+            = JSUtils::ObjectOrNullValue(cx, LiveObject(list[i]));
         JSUtils::SetElement(cx, jlist, i, objVal);
     }
     v8::Local<v8::Value> val = jlist;
@@ -2465,7 +2446,7 @@ static v8::Local<v8::Value> TouchToJSVal(v8::Isolate *cx, Frontend::InputTouch *
 {
     JSObjectBuilder obj(cx);
 
-    v8::Local<v8::Object> targetObj = touch->getTarget()->m_JsObj;
+    v8::Local<v8::Object> targetObj = JSCanvas::LiveObject(touch->getTarget());
 
     obj.set("screenX", touch->x);
     obj.set("screenY", touch->y);
@@ -2636,10 +2617,10 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                 event is defined once (it can't be changed).
             */
             if (evtype == InputEvent::kMouseDragOver_Type || evtype == InputEvent::kMouseDrop_Type) {
-                obj.set("source", target->m_JsObj.get(m_Cx));
+                obj.set("source", LiveObject(target));
                 obj.set("target", self);
             } else {
-                obj.set("target", target->m_JsObj.get(m_Cx));
+                obj.set("target", LiveObject(target));
             }
 
             switch (evtype) {
@@ -2768,6 +2749,7 @@ void JSCanvas::onMessageLost(const SharedMessages::Message &msg)
 JSCanvas::JSCanvas(CanvasHandler *handler)
     : m_CanvasHandler(handler)
 {
+    m_CanvasHandler->m_JsCanvas = this;
     m_CanvasHandler->addListener(this);
 
     /*
@@ -2811,6 +2793,21 @@ JSCanvas::~JSCanvas()
     delete m_CanvasHandler;
 }
 // }}}
+
+/*
+    What JS is given of a canvas it didn't give (its parent, its siblings, a
+    canvas found by its id) : the weak m_Instance of its JSCanvas, empty from the
+    collection that found it dead. m_JsObj still had it until the C++ heap was
+    swept, and gave JS a dead object (a crash, since 2026-12-19 on V8).
+*/
+v8::Local<v8::Object> JSCanvas::LiveObject(CanvasHandler *handler)
+{
+    if (!handler || !handler->m_JsCanvas) {
+        return v8::Local<v8::Object>();
+    }
+
+    return handler->m_JsCanvas->getJSObject();
+}
 
 void JSCanvas::RegisterObject(v8::Isolate *cx)
 {

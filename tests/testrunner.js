@@ -148,7 +148,8 @@ TestsRunner.prototype = {
             "watchdogDelay": watchdogDelay, 
             "async": async,
             "visual": visual,
-            "finished": false
+            "finished": false,
+            "ending": false
         });
 
         this.counters.total++;
@@ -230,6 +231,28 @@ TestsRunner.prototype = {
         this.currentTest = null;
 
         setImmediate(this._nextTest.bind(this));
+    },
+
+    // What an asynchronous test calls when it's done. It's reported once what
+    // called this returned : a test that calls next() then throws (an
+    // assertion after it, or finally { next(); } around a failed one) is still
+    // the test that runs when the exception gets to _onuncaught, which fails
+    // it. Reported at once, it was printed as a success and the exception
+    // only logged, until 2026-12-20.
+    _endTest: function(test) {
+        if (test.finished || test.ending) {
+            // Twice : reported at once, which says so and stops
+            this._reportTest(true, test);
+            return;
+        }
+
+        test.ending = true;
+
+        setImmediate(function() {
+            if (!test.finished) {
+                this._reportTest(true, test);
+            }
+        }.bind(this));
     },
 
     _finalizeVisualTest: function(test) {
@@ -392,7 +415,7 @@ TestsRunner.prototype = {
                     clear(); // Clear canvas before if previous tests drawed something
                     test["function"](this._finalizeVisualTest.bind(this, test));
                 } else {
-                    test["function"](this._reportTest.bind(this, true, test));
+                    test["function"](this._endTest.bind(this, test));
                 }
                 success = true;
             } catch (err) {
@@ -404,7 +427,7 @@ TestsRunner.prototype = {
         if (!test.async || success === false) {
             this._reportTest(success, test);
         } else if (test.watchdogDelay) {
-            if (this.currentTest == null) {
+            if (this.currentTest == null || test.ending) {
                 // Test already finished in a sync way,
                 // no need to setup a timer
                 return;

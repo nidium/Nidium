@@ -70,6 +70,14 @@ public:
     }
 
 
+    /*
+        The JS object of a canvas JS didn't give (its parent, a canvas found by its
+        id), empty for one without a JS object or whose object the collector found
+        dead : such a canvas is only deleted when the C++ heap is swept, and is in
+        the tree and the tables until then.
+    */
+    static v8::Local<v8::Object> LiveObject(Graphics::CanvasHandler *handler);
+
     static JSCanvas *Constructor(v8::Isolate *cx, JSCallArgs &args,
         v8::Local<v8::Object> obj);
 

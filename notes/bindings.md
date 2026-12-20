@@ -209,3 +209,13 @@ cmake --preset debug -DNIDIUM_SERVER_NO_FORK=ON && cmake --build --preset debug
 NIDIUM_V8_FLAGS="--gc-interval=200" ../../bin-debug/nidium-server unittests.js ...
 # also --stress-compaction, --stress-incremental-marking --verify-heap, --stress-scavenge=50
 ```
+
+- What JS is given of a canvas it didn't give itself (its parent, its siblings, its children, a canvas found by
+  its id or its number, the target of a touch or a drag) is `JSCanvas::LiveObject()`: the weak `m_Instance` of its
+  JSCanvas (`CanvasHandler::m_JsCanvas`), empty from the collection that found the object dead. `m_JsObj` (a
+  `TracedReference`) still has the object until the C++ heap is swept, so giving it to JS gave a dead object: a
+  crash after a natural collection (a forced `gc()` sweeps at once and hides it), until 2026-12-20
+  (`Canvas.getParent() of a parent found dead` in Canvas.js).
+- `JSImage`: a new `src` cancels what the one before was loading (`cancelLoad()`: its stream, its messages, the
+  bytes not decoded yet); the stream whose last event came is released before the event is fired
+  (`endStream()`), whose listener can set another `src`. An error unroots the Image.

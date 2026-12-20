@@ -48,6 +48,8 @@ protected:
     NIDIUM_DECL_JSGETTER(height);
 private:
     bool setupWithBuffer(buffer *buf);
+    void cancelLoad();
+    void endStream();
 
     Graphics::Image *m_Image;
     /* What m_Image takes, told to V8 (countPixels()) */

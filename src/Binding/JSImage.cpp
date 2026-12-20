@@ -55,6 +55,43 @@ static int delete_stream(void *arg)
     return 0;
 }
 
+/*
+    Forget what an earlier |src| was loading : its stream (whose events that
+    wait are dropped too), and the bytes given to it. A load that ended late
+    gave its picture to the |src| after it until 2026-12-20.
+*/
+void JSImage::cancelLoad()
+{
+    if (m_Stream) {
+        ape_global *ape = (ape_global *)NidiumJS::GetContextPrivate(m_Cx);
+
+        m_Stream->setListener(nullptr);
+        timer_dispatch_async(delete_stream, m_Stream);
+        m_Stream = nullptr;
+    }
+
+    /* What a stream sent, and the bytes not decoded yet (onMessageLost() frees them) */
+    this->delMessages();
+    m_EncodedPending = 0;
+}
+
+/*
+    The stream whose last event came : it goes, before the event is fired,
+    whose listener can give another |src| (until 2026-12-20 the stream of
+    that |src| was the one deleted after the event, and it never loaded)
+*/
+void JSImage::endStream()
+{
+    if (m_Stream) {
+        ape_global *ape = (ape_global *)NidiumJS::GetContextPrivate(m_Cx);
+
+        m_Stream->setListener(nullptr);
+        /* Later : what it read is used until the event was fired */
+        timer_dispatch_async(delete_stream, m_Stream);
+        m_Stream = nullptr;
+    }
+}
+
 void JSImage::onMessage(const SharedMessages::Message &msg)
 {
 
@@ -71,9 +108,10 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
                      msg.m_Args[0].toInt());
             obj.set("error", err);
 
+            /* Nothing more comes : the Image was kept alive for nothing until 2026-12-20 */
+            this->endStream();
+            this->unroot();
             this->fireJSEvent("error", eventValue);
-
-            // XXX : Should we delete the stream here ?
 
             break;
         }
@@ -119,15 +157,15 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
 
             eventValue = JSUtils::ObjectOrNullValue(m_Cx, eventObj);
 
+            /* The buffer is the stream's, which is deleted later */
+            this->endStream();
+
             if (this->setupWithBuffer((buffer *)msg.m_Args[0].toPtr())) {
                 this->fireJSEvent("load", eventValue);
             } else {
                 obj.set("error", "Invalid data");
                 this->fireJSEvent("error", eventValue);
             }
-
-            timer_dispatch_async(delete_stream, m_Stream);
-            m_Stream = NULL;
 
             break;
         }
@@ -157,6 +195,8 @@ bool JSImage::setupWithBuffer(buffer *buf)
         return false;
     }
 
+    /* The picture of an earlier load (it leaked until 2026-12-20) */
+    delete m_Image;
     m_Image = ImageObject;
     this->countPixels();
 
@@ -191,17 +231,22 @@ bool JSImage::JSSetter_src(v8::Isolate *cx, v8::Local<v8::Value> vp)
         v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
         JSAutoByteString imgPath(cx, vpStr);
 
-        this->root();
+        this->cancelLoad();
         m_Path = new Path(imgPath.ptr());
 
         Stream *stream = Stream::Create(*m_Path);
 
         if (stream == NULL) {
             JSUtils::ReportError(cx, "Invalid path");
-            delete(m_Path);
+            /* The next |src| deleted it again until 2026-12-20 (a double free) */
+            delete m_Path;
+            m_Path = nullptr;
+            this->unroot();
             return false;
         }
 
+        /* Alive until the picture comes, or the error */
+        this->root();
         m_Stream = stream;
 
         stream->setListener(this);
@@ -220,6 +265,7 @@ bool JSImage::JSSetter_src(v8::Isolate *cx, v8::Local<v8::Value> vp)
             }
         }
 
+        this->cancelLoad();
         this->root();
         m_EncodedPending++;
 
@@ -243,12 +289,19 @@ bool JSImage::JSSetter_src(v8::Isolate *cx, v8::Local<v8::Value> vp)
             return true;
         }
 
-        jsfile->root();
+        /*
+            The stream reads the file by its path : the File isn't needed (it
+            was rooted for ever until 2026-12-20), the Image is, until the
+            picture comes
+        */
+        this->cancelLoad();
 
         Stream *stream = Stream::Create(file->getFullPath());
         if (stream == NULL) {
+            this->unroot();
             return true;
         }
+        this->root();
         m_Stream = stream;
         stream->setListener(this);
         stream->getContent();

@@ -77,3 +77,50 @@ Tests.registerAsync("Canvas children added while the GC marks", function(next) {
 
     step();
 }, 10000);
+
+// A canvas nothing refers to anymore can be found dead by a collection and deleted later, when the C++ heap is
+// swept : until then its children still point to it. getParent() and the siblings gave that dead object to JS
+// (a crash on V8) until 2026-12-20. They give null.
+Tests.registerAsync("Canvas.getParent() of a parent found dead", function(next) {
+    var children = [];
+
+    (function() {
+        for (var i = 0; i < 200; i++) {
+            var parent = new Canvas(10, 10), a = new Canvas(10, 10), b = new Canvas(10, 10);
+
+            parent.add(a);
+            parent.add(b);
+            children.push(a);
+        }
+    })();
+
+    setTimeout(function() {
+        // Garbage until a major collection comes by itself : gc() sweeps at once, which hides it
+        var hold = [];
+
+        for (var round = 0; round < 1500; round++) {
+            var chunk = [];
+
+            for (var j = 0; j < 2000; j++) {
+                chunk.push({ a: j, b: "x" + j, c: [j] });
+            }
+            hold.push(chunk);
+            if (hold.length > 60) {
+                hold.shift();
+            }
+        }
+
+        children.forEach(function(child) {
+            var parent = child.getParent(), next = child.getNextSibling();
+
+            Assert(parent === null || parent instanceof Canvas, "a parent, or null");
+            Assert(next === null || next instanceof Canvas, "a sibling, or null");
+            // What a dead object crashed on
+            if (parent) {
+                Assert.equal(typeof parent.width, "number");
+            }
+        });
+
+        next();
+    }, 50);
+}, 20000);
