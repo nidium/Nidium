@@ -6,7 +6,7 @@
 #ifndef binding_jsimage_h__
 #define binding_jsimage_h__
 
-#include "Core/Messages.h"
+#include "Core/TaskManager.h"
 #include "IO/Stream.h"
 #include "Binding/ClassMapperWithEvents.h"
 #include <v8-external-memory-accounter.h>
@@ -19,7 +19,9 @@ namespace Graphics {
 }
 namespace Binding {
 
-class JSImage : public ClassMapperWithEvents<JSImage>, public Core::Messages
+class JSImage
+    : public ClassMapperWithEvents<JSImage>
+    , public Core::Managed
 {
 public:
     JSImage();
@@ -48,6 +50,11 @@ protected:
     NIDIUM_DECL_JSGETTER(height);
 private:
     bool setupWithBuffer(buffer *buf);
+    /*
+        The picture of the |src| : decoded on a worker (Image::decodeAhead()),
+        then it's this image's, which fires "load"
+    */
+    void decodeThenLoad(Graphics::Image *image);
     void cancelLoad();
     void endStream();
 
@@ -60,6 +67,8 @@ private:
     Path *m_Path;
     /* The messages with the bytes of an image (src = buffer) that are on their way */
     uint32_t m_EncodedPending = 0;
+    /* Changed by each |src| : a picture decoded for one before is dropped */
+    uint32_t m_LoadGeneration = 0;
 };
 
 } // namespace Binding

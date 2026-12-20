@@ -20,6 +20,8 @@
 namespace Nidium {
 namespace Graphics {
 
+class DecodeAheadGenerator;
+
 class Image
 {
 public:
@@ -66,12 +68,26 @@ public:
     int      getWidth();
     int      getHeight();
 
+    /*
+        On a worker : decodes a picture made from encoded data before it's
+        first drawn, which then has nothing to decode (Image.cpp says how
+        long it's kept). False for what has nothing to gain from it (an SVG,
+        a picture bigger than the budget, the planes of YUV of a JPEG on Linux)
+        and when it fails. Not while the image is drawn by another thread.
+    */
+    bool decodeAhead();
+    /* What waits to be drawn, decoded ahead : counted in the budget of the caches */
+    static size_t DecodedAheadBytes();
+
     sk_sp<SkImage> m_Image;
     /* What a document of SVG draws, in a rectangle of the size of |m_Image| at the origin : null for a bitmap */
     sk_sp<SkPicture> m_Picture;
 
 private:
     Image() = default;
+
+    /* The generator of |m_Image|, for what is made from encoded data */
+    DecodeAheadGenerator *m_DecodeAhead = nullptr;
 };
 
 } // namespace Graphics

@@ -91,7 +91,7 @@ img.src = "http://www.example.com/file_that_does_not_exist.png";
 addEventListener("load", () => void)
 ```
 
-Event triggered when the image is loaded.
+Event triggered when the image is loaded. The picture was decoded by another thread before it: drawing it the first time doesn't decode it (unless many pictures loaded since weren't drawn either: what waits decoded counts in [`window.cacheBudget`](window.md#cachebudget)).
 
 ```js
 var img = new Image();

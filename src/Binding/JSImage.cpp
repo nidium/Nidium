@@ -16,9 +16,10 @@
 #include "Graphics/Image.h"
 
 using Nidium::Core::SharedMessages;
+using Nidium::Core::Task;
 using Nidium::Graphics::Image;
-using Nidium::IO::Stream;
 using Nidium::IO::File;
+using Nidium::IO::Stream;
 
 namespace Nidium {
 namespace Binding {
@@ -43,8 +44,32 @@ Image *JSImage::JSObjectToImage(v8::Local<v8::Object> obj)
     the image to itself, so that "load" comes later as it does for a file
 */
 enum {
-    kImage_EncodedData = (1 << 22) | 1
+    kImage_EncodedData = (1 << 22) | 1,
+    /* A picture decoded on a worker (decodeThenLoad()) : its Image, and the load it's for */
+    kImage_Decoded = (1 << 22) | 2
 };
+
+/* On a worker : the picture is decoded before "load", not when it's first drawn */
+static void DecodeTask(Task *task)
+{
+    JSImage *self = static_cast<JSImage *>(task->getObject());
+    Image *image  = static_cast<Image *>(task->m_Args[0].toPtr());
+    auto *msg     = new SharedMessages::Message(kImage_Decoded);
+
+    image->decodeAhead();
+
+    msg->m_Args[0].set(image);
+    msg->m_Args[1].set(task->m_Args[1].toInt64());
+
+    if (!self->postMessage(msg)) {
+        delete image;
+    }
+}
+
+static void DisposeDecodeTask(Task *task)
+{
+    delete static_cast<Image *>(task->m_Args[0].toPtr());
+}
 
 static int delete_stream(void *arg)
 {
@@ -73,6 +98,20 @@ void JSImage::cancelLoad()
     /* What a stream sent, and the bytes not decoded yet (onMessageLost() frees them) */
     this->delMessages();
     m_EncodedPending = 0;
+    /* A picture being decoded is dropped when it comes */
+    m_LoadGeneration++;
+}
+
+void JSImage::decodeThenLoad(Image *image)
+{
+    Task *task = new Task();
+
+    task->m_Args[0].set(image);
+    task->m_Args[1].set(static_cast<int64_t>(m_LoadGeneration));
+    task->setFunction(DecodeTask);
+    task->setDisposer(DisposeDecodeTask);
+
+    this->addTask(task);
 }
 
 /*
@@ -124,28 +163,47 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
                 break;
             }
 
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue = JSUtils::ObjectOrNullValue(m_Cx, eventObj);
             Image *image = bytes->empty() ? nullptr : Image::CreateFromEncoded(bytes->data(), bytes->size());
 
             delete bytes;
 
             if (image) {
-                delete m_Image;
-                m_Image = image;
-                this->countPixels();
+                /* Rooted until it's decoded */
+                this->decodeThenLoad(image);
+                break;
             }
+
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+            v8::Local<v8::Value> eventValue
+                = JSUtils::ObjectOrNullValue(m_Cx, eventObj);
+            JSObjectBuilder obj(m_Cx, eventObj);
 
             this->unroot();
+            obj.set("error", "Invalid data");
+            this->fireJSEvent("error", eventValue);
 
-            if (image) {
-                this->fireJSEvent("load", eventValue);
-            } else {
-                JSObjectBuilder obj(m_Cx, eventObj);
+            break;
+        }
+        case kImage_Decoded: {
+            Image *image = static_cast<Image *>(msg.m_Args[0].toPtr());
 
-                obj.set("error", "Invalid data");
-                this->fireJSEvent("error", eventValue);
+            if (static_cast<uint32_t>(msg.m_Args[1].toInt64())
+                != m_LoadGeneration) {
+                /* For a |src| before : the one of now comes later */
+                delete image;
+                break;
             }
+
+            /* The picture of an earlier load (it leaked until 2026-12-20) */
+            delete m_Image;
+            m_Image = image;
+            this->countPixels();
+            this->unroot();
+
+            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
+
+            this->fireJSEvent("load",
+                              JSUtils::ObjectOrNullValue(m_Cx, eventObj));
 
             break;
         }
@@ -161,7 +219,7 @@ void JSImage::onMessage(const SharedMessages::Message &msg)
             this->endStream();
 
             if (this->setupWithBuffer((buffer *)msg.m_Args[0].toPtr())) {
-                this->fireJSEvent("load", eventValue);
+                /* "load" comes once it's decoded */
             } else {
                 obj.set("error", "Invalid data");
                 this->fireJSEvent("error", eventValue);
@@ -176,6 +234,8 @@ void JSImage::onMessageLost(const SharedMessages::Message &msg)
 {
     if (msg.event() == kImage_EncodedData) {
         delete static_cast<std::vector<uint8_t> *>(msg.dataPtr());
+    } else if (msg.event() == kImage_Decoded) {
+        delete static_cast<Image *>(msg.m_Args[0].toPtr());
     }
 }
 
@@ -195,12 +255,8 @@ bool JSImage::setupWithBuffer(buffer *buf)
         return false;
     }
 
-    /* The picture of an earlier load (it leaked until 2026-12-20) */
-    delete m_Image;
-    m_Image = ImageObject;
-    this->countPixels();
-
-    this->unroot();
+    /* Rooted until it's decoded */
+    this->decodeThenLoad(ImageObject);
 
     return true;
 }
@@ -381,6 +437,9 @@ void JSImage::countPixels()
 
 JSImage::~JSImage()
 {
+    /* A decode on a worker ends first : its message is lost (onMessageLost()) */
+    this->cancelTasks();
+
     if (m_PixelBytes) {
         if (v8::Isolate *cx = v8::Isolate::TryGetCurrent()) {
             m_PixelMemory.Decrease(cx, m_PixelBytes);

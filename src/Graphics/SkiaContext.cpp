@@ -2499,7 +2499,9 @@ size_t SkiaContext::GetCacheUsage()
         gr->getResourceCacheUsage(nullptr, &bytes);
     }
 
-    return bytes + SkGraphics::GetResourceCacheTotalBytesUsed();
+    /* The pictures decoded ahead, before they are drawn, too */
+    return bytes + SkGraphics::GetResourceCacheTotalBytesUsed()
+           + Image::DecodedAheadBytes();
 }
 // }}}
 

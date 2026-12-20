@@ -113,6 +113,23 @@ fonts of macOS elsewhere: `Families()` in `ComputedDisplayStyle.cpp`, `genericFo
 `contextFonts` in `dom/html.js`. `monospace` was "Menlo" on Linux, which fontconfig doesn't know (its default font, a
 proportional one), until 2026-12-20; not seen on Linux since (no Linux machine on the Mac that day).
 
+Pictures are lazy images (`SkImages::DeferredFromGenerator()`): Skia decodes one when it's first drawn, on the
+thread that draws, then makes a texture of it. Since 2026-12-20 an `Image` loads on a worker first
+(`JSImage::decodeThenLoad()`, a task of the `JSImage`, which is `Managed`; `load` comes after): the generator
+is a `DecodeAheadGenerator` (`Image.cpp`) around the one of the platform, whose pixels decoded ahead wait
+for the first draw, which copies them instead of decoding (`DecodedAhead`; nothing is kept once drawn, the
+texture is in the cache of the GPU). What waits is bounded by the share of the decoded pictures of
+`window.cacheBudget` (a quarter, 32 MB at most; 24 MB on a phone): over it the oldest goes and is decoded
+when drawn, as before. Skia's own cache of decoded pictures (`SkBitmapCache`, which `readPixels()` with
+`kAllow_CachingHint` would fill from a worker) isn't where they wait: as small, the pictures decoded since
+pushed out the ones not drawn yet. Measured on the Mac (M-series, Metal, 12 JPEG of 2000 by 2000, each
+drawn in its `load`): the main thread spent 213 ms on their first draws (18 ms each, the decode), 44 ms
+after (2.6 ms each, a copy and the upload), and the 12 loaded in 62 ms instead of 220 (decoded in parallel).
+A JPEG of the codecs of Skia (Linux) gives the GPU its planes of YUV instead of its pixels: it isn't
+decoded ahead (`queryYUVAInfo()`), nor what is bigger than the share. Keeping every picture
+decoded as long as its image lives wouldn't be bounded (gigabytes for a few dozen photos). Not seen on
+Linux nor on the phone yet.
+
 SVG (2026-12-20): `cmake/skia` builds the svg module of Skia, with skresources and `SkDOM`. Its XML parser
 is on expat, which nidium doesn't have: `src/Graphics/SkXMLParser.cpp` is `SkXMLParser` on rapidxml (what
 `SkDOM` derives from), linked with nidium, not in libskia. `Image::CreateFromEncoded()` takes what starts with
