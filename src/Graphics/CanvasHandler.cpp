@@ -1600,6 +1600,7 @@ void CanvasHandler::onDrag(InputEvent *ev, CanvasHandler *target, bool end)
     arg[5].set(ev->m_x - p_Left.getCachedValue()); // layerX
     arg[6].set(ev->m_y - p_Top.getCachedValue());  // layerY
     arg[7].set(target);            // target
+    arg[8].set(ev->m_Modifiers);
 
     if (!end && (m_Flags & kDrag_Flag) == 0) {
         m_Flags |= kDrag_Flag;
@@ -1626,6 +1627,7 @@ void CanvasHandler::onDrop(InputEvent *ev, CanvasHandler *drop)
     arg[5].set(ev->m_x - p_Left.getCachedValue()); // layerX
     arg[6].set(ev->m_y - p_Top.getCachedValue());  // layerY
     arg[7].set(drop);
+    arg[8].set(ev->m_Modifiers);
 
     this->fireEvent<CanvasHandler>(CanvasHandler::MOUSE_EVENT, arg);
 }
@@ -1872,6 +1874,7 @@ bool CanvasHandler::_handleEvent(InputEvent *ev)
                 arg[5].set(ev->m_x - p_Left.getCachedValue()); // layerX
                 arg[6].set(ev->m_y - p_Top.getCachedValue());  // layerY
                 arg[7].set(this);              // target
+                arg[8].set(ev->m_Modifiers);
 
                 if (ev->getType() == InputEvent::kMouseClick_Type
                         && ev->m_data[0] == 1

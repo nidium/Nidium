@@ -2365,15 +2365,6 @@ double SkiaContext::breakText(const char *str,
                               double maxWidth,
                               int *length)
 {
-    struct
-    {
-        SkScalar curWordWidth;
-        SkScalar curLineWidth;
-        size_t curWordLen;
-        const char *ptr;
-        int curLine;
-    } curState;
-
     size_t i;
 
     /* Width of the glyph that starts at each byte, 0 for the next bytes of a character */
@@ -2392,49 +2383,59 @@ double SkiaContext::breakText(const char *str,
         }
     }
 
-    curState.ptr          = str;
-    curState.curWordWidth = SkIntToScalar(0);
-    curState.curLineWidth = SkIntToScalar(0);
-    curState.curWordLen   = 0;
-    curState.curLine      = 0;
+    /*
+        Greedy : a word that doesn't fit on the line goes to the next one,
+        which starts at the last place the line could be broken (after a
+        space, a dot, a comma, a dash). A word longer than a line stays alone
+        on its line.
+    */
+    int curLine        = 0;
+    size_t lineStart   = 0;
+    SkScalar lineWidth = 0;
+    /* Where the current line can be broken (0 : nowhere yet), and its width there */
+    size_t lastBreak      = 0;
+    SkScalar widthAtBreak = 0;
 
     lines[0].m_Line = str;
     lines[0].m_Len  = 0;
 
     for (i = 0; i < len; i++) {
-        lines[curState.curLine].m_Len++;
+        bool breakable = isBreakable((unsigned char)str[i]);
 
-        bool breakable = isBreakable((unsigned char)str[i]) && i + 1 < len;
-        if (breakable) {
-            curState.ptr          = &str[i + 1];
-            curState.curWordWidth = SkIntToScalar(0);
-            curState.curWordLen = 0;
-            if (curState.ptr == NULL) {
-                break;
+        if (!breakable && lastBreak > lineStart
+            && lineWidth + widths[i] > maxWidth) {
+            size_t next = lastBreak;
+
+            lineWidth -= widthAtBreak;
+
+            /* The spaces after the break end the line instead of starting the next one */
+            while (next < i && str[next] == ' ') {
+                lineWidth -= widths[next];
+                next++;
             }
-        } else {
-            curState.curWordWidth += widths[i];
-            curState.curWordLen++;
+
+            lines[curLine].m_Len = next - lineStart;
+            curLine++;
+
+            lineStart             = next;
+            lines[curLine].m_Line = &str[next];
+            lines[curLine].m_Len  = 0;
+            lastBreak             = 0;
         }
 
-        curState.curLineWidth += widths[i];
+        lineWidth += widths[i];
 
-        if (curState.curLineWidth > maxWidth && breakable) {
-            lines[curState.curLine].m_Len
-                = curState.ptr - lines[curState.curLine].m_Line;
-            curState.curLine++;
-
-            lines[curState.curLine].m_Line = curState.ptr;
-            lines[curState.curLine].m_Len  = 0;
-            curState.curLineWidth          = curState.curWordWidth;
+        if (breakable && i + 1 < len) {
+            lastBreak    = i + 1;
+            widthAtBreak = lineWidth;
         }
     }
 
-    lines[curState.curLine].m_Len = &str[i] - lines[curState.curLine].m_Line;
+    lines[curLine].m_Len = len - lineStart;
     if (length) {
-        *length = curState.curLine + 1;
+        *length = curLine + 1;
     }
-    return (curState.curLine + 1) * FONT->getSpacing();
+    return (curLine + 1) * FONT->getSpacing();
 }
 
 double SkiaContext::measureText(const char *str, size_t length)

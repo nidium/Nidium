@@ -352,6 +352,25 @@ void UIInterface::keyEvent(int code,
                            bool repeat,
                            bool up)
 {
+    /* A modifier key that is released is in |mods| (the key itself) */
+    m_KeyModifiers = mods;
+    if (up) {
+        switch (code) {
+            case 16:
+                m_KeyModifiers &= ~InputEvent::kKeyModifier_Shift;
+                break;
+            case 17:
+                m_KeyModifiers &= ~InputEvent::kKeyModifier_Control;
+                break;
+            case 18:
+                m_KeyModifiers &= ~InputEvent::kKeyModifier_Alt;
+                break;
+            case 91:
+                m_KeyModifiers &= ~InputEvent::kKeyModifier_Meta;
+                break;
+        }
+    }
+
     /* Ctrl+R : the application is loaded again */
     if (code == 82 && (mods & InputEvent::kKeyModifier_Control) && !up) {
         if (!m_PendingRefresh) {

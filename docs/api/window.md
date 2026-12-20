@@ -891,6 +891,14 @@ _onmousedown = (event: {
   clientY: number
   /** The button: 1 left, 2 middle, 3 right */
   which: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
 }) => void
 ```
 
@@ -924,6 +932,14 @@ _onmousemove = (event: {
   xrel: number
   /** Vertical distance from the previous position */
   yrel: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
 }) => void
 ```
 
@@ -945,6 +961,14 @@ _onmouseup = (event: {
   clientY: number
   /** The button: 1 left, 2 middle, 3 right */
   which: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
 }) => void
 ```
 
@@ -964,6 +988,14 @@ _onmousewheel = (event: {
   x: number
   /** Vertical position of the mouse */
   y: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
 }) => void
 ```
 

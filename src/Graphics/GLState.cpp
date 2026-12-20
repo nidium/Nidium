@@ -9,8 +9,12 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/gl/GrGLTypes.h"
+
 #include "Graphics/CanvasContext.h"
 #include "Graphics/GLHeader.h"
+#include "Graphics/SkiaContext.h"
 
 using Nidium::Frontend::Context;
 using Nidium::Interface::UIInterface;
@@ -19,6 +23,22 @@ using Nidium::Interface::UIInterface;
 
 namespace Nidium {
 namespace Graphics {
+
+/*
+    The vertex array, the buffers and the program of a state are objects of
+    the main context, whatever context the state has : they are bound there
+    when they are made or changed. Skia draws with that context and remembers
+    what it bound : it's told to forget it (notes/skia.md). This happens when a
+    script asks (a canvas gets a context, a shader, moves its vertices), not
+    only where a frame expects it : until 2026-12-20 what Skia drew next in the
+    same turn was lost.
+*/
+static void MainContextChanged(uint32_t what)
+{
+    if (GrDirectContext *gr = SkiaContext::GetGrContext()) {
+        gr->resetContext(what);
+    }
+}
 
 GLState::GLState(UIInterface *ui, bool withProgram, bool webgl) : m_Shared(true)
 {
@@ -72,6 +92,9 @@ void GLState::setVertexDeformation(uint32_t vertex, float x, float y)
     NIDIUM_GL_CALL_MAIN(BufferSubData(
         GL_ARRAY_BUFFER, (sizeof(Vertex) * vertex) + offsetof(Vertex, Modifier),
         sizeof(((Vertex *)0)->Modifier), &mod));
+
+    /* A buffer bound : what Skia knows of its vertices */
+    MainContextChanged(kVertex_GrGLBackendState);
 }
 
 bool GLState::initGLBase(bool withProgram)
@@ -141,6 +164,8 @@ bool GLState::initGLBase(bool withProgram)
     }
 
     NIDIUM_GL_CALL_MAIN(BindVertexArray(0));
+
+    MainContextChanged(kAll_GrBackendState);
 
     return true;
 }

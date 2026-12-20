@@ -540,16 +540,21 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined)
 std::vector<SkString> Families(const std::string &list)
 {
     static const struct { const char *generic, *family; } generics[] = {
-        { "serif", "Times New Roman" }, { "cursive", "Apple Chancery" }, { "sans-serif", "Helvetica Neue" },
 #ifdef __APPLE__
+        { "serif", "Times New Roman" }, { "cursive", "Apple Chancery" }, { "sans-serif", "Helvetica Neue" },
         /* The font of the system (San Francisco) has no family that is listed : CoreText knows it by these names */
         { "monospace", "Menlo" }, { "ui-monospace", ".AppleSystemUIFontMonospaced" },
         { "system-ui", ".AppleSystemUIFont" }, { "ui-sans-serif", ".AppleSystemUIFont" },
         { "-apple-system", ".AppleSystemUIFont" }, { "blinkmacsystemfont", ".AppleSystemUIFont" }
 #else
-        { "monospace", "Menlo" }, { "ui-monospace", "Menlo" },
-        { "system-ui", "Helvetica Neue" }, { "ui-sans-serif", "Helvetica Neue" },
-        { "-apple-system", "Helvetica Neue" }, { "blinkmacsystemfont", "Helvetica Neue" }
+        /*
+            fontconfig knows the generic names (its aliases : the fonts the system
+            prefers for each), not the fonts of macOS : "Menlo" was its default
+            font, a proportional one, until 2026-12-20
+        */
+        { "ui-monospace", "monospace" }, { "ui-serif", "serif" }, { "ui-rounded", "sans-serif" },
+        { "system-ui", "sans-serif" }, { "ui-sans-serif", "sans-serif" },
+        { "-apple-system", "sans-serif" }, { "blinkmacsystemfont", "sans-serif" }
 #endif
     };
     std::vector<SkString> families;

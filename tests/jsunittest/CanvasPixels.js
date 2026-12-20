@@ -278,6 +278,25 @@ Tests.register("Canvas2D breakText", function() {
     Assert.equal(lines.join(""), "héhé été naïve déjà");
 });
 
+// A word that went past the width stayed on its line until 2026-12-20
+Tests.register("Canvas2D breakText, no line wider than the width", function() {
+    var ctx = create();
+    ctx.fontSize = 13;
+
+    var text = "Edit greeting.nc (the count stays), the nss of index.nml, or app.js (a reload). Hellos: 0";
+    [400, 300, 120, 60].forEach(function(width) {
+        var lines = ctx.breakText(text, width).lines;
+        Assert.equal(lines.join(""), text, "nothing lost at " + width);
+        lines.forEach(function(line) {
+            Assert(ctx.measureText(line.trim()).width <= width, width + " : \"" + line + "\" is too wide");
+        });
+    });
+    // A word longer than the width stays on its line
+    var lines = ctx.breakText("a unbreakablewordthatislong b", 40).lines;
+    Assert.equal(lines.length, 3);
+    Assert.equal(lines[1].trim(), "unbreakablewordthatislong");
+});
+
 Tests.register("Canvas2D drawImage (Canvas)", function() {
     var canvas = new Canvas(20, 20), source = canvas.getContext("2d"), ctx = create();
 
@@ -3610,6 +3629,56 @@ Tests.register("window.cacheBudget", function() {
 
     window.cacheBudget = budget;
     Assert.strictEqual(window.cacheBudget, budget);
+});
+
+// With OpenGL, a context, a shader or vertices that move change the main context Skia draws with : Skia is told
+// so. Until 2026-12-20 what it drew next in the same turn was lost.
+Tests.register("Canvas drawn after another canvas changed the GL state", function() {
+    var keep = [];
+    var disturbances = {
+        "a WebGL context": function() {
+            var g = new Canvas(64, 64);
+            keep.push(g);
+            g.getContext("webgl");
+        },
+        "vertices that move": function() {
+            var o = new Canvas(64, 64), ctx = o.getContext("2d");
+            keep.push(o);
+            document.canvas.add(o);
+            ctx.fillRect(0, 0, 10, 10);
+            ctx.getImageData(0, 0, 1, 1);
+            ctx.setVertexOffset(0, 5, 5);
+        },
+        "a shader": function() {
+            var o = new Canvas(64, 64), ctx = o.getContext("2d");
+            keep.push(o);
+            document.canvas.add(o);
+            ctx.fillRect(0, 0, 10, 10);
+            ctx.getImageData(0, 0, 1, 1);
+            ctx.attachFragmentShader("precision mediump float; void main() { gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0); }");
+        }
+    };
+
+    try {
+        Object.keys(disturbances).forEach(function(name) {
+            var canvas = new Canvas(100, 100), ctx = canvas.getContext("2d");
+
+            keep.push(canvas);
+            document.canvas.add(canvas);
+            ctx.fillStyle = "red";
+            ctx.fillRect(0, 0, 100, 100);
+            // Skia draws and reads : it now remembers what it bound
+            assertPixel(ctx, 10, 10, RED, name + ", before");
+
+            disturbances[name]();
+
+            ctx.fillStyle = "#00ff00";
+            ctx.fillRect(0, 0, 100, 100);
+            assertPixel(ctx, 10, 10, GREEN, name + ", after");
+        });
+    } finally {
+        keep.forEach(function(canvas) { canvas.removeFromParent(); });
+    }
 });
 
 Tests.registerAsync("document.toDataArray", function(next) {

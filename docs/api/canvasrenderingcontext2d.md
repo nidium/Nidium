@@ -317,11 +317,11 @@ breakText(text: string, maxWidth: number): {
   /** The height of the surrounding box */
   height: number
   /** The wrapped text lines */
-  lines: string
+  lines: string[]
 }
 ```
 
-Wrap text over multiple lines based on a maximum width.
+Wrap text over multiple lines based on a maximum width. A word that doesn't fit goes to the next line, which starts after a space, a dot, a comma or a dash; the spaces where a line breaks stay at the end of that line. A word wider than `maxWidth` has a line of its own. Joined, the lines are the text.
 
 - `maxWidth`: The maximal width where the text should fit in
 

@@ -565,6 +565,28 @@ int SDLUIInterface::getGLSwapInterval()
     return interval;
 }
 
+/* What SDL knows, the keys held when the window got the focus included */
+int SDLUIInterface::keyModifiers() const
+{
+    SDL_Keymod held = SDL_GetModState();
+    int mods        = 0;
+
+    if (held & SDL_KMOD_SHIFT) {
+        mods |= InputEvent::kKeyModifier_Shift;
+    }
+    if (held & SDL_KMOD_ALT) {
+        mods |= InputEvent::kKeyModifier_Alt;
+    }
+    if (held & SDL_KMOD_CTRL) {
+        mods |= InputEvent::kKeyModifier_Control;
+    }
+    if (held & SDL_KMOD_GUI) {
+        mods |= InputEvent::kKeyModifier_Meta;
+    }
+
+    return mods;
+}
+
 void SDLUIInterface::setWindowTitle(const char *name)
 {
     SDL_SetWindowTitle(m_Win,

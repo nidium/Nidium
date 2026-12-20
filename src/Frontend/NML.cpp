@@ -127,6 +127,37 @@ bool callNMLCallback(NML *instance, NML::tag_callback cbk, rapidxml::xml_node<> 
     return true;
 }
 
+/*
+    The ends of lines of XML : a parser gives "\n" for "\r\n" and for a "\r"
+    alone, whatever the file has (XML 1.0, 2.11). rapidxml doesn't : the text
+    of a file written on Windows had "\r\n" (the value of a <textarea>, whose
+    offsets were off by one per line) until 2026-12-20. In place, as the
+    parser works, and before it :
+    the lines of a parse error are counted the same way.
+*/
+static void NormalizeLineEnds(char *text)
+{
+    char *out = text ? strchr(text, '\r') : nullptr;
+
+    if (!out) {
+        return;
+    }
+
+    for (const char *in = out; *in; in++) {
+        if (*in == '\r') {
+            *out++ = '\n';
+
+            if (in[1] == '\n') {
+                in++;
+            }
+        } else {
+            *out++ = *in;
+        }
+    }
+
+    *out = '\0';
+}
+
 static int findLine(const char *str, const char *originalStr, const char *chr)
 {
     int line = 1;
@@ -149,6 +180,8 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
                                               SystemInterface::ALERT_CRITIC);
         return false;
     }
+
+    NormalizeLineEnds(data);
 
     char *originalStr = strdup(data);
     Core::PtrAutoDelete<char *> _str(originalStr, free);
@@ -213,6 +246,9 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
 v8::Local<v8::Object> NML::BuildLST(v8::Isolate *cx, char *str)
 {
     using namespace rapidxml;
+
+    NormalizeLineEnds(str);
+
     char *originalStr = strdup(str);
 
     Core::PtrAutoDelete<char *> _str(originalStr, free);

@@ -15,6 +15,9 @@ framework and don't run anymore).
   document, as the deferred scripts of HTML (`NML::onAssetsBlockReady()`: `_onready()` makes the layout,
   `readyState` is "interactive", the modules run, then `_onloaded()` fires `DOMContentLoaded`, `ready` and
   `load`). A module that imports over HTTP or awaits at its top level ends later: nothing waits for it.
+- The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
+  `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
+  `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.
 - An inline script can be a CDATA section (`<script type="module"><![CDATA[ ... ]]></script>`): what XML refuses
   (a `<` in the code) is allowed there. Otherwise the NML file doesn't parse.
 - Classic scripts share one global scope: `const` at the top level of two scripts collide.
@@ -39,7 +42,11 @@ framework and don't run anymore).
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
   Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
   events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,
-  `e.layerX`/`e.layerY` are relative to it. `position: "relative"` takes a canvas out of the flow (placed by
+  `e.layerX`/`e.layerY` are relative to it. They have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, as the mouse
+  events of `window` (2026-12-20): `UIInterface::keyModifiers()`, what SDL knows (`SDL_GetModState()`, the keys
+  held when the window got the focus included), elsewhere the modifiers of the last key events (iOS), carried by
+  `InputEvent::m_Modifiers` to the canvases (the last `Args` of their message). The DOM copies them into its
+  `MouseEvent`s (a shift-click extends a selection). `position: "relative"` takes a canvas out of the flow (placed by
   `left`/`top` in its parent), `"absolute"` is relative to the window. `getDimensions()` gives NaN after
   `bringToFront()` (or before the first layout), until the next frame. A canvas shader reads what was drawn on its
   canvas in `n_texture` and can output transparent pixels (premultiplied). Layout: the flexbox properties of Yoga,

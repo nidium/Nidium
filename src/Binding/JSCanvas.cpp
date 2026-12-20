@@ -2607,6 +2607,14 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             obj.set("clientY", msg.m_Args[3].toInt());
             obj.set("layerX", msg.m_Args[6].toInt());
             obj.set("layerY", msg.m_Args[7].toInt());
+
+            /* The modifier keys held (InputEvent::m_Modifiers) */
+            int mods = msg.m_Args[9].toInt();
+            obj.set("shiftKey", (mods & InputEvent::kKeyModifier_Shift) != 0);
+            obj.set("ctrlKey", (mods & InputEvent::kKeyModifier_Control) != 0);
+            obj.set("altKey", (mods & InputEvent::kKeyModifier_Alt) != 0);
+            obj.set("metaKey", (mods & InputEvent::kKeyModifier_Meta) != 0);
+
             v8::Local<v8::Object> self = this->getJSObject();
 
             int evtype = (InputEvent::Type)msg.m_Args[1].toInt();

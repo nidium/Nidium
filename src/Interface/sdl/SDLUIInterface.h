@@ -32,6 +32,7 @@ public:
     void getScreenSize(int *width, int *height) override;
     void setWindowFullscreen(bool on) override;
     bool isWindowFullscreen() const override;
+    int keyModifiers() const override;
     void setWindowResizable(bool resizable,
                             int minWidth  = 0,
                             int minHeight = 0) override;

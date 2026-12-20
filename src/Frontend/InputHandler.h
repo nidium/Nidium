@@ -169,6 +169,8 @@ public:
         acceleration and its momentum are in these numbers): not whole numbers
     */
     double m_ScrollX = 0, m_ScrollY = 0;
+    /* The modifier keys held (KeyModifiers) when a mouse event came */
+    int m_Modifiers = 0;
     InputEvent *m_Next;
     Graphics::CanvasHandler *m_PassThroughCanvas;
     Graphics::CanvasHandler *m_Handler;

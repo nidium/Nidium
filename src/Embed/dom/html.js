@@ -11,6 +11,7 @@
     used is not here.
 */
 
+import OS from "OS";
 import DOMException from "./DOMException.js";
 import * as events from "./events.js";
 import * as tree from "./tree.js";
@@ -987,12 +988,18 @@ function wrapSources(cls, names) {
     }
 }
 
-/* The fonts the names of CSS are for the 2D context, which has one font and no list : the ones of macOS */
-const contextFonts = {
+/*
+    The fonts the names of CSS are for the 2D context, which has one font and no list : the ones of macOS, and
+    elsewhere the generic names, which fontconfig knows
+*/
+const contextFonts = ["mac", "osx", "darwin", "ios"].includes(`${OS.platform}`.toLowerCase()) ? {
     "serif": "Times New Roman", "monospace": "Menlo", "ui-monospace": "Menlo", "cursive": "Apple Chancery",
     "fantasy": "Papyrus", "sans-serif": "Helvetica Neue", "system-ui": "Helvetica Neue",
     "ui-sans-serif": "Helvetica Neue", "-apple-system": "Helvetica Neue", "ui-serif": "Times New Roman",
     "ui-rounded": "Helvetica Neue"
+} : {
+    "ui-monospace": "monospace", "ui-serif": "serif", "ui-rounded": "sans-serif", "system-ui": "sans-serif",
+    "ui-sans-serif": "sans-serif", "-apple-system": "sans-serif"
 };
 
 /* What a "font" of CSS says, as nidium reads it : null for what isn't one. Asked once per text. */

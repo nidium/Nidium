@@ -62,11 +62,11 @@ window.addEventListener("load", async () => {
             the mouse is on : a display whose boxes are canvases of JS reads it, the others find the element
             from the place.
         */
-        const mouse = (type, x, y, over = null, left = 0, top = 0) => {
+        const mouse = (type, x, y, over = null, left = 0, top = 0, keys = {}) => {
             const box = over === null ? undefined : boxOf(over);
 
-            viewport.fireEvent(type, { x, y, which: 1, target: box === undefined ? viewport : box.canvas,
-                                       layerX: x - left, layerY: y - top });
+            viewport.fireEvent(type, Object.assign({ x, y, which: 1, target: box === undefined ? viewport : box.canvas,
+                                                     layerX: x - left, layerY: y - top }, keys));
         };
         const $ = (id) => document.getElementById(id);
         const button = $("btn"), field = $("field"), scroller = $("scroller"), link = $("link");
@@ -105,6 +105,22 @@ window.addEventListener("load", async () => {
         await draw();
         check("released", pixel(50, 25), "0,200,0");
         check("a click", seen.slice(2).join(" "), "pointerdown@40,15 mousedown@40,15 mouseup@40,15 click@40,15");
+
+        /* The modifier keys held, that the native events carry (until 2026-12-20 they were all false) */
+        const pressed = [];
+        const onKeys = (e) => pressed.push(`${e.type}:${e.shiftKey ? "shift" : ""}${e.ctrlKey ? "ctrl" : ""}` +
+                                        `${e.altKey ? "alt" : ""}${e.metaKey ? "meta" : ""}`);
+        button.addEventListener("mousedown", onKeys);
+        button.addEventListener("click", onKeys);
+        mouse("mousedown", 50, 25, button, 10, 10, { shiftKey: true, metaKey: true });
+        mouse("mouseup", 50, 25, button, 10, 10, { shiftKey: true, metaKey: true });
+        mouse("mousedown", 50, 25, button, 10, 10, { altKey: true });
+        mouse("mouseup", 50, 25, button, 10, 10, { altKey: true });
+        await draw();
+        button.removeEventListener("mousedown", onKeys);
+        button.removeEventListener("click", onKeys);
+        check("the modifier keys of a click", pressed.join(" "), "mousedown:shiftmeta click:shiftmeta mousedown:alt click:alt");
+        seen.length = 6;
 
         mouse("mousemove", 300, 25);
         await draw();

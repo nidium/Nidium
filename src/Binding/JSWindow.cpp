@@ -252,6 +252,37 @@ void JSWindow::windowMouseLeave()
 }
 
 /*
+    The modifier keys held when a mouse event comes : on the event of the
+    window, and on the ones of the canvases (InputEvent::m_Modifiers)
+*/
+static int MouseModifiers(Context *nctx)
+{
+    UIInterface *ui = nctx->getUI();
+
+    return ui ? ui->keyModifiers() : 0;
+}
+
+static void SetModifierProps(v8::Isolate *cx,
+                             v8::Local<v8::Object> event,
+                             int mods)
+{
+    static const struct
+    {
+        const char *name;
+        int flag;
+    } props[] = { { "shiftKey", InputEvent::kKeyModifier_Shift },
+                  { "ctrlKey", InputEvent::kKeyModifier_Control },
+                  { "altKey", InputEvent::kKeyModifier_Alt },
+                  { "metaKey", InputEvent::kKeyModifier_Meta } };
+
+    for (const auto &prop : props) {
+        JSUtils::DefineProperty(
+            cx, event, prop.name, v8::Boolean::New(cx, (mods & prop.flag) != 0),
+            JSPROP_PERMANENT | JSPROP_READONLY | JSPROP_ENUMERATE);
+    }
+}
+
+/*
     The wheel turned by (xrel, yrel) points, positive away from the user and to
     the left: the "mousewheel" event of the canvas under the mouse and of its
     parents, which the DOM makes its "wheel" event of. Scrolling is another
@@ -269,6 +300,7 @@ void JSWindow::mouseWheel(double xrel, double yrel, int x, int y)
     InputEvent ev(InputEvent::kMouseWheel_Type, x, y);
     ev.m_ScrollX = xrel;
     ev.m_ScrollY = yrel;
+    ev.m_Modifiers = MouseModifiers(nctx);
 
     nctx->getInputHandler()->pushEvent(ev);
 
@@ -281,6 +313,7 @@ void JSWindow::mouseWheel(double xrel, double yrel, int x, int y)
     EVENT_PROP("yrel", yrelv);
     EVENT_PROP("x", xv);
     EVENT_PROP("y", yv);
+    SetModifierProps(m_Cx, event, ev.m_Modifiers);
 
     v8::Local<v8::Value> jevent[1];
     jevent[0] = JSUtils::ObjectOrNullValue(m_Cx, event);
@@ -580,6 +613,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, int f
                   x, y);
 
     ev.setData(0, button);
+    ev.m_Modifiers = MouseModifiers(nctx);
     bool cancelled = (flags & kMouse_Cancelled) != 0;
 
     ev.setData(1, flags);
@@ -595,6 +629,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, int f
         InputEvent dcEv(InputEvent::kMouseDoubleClick_Type, x, y);
 
         dcEv.setData(0, button);
+        dcEv.m_Modifiers = ev.m_Modifiers;
         nctx->getInputHandler()->pushEvent(dcEv);
     }
     v8::Local<v8::Value> xv = v8::Integer::New(m_Cx, x);
@@ -605,6 +640,7 @@ void JSWindow::mouseClick(int x, int y, int state, int button, int clicks, int f
     EVENT_PROP("clientX", xv);
     EVENT_PROP("clientY", yv);
     EVENT_PROP("which", bv);
+    SetModifierProps(m_Cx, event, ev.m_Modifiers);
 
     v8::Local<v8::Value> truev = v8::True(m_Cx);
 
@@ -758,6 +794,7 @@ void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
 
     ev.setData(0, xrel);
     ev.setData(1, yrel);
+    ev.m_Modifiers = MouseModifiers(nctx);
 
     nctx->getInputHandler()->pushEvent(ev);
 
@@ -772,6 +809,7 @@ void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
     EVENT_PROP("yrel", yrelv);
     EVENT_PROP("clientX", xv);
     EVENT_PROP("clientY", yv);
+    SetModifierProps(m_Cx, event, ev.m_Modifiers);
 
     v8::Local<v8::Value> jevent[1];
     jevent[0] = JSUtils::ObjectOrNullValue(m_Cx, event);

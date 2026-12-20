@@ -1376,6 +1376,14 @@ addEventListener("dblclick", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
   /** ID of the button pressed */
@@ -1409,6 +1417,14 @@ addEventListener("dragend", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
   /** Source canvas for this event */
@@ -1434,6 +1450,14 @@ addEventListener("dragover", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** Source canvas for this event */
   source: Canvas
   /** Target canvas for this event */
@@ -1460,6 +1484,14 @@ addEventListener("dragstart", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
   /** Source canvas for this event */
@@ -1485,6 +1517,14 @@ addEventListener("drop", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** Source canvas for this event */
   source: Canvas
   /** Target canvas for this event */
@@ -1527,6 +1567,14 @@ addEventListener("mousedown", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
 }) => void)
@@ -1550,6 +1598,14 @@ addEventListener("mousemove", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
   /** Relative value of `x` compared to the previous event */
@@ -1577,6 +1633,14 @@ addEventListener("mouseup", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
 }) => void)
@@ -1600,6 +1664,14 @@ addEventListener("mousewheel", (event: {
   layerX: number
   /** Vertical cursor position relative to the canvas */
   layerY: number
+  /** Shift is held */
+  shiftKey: boolean
+  /** Control is held */
+  ctrlKey: boolean
+  /** Alt (Option) is held */
+  altKey: boolean
+  /** Meta (Command, Windows) is held */
+  metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
 }) => void)

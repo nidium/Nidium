@@ -257,3 +257,12 @@ Tests.register("Layout properties", function() {
 });
 
 })();
+
+// The ends of lines are the ones of XML, "\n", whatever the text has : a file written on Windows has "\r\n"
+// (kept until 2026-12-20)
+Tests.register("NML line ends", function() {
+    var text = JSON.stringify(NML.parse("<section>\r\n<span>one\r\ntwo\rthree\nfour</span>\r\n</section>"));
+
+    Assert.ok(text.indexOf("one\\ntwo\\nthree\\nfour") >= 0, "one line feed for each : " + text);
+    Assert.equal(text.indexOf("\\r"), -1, "no carriage return is left");
+});

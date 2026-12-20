@@ -150,6 +150,15 @@ if (["mac", "osx", "darwin", "ios"].includes(`${OS.platform}`.toLowerCase())) {
     }
 
     genericFonts["ui-monospace"] = ".AppleSystemUIFontMonospaced";
+} else {
+    /* fontconfig knows the generic names, not the fonts of macOS (ComputedDisplayStyle.cpp, Families()) */
+    for (const name of Object.keys(genericFonts)) {
+    genericFonts[name] = name.startsWith("ui-") ? name.slice(3) : name;
+    }
+
+    for (const name of ["system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont"]) {
+    genericFonts[name] = "sans-serif";
+    }
 }
 
 /* The fonts of a font-family, as the system (or document.loadFont()) names them */
@@ -2978,7 +2987,9 @@ class Display {
     fire(target, type, native, options = {}) {
         const init = Object.assign({
             bubbles: true, cancelable: true, composed: true, view: globalThis, detail: 0,
-            clientX: native.x, clientY: native.y, screenX: native.x, screenY: native.y, button: 0, buttons: this.buttons
+            clientX: native.x, clientY: native.y, screenX: native.x, screenY: native.y, button: 0, buttons: this.buttons,
+            shiftKey: Boolean(native.shiftKey), ctrlKey: Boolean(native.ctrlKey), altKey: Boolean(native.altKey),
+            metaKey: Boolean(native.metaKey)
         }, options);
         const pointer = type.startsWith("pointer");
 

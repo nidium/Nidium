@@ -107,6 +107,11 @@ The tests that fail are the ones of the shaders of a canvas, and the ones after 
 Images are decoded by CoreGraphics on macOS (`Image::CreateFromEncoded`) and PNG are encoded by it
 (`cmake/skia/SkPngEncoder_CG.cpp`). On Linux Skia has the codecs of libpng, libjpeg-turbo and libwebp, which nidium builds
 (no GIF; `tests/jsunittest/ImageFormats.js` decodes one file of each), its fonts are the ones of fontconfig read by FreeType, and its OpenGL functions come from GLX.
+The generic families of CSS (`monospace`, `serif`, `system-ui`...) are given to fontconfig as they are (its aliases
+are the fonts the distribution prefers; Skia keeps them, `SkFontMgr_fontconfig::onMatchFamilyStyle()`), and the
+fonts of macOS elsewhere: `Families()` in `ComputedDisplayStyle.cpp`, `genericFonts` in `dom/display.js`,
+`contextFonts` in `dom/html.js`. `monospace` was "Menlo" on Linux, which fontconfig doesn't know (its default font, a
+proportional one), until 2026-12-20; not seen on Linux since (no Linux machine on the Mac that day).
 
 SVG (2026-12-20): `cmake/skia` builds the svg module of Skia, with skresources and `SkDOM`. Its XML parser
 is on expat, which nidium doesn't have: `src/Graphics/SkXMLParser.cpp` is `SkXMLParser` on rapidxml (what
@@ -176,7 +181,9 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in
   `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
 - nidium's own GL calls use `NIDIUM_GL_CALL*`, which switches the context too. After changing the state of the main context,
-  call `SkiaContext::resetGrBackendContext()`.
+  call `SkiaContext::resetGrBackendContext()`. `GLState` does when it makes its vertex array and buffers (a canvas with a
+  shader or vertices that move, a WebGL context) and when it moves vertices: Skia drew nothing more in that turn
+  until 2026-12-20 (`CanvasPixels.js`, "changed the GL state").
 - `Graphics/GLHeader.h` only declares the core profile (OpenGL ES 3 with Metal). Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
 - Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
 - ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function

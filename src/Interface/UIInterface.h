@@ -622,6 +622,14 @@ public:
         (KeyboardEvent), |mods| InputEvent::KeyModifiers.
     */
     void keyEvent(int code, int location, int mods, bool repeat, bool up);
+    /*
+        The modifier keys held now (InputEvent::KeyModifiers), that mouse events
+        carry : the ones of the last keys, where the system can't be asked
+    */
+    virtual int keyModifiers() const
+    {
+        return m_KeyModifiers;
+    }
     /* Text typed (UTF-8) */
     void textInput(const char *text);
     /*
@@ -821,6 +829,7 @@ protected:
     int m_FBO;
     uint8_t *m_FrameBuffer;
     bool m_PendingRefresh = false;
+    int m_KeyModifiers    = 0;
 
 #define NUM_PBOS 1
 
