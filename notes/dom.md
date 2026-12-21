@@ -103,7 +103,7 @@ count isn't a goal). Ask before adding what no target application uses.
   Vite waits for before a dynamic `import()` of a part that has styles.
 - In a standard application the global object becomes a `Window` (`dom/window.js`: its prototype is replaced, it's
   the last target of the events of the document) and the events of nidium's window are fired again as DOM events:
-  `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise)` function of the
+  `ready` (also named `load`), keys on `document.activeElement`. An exception nobody caught is first given to the `_onuncaught(error, promise, file, line, column)` function of the
   global object (`JSUtils::ReportPendingException()`), which fires `error` or `unhandledrejection` on the
   window: it's only written on the console if no listener cancels the event.
 - Natives for every context (`JSGlobal.cpp`, `JSWeb.cpp`): `queueMicrotask`, `structuredClone`, `atob`/`btoa`,
