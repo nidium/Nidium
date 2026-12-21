@@ -630,6 +630,42 @@ void UICocoaInterface::openFileDialog(const char *files[],
     this->makeMainGLCurrent();
 }
 
+static void LogException(NSException *exception, const char *what)
+{
+    fprintf(stderr, "%s : %s: %s\n%s\n", what, [exception.name UTF8String],
+            exception.reason ? [exception.reason UTF8String] : "",
+            [[exception.callStackSymbols componentsJoinedByString:@"\n"] UTF8String]);
+}
+
+/*
+    The loop of nidium runs in a block that AppKit called, and AppKit catches
+    the exceptions of what it calls : one that went up to it ended the loop
+    and left the window there, that nothing drew nor answered anymore. One
+    that AppKit throws while it handles an event costs this event (it's what
+    its own loop does). From anywhere else, what it went through (the JS
+    engine, a frame half drawn) isn't in a known state : the application ends,
+    and says why.
+*/
+bool UICocoaInterface::nextEvent(SDL_Event *event)
+{
+    @try {
+        return SDLUIInterface::nextEvent(event);
+    } @catch (NSException *exception) {
+        LogException(exception, "Exception while an event was handled");
+        return false;
+    }
+}
+
+void UICocoaInterface::run(void (^block)(void))
+{
+    @try {
+        block();
+    } @catch (NSException *exception) {
+        LogException(exception, "The application ends on an exception");
+        Core::Utils::Exit(1);
+    }
+}
+
 void UICocoaInterface::runLoop()
 {
     /*

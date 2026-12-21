@@ -216,12 +216,14 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
             filename = [self.appfile UTF8String];
         }
 
-        if (!nUI->runApplication(filename)) {
-            [[NSApplication sharedApplication] terminate:nil];
-            return;
-        }
+        Nidium::Interface::UICocoaInterface::run(^{
+            if (!nUI->runApplication(filename)) {
+                [[NSApplication sharedApplication] terminate:nil];
+                return;
+            }
 
-        nUI->runLoop();
+            nUI->runLoop();
+        });
 #if NIDIUM_DISPATCH_MAINTHREAD
     });
 #endif

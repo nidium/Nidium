@@ -69,6 +69,8 @@ protected:
     /* Attributes of the OpenGL context of the window */
     virtual void setGLContextAttribute();
     bool pollEvents() override;
+    /* The next event of the window, false when there is none (SDL_PollEvent()) */
+    virtual bool nextEvent(SDL_Event *event);
     void applyUserResize(int width, int height) override;
     void shutdownWindowSystem() override;
     void onNMLLoaded() override;

@@ -649,7 +649,8 @@ public:
 
     virtual void quit();
 
-    uint8_t *readScreenPixel();
+    /* The pixels of the window, and their size. Null when it can't be read. They are the ones of the interface */
+    uint8_t *readScreenPixel(int *readWidth, int *readHeight);
 
     void initPBOs();
 

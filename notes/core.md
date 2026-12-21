@@ -27,6 +27,10 @@ message (or a task of V8) is delivered at once and an idle server doesn't wake u
 short timer anymore. Any wake up is a turn, and the end of a turn is after the loop computed how long it waits
 next: a timer made there (by `turn.end`) needs one more wake up to be counted.
 
+On macOS the loop runs in a block AppKit called, and AppKit catches what is thrown under it: an Objective-C exception
+ended the loop and left a window nothing drew anymore. `UICocoaInterface::nextEvent()` catches the ones of an event
+(logged, the application goes on), `UICocoaInterface::run()` all the others (logged, the process ends with 1).
+
 `APE_loop_run()` keeps the thread until `APE_loop_stop()`. A loop of the system that has to own the thread
 (UIKit's, on iOS) drives it instead: it watches `APE_loop_fd()` (the kqueue, or epoll: readable when there are
 events, wake ups included) and calls `APE_loop_step(ape, 0)`, which handles them, runs the wake up callbacks and

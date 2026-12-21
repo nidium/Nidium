@@ -320,12 +320,17 @@ void SDLUIInterface::turnEvent(SDL_Event *event) const
     }
 }
 
+bool SDLUIInterface::nextEvent(SDL_Event *event)
+{
+    return SDL_PollEvent(event);
+}
+
 bool SDLUIInterface::pollEvents()
 {
     SDL_Event event;
     bool gotEvents = false;
 
-    while (SDL_PollEvent(&event)) {
+    while (this->nextEvent(&event)) {
         this->turnEvent(&event);
         this->handleEvent(&event);
         gotEvents = true;

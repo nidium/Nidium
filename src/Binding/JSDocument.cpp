@@ -173,35 +173,30 @@ bool JSDocument::JS_getCanvasByIdx(v8::Isolate *cx, JSCallArgs &args)
 
 bool JSDocument::JS_getScreenData(v8::Isolate *cx, JSCallArgs &args)
 {
-    CanvasHandler *rootHandler
-        = Context::GetObject<Frontend::Context>(cx)->getRootHandler();
-    Canvas2DContext *context
-        = static_cast<Canvas2DContext *>(rootHandler->getContext());
-
-    int width, height;
-    context->getSize(&width, &height);
-
-
     Context *nctx = Context::GetObject<Frontend::Context>(cx);
+    /* What was read : the surface of the root canvas can have another size (the keyboard of a phone is open) */
+    int width = 0, height = 0;
+    uint8_t *fb = nctx->getUI()->readScreenPixel(&width, &height);
 
-    uint8_t *fb = nctx->getUI()->readScreenPixel();
+    if (fb == nullptr) {
+        args.rval().setNull();
+        return true;
+    }
 
+    v8::Local<v8::ArrayBuffer> buffer = JSUtils::NewArrayBuffer(cx, static_cast<size_t>(width) * height * 4);
 
-    v8::Local<v8::Object> arrBuffer = v8::Uint8ClampedArray::New(v8::ArrayBuffer::New(cx, (width * height * 4) * 1), 0, width * height * 4);
+    if (buffer.IsEmpty()) {
+        return false;
+    }
 
-    // Skia *skia = context->getSurface();
-    // skia->readPixels(0, 0, width, height, pixels);
-    // glReadPixels(0, 0, NUII->getWidth(), NUII->getHeight(), GL_RGBA,
-    // GL_UNSIGNED_BYTE,
-    // NUII->getFrameBufferData());
-    // glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    v8::Local<v8::Object> arrBuffer = v8::Uint8ClampedArray::New(buffer, 0, buffer->ByteLength());
 
     v8::Local<v8::Value> widthVal = v8::Integer::New(cx, width);
     v8::Local<v8::Value> heightVal = v8::Integer::New(cx, height);
 
     {
         uint8_t * pixels = static_cast<uint8_t *>(JSUtils::ViewData(arrBuffer));
-        memcpy(pixels, fb, width * height * 4);
+        memcpy(pixels, fb, buffer->ByteLength());
     }
 
     v8::Local<v8::Value> arVal = JSUtils::ObjectOrNullValue(cx, arrBuffer);

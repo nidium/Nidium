@@ -963,7 +963,7 @@ void UIInterface::initPBOs()
     m_FrameBufferSize = m_FrameBuffer ? screenPixelSize : 0;
 }
 
-uint8_t *UIInterface::readScreenPixel()
+uint8_t *UIInterface::readScreenPixel(int *readWidth, int *readHeight)
 {
     /*
         The context of a WebGL canvas can be the current one (e.g. the GC
@@ -974,6 +974,9 @@ uint8_t *UIInterface::readScreenPixel()
     float pixelRatio = SystemInterface::GetInstance()->backingStorePixelRatio();
     int width = m_Width * pixelRatio;
     int height = m_Height * pixelRatio;
+
+    *readWidth  = width;
+    *readHeight = height;
 
 #ifdef NIDIUM_WINDOW_RENDERER
     /* The last image of the window is kept by the renderer */

@@ -27,6 +27,8 @@ public:
 
     void quitApplication();
     void runLoop();
+    /* Runs the application (|block|) : an exception it doesn't catch ends the process */
+    static void run(void (^block)(void));
     void setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     void setWindowControlsOffset(double x, double y);
     void setTitleBarHidden(int buttonsX, int buttonsY) override;
@@ -56,6 +58,7 @@ public:
     } controls;
 
 protected:
+    bool nextEvent(SDL_Event *event) override;
     void setSystemCursor(CURSOR_TYPE cursor);
     void setupWindow();
     void onWindowCreated();
