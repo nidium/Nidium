@@ -58,7 +58,7 @@ grid-area grid-auto-columns grid-auto-flow grid-auto-rows grid-column grid-colum
 grid-column-start grid-gap grid-row grid-row-end grid-row-gap grid-row-start grid-template grid-template-areas
 grid-template-columns grid-template-rows height hyphens image-rendering inline-size inset inset-block
 inset-block-end inset-block-start inset-inline inset-inline-end inset-inline-start isolation justify-content
-justify-items justify-self left letter-spacing line-break line-height list-style list-style-image
+justify-items justify-self left letter-spacing line-break line-clamp line-height list-style list-style-image
 list-style-position list-style-type margin margin-block margin-block-end margin-block-start margin-bottom
 margin-inline margin-inline-end margin-inline-start margin-left margin-right margin-top mask mask-image
 mask-position mask-repeat mask-size max-block-size max-height max-inline-size max-width min-block-size min-height

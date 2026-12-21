@@ -62,10 +62,11 @@ let g_Reporting = false;
 
 /*
     Fires the "error" event of an exception nobody caught on the window (the
-    "unhandledrejection" one for the reason of a promise). Returns true if
-    a listener canceled it : the error is then not written on the console.
+    "unhandledrejection" one for the reason of a promise), with where it was
+    thrown when it's known. Returns true if a listener canceled it : the error
+    is then not written on the console.
 */
-function fireError(error, promise = null) {
+function fireError(error, promise = null, filename = "", lineno = 0, colno = 0) {
     /* The window is an EventTarget of this module once the document is the new one */
     const target = globalThis;
     let handled = false;
@@ -88,10 +89,7 @@ function fireError(error, promise = null) {
                 cancelable: true,
                 message: error !== null && typeof error == "object" && "message" in error
                     ? String(error.message) : String(error),
-                filename: error && error.fileName ? String(error.fileName) : "",
-                lineno: error && error.lineNumber ? error.lineNumber : 0,
-                colno: error && error.columnNumber ? error.columnNumber : 0,
-                error
+                filename, lineno, colno, error
             }));
         }
     } catch (e) {

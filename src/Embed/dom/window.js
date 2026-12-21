@@ -287,7 +287,7 @@ function install(doc) {
     };
 
     /* What nidium calls with the exceptions nobody caught, before it writes them on the console */
-    expose("_onuncaught", (error, promise) => platform.fireError(error, promise));
+    expose("_onuncaught", (...args) => platform.fireError(...args));
 
     expose("Window", Window);
 

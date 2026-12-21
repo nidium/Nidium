@@ -163,7 +163,7 @@ The window got the focus of the system, or lost it (`blur`).
 addEventListener("error", (event: ErrorEvent) => void)
 ```
 
-An exception nobody caught, with its `message` and `error`. `filename`, `lineno` and `colno` are empty: read `error.stack` to know where it comes from. `preventDefault()` keeps it out of the console.
+An exception nobody caught, with its `message` and `error`. `filename`, `lineno` and `colno` say where it was thrown (they are empty for `reportError()`: read `error.stack`). `preventDefault()` keeps it out of the console.
 
 ### unhandledrejection
 

@@ -278,11 +278,13 @@ bool JSUtils::ReportOutOfMemory(v8::Isolate *cx)
 
 /*
     Gives an exception nobody caught to the application : the "_onuncaught"
-    function of the global object (what fires the "error" event of a window).
+    function of the global object (what fires the "error" event of a window),
+    with where |message| says it was thrown (file, line, column from 1).
     Returns true if it says the error is handled.
 */
 static bool notifyUncaught(v8::Isolate *cx,
                            v8::Local<v8::Value> exception,
+                           v8::Local<v8::Message> message,
                            v8::Local<v8::Object> promise)
 {
     static thread_local bool notifying = false;
@@ -306,14 +308,29 @@ static bool notifyUncaught(v8::Isolate *cx,
         return false;
     }
 
-    v8::Local<v8::Value> args[2]
-        = { exception, JSUtils::ObjectOrNullValue(cx, promise) };
+    v8::Local<v8::Value> name = v8::String::Empty(cx);
+    int line = 0, column = 0;
+
+    if (!message.IsEmpty()) {
+        v8::Local<v8::Value> resource = message->GetScriptResourceName();
+
+        if (!resource.IsEmpty() && resource->IsString()) {
+            name = resource;
+        }
+
+        line   = message->GetLineNumber(context).FromMaybe(0);
+        column = line > 0 ? message->GetStartColumn(context).FromMaybe(-1) + 1 : 0;
+    }
+
+    v8::Local<v8::Value> args[5]
+        = { exception, JSUtils::ObjectOrNullValue(cx, promise), name,
+            v8::Integer::New(cx, line), v8::Integer::New(cx, column) };
     v8::Local<v8::Value> rval;
 
     notifying = true;
     // Not JSUtils::CallFunctionValue() : this is what its end calls
     bool ok
-        = hook.As<v8::Function>()->Call(context, global, 2, args).ToLocal(&rval);
+        = hook.As<v8::Function>()->Call(context, global, 5, args).ToLocal(&rval);
     notifying = false;
 
     return ok && rval->IsTrue();
@@ -326,17 +343,17 @@ void JSUtils::ReportUncaught(v8::Isolate *cx,
 {
     v8::HandleScope scope(cx);
 
-    if (notifyUncaught(cx, exception, promise)) {
+    if (message.IsEmpty()) {
+        message = v8::Exception::CreateMessage(cx, exception);
+    }
+
+    if (notifyUncaught(cx, exception, message, promise)) {
         return;
     }
 
     /* Nothing of what follows may throw : it would be an exception to report */
     v8::TryCatch tc(cx);
     v8::Local<v8::Context> context = cx->GetCurrentContext();
-
-    if (message.IsEmpty()) {
-        message = v8::Exception::CreateMessage(cx, exception);
-    }
 
     std::string text, filename, stack;
     int line = 0;

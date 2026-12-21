@@ -510,6 +510,25 @@ window.addEventListener("load", async () => {
         check("what is drawn on it", pixel(20, 285), "0,128,0");
         check("its background beside", pixel(60, 285), "255,255,0");
         /* }}} */
+
+        /* {{{ line-clamp from a script, where an error comes from */
+        $("clamp").style.lineClamp = "1";
+        await draw();
+        check("style.lineClamp", $("clamp").clientHeight, 20);
+
+        const caught = await new Promise((done) => {
+            window.addEventListener("error", (event) => {
+                event.preventDefault();
+                done(event);
+            }, { once: true });
+            setTimeout(() => { throw new Error("where"); }, 0);
+        });
+
+        check("the message of an error", caught.message, "where");
+        check("its file", caught.filename.endsWith("interact.js"), true);
+        check("its line", `${caught.lineno}`, /interact\.js:(\d+):\d+/.exec(caught.error.stack)[1]);
+        check("its column", caught.colno > 1, true);
+        /* }}} */
     } catch (e) {
         console.log("  FAIL exception: " + e + "\n" + e.stack);
     }

@@ -68,7 +68,7 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `text-decoration` | `underline`, `overline`, `line-through`, with a style and a color |
 | `text-shadow` | as in CSS |
 | `text-overflow` | `ellipsis`, with `white-space: nowrap` and a hidden overflow |
-| `line-clamp`, `-webkit-line-clamp` | a number of lines. From a script, use `style.webkitLineClamp` |
+| `line-clamp`, `-webkit-line-clamp` | a number of lines |
 | `vertical-align` | `sub`, `super` and lengths for a text. `middle`, `top`, `bottom` for an inline block |
 
 ## Interaction
