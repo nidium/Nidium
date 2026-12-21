@@ -25,6 +25,9 @@ nidium help                                                    # the commands
 nidium help build                                              # the options of one
 ```
 
+Put `Nidium.app` in `/Applications` first: `install-cli` refuses to link to a disk image. It leaves another program
+named `nidium` that is already there, unless it's given `--force`.
+
 | Command | What it does |
 |---|---|
 | `nidium init <dir>` | A new application: `index.nml`, `main.js`, `style.css` |
@@ -39,7 +42,11 @@ nidium help build                                              # the options of 
 | `nidium doctor` | What is missing to build and to distribute |
 
 `run`, `build` and `publish` take the current directory when none is given. `nidium notes/index.nml` and
-`nidium notes` run an application too.
+`nidium notes` run an application too. What follows the application is given to it, in `process.argv`:
+`nidium run notes today.txt --verbose`.
+
+`init` writes nothing when one of its files is already there, and `build` doesn't replace an application: `--force`
+does, for both. A build that fails leaves the application that was there.
 
 Each command says what it does as it goes, and what to do when something is missing: an agent can be told
 "make a macOS application of this directory" and find its way from `nidium help`.
@@ -113,6 +120,8 @@ nidium publish ./notes --keychain-profile notary
 
 It signs with the Developer ID of the keychain (`--identity` says which when there are several), and refuses an
 identifier of `com.example`, the one `nidium init` gives: choose yours before anyone has the application.
+Publishing again replaces the application and the image of the time before.
+
 It builds and signs the application, makes `build/Notes-1.2.0.dmg` and signs it, sends the image to Apple, waits
 for its answer (a few minutes), staples the ticket to the image and to the application, and verifies them. The
 image is what to distribute: it has the application and a link to `/Applications`.

@@ -242,7 +242,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 
 | Variable | |
 |---|---|
-| `NIDIUM_HIDDEN_WINDOW=1` | The window is never shown; on macOS the application has no icon and doesn't come to the front. Frames are still drawn and the window can be read back: for tests on a desktop somebody uses. `0` or empty: off. |
+| `NIDIUM_HIDDEN_WINDOW=1` | The window is never shown; on macOS the application has no icon, doesn't come to the front, and writes what a dialog would say (an NML that doesn't parse...) to stderr. Frames are still drawn and the window can be read back: for tests on a desktop somebody uses. `0` or empty: off. |
 | `NIDIUM_MUTE=1` | The audio output is silent (the audio graph runs as usual). `0` or empty: off. |
 | `NIDIUM_CACHE_BUDGET=<megabytes>` | Another budget for the caches than the default one (`window.cacheBudget`), to try an application with less. |
 | `NIDIUM_TRACE_MEMORY=1` | Prints, each second, the memory the system counts to the process and what the caches have of their budget (macOS and iOS). |
