@@ -186,10 +186,21 @@ const char *System::getUserDirectory()
 
 void System::alert(const char *message, AlertType type)
 {
+    /* No window (NIDIUM_HIDDEN_WINDOW) : nobody is there to press OK */
+    const char *hidden = getenv("NIDIUM_HIDDEN_WINDOW");
+
+    if (hidden && *hidden && strcmp(hidden, "0") != 0) {
+        fprintf(stderr, "nidium: %s\n", message);
+        return;
+    }
+
     NSAlert *alert = [[NSAlert alloc] init];
+    /* An application built with "nidium build" speaks in its own name */
+    NSString *name = BuiltApplicationIdentifier()
+        ? [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"] : nil;
 
     [alert addButtonWithTitle:@"OK"];
-    [alert setMessageText:@"nidium"];
+    [alert setMessageText:name.length > 0 ? name : @"nidium"];
     [alert setInformativeText:[NSString stringWithCString:message encoding:NSUTF8StringEncoding]];
 
     [alert setAlertStyle:(NSAlertStyle)type];
