@@ -207,6 +207,9 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
 
         if (self.appfile == nil && bundled) {
             filename = [[[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:bundled] UTF8String];
+        } else if (self.appfile == nil && *_NSGetArgc() > 1 && (*_NSGetArgv())[1][0] != '-') {
+            /* The command line : what follows is given to the application (main.mm) */
+            filename = (*_NSGetArgv())[1];
         } else if (self.appfile == nil) {
             filename = "embed://default.nml";
         } else {

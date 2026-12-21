@@ -229,6 +229,12 @@ jobs:
               ${{ matrix.test }} --file=$suite
           done
 
+      # nidium build, dmg, publish... with ad hoc signatures
+      - name: Tests of the command line tool
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: tests/cli/macos.sh "$PWD/bin/nidium.app"
+
       # The whole suite of the frontend : not what decides yet (on Linux the OpenGL of Mesa
       # on a processor draws a few pictures its own way, and the runner has no sound card).
       # What failed is a notice of the job (without the "\r" of the report, which ended the notice).

@@ -102,14 +102,20 @@ a cache is only good for runners of the same size. A dependency that fails leave
 ## Applications built with nidium (macOS, 2026-12-20)
 
 The executable of `Nidium.app` is also the command line tool: given one of its commands (`main.mm`, `kCommands`)
-it runs `Contents/Resources/cli/nidium.zsh` (`resources/osx/cli`, a resource of the bundle, signed with it) with
-`NIDIUM_EXECUTABLE` set to itself; anything else is an NML to open, as before. zsh and the tools of macOS only
+it runs (`zsh -f`: the `~/.zshenv` of the user could redefine what it calls) `Contents/Resources/cli/nidium.zsh` (`resources/osx/cli`, a resource of the bundle, signed with it) with
+`NIDIUM_EXECUTABLE` set to itself. An NML, a URL or an option is for the application; a directory is given to `run`, and
+a name that is nothing is an error of the CLI (`CommandFor()`: Cocoa took it for a file to open, and waited). Started
+through a link (`install-cli`), the executable starts itself again by its real path: `NSBundle` looks for the bundle
+around the link, so there was no nib, no delegate, and it waited for ever. When the first argument is the application,
+the others are its arguments: `NSTreatUnknownArgumentsAsOpen` is off, or Cocoa opened each one instead of it. zsh and the tools of macOS only
 (`codesign`, `notarytool`, `stapler`, `diskutil image` or `hdiutil`, `iconutil`, `sips`, `plutil`, `xmllint`,
 `ditto`, `rsync`), so that nothing is installed. `docs/guide/getting-started/macos.md` says what it does.
 
-`nidium build` copies the bundle (`ditto`), removes what is nidium's (`_CodeSignature`, `cli/`, its icon), renames
-the executable after the application, copies the directory into `Contents/Resources/app` (without `.git`,
-`node_modules`, `native/`, `icon.png`, the output when it's inside), rewrites `Info.plist` (identifier, names,
+`nidium build` works in `<output>/.nidium-build.<pid>`, then puts the application in its place: one that fails leaves the
+application that was there. It copies the bundle (`ditto`, which copies the quarantine
+of a download: it's taken off once signed, `ditto --noqtn` leaves it), removes what is nidium's (`_CodeSignature`, `cli/`, its icon), renames
+the executable after the application, copies the directory into `Contents/Resources/app` (without hidden files,
+which had a `.env` go out, `node_modules`, `native/`, `icon.png`, the output when it's inside, and what was built there before), rewrites `Info.plist` (identifier, names,
 versions, `NidiumApplication`, without the document types, the URL scheme and the keys of Breakpad), makes
 `AppIcon.icns` (`sips` and `iconutil`), and signs with the hardened runtime and its own entitlements: the JIT always,
 `disable-library-validation` and `audio-input` only when asked. Mach-O files of the application are signed first.
@@ -123,6 +129,6 @@ claim `nidium://`, has no menu of nidium (refresh, console) and its menus are re
 
 `publish`: build (Developer ID), dmg (signed), notarize the image (which notarizes what it has), staple the image
 and the application, verify (`codesign --verify --deep --strict`, the runtime flag, `stapler validate`, `spctl`).
-`tests/cli/macos.sh [nidium.app]` runs it end to end with ad hoc signatures (38 checks), with a build that embeds
+`tests/cli/macos.sh [nidium.app]` runs it end to end with ad hoc signatures (67 checks; the CI runs it), with a build that embeds
 (`cmake --preset release -B build/embed -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-embed`). Not
 run yet: a Developer ID signature and a notarization (this Mac has no Developer ID certificate, 2026-12-20).

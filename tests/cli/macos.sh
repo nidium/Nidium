@@ -38,7 +38,9 @@ check() {
 }
 
 cleanup() {
+    cd /
     rm -rf "$WORK" "$DATA" "$CACHE"
+    rm -rf "$DATA.files" "$DATA.shown" "$CACHE.files" "$CACHE.shown"
 }
 trap cleanup EXIT
 
@@ -51,6 +53,10 @@ check "init makes an application" "$NIDIUM" init app --name "CLI Test" --identif
 check "init: index.nml" test -f app/index.nml
 check "init: main.js" test -f app/main.js
 check "init refuses to write over" zsh -c "! '$NIDIUM' init app"
+mkdir mine && print "my work" > mine/main.js
+check "init leaves a main.js that is there" zsh -c "! '$NIDIUM' init mine && grep -q 'my work' mine/main.js && test ! -e mine/index.nml"
+check "init: an identifier from a name with accents" zsh -c "'$NIDIUM' init 'Été' && grep -q '<identifier>com.example.ete<' 'Été/index.nml'"
+check "init: an identifier from a name without ASCII" zsh -c "'$NIDIUM' init '日本' && grep -q '<identifier>com.example.app<' '日本/index.nml'"
 check "the NML of init is XML" xmllint --noout app/index.nml
 
 # What the application does in the test : a value kept from a run to the next, then it ends
@@ -88,6 +94,65 @@ check "signed, whole" codesign --verify --deep --strict "$APP"
 check "hardened runtime" zsh -c "codesign -dv '$APP' 2>&1 | grep -q 'flags=.*runtime'"
 check "the JIT entitlement" zsh -c "codesign -d --entitlements - --xml '$APP' 2>/dev/null | grep -q allow-jit"
 check "build refuses an application that is there" zsh -c "! '$NIDIUM' build app"
+# }}}
+
+# {{{ What goes in an application, and what a build that fails leaves
+"$NIDIUM" init files --name Files --identifier "$IDENTIFIER.files" >/dev/null
+print "SECRET=1" > files/.env
+mkdir -p files/.tool files/node_modules/x files/data
+touch files/.tool/x files/node_modules/x/x files/data/kept files/.kept
+FILES="Files.app/Contents/Resources/app"
+check "build without a directory: the current one" zsh -c "cd files && '$NIDIUM' build --include .kept"
+check "hidden files and node_modules are left out" \
+    zsh -c "test ! -e files/build/$FILES/.env -a ! -e files/build/$FILES/.tool -a ! -e files/build/$FILES/node_modules"
+check "the other files, and --include" test -e "files/build/$FILES/data/kept" -a -e "files/build/$FILES/.kept"
+touch files/build/Files-1.0.0.dmg
+check "build next to the files" "$NIDIUM" build files --output files
+check "what was built there before isn't in it" \
+    zsh -c "test -z \"\$(find files/$FILES -mindepth 1 -name '*.app' -o -mindepth 1 -name '*.dmg')\""
+check "--force: an identity that isn't there leaves the application" \
+    zsh -c "! '$NIDIUM' build files --output files --force --sign Nobody && codesign --verify --deep --strict files/Files.app"
+print "not a picture" > bad.png
+check "--force: an icon that isn't one leaves the application" \
+    zsh -c "! '$NIDIUM' build files --output files --force --icon bad.png && codesign --verify --deep --strict files/Files.app"
+sips -z 512 1024 app/icon.png --out wide.png >/dev/null 2>&1
+check "an icon that isn't a square" zsh -c "'$NIDIUM' build files --output other --icon wide.png 2>&1 | grep -q \"isn't a square\""
+check "a build number that isn't one" zsh -c "! '$NIDIUM' build files --output other --build-number abc"
+check "a build that fails leaves nothing" zsh -c "test -z \"\$(ls -A other 2>/dev/null)\" -a -z \"\$(find files -maxdepth 1 -name '.nidium-build*')\""
+
+# The script of a bundle with a quarantine, run directly (macOS doesn't start its executable)
+ditto "$BUNDLE" Downloaded.app
+find Downloaded.app -print0 | xargs -0 xattr -w com.apple.quarantine "0083;00000000;Safari;"
+check "the quarantine of a download isn't copied" \
+    zsh -c "zsh -f Downloaded.app/Contents/Resources/cli/nidium.zsh build files --output clean && ! xattr -r clean/Files.app | grep -q quarantine"
+# }}}
+
+# {{{ The command: links, directories, names that are nothing, the shell of the user
+# Ends a command that waits (a window nobody closes) : it fails
+limited() { perl -e 'alarm 15; exec @ARGV' -- "$@"; }
+"$NIDIUM" init shown --identifier "$IDENTIFIER.shown" >/dev/null
+print 'console.log("ARGS " + JSON.stringify(process.argv.slice(2))); setTimeout(() => process.exit(0), 50);' > shown/main.js
+print "text" > text.txt
+mkdir bin
+check "install-cli" "$NIDIUM" install-cli --dir bin
+check "install-cli again" "$NIDIUM" install-cli --dir bin
+says() { local text="$1" out; shift; out="$(limited "$@" 2>&1)"; [[ "$out" == *"$text"* ]]; }
+check "through its link: an NML" says 'ARGS []' bin/nidium shown/index.nml
+check "through its link: a directory" says 'ARGS []' bin/nidium shown
+check "run: the arguments are the application's" says 'ARGS ["text.txt","--x=1"]' "$NIDIUM" run shown text.txt --x=1
+check "a command that isn't one" says 'no command named "biuld"' "$NIDIUM" biuld
+check "an NML that isn't there" says "isn't there" "$NIDIUM" nothing.nml
+rm bin/nidium && print "another program" > bin/nidium
+check "install-cli leaves another program" zsh -c "! '$NIDIUM' install-cli --dir bin && grep -q another bin/nidium"
+check "install-cli --force" zsh -c "'$NIDIUM' install-cli --dir bin --force && test -L bin/nidium"
+mkdir home && print 'print FROM ZSHENV; sed() { print broken; }' > home/.zshenv
+check "the .zshenv of the user isn't read" zsh -c "! ZDOTDIR='$WORK/home' '$NIDIUM' version | grep -q ZSHENV"
+check "--help after the arguments" says "nidium build [directory" "$NIDIUM" build app --help
+check "doctor: this build can be copied" says "it can be copied into an application" "$NIDIUM" doctor
+check "publish refuses the identifier of an example" \
+    says "is an example" "$NIDIUM" publish "Été" --identity - --no-notarize
+check "publish" "$NIDIUM" publish shown --identity - --no-notarize --output published
+check "publish again" "$NIDIUM" publish shown --identity - --no-notarize --output published
 # }}}
 
 # {{{ The application runs on its own

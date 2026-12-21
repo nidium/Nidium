@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/bin/zsh -f
 
 # Copyright 2026 Nidium Inc. All rights reserved.
 # Use of this source code is governed by a MIT license
@@ -23,6 +23,13 @@ fi
 NIDIUM_BUNDLE="${NIDIUM_EXECUTABLE:A:h:h:h}"
 PROGRAM="nidium"
 # }}}
+
+# What a command makes on its way, removed when it ends, also on an error
+TEMPORARY=()
+cleanup() {
+    (( ZSH_SUBSHELL == 0 && ${#TEMPORARY} )) && rm -rf -- "${TEMPORARY[@]}"
+}
+trap cleanup EXIT
 
 # {{{ Output
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
@@ -102,17 +109,18 @@ style.css, an application of the DOM that "nidium run" opens at once.
 Options:
   --name <name>              Its title (default: the name of the directory)
   --identifier <id>          Its identifier (default: com.example.<name>)
-  --force                    Write over the files that are there
+  --force                    Write over the files that are there (without it, none is touched)
 EOF
 }
 
 help_run() {
     cat <<EOF
-nidium run <directory|file.nml> [arguments]
+nidium run [directory|file.nml] [arguments]
 
 Runs an application of nidium in the terminal: what it prints (console.log) is
 shown here, and the command ends when its window is closed. A directory runs its
-index.nml (or its only .nml). The arguments are given to the application.
+index.nml (or its only .nml); without one, it's the current directory. The arguments
+are given to the application (process.argv).
 
 Environment: NIDIUM_MUTE=1 (no sound), NIDIUM_HIDDEN_WINDOW=1 (no window).
 EOF
@@ -120,10 +128,11 @@ EOF
 
 help_build() {
     cat <<EOF
-nidium build <directory|file.nml> [options]
+nidium build [directory|file.nml] [options]
 
 Makes a macOS application, <output>/<Name>.app, of an application of nidium: a copy
-of Nidium.app that opens it, with its files in Contents/Resources/app.
+of Nidium.app that opens it, with its files in Contents/Resources/app. Without a
+directory, it's the current one.
 
 What it is comes from the <meta> of its NML, or the options:
   --name <name>              <title>: the name of the .app, its menus, the Dock
@@ -132,7 +141,7 @@ What it is comes from the <meta> of its NML, or the options:
                              what macOS knows it by, and where its data is
   --version <x.y.z>          <version>: what the Finder shows. Default: 1.0.0
   --build-number <n>         <build>: CFBundleVersion. Default: the version
-  --icon <file>              icon.png (1024 x 1024; macOS doesn't round it: draw
+  --icon <file>              icon.png (a square, 1024 x 1024; macOS doesn't round it: draw
                              its shape) or an .icns. Default: icon.png or icon.icns
                              next to the NML, else nidium's
   --copyright <text>         <copyright>: shown in the Finder
@@ -140,7 +149,9 @@ What it is comes from the <meta> of its NML, or the options:
   --microphone <reason>      <microphone>: it uses the microphone, and why (what
                              macOS asks the user)
   --unsigned-libraries       It loads libraries another team signed, or nobody
-                             (native modules, ctypes): turns library validation off
+                             (native modules, ctypes): turns library validation off.
+                             The libraries in the directory are signed with the
+                             application: only an ad hoc signature needs it for them
   --nml <file>               The NML in the directory, if it isn't index.nml
 
 How:
@@ -149,7 +160,9 @@ How:
                              Application" to distribute it). Default: an ad hoc
                              signature, which runs on this Mac only
   --exclude <pattern>        Files of the directory to leave out (repeatable).
-                             Always out: .git, node_modules, .DS_Store, native/
+                             Always out: hidden files (.git, .env...), node_modules,
+                             native/, the applications nidium build made there
+  --include <pattern>        Hidden files to keep after all (repeatable)
   --force                    Replace an application that is there
 
 The application keeps its data (private://, the DB module) in
@@ -211,13 +224,15 @@ EOF
 
 help_publish() {
     cat <<EOF
-nidium publish <directory|file.nml> --identity <identity> [credentials] [build options]
+nidium publish [directory|file.nml] [--identity <identity>] [credentials] [build options]
 
 Everything, in order: build (signed with the identity), dmg (signed), notarize the
 image (which notarizes the application in it), staple both, verify. What it gives:
-<output>/<Name>.app and <output>/<Name>-<version>.dmg, ready to distribute.
+<output>/<Name>.app and <output>/<Name>-<version>.dmg, ready to distribute. They
+replace the ones of a publish before. The identifier has to be yours: com.example is refused.
 
-  --identity <identity>      A "Developer ID Application" identity (nidium doctor lists them)
+  --identity <identity>      A "Developer ID Application" identity (nidium doctor lists them).
+                             Default: the one of the keychain, when there is only one
   --keychain-profile <name>  Or --key/--key-id/--issuer: see "nidium help notarize"
   --no-notarize              Stop before the notarization (to try the rest)
 
@@ -255,11 +270,12 @@ EOF
 
 help_install_cli() {
     cat <<EOF
-nidium install-cli [--dir <directory>]
+nidium install-cli [--dir <directory>] [--force]
 
 Puts the nidium command in the PATH: a link to the executable of this Nidium.app.
 Default: /usr/local/bin (in the PATH of every Mac). When it can't be written, the
-command to run with sudo is printed.
+command to run with sudo is printed. Another program named nidium that is there is
+only replaced with --force.
 EOF
 }
 
@@ -358,18 +374,24 @@ resolve_identity() {
         return
     fi
 
-    # The first identity whose name has it : "Developer ID Application" is the one there is
-    local line="$(print -r -- "$identities" | grep -F -- "\"$identity" | head -1)"
+    # By the start of its name, or a part of it : "Developer ID Application" is the one there is
+    local found=("${(@f)$(print -r -- "$identities" | grep -F -- "\"$identity" | sort -u -k2,2)}")
 
-    [[ -n "$line" ]] || line="$(print -r -- "$identities" | grep -F -- "$identity" | head -1)"
+    [[ -n "${found[1]}" ]] \
+        || found=("${(@f)$(print -r -- "$identities" | grep '"' | grep -F -- "$identity" | sort -u -k2,2)}")
 
-    if [[ -z "$line" ]]; then
+    if [[ -z "${found[1]}" ]]; then
         die "no signing identity \"$identity\" in the keychain" \
             "nidium doctor lists the ones there are. To distribute an application, a" \
             "\"Developer ID Application\" certificate (developer.apple.com, Certificates)."
     fi
 
-    print -r -- "$line" | sed -E 's/^ *[0-9]+\) ([0-9A-F]{40}) .*/\1/'
+    if (( ${#found} > 1 )); then
+        die "more than one signing identity is \"$identity\"" "${found[@]}" \
+            "Give more of its name, or its SHA-1 (the 40 characters)."
+    fi
+
+    print -r -- "${found[1]}" | sed -E 's/^ *[0-9]+\) ([0-9A-F]{40}) .*/\1/'
 }
 
 identity_name() {
@@ -405,6 +427,22 @@ check_app() {
     [[ -d "$1" && -f "$1/Contents/Info.plist" ]] || die "$1 isn't an application (a .app)"
 }
 
+# Whether an application was made by nidium build
+is_built() {
+    [[ -n "$(app_plist "$1" NidiumApplication)" ]]
+}
+
+# A build of nidium for its developers reads its JavaScript (the DOM) from its source tree :
+# a copy of it elsewhere would have none
+is_embedded() {
+    [[ "$(app_plist "$NIDIUM_BUNDLE" NidiumEmbedded)" == "true" ]]
+}
+
+# A path, as a pattern of rsync that is only this path
+rsync_literal() {
+    print -r -- "$1" | sed -E 's/([][*?\\])/\\\1/g'
+}
+
 # The entitlements of an application, as it was signed (the hardened runtime keeps them)
 current_entitlements() {
     codesign -d --entitlements - --xml "$1" 2>/dev/null
@@ -419,17 +457,25 @@ sign_bundle() {
 
     [[ "$identity" != "-" ]] && options+=(--timestamp)
 
+    local libraries=0
+
     # Libraries and executables the application brought (native modules) : signed first,
     # the bundle's signature covers them
     local file
-    for file in "$app"/Contents/Resources/app/**/*(.N); do
+    for file in "$app"/Contents/Resources/app/**/*(.DN); do
         if file -b "$file" | grep -q "Mach-O"; then
+            libraries=1
             run codesign "${options[@]}" --sign "$identity" "$file" >/dev/null || die "can't sign $file"
         fi
     done
 
     run codesign "${options[@]}" --entitlements "$entitlements" --sign "$identity" "$app" \
         || die "codesign failed on $app" "nidium doctor checks the identity and the tools."
+
+    if (( libraries )) && [[ "$identity" == "-" ]] \
+        && ! grep -q disable-library-validation "$entitlements"; then
+        warn "it has libraries, which macOS doesn't load with an ad hoc signature: --unsigned-libraries"
+    fi
 }
 # }}}
 
@@ -462,11 +508,18 @@ cmd_init() {
 
     [[ -n "$name" ]] || name="${dir:A:t}"
     if [[ -z "$identifier" ]]; then
-        identifier="com.example.$(print -r -- "$name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+        # "Été" is ete ; a name without any letter of ASCII gives "app"
+        local short="$(print -r -- "$name" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null | tr '[:upper:]' '[:lower:]' \
+            | sed -E "s/['\"\`^~]//g; s/[^a-z0-9]+/-/g; s/^-+|-+\$//g")"
+        identifier="com.example.${short:-app}"
     fi
 
-    if (( ! force )) && [[ -e "$dir/index.nml" ]]; then
-        die "$dir/index.nml is there" "--force writes over it."
+    if (( ! force )); then
+        local file there=()
+        for file in index.nml main.js style.css; do
+            [[ -e "$dir/$file" ]] && there+=("$file")
+        done
+        (( ${#there} == 0 )) || die "$dir already has ${(j:, :)there}" "Nothing was written: --force writes over what is there."
     fi
 
     mkdir -p "$dir" || die "can't make $dir"
@@ -524,16 +577,19 @@ button {
 EOF
 
     ok "made $dir: index.nml, main.js, style.css"
-    info "Run it:        nidium run $dir"
+    info "Run it:        nidium run ${(q-)dir}"
     info "Its icon:      $dir/icon.png, 1024 x 1024"
-    info "An application: nidium build $dir"
+    info "An application: nidium build ${(q-)dir}"
 }
 
 cmd_run() {
-    local target="${1:-}"
+    local target="."
 
-    [[ -n "$target" ]] || die "which application?" "nidium run <directory|file.nml>"
-    shift
+    # Without an application, the one of the current directory
+    if [[ -n "${1:-}" && "$1" != -* ]]; then
+        target="$1"
+        shift
+    fi
 
     local nml
     nml="$(find_nml "$target")" || exit 1
@@ -544,7 +600,7 @@ cmd_run() {
 cmd_build() {
     local target="" nml_name="" name="" identifier="" version="" build_number="" icon="" copyright=""
     local category="" microphone="" unsigned_libraries=0 output="build" identity="-" force=0
-    local excludes=()
+    local excludes=() includes=()
 
     while (( $# )); do
         case "$1" in
@@ -561,6 +617,7 @@ cmd_build() {
             --output) needs_value "$1" "${2:-}"; output="$2"; shift ;;
             --sign) needs_value "$1" "${2:-}"; identity="$2"; shift ;;
             --exclude) needs_value "$1" "${2:-}"; excludes+=("$2"); shift ;;
+            --include) needs_value "$1" "${2:-}"; includes+=("$2"); shift ;;
             --force) force=1 ;;
             --*=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
             -*) die "unknown option $1" "nidium help build lists them." ;;
@@ -569,7 +626,7 @@ cmd_build() {
         shift
     done
 
-    [[ -n "$target" ]] || die "which application?" "nidium build <directory|file.nml>"
+    [[ -n "$target" ]] || target="."
 
     local nml
     nml="$(find_nml "$target" "$nml_name")" || exit 1
@@ -593,10 +650,16 @@ cmd_build() {
         || die "\"$identifier\" isn't an identifier of a bundle" \
                "Letters, digits and dashes, in parts separated by dots: com.example.notes."
     [[ "$identifier" == "com.nidium.www" ]] && die "com.nidium.www is nidium's identifier" "Give the application its own."
+    if (( ${IN_PUBLISH:-0} )) && [[ "${identifier:l}" == com.example.* ]]; then
+        die "$identifier is an example" "Give the application an identifier of yours before it's published (it can't" \
+            "change after): <identifier> in the <meta> of ${nml:t}, or --identifier."
+    fi
     [[ -n "$version" ]] || version="1.0.0"
     [[ "$version" =~ '^[0-9]+(\.[0-9]+){0,2}$' ]] \
         || die "\"$version\" isn't a version macOS takes" "One to three numbers separated by dots: 1.2.3."
     [[ -n "$build_number" ]] || build_number="$version"
+    [[ "$build_number" =~ '^[0-9]+(\.[0-9]+){0,2}$' ]] \
+        || die "\"$build_number\" isn't a build number macOS takes" "One to three numbers separated by dots: 42."
 
     if [[ -z "$icon" ]]; then
         if [[ -f "$source/icon.icns" ]]; then
@@ -606,22 +669,28 @@ cmd_build() {
         fi
     fi
     [[ -z "$icon" || -f "$icon" ]] || die "the icon $icon isn't there"
+    if [[ -n "$icon" && "$icon" != *.icns ]]; then
+        local width="$(sips -g pixelWidth "$icon" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
+        local height="$(sips -g pixelHeight "$icon" 2>/dev/null | awk '/pixelHeight/ {print $2}')"
+        [[ "$width" == <-> && "$height" == <-> ]] || die "$icon isn't a picture sips can read"
+        (( width == height )) || die "the icon isn't a square ($width x $height)" "1024 x 1024 pixels: $icon"
+        (( width >= 1024 )) || warn "the icon is $width pixels wide: 1024 makes it sharp everywhere"
+    fi
 
     # What an executable and a file name can have
     local executable="$(print -r -- "$name" | sed -E 's#[/:]+#-#g')"
-    local app="${output:A}/$executable.app"
+    local destination="${output:A}/$executable.app"
 
-    if [[ -e "$app" ]]; then
-        (( force )) || die "$app is there" "--force replaces it."
-        rm -rf "$app"
+    if [[ -e "$destination" ]] && (( ! force )); then
+        # What the publish before made
+        (( ${IN_PUBLISH:-0} )) && is_built "$destination" \
+            && [[ "$(app_plist "$destination" CFBundleIdentifier)" == "$identifier" ]] \
+            || die "$destination is there" "--force replaces it."
     fi
 
     [[ -x "$NIDIUM_EXECUTABLE" ]] || die "nidium's executable isn't at $NIDIUM_EXECUTABLE"
 
-    # A build of nidium for its developers reads its JavaScript (the DOM) from its source tree :
-    # a copy of it elsewhere would have none
-    local embedded="$(/usr/libexec/PlistBuddy -c "Print :NidiumEmbedded" "$NIDIUM_BUNDLE/Contents/Info.plist" 2>/dev/null)"
-    [[ "$embedded" == "true" ]] || die "this nidium ($NIDIUM_BUNDLE) can't be copied into an application" \
+    is_embedded || die "this nidium ($NIDIUM_BUNDLE) can't be copied into an application" \
         "It reads its JavaScript from its source tree (a build without NIDIUM_EMBED). Use a release of" \
         "nidium, or a build configured with -DNIDIUM_EMBED=ON (tools/package.py makes one)."
 
@@ -631,6 +700,12 @@ cmd_build() {
     step "Building $name ($identifier $version) from $nml"
     mkdir -p "${output:A}" || die "can't make $output"
 
+    # Made next to where it goes, and moved there once it's whole : an error leaves the one before
+    local work="${output:A}/.nidium-build.$$"
+    local app="$work/$executable.app"
+    TEMPORARY+=("$work")
+    mkdir -p "$work" || die "can't write in $output"
+
     # Nidium.app, without what is nidium's alone
     run ditto "$NIDIUM_BUNDLE" "$app" || die "can't copy $NIDIUM_BUNDLE"
     rm -rf "$app/Contents/_CodeSignature" "$app/Contents/Resources/cli" "$app/Contents/Resources/nidium.icns"
@@ -638,17 +713,27 @@ cmd_build() {
         || die "can't name the executable $executable"
 
     step "Copying the application into Contents/Resources/app"
-    # The icon is in AppIcon.icns ; a database written next to the files (new DB("x") without
-    # private://) is the data of who wrote it, not of the application
-    local rsync_excludes=(--exclude .git --exclude node_modules --exclude .DS_Store --exclude /native
-                          --exclude /icon.png --exclude /icon.icns)
-    # The output, when it's in the directory of the application
-    [[ "${output:A}" == "$source"/* ]] && rsync_excludes+=(--exclude "/${${output:A}#$source/}")
-    local pattern
+    # The first pattern that matches decides. Hidden files are the ones of tools (.git, .env and its
+    # secrets, .vscode) ; the icon is in AppIcon.icns
+    local rsync_filters=() pattern
     for pattern in "${excludes[@]}"; do
-        rsync_excludes+=(--exclude "$pattern")
+        rsync_filters+=(--exclude "$pattern")
     done
-    run rsync -a "${rsync_excludes[@]}" "$source/" "$app/Contents/Resources/app/" \
+    rsync_filters+=(--exclude .DS_Store --exclude .git --exclude "/**/.nidium-build.*" --exclude "/.nidium-build.*")
+    for pattern in "${includes[@]}"; do
+        rsync_filters+=(--include "$pattern")
+    done
+    rsync_filters+=(--exclude ".*" --exclude node_modules --exclude /native --exclude /icon.png --exclude /icon.icns)
+    # The output, when it's in the directory of the application, and what was built there before
+    [[ "${output:A}" == "$source"/* ]] \
+        && rsync_filters+=(--exclude "/$(rsync_literal "${${output:A}#$source/}")")
+    local built
+    for built in "$source"/*.app(/N) "$source"/*/*.app(/N); do
+        is_built "$built" || continue
+        built="$(rsync_literal "${${built#$source/}%.app}")"
+        rsync_filters+=(--exclude "/$built.app" --exclude "/$built-*.dmg")
+    done
+    run rsync -a "${rsync_filters[@]}" "$source/" "$app/Contents/Resources/app/" \
         || die "can't copy $source"
 
     step "Writing Info.plist"
@@ -678,15 +763,12 @@ cmd_build() {
     step "Making its icon"
     if [[ -z "$icon" ]]; then
         warn "no icon.png next to the NML, nor --icon: it has nidium's"
-        cp "$NIDIUM_BUNDLE/Contents/Resources/nidium.icns" "$app/Contents/Resources/AppIcon.icns"
+        cp -X "$NIDIUM_BUNDLE/Contents/Resources/nidium.icns" "$app/Contents/Resources/AppIcon.icns"
     elif [[ "$icon" == *.icns ]]; then
-        cp "$icon" "$app/Contents/Resources/AppIcon.icns"
+        cp -X "$icon" "$app/Contents/Resources/AppIcon.icns"
     else
-        local iconset="${TMPDIR:-/tmp}/nidium-icon.$$.iconset" size
-        rm -rf "$iconset" && mkdir -p "$iconset"
-        local width="$(sips -g pixelWidth "$icon" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
-        [[ -n "$width" ]] || die "$icon isn't a picture sips can read"
-        (( width >= 1024 )) || warn "the icon is $width pixels wide: 1024 makes it sharp everywhere"
+        local iconset="$work/icon.iconset" size
+        mkdir -p "$iconset"
         for size in 16 32 128 256 512; do
             sips -s format png -z $size $size "$icon" --out "$iconset/icon_${size}x${size}.png" >/dev/null \
                 && sips -s format png -z $((size * 2)) $((size * 2)) "$icon" \
@@ -694,13 +776,12 @@ cmd_build() {
                 || die "sips can't resize $icon"
         done
         iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns" || die "iconutil failed on $icon"
-        rm -rf "$iconset"
     fi
     plutil -replace CFBundleIconFile -string "AppIcon" "$plist"
     plutil -remove CFBundleIconName "$plist" 2>/dev/null
 
     step "Signing ($(identity_name "$signer"))"
-    local entitlements="$app/../.$executable.entitlements"
+    local entitlements="$work/entitlements"
     cat > "$entitlements" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -725,9 +806,16 @@ EOF
     print "</dict>\n</plist>" >> "$entitlements"
 
     sign_bundle "$app" "$signer" "$entitlements"
-    rm -f "$entitlements"
 
-    # A copy made by ditto keeps no quarantine, and macOS sees a new application
+    # The quarantine of a Nidium.app that was downloaded : ditto copies it, and what is written in a
+    # bundle that has it gets it too. This application was made here
+    xattr -dr com.apple.quarantine "$app" 2>/dev/null
+
+    rm -rf "$destination" && mv "$app" "$destination" || die "can't write $destination"
+    app="$destination"
+    rm -rf "$work"
+
+    # macOS sees a new application
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
         -f "$app" 2>/dev/null
 
@@ -767,6 +855,7 @@ cmd_sign() {
     local signer
     signer="$(resolve_identity "$identity")" || exit 1
     local entitlements="${TMPDIR:-/tmp}/nidium-sign.$$.entitlements"
+    TEMPORARY+=("$entitlements")
 
     current_entitlements "$app" > "$entitlements"
     [[ -s "$entitlements" ]] || die "$app has no entitlements to keep" "It wasn't made by nidium build: build it again."
@@ -802,6 +891,7 @@ cmd_dmg() {
 
     step "Making ${out:t}"
     local staging="${TMPDIR:-/tmp}/nidium-dmg.$$"
+    TEMPORARY+=("$staging")
     rm -rf "$staging" && mkdir -p "$staging"
     run ditto "$app" "$staging/${app:t}" || die "can't copy $app"
     ln -s /Applications "$staging/Applications"
@@ -864,6 +954,7 @@ cmd_notarize() {
     local submit="$target" zip=""
     if [[ -d "$target" ]]; then
         zip="${TMPDIR:-/tmp}/${target:t:r}.$$.zip"
+        TEMPORARY+=("$zip")
         run ditto -c -k --keepParent "$target" "$zip" || die "can't zip $target"
         submit="$zip"
     fi
@@ -967,9 +1058,10 @@ cmd_publish() {
         shift
     done
 
-    [[ -n "$target" ]] || die "which application?" "nidium publish <directory|file.nml> --identity <identity>"
-    [[ -n "$identity" ]] || die "publishing needs a Developer ID" \
-        "--identity \"Developer ID Application\": nidium doctor lists the identities of the keychain."
+    [[ -n "$target" ]] || target="."
+    [[ -n "$identity" ]] || identity="Developer ID Application"
+    # One, and only one : known before anything is built
+    identity="$(resolve_identity "$identity")" || exit 1
     (( notarize )) && notary_credentials
 
     IN_PUBLISH=1
@@ -1039,6 +1131,7 @@ cmd_doctor() {
     while (( $# )); do
         case "$1" in
             --keychain-profile) needs_value "$1" "${2:-}"; OPT_PROFILE="$2"; shift ;;
+            --keychain-profile=*) OPT_PROFILE="${1#*=}" ;;
             *) die "unknown argument $1" "nidium help doctor" ;;
         esac
         shift
@@ -1046,6 +1139,12 @@ cmd_doctor() {
 
     step "nidium"
     cmd_version | sed 's/^/    /'
+    if is_embedded; then
+        ok "it can be copied into an application (nidium build)"
+    else
+        print -r -- "${C_ERR}✗${C_OFF} nidium build can't use it: its JavaScript is in its source tree (a build without NIDIUM_EMBED)"
+        problems=1
+    fi
     local in_path="$(whence -p nidium 2>/dev/null)"
     if [[ -n "$in_path" ]]; then
         ok "the nidium command: $in_path"
@@ -1101,18 +1200,31 @@ cmd_doctor() {
 }
 
 cmd_install_cli() {
-    local dir="/usr/local/bin"
+    local dir="/usr/local/bin" force=0
 
     while (( $# )); do
         case "$1" in
             --dir) needs_value "$1" "${2:-}"; dir="$2"; shift ;;
             --dir=*) dir="${1#*=}" ;;
+            --force) force=1 ;;
             *) die "unknown argument $1" "nidium help install-cli" ;;
         esac
         shift
     done
 
+    dir="${dir:a}"
     local link="$dir/nidium"
+
+    # A disk image, or the copy macOS runs a download from : the link would soon lead nowhere
+    if [[ "$NIDIUM_BUNDLE" == (/Volumes/*|*/AppTranslocation/*) ]]; then
+        die "this nidium runs from ${NIDIUM_BUNDLE:h}" "Move Nidium.app to /Applications first, then run install-cli from there."
+    fi
+
+    # Another nidium's link can be replaced, not a program that has its name
+    if (( ! force )) && [[ -e "$link" || -L "$link" ]] \
+        && [[ ! -L "$link" || "$(readlink "$link")" != */Contents/MacOS/nidium ]]; then
+        die "$link is there, and isn't a link of nidium" "--force replaces it, --dir <directory> puts nidium elsewhere."
+    fi
 
     if [[ ! -d "$dir" ]] && ! mkdir -p "$dir" 2>/dev/null || [[ ! -w "$dir" ]]; then
         die "$dir can't be written" "Run it as an administrator:" \
@@ -1133,20 +1245,28 @@ cmd_install_cli() {
 COMMAND="${1:-help}"
 (( $# )) && shift
 
+# --help, anywhere (after the application, "nidium run" gives it to it)
+if [[ "$COMMAND" == run ]]; then
+    [[ "${1:-}" == (-h|--help) ]] && { help_run; exit 0; }
+elif [[ "$COMMAND" != -* ]] && (( ${@[(I)(-h|--help)]} )); then
+    help_for "$COMMAND"
+    exit 0
+fi
+
 case "$COMMAND" in
     help | -h | --help) help_for "${1:-}" ;;
     version | --version) cmd_version ;;
-    init) [[ "${1:-}" == (-h|--help) ]] && help_init || cmd_init "$@" ;;
-    run) [[ "${1:-}" == (-h|--help) ]] && help_run || cmd_run "$@" ;;
-    build) [[ "${1:-}" == (-h|--help) ]] && help_build || cmd_build "$@" ;;
-    sign) [[ "${1:-}" == (-h|--help) ]] && help_sign || cmd_sign "$@" ;;
-    dmg) [[ "${1:-}" == (-h|--help) ]] && help_dmg || cmd_dmg "$@" ;;
-    notarize) [[ "${1:-}" == (-h|--help) ]] && help_notarize || cmd_notarize "$@" ;;
-    verify) [[ "${1:-}" == (-h|--help) ]] && help_verify || cmd_verify "$@" ;;
-    publish) [[ "${1:-}" == (-h|--help) ]] && help_publish || cmd_publish "$@" ;;
-    notary-setup) [[ "${1:-}" == (-h|--help) ]] && help_notary_setup || cmd_notary_setup "$@" ;;
-    doctor) [[ "${1:-}" == (-h|--help) ]] && help_doctor || cmd_doctor "$@" ;;
-    install-cli) [[ "${1:-}" == (-h|--help) ]] && help_install_cli || cmd_install_cli "$@" ;;
+    init) cmd_init "$@" ;;
+    run) cmd_run "$@" ;;
+    build) cmd_build "$@" ;;
+    sign) cmd_sign "$@" ;;
+    dmg) cmd_dmg "$@" ;;
+    notarize) cmd_notarize "$@" ;;
+    verify) cmd_verify "$@" ;;
+    publish) cmd_publish "$@" ;;
+    notary-setup) cmd_notary_setup "$@" ;;
+    doctor) cmd_doctor "$@" ;;
+    install-cli) cmd_install_cli "$@" ;;
     *) die "no command named \"$COMMAND\"" "nidium help lists them." ;;
 esac
 # }}}

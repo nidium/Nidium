@@ -38,6 +38,9 @@ nidium help build                                              # the options of 
 | `nidium notary-setup` | Saves the credentials of the notarization, once |
 | `nidium doctor` | What is missing to build and to distribute |
 
+`run`, `build` and `publish` take the current directory when none is given. `nidium notes/index.nml` and
+`nidium notes` run an application too.
+
 Each command says what it does as it goes, and what to do when something is missing: an agent can be told
 "make a macOS application of this directory" and find its way from `nidium help`.
 
@@ -59,7 +62,7 @@ A directory with its NML (`index.nml`) and its files, written by hand or built b
 </application>
 ```
 
-`icon.png` next to it is its icon: 1024 × 1024 pixels. macOS doesn't round it: draw its shape, as the icons of
+`icon.png` next to it is its icon: a square of 1024 × 1024 pixels. macOS doesn't round it: draw its shape, as the icons of
 macOS have.
 
 The identifier is chosen once: macOS knows the application by it, and its data is under it. Change it and the
@@ -67,7 +70,12 @@ application is another one, which doesn't find its data.
 
 An application that uses the microphone says why, which macOS shows when it asks the user:
 `<microphone>To record your notes</microphone>` (or `--microphone`). One that loads libraries that aren't signed by
-its team (native modules, `ctypes`) is built with `--unsigned-libraries`.
+its team (native modules, `ctypes`) is built with `--unsigned-libraries`. The libraries in its directory are signed with
+it: with a Developer ID they need nothing, with the ad hoc signature of `nidium build` they need that option.
+
+Every file of the directory goes in the application, but the hidden ones (`.git`, `.env`, `.vscode`...), `node_modules`,
+`native/`, and the applications `nidium build` made there. `--exclude <pattern>` leaves out others, and
+`--include <pattern>` keeps a hidden file the application reads.
 
 ## Building it
 
@@ -100,9 +108,11 @@ Another Mac opens an application that a Developer ID signed and that Apple notar
 `nidium doctor` says what is missing. Then:
 
 ```sh
-nidium publish ./notes --identity "Developer ID Application" --keychain-profile notary
+nidium publish ./notes --keychain-profile notary
 ```
 
+It signs with the Developer ID of the keychain (`--identity` says which when there are several), and refuses an
+identifier of `com.example`, the one `nidium init` gives: choose yours before anyone has the application.
 It builds and signs the application, makes `build/Notes-1.2.0.dmg` and signs it, sends the image to Apple, waits
 for its answer (a few minutes), staples the ticket to the image and to the application, and verifies them. The
 image is what to distribute: it has the application and a link to `/Applications`.
