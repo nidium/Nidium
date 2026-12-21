@@ -235,8 +235,19 @@ jobs:
         timeout-minutes: 5
         run: tests/cli/macos.sh "$PWD/bin/nidium.app"
 
+      # The runner of Linux has no sound card : an output that goes nowhere, for the tests that open one
+      - name: Sound output
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
+          ${{ matrix.as }} pulseaudio --start --exit-idle-time=-1
+          ${{ matrix.as }} pactl load-module module-null-sink sink_name=nowhere
+          ${{ matrix.as }} pactl set-default-sink nowhere
+          ${{ matrix.as }} pactl info
+
       # The whole suite of the frontend : not what decides yet (on Linux the OpenGL of Mesa
-      # on a processor draws a few pictures its own way, and the runner has no sound card).
+      # on a processor draws a few pictures its own way).
       # What failed is a notice of the job (without the "\r" of the report, which ended the notice).
       - name: Every test of the frontend
         working-directory: tests/jsunittest
