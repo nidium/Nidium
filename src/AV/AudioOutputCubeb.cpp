@@ -141,6 +141,8 @@ public:
 
         std::lock_guard<std::mutex> lock(m_Lock);
 
+        /* What was asked for, until the device tells */
+        m_Latency.store(latencyFrames, std::memory_order_relaxed);
         m_Stream = stream;
 
         return AudioError::kNone;
@@ -174,11 +176,11 @@ public:
 
         /*
             A device can't always tell (PulseAudio when the stream has run
-            dry) : what it said last then, so that a clock made from it
+            dry, and CoreAudio says 0 until its first callback) : what it said last then, so that a clock made from it
             doesn't jump for the time of one answer. Asked from the audio
             thread and from the main one.
         */
-        if (cubeb_stream_get_latency(m_Stream, &frames) == CUBEB_OK) {
+        if (cubeb_stream_get_latency(m_Stream, &frames) == CUBEB_OK && frames > 0) {
             m_Latency.store(frames, std::memory_order_relaxed);
         } else {
             frames = m_Latency.load(std::memory_order_relaxed);

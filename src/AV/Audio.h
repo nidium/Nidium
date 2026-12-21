@@ -182,7 +182,12 @@ private:
     std::vector<AudioNode *> m_Order;
     /* The most frames the device asked for at once */
     std::atomic<int> m_PeriodFrames{ 0 };
-    /* A source was playing at the last round */
+    /* A source was playing at the last round. Only for the queue thread */
+    bool m_Playing = false;
+    /*
+        The device has what it needs since a source plays : it's an underrun
+        when it runs out. Not before, the first blocks are still being made.
+    */
     std::atomic<bool> m_Feeding{ false };
     std::atomic<uint64_t> m_Underruns{ 0 };
     /*
@@ -204,6 +209,8 @@ private:
     void readMessages(bool flush);
     void processQueue();
     bool canWriteFrame();
+    /* The time between two callbacks of the device, or the one of a block when it's longer */
+    double getPeriod() const;
 
     inline bool haveSourceActive(bool excludeExternal);
     /* Called by the device, see AudioOutput */

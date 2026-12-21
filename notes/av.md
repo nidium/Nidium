@@ -55,7 +55,15 @@ period late isn't a gap. A block is 1024 frames by default and the sample rate i
 (`Audio.getContext(bufferSize, channels, sampleRate)` chooses otherwise). `Audio::getLatency()` is what waits
 there plus what the device says it takes (`AudioContext.latency`; 0.11 s with the speakers of a display, most of
 it the device), and is what the clock of a source subtracts. `AudioContext.underruns` counts the times the
-device got less than it asked for while a source played: tests can tell a gap without hearing it.
+device got less than it asked for while a source played: tests can tell a gap without hearing it. It counts from
+when the device has all it can take (`m_Feeding`): what it asks while the first blocks of a sound are being made
+isn't a gap (it was counted as one, once in 60 starts, until 2026-12-21).
+
+On macOS and iOS the queue thread has a deadline, not only a priority (`DeadlineThread` in `Audio.cpp`): a time
+constraint, and a work interval of the audio system that each round starts and finishes. A thread that works a
+fraction of a millisecond from time to time was given a slow core at a low frequency. Measured on 2026-12-21 with four
+`custom-source` nodes that add eight sines, blocks of 256 frames (5.3 ms), two runs of each: a round 148-163 µs with
+the priority alone and 63-70 µs with the deadline (99%: 252-264 and 111-113, the worst: 277-294 and 122-131).
 
 On macOS cubeb plays with its backend in Rust (`AudioContext.backend` is `"cubeb/audiounit-rust"`), the one
 Firefox uses and the only one that is maintained: a repository of its own, fetched as a dependency, copied

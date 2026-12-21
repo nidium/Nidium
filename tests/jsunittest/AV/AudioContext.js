@@ -84,3 +84,36 @@ Tests.register("AudioNode.set (index as name)", function() {
 
     Assert.throws(function() { node.set({1: 2}); });
 });
+
+Tests.registerAsync("AudioContext: the latency and the underruns of a sound that starts", function(next) {
+    var ctx = Audio.getContext(256, 2, 48000), target = ctx.createNode("target", 2, 0);
+    var source = ctx.createNode("custom-source", 0, 2), playing = false, starts = 0;
+
+    Assert(ctx.latency > 0, "The latency is known once the output is opened");
+
+    source.assignProcessor(function(frame) {
+        for (var i = 0; i < frame.size; i++) {
+            frame.data[0][i] = frame.data[1][i] = 0.01;
+        }
+    });
+    ctx.connect(source.output[0], target.input[0]);
+    ctx.connect(source.output[1], target.input[1]);
+
+    var before = ctx.underruns, timer = setInterval(function() {
+        playing = !playing;
+
+        if (playing) {
+            source.play();
+            starts++;
+            return;
+        }
+
+        source.stop();
+
+        if (starts == 40) {
+            clearInterval(timer);
+            Assert.equal(ctx.underruns - before, 0, "The first blocks being made isn't a gap");
+            next();
+        }
+    }, 37);
+}, 10000);

@@ -15,6 +15,9 @@
 #include <pthread.h>
 #ifdef __APPLE__
 #include <pthread/qos.h>
+#include <AudioToolbox/AudioWorkInterval.h>
+#include <mach/mach.h>
+#include <mach/mach_time.h>
 #endif
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -54,6 +57,103 @@ AudioOutput::SessionType AudioOutput::GetSessionType()
     return static_cast<SessionType>(g_SessionType.load());
 }
 // }}}
+
+#ifdef __APPLE__
+// {{{ DeadlineThread
+/*
+    The thread that makes what the device plays, for macOS and iOS : it has
+    to be done before the next callback of the device. A priority says it goes
+    first, not when it has to be done : a thread that works a millisecond
+    from time to time is then given a slow core at a low frequency. With a
+    time constraint it's scheduled for its deadline, and a work interval tells
+    when each round starts and ends, which is what the frequency of the core
+    follows.
+*/
+class DeadlineThread
+{
+public:
+    DeadlineThread()
+    {
+        mach_timebase_info_data_t base;
+
+        mach_timebase_info(&base);
+        m_TicksPerSecond = 1e9 * base.denom / base.numer;
+
+        m_Interval = AudioWorkIntervalCreate("nidium-audio", OS_CLOCK_MACH_ABSOLUTE_TIME, nullptr);
+        if (m_Interval && os_workgroup_join(m_Interval, &m_Token) != 0) {
+            os_release(m_Interval);
+            m_Interval = nullptr;
+        }
+    }
+
+    ~DeadlineThread()
+    {
+        this->finish();
+
+        if (m_Interval) {
+            os_workgroup_leave(m_Interval, &m_Token);
+            os_release(m_Interval);
+        }
+    }
+
+    /* A round, that has |seconds| to be done. Nothing when it's started already */
+    void start(double seconds)
+    {
+        if (m_Started) {
+            return;
+        }
+
+        uint64_t ticks = seconds * m_TicksPerSecond;
+
+        if (ticks != m_Period) {
+            this->setPeriod(ticks);
+        }
+
+        if (m_Interval) {
+            uint64_t now = mach_absolute_time();
+
+            m_Started = os_workgroup_interval_start(m_Interval, now, now + ticks, nullptr) == 0;
+        }
+    }
+
+    void finish()
+    {
+        if (m_Started) {
+            /* It only fails when it isn't started */
+            int error = os_workgroup_interval_finish(m_Interval, nullptr);
+
+            static_cast<void>(error);
+            m_Started = false;
+        }
+    }
+
+private:
+    void setPeriod(uint64_t ticks)
+    {
+        thread_time_constraint_policy_data_t policy;
+        /* The kernel takes 50 ms at most */
+        uint64_t most = 0.05 * m_TicksPerSecond;
+
+        policy.period      = ticks;
+        policy.computation = std::min(ticks / 2, most);
+        policy.constraint  = ticks;
+        policy.preemptible = TRUE;
+
+        /* (refused : the thread keeps the priority it has) */
+        thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                          reinterpret_cast<thread_policy_t>(&policy), THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+
+        m_Period = ticks;
+    }
+
+    double m_TicksPerSecond;
+    uint64_t m_Period = 0;
+    os_workgroup_interval_t m_Interval;
+    os_workgroup_join_token_s m_Token;
+    bool m_Started = false;
+};
+// }}}
+#endif
 
 // {{{ Audio
 /* The most frames a device is expected to ask for at once */
@@ -126,6 +226,8 @@ void *Audio::queueThread(void *args)
     /* It feeds the device : before what can wait */
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     pthread_setname_np("nidium-audio");
+
+    DeadlineThread deadline;
 #endif
 
     while (true) {
@@ -164,6 +266,10 @@ void *Audio::queueThread(void *args)
                     break;
                 }
 
+#ifdef __APPLE__
+                deadline.start(audio->getPeriod());
+#endif
+
                 audio->processQueue();
 
                 /* For the microphones that remove what is played : when it's heard */
@@ -194,6 +300,15 @@ void *Audio::queueThread(void *args)
                     audio->m_Block, static_cast<size_t>(frames) * channels);
                 audio->m_FramesQueued.fetch_add(frames);
             }
+
+            /* The device has all it can take : if it runs out from now on, it's an underrun */
+            if (needSpace && audio->m_Playing) {
+                audio->m_Feeding.store(true, std::memory_order_relaxed);
+            }
+
+#ifdef __APPLE__
+            deadline.finish();
+#endif
         }
 
         if (lockErr == 0) {
@@ -301,9 +416,10 @@ void Audio::processQueue()
         }
     }
 
-    m_Feeding.store(playing, std::memory_order_relaxed);
+    m_Playing = playing;
 
     if (!playing) {
+        m_Feeding.store(false, std::memory_order_relaxed);
         return;
     }
 
@@ -804,6 +920,13 @@ void Audio::postMessage(AudioMessageCallback cbk, void *custom)
     that comes a period late is then not a gap. It's about two blocks of
     latency, which getLatency() counts.
 */
+double Audio::getPeriod() const
+{
+    int frames = std::max(m_PeriodFrames.load(std::memory_order_relaxed), m_OutputParameters->m_FramesPerBuffer);
+
+    return static_cast<double>(frames) / m_OutputParameters->m_SampleRate;
+}
+
 bool Audio::canWriteFrame()
 {
     int channels  = m_OutputParameters->m_Channels;
