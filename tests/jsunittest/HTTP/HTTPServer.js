@@ -654,3 +654,26 @@ Tests.registerAsync("WebSocketServer asked for something else than a WebSocket",
         };
     });
 }, 4000);
+
+// The callback of a request was called again by the next one, when that one had none
+Tests.registerAsync("HTTP.request() without a callback", function(next) {
+    var server = new HTTPServer("127.0.0.1", 9047);
+    var http = new HTTP("http://127.0.0.1:9047/"), called = 0, responses = 0;
+
+    server.onrequest = function(request, response) {
+        response.end("ok");
+    };
+
+    http.addEventListener("response", function() {
+        if (++responses == 1) {
+            setImmediate(function() { http.request(); });
+        } else {
+            setImmediate(function() {
+                Assert.equal(called, 1);
+                next();
+            });
+        }
+    });
+
+    http.request(function() { called++; });
+}, 5000);

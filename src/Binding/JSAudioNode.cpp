@@ -125,7 +125,7 @@ bool JSAudioNode::JS__set(v8::Isolate *cx, JSCallArgs &args)
             doubleVal = val.As<v8::Number>()->Value();
             value     = &doubleVal;
         } else {
-            JSUtils::ReportError(cx, "Unsuported value for property %s\n", key.ptr());
+            JSUtils::ReportError(cx, "Unsupported value for property %s\n", key.ptr());
             return false;
         }
 

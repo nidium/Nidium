@@ -109,3 +109,9 @@ Tests.registerAsync("Thread (URL and text encoding)", function(next) {
 
     t.start("http://example.org/a");
 }, 1000);
+
+// The source of these is "[native code]" : a native one was accepted, and failed in the thread
+Tests.register("Thread (native and bound functions)", function() {
+    Assert.throws(function() { new Thread(Math.max); });
+    Assert.throws(function() { new Thread(function() {}.bind(null)); });
+});

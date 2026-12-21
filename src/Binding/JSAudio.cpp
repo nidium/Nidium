@@ -247,7 +247,7 @@ bool JSAudio::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
             break;
         default:
             JSUtils::ReportError(cx,
-                           "Unsuported buffer size %d. "
+                           "Unsupported buffer size %d. "
                            "Supported values are : 0, 128, 256, 512, 1024, "
                            "2048, 4096, 8192, 16384\n",
                            bufferSize);
@@ -257,7 +257,7 @@ bool JSAudio::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 
     if (channels != 0 && (channels < 1 || channels > 32)) {
         JSUtils::ReportError(cx,
-                       "Unsuported channels number %d. Channels must be "
+                       "Unsupported channels number %d. Channels must be "
                        "between 1 and 32\n",
                        channels);
         return false;
@@ -265,7 +265,7 @@ bool JSAudio::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 
     if (sampleRate != 0 && (sampleRate < 22050 || sampleRate > 96000)) {
         JSUtils::ReportError(cx,
-                       "Unsuported sample rate %dKHz. Sample rate must be "
+                       "Unsupported sample rate %dKHz. Sample rate must be "
                        "between 22050 and 96000\n",
                        sampleRate);
         return false;

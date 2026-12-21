@@ -279,3 +279,15 @@ Tests.registerAsync("Socket ssl (untrusted certificate)", function(next) {
         });
     });
 }, 5000);
+
+// There is no TLS server : it listened in clear
+Tests.register("Socket listen (protocol that isn't supported)", function() {
+    ["ssl", "foo"].forEach(function(protocol) {
+        Assert.throws(function() {
+            new Socket("127.0.0.1", 9148).listen(protocol);
+        });
+    });
+
+    var server = new Socket("127.0.0.1", 9148).listen("tcp");
+    server.disconnect();
+});

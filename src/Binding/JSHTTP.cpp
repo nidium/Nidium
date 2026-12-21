@@ -220,8 +220,11 @@ bool JSHTTP::request(v8::Isolate *cx,
         return false;
     }
 
+    /* Its own, or none : not the one of the request before */
     if (!callback.IsEmpty() && !callback->IsNull()) {
         m_JSCallback = callback;
+    } else {
+        m_JSCallback.reset();
     }
 
     m_ProgressSent = 0;

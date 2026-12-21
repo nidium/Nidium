@@ -94,7 +94,7 @@ server.ondisconnect = (client) => console.log("gone", client.ip);
 ```
 
 `listen([protocol])`: `"tcp"` (default), `"udp"` or `"tcp-lz4"`. It throws "Can't listen on socket" when the port
-is taken. There is no TLS server: `listen("ssl")` doesn't throw, but listens in plain TCP.
+is taken. There is no TLS server: `listen("ssl")` throws, as any other protocol does.
 
 The `client` objects are `SocketClientConnection`s: `ip`, `port`, `write(data)`, `disconnect()`,
 `sendFile(path)` (sends a file of the disk, by its system path, without reading it in JS). You can store your own
@@ -184,8 +184,7 @@ The callback gets the `response` event or the `error` one: test `ev.error`.
 
 Given to the constructor (with a callback: they are the ones of the request it starts) or to
 `request(options)`. Each `request()` starts again from the URL of the constructor with the options it's given:
-no option is kept from the request before, neither its `path` nor the server a redirection led to. The callback is: a
-`request()` without one calls the last one given.
+nothing is kept from the request before, neither its `path` nor the server a redirection led to.
 
 | Option | Meaning |
 |---|---|
@@ -255,7 +254,7 @@ The whole body is kept in memory until the `response` event (2 GB at most). Bodi
 new HTTPServer(ip, port [, options])
 ```
 
-Listens at once; throws "HTTPServer() couldn't listener on <port>" when the port is taken. The IP comes first:
+Listens at once; throws "HTTPServer() couldn't listen on <port>" when the port is taken. The IP comes first:
 `"0.0.0.0"` for every interface, `"127.0.0.1"` for local connections only.
 
 ```javascript
@@ -361,8 +360,7 @@ ws.onclose = () => console.log("closed");
 This is not the WebSocket of the browsers: no `readyState`, no `onerror` (a refused connection or certificate
 calls `onclose` without `onopen`), no close code or reason, no `bufferedAmount`, no `binaryType` (binary frames
 are always `ArrayBuffer`s). **`send()` before `onopen` drops the message silently**: send from `onopen` on.
-A string is cut at its first `\0`: send an `ArrayBuffer` if the data can contain one. A typed array throws: send its
-`buffer`.
+A typed array throws: send its `buffer`.
 
 ## WebSocketServer
 

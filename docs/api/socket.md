@@ -185,7 +185,7 @@ Starts a server.
 
 The server will listen to the host and port that were specified in the constructor.
 
-- `protocol`: Default: `tcp`. There is no TLS server: `"ssl"` doesn't throw, but listens in plain TCP
+- `protocol`: Default: `tcp`. There is no TLS server: `"ssl"` throws
 - Returns: the socket, for chaining
 
 ```js

@@ -204,3 +204,30 @@ Tests.registerAsync("Websocket - Echo local server (Secure)", function(next) {
 
 }, 3000);
 */
+
+// Both sides cut a string at its first NUL
+Tests.registerAsync("Websocket - NUL in a string", function(next) {
+    var text = "ab\0c\u00e9d", done = false;
+    var server = new WebSocketServer("ws://127.0.0.1:9147/");
+    var client = new WebSocket("ws://127.0.0.1:9147/");
+
+    server.onopen = function(peer) {
+        peer.send(text);
+    };
+
+    client.onmessage = function(ev) {
+        Assert.strictEqual(ev.data, text, "from the server");
+        client.send(text);
+    };
+
+    server.onmessage = function(peer, ev) {
+        Assert.strictEqual(ev.data, text, "from the client");
+        done = true;
+        peer.close();
+    };
+
+    server.onclose = function() {
+        Assert.equal(done, true);
+        next();
+    };
+}, 3000);

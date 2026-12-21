@@ -274,7 +274,7 @@ JSHTTPServer *JSHTTPServer::Constructor(v8::Isolate *cx,
     }
 
     if (!listener->start((bool)reuseport)) {
-        JSUtils::ReportError(cx, "HTTPServer() couldn't listener on %d", port);
+        JSUtils::ReportError(cx, "HTTPServer() couldn't listen on %d", port);
         delete listener;
 
         return nullptr;

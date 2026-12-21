@@ -72,7 +72,7 @@ bool JSDB::JS_get(v8::Isolate *cx, JSCallArgs &args)
     v8::Local<v8::Value> rval;
 
     if (!this->get(cx, key.ptr(), &rval)) {
-        JSUtils::ReportError(cx, "Failed to retreive data");
+        JSUtils::ReportError(cx, "Failed to retrieve data");
         return false;
     }
 

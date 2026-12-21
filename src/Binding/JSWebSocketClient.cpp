@@ -175,7 +175,7 @@ bool JSWebSocket::JS_send(v8::Isolate *cx, JSCallArgs &args)
         cdata.encodeUtf8(cx, str);
 
         this->ws()->write(reinterpret_cast<unsigned char *>(cdata.ptr()),
-                            strlen(cdata.ptr()), false);
+                            cdata.length(), false);
 
         args.rval().setInt32(0);
 

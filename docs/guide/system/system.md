@@ -193,8 +193,8 @@ worker.start(bigArray, 2);                               // the arguments of the
 ```
 
 - The function is turned into source text and compiled again in the thread: **it has no access to its closure**
-  nor to the globals of the main context. Everything it needs comes through the arguments. A bound function can't be
-  given (`new Thread()` throws). A native one isn't refused, but fails when the thread starts.
+  nor to the globals of the main context. Everything it needs comes through the arguments. A bound function or a
+  native one can't be given (`new Thread()` throws).
 - The arguments of `start()`, what `send()` sends and the returned value are copied: plain data, `Map`,
   `Set`, `Date`, typed arrays, `ArrayBuffer`s (copied, not transferred). A native object (`Canvas`, `ImageData`) arrives
   as an empty object.

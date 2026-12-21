@@ -355,15 +355,16 @@ JSThread * JSThread::Constructor(v8::Isolate *cx, JSCallArgs &args,
 {
     v8::Local<v8::String> source;
 
-    /* The source of a bound function is "[native code]" */
+    /* The source of a bound function, or of a native one, is "[native code]" */
     if (!args[0]->IsFunction()
+        || args[0].As<v8::Function>()->ScriptId() == v8::UnboundScript::kNoScriptId
         || !args[0].As<v8::Function>()->GetBoundFunction()->IsUndefined()
         || !args[0]
                 .As<v8::Function>()
                 ->FunctionProtoToString(cx->GetCurrentContext())
                 .ToLocal(&source)) {
         if (!JSUtils::IsExceptionPending(cx)) {
-            JSUtils::ReportError(cx, "Thread() expects a function (not a bound one)");
+            JSUtils::ReportError(cx, "Thread() expects a function (not a bound nor a native one)");
         }
         return nullptr;
     }

@@ -176,6 +176,19 @@ bool JSProcess::JS_setOwner(v8::Isolate *cx, JSCallArgs &args)
     */
     setgroups(0, NULL);
 
+    /*
+        The groups of the user, while the process still can : only root sets
+        them (another caller only "changes" to itself, and keeps its own)
+    */
+    if (groupInfo != nullptr && geteuid() == 0
+        && initgroups(userInfo->pw_name, groupInfo->gr_gid) != 0) {
+        JSUtils::ReportError(cx,
+                       "Failed to initialize supplementary group access "
+                       "list. Error : %s",
+                       strerror(errno));
+        return false;
+    }
+
     if (groupInfo != nullptr && setgid(groupInfo->gr_gid) != 0) {
         JSUtils::ReportError(cx, "Failed to set group ID to \"%d\" error : %s",
                        groupInfo->gr_gid, strerror(errno));
@@ -186,16 +199,6 @@ bool JSProcess::JS_setOwner(v8::Isolate *cx, JSCallArgs &args)
         JSUtils::ReportError(cx, "Failed to set user ID to \"%d\", error : %s",
                        userInfo->pw_uid, strerror(errno));
         return false;
-    }
-
-    if (groupInfo != nullptr) {
-        if (initgroups(userInfo->pw_name, groupInfo->gr_gid) == 0) {
-            JSUtils::ReportError(cx,
-                           "Failed to initialize supplementary group access "
-                           "list. Error : %s",
-                           strerror(errno));
-            return false;
-        }
     }
 
     return true;

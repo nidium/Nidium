@@ -39,7 +39,7 @@ object afterwards.
 | `channels` | 2 | 1 to 32: channels of the output |
 | `sampleRate` | the rate of the output device (44100 if it can't be told) | 22050 to 96000 |
 
-Other values throw (`Unsuported buffer size ...`, `Unsuported channels number ...`, `Unsuported sample rate ...`).
+Other values throw (`Unsupported buffer size ...`, `Unsupported channels number ...`, `Unsupported sample rate ...`).
 
 Calling `getContext()` again with parameters that differ from the current context **destroys it and every node,
 and creates a new one**. The old nodes throw `Illegal invocation` from then on. An argument you leave out
@@ -117,7 +117,7 @@ Each node can also be wired, changed and observed with events: `addEventListener
 ## Built-in nodes
 
 Parameters are set with `node.set(name, value)` or `node.set({name: value, ...})`. On built-in nodes values must
-be numbers; a string throws `Unsuported value for property ...`, an unknown name `Unknown argument name ...`. A
+be numbers; a string throws `Unsupported value for property ...`, an unknown name `Unknown argument name ...`. A
 value is applied by the audio thread at the start of a later block.
 
 ### `target`

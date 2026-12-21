@@ -536,6 +536,12 @@ bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
             protocol = APE_SOCKET_PT_UDP;
         } else if (strncasecmp("tcp-lz4", cproto.ptr(), 7) == 0) {
             isLZ4 = true;
+        } else if (strcasecmp("tcp", cproto.ptr()) != 0) {
+            /* "ssl" above all : it would listen in clear */
+            JSUtils::ReportError(
+                cx, "listen() : \"%s\" isn't supported (\"tcp\", \"udp\" or \"tcp-lz4\")",
+                cproto.ptr());
+            return false;
         }
     }
 
