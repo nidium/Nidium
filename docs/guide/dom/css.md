@@ -116,7 +116,7 @@ body { background: var(--bg); color: var(--text); }
 
 ## Media queries
 
-They are evaluated again when the window is resized:
+They are evaluated again when the window is resized, and when the system switches between light and dark:
 
 ```css
 @media (width < 600px) {
@@ -125,8 +125,8 @@ They are evaluated again when the window is resized:
 ```
 
 A query can ask for `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display).
-The other ones have a fixed answer: `prefers-reduced-motion` is `no-preference`,
-On a desktop `hover` is `hover` and `pointer` is `fine`; on a phone `pointer` is `coarse` and `hover` is `none`.
+On a desktop `hover` is `hover` and `pointer` is `fine`; on a phone they are `none` and `coarse`.
+`prefers-reduced-motion` is always `no-preference`.
 `prefers-color-scheme` is the appearance of the system (`window.colorScheme`), and follows it when it changes. The
 system colors (`Canvas`, `Field`, the fields drawn by default) are dark only on an element whose `color-scheme` says
 it can be (`color-scheme: light dark`, on `:root` for the whole page), as in browsers. The

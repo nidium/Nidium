@@ -53,6 +53,7 @@ UNDOCUMENTED = {
     "AudioContext": {"load"},                                  # throws "Not implemented"
     "CanvasRenderingContext2D": {"shadow", "onerror"},         # do nothing
     "console": {"lazylog", "timeStamp"},
+    "Events": {"forcePropagation"},                            # does nothing
     # what is about nidium-server, which the documentation leaves out for now
     "process": {"workerId", "setSignalHandler", "shutdown"},
     "document": {"readyState"},                          # set by preload.js, for the scripts that look at it
@@ -70,7 +71,7 @@ IN_TEXT = {"ctypes"}
 # Members the probe can't see: they are only on some instances (class: names)
 UNSEEN = {
     "AudioNode": {"get", "send"},                              # on the audio thread
-    "SocketClientConnection": {"ip"},                          # set when it's connected
+    "SocketClientConnection": {"ip", "port"},                    # set when it's connected
     "ctypes": {"isNull", "readString"},                        # of a pointer a function returned
     "CanvasRenderingContext2D": {"font", "resetTransform", "ellipse"},     # added by the DOM
 }

@@ -17,7 +17,7 @@ Everything is laid out with flexbox: see [Layout and text](../../guide/dom/layou
 | Property | Values |
 |---|---|
 | `display` | `block`, `flex`, `inline`, `inline-block`, `inline-flex`, `none`, `contents`. The others are laid out as `block` |
-| `position` | `static`, `relative`, `absolute`. `fixed` is `absolute`, `sticky` is `static` |
+| `position` | `static`, `relative`, `absolute`. `fixed` is `absolute`, `sticky` is `relative` |
 | `top`, `right`, `bottom`, `left`, `inset` | lengths, percentages |
 | `width`, `height`, and their `min-` and `max-` | lengths, percentages, `auto` |
 | `aspect-ratio`, `box-sizing` | as in CSS |
@@ -68,14 +68,15 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `text-decoration` | `underline`, `overline`, `line-through`, with a style and a color |
 | `text-shadow` | as in CSS |
 | `text-overflow` | `ellipsis`, with `white-space: nowrap` and a hidden overflow |
-| `line-clamp`, `-webkit-line-clamp` | a number of lines |
+| `line-clamp`, `-webkit-line-clamp` | a number of lines. From a script, use `style.webkitLineClamp` |
 | `vertical-align` | `sub`, `super` and lengths for a text. `middle`, `top`, `bottom` for an inline block |
 
 ## Interaction
 
 | Property | Values |
 |---|---|
-| `cursor` | `default`, `pointer`, `text`, `none`, `grab`, `grabbing`, `crosshair`, and the arrows that resize (`col-resize`, `ew-resize`...) |
+| `cursor` | `default`, `pointer`, `text`, `none`, `grab`, `grabbing`, `crosshair`, and the arrows that resize (`col-resize`, `ew-resize`...). `move` is `grab`, `cell` is `crosshair`, and any other name (`not-allowed`, `help`, `wait`...) is the arrow |
+| `touch-action` | `none`, `pan-x`, `pan-y`: what a finger can scroll. See [Fingers](../../guide/dom/nodes-and-events.md#fingers) |
 | `caret-color` | the caret of a text field |
 | `app-region` | `drag` moves the window, `no-drag` doesn't. For a window [without title bar](../../guide/graphics/window.md) |
 

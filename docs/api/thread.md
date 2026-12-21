@@ -23,7 +23,7 @@ worker.oncomplete = (event) => console.log("result", event.data);
 worker.start(items, 2);
 ```
 
-A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, and `nativeModule()` for the [native modules](../guide/native/native-modules.md) linked into the application (it can't import). It has no timers, no files, no network and no canvas.
+A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, [`crypto`](crypto.md), and `nativeModule()` for the [native modules](../guide/native/native-modules.md) linked into the application (it can't import). It has no timers, no files, no network and no canvas.
 
 ## Constructor
 
@@ -33,7 +33,7 @@ A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextE
 new Thread(fn: (...args: any[]) => any)
 ```
 
-Throws for a function that can't be copied: a bound one, a native one.
+Throws for a bound function. A native function, or a method written as `{ run() {} }`, isn't refused but fails when the thread starts: the error is on the console, and `event.data` of `complete` is `null`.
 
 - `fn`: The function to run
 
@@ -45,9 +45,9 @@ Throws for a function that can't be copied: a bound one, a native one.
 start(...args: any[]): void
 ```
 
-Starts the thread. It can be called once.
+Starts the thread. It can be called once, and there is no way to stop the thread.
 
-- `args`: The arguments of the function, copied as `structuredClone()` does
+- `args`: The arguments of the function, copied: plain values, objects, arrays, `Map`, `Set`, `Date`, typed arrays. A function can be passed alone (it loses its closure), not inside an object. A native object (`Canvas`, `ImageData`, `CryptoKey`) arrives as an empty object: pass its data instead (`image.data`)
 
 ## Events
 
@@ -65,7 +65,9 @@ Event fired for each `send()` of the thread. `onmessage` can be set instead.
 addEventListener("complete", (event: { data: any }) => void)
 ```
 
-Event fired when the function returns. `event.data` is its result, or `null` when it threw. `oncomplete` can be set instead.
+Event fired when the function returns. `event.data` is its result, or `null` when it threw (the error is on the console). `oncomplete` can be set instead.
+
+An `async` function returns a promise, which can't be copied: `event.data` is `null`. Send its result with `send()`.
 
 ## In the thread
 
@@ -77,4 +79,4 @@ send(data: any): void
 
 Sends a message to the main thread.
 
-- `data`: What to send, copied as `structuredClone()` does
+- `data`: What to send, copied as the arguments of `start()` are

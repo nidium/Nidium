@@ -8,6 +8,8 @@ group: Essentials
 
 Writes on the standard output, errors included. Values are converted with `String()`, so an object is `[object Object]`: use `JSON.stringify()` or `console.dump()`.
 
+While the console window is shown (`console.show()`), the output goes there instead of the standard output. There is no console window on iOS.
+
 ```js
 console.log("loaded", files.length, "files");
 ```
@@ -65,10 +67,10 @@ The same as `log()`.
 ### dir()
 
 ```ts
-dir(...values: any[]): void
+dir(value: any): void
 ```
 
-The same as `log()`.
+Writes one value, as `log()` does.
 
 ### dirxml()
 
@@ -92,7 +94,7 @@ The same as `log()`: there are no columns.
 dump(...values: any[]): void
 ```
 
-Writes values with what they have, objects and arrays included.
+Writes values with their content. Only arrays and plain objects are opened: a `Map` or an instance of a class is converted with `String()`.
 
 ### trace()
 

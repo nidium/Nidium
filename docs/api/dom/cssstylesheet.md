@@ -39,7 +39,7 @@ replaceSync(text: string): void
 replace(text: string): Promise<CSSStyleSheet>
 ```
 
-Replaces everything it has. Only for a sheet made by a script; the one of a `<style>` follows the text of its element.
+Replaces everything it has. Only for a sheet made by a script: on any other it throws a `NotAllowedError`. The sheet of a `<style>` follows the text of its element.
 
 ## The sheet
 

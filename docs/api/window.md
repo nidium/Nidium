@@ -326,7 +326,9 @@ notify(title: string, body: string, sound?: boolean): void
 
 Shows a notification of the system.
 
-- `sound`: Plays a sound. Default: `false`
+- `sound`: Plays a sound. Default: `false`. Ignored on Linux
+
+Does nothing on iOS.
 
 ### open()
 
@@ -357,7 +359,7 @@ Lets the user pick files.
 
 - `types`: The extensions that can be picked, or null for all
 - `fn`: Called with the choice
-  - `files`: The files. Empty when the user cancels (macOS)
+  - `files`: The files. Empty when the user cancels, and always on iOS, which has no file dialog yet
 
 ```js
 window.openFileDialog(["png", "jpg"], (files) => {
@@ -371,7 +373,7 @@ window.openFileDialog(["png", "jpg"], (files) => {
 openURL(url: string): void
 ```
 
-Opens a URL in the browser of the system.
+Opens a URL in the user's browser. Does nothing on Linux.
 
 ### quit()
 
@@ -647,13 +649,21 @@ window.addEventListener("keyboardchange", () => {
 });
 ```
 
+### compositionstart
+
+```ts
+addEventListener("compositionstart" | "compositionupdate" | "compositionend", (event: { data: string }) => void)
+```
+
+An input method is composing text (Japanese, Chinese...). In `compositionupdate`, `data` is the text so far; it's empty in the two others. In a document, listen to the [composition events](dom/inputevent.md) of the field instead.
+
 ### colorschemechange
 
 ```ts
 addEventListener("colorschemechange", (event: { scheme: "light" | "dark" }) => void)
 ```
 
-Event fired when the system goes to its dark appearance, or back: the new `colorScheme`. In a document, the styles that depend on `prefers-color-scheme` follow at the next frame, and the lists of `matchMedia()` fire their `change`.
+Event fired when the system goes to its dark appearance, or back: the new `colorScheme`. In a document it's a plain `Event` on `window`: read `window.colorScheme`. There, the styles that depend on `prefers-color-scheme` follow at the next frame, and the lists of `matchMedia()` fire their `change`.
 
 ### finger
 

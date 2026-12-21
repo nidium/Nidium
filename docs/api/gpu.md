@@ -6,7 +6,7 @@ group: WebGL and WebGPU
 
 # GPU
 
-WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: `navigator.gpu` in a standard application, and `__nidium__.gpu` in any application (`undefined` when nidium was built without `NIDIUM_WEBGPU`).
+WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: `navigator.gpu` in a standard application, and `__nidium__.gpu` in any application (`undefined` when nidium was built without `NIDIUM_WEBGPU`, which is the case on Linux).
 
 The classes and the constants of the specification are globals (`GPUDevice`, `GPUBuffer`, `GPUTexture`, `GPUBufferUsage`, `GPUTextureUsage`, `GPUValidationError`...), with the methods the specification gives them. Shaders are written in WGSL. Only the main context has it, not the threads.
 
@@ -16,7 +16,7 @@ What differs from a browser:
 - The compatibility mode (`featureLevel: "compatibility"`) and `compilationHints` are ignored.
 - What isn't of the right type throws a `TypeError` that names the member. What WebGPU refuses goes to the error scopes, then to the `uncapturederror` event of the device, then to the console.
 
-The guide has more (Graphics, WebGPU).
+The guide has more: [WebGPU](../guide/graphics/webgpu.md).
 
 ```js
 var gpu = __nidium__.gpu;
@@ -76,7 +76,7 @@ See also: [`GPUCanvasContext.configure()`](gpucanvascontext.md#configure)
 ### requestAdapter()
 
 ```ts
-requestAdapter(options?: object): Promise<void>
+requestAdapter(options?: object): Promise<GPUAdapter | null>
 ```
 
 Asks for the GPU of the system. The promise gives a `GPUAdapter`, or null when there is none.

@@ -10,7 +10,7 @@ WebGL 2, as on the web: the context `Canvas.getContext("webgl2")` gives, with th
 
 Its objects are the ones of WebGL 1 and `WebGLQuery`, `WebGLSampler`, `WebGLSync`, `WebGLTransformFeedback` and `WebGLVertexArrayObject`. What was an extension of WebGL 1 and is a part of WebGL 2 (vertex array objects, instances, several draw buffers, float textures...) isn't listed by `getSupportedExtensions()` anymore.
 
-A canvas has one context: `getContext("webgl2")` is `null` for a canvas that has a WebGL 1 context, and in a nidium built without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`).
+A canvas has one context: `getContext("webgl2")` is `null` for a canvas that has a WebGL 1 context, and in a nidium built without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`, the case on Linux).
 
 What is particular to nidium is what `WebGLRenderingContext` says, and:
 

@@ -28,16 +28,16 @@ document.canvas.add(canvas);
 ```ts
 new BoxStyle(options?: {
   /** Color of the box */
-  background?: string
+  background?: string | number
   /** Radius of its four corners in pixels, or a percentage of its smallest side ('50%') */
-  radius?: number
+  radius?: number | string
   /**
    * Width of its borders in pixels, or an array with the ones of the top, right, bottom and
    * left sides
    */
-  borderWidth?: number
+  borderWidth?: number | number[]
   /** Color of its borders, or an array with the ones of the top, right, bottom and left sides */
-  borderColor?: string
+  borderColor?: string | number | (string | number | null)[]
   /**
    * Shadows, the first one over the others: objects with `x`, `y`, `blur`, `spread` (0 by
    * default), `color` (black) and `inset` (false), as in box-shadow

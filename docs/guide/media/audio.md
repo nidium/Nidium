@@ -42,10 +42,10 @@ object afterwards.
 Other values throw (`Unsuported buffer size ...`, `Unsuported channels number ...`, `Unsuported sample rate ...`).
 
 Calling `getContext()` again with parameters that differ from the current context **destroys it and every node,
-and creates a new one**. The old nodes throw `Illegal invocation` from then on. The check compares the buffer size
-as it was asked: `getContext(1024)` then `getContext()` replaces the context, although 1024 is the default. Ask
-once, with the same arguments everywhere (and note that the DOM media elements call `Audio.getContext()` without
-arguments).
+and creates a new one**. The old nodes throw `Illegal invocation` from then on. An argument you leave out
+(or 0) keeps the current value, so `getContext()` always returns the current context. The buffer size is compared with
+the one you asked for: `getContext()` then `getContext(1024)` replaces the context, although 1024 is the default. If
+you want specific parameters, ask for them first.
 
 Properties of `AudioContext`:
 
@@ -71,9 +71,8 @@ Methods:
 - `pFFT(x, y, n, dir)`: an in-place FFT on two `Float64Array` (real and imaginary parts, same length). `n` is a
   power of two from 32 to 4096, at most the length of the arrays. `dir` 1 is the forward transform (scaled by
   1/n), any other value the inverse (not scaled). Runs on the main thread, synchronously.
-- `run(fn)`: meant to run a function on the audio thread. **It doesn't work**: the function is compiled as the
-  body of another one and fails with `SyntaxError: function statement requires a name`. Use `assignInit()` of a
-  custom node instead.
+- `run(fn)`: runs a function once on the audio thread. Like the functions of JS nodes, it's copied by its source: no
+  closure.
 - `load()`: throws `Not implemented`.
 
 ## Nodes and wires
@@ -83,7 +82,7 @@ const node = dsp.createNode(type, inputs, outputs);
 ```
 
 `type` is a string: `"source"`, `"custom-source"`, `"custom"`, `"gain"`, `"delay"`, `"stereo-enhancer"`,
-`"reverb"` or `"target"`. `inputs` and `outputs` are channel counts, 0 to 32 each, at least one of them non-zero.
+`"analyser"`, `"reverb"` or `"target"`. `inputs` and `outputs` are channel counts, 0 to 32 each, at least one of them non-zero.
 A node has `node.input` (an array of `inputs` links) and `node.output` (an array of `outputs` links); each link is
 one channel. A node without inputs has no `input` property, one without outputs no `output` property.
 
@@ -297,8 +296,8 @@ In these functions:
   (and runs the setter), `this.send(value)` posts a copy of `value` to the main thread, where the node fires a
   `message` event with `ev.data`.
 - `scope` is the global object of the audio thread. It is **shared by every JS node**: keep per-node state on `this`.
-- The globals are the standard classes of JavaScript (`Math`, typed arrays, `JSON`...), `console`, `ctypes` and
-  nothing else: no `setTimeout`, `performance`, `import()`, `__nidium__`, nor anything of the main script.
+- The globals are the standard classes of JavaScript (`Math`, typed arrays, `JSON`...), `console`, `ctypes`,
+  `nativeModule()` and nothing else: no `setTimeout`, `performance`, `import()`, `__nidium__`, nor anything of the main script.
 - `ctypes` is there to play what a native library gives (a decoder, a synthesizer, a streaming client): open the
   library in the setter, when its path comes with `set()`, and ask it for each block in the processor. A typed
   array is given as the address of its samples (`ctypes.voidptr_t`), so the library fills `frames.data[n]`
@@ -420,8 +419,7 @@ after 0.2 s) and `test:denied`.
   is full. `close()` stops it. Video sound is decoded by the thread of the video.
 - The graph is one thread (high priority on macOS) running one block per round: the cost of a node is per block,
   whatever the number of samples.
-- A JS node costs a call into JavaScript per block, plus a copy of each channel into new `Float32Array`s and back
-  (garbage collected on the audio thread). Keep the processor tight: no allocations in the loop, no `send()` per
+- A JS node costs a call into JavaScript per block, plus a copy of each channel in and out. Keep the processor tight: no allocations in the loop, no `send()` per
   block (the showcase demo sends 8 times per second).
 - `set()` and `send()` serialize their value (structured clone) and cross threads with a message: cheap for small
   objects, not for big arrays each block.
@@ -462,9 +460,10 @@ This is not `window.AudioContext` of browsers. What differs:
 - One context per application, made by `Audio.getContext()`, not `new AudioContext()`.
 - Nodes are made by `createNode(type, inputs, outputs)` and wired one channel at a time (`node.output[i]` to
   `node.input[j]`), not `a.connect(b)`.
-- Node types: source (from a file or URL), custom source, custom (JS), gain, delay (an echo with feedback), stereo
-  enhancer, target. Not there: oscillators, biquad filters, convolver, compressor, panner and spatialization,
-  analyser (use a custom node and `pFFT()`), `AudioBuffer` and `decodeAudioData()`, `AudioParam` automation
+- Node types: source (from a file or URL), custom source, custom (JS), gain, delay (an echo with feedback),
+  analyser (`getSamples()` and `getSpectrum()`, see [AudioNode](../../api/audionode.md#getspectrum)), stereo enhancer,
+  target. Not there: oscillators, biquad filters, convolver, compressor, panner and spatialization,
+  `AudioBuffer` and `decodeAudioData()`, `AudioParam` automation
   (`setValueAtTime()`, ramps: parameters change at block boundaries), `OfflineAudioContext`, media streams (the
   microphone isn't a node: see `Audio.openInput()`), `AudioWorklet` (custom nodes play that role, with another API).
 - Parameters are set with `node.set()`, not properties.
@@ -472,13 +471,15 @@ This is not `window.AudioContext` of browsers. What differs:
 
 ## Pitfalls
 
-- `Audio.getContext(...)` with other parameters than the current context destroys every node. `getContext(1024)`
-  and `getContext()` count as different. The DOM media elements call it without arguments.
+- `Audio.getContext(...)` with other parameters than the current context destroys every node. Calling it
+  without arguments is always safe (it's what the DOM media elements do), but `getContext(1024)` after `getContext()`
+  counts as different.
 - Nothing runs without a `target` node, and a node not on a path from a source to the target isn't processed.
 - There is one target; give it `dsp.channels` inputs.
 - Nodes are never collected. Build the graph once; `close()` sources you don't need.
-- `run()` doesn't work and `load()` isn't implemented. Use `assignInit()` for code to run once on the audio thread,
-  and call it first: an init given after the node was used on the audio thread never runs.
+- `load()` isn't implemented.
+- Call `assignInit()` before anything else on the node: an init given after the node was used on the audio thread never
+  runs.
 - `reverb` does nothing. `stereo-enhancer` defaults to a width of 0 (mono) and throws with the wrong counts.
 - JS node functions are copied by their source: no closures, no bound functions, no globals of the main script.
   `scope` is shared by all JS nodes.

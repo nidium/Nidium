@@ -40,6 +40,7 @@ named `nidium` that is already there, unless it's given `--force`.
 | `nidium sign <App.app>` | Signs it again |
 | `nidium notary-setup` | Saves the credentials of the notarization, once |
 | `nidium doctor` | What is missing to build and to distribute |
+| `nidium version` | The version of nidium, and where it is |
 
 `run`, `build` and `publish` take the current directory when none is given. `nidium notes/index.nml` and
 `nidium notes` run an application too. What follows the application is given to it, in `process.argv`:
@@ -61,7 +62,8 @@ A directory with its NML (`index.nml`) and its files, written by hand or built b
     <meta>
         <title>Notes</title>                          <!-- its name: the .app, its menus, the Dock -->
         <identifier>com.example.notes</identifier>    <!-- what macOS knows it by -->
-        <version>1.2.0</version>                      <!-- what the Finder shows -->
+        <version>1.2.0</version>                      <!-- what the Finder shows (default: 1.0.0) -->
+        <build>42</build>                             <!-- CFBundleVersion (default: the version) -->
         <copyright>© 2026 Example</copyright>
         <category>public.app-category.productivity</category>
     </meta>
@@ -72,7 +74,9 @@ A directory with its NML (`index.nml`) and its files, written by hand or built b
 `icon.png` next to it is its icon: a square of 1024 × 1024 pixels. macOS doesn't round it: draw its shape, as the icons of
 macOS have.
 
-The identifier is chosen once: macOS knows the application by it, and its data is under it. Change it and the
+An `icon.icns` works too. Without either, the application gets nidium's icon.
+
+`nidium build` refuses an application without an `<identifier>`. The identifier is chosen once: macOS knows the application by it, and its data is under it. Change it and the
 application is another one, which doesn't find its data.
 
 An application that uses the microphone says why, which macOS shows when it asks the user:
@@ -92,7 +96,8 @@ open build/Notes.app
 ```
 
 `build/Notes.app` runs on this Mac: its signature is an ad hoc one. Every value of the `<meta>` can be given
-instead (`--name`, `--identifier`, `--version`, `--icon`...), and `--output` says where the application goes.
+instead (`--name`, `--identifier`, `--version`, `--icon`...), and `--output` says where the application goes. `--nml` says which
+NML file to open when it isn't `index.nml`.
 
 It keeps its data (`private://`, and the databases there: `new DB("private://notes")`) in
 `~/Library/Application Support/<identifier>/`, and its cache in `~/Library/Caches/<identifier>/`. Its files are
@@ -110,7 +115,7 @@ Another Mac opens an application that a Developer ID signed and that Apple notar
    ```
    The password it asks for is an app-specific password (account.apple.com, Sign-In and Security). A CI uses an
    API key of App Store Connect instead: `--key AuthKey.p8 --key-id <id> --issuer <uuid>`, or the environment
-   (`NIDIUM_NOTARY_KEY`, `NIDIUM_NOTARY_KEY_ID`, `NIDIUM_NOTARY_ISSUER`).
+   (`NIDIUM_NOTARY_KEY`, `NIDIUM_NOTARY_KEY_ID`, `NIDIUM_NOTARY_ISSUER`, or `NIDIUM_NOTARY_PROFILE` for a saved profile).
 
 `nidium doctor` says what is missing. Then:
 

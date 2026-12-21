@@ -26,3 +26,10 @@ The numbers compared with Chrome (`docs/guide/concepts/performance.md`, `docs/gu
 refresh rate of the display the pages name, 120 Hz, nidium and Chrome each with its window shown
 (`tests/bench/move`, `tests/dom/apps/rows`; measured again 2026-12-20). Chrome headless can't be used for it: it
 draws 60 frames a second whatever the display, which is why the first numbers, of 2026-12-17, were at 60 Hz.
+
+The site doesn't follow `master` by itself: a change here is online once it's pushed, then synced and deployed from the
+repository of the website.
+
+`tools/check_docs.py` only checks that members exist, not what is said of them. The review of 2026-12-21 (every page
+against the code, the doubtful claims run) found most mistakes in the oldest pages of the reference: arguments of
+callbacks, return values, defaults, examples that throw. An example goes in a page once it was run.

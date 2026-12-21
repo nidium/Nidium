@@ -145,8 +145,8 @@ Looks at what changed now, instead of at the next frame.
 matchMedia(queries: string): boolean
 ```
 
-Tells whether media queries are true of the window, now: its size, its pixel ratio, and what nidium answers
-for the rest (`prefers-color-scheme` is `light`, the media is `screen`).
+Tells whether media queries match the window right now: its size, its pixel ratio, and the appearance of the system
+(`prefers-color-scheme`). The media type is `screen`.
 
 - `queries`: Media queries, as `@media` has them (`"(min-width: 600px) and (orientation: landscape)"`)
 - Returns: true if they match; false also for what can't be read
@@ -154,7 +154,7 @@ for the rest (`prefers-color-scheme` is `light`, the media is `screen`).
 ### nodeAt()
 
 ```ts
-nodeAt(x: number, y: number): DisplayNode
+nodeAt(x: number, y: number): DisplayNode | null
 ```
 
 The node that displays what is at a point of the window, as it was at the last frame: the deepest one, a span of a text included.

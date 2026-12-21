@@ -24,7 +24,7 @@ specific to nidium.
 
 ## Where it is
 
-WebGPU is there on macOS only (nidium built with `NIDIUM_WEBGPU`, the default there): Linux has none.
+WebGPU is there on macOS and iOS (nidium built with `NIDIUM_WEBGPU`, the default there). Linux has none.
 
 | | |
 |---|---|
@@ -231,7 +231,7 @@ tested (`tests/dom/apps/three-scene`: planes, lights, a data texture, a `CanvasT
 texture, an animation loop, a resize). Shadows, instances and a 2D canvas as texture work too.
 
 ```javascript
-import * as THREE from "three/webgpu";      // node_modules of the application, see ../getting-started.md
+import * as THREE from "three/webgpu";      // from the node_modules of the application
 
 const canvas = document.getElementById("view");
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
@@ -247,9 +247,10 @@ renderer.setSize(758, 440, false);          // false: leave the CSS size alone
 renderer.setAnimationLoop(() => renderer.render(scene, camera));
 ```
 
-- `WebGPURenderer` silently falls back to its WebGL 2 backend when something of WebGPU is missing, and that
-  backend doesn't work in nidium (it needs `ImageBitmap`): always check `renderer.backend.isWebGPUBackend`
-  after `init()`.
+Install it with npm: see [npm packages](../system/modules.md#npm-packages).
+
+- `WebGPURenderer` silently falls back to its WebGL 2 backend when WebGPU isn't available. If you rely on WebGPU,
+  check `renderer.backend.isWebGPUBackend` after `init()`.
 - A classic script can load it with `await import("three/webgpu")` inside an `async` function.
 - `renderer.backend.device` is the `GPUDevice`: add an `uncapturederror` listener to it to see what three.js
   does wrong.

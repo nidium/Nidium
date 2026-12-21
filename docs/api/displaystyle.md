@@ -24,6 +24,9 @@ new DisplayStyle(options?: {
    * text
    */
   layout?: any
+  block?: any
+  flex?: any
+  atom?: any
   /** What the box paints */
   box?: BoxStyle
   /** The style of its text */
@@ -48,11 +51,11 @@ new DisplayStyle(options?: {
   /** Lines drawn on its text: 1 under it, 2 over it, 4 through it */
   decoration?: number
   /** Color of these lines */
-  decorationColor?: string
+  decorationColor?: string | number
   /** 'solid', 'double', 'dotted', 'dashed' or 'wavy' */
   decorationStyle?: string
   /** As a span: the color behind its text */
-  background?: string
+  background?: string | number
   /** As a span: how far under its line its text is */
   baselineShift?: number
   /** No line nor background on its text */

@@ -87,12 +87,16 @@ For more than a number, the library keeps a queue of messages, and gives them on
 to send anything:
 
 ```c
-char *poll(void);               // the next message, or NULL
-void release(char *message);
-void command(const char *json);
+char *player_poll(void);               // the next message, or NULL
+void player_release(char *message);
+void player_command(const char *json);
 ```
 
 ```js
+const poll = lib.declare("player_poll", ctypes.default_abi, ctypes.char.ptr);
+const release = lib.declare("player_release", ctypes.default_abi, ctypes.void_t, ctypes.char.ptr);
+const command = lib.declare("player_command", ctypes.default_abi, ctypes.void_t, ctypes.char.ptr);
+
 setInterval(() => {
     for (let message; !(message = poll()).isNull(); ) {
         const event = JSON.parse(message.readString());

@@ -5,7 +5,7 @@ description: "logging in nidium"
 
 # Internal logging
 
-nidium provides various facilities for printing informations on screen (or in debug console).
+nidium provides various facilities for printing information on screen (or in the debug console).
 
 ## Controlling verbosity
 
@@ -14,9 +14,9 @@ A debug build (the `debug` preset) sets the default verbosity to `3`, a release 
 
 You can dynamically change the level using the `NIDIUM_VERBOSITY` environment variable. (`$ NIDIUM_VERBOSITY=3 ./nidium`).
 
-## printing messages
+## Printing messages
 
-Various macros are globally available (don't require an include file) in order to print informations.
+Various macros are globally available (they don't need an include) to print information.
 
 ```cpp
 #define NDM_LOG_ERROR 0

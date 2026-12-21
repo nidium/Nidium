@@ -301,7 +301,7 @@ readonly scrollWidth: number
 readonly scrollHeight: number
 ```
 
-The size of what it has, with what is scrolled out of its box.
+The size of what it has, with what is scrolled out of its box. For a `<textarea>`, `scrollHeight` is the height of the field, not of its text.
 
 ### scrollTop
 
@@ -358,7 +358,7 @@ releasePointerCapture(pointerId: number): void
 hasPointerCapture(pointerId: number): boolean
 ```
 
-The pointer events of `pointerId` go to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released: `gotpointercapture` and `lostpointercapture` are fired. The mouse is only captured while a button is down. Throws a `NotFoundError` for a pointer that isn't there.
+The pointer events of `pointerId` go to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released: `gotpointercapture` and `lostpointercapture` are fired. The mouse is only captured while a button is down. Throws a `NotFoundError` for a pointer that isn't there, and an `InvalidStateError` when the element isn't in the document.
 
 ```js
 knob.addEventListener("pointerdown", (event) => knob.setPointerCapture(event.pointerId));

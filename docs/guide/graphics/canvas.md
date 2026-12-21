@@ -56,7 +56,7 @@ use a `<canvas>` element there rather than native canvases next to the DOM.
 | Method | What it does |
 |---|---|
 | `parent.add(child)` | Appends `child` as the last child (alias `addSubCanvas`). A canvas that has a parent is moved. Fires `mount` on `child`. Throws if `child` is `parent`. |
-| `parent.insertBefore(child, ref)` / `insertAfter(child, ref)` | Inserts at that place, in drawing order and in layout order. `ref` null: appends. No `mount` event. |
+| `parent.insertBefore(child, ref)` / `insertAfter(child, ref)` | Inserts at that place, in drawing order and in layout order. `ref` null: appends. `mount` only fires when the canvas ends up last. |
 | `canvas.removeFromParent()` | Takes it (and its children) out of the tree. |
 | `getParent()`, `getFirstChild()`, `getLastChild()`, `getNextSibling()`, `getPrevSibling()` | Navigation, `null` when there is none. |
 | `getChildren()` | An array of the children, in order. |
@@ -103,7 +103,7 @@ or `null` unsets.
 
 `setSize(width, height)` sets both sizes at once.
 
-Two differences with CSS, kept from the Yoga of 2017 for these properties: a child out of the flow
+Two differences with CSS: a child out of the flow
 (`"relative"` or `"absolute"`) without `left` (or `top`) starts at the edge of its parent, not after its
 padding; percentages of such a child are relative to the padding box of its parent.
 
@@ -182,11 +182,11 @@ Canvases are event targets: `addEventListener(name, fn)` (alias `on`), `removeEv
 | `contextlost` | Its surface was given to another canvas (see [Long lists](#long-lists)): `getContext()` makes a new context, and `load` and `paint` come again when it shows. Only for a canvas painted by a `paint` listener. | |
 | `resize` | During a frame, when the layout gave it another size (the 2D context was resized, its content kept). | |
 | `load` | The first time the canvas is in a visible place of a frame. | |
-| `mount` | When `add()` puts it in a parent (synchronous). There is no `unmount`. | |
+| `mount` | When it's put at the end of a parent (`add()`, `addToRootCanvas()`...) or moved by `bringToFront()` or `sendToBack()` (synchronous). Inserting it between two siblings doesn't fire it. There is no `unmount`. | |
 | `change` | What the canvas contains changed size. | `property` (`"contentWidth"`, `"contentHeight"`), `value` |
-| `mousedown`, `mouseup`, `dblclick` | Button pressed, released, second click. | `x`, `y`, `clientX`, `clientY`, `layerX`, `layerY`, `target`, `which` (1 left, 2 middle, 3 right) |
+| `mousedown`, `mouseup`, `dblclick` | Button pressed, released, second click. | `x`, `y`, `clientX`, `clientY`, `layerX`, `layerY`, `target`, `which` (1 left, 2 middle, 3 right), `shiftKey`, `ctrlKey`, `altKey`, `metaKey`. `mousedown` and `mouseup` can also have `touch` (a finger made it) and `cancelled` (the system took it back) |
 | `mousemove` | The mouse moved over it. | the same plus `xrel`, `yrel`, without `which` |
-| `dragstart`, `drag`, `dragend` | On the canvas the left button was pressed on, when the mouse moves with the button down (from the first move, no threshold), and at the release. | the same, `source` (the canvas itself), `target` (the canvas under the mouse) |
+| `dragstart`, `drag`, `dragend` | On the canvas the left button was pressed on, when the mouse moves with the button down (from the first move, no threshold), and at the release. | the same as `mousemove` (`xrel` and `yrel` for `drag` only), `source` (the canvas itself), `target` (the canvas under the mouse) |
 | `dragover` | On the canvas under the mouse while another one is dragged. | `source` (the dragged canvas), `target` (this one), `xrel`, `yrel` |
 | `drop` | On the canvas under the mouse when the drag ends. | `source` (the dragged canvas), `target` |
 | `scroll` | See [Scrolling](#scrolling). | |
@@ -208,8 +208,11 @@ How mouse events are delivered:
 
 The cursor shown is the `cursor` of the canvas under the mouse, or of its closest parent that has one:
 `"default"`, `"text"`, `"pointer"`, `"grab"`, `"grabbing"`, `"crosshair"`, `"col-resize"` (`"ew-resize"`),
-`"row-resize"` (`"ns-resize"`), `"w-resize"`, `"e-resize"`, `"n-resize"`, `"s-resize"`, `"none"`. Another
-name changes nothing.
+`"row-resize"` (`"ns-resize"`), `"w-resize"`, `"e-resize"`, `"n-resize"`, `"s-resize"`, `"none"`. An
+unknown name leaves the cursor as it was.
+
+In a window without title bar, set `canvas.windowDrag = true` on the canvases the user can move the window with: see
+[Your first application](../getting-started/first-application.md#a-window-without-title-bar).
 
 ## Scrolling
 
@@ -232,11 +235,10 @@ trackpad), read as it is. So:
 On Linux the distance is the notches SDL counts, 64 points each, without gestures nor momentum.
 
 - `scrollTop`, `scrollLeft`: read and set. The wheel stops at the size of the content (`innerHeight`,
-  `innerWidth`) unless `allowNegativeScroll = true`. A value set by a script isn't clamped (only negative
-  values are refused).
+  `innerWidth`) unless `allowNegativeScroll = true`. A value set by a script can go past the end of the
+  content. A negative one becomes 0, unless `allowNegativeScroll` is true.
 - Children with `position = "fixed"` don't move.
-- The `scroll` event goes to the first scrollable canvas from the target up (it doesn't bubble further),
-  before the scroll: `x`, `y` (the mouse), `relX`, `relY` (the amount), `velocityX`, `velocityY`, `state`
+- The `scroll` event goes to the canvas that is about to scroll, and doesn't bubble: `x`, `y` (the mouse), `relX`, `relY` (the amount), `velocityX`, `velocityY`, `state`
   (0 start, 1 move, 2 end). `preventDefault()` cancels the scroll.
 - Every canvas under the mouse, from the first one up, also gets a `mousewheel` event (`xrel`, `yrel`: points,
   positive away from the user and to the left; `x`, `y`), whether something scrolls or not: what a zoom or a
@@ -277,16 +279,17 @@ back) when something needs pixels:
 
 Other costs to know:
 
-- **Records that are expensive to replay are cached.** A record that contains a path that isn't a
-  rectangle or an oval, a shadow or an image of SVG, and didn't change for 3 frames, is drawn once into a
-  texture, kept until the canvas is drawn again or isn't displayed for 3 frames. When it shows again, the
+- **Records that are expensive to replay are cached.** A record that didn't change for 3 frames is
+  drawn once into a texture if it has a path that isn't a rectangle or an oval, a shadow, an SVG image, or 8 simple
+  shapes or more. The texture is kept until the canvas is drawn again or isn't displayed for 3 frames. When it shows again, the
   texture is drawn again from the record, without a `paint` event.
 - **What is kept has a budget.** These textures, the ones of the pictures and of the text are what
   `window.cacheBudget` limits (256 MB by default, 96 MB on a phone): over it, what was used the longest ago is
   dropped. The surfaces of the canvases aren't in it: a canvas keeps its own.
 - **Translucent records.** A recorded canvas with `opacity < 1` that draws one shape (a rect, a rounded
   rect, a path) is replayed with the opacity in its paints. One that draws several shapes, or a
-  paragraph, is drawn in a layer: about 20 µs per canvas per frame. 1,000 translucent discs that move,
+  paragraph, needs a layer (about 20 µs per canvas per frame) while it changes; after 3 frames without a change it's
+  kept in a texture. 1,000 translucent discs that move,
   one shape each, take less than 8.3 ms per frame.
 - **Big paths.** A path is drawn by the CPU (about 0.2 ms each for a big one) unless the surface is
   multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
@@ -458,7 +461,7 @@ below) a unit is a pixel of the surface.
 ### What it has from HTML
 
 - Rectangles: `fillRect(x, y, w, h)`, `strokeRect(x, y, w, h)`, `clearRect(x, y, w, h)`. Nidium adds
-  optional corner radii: `fillRect(x, y, w, h, rx, ry)`.
+  optional corner radii: `fillRect(x, y, w, h, rx, ry)`, and the same for `strokeRect()`.
 - Paths: `beginPath()`, `moveTo()`, `lineTo()`, `quadraticCurveTo()`, `bezierCurveTo()`,
   `arc(x, y, r, start, end, ccw)`, `arcTo()`, `rect()`, `closePath()`, `fill()`, `stroke()`, `clip()`,
   `isPointInPath(x, y)`. `roundRect(x, y, w, h, radius)` takes one radius (a number), not a list.
@@ -468,7 +471,8 @@ below) a unit is a pixel of the surface.
 - Styles: `fillStyle` (a color, a gradient or a pattern), `strokeStyle` (a color or a gradient: no
   pattern), `lineWidth`, `lineCap`, `lineJoin`, `miterLimit`, `setLineDash()`, `getLineDash()`,
   `lineDashOffset`, `globalAlpha`, `globalCompositeOperation`, `shadowColor`, `shadowBlur`,
-  `shadowOffsetX`, `shadowOffsetY`, `imageSmoothingEnabled`.
+  `shadowOffsetX`, `shadowOffsetY`, `imageSmoothingEnabled`. Unlike HTML, a shadow is only drawn when `shadowBlur` is
+  above 0, and strokes have none.
 - Colors are the ones of CSS: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` (alpha last), `rgb()`, `rgba()`,
   `hsl()` with commas or spaces, the names, `transparent`. Not `oklch()` nor `color-mix()`. `fillStyle`
   reads back as `#rrggbb` or `rgba(r, g, b, a)`.
@@ -496,12 +500,12 @@ returns `undefined` with a "Not implemented" warning.
 The 2D context draws a string in one font, without shaping, fallback fonts nor line breaking: no emoji
 from another font, no ligatures, no right-to-left. For real text use a `Paragraph` and
 `ctx.drawParagraph(paragraph, x, y)` ([Text](text.md)). The font of the context is set with nidium's
-properties (there is no `font` property on the native context; the DOM adds one on `<canvas>`):
+properties below, or all at once with `ctx.font` and a CSS font (`"bold 14px Menlo"`):
 
 | Property | |
 |---|---|
 | `fontSize` | Size in points (12 by default). |
-| `fontFamily` | A font loaded with `document.loadFont()`, or a font of the system (`"Menlo"`, `"Helvetica Neue"`); an unknown name gives the default font. Lookups are cached. |
+| `fontFamily` | A font loaded with `document.loadFont()`, or a font of the system (`"Menlo"`, `"Helvetica Neue"`); an unknown name gives the default font (on macOS, Menlo if the name contains `mono`, `consol` or `code`). Lookups are cached. |
 | `fontStyle` | A string containing `"bold"` and/or `"italic"`: synthetic bold and slant, not the bold face of the family. |
 | `fontSkew` | The slant used for `"italic"`. |
 | `fontFile` | A path to a font file used directly (throws if it can't be read). |
@@ -526,7 +530,6 @@ text broken in lines that fit (simple word wrapping). Reading `fontSize`, `fontF
 
 ### Not there
 
-`font` (native context), `ellipse()`, `resetTransform()` (both added by the DOM on `<canvas>` only),
 `getTransform()`, `Path2D`, fill rules, `isPointInStroke()`, `createConicGradient()`, `filter`,
 `direction`, `letterSpacing`, the metrics of `measureText()` other than `width`, `ctx.canvas`,
 `toBlob()`.
@@ -567,7 +570,7 @@ const uniforms = ctx.setShader(`
     uniform float amount;
     void main() {
         vec4 c = texture2D(n_texture, n_TexCoord);
-        gl_FragColor = vec4(mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.59, 0.11))), amount), 1.0) * c.a;
+        gl_FragColor = vec4(mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.59, 0.11))), amount), c.a);
     }`);
 uniforms.amount = 0.5;           // sets the uniform
 ```
@@ -577,7 +580,7 @@ uniforms.amount = 0.5;           // sets the uniform
   `int`, `ivec2`-`ivec4`: assigning it sets the uniform (an array for the vectors). `setShaderFile(path)`
   reads the shader from a file.
 - `ctx.attachFragmentShader(glsl)` is the native call: it throws "Failed to compile GLSL shader" on an
-  error and returns a program object with `getUniformLocation(name)` (-1 when there is none),
+  error (the compiler's message, with the line, is in the log) and returns a program object with `getUniformLocation(name)` (-1 when there is none),
   `getActiveUniforms()` (`[{name, location, type}]`), `uniform1i`, `uniform1f`, `uniform1iv`...
   `uniform4iv`, `uniform1fv`... `uniform4fv` (`(location, value)`, arrays or typed arrays).
 - `detachFragmentShader()` does nothing: a canvas keeps its shader. Use another canvas.
@@ -596,7 +599,8 @@ displayed (no frame skipping).
   not premultiplied). **Coordinates and sizes are pixels of the surface**, not points: on a 2x display the
   pixel under point (10, 10) is at (20, 20). It reads back from the GPU and gives a recording canvas a
   surface. A size of 0 or less throws.
-- `putImageData(data, x, y)`: in pixels of the surface. The `data` must hold `width × height × 4` bytes.
+- `putImageData(data, x, y)`: in pixels of the surface. `data` comes from `getImageData()` or
+  `createImageData()`; a plain object is refused.
 - `canvas.toDataURL()`: a PNG of what a 2D or a WebGL context has, as a `data:image/png;base64,...` string
   (`"data:,"` when there is nothing to read). Any type asked gives a PNG.
 - The whole window: `document.getScreenData()` ([Window and input](window.md)).
@@ -611,7 +615,7 @@ displayed (no frame skipping).
 3. Avoid what gives a recording canvas a surface (reading pixels, partial `clearRect()`, other blend
    modes) on canvases that are many or repainted often.
 4. Translucent canvases are cheap when they draw one shape. Several shapes in a translucent recorded
-   canvas cost a layer per frame (20 µs each).
+   canvas cost a layer (20 µs each) in every frame where the canvas changes.
 5. Animate with `left`/`top` or `setLayoutLength()`, not by redrawing: a canvas that only moves keeps its
    texture or record.
 6. Stop `requestAnimationFrame()` loops and timers when nothing moves: any JS that runs causes a frame
@@ -627,8 +631,11 @@ displayed (no frame skipping).
 - `getImageData()`, `putImageData()`, `isPointInPath()` and `getPathBounds()` work in pixels of the
   surface (points × `window.devicePixelRatio` unless the canvas has a `surfaceSize`), while drawing is in
   points.
-- `drawImage(canvas, x, y)` draws the source at its size in pixels: a 40-point canvas on a 2x display
-  is drawn 80 units wide. Give the size: `drawImage(canvas, x, y, 40, 40)`.
+- `drawImage(canvas, x, y)` draws the source at its size in its own units: a 40-point canvas is 40 points wide,
+  whatever the display. The source rectangle (`sx`, `sy`, `sw`, `sh`) is in the same units. For a canvas with a
+  `surfaceSize`, they are its pixels.
+- `fontSize`, `fontFamily`, `fontStyle` and `globalCompositeOperation` can't be read back: use `save()` and
+  `restore()` rather than keeping the old value yourself.
 - `getDimensions()` and the `layout*` getters are the result of the last frame: `NaN` before the first
   layout, and stale right after `add()`, `bringToFront()`, `insertBefore()` or a style change, until the
   next frame.
@@ -644,7 +651,7 @@ displayed (no frame skipping).
   before the first `getContext()` are the older way to say the same, and still work; setting
   `ownSurface = true` on a context that records gives it a surface, setting `false` after does nothing.)
 - `strokeStyle` doesn't take a pattern; `createPattern()` of the native context only takes an `Image`.
-- The native context has no `font` and no `canvas` property.
+- The context of a native canvas has no `canvas` property.
 - `detachFragmentShader()` does nothing.
 - `setZoom()` and `setScale()` are leftovers that the compositor doesn't apply consistently: don't use
   them; draw with a transform instead.

@@ -105,7 +105,8 @@ array(length: number): CType
 ```
 
 The array of a type: `new (ctypes.int32_t.array(16))()` is an `Int32Array` of 16 elements, which also has
-`address()`, the pointer to its first element.
+`address()`, the pointer to its first element. There are arrays of `bool`, of the integers of up to 32 bits, of `float`
+and of `double`. For 64-bit integers, use a `BigInt64Array`; an array of pointers can't be made.
 
 ### size
 
@@ -114,7 +115,7 @@ readonly size: number
 readonly name: string
 ```
 
-Its size in bytes, and its name in C. `toString()` gives `type <name>`.
+Its size in bytes (undefined for `void_t`), and its name in `ctypes`: `"int"`, `"char.ptr"`. `toString()` gives `type <name>`.
 
 ## Pointers
 

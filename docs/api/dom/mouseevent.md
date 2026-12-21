@@ -104,7 +104,7 @@ The window, and the old number of the button (1 left).
 
 ## PointerEvent
 
-Fired just before each mouse event: `pointerdown`, then `mousedown`.
+For the mouse, fired just before each mouse event: `pointerdown`, then `mousedown`. On a touch screen, each finger fires its own: see [Fingers](../../guide/dom/nodes-and-events.md#fingers).
 
 ### pointerType
 
@@ -114,7 +114,7 @@ readonly pointerId: number
 readonly isPrimary: boolean
 ```
 
-`"mouse"`, 1 and true: there is one pointer.
+For the mouse: `"mouse"`, 1 and true. For a finger: `"touch"`, a number that is different for each finger, and true for the first one only.
 
 ### pressure
 
@@ -132,7 +132,7 @@ getCoalescedEvents(): PointerEvent[]
 getPredictedEvents(): PointerEvent[]
 ```
 
-For the code that reads them: a mouse has none of it.
+`pressure` is 0.5 while a finger is down, and always 0 for the mouse. The others keep their default values.
 
 ## WheelEvent
 
@@ -172,7 +172,23 @@ Pressed and released on the same element: with the left button, twice, with the 
 addEventListener("mousedown" | "mouseup" | "mousemove", (event: MouseEvent) => void)
 ```
 
-A button is pressed or released, or the mouse moves. To drag something, listen to the last two on `document`: there is no pointer capture.
+A button is pressed or released, or the mouse moves. To drag something, listen to the last two on `document`, or use [`setPointerCapture()`](element.md#setpointercapture) with the pointer events.
+
+### pointerdown
+
+```ts
+addEventListener("pointerdown" | "pointermove" | "pointerup" | "pointercancel", (event: PointerEvent) => void)
+```
+
+The same for the mouse and for each finger. `pointercancel` means the finger won't send anything more, because it now scrolls a box for example.
+
+### gotpointercapture
+
+```ts
+addEventListener("gotpointercapture" | "lostpointercapture", (event: PointerEvent) => void)
+```
+
+An element [captured the pointer](element.md#setpointercapture), or no longer has it.
 
 ### mouseenter
 

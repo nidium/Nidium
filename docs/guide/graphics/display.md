@@ -71,7 +71,8 @@ card.computed("background-color");     // "rgb(238, 238, 255)", once a frame sty
   What the selectors read is told to the element: `id`, `className`, `namespace`, `setAttribute(name, value)`
   (null: not anymore), `styleText`, `setState(name, on)`. These are only set: the node doesn't give them back.
 - `node.computed(property)` is the computed value of a property, as CSS writes it (a shorthand is made of
-  what its longhands computed to); `node.computed(property, null, true)` gives a color as it's painted
+  what its longhands computed to). The second argument is a pseudo-element (`"before"`), or `null`:
+  `node.computed(property, null, true)` gives a color as it's painted
   (`rgb()`, whatever space it was written in), for what draws with it.
 - The selectors that style also find: `node.matches(selector)`, `node.closest(selector)`,
   `node.querySelector(selector)` and `node.querySelectorAll(selector)` (an array, in the order of the tree),
@@ -159,6 +160,6 @@ node another one to change it. All the options are optional.
   were, and only a paragraph whose content changed is made again.
 - The events of the mouse aren't given to nodes yet (use `nodeAt()` from a listener of the canvas, then
   `closest()` for the element you listen for), and there are no scroll bars.
-- 5,000 nodes whose `styleText` changes at each frame take 1.6 ms of script, and a frame of 15 ms: the styles
+- 5,000 nodes whose `styleText` changes at each frame take 1.3 ms of script, and a frame of 14 ms: the styles
   0.5 µs a node, what nidium reads of them and makes again 1.2 µs, the layout and the window the rest.
 - `transform` doesn't know every alphabet.

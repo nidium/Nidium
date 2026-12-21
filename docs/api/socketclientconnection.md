@@ -20,6 +20,14 @@ The ip address of the connected Socket.
 
 See also: [`Socket`](socket.md), [`HTTPServer`](httpserver.md)
 
+### port
+
+```ts
+readonly port: number
+```
+
+The port of the client.
+
 ## Methods
 
 ### disconnect()
@@ -44,10 +52,10 @@ s.onaccept = function(clientSocket) {
 ```js
 var socket = new Socket("irc.libera.chat", 6667).connect();
 
-socket.onconnect = function(clientSocket) {
-    clientSocket.write("NICKNAME foo\n");
-    clientSocket.write("USER A A A A\n");
-    clientSocket.disconnect()
+socket.onconnect = function() {
+    this.write("NICK foo\n");
+    this.write("USER A A A A\n");
+    this.disconnect();
 }
 ```
 
@@ -71,41 +79,13 @@ write(data: string | ArrayBuffer): number
 
 Write data to a connected server/client socket.
 
-If `Socket.write` returns 0, the data is internally saved and sent as soon as possible.
-In order to avoid high memory usage, one should stop calling `Socket.write` when a previous call to `Socket.write` returned '0' and wait for the `Socket.ondrain` event to be sent.
+When the system buffer is full, the rest of the data waits in memory and `write()` returns a positive number: slow down.
 
 - `data`: Data to send
-- Returns: bytes written
+- Returns: 0 when the data was sent, a positive number when some of it had to be queued, -1 when the socket isn't connected
 
 ## Events
 
-### ondisconnect
-
-```ts
-ondisconnect = (clientSocket: SocketClientConnection) => void
-```
-
-Function to execute on a 'SocketClient' upon the disconnect event.
-
-```js
-var socket = new Socket("irc.libera.chat", 6667).connect();
-socket.onconnect = function(clientSocket) {
-    clientSocket.write("NICKNAME foo\n");
-    clientSocket.disconnect( );
-}
-socket.ondisconnect=  function( clientSocket ) {
-    console.log( "Disconnected from: " + clientSocket.ip );
-}
-```
-
-See also: [`Socket.binary`](socket.md#binary), [`Socket.readline`](socket.md#readline), [`Socket.onconnect`](socket.md#onconnect), [`Socket.onaccept`](socket.md#onaccept), [`Socket.onread`](socket.md#onread)
-
-### onread
-
-```ts
-onread = (socketClient: SocketClientConnection, data: string) => void
-```
-
-Function to execute on a 'SocketClient', if it is not binary and not-readline.
+The events of a client are handled on the server: `onread(client, data)` and `ondisconnect(client)` of the [`Socket`](socket.md) that accepted it.
 
 See also: [`Socket.binary`](socket.md#binary), [`Socket.readline`](socket.md#readline), [`Socket.onconnect`](socket.md#onconnect), [`Socket.onaccept`](socket.md#onaccept), [`Socket.onread`](socket.md#onread)

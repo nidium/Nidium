@@ -72,11 +72,12 @@ body { display: flex; }
 - `static`: in the flow.
 - `relative`: in the flow, moved by `top`/`left`/`right`/`bottom`, and the box its absolute children are placed
   in.
-- `absolute`: out of the flow, placed in the closest ancestor that isn't static (or the window); without
-  `top`/`left` it stays where it would have been.
+- `absolute`: out of the flow, placed in the closest ancestor that isn't static (or the window). Always give it
+  `top` or `bottom`, and `left` or `right`: without them it goes to the top left corner of its parent, not to the
+  place it would have had in the flow.
 - `fixed` is `absolute`: placed like it, and scrolled with what it's in. Put fixed overlays (dialogs, toasts) as
   absolute children of the body, outside what scrolls.
-- `sticky` is `static`.
+- `sticky` is `relative`: it doesn't stick, and its `top` or `left` moves it.
 - A box that scrolls is where its absolute children are placed, whatever its own `position`.
 
 What comes later in the document is drawn above. An overlay is the last child of `<body>`, not a box with a high
@@ -147,7 +148,8 @@ text fields have a selection).
   `ui-monospace` its monospaced one. `sans-serif` is Helvetica Neue, `serif` Times New Roman, `monospace` Menlo.
   On Linux these names are asked to fontconfig, which picks what is installed.
 - Any font installed on the system can be named (`"Menlo"`, `"Hiragino Sans"`).
-- The default font is 16px `system-ui`; form controls use 13.33px `system-ui`.
+- The default font is 16px `system-ui`; form controls use 13.33px `system-ui`, and `<textarea>` 13.33px
+  `monospace`.
 - `@font-face` isn't used. Load a font file with `document.loadFont()`, then name it:
 
 ```js
@@ -241,8 +243,8 @@ track.addEventListener("pointerdown", (down) => {
 ## Pitfalls
 
 - `display: grid` lays out as a column, `float` does nothing, tables are rows of equal cells.
-- In a flex column of a bounded height (a page that scrolls: `flex: 1; min-height: 0; overflow-y: auto`), a child
-  that is itself a flex container is **shrunk** to make everything fit, and what it has overflows it: Yoga has
+- In a flex column of a bounded height (a page that scrolls: `flex: 1; min-height: 0; overflow-y: auto`), every
+  child is **shrunk** to make everything fit, even below the height of its content, which then overflows: Yoga has
   no `min-height: auto`. Give the children of such a column `flex-shrink: 0`.
 - `z-index` is ignored: order the document so that what is above comes last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.

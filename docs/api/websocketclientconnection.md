@@ -18,7 +18,7 @@ send(data: string | ArrayBuffer): number
 
 Sends a message to the client.
 
-- `data`: A string for a text message, an `ArrayBuffer` for a binary one
+- `data`: A string for a text message (cut at its first `\0`), an `ArrayBuffer` for a binary one
 - Returns: 0, or -1 once the connection is closed
 
 ### close()

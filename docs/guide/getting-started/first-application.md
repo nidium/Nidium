@@ -23,7 +23,7 @@ From the root of a built checkout (see [building nidium](../misc/building.md)):
 
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml [arguments]    # macOS
-./bin-linux/nidium path/to/index.nml [arguments]                        # Linux
+./bin/nidium path/to/index.nml [arguments]                              # Linux
 ```
 
 Without a file nidium opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
@@ -248,6 +248,10 @@ Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/
 `tools/package.py frontend` builds a package of nidium (in `build/package`). An executable built with
 `-DNIDIUM_EMBED=ON` carries `src/Embed` inside and runs from anywhere. Your application's files are read from its
 directory; nothing is bundled or minified for you, unless it's built with Vite ([Building with Vite](vite.md)).
+
+To give your application its own name and icon, see [An application for macOS](macos.md) and
+[An application for iOS](ios.md). There is no equivalent for Linux yet: distribute the package of nidium with the
+directory of your application.
 
 ## Pitfalls
 

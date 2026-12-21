@@ -60,16 +60,18 @@ try {
 }
 
 // It's okay to re-use the same DB once it has been closed
-var otherInstance = new DB("private://mydb");
+var otherInstance = new DB("private://mydb_close");
 ```
 
 ### delete()
 
 ```ts
-delete(): void
+delete(key: string): void
 ```
 
-Delete a key from the DB.
+Deletes a key from the DB.
+
+- `key`: The key to delete
 
 ```js
 import DB from "DB";

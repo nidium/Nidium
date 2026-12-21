@@ -246,7 +246,7 @@ readonly list: null
 readonly files: null
 ```
 
-Kept as attributes. `:required` and `:optional` match, the value isn't checked.
+Kept as attributes. `inputMode` chooses the keyboard on a phone. `:required` and `:optional` match, but the value isn't checked.
 
 ## Events
 

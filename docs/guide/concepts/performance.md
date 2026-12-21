@@ -29,7 +29,7 @@ display, December 2026). The model behind them is in [How nidium is designed](ar
 2. **Animate from `requestAnimationFrame()`**, never with a short `setInterval()`. You get one frame per refresh
    at the right time; a timer can run several times per frame or between frames.
 3. **Change values, not structure.** In the DOM, setting `el.style.left` and `top` every frame on 1,000 elements
-   costs 1.4 ms of JavaScript per frame, and nothing is matched against the rules again. Adding or removing
+   costs 0.4 ms of JavaScript per frame, and nothing is matched against the rules again. Adding or removing
    nodes, or a class an ancestor selector reads, styles whole parts of the document again.
 4. **Prefer opaque, simple elements in number.** A translucent element that draws one shape is as cheap as an
    opaque one; a translucent element that draws several things costs a layer (20 µs per element per frame).
@@ -58,7 +58,7 @@ in it:
 | From the launch to the first frame | 0.21 s | 0.26 s |
 | Memory | 45 MB | 80 MB |
 | Processes | 1 | 4 |
-| Size, without the application | 100 MB | 250 MB |
+| Size, without the application | 67 MB | 250 MB |
 
 A page of 1,000 elements, the same file in nidium and in Chrome 159, each in its window on the 120 Hz display. The
 numbers are the processor time of every process of each, as a part of one core, over 10 seconds, and how many
@@ -79,7 +79,7 @@ When everything changes at each frame, a browser is ahead: its DOM is native cod
 over native nodes, each element that changes is told twice, and the whole frame is made on one thread, where Chrome
 spreads it over several processes. 1,000 elements cost the same in both; 5,000 take nidium about 17 ms a frame,
 half the refresh of the display. That's where you leave the DOM. The same 1,000 elements as
-nodes of a [display tree](../graphics/display.md) take 0.8 ms of script per frame, and 5,000 take 1.6 ms. Drawn
+nodes of a [display tree](../graphics/display.md) take 0.5 ms of script per frame, and 5,000 take 1.3 ms (a frame of 14 ms). Drawn
 by one canvas they are one element, and cost what you draw.
 
 **Where JavaScript can't be compiled.** iOS doesn't let an application generate machine code: an engine it
@@ -242,9 +242,8 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
   you don't use, and don't churn big objects per frame.
 - What nidium keeps to draw faster has a budget, `window.cacheBudget`: the textures of the pictures, of the
   text and of what was drawn once to be shown many times, and the pictures it decoded. 256 MB by default, 96 MB
-  on a phone. Over it, what was used the longest ago is dropped, and made again if it's shown again. A picture
-  is decoded when it's first drawn, not when it's loaded: a long page of pictures only has textures for the ones
-  it showed lately. `window.cacheUsage` tells what is kept.
+  on a phone. Over it, what was used the longest ago is dropped, and made again if it's shown again. A long
+  page of pictures only has textures for the ones it showed lately. `window.cacheUsage` tells what is kept.
 - A small application takes 45 MB (what Activity Monitor calls its memory), in one process, in a window of 800x600
   points. What adds to it is mostly pixels, 4 bytes each: the window itself (its images are its size in pixels of
   the display: 1440x900 points on a Retina display take about 30 MB more), each surface (a `<canvas>`, a

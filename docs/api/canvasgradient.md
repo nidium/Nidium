@@ -16,4 +16,6 @@ A gradient, made by `createLinearGradient()` and `createRadialGradient()`.
 addColorStop(position: number, color: string): void
 ```
 
-Adds a color to the gradient.
+Adds a color to the gradient. It needs at least two: with fewer, setting it as a style logs an error and changes nothing.
+
+- `position`: From 0 (the start) to 1 (the end)

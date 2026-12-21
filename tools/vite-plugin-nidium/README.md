@@ -83,8 +83,8 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
 
 ## What nidium doesn't have
 
-What the DOM of nidium is (`docs/guide/dom`): the DOM and the CSS that React and Vue need, not a browser. No SVG,
-no grid, no floats, no `z-index`, no CSS animations nor transitions. The dev server of Vite (hot module
+What the DOM of nidium is (`docs/guide/dom`): the DOM and the CSS that React and Vue need, not a browser. No grid,
+no floats, no `z-index`, no CSS animations nor transitions. The dev server of Vite (hot module
 replacement) doesn't work yet: `--watch` with `run: true` instead.
 
 ## Tests

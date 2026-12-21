@@ -148,10 +148,12 @@ The tags of the file.
 
 ```js
 var src = new Video(c);
+src.onready = () => {
+    for (const k in src.metadata) {
+        console.log("Metadata: " + k + "=" + src.metadata[k]);
+    }
+};
 src.open("test.ogg");
-        for (var k in src.metadata) {
-    console.log("Metadata : " + k + "=" + src.metadata[k]);
-}
 ```
 
 ### position
@@ -165,9 +167,10 @@ The current position in the Video in seconds.
 
 ```js
 var src = new Video(c);
+src.onready = () => {
+    src.position += 5; // seek 5 seconds forwards
+};
 src.open("test.ogg");
-        console.log(src.position); // display the current position in the source
-src.position += 5; // seek 5 seconds forwards
 ```
 
 ### shownFrames
@@ -288,29 +291,6 @@ Stops the video and goes back to its start.
 
 ## Events
 
-### buffering
-
-```ts
-addEventListener("buffering", (event: {
-  /** The size of the file in bytes */
-  filesize: number
-  /** The start position of the buffered data */
-  startByte: number
-  /** The number of bytes buffered */
-  bufferedBytes: number
-}) => void)
-```
-
-Event fired when the source is buffering data.
-
-```js
-var dsp = Audio.getContext();
-var node = dsp.createNode("source", 0, 2);
-node.open("test.wav");
-node.addEventListener("buffering", function(ev) {
-    console.log("Buffering : " + ev.bufferedByes + "/" + ev.filesize + " starting at " + ev.startByte);
-});
-```
 
 ### end
 
@@ -325,8 +305,8 @@ Event fired when the source reached the end of the file.
 ```ts
 addEventListener("error", (event: {
   /** The error code */
-  code: number
-  /** Description of the errorcode */
+  errorCode: number
+  /** Description of the error */
   error: string
 }) => void)
 ```
@@ -334,18 +314,17 @@ addEventListener("error", (event: {
 Event fired when the source fails to be opened or if a read error happens while playing the media file.
 
 ```js
-var dsp = Audio.getContext();
-var node = dsp.createNode("source", 0, 2);
-node.open("invalid_file.wav");
-node.addEventListener("error", function(ev) {
-    console.log("Error : " + ev.error + ". Code=" + ev.code);
+var video = new Video(c);
+video.open("invalid_file.mp4");
+video.addEventListener("error", function(ev) {
+    console.log("Error : " + ev.error + ". Code=" + ev.errorCode);
 });
 ```
 
 ### frame
 
 ```ts
-addEventListener("frame", (video: Video) => void)
+addEventListener("frame", (event: { video: Video }) => void)
 ```
 
 Event fired when a new video frame is drawn.
@@ -389,13 +368,20 @@ addEventListener("ready", () => void)
 Event fired when the source is opened and ready to be played.
 
 ```js
-var dsp = Audio.getContext();
-var node = dsp.createNode("source", 0, 2);
-node.open("test.wav");
-node.addEventListener("ready", function() {
-    console.log("Source is ready to be played");
+var video = new Video(c);
+video.open("test.mp4");
+video.addEventListener("ready", function() {
+    console.log("The video is ready to be played");
 });
 ```
+
+### stop
+
+```ts
+addEventListener("stop", () => void)
+```
+
+Event fired after `stop()`.
 
 ### seek
 

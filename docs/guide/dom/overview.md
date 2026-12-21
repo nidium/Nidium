@@ -36,7 +36,7 @@ Running is the same as for any NML file (see [Your first application](../getting
 
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml       # macOS
-bin-linux/nidium path/to/index.nml                             # Linux
+./bin/nidium path/to/index.nml                                 # Linux
 ```
 
 The current directory is the one of the NML file, and `document.URL` is that directory as a `file://` URL: relative
@@ -162,7 +162,7 @@ pixel by pixel).
   the console unless a listener called `preventDefault()`.
 - `NIDIUM_HIDDEN_WINDOW=1` runs without showing the window (frames are still drawn, `document.getScreenData()`
   reads them), `NIDIUM_MUTE=1` makes the sound silent: what automated runs set.
-- `document.getFrameStats()` gives `{ frames, drawn, partial, pixels, mismatches }`: the frames run and the ones
+- `document.getFrameStats()` gives `{ frames, drawn, partial, pixels, backdrops, mismatches }`: the frames run and the ones
   that were drawn, to check that an idle application draws nothing.
 - `tests/dom/run.sh display` and `tests/dom/display/display.js` show how to check what is displayed: pixels read
   with `document.getScreenData()`, and mouse events given to the canvases.

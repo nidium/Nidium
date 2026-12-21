@@ -159,6 +159,9 @@ method returns is the result of the call.
 ```cpp
 class MyClass : public ClassMapper<MyClass>
 {
+public:
+    static JSFunctionSpec *ListMethods();
+
 protected:
     void JS_moveTo(double x, double y);
     bool JS_contains(double x, double y);
@@ -235,7 +238,7 @@ function foobar()
 foobar();
 ```
 
-However it's also possible for a ClassMapper instance to takeover the ownership of the object and controls its lifetime.  
+However it's also possible for a ClassMapper instance to take ownership of the object and control its lifetime.  
 Let's say you have some internal pending operation on your C++ object and you don't want the GC to delete the instance for you.  
 
 The only thing you need to do is to call `root()` on your C++ instance.  
@@ -277,7 +280,7 @@ For instance, imagine a `Socket` class (which is constructible), where an instan
 In that case, the user doesn't have to create the instance manually.
 
 ```javascript
-var socket = new Socket(8080).listen();
+var socket = new Socket("127.0.0.1", 8080).listen();
 socket.onaccept = function(client) {
     // client is an instance of SocketClientConnection
 }
@@ -287,7 +290,7 @@ It's however possible for the user to change the prototype of `SocketClientConne
 
 
 ```javascript
-// Error Uncaught TypeError: Illegal constructor(…)
+// Uncaught Error: Illegal constructor
 var test = new SocketClientConnection();
 ```
 
@@ -298,7 +301,7 @@ var test = new SocketClientConnection();
 
 SocketClientConnection.prototype.foo = 42;
 
-var socket = new Socket(8080).listen();
+var socket = new Socket("127.0.0.1", 8080).listen();
 socket.onaccept = function(client) {
     console.log(client.foo); // 42
 }

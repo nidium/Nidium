@@ -21,10 +21,10 @@ An object that describes the connected client.
 ### data
 
 ```ts
-readonly data: string | ArrayBuffer
+readonly data?: string | ArrayBuffer
 ```
 
-The body of the request: a string (read as UTF-8), or an `ArrayBuffer` with the `binary` option of the server.
+The body of the request: a string (read as UTF-8), or an `ArrayBuffer` with the `binary` option of the server. Absent when the request has no body, unless it's a POST, a PUT or a PATCH (then it's empty).
 
 ### headers
 
@@ -48,4 +48,4 @@ Http request Method that was received: 'GET', 'POST', 'PUT', 'DELETE', 'PATCH', 
 readonly url: string
 ```
 
-The url that was requested.
+The path and the query, not decoded: `/items?page=2`.

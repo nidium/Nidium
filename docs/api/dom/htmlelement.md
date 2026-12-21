@@ -124,4 +124,4 @@ contentEditable: string
 readonly isContentEditable: false
 ```
 
-These are kept as attributes, for the libraries that set them. nidium has no drag and drop, no spell checking, and no editing of the page: use a [text field](htmlinputelement.md).
+These are kept as attributes, for the libraries that set them. On a phone, `spellcheck` turns the correction of the keyboard on or off in a text field. nidium has no drag and drop, no spell checking of its own, and no editing of the page: use a [text field](htmlinputelement.md).

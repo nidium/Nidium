@@ -85,7 +85,7 @@ There is **no HTML parser**. The `<layout>` of an NML file, and what `innerHTML`
 - every element is closed: `<br/>`, `<img src="a.png"/>`, `<input type="text"/>`;
 - attributes are quoted and have a value: `<input disabled="disabled"/>`, not `<input disabled>`;
 - only the XML entities and numeric references: `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&#160;`, not
-  `&nbsp;`;
+  `&nbsp;`, which is displayed as it's written;
 - malformed markup throws a `SyntaxError`; whitespace-only text between two tags is dropped.
 
 React and Vue create their nodes one by one, so this rarely matters. Two cases do: `dangerouslySetInnerHTML` and
@@ -101,8 +101,8 @@ applications with `compilerOptions: { hoistStatic: false }` (`vite-plugin-nidium
 - Absolute paths and `file://` URLs are confined to the application's directory; the schemes `user://`,
   `system://`, `private://` (the application's own storage) and `embed://` (nidium's framework) reach the rest.
   `http://` and `https://` URLs work wherever a location is read (images, scripts, modules, media, `File.read()`).
-- There is no navigation between pages, no `location.assign()`: an application is one document, and `history`
-  only keeps the state it's given.
+- There is no navigation between pages: an application is one document. `location.assign()`, `location.reload()` and
+  `history.back()` exist but do nothing, and `history` only keeps the last state it was given.
   Routers must use an in-memory mode (React Router's `MemoryRouter`, Vue Router's `createMemoryHistory()`).
 - npm packages that are ES modules are imported from `node_modules` as published, without a bundler (see
   [Globals and threads](../system/system.md#modules)). There is no `require()`: CommonJS packages go through Vite
@@ -117,12 +117,12 @@ In a standard application:
 | DOM nodes, `querySelector`, events (mouse, pointer, keyboard, focus, input, clipboard), `CustomEvent`, `AbortController` | `MutationObserver`, `ResizeObserver`, `IntersectionObserver` |
 | CSS: stylesheets, the cascade, variables, media queries, flexbox, backgrounds, borders, shadows, `getComputedStyle()`, `matchMedia()` | grid, floats, tables, `z-index`, transforms, transitions and animations (animate from JS) |
 | `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<img>`, `<video>`, `<audio>`, text fields, buttons, checkboxes | `<iframe>`, form submission, `<select>` popups, `contenteditable` |
-| `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | `history`, `location.assign()`, navigation |
+| `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | navigation (`location.assign()` and `history.back()` do nothing) |
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |
 | Web Crypto: `crypto.getRandomValues()`, `randomUUID()`, and [`crypto.subtle`](../../api/crypto.md) with what browsers have (AES-GCM, CBC, CTR and KW, RSA-OAEP, RSA-PSS and PKCS #1, ECDSA and ECDH on the curves of NIST, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF), keys in every format (raw, SPKI, PKCS #8, JWK) | Ed448, X448 |
 | `fetch()`, `Headers`, `Request`, `Response` (without streams); `WebSocket` (nidium's, see below) | `XMLHttpRequest`, `EventSource`, WebRTC |
 | | `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API |
-| | `Worker`, `SharedWorker`, service workers, `SharedArrayBuffer` |
+| `SharedArrayBuffer`, but it can't be given to a `Thread` | `Worker`, `SharedWorker`, service workers |
 | | `navigator.clipboard`, geolocation, notifications |
 
 The details of the DOM are in [The standard DOM](../dom/overview.md). The globals that exist everywhere are in
@@ -168,12 +168,14 @@ server whose certificate isn't valid (`rejectUnauthorized: false`, for tests). S
 
 ```javascript
 import DB from "DB";
-const store = new DB("private://store");      // ~/Library/Caches/nidium/<identifier>/store on macOS
+const store = new DB("private://store");
 store.set("prefs", { theme: "dark" });
 store.get("prefs").theme;                       // "dark"
 ```
 
-`private://` is a directory per application, named after the `<identifier>` of the NML file: always set one. See
+`private://` is a directory per application, named after the `<identifier>` of the NML file: always set one.
+`com.example.notes` gives `~/Library/Caches/nidium/com/example/notes/` on macOS and `~/.cache/nidium/com/example/notes/`
+on Linux. A macOS application made with `nidium build` uses `~/Library/Application Support/com.example.notes/`. See
 [Files and storage](../system/files.md).
 
 ## Workers become threads

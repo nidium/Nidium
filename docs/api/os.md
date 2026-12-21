@@ -1,12 +1,12 @@
 ---
 title: OS
-description: "Operating system-related utility method"
+description: "The operating system: its name and the language of the user"
 group: Essentials
 ---
 
 # OS
 
-Operating system-related utility method.
+The operating system: its name and the language of the user.
 
 ## Properties
 
@@ -16,7 +16,7 @@ Operating system-related utility method.
 readonly language: string
 ```
 
-The language of the OS.
+The language of the user, as a BCP 47 tag: `"en-US"`, `"fr-FR"`.
 
 ```js
 import OS from "OS";

@@ -121,7 +121,7 @@ frame is made on one thread.
 
 For thousands of small moving things (particles, charts, games), draw on one `<canvas>` instead: one element,
 one layout node. Or make them nodes of a [display tree](../graphics/display.md), which are styled, laid
-out and painted the same way without the DOM: 5,000 that move take 1.6 ms of script per frame.
+out and painted the same way without the DOM: 5,000 that move take 1.3 ms of script per frame, and a frame of 14 ms.
 
 ## Numbers
 
@@ -181,8 +181,8 @@ less when nothing is added or removed between them: search first, then change.
   3,000 rows of ten elements each takes 2.4 ms per frame while it scrolls, and 1.5 ms when something else
   on the page is animated (Apple M5 Max).
 - Run React and Vue with `NODE_ENV=production` when measuring (a Vite build is a production build already).
-- Images are loaded once per URL and kept: reusing a URL is free. A picture is decoded when it's first drawn,
-  and its texture is part of what `window.cacheBudget` limits: a page with a thousand pictures has textures for
+- Images are loaded once per URL and kept: reusing a URL is free. A picture is decoded in the background before its
+  `load` event, and its texture is part of what `window.cacheBudget` limits: a page with a thousand pictures has textures for
   the ones it showed lately. The same `<svg>` markup is one picture too, however many elements have it.
 
 ## Measuring

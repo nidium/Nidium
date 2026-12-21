@@ -48,7 +48,7 @@ send(data: string | ArrayBuffer): number
 
 Sends a message. **What is sent before `onopen` is lost.**
 
-- `data`: A string for a text message, an `ArrayBuffer` for a binary one
+- `data`: A string for a text message (cut at its first `\0`), an `ArrayBuffer` for a binary one
 
 ### ping()
 

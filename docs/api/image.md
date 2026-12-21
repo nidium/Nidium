@@ -47,7 +47,7 @@ Height of the image in pixels.
 ### src
 
 ```ts
-src: string
+src: string | ArrayBuffer | File
 ```
 
 Path to the image file, or its bytes.
@@ -75,12 +75,12 @@ addEventListener("error", (event: {
 }) => void)
 ```
 
-Event triggered when an error happen during the loading of the image.
+Event fired when the image can't be loaded.
 
 ```js
 var img = new Image();
-img.addEventListener("error", function() {
-    console.log("Image loaded ! ");
+img.addEventListener("error", function(event) {
+    console.log("Can't load the image:", event.error);
 });
 img.src = "http://www.example.com/file_that_does_not_exist.png";
 ```

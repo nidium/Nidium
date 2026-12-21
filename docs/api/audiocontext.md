@@ -143,20 +143,22 @@ Create a new `AudioNode` of the specified type.
 
 The following nodes are currently supported:
 
-|| **Type** || **Description** || **Input** || **Output** ||
-|| `source` || Play a file or a stream || 0 || 1 or 2 ||
-|| `custom-source` || Generate sound with JavaScript || 0 || 1 or 2 ||
-|| `custom` || Process sound in JavaScript || up to 32 || up to 32 ||
-|| `reverb` || Simulate sound reverberation || up to 32 || up to 32 ||
-|| `delay` || Delay a sound || up to 32 || up to 32 ||
-|| `gain` || Lower or raise the amplitude of the sound || up to 32 || up to 32 ||
-|| `analyser` || Let the sound through and give what is heard of it, and its spectrum ([`getSamples()`](audionode.md#getsamples), [`getSpectrum()`](audionode.md#getspectrum)) || up to 32 || as many as inputs ||
-|| `target` || An audio node that represent audio output (computer speaker) || 1 or 2 || 0 ||.
+| Type | Description | Inputs | Outputs |
+|---|---|---|---|
+| `source` | Plays a file or a stream | 0 | up to 32 |
+| `custom-source` | Generates sound in JavaScript | 0 | up to 32 |
+| `custom` | Processes sound in JavaScript | up to 32 | up to 32 |
+| `gain` | Changes the volume | up to 32 | up to 32 |
+| `delay` | An echo with feedback | up to 32 | up to 32 |
+| `stereo-enhancer` | Changes the stereo width | 2 | 2 |
+| `analyser` | Lets the sound through, and gives its samples and its spectrum ([`getSamples()`](audionode.md#getsamples), [`getSpectrum()`](audionode.md#getspectrum)) | 1 to 32 | same as inputs |
+| `reverb` | Not implemented: does nothing | up to 32 | up to 32 |
+| `target` | The audio output. There is only one | the channels of the context | 0 |
 
-- `type`: Type of node ( 'source'|'target'|'custom-source'|'custom'|'reverb'|'delay'|'gain'|'stereo-enhancer'|'analyser')
-- `inputChannels`: The number of input channels
-- `outputChannels`: The number of output channels
-- Returns: a AudioNode of the specified type
+- `type`: The type of node
+- `inputs`: The number of input channels
+- `outputs`: The number of output channels
+- Returns: an `AudioNode` of the specified type
 
 ```js
 var dsp = Audio.getContext();
@@ -222,14 +224,14 @@ See also: [`Audio.getOutputs()`](audio.md#getoutputs)
 ### pFFT()
 
 ```ts
-pFFT(xArray: number[], yArray: number[], length: number, dir: number): void
+pFFT(xArray: Float64Array, yArray: Float64Array, length: number, dir: number): void
 ```
 
 A fast Fourier transform, in place.
 
-- `xArray`: An array of `length` point
-- `yArray`: An array of `length` point
-- `length`: Length of the transformed axis
+- `xArray`: The real parts
+- `yArray`: The imaginary parts
+- `length`: A power of two from 32 to 4096, at most the length of the arrays
 - `dir`: Direction (-1 for reverse or +1 for forward)
 
 See also: [`Audio`](audio.md)

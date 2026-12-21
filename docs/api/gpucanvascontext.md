@@ -60,18 +60,18 @@ configure(configuration: {
    * What its textures are used for, a sum of `GPUTextureUsage` (`RENDER_ATTACHMENT` by
    * default)
    */
-  usage: number
+  usage?: number
   /** The other formats its textures can be viewed with (`"bgra8unorm-srgb"`...) */
-  viewFormats: string[]
+  viewFormats?: string[]
   /**
    * `"opaque"` (default: the alpha of what is drawn is ignored) or `"premultiplied"` (the
    * canvas is drawn over what is behind it)
    */
-  alphaMode: string
+  alphaMode?: string
   /** `"srgb"` or `"display-p3"`: kept, but colors are always sRGB */
-  colorSpace: string
+  colorSpace?: string
   /** `{ mode: "standard" }` or `{ mode: "extended" }`: kept, nothing more */
-  toneMapping: object
+  toneMapping?: object
 }): void
 ```
 
@@ -86,7 +86,7 @@ See also: [`GPU.getPreferredCanvasFormat()`](gpu.md#getpreferredcanvasformat)
 ### getConfiguration()
 
 ```ts
-getConfiguration(): object
+getConfiguration(): object | null
 ```
 
 What `configure()` was given, with the defaults; null when the canvas isn't configured.

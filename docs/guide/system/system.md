@@ -99,7 +99,7 @@ included, and objects print as `[object Object]`: log `JSON.stringify(value)`. `
 without a line feed. `console.show()`, `console.hide()` and `console.clear()` act on the console
 window of nidium, when it was built with it.
 
-There is no formatting with `%s`. In an application with the standard DOM, the rest of the console of the web has simple versions: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
+There is no formatting with `%s`. The rest of the web's console has simple versions: `debug()`, `dir()` and `table()` (which log their arguments as `log()` does), `trace()`
 (with the stack), `assert()`, `count()`/`countReset()`, `time()`/`timeLog()`/`timeEnd()`, and `group()`/`groupEnd()`
 (which don't indent).
 
@@ -118,7 +118,7 @@ There is no formatting with `%s`. In an application with the standard DOM, the r
 | | |
 |---|---|
 | `process.argv` | the arguments: `[executable, file, ...arguments]` |
-| `process.env` | the environment when the process started (a plain object: changing it changes nothing for the system). With the standard DOM, `process.env.NODE_ENV` is `"development"` unless the environment sets it |
+| `process.env` | the environment when the process started (a plain object: changing it changes nothing for the system). `process.env.NODE_ENV` is `"development"` unless the environment sets it |
 | `process.cwd()` | the current directory, with a trailing `/` |
 | `process.exit([code])` | ends the process at once, with this code (0 by default). Nothing after it runs, no event is fired |
 | `process.getOwner()` | `{ uid, gid, user, group }` |
@@ -193,14 +193,15 @@ worker.start(bigArray, 2);                               // the arguments of the
 ```
 
 - The function is turned into source text and compiled again in the thread: **it has no access to its closure**
-  nor to the globals of the main context. Everything it needs comes through the arguments. A bound function or a
-  native function can't be given (`new Thread()` throws).
-- The arguments of `start()`, what `send()` sends and the returned value are copied with the structured clone
-  (like `structuredClone()`): plain data, `Map`, `Set`, `Date`, typed arrays, `ArrayBuffer`s (copied, not
-  transferred).
+  nor to the globals of the main context. Everything it needs comes through the arguments. A bound function can't be
+  given (`new Thread()` throws). A native one isn't refused, but fails when the thread starts.
+- The arguments of `start()`, what `send()` sends and the returned value are copied: plain data, `Map`,
+  `Set`, `Date`, typed arrays, `ArrayBuffer`s (copied, not transferred). A native object (`Canvas`, `ImageData`) arrives
+  as an empty object.
 - Events: `message` (each `send(data)`; `ev.data`) and `complete` (when the function returns; `ev.data` is its
   result, `null` if it threw). Use `onmessage`/`oncomplete` or `addEventListener()`.
-- Inside the thread: the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`.
+- Inside the thread: the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`,
+  `crypto` and `nativeModule()`.
   **No timers, no `import()` (rejected), no files, no network, no DOM, no canvas.** The function runs
   to its end; it can't wait for anything.
 - Communication is one way after `start()`: the main thread can't send messages to a running thread. To give it

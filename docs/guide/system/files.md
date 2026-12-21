@@ -37,7 +37,10 @@ confined to the application's directory: see [Globals and threads](system.md#mod
 `private://` is `~/Library/Caches/nidium/<identifier>/` on macOS and `$XDG_CACHE_HOME/nidium/<identifier>/`
 (`~/.cache/nidium/<identifier>/` by default) on Linux, where `<identifier>` is the `<identifier>` of the `<meta>`
 of the NML file with its dots turned into slashes: `com.example.notes` gives
-`~/Library/Caches/nidium/com/example/notes/`. Always give your application an identifier: without one the
+`~/Library/Caches/nidium/com/example/notes/`. A macOS application made with `nidium build` uses
+`~/Library/Application Support/<identifier>/` instead, dots kept. On iOS it's `Library/Caches/nidium/<identifier>/` in
+the container of the application, which the system may empty: keep what must not be lost in `user://` (its `Documents`
+directory). Always give your application an identifier: without one the
 directory is named `(null)` and is shared by every application without one.
 
 ```xml
@@ -99,7 +102,8 @@ new File(path [, { encoding: "utf8" }])
 The object is created closed. Its methods come in two forms: asynchronous ones, run on worker threads, one after
 the other in order for each file, with a callback `(err, result)` called on the main thread (`err` is null or a
 string: "Open error", "read error", "write error", "Seek error"); and synchronous ones (`...Sync`) that block the
-script and throw on error.
+script and throw on error. `rm()` and `rmrf()` are synchronous too, but report nothing: deleting a file that isn't there
+doesn't throw.
 
 ```javascript
 // Write a file synchronously
@@ -127,6 +131,9 @@ log.open("a", (err) => {
 | | `isDir()` | throws if the file isn't open |
 | | `rm()` | deletes the file (`unlink`) |
 | | `rmrf()` | deletes a directory and everything in it |
+
+At the end of the file, `read()` gives the error `"read error"` and `readSync(size)` throws: use `filesize` to know when
+to stop.
 
 Properties: `filename` (the full path on disk) and `filesize` (the size once opened; 0 before).
 
@@ -210,7 +217,7 @@ db.close();
 | | |
 |---|---|
 | `new DB(path)` | opens (or creates) the database directory. Throws "Failed to create DB" when it can't (a missing parent directory, a database already open in another process: LevelDB locks it) |
-| `set(key, value)` | `key` must be a string; `value` is stored as a structured clone: objects, arrays, `Date`, `Map`, `Set`, `RegExp`, typed arrays, `ArrayBuffer`... not functions nor native objects |
+| `set(key, value)` | `key` must be a string; `value` is stored as a structured clone: objects, arrays, `Date`, `Map`, `Set`, `RegExp`, typed arrays, `ArrayBuffer`... Not native objects, nor objects that contain a function (a function alone is stored, as its source) |
 | `get(key)` | a new copy of the value, or `undefined` |
 | `delete(key)` | removes a key |
 | `close()` | closes it; using it after throws |

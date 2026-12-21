@@ -20,18 +20,18 @@ copyExternalImageToTexture(source: {
    * Where the copy starts in the picture: `[x, y]` or `{ x, y }` (its top left corner by
    * default)
    */
-  origin: number[]
+  origin?: number[]
   /** The last row of the picture is the first of what is copied */
-  flipY: boolean
+  flipY?: boolean
 }, destination: {
   /** The texture */
   texture: GPUTexture
   /** The level of the texture (0 by default) */
-  mipLevel: number
+  mipLevel?: number
   /** Where the copy goes in the texture: `[x, y, z]` or `{ x, y, z }` */
-  origin: number[]
+  origin?: number[]
   /** The colors written are multiplied by their alpha (false by default) */
-  premultipliedAlpha: boolean
+  premultipliedAlpha?: boolean
 }, copySize: number[]): void
 ```
 

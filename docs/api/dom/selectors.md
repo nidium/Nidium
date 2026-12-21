@@ -15,7 +15,7 @@ The selectors of stylesheets, and of `querySelector()`, `matches()` and `closest
 | `div`, `*` | a tag, any element |
 | `#id`, `.class` | an id, a class |
 | `[name]`, `[name=value]` | an attribute. Also `~=`, `\|=`, `^=`, `$=`, `*=`, and `i` to ignore the case |
-| `svg\|rect` | a tag of a namespace |
+| `svg\|rect` | a tag of a namespace, in a stylesheet that declares it with `@namespace`. `querySelector()` throws |
 
 ## Combining
 

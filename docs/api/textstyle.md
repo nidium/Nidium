@@ -26,7 +26,7 @@ new TextStyle(options?: {
    * the system give the characters it doesn't have (emojis...). A font loaded with
    * `document.loadFont()` is found by its name
    */
-  family?: string
+  family?: string | string[]
   /** Size of the font in pixels (16 by default) */
   size?: number
   /** Weight of the font, from 100 to 900 (400 by default, 700 is bold) */
@@ -34,7 +34,7 @@ new TextStyle(options?: {
   /** Italic text */
   italic?: boolean
   /** Color of the text: a CSS color, or a number (0xAARRGGBB) */
-  color?: string
+  color?: string | number
   /**
    * Height of a line in pixels. What is over the height of the font goes above and under the
    * text, in halves. The font gives it by default
@@ -49,16 +49,16 @@ new TextStyle(options?: {
   /** Lines drawn on the text: 1 under it, 2 over it, 4 through it, or a sum of them */
   decoration?: number
   /** Color of these lines (the one of the text by default) */
-  decorationColor?: string
+  decorationColor?: string | number
   /** 'solid' (default), 'double', 'dotted', 'dashed' or 'wavy' */
   decorationStyle?: string
   /** Thickness of these lines, relative to the one of the font (1 by default) */
   decorationThickness?: number
   /** Color drawn behind the text */
-  background?: string
+  background?: string | number
   /**
-   * Shadows of the text: an array with the horizontal offset, the vertical offset, the radius
-   * of the blur and the color of each one
+   * Shadows of the text, in one flat array: the horizontal offset, the vertical offset, the radius
+   * of the blur and the color of each one. Two shadows: `[0, 1, 2, "black", 0, 0, 8, "blue"]`
    */
   shadows?: any[]
 })

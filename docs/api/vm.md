@@ -20,14 +20,14 @@ run(code: string | Stream, options?: {
   sandbox?: object
   /** The name of the code in the errors */
   filename?: string
-  /** The number of its first line in the errors */
+  /** The number of its first line in the errors (1 by default) */
   lineOffset?: number
 }): any
 ```
 
-Compile and run JavaScript code.
+Compiles and runs JavaScript code. A sandbox isn't a security boundary: don't run hostile code in it.
 
-- `script`: The code to execute
+- `code`: The code to execute, or a `Stream` to read it from
 - Returns: the completion value of evaluating the given code. If the completion value is empty, undefined is returned.
 
 ```js
@@ -35,11 +35,11 @@ import VM from "VM";
 
 VM.run("console.log('Hello world');"); // Print "Hello world"
 
-// Variables from the global scope are available
-var str = "Hello world";
+// Global variables are available
+globalThis.str = "Hello world";
 VM.run("console.log(str);"); // Print "Hello world"
 
-// Variables from the current scope are not shared
+// Variables of the module or of a function aren't
 (function() {
     var x = 1;
     VM.run("console.log(x);"); // x is not defined
@@ -49,8 +49,8 @@ VM.run("console.log(str);"); // Print "Hello world"
 ```js
 import VM from "VM";
 
-// The scope arguments, enable you to provide a custom object
-// that will expose all of his properties to the scope.
+// The scope option takes an object whose properties are
+// visible as variables.
 // Variables from the global object are still available, but
 // the variables from the scope are resolved first.
 var myScope = {"name": "Nidium"};
@@ -64,13 +64,13 @@ console.log(myScope.name, myScope.x); // "nidium" undefined
 
 ```js
 import VM from "VM";
-// The sandbox option enable you to provide a custom javascript
-// environement. By default the sandbox is completely empty and
-// you do not have access to any object from the current environement
+// The sandbox option lets you provide your own environment.
+// It's empty by default: the code doesn't see any object
+// of the current environment
 var mySandbox = {"console": console, "x": 1};
 VM.run("console.log(x)", {"sandbox": mySandbox});
 
-// Just like the scope the sandbox can be used to variables (including global variables)
+// The sandbox gets the variables the code sets, global ones included
 VM.run("hello = 'world'", {"sandbox": mySandbox});
 console.log(mySandbox.hello); // print world
 ```

@@ -32,4 +32,14 @@ Create a decoder. A `RangeError` is thrown for another encoding than UTF-8.
 var decoder = new TextDecoder("utf-8", {fatal: true});
 ```
 
+## Methods
+
+### decode()
+
+```ts
+decode(bytes?: ArrayBuffer | ArrayBufferView, options?: { stream?: boolean }): string
+```
+
+The text of the bytes. With `stream: true`, a character cut at the end of the bytes is kept for the next call.
+
 See also: [`TextEncoder`](textencoder.md)

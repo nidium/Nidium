@@ -31,7 +31,7 @@ There are two implementations, chosen when nidium is built:
 | | macOS (default build) | Linux, and macOS builds with `NIDIUM_WEBGL_ANGLE=OFF` |
 |---|---|---|
 | Drawn by | ANGLE (the GLES implementation of Chrome) on Metal | the OpenGL of the system |
-| `getContext("webgl")` | WebGL 1 (OpenGL ES 2.0) | WebGL 1, the binding written in 2016 |
+| `getContext("webgl")` | WebGL 1 (OpenGL ES 2.0) | WebGL 1, an older binding |
 | `getContext("webgl2")` | WebGL 2 (OpenGL ES 3.0) | `null` |
 | Binding | generated from the Khronos IDL: arguments converted and checked as Web IDL says | written by hand, loose conversions |
 | Extensions | 38 for WebGL 1, 37 for WebGL 2 (listed below) | none: `getExtension()` always returns `null` |
@@ -99,7 +99,7 @@ window.addEventListener("ready", () => {
 
 `preserveDrawingBuffer`:
 
-- `true` (a `Canvas` of nidium, the behavior nidium always had): the buffer keeps what was drawn in it from one
+- `true` (a `Canvas` of nidium): the buffer keeps what was drawn in it from one
   frame to the next. Draw only what changes.
 - `false` (the `<canvas>` of the DOM, as on the web): once a frame showed what was drawn, the application gets
   an empty buffer (color, depth and stencil cleared; the rest of the state kept). What it draws next is all the
@@ -321,8 +321,8 @@ three.js's classic renderer (`WebGLRenderer` from the `three` npm package) creat
 `<canvas>` and draws (tried with r187; it isn't a test target, so check what you use). The tested way to use
 three.js in nidium is its WebGPU renderer, see [WebGPU](webgpu.md#threejs).
 
-`WebGPURenderer` with `forceWebGL: true` (its WebGL 2 backend) fails at the first render in nidium
-(`ReferenceError: ImageBitmap is not defined`): don't rely on that fallback.
+`WebGPURenderer` with `forceWebGL: true` (its WebGL 2 backend) also draws in a standard application on macOS. Only a
+simple scene was tried, so check what you use.
 
 ## Performance
 
@@ -338,8 +338,6 @@ three.js in nidium is its WebGPU renderer, see [WebGPU](webgpu.md#threejs).
 - `readPixels()`, `toDataURL()` and `drawImage()` of a WebGL canvas stall on the GPU and read on the CPU: not at
   every frame.
 - `NIDIUM_WEBGL_DEBUG=1` slows every call.
-- A WebGL globe of 6749 points used about 62% of a core with ANGLE and
-  60% with the OpenGL of the system when ANGLE was introduced: the same, within what two runs differ by.
 
 ## Pitfalls
 

@@ -60,7 +60,7 @@ getComputedStyle(element: Element, pseudo?: string | null): CSSStyleDeclaration
 
 The computed style of an element. Read only.
 
-Colors are given as `rgb()`, and lengths in pixels when they don't depend on the layout. A width of `50%` stays `"50%"`: use [`clientWidth`](element.md#clientwidth) for the size of a box.
+Hex colors, color names, `rgb()` and `hsl()` are given as `rgb()`; the other notations (`oklch()`, `color()`...) keep their color space. Lengths are in pixels when they don't depend on the layout. A width of `50%` stays `"50%"`: use [`clientWidth`](element.md#clientwidth) for the size of a box.
 
 ```js
 getComputedStyle(title).fontSize;      // "24px"
@@ -163,7 +163,7 @@ The window got the focus of the system, or lost it (`blur`).
 addEventListener("error", (event: ErrorEvent) => void)
 ```
 
-An exception nobody caught, with its `message`, `filename`, `lineno`, `colno` and `error`. `preventDefault()` keeps it out of the console.
+An exception nobody caught, with its `message` and `error`. `filename`, `lineno` and `colno` are empty: read `error.stack` to know where it comes from. `preventDefault()` keeps it out of the console.
 
 ### unhandledrejection
 

@@ -95,7 +95,7 @@ Reads from the current position. Opens the file if needed.
 ### write()
 
 ```ts
-write(data: string | ArrayBuffer, callback?: (error: string | null, written: number) => void): void
+write(data: string | ArrayBuffer, callback: (error: string | null, written: number) => void): void
 ```
 
 Writes at the current position.
@@ -111,7 +111,7 @@ Writes at the current position.
 ### seek()
 
 ```ts
-seek(position: number, callback?: (error: string | null) => void): void
+seek(position: number, callback: (error: string | null) => void): void
 ```
 
 Moves the current position.

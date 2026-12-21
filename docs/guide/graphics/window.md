@@ -16,6 +16,7 @@ standard application (the default) the global object becomes a DOM `Window`, `do
 - [Frames: requestAnimationFrame](#frames-requestanimationframe)
 - [Keyboard and text input](#keyboard-and-text-input)
 - [Mouse, focus, closing](#mouse-focus-closing)
+- [Phones and dark mode](#phones-and-dark-mode)
 - [Dialogs, notifications, system](#dialogs-notifications-system)
 - [Files dropped on the window](#files-dropped-on-the-window)
 - [The document object](#the-document-object)
@@ -36,8 +37,8 @@ its `<title>`, and is resizable by the user only with `<resizable>true</resizabl
 | `left`, `top` | Position of the window on the screen. Setting one moves it. |
 | `title` | Title of the window, read and set. |
 | `devicePixelRatio` | Pixels per point of the display (2 on a Retina display, 1 on Linux). |
-| `cacheBudget` | How many bytes nidium keeps to draw faster (textures, decoded pictures): 256 MB by default, 96 MB on a phone. Over it, what was used the longest ago is dropped. `cacheUsage` is what is kept now. See [Performance](../concepts/performance.md#memory). |
-| `__nidium__` | `{ version, build, revision }`, and `gpu` (the WebGPU object, macOS). |
+| `cacheBudget` | How many bytes nidium keeps to draw faster (textures, decoded pictures): 256 MB by default, 96 MB on a phone. Over it, what was used the longest ago is dropped. At least 8 MB; 0 or less throws. `cacheUsage` is what is kept now. See [Performance](../concepts/performance.md#memory). |
+| `__nidium__` | `{ version, build, revision }`, and `gpu` (the WebGPU object, on macOS and iOS). |
 
 | Method | |
 |---|---|
@@ -126,8 +127,8 @@ Mouse events go to canvases ([Canvas and 2D](canvas.md#events)). The window also
 
 | Callback | Argument |
 |---|---|
-| `window._onmousemove(e)` | `x`, `y`, `clientX`, `clientY` (in the window), `xrel`, `yrel` |
-| `window._onmousedown(e)`, `_onmouseup(e)` | `x`, `y`, `clientX`, `clientY`, `which` (1 left, 2 middle, 3 right) |
+| `window._onmousemove(e)` | `x`, `y`, `clientX`, `clientY` (in the window), `xrel`, `yrel`, `shiftKey`, `ctrlKey`, `altKey`, `metaKey` |
+| `window._onmousedown(e)`, `_onmouseup(e)` | `x`, `y`, `clientX`, `clientY`, `which` (1 left, 2 middle, 3 right), and the same modifier keys |
 | `window._onmouseleave()` | The mouse left the window: no mouse event comes until it's back. |
 | `window._onfocus()`, `_onblur()` | The window became, or stopped being, the active window. |
 | `window._onbeforeclose()` | The user closes the window or quits: return `false` to stay open. |
@@ -135,6 +136,18 @@ Mouse events go to canvases ([Canvas and 2D](canvas.md#events)). The window also
 The wheel scrolls canvases with `scrollableX`/`scrollableY`, and is a `mousewheel` event of the canvases under
 the mouse ([Canvas and 2D](canvas.md#scrolling)). `window._onmousewheel(e)` is called first (`e.xrel`, `e.yrel`: points,
 positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` scrolls as the system does, for tests.
+
+## Phones and dark mode
+
+- `window.safeAreaInsets` (`{ top, right, bottom, left }`) is what the notch and the rounded corners cover.
+  `safeareachange` is fired when it changes.
+- `window.keyboardRect` is where the on-screen keyboard is, and `keyboardchange` is fired when it moves.
+  `window.keyboardResize` (`"animated"`, `"once"`, `"none"`) says how the content makes room for it.
+- `window.startTextInput()` shows the on-screen keyboard and `stopTextInput()` hides it. The text fields of the DOM call
+  them; with `dom="none"` you do.
+- `window.colorScheme` is `"light"` or `"dark"`, and `colorschemechange` is fired when it changes.
+- For `statusBarText`, `statusBarHidden`, `homeIndicatorHidden`, `edgeGesturesDeferred`, `haptic()` and the `finger`
+  event, see [`window`](../../api/window.md).
 
 ## Dialogs, notifications, system
 
@@ -144,12 +157,13 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` scrolls as th
 | `openDirDialog(callback)` | Lets the user pick a directory (macOS; on Linux it's the file dialog). |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
 | `notify(title, body, sound)` | A notification of the system; `sound` is a boolean. |
-| `openURL(url)` | Opens a URL in the browser of the system. |
+| `openURL(url)` | Opens a URL in the browser of the system. Does nothing on Linux. |
 | `exec(command)` | Runs a shell command (`/bin/sh -c`) and returns what it wrote on its standard output. Blocks the loop until it ends. |
 | `setSystemTray({ icon, menu })` | An icon in the menu bar (macOS only; does nothing on Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 
 On macOS the file dialogs are sheets: the loop keeps running and the callback comes later. On Linux they
-are GTK dialogs, modal: the loop waits.
+are GTK dialogs, modal: the loop waits. On iOS there is no file dialog yet (the callback gets an empty array at
+once), `alert()` only writes to the log, and `exec()` doesn't exist.
 
 ## Files dropped on the window
 
@@ -215,9 +229,9 @@ img.src = "images/logo.png";
 - `src` reads `""` before loading, the full path after, and `undefined` for an image made from bytes.
 - Formats: on macOS, what CoreGraphics decodes (PNG, JPEG, GIF, WebP, HEIC, TIFF, BMP...); on Linux PNG,
   JPEG and WebP (no GIF).
-- Cost: the bytes are read asynchronously, but an image is decoded on the main thread the first time
-  it's drawn, then kept on the GPU. A big picture drawn for the first time can take a frame of its own:
-  draw it once (on a canvas that isn't displayed) before it's needed.
+- Cost: an image is read and decoded in the background, before `load` is fired. The first draw sends it to the
+  GPU. Two kinds are still decoded on the main thread, when they are first drawn: JPEGs on Linux, and pictures too
+  big for the cache of decoded pictures (`window.cacheBudget`).
 
 ## Measuring frames
 
@@ -245,11 +259,11 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_HIDDEN_WINDOW=1` | The window is never shown; on macOS the application has no icon, doesn't come to the front, and writes what a dialog would say (an NML that doesn't parse...) to stderr. Frames are still drawn and the window can be read back: for tests on a desktop somebody uses. `0` or empty: off. |
 | `NIDIUM_MUTE=1` | The audio output is silent (the audio graph runs as usual). `0` or empty: off. |
 | `NIDIUM_CACHE_BUDGET=<megabytes>` | Another budget for the caches than the default one (`window.cacheBudget`), to try an application with less. |
-| `NIDIUM_TRACE_MEMORY=1` | Prints, each second, the memory the system counts to the process and what the caches have of their budget (macOS and iOS). |
+| `NIDIUM_TRACE_MEMORY=1` | Prints, at most once a second and only while frames run, the memory the system counts to the process and what the caches have of their budget (macOS and iOS). |
 | `NIDIUM_VERIFY_REDRAW` | Each partially drawn frame is compared with a full redraw; a difference prints `[redraw] MISMATCH` and counts in `getFrameStats().mismatches`. Slow; for checking. |
 | `NIDIUM_NO_PARTIAL_REDRAW` | Draws the whole window at each frame drawn (macOS). |
 | `NIDIUM_NO_FRAME_SKIP` | Draws every frame that runs, even when the picture is the same. |
-| `NIDIUM_CONTINUOUS_FRAMES` | Runs and draws a frame at every refresh of the display, as in 2018. |
+| `NIDIUM_CONTINUOUS_FRAMES` | Runs and draws a frame at every refresh of the display. |
 | `NIDIUM_NO_DISPLAY_LINK` | Paces frames with a timer instead of the display (macOS). |
 | `NIDIUM_NO_INCREMENTAL_GC` | Every garbage collection runs in one go. |
 | `NIDIUM_NO_HW_DECODING` | Videos are decoded by the CPU, not by VideoToolbox ([Video](../media/video.md)). |

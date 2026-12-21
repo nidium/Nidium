@@ -1,12 +1,12 @@
 ---
 title: ImageData
-description: "ImageData Class"
+description: "The pixels of an image, made by createImageData() and getImageData()"
 group: Canvas
 ---
 
 # ImageData
 
-ImageData Class.
+The pixels of an image. `createImageData()` and `getImageData()` make one; `new ImageData()` throws.
 
 ## Properties
 

@@ -64,7 +64,7 @@ Whether it has a file: `NETWORK_EMPTY` (0), `NETWORK_IDLE` (1), `NETWORK_LOADING
 readonly error: MediaError | null
 ```
 
-Why it can't be played: its `code` (`MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED`...) and its `message`.
+Why it can't be played: its `code` and its `message`. The code is 4 (`MEDIA_ERR_SRC_NOT_SUPPORTED`) when the file isn't found or can't be read, and 3 (`MEDIA_ERR_DECODE`) when decoding fails.
 
 ## Playing
 
@@ -74,7 +74,7 @@ Why it can't be played: its `code` (`MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED`...)
 play(): Promise<void>
 ```
 
-Plays. The promise is resolved once it does, and rejected when it can't.
+Plays. The promise is resolved once it does. It's rejected with a `NotSupportedError` when the file can't be played, and with an `AbortError` when it's paused or given another source first.
 
 ### pause()
 

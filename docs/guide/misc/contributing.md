@@ -7,9 +7,10 @@ description: "Contributing to nidium"
 
 >Warning: **nidium** is currently under heavy development and we are looking for contributors to join our efforts. The main goal of nidium is to enable developers to build cross platform applications with JavaScript.
 
-Depending of your skills you can help us on various areas : 
+Depending on your skills, you can help in several areas:
+
 - If you know **C/C++** by porting nidium to a new platform, fixing bugs or, adding new features.
-- If you know **JavaScript** help us to improve the [DOM](https://github.com/nidium/Nidium/tree/master/src/Embed/dom) for supporting more well-known JavaScript libraries. You can also build awesome applications or library unleashing the power of nidium.
+- If you know **JavaScript** help us to improve the [DOM](https://github.com/nidium/Nidium/tree/master/src/Embed/dom) for supporting more well-known JavaScript libraries. You can also build awesome applications or libraries unleashing the power of nidium.
 - If you know **Python** you can contribute to our build & documentation system
 -  Review & improve our [documentation](https://github.com/nidium/Nidium/tree/master/docs)
 - Test nidium on your computer/devices and report bugs.
@@ -25,7 +26,7 @@ If you are interested in contributing to nidium, open an issue on [GitHub](https
 
 ## Building nidium
 
-To build nidium you need about 4GB of disk space. A build from scratch takes from 5 minutes to an hour, depending of the speed of your computer.
+To build nidium you need about 4GB of disk space. A build from scratch takes from 5 minutes to an hour, depending on the speed of your computer.
 
 See the [building guide](building.md) for the dependencies of each system.
 
@@ -40,13 +41,22 @@ $ ./bin-debug/nidium.app/Contents/MacOS/nidium
 The main presets :
 
 - `release` : Optimized build, the executables are in `bin/`.
-- `debug` : Build nidium (and V8, with the checks of its API) in debug mode, the executables are in `bin-debug/`. When developping on nidium, you should always use this preset as it will help you to catch errors sooner.
-> Note : debug build result in increased binary size and reduced performance.
+- `debug` : Build nidium (and V8, with the checks of its API) in debug mode, the executables are in `bin-debug/`. When developing nidium, you should always use this preset as it will help you to catch errors sooner.
+> Note : debug builds result in increased binary size and reduced performance.
 
-The others (`server`, `sanitize`, `sanitize-frontend`, `ios-sim`, `ios`) are listed in the `README.md` of the repository.
+To run the tests:
+
+```bash
+$ cd bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
+$ tests/dom/run.sh interact      # the DOM, from the root: see tests/dom/README.md
+```
+
+The network tests need the server of `tests/tests-server` (see its README).
+
+The other presets (`server`, `sanitize`, `sanitize-frontend`, `ios-sim`, `ios`) are listed in the `README.md` of the repository.
 
 
-The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful one are :
+The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful ones are:
 
 - `NIDIUM_ASAN` : Enable clang address sanitizer.
 - `NIDIUM_UNIT_TESTS` : Build the C++ unit-tests.
@@ -76,11 +86,11 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>patch/</code></td>
-         <td>Patch for  third party libraries.</td>
+         <td>Patches for third-party libraries.</td>
     </tr>
     <tr>
           <td><code>resources/</code></td>
-         <td>Icons, OS specific files resources.</td>
+         <td>Icons, OS-specific resources.</td>
     </tr>
 <tr>
         <td><code>src</code></td>
@@ -96,7 +106,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>src/Core/</code></td>
-         <td>Various base helper (Path, Args, DB, SharedMessages, TaskManager, Context)</td>
+         <td>Various base helpers (Path, Args, DB, SharedMessages, TaskManager, Context)</td>
     </tr>
     <tr>
           <td><code>src/Embed/</code></td>
@@ -119,7 +129,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
          <td>Specific implementation for each OS : 
          <ul>
              <li>System :  System directories, Notifications, Language.</li>
-             <li>Interface : Window creation/interaction, Menu, File picker, Input hander</li>
+             <li>Interface : Window creation/interaction, Menu, File picker, Input handler</li>
              </ul>
         </td>
     </tr>
@@ -151,6 +161,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
      <tr>
           <td><code>third-party/</code></td>
          <td>Third-party source code that is part of the repository.</td>
+    </tr>
      <tr>
           <td><code>tools/</code></td>
          <td>Nidium Installer for each platform & various tools</td>
@@ -167,7 +178,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
 - For logging use [nidium logging system](../internals/logging.md).
 - For JavaScript binding use [ClassMapper](../internals/classmapper.md).
 - Rooting of JavaScript object/value can be tricky, make sure to read our [rooting guide](../internals/rooting.md).
-- If you are adding a new features, make sure to add unit-tests and documentation to your code.
+- If you are adding a new feature, make sure to add unit-tests and documentation to your code.
 
 ## Coding Style
 
@@ -182,9 +193,9 @@ Code will be read often, so structured, and readable code is welcome, as well as
 - Pointer star go with the variable name not the type `Foo *foo = new Foo();`
 - Use camelCase for variables, methods and functions :
     - `int myFunction();`
-    - `ClasName::methodName();`
+    - `ClassName::methodName();`
     - `int myVar = 0;`
-- Use CamelCase for class class, member variable, static method, namespace
+- Use CamelCase for classes, member variable, static method, namespace
     - `ClassName::StaticMethod`
     - `namespace Nidium`
 - Use uppercase for macros or define (e.g `MY_MACRO`). You can use lowercase for function like macro (e.g `ndm_log()`)
@@ -192,7 +203,7 @@ Code will be read often, so structured, and readable code is welcome, as well as
     - `g_`=global `g_Global`
     - `m_`=member (variable) `m_VariableName`
     - `k` Used for constant inside enum e.g. `enum HTTPMethod { kHTTPMethod_get }`
-- Namespace : Nidium use one namespace per directory in `src/`
+- Namespace : nidium uses one namespace per directory in `src/`
     - `using` statements are not allowed in header files (We don't want to pollute the global scope of compilation units that use the header file.)
     - Don't indent code inside namespace
 
@@ -206,7 +217,7 @@ if (...) {
 // Short conditional statements may be written on one line if this enhances readability.
 if (...) x = z;
 
-// Always use curly brace for single-line statements
+// Use curly braces when the statement is on its own line
 if (...) {
     x = z;
 }
@@ -247,7 +258,7 @@ public:
     MyClass() { }
 
     // Tiny functions can be written in a single line.
-    int myFunction() { return mVar; }
+    int myFunction() { return m_Var; }
 
     static int StaticMethod()
     {
@@ -264,7 +275,7 @@ private:
 ```
 **License block :**
 
-Nidium MIT license should be but at the top of each new file.
+The MIT license block goes at the top of each new file.
 
 For C/C++/JavaScript :
 ```

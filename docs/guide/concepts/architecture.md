@@ -26,11 +26,11 @@ Blink. Its parts:
 | Part | Library | What it does for you |
 |---|---|---|
 | JavaScript | V8 15.9 (the engine of Chrome) | modern JS: ES modules, async/await, classes with private fields, `Intl`, typed arrays, `WeakRef`... |
-| 2D drawing | Skia m159 (the 2D library of Chrome) on Metal (macOS) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
+| 2D drawing | Skia m159 (the 2D library of Chrome) on Metal (macOS, iOS) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
 | Layout | Yoga 3 (flexbox) | the position and size of every canvas |
 | Text | Skia paragraphs, HarfBuzz 13 | shaping, bidi, line breaking, font fallback |
 | WebGL | ANGLE (OpenGL ES on Metal) | WebGL 1 and 2, with the validation of WebGL |
-| WebGPU | Dawn (macOS) | the WebGPU API |
+| WebGPU | Dawn (macOS, iOS) | the WebGPU API |
 | Window, input | SDL3 | the window, mouse, keyboard, text input methods |
 | Audio, video | FFmpeg 9, cubeb | decoding (VideoToolbox on macOS), an audio graph, output |
 | Network | libapenetwork (nidium's), OpenSSL 4, c-ares (Linux) | the event loop, timers, TCP, TLS, DNS |
@@ -55,9 +55,10 @@ Both can be mixed: a DOM `<canvas>` gives the same contexts as a native canvas.
 
 ## One thread, one loop
 
-All your JavaScript runs on one thread, driven by one event loop (libapenetwork). Timers, socket data, HTTP
-responses, file reads, decoded media events, input events and frames are all callbacks of this loop. There is no
-other JS thread unless you create one with `Thread` ([Globals and threads](../system/system.md)).
+Your JavaScript runs on one thread, driven by one event loop (libapenetwork). Timers, socket data, HTTP
+responses, file reads, decoded media events, input events and frames are all callbacks of this loop. The only
+other JavaScript threads are the ones you ask for: a `Thread` ([Globals and threads](../system/system.md)), and the
+audio thread, which runs the code of custom audio nodes.
 
 The loop sleeps when there is nothing to do: an application at rest runs no JavaScript and draws no frame (what
 is left, asking the system for its events, is under 1% of a core). It wakes up for a timer, a socket, a message posted by an internal thread (decoded audio,
@@ -197,6 +198,9 @@ with them. Don't create and drop big objects every frame (an `ImageData`, a new 
 | Pixel ratio | the display's (2 on a Retina display) | 1 |
 | Images | decoded by CoreGraphics | libpng, libjpeg-turbo, libwebp, in the executable (no GIF) |
 | Fonts | CoreText ("Helvetica Neue" by default, `system-ui` is San Francisco) | fontconfig + FreeType |
+
+On iOS, the window, WebGL and WebGPU use Metal as on macOS, and videos are decoded by VideoToolbox. JavaScript runs
+without JIT, and there is no WebAssembly nor `ctypes`: see [An application for iOS](../getting-started/ios.md).
 
 Write applications that check what they need: `canvas.getContext("webgl2")` returns `null` where WebGL 2 is
 missing, `__nidium__.gpu` is undefined without WebGPU.

@@ -116,9 +116,11 @@ A GET request in one call.
 
 ```js
 HTTP.get("https://example.com/", (error, response) => {
-    console.log(error || response.data);
+    console.log(error ? error.error : response.data);
 });
 ```
+
+The callback receives `(undefined, event)` on success, with the `response` event, and `(event, null)` on failure, with the `error` event.
 
 ## Events
 

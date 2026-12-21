@@ -153,5 +153,6 @@ Everything it goes through, from its target to the window.
 | `ErrorEvent`, `PromiseRejectionEvent` | [errors](window.md#error) nobody caught |
 | `MediaQueryListEvent` | `change` of a [`MediaQueryList`](mediaquerylist.md) |
 | `WebGLContextEvent` | a [lost context](htmlcanvaselement.md#webglcontextlost) |
+| `TouchEvent`, with its `Touch` | [fingers](../../guide/dom/nodes-and-events.md#fingers): `touchstart`, `touchmove`, `touchend`, `touchcancel` |
 
-`AnimationEvent`, `TransitionEvent`, `TouchEvent` (with its `Touch`), `ProgressEvent` and `MessageEvent` exist for the code that makes them. The DOM fires none of the first four.
+`AnimationEvent`, `TransitionEvent`, `ProgressEvent` and `MessageEvent` exist so that your code can create them. The DOM never fires the first three.

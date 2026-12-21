@@ -86,7 +86,7 @@ Properties (read only, but `position`):
 | `width`, `height` | size of the video in pixels; -1 before `ready` |
 | `metadata` | the tags of the file and `streams` (an array with the tags of each stream); `undefined` before `ready` |
 | `bitrate` | bits per second; 0 before `ready` |
-| `shownFrames` | pictures displayed since the file was opened |
+| `shownFrames` | pictures displayed since the `Video` was created, whatever the files opened |
 | `droppedFrames` | pictures dropped because they were late. With `shownFrames`, how a test tells that a video plays well |
 | `canvas` | the 2D context of the canvas the video draws on (not the canvas object) |
 

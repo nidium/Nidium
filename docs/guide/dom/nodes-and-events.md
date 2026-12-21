@@ -12,6 +12,7 @@ you know works, and this page is about the few things that differ. Every class a
 - [Markup is XML](#markup-is-xml)
 - [Listening to events](#listening-to-events)
 - [The mouse](#the-mouse)
+- [Fingers](#fingers)
 - [The keyboard](#the-keyboard)
 - [The window](#the-window)
 - [Errors](#errors)
@@ -59,7 +60,8 @@ nidium has no HTML parser. The `<layout>` of an application and `innerHTML` are 
 list.innerHTML = '<li class="done">milk</li><li>bread &amp; butter</li>';
 ```
 
-Markup that isn't well formed throws a `SyntaxError`. Spaces alone between two tags are dropped.
+Markup that isn't well formed throws a `SyntaxError`. Spaces alone between two tags are dropped. An HTML entity
+such as `&nbsp;` doesn't throw: it's displayed as it is written.
 
 React and Vue make their nodes one by one, so this only matters for `dangerouslySetInnerHTML`, `v-html`, and
 [Vue templates](react-and-vue.md#vue-without-a-build) compiled elsewhere.
@@ -212,6 +214,9 @@ window.addEventListener("unhandledrejection", (event) => {
 | `getBoundingClientRect()`, `offsetWidth`... | [`clientWidth`](../../api/dom/element.md#clientwidth) and the like, from the last layout |
 | `ResizeObserver` | the `resize` event of the window |
 | `MutationObserver`, `IntersectionObserver` | |
-| `FormData`, `Blob` | |
+| `document.elementFromPoint()`, `Range`, `getSelection()` | |
+| `confirm()`, `prompt()`, `dialog.showModal()` | an element of yours |
+| `FormData`, `Blob`, `EventSource`, `BroadcastChannel` | |
+| `OffscreenCanvas`, `createImageBitmap()` | a `<canvas>` that isn't in the document |
 | `DOMParser`, `XMLSerializer` | `innerHTML` |
 | custom elements, shadow DOM | the components of React or Vue |

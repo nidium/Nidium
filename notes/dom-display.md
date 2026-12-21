@@ -14,7 +14,8 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   after the `requestAnimationFrame()` callbacks, before the layout), gives the tree the sheets that changed
   and the states, then the tree styles (`styleFlush()`) and tells which of the elements that have a canvas
   of `display.js` got another style (`takeChanged()`, `stylesChanged()`). 1,000 elements moved at each frame
-  cost 1.4 ms of JS, 5,000 cost 3.3 ms and a frame of 18 ms (`ROADMAP.md` has where it goes). `align-content`
+  (`left` and `top`) cost 0.6 ms of JS, 5,000 cost 2 ms and a frame of 17 ms (2026-12-21; nodes of a display tree:
+  0.5, 1.3 and 14 ms). `align-content`
   (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
   has its label in its middle (default stylesheet). This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't

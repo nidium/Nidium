@@ -43,7 +43,7 @@ export default defineConfig({
 ```sh
 npx vite build
 /path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml     # macOS
-/path/to/nidium/bin-linux/nidium dist/index.nml                          # Linux
+/path/to/nidium/bin/nidium dist/index.nml                                # Linux
 ```
 
 While developing, `vite build --watch` with the `run: true` option starts nidium after each build (the executable

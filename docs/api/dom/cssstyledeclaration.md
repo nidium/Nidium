@@ -1,11 +1,11 @@
 ---
 title: CSSStyleDeclaration
-description: "Properties of CSS and their values: element.style, the style of a rule, and what getComputedStyle() gives (read only)."
+description: "Properties of CSS and their values: element.style, and what getComputedStyle() gives (read only)."
 ---
 
 # CSSStyleDeclaration
 
-Properties of CSS and their values: `element.style`, the `style` of a [rule](cssstylesheet.md#cssstylerule), and what `getComputedStyle()` gives (read only).
+Properties of CSS and their values: `element.style`, and what `getComputedStyle()` gives (read only: changing it throws a `NoModificationAllowedError`).
 
 Each property has a name in camel case, and its own name in brackets:
 
@@ -84,4 +84,4 @@ The `float` property, whose name is a word of JavaScript. Floats aren't laid out
 readonly parentRule: CSSRule | null
 ```
 
-Always null, also for the style of a rule.
+Always null.

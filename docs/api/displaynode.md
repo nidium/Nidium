@@ -46,7 +46,7 @@ What the node stands for, for who makes it.
 ### firstChild
 
 ```ts
-readonly firstChild: DisplayNode
+readonly firstChild: DisplayNode | null
 ```
 
 Its first child, or null.
@@ -96,7 +96,7 @@ True for a text.
 ### lastChild
 
 ```ts
-readonly lastChild: DisplayNode
+readonly lastChild: DisplayNode | null
 ```
 
 Its last child, or null.
@@ -132,7 +132,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 ### nextSibling
 
 ```ts
-readonly nextSibling: DisplayNode
+readonly nextSibling: DisplayNode | null
 ```
 
 The node after it, or null.
@@ -150,7 +150,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 ### parent
 
 ```ts
-readonly parent: DisplayNode
+readonly parent: DisplayNode | null
 ```
 
 The element it's in, or null.
@@ -158,7 +158,7 @@ The element it's in, or null.
 ### previousSibling
 
 ```ts
-readonly previousSibling: DisplayNode
+readonly previousSibling: DisplayNode | null
 ```
 
 The node before it, or null.
@@ -176,7 +176,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 ### text
 
 ```ts
-text: string
+text: string | null
 ```
 
 The text of a text node, null for an element.
@@ -236,7 +236,7 @@ getBounds(): {
   width: number
   /** Height */
   height: number
-}
+} | null
 ```
 
 Where the node is displayed, as of the last frame. For a span, what its text covers.
@@ -325,7 +325,7 @@ Takes the node out of what it's in.
 ### setAttribute()
 
 ```ts
-setAttribute(name: string, value: string): void
+setAttribute(name: string, value: string | null): void
 ```
 
 Tells an element its tree styles one of its attributes, for the selectors that read it.
@@ -351,7 +351,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 ### setStyle()
 
 ```ts
-setStyle(style: DisplayStyle): void
+setStyle(style: DisplayStyle | null): void
 ```
 
 Gives an element its style. Without one it isn't displayed, nor what it has.

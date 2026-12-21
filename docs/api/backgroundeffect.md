@@ -24,32 +24,34 @@ document.canvas.add(glass);
 ```ts
 new BackgroundEffect(options: {
   /** How much what is under is blurred, in points (the standard deviation, as blur() in CSS) */
-  blur: number
+  blur?: number
   /**
    * Functions of the filter property of CSS: blur(), brightness(), contrast(), saturate(),
    * grayscale(), sepia(), hue-rotate(), invert(), opacity()
    */
-  filter: string
+  filter?: string
   /**
    * Radius of its four corners in points, or a percentage of its smallest side ('50%'). The
    * one of the box by default, for a canvas that is a box
    */
-  radius: number
+  radius?: number | string
   /** How far around the canvas it's drawn too, in points */
-  spread: number
+  spread?: number
   /**
    * A program in SkSL, the language of Skia, whose `half4 main(float2 at)` gives the color of
-   * each point
+   * each point, premultiplied by its alpha
    */
-  shader: string
+  shader?: string
   /** The values of the uniforms of the shader, by their name */
-  uniforms: any
+  uniforms?: any
 })
 ```
 
 Creates an effect. Throws when the filter isn't one, when the shader doesn't compile, and for a uniform it doesn't have.
 
 - `options`: What is drawn, all optional
+
+The shader can read two names that nidium declares: `uniform float2 resolution`, the size of the canvas in points, and `uniform shader backdrop`, what is behind it (`backdrop.eval(at)`).
 
 See also: [`Canvas.backgroundEffect`](canvas.md#backgroundeffect)
 

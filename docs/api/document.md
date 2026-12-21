@@ -44,10 +44,10 @@ See also: [`Canvas.add()`](canvas.md#add)
 getCanvasById(id: string): Canvas | null
 ```
 
-Select an canvas element for further manipulation.
+Finds a canvas by its `id`.
 
 - `id`: Canvas identifier
-- Returns: the selected element or null
+- Returns: the canvas or null
 
 ### getCanvasByIdx()
 
@@ -99,19 +99,12 @@ The text of the clipboard of the system.
 ### getScreenData()
 
 ```ts
-getScreenData(element: Canvas): {
-  /** The width */
-  width: number
-  /** The height */
-  height: number
-  /** The content */
-  data: ArrayBuffer
-}
+getScreenData(): ImageData | null
 ```
 
-Provides information about an canvas object.
+Reads the pixels of the whole window, in pixels of the display: twice its size in points on a Retina display. It's meant for tests.
 
-- `element`: Canvas instance
+- Returns: the pixels (RGBA), or null when the window can't be read
 
 ### loadFont()
 
@@ -119,9 +112,11 @@ Provides information about an canvas object.
 loadFont(font: { file: string, name: string }): boolean
 ```
 
-Load a certain font.
+Loads a font file. You can then use it by its name, in `fontFamily`, a `TextStyle` or the `font-family` of CSS.
 
-- `name`: Fontname or font filename
+- `file`: Path of the font file
+- `name`: The family name to give it, in any case
+- Returns: false when the file can't be read or isn't a font
 
 ```js
 document.loadFont({
@@ -171,12 +166,12 @@ Puts a text in the clipboard of the system.
 ### showFPS()
 
 ```ts
-showFPS(show?: boolean): void
+showFPS(show: boolean): void
 ```
 
-Display the number of frames per second.
+Displays the number of frames per second.
 
-- `show`: Show it or hide it. Default: `false`
+- `show`: Whether it's shown
 
 ```js
 var canvas = new Canvas(200, 100);

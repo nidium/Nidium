@@ -63,7 +63,7 @@ canvas.addEventListener("resize", draw);
 ### backgroundEffect
 
 ```ts
-backgroundEffect: BackgroundEffect | string | null
+backgroundEffect: BackgroundEffect | null
 ```
 
 What is drawn behind it: the page blurred, or a shader. It's an addition of nidium: see [`BackgroundEffect`](../backgroundeffect.md).
@@ -84,4 +84,4 @@ With `autoSize`, the size of its box changed: draw again.
 addEventListener("webglcontextlost" | "webglcontextrestored", (event: WebGLContextEvent) => void)
 ```
 
-Its WebGL context was lost, or is back. `preventDefault()` on the first one lets it come back. `statusMessage` says why.
+Its WebGL context was lost, or is back. Call `preventDefault()` on the first one to let it come back. `statusMessage` is always empty.

@@ -82,7 +82,8 @@ It's the 2D context of nidium (Skia), with `ctx.canvas` giving the element: what
 context of HTML has and the one of nidium doesn't is added:
 
 - `font`: a CSS font (`"bold 14px system-ui"`): its size, its first family, bold and italic. The CSS generic
-  names are mapped to macOS fonts (`system-ui` and `sans-serif` are Helvetica Neue, `monospace` Menlo).
+  names are mapped to macOS fonts (`system-ui` and `sans-serif` are Helvetica Neue, `monospace` Menlo). On Linux,
+  fontconfig picks an installed font for them.
 - `resetTransform()`, `ellipse()`.
 - `drawImage()` and `createPattern()` take an `<img>`, a `<canvas>` or a `<video>`.
 - `setShader(fragmentShader)`: a fragment shader of nidium over what the context drew (see
@@ -109,7 +110,7 @@ only WebGL 1, and `"webgl2"` is null). The context attributes are the ones of th
 
 ## WebGPU
 
-When nidium is built with WebGPU (macOS), `navigator.gpu` is the `GPU` object and `getContext("webgpu")` gives a
+When nidium is built with WebGPU (macOS, iOS), `navigator.gpu` is the `GPU` object and `getContext("webgpu")` gives a
 `GPUCanvasContext`: `configure({ device, format, alphaMode })` with `navigator.gpu.getPreferredCanvasFormat()`
 (`"bgra8unorm"`), then `getCurrentTexture()` each frame. Its texture has the size of the bitmap.
 `device.queue.copyExternalImageToTexture()` takes an `<img>`, a `<canvas>` or a `<video>` as `source` (an
@@ -164,7 +165,8 @@ The properties, the functions and the events are the ones of HTML: see
 - Seeks are done one at a time: setting `currentTime` while one is in progress replaces the one that waits.
   While paused, `currentTime` is where it was paused or sent.
 - An element that plays is kept alive even if no script refers to it; one removed from its document is paused.
-- Files are local, under the directory of the application.
+- A `<video>` only plays local files, under the directory of the application. An `<audio>` also plays `http://` and
+  `https://` URLs.
 
 Not done: `controls` (no built-in bar: make one with elements), `playbackRate` (setting another speed throws), `<source>` and `<track>` children, `preload` (everything is
 opened at once), `progress` and the network events, a `<video>` of a file without a video stream (fails),

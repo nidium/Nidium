@@ -18,13 +18,15 @@ fillStyle: string | CanvasGradient | CanvasPattern
 
 What shapes and texts are filled with: a color of CSS, a gradient or a pattern.
 
+Colors can be names, `#rgb` or `#rrggbb` (with or without alpha), `rgb()` and `hsl()`. The newer CSS colors (`hwb()`, `oklch()`...) aren't read.
+
 ### font
 
 ```ts
 font: string
 ```
 
-The font, as CSS writes it (`bold 14px Menlo`). Only in an application that has the DOM: elsewhere, use `fontSize`, `fontFamily` and `fontStyle`.
+The font, as CSS writes it (`bold 14px Menlo`). It sets `fontSize`, `fontFamily` (the first family of the list) and `fontStyle`.
 
 ### fontFamily
 
@@ -32,7 +34,7 @@ The font, as CSS writes it (`bold 14px Menlo`). Only in an application that has 
 fontFamily: string
 ```
 
-The font: one loaded with `document.loadFont()`, or one of the system.
+The font: one loaded with `document.loadFont()`, or one of the system. Reading it isn't implemented.
 
 ### fontFile
 
@@ -40,7 +42,7 @@ The font: one loaded with `document.loadFont()`, or one of the system.
 fontFile: string
 ```
 
-A font file to use directly.
+A font file to use directly. Reading it isn't implemented.
 
 ### fontSize
 
@@ -48,7 +50,7 @@ A font file to use directly.
 fontSize: number
 ```
 
-The size of the font, in points.
+The size of the font, in points. Reading it isn't implemented.
 
 ### fontSkew
 
@@ -56,7 +58,7 @@ The size of the font, in points.
 fontSkew: number
 ```
 
-How much `"italic"` slants the text.
+How much `"italic"` slants the text. Reading it isn't implemented.
 
 ### fontStyle
 
@@ -64,7 +66,7 @@ How much `"italic"` slants the text.
 fontStyle: string
 ```
 
-`"bold"`, `"italic"`, both, or neither.
+`"bold"`, `"italic"`, both, or neither. Reading it isn't implemented.
 
 ### fontText
 
@@ -74,7 +76,7 @@ fontText: string
 
 Get or set a text that is saved and restored with the state of the context.
 
-The context doesn't read it: its font is what `fontSize`, `fontFamily` and `fontStyle` say. A standard application (an NML file without `dom="none"`) has the `font` property of HTML instead, which sets them from a font of CSS and keeps its text here.
+The context doesn't read it: its font is what `fontSize`, `fontFamily` and `fontStyle` say. Setting `font` sets all three, and keeps its text here.
 
 ### globalAlpha
 
@@ -90,12 +92,12 @@ The opacity of what is drawn, from 0 to 1.
 globalCompositeOperation: "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over" | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "darker" | "copy" | "xor" | "lighten"
 ```
 
-How what is drawn is mixed with what is there. Reading it isn't implemented.
+How what is drawn is mixed with what is there. Any other value is ignored. `"darker"` keeps the darkest of the two colors, and `"lighten"` is what CSS calls `color-dodge`. Reading it isn't implemented.
 
 ### height
 
 ```ts
-height: number
+readonly height: number
 ```
 
 The height of the surface, in pixels.
@@ -206,12 +208,12 @@ Which side of a text is at the position it's drawn at.
 textBaseline: "alphabetic" | "top" | "hanging" | "middle" | "ideographic" | "bottom"
 ```
 
-Which line of a text is at the position it's drawn at.
+Which line of a text is at the position it's drawn at. `"hanging"` and `"ideographic"` are drawn as `"alphabetic"`.
 
 ### width
 
 ```ts
-width: number
+readonly width: number
 ```
 
 The width of the surface, in pixels.
@@ -260,9 +262,9 @@ bezierCurveTo(cx1: number, cy1: number, cx2: number, cy2: number, x: number, y: 
 
 Adds a cubic curve to the path: its two control points, then where it ends.
 
-- `cx1`: CX1position
-- `cy1`: CY1position
-- `cx2`: CX2position
+- `cx1`, `cy1`: First control point
+- `cx2`, `cy2`: Second control point
+- `x`, `y`: Where the curve ends
 
 ### boxBorders()
 
@@ -318,12 +320,13 @@ breakText(text: string, maxWidth: number): {
   height: number
   /** The wrapped text lines */
   lines: string[]
-}
+} | null
 ```
 
 Wrap text over multiple lines based on a maximum width. A word that doesn't fit goes to the next line, which starts after a space, a dot, a comma or a dash; the spaces where a line breaks stay at the end of that line. A word wider than `maxWidth` has a line of its own. Joined, the lines are the text.
 
-- `maxWidth`: The maximal width where the text should fit in
+- `maxWidth`: The width the text has to fit in
+- Returns: null when the text is empty
 
 ```js
 var canvas = new Canvas(200, 200);
@@ -337,7 +340,7 @@ ctx.fillRect(0, 0, 200, 200);
 // Set the font size (this will impact breakText() computation)
 ctx.fontSize = 15;
 
-// Call breaktTxt to calculate how the text should spawn on multiple lines given a maximum width
+// Split the text into lines that fit in 200 points
 var text = ctx.breakText("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", 200);
 
 var lineOffset = (text.height / text.lines.length) + 5
@@ -354,14 +357,14 @@ for (var i = 0; i < text.lines.length; i++) {
 clearRect(x: number, y: number, width: number, height: number): void
 ```
 
-Clear a rectangle.
+Clears a rectangle.
 
 ```js
 var canvas = new Canvas(100, 100);
-    document.canvas.add(canvas);
-    var ctx = canvas.getContext('2d');
-    ctx.rect(10, 10, 80, 80);
-    ctx.clearRect( 40, 40, 20, 20 );
+document.canvas.add(canvas);
+var ctx = canvas.getContext("2d");
+ctx.fillRect(10, 10, 80, 80);
+ctx.clearRect(40, 40, 20, 20);
 ```
 
 See also: [`Canvas`](canvas.md)
@@ -372,7 +375,7 @@ See also: [`Canvas`](canvas.md)
 clip(): void
 ```
 
-Clip a region of any shape or size.
+Limits what is drawn next to the inside of the current path.
 
 ### closePath()
 
@@ -385,7 +388,7 @@ Close the path.
 ### createImageData()
 
 ```ts
-createImageData(x: number, y: number): ImageData
+createImageData(width: number, height: number): ImageData
 ```
 
 Makes an empty `ImageData`.
@@ -403,12 +406,12 @@ Makes a gradient along a line.
 ### createPattern()
 
 ```ts
-createPattern(image: Image, mode?: string): CanvasPattern
+createPattern(image: Image, mode: "repeat" | "no-repeat" | "repeat-x" | "repeat-y" | "repeat-mirror"): CanvasPattern
 ```
 
 Makes a pattern of an image.
 
-- `mode`: Pattern mode. Default: `repeat`
+- `mode`: How the image repeats. `"repeat-mirror"` flips every other copy
 
 ### createRadialGradient()
 
@@ -455,7 +458,7 @@ See also: [`Paragraph`](paragraph.md), [`Paragraph.layout()`](paragraph.md#layou
 ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void
 ```
 
-Adds an ellipse to the path. Only in an application that has the DOM.
+Adds an ellipse to the path.
 
 - `radiusX`: Horizontal radius
 - `radiusY`: Vertical radius
@@ -483,12 +486,12 @@ Fills a rectangle. With radii, its corners are round.
 ### fillText()
 
 ```ts
-fillText(text: string, x: number, y: number, maxWidth: number): void
+fillText(text: string, x: number, y: number, maxWidth?: number): void
 ```
 
 Draws a text in one font, without line breaks. For real text, see `drawParagraph()`.
 
-- `maxWidth`: Maximum width where the text must fit in.
+- `maxWidth`: Ignored: a long text isn't squeezed
 
 ### getImageData()
 
@@ -514,13 +517,13 @@ Get the dashes of what is stroked: the list given to `setLineDash` (twice, if it
 
 ```ts
 getPathBounds(): {
-  /** left size */
+  /** Left */
   left: number
-  /** right size */
+  /** Right */
   right: number
-  /** top size */
+  /** Top */
   top: number
-  /** bottom size */
+  /** Bottom */
   bottom: number
 }
 ```
@@ -540,10 +543,10 @@ Whether a point is in the current path, in pixels of the surface.
 ### iTransform()
 
 ```ts
-iTransform(scaleX: number, skewX: number, skewY: number, scaleY: number, translateX: number, translateY: number): void
+iTransform(scaleX: number, skewY: number, skewX: number, scaleY: number, translateX: number, translateY: number): void
 ```
 
-Transform a drawing.
+Applies the inverse of a transform: it undoes a `transform()` with the same arguments.
 
 ### lineTo()
 
@@ -590,10 +593,12 @@ Goes to a point without drawing a line.
 ### putImageData()
 
 ```ts
-putImageData(image: ImageData, width: number, height: number): void
+putImageData(image: ImageData, x: number, y: number): void
 ```
 
 Puts the image data (from a specified `ImageData` object) back onto the canvas.
+
+- `x`, `y`: Where its top left corner goes, in pixels of the surface. Transforms don't apply
 
 ### quadraticCurveTo()
 
@@ -617,7 +622,7 @@ Adds a rectangle to the path.
 resetTransform(): void
 ```
 
-Goes back to no transform. Only in an application that has the DOM: elsewhere, use `setTransform(1, 0, 0, 1, 0, 0)`.
+Removes every transform, as `setTransform(1, 0, 0, 1, 0, 0)` does.
 
 ### restore()
 
@@ -625,7 +630,7 @@ Goes back to no transform. Only in an application that has the DOM: elsewhere, u
 restore(): void
 ```
 
-Restore a drawing.
+Goes back to the last saved state.
 
 ### rotate()
 
@@ -633,7 +638,9 @@ Restore a drawing.
 rotate(angle: number): void
 ```
 
-Rotate the current drawing.
+Rotates what is drawn next.
+
+- `angle`: In radians
 
 ### roundRect()
 
@@ -651,7 +658,7 @@ Adds a rectangle with round corners to the path.
 save(): void
 ```
 
-Save a drawing.
+Saves the state of the context: its styles, its transform and its clip. What is drawn isn't saved.
 
 ### scale()
 
@@ -731,7 +738,7 @@ The same as `setShader()`, with a shader read from a file.
 ### setTransform()
 
 ```ts
-setTransform(scaleX: number, skewX: number, skewY: number, scaleY: number, translateX: number, translateY: number): void
+setTransform(scaleX: number, skewY: number, skewX: number, scaleY: number, translateX: number, translateY: number): void
 ```
 
 Replaces the transform.
@@ -744,7 +751,7 @@ setVertexOffset(vertex: number, x: number, y: number): void
 
 Moves a vertex of the 4 by 4 grid the canvas is drawn with, to deform it.
 
-- `x`: X y2yPosition
+- `x`, `y`: How far to move it
 
 ### stroke()
 
@@ -752,22 +759,22 @@ Moves a vertex of the 4 by 4 grid the canvas is drawn with, to deform it.
 stroke(): void
 ```
 
-Actually draw a path.
+Draws the outline of the path.
 
 ### strokeRect()
 
 ```ts
-strokeRect(x: number, y: number, width: number, height: number, rx: number, ry: number): void
+strokeRect(x: number, y: number, width: number, height: number, rx?: number, ry?: number): void
 ```
 
 Draws the outline of a rectangle.
 
 ```js
 var canvas = new Canvas(100, 100);
-    document.canvas.add(canvas);
-    var ctx = canvas.getContext('2d');
-    ctx.strokeRect(10, 10, 80, 80, 5, 5);
-    ctx.clearRect( 40, 40, 20, 20 );
+document.canvas.add(canvas);
+var ctx = canvas.getContext("2d");
+ctx.strokeRect(10, 10, 80, 80, 5, 5);
+ctx.clearRect(40, 40, 20, 20);
 ```
 
 See also: [`Canvas`](canvas.md)
@@ -775,17 +782,17 @@ See also: [`Canvas`](canvas.md)
 ### strokeText()
 
 ```ts
-strokeText(text: string, x: number, y: number, maxWidth: number): void
+strokeText(text: string, x: number, y: number, maxWidth?: number): void
 ```
 
 Draws the outline of a text.
 
-- `maxWidth`: Maximum width where the text must fit in.
+- `maxWidth`: Ignored: a long text isn't squeezed
 
 ### transform()
 
 ```ts
-transform(scaleX: number, skewX: number, skewY: number, scaleY: number, translateX: number, translateY: number, rotate?: number): void
+transform(scaleX: number, skewY: number, skewX: number, scaleY: number, translateX: number, translateY: number, rotate?: number): void
 ```
 
 Transform the current drawing.

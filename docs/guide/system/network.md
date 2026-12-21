@@ -94,7 +94,7 @@ server.ondisconnect = (client) => console.log("gone", client.ip);
 ```
 
 `listen([protocol])`: `"tcp"` (default), `"udp"` or `"tcp-lz4"`. It throws "Can't listen on socket" when the port
-is taken. There is no TLS server: `"ssl"` isn't accepted by `listen()`.
+is taken. There is no TLS server: `listen("ssl")` doesn't throw, but listens in plain TCP.
 
 The `client` objects are `SocketClientConnection`s: `ip`, `port`, `write(data)`, `disconnect()`,
 `sendFile(path)` (sends a file of the disk, by its system path, without reading it in JS). You can store your own
@@ -122,7 +122,7 @@ Set them before data arrives (before `connect()`/`listen()` is simplest).
 | `onconnect()` | client connected |
 | `onread(data)` / `onread(client, data)` | data received (client socket / server socket) |
 | `ondisconnect()` / `ondisconnect(client)` | connection closed, refused or failed |
-| `ondrain()` | client socket: what was queued has been sent |
+| `ondrain()` | client socket only: what was queued has been sent. A server has no event that says a client's queue is empty |
 | `onaccept(client)` | server: a new connection |
 | `onmessage(data, {ip, port})` | UDP: a datagram arrived |
 
@@ -184,7 +184,8 @@ The callback gets the `response` event or the `error` one: test `ev.error`.
 
 Given to the constructor (with a callback: they are the ones of the request it starts) or to
 `request(options)`. Each `request()` starts again from the URL of the constructor with the options it's given:
-nothing is kept from the request before, neither its `path` nor the server a redirection led to.
+no option is kept from the request before, neither its `path` nor the server a redirection led to. The callback is: a
+`request()` without one calls the last one given.
 
 | Option | Meaning |
 |---|---|
@@ -194,6 +195,7 @@ nothing is kept from the request before, neither its `path` nor the server a red
 | `data` | the body: a string (sent as UTF-8), an `ArrayBuffer`, a typed array or a `DataView` (their bytes), or any other object, sent as JSON with `Content-Type: application/json` unless you set one. Makes a GET or a HEAD a POST |
 | `timeout` | milliseconds without anything received before the request fails with the error 1; 15000 by default, 0 for no limit. It's about silence: a response that keeps coming isn't cut |
 | `eval` | `true` by default: the body is converted from its `Content-Type` (see below). `false`: the body is always a string |
+| `raw` | `true`: the body as an `ArrayBuffer`, whatever its `Content-Type` |
 | `followLocation` | `true` by default: follows the redirections (301, 302, 303, 307, 308) |
 | `maxRedirects` | 8 by default, for each request; more gives the error 6 |
 | `rejectUnauthorized` | `false` disables the verification of the certificate (see [TLS](#tls)) |
@@ -214,7 +216,7 @@ application (no `headers` nor `progress` event for it).
 |---|---|
 | `headers` | `statusCode`, `headers` (names in lower case; a header sent several times has its values joined with `", "`; the trailers of a chunked body aren't there) |
 | `progress` | `read` (bytes so far), `total` (`Content-Length`, 0 without it), `type` (`"string"` or `"binary"`), `data` (the new part: a string, cut between two characters, or an `ArrayBuffer`) |
-| `response` | `statusCode`, `headers`, `type`, `data` |
+| `response` | `statusCode`, `statusText`, `headers`, `type`, `data`, `url` and `redirected` |
 | `error` | `errorCode`, `error` (a description) |
 
 A status of 404 or 500 is a `response`, not an `error`. Interim responses (`100 Continue`, `103 Early Hints`)
@@ -359,6 +361,8 @@ ws.onclose = () => console.log("closed");
 This is not the WebSocket of the browsers: no `readyState`, no `onerror` (a refused connection or certificate
 calls `onclose` without `onopen`), no close code or reason, no `bufferedAmount`, no `binaryType` (binary frames
 are always `ArrayBuffer`s). **`send()` before `onopen` drops the message silently**: send from `onopen` on.
+A string is cut at its first `\0`: send an `ArrayBuffer` if the data can contain one. A typed array throws: send its
+`buffer`.
 
 ## WebSocketServer
 

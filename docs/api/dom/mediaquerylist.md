@@ -53,4 +53,4 @@ The old names of `addEventListener("change")` and `removeEventListener("change")
 addEventListener("change", (event: MediaQueryListEvent) => void)
 ```
 
-The window was resized, and the answer is another one. The event has `matches` and `media` too.
+The answer changed, because the window was resized or the system switched between light and dark. The event has `matches` and `media` too.

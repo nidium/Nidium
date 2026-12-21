@@ -95,7 +95,7 @@ its height to an empty paragraph. `options`:
 | `rtl` | `true`: written right to left (`"start"` is then the right) |
 | `wrap` | `true` (default): lines break at the width given to `layout()`. `false`: only at the line feeds of the text. |
 | `maxLines` | The lines after this one aren't made. |
-| `ellipsis` | What ends the last line when text was left out (with `maxLines`), e.g. `"…"`. |
+| `ellipsis` | What ends the last line when text was left out, e.g. `"…"`. Without `maxLines`, the text is cut to one line. |
 
 `text(string)`: a line feed (`\n`) ends a line; tabs are replaced by spaces.
 
@@ -247,7 +247,7 @@ Use `fillText()` for short labels in one font (numbers on a chart), a `Paragraph
 - A canvas measured by a paragraph is measured during the layout, for each width Yoga tries: one
   paragraph per measured canvas, no extra work on your side.
 - `drawParagraph()` records the text (cheap) on a canvas without surface; such a record isn't one shape,
-  so a translucent canvas with a paragraph is drawn in a layer ([Canvas and 2D](canvas.md)).
+  so a translucent canvas with a paragraph is drawn in a layer until it has been unchanged for 3 frames ([Canvas and 2D](canvas.md)).
 
 ## Pitfalls
 

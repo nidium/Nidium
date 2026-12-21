@@ -161,7 +161,7 @@ Where a caret is drawn before the character at an offset (after the last one, fo
 ### cluster()
 
 ```ts
-cluster(offset: number): number[]
+cluster(offset: number): number[] | null
 ```
 
 The character that has a code unit: what a caret doesn't go into, like a letter with its accents or an emoji made of several ones.

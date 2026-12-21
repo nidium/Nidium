@@ -130,7 +130,7 @@ openInput(options?: {
   noiseSuppression?: boolean
   /** Brings a voice to a steady level (false by default) */
   autoGainControl?: boolean
-}): AudioInput
+}): Promise<AudioInput>
 ```
 
 Opens a microphone.

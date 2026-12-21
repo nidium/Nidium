@@ -46,7 +46,7 @@ readonly length: number
 item(index: number): HTMLOptionElement | null
 ```
 
-Its options, as a live list.
+Its options, as a live list. The first option that isn't disabled is selected at first, unless another one has the `selected` attribute.
 
 ### add()
 
@@ -95,6 +95,16 @@ label: string
 ```
 
 What it shows: its text, or its `label` attribute.
+
+### value
+
+```ts
+value: string
+disabled: boolean
+readonly form: HTMLFormElement | null
+```
+
+`value` is its `value` attribute, or its text without one. `form` is the form of its `<select>`.
 
 ### index
 

@@ -190,6 +190,7 @@ to the NML file it writes.
 | `ctypes: … has no function named …` | Another name. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`. `nm -gU lib.dylib` lists the names |
 | `ctypes: the argument 1 of f() is not a pointer` | A pointer takes a typed array, an `ArrayBuffer`, a `DataView`, `null`, a pointer a function returned, and a string for a `char *` only |
 | `ctypes: f() takes 2 arguments` | All of them have to be given, and no more |
+| `ctypes: libffi isn't there` | On Linux: install the libffi package of the distribution |
 | A wrong number, or the application crashes | The declaration isn't the one of the function, a size is wrong, or a pointer isn't valid anymore |
 
 Numbers aren't checked: `2.5` given for an `int` is 2, and a number too big for its type wraps, as a cast of C does.

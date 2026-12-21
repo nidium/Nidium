@@ -60,7 +60,8 @@ What browsers take, nidium takes:
 What `generateKey()`, `importKey()`, `deriveKey()` and `unwrapKey()` give, with the properties of the web: `type`
 (`"secret"`, `"public"` or `"private"`), `extractable`, `algorithm` (`{ name: "HMAC", hash: { name: "SHA-256" },
 length: 512 }`, `{ name: "ECDSA", namedCurve: "P-256" }`, `{ name: "RSA-PSS", modulusLength: 2048, publicExponent,
-hash }`) and `usages`. A key can't be sent to a `Thread`.
+hash }`) and `usages`. A key can't be sent to a `Thread`: it arrives as an empty object. Send the exported key
+instead, or make the key in the thread.
 
 The bytes of a key are kept by nidium, out of reach of JavaScript: `exportKey()` gives them only when the key is
 extractable, and a key is only used for what its usages allow, whatever the code that runs next to it does (it may

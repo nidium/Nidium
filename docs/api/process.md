@@ -9,7 +9,7 @@ group: Essentials
 The process of the application.
 
 ```js
-console.log(JSON.stringify(process));
+console.log(process.argv[1], process.cwd());
 ```
 
 ## Properties
@@ -23,7 +23,7 @@ readonly argv: string[]
 The executable, the file it runs, then the arguments.
 
 ```js
-console.log(JSON.stringify(process));
+console.log(process.argv);    // /path/to/nidium,/path/to/index.nml
 ```
 
 ### env
@@ -88,7 +88,7 @@ setOwner(user: string | number, group?: string | number): void
 Runs the process as another user, and another group. Throws when it isn't allowed.
 
 - `user`: Its name or its number
-- `group`: Its name or its number
+- `group`: Its name or its number. Without it, the group of the process doesn't change
 
 ```js
 process.setOwner('daemon', 'www-data');
@@ -100,7 +100,7 @@ process.setOwner('daemon', 'www-data');
 cwd(): string
 ```
 
-The current directory.
+The directory of the application (the one its NML file is in), with a `/` at the end. It isn't the directory nidium was started from.
 
 - Returns: the current path
 

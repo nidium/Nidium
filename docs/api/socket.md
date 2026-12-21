@@ -11,7 +11,7 @@ An advanced non-blocking socket class.
 Nidium Socket API was designed to connect to:
 
 *  any host:port as a client
-* to listen to a port as a server to handle incomming client connections.
+* to listen to a port as a server to handle incoming client connections.
 
 The underlying system is powered by a powerful, non-blocking event-driven engine.
 
@@ -54,7 +54,7 @@ new Socket(host: string, port: number)
 
 Create a new Socket object ready for connecting or listening.
 
-- `host`: Hostname or ip-address. '0.0.0.0' as host means any host when used with 'listen()' (e.g. when the socket must be accessed from the Internet). If an name is given, the name is resolved asynchronously automatic.
+- `host`: Hostname or ip-address. '0.0.0.0' as host means any host when used with 'listen()' (e.g. when the socket must be accessed from the Internet). A name is resolved asynchronously.
 - `port`: Port number
 
 ```js
@@ -118,9 +118,9 @@ readline: boolean | number
 ```js
 var socket = new Socket("irc.libera.chat", 6667).connect();
 socket.readline = true;
-socket.onconnect = function(clientSocket) {
-    clientSocket.write("NICKNAME foo\n");
-    clientSocket.write("USER A A A A\n");
+socket.onconnect = function() {
+    this.write("NICK foo\n");
+    this.write("USER A A A A\n");
 }
 // if the server sends something like :
 // HELLO\nPING 123\nFOOBAR, the "onread" callback is called twice (once with HELLO and once with PING).
@@ -143,16 +143,16 @@ How long the connection can be silent before it's checked (TCP keep-alive), in s
 ### connect()
 
 ```ts
-connect(protocol?: "tcp" | "ssl" | "udp" | "tcp-lz4"): Socket
+connect(protocol?: "tcp" | "ssl" | "udp" | "tcp-lz4", localPort?: number, options?: { rejectUnauthorized?: boolean }): Socket
 ```
 
 Starts a client.
 
 Connect the socket to the tuple host and port that were specified in the constructor.
 
-- `mode`: Conncection mode. Allowed values are: 'tcp'|'udp'|'ssl'|'unix'|'tcp-lz4'. Default: `tcp`
-- `localport`: Local port to use
-- `options`: Options of the connection
+- `protocol`: `"ssl"` is TLS. Default: `tcp`
+- `localPort`: Local port to use
+- `options`: `rejectUnauthorized: false` accepts an invalid certificate, for tests
 - Returns: the socket, for chaining
 
 ```js
@@ -160,7 +160,7 @@ var client = new Socket("example.com", 80).connect();
 ```
 
 ```js
-var client = new Socket("google.com", 80).connect("ssl");
+var client = new Socket("example.com", 443).connect("ssl");
 ```
 
 See also: [`SocketClientConnection.disconnect()`](socketclientconnection.md#disconnect)
@@ -185,7 +185,7 @@ Starts a server.
 
 The server will listen to the host and port that were specified in the constructor.
 
-- `mode`: Connection mode. Allowed values are: 'tcp'|'udp'|'ssl'|'unix'|'tcp-lz4'. Default: `tcp`
+- `protocol`: Default: `tcp`. There is no TLS server: `"ssl"` doesn't throw, but listens in plain TCP
 - Returns: the socket, for chaining
 
 ```js
@@ -214,10 +214,9 @@ Send data from a socket server to a client via udp.
 ```js
 var s = new Socket("0.0.0.0", 8008).listen("udp");
 
-s.onaccept = function(clientSocket) {
-    clientSocket.sendTo( clientSocket.ip, clientSocket.port, "hello !\n");
-    clientSocket.disconnect();
-}
+s.onmessage = function(data, from) {
+    s.sendTo(from.ip, from.port, "hello !\n");
+};
 ```
 
 See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
@@ -228,10 +227,10 @@ See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 write(data: string | ArrayBuffer): number
 ```
 
-Write data.
+Write data. When the system buffer is full, the rest waits in memory: on a client socket, wait for `ondrain` before writing more.
 
 - `data`: Data to send
-- Returns: bytes written
+- Returns: 0 when the data was sent, a positive number when some of it had to be queued, -1 when the socket isn't connected
 
 See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 
@@ -260,20 +259,11 @@ onconnect = () => void
 
 Function to execute on a socket if client called connect and the connection has been established correctly.
 
-This method is called when a new client connects on a listening Socket.
-
-```js
-var socket = new Socket("0.0.0.0", 8002).listen();
-socket.onaccept = function(clientSocket) {
-    clientSocket.write("hello !\n");
-}
-```
-
 ```js
 var socket = new Socket("irc.libera.chat", 6667).connect();
-socket.onconnect = function( clientSocket ) {
-    clientSocket.write("NICKNAME foo\n");
-    clientSocket.write("USER A A A A\n");
+socket.onconnect = function() {
+    this.write("NICK foo\n");
+    this.write("USER A A A A\n");
 }
 ```
 
@@ -283,9 +273,7 @@ socket.onconnect = function( clientSocket ) {
 ondisconnect = (client?: SocketClientConnection) => void
 ```
 
-Function to execute on a socket upon the disconnect event.
-
-See also: [`SocketClientConnection.ondisconnect`](socketclientconnection.md#ondisconnect)
+Function to execute on a socket upon the disconnect event. A server gets the client that left; a client socket gets no argument.
 
 ### ondrain
 

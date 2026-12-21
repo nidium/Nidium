@@ -31,7 +31,7 @@ What a standard application gets for the keyboard focus, text input and forms: `
   there is none (unless `mousedown` was canceled).
 - The Tab key goes to the next element that can have it, in the order of the document (positive `tabindex`
   first, `tabindex="-1"` is skipped), Shift+Tab to the previous one; elements that aren't displayed are
-  skipped.
+  skipped. It selects the whole content of an `<input>`, and nothing in a `<textarea>`.
 - A `<label>` gives the focus to its control (and clicks it); `autofocus` gives it when the layout is ready.
 - Enter clicks a focused button or link; the space bar, when released, clicks a focused button, checkbox or
   radio button.
@@ -62,6 +62,9 @@ text: no arrows, no check of the value) are edited by the user.
   that has more than it shows.
 - The mouse: a press puts the caret, a drag selects, a double click selects a word, a triple click the line.
 
+On a phone, the attributes of the field choose its keyboard: `type`, `inputmode` (`numeric`, `decimal`, `email`...),
+`enterkeyhint` (`done`, `go`, `next`, `search`, `send`...), `autocapitalize` and `autocorrect`.
+
 Everything a field has is in [`HTMLInputElement`](../../api/dom/htmlinputelement.md), and what its events say in
 [`InputEvent`](../../api/dom/inputevent.md).
 
@@ -77,15 +80,19 @@ On macOS (Cmd is the command key):
 | Left, Right | a character; with Alt a word, with Cmd the start or end of the line |
 | Up, Down | a line (in a `<textarea>`); with Cmd the start or end of the text |
 | Home, End | the start or end of the line |
-| Backspace, Delete | a character; with Alt a word, with Cmd up to the start of the line |
+| Backspace, Delete | the character before or after the caret; with Alt a word, with Cmd everything up to the start (Backspace) or the end (Delete) of the line |
 | Shift + any of these | extends the selection |
 | Enter | a line break in a `<textarea>`; in an `<input>`: `change`, then the form is submitted |
 | Cmd+A, Cmd+C, Cmd+X, Cmd+V | select all, copy, cut, paste |
 | Cmd+Z, Cmd+Shift+Z | undo, redo |
 | Ctrl+A, Ctrl+E, Ctrl+B, Ctrl+F, Ctrl+P, Ctrl+N, Ctrl+D, Ctrl+H, Ctrl+K | the keys of the text fields of macOS |
 
-On Linux the same with Ctrl in place of Cmd and of Alt (Ctrl+Left moves by word, Ctrl+Home goes to the start of
-the text), and Ctrl+Y redoes.
+On Linux, Ctrl replaces Cmd for the clipboard, select all, undo and redo (Ctrl+Y also redoes), and it replaces Alt to
+move or delete by word. Home and End go to the start and the end of the line, Ctrl+Home and Ctrl+End to the start and
+the end of the text. The last row of the table is for macOS only.
+
+Enter in an `<input>` clicks the submit button of the form, if there is one. When that button is disabled, nothing is
+submitted.
 
 A `keydown` listener that calls `preventDefault()` stops the key from doing any of this.
 

@@ -24,7 +24,7 @@ http.onrequest = function(request, response) {
 
 ```ts
 new HTTPServer(ip: string, port: number, options?: {
-  /** Allows multiple HTTPServer to bind to the same port,. Default: false */
+  /** Allows multiple HTTPServer to bind to the same port. Default: false */
   reusePort?: boolean
   /**
    * The body of a request (`request.data`) is an `ArrayBuffer` instead of a string. Default:

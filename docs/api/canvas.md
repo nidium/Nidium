@@ -296,7 +296,7 @@ canvas.height = 150;
 ### id
 
 ```ts
-id: string
+id: string | null
 ```
 
 A name, for `document.getCanvasById()`.
@@ -341,7 +341,7 @@ How the children share the room of their line.
 readonly layoutHeight: number
 ```
 
-The height the last layout gave to the canvas, as `getDimensions()` says, without making an object.
+The height the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
 
 ### layoutLeft
 
@@ -349,7 +349,7 @@ The height the last layout gave to the canvas, as `getDimensions()` says, withou
 readonly layoutLeft: number
 ```
 
-The left in the parent the last layout gave to the canvas, as `getDimensions()` says, without making an object.
+The left in the parent the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
 
 ### layoutTop
 
@@ -357,7 +357,7 @@ The left in the parent the last layout gave to the canvas, as `getDimensions()` 
 readonly layoutTop: number
 ```
 
-The top in the parent the last layout gave to the canvas, as `getDimensions()` says, without making an object.
+The top in the parent the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
 
 ### layoutWidth
 
@@ -365,7 +365,7 @@ The top in the parent the last layout gave to the canvas, as `getDimensions()` s
 readonly layoutWidth: number
 ```
 
-The width the last layout gave to the canvas, as `getDimensions()` says, without making an object.
+The width the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
 
 ### left
 
@@ -637,7 +637,7 @@ document.canvas.add(canvas)
 ctx.fillStyle = "red";
 ctx.fillRect(0, 0, 100, 100);
 canvas.left = 100;
-document.canvas.offsetLeft = 10;
+document.canvas.scrollLeft = 10;
 ```
 
 ### scrollTop
@@ -655,7 +655,7 @@ document.canvas.add(canvas)
 ctx.fillStyle = "red";
 ctx.fillRect(0, 0, 100, 100);
 canvas.top = 100;
-document.canvas.offsetTop = 10;
+document.canvas.scrollTop = 10;
 ```
 
 ### top
@@ -716,7 +716,7 @@ add(child: Canvas): void
 
 Add a canvas onto another canvas.
 
-If a canvas is already attached to a parent, it will change it's parent.
+If a canvas is already attached to a parent, it moves to the new one.
 
 - `child`: Canvas instance to add to this instance.
 
@@ -921,7 +921,7 @@ If the canvas has no parent, null is returned.
 
 ```js
 var canvas = new Canvas(200, 100);
-    var parent = canvas.getParent();
+var parent = canvas.getParent();
 ```
 
 ### getPrevSibling()
@@ -934,9 +934,9 @@ Find the previous sibling of a canvas object.
 
 ```js
 var canvas1 = new Canvas(200, 100);
-    var canvas2 = new Canvas(200, 100);
-    var canvas3 = new Canvas(200, 100);
-    document.canvas.add(canvas1);
+var canvas2 = new Canvas(200, 100);
+var canvas3 = new Canvas(200, 100);
+document.canvas.add(canvas1);
 document.canvas.add(canvas2);
 document.canvas.add(canvas3);
 var prev = canvas2.getPrevSibling(); // returns canvas1
@@ -947,13 +947,13 @@ var nothing = canvas1.getPrevSibling(); // returns null
 
 ```ts
 getVisibleRect(): {
-  /** left size */
+  /** Left */
   left: number
-  /** top size */
+  /** Top */
   top: number
-  /** width size */
+  /** Width */
   width: number
-  /** height size */
+  /** Height */
   height: number
 }
 ```
@@ -966,7 +966,7 @@ The part of the canvas that isn't clipped by its parents, in the window.
 hide(): void
 ```
 
-Hides a canvas and all it's children.
+Hides a canvas and all its children.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -1068,7 +1068,7 @@ canvas2.sendToBack();
 ### setBox()
 
 ```ts
-setBox(style: BoxStyle, paragraph?: Paragraph): void
+setBox(style: BoxStyle | null, paragraph?: Paragraph): void
 ```
 
 The canvas is a box of CSS: it paints a style, and a text inside its paddings and its borders (the ones of its layout), each time it has to. It has no 2D context and no `paint` event.
@@ -1329,15 +1329,13 @@ See also: [`Image.src`](image.md#src)
 ```ts
 addEventListener("change", (obj: {
   /** Name of the property being changed */
-  property: string
-  /** Value of the property being changed */
-  value: string | number | boolean
+  property: "contentWidth" | "contentHeight"
+  /** Its new value, in points */
+  value: number
 }) => void)
 ```
 
-Callback for change events.
-
-Change event are fired when the size of the canvas is updated.
+Event fired when the size of what the canvas contains changes: `innerWidth` (`"contentWidth"`) or `innerHeight` (`"contentHeight"`). For the size of the canvas itself, see `resize`.
 
 ### contextlost
 
@@ -1396,10 +1394,23 @@ Event fired when the mouse is clicked twice over the canvas.
 ### drag
 
 ```ts
-addEventListener("drag", () => void)
+addEventListener("drag", (event: {
+  /** Horizontal cursor position */
+  x: number
+  /** Vertical cursor position */
+  y: number
+  /** How far the mouse moved horizontally */
+  xrel: number
+  /** How far the mouse moved vertically */
+  yrel: number
+  /** The canvas under the mouse */
+  target: Canvas
+  /** The canvas that is dragged */
+  source: Canvas
+}) => void)
 ```
 
-Event fired on the canvas the button was pressed on, while the mouse moves with the button held.
+Event fired on the canvas the button was pressed on, while the mouse moves with the button held. It also has the other fields of `mousemove` (`layerX`, `shiftKey`...).
 
 ### dragend
 
@@ -1446,9 +1457,9 @@ addEventListener("dragover", (event: {
   clientX: number
   /** The same as `y` */
   clientY: number
-  /** Horizontal cursor position relative to the canvas */
+  /** Horizontal cursor position relative to the canvas that is dragged (`source`) */
   layerX: number
-  /** Vertical cursor position relative to the canvas */
+  /** Vertical cursor position relative to the canvas that is dragged (`source`) */
   layerY: number
   /** Shift is held */
   shiftKey: boolean
@@ -1462,6 +1473,10 @@ addEventListener("dragover", (event: {
   source: Canvas
   /** Target canvas for this event */
   target: Canvas
+  /** How far the mouse moved horizontally */
+  xrel: number
+  /** How far the mouse moved vertically */
+  yrel: number
 }) => void)
 ```
 
@@ -1532,8 +1547,7 @@ addEventListener("drop", (event: {
 }) => void)
 ```
 
-Event fired when a canvas has been dragged over a target canvas.
- This event is fired on the targeted canvas.
+Event fired on a canvas when another one is dropped on it.
 
 ### load
 
@@ -1549,7 +1563,7 @@ Event fired the first time the canvas is displayed.
 addEventListener("mount", () => void)
 ```
 
-Event fired when `add()` puts the canvas in a parent.
+Event fired when the canvas is put at the end of a parent (`add()`, `addToRootCanvas()`...), or moved by `bringToFront()` or `sendToBack()`. Inserting it between two siblings doesn't fire it.
 
 ### mousedown
 
@@ -1577,6 +1591,12 @@ addEventListener("mousedown", (event: {
   metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
+  /** The button: 1 left, 2 middle, 3 right */
+  which: number
+  /** True when a finger made it, not the mouse */
+  touch?: boolean
+  /** True when the system took the press back */
+  cancelled?: boolean
 }) => void)
 ```
 
@@ -1643,6 +1663,12 @@ addEventListener("mouseup", (event: {
   metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
+  /** The button: 1 left, 2 middle, 3 right */
+  which: number
+  /** True when a finger made it, not the mouse */
+  touch?: boolean
+  /** True when the system took the press back */
+  cancelled?: boolean
 }) => void)
 ```
 
@@ -1674,6 +1700,10 @@ addEventListener("mousewheel", (event: {
   metaKey: boolean
   /** `Canvas` where the event is taking place */
   target: Canvas
+  /** How far to scroll horizontally, in points: it may have decimals */
+  xrel: number
+  /** How far to scroll vertically, in points: it may have decimals */
+  yrel: number
 }) => void)
 ```
 
@@ -1694,6 +1724,14 @@ addEventListener("resize", () => void)
 ```
 
 Event fired when the layout gave another size to the canvas.
+
+### webglcontextlost
+
+```ts
+addEventListener("webglcontextlost" | "webglcontextrestored", (event: any) => void)
+```
+
+The WebGL context of the canvas was lost, or is back. Call `preventDefault()` on the first one, or it can't come back. See [Lost contexts](../guide/graphics/webgl.md#lost-contexts).
 
 ### scroll
 
@@ -1716,7 +1754,7 @@ addEventListener("scroll", (event: {
 }) => void)
 ```
 
-Event fired before a canvas that is scrollable is scrolled by the wheel or the trackpad. `preventDefault()` cancels the scroll.
+Event fired before a canvas that is scrollable is scrolled by the wheel or the trackpad. `preventDefault()` cancels the scroll. `velocityX` and `velocityY` are always 0 for a wheel or a trackpad.
 
 ## Internal
 
@@ -1726,7 +1764,7 @@ Event fired before a canvas that is scrollable is scrolled by the wheel or the t
 readonly __fixed: boolean
 ```
 
-Findout if there is a fixed ancestor.
+Whether there is a fixed ancestor.
 
 ### \_\_left
 
@@ -1742,7 +1780,7 @@ Get the calculated value for the left property of the canvas.
 readonly __outofbound: boolean
 ```
 
-Findout if the canvas is out of bound.
+Whether the canvas is out of bounds.
 
 ### \_\_top
 
@@ -1758,4 +1796,4 @@ Get the calculated value for the top property of the canvas.
 readonly __visible: boolean
 ```
 
-Findout if the canvas will be displayed.
+Whether the canvas will be displayed.

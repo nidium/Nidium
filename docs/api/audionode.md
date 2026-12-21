@@ -8,7 +8,7 @@ group: Audio and video
 
 AudioNode class.
 
-An `AudioNode` can be either a source a processor or a target.
+An `AudioNode` can be a source, a processor or a target.
 
 * A source delivers a stream, which can be decoded and played (MP3, AAC, Ogg, FLAC, WAV...).
 * A processor can change the stream of data (gain, reverb, delay, ...).
@@ -16,7 +16,7 @@ An `AudioNode` can be either a source a processor or a target.
 
 ```js
 var dsp = Audio.getContext();
-var source  = dsp.createNode("source", 2, 2);   // Source node
+var source  = dsp.createNode("source", 0, 2);   // Source node
 var delay   = dsp.createNode("delay", 2, 2);    // Processor node
 var custom  = dsp.createNode("custom", 2, 2);   // Processor node
 var target  = dsp.createNode("target", 2, 0);   // Target node
@@ -54,11 +54,11 @@ custom.assignSetter(function(key, value) {
     }
 });
 
-// Variable passed to the node using set() are available on the node instance
+// Values passed with set() are read with this.get()
 custom.assignProcessor(function(frame, scope) {
-    this.foo; // 15
-    this.data.theAnswer // 42
-    this.data.name // Hello world
+    this.get("foo"); // 15
+    this.get("data").theAnswer; // 42
+    this.get("data").name; // Hello world
 });
 ```
 
@@ -103,10 +103,12 @@ The tags of the file.
 ```js
 var dsp = Audio.getContext();
 var src = dsp.createNode("source", 0, 2);
+src.onready = () => {
+    for (const k in src.metadata) {
+        console.log("Metadata: " + k + "=" + src.metadata[k]);
+    }
+};
 src.open("path/to/file.mp3");
-        for (var k in src.metadata) {
-    console.log("Metadata : " + k + "=" + src.metadata[k]);
-}
 ```
 
 ### output
@@ -132,9 +134,10 @@ The current position in the AudioNode in seconds.
 ```js
 var dsp = Audio.getContext();
 var src = dsp.createNode("source", 0, 2);
+src.onready = () => {
+    src.position += 5; // seek 5 seconds forwards
+};
 src.open("path/to/file.mp3");
-        console.log(src.position); // display the current position in the source
-src.position += 5; // seek 5 seconds forwards
 ```
 
 ## Methods
@@ -171,7 +174,7 @@ Assign to the node a function to be called when the node needs to process audio 
 
 `frame` and its arrays are the same objects from one call to the next (nothing is allocated for a block): copy what you keep after the call. An array of `data` replaced by the processor is the node's again at the next call.
 
-This can be used to fill the audio buffers of the node to generate sound. This callback runs is another thread than the main nidium UI. If you need to pass Variables you must explicitly set them with `AudioNode.set`.
+This can be used to fill the audio buffers of the node to generate sound. This callback runs in another thread than the main nidium UI. If you need to pass Variables you must explicitly set them with `AudioNode.set`.
 
 - `processor`: Callback function for generating sound
   - `frame`: An object with audio buffers
@@ -205,6 +208,10 @@ var target = dsp.createNode("target", 2, 0);
 dsp.connect(source.output[0], target.input[0]);
 dsp.connect(source.output[1], target.input[1]);
 
+source.assignInit(function(scope) {
+    this.coef = 1;
+});
+
 source.assignProcessor(function(frames, scope) {
     this.send("processing");
     for (var i = 0; i < frames.data.length; i++) {
@@ -215,11 +222,8 @@ source.assignProcessor(function(frames, scope) {
     }
 });
 
-source.assignInit(function(frames, scope) {
-    this.coef = 1;
-});
-
 source.assignSetter(function(key, value) {
+    this[key] = value;
     console.log("Setting " + key + " to " + value);
 });
 
@@ -253,7 +257,7 @@ assignSetter(callback: (key: string, value: any, scope: object) => void): void
 ```
 
 Assign a function to the node called when a variable has been set on the node with `AudioNode.set`.
-This is very usefull if you need to do some extra processing on the variable being set.
+This is useful if you need to do some extra processing on the variable being set.
 
 - `callback`: Function to execute when a variable is set on the `AudioNode`
   - `key`: The key name
@@ -358,7 +362,7 @@ See also: [`Audio`](audio.md)
 ### open()
 
 ```ts
-open(src: string): void
+open(src: string | ArrayBuffer): void
 ```
 
 Opens an audio file. You can use any stream supported by Nidium.
@@ -366,7 +370,7 @@ Opens an audio file. You can use any stream supported by Nidium.
 Supported audio formats: MP3, AAC (alone or in MP4/M4A), Vorbis and Opus (in Ogg or WebM), FLAC, ALAC, AC-3, WAV and AIFF.
 >This method is only available on source node.
 
-- `src`: The file or stream to open
+- `src`: The file or stream to open. An `ArrayBuffer` holds the whole file, and is detached
 
 See also: [`Audio`](audio.md)
 
@@ -376,8 +380,8 @@ See also: [`Audio`](audio.md)
 pause(): void
 ```
 
-Pause playback.
->This method is only available on source node.
+Pauses playback.
+>Only on `source` and `custom-source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -387,8 +391,8 @@ See also: [`Audio`](audio.md)
 play(): void
 ```
 
-Start playback.
->This method is only available on source node.
+Starts playback.
+>Only on `source` and `custom-source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -410,14 +414,15 @@ See also: [`Audio`](audio.md)
 
 ```ts
 set(key: string, value: any): void
+set(values: Record<string, any>): void
 ```
 
 Set a value on an `AudioNode` from the main thread.
 
 For native processor node an error will be thrown if the name of the property is unknown.
-If the value has been set correctly, the function that was defined with `assigneSetter` will be called.
+If the value has been set correctly, the function that was defined with `assignSetter` will be called.
 Variables passed to custom nodes are *copied* to the audio context. Audio context runs in a different thread.
-Variables can then be accessed on the node from inside the audio thread using `this[key]|.
+On the audio thread, read them with `this.get(key)`.
 
 - `value`: Value belonging to Key
 
@@ -459,10 +464,10 @@ custom.assignSetter(function(key, value) {
     }
 });
 custom.assignProcessor(function(frame, scope) {
-    // Variable passed to the node using set() are available on the node instance
-    this.foo; // 15
-    this.data.theAnswer // 42
-    this.data.name // Hello world
+    // Values passed with set() are read with this.get()
+    this.get("foo"); // 15
+    this.get("data").theAnswer; // 42
+    this.get("data").name; // Hello world
 });
 ```
 
@@ -474,8 +479,8 @@ See also: [`Audio`](audio.md)
 stop(): void
 ```
 
-Stop playback.
->This method is only available on source node.
+Stops playback.
+>Only on `source` and `custom-source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -501,7 +506,7 @@ var dsp = Audio.getContext();
 var node = dsp.createNode("source", 0, 2);
 node.open("test.wav");
 node.addEventListener("buffering", function(ev) {
-    console.log("Buffering : " + ev.bufferedByes + "/" + ev.filesize + " starting at " + ev.startByte);
+    console.log("Buffering : " + ev.bufferedBytes + "/" + ev.filesize + " starting at " + ev.startByte);
 });
 ```
 
@@ -518,8 +523,8 @@ Event fired when the source reached the end of the file.
 ```ts
 addEventListener("error", (event: {
   /** The error code */
-  code: number
-  /** Description of the errorcode */
+  errorCode: number
+  /** Description of the error */
   error: string
 }) => void)
 ```
@@ -531,7 +536,7 @@ var dsp = Audio.getContext();
 var node = dsp.createNode("source", 0, 2);
 node.open("invalid_file.wav");
 node.addEventListener("error", function(ev) {
-    console.log("Error : " + ev.error + ". Code=" + ev.code);
+    console.log("Error : " + ev.error + ". Code=" + ev.errorCode);
 });
 ```
 
@@ -603,17 +608,25 @@ node.addEventListener("seek", function() {
 });
 ```
 
-## On the audio thread
-
-The global object for the audio thread. This thread is seperated from the UI/Network thread. This object is shared between all the `AudioNode` you can use it to share variables between the nodes.
-
-### console()
+### stop
 
 ```ts
-console(): void
+addEventListener("stop", () => void)
 ```
 
-Expose the console object on the Audio thread.
+Event fired after `stop()`.
+
+## On the audio thread
+
+The global object for the audio thread. This thread is separated from the UI/Network thread. This object is shared between all the `AudioNode` you can use it to share variables between the nodes.
+
+### console
+
+```ts
+console: Console
+```
+
+The console, on the audio thread.
 
 ```js
 var dsp = Audio.getContext();

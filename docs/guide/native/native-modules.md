@@ -96,7 +96,7 @@ which: `Native modules linked into nidium : nidium-module-greeter`.
 `nidium_module(<name> SOURCES <files> [LIBRARIES <libraries>])`:
 
 - `<name>` is the name of the target, `nidium-module-<name>`. Give it the name of the module.
-- `SOURCES`: C++ or Objective-C++ (`.mm`, for the frameworks of Apple).
+- `SOURCES`: C, C++ or Objective-C++ files (`.mm`, for Apple's frameworks).
 - `LIBRARIES`: what the module calls, static libraries, frameworks (`"-framework Security"`), and the targets of
   `nidium_cargo_library()`.
 
@@ -105,7 +105,6 @@ this: the modules in its `native/` directory are linked into it. `examples/nativ
 is one to start from: C++ that calls a function of C and one of Rust.
 
 It needs CMake 3.27 or later. A name linked twice keeps the first module and says so when the application starts.
-Modules are linked into the frontend and the application of iOS, not into nidium-server.
 
 ## Calling it
 

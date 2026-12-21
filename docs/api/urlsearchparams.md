@@ -8,7 +8,7 @@ group: Essentials
 
 The parameters of a query string (`a=1&b=2`), as on the web.
 
-Methods: `append(name, value)`, `set(name, value)`, `get(name)`, `getAll(name)`, `has(name)`, `delete(name)`, `sort()`, `forEach(callback)`, `keys()`, `values()`, `entries()`, `toString()`, and the `size` property. The object can be iterated: each item is a `[name, value]` pair.
+Methods: `append(name, value)`, `set(name, value)`, `get(name)`, `getAll(name)`, `has(name, value?)`, `delete(name, value?)`, `sort()`, `forEach(callback)`, `keys()`, `values()`, `entries()`, `toString()`, and the `size` property. The object can be iterated: each item is a `[name, value]` pair.
 
 ```js
 var params = new URLSearchParams("q=nidium&lang=en");
