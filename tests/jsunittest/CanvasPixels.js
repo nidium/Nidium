@@ -166,7 +166,17 @@ Tests.register("Canvas2D shadows (units, and a transformation)", function() {
     assertPixel(ctx, 85, 20, TRANSPARENT, "after the shadow");
 });
 
-Tests.register("Canvas2D drawImage (Canvas)", function() {
+Tests.register("Canvas2D font of another system", function() {
+    var ctx = create();
+
+    // Columns stay aligned with a monospaced font the system doesn't have
+    ["Consolas", "DejaVu Sans Mono", "Fira Code"].forEach(function(family) {
+        ctx.font = "20px " + family;
+        Assert(Math.abs(ctx.measureText("iiiiiiii").width - ctx.measureText("MMMMMMMM").width) < 0.5, family);
+    });
+});
+
+Tests.register("Canvas2D drawImage (Canvas, its units)", function() {
     var canvas = new Canvas(40, 40), source = canvas.getContext("2d"), ctx = create();
 
     source.fillStyle = "red";

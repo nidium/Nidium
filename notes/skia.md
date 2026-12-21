@@ -178,6 +178,10 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   loads when the first paragraph is made (`libicuuc.so`, or the library of a version, and the symbols with
   their suffix). The headers are the ones that come with V8, for the types only. Nothing is linked to the system's, so the two never mix.
 
+A name the system doesn't have gives the default font of CoreText, Helvetica. For a monospaced one of another system
+(`IsMonospaceName()`: Consolas, DejaVu Sans Mono, Fira Code) `setFontType()` takes Menlo, so that columns stay
+aligned; fontconfig finds one of the same kind by itself.
+
 ## Paths, strokes, state
 
 - Big paths are drawn by the CPU (0.2ms each) unless the surface supports multisampling, which needs ~40 bytes per pixel. Every

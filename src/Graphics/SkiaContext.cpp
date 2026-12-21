@@ -2029,6 +2029,18 @@ void SkiaContext::setFontStyle(const char *style)
     FONT->setSkewX(strcasestr(style, "italic") ? m_FontSkew : 0);
 }
 
+#ifdef __APPLE__
+/*
+    A font of another system (Consolas, DejaVu Sans Mono) : CoreText gives
+    Helvetica for what it doesn't have, where the columns of a code aren't
+    aligned anymore. fontconfig finds one of the same kind by itself.
+*/
+static bool IsMonospaceName(const char *name)
+{
+    return strcasestr(name, "mono") || strcasestr(name, "consol") || strcasestr(name, "code");
+}
+#endif
+
 void SkiaContext::setFontType(const char *str, JSDocument *doc)
 {
     sk_sp<SkTypeface> tf;
@@ -2050,8 +2062,15 @@ void SkiaContext::setFontType(const char *str, JSDocument *doc)
         if (found != systemFonts.end()) {
             tf = found->second;
         } else {
-            /* Returns the default font when there is no font named |str| */
-            tf = GetFontMgr()->legacyMakeTypeface(str, SkFontStyle());
+            const char *name = str;
+
+#ifdef __APPLE__
+            if (IsMonospaceName(str) && !GetFontMgr()->matchFamilyStyle(str, SkFontStyle())) {
+                name = "Menlo";
+            }
+#endif
+            /* Returns the default font when there is no font of this name */
+            tf = GetFontMgr()->legacyMakeTypeface(name, SkFontStyle());
 
             if (systemFonts.size() >= 256) {
                 systemFonts.clear();
