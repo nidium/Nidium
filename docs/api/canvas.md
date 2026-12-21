@@ -958,7 +958,7 @@ getVisibleRect(): {
 }
 ```
 
-The part of the canvas that isn't clipped by its parents, in the window.
+The part of the canvas that isn't clipped by its parents, in the window, as the last layout placed it. Its size is 0 when nothing of it is visible.
 
 ### hide()
 

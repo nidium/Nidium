@@ -11,6 +11,8 @@
 #include <string.h>
 #include <strings.h>
 
+#include <yoga/node/Node.h>
+
 #include "Graphics/SkiaContext.h"
 #include "Graphics/Canvas3DContext.h"
 #include "Graphics/CanvasHandler.h"
@@ -2032,12 +2034,19 @@ bool JSCanvas::JSSetter_alignContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
 */
 static bool GetYogaGap(YGNodeRef node, YGGutter gutter, JSRval vp)
 {
-    float val = YGNodeStyleGetGap(node, gutter);
+    /* Not YGNodeStyleGetGap() : it gives the number without its unit */
+    const YGValue val = static_cast<YGValue>(
+        facebook::yoga::resolveRef(node)->style().gap(facebook::yoga::scopedEnum(gutter)));
 
-    if (isnan(val)) {
+    if (val.unit == YGUnitPercent) {
+        char str[32];
+
+        snprintf(str, sizeof(str), "%g%%", val.value);
+        vp.setString(JSUtils::NewString(v8::Isolate::GetCurrent(), str));
+    } else if (val.unit != YGUnitPoint || isnan(val.value)) {
         vp.setUndefined();
     } else {
-        vp.setNumber(val);
+        vp.setNumber(val.value);
     }
 
     return true;

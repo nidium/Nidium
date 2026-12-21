@@ -1450,7 +1450,8 @@ bool Canvas2DContext::JSGetter_fillStyle(v8::Isolate *cx,
     ret      = getCurrentState()->m_CurrentShader;
     curColor = m_Skia->getFillColor();
 
-    if (ret->IsUndefined()) {
+    /* Empty when it's a color */
+    if (ret.IsEmpty() || ret->IsUndefined()) {
         char rgba_str[64];
 
         SkiaContext::GetStringColor(curColor, rgba_str);
@@ -1472,7 +1473,8 @@ bool Canvas2DContext::JSGetter_strokeStyle(v8::Isolate *cx,
     ret      = getCurrentState()->m_CurrentStrokeShader;
     curColor = m_Skia->getStrokeColor();
 
-    if (ret->IsUndefined()) {
+    /* Empty when it's a color */
+    if (ret.IsEmpty() || ret->IsUndefined()) {
         char rgba_str[64];
 
         SkiaContext::GetStringColor(curColor, rgba_str);

@@ -643,6 +643,7 @@ public:
         return m_PaintListened;
     }
     bool isOutOfBound();
+    Rect getPlacedRect();
     Rect getViewport();
     Rect getVisibleRect();
 

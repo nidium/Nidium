@@ -1173,74 +1173,85 @@ void CanvasHandler::setWindowDrag(WindowDrag drag)
     m_NidiumContext->requestFrame();
 }
 
+/*
+    Where the last layout put it in the window, and its size : what was asked
+    for a size can be a percentage, or nothing
+*/
+Rect CanvasHandler::getPlacedRect()
+{
+    const float left = this->getPropLeftAbsolute(),
+                top  = this->getPropTopAbsolute(),
+                width  = p_Width.getCachedValue(),
+                height = p_Height.getCachedValue();
+
+    Rect rect;
+
+    /* NaN before the first layout */
+    rect.m_fLeft   = isnan(left) ? 0 : left;
+    rect.m_fTop    = isnan(top) ? 0 : top;
+    rect.m_fRight  = rect.m_fLeft + (isnan(width) ? 0 : width);
+    rect.m_fBottom = rect.m_fTop + (isnan(height) ? 0 : height);
+
+    return rect;
+}
+
 bool CanvasHandler::isOutOfBound()
 {
-    if (!m_Parent) {
-        return false;
-    }
-
-    CanvasHandler *cur;
-
-    for (cur = m_Parent; cur != NULL; cur = cur->m_Parent) {
+    for (CanvasHandler *cur = m_Parent; cur != NULL; cur = cur->m_Parent) {
         if (!cur->m_Overflow) {
+            const Rect rect = this->getPlacedRect(), clip = cur->getPlacedRect();
 
-            cur->computeAbsolutePosition();
-            this->computeAbsolutePosition();
-
-            return (
-                this->getPropLeftAbsolute() + getPropWidth() <= cur->getPropLeftAbsolute()
-                || this->getPropTopAbsolute() + getPropHeight() <= cur->getPropTopAbsolute()
-                || this->getPropLeftAbsolute() >= cur->getPropLeftAbsolute() + cur->getPropWidth()
-                || this->getPropTopAbsolute() >= cur->getPropTopAbsolute() + cur->getPropHeight());
+            return rect.m_fRight <= clip.m_fLeft || rect.m_fBottom <= clip.m_fTop
+                   || rect.m_fLeft >= clip.m_fRight || rect.m_fTop >= clip.m_fBottom;
         }
     }
 
     return false;
 }
 
+/* The part of |rect| that is in |clip| : empty, and inside of it, when there is none */
+static Rect clipRect(const Rect &rect, const Rect &clip)
+{
+    Rect ret;
+
+    ret.m_fLeft   = nidium_clamp(rect.m_fLeft, clip.m_fLeft, clip.m_fRight);
+    ret.m_fTop    = nidium_clamp(rect.m_fTop, clip.m_fTop, clip.m_fBottom);
+    ret.m_fRight  = nidium_clamp(rect.m_fRight, ret.m_fLeft, clip.m_fRight);
+    ret.m_fBottom = nidium_clamp(rect.m_fBottom, ret.m_fTop, clip.m_fBottom);
+
+    return ret;
+}
+
+/* What its parents let it show : the window, and the ones that clip */
 Rect CanvasHandler::getViewport()
 {
-    CanvasHandler *cur = NULL;
-
-    for (cur = m_Parent; cur != NULL; cur = cur->m_Parent) {
-        if (!cur->m_Parent) break;
+    for (CanvasHandler *cur = m_Parent; cur != NULL; cur = cur->m_Parent) {
+        if (!cur->m_Parent) {
+            return cur->getPlacedRect();
+        }
 
         if (!cur->m_Overflow) {
-
-            cur->computeAbsolutePosition();
-
-            Rect rect = { cur->getPropLeftAbsolute(), cur->getPropTopAbsolute(),
-                          cur->getPropTopAbsolute() + cur->getPropHeight(),
-                          cur->getPropLeftAbsolute() + cur->getPropWidth() };
-
-            Rect prect = m_Parent->getViewport();
-
-            rect.intersect(prect.m_fLeft, prect.m_fTop, prect.m_fRight,
-                           prect.m_fBottom);
-
-            return rect;
+            return clipRect(cur->getPlacedRect(), cur->getViewport());
         }
     }
-    if (!cur) cur = this;
 
-    return { cur->getPropLeftAbsolute(), cur->getPropTopAbsolute(),
-             cur->getPropTopAbsolute() + cur->getPropHeight(),
-             cur->getPropLeftAbsolute() + cur->getPropWidth() };
+    return this->getPlacedRect();
 }
 
 Rect CanvasHandler::getVisibleRect()
 {
-    Rect vp = this->getViewport();
-    this->computeAbsolutePosition();
+    CanvasHandler *top = this;
 
-    return {
-        .m_fLeft
-        = nidium_min(nidium_max(this->getPropLeftAbsolute(), vp.m_fLeft), vp.m_fRight),
-        .m_fTop
-        = nidium_min(nidium_max(this->getPropTopAbsolute(), vp.m_fTop), vp.m_fBottom),
-        .m_fBottom = nidium_min(this->getPropTopAbsolute() + getPropHeight(), vp.m_fBottom),
-        .m_fRight  = nidium_min(this->getPropLeftAbsolute() + getPropWidth(), vp.m_fRight)
-    };
+    while (top->m_Parent) {
+        top = top->m_Parent;
+    }
+
+    if (top != m_NidiumContext->getRootHandler()) {
+        /* Not in the window */
+        return { 0, 0, 0, 0 };
+    }
+
+    return clipRect(this->getPlacedRect(), this->getViewport());
 }
 
 bool CanvasHandler::isHidden() const

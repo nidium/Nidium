@@ -3811,3 +3811,24 @@ Tests.registerAsync("document.toDataArray", function(next) {
 }, 2000);
 
 })();
+
+// Reading one that held a color crashed
+Tests.register("Context2D : fillStyle and strokeStyle are read back", function() {
+    var ctx = new Canvas(10, 10).getContext("2d");
+    var gradient = ctx.createLinearGradient(0, 0, 10, 0);
+
+    ["fillStyle", "strokeStyle"].forEach(function(name) {
+        Assert.equal(typeof ctx[name], "string", name + " by default");
+        ctx[name] = "red";
+        Assert.equal(ctx[name], "#ff0000");
+        ctx[name] = "rgba(0, 0, 255, 0.5)";
+        Assert(/^rgba\(0, ?0, ?255, ?0?\.5/.test(ctx[name]), ctx[name]);
+        ctx[name] = gradient;
+        Assert.equal(ctx[name], gradient);
+        ctx.save();
+        ctx[name] = "#00ff00";
+        Assert.equal(ctx[name], "#00ff00");
+        ctx.restore();
+        Assert.equal(ctx[name], gradient);
+    });
+});

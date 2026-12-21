@@ -274,6 +274,9 @@ Tests.register("Layout properties", function() {
     Assert.equal(canvas.rowGap, 6);
     Assert.equal(canvas.columnGap, undefined);
 
+    canvas.gap = "12.5%";
+    Assert.strictEqual(canvas.gap, "12.5%", "gap keeps its unit");
+
     canvas.gap = undefined;
     Assert.equal(canvas.gap, undefined, "gap can be unset");
 
@@ -298,3 +301,39 @@ Tests.register("NML line ends", function() {
     Assert.ok(text.indexOf("one\\ntwo\\nthree\\nfour") >= 0, "one line feed for each : " + text);
     Assert.equal(text.indexOf("\\r"), -1, "no carriage return is left");
 });
+
+// It read the size that was asked (NaN, or the number of a percentage), and the place before the layout
+Tests.registerAsync("Canvas.getVisibleRect()", function(next) {
+    var rect = function(canvas) {
+        var r = canvas.getVisibleRect();
+        return [r.left, r.top, r.width, r.height].join();
+    };
+    var clip = new Canvas(200, 100), half = new Canvas(10, 50), over = new Canvas(50, 50), out = new Canvas(20, 20);
+
+    Assert.equal(rect(clip), "0,0,0,0", "not in the window");
+
+    clip.position = "relative";
+    clip.left = 30;
+    clip.top = 40;
+    clip.overflow = false;
+    clip.flexDirection = "row";
+    half.width = "50%";
+    [over, out].forEach(function(canvas) { canvas.position = "relative"; clip.add(canvas); });
+    over.left = 180;
+    over.top = 10;
+    out.left = 500;
+    clip.add(half);
+    document.canvas.add(clip);
+
+    setTimeout(function() {
+        var rects = [clip, half, over].map(rect), gone = out.getVisibleRect(), root = document.canvas.getVisibleRect();
+        clip.removeFromParent();
+
+        Assert.equal(rects[0], "30,40,200,100");
+        Assert.equal(rects[1], "30,40,100,50", "placed by the layout, with a size in percents");
+        Assert.equal(rects[2], "210,50,20,50", "clipped by its parent");
+        Assert.equal(gone.width, 0, "out of its parent");
+        Assert.equal(root.width, window.innerWidth, "the canvas of the window");
+        next();
+    }, 80);
+}, 1000);
