@@ -309,6 +309,10 @@ class EventTarget {
 
         list.push(listener);
 
+        if (self[s_Sources]) {
+            holdDependent(self);
+        }
+
         if (signal) {
             signal[s_AddAlgorithm](() => {
                 removeListener(self, type, listener);
@@ -394,6 +398,10 @@ function removeListener(target, type, listener) {
             copy.splice(index, 1);
             all.set(type, copy);
         }
+    }
+
+    if (target[s_Sources]) {
+        holdDependent(target);
     }
 }
 
@@ -635,6 +643,10 @@ function defineEventHandler(proto, type) {
 
             if (handler) {
                 handler.value = value;
+
+                if (this[s_Sources]) {
+                    holdDependent(this);
+                }
                 return;
             }
 
@@ -657,6 +669,10 @@ function defineEventHandler(proto, type) {
 
             /* A new list : see invoke() */
             all.set(type, list ? list.concat(listener) : [listener]);
+
+            if (this[s_Sources]) {
+                holdDependent(this);
+            }
         }
     });
 }
@@ -669,6 +685,7 @@ const s_Reason = Symbol("reason");
 const s_Algorithms = Symbol("algorithms");
 const s_Sources = Symbol("sources");
 const s_Dependents = Symbol("dependents");
+const s_Held = Symbol("held");
 const s_Signal = Symbol("signal");
 
 let g_Constructing = false;
@@ -683,6 +700,25 @@ function createSignal() {
     }
 }
 
+/*
+    The signals AbortSignal.any() follows only have a weak reference to the one it gives, which goes when nobody
+    uses it. One that has something to do when it aborts (a listener, "onabort", an algorithm) can't: nothing else
+    may refer to it, and its listeners would never be told. They keep it as long as it has.
+*/
+function holdDependent(signal) {
+    const abort = signal[s_Listeners]?.get("abort");
+    const held = !signal[s_Aborted]
+        && (!!signal[s_Algorithms] || !!abort?.some((listener) => !listener.handler || listener.callback.value !== null));
+
+    for (const source of signal[s_Sources]) {
+        if (held) {
+            (source[s_Held] ??= new Set()).add(signal);
+        } else {
+            source[s_Held]?.delete(signal);
+        }
+    }
+}
+
 function signalAbort(signal, reason) {
     if (signal[s_Aborted]) {
         return;
@@ -694,6 +730,10 @@ function signalAbort(signal, reason) {
         target[s_Aborted] = true;
         target[s_Reason] = reason;
         toFire.push(target);
+
+        if (target[s_Sources]) {
+            holdDependent(target);
+        }
     };
 
     mark(signal);
@@ -736,6 +776,7 @@ class AbortSignal extends EventTarget {
         this[s_Algorithms] = null;
         this[s_Sources] = null;
         this[s_Dependents] = null;
+        this[s_Held] = null;
     }
 
     static abort(reason = undefined) {
@@ -844,6 +885,10 @@ class AbortSignal extends EventTarget {
         }
 
         this[s_Algorithms].push(algorithm);
+
+        if (this[s_Sources]) {
+            holdDependent(this);
+        }
     }
 }
 

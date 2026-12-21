@@ -278,3 +278,46 @@ fetchTest("Request and Response", async function() {
     Assert.strictEqual(redirect.headers.get("location"), "http://example.org/next");
     Assert.throws(() => Response.redirect("http://example.org/", 200), RangeError);
 });
+
+Tests.registerAsync("AbortSignal.any() lives as long as it has a listener", function(next) {
+    const controller = new AbortController();
+    let fired = 0, idle;
+
+    (function() {
+        for (let i = 0; i < 20; i++) {
+            const signal = AbortSignal.any([controller.signal]);
+
+            if (i % 2) {
+                signal.addEventListener("abort", () => { fired++; });
+            } else {
+                signal.onabort = () => { fired++; };
+            }
+        }
+
+        // Nothing waits for this one : it's collected
+        const signal = AbortSignal.any([controller.signal]), listener = () => { fired += 100; };
+
+        signal.addEventListener("abort", listener);
+        signal.removeEventListener("abort", listener);
+        idle = new WeakRef(signal);
+    })();
+
+    // Garbage until it is
+    const start = Date.now(), timer = setInterval(function() {
+        let hold = [];
+
+        for (let i = 0; i < 200000; i++) {
+            hold.push({ i, a: [i] });
+        }
+
+        if (idle.deref() !== undefined && Date.now() - start < 8000) {
+            return;
+        }
+
+        clearInterval(timer);
+        Assert.strictEqual(idle.deref(), undefined, "The one without a listener is collected");
+        controller.abort();
+        Assert.equal(fired, 20);
+        next();
+    }, 5);
+}, 10000);
