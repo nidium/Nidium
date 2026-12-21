@@ -155,7 +155,11 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   (`Canvas3DContext::createFBO()`): the surface of ANGLE starts with zeros, and nothing passed the depth test
   until the application cleared.
 - Kept from the binding of 2016: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
-  that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels.
+  that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels. Only in the drawing buffer: in a
+  framebuffer of the application it's in its pixels (a texture has no points: until 2026-12-21 a viewport of 64
+  drew 128 pixels wide in it on a Retina display). `Canvas3DContext::setViewport()` keeps what was given, and
+  `setDrawsInFramebuffer()` applies it again when the target changes, as it may be given before
+  `bindFramebuffer()`. Both bindings go through them; a resize by the layout forgets what was given.
 - `getContext("webgl")` and `"experimental-webgl"` give WebGL 1, `"webgl2"` WebGL 2 (null without ANGLE: it
   gave a WebGL 1 context before, and what asks for it believes what it gets). A canvas has one context: asking
   for the other version then gives null. `docs/guide/graphics/webgl.md` is what an application has to know.

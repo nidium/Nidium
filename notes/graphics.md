@@ -115,6 +115,11 @@ drawn with `preComposeOn()`), and a unit of its contexts is a pixel of it. Each 
 pixel ratio (`CanvasContext::getPixelRatio()`, `SkiaContext::m_Ratio`): what a context draws or measures never
 asks the system for the one of the display.
 
+What Skia takes in pixels has to be multiplied by it: the offset and the blur of the shadows of a 2D context, which
+the transformation of the application doesn't change, and what `drawImage(canvas)` reads of another canvas (its size
+and the part that is taken are in the units of that canvas; an `Image` counts in its own pixels). The tests of a
+display of ratio 1 don't see any of it: run them on a Retina one.
+
 A canvas without context has no surface: it's laid out, gets the mouse events and the `paint` event, but isn't
 composed. The surfaces are kept by `SurfaceCache`: the one of a destroyed canvas is given to the next canvas of the
 same size, or released after 1 to 2s (`SurfaceCache::sweep()`). The surface of a canvas that wasn't composed for 3

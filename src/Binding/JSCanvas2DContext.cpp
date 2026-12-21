@@ -922,7 +922,9 @@ bool Canvas2DContext::JS_drawImage(v8::Isolate *cx, JSCallArgs &args)
 {
     Image *image;
     double x, y, width, height;
-    int sx, sy, swidth, sheight;
+    double sx, sy, swidth, sheight;
+    /* The pixels of a unit of the source : a canvas counts in its own units, as what is drawn in it */
+    double ratio  = 1;
     int need_free = 0;
 
     NIDIUM_LOG_2D_CALL();
@@ -953,6 +955,7 @@ bool Canvas2DContext::JS_drawImage(v8::Isolate *cx, JSCallArgs &args)
             return true;
         }
 
+        ratio     = drawctx->getPixelRatio();
         need_free = 1;
     } else if (jsimage.IsEmpty() || !JSImage::InstanceOf(jsimage)
                || (image = JSImage::JSObjectToImage(jsimage)) == NULL) {
@@ -963,14 +966,18 @@ bool Canvas2DContext::JS_drawImage(v8::Isolate *cx, JSCallArgs &args)
 
     switch (args.length()) {
         case 3:
-            m_Skia->drawImage(image, x, y);
+            if (ratio == 1) {
+                m_Skia->drawImage(image, x, y);
+            } else {
+                m_Skia->drawImage(image, x, y, image->getWidth() / ratio, image->getHeight() / ratio);
+            }
             break;
         case 5:
             m_Skia->drawImage(image, x, y, width, height);
             break;
         case 9:
-            m_Skia->drawImage(image, sx, sy, swidth, sheight, x, y, width,
-                               height);
+            m_Skia->drawImage(image, sx * ratio, sy * ratio, swidth * ratio, sheight * ratio, x, y, width,
+                              height);
             break;
         default:
             break;

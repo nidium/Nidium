@@ -118,6 +118,8 @@ layout resizes it, it gets a new, empty buffer, and nidium sets the viewport for
 - `gl.viewport()` takes **points** (the units of the canvas): `gl.viewport(0, 0, canvas.width, canvas.height)`
   covers it on any display. The default viewport is already right: leave it alone unless you need another one.
   Passing the size in device pixels draws twice too big.
+- In a framebuffer you made (a texture, a renderbuffer), `gl.viewport()` takes the **pixels** of what it draws in:
+  `gl.viewport(0, 0, 512, 512)` covers a texture of 512 by 512 on any display.
 - `gl.scissor()`, `gl.getParameter(gl.VIEWPORT)`, `gl.readPixels()` and `gl_FragCoord` are in **pixels**.
 - `canvas.getContext("webgl", { surfaceSize: { width: w, height: h } })` gives the canvas a buffer of exactly
   `w` by `h` pixels that the layout leaves alone and the frame stretches to the canvas. Its units are then
@@ -344,7 +346,7 @@ three.js in nidium is its WebGPU renderer, see [WebGPU](webgpu.md#threejs).
 - `getContext("webgl2")` is `null` on Linux and in OpenGL builds; there, `getExtension()` is always `null` and
   `getSupportedExtensions()`, `getContextAttributes()` and `drawingBufferWidth` don't exist.
 - `gl.viewport()` is in points on a `Canvas` of nidium (and an `autosize` `<canvas>`), in pixels on a plain DOM
-  `<canvas>`. `gl.scissor()` and `readPixels()` are always in pixels.
+  `<canvas>` and in a framebuffer you made. `gl.scissor()` and `readPixels()` are always in pixels.
 - Resizing a DOM `<canvas>` doesn't change the viewport: set it after changing `width`/`height`.
 - `preserveDrawingBuffer` defaults differ: `true` on a `Canvas` of nidium, `false` on a `<canvas>`. Code written
   for the web that reads pixels after a frame gets an empty buffer on a `<canvas>`, as in a browser.

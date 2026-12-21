@@ -756,12 +756,20 @@ void JSWebGLRenderingContext::JS_bindFramebuffer(v8::Isolate *cx, GLenum target,
         JSWebGLFramebuffer::UnbindFrom(cx, thisobj, WebGLResource::kFramebuffer,
                                        target);
 
+        if (target != GL_READ_FRAMEBUFFER) {
+            this->setDrawsInFramebuffer(false);
+        }
+
         return;
     }
 
     buffer->bindTo(target);
 
     GL_CALL(this, BindFramebuffer(target, buffer->id()));
+
+    if (target != GL_READ_FRAMEBUFFER) {
+        this->setDrawsInFramebuffer(true);
+    }
 }
 
 void JSWebGLRenderingContext::JS_bindRenderbuffer(v8::Isolate *cx, GLenum target, JSWebGLRenderbuffer *buffer)
@@ -2556,9 +2564,7 @@ void JSWebGLRenderingContext::JS_useProgram(v8::Isolate *cx, JSWebGLProgram *pro
 
 void JSWebGLRenderingContext::JS_viewport(GLint x, GLint y, GLint w, GLint h)
 {
-    float ratio = this->getPixelRatio();
-
-    GL_CALL(this, Viewport(x * ratio, y * ratio, w * ratio, h * ratio));
+    this->setViewport(x, y, w, h);
 }
 
 uint32_t JSWebGLRenderingContext::JS_getError()

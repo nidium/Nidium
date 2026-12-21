@@ -145,10 +145,122 @@ Tests.register("Canvas2D shadows", function() {
     ctx.fillStyle = "red";
     ctx.shadowColor = "blue";
     ctx.shadowBlur = 2;
-    ctx.shadowOffsetX = 30 * RATIO;
+    ctx.shadowOffsetX = 30;
     ctx.fillRect(10, 10, 20, 20);
     assertPixel(ctx, 20, 20, RED);
     assertPixel(ctx, 50, 20, BLUE, "shadow");
+});
+
+Tests.register("Canvas2D shadows (units, and a transformation)", function() {
+    var ctx = create();
+
+    // The offset is in units of the canvas, whatever the transformation
+    ctx.scale(2, 2);
+    ctx.fillStyle = "red";
+    ctx.shadowColor = "blue";
+    ctx.shadowBlur = 1;
+    ctx.shadowOffsetX = 40;
+    ctx.fillRect(5, 5, 10, 10);
+    assertPixel(ctx, 20, 20, RED);
+    assertPixel(ctx, 60, 20, BLUE, "shadow");
+    assertPixel(ctx, 85, 20, TRANSPARENT, "after the shadow");
+});
+
+Tests.register("Canvas2D drawImage (Canvas)", function() {
+    var canvas = new Canvas(40, 40), source = canvas.getContext("2d"), ctx = create();
+
+    source.fillStyle = "red";
+    source.fillRect(0, 0, 40, 40);
+    source.fillStyle = "blue";
+    source.fillRect(20, 0, 20, 40);
+
+    // Its size is the one it has as a canvas, not the one of its pixels
+    ctx.drawImage(canvas, 10, 10);
+    assertPixel(ctx, 12, 12, RED, "left half");
+    assertPixel(ctx, 28, 48, RED, "left half");
+    assertPixel(ctx, 32, 12, BLUE, "right half");
+    assertPixel(ctx, 48, 48, BLUE, "right half");
+    assertPixel(ctx, 52, 20, TRANSPARENT, "on its right");
+    assertPixel(ctx, 20, 52, TRANSPARENT, "under it");
+
+    // And so is what is taken of it
+    ctx = create();
+    ctx.drawImage(canvas, 20, 0, 20, 40, 0, 0, 50, 50);
+    assertPixel(ctx, 2, 2, BLUE, "a part");
+    assertPixel(ctx, 48, 48, BLUE, "a part");
+    assertPixel(ctx, 55, 20, TRANSPARENT, "out of the part");
+});
+
+Tests.register("WebGL viewport (framebuffer)", function() {
+    var canvas = new Canvas(64, 64), gl = canvas.getContext("webgl");
+
+    function program(fragment) {
+        var program = gl.createProgram();
+
+        [[gl.VERTEX_SHADER, "attribute vec2 p; varying vec2 at; void main() { at = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }"],
+         [gl.FRAGMENT_SHADER, "precision mediump float; varying vec2 at; uniform sampler2D picture; void main() { " + fragment + " }"]
+        ].forEach(function(source) {
+            var shader = gl.createShader(source[0]);
+            gl.shaderSource(shader, source[1]);
+            gl.compileShader(shader);
+            gl.attachShader(program, shader);
+        });
+
+        gl.bindAttribLocation(program, 0, "p");
+        gl.linkProgram(program);
+        return program;
+    }
+
+    function draw(program) {
+        gl.useProgram(program);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // The bottom left square of |size| is red, nothing else (the canvas, 64 units, seen from the bottom)
+    function check(size, msg) {
+        var ctx = create();
+        ctx.drawImage(canvas, 0, 0, 64, 64);
+        assertPixel(ctx, size - 3, 64 - size + 3, RED, "inside, " + msg);
+        assertPixel(ctx, size + 3, 60, TRANSPARENT, "on its right, " + msg);
+        assertPixel(ctx, 3, 64 - size - 3, TRANSPARENT, "above, " + msg);
+    }
+
+    var red = program("gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);"), show = program("gl_FragColor = texture2D(picture, at);");
+    gl.clearColor(0, 0, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    var texture = gl.createTexture(), framebuffer = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+
+    // In a texture : its pixels
+    gl.viewport(0, 0, 32, 32);
+    draw(red);
+    // The same one in the canvas, once the framebuffer is left : its units
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    draw(red);
+    check(32, "in the canvas");
+    gl.viewport(0, 0, 64, 64);
+    draw(show);
+    check(32, "in the texture");
+
+    // Given before the framebuffer is bound
+    gl.viewport(0, 0, 16, 16);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    draw(red);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, 64, 64);
+    draw(show);
+    check(16, "in the texture, given before");
+    Assert.equal(gl.getError(), 0);
 });
 
 Tests.register("Canvas2D paths", function() {
@@ -398,7 +510,7 @@ Tests.registerAsync("Canvas2D drawImage & patterns", function(next) {
         ctx = create();
         ctx.shadowColor = "lime";
         ctx.shadowBlur = 1;
-        ctx.shadowOffsetX = 50 * RATIO;
+        ctx.shadowOffsetX = 50;
         ctx.drawImage(img, 0, 0, 40, 40);
         assertPixel(ctx, 20, 10, pixel(ctx, 20, 30), "image with a shadow");
         assertPixel(ctx, 70, 20, GREEN, "shadow of an image");
@@ -2757,7 +2869,7 @@ Tests.registerAsync("Canvas without surface, record kept as an image", function(
     ctx.fillStyle = "red";
     ctx.shadowColor = "blue";
     ctx.shadowBlur = 2;
-    ctx.shadowOffsetY = 20 * RATIO;
+    ctx.shadowOffsetY = 20;
     ctx.fillRect(0, 0, 40, 10);
 
     // Frames are only drawn when something happens

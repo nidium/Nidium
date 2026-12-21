@@ -1074,11 +1074,14 @@ void SkiaContext::drawWithShadow(const SkPaint &paint, F draw)
         shadowPaint.setAlphaf(shadowPaint.getAlphaf() * paint.getAlphaf());
         shadowPaint.setShader(nullptr);
         shadowPaint.setMaskFilter(SkMaskFilter::MakeBlur(
-            kNormal_SkBlurStyle, BlurToSigma(shadow.m_Blur), false));
+            kNormal_SkBlurStyle, BlurToSigma(shadow.m_Blur * m_Ratio), false));
 
         canvas->save();
-        /* Neither the offset nor the blur are affected by the transformation */
-        canvas->setMatrix(getMatrix().postTranslate(shadow.m_X, shadow.m_Y));
+        /*
+            Neither the offset nor the blur are affected by the transformation
+            of the application : they are units of the canvas, here in pixels
+        */
+        canvas->setMatrix(getMatrix().postTranslate(shadow.m_X * m_Ratio, shadow.m_Y * m_Ratio));
         draw(canvas, shadowPaint);
         canvas->restore();
     }
@@ -1869,11 +1872,12 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
     if (shadow.m_Blur > 0 && SkColorGetA(shadow.m_Color) != 0) {
         /* The shadow follows the transparency of the image */
         SkMatrix matrix = getMatrix();
-        SkScalar sigma  = BlurToSigma(shadow.m_Blur);
+        /* In pixels, as for a shape (drawWithShadow()) */
+        SkScalar sigma = BlurToSigma(shadow.m_Blur * m_Ratio);
         SkPaint layerPaint(paint);
 
         layerPaint.setImageFilter(SkImageFilters::DropShadowOnly(
-            shadow.m_X, shadow.m_Y, sigma, sigma, shadow.m_Color, nullptr));
+            shadow.m_X * m_Ratio, shadow.m_Y * m_Ratio, sigma, sigma, shadow.m_Color, nullptr));
 
         canvas->save();
         canvas->resetMatrix();
@@ -1953,10 +1957,10 @@ void SkiaContext::drawImage(
 }
 
 void SkiaContext::drawImage(Image *image,
-                            int sx,
-                            int sy,
-                            int swidth,
-                            int sheight,
+                            double sx,
+                            double sy,
+                            double swidth,
+                            double sheight,
                             double dx,
                             double dy,
                             double dwidth,

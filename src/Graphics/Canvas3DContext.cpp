@@ -151,6 +151,47 @@ void Canvas3DContext::setSize(float width, float height, bool redraw)
                         * static_cast<size_t>(m_Device.height) * 8);
 }
 
+void Canvas3DContext::applyViewport()
+{
+    float ratio = m_DrawsInFramebuffer ? 1 : this->getPixelRatio();
+
+    GL_CALL(Viewport(m_Viewport.x * ratio, m_Viewport.y * ratio,
+                     m_Viewport.width * ratio, m_Viewport.height * ratio));
+}
+
+void Canvas3DContext::setViewport(int x, int y, int width, int height)
+{
+    /* Negative is an error of OpenGL, that changes nothing */
+    if (width >= 0 && height >= 0) {
+        m_Viewport = { x, y, width, height, true };
+        this->applyViewport();
+    } else {
+        GL_CALL(Viewport(x, y, width, height));
+    }
+}
+
+void Canvas3DContext::setDrawsInFramebuffer(bool framebuffer)
+{
+    if (framebuffer == m_DrawsInFramebuffer) {
+        return;
+    }
+
+    m_DrawsInFramebuffer = framebuffer;
+
+    /* gl.viewport() can be called before gl.bindFramebuffer() */
+    if (m_Viewport.given && this->getPixelRatio() != 1) {
+        this->applyViewport();
+    }
+}
+
+void Canvas3DContext::resetViewport(int width, int height)
+{
+    /* Of nidium, in pixels : what the application gave was for another size */
+    m_Viewport.given = false;
+
+    GL_CALL(Viewport(0, 0, width, height));
+}
+
 void Canvas3DContext::setScale(double x, double y, double px, double py)
 {
 }
@@ -408,7 +449,8 @@ bool Canvas3DContext::createFBO(int width, int height)
     }
 
     if (created) {
-        GL_CALL(Viewport(0, 0, width, height));
+        m_DrawsInFramebuffer = false;
+        this->resetViewport(width, height);
     } else if (!m_Handler || !m_Handler->hasSurfaceSize()) {
         /*
             A new size changes nothing of the state of a context, as WebGL
@@ -416,7 +458,7 @@ bool Canvas3DContext::createFBO(int width, int height)
             resized by the layout, not by the application, which leaves its
             viewport alone (the first one is given a size of 1 by 1).
         */
-        GL_CALL(Viewport(0, 0, width, height));
+        this->resetViewport(width, height);
     }
 
     if (this->useANGLE()) {
@@ -614,7 +656,7 @@ bool Canvas3DContext::createFBO(int width, int height)
 
     /* As with ANGLE : the viewport of a canvas with its own surface size is the one of the application */
     if (!m_GLObjects.vao || !m_Handler || !m_Handler->hasSurfaceSize()) {
-        GL_CALL(Viewport(0, 0, width, height));
+        this->resetViewport(width, height);
     }
 
     GL_CALL(Enable(GL_PROGRAM_POINT_SIZE));

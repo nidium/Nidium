@@ -350,7 +350,7 @@ public:
     void drawTextf(int x, int y, const char *text, ...);
     void drawImage(Image *image, double x, double y);
     void drawImage(Image *image, double x, double y, double width, double height);
-    void drawImage(Image *image, int sx, int sy, int swidth, int sheight,
+    void drawImage(Image *image, double sx, double sy, double swidth, double sheight,
                 double dx, double dy, double dwidth, double dheight);
     void drawRect(double x, double y, double width, double height, int stroke);
     void drawRect(double x, double y, double width, double height,

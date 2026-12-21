@@ -96,6 +96,18 @@ public:
     }
 #endif
 
+    /*
+        gl.viewport(). In the drawing buffer the units are the ones of the
+        canvas (points, when it follows its layout). In a framebuffer of the
+        application they are its pixels : a texture has no points.
+    */
+    void setViewport(int x, int y, int width, int height);
+    /*
+        Where the application draws from now on : in the drawing buffer, or in
+        a framebuffer it made. The viewport it gave may not be the same pixels.
+    */
+    void setDrawsInFramebuffer(bool framebuffer);
+
     /* Returns the size in device pixel */
     virtual void getSize(int *width, int *height) const override;
 
@@ -171,6 +183,9 @@ private:
     */
     bool createFBO(int width, int height);
     void cleanUp();
+    void applyViewport();
+    /* The whole drawing buffer, in device pixel */
+    void resetViewport(int width, int height);
 
     struct
     {
@@ -194,6 +209,17 @@ private:
 
     uint32_t m_Flags;
     Attributes m_Attributes;
+
+    /* What the application gave to gl.viewport(), as it gave it. Not given : the one of nidium */
+    struct
+    {
+        int x;
+        int y;
+        int width;
+        int height;
+        bool given;
+    } m_Viewport = { 0, 0, 0, 0, false };
+    bool m_DrawsInFramebuffer = false;
 
     struct
     {

@@ -946,6 +946,7 @@ void WebGLContext::syncDeleted(WebGLObject *object)
             break;
         case WebGLObject::kFramebuffer:
             m_Framebuffer = this->boundObject(WebGLObject::kFramebuffer, WGL::FRAMEBUFFER_BINDING);
+            this->setDrawsInFramebuffer(m_Framebuffer != nullptr);
 
             if (m_Version == 2) {
                 m_ReadFramebuffer = this->boundObject(WebGLObject::kFramebuffer, WGL::READ_FRAMEBUFFER_BINDING);
@@ -1253,6 +1254,7 @@ void WebGLContext::bindFramebuffer(v8::Isolate *cx, GLenum target, JSWebGLFrameb
 
     /* FRAMEBUFFER_BINDING is the one that is drawn in */
     m_Framebuffer = this->boundObject(WebGLObject::kFramebuffer, WGL::FRAMEBUFFER_BINDING);
+    this->setDrawsInFramebuffer(m_Framebuffer != nullptr);
 
     if (m_Version == 2) {
         m_ReadFramebuffer = this->boundObject(WebGLObject::kFramebuffer, WGL::READ_FRAMEBUFFER_BINDING);
@@ -1543,13 +1545,8 @@ bool WebGLContext::uniformNameIsValid(v8::Local<v8::String> name, const char *fu
 // {{{ State
 void WebGLContext::viewport(v8::Isolate *cx, GLint x, GLint y, GLsizei width, GLsizei height)
 {
-    /* The units of a canvas of nidium that follows its layout are points */
-    float ratio = this->getPixelRatio();
-
-    if (ratio == 1) {
-        GL(Viewport(x, y, width, height));
-    } else {
-        GL(Viewport(x * ratio, y * ratio, width * ratio, height * ratio));
+    if (this->useANGLE()) {
+        this->setViewport(x, y, width, height);
     }
 }
 
