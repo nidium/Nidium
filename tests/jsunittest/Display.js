@@ -882,7 +882,8 @@ test("long list guesses", async ({ page }) => {
 
     page.appendChild(list);
     await frames();
-    for (let i = 0; i < 12; i++) {
+    /* As many rows whatever the font : a few of them don't say what the others are */
+    for (let i = 0; i < 200 && !rows[40].firstChild.hasCanvas; i++) {
         list.scrollTop += 180;
         await frames();
     }
