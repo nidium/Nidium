@@ -838,6 +838,131 @@ bool JSDisplayNode::JSGetter_hasCanvas(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+// {{{ What it scrolls
+#define DISPLAYNODE_POSITION(name, index)                                        \
+    bool JSDisplayNode::JSGetter_##name(v8::Isolate *cx, JSRval vp)              \
+    {                                                                           \
+        double at[2];                                                           \
+                                                                                \
+        m_Node.scrollPosition(&at[0], &at[1]);                                  \
+        vp.setNumber(at[index]);                                                \
+                                                                                \
+        return true;                                                            \
+    }                                                                           \
+                                                                                \
+    bool JSDisplayNode::JSSetter_##name(v8::Isolate *cx, v8::Local<v8::Value> vp) \
+    {                                                                           \
+        double value;                                                           \
+                                                                                \
+        if (!JSUtils::ToNumber(cx, vp, &value)) {                               \
+            return false;                                                       \
+        }                                                                       \
+                                                                                \
+        m_Node.scrollTo(index == 0 ? &value : nullptr, index == 1 ? &value : nullptr); \
+                                                                                \
+        return true;                                                            \
+    }
+
+DISPLAYNODE_POSITION(scrollLeft, 0)
+DISPLAYNODE_POSITION(scrollTop, 1)
+#undef DISPLAYNODE_POSITION
+
+#define DISPLAYNODE_SIZE(name, content, index)                                   \
+    bool JSDisplayNode::JSGetter_##name(v8::Isolate *cx, JSRval vp)              \
+    {                                                                           \
+        float size[2];                                                          \
+                                                                                \
+        m_Node.innerSize(content, &size[0], &size[1]);                          \
+        vp.setNumber(size[index]);                                              \
+                                                                                \
+        return true;                                                            \
+    }
+
+DISPLAYNODE_SIZE(scrollWidth, true, 0)
+DISPLAYNODE_SIZE(scrollHeight, true, 1)
+DISPLAYNODE_SIZE(clientWidth, false, 0)
+DISPLAYNODE_SIZE(clientHeight, false, 1)
+#undef DISPLAYNODE_SIZE
+
+/* scrollTo(left, top) : undefined or null leaves one as it is */
+bool JSDisplayNode::JS_scrollTo(v8::Isolate *cx, JSCallArgs &args)
+{
+    double at[2] = { 0, 0 };
+    bool given[2] = { false, false };
+
+    for (int i = 0; i < 2; i++) {
+        given[i] = !args.get(i)->IsNullOrUndefined();
+
+        if (given[i] && !JSUtils::ToNumber(cx, args[i], &at[i])) {
+            return false;
+        }
+    }
+
+    m_Node.scrollTo(given[0] ? &at[0] : nullptr, given[1] ? &at[1] : nullptr);
+
+    return true;
+}
+
+static bool ToAlign(v8::Isolate *cx, v8::Local<v8::Value> value, DisplayNode::Align *out)
+{
+    std::string name;
+
+    *out = DisplayNode::kNearest;
+
+    if (value->IsUndefined()) {
+        return true;
+    }
+
+    if (!ToUtf8(cx, value, &name)) {
+        return false;
+    }
+
+    if (name == "start") {
+        *out = DisplayNode::kStart;
+    } else if (name == "center") {
+        *out = DisplayNode::kCenter;
+    } else if (name == "end") {
+        *out = DisplayNode::kEnd;
+    } else if (name != "nearest") {
+        JSUtils::ReportError(cx, "DisplayNode: \"start\", \"center\", \"end\" or \"nearest\" is expected");
+        return false;
+    }
+
+    return true;
+}
+
+/* scrollIntoView(block, inline, margin) : false when the node has no place yet */
+bool JSDisplayNode::JS_scrollIntoView(v8::Isolate *cx, JSCallArgs &args)
+{
+    DisplayNode::Align block, inlines;
+    double margin = 0;
+
+    if (!ToAlign(cx, args.get(0), &block) || !ToAlign(cx, args.get(1), &inlines)
+        || (!args.get(2)->IsUndefined() && !JSUtils::ToNumber(cx, args[2], &margin))) {
+        return false;
+    }
+
+    args.rval().setBoolean(m_Node.scrollIntoView(block, inlines, std::isfinite(margin) ? margin : 0));
+
+    return true;
+}
+
+bool JSDisplayNode::JSGetter_keepsWheel(v8::Isolate *cx, JSRval vp)
+{
+    vp.setUndefined();
+
+    return true;
+}
+
+/* The wheel over the canvas the node was given (setCanvas()) is for what this canvas shows : nothing around it scrolls */
+bool JSDisplayNode::JSSetter_keepsWheel(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    m_Node.setKeepsWheel(JSUtils::ToBoolean(cx, vp));
+
+    return true;
+}
+// }}}
+
 JSFunctionSpec *JSDisplayNode::ListMethods()
 {
     static JSFunctionSpec funcs[] = {
@@ -857,6 +982,8 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, setCanvas, 1),
         CLASSMAPPER_FN(JSDisplayNode, setIntrinsicSize, 0),
         CLASSMAPPER_FN(JSDisplayNode, placeAtom, 0),
+        CLASSMAPPER_FN(JSDisplayNode, scrollTo, 2),
+        CLASSMAPPER_FN(JSDisplayNode, scrollIntoView, 0),
         JS_FS_END
     };
 
@@ -888,6 +1015,13 @@ JSPropertySpec *JSDisplayNode::ListProperties()
         CLASSMAPPER_PROP_GS(JSDisplayNode, leaf),
         CLASSMAPPER_PROP_GS(JSDisplayNode, noBackground),
         CLASSMAPPER_PROP_GS(JSDisplayNode, image),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, scrollTop),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, scrollLeft),
+        CLASSMAPPER_PROP_G(JSDisplayNode, scrollWidth),
+        CLASSMAPPER_PROP_G(JSDisplayNode, scrollHeight),
+        CLASSMAPPER_PROP_G(JSDisplayNode, clientWidth),
+        CLASSMAPPER_PROP_G(JSDisplayNode, clientHeight),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, keepsWheel),
         JS_PS_END
     };
 
@@ -1241,15 +1375,11 @@ bool JSDisplayTree::JS_createText(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-/*
-    takeChanged() : the elements whose box isn't all the tree's (a canvas of their own, or a style that
-    asks for one : needsScript) and whose style, or what they are in their parent, changed since the last call
-*/
-bool JSDisplayTree::JS_takeChanged(v8::Isolate *cx, JSCallArgs &args)
+static bool NodeList(v8::Isolate *cx, JSCallArgs &args, const std::vector<DisplayNode *> &from)
 {
     std::vector<v8::Local<v8::Value>> nodes;
 
-    for (DisplayNode *node : m_Tree->takeChanged()) {
+    for (DisplayNode *node : from) {
         v8::Local<v8::Object> object = JSDisplayNode::ObjectOf(node);
 
         if (!object.IsEmpty()) {
@@ -1264,6 +1394,78 @@ bool JSDisplayTree::JS_takeChanged(v8::Isolate *cx, JSCallArgs &args)
     }
 
     args.rval().setObject(list);
+
+    return true;
+}
+
+/*
+    takeChanged() : the elements whose box isn't all the tree's (a canvas of their own, or a style that
+    asks for one : needsScript) and whose style, or what they are in their parent, changed since the last call
+*/
+bool JSDisplayTree::JS_takeChanged(v8::Isolate *cx, JSCallArgs &args)
+{
+    return NodeList(cx, args, m_Tree->takeChanged());
+}
+
+/* takeScrolled() : the nodes that were scrolled since the last call, by the wheel, their bar or a script */
+bool JSDisplayTree::JS_takeScrolled(v8::Isolate *cx, JSCallArgs &args)
+{
+    return NodeList(cx, args, m_Tree->takeScrolled());
+}
+
+/*
+    scrollBarEvent(type, x, y, button) : what the mouse does, for the bars of the boxes that scroll. |type| is the
+    one of the event of a canvas, or "mouseleave". Gives the node whose bar took it, null for none.
+*/
+bool JSDisplayTree::JS_scrollBarEvent(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::string type;
+    double x = 0, y = 0, button = 0;
+
+    if (!ToUtf8(cx, args.get(0), &type) || (!args.get(1)->IsUndefined() && !JSUtils::ToNumber(cx, args[1], &x))
+        || (!args.get(2)->IsUndefined() && !JSUtils::ToNumber(cx, args[2], &y))
+        || (!args.get(3)->IsUndefined() && !JSUtils::ToNumber(cx, args[3], &button))) {
+        return false;
+    }
+
+    const DisplayTree::BarEvent event = type == "mousemove" ? DisplayTree::kMove : type == "mousedown" ? DisplayTree::kPress
+                                        : type == "mouseup" ? DisplayTree::kRelease : type == "mousewheel" ? DisplayTree::kWheel
+                                        : type == "mouseleave" ? DisplayTree::kLeave : DisplayTree::kOther;
+
+    args.rval().setObjectOrNull(
+        JSDisplayNode::ObjectOf(m_Tree->barEvent(event, x, y, button >= 0 && button < 32 ? static_cast<int>(button) : 0)));
+
+    return true;
+}
+
+/* scrollBarOf(node) : the bar of a box, for tests : { opacity, wide, top, size, left, width, height }, null without one */
+bool JSDisplayTree::JS_scrollBarOf(v8::Isolate *cx, JSCallArgs &args)
+{
+    JSDisplayNode *node = args.get(0)->IsObject() ? JSDisplayNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
+    DisplayTree::BarInfo info;
+
+    if (!node || !DisplayTree::BarInfoOf(&node->m_Node, &info)) {
+        args.rval().setNull();
+        return true;
+    }
+
+    v8::Local<v8::Object> obj = JSUtils::NewObject(cx);
+    const std::pair<const char *, double> values[] = {
+        { "opacity", info.opacity }, { "top", info.top }, { "size", info.size },
+        { "left", info.left }, { "offset", info.offset }, { "width", info.width }, { "height", info.height }
+    };
+
+    for (const auto &value : values) {
+        if (!JSUtils::SetProperty(cx, obj, value.first, v8::Number::New(cx, value.second))) {
+            return false;
+        }
+    }
+
+    if (!JSUtils::SetProperty(cx, obj, "wide", v8::Boolean::New(cx, info.wide))) {
+        return false;
+    }
+
+    args.rval().setObject(obj);
 
     return true;
 }
@@ -1288,6 +1490,9 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, flush, 0),
         CLASSMAPPER_FN(JSDisplayTree, nodeAt, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeChanged, 0),
+        CLASSMAPPER_FN(JSDisplayTree, takeScrolled, 0),
+        CLASSMAPPER_FN(JSDisplayTree, scrollBarEvent, 1),
+        CLASSMAPPER_FN(JSDisplayTree, scrollBarOf, 1),
         CLASSMAPPER_FN(JSDisplayTree, addSheet, 1),
         CLASSMAPPER_FN(JSDisplayTree, removeSheet, 1),
         CLASSMAPPER_FN(JSDisplayTree, clearSheets, 0),

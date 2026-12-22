@@ -714,6 +714,86 @@ Tests.register("Display arguments", () => {
     tree.flush();
 });
 
+/* What a box scrolls, without the DOM : its position, its limits, its bar */
+test("scrolls", async ({ tree, page }) => {
+    const row = () => element(block({ height: 40 }, { background: "#ff0000" }));
+    const list = element(new DisplayStyle({ layout: { width: 100, height: 100, overflow: "scroll" }, scrollY: true }),
+                         [row(), row(), row(), row(), row()]);
+
+    tree.takeScrolled();
+    page.appendChild(list);
+    await frames();
+
+    const { left, top } = list.getBounds();
+    const inBar = left + 95;
+
+    Assert.equal(`${list.scrollTop} ${list.scrollHeight} ${list.clientHeight} ${list.clientWidth}`, "0 200 100 100", "at rest");
+    Assert.equal(tree.scrollBarOf(list), null, "no bar yet");
+    Assert.equal(`${page.scrollTop} ${page.firstChild === null}`, "0 false", "a box that doesn't scroll");
+
+    list.scrollTop = 30;
+    await frames();
+    Assert.equal(tree.takeScrolled().map((node) => node === list).join(), "true", "told once");
+    Assert.equal(tree.takeScrolled().length, 0, "then not");
+    Assert.equal(tree.scrollBarOf(list).opacity, 1, "its bar");
+
+    list.appendChild(row());
+    list.scrollTo(undefined, 1000);
+    await frames();
+    Assert.equal(list.scrollTop, 140, "in its limits, with what was just added");
+
+    Assert.equal(list.firstChild.scrollIntoView("start"), true, "it has a place");
+    Assert.equal(list.scrollTop, 0, "scrolled to its first row");
+    await frames();
+    list.lastChild.scrollIntoView();
+    await frames();
+    Assert.equal(list.scrollTop, 140, "just enough for the last one");
+    Assert.equal(element(block({})).scrollIntoView(), false, "what isn't displayed has none");
+
+    let refused = false;
+
+    try {
+        list.firstChild.scrollIntoView("middle");
+    } catch (e) {
+        refused = true;
+    }
+
+    Assert.equal(refused, true, "not a place");
+
+    /* The mouse */
+    Assert.equal(tree.scrollBarEvent("mousemove", left + 20, top + 20), null, "out of the bar");
+    Assert.equal(tree.scrollBarEvent("mousemove", inBar, top + 20), list, "over it");
+    Assert.equal(tree.scrollBarOf(list).wide, true, "wider");
+    Assert.equal(tree.scrollBarEvent("mousedown", inBar, top + 5, 0), list, "above its thumb");
+    tree.scrollBarEvent("mouseup", inBar, top + 5, 0);
+    Assert.equal(list.scrollTop, 50, "a page");
+    tree.scrollBarEvent("mouseleave");
+    Assert.equal(tree.scrollBarOf(list).wide, false, "the mouse left");
+
+    /* A press that isn't on a bar, then the mouse over one : something else is dragged */
+    tree.scrollBarEvent("mousedown", left + 20, top + 20, 0);
+    Assert.equal(tree.scrollBarEvent("mousemove", inBar, top + 20), null, "a drag that isn't its");
+    tree.scrollBarEvent("mouseup", inBar, top + 20, 0);
+    Assert.equal(tree.scrollBarEvent("mousemove", inBar, top + 20), list, "released");
+
+    /* Removed while the mouse has its bar */
+    tree.scrollBarEvent("mousedown", inBar, tree.scrollBarOf(list).top + top + 3, 0);
+    list.remove();
+    Assert.equal(tree.scrollBarEvent("mousemove", inBar, top + 60), null, "nothing is dragged anymore");
+    tree.scrollBarEvent("mouseup", inBar, top + 60, 0);
+    page.appendChild(list);
+    await frames();
+    Assert.equal(list.scrollTop, 50, "where it was");
+
+    /* The wheel */
+    window.scrollWheel(left + 20, top + 20, 0, 20);
+    await frames();
+    Assert.equal(list.scrollTop, 70, "the wheel");
+    list.setStyle(block({ height: 100 }));
+    await frames();
+    Assert.equal(`${list.scrollTop} ${tree.scrollBarOf(list)}`, "0 null", "it doesn't scroll anymore");
+});
+
 /* Trees and nodes without a reference are collected, whatever goes first */
 test("collected", async ({ tree, page }) => {
     const style = block({ height: 2 }, { background: "#ff0000" });

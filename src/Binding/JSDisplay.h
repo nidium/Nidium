@@ -125,6 +125,17 @@ protected:
     NIDIUM_DECL_JSGETTER(isText);
     NIDIUM_DECL_JSGETTER(isSpan);
     NIDIUM_DECL_JSGETTER(hasCanvas);
+
+    /* What it scrolls */
+    NIDIUM_DECL_JSCALL(scrollTo);
+    NIDIUM_DECL_JSCALL(scrollIntoView);
+    NIDIUM_DECL_JSGETTERSETTER(scrollTop);
+    NIDIUM_DECL_JSGETTERSETTER(scrollLeft);
+    NIDIUM_DECL_JSGETTER(scrollWidth);
+    NIDIUM_DECL_JSGETTER(scrollHeight);
+    NIDIUM_DECL_JSGETTER(clientWidth);
+    NIDIUM_DECL_JSGETTER(clientHeight);
+    NIDIUM_DECL_JSGETTERSETTER(keepsWheel);
 };
 
 /* new DisplayTree(canvas) : what tree.root has is displayed in this canvas (over what it draws), which keeps the tree */
@@ -143,6 +154,9 @@ protected:
     NIDIUM_DECL_JSCALL(flush);
     NIDIUM_DECL_JSCALL(nodeAt);
     NIDIUM_DECL_JSCALL(takeChanged);
+    NIDIUM_DECL_JSCALL(takeScrolled);
+    NIDIUM_DECL_JSCALL(scrollBarEvent);
+    NIDIUM_DECL_JSCALL(scrollBarOf);
     /* Styles : the tree computes the ones of the elements it makes, from stylesheets */
     NIDIUM_DECL_JSCALL(addSheet);
     NIDIUM_DECL_JSCALL(removeSheet);

@@ -9,7 +9,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   What is left in JS: the sheets given to the tree, the events of the mouse, what an element says of its
   box (`scrollTop`, `clientWidth`, `getComputedStyle()`), and what nidium doesn't draw yet, on a canvas
   given to the node as its box (`createBox()`, `node.setCanvas()`): a field, a `<canvas>`, a
-  control, a background that has a picture (`url()`), a box that scrolls and its bar. Changes are applied once per frame:
+  control, a background that has a picture (`url()`). Changes are applied once per frame:
   `Display.flush()`, called by the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`,
   after the `requestAnimationFrame()` callbacks, before the layout), gives the tree the sheets that changed
   and the states, then the tree styles (`styleFlush()`) and tells which of the elements that have a canvas
@@ -35,32 +35,20 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   one of SDL (`UICocoaInterface::setSystemCursor()`): its view has a cursor rectangle, what is given to
   AppKit directly doesn't last.
   `tests/dom/run.sh display` checks all this by reading pixels and the geometry of the canvases.
-- Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`: what is out
-  of the box isn't drawn), and so is the window when the document is higher than it. The wheel and the trackpad
-  are native (see "Scrolling" in [applications.md](applications.md)); the `mousewheel` event of the canvases is the `wheel` of the DOM. `display.js` keeps the position in its limits after each
-  layout (`clampScroll()`, which also lets go of the boxes that aren't in the document anymore: `scrollers` would
-  keep them, `putBack()` adds the ones that come again), fires `scroll` once per frame (on the element; on the
-  document for the window),
-  and shows a bar while it's scrolled (a canvas over the right side of the box, `showBar()`). The bar is
-  used with the mouse (`barMouse()`, before anything else in `Display.mouse()`): it comes when the mouse is
-  over the side where it is (`laneAt()`, from the place of the boxes: a bar that isn't shown gets no event),
-  wider and on a track as long as the mouse stays, its thumb is dragged, a press above or under it scrolls
-  by nearly what is seen. The document gets none of these events (no focus, no click), only the hover. A thumb that is dragged
+- Scrolling is the display tree's (`Graphics/DisplayScroll.cpp`, 2026-12-22, see "What a box scrolls" in [graphics.md](graphics.md)):
+  positions, limits, bars, `scrollTop`, `scrollHeight`, `clientWidth`... (the DOM reads the node), `scrollIntoView()`. The wheel and
+  the trackpad are native (see "Scrolling" in [applications.md](applications.md)); the `mousewheel` event of the canvases is the
+  `wheel` of the DOM. What `display.js` does: it fires `scroll` once per frame for the nodes `takeScrolled()` gives (`scrollPass()`: on the
+  element, on the document for the window), and gives the mouse to the bars before anything else (`tree.scrollBarEvent()` in
+  `Display.mouse()`): the document gets none of what is done to a bar (no focus, no click), only the hover. A thumb that is dragged
   goes on when the mouse is out of the window: SDL keeps the mouse for the window while a button is down, and
   the moves and the release that are over no canvas go to the one that was pressed
   (`Context::triggerHeldEvents()`, after the events of the canvases; before 2026-12-18 they were dropped, and
   the release never came). It's the same for a selection and for what follows `pointermove` on the document. The
-  window tells when the mouse leaves it (`_onmouseleave`, `Display.leave()`): nothing is hovered anymore. Elements have
-  `scrollTop`, `scrollLeft`, `scrollHeight`, `scrollWidth`, `clientHeight`, `clientWidth`, `scrollTo()` and
-  `scrollBy()`: the sizes are the ones of the last layout (nothing forces one), and a position that is set is
-  clamped after the next, so `scrollTop = scrollHeight` goes to the end of what was just added. A box that
-  scrolls isn't the canvas of its text (its text has its own), and what it scrolls ends after its padding
-  (`CanvasHandler::m_ContentHasEdges`). The wheel stops where the native code says what is scrolled ends
-  (`CanvasHandler::scroll()`: the children of the canvas), which has to be what `contentOf()` finds: a canvas
-  added over a box that isn't a part of what it has (its bar) is `position: "fixed"` for `setLayout()`, which
-  is neither scrolled nor counted. A box with `position: fixed` in CSS is given as `absolute`. It's also where the absolutely positioned boxes it has are placed
-  (`relative` for Yoga, even when it's `static` in CSS): its canvas scrolls and clips them anyway, and its bar
-  is one of them. Not done: `window.scrollY` and `scrollTo()`,
+  window tells when the mouse leaves it (`_onmouseleave`, `Display.leave()`): nothing is hovered anymore. The sizes are the ones of
+  the last layout (nothing forces one). The wheel over a `<textarea>` that has more text than it shows is for this text
+  (`node.keepsWheel`, set by `paintField()`: nothing around it scrolls). A box with `position: fixed` in CSS is given as `absolute`.
+  Not done: `window.scrollY` and `scrollTo()`,
   smooth scrolling, a bar for what is scrolled sideways, `position: sticky`, the horizontal scrolling of a text that
   doesn't wrap (its canvas is as wide as its box), and the clip follows the box, not its round corners.
 - Text is laid out by paragraphs (see Text in [skia.md](skia.md)). What a box has of text and inline boxes between

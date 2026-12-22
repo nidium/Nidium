@@ -16,6 +16,7 @@
 #include <yoga/Yoga.h>
 
 #include "Graphics/BoxLayers.h"
+#include "Graphics/DisplayScroll.h"
 #include "Graphics/Paragraph.h"
 
 /*
@@ -33,6 +34,8 @@
     (inline-block...) are atoms : a place kept in the paragraph, where their
     canvas is put once the lines are known.
 */
+
+typedef struct _ape_timer_t ape_timer_t;
 
 namespace Nidium {
 namespace Frontend {
@@ -458,6 +461,33 @@ public:
         std::vector<float> placeholders;
     };
 
+    /*
+        {{{ What it scrolls (DisplayScroll.cpp) : an element whose style says it does, and the root of a tree
+        whose canvas does
+    */
+    enum Align : uint8_t
+    {
+        kNearest,
+        kStart,
+        kCenter,
+        kEnd
+    };
+
+    bool scrolls() const;
+    void scrollPosition(double *left, double *top) const;
+    /* Null : as it is. Kept in its limits after the next layout. */
+    void scrollTo(const double *left, const double *top);
+    /* The size of its box inside its borders, or |content| : of what it has, when that is more */
+    void innerSize(bool content, float *width, float *height) const;
+    /*
+        The boxes that scroll around it are scrolled so that it's seen, where |block| (vertically) and |inlines|
+        say : kNearest is just enough. From the last layout : false when it has no place yet.
+    */
+    bool scrollIntoView(Align block, Align inlines, float margin);
+    /* The wheel over the canvas it was given is for what this canvas shows */
+    void setKeepsWheel(bool keeps);
+    /* }}} */
+
     /* The texts of a box, in the order of the document : none for what has no box */
     std::vector<RunInfo> runs();
 
@@ -525,7 +555,9 @@ private:
     bool m_NeedSync = true;
     /* Where it is in the queue of its tree, -1 when it isn't there */
     int32_t m_Queued = -1;
-    bool m_Scrolls  = false;
+    /* Its canvas scrolls what it has, and what is known of that : kept while it isn't displayed */
+    bool m_Scrolls = false;
+    std::unique_ptr<DisplayScroll> m_Scroll;
     float m_Opacity = 1;
     /* An atom : the size and the baseline its text keeps a place for, and where that place is */
     float m_AtomWidth = 0, m_AtomHeight = 0, m_AtomBaseline = 0;
@@ -624,6 +656,37 @@ public:
     */
     std::vector<DisplayNode *> takeChanged();
 
+    /* The boxes that were scrolled since the last call, the root of the tree included */
+    std::vector<DisplayNode *> takeScrolled();
+
+    /*
+        What the mouse does to the bars of the boxes that scroll : one comes under it, its thumb is dragged, a
+        press beside it scrolls by nearly what is seen. The box whose bar took the event : nothing else is to
+        get it. Null for none.
+    */
+    enum BarEvent : uint8_t
+    {
+        kMove,
+        kPress,
+        kRelease,
+        kWheel,
+        /* Any other one of a button (a double click) */
+        kOther,
+        /* The mouse left the window */
+        kLeave
+    };
+    DisplayNode *barEvent(BarEvent type, float x, float y, int button);
+
+    /* A bar, as it's shown : for tests */
+    struct BarInfo
+    {
+        float opacity, top, size, left, offset, width, height;
+        bool wide;
+    };
+    static bool BarInfoOf(const DisplayNode *box, BarInfo *info);
+
+    void requestFrame();
+
     /* A font was loaded : the texts whose style names it are made again with it */
     void fontsChanged();
 
@@ -668,6 +731,47 @@ private:
     CanvasHandler *newCanvas();
     float baselineOf(DisplayNode *box);
     bool displayed(const DisplayNode *box) const;
+
+    /* {{{ DisplayScroll.cpp */
+    struct Bar
+    {
+        /* Of the box */
+        float height = 0;
+        /* Its thumb, how far it goes, and how far the box scrolls */
+        float top = 0, size = 0, room = 0, range = 0;
+    };
+
+    void follow(DisplayNode *box);
+    void unfollow(DisplayNode *box);
+    void followHost();
+    static void KeepScroll(DisplayNode *box);
+    void setScrolls(DisplayNode *box, bool horizontal, bool vertical);
+    bool placeScrolls();
+    static bool BarOf(const DisplayNode *box, Bar *bar);
+    void paintBar(DisplayNode *box);
+    bool showBar(DisplayNode *box);
+    void overBar(DisplayNode *box);
+    DisplayNode *laneAt(float x, float y);
+    static int FadeBars(void *arg);
+    void stopBars();
+
+    /* The boxes that scroll and are displayed */
+    std::vector<DisplayNode *> m_Scrollers;
+    /* The one whose bar the mouse is over, and the one whose bar was pressed : its thumb, or beside it */
+    DisplayNode *m_BarOver = nullptr;
+    struct
+    {
+        DisplayNode *box = nullptr;
+        bool thumb       = false;
+        float y          = 0;
+        double top       = 0;
+    } m_BarDrag;
+    /* The buttons that were pressed out of a bar */
+    uint32_t m_Pressed      = 0;
+    ape_timer_t *m_BarTimer = nullptr;
+    /* }}} */
+
+    bool placeAtoms();
 
     /* |box| isn't in the tree anymore, nor what it has */
     void detached(DisplayNode *box);

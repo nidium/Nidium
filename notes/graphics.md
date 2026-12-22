@@ -76,7 +76,7 @@ The tree also computes the styles (`DisplayTree::addSheet()`, `adopt()`, `styleF
 `Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values), and is what displays a
 document: `dom/display.js` gives each node of the DOM one native node and tells it what the document is
 told (see Display, in [dom-display.md](dom-display.md)). What the tree doesn't draw (a field, a `<canvas>`, a
-control, a background with a picture, a box that scrolls) is a canvas of `display.js` given to the node as
+control, a background with a picture) is a canvas of `display.js` given to the node as
 its box (`node.setCanvas()`, a "foreign" box), painted and driven by the code of `display.js`, with a
 style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
 the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
@@ -92,6 +92,19 @@ for an `<img>` (26 / 36), 6.4 / 8.8 for a plain box; the color of the border of 
 3.4 / 3.9 (7.5 / 11.5) and 2.9 / 3.5. `display.js` still has the same code for the boxes it draws: `tests/dom/display` draws each
 style both ways and compares the pixels.
 
+**What a box scrolls** (`Graphics/DisplayScroll.*`, 2026-12-22). The canvas of the box has the position; `DisplayScroll` has the
+rest, for every box that scrolls whoever draws it, and for the root when the canvas of the tree scrolls (`followHost()`).
+`m_Scrollers` lists the ones that are displayed. After each layout `placeScrolls()` brings positions back in their limits and shows
+the bar of what moved. What a canvas has is measured by the walk, after the layout, so it's the one of the last frame: a position past
+it is measured again first (`CanvasHandler::measureContent()`), which is how `scrollTop = 1e6` reaches a row that was just added.
+`getScrollRange()` is the one limit, for a wheel, a finger and a script. A node keeps its position when its canvas goes
+(`display: none`) or becomes another one (`KeepScroll()`), and gives it to the next. The bar is a canvas along the right side,
+`setFixedInParent()`: neither scrolled nor a part of what is scrolled; `order()` puts what the box has under it. A timer makes the bars
+go (`FadeBars()`), which only runs while one is shown. The mouse is given by who has it (`barEvent()`). A box that scrolls costs what a
+plain one does to make (500 of them); drawn by `display.js` it was twice that. It's also where the boxes out of the flow that it
+has are placed (`relative` for Yoga, even when it's `static` in CSS): its canvas scrolls and clips them, and its text has a canvas of
+its own.
+
 Rules of the tree that were broken once (2026-12-22): a run has raw pointers to its spans and its atoms, and a node only
 knows the last run it's in, so a run that takes a node of another one tells it (`DisplayRun::setParts()`, `forget()`);
 the same for a run whose box goes to another tree (`m_AtomicIn`). `attached()` queues again what is dirty, not only what
@@ -100,8 +113,8 @@ in it doesn't have it. The text styles a style gives are the last 16 (`kMostVari
 one at each frame. `nodeAt()` finds what is transparent, not what is `visibility: hidden`. `document.loadFont()` makes
 every paragraph again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
 
-After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (116 checks through what an
-application can ask), `run.sh display` (307; before those of 2026-12-22, 212 of 217 on Linux), `run.sh styles` (random documents,
+After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (118 checks through what an
+application can ask), `run.sh display` (317; before those of 2026-12-22, 212 of 217 on Linux), `run.sh styles` (random documents,
 selectors and changes: the styles have to be the ones of the rules an element `matches()`, which is still
 `selectors.js`, so two engines are compared) and `run.sh targets`.
 

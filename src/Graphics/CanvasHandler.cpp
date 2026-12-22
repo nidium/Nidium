@@ -995,12 +995,12 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 }
 
 // {{{ Getters
-int CanvasHandler::getContentWidth()
+int CanvasHandler::getContentWidth() const
 {
     return m_Content._width;
 }
 
-int CanvasHandler::getContentHeight()
+int CanvasHandler::getContentHeight() const
 {
     return m_Content._height;
 }
@@ -1278,10 +1278,59 @@ int CanvasHandler::getCursor()
     return m_Parent ? m_Parent->getCursor() : UIInterface::ARROW;
 }
 
+double CanvasHandler::getScrollRange(bool vertical) const
+{
+    const float size = vertical ? this->getComputedHeight() : this->getComputedWidth();
+
+    return nidium_max(0, (vertical ? m_Content._height : m_Content._width) - (std::isnan(size) ? 0 : roundf(size)));
+}
+
+/* As layerize() does */
+void CanvasHandler::measureContent()
+{
+    const float width = this->getComputedWidth(), height = this->getComputedHeight();
+    int right = std::isnan(width) ? 0 : width, bottom = std::isnan(height) ? 0 : height;
+    int edgeRight = 0, edgeBottom = 0;
+
+    if (m_ContentHasEdges) {
+        edgeRight  = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeRight) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeRight));
+        edgeBottom = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeBottom) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeBottom));
+    }
+
+    for (CanvasHandler *cur = m_Children; cur != NULL; cur = cur->m_Next) {
+        if (cur->m_CoordPosition == COORD_ABSOLUTE || cur->m_CoordPosition == COORD_FIXED
+            || cur->m_Visibility != CANVAS_VISIBILITY_VISIBLE) {
+            continue;
+        }
+
+        if (cur->m_Overflow) {
+            cur->measureContent();
+        }
+
+        const int childBottom = cur->getComputedTop() + (cur->m_Overflow ? cur->m_Content._height : cur->getComputedHeight());
+        const int childRight  = cur->getComputedLeft() + (cur->m_Overflow ? cur->m_Content._width : cur->getComputedWidth());
+
+        bottom = nidium_max(bottom, childBottom + edgeBottom);
+        right  = nidium_max(right, childRight + edgeRight);
+    }
+
+    if (m_Content._height != bottom) {
+        m_Content._height = bottom;
+        this->propertyChanged(kContentHeight_Changed);
+    }
+
+    if (m_Content._width != right) {
+        m_Content._width = right;
+        this->propertyChanged(kContentWidth_Changed);
+    }
+}
+
 void CanvasHandler::scroll(double relX, double relY)
 {
+    m_NidiumContext->requestFrame();
+
     if (m_ScrollableY && relY != 0) {
-        double max = nidium_max(0, this->getContentHeight() - this->getComputedHeight());
+        double max = this->getScrollRange(true);
         /* (what is asked, not the pixel it's on: a slow scroll starts with less than one) */
         double asked = m_Content.scrollTop + relY + m_ScrollRestY;
         double pos   = SnapScroll(m_Content.scrollTop + relY, &m_ScrollRestY);
@@ -1296,7 +1345,7 @@ void CanvasHandler::scroll(double relX, double relY)
     }
 
     if (m_ScrollableX && relX != 0) {
-        double max = nidium_max(0, this->getContentWidth() - this->getComputedWidth());
+        double max = this->getScrollRange(false);
         double asked = m_Content.scrollLeft + relX + m_ScrollRestX;
         double pos   = SnapScroll(m_Content.scrollLeft + relX, &m_ScrollRestX);
 
@@ -1317,12 +1366,12 @@ bool CanvasHandler::canScrollBy(double relX, double relY)
     }
 
     if (fabs(relY) >= fabs(relX)) {
-        double max = this->getContentHeight() - this->getComputedHeight();
+        double max = this->getScrollRange(true);
 
         return m_ScrollableY && (relY < 0 ? m_Content.scrollTop > 0 : m_Content.scrollTop < max);
     }
 
-    double max = this->getContentWidth() - this->getComputedWidth();
+    double max = this->getScrollRange(false);
 
     return m_ScrollableX && (relX < 0 ? m_Content.scrollLeft > 0 : m_Content.scrollLeft < max);
 }
@@ -1820,6 +1869,10 @@ void CanvasHandler::handleScroll(InputEvent *ev)
 
     if (!target) {
         for (CanvasHandler *handler = this; handler != NULL; handler = handler->getParent()) {
+            if (handler->m_KeepsScroll) {
+                break;
+            }
+
             if (handler->canScrollBy(ev->m_ScrollX, ev->m_ScrollY)) {
                 target = handler;
                 break;
@@ -1968,11 +2021,12 @@ CanvasHandler::~CanvasHandler()
         m_DisplayTree->hostIsGone();
     }
 
-    CanvasHandler *cur = m_Children, *cnext;
-
+    /* (which deletes the bar this one has when it scrolls) */
     if (m_DisplayNode) {
         m_DisplayNode->canvasIsGone();
     }
+
+    CanvasHandler *cur = m_Children, *cnext;
 
     /*
         The context is another JS object, that can outlive this one : its

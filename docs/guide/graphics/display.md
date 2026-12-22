@@ -125,7 +125,7 @@ set another one on a node to change its look. All the options are optional.
 | `plain` | False for an inline element with a feature of a box, such as a padding or a border (it's then an atom, not a span) |
 | `ownsText` | False for a box whose text must have its own canvas (one that scrolls) |
 | `row` | True for a flex container in a row: its texts get narrower instead of overflowing |
-| `scrollX`, `scrollY` | The wheel scrolls its content (set `overflow: "scroll"` in the layout) |
+| `scrollX`, `scrollY` | The wheel scrolls its content (set `overflow: "scroll"` in the layout). See [Scrolling](#scrolling) |
 | `decoration`, `decorationColor`, `decorationStyle` | Lines on its text and on the text of its spans, as in `TextStyle` |
 | `background`, `baselineShift` | For a span: the color behind its text, and its distance under the line |
 | `hidden` | Its text has no line or background (for a text whose color is transparent) |
@@ -157,12 +157,26 @@ set another one on a node to change its look. All the options are optional.
 - `tree.paragraphsBuilt`: the number of paragraphs built. A text that didn't change isn't shaped again,
   whatever happens around it: watch this number when something is slow.
 
+## Scrolling
+
+A box scrolls when its style says so: `overflow: auto` or `scroll` in a stylesheet, `scrollX` and `scrollY` in a
+`DisplayStyle`. The wheel, the trackpad and a finger move it, and a scroll bar shows on its right side while it moves.
+
+- `node.scrollTop`, `node.scrollLeft` and `node.scrollTo(left, top)` read and set the position, which always stays
+  within the content. `node.scrollIntoView()` makes a node visible.
+- `tree.takeScrolled()` returns the nodes that were scrolled since the last call.
+- `tree.scrollBarEvent(type, x, y, button)` gives the scroll bars the mouse, so that they can be dragged
+  ([example](../../api/displaytree.md#scrollbarevent)).
+- If the canvas of the tree itself scrolls (`canvas.scrollableY = true`), all of this applies to it too, through
+  `tree.root`: it gets a scroll bar, and its position stays within its content.
+- There is no scroll bar for horizontal scrolling.
+
 ## What it costs, and what it doesn't do
 
 - The cost of a change depends on what it touches: when the children of a box change, its runs are compared with the
   previous ones, and only the paragraphs whose content changed are built again.
 - Nodes don't get mouse events yet (use `nodeAt()` from a listener of the canvas, then
-  `closest()` to find the element you want), and there are no scroll bars.
+  `closest()` to find the element you want).
 - 5,000 nodes whose `styleText` changes at each frame take 1.3 ms of script, and a frame of 14 ms: 0.5 µs a node for
   the styles, 1.2 µs a node for nidium to read them and rebuild what depends on them, and the rest for the layout and
   the window.

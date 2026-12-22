@@ -378,11 +378,16 @@ window.addEventListener("load", async () => {
         window.touch("end", 1, 100, 200);
         scroller.scrollTop = 0;
         await draw();
+        /* (it was a tap if nothing was thrown anymore : how long that lasts depends on the machine) */
+        inner.blur();
+        await draw();
         await upwards();
         check("a finger that scrolls from a field doesn't focus it", `${scroller.scrollTop > 20} ${document.activeElement === inner}`, "true false");
         window.touch("start", 1, 100, 200);
         window.touch("end", 1, 100, 200);
         scroller.scrollTop = 0;
+        await draw();
+        inner.blur();
         await draw();
         window.touch("start", 1, 100, 200);
         await draw();
@@ -572,6 +577,21 @@ window.addEventListener("load", async () => {
                 check(`several nodes at once, ${what}`, `${list.textContent} ${rows(list)}`, `${expected} ${expected}`);
                 list.remove();
             }
+
+            /* The wheel over a field that has more text than it shows is for its text */
+            sheet.innerHTML = "<div id='around' style='height: 100px; overflow: auto'><textarea id='much' style='display: block; height: 40px'></textarea><div style='height: 400px'></div></div>";
+            const around = document.getElementById("around"), much = document.getElementById("much");
+
+            await draw();
+            window.scrollWheel(20, 20, 0, 10);
+            await draw();
+            check("the wheel over a field with nothing more", around.scrollTop, 10);
+            around.scrollTop = 0;
+            much.value = "a\nb\nc\nd\ne\nf";
+            await draw();
+            window.scrollWheel(20, 20, 0, 10);
+            await draw();
+            check("over one that has more", around.scrollTop, 0);
 
             /* A control that is disabled */
             const heard = [];

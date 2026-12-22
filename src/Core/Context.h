@@ -45,6 +45,11 @@ public:
         return static_cast<T *>(Binding::NidiumJS::GetObject(NULL)->getContext());
     }
 
+    ape_global *getAPE() const
+    {
+        return m_APECtx;
+    }
+
     Binding::NidiumJS *getNJS() const
     {
         return m_JS;

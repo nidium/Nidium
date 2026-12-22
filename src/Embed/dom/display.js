@@ -16,7 +16,7 @@
     - what the elements say of their box : scrollTop, clientWidth, getComputedStyle()...
     - and what nidium doesn't draw yet of a box, which is drawn here on a canvas given to its node
       as its box (DisplayNode.setCanvas()) : a field, an image, a <canvas>, a control, the layers of
-      a background, a box that scrolls and its bar. To become native, one by one.
+      a background. To become native, one by one.
 
     This is not the layout of CSS, only what the flexbox of Yoga can do : a flex container is
     one, a block is a column, grids, floats and tables aren't laid out.
@@ -54,16 +54,12 @@ const LONG_PRESS = 500;
 const { s_Picture, s_Formats, s_Surface } = html.symbols;
 
 const s_Box = Symbol("box");
-/* On a canvas that tells when the wheel scrolls it */
-const s_Scrolls = Symbol("scrolls");
 /* What the URLs of the styles are relative to : the document that is displayed */
 let baseURL = "about:blank";
 /* On a canvas that is a part of a box (its bar, the surface of a <canvas>) : this box */
 const s_PartOf = Symbol("partOf");
 /* On the surface of a <canvas> : it was given its layout */
 const s_Fit = Symbol("fit");
-/* How wide the side of a box where its bar is : the mouse there is on the bar */
-const LANE = 15;
 /*
     What the canvases of the display get their context with : they are painted as a whole, so what is drawn is
     recorded and no canvas has a texture (a canvas that has its context doesn't read it)
@@ -482,21 +478,6 @@ function intrinsicSize(node, style) {
 const sides = ["top", "right", "bottom", "left"];
 
 
-/* The directions a box scrolls what it has in (overflow: auto or scroll) : {x, y}, null when it doesn't */
-function scrollOf(style) {
-    let scrolls = style.scrolls;
-
-    if (scrolls === undefined) {
-        const x = valueOf(style, "overflow-x"), y = valueOf(style, "overflow-y");
-        const horizontal = x === "auto" || x === "scroll", vertical = y === "auto" || y === "scroll";
-
-        scrolls = style.scrolls = horizontal || vertical ? { x: horizontal, y: vertical } : null;
-    }
-
-    return scrolls;
-}
-
-
 /* How far inside a box its content is : its paddings and its borders */
 function insetsOf(style) {
     let insets = style.insets;
@@ -876,9 +857,8 @@ class Display {
         /* Where the last press was */
         this.downX = 0;
         this.downY = 0;
-        /* The box whose bar the mouse is over, and the bar that is dragged : { box, thumb, y, top } */
-        this.barOver = null;
-        this.barDrag = null;
+        /* It's on the bar of a box that scrolls */
+        this.onBar = false;
         /* Where the box of the last target of a mouse event is : { native, box, left, top } */
         this.offsetAt = null;
         /* The canvas under the mouse, and the one that was given a cursor (its name) */
@@ -893,11 +873,6 @@ class Display {
         this.blinker = null;
         this.windowActive = true;
 
-        /* The boxes that scroll, the ones that were since the last frame, and what hides their bars */
-        this.scrollers = new Set();
-        this.scrolled = new Set();
-        this.barTimer = null;
-
         /* A document that is higher than the window is scrolled */
         canvas.setLayout({ width: "100%", height: "100%", overflow: "scroll" });
         canvas.scrollableY = true;
@@ -905,9 +880,6 @@ class Display {
 
         /* The box of the document : the window */
         this.root = this.createBox(doc, canvas);
-        this.root.scrolls = { x: false, y: true };
-        this.scrollers.add(this.root);
-        this.watchScroll(this.root, canvas);
 
         doc.addToRootCanvas(canvas);
 
@@ -962,8 +934,6 @@ class Display {
             return read(native, name, pseudo, false);
         }, (query) => this.tree.matchMedia(query));
     }
-
-
 
     /* {{{ Nodes */
     /* The native node of a node, made with the ones of what it has */
@@ -1051,17 +1021,6 @@ class Display {
         }
     }
 
-    /* What was somewhere else, or nowhere for a while, is in the document again : the boxes it has scroll */
-    putBack(root) {
-        for (let node = root; node !== null; node = following(node, root)) {
-            const box = node[s_Box];
-
-            if (box !== undefined && !box.dead && box.scrolls !== null) {
-                this.scrollers.add(box);
-            }
-        }
-    }
-
     /* The states of the controls that are in |root|, which what they are in can disable (<fieldset>, <optgroup>) */
     statesIn(root) {
         for (let node = root; node !== null; node = following(node, root)) {
@@ -1102,7 +1061,6 @@ class Display {
         box = this.createBox(element, canvas);
         box.leaf = element[s_NS] !== HTML_NS || leaves.has(element[s_Local]);
         box.style = this.styleOf(element);
-        box.bar = null;
         box.surface = null;
         box.dirty = false;
 
@@ -1141,17 +1099,6 @@ class Display {
             }
         }
 
-        const scrolls = box.leaf ? null : scrollOf(style);
-
-        if (scrolls !== box.scrolls) {
-            box.scrolls = scrolls;
-
-            if (scrolls !== null) {
-                this.scrollers.add(box);
-                this.watchScroll(box, box.canvas);
-            }
-        }
-
         this.around(box);
         box.canvas.requestPaint();
     }
@@ -1162,13 +1109,6 @@ class Display {
 
         box.dead = true;
         element[s_Box] = undefined;
-        this.scrollers.delete(box);
-
-        if (box.bar !== null) {
-            box.bar.removeFromParent();
-            box.bar = null;
-        }
-
         element[s_Display].setCanvas(null);
     }
 
@@ -1224,7 +1164,6 @@ class Display {
 
         if (moved && node[s_NodeType] === ELEMENT_NODE) {
             this.statesIn(node);
-            this.putBack(node);
         }
     }
 
@@ -1520,20 +1459,9 @@ class Display {
             this.updateBackground();
         }
 
-        this.clampScroll();
-
-        let moved = false;
-
-        for (const box of this.scrollers) {
-            /* Over what came since : one that is moved has no place until the layout is computed again */
-            if (box.bar !== null && box.bar !== undefined && box.bar.bringToFront()) {
-                moved = true;
-            }
-        }
-
         this.updateCursor();
 
-        return (again || moved) && ++this.passes < 4 ? true : null;
+        return again && ++this.passes < 4 ? true : null;
     }
 
     /* The background of the root element (or of the body) is the one of the window */
@@ -1584,7 +1512,7 @@ class Display {
         let name = "default";
 
         /* A bar has the arrow, whatever is under it */
-        if (this.barOver === null && this.barDrag === null && node !== null && node.isConnected
+        if (!this.onBar && node !== null && node.isConnected
             && node[s_Display] !== undefined) {
             name = cursorOf(node[s_Display].computed("cursor") || "auto");
         }
@@ -1614,32 +1542,6 @@ class Display {
         return node !== null && node.isConnected ? node : this.doc.documentElement;
     }
 
-    /*
-        The box that scrolls whose bar is at a point, from the element that is there : the boxes
-        around it that are drawn here (the others don't scroll), then the window
-    */
-    laneAt(target, native) {
-        const lane = (box) => {
-            if (box === undefined || box === null || box.dead || box.canvas === null || box.scrolls === null
-                || box.scrolls === undefined || !box.scrolls.y) {
-                return false;
-            }
-
-            const at = box.canvas.getDimensions();
-
-            return native.x >= at.aleft + at.width - LANE && native.x < at.aleft + at.width
-                   && native.y >= at.atop && native.y < at.atop + at.height && this.barOf(box) !== null;
-        };
-
-        for (let node = target; node !== null && node !== undefined && node !== this.doc; node = node[s_Parent]) {
-            if (lane(node[s_Box])) {
-                return node[s_Box];
-            }
-        }
-
-        return lane(this.root) ? this.root : null;
-    }
-
     originOf(target) {
         const native = target[s_Display];
         const bounds = native === undefined ? null : native.getBounds();
@@ -1652,38 +1554,11 @@ class Display {
                 bounds.top + (parseFloat(native.computed("border-top-width")) || 0)];
     }
 
-    /* clientWidth and clientHeight of an element whose box is nidium's */
-    clientSize(element, horizontal) {
-        const native = element[s_Display];
-        const bounds = native === undefined ? null : native.getBounds();
-
-        if (bounds === null || native.isSpan) {
-            return 0;
-        }
-
-        const borders = horizontal
-            ? (parseFloat(native.computed("border-left-width")) || 0) + (parseFloat(native.computed("border-right-width")) || 0)
-            : (parseFloat(native.computed("border-top-width")) || 0) + (parseFloat(native.computed("border-bottom-width")) || 0);
-
-        return Math.max(Math.round((horizontal ? bounds.width : bounds.height) - borders), 0);
-    }
-
     rendered(element) {
         const native = element[s_Display];
 
         return native !== undefined && native.getBounds() !== null;
     }
-
-    /* How wide and high what a box scrolls is : what nidium found of what its canvas has */
-    contentOf(box) {
-        const canvas = box.canvas;
-
-        return [Math.max(Math.round(canvas.innerWidth || 0), Math.round(canvas.layoutWidth || 0)),
-                Math.max(Math.round(canvas.innerHeight || 0), Math.round(canvas.layoutHeight || 0))];
-    }
-
-
-
 
     /* }}} */
 
@@ -1700,12 +1575,8 @@ class Display {
             dirty: true, dead: false,
             /* What an <svg> shows, held (images.js) */
             picture: null,
-            /* What it scrolls (see scrollOf()), and the canvas of its bar */
-            scrolls: null, bar: null, barUntil: 0,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
-            surface: null,
-            /* Where the thumb of its bar was last drawn and how high, wider under the mouse */
-            barTop: -1, barSize: 0, barWide: false
+            surface: null
         };
 
         if (canvas !== null) {
@@ -1716,8 +1587,6 @@ class Display {
 
         return box;
     }
-
-
 
     /*
         The canvas of a box is drawn around it too, as far as its outline and its shadows go, and has something
@@ -1737,10 +1606,6 @@ class Display {
             box.canvas.backgroundEffect = effect;
         }
     }
-
-
-
-
 
     /*
         What a <canvas> draws on is a canvas of nidium the element has once a context was asked
@@ -1772,329 +1637,29 @@ class Display {
         }
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     /* }}} */
 
     /* {{{ Scrolling */
     /*
-        A box with overflow: auto or scroll is scrolled by its canvas, which the wheel moves : what is
-        left here is to keep it in its limits when what it has changes, the bar that shows where it is
-        and the "scroll" event.
+        nidium scrolls the boxes, keeps them in their limits and draws their bars : what is left here is the
+        "scroll" event, once per frame for each one that was scrolled. False when none was.
     */
-    watchScroll(box, canvas) {
-        if (canvas[s_Scrolls] === true) {
-            return;
-        }
-
-        canvas[s_Scrolls] = true;
-
-        canvas.addEventListener("scroll", (native) => {
-            try {
-                if (box.dead || box.scrolls === null) {
-                    return;
-                }
-
-                /* The wheel is for the text of the field under the mouse, when it has more than it shows */
-                const under = this.hover === null ? undefined : this.hover[s_Box];
-
-                if (under !== undefined && under !== box && !under.dead && under.field !== null && under.canvas !== null) {
-                    const place = this.fieldPlace(under);
-
-                    if (place.multiline && place.paragraph.height > place.height + 1) {
-                        if (typeof native.preventDefault == "function") {
-                            native.preventDefault();
-                        }
-
-                        return;
-                    }
-                }
-
-                this.scrolled.add(box);
-            } catch (e) {
-                events.report(e);
-            }
-        });
-    }
-
-
-    /* After the layout : what was scrolled further than what is left to scroll comes back */
-    clampScroll() {
-        for (const box of this.scrollers) {
-            const canvas = box.canvas;
-
-            if (box.dead || canvas === null || box.scrolls === null) {
-                this.scrollers.delete(box);
-                box.bar = null;
-                continue;
-            }
-
-            if (box !== this.root && !box.node.isConnected) {
-                /* Not in the document anymore : it isn't kept for it, putBack() is for the one that comes again */
-                this.scrollers.delete(box);
-
-                if (box.bar !== null) {
-                    box.bar.opacity = 0;
-                    box.barUntil = 0;
-                }
-
-                continue;
-            }
-
-            const top = canvas.scrollTop, left = canvas.scrollLeft;
-
-            if (top <= 0 && left <= 0) {
-                continue;
-            }
-
-            const [width, height] = this.contentOf(box);
-            const mostLeft = Math.max(width - Math.round(canvas.layoutWidth || 0), 0);
-            const mostTop = Math.max(height - Math.round(canvas.layoutHeight || 0), 0);
-
-            if (top > mostTop) {
-                canvas.scrollTop = mostTop;
-                this.scrolled.add(box);
-            }
-
-            if (left > mostLeft) {
-                canvas.scrollLeft = mostLeft;
-                this.scrolled.add(box);
-            }
-        }
-    }
-
-    /* Once per frame : the boxes that were scrolled show their bar and tell it */
-    /* False when nothing was scrolled */
     scrollPass() {
-        if (this.scrolled.size === 0) {
-            return false;
+        const scrolled = this.tree.takeScrolled();
+
+        for (let i = 0; i < scrolled.length; i++) {
+            const root = scrolled[i] === this.tree.root;
+
+            events.fire(root ? this.doc : scrolled[i].data, new events.Event("scroll", { bubbles: root }));
         }
 
-        const list = [...this.scrolled];
-
-        this.scrolled.clear();
-
-        for (const box of list) {
-            if (box.dead || box.canvas === null || box.scrolls === null) {
-                continue;
-            }
-
-            this.showBar(box);
-
-            const target = box === this.root ? this.doc : box.node;
-
-            events.fire(target, new events.Event("scroll", { bubbles: box === this.root }));
-        }
-
-        return true;
-    }
-
-    /*
-        Where the bar of a box is : null when all of what it has is seen. |room| is how far its thumb
-        goes, |range| how far the box scrolls.
-    */
-    barOf(box) {
-        const canvas = box.canvas;
-
-        if (box.dead || canvas === null || box.scrolls === null || !box.scrolls.y) {
-            return null;
-        }
-
-        const height = canvas.layoutHeight || 0, width = canvas.layoutWidth || 0;
-        const content = this.contentOf(box)[1];
-
-        if (content <= height + 1 || height < 40) {
-            return null;
-        }
-
-        const size = Math.max(Math.round(height * height / content), 28);
-        const room = height - size - 4;
-
-        return {
-            width, height, size, room, range: content - height,
-            top: 2 + Math.round(Math.min(canvas.scrollTop / (content - height), 1) * room)
-        };
-    }
-
-    /*
-        The bar of a box that scrolls : a canvas over its right side, shown while it's scrolled and a
-        moment after, and as long as the mouse is over it or drags it : it's then wider, on a track.
-    */
-    showBar(box) {
-        const at = this.barOf(box);
-
-        if (at === null) {
-            if (box.bar !== null) {
-                box.bar.opacity = 0;
-            }
-
-            return;
-        }
-
-        const held = this.barOver === box || (this.barDrag !== null && this.barDrag.box === box);
-        let bar = box.bar;
-
-        if (bar === null) {
-            bar = box.bar = new Canvas();
-            bar[s_PartOf] = box;
-
-            bar.addEventListener("paint", () => {
-                const ctx = bar.getContext("2d", RECORD);
-                const size = bar.getDimensions();
-                const wide = box.barWide ? 11 : 7;
-                /* Where the thumb is now : the box may have been resized since it was shown */
-                const now = this.barOf(box);
-
-                bar.clear();
-
-                if (now === null) {
-                    return;
-                }
-
-                if (box.barWide) {
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
-                    ctx.fillRect(0, 0, size.width, size.height);
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.1)";
-                    ctx.fillRect(0, 0, 1, size.height);
-                }
-
-                ctx.fillStyle = this.barDrag !== null && this.barDrag.box === box && this.barDrag.thumb
-                                ? "rgba(0, 0, 0, 0.6)" : "rgba(0, 0, 0, 0.45)";
-                ctx.fillRect(size.width - wide - 2, now.top, wide, now.size, wide / 2, wide / 2);
-                box.barTop = now.top;
-                box.barSize = now.size;
-            });
-
-            /*
-                Not scrolled with the rest, nor a part of it : what is scrolled would never end. Along
-                the right edge, which the layout keeps it on when the box is resized
-            */
-            bar.setLayout({ position: "fixed", right: 0, top: 0, bottom: 0, width: LANE });
-            box.canvas.add(bar);
-        }
-
-        box.barWide = held;
-        bar.requestPaint();
-        bar.opacity = 1;
-
-        if (held) {
-            /* Until the mouse leaves it */
-            box.barUntil = Infinity;
-        } else {
-            box.barUntil = performance.now() + 900;
-
-            if (this.barTimer === null) {
-                this.barTimer = setInterval(() => this.fadeBars(), 40);
-            }
-        }
-    }
-
-    /* The mouse is over the bar of |box| (null : of none) : it's wider, and stays */
-    overBar(box) {
-        const old = this.barOver;
-
-        if (old === box) {
-            return;
-        }
-
-        this.barOver = box;
-
-        if (old !== null && !old.dead && old.scrolls !== null) {
-            this.showBar(old);
-        }
-
-        if (box !== null) {
-            this.showBar(box);
-        }
-    }
-
-
-    /*
-        What the mouse does to a bar : its thumb is dragged, and a press above or under it scrolls
-        nearly as much as what is seen. True when the bar took the event : the document doesn't get
-        it (no focus, no click).
-    */
-    barMouse(type, native, target, button) {
-        const drag = this.barDrag;
-
-        if (drag !== null && type !== "mousedown") {
-            const box = drag.box;
-
-            if (type === "mousemove" && drag.thumb) {
-                const at = this.barOf(box);
-
-                if (at !== null && at.room > 0) {
-                    this.scrollTo(box, undefined,
-                                  Math.min(Math.max(drag.top + (native.y - drag.y) * at.range / at.room, 0), at.range));
-                }
-            } else if (type === "mouseup") {
-                this.barDrag = null;
-                this.overBar(this.laneAt(target, native));
-
-                if (!box.dead && box.scrolls !== null) {
-                    this.showBar(box);
-                }
-            }
-
-            return type !== "mousewheel";
-        }
-
-        /* A press while one is dragged : its release never came */
-        this.barDrag = null;
-
-        if (this.buttons !== 0 && type !== "mousedown") {
-            /* Something else is dragged over it */
-            this.overBar(null);
-
-            return false;
-        }
-
-        const box = this.laneAt(target, native);
-
-        this.overBar(box);
-
-        if (box === null || type === "mousewheel" || (button !== 0 && type !== "mousemove")) {
-            return false;
-        }
-
-        this.hoverTo(box === this.root ? this.doc.documentElement : box.node, native);
-
-        if (type === "mousedown") {
-            const at = this.barOf(box);
-            const y = native.y - box.canvas.getDimensions().atop;
-            const top = box.canvas.scrollTop;
-
-            if (y >= at.top && y < at.top + at.size) {
-                this.barDrag = { box, thumb: true, y: native.y, top };
-            } else {
-                this.barDrag = { box, thumb: false, y: native.y, top };
-                this.scrollTo(box, undefined,
-                              Math.min(Math.max(top + (y < at.top ? -1 : 1) * Math.round(at.height * 0.9), 0), at.range));
-            }
-
-            this.showBar(box);
-        }
-
-        return true;
+        return scrolled.length > 0;
     }
 
     /* The mouse left the window : nothing is under it anymore */
     leave() {
-        if (this.barDrag === null) {
-            this.overBar(null);
-        }
+        this.tree.scrollBarEvent("mouseleave");
+        this.onBar = false;
 
         const old = this.hover;
 
@@ -2118,37 +1683,6 @@ class Display {
         }
     }
 
-    fadeBars() {
-        const now = performance.now();
-        let shown = 0;
-
-        for (const box of this.scrollers) {
-            const bar = box.bar;
-
-            /* Not the ones the mouse keeps */
-            if (box.dead || bar === null || box.barUntil === 0 || box.barUntil === Infinity) {
-                continue;
-            }
-
-            const opacity = Math.min(Math.max(1 - (now - box.barUntil) / 200, 0), 1);
-
-            if (opacity <= 0) {
-                box.barUntil = 0;
-            } else {
-                shown++;
-            }
-
-            if (bar.opacity !== opacity) {
-                bar.opacity = opacity;
-            }
-        }
-
-        if (shown === 0) {
-            clearInterval(this.barTimer);
-            this.barTimer = null;
-        }
-    }
-
     /*
         |element| is seen : the boxes that scroll around it, then the window, are scrolled so that it's
         where |block| (vertically) and |inline| (horizontally) say : "start", "center", "end", or
@@ -2157,68 +1691,8 @@ class Display {
     */
     bringIntoView(element, block = "nearest", inline = "nearest", margin = 0) {
         const native = element[s_Display];
-        /* Where it is in the window, whether it has a canvas or is drawn in its parent's */
-        const at = native === undefined ? null : native.getBounds();
 
-        if (at === null) {
-            return false;
-        }
-
-        const rect = [at.left - margin, at.top - margin, at.left + at.width + margin, at.top + at.height + margin];
-
-        /* How far to scroll for [start, end] to be where |how| says in [from, to] */
-        const align = (start, end, from, to, how) => {
-            switch (how) {
-                case "start":
-                    return start - from;
-                case "end":
-                    return end - to;
-                case "center":
-                    return (start + end) / 2 - (from + to) / 2;
-                default:
-                    /* Larger than what is seen : its start */
-                    return start < from || end - start > to - from ? start - from : (end > to ? end - to : 0);
-            }
-        };
-
-        const show = (scroller, view) => {
-            for (const vertical of [true, false]) {
-                if (!(vertical ? scroller.scrolls.y : scroller.scrolls.x)) {
-                    continue;
-                }
-
-                const [a, b] = vertical ? [1, 3] : [0, 2];
-                const by = align(rect[a], rect[b], view[a], view[b], vertical ? block : inline);
-
-                if (by === 0) {
-                    continue;
-                }
-
-                const canvas = scroller.canvas;
-                const before = vertical ? canvas.scrollTop : canvas.scrollLeft;
-                const most = Math.max(this.contentOf(scroller)[vertical ? 1 : 0] - (view[b] - view[a]), 0);
-                const after = Math.min(Math.max(Math.round(before + by), 0), Math.max(most, before));
-
-                this.scrollTo(scroller, vertical ? undefined : after, vertical ? after : undefined);
-                rect[a] -= after - before;
-                rect[b] -= after - before;
-            }
-        };
-
-        for (let parent = element.parentElement; parent !== null && parent !== this.doc.documentElement;
-             parent = parent.parentElement) {
-            const outer = parent[s_Box];
-
-            if (outer !== undefined && !outer.dead && outer.canvas !== null && outer.scrolls !== null) {
-                const place = outer.canvas.getDimensions();
-
-                show(outer, [place.aleft, place.atop, place.aleft + place.width, place.atop + place.height]);
-            }
-        }
-
-        show(this.root, [0, 0, this.width, this.height]);
-
-        return true;
+        return native !== undefined && native.scrollIntoView(block, inline, margin);
     }
 
     /* The field that has the focus is seen, as a browser does for a field the keyboard of a phone would cover */
@@ -2236,33 +1710,9 @@ class Display {
         this.intoView.set(element, { block, inline, frames: 0 });
         requestAnimationFrame(() => {});
     }
-
-    /* What scrollTop, scrollLeft and scrollTo() of an element do : kept in its limits after the next layout */
-    scrollTo(box, left, top) {
-        const canvas = box.canvas;
-
-        if (box.scrolls === null || canvas === null) {
-            return;
-        }
-
-        if (left !== undefined && Number.isFinite(left)) {
-            canvas.scrollLeft = Math.max(Math.round(left), 0);
-        }
-
-        if (top !== undefined && Number.isFinite(top)) {
-            canvas.scrollTop = Math.max(Math.round(top), 0);
-        }
-
-        this.scrolled.add(box);
-        requestAnimationFrame(() => {});
-    }
     /* }}} */
 
     /* {{{ What the engine of the styles and the document tell */
-
-
-
-
 
     /* A <video> has another picture */
     frame(element) {
@@ -2276,9 +1726,6 @@ class Display {
     /* }}} */
 
     /* {{{ Once per frame */
-
-
-
 
     /* }}} */
 
@@ -2622,6 +2069,10 @@ class Display {
         const node = box.node;
         const place = this.fieldPlace(box);
         const { field, paragraph, multiline } = place;
+
+        /* The wheel is for its text when it has more than it shows, not for what is around it */
+        node[s_Display].keepsWheel = multiline && paragraph.height > place.height + 1;
+
         const selection = selectionOf(node);
         const focused = this.windowActive && focusing.activeOf(this.doc) === node;
         const caret = focused || field.reveal
@@ -3210,7 +2661,14 @@ class Display {
 
         this.over = native.target || null;
 
-        if (this.barMouse(type, native, target, button)) {
+        const bar = this.tree.scrollBarEvent(type, native.x, native.y, button);
+
+        this.onBar = bar !== null;
+
+        if (bar !== null) {
+            /* The document gets none of what is done to a bar (no focus, no click), only the hover */
+            this.hoverTo(bar === this.tree.root ? this.doc.documentElement : bar.data, native);
+
             return;
         }
 
@@ -3362,15 +2820,15 @@ class Display {
 let main = null;
 
 /* {{{ What elements tell of how they are scrolled */
-/* The box that scrolls for an element : the window for the root element */
+/* The node that says how an element is scrolled : the one of the window for the root element */
 function scrollerOf(element) {
     if (main === null) {
         return null;
     }
 
-    const box = element === main.doc.documentElement ? main.root : element[s_Box];
+    const native = element === main.doc.documentElement ? main.tree.root : element[s_Display];
 
-    return box === undefined || box.dead || box.canvas === null ? null : box;
+    return native === undefined ? null : native;
 }
 
 /* The arguments of scrollTo() and scrollBy() : [left, top] */
@@ -3389,63 +2847,46 @@ function scrollArguments(args) {
     so "scrollTop = scrollHeight" goes to the end of what was just added.
 */
 function defineScrolling() {
-    /* Without its borders, as clientWidth and clientHeight */
-    const size = (index, before, after) => function () {
-        const box = scrollerOf(this);
-
-        if (box === null) {
-            return 0;
-        }
-
-        const borders = box.style === null ? null : bordersOf(box.style);
-
-        return Math.max(main.contentOf(box)[index] - (borders === null ? 0 : borders[before] + borders[after]), 0);
-    };
-
-    const client = (name, before, after) => function () {
-        const box = scrollerOf(this);
-
-        if (box === null) {
-            /* A display whose boxes aren't all here tells */
-            return main !== null && main.clientSize !== undefined ? main.clientSize(this, name === "layoutWidth") : 0;
-        }
-
-        const borders = box.style === null ? null : bordersOf(box.style);
-
-        return Math.max(Math.round(box.canvas[name] || 0) - (borders === null ? 0 : borders[before] + borders[after]), 0);
-    };
-
-    const position = (name, index) => ({
+    const size = (name) => ({
         get() {
-            const box = scrollerOf(this);
+            const native = scrollerOf(this);
 
-            return box === null ? 0 : box.canvas[name];
+            return native === null ? 0 : native[name];
+        },
+        enumerable: true, configurable: true
+    });
+
+    const position = (name) => ({
+        get() {
+            const native = scrollerOf(this);
+
+            return native === null ? 0 : native[name];
         },
         set(value) {
-            const box = scrollerOf(this);
+            const native = scrollerOf(this);
 
-            if (box !== null) {
-                main.scrollTo(box, index === 0 ? Number(value) : undefined, index === 1 ? Number(value) : undefined);
+            if (native !== null) {
+                native[name] = Number(value);
             }
         },
         enumerable: true, configurable: true
     });
 
     const scrollTo = function scrollTo(...args) {
-        const box = scrollerOf(this);
+        const native = scrollerOf(this);
 
-        if (box !== null) {
-            main.scrollTo(box, ...scrollArguments(args));
+        if (native !== null) {
+            native.scrollTo(...scrollArguments(args));
         }
     };
 
     Object.defineProperties(tree.Element.prototype, {
-        scrollTop: position("scrollTop", 1),
-        scrollLeft: position("scrollLeft", 0),
-        scrollWidth: { get: size(0, "left", "right"), enumerable: true, configurable: true },
-        scrollHeight: { get: size(1, "top", "bottom"), enumerable: true, configurable: true },
-        clientWidth: { get: client("layoutWidth", "left", "right"), enumerable: true, configurable: true },
-        clientHeight: { get: client("layoutHeight", "top", "bottom"), enumerable: true, configurable: true },
+        scrollTop: position("scrollTop"),
+        scrollLeft: position("scrollLeft"),
+        scrollWidth: size("scrollWidth"),
+        scrollHeight: size("scrollHeight"),
+        clientWidth: size("clientWidth"),
+        clientHeight: size("clientHeight"),
         scrollTo: { value: scrollTo, writable: true, enumerable: true, configurable: true },
         scrollIntoView: {
             value: function scrollIntoView(arg = true) {
@@ -3490,13 +2931,13 @@ function defineScrolling() {
         },
         scrollBy: {
             value: function scrollBy(...args) {
-                const box = scrollerOf(this);
+                const native = scrollerOf(this);
 
-                if (box !== null) {
+                if (native !== null) {
                     const [left, top] = scrollArguments(args);
 
-                    main.scrollTo(box, left === undefined ? undefined : box.canvas.scrollLeft + left,
-                                  top === undefined ? undefined : box.canvas.scrollTop + top);
+                    native.scrollTo(left === undefined ? undefined : native.scrollLeft + left,
+                                    top === undefined ? undefined : native.scrollTop + top);
                 }
             },
             writable: true, enumerable: true, configurable: true

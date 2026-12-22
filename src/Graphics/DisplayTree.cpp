@@ -413,6 +413,7 @@ DisplayNode::~DisplayNode()
         m_PartOf->forget(this);
     }
 
+    DisplayTree::KeepScroll(this);
     m_Own = nullptr;
     m_Runs.clear();
 
@@ -470,6 +471,7 @@ void DisplayNode::setCanvas(CanvasHandler *canvas)
     }
 
     DisplayTree::EmptyBox(this);
+    DisplayTree::KeepScroll(this);
     DisplayTree::Detach(this);
 
     if (m_Foreign) {
@@ -503,6 +505,8 @@ void DisplayNode::setCanvas(CanvasHandler *canvas)
 
 void DisplayNode::canvasIsGone()
 {
+    DisplayTree::KeepScroll(this);
+
     /* Its canvases were taken out of the one that goes, by it */
     for (DisplayItem *child : m_Children) {
         if (child->m_Holder == this) {
@@ -1634,6 +1638,11 @@ DisplayTree::DisplayTree(CanvasHandler *host, DisplayNode *root, Frontend::Conte
 DisplayTree::~DisplayTree()
 {
     this->clear();
+    this->stopBars();
+
+    while (!m_Scrollers.empty()) {
+        this->unfollow(m_Scrollers.back());
+    }
 
     /* The nodes can go after it (they are finalized in any order), and so can their texts */
     for (DisplayRun *run : m_Atomic) {
@@ -1682,6 +1691,8 @@ void DisplayTree::clear()
         }
     }
 
+    KeepScroll(m_Root);
+    m_Root->m_Scroll.reset();
     m_Root->m_Runs.clear();
     m_Root->m_Children.clear();
     m_Root->m_Canvas   = nullptr;
@@ -1713,6 +1724,10 @@ void DisplayTree::attached(DisplayNode *box)
     /* What changed in it while it wasn't in the tree, or just before it was moved (detached()) */
     if (box->m_Kind == DisplayNode::kElement && (box->m_NeedSync || box->m_Dirty)) {
         this->queue(box);
+    }
+
+    if (box->m_Scrolls) {
+        this->follow(box);
     }
 
     for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
@@ -1753,6 +1768,10 @@ void DisplayTree::detached(DisplayNode *box)
     if (box->m_Reported) {
         box->m_Reported = false;
         Erase(m_Changed, box);
+    }
+
+    if (box->m_Scroll) {
+        this->unfollow(box);
     }
 
     for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
@@ -1823,6 +1842,8 @@ void DisplayTree::Drop(DisplayNode *box)
         box->m_Holder = nullptr;
     }
 
+    KeepScroll(box);
+
     if (box->m_Foreign) {
         /* Not the tree's : out of what had it, and the box of the element when it's displayed again */
         if (box->m_Canvas) {
@@ -1840,7 +1861,6 @@ void DisplayTree::Drop(DisplayNode *box)
     box->m_Dirty        = true;
     box->m_LayoutParent = nullptr;
     box->m_ItemOf       = -1;
-    box->m_Scrolls      = false;
 }
 
 void DisplayTree::Styles(DisplayNode *box)
@@ -1919,6 +1939,10 @@ CanvasHandler *DisplayTree::canvasOf(DisplayNode *box)
 
 bool DisplayTree::flush()
 {
+    if (m_Root && m_Host) {
+        this->followHost();
+    }
+
     const bool styled = m_Styler && m_Root && m_Host && this->styleFlush();
 
     if (m_Queue.empty()) {
@@ -2581,6 +2605,8 @@ void DisplayTree::order(DisplayItem *holder, std::vector<DisplayItem *> list)
     CanvasHandler *canvas          = holder->m_Canvas;
     const uint32_t stamp           = ++m_Stamp;
     size_t j                       = 0;
+    DisplayScroll *scroll = holder->m_IsRun ? nullptr : static_cast<DisplayNode *>(holder)->m_Scroll.get();
+    CanvasHandler *bar    = scroll ? scroll->bar.get() : nullptr;
 
     holder->m_Children.clear();
 
@@ -2606,7 +2632,8 @@ void DisplayTree::order(DisplayItem *holder, std::vector<DisplayItem *> list)
         if (j < old.size()) {
             canvas->insertBefore(child->m_Canvas, old[j]->m_Canvas);
         } else {
-            canvas->addChild(child->m_Canvas);
+            /* Under its bar, when it has one */
+            canvas->insertBefore(child->m_Canvas, bar);
         }
 
         child->m_Holder = holder;
@@ -2701,18 +2728,8 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
         YGNodeStyleSetPosition(canvas->getYogaNode(), YGEdgeTop, box->m_AtomTop);
     }
 
-    const bool scrolls = style.scrollX || style.scrollY;
-
-    if (scrolls || box->m_Scrolls) {
-        canvas->setScrollable(style.scrollX, style.scrollY);
-
-        if (!scrolls) {
-            canvas->setScrollTop(0);
-            canvas->setScrollLeft(0);
-        }
-
-        box->m_Scrolls = scrolls;
-    }
+    /* What isn't made of its children has nothing to scroll */
+    this->setScrolls(box, style.scrollX && !box->m_Leaf, style.scrollY && !box->m_Leaf);
 }
 // }}}
 
@@ -2763,6 +2780,14 @@ bool DisplayTree::place()
     if (!m_Host || !m_Root) {
         return false;
     }
+
+    /* The bars once the texts have their lines, which say how much there is to scroll */
+    return this->placeAtoms() || this->placeScrolls();
+}
+
+/* The atoms of the texts get the place their text kept for them */
+bool DisplayTree::placeAtoms()
+{
 
     /* Another width : the lines of the texts are others */
     const float width = Laid(m_Host->getComputedWidth()), height = Laid(m_Host->getComputedHeight());

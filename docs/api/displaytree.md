@@ -173,6 +173,40 @@ Removes a stylesheet. Only the elements its rules can match are styled again.
 
 - `sheet`: The number returned by `addSheet()`
 
+### scrollBarEvent()
+
+```ts
+scrollBarEvent(type: string, x?: number, y?: number, button?: number): DisplayNode | null
+```
+
+Passes a mouse event to the scroll bars. The scroll bar of a box shows by itself while the box is scrolled. To also show
+it under the mouse, and to let the user drag its thumb or press beside it, call this from the mouse listeners of the
+canvas, before anything else.
+
+- `type`: `"mousemove"`, `"mousedown"`, `"mouseup"`, `"dblclick"`, `"mousewheel"`, or `"mouseleave"` when the mouse leaves the window (without a position)
+- `x`, `y`: The position in the window
+- `button`: 0 for the left button (the default)
+- Returns: the node whose scroll bar took the event, which you should then ignore, or null
+
+```js
+for (const type of ["mousemove", "mousedown", "mouseup"]) {
+    canvas.addEventListener(type, (event) => {
+        if (tree.scrollBarEvent(type, event.x, event.y, event.which - 1) === null) {
+            // Not on a scroll bar: the event is for what tree.nodeAt(event.x, event.y) returns
+        }
+    });
+}
+```
+
+### takeScrolled()
+
+```ts
+takeScrolled(): DisplayNode[]
+```
+
+Returns the nodes that were scrolled since the last call, whether by the wheel, a finger, their scroll bar or a script.
+Call it once per frame. It includes `tree.root` if the canvas of the tree scrolls (`canvas.scrollableY`).
+
 ## Static methods
 
 These methods ask the style engine about CSS, without a tree.

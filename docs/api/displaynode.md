@@ -35,6 +35,22 @@ The classes of an element styled by its tree. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
+### clientHeight
+
+```ts
+readonly clientHeight: number
+```
+
+The height of the box inside its borders, as of the last frame. 0 for a node without a box.
+
+### clientWidth
+
+```ts
+readonly clientWidth: number
+```
+
+The width of the box inside its borders, as of the last frame. 0 for a node without a box.
+
 ### data
 
 ```ts
@@ -172,6 +188,45 @@ readonly previousSibling: DisplayNode | null
 ```
 
 The previous node in the parent, or null.
+
+### scrollHeight
+
+```ts
+readonly scrollHeight: number
+```
+
+The height of the content of the box, or `clientHeight` if that's larger, as of the last frame.
+
+### scrollLeft
+
+```ts
+scrollLeft: number
+```
+
+How far the box is scrolled sideways. See `scrollTop`.
+
+### scrollTop
+
+```ts
+scrollTop: number
+```
+
+How far the box is scrolled down, in points. Setting it scrolls an element whose style scrolls (`overflow: auto` or
+`scroll`, or the `scrollY` of a [`DisplayStyle`](displaystyle.md)), and does nothing on any other. The position is
+clamped after the next layout, so content you just added counts.
+
+```js
+list.appendChild(row);
+list.scrollTop = 1e6;    // to the end
+```
+
+### scrollWidth
+
+```ts
+readonly scrollWidth: number
+```
+
+The width of the content of the box, or `clientWidth` if that's larger, as of the last frame.
 
 ### styleText
 
@@ -331,6 +386,27 @@ remove(): void
 ```
 
 Removes the node from its parent.
+
+### scrollIntoView()
+
+```ts
+scrollIntoView(block?: string, inline?: string, margin?: number): boolean
+```
+
+Scrolls the scrolling boxes around the node until it's visible, using the positions of the last frame.
+
+- `block`: Where to put it vertically: `"start"`, `"center"`, `"end"`, or `"nearest"` (the default: as little as possible, and not at all if it's already visible)
+- `inline`: The same horizontally
+- `margin`: Space to keep around the node, in points. Default: 0
+- Returns: false if the node isn't displayed yet
+
+### scrollTo()
+
+```ts
+scrollTo(left?: number, top?: number): void
+```
+
+Sets `scrollLeft` and `scrollTop`. An axis you leave out (`undefined` or null) doesn't move.
 
 ### setAttribute()
 

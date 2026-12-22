@@ -657,8 +657,8 @@ public:
     void insertBefore(CanvasHandler *insert, CanvasHandler *ref);
     void insertAfter(CanvasHandler *insert, CanvasHandler *ref);
 
-    int getContentWidth();
-    int getContentHeight();
+    int getContentWidth() const;
+    int getContentHeight() const;
     void setHidden(bool val);
     /*
         Whether a press on the canvas drags the window (a window without title bar is moved
@@ -740,6 +740,32 @@ public:
     void setDisplayNode(DisplayNode *node)
     {
         m_DisplayNode = node;
+    }
+
+    double getScrollTop() const
+    {
+        return m_Content.scrollTop;
+    }
+
+    double getScrollLeft() const
+    {
+        return m_Content.scrollLeft;
+    }
+
+    bool isScrollable(bool vertical) const
+    {
+        return vertical ? m_ScrollableY : m_ScrollableX;
+    }
+
+    /* How far it can be scrolled, from what the last walk (or measureContent()) found of what it has */
+    double getScrollRange(bool vertical) const;
+    /* What it has is measured now, from the last layout : the walk does it at each frame, after that */
+    void measureContent();
+
+    /* The wheel over it is for what it shows : it scrolls nothing around it (the text of a field) */
+    void setKeepsScroll(bool keeps)
+    {
+        m_KeepsScroll = keeps;
     }
 
     void setScrollable(bool x, bool y)
@@ -885,6 +911,7 @@ private:
     bool m_Overflow;
     bool m_ScrollableX = false;
     bool m_ScrollableY = false;
+    bool m_KeepsScroll = false;
     /*
         A box of CSS (laid out with setLayout()) : what it scrolls ends
         after its padding and its border, as its content starts after them

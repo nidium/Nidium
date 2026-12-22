@@ -44,7 +44,7 @@ if (profile?.enabled) {
     /* The display : once a frame before the layout (flush), and after it (place) */
     timed(Display.prototype, ["flush", "place"], "dom: flush and place");
     timed(Display.prototype, ["scriptBox", "refresh", "release"], "dom: the boxes that are drawn by a script");
-    timed(Display.prototype, ["clampScroll", "scrollPass", "showBar", "fadeBars"], "dom: scrolling");
+    timed(Display.prototype, ["scrollPass"], "dom: scrolling");
     timed(Display.prototype, ["paint", "paintViewport", "paintField"], "dom: paint");
     timed(Display.prototype, ["mouse", "updateCursor"], "dom: mouse events");
 }

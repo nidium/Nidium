@@ -228,8 +228,33 @@ BoxContent::Fit BoxContent::ParseFit(const std::string &text)
            : text == "scale-down" ? kScaleDown : kFill;
 }
 
+void BoxThumb::paint(SkiaContext *skia, float width, float height) const
+{
+    if (size <= 0) {
+        return;
+    }
+
+    const float across = wide ? 11 : 7;
+
+    if (wide) {
+        skia->setFillColor(0x0D000000);
+        skia->drawRect(0, 0, width, height, 0);
+        skia->setFillColor(0x1A000000);
+        skia->drawRect(0, 0, 1, height, 0);
+    }
+
+    skia->setFillColor(pressed ? 0x99000000 : 0x73000000);
+    skia->drawRect(width - across - 2, top, across, size, across / 2, across / 2, 0);
+}
+
 void BoxContent::paint(SkiaContext *skia, float width, float height, const float insets[4]) const
 {
+    if (thumb) {
+        thumb->paint(skia, width, height);
+
+        return;
+    }
+
     if (!image || !image->image) {
         return;
     }

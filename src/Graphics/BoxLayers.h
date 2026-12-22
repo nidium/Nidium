@@ -63,6 +63,17 @@ struct BoxImage
     void draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) const;
 };
 
+/* The bar of a box that scrolls, in a canvas along its side */
+struct BoxThumb
+{
+    /* Where its thumb is : no size, nothing is drawn */
+    float top = 0, size = 0;
+    /* Under the mouse : wider, on a track */
+    bool wide = false, pressed = false;
+
+    void paint(SkiaContext *skia, float width, float height) const;
+};
+
 /* What an element shows in its box (an <img>) : object-fit and object-position say where */
 struct BoxContent
 {
@@ -76,6 +87,8 @@ struct BoxContent
     };
 
     std::shared_ptr<const BoxImage> image;
+    /* In place of an image */
+    std::shared_ptr<const BoxThumb> thumb;
     Fit fit = kFill;
     BoxPosition position;
     /* The corners of its box, which are its own when it has no border nor padding */

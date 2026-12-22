@@ -976,7 +976,7 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     out->plain = !style.hasBorders && !outlined && (shadow == "none" || shadow.empty()) && (image == "none" || image.empty())
                  && (style[ComputedValues::kBackdropFilter] == "none" || style[ComputedValues::kBackdropFilter].empty());
     /* The pictures of a background, and what scrolls, are the business of who made the nodes */
-    out->script = out->pictures || style.scrollX || style.scrollY;
+    out->script = out->pictures;
 
     /* Its canvas can be the one of its text : what is around its text is known without Yoga */
     out->ownsText = display != "contents" && display != "table-row" && style.blockAlign() == 0 && !style.scrollX

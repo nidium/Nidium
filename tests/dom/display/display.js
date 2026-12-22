@@ -16,6 +16,8 @@ const symbolOf = (node, name) => {
 const boxOf = (node) => symbolOf(node, "box");
 /* The node nidium displays a node of the document with */
 const nodeOf = (node) => symbolOf(node, "display node");
+/* The bar of a box that scrolls, as nidium shows it : null when it never had one */
+const barOf = (node) => viewport.displayTree.scrollBarOf(nodeOf(node));
 /* The canvas of the window : what gets the events of the mouse */
 let viewport = null;
 let screen = null;
@@ -465,8 +467,8 @@ window.addEventListener("load", async () => {
         check("not further than its end", `${scroller.scrollTop} ${scrolls > 0}`, "40 true");
         /* Its bar is over what it scrolls, not a part of it : what the wheel can reach is what scrollTop can */
         check("its bar isn't what it scrolls",
-              `${boxOf(scroller).bar !== null} ${boxOf(scroller).canvas.innerHeight - boxOf(scroller).canvas.layoutHeight}`,
-              `true ${scroller.scrollHeight - scroller.clientHeight}`);
+              `${barOf(scroller) !== null} ${scroller.scrollHeight - scroller.clientHeight} ${boxOf(scroller) === undefined}`,
+              "true 40 true");
         /* What it has out of the flow is placed in it, and scrolled with the rest */
         check("a box out of the flow in it", `${rect(document.getElementById("pin"))}`,
               `${where.aleft + 2 + 60},${where.atop + 2 + 10 - 40} 10x10`);
@@ -479,22 +481,23 @@ window.addEventListener("load", async () => {
         await draw();
         await draw();
         check("nothing to scroll once it's all seen",
-              `${scroller.scrollTop} ${boxOf(scroller).canvas.innerHeight <= boxOf(scroller).canvas.layoutHeight}`, "0 true");
+              `${scroller.scrollTop} ${scroller.scrollHeight <= scroller.clientHeight}`, "0 true");
         document.getElementById("below").style.height = "20px";
         await draw();
 
         /* The bar and the mouse : it comes under it, its thumb is dragged, a press beside it is a page */
-        const below = document.getElementById("below"), scrollBox = boxOf(scroller);
+        const below = document.getElementById("below");
+        const barWide = () => barOf(scroller).wide;
         const taken = [];
         const take = (ev) => taken.push(ev.type);
 
         below.style.height = "150px";
         scroller.scrollTop = 0;
         await draw();
-        where = scrollBox.canvas.getDimensions();
+        where = place(scroller);
 
         const onBar = (type, y) => viewport.fireEvent(type, {
-            x: where.aleft + where.width - 5, y: where.atop + y, target: scrollBox.canvas, which: 1
+            x: where.aleft + where.width - 5, y: where.atop + y, target: viewport, which: 1
         });
 
         for (const type of ["mousedown", "mouseup", "click"]) {
@@ -504,7 +507,7 @@ window.addEventListener("load", async () => {
         onBar("mousemove", 10);
         await draw();
         check("the bar comes under the mouse, wider",
-              `${scrollBox.bar.opacity} ${scrollBox.barWide} ${scrollBox.barTop} ${scrollBox.barSize} ${cursorOn(scrollBox.canvas)}`,
+              `${barOf(scroller).opacity} ${barWide()} ${barOf(scroller).top} ${barOf(scroller).size} ${viewport.cursor}`,
               "1 true 2 28 default");
         check("which is over the box", scroller.matches(":hover"), true);
         onBar("mousedown", 10);
@@ -517,7 +520,7 @@ window.addEventListener("load", async () => {
         check("not further than the end", scroller.scrollTop, 140);
         onBar("mouseup", 300);
         await draw();
-        check("released out of it : it's not kept anymore", scrollBox.barWide, false);
+        check("released out of it : it's not kept anymore", barWide(), false);
         onBar("mousemove", 5);
         onBar("mousedown", 5);
         onBar("mouseup", 5);
@@ -526,7 +529,7 @@ window.addEventListener("load", async () => {
         check("the document got none of these", taken.join(","), "");
         globalThis._onmouseleave();
         await draw();
-        check("the mouse out of the window is over nothing", `${scrollBox.barWide} ${scroller.matches(":hover")}`, "false false");
+        check("the mouse out of the window is over nothing", `${barWide()} ${scroller.matches(":hover")}`, "false false");
 
         for (const type of ["mousedown", "mouseup", "click"]) {
             scroller.removeEventListener(type, take);
@@ -537,8 +540,8 @@ window.addEventListener("load", async () => {
         scroller.style.width = "120px";
         await draw();
         check("a box made wider keeps its bar on its right edge",
-              `${scrollBox.bar.layoutLeft + scrollBox.bar.layoutWidth} ${scrollBox.bar.layoutTop} ${scrollBox.bar.layoutHeight}`,
-              `${scrollBox.canvas.layoutWidth - 2} 2 ${scrollBox.canvas.layoutHeight - 4}`);
+              `${barOf(scroller).left + barOf(scroller).width} ${barOf(scroller).offset} ${barOf(scroller).height}`,
+              `${place(scroller).width - 2} 2 ${place(scroller).height - 4}`);
         scroller.style.width = "80px";
 
         below.style.height = "20px";
@@ -719,7 +722,7 @@ window.addEventListener("load", async () => {
             await draw();
             panel.scrollTop = 100;
             await draw();
-            check("a box that scrolls", `${panel.scrollTop} ${boxOf(panel).bar.opacity}`, "100 1");
+            check("a box that scrolls", `${panel.scrollTop} ${barOf(panel).opacity}`, "100 1");
 
             const gone = [];
 
@@ -765,6 +768,54 @@ window.addEventListener("load", async () => {
             inside.style.height = "90px";
             await draw();
             check("which follow what it has", panel.scrollTop, 40);
+
+            /* What was just added counts, and what nothing moved isn't told */
+            const added = document.createElement("div");
+            let told = 0;
+
+            added.style.height = "100px";
+            panel.append(added);
+            panel.scrollTop = 1000;
+            await draw();
+            check("to the end of what was just added", panel.scrollTop, 140);
+            panel.addEventListener("scroll", () => told++);
+            panel.scrollTop = 140;
+            await draw();
+            check("a place it's already at isn't an event", told, 0);
+            panel.scrollTop = 139;
+            await draw();
+            check("another one is", told, 1);
+
+            /* Its canvas goes and comes : it's another one, scrolled the same */
+            panel.style.display = "none";
+            await draw();
+            check("hidden, it scrolls nothing", `${panel.scrollTop} ${panel.scrollHeight} ${barOf(panel)}`, "0 0 null");
+            panel.style.display = "";
+            await draw();
+            check("shown again, it's where it was", `${panel.scrollTop} ${told}`, "139 1");
+            panel.style.backgroundImage = "url(missing.png)";
+            await draw();
+            check("a script draws its background", `${boxOf(panel) !== undefined} ${panel.scrollTop}`, "true 139");
+            panel.scrollTop = 100;
+            await draw();
+            check("and it has its bar", `${panel.scrollTop} ${barOf(panel).opacity} ${told}`, "100 1 2");
+            panel.style.backgroundImage = "";
+            await draw();
+            check("nidium does again", `${boxOf(panel) === undefined} ${panel.scrollTop}`, "true 100");
+            /* What comes after what it has goes under its bar */
+            panel.scrollTop = 20;
+            await draw();
+
+            const bar = pixel(280 + 54, 580 + 12), last = document.createElement("div");
+
+            last.style.cssText = "position: absolute; left: 0; top: 0; width: 60px; height: 190px; background: rgb(255, 0, 0)";
+            panel.append(last);
+            await draw();
+            check("under its bar", `${bar !== "255,255,255"} ${pixel(290, 595)} ${pixel(280 + 54, 580 + 12)}`, "true 255,0,0 140,0,0");
+            last.remove();
+            panel.style.overflow = "hidden";
+            await draw();
+            check("it doesn't scroll anymore", `${panel.scrollTop} ${barOf(panel)}`, "0 null");
             panel.remove();
         }
 
