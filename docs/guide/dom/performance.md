@@ -166,7 +166,8 @@ others wait until they come close. There is nothing to turn on, and it works wit
 are children of the same block, or of a flex column that stretches them, inside something that scrolls vertically.
 
 A row that isn't built still takes up its space. Its height is the one in its style, or the one it had when it was last
-shown, or the average of the rows built so far. With heights that aren't in the style:
+shown, or a guess: nidium looks at the rows of the same kind built so far, and at the length of the text. With heights
+that aren't in the style:
 
 - `scrollHeight` is an estimate, which gets closer as rows are shown;
 - setting `scrollTop` to a far position can land a few rows away. `scrollIntoView()` goes to the right row.

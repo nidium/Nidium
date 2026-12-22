@@ -872,6 +872,31 @@ test("long list", async ({ tree, page }) => {
     }
 }, 60000);
 
+/* The rows that weren't made are taken for the ones that look like them, with their text */
+test("long list guesses", async ({ page }) => {
+    const text = (i) => element(block({}), [new DisplayNode("word ".repeat(1 + (i * 37) % 90))]);
+    const headStyle = block({ paddingTop: 30 }), rowStyle = block({ paddingTop: 4 }), plain = block({ height: 10 });
+    const rows = Array.from({ length: 600 }, (_, i) =>
+        element(i % 5 ? rowStyle : headStyle, [i % 5 ? text(i) : element(plain)]));
+    const list = element(new DisplayStyle({ layout: { width: 200, height: 200, overflow: "scroll" }, scrollY: true }), rows);
+
+    page.appendChild(list);
+    await frames();
+    for (let i = 0; i < 12; i++) {
+        list.scrollTop += 180;
+        await frames();
+    }
+
+    const guessed = list.scrollHeight;
+
+    Assert.equal(rows[500].firstChild.hasCanvas, false, "a far row waits");
+    list.setStyle(new DisplayStyle({ layout: { width: 200, height: 200, overflow: "scroll" }, scrollY: true, whole: true }));
+    await frames();
+    await frames();
+    Assert.equal(rows[500].firstChild.hasCanvas, true, "all of them");
+    Assert.equal(Math.abs(guessed / list.scrollHeight - 1) < 0.03, true, `${guessed} for ${list.scrollHeight}`);
+}, 30000);
+
 /* Trees and nodes without a reference are collected, whatever goes first */
 test("collected", async ({ tree, page }) => {
     const style = block({ height: 2 }, { background: "#ff0000" });

@@ -99,8 +99,10 @@ that scrolls (`considerRows()`). A row waits if it's a plain block in the flow (
 draws). `placeRows()` runs after the layout: when a row that is away is within a quarter of a screen of what is seen, the ones
 within a screen are made, in the passes of the same frame. Not one at a time: Yoga goes through the whole list whenever one of its
 rows changes (50 million instructions a frame rather than 7 for 10,000 rows). The ones that are more than two screens away go back
-after three screens of scrolling. The height of a row that is away is the one of its style, else the one it had, else the average
-of the ones that were made; when rows above what is seen turn out to be higher, the scroll follows (`LongList::anchor`).
+after three screens of scrolling. The height of a row that is away is the one of its style, else the one it had, else a guess: the
+average of the rows that look like it (the same style, children of the same styles: `KindOf()`, 64 kinds at most, the average of
+all otherwise), and a line through their heights and the length of their text (`LongList::Measured`). The guesses are made again
+once twice as many rows of a kind were measured; when rows above what is seen turn out to be higher, the scroll follows (`LongList::anchor`).
 `NIDIUM_NO_LAZY_ROWS=1` makes everything, to compare. 10,000 rows (4 boxes and 3 texts each), millions of
 instructions to build and show for 4 seconds: 4,400 with everything made, 1,100 without (DOM: 8,500, 5,400; Chrome 4,300),
 and 561 MB, 94 without. Scrolled fast, a frame takes 7.5 million, 3.5 with everything made: rows are made on the way. Test: `Display long list`.
@@ -110,6 +112,9 @@ whole list is made, for good (`m_NoWait`), as each one lays out the list. Not wh
 `content-visibility: visible` on the list or a row makes everything (`DisplayStyle::whole`). Stylo only has this property for
 Firefox (`engine = "gecko"`), so its host keeps it as `--nidium-content-visibility`, like `app-region`, which also tells
 `visible` from nothing said; `CSS.supports()` doesn't know it.
+How wrong `scrollHeight` is (2026-12-22, lists of 3,000 rows, after 25 screens), with one average, one per style, with the
+styles of the children, with the text: messages of 5 to 900 characters 28%, 5%, 5%, 0%; pictures and texts in rows of one class
+14%, 0.7%, 0%, 0.4%; 60 short rows then long ones 78%, 57%, 57%, 0% (81% before any long one is seen, whatever the guess).
 Not solved: a list whose width follows its content only knows the rows that were made; a jump far into a list of unknown
 heights lands where the guess says, and `scrollHeight` is a guess too.
 

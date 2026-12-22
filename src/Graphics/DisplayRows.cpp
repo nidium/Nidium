@@ -17,8 +17,8 @@
     from what is seen have a box and nothing in it (DisplayNode::m_Away) : no canvas, text nor layout is made for
     what they have, as if it wasn't displayed. They are made when they come near, in the frame that shows them.
 
-    The height of a row that is away is the one its style gives, or the one it had when it was last made, or the
-    average of the ones that were. When one turns out to be another, above what is seen, the scroll follows : what
+    The height of a row that is away is the one its style gives, or the one it had when it was last made, or a guess
+    from the ones that look like it that were : their average, and what their text adds to it (Measured). When one turns out to be another, above what is seen, the scroll follows : what
     is seen doesn't move.
 */
 
@@ -29,6 +29,9 @@ namespace Graphics {
 static constexpr int kMany = 50;
 /* What a row is taken for until one was made */
 static constexpr float kFirstGuess = 40;
+
+/* The kinds of rows a list is measured by */
+static constexpr size_t kMostKinds = 64;
 
 static float Laid(float value)
 {
@@ -91,6 +94,63 @@ bool DisplayTree::MayWait(const DisplayNode *row)
            && row->m_First && !style.scrollX && !style.scrollY && !style.script && !style.whole;
 }
 
+void DisplayTree::LongList::Measured::add(double h, double t)
+{
+    count++;
+    height += h;
+    text += t;
+    textHeight += h * t;
+    textText += t * t;
+}
+
+float DisplayTree::LongList::Measured::guess(double t) const
+{
+    const double mean = height / count;
+
+    if (count < 4) {
+        return static_cast<float>(mean);
+    }
+
+    const double spread = textText - text * text / count;
+    const double slope  = spread > count ? (textHeight - text * height / count) / spread : 0;
+
+    /* (more text never makes a row less high) */
+    return static_cast<float>(std::max(mean + std::max(slope, 0.) * (t - text / count), 0.));
+}
+
+/*
+    The rows that look alike : of the same style, with children of the same styles. Styles are shared by what has the
+    same values ; one that is gone and whose address is used again only makes a guess worse.
+*/
+uint64_t DisplayTree::KindOf(const DisplayNode *row)
+{
+    uint64_t kind = 0;
+    int most      = 8;
+    auto mix      = [&kind](uint64_t with) {
+        kind = (kind ^ with) * 0x9E3779B97F4A7C15ull;
+        kind ^= kind >> 32;
+    };
+
+    mix(reinterpret_cast<uintptr_t>(row->m_Style.get()));
+
+    for (const DisplayNode *child = row->m_First; child && most; child = child->m_Next, most--) {
+        mix(child->m_Kind == DisplayNode::kElement ? reinterpret_cast<uintptr_t>(child->m_Style.get()) : 1);
+    }
+
+    return kind;
+}
+
+size_t DisplayTree::TextOf(const DisplayNode *row)
+{
+    size_t length = row->text().size();
+
+    for (const DisplayNode *child = row->m_First; child; child = child->m_Next) {
+        length += TextOf(child);
+    }
+
+    return length;
+}
+
 /* The height of a row whose content isn't made, when its style doesn't give it */
 void DisplayTree::sizeAway(DisplayNode *row)
 {
@@ -109,8 +169,10 @@ void DisplayTree::sizeAway(DisplayNode *row)
         size = kFirstGuess;
 
         for (const LongList &list : m_Longs) {
-            if (list.box == row->m_Parent && list.count) {
-                size = static_cast<float>(list.sum / list.count);
+            if (list.box == row->m_Parent && list.all.count) {
+                const auto kind = list.kinds.find(KindOf(row));
+
+                size = (kind == list.kinds.end() ? list.all : kind->second).guess(TextOf(row));
             }
         }
     }
@@ -300,8 +362,7 @@ bool DisplayTree::placeRows()
                                                             [&](const DisplayItem *item) { return bottomOf(item) <= y; })
                                        - items.begin());
         };
-        const bool knew = list.count > 0;
-        bool changed    = false;
+        bool changed = false;
 
         for (size_t k = at(from); k < count && topOf(items[k]) < to; k++) {
             DisplayNode *row = items[k]->m_IsRun ? nullptr : static_cast<DisplayNode *>(items[k]);
@@ -312,8 +373,20 @@ bool DisplayTree::placeRows()
 
             if (row->m_Fresh) {
                 row->m_Fresh = false;
-                list.sum += Laid(row->m_Canvas->getComputedHeight());
-                list.count++;
+
+                /* (once each) */
+                if (std::isnan(row->m_LastHeight)) {
+                    const double high = Laid(row->m_Canvas->getComputedHeight()), text = static_cast<double>(TextOf(row));
+
+                    list.all.add(high, text);
+
+                    /* (rows that are all different have the average of all) */
+                    const uint64_t kind = KindOf(row);
+
+                    if (list.kinds.size() < kMostKinds || list.kinds.count(kind)) {
+                        list.kinds[kind].add(high, text);
+                    }
+                }
             }
         }
 
@@ -328,12 +401,39 @@ bool DisplayTree::placeRows()
             changed = true;
         };
 
-        if (!knew && list.count) {
-            /* The first ones that were made say what the others are taken for */
+        /*
+            The rows that were made say what the others are taken for : again once twice as many of a kind were,
+            so that a long list isn't gone through each time
+        */
+        std::unordered_set<uint64_t> better;
+        auto grew = [](LongList::Measured &measured) {
+            if (!measured.count || measured.count < measured.used * 2) {
+                return false;
+            }
+
+            measured.used = measured.count;
+
+            return true;
+        };
+        const bool others = grew(list.all);
+
+        for (auto &kind : list.kinds) {
+            if (grew(kind.second)) {
+                better.insert(kind.first);
+            }
+        }
+
+        if (others || !better.empty()) {
             for (size_t k = 0; k < count; k++) {
                 DisplayNode *row = items[k]->m_IsRun ? nullptr : static_cast<DisplayNode *>(items[k]);
 
-                if (row && row->m_Away && row->m_Guessed && std::isnan(row->m_LastHeight)) {
+                if (!row || !row->m_Away || !row->m_Guessed || !std::isnan(row->m_LastHeight)) {
+                    continue;
+                }
+
+                const uint64_t kind = KindOf(row);
+
+                if (better.count(kind) || (others && !list.kinds.count(kind))) {
                     hold();
                     row->m_Dirty = true;
                     this->queue(row);

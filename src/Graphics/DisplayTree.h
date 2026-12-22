@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -792,9 +793,18 @@ private:
     struct LongList
     {
         DisplayNode *box;
-        /* The rows whose height was guessed, once made */
-        double sum     = 0;
-        uint32_t count = 0;
+        /* The rows whose height was guessed, once made : all of them, and the ones that look alike (KindOf()) */
+        struct Measured
+        {
+            double count = 0, height = 0, text = 0, textHeight = 0, textText = 0;
+            /* What it was when the rows that are away were last given a height from it */
+            double used = 0;
+
+            void add(double height, double text);
+            float guess(double text) const;
+        };
+        Measured all;
+        std::unordered_map<uint64_t, Measured> kinds;
         /* The first row that is seen, and where it was before others were made */
         DisplayNode *anchor = nullptr;
         float anchorTop     = 0;
@@ -807,6 +817,8 @@ private:
     void considerRows(DisplayNode *box);
     static bool MayWait(const DisplayNode *row);
     void sizeAway(DisplayNode *row);
+    static uint64_t KindOf(const DisplayNode *row);
+    static size_t TextOf(const DisplayNode *row);
     static void Wake(DisplayNode *row);
     void wakeAll(DisplayNode *box);
     void putAway(DisplayNode *row);
