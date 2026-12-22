@@ -193,14 +193,14 @@ See also: [`SocketClientConnection.disconnect()`](socketclientconnection.md#disc
 ### sendTo()
 
 ```ts
-sendTo(ip: string, port: number, data: string | ArrayBuffer): void
+sendTo(ip: string, port: number, data: string | ArrayBuffer | ArrayBufferView): void
 ```
 
 Sends data to a client over UDP, from a listening socket.
 
 - `ip`: The IP address to send to
 - `port`: The port to send to
-- `data`: The data to send
+- `data`: The data to send: a string, an `ArrayBuffer`, a typed array or a `DataView`
 
 ```js
 var s = new Socket("0.0.0.0", 8008).listen("udp");
@@ -215,12 +215,12 @@ See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 ### write()
 
 ```ts
-write(data: string | ArrayBuffer): number
+write(data: string | ArrayBuffer | ArrayBufferView): number
 ```
 
 Sends data. When the system buffer is full, the rest waits in memory. On a client socket, wait for `ondrain` before writing more.
 
-- `data`: The data to send
+- `data`: The data to send: a string, an `ArrayBuffer`, a typed array or a `DataView`
 - Returns: 0 if the data was sent, a positive number if some of it had to be queued, or -1 if the socket isn't connected
 
 See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)

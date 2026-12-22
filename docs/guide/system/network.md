@@ -114,9 +114,9 @@ Set them before data arrives (before `connect()`/`listen()` is simplest).
 
 | | |
 |---|---|
-| `write(data)` | `data` is a string (sent as UTF-8) or an `ArrayBuffer`. Returns `0` when the data was sent or gathered for sending, a positive number when it had to be queued in memory (the system buffer is full: wait for `ondrain` before writing more), `-1` when the socket isn't connected (with a warning) |
+| `write(data)` | `data` is a string (sent as UTF-8), an `ArrayBuffer`, a typed array or a `DataView` (their bytes). Returns `0` when the data was sent or gathered for sending, a positive number when it had to be queued in memory (the system buffer is full: wait for `ondrain` before writing more), `-1` when the socket isn't connected (with a warning) |
 | `disconnect()` | closes the connection once the written data is sent |
-| `sendTo(ip, port, data)` | UDP only, on a socket that `listen("udp")`ed: sends a datagram. A string is sent as Latin-1 (one byte per character, unlike `write()`): send text as an `ArrayBuffer` from `TextEncoder` |
+| `sendTo(ip, port, data)` | UDP only, on a socket that `listen("udp")`ed: sends a datagram. A string is sent as Latin-1 (one byte per character, unlike `write()`): send text as the bytes `TextEncoder` gives |
 | `onconnect()` | client connected |
 | `onread(data)` / `onread(client, data)` | data received (client socket / server socket) |
 | `ondisconnect()` / `ondisconnect(client)` | connection closed, refused or failed |
@@ -439,7 +439,7 @@ unreachable server ends with an error after about 10 seconds.
   End it on every path of the handler (`res.onclose` is called if the client leaves first).
 - In server callbacks, the client comes first: `server.onread(client, data)`, `wss.onmessage(client, ev)`.
 - Socket `encoding` must be `"utf8"` to decode UTF-8; the default decodes one byte per character. `write()` always
-  sends a string as UTF-8, and stops at the first NUL character: send binary data as an `ArrayBuffer`.
+  sends a string as UTF-8: send binary data as an `ArrayBuffer` or a typed array.
 - Messages sent with `WebSocket.send()` before `onopen` are lost. The client has no `readyState` or `onerror`.
 - No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no compressed bodies (gzip).
 - `connect("unix")` exists in the code (the host is the path of the socket) but didn't connect in a test: don't

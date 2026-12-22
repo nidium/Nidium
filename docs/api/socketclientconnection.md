@@ -74,14 +74,14 @@ Sends a file from disk, without reading it in JavaScript.
 ### write()
 
 ```ts
-write(data: string | ArrayBuffer): number
+write(data: string | ArrayBuffer | ArrayBufferView): number
 ```
 
 Sends data to the client.
 
 When the system buffer is full, the rest of the data waits in memory and `write()` returns a positive number. Slow down when this happens.
 
-- `data`: The data to send
+- `data`: The data to send: a string, an `ArrayBuffer`, a typed array or a `DataView`
 - Returns: 0 if the data was sent, a positive number if some of it had to be queued, or -1 if the socket isn't connected
 
 ## Events
