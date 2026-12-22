@@ -926,6 +926,15 @@ private:
         canvas it has is placed in the window, or zoomed.
     */
     bool m_InkKnown = false;
+    /*
+        Many children, each one under the one before : a walk that finds nothing changed (m_InkKnown) only goes to
+        the ones that are near the clip, from the first it went to the last time. Null when it isn't so, and once a
+        child came or went. m_RowsEnd is the first child that isn't one of them, m_RowsReach how far above and
+        under its box one draws.
+    */
+    CanvasHandler *m_RowsFrom = nullptr, *m_RowsEnd = nullptr;
+    float m_RowsReach = 0;
+    void findRows();
     float m_InkLeft = 0, m_InkTop = 0, m_InkRight = 0, m_InkBottom = 0;
     /* Its last "paint" event had a listener : it can draw again what it shows (see canGiveSurface()) */
     bool m_PaintListened = false;

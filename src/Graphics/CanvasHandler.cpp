@@ -513,6 +513,7 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
     insert->m_Parent = this;
     m_nChildren++;
     this->spilled();
+    m_RowsFrom = nullptr;
 }
 
 void CanvasHandler::insertAfter(CanvasHandler *insert, CanvasHandler *ref)
@@ -567,6 +568,7 @@ void CanvasHandler::addChild(CanvasHandler *insert,
     insert->m_Parent = this;
     m_nChildren++;
     this->spilled();
+    m_RowsFrom = nullptr;
 
     Args arg;
     insert->fireEventSync<CanvasHandler>(MOUNT_EVENT, arg);
@@ -601,6 +603,7 @@ void CanvasHandler::removeFromParent(bool willBeAdopted)
 
     m_Parent->m_nChildren--;
     m_Parent->spilled();
+    m_Parent->m_RowsFrom = nullptr;
 
     YGNodeRemoveChild(m_Parent->m_YogaRef, m_YogaRef);
 
@@ -895,6 +898,9 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         return;
     }
 
+    const bool sameRows = m_RowsFrom && m_InkKnown && layerContext.m_Clip && layerContext.m_Layer != this
+                          && m_Zoom == 1.0 && !YGNodeGetHasNewLayout(m_YogaRef);
+
     YGNodeSetHasNewLayout(m_YogaRef, false);
 
     /* What this walk finds, when it gets to the end : first what the canvas draws itself */
@@ -917,8 +923,54 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         /* A listener of "paint" or of the mouse can have scrolled it */
         m_ChildrenScrollLeft = -m_Content.scrollLeft;
         m_ChildrenScrollTop  = -m_Content.scrollTop;
+        cur = m_Children;
+
+        /* (in what scrolls its children, where they are shown from) */
+        float rowsTo = 0;
+        bool inRows  = sameRows && m_RowsFrom;
+
+        if (inRows) {
+            auto bottomOf = [](const CanvasHandler *row) {
+                return YGNodeLayoutGetTop(row->m_YogaRef) + YGNodeLayoutGetHeight(row->m_YogaRef);
+            };
+            const float base = tmpTop + layerContext.m_pTop + m_ChildrenScrollTop;
+            const float from = layerContext.m_Clip->m_fTop - base - m_RowsReach - 2;
+
+            rowsTo = layerContext.m_Clip->m_fBottom - base + m_RowsReach + 2;
+            cur    = m_RowsFrom;
+
+            while (cur->m_Prev && bottomOf(cur->m_Prev) >= from) {
+                cur = cur->m_Prev;
+            }
+
+            while (cur->m_Next && cur->m_Next != m_RowsEnd && bottomOf(cur) < from) {
+                cur = cur->m_Next;
+            }
+
+            m_RowsFrom = cur;
+            /* The others are as they were */
+            maxChildrenWidth  = nidium_max(maxChildrenWidth, m_Content._width);
+            maxChildrenHeight = nidium_max(maxChildrenHeight, m_Content._height);
+            ink[0]            = -m_InkLeft;
+            ink[1]            = -m_InkTop;
+            ink[2]            = YGNodeLayoutGetWidth(m_YogaRef) + m_InkRight;
+            ink[3]            = YGNodeLayoutGetHeight(m_YogaRef) + m_InkBottom;
+        }
+
         /* Occlusion culling */
-        for (cur = m_Children; cur != NULL; cur = cur->m_Next) {
+        for (; cur != NULL; cur = cur->m_Next) {
+            if (inRows) {
+                if (cur != m_RowsEnd && YGNodeLayoutGetTop(cur->m_YogaRef) > rowsTo) {
+                    cur = m_RowsEnd;
+                }
+
+                inRows = cur != m_RowsEnd;
+
+                if (!cur) {
+                    break;
+                }
+            }
+
             int offsetLeft = 0, offsetTop = 0;
             if (cur->m_CoordPosition != COORD_FIXED) {
                 offsetLeft = m_ChildrenScrollLeft;
@@ -970,6 +1022,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             }
         }
     }
+    if (!sameRows) {
+        this->findRows();
+    }
+
     m_InkKnown  = inkKnown;
     m_InkLeft   = -ink[0];
     m_InkTop    = -ink[1];
@@ -1085,6 +1141,45 @@ float CanvasHandler::reach() const
     return effect ? nidium_max(static_cast<float>(p_Coating),
                                static_cast<float>(effect->spread()))
                   : p_Coating;
+}
+
+void CanvasHandler::findRows()
+{
+    /* Fewer cost nothing to look at */
+    static constexpr int kMany = 32;
+
+    m_RowsFrom = m_RowsEnd = nullptr;
+    m_RowsReach            = 0;
+
+    if (m_nChildren < kMany) {
+        return;
+    }
+
+    float top = -INFINITY, bottom = -INFINITY;
+    int count          = 0;
+    CanvasHandler *cur = m_Children;
+
+    for (; cur; cur = cur->m_Next, count++) {
+        const float at = YGNodeLayoutGetTop(cur->m_YogaRef), to = at + YGNodeLayoutGetHeight(cur->m_YogaRef);
+
+        if ((cur->m_CoordPosition != COORD_DEFAULT && cur->m_CoordPosition != COORD_RELATIVE) || !(at >= top)
+            || !(to >= bottom)) {
+            break;
+        }
+
+        top         = at;
+        bottom      = to;
+        m_RowsReach = nidium_max(m_RowsReach, cur->reach());
+
+        if (cur->m_Overflow && cur->m_nChildren && cur->m_InkKnown) {
+            m_RowsReach = nidium_max(m_RowsReach, nidium_max(cur->m_InkTop, cur->m_InkBottom));
+        }
+    }
+
+    if (count >= kMany) {
+        m_RowsFrom = m_Children;
+        m_RowsEnd  = cur;
+    }
 }
 
 bool CanvasHandler::addInk(float scrolledLeft,

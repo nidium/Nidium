@@ -239,6 +239,12 @@ when a parent scrolls: `CanvasHandler::place()` works it out when it's asked (`g
 walk placed (`Frontend::Context::getWalk()`, `m_PlacedWalk`, `m_ChildrenLeft`...). `canvas.__left` and `__top`
 are another thing (from the `left` and `top` properties, `computeAbsolutePosition()`).
 
+**Many children one under another** (2026-12-22, `m_RowsFrom`, `findRows()`): a walk that finds nothing changed in a canvas
+(`m_InkKnown`, no new layout) doesn't look at each of its children either, when it has 32 or more in order from top to bottom:
+it starts from the first one it went to the last time, moves to the first that is near the clip, and stops at the first under
+it. What comes after them (a bar, what is out of the flow) is walked as before. Any child that comes or goes forgets it. A list of
+10,000 rows that scrolls: 13.6 million instructions a frame before, 3.5 after (3.4 in Chrome, every process counted).
+
 Measured 2026-12-20 (M5 Max, 120 Hz, runs of the build before and after, one after the other), a list of the DOM
 of 3,000 rows (a card with a shadow, an avatar with a gradient, two texts, a badge: about ten canvases a row,
 of which a card whose shadow is drawn 2 points out of its row): a frame while nothing moves 3.0-3.5 ms before,
