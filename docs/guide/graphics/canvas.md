@@ -316,6 +316,13 @@ create its context there, so a row that is never displayed has none:
 Rows that are out of sight cost almost nothing per frame, whatever they contain: nidium skips the canvases of a
 row that is entirely outside the visible part of its list.
 
+With 32 rows or more that follow each other from top to bottom, nidium doesn't even look at the ones that are far from
+the view: scrolling 10,000 rows costs about the same as scrolling 20. A row out of order (a negative margin, for example)
+turns this off for the rows after it.
+
+The canvases themselves exist as soon as you create them. That's fine with one canvas per row, but if each row has many,
+use a [display tree](display.md): it only builds the content of the rows near the view.
+
 Measured with `tests/bench/list` (rows of 400 × 40 with a shadow, a gradient, paths and two lines of text,
 20 in sight, scrolled at 120 Hz on an Apple M5 Max): 300 rows scrolled up and down take 0.42 ms per frame with
 records and no JS once every row was painted, 0.51 ms with surfaces and 60 paints a second. Both keep the
