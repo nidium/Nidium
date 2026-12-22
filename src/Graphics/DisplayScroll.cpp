@@ -110,6 +110,13 @@ bool DisplayNode::scrollIntoView(Align block, Align inlines, float margin)
     float left, top, width, height;
 
     if (!this->bounds(&left, &top, &width, &height)) {
+        /* In a row of a long list that isn't made : the row is shown */
+        for (DisplayNode *up = m_Parent; up; up = up->m_Parent) {
+            if (up->m_Away) {
+                return up->scrollIntoView(block, inlines, margin);
+            }
+        }
+
         return false;
     }
 

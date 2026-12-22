@@ -92,6 +92,21 @@ for an `<img>` (26 / 36), 6.4 / 8.8 for a plain box; the color of the border of 
 3.4 / 3.9 (7.5 / 11.5) and 2.9 / 3.5. `display.js` still has the same code for the boxes it draws: `tests/dom/display` draws each
 style both ways and compares the pixels.
 
+**Long lists** (`Graphics/DisplayRows.cpp`, 2026-12-22). Without anything to ask, the rows of a long list that are far from what is
+seen have a box and nothing in it (`DisplayNode::m_Away`): their nodes and styles are there, no canvas, text nor layout is made for
+what they have, as under `display: none`. A list is a box with 50 children or more, in a column that stretches them, in something
+that scrolls (`considerRows()`). A row waits if it's a plain block in the flow (`MayWait()`: not what scrolls, nor what a script
+draws). `placeRows()` runs after the layout: when a row that is away is within a quarter of a screen of what is seen, the ones
+within a screen are made, in the passes of the same frame. Not one at a time: Yoga goes through the whole list whenever one of its
+rows changes (50 million instructions a frame rather than 7 for 10,000 rows). The ones that are more than two screens away go back
+after three screens of scrolling. The height of a row that is away is the one of its style, else the one it had, else the average
+of the ones that were made; when rows above what is seen turn out to be higher, the scroll follows (`LongList::anchor`).
+`NIDIUM_NO_LAZY_ROWS=1` makes everything, to compare. 10,000 rows (4 boxes and 3 texts each), millions of
+instructions to build and show for 4 seconds: 4,400 with everything made, 1,100 without (DOM: 8,500, 5,400; Chrome 4,300),
+and 561 MB, 94 without. Scrolled fast, a frame takes 7.5 million, 3.5 with everything made: rows are made on the way. Test: `Display long list`.
+Not solved: what is in a row that is away has no size (`clientHeight` is 0); a list whose width follows its content only knows
+the rows that were made; a jump far into a list of unknown heights lands where the guess says, and `scrollHeight` is a guess too.
+
 **What a box scrolls** (`Graphics/DisplayScroll.*`, 2026-12-22). The canvas of the box has the position; `DisplayScroll` has the
 rest, for every box that scrolls whoever draws it, and for the root when the canvas of the tree scrolls (`followHost()`).
 `m_Scrollers` lists the ones that are displayed. After each layout `placeScrolls()` brings positions back in their limits and shows

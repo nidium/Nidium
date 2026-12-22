@@ -528,6 +528,13 @@ private:
 
     bool m_LineBreak = false;
     bool m_Leaf = false, m_NoBackground = false;
+    /* {{{ DisplayRows.cpp */
+    /* Its children are the rows of a long list */
+    bool m_Long = false;
+    /* A row far from what is seen : what it has isn't made. Its height is guessed, and it was just made. */
+    bool m_Away = false, m_Guessed = false, m_Fresh = false;
+    float m_LastHeight = NAN;
+    /* }}} */
     /* Its canvas is one it was given, and isn't its to delete */
     bool m_Foreign = false;
     /* In the list of what changed of its tree */
@@ -772,6 +779,31 @@ private:
     /* }}} */
 
     bool placeAtoms();
+
+    /* {{{ DisplayRows.cpp */
+    struct LongList
+    {
+        DisplayNode *box;
+        /* The rows whose height was guessed, once made */
+        double sum     = 0;
+        uint32_t count = 0;
+        /* The first row that is seen, and where it was before others were made */
+        DisplayNode *anchor = nullptr;
+        float anchorTop     = 0;
+        /* Where it was scrolled when the far ones were put away */
+        float swept = 0;
+    };
+
+    void considerRows(DisplayNode *box);
+    static bool MayWait(const DisplayNode *row);
+    void sizeAway(DisplayNode *row);
+    void wake(DisplayNode *row);
+    void putAway(DisplayNode *row);
+    void forgetRows(DisplayNode *box);
+    bool placeRows();
+
+    std::vector<LongList> m_Longs;
+    /* }}} */
 
     /* |box| isn't in the tree anymore, nor what it has */
     void detached(DisplayNode *box);

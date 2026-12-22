@@ -794,6 +794,70 @@ test("scrolls", async ({ tree, page }) => {
     Assert.equal(`${list.scrollTop} ${tree.scrollBarOf(list)}`, "0 null", "it doesn't scroll anymore");
 });
 
+/* The rows of a long list that are far from what is seen have a box, and nothing in it until they come near */
+test("long list", async ({ tree, page }) => {
+    const height = (i) => 20 + (i * 7) % 5 * 10;
+    const inner = (i) => element(block({ height: height(i) }, { background: i % 2 ? "#ff0000" : "#0000ff" }));
+    /* Of the height of what it has, and of its own */
+    const row = (i, own) => element(block(own ? { height: 40, flexShrink: 0 } : { flexShrink: 0 }), [inner(i)]);
+
+    for (const own of [true, false]) {
+        for (const direct of [true, false]) {
+            const what = `${own ? "heights" : "guesses"}, ${direct ? "in what scrolls" : "in a box"}: `;
+            const rows = Array.from({ length: 400 }, (_, i) => row(i, own));
+            const style = { width: 100, height: 100, overflow: "scroll" };
+            const list = element(new DisplayStyle({ layout: style, scrollY: true }), direct ? rows : [element(block({}), rows)]);
+
+            page.appendChild(list);
+            await frames();
+
+            const top = list.getBounds().top;
+            const tops = (from) => rows.slice(from, from + 5).map((r) => r.getBounds().top - top);
+
+            Assert.equal(rows[0].firstChild.hasCanvas, true, what + "the first row");
+            Assert.equal(rows[300].firstChild.hasCanvas, false, what + "a row that is far");
+            Assert.equal(rows[300].firstChild.getBounds(), null, what + "what it has has no place");
+            if (own) {
+                Assert.equal(list.scrollHeight, 16000, what + "all of them");
+            }
+
+            /* Shown where it's asked, with what is around it made, one under another */
+            rows[300].firstChild.scrollIntoView("start");
+            await frames();
+            await frames();
+            const at = tops(300);
+
+            Assert.equal(rows[300].firstChild.hasCanvas, true, what + "made once it's near");
+            for (let i = 0; i < 4; i++) {
+                Assert.equal(at[i + 1] - at[i], own ? 40 : height(300 + i), what + `the height of row ${300 + i}`);
+            }
+
+            /* Rows above are made while it goes up : it goes up by what is asked, nothing jumps */
+            for (let i = 0; i < 40; i++) {
+                const seen = rows.find((r) => r.getBounds().top >= top), was = seen.getBounds().top;
+
+                list.scrollTop -= 15;
+                await frames();
+                Assert.equal(Math.abs(seen.getBounds().top - was - 15) <= 1, true, what + `up by 15 (${i})`);
+            }
+
+            /* A row that is changed while it's far, one that goes */
+            rows[5].appendChild(inner(0));
+            rows[6].remove();
+            list.scrollTop = 0;
+            await frames();
+            await frames();
+            Assert.equal(rows[7].getBounds().top - rows[5].getBounds().top, own ? 40 : height(5) + height(0), what + "changed while it was far");
+
+            list.setStyle(block({ width: 100 }));
+            await frames();
+            await frames();
+            Assert.equal(rows[399].firstChild.hasCanvas, true, what + "all of them, in what doesn't scroll");
+            list.remove();
+        }
+    }
+}, 60000);
+
 /* Trees and nodes without a reference are collected, whatever goes first */
 test("collected", async ({ tree, page }) => {
     const style = block({ height: 2 }, { background: "#ff0000" });

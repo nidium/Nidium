@@ -1774,6 +1774,10 @@ void DisplayTree::detached(DisplayNode *box)
         this->unfollow(box);
     }
 
+    if (!m_Longs.empty()) {
+        this->forgetRows(box);
+    }
+
     for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
         this->detached(child);
     }
@@ -1906,7 +1910,7 @@ bool DisplayTree::displayed(const DisplayNode *box) const
             return m_Host != nullptr;
         }
 
-        if (!node->m_Style) {
+        if (!node->m_Style || (node != box && node->m_Away)) {
             return false;
         }
     }
@@ -1973,6 +1977,11 @@ bool DisplayTree::flush()
             continue;
         }
 
+        if (!box->m_Canvas && box->m_Parent && box->m_Parent->m_NeedSync && box->m_Parent->m_Queued >= 0) {
+            /* With its parent, which says if it's a row that can wait */
+            continue;
+        }
+
         if (box->m_NeedSync && !box->m_LineBreak) {
             this->syncChildren(box);
         }
@@ -2001,7 +2010,8 @@ void DisplayTree::syncChildren(DisplayNode *box)
     DisplayPen pen            = { box, flex, !style || style->wrap };
 
     /* What isn't made of its children displays none of them */
-    if (!box->m_Leaf) {
+    if (!box->m_Leaf && !box->m_Away) {
+        this->considerRows(box);
         this->collect(box, pen, true, style ? style->lines : DisplayStyle::Lines());
     }
 
@@ -2171,6 +2181,10 @@ bool DisplayTree::collect(DisplayNode *parent, DisplayPen &pen, bool top, const 
             }
         } else {
             if (child->m_NeedSync) {
+                if (top && parent->m_Long && !child->m_Canvas && MayWait(child)) {
+                    child->m_Away = true;
+                }
+
                 this->syncChildren(child);
             }
 
@@ -2722,6 +2736,10 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
         this->report(box);
     }
 
+    if (box->m_Away) {
+        this->sizeAway(box);
+    }
+
     if (itemOf == DisplayStyle::kAtom) {
         /* Where its text put it */
         YGNodeStyleSetPosition(canvas->getYogaNode(), YGEdgeLeft, box->m_AtomLeft);
@@ -2782,7 +2800,7 @@ bool DisplayTree::place()
     }
 
     /* The bars once the texts have their lines, which say how much there is to scroll */
-    return this->placeAtoms() || this->placeScrolls();
+    return this->placeAtoms() || (!m_Longs.empty() && this->placeRows()) || this->placeScrolls();
 }
 
 /* The atoms of the texts get the place their text kept for them */

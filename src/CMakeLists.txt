@@ -270,6 +270,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/BoxContext.cpp
     Graphics/BoxLayers.cpp
     Graphics/ComputedDisplayStyle.cpp
+    Graphics/DisplayRows.cpp
     Graphics/DisplayScroll.cpp
     Graphics/DisplayTree.cpp
     Graphics/Canvas3DContext.cpp
