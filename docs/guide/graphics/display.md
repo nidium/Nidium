@@ -170,6 +170,9 @@ A box scrolls when its style says so: `overflow: auto` or `scroll` in a styleshe
 - If the canvas of the tree itself scrolls (`canvas.scrollableY = true`), all of this applies to it too, through
   `tree.root`: it gets a scroll bar, and its position stays within its content.
 - There is no scroll bar for horizontal scrolling.
+- In a list of 50 rows or more, only the rows near the view are built. The others keep their nodes and take up their space.
+  See [Long lists](../dom/performance.md#long-lists): it works the same without the DOM. `whole: true` in the
+  `DisplayStyle` of the list, or of a row, turns it off.
 
 ## What it costs, and what it doesn't do
 

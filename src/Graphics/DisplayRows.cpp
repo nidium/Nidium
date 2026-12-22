@@ -45,7 +45,7 @@ static bool Enabled()
 /* Whether the children of |box| can wait : called before they are looked at */
 void DisplayTree::considerRows(DisplayNode *box)
 {
-    if (box->m_Long || !Enabled()) {
+    if (box->m_Long || box->m_NoWait || !Enabled() || (box->m_Style && box->m_Style->whole)) {
         return;
     }
 
@@ -88,7 +88,7 @@ bool DisplayTree::MayWait(const DisplayNode *row)
     const DisplayStyle &style = *row->m_Style;
 
     return !row->m_Leaf && !row->m_Foreign && !row->m_HasIntrinsic && !row->m_InlineLevel && !row->m_OutOfFlow
-           && row->m_First && !style.scrollX && !style.scrollY && !style.script;
+           && row->m_First && !style.scrollX && !style.scrollY && !style.script && !style.whole;
 }
 
 /* The height of a row whose content isn't made, when its style doesn't give it */
@@ -126,7 +126,7 @@ void DisplayTree::sizeAway(DisplayNode *row)
     YGNodeStyleSetHeight(node, std::max(size, 0.f));
 }
 
-void DisplayTree::wake(DisplayNode *row)
+void DisplayTree::Wake(DisplayNode *row)
 {
     if (row->m_Guessed) {
         /* (its style is given again to its Yoga node, when it has one) */
@@ -169,6 +169,76 @@ void DisplayTree::forgetRows(DisplayNode *box)
     }
 }
 
+/* Every row of the list is made, which isn't a long one anymore */
+void DisplayTree::wakeAll(DisplayNode *box)
+{
+    for (DisplayNode *row = box->m_First; row; row = row->m_Next) {
+        if (row->m_Away) {
+            Wake(row);
+        }
+    }
+
+    this->forgetRows(box);
+}
+
+/*
+    A layout goes through the whole list : one that is read at many places, by a script that measures its rows,
+    is made at once.
+*/
+void DisplayNode::makeNow()
+{
+    static constexpr int kMostAsked = 8;
+
+    DisplayTree *tree = this->tree();
+
+    /* (nothing is laid out while the canvases are gone through) */
+    if (!tree || tree->m_Longs.empty() || !tree->m_Host || tree->m_Context->isWalking()) {
+        return;
+    }
+
+    /* A long list can be in the row of another one : from the outside */
+    for (;;) {
+        DisplayNode *row = nullptr;
+
+        for (DisplayNode *up = m_Parent; up; up = up->m_Parent) {
+            if (up->m_Away) {
+                row = up;
+            }
+        }
+
+        if (!row) {
+            return;
+        }
+
+        DisplayNode *list = row->m_Parent;
+        bool all          = true;
+
+        for (DisplayTree::LongList &known : tree->m_Longs) {
+            if (known.box == list) {
+                all = ++known.asked > kMostAsked;
+            }
+        }
+
+        if (all) {
+            list->m_NoWait = true;
+            tree->wakeAll(list);
+        } else {
+            DisplayTree::Wake(row);
+        }
+
+        tree->flush();
+        tree->m_Context->getRootHandler()->computeLayoutPositions();
+
+        /* The boxes in its texts, as after the layout of a frame */
+        for (int pass = 0; pass < 4 && tree->placeAtoms(); pass++) {
+            tree->flush();
+            tree->m_Context->getRootHandler()->computeLayoutPositions();
+        }
+
+        tree->requestFrame();
+    }
+}
+
 /* After the layout : the rows that are near what is seen are made. True when some have to be laid out. */
 bool DisplayTree::placeRows()
 {
@@ -201,18 +271,13 @@ bool DisplayTree::placeRows()
             count--;
         }
 
-        if (!view) {
-            /* Nothing scrolls it anymore */
-            for (size_t k = 0; k < count; k++) {
-                DisplayNode *row = items[k]->m_IsRun ? nullptr : static_cast<DisplayNode *>(items[k]);
-
-                if (row && row->m_Away) {
-                    this->wake(row);
-                    again = true;
-                }
+        if (!view || (box->m_Style && box->m_Style->whole)) {
+            /* Nothing scrolls it anymore, or its style says so */
+            for (size_t k = 0; k < count && !again; k++) {
+                again = !items[k]->m_IsRun && static_cast<DisplayNode *>(items[k])->m_Away;
             }
 
-            this->forgetRows(box);
+            this->wakeAll(box);
             i--;
             continue;
         }
@@ -292,7 +357,7 @@ bool DisplayTree::placeRows()
 
                 if (row && row->m_Away) {
                     hold();
-                    this->wake(row);
+                    Wake(row);
                 }
             }
         }

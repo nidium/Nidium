@@ -892,7 +892,8 @@ static const struct
     { "vertical-align", ComputedValues::kTextPart },
     { "baseline-shift", ComputedValues::kTextPart },
     { "alignment-baseline", ComputedValues::kTextPart },
-    { "--nidium-app-region", ComputedValues::kOtherPart }
+    { "--nidium-app-region", ComputedValues::kOtherPart },
+    { "--nidium-content-visibility", ComputedValues::kOtherPart }
 };
 
 const char *ComputedValues::Name(int property)
@@ -935,6 +936,8 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     const std::string &region = style[ComputedValues::kAppRegion];
 
     out->drag = region == "drag" ? 1 : (region == "no-drag" ? 0 : -1);
+
+    out->whole = style[ComputedValues::kContentVisibility] == "visible";
 
     const std::string &opacity = style[ComputedValues::kOpacity];
 

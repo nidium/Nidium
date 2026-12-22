@@ -104,8 +104,14 @@ of the ones that were made; when rows above what is seen turn out to be higher, 
 `NIDIUM_NO_LAZY_ROWS=1` makes everything, to compare. 10,000 rows (4 boxes and 3 texts each), millions of
 instructions to build and show for 4 seconds: 4,400 with everything made, 1,100 without (DOM: 8,500, 5,400; Chrome 4,300),
 and 561 MB, 94 without. Scrolled fast, a frame takes 7.5 million, 3.5 with everything made: rows are made on the way. Test: `Display long list`.
-Not solved: what is in a row that is away has no size (`clientHeight` is 0); a list whose width follows its content only knows
-the rows that were made; a jump far into a list of unknown heights lands where the guess says, and `scrollHeight` is a guess too.
+A script that reads the place, the size or the scroll of something in a row that is away has it made and laid out at once
+(`DisplayNode::makeNow()`, called by the bindings only: the engine never makes a row by looking at it); after 8 of them the
+whole list is made, for good (`m_NoWait`), as each one lays out the list. Not while the canvases are walked (`Context::isWalking()`).
+`content-visibility: visible` on the list or a row makes everything (`DisplayStyle::whole`). Stylo only has this property for
+Firefox (`engine = "gecko"`), so its host keeps it as `--nidium-content-visibility`, like `app-region`, which also tells
+`visible` from nothing said; `CSS.supports()` doesn't know it.
+Not solved: a list whose width follows its content only knows the rows that were made; a jump far into a list of unknown
+heights lands where the guess says, and `scrollHeight` is a guess too.
 
 **What a box scrolls** (`Graphics/DisplayScroll.*`, 2026-12-22). The canvas of the box has the position; `DisplayScroll` has the
 rest, for every box that scrolls whoever draws it, and for the root when the canvas of the tree scrolls (`followHost()`).

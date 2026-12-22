@@ -816,7 +816,10 @@ test("long list", async ({ tree, page }) => {
 
             Assert.equal(rows[0].firstChild.hasCanvas, true, what + "the first row");
             Assert.equal(rows[300].firstChild.hasCanvas, false, what + "a row that is far");
-            Assert.equal(rows[300].firstChild.getBounds(), null, what + "what it has has no place");
+            /* A script that reads one has it made, and what it reads is right at once */
+            Assert.equal(rows[200].firstChild.clientHeight, height(200), what + "the size of what a far row has");
+            Assert.equal(rows[200].firstChild.hasCanvas, true, what + "which is made");
+            Assert.equal(rows[201].firstChild.hasCanvas, false, what + "alone");
             if (own) {
                 Assert.equal(list.scrollHeight, 16000, what + "all of them");
             }
@@ -849,6 +852,17 @@ test("long list", async ({ tree, page }) => {
             await frames();
             Assert.equal(rows[7].getBounds().top - rows[5].getBounds().top, own ? 40 : height(5) + height(0), what + "changed while it was far");
 
+            /* One that measures them has them all */
+            for (let i = 0; i < 400; i++) {
+                if (i !== 5 && i !== 6) {
+                    const bounds = rows[i].firstChild.getBounds();
+
+                    if (bounds.height !== height(i)) {
+                        Assert.equal(bounds.height, height(i), what + `measured, row ${i}`);
+                    }
+                }
+            }
+            Assert.equal(rows[399].firstChild.hasCanvas, true, what + "all of them, once measured");
             list.setStyle(block({ width: 100 }));
             await frames();
             await frames();

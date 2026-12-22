@@ -302,6 +302,12 @@ public:
         return m_Walk;
     }
 
+    /* The canvases are being gone through : what a listener does then can't lay them out */
+    bool isWalking() const
+    {
+        return m_Walking;
+    }
+
     void log(const char *str) override;
     void onMessage(const Core::SharedMessages::Message &msg) override;
     void logClear() override;
@@ -320,6 +326,7 @@ public:
 
     YGConfigRef m_YogaConfig;
     uint64_t m_Walk             = 0;
+    bool m_Walking              = false;
     uint64_t m_CanvasCreatedIdx = 8;
     Graphics::SurfaceCache m_ContextCache;
 private:

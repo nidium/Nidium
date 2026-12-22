@@ -1789,6 +1789,55 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ Long lists : what is in a row that is far isn't made until it's near, or until a script asks */
+        {
+            const host = document.createElement("div"), style = document.createElement("style");
+            const made = (row) => row[Object.getOwnPropertySymbols(row).find((s) => row[s] instanceof DisplayNode)].firstChild.hasCanvas;
+            const fill = (css) => {
+                style.textContent = `#long { height: 100px; width: 200px; overflow-y: auto } .r { padding: 5px } .i { height: 20px } ${css}`;
+                host.innerHTML = `<div id="long">${Array.from({ length: 300 }, (_, i) =>
+                    `<div class="r"><div class="i">${i === 150 ? "<input style='display: block; height: 15px' />" : i}</div></div>`).join("")}</div>`;
+                return [...host.firstChild.children];
+            };
+
+            document.head.appendChild(style);
+            document.body.insertBefore(host, document.body.firstChild);
+
+            let rows = fill("");
+            await draw();
+            check("a long list: the first row and a far one", `${made(rows[0])} ${made(rows[200])}`, "true false");
+            check("the size of what a far row has", `${rows[200].firstChild.clientHeight} ${made(rows[200])} ${made(rows[210])}`, "20 true false");
+            const field = host.querySelector("input");
+            field.focus();
+            check("a field in a far row has the focus", document.activeElement === field, true);
+            await draw();
+            check("and is shown", host.firstChild.scrollTop > 0 && made(rows[150]), true);
+            field.blur();
+
+            rows = fill("#long { content-visibility: visible }");
+            await draw();
+            check("content-visibility: visible, on the list", rows.every(made), true);
+            rows = fill("#k { content-visibility: visible }");
+            rows[250].id = "k";
+            await draw();
+            check("on a row", `${made(rows[250])} ${made(rows[251])}`, "true false");
+            rows[200].style.contentVisibility = "visible";
+            await draw();
+            check("on a row that is far already", `${made(rows[200])} ${made(rows[201])}`, "true false");
+            host.firstChild.style.contentVisibility = "visible";
+            await draw();
+            check("on the list, later", rows.every(made), true);
+            rows = fill("");
+            await draw();
+            host.firstChild.style.overflow = "visible";
+            await draw();
+            check("a list that doesn't scroll anymore: what the window shows", `${rows.slice(0, 12).every(made)} ${made(rows[299])}`, "true false");
+            host.remove();
+            style.remove();
+            await draw();
+        }
+        /* }}} */
+
         /* {{{ The wheel and the trackpad : window.scrollWheel() is what the system does (points, gestures, momentum) */
         {
             const START = 0, MOVE = 1, END = 2, GESTURE = 1, MOMENTUM = 3;

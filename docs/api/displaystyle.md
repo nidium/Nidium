@@ -48,6 +48,8 @@ new DisplayStyle(options?: {
   scrollX?: boolean
   /** The wheel scrolls its content vertically */
   scrollY?: boolean
+  /** True for a long list, or one of its rows, whose content is always built, even far out of view */
+  whole?: boolean
   /** Lines drawn on its text: 1 under it, 2 over it, 4 through it */
   decoration?: number
   /** Color of these lines */

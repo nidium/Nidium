@@ -87,6 +87,7 @@ JSDisplayStyle *JSDisplayStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v
         style->row      = BoolOption(cx, options, "row", false);
         style->scrollX  = BoolOption(cx, options, "scrollX", false);
         style->scrollY  = BoolOption(cx, options, "scrollY", false);
+        style->whole    = BoolOption(cx, options, "whole", false);
         style->opacity  = static_cast<float>(NumberOption(cx, options, "opacity").value_or(1));
 
         /* "layout" is the one of the box wherever it is, the others what it is in a block, in a flex container, in a text */
@@ -315,6 +316,8 @@ bool JSDisplayNode::JS_getBounds(v8::Isolate *cx, JSCallArgs &args)
 {
     float left, top, width, height;
 
+    m_Node.makeNow();
+
     if (!m_Node.bounds(&left, &top, &width, &height)) {
         args.rval().setNull();
         return true;
@@ -339,6 +342,8 @@ bool JSDisplayNode::JS_getBounds(v8::Isolate *cx, JSCallArgs &args)
 /* The texts of a box as they were laid out : see DisplayNode::runs() */
 bool JSDisplayNode::JS_getRuns(v8::Isolate *cx, JSCallArgs &args)
 {
+    m_Node.makeNow();
+
     const std::vector<Graphics::DisplayNode::RunInfo> runs = m_Node.runs();
     v8::Local<v8::Object> list = JSUtils::NewArray(cx, runs.size());
 
@@ -844,6 +849,7 @@ bool JSDisplayNode::JSGetter_hasCanvas(v8::Isolate *cx, JSRval vp)
     {                                                                           \
         double at[2];                                                           \
                                                                                 \
+        m_Node.makeNow();                                                       \
         m_Node.scrollPosition(&at[0], &at[1]);                                  \
         vp.setNumber(at[index]);                                                \
                                                                                 \
@@ -858,6 +864,7 @@ bool JSDisplayNode::JSGetter_hasCanvas(v8::Isolate *cx, JSRval vp)
             return false;                                                       \
         }                                                                       \
                                                                                 \
+        m_Node.makeNow();                                                       \
         m_Node.scrollTo(index == 0 ? &value : nullptr, index == 1 ? &value : nullptr); \
                                                                                 \
         return true;                                                            \
@@ -872,6 +879,7 @@ DISPLAYNODE_POSITION(scrollTop, 1)
     {                                                                           \
         float size[2];                                                          \
                                                                                 \
+        m_Node.makeNow();                                                       \
         m_Node.innerSize(content, &size[0], &size[1]);                          \
         vp.setNumber(size[index]);                                              \
                                                                                 \
@@ -898,6 +906,7 @@ bool JSDisplayNode::JS_scrollTo(v8::Isolate *cx, JSCallArgs &args)
         }
     }
 
+    m_Node.makeNow();
     m_Node.scrollTo(given[0] ? &at[0] : nullptr, given[1] ? &at[1] : nullptr);
 
     return true;
@@ -942,6 +951,7 @@ bool JSDisplayNode::JS_scrollIntoView(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
+    m_Node.makeNow();
     args.rval().setBoolean(m_Node.scrollIntoView(block, inlines, std::isfinite(margin) ? margin : 0));
 
     return true;

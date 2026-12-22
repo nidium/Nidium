@@ -148,6 +148,8 @@ struct DisplayStyle
     /* A flex container whose main axis is a row : its texts get narrower */
     bool row = false;
     bool scrollX = false, scrollY = false;
+    /* As a long list, or one of its rows : what it has is made wherever it is (DisplayRows.cpp) */
+    bool whole    = false;
     float opacity = 1;
     /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
     int8_t drag = -1;
@@ -474,6 +476,10 @@ public:
     };
 
     bool scrolls() const;
+    /*
+        Before a script reads the place or the size of something in a row that isn't made : it's made and laid out now
+    */
+    void makeNow();
     void scrollPosition(double *left, double *top) const;
     /* Null : as it is. Kept in its limits after the next layout. */
     void scrollTo(const double *left, const double *top);
@@ -531,6 +537,8 @@ private:
     /* {{{ DisplayRows.cpp */
     /* Its children are the rows of a long list */
     bool m_Long = false;
+    /* ... which are all made from now on : a script read what several of them have */
+    bool m_NoWait = false;
     /* A row far from what is seen : what it has isn't made. Its height is guessed, and it was just made. */
     bool m_Away = false, m_Guessed = false, m_Fresh = false;
     float m_LastHeight = NAN;
@@ -792,12 +800,15 @@ private:
         float anchorTop     = 0;
         /* Where it was scrolled when the far ones were put away */
         float swept = 0;
+        /* The rows that were made because a script read something of them */
+        int asked = 0;
     };
 
     void considerRows(DisplayNode *box);
     static bool MayWait(const DisplayNode *row);
     void sizeAway(DisplayNode *row);
-    void wake(DisplayNode *row);
+    static void Wake(DisplayNode *row);
+    void wakeAll(DisplayNode *box);
     void putAway(DisplayNode *row);
     void forgetRows(DisplayNode *box);
     bool placeRows();

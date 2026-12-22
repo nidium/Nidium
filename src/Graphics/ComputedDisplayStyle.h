@@ -115,6 +115,8 @@ struct ComputedValues
         kAlignmentBaseline,
         /* "app-region", which Stylo keeps as a custom property (see its host) */
         kAppRegion,
+        /* The same for "content-visibility" */
+        kContentVisibility,
         kCount
     };
 

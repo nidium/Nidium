@@ -835,6 +835,10 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         DisplayTree::Paints(this);
     }
 
+    if (m_Away && now.whole) {
+        DisplayTree::Wake(this);
+    }
+
     if (!old || old->drag != now.drag) {
         DisplayTree::Styles(this);
     }

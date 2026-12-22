@@ -159,6 +159,27 @@ Changing the document costs more, because each element also has a native node, w
 paints without JavaScript. `querySelectorAll()` looks at each element. Several searches in the same part of the
 document cost less when nothing is added or removed between them, so search first, then change.
 
+## Long lists
+
+In a list of 50 rows or more that scrolls, nidium only builds the rows near the view: the text, layout and drawing of the
+others wait until they come close. There is nothing to turn on, and it works with React and Vue. It applies when the rows
+are children of the same block, or of a flex column that stretches them, inside something that scrolls vertically.
+
+A row that isn't built still takes up its space. Its height is the one in its style, or the one it had when it was last
+shown, or the average of the rows built so far. With heights that aren't in the style:
+
+- `scrollHeight` is an estimate, which gets closer as rows are shown;
+- setting `scrollTop` to a far position can land a few rows away. `scrollIntoView()` goes to the right row.
+
+Give the rows a `height` when you know it: positions are then exact.
+
+Reading the size or position of something inside a row builds that row first, so the result is right. Reading many of them
+builds the whole list. `content-visibility: visible`, on the list or on a row, always builds everything in it.
+
+The elements themselves are still created and styled. For lists of tens of thousands of rows, or lists that are replaced
+often, create only the visible rows, using `scroll` events, `scrollTop` and `clientHeight` (there is no
+`IntersectionObserver`).
+
 ## Rules of thumb
 
 - Write the stylesheets once, at startup, and change classes and inline styles afterwards. Adding, removing or
@@ -173,12 +194,7 @@ document cost less when nothing is added or removed between them, so search firs
 - Batch changes in one task; don't wait for a frame between them.
 - Read sizes after a frame (`requestAnimationFrame()`), and lay out with flexbox rather than with measured
   numbers.
-- Long lists: thousands of rows are fine to create once (10,000 in under 300 ms, until the frame is drawn). For more,
-  or for lists that change constantly, create only the visible rows, using `scroll` events, `scrollTop` and
-  `clientHeight` (there is no `IntersectionObserver`). Rows that are out of sight cost little per frame: nidium skips
-  the elements of a row when everything it draws is outside the visible part of the list. A list of 3,000 rows of ten
-  elements each takes 2.4 ms per frame while it scrolls, and 1.5 ms when something else on the page is animated (Apple
-  M5 Max).
+- Create long lists whole: nidium only builds the rows near the view (see [Long lists](#long-lists)).
 - Run React and Vue with `NODE_ENV=production` when measuring (a Vite build is a production build already).
 - Images are loaded once per URL and kept: reusing a URL is free. An image is decoded in the background before its
   `load` event, and its texture counts towards `window.cacheBudget`: a page with a thousand images keeps textures for
