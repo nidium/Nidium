@@ -1407,20 +1407,50 @@ impl Doc {
         names.join("\n")
     }
 
+    /// Another device (the window, the system) : the media queries are asked again. It has the font of the root
+    /// element, which Stylo only tells a device when it changes : what is in rem counts from it.
+    fn set_device(&mut self, device: Device) {
+        let old = self.stylist.device();
+
+        if let Some(root) = self.roots().last() {
+            if let Some(style) = self.nodes[*root as usize].data.get().and_then(|data| data.styles.primary.clone()) {
+                device.set_root_style(&style);
+            }
+        }
+
+        /* Asking for one says it's used, which is what has the elements styled again when it changes */
+        if old.used_root_font_size() {
+            device.root_font_size();
+        }
+
+        if old.used_root_line_height() {
+            device.root_line_height();
+        }
+
+        device.set_root_font_size(old.root_font_size().px());
+        device.set_root_line_height(old.root_line_height().px());
+
+        if old.used_root_font_metrics() {
+            device.root_font_metrics_ex();
+        }
+
+        let guard = self.guard.clone();
+        let origins = {
+            let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
+
+            self.stylist.set_device(device, &guards)
+        };
+
+        self.stylist.force_stylesheet_origins_dirty(origins);
+    }
+
     /// The window has another size : the media queries are asked again, and what has a length of the viewport
     /// is styled again
     pub fn set_viewport(&mut self, width: f32, height: f32, ratio: f32) {
         let used = self.stylist.device().used_viewport_size();
         let safe_area = self.stylist.device().safe_area_insets();
         let scheme = self.stylist.device().color_scheme();
-        let guard = self.guard.clone();
-        let origins = {
-            let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
-
-            self.stylist.set_device(device(width, height, ratio, safe_area, scheme), &guards)
-        };
-
-        self.stylist.force_stylesheet_origins_dirty(origins);
+        self.set_device(device(width, height, ratio, safe_area, scheme));
 
         if used {
             for root in self.roots() {
@@ -1443,14 +1473,7 @@ impl Doc {
         let (width, height) = (size.width.to_f32_px(), size.height.to_f32_px());
         let ratio = current.device_pixel_ratio().get();
         let scheme = current.color_scheme();
-        let guard = self.guard.clone();
-        let origins = {
-            let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
-
-            self.stylist.set_device(device(width, height, ratio, safe_area, scheme), &guards)
-        };
-
-        self.stylist.force_stylesheet_origins_dirty(origins);
+        self.set_device(device(width, height, ratio, safe_area, scheme));
 
         for root in self.roots() {
             self.hint(root, RestyleHint::recascade_subtree());
@@ -1471,14 +1494,7 @@ impl Doc {
         let (width, height) = (size.width.to_f32_px(), size.height.to_f32_px());
         let ratio = current.device_pixel_ratio().get();
         let safe_area = current.safe_area_insets();
-        let guard = self.guard.clone();
-        let origins = {
-            let guards = StylesheetGuards { author: &guard.read(), ua_or_user: &guard.read() };
-
-            self.stylist.set_device(device(width, height, ratio, safe_area, scheme), &guards)
-        };
-
-        self.stylist.force_stylesheet_origins_dirty(origins);
+        self.set_device(device(width, height, ratio, safe_area, scheme));
 
         for root in self.roots() {
             self.hint(root, RestyleHint::recascade_subtree());
@@ -2524,6 +2540,39 @@ mod tests {
         assert!(doc.media_matches("(prefers-color-scheme: dark)"), "kept when the window changes");
         doc.set_color_scheme(false);
         assert!(doc.media_matches("(prefers-color-scheme: light)"));
+    }
+
+    #[test]
+    fn rem_is_the_font_of_the_root_on_any_device() {
+        let mut doc = doc("html { font-size: 10px; line-height: 20px } .rem { width: 10rem; height: 2rlh } .big { font-size: 30px }");
+        let root = add(&mut doc, 0, "html", "");
+        let old = add(&mut doc, root, "div", "rem");
+
+        doc.flush();
+        assert_eq!(doc.computed(old, "width"), "100px");
+
+        for step in 0..3 {
+            match step {
+                0 => doc.set_viewport(400.0, 300.0, 2.0),
+                1 => doc.set_color_scheme(true),
+                _ => doc.set_safe_area(10.0, 0.0, 0.0, 0.0),
+            }
+
+            let new = add(&mut doc, root, "div", "rem");
+
+            doc.flush();
+
+            for index in [old, new] {
+                assert_eq!(doc.computed(index, "width"), "100px", "step {step}");
+                assert_eq!(doc.computed(index, "height"), "40px", "step {step}");
+            }
+        }
+
+        /* A window resized before the root has another font : what is in rem still follows it */
+        doc.set_viewport(500.0, 300.0, 2.0);
+        doc.set_classes(root, "big");
+        doc.flush();
+        assert_eq!(doc.computed(old, "width"), "300px");
     }
 
     #[test]

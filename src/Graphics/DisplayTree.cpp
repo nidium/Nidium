@@ -90,13 +90,13 @@ void DisplayStyle::shareText(const DisplayStyle &other)
     m_Variants = other.m_Variants;
 }
 
-std::shared_ptr<const TextStyle> DisplayStyle::textStyle(const Lines &asked, bool span) const
+std::shared_ptr<const TextStyle> DisplayStyle::textStyle(const Lines &asked, bool span, float opacity) const
 {
     const Lines drawn    = hidden ? Lines() : asked;
     const uint32_t behind = span && !hidden ? background : 0;
 
     for (const Variant &variant : *m_Variants) {
-        if (variant.span == span && variant.background == behind && variant.lines == drawn) {
+        if (variant.span == span && variant.background == behind && variant.opacity == opacity && variant.lines == drawn) {
             return variant.style;
         }
     }
@@ -121,7 +121,36 @@ std::shared_ptr<const TextStyle> DisplayStyle::textStyle(const Lines &asked, boo
         style->setBaselineShift(shift);
     }
 
-    m_Variants->push_back({ drawn, span, behind, style });
+    if (opacity < 1) {
+        auto fade = [opacity](SkColor color) {
+            return SkColorSetA(color, static_cast<U8CPU>(std::lround(SkColorGetA(color) * std::max(opacity, 0.f))));
+        };
+
+        style->setColor(fade(style->getColor()));
+        style->setDecorationColor(fade(style->getDecorationColor()));
+
+        if (style->hasBackground()) {
+            SkPaint paint = style->getBackground();
+
+            paint.setColor(fade(paint.getColor()));
+            style->setBackgroundPaint(paint);
+        }
+
+        const std::vector<TextShadow> shadows = style->getShadows();
+
+        style->resetShadows();
+
+        for (TextShadow shadow : shadows) {
+            shadow.fColor = fade(shadow.fColor);
+            style->addShadow(shadow);
+        }
+    }
+
+    if (m_Variants->size() >= kMostVariants) {
+        m_Variants->erase(m_Variants->begin());
+    }
+
+    m_Variants->push_back({ drawn, span, behind, opacity, style });
 
     return style;
 }
@@ -261,6 +290,25 @@ struct DisplayRun : DisplayItem
             }
         }
 
+        /*
+            One that comes from another run is gone for that one, which may not be looked at again (its box is out
+            of the tree) : a node only knows the run it's in, so it's the one that would hear of its end
+        */
+        auto taken = [](DisplayNode *node) {
+            if (node->m_PartOf) {
+                node->m_PartOf->forget(node);
+                node->m_PartOf = nullptr;
+            }
+        };
+
+        for (const Span &span : spans) {
+            taken(span.node);
+        }
+
+        for (DisplayNode *atom : atoms) {
+            taken(atom);
+        }
+
         m_Spans = std::move(spans);
         m_Atoms = std::move(atoms);
 
@@ -330,6 +378,8 @@ struct DisplayPen
     /* The boxes that are out of the flow, which go after the run */
     std::vector<DisplayNode *> out;
     size_t length = 0;
+    /* The one of the spans that are open */
+    float opacity = 1;
     /* What the text ends with : 0 the start of a line, 1 something, 2 a space */
     int last     = 0;
     bool content = false;
@@ -742,7 +792,7 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
     const bool kind = !old || old->display != now.display || old->outOfFlow != now.outOfFlow || old->plain != now.plain
                       || old->ownsText != now.ownsText || old->row != now.row;
     const bool text   = !old || !old->sameText(now);
-    const bool behind = !old || old->background != now.background;
+    const bool behind = !old || old->background != now.background || old->opacity != now.opacity;
     const bool layout = !old || old->layouts != now.layouts || old->scrollX != now.scrollX
                         || old->scrollY != now.scrollY;
     const bool placed = !old || old->atomAlign != now.atomAlign;
@@ -1387,6 +1437,61 @@ bool DisplayTree::styleFlush()
 }
 // }}}
 
+// {{{ Fonts
+void DisplayTree::fontsChanged()
+{
+    /* The same names can be other fonts : every paragraph is made again */
+    std::vector<DisplayNode *> nodes;
+
+    if (m_Root) {
+        nodes.push_back(m_Root);
+    }
+
+    while (!nodes.empty()) {
+        DisplayNode *node = nodes.back();
+
+        nodes.pop_back();
+
+        for (auto &run : node->m_Runs) {
+            run->m_HasOps = false;
+        }
+
+        if (!node->m_Runs.empty()) {
+            Restructure(node);
+        }
+
+        for (DisplayNode *child = node->m_First; child; child = child->m_Next) {
+            nodes.push_back(child);
+        }
+    }
+
+    m_Context->requestFrame();
+
+    if (!m_Styler) {
+        return;
+    }
+
+    /* A style knows the fonts of the system and the ones that were loaded when it was made (Families()) */
+    for (auto &entry : m_Styler->styles) {
+        std::shared_ptr<const DisplayStyle> &style = entry.second.style;
+
+        if (style && entry.second.values) {
+            std::shared_ptr<const DisplayStyle> before = style;
+
+            style = DisplayStyleFromComputed(entry.second.values, before.get(), ComputedValues::kTextPart);
+        }
+    }
+
+    for (DisplayNode *node : m_Styler->nodes) {
+        auto entry = node && node->m_StyleKey ? m_Styler->styles.find(node->m_StyleKey) : m_Styler->styles.end();
+
+        if (entry != m_Styler->styles.end() && node->m_Style != entry->second.style) {
+            node->setStyle(entry->second.style);
+        }
+    }
+}
+// }}}
+
 // {{{ Styled elements
 void DisplayNode::setId(const std::string &id)
 {
@@ -1605,8 +1710,8 @@ void DisplayTree::queue(DisplayNode *box)
 
 void DisplayTree::attached(DisplayNode *box)
 {
-    /* What changed in it while it wasn't in the tree */
-    if (box->m_Kind == DisplayNode::kElement && box->m_NeedSync) {
+    /* What changed in it while it wasn't in the tree, or just before it was moved (detached()) */
+    if (box->m_Kind == DisplayNode::kElement && (box->m_NeedSync || box->m_Dirty)) {
         this->queue(box);
     }
 
@@ -1997,11 +2102,17 @@ bool DisplayTree::collect(DisplayNode *parent, DisplayPen &pen, bool top, const 
                 const size_t length   = pen.length;
                 const int last = pen.last, trim = pen.trim, newline = pen.newline;
                 const bool content = pen.content;
+                const float opacity = pen.opacity;
                 const DisplayStyle::Lines inner = DisplayStyle::Merge(lines, child->m_Style->lines);
 
-                pen.ops.push_back({ DisplayOp::kPush, child->m_Style->textStyle(inner, true), nullptr, {} });
+                pen.opacity *= child->m_Style->opacity;
+                pen.ops.push_back({ DisplayOp::kPush, child->m_Style->textStyle(inner, true, pen.opacity), nullptr, {} });
 
-                if (this->collect(child, pen, false, inner)) {
+                const bool inlines = this->collect(child, pen, false, inner);
+
+                pen.opacity = opacity;
+
+                if (inlines) {
                     pen.ops.push_back({ DisplayOp::kPop, nullptr, nullptr, {} });
                     pen.spans.push_back({ child, length, pen.length });
 
@@ -2391,6 +2502,11 @@ void DisplayTree::settle(DisplayRun *run, int shrink)
             m_Atomic.erase(run);
             run->m_AtomicIn = nullptr;
         } else {
+            if (run->m_AtomicIn && run->m_AtomicIn != this) {
+                /* Its box was in another tree */
+                run->m_AtomicIn->runIsGone(run);
+            }
+
             m_Atomic.insert(run);
             run->m_AtomicIn = this;
         }
@@ -2806,7 +2922,8 @@ DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
 {
     CanvasHandler *canvas = item->m_Canvas;
 
-    if (!canvas || canvas->isHidden() || canvas->getPropOpacity() == 0) {
+    /* What is transparent is there (opacity: 0), what isn't visible isn't (visibility: hidden) but what it has can be */
+    if (!canvas || canvas->isHidden()) {
         return nullptr;
     }
 
@@ -2836,7 +2953,7 @@ DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
         DisplayNode *span = leaf ? this->spanAt(run, x - leaf->getPropLeftAbsolute(), y - leaf->getPropTopAbsolute())
                                  : nullptr;
 
-        return span ? span : run->m_Owner;
+        return span ? span : (run->m_Owner->m_Style && run->m_Owner->m_Style->hidden ? nullptr : run->m_Owner);
     }
 
     DisplayNode *box = static_cast<DisplayNode *>(item);
@@ -2847,7 +2964,7 @@ DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
         }
     }
 
-    return box;
+    return box->m_Style && box->m_Style->hidden ? nullptr : box;
 }
 
 DisplayNode *DisplayTree::nodeAt(float x, float y)

@@ -1397,14 +1397,19 @@ function insert(node, parent, child) {
     treeVersion++;
     structureVersion++;
 
-    for (const current of nodes) {
     if (connected) {
-        connect(current);
+        for (const current of nodes) {
+            connect(current);
+        }
     }
 
     if (observer !== null) {
-        observer.inserted(current, parent);
-    }
+        /* From the last one : who displays them puts each one before the next, which has to be there */
+        for (let i = nodes.length - 1; i >= 0; i--) {
+            if (nodes[i][s_Parent] === parent) {
+                observer.inserted(nodes[i], parent);
+            }
+        }
     }
 
     parent[s_ChildrenChanged]();

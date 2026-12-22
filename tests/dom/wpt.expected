@@ -173,7 +173,7 @@ skip css/css-variables/variable-animation-substitute-within-keyframe.html
 1/1 css/css-variables/variable-definition-border-shorthand-serialize.html
 3/9 css/css-variables/variable-definition-cascading.html
 8/8 css/css-variables/variable-definition-keywords.html
-53/73 css/css-variables/variable-definition.html
+59/73 css/css-variables/variable-definition.html
 1/1 css/css-variables/variable-empty-name-reserved.html
 1/1 css/css-variables/variable-exponential-blowup.html
 0/4 css/css-variables/variable-first-letter.html
@@ -188,7 +188,7 @@ skip css/css-variables/variable-animation-substitute-within-keyframe.html
 0/6 css/css-variables/variable-reference-perspective-origin.html
 skip css/css-variables/variable-reference-refresh.html
 1/1 css/css-variables/variable-reference-shorthands-cssom.html
-13/16 css/css-variables/variable-reference-shorthands.html
+14/16 css/css-variables/variable-reference-shorthands.html
 2/2 css/css-variables/variable-reference-variable.html
 16/18 css/css-variables/variable-reference.html
 0/5 css/css-variables/variable-resolution-during-prioritary-properties.html
@@ -268,7 +268,7 @@ skip css/cssom/CSSImportRule-styleSheet-insertRule-computed.html
 6/27 css/cssom/cssstyledeclaration-all-shorthand.html
 3/6 css/cssom/cssstyledeclaration-csstext-all-shorthand.html
 3/3 css/cssom/cssstyledeclaration-csstext-final-delimiter.html
-0/1 css/cssom/cssstyledeclaration-csstext-important.html
+1/1 css/cssom/cssstyledeclaration-csstext-important.html
 8/11 css/cssom/cssstyledeclaration-csstext.html
 0/1 css/cssom/cssstyledeclaration-custom-properties.html
 1/6 css/cssom/CSSStyleDeclaration-indexed-properties.html
@@ -423,7 +423,7 @@ skip css/cssom/insertRule-across-context.html
 4/4 css/cssom/serialize-variable-reference.html
 1/1 css/cssom/serialize-whitespace.html
 0/1 css/cssom/set-selector-text-attachment.html
-3/5 css/cssom/setproperty-custom-property-override-important.html
+4/5 css/cssom/setproperty-custom-property-override-important.html
 3/4 css/cssom/setproperty-null-undefined.html
 0/3 css/cssom/shadow-dom-style-sheet.html
 4/7 css/cssom/shorthand-serialization.html
@@ -1281,7 +1281,7 @@ skip dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html
 6/6 encoding/api-replacement-encodings.any.js
 6/6 encoding/api-surrogates-utf8.any.js
 1/1 encoding/encodeInto-tail-unmodified.any.js
-56/111 encoding/encodeInto.any.js
+110/111 encoding/encodeInto.any.js
 0/1 encoding/idlharness.any.js
 0/38 encoding/iso-2022-jp-decoder.any.js
 0/12 encoding/replacement-encodings.any.js
@@ -1296,7 +1296,7 @@ skip dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html
 2/4 encoding/textdecoder-ignorebom.any.js
 6/222 encoding/textdecoder-labels.any.js
 7/108 encoding/textdecoder-mistakes.any.js
-6/32 encoding/textdecoder-streaming.any.js
+12/32 encoding/textdecoder-streaming.any.js
 0/10 encoding/textdecoder-utf16-surrogates.any.js
 41/79 encoding/textencoder-constructor-non-utf.any.js
 7/7 encoding/textencoder-utf16-surrogates.any.js
@@ -1307,7 +1307,7 @@ skip dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html
 skip hr-time/window-worker-timeOrigin.window.js
 380/380 html/webappapis/atob/base64.any.js
 skip html/webappapis/microtask-queuing/queue-microtask-exceptions.any.js
-4/5 html/webappapis/microtask-queuing/queue-microtask.any.js
+5/5 html/webappapis/microtask-queuing/queue-microtask.any.js
 0/2 html/webappapis/microtask-queuing/queue-microtask.window.js
 0/1 html/webappapis/structured-clone/structured-clone.any.js
 1/1 html/webappapis/timers/clearinterval-from-callback.any.js

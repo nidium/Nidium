@@ -79,6 +79,7 @@ Object.defineProperty(Element.prototype, "webkitMatchesSelector", {
 
 /* The states that aren't in the attributes */
 selectors.hooks.isFocused = (element) => element[s_Doc][focus.symbols.s_Active] === element;
+selectors.hooks.focused = (element) => element[s_Doc][focus.symbols.s_Active] || null;
 selectors.hooks.isFocusVisible = (element) => {
     const doc = element[s_Doc];
 

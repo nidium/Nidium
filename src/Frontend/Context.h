@@ -314,6 +314,8 @@ public:
         m_DisplayTrees.push_back(tree);
     }
 
+    /* A font was loaded (document.loadFont()) : the texts that name it have it */
+    void fontsChanged();
     void removeDisplayTree(Graphics::DisplayTree *tree);
 
     YGConfigRef m_YogaConfig;

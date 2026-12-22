@@ -529,6 +529,211 @@ window.addEventListener("load", async () => {
         check("its line", `${caught.lineno}`, /interact\.js:(\d+):\d+/.exec(caught.error.stack)[1]);
         check("its column", caught.colno > 1, true);
         /* }}} */
+
+        /* {{{ What a review found (2026-12-22) */
+        {
+            const rectOf = (node) => node[Object.getOwnPropertySymbols(node).find((symbol) => symbol.description == "display node")].getBounds();
+            const sheet = document.createElement("div");
+
+            sheet.style.cssText = "position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: white; font: 16px/20px Helvetica";
+            document.body.append(sheet);
+
+            const rows = (parent) => [...parent.children].map((child) => [child.textContent, rectOf(child).top])
+                .sort((a, b) => a[1] - b[1]).map((row) => row[0]).join("");
+            const row = (text) => {
+                const node = document.createElement("div");
+
+                node.textContent = text;
+
+                return node;
+            };
+            const listOf = async () => {
+                const list = document.createElement("div");
+
+                list.append(row("X"), row("Y"));
+                sheet.append(list);
+                await draw();
+
+                return list;
+            };
+
+            for (const [what, change, expected] of [
+                ["prepend()", (list) => list.prepend(row("a"), row("b"), row("c")), "abcXY"],
+                ["after()", (list) => list.firstChild.after(row("a"), row("b")), "XabY"],
+                ["replaceWith()", (list) => list.firstChild.replaceWith(row("a"), row("b")), "abY"],
+                ["insertAdjacentHTML()", (list) => list.insertAdjacentHTML("afterbegin", "<div>a</div><div>b</div>"), "abXY"],
+                ["append()", (list) => list.append(row("a"), row("b")), "XYab"],
+                ["prepend() of nodes that were displayed", (list) => list.prepend(list.lastChild, list.firstChild), "YX"]
+            ]) {
+                const list = await listOf();
+
+                change(list);
+                await draw();
+                check(`several nodes at once, ${what}`, `${list.textContent} ${rows(list)}`, `${expected} ${expected}`);
+                list.remove();
+            }
+
+            /* A control that is disabled */
+            const heard = [];
+            const at = (node) => {
+                const { left, top, width, height } = rectOf(node);
+
+                return { x: left + width / 2, y: top + height / 2, target: viewport, which: 1 };
+            };
+
+            sheet.innerHTML = "<button disabled=''><span>one</span></button><input type='checkbox' disabled=''/><button id='on'>two</button>";
+            await draw();
+
+            for (const type of ["mousedown", "mouseup", "click"]) {
+                sheet.addEventListener(type, (event) => heard.push(`${event.target.localName} ${type}`));
+            }
+
+            for (const node of [sheet.querySelector("span"), sheet.querySelector("input"), document.getElementById("on")]) {
+                viewport.fireEvent("mousedown", at(node));
+                viewport.fireEvent("mouseup", at(node));
+            }
+
+            check("a control that is disabled isn't clicked", `${heard.join(", ")} ${sheet.querySelector("input").checked}`,
+                  "button mousedown, button mouseup, button click false");
+
+            /* What the mouse is on is removed : what it was in hears that the mouse leaves it */
+            sheet.innerHTML = "<div id='p' style='height: 40px'><div id='c' style='height: 40px'>c</div></div><div id='q'>q</div>";
+            await draw();
+            const p = document.getElementById("p"), gone = document.getElementById("c"), q = document.getElementById("q"), left = [];
+
+            viewport.fireEvent("mousemove", at(gone));
+            p.addEventListener("mouseleave", () => left.push("leave"));
+            sheet.addEventListener("mouseout", (event) => left.push(`out ${event.target.id}`));
+            gone.remove();
+            await draw();
+            check(":hover of a node that was removed", `${gone.matches(":hover")} ${p.matches(":hover")}`, "false true");
+            viewport.fireEvent("mousemove", at(q));
+            check("the mouse leaves what had it", left.join(", "), "out p, leave");
+
+            /* Two lists brought into view at once */
+            sheet.innerHTML = "<div class='l' style='height: 40px; overflow: auto'><div style='height: 100px'></div><p>1</p></div>".repeat(2);
+            await draw();
+            const lists = [...sheet.querySelectorAll(".l")];
+
+            lists.forEach((list) => list.lastChild.scrollIntoView());
+            await draw();
+            check("two scrollIntoView() in a frame", lists.every((list) => list.scrollTop > 50), true);
+
+            /* The declarations of an element : what is set last wins */
+            const own = document.createElement("div");
+
+            own.style.background = "red";
+            own.style.backgroundColor = "blue";
+            own.style.background = "green";
+            sheet.append(own);
+            check("a shorthand set again", getComputedStyle(own).backgroundColor, "rgb(0, 128, 0)");
+            own.style.marginTop = "5px";
+            own.style.margin = "";
+            check("a shorthand removed", own.style.cssText, "background: green;");
+            own.setAttribute("style", "color: red !important; color: blue");
+            own.style.width = "10px";
+            check("what is important stays", own.style.color, "red");
+
+            /* A list of choices */
+            sheet.innerHTML = "<form><select><option>a</option><option selected=''>b</option><option>c</option></select></form>";
+            const select = sheet.querySelector("select"), seen = [];
+            const note = () => seen.push(`${select.selectedIndex}${select.value}${select.selectedOptions.length}`);
+
+            note();
+            select.value = "c";
+            note();
+            select.options[0].selected = true;
+            note();
+            select.value = "zz";
+            note();
+            sheet.firstChild.reset();
+            note();
+            select.options[1].removeAttribute("selected");
+            note();
+            select.options[0].disabled = true;
+            note();
+            select.options[1].remove();
+            note();
+            check("what a <select> has", seen.join(" "), "1b1 2c1 0a1 -10 1b1 0a1 1b1 1c1");
+
+            /* The focus, and what it's in */
+            sheet.innerHTML = "<div id='in'><p><input/></p></div><div id='out'></div>";
+            sheet.querySelector("input").focus();
+            check(":focus-within", `${["in", "out"].map((id) => document.getElementById(id).matches(":focus-within"))}`, "true,false");
+
+            let stopped = 0;
+            const stop = globalThis.stopTextInput;
+
+            globalThis.stopTextInput = () => stopped++;
+            document.getElementById("in").remove();
+            await draw();
+            globalThis.stopTextInput = stop;
+            check("a field that is removed ends its input", stopped, 1);
+
+            /* A listener that is removed isn't kept by its signal, which still aborts the others */
+            const controller = new AbortController(), calls = [];
+            const first = () => calls.push(1);
+
+            sheet.addEventListener("x", first, { signal: controller.signal });
+            sheet.addEventListener("x", () => calls.push(2), { signal: controller.signal });
+            sheet.removeEventListener("x", first);
+            sheet.dispatchEvent(new Event("x"));
+            controller.abort();
+            sheet.dispatchEvent(new Event("x"));
+            check("a signal of two listeners", calls.join(), "2");
+
+            /* What nidium draws */
+            const dark = (node) => {
+                const { left, top, width, height } = rectOf(node), ratio = screen.width / innerWidth;
+                let sum = 0;
+
+                for (let y = Math.round(top * ratio); y < (top + height) * ratio; y++) {
+                    for (let x = Math.round(left * ratio); x < (left + width) * ratio; x++) {
+                        sum += 255 - screen.data[(y * screen.width + x) * 4];
+                    }
+                }
+
+                return Math.round(sum / 255);
+            };
+            const looks = async (style) => {
+                sheet.innerHTML = `<div style="width: 200px; height: 40px"><span style="${style}">MMMM</span></div>`;
+                await draw();
+
+                return dark(sheet.firstChild);
+            };
+            const bare = await looks(""), lined = await looks("text-decoration: underline");
+
+            check("a line that is transparent", `${lined > bare} ${await looks("text-decoration: underline transparent")}`, `true ${bare}`);
+            check("a shadow that is transparent", await looks("text-shadow: 3px 3px 0 transparent"), bare);
+            check("opacity: 0 on a text in a line", await looks("opacity: 0; text-decoration: underline; background: red"), 0);
+
+            const half = await looks("opacity: 0.5");
+
+            check("opacity: 0.5", Math.abs(half - bare / 2) < bare / 20, true);
+
+            /* What is transparent has the mouse, what isn't visible doesn't */
+            sheet.innerHTML = "<div id='a' style='opacity: 0; height: 40px'></div><div id='b' style='visibility: hidden; height: 40px'>b</div>";
+            await draw();
+            const under = ["a", "b"].map((id) => {
+                viewport.fireEvent("mousemove", at(document.getElementById(id)));
+
+                return document.getElementById(id).matches(":hover");
+            });
+
+            check("who has the mouse", under.join(), "true,false");
+
+            /* An image sized and moved at once */
+            sheet.innerHTML = "<div><img width='30' height='30'/></div><p></p>";
+            await draw();
+            const image = sheet.querySelector("img");
+
+            image.width = image.height = 60;
+            sheet.lastChild.append(sheet.firstChild);
+            await draw();
+            check("an image sized as it's moved", `${rectOf(image).width}`, "60");
+            sheet.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log("  FAIL exception: " + e + "\n" + e.stack);
     }

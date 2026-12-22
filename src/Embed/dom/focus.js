@@ -33,6 +33,8 @@ const s_Visible = Symbol("focusVisible");
 const hooks = {
     /* |element| is about to lose the focus, or just got it */
     leaving: (element) => {},
+    /* The element that had it isn't in the document anymore : nothing of it can be asked */
+    gone: (element) => {},
     entered: (element, source) => {},
     /* True when |element| is displayed : the Tab key skips what isn't */
     rendered: (element) => true
@@ -108,6 +110,7 @@ function activeOf(doc) {
         /* It was taken out of the document : it lost the focus without anything being asked */
         doc[s_Active] = null;
         changed(active);
+        hooks.gone(active);
         return null;
     }
 

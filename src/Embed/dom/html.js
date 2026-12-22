@@ -2040,6 +2040,7 @@ class HTMLOptionElement extends HTMLElement {
         value = Boolean(value);
 
         this[s_Selected] = value;
+        choices++;
 
         const select = selectOf(this);
 
@@ -2048,6 +2049,7 @@ class HTMLOptionElement extends HTMLElement {
                 for (const option of optionsOf(select)) {
                     if (option !== this) {
                         option[s_Selected] = false;
+                        choices++;
                     }
                 }
             }
@@ -2068,8 +2070,14 @@ class HTMLOptionElement extends HTMLElement {
         return select === null ? null : formOwner(select);
     }
 
+    [s_AttrChanged](name, oldValue, value) {
+        super[s_AttrChanged](name, oldValue, value);
+        choices++;
+    }
+
     [s_Cloned](copy) {
         copy[s_Selected] = this[s_Selected];
+        choices++;
     }
 }
 
@@ -2110,8 +2118,19 @@ function optionsOf(select) {
     return options;
 }
 
+/* Changes each time an option is selected or not, or one of the attributes that say so */
+let choices = 0;
+const s_Chosen = Symbol("chosen");
+
 /* The option a list with one choice shows */
 function selectedOption(select) {
+    /* Each of its options asks : it's looked for again once something of a list changed */
+    const known = select[s_Chosen];
+
+    if (known !== null && known.tree === treeVersion() && known.choices === choices) {
+        return known.option;
+    }
+
     const options = optionsOf(select);
     let selected = null;
 
@@ -2126,6 +2145,8 @@ function selectedOption(select) {
         selected = options.find((option) => !option.disabled) || null;
     }
 
+    select[s_Chosen] = { tree: treeVersion(), choices, option: selected };
+
     return selected;
 }
 
@@ -2137,6 +2158,12 @@ class HTMLSelectElement extends HTMLElement {
         super();
         this[s_Options] = null;
         this[s_None] = false;
+        this[s_Chosen] = null;
+    }
+
+    [s_AttrChanged](name, oldValue, value) {
+        super[s_AttrChanged](name, oldValue, value);
+        choices++;
     }
 
     get type() {
@@ -2181,13 +2208,7 @@ class HTMLSelectElement extends HTMLElement {
     get selectedIndex() {
         const options = optionsOf(this);
 
-        for (let i = 0; i < options.length; i++) {
-            if (options[i].selected) {
-                return i;
-            }
-        }
-
-        return -1;
+        return this.multiple ? options.findIndex((option) => option.selected) : options.indexOf(selectedOption(this));
     }
 
     set selectedIndex(index) {
@@ -2197,16 +2218,18 @@ class HTMLSelectElement extends HTMLElement {
 
         for (let i = 0; i < options.length; i++) {
             options[i][s_Selected] = i == index;
+            choices++;
         }
 
         this[s_None] = index < 0 || index >= options.length;
+        choices++;
         controlChanged(this);
     }
 
     get value() {
-        const index = this.selectedIndex;
+        const option = this.multiple ? optionsOf(this).find((one) => one.selected) : selectedOption(this);
 
-        return index == -1 ? "" : optionsOf(this)[index].value;
+        return option ? option.value : "";
     }
 
     set value(value) {
@@ -2219,10 +2242,12 @@ class HTMLSelectElement extends HTMLElement {
             const selected = !found && option.value === value;
 
             option[s_Selected] = selected;
+            choices++;
             found = found || selected;
         }
 
         this[s_None] = !found;
+        choices++;
         controlChanged(this);
     }
 
@@ -2252,6 +2277,7 @@ class HTMLSelectElement extends HTMLElement {
     /* Options that come or go make the list choose again */
     [s_ChildrenChanged]() {
         this[s_None] = false;
+        choices++;
         controlChanged(this);
     }
 }
@@ -2379,7 +2405,9 @@ class HTMLFormElement extends HTMLElement {
                 case "select":
                     for (const option of optionsOf(element)) {
                         option[s_Selected] = null;
+                        choices++;
                     }
+                    element[s_None] = false;
                     controlChanged(element);
                     break;
             }

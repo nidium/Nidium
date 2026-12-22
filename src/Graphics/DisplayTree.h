@@ -204,9 +204,10 @@ struct DisplayStyle
     /*
         The style of its text with these lines on it : as a span (with its
         background and its shift) or as the text of a box. The same object
-        each time, which who uses it keeps : it can outlive the style.
+        while it's one of the last that were asked, which who uses it
+        keeps : it can outlive the style.
     */
-    std::shared_ptr<const skia::textlayout::TextStyle> textStyle(const Lines &lines, bool span) const;
+    std::shared_ptr<const skia::textlayout::TextStyle> textStyle(const Lines &lines, bool span, float opacity = 1) const;
 
     /*
         The text of this style is the one of |other| : every member about text above is copied, and the
@@ -232,8 +233,13 @@ private:
         bool span;
         /* Of a span : they are the ones of each style, not of the text they share */
         uint32_t background;
+        /* Of a span too, with the ones it's in : it has no canvas to be transparent */
+        float opacity;
         std::shared_ptr<const skia::textlayout::TextStyle> style;
     };
+
+    /* The last ones : a color that is animated makes one at each frame */
+    static constexpr size_t kMostVariants = 16;
 
     std::shared_ptr<std::vector<Variant>> m_Variants;
     mutable std::shared_ptr<const BoxStyle> m_Bare;
@@ -617,6 +623,9 @@ public:
         own) and whose style, or what they are in their parent, changed since the last call
     */
     std::vector<DisplayNode *> takeChanged();
+
+    /* A font was loaded : the texts whose style names it are made again with it */
+    void fontsChanged();
 
     /* The paragraphs made since the tree exists, for tests : a text that didn't change isn't made again */
     uint64_t paragraphsBuilt() const

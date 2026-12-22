@@ -31,6 +31,8 @@ const SUBSEQUENT = 4;
 /* What tells the state of an element that isn't in the tree : set by what knows it */
 const hooks = {
     isFocused: (element) => false,
+    /* The element that has the focus in the document of |element|, null for none */
+    focused: (element) => null,
     isFocusVisible: (element) => false,
     isHovered: (element) => false,
     isActive: (element) => false,
@@ -1205,12 +1207,13 @@ function matchPseudo(element, pseudo, ctx) {
         case "focus-visible":
             return hooks.isFocusVisible(element);
         case "focus-within":
-            for (let node = element[s_First]; node !== null; node = following(node, element)) {
-                if (node[s_NodeType] === ELEMENT_NODE && hooks.isFocused(node)) {
+            /* From the one that has it, up : most of a document isn't around it */
+            for (let node = hooks.focused(element); node !== null; node = parentElement(node)) {
+                if (node === element) {
                     return true;
                 }
             }
-            return hooks.isFocused(element);
+            return false;
         case "checked":
             return hooks.isChecked(element);
         case "indeterminate":

@@ -798,6 +798,7 @@ function getComputedStyle(element, pseudo = null) {
 /* }}} */
 
 /* {{{ Media queries */
+const { s_Listeners } = events.symbols;
 const s_Query = Symbol("query");
 const s_Matches = Symbol("matches");
 
@@ -826,6 +827,11 @@ class MediaQueryList extends EventTarget {
         }
 
         return super.addEventListener(type, listener, options);
+    }
+
+    removeEventListener(type, listener, options) {
+        super.removeEventListener(type, listener, options);
+        letGo(this);
     }
 
     addListener(listener) {
@@ -881,6 +887,15 @@ class MediaQueryListEvent extends Event {
 const queryLists = new Set();
 const listened = new Set();
 
+/* Nobody listens to a list anymore : only a script that has it keeps it */
+function letGo(list) {
+    const all = list[s_Listeners];
+
+    if (all === null || !all.has("change")) {
+        listened.delete(list);
+    }
+}
+
 function createMediaQueryList(query) {
     const list = Reflect.construct(EventTarget, [], MediaQueryList);
 
@@ -906,6 +921,8 @@ function updateMediaQueryLists() {
         if (now !== list[s_Matches]) {
             list[s_Matches] = now;
             list.dispatchEvent(new MediaQueryListEvent("change", { media: list[s_Query], matches: now }));
+            /* (a listener that is told once) */
+            letGo(list);
         }
     }
 }

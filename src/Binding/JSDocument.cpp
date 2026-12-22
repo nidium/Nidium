@@ -393,6 +393,7 @@ bool JSDocument::loadFont(const char *path,
     m_Fonts.set(name, newfont);
     /* Also one of the fonts of the paragraphs */
     Graphics::Paragraph::RegisterTypeface(tf, name);
+    Context::GetObject<Frontend::Context>()->fontsChanged();
 
     return true;
 }

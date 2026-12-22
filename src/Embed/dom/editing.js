@@ -940,6 +940,13 @@ focusing.hooks.leaving = (element) => {
     hooks.reveal(element);
     endTextInput();
 };
+
+/* A field that was removed while it was typed in : the keyboard of a phone goes away, without a "change" */
+focusing.hooks.gone = (element) => {
+    if (focusing.isTextField(element)) {
+        endTextInput();
+    }
+};
 /* }}} */
 
 const symbols = { s_Edit };

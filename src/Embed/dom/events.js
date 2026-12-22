@@ -305,7 +305,7 @@ class EventTarget {
             }
         }
 
-        const listener = { callback, capture, once, passive: passive === true, handler: false, removed: false };
+        const listener = { callback, capture, once, passive: passive === true, handler: false, removed: false, unfollow: null };
 
         list.push(listener);
 
@@ -314,7 +314,8 @@ class EventTarget {
         }
 
         if (signal) {
-            signal[s_AddAlgorithm](() => {
+            /* The signal can outlive it : it lets go of a listener that is removed */
+            listener.unfollow = signal[s_AddAlgorithm](() => {
                 removeListener(self, type, listener);
             });
         }
@@ -382,6 +383,11 @@ function removeListener(target, type, listener) {
     const list = all ? all.get(type) : undefined;
 
     listener.removed = true;
+
+    if (listener.unfollow) {
+        listener.unfollow();
+        listener.unfollow = null;
+    }
 
     if (list === undefined) {
         return;
@@ -874,21 +880,33 @@ class AbortSignal extends EventTarget {
         }
     }
 
-    /* What has to be done when the signal aborts, before its listeners are told */
+    /* What has to be done when the signal aborts, before its listeners are told. Gives what forgets it. */
     [s_AddAlgorithm](algorithm) {
         if (this[s_Aborted]) {
-            return;
+            return null;
         }
 
         if (!this[s_Algorithms]) {
-            this[s_Algorithms] = [];
+            this[s_Algorithms] = new Set();
         }
 
-        this[s_Algorithms].push(algorithm);
+        this[s_Algorithms].add(algorithm);
 
         if (this[s_Sources]) {
             holdDependent(this);
         }
+
+        return () => {
+            const algorithms = this[s_Algorithms];
+
+            if (algorithms !== null && algorithms.delete(algorithm) && algorithms.size === 0) {
+                this[s_Algorithms] = null;
+
+                if (this[s_Sources]) {
+                    holdDependent(this);
+                }
+            }
+        };
     }
 }
 

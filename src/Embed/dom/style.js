@@ -121,7 +121,11 @@ function parseDeclarations(text) {
             name = name.toLowerCase();
         }
 
-        set(declarations, name, value, important);
+        /* One that isn't important doesn't replace one that is, nor a part of it */
+        if (important || !declarations.some((known) => known.important && (known.name === name
+            || (Object.hasOwn(longhands, known.name) && longhands[known.name].test(name))))) {
+            set(declarations, name, value, important);
+        }
     };
 
     while (i < length) {
@@ -180,8 +184,42 @@ function find(declarations, name) {
     return -1;
 }
 
+/* One is a part of the other, as far as their names say : "margin" and "margin-top" */
+function related(a, b) {
+    return a.length > b.length ? a.charCodeAt(b.length) == 0x2d && a.startsWith(b)
+                               : b.charCodeAt(a.length) == 0x2d && b.startsWith(a);
+}
+
+/* The longhands of a shorthand that is removed */
+const sidesOf = "-(top|right|bottom|left)$";
+const longhands = {
+    margin: new RegExp(`^margin${sidesOf}`), padding: new RegExp(`^padding${sidesOf}`),
+    inset: /^(top|right|bottom|left)$/, gap: /^(row|column)-gap$/, overflow: /^overflow-[xy]$/,
+    background: /^background-(color|image|position(-[xy])?|size|repeat|origin|clip|attachment)$/,
+    border: /^border-((top|right|bottom|left)(-(width|style|color))?|width|style|color)$/,
+    "border-top": /^border-top-(width|style|color)$/, "border-right": /^border-right-(width|style|color)$/,
+    "border-bottom": /^border-bottom-(width|style|color)$/, "border-left": /^border-left-(width|style|color)$/,
+    "border-width": /^border-(top|right|bottom|left)-width$/, "border-style": /^border-(top|right|bottom|left)-style$/,
+    "border-color": /^border-(top|right|bottom|left)-color$/,
+    "border-radius": /^border-(top|bottom)-(left|right)-radius$/,
+    outline: /^outline-(width|style|color)$/, flex: /^flex-(grow|shrink|basis)$/, "flex-flow": /^flex-(direction|wrap)$/,
+    font: /^(font-(family|size|weight|style|stretch|variant)|line-height)$/,
+    "text-decoration": /^text-decoration-(line|style|color|thickness)$/
+};
+
 /* Returns false when nothing changed */
 function set(declarations, name, value, important) {
+    const parts = Object.hasOwn(longhands, name) ? longhands[name] : null;
+
+    if (parts !== null) {
+        /* It says what its longhands said, but for the ones that are important when it isn't */
+        for (let i = declarations.length - 1; i >= 0; i--) {
+            if ((important || !declarations[i].important) && parts.test(declarations[i].name)) {
+                declarations.splice(i, 1);
+            }
+        }
+    }
+
     const index = find(declarations, name);
 
     if (index == -1) {
@@ -191,6 +229,16 @@ function set(declarations, name, value, important) {
     }
 
     const declaration = declarations[index];
+
+    /* One that follows would still win over it : it goes last */
+    for (let i = index + 1; i < declarations.length; i++) {
+        if (related(declarations[i].name, name)) {
+            declarations.splice(index, 1);
+            declarations.push({ name, value, important });
+
+            return true;
+        }
+    }
 
     if (declaration.value === value && declaration.important === important) {
         return false;
@@ -354,16 +402,26 @@ class CSSStyleDeclaration {
         writable(this);
 
         const declarations = declarationsOf(this);
-        const index = find(declarations, propertyName(name));
 
-        if (index == -1) {
-            return "";
+        name = propertyName(name);
+
+        const parts = Object.hasOwn(longhands, name) ? longhands[name] : null;
+        let value = "", removed = false;
+
+        /* A shorthand goes with the longhands that were set apart */
+        for (let i = declarations.length - 1; i >= 0; i--) {
+            const own = declarations[i].name;
+
+            if (own === name || (parts !== null && parts.test(own))) {
+                value = own === name ? declarations[i].value : value;
+                declarations.splice(i, 1);
+                removed = true;
+            }
         }
 
-        const value = declarations[index].value;
-
-        declarations.splice(index, 1);
-        changed(this);
+        if (removed) {
+            changed(this);
+        }
 
         return value;
     }

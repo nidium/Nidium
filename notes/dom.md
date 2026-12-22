@@ -120,3 +120,18 @@ count isn't a goal). Ask before adding what no target application uses.
   had (an edge of the window dragged for ten seconds was a time ten seconds in the past, and what adds up the
   time between frames stopped for as long: found with the turntable of Onde, which is drawn 60 times a second
   at most).
+
+Found by a review and fixed (2026-12-22), to keep true:
+
+- Several nodes inserted at once are told to the display from the last one to the first (`tree.insert()`): each goes
+  before the next one, which has to be there already.
+- `style.js`: a shorthand that is set replaces its longhands (`longhands`), and one set again goes after what would win
+  over it. A longhand removed from a shorthand (`margin: 5px`, then `marginTop = ""`) stays.
+- A disabled control gets no press nor click of the mouse (`Display.muted()`), but `dispatchEvent()` of a click still
+  checks a disabled checkbox, as in browsers (a web-platform-test says so).
+- An element under the mouse that is removed gives `hover` to its parent (`Display.unhover()`): the parent hears `mouseout`,
+  which `onMouseLeave` of React is made of.
+- The option a `<select>` shows is remembered until a choice, an attribute of an option or the tree changes (`choices`):
+  what writes `s_Selected` or `s_None` increments it.
+- What outlives an element must let go of it: a listener with a `signal` is taken off it when it's removed, a
+  `matchMedia()` list without listener isn't kept, the picture of an `<svg>` is dropped when it has another one.

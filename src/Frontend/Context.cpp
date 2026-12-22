@@ -292,6 +292,13 @@ void Context::removeDisplayTree(Graphics::DisplayTree *tree)
     m_DisplayTrees.erase(std::remove(m_DisplayTrees.begin(), m_DisplayTrees.end(), tree), m_DisplayTrees.end());
 }
 
+void Context::fontsChanged()
+{
+    for (Graphics::DisplayTree *tree : m_DisplayTrees) {
+        tree->fontsChanged();
+    }
+}
+
 void Context::loadNativeObjects(int width, int height)
 {
     assert(m_UI != NULL);

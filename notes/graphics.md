@@ -92,8 +92,16 @@ for an `<img>` (26 / 36), 6.4 / 8.8 for a plain box; the color of the border of 
 3.4 / 3.9 (7.5 / 11.5) and 2.9 / 3.5. `display.js` still has the same code for the boxes it draws: `tests/dom/display` draws each
 style both ways and compares the pixels.
 
-After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (93 checks through what an
-application can ask), `run.sh display` (255; 212 of 217 on Linux), `run.sh styles` (random documents,
+Rules of the tree that were broken once (2026-12-22): a run has raw pointers to its spans and its atoms, and a node only
+knows the last run it's in, so a run that takes a node of another one tells it (`DisplayRun::setParts()`, `forget()`);
+the same for a run whose box goes to another tree (`m_AtomicIn`). `attached()` queues again what is dirty, not only what
+has children to look at. A span has no canvas: its `opacity` is in the colors of its text (`textStyle()`), and an atom
+in it doesn't have it. The text styles a style gives are the last 16 (`kMostVariants`): a color that is animated makes
+one at each frame. `nodeAt()` finds what is transparent, not what is `visibility: hidden`. `document.loadFont()` makes
+every paragraph again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
+
+After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (116 checks through what an
+application can ask), `run.sh display` (307; before those of 2026-12-22, 212 of 217 on Linux), `run.sh styles` (random documents,
 selectors and changes: the styles have to be the ones of the rules an element `matches()`, which is still
 `selectors.js`, so two engines are compared) and `run.sh targets`.
 

@@ -55,6 +55,9 @@ directory of the dependencies can be another one), and in `tools/stylo-host/.car
 `Cargo.lock` has them without source. Another commit of Stylo: its URL and SHA-256 in `cmake/Dependencies.cmake`,
 the patch made again, and the lock updated (`cargo fetch` without `--locked`, with the same `[patch]`).
 
+Another window size, color scheme or safe area is another `Device` for Stylo, which forgets the font of the root element
+and only tells it again when it changes: `Doc::set_device()` copies it (without it, `rem` counts from 16 px).
+
 Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`; it needs
 `build/deps/stylo`, which cmake fetches), which need no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
 

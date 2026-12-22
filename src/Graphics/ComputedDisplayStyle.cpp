@@ -704,7 +704,8 @@ void Text(const Computed &style, DisplayStyle *out)
     if (shadow != "none" && !shadow.empty() && !out->hidden) {
         for (const std::string &item : Split(shadow, ',')) {
             std::vector<float> numbers;
-            uint32_t color = 0;
+            /* Its own, or the one of the text : one that is transparent draws nothing */
+            uint32_t color = Color(style.color, style.color);
 
             for (const std::string &part : Split(Trim(item), ' ')) {
                 if (StartsNumber(part)) {
@@ -714,10 +715,9 @@ void Text(const Computed &style, DisplayStyle *out)
                 }
             }
 
-            if (numbers.size() >= 2) {
+            if (numbers.size() >= 2 && color != 0) {
                 /* The radius of the blur of CSS is twice the standard deviation */
-                text.addShadow(TextShadow(color != 0 ? color : Color(style.color, style.color),
-                                          SkPoint::Make(numbers[0], numbers[1]),
+                text.addShadow(TextShadow(color, SkPoint::Make(numbers[0], numbers[1]),
                                           (numbers.size() > 2 ? numbers[2] : 0) / 2));
             }
         }
@@ -730,13 +730,18 @@ void Text(const Computed &style, DisplayStyle *out)
 
     if (out->lines.lines != 0) {
         const std::string kind = style[ComputedValues::kTextDecorationStyle];
-        const uint32_t color   = Color(style[ComputedValues::kTextDecorationColor], style.color);
+        const std::string &own = style[ComputedValues::kTextDecorationColor];
 
-        out->lines.color = color != 0 ? color : Color(style.color, style.color);
+        out->lines.color = Color(own.empty() ? style.color : own, style.color);
         out->lines.kind  = kind == "double" ? TextDecorationStyle::kDouble
                            : kind == "dotted" ? TextDecorationStyle::kDotted
                            : kind == "dashed" ? TextDecorationStyle::kDashed
                            : kind == "wavy" ? TextDecorationStyle::kWavy : TextDecorationStyle::kSolid;
+
+        if (out->lines.color == 0) {
+            /* A line that is transparent */
+            out->lines.lines = 0;
+        }
     }
 
     /* White space : the two longhands of it, or what it was before them */

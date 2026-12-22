@@ -776,6 +776,8 @@ const s_Style = Symbol("style");
 const states = ["link", "disabled", "enabled", "checked", "required", "optional", "read-write", "placeholder-shown",
                 "indeterminate", "default", "valid"];
 const stateful = new Set(["a", "area", "button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+/* The ones that don't answer to the mouse when they are disabled */
+const disableable = new Set(["button", "input", "select", "textarea"]);
 /* The ones that disable what they have */
 const containers = new Set(["fieldset", "optgroup"]);
 
@@ -851,7 +853,8 @@ class Display {
         /* The element that has the focus is to be seen at the next frame (showFocus()) */
         this.revealFocus = false;
         /* What scrollIntoView() asked : {element, block, inline, frames}, done at the next frame */
-        this.intoView = null;
+        /* The elements to bring into view (scrollIntoView()) : { block, inline, frames } of each */
+        this.intoView = new Map();
         this.height = -1;
         this.background = null;
         this.propagated = null;
@@ -1102,15 +1105,6 @@ class Display {
         box.bar = null;
         box.surface = null;
         box.dirty = false;
-        box.up = this.root;
-
-        /* The closest box that is drawn here : where a bar is looked for */
-        for (let parent = element[s_Parent]; parent !== null && parent !== this.doc; parent = parent[s_Parent]) {
-            if (parent[s_Box] !== undefined && !parent[s_Box].dead) {
-                box.up = parent[s_Box];
-                break;
-            }
-        }
 
         /* Painted by its listener : Display.paint() */
         canvas.addEventListener("paint", () => {
@@ -1258,8 +1252,27 @@ class Display {
         if (native !== undefined) {
             native.remove();
             this.dirty = true;
+            this.unhover(node, parent);
             this.focusMoved(node, parent);
             this.drawnBy(parent);
+        }
+    }
+
+    /* What the mouse is on, or what it presses, was removed : it's on what had it, until it moves */
+    unhover(node, parent) {
+        if (this.hovered.has(node)) {
+            const before = this.hovered;
+
+            this.hover = parent[s_NodeType] === ELEMENT_NODE ? parent : null;
+            this.hovered = this.chain(parent);
+            this.setState("hover", before, this.hovered);
+        }
+
+        if (this.active.has(node)) {
+            const before = this.active;
+
+            this.active = this.chain(parent);
+            this.setState("active", before, this.active);
         }
     }
 
@@ -1379,18 +1392,17 @@ class Display {
             this.showFocus();
         }
 
-        if (this.intoView !== null) {
-            const asked = this.intoView;
-
-            this.intoView = null;
-
-            if (asked.element.isConnected && !this.bringIntoView(asked.element, asked.block, asked.inline)
-                && ++asked.frames < 3) {
+        for (const [element, asked] of this.intoView) {
+            if (element.isConnected && !this.bringIntoView(element, asked.block, asked.inline) && ++asked.frames < 3) {
                 /* Not laid out yet */
-                this.intoView = asked;
                 requestAnimationFrame(() => {});
+            } else {
+                this.intoView.delete(element);
             }
         }
+
+        /* The field typed in was removed : it's told once a frame, one that is moved is in the document again by then */
+        focusing.activeOf(this.doc);
 
         if (width !== this.width || height !== this.height) {
             const first = this.width == -1;
@@ -1682,12 +1694,12 @@ class Display {
             node, canvas,
             /* The computed style of an element (see makeStyle()), null for the document */
             style: null,
-            /* The closest box, around it, that is drawn here too : where a bar is looked for */
-            up: null,
             /* An element that isn't made of what it has : a field, an image, a control */
             leaf: false, field: null,
             /* Its style or what it shows changed, it's gone */
             dirty: true, dead: false,
+            /* What an <svg> shows, held (images.js) */
+            picture: null,
             /* What it scrolls (see scrollOf()), and the canvas of its bar */
             scrolls: null, bar: null, barUntil: 0,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
@@ -2220,7 +2232,8 @@ class Display {
 
     /* Element.scrollIntoView() : at the next frame, once what was just changed is laid out */
     scrollIntoView(element, block, inline) {
-        this.intoView = { element, block, inline, frames: 0 };
+        this.intoView.delete(element);
+        this.intoView.set(element, { block, inline, frames: 0 });
         requestAnimationFrame(() => {});
     }
 
@@ -2411,6 +2424,10 @@ class Display {
             source += ">" + markup.serializeChildren(box.node) + "</svg>";
 
             box.vector = { color, picture: images.get("data:image/svg+xml," + encodeURIComponent(source), () => this.repaint(box)) };
+            images.hold(box.vector.picture);
+            /* What it was isn't kept for it : one that is animated is another picture at each frame */
+            images.release(box.picture);
+            box.picture = box.vector.picture;
         }
 
         const picture = box.vector.picture;
@@ -3170,6 +3187,17 @@ class Display {
         }
     }
 
+    /* In a control that is disabled : its presses and its clicks aren't told, its other events are */
+    muted(target) {
+        for (let node = target; node !== null && node[s_NodeType] === ELEMENT_NODE; node = node[s_Parent]) {
+            if (disableable.has(node[s_Local]) && selectors.isDisabled(node)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     mouse(type, native) {
         const target = this.targetOf(native);
 
@@ -3178,6 +3206,7 @@ class Display {
         }
 
         const button = Math.max((native.which | 0) - 1, 0);
+        const send = this.muted(target) ? () => true : (...args) => this.fire(...args);
 
         this.over = native.target || null;
 
@@ -3227,7 +3256,7 @@ class Display {
 
                 focusing.usingKeyboard(false);
 
-                if (this.fire(target, "mousedown", native, { button, detail: this.clicks }) && button == 0) {
+                if (send(target, "mousedown", native, { button, detail: this.clicks }) && button == 0) {
                     if (native.touch) {
                         /*
                             A finger gives the focus when it's lifted from a tap, as on the phones : one that
@@ -3276,7 +3305,7 @@ class Display {
                     this.releaseCapture(null, 1);
                 }
 
-                this.fire(target, "mouseup", native, { button, detail: this.clicks });
+                send(target, "mouseup", native, { button, detail: this.clicks });
 
                 /* A finger that leaves isn't a mouse that stays where it is : there is no pointer anymore */
                 const gone = cancelled || Boolean(native.touch);
@@ -3295,7 +3324,9 @@ class Display {
                     }
 
                     if (common !== null) {
-                        this.fire(common, button == 2 ? "contextmenu" : (button == 0 ? "click" : "auxclick"), native,
+                        const click = this.muted(common) ? () => true : (...args) => this.fire(...args);
+
+                        click(common, button == 2 ? "contextmenu" : (button == 0 ? "click" : "auxclick"), native,
                                   { button, detail: this.clicks });
                     }
                 }
@@ -3306,7 +3337,7 @@ class Display {
                 break;
             }
             case "dblclick":
-                this.fire(target, "dblclick", native, { detail: 2 });
+                send(target, "dblclick", native, { detail: 2 });
                 break;
             case "mousewheel": {
                 const box = target[s_Box];

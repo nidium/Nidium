@@ -83,6 +83,19 @@ function get(url, changed = null) {
     return entry;
 }
 
+/* A picture made for a few elements (what an <svg> draws) : it's forgotten once the last one that held it lets go */
+function hold(entry) {
+    entry.uses = (entry.uses || 0) + 1;
+
+    return entry;
+}
+
+function release(entry) {
+    if (entry && --entry.uses === 0 && cache.get(entry.url) === entry) {
+        cache.delete(entry.url);
+    }
+}
+
 /*
     The bytes of a data: URL (what canvas.toDataURL() gives) : in base64, or as text with what isn't
     ASCII in percents. Throws when it's neither.
@@ -111,4 +124,4 @@ function dataBytes(url) {
 
 const available = NativeImage !== null;
 
-export { get, available, LOADING, READY, FAILED };
+export { get, hold, release, available, LOADING, READY, FAILED };
