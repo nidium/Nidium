@@ -1832,6 +1832,79 @@ window.addEventListener("load", async () => {
             host.firstChild.style.overflow = "visible";
             await draw();
             check("a list that doesn't scroll anymore: what the window shows", `${rows.slice(0, 12).every(made)} ${made(rows[299])}`, "true false");
+
+            /* A chat : messages of any height, that come at the end, or before the others */
+            style.textContent = `#long { height: 200px; width: 200px; overflow-y: auto } .r { padding: 5px } .hid { display: none }`;
+            let count = 0;
+            const message = () => {
+                const row = document.createElement("div"), text = document.createElement("div");
+                row.className = "r";
+                text.textContent = "some words ".repeat(1 + (count++ * 37) % 40);
+                row.appendChild(text);
+                return row;
+            };
+            const add = (n, before = null) => {
+                const some = document.createDocumentFragment();
+                for (let i = 0; i < n; i++) some.appendChild(message());
+                list.insertBefore(some, before);
+            };
+            const place = (node) => {
+                const of = (e) => e[Object.getOwnPropertySymbols(e).find((s) => e[s] instanceof DisplayNode)].getBounds().top;
+                return Math.round(of(node) - of(list));
+            };
+            const gap = () => Math.round(list.scrollHeight - list.clientHeight - list.scrollTop);
+            const near = (value) => Math.abs(value) <= 1;
+            host.innerHTML = `<div id="long"></div>`;
+            const list = host.firstChild;
+            await draw();
+
+            add(400);
+            list.scrollTop = list.scrollHeight;
+            await draw();
+            await draw();
+            check("a chat that opens at its end", gap(), 0);
+            add(30);
+            list.scrollTop = list.scrollHeight;
+            await draw();
+            check("30 messages come: still at its end", gap(), 0);
+            const last = list.lastChild.firstChild;
+            for (let i = 0; i < 10; i++) {
+                last.textContent += " a reply that is written ".repeat(4);
+                list.scrollTop = list.scrollHeight;
+                await draw();
+            }
+            check("one that grows", gap(), 0);
+
+            list.scrollTop = 0;
+            await draw();
+            const first = list.firstChild;
+            add(80, first);
+            first.scrollIntoView();
+            await draw();
+            check("older ones before it: the one that was read stays", near(place(first)), true);
+            await draw();
+            check("and later", near(place(first)), true);
+
+            const missed = [];
+            for (const block of ["start", "end"]) {
+                for (const i of [300, 40, 450, 120, 380, 200, 500, 90, 260, 420]) {
+                    const row = list.children[i];
+                    row.scrollIntoView({ block });
+                    await draw();
+                    const at = block === "start" ? place(row) : place(row) + row.clientHeight - list.clientHeight;
+                    if (!near(at)) missed.push(`${block} ${i}: ${at}`);
+                }
+            }
+            check("jumps to messages that are far", missed.join(), "");
+            check("which don't make them all", [...list.children].filter(made).length < 100, true);
+
+            /* What is in the far ones changes */
+            list.scrollTop = 0;
+            await draw();
+            for (const row of list.children) row.firstChild.className = "hid";
+            await draw();
+            await draw();
+            check("the content of all of them is hidden", list.scrollHeight, 510 * 10);
             host.remove();
             style.remove();
             await draw();

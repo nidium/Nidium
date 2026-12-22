@@ -174,6 +174,13 @@ that aren't in the style:
 
 Give the rows a `height` when you know it: positions are then exact.
 
+In a chat:
+
+- `list.scrollTop = list.scrollHeight` goes to the end, including the messages you just added. Do it again each time a
+  message arrives or grows, if the reader is at the end.
+- To add older messages above, insert them, then call `scrollIntoView()` on the message that was at the top: it stays
+  where it is. Don't compute the position from `scrollHeight` before and after: sizes are only updated at the next frame.
+
 Reading the size or position of something inside a row builds that row first, so the result is right. Reading many of them
 builds the whole list. `content-visibility: visible`, on the list or on a row, always builds everything in it.
 

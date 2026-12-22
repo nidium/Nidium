@@ -2844,7 +2844,7 @@ function scrollArguments(args) {
 /*
     The sizes are the ones of the last layout : what changed since (an element that was added) is
     only known at the next frame. A position that is set is kept in its limits after that layout,
-    so "scrollTop = scrollHeight" goes to the end of what was just added.
+    and "scrollTop = scrollHeight" is the end, with what was just added (DisplayNode::scrollTo()).
 */
 function defineScrolling() {
     const size = (name) => ({

@@ -31,6 +31,10 @@ struct DisplayScroll
     double shownLeft = 0, shownTop = 0;
 
     /* Its canvas went (display: none) : the next one is scrolled as it was */
+    /* The walk until which it stays at its end, whatever is added to it : a script set its position to the height
+       of what it had, before the layout (DisplayTree::holdEnds()) */
+    uint64_t endWalk = 0;
+    bool atEnd       = false;
     bool restore     = false;
     double savedLeft = 0, savedTop = 0;
 

@@ -951,7 +951,7 @@ bool JSDisplayNode::JS_scrollIntoView(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    m_Node.makeNow();
+    m_Node.makeNow(true);
     args.rval().setBoolean(m_Node.scrollIntoView(block, inlines, std::isfinite(margin) ? margin : 0));
 
     return true;

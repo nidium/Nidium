@@ -63,7 +63,23 @@ void DisplayNode::scrollTo(const double *left, const double *top)
     }
 
     if (top && std::isfinite(*top)) {
-        m_Canvas->setScrollTop(std::max(std::floor(*top + 0.5), 0.));
+        const double to = std::max(std::floor(*top + 0.5), 0.);
+        float width, height;
+
+        this->innerSize(true, &width, &height);
+        m_Canvas->setScrollTop(to);
+        /* "scrollTop = scrollHeight" : its end, with what was added since the last layout */
+        m_Scroll->atEnd   = to > 0 && to == height;
+        m_Scroll->endWalk = m_Scroll->tree->m_Context->getWalk();
+    }
+
+    for (DisplayTree::LongList &list : m_Scroll->tree->m_Longs) {
+        /* It goes somewhere else than to what was brought into view */
+        for (const DisplayNode *up = list.box; list.target && up; up = up->m_Parent) {
+            if (up == this) {
+                list.target = list.anchor = nullptr;
+            }
+        }
     }
 
     m_Scroll->tree->requestFrame();
@@ -146,6 +162,22 @@ bool DisplayNode::scrollIntoView(Align block, Align inlines, float margin)
 
             box->scrollTo(after != before ? &after : nullptr, nullptr);
             left -= canvas->getScrollLeft() - before;
+        }
+    }
+
+    if (DisplayTree *tree = this->tree()) {
+        /*
+            In a long list it stays where it's shown : what is above it takes another place once it's made, and what
+            was added in the same task is only laid out at the next frame
+        */
+        for (DisplayNode *row = this; row->m_Parent; row = row->m_Parent) {
+            for (DisplayTree::LongList &list : tree->m_Longs) {
+                if (list.box == row->m_Parent && row->m_Canvas) {
+                    list.target = list.anchor = row;
+                    list.targetWalk           = tree->m_Context->getWalk();
+                    list.anchorTop            = Laid(row->m_Canvas->getComputedTop());
+                }
+            }
         }
     }
 
@@ -304,9 +336,31 @@ std::vector<DisplayNode *> DisplayTree::takeScrolled()
 }
 
 /* After the layout : positions come back in their limits, bars follow. True when one was made : it has no place yet. */
+/* The boxes that a script scrolled to their end are there, now that what they have is laid out */
+void DisplayTree::holdEnds()
+{
+    for (DisplayNode *box : m_Scrollers) {
+        DisplayScroll &scroll = *box->m_Scroll;
+
+        if (!scroll.atEnd || !box->m_Canvas) {
+            continue;
+        }
+
+        if (m_Context->getWalk() > scroll.endWalk) {
+            scroll.atEnd = false;
+            continue;
+        }
+
+        box->m_Canvas->measureContent();
+        box->m_Canvas->setScrollTop(box->m_Canvas->getScrollRange(true));
+    }
+}
+
 bool DisplayTree::placeScrolls()
 {
     bool again = false;
+
+    this->holdEnds();
 
     for (DisplayNode *box : m_Scrollers) {
         CanvasHandler *canvas = box->m_Canvas;

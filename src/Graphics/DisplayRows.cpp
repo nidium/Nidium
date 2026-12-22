@@ -145,7 +145,8 @@ size_t DisplayTree::TextOf(const DisplayNode *row)
     size_t length = row->text().size();
 
     for (const DisplayNode *child = row->m_First; child; child = child->m_Next) {
-        length += TextOf(child);
+        /* (not what isn't displayed) */
+        length += child->m_Kind == DisplayNode::kElement && !child->m_Style ? 0 : TextOf(child);
     }
 
     return length;
@@ -217,11 +218,31 @@ void DisplayTree::putAway(DisplayNode *row)
     Restructure(row);
 }
 
+void DisplayTree::Stale(DisplayNode *changed)
+{
+    for (DisplayNode *up = changed; up; up = up->m_Parent) {
+        if (!up->m_Away) {
+            continue;
+        }
+
+        up->m_LastHeight = NAN;
+
+        if (DisplayTree *tree = up->m_Guessed ? up->tree() : nullptr) {
+            up->m_Dirty = true;
+            tree->queue(up);
+        }
+    }
+}
+
 void DisplayTree::forgetRows(DisplayNode *box)
 {
     for (LongList &list : m_Longs) {
         if (list.anchor == box) {
             list.anchor = nullptr;
+        }
+
+        if (list.target == box) {
+            list.target = nullptr;
         }
     }
 
@@ -247,7 +268,7 @@ void DisplayTree::wakeAll(DisplayNode *box)
     A layout goes through the whole list : one that is read at many places, by a script that measures its rows,
     is made at once.
 */
-void DisplayNode::makeNow()
+void DisplayNode::makeNow(bool itself)
 {
     static constexpr int kMostAsked = 8;
 
@@ -262,7 +283,7 @@ void DisplayNode::makeNow()
     for (;;) {
         DisplayNode *row = nullptr;
 
-        for (DisplayNode *up = m_Parent; up; up = up->m_Parent) {
+        for (DisplayNode *up = itself ? this : m_Parent; up; up = up->m_Parent) {
             if (up->m_Away) {
                 row = up;
             }
@@ -277,6 +298,11 @@ void DisplayNode::makeNow()
 
         for (DisplayTree::LongList &known : tree->m_Longs) {
             if (known.box == list) {
+                if (known.askedWalk != tree->m_Context->getWalk()) {
+                    known.askedWalk = tree->m_Context->getWalk();
+                    known.asked     = 0;
+                }
+
                 all = ++known.asked > kMostAsked;
             }
         }
@@ -305,6 +331,10 @@ void DisplayNode::makeNow()
 bool DisplayTree::placeRows()
 {
     bool again = false;
+
+    if (!m_Longs.empty()) {
+        this->holdEnds();
+    }
 
     for (size_t i = 0; i < m_Longs.size(); i++) {
         LongList &list   = m_Longs[i];
@@ -363,6 +393,27 @@ bool DisplayTree::placeRows()
                                        - items.begin());
         };
         bool changed = false;
+        const float width = Laid(box->m_Canvas->getComputedWidth());
+
+        if (width != list.width) {
+            /* The heights that are known are the ones of another width */
+            if (!std::isnan(list.width)) {
+                list.all = {};
+                list.kinds.clear();
+
+                for (size_t k = 0; k < count; k++) {
+                    DisplayNode *row = items[k]->m_IsRun ? nullptr : static_cast<DisplayNode *>(items[k]);
+
+                    if (row) {
+                        row->m_LastHeight = NAN;
+                        row->m_Fresh      = !row->m_Away && MayWait(row)
+                                       && YGNodeStyleGetHeight(row->m_Canvas->getYogaNode()).unit == YGUnitAuto;
+                    }
+                }
+            }
+
+            list.width = width;
+        }
 
         for (size_t k = at(from); k < count && topOf(items[k]) < to; k++) {
             DisplayNode *row = items[k]->m_IsRun ? nullptr : static_cast<DisplayNode *>(items[k]);
@@ -390,10 +441,18 @@ bool DisplayTree::placeRows()
             }
         }
 
-        const size_t seen = at(top);
+        /* (not one of which only the edge is seen) */
+        const size_t seen = at(top + 1);
+
+        if (list.target && (m_Context->getWalk() > list.targetWalk || !list.target->m_Canvas)) {
+            list.target = nullptr;
+        }
 
         auto hold = [&]() {
-            if (!changed && top > 0 && seen < count && !items[seen]->m_IsRun) {
+            if (!changed && list.target) {
+                list.anchor    = list.target;
+                list.anchorTop = topOf(list.target);
+            } else if (!changed && top > 0 && seen < count && !items[seen]->m_IsRun) {
                 list.anchor    = static_cast<DisplayNode *>(items[seen]);
                 list.anchorTop = topOf(items[seen]);
             }
@@ -481,6 +540,13 @@ bool DisplayTree::placeRows()
             again = true;
             /* If the passes of this frame aren't enough */
             m_Context->requestFrame();
+            list.targetWalk = m_Context->getWalk() + 1;
+
+            for (DisplayNode *scroller : m_Scrollers) {
+                if (scroller->m_Canvas == view && scroller->m_Scroll->atEnd) {
+                    scroller->m_Scroll->endWalk = m_Context->getWalk() + 1;
+                }
+            }
         }
     }
 

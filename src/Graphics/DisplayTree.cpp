@@ -636,6 +636,7 @@ void DisplayNode::remove()
 
     this->unlink();
 
+    DisplayTree::Stale(parent);
     DisplayTree::Restructure(parent);
 }
 
@@ -703,6 +704,7 @@ void DisplayNode::setText(std::u16string text)
             DisplayTree::UpdateHasText(m_Parent);
         }
 
+        DisplayTree::Stale(m_Parent);
         DisplayTree::Restructure(m_Parent);
     }
 }
@@ -777,6 +779,7 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         DisplayTree::Drop(this);
 
         if (m_Parent) {
+            DisplayTree::Stale(m_Parent);
             DisplayTree::Restructure(m_Parent);
         }
 
@@ -805,6 +808,10 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
 
     if (kind || layout) {
         m_Dirty = true;
+    }
+
+    if (kind || layout || text) {
+        DisplayTree::Stale(this);
     }
 
     /* What is in the text of its parent, or was, changes that text */

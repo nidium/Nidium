@@ -115,6 +115,10 @@ Firefox (`engine = "gecko"`), so its host keeps it as `--nidium-content-visibili
 How wrong `scrollHeight` is (2026-12-22, lists of 3,000 rows, after 25 screens), with one average, one per style, with the
 styles of the children, with the text: messages of 5 to 900 characters 28%, 5%, 5%, 0%; pictures and texts in rows of one class
 14%, 0.7%, 0%, 0.4%; 60 short rows then long ones 78%, 57%, 57%, 0% (81% before any long one is seen, whatever the guess).
+A row that changes while it's away forgets the height it had (`Stale()`: a closed accordion kept the height of the open one), and
+a list whose width changes measures its rows again. What `scrollIntoView()` brought is what doesn't move until the list settles
+(`LongList::target`), from the position it had before the layout: messages put above it in the same task don't move it. A position
+set to `scrollHeight` is the end until the frame settles (`DisplayScroll::atEnd`, `holdEnds()`), in any box that scrolls.
 Not solved: a list whose width follows its content only knows the rows that were made; a jump far into a list of unknown
 heights lands where the guess says, and `scrollHeight` is a guess too.
 

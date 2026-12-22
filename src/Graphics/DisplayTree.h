@@ -480,7 +480,7 @@ public:
     /*
         Before a script reads the place or the size of something in a row that isn't made : it's made and laid out now
     */
-    void makeNow();
+    void makeNow(bool itself = false);
     void scrollPosition(double *left, double *top) const;
     /* Null : as it is. Kept in its limits after the next layout. */
     void scrollTo(const double *left, const double *top);
@@ -810,8 +810,14 @@ private:
         float anchorTop     = 0;
         /* Where it was scrolled when the far ones were put away */
         float swept = 0;
-        /* The rows that were made because a script read something of them */
-        int asked = 0;
+        /* The rows that were made because a script read something of them, since a walk */
+        int asked          = 0;
+        uint64_t askedWalk = 0;
+        /* The row that was brought into view, and the walk until which it's the one that doesn't move */
+        DisplayNode *target = nullptr;
+        uint64_t targetWalk = 0;
+        /* What the heights were measured for */
+        float width = NAN;
     };
 
     void considerRows(DisplayNode *box);
@@ -824,6 +830,9 @@ private:
     void putAway(DisplayNode *row);
     void forgetRows(DisplayNode *box);
     bool placeRows();
+    /* What a row that isn't made has isn't what it was : nor its height */
+    static void Stale(DisplayNode *changed);
+    void holdEnds();
 
     std::vector<LongList> m_Longs;
     /* }}} */
