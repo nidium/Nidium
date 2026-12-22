@@ -6,9 +6,9 @@ classes: HTMLInputElement HTMLTextAreaElement
 
 # HTMLInputElement
 
-An `<input>`: a text field, a checkbox, a radio button or a button. `HTMLTextAreaElement`, the class of `<textarea>`, has what is about text.
+An `<input>`: a text field, a checkbox, a radio button or a button. `HTMLTextAreaElement`, the class of `<textarea>`, has the members related to text.
 
-How the user edits one is in [Forms and focus](../../guide/dom/forms-and-focus.md).
+To learn how the user edits a field, see [Forms and focus](../../guide/dom/forms-and-focus.md).
 
 ## Value
 
@@ -18,9 +18,9 @@ How the user edits one is in [Forms and focus](../../guide/dom/forms-and-focus.m
 type: string
 ```
 
-What it is. `"text"`, `"search"`, `"url"`, `"tel"`, `"email"`, `"password"` and `"number"` are edited as text. `"checkbox"`, `"radio"`, `"button"`, `"submit"`, `"reset"` and `"hidden"` work too.
+The type of control. `"text"`, `"search"`, `"url"`, `"tel"`, `"email"`, `"password"` and `"number"` are edited as text. `"checkbox"`, `"radio"`, `"button"`, `"submit"`, `"reset"` and `"hidden"` work too.
 
-The others (`"range"`, `"date"`, `"color"`, `"file"`...) only show their value.
+The other types (`"range"`, `"date"`, `"color"`, `"file"`...) only show their value.
 
 ### value
 
@@ -28,7 +28,7 @@ The others (`"range"`, `"date"`, `"color"`, `"file"`...) only show their value.
 value: string
 ```
 
-What the field has. Setting it fires no event, puts the caret at the end, and forgets what can be undone.
+The content of the field. Setting it fires no event, puts the caret at the end, and clears the undo history.
 
 ### defaultValue
 
@@ -36,7 +36,7 @@ What the field has. Setting it fires no event, puts the caret at the end, and fo
 defaultValue: string
 ```
 
-The value it starts with, which `form.reset()` gives back.
+The initial value, restored by `form.reset()`.
 
 ### valueAsNumber
 
@@ -44,7 +44,7 @@ The value it starts with, which `form.reset()` gives back.
 valueAsNumber: number
 ```
 
-The value as a number, for the types `"number"` and `"range"`. `NaN` when it's empty.
+The value as a number, for the types `"number"` and `"range"`. `NaN` if the field is empty.
 
 ### placeholder
 
@@ -52,7 +52,7 @@ The value as a number, for the types `"number"` and `"range"`. `NaN` when it's e
 placeholder: string
 ```
 
-What is shown in gray while it's empty.
+The text shown in gray while the field is empty.
 
 ### readOnly
 
@@ -60,7 +60,7 @@ What is shown in gray while it's empty.
 readOnly: boolean
 ```
 
-The user can't change it.
+True if the user can't change the value.
 
 ### maxLength
 
@@ -69,7 +69,7 @@ maxLength: number
 minLength: number
 ```
 
-The most the user can type or paste, -1 for no limit. `minLength` is kept, and not checked.
+The maximum length the user can type or paste, -1 for no limit. `minLength` is kept, but not checked.
 
 ### textLength
 
@@ -87,7 +87,7 @@ The length of the value, for a `<textarea>`.
 checked: boolean
 ```
 
-Whether it's checked. Checking a radio button unchecks the others that have its `name`, in its form.
+True if the control is checked. Checking a radio button unchecks the others with the same `name` in its form.
 
 ### defaultChecked
 
@@ -95,7 +95,7 @@ Whether it's checked. Checking a radio button unchecks the others that have its 
 defaultChecked: boolean
 ```
 
-How it starts, which `form.reset()` gives back.
+The initial state, restored by `form.reset()`.
 
 ### indeterminate
 
@@ -103,11 +103,11 @@ How it starts, which `form.reset()` gives back.
 indeterminate: boolean
 ```
 
-Neither checked nor unchecked, until a click. `:indeterminate` matches it.
+True if the control is neither checked nor unchecked, until a click. `:indeterminate` matches it.
 
 ## Selection
 
-Offsets are in UTF-16 code units, as the ones of a string.
+Offsets are in UTF-16 code units, like string indexes.
 
 ### selectionStart
 
@@ -117,7 +117,7 @@ selectionEnd: number | null
 selectionDirection: "forward" | "backward" | "none" | null
 ```
 
-Where the selection starts and ends. Both are the caret when nothing is selected. Null for a control that has no text.
+The start, the end and the direction of the selection. The start and the end are both the position of the caret when nothing is selected. Null for a control without text.
 
 ### setSelectionRange()
 
@@ -142,7 +142,7 @@ setRangeText(text: string): void
 setRangeText(text: string, start: number, end: number, mode?: "select" | "start" | "end" | "preserve"): void
 ```
 
-Replaces the selection, or another part of the text. `mode` says what is selected afterwards.
+Replaces the selection, or another part of the text. `mode` sets the selection afterwards.
 
 ## Look
 
@@ -164,7 +164,7 @@ interface TextFormat {
 }
 ```
 
-The look of parts of the text, to make a rich text editor. It's an addition of nidium: see [Rich text](../../guide/dom/forms-and-focus.md#rich-text-textformats).
+The look of parts of the text, used to build a rich text editor. It's a nidium addition: see [Rich text](../../guide/dom/forms-and-focus.md#rich-text-textformats).
 
 ### size
 
@@ -175,7 +175,7 @@ cols: number
 wrap: string
 ```
 
-`rows` and `cols` give a `<textarea>` its size, when CSS doesn't. `size` and `wrap` are kept, without effect.
+`rows` and `cols` set the size of a `<textarea>` when CSS doesn't. `size` and `wrap` are kept, but have no effect.
 
 ## Every control
 
@@ -187,7 +187,7 @@ wrap: string
 name: string
 ```
 
-Its name in its form.
+The name of the control in its form.
 
 ### disabled
 
@@ -195,7 +195,7 @@ Its name in its form.
 disabled: boolean
 ```
 
-It can't be used, nor have the focus. `:disabled` matches it.
+True if the control can't be used or have the focus. `:disabled` matches it.
 
 ### form
 
@@ -203,7 +203,7 @@ It can't be used, nor have the focus. `:disabled` matches it.
 readonly form: HTMLFormElement | null
 ```
 
-The form it's in, or the one its `form` attribute names.
+The form that contains the control, or the form named by its `form` attribute.
 
 ### labels
 
@@ -211,7 +211,7 @@ The form it's in, or the one its `form` attribute names.
 readonly labels: NodeList
 ```
 
-The `<label>` elements it has.
+The `<label>` elements of the control.
 
 ### checkValidity()
 
@@ -223,7 +223,7 @@ readonly willValidate: boolean
 readonly validationMessage: string
 ```
 
-Nothing is validated: these always say that the value is fine. Check it yourself.
+Nothing is validated, so these always report a valid value. Check it yourself.
 
 ## Attributes without effect
 
@@ -246,7 +246,7 @@ readonly list: null
 readonly files: null
 ```
 
-Kept as attributes. `inputMode` chooses the keyboard on a phone. `:required` and `:optional` match, but the value isn't checked.
+Kept as attributes. `inputMode` selects the keyboard on a phone. `:required` and `:optional` match, but the value isn't checked.
 
 ## Events
 
@@ -256,7 +256,7 @@ Kept as attributes. `inputMode` chooses the keyboard on a phone. `:required` and
 addEventListener("input", (event: InputEvent) => void)
 ```
 
-The user changed the value. `beforeinput` comes before, and can refuse the change with `preventDefault()`. See [`InputEvent`](inputevent.md).
+Fired when the user changes the value. `beforeinput` is fired before the change, and `preventDefault()` on it refuses the change. See [`InputEvent`](inputevent.md).
 
 ### change
 
@@ -264,4 +264,4 @@ The user changed the value. `beforeinput` comes before, and can refuse the chang
 addEventListener("change", (event: Event) => void)
 ```
 
-The user is done: the field lost the focus or Enter was pressed, or a box was checked.
+Fired when the user is done: the field lost the focus, Enter was pressed, or a box was checked.

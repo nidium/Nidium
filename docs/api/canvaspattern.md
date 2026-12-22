@@ -1,9 +1,9 @@
 ---
 title: CanvasPattern
-description: "A pattern, made by createPattern()"
+description: "A pattern, created by createPattern()"
 group: Canvas
 ---
 
 # CanvasPattern
 
-A pattern, made by `createPattern()`.
+A pattern, created by `createPattern()`.

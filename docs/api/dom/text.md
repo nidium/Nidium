@@ -1,14 +1,14 @@
 ---
 title: Text
-description: "A text of the document."
+description: "A text node of the document."
 classes: Text Comment
 ---
 
 # Text
 
-A text of the document. It's a [`Node`](node.md). A comment is a `Comment`, which has the same members but the ones of the last section.
+A text node of the document. It's a [`Node`](node.md). A comment is a `Comment`, which has the same members, except those in the last section.
 
-`CDATASection` and `ProcessingInstruction` (with its `target`) exist for the documents that aren't HTML. All of them are a `CharacterData`.
+`CDATASection` and `ProcessingInstruction` (with its `target`) exist for documents that aren't HTML. They all extend `CharacterData`.
 
 ## Constructor
 
@@ -19,7 +19,7 @@ new Text(data?: string)
 new Comment(data?: string)
 ```
 
-Makes a text, or a comment. The same as `document.createTextNode()` and `createComment()`.
+Creates a text node, or a comment. The same as `document.createTextNode()` and `createComment()`.
 
 ## Content
 
@@ -64,7 +64,7 @@ readonly nextElementSibling: Element | null
 readonly previousElementSibling: Element | null
 ```
 
-The elements next to it, or null.
+The next and the previous element in the same parent, or null.
 
 ## Texts only
 
@@ -74,7 +74,7 @@ The elements next to it, or null.
 splitText(offset: number): Text
 ```
 
-Cuts it in two, and returns the second part, which follows it.
+Splits the node in two, and returns the second part, which comes right after it.
 
 ### wholeText
 
@@ -82,4 +82,4 @@ Cuts it in two, and returns the second part, which follows it.
 readonly wholeText: string
 ```
 
-Its text with the ones of the texts next to it.
+The text of this node joined with that of the text nodes right next to it.

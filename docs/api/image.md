@@ -1,12 +1,12 @@
 ---
 title: Image
-description: "Loads a picture, to draw it on a canvas or make a texture of it"
+description: "Loads an image, to draw it on a canvas or use it as a texture"
 group: Window
 ---
 
 # Image
 
-Loads a picture, to draw it on a canvas or make a texture of it. In an application with the DOM, `Image` makes an `<img>` instead.
+Loads an image, to draw it on a canvas or use it as a texture. In an application with the DOM, `Image` creates an `<img>` instead.
 
 ```js
 var img = new Image();
@@ -42,7 +42,7 @@ new Image()
 readonly height: number
 ```
 
-Height of the image in pixels.
+The height of the image, in pixels.
 
 ### src
 
@@ -50,11 +50,11 @@ Height of the image in pixels.
 src: string | ArrayBuffer | File
 ```
 
-Path to the image file, or its bytes.
+The path of the image file, or its bytes.
 
-An `ArrayBuffer` with the bytes of an image file (PNG, JPEG...) is decoded as the file would be: `load` or `error` comes later, as for a path.
+An `ArrayBuffer` with the bytes of an image file (PNG, JPEG...) is decoded like the file: `load` or `error` fires later, as with a path.
 
-A file of SVG is an image too. Its `width` and `height` are the ones the document gives (its `width` and `height` attributes, the size of its `viewBox` without them, 300 by 150 without anything), and `drawImage()` draws it again at the size asked: it stays sharp at any size.
+SVG files are supported too. Their `width` and `height` come from the document: its `width` and `height` attributes, the size of its `viewBox` without them, or 300 by 150 without either. `drawImage()` draws the image again at the size you ask for, so it stays sharp at any size.
 
 ### width
 
@@ -62,7 +62,7 @@ A file of SVG is an image too. Its `width` and `height` are the ones the documen
 readonly width: number
 ```
 
-Width of the image in pixels.
+The width of the image, in pixels.
 
 ## Events
 
@@ -75,7 +75,7 @@ addEventListener("error", (event: {
 }) => void)
 ```
 
-Event fired when the image can't be loaded.
+Fired when the image can't be loaded.
 
 ```js
 var img = new Image();
@@ -91,7 +91,7 @@ img.src = "http://www.example.com/file_that_does_not_exist.png";
 addEventListener("load", () => void)
 ```
 
-Event triggered when the image is loaded. The picture was decoded by another thread before it: drawing it the first time doesn't decode it (unless many pictures loaded since weren't drawn either: what waits decoded counts in [`window.cacheBudget`](window.md#cachebudget)).
+Fired when the image is loaded. Another thread has already decoded it, so drawing it for the first time doesn't decode it. The exception is when many images loaded since haven't been drawn either: decoded images waiting to be drawn count in [`window.cacheBudget`](window.md#cachebudget).
 
 ```js
 var img = new Image();

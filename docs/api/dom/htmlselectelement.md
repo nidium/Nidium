@@ -8,9 +8,9 @@ classes: HTMLSelectElement HTMLOptionElement
 
 A `<select>` and its options.
 
-It shows the option that is selected, and works from a script, but **the user can't open it**. Make a list of your own with elements meanwhile.
+It shows the selected option, and works from a script, but **the user can't open it**. For now, build your own list with elements.
 
-It also has what every [control](htmlinputelement.md#every-control) has.
+It also has the members of every [control](htmlinputelement.md#every-control).
 
 ## HTMLSelectElement
 
@@ -20,7 +20,7 @@ It also has what every [control](htmlinputelement.md#every-control) has.
 value: string
 ```
 
-The value of the option that is selected. Setting it selects the option that has it.
+The value of the selected option. Setting it selects the option with this value.
 
 ### selectedIndex
 
@@ -28,7 +28,7 @@ The value of the option that is selected. Setting it selects the option that has
 selectedIndex: number
 ```
 
-The number of the option that is selected, or -1.
+The index of the selected option, or -1.
 
 ### selectedOptions
 
@@ -36,7 +36,7 @@ The number of the option that is selected, or -1.
 readonly selectedOptions: HTMLCollection
 ```
 
-The options that are selected, as a live list.
+The selected options, as a live list.
 
 ### options
 
@@ -46,7 +46,7 @@ readonly length: number
 item(index: number): HTMLOptionElement | null
 ```
 
-Its options, as a live list. The first option that isn't disabled is selected at first, unless another one has the `selected` attribute.
+The options, as a live list. The first option that isn't disabled is selected initially, unless another option has the `selected` attribute.
 
 ### add()
 
@@ -54,7 +54,7 @@ Its options, as a live list. The first option that isn't disabled is selected at
 add(option: HTMLElement, before?: HTMLElement | number | null): void
 ```
 
-Adds an option, at the end or before another one.
+Adds an option, at the end or before another option.
 
 ### remove()
 
@@ -63,7 +63,7 @@ remove(index: number): void
 remove(): void
 ```
 
-Removes an option, or the whole `<select>` without argument.
+Removes an option, or the whole `<select>` if called without an argument.
 
 ### multiple
 
@@ -74,7 +74,7 @@ size: number
 readonly type: "select-one" | "select-multiple"
 ```
 
-`multiple` lets several options be selected. The others are kept.
+`multiple` allows selecting several options. `required` and `size` are kept.
 
 ## HTMLOptionElement
 
@@ -85,7 +85,7 @@ selected: boolean
 defaultSelected: boolean
 ```
 
-Whether it's selected, and how it starts.
+`selected` is true if the option is selected, and `defaultSelected` is its initial state.
 
 ### text
 
@@ -94,7 +94,7 @@ text: string
 label: string
 ```
 
-What it shows: its text, or its `label` attribute.
+The displayed text: the text of the option, or its `label` attribute.
 
 ### value
 
@@ -104,7 +104,7 @@ disabled: boolean
 readonly form: HTMLFormElement | null
 ```
 
-`value` is its `value` attribute, or its text without one. `form` is the form of its `<select>`.
+`value` is the `value` attribute, or the text of the option without one. `form` is the form of its `<select>`.
 
 ### index
 
@@ -112,4 +112,4 @@ readonly form: HTMLFormElement | null
 readonly index: number
 ```
 
-Its number in the list.
+The index of the option in the list.

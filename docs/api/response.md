@@ -6,7 +6,7 @@ group: Network
 
 # Response
 
-The response of [`fetch()`](globals.md#fetch), as on the web (https://fetch.spec.whatwg.org). A `Response` can also be made by a script.
+The response of [`fetch()`](globals.md#fetch), as on the web (https://fetch.spec.whatwg.org). A script can also create a `Response`.
 
 ```js
 const response = await fetch("https://example.org/api/notes");
@@ -18,7 +18,7 @@ if (!response.ok) {
 const notes = await response.json();
 ```
 
-What differs from a browser: there are no streams, so `body` is `null` and the body is read whole with `text()`, `json()`, `arrayBuffer()` or `bytes()`; there is no `blob()` nor `formData()` (nidium has no `Blob` nor `FormData`).
+Unlike a browser, nidium has no streams, so `body` is `null` and you read the whole body with `text()`, `json()`, `arrayBuffer()` or `bytes()`. It also has no `Blob` or `FormData`, so `blob()` and `formData()` don't exist.
 
 ## Constructor
 
@@ -33,7 +33,7 @@ new Response(body?: string | ArrayBuffer | ArrayBufferView | URLSearchParams | n
 })
 ```
 
-A string gets the `Content-Type` `text/plain;charset=UTF-8`, a `URLSearchParams` `application/x-www-form-urlencoded;charset=UTF-8`, unless `headers` has one. A body with a status that has none (204, 205, 304) throws a `TypeError`.
+Unless `headers` contains a `Content-Type`, it's `text/plain;charset=UTF-8` for a string and `application/x-www-form-urlencoded;charset=UTF-8` for a `URLSearchParams`. Throws a `TypeError` for a body with a status that doesn't allow one (204, 205, 304).
 
 ## Properties
 
@@ -51,7 +51,7 @@ Always `null`: nidium has no `ReadableStream`. Read the body with the methods be
 readonly bodyUsed: boolean
 ```
 
-Whether the body was read: it can be read once (`clone()` before for twice).
+True if the body was read. It can only be read once: to read it twice, call `clone()` first.
 
 ### headers
 
@@ -59,7 +59,7 @@ Whether the body was read: it can be read once (`clone()` before for twice).
 readonly headers: Headers
 ```
 
-The headers. They can't be changed on a response of `fetch()`.
+The headers. They can't be changed on a `fetch()` response.
 
 ### ok
 
@@ -67,7 +67,7 @@ The headers. They can't be changed on a response of `fetch()`.
 readonly ok: boolean
 ```
 
-Whether the status is between 200 and 299.
+True if the status is between 200 and 299.
 
 ### redirected
 
@@ -75,7 +75,7 @@ Whether the status is between 200 and 299.
 readonly redirected: boolean
 ```
 
-Whether `fetch()` followed a redirection to get it.
+True if `fetch()` followed a redirection to get the response.
 
 ### status
 
@@ -83,7 +83,7 @@ Whether `fetch()` followed a redirection to get it.
 readonly status: number
 ```
 
-The status, as 200 or 404. 0 for `Response.error()` and a redirection not followed (`redirect: "manual"`).
+The HTTP status, such as 200 or 404. It's 0 for `Response.error()` and for a redirection that wasn't followed (`redirect: "manual"`).
 
 ### statusText
 
@@ -91,7 +91,7 @@ The status, as 200 or 404. 0 for `Response.error()` and a redirection not follow
 readonly statusText: string
 ```
 
-The reason the server gave with the status, as "OK" or "Not Found".
+The reason the server sent with the status, such as "OK" or "Not Found".
 
 ### type
 
@@ -99,7 +99,7 @@ The reason the server gave with the status, as "OK" or "Not Found".
 readonly type: "basic" | "default" | "error" | "opaqueredirect"
 ```
 
-`basic` for what `fetch()` got, `default` for one made by a script, `error` for `Response.error()`, `opaqueredirect` for a redirection that `redirect: "manual"` didn't follow.
+`basic` for a `fetch()` response, `default` for a response created by a script, `error` for `Response.error()`, `opaqueredirect` for a redirection that `redirect: "manual"` didn't follow.
 
 ### url
 
@@ -107,7 +107,7 @@ readonly type: "basic" | "default" | "error" | "opaqueredirect"
 readonly url: string
 ```
 
-The URL the response came from, after the redirections. Empty for one made by a script.
+The URL the response came from, after any redirections. It's empty for a response created by a script.
 
 ## Methods
 
@@ -117,7 +117,7 @@ The URL the response came from, after the redirections. Empty for one made by a 
 arrayBuffer(): Promise<ArrayBuffer>
 ```
 
-The body, as bytes.
+Reads the body as bytes.
 
 ### bytes()
 
@@ -125,7 +125,7 @@ The body, as bytes.
 bytes(): Promise<Uint8Array>
 ```
 
-The body, as bytes.
+Reads the body as bytes.
 
 ### clone()
 
@@ -133,7 +133,7 @@ The body, as bytes.
 clone(): Response
 ```
 
-A copy, whose body can be read too. Throws a `TypeError` once the body was read.
+Returns a copy, whose body can be read separately. Throws a `TypeError` if the body was already read.
 
 ### json()
 
@@ -141,7 +141,7 @@ A copy, whose body can be read too. Throws a `TypeError` once the body was read.
 json(): Promise<any>
 ```
 
-The body, read as UTF-8 and parsed as JSON.
+Reads the body as UTF-8 and parses it as JSON.
 
 ### text()
 
@@ -149,7 +149,7 @@ The body, read as UTF-8 and parsed as JSON.
 text(): Promise<string>
 ```
 
-The body, read as UTF-8.
+Reads the body as UTF-8.
 
 ## Static methods
 
@@ -159,7 +159,7 @@ The body, read as UTF-8.
 error(): Response
 ```
 
-A response of the type `error`, as a network error gives in a service worker.
+Creates a response of type `error`, like the one a service worker gets for a network error.
 
 ### json()
 
@@ -167,7 +167,7 @@ A response of the type `error`, as a network error gives in a service worker.
 json(data: any, init?: { status?: number, statusText?: string, headers?: Headers | Record<string, string> }): Response
 ```
 
-A response whose body is `data` as JSON, with the `Content-Type` `application/json`.
+Creates a response whose body is `data` as JSON, with the `Content-Type` `application/json`.
 
 ### redirect()
 
@@ -175,6 +175,6 @@ A response whose body is `data` as JSON, with the `Content-Type` `application/js
 redirect(url: string, status?: 301 | 302 | 303 | 307 | 308): Response
 ```
 
-A redirection to `url`. 302 by default; another status throws a `RangeError`.
+Creates a redirection to `url`. The status is 302 by default. Throws a `RangeError` for a status that isn't in the list above.
 
 See also: [`Request`](request.md), [`Headers`](headers.md)

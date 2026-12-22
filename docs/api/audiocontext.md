@@ -1,14 +1,14 @@
 ---
 title: AudioContext
-description: "The AudioContext represents a set of AudioNode linked together along with audio parameters (buffer size, number of channel, sample rate)"
+description: "A set of linked audio nodes and their parameters (buffer size, number of channels, sample rate)"
 group: Audio and video
 ---
 
 # AudioContext
 
-The AudioContext represents a set of `AudioNode` linked together along with audio parameters (buffer size, number of channel, sample rate).
+An AudioContext is a set of linked `AudioNode` objects and their audio parameters (buffer size, number of channels, sample rate).
 
-An audio context controls both the creation of the nodes it contains and the execution of the audio processing, or decoding. You need to create an AudioContext before you do anything else, as everything happens inside a context.
+It creates the nodes and runs the audio processing and decoding. Everything happens inside a context, so create one before you do anything else.
 
 ```js
 var dsp = Audio.getContext();
@@ -37,7 +37,7 @@ source.play();
 readonly backend: string
 ```
 
-What plays the sound: the library nidium was built with, `"portaudio"` or `"cubeb"`, the latter followed by the backend it picked on this machine (`"cubeb/audiounit-rust"` on macOS, `"cubeb/pulse"`, `"cubeb/alsa"`...).
+The library that plays the sound, chosen when nidium was built: `"portaudio"` or `"cubeb"`. The latter is followed by the backend it picked on this machine (`"cubeb/audiounit-rust"` on macOS, `"cubeb/pulse"`, `"cubeb/alsa"`...).
 
 See also: [`Audio`](audio.md)
 
@@ -47,7 +47,7 @@ See also: [`Audio`](audio.md)
 readonly bufferSize: number
 ```
 
-How many samples a block has, per channel.
+The number of samples in a block, per channel.
 
 See also: [`Audio`](audio.md)
 
@@ -57,7 +57,7 @@ See also: [`Audio`](audio.md)
 readonly channels: number
 ```
 
-How many channels the output has.
+The number of output channels.
 
 See also: [`Audio`](audio.md)
 
@@ -67,9 +67,9 @@ See also: [`Audio`](audio.md)
 readonly latency: number
 ```
 
-The time, in seconds, between a block of samples leaving the graph and its sound: what waits for the output device, and what the device says it takes.
+The time, in seconds, between a block of samples leaving the graph and the moment you hear it. It counts the samples waiting for the output device and the latency the device reports.
 
-It's 0 until the output is opened (the `target` node is created), and it moves while sound plays.
+It's 0 until the output is opened (when the `target` node is created), and it varies while sound plays.
 
 See also: [`Audio`](audio.md)
 
@@ -89,7 +89,7 @@ See also: [`Audio`](audio.md)
 readonly sinkId: string
 ```
 
-The id of the output chosen with `setSinkId()`, an empty string for the one of the system.
+The id of the output chosen with `setSinkId()`, or an empty string for the system's default output.
 
 ### underruns
 
@@ -97,7 +97,7 @@ The id of the output chosen with `setSinkId()`, an empty string for the one of t
 readonly underruns: number
 ```
 
-How many times the output device asked for sound and got less than it wanted while a source was playing, since the context exists. Each one is a gap that was heard: the audio thread was late (a custom node that takes too long, a machine that is too busy).
+The number of times the output device didn't get enough sound while a source was playing, since the context was created. Each one is an audible gap: the audio thread was late, because a custom node took too long or the machine was too busy.
 
 See also: [`Audio`](audio.md)
 
@@ -107,7 +107,7 @@ See also: [`Audio`](audio.md)
 volume: number
 ```
 
-Set or Get volume on the `AudioContext`.
+The volume of the `AudioContext`.
 
 ```js
 var dsp = Audio.getContext();
@@ -126,10 +126,10 @@ See also: [`Audio`](audio.md)
 connect(output: AudioNodeLink, input: AudioNodeLink): void
 ```
 
-Connect an output channel to an input channel.
+Connects an output channel to an input channel.
 
-- `output`: Output Channel
-- `input`: Input Channel
+- `output`: The output channel
+- `input`: The input channel
 
 See also: [`Audio`](audio.md)
 
@@ -139,9 +139,9 @@ See also: [`Audio`](audio.md)
 createNode(type: "source" | "custom-source" | "custom" | "reverb" | "delay" | "gain" | "stereo-enhancer" | "analyser" | "target", inputs: number, outputs: number): AudioNode
 ```
 
-Create a new `AudioNode` of the specified type.
+Creates an `AudioNode` of the given type.
 
-The following nodes are currently supported:
+The types are:
 
 | Type | Description | Inputs | Outputs |
 |---|---|---|---|
@@ -151,14 +151,14 @@ The following nodes are currently supported:
 | `gain` | Changes the volume | up to 32 | up to 32 |
 | `delay` | An echo with feedback | up to 32 | up to 32 |
 | `stereo-enhancer` | Changes the stereo width | 2 | 2 |
-| `analyser` | Lets the sound through, and gives its samples and its spectrum ([`getSamples()`](audionode.md#getsamples), [`getSpectrum()`](audionode.md#getspectrum)) | 1 to 32 | same as inputs |
+| `analyser` | Lets the sound through, and provides its samples and its spectrum ([`getSamples()`](audionode.md#getsamples), [`getSpectrum()`](audionode.md#getspectrum)) | 1 to 32 | same as inputs |
 | `reverb` | Not implemented: does nothing | up to 32 | up to 32 |
-| `target` | The audio output. There is only one | the channels of the context | 0 |
+| `target` | The audio output. There is only one | same as the context | 0 |
 
 - `type`: The type of node
 - `inputs`: The number of input channels
 - `outputs`: The number of output channels
-- Returns: an `AudioNode` of the specified type
+- Returns: the new `AudioNode`
 
 ```js
 var dsp = Audio.getContext();
@@ -180,10 +180,10 @@ disconnect(output: AudioNodeLink, input: AudioNodeLink): void
 
 Disconnects two channels.
 
-One channel needs to be an input channel, the other channel needs to be an output channel. The order of the parameters is not important.
+One must be an input channel and the other an output channel, in any order.
 
-- `output`: Channel 1
-- `input`: Channel 2
+- `output`: The first channel
+- `input`: The second channel
 
 See also: [`Audio`](audio.md)
 
@@ -193,9 +193,9 @@ See also: [`Audio`](audio.md)
 run(callback: () => void): void
 ```
 
-Run a function inside the audio thread.
+Runs a function on the audio thread.
 
-- `callback`: Function to execute on the Audio thread.
+- `callback`: The function to run
 
 ```js
 var dsp = Audio.getContext();
@@ -213,11 +213,11 @@ See also: [`Audio`](audio.md)
 setSinkId(id: string): Promise<void>
 ```
 
-Plays on another output. What plays goes on.
+Switches to another output, without interrupting the sound.
 
-The choice is kept by the contexts that come after, not by the next launch. The promise is rejected with `NotFoundError` or `NotReadableError`, and the output doesn't change then.
+Contexts created later use the same output, but the choice isn't remembered at the next launch. If the promise is rejected, with `NotFoundError` or `NotReadableError`, the output doesn't change.
 
-- `id`: The `id` of one of `Audio.getOutputs()`, or an empty string for the one of the system
+- `id`: The `id` of a device from `Audio.getOutputs()`, or an empty string for the system's default output
 
 See also: [`Audio.getOutputs()`](audio.md#getoutputs)
 
@@ -227,11 +227,11 @@ See also: [`Audio.getOutputs()`](audio.md#getoutputs)
 pFFT(xArray: Float64Array, yArray: Float64Array, length: number, dir: number): void
 ```
 
-A fast Fourier transform, in place.
+Computes a fast Fourier transform, in place.
 
 - `xArray`: The real parts
 - `yArray`: The imaginary parts
 - `length`: A power of two from 32 to 4096, at most the length of the arrays
-- `dir`: Direction (-1 for reverse or +1 for forward)
+- `dir`: The direction, +1 for forward or -1 for reverse
 
 See also: [`Audio`](audio.md)

@@ -1,12 +1,12 @@
 ---
 title: VM
-description: "Runs JavaScript given as a string"
+description: "Runs JavaScript code from a string"
 group: Essentials
 ---
 
 # VM
 
-Runs JavaScript given as a string.
+Runs JavaScript code from a string.
 
 ## Methods
 
@@ -16,7 +16,7 @@ Runs JavaScript given as a string.
 run(code: string | Stream, options?: {
   /** An object whose properties are variables of the code */
   scope?: object
-  /** An object that becomes the global of the code: it doesn't see the ones of the application */
+  /** An object that becomes the global of the code, which can't see the application's globals */
   sandbox?: object
   /** The name of the code in the errors */
   filename?: string
@@ -27,8 +27,8 @@ run(code: string | Stream, options?: {
 
 Compiles and runs JavaScript code. A sandbox isn't a security boundary: don't run hostile code in it.
 
-- `code`: The code to execute, or a `Stream` to read it from
-- Returns: the completion value of evaluating the given code. If the completion value is empty, undefined is returned.
+- `code`: The code to run, or a `Stream` to read it from
+- Returns: the completion value of the code, or undefined if it's empty
 
 ```js
 import VM from "VM";

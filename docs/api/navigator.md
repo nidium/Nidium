@@ -1,12 +1,12 @@
 ---
 title: navigator
-description: "What the web has to describe a browser"
+description: "Describes the runtime, as in a browser"
 group: Window
 ---
 
 # navigator
 
-What the web has to describe a browser. The values are the ones the libraries of npm look for.
+Describes the runtime, as in a browser. The values are chosen so that npm libraries recognize it.
 
 ```js
 console.log(window.navigator.userAgent);
@@ -20,7 +20,7 @@ console.log(window.navigator.userAgent);
 readonly audioSession: { type: "auto" | "playback" | "mixed" | "ambient" | "transient" | "transient-solo" | "play-and-record" }
 ```
 
-What the sound of the application is among the sound of the others, on a phone, as the Audio Session API of Safari has it (`"mixed"` is nidium's): the same as [`Audio.sessionType`](audio.md#sessiontype). An `EventTarget`, without events.
+How the application's sound mixes with the sound of other applications on a phone, as in Safari's Audio Session API (`"mixed"` is specific to nidium). It's the same setting as [`Audio.sessionType`](audio.md#sessiontype). The object is an `EventTarget`, but it fires no events.
 
 ```js
 navigator.audioSession.type = "ambient";
@@ -34,7 +34,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly appCodeName: string
 ```
 
-Always `Mozilla`, as in the browsers.
+Always `Mozilla`, as in browsers.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -44,7 +44,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly appName: string
 ```
 
-Always `Netscape`, as in the browsers.
+Always `Netscape`, as in browsers.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -84,7 +84,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly language: string
 ```
 
-The language of the user, as a BCP 47 tag (`en-US`).
+The user's language, as a BCP 47 tag (`en-US`).
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -94,7 +94,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly languages: string[]
 ```
 
-The same, in an array.
+The same language, in an array.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -104,7 +104,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly maxTouchPoints: number
 ```
 
-5 on iOS, 0 on the other systems.
+5 on iOS, 0 on other systems.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -114,7 +114,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly onLine: boolean
 ```
 
-Always true: nothing watches the network.
+Always true: nidium doesn't monitor the network.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -124,7 +124,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly platform: string
 ```
 
-The system: `MacIntel` on macOS, `Linux x86_64` on Linux, `iPhone` on iOS (what libraries look for, as browsers say it).
+The system: `MacIntel` on macOS, `Linux x86_64` on Linux, `iPhone` on iOS. These are the values browsers use, which libraries look for.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -134,7 +134,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly product: string
 ```
 
-Always `Gecko`, as in the browsers.
+Always `Gecko`, as in browsers.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -144,7 +144,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly userAgent: string
 ```
 
-Has `nidium/` and the version of nidium.
+Contains `nidium/` and the nidium version.
 
 See also: [`window.navigator`](window.md#navigator)
 
@@ -166,6 +166,6 @@ See also: [`window.navigator`](window.md#navigator)
 vibrate(pattern: number | number[]): boolean
 ```
 
-Vibrates, as on the web: a duration in milliseconds, or a list of them (vibrate, pause, vibrate...). On a phone it's played by its haptics, as a pattern of [`window.haptic()`](window.md#haptic), which also has the feedback the system plays for its own controls. Returns `false` where there are no haptics (a desktop).
+Vibrates, as on the web. The pattern is a duration in milliseconds, or a list of durations (vibrate, pause, vibrate...). On a phone, it's played as a pattern of [`window.haptic()`](window.md#haptic), which can also play the feedback the system uses for its own controls. Returns `false` where there are no haptics (a desktop).
 
 See also: [`window.navigator`](window.md#navigator)

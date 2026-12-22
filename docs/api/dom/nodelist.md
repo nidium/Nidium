@@ -1,16 +1,16 @@
 ---
 title: NodeList
-description: "The lists the document gives: nodes, elements, attributes."
+description: "The lists returned by the document: nodes, elements and attributes."
 classes: NodeList HTMLCollection NamedNodeMap Attr DocumentType
 ---
 
 # NodeList
 
-The lists the document gives: nodes, elements, attributes. They aren't arrays: use `[...list]`, or `Array.from(list)`, to have one.
+The lists returned by the document: nodes, elements and attributes. They aren't arrays. Use `[...list]` or `Array.from(list)` to get an array.
 
 ## NodeList
 
-What `childNodes` (live) and `querySelectorAll()` (which doesn't change) give.
+The type of `childNodes`, which is live, and of the result of `querySelectorAll()`, which isn't.
 
 ### length
 
@@ -19,7 +19,7 @@ readonly length: number
 item(index: number): Node | null
 ```
 
-How many nodes there are, and one of them. `list[0]` works too.
+The number of nodes, and the node at an index. `list[0]` works too.
 
 ### forEach()
 
@@ -30,11 +30,11 @@ values(): Iterator<Node>
 entries(): Iterator<[number, Node]>
 ```
 
-Go through the nodes, as `for (const node of list)` does.
+Iterate over the nodes, as `for (const node of list)` does.
 
 ## HTMLCollection
 
-What `children` and the `getElementsBy…()` functions give: elements only, always live. It has `length`, `item()`, and can be gone through with `for…of`.
+The type of `children`, and of the lists returned by the `getElementsBy…()` functions. It contains only elements, and is always live. It has `length` and `item()`, and you can iterate over it with `for…of`.
 
 ### namedItem()
 
@@ -42,11 +42,11 @@ What `children` and the `getElementsBy…()` functions give: elements only, alwa
 namedItem(name: string): Element | null
 ```
 
-The element that has this `id` or this `name`.
+Returns the element with this `id` or this `name`.
 
 ## NamedNodeMap
 
-What `element.attributes` gives.
+The type of `element.attributes`.
 
 ### getNamedItem()
 
@@ -72,7 +72,7 @@ readonly name: string
 value: string
 ```
 
-Its name and its value.
+The name and the value of the attribute.
 
 ### localName
 
@@ -84,7 +84,7 @@ readonly ownerElement: Element | null
 readonly specified: true
 ```
 
-Its name without prefix, its namespace, and the element that has it.
+The name without prefix, the namespace, and the element the attribute belongs to.
 
 ## DocumentType
 
@@ -98,4 +98,4 @@ readonly publicId: string
 readonly systemId: string
 ```
 
-What it says: `"html"`, and two empty texts for the document of an application. It also has `before()`, `after()`, `replaceWith()` and `remove()`.
+The name and the identifiers of the doctype: `"html"` and two empty strings for the document of an application. It also has `before()`, `after()`, `replaceWith()` and `remove()`.

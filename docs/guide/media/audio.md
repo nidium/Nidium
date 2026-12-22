@@ -5,10 +5,10 @@ title: Audio
 # Audio
 
 nidium plays sound through an audio graph: nodes (sources, gains, delays, nodes written in JavaScript) wired
-together and to one output node. This page covers the `Audio` global, `AudioContext`, every node type, the JS
-nodes that run on the audio thread, the clock of a source, latency, and what it costs. It is the API of nidium,
-not the Web Audio API: the names and the model differ. In a standard DOM application, `<audio>` and `<video>`
-are built on it (see [the DOM documentation](../dom/overview.md)).
+together and to one output node. This page covers the `Audio` global, `AudioContext`, every node type, the JS nodes
+that run on the audio thread, the clock of a source, latency, and performance costs. This API is specific to
+nidium. It isn't the Web Audio API: the names and the model differ. In a standard DOM application, `<audio>` and
+`<video>` are built on it (see [the DOM documentation](../dom/overview.md)).
 
 - [The context](#the-context)
 - [Nodes and wires](#nodes-and-wires)
@@ -36,43 +36,44 @@ object afterwards.
 | argument | default (0 or left out) | allowed |
 |---|---|---|
 | `bufferSize` | 1024 | 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384: frames per block, per channel |
-| `channels` | 2 | 1 to 32: channels of the output |
-| `sampleRate` | the rate of the output device (44100 if it can't be told) | 22050 to 96000 |
+| `channels` | 2 | 1 to 32: output channels |
+| `sampleRate` | the output device's rate (44100 if it's unknown) | 22050 to 96000 |
 
 Other values throw (`Unsupported buffer size ...`, `Unsupported channels number ...`, `Unsupported sample rate ...`).
 
-Calling `getContext()` again with parameters that differ from the current context **destroys it and every node,
-and creates a new one**. The old nodes throw `Illegal invocation` from then on. An argument you leave out
-(or 0) keeps the current value, so `getContext()` always returns the current context. The buffer size is compared with
-the one you asked for: `getContext()` then `getContext(1024)` replaces the context, although 1024 is the default. If
-you want specific parameters, ask for them first.
+Calling `getContext()` again with parameters that differ from the current context **destroys it and every node, and
+creates a new one**. The old nodes throw `Illegal invocation` from then on. An argument you leave out (or 0) keeps
+the current value, so `getContext()` always returns the current context. The buffer size is compared with the one
+you asked for: `getContext()` then `getContext(1024)` replaces the context, although 1024 is the default. If you
+want specific parameters, ask for them first.
 
 Properties of `AudioContext`:
 
 | property | | meaning |
 |---|---|---|
 | `bufferSize` | read only | frames per block (1024 by default: about 21 ms at 48 kHz) |
-| `channels` | read only | channels of the output |
+| `channels` | read only | output channels |
 | `sampleRate` | read only | sample rate of the graph and of the output, in Hz |
-| `latency` | read only | seconds between a block leaving the graph and its sound: what waits in nidium plus what the device says it takes. About 0.11 s with the speakers of a display, mostly the device. 0 until the output is opened |
+| `latency` | read only | seconds between a block leaving the graph and its sound: the time it waits in nidium plus the latency the device reports. About 0.11 s with the speakers of a display, mostly the device. 0 until the output is opened |
 | `underruns` | read only | how many times the device got less than it asked for while a source played: a gap you can count in a test |
 | `backend` | read only | `"cubeb/audiounit-rust"` on macOS (the default build), `"cubeb/audiounit"` with the older C++ backend, `"cubeb/<name>"` on Linux (PulseAudio, ALSA...), `"portaudio"` with the PortAudio build |
-| `sinkId` | read only | the id of the output that was chosen with `setSinkId()`, `""` for the default one |
-| `volume` | read/write | master gain applied to what goes to the device (1 by default) |
+| `sinkId` | read only | the id of the output chosen with `setSinkId()`, `""` for the default one |
+| `volume` | read/write | master gain applied to the sound sent to the device (1 by default) |
 
 Methods:
 
 - `createNode(type, inputs, outputs)`: see below.
 - `setSinkId(id)`: plays on this output, the `id` of one of `await Audio.getOutputs()`, or on the default one
-  (`""`). It gives a promise, and the graph goes on. It's rejected with `NotFoundError` or `NotReadableError`, and
-  the output there was is kept. The choice holds for the contexts that come after, not for the next launch. With
-  PulseAudio or PipeWire, the sound of an output that is unplugged goes to the default one.
+  (`""`). It returns a promise, and the sound keeps playing. If the promise is rejected (`NotFoundError` or
+  `NotReadableError`), the previous output stays in use. The choice also applies to contexts you create later, but
+  isn't remembered at the next launch. With PulseAudio or PipeWire, the sound moves to the default output when the
+  chosen one is unplugged.
 - `connect(a, b)`, `disconnect(a, b)`: see below.
 - `pFFT(x, y, n, dir)`: an in-place FFT on two `Float64Array` (real and imaginary parts, same length). `n` is a
-  power of two from 32 to 4096, at most the length of the arrays. `dir` 1 is the forward transform (scaled by
-  1/n), any other value the inverse (not scaled). Runs on the main thread, synchronously.
-- `run(fn)`: runs a function once on the audio thread. Like the functions of JS nodes, it's copied by its source: no
-  closure.
+  power of two from 32 to 4096, at most the length of the arrays. `dir` 1 is the forward transform (scaled by 1/n),
+  any other value the inverse (not scaled). Runs on the main thread, synchronously.
+- `run(fn)`: runs a function once on the audio thread. Like JS node functions, it's copied by its source, so it has
+  no closure.
 - `load()`: throws `Not implemented`.
 
 ## Nodes and wires
@@ -82,9 +83,10 @@ const node = dsp.createNode(type, inputs, outputs);
 ```
 
 `type` is a string: `"source"`, `"custom-source"`, `"custom"`, `"gain"`, `"delay"`, `"stereo-enhancer"`,
-`"analyser"`, `"reverb"` or `"target"`. `inputs` and `outputs` are channel counts, 0 to 32 each, at least one of them non-zero.
-A node has `node.input` (an array of `inputs` links) and `node.output` (an array of `outputs` links); each link is
-one channel. A node without inputs has no `input` property, one without outputs no `output` property.
+`"analyser"`, `"reverb"` or `"target"`. `inputs` and `outputs` are channel counts, 0 to 32 each, at least one of
+them non-zero. A node has `node.input` (an array of `inputs` links) and `node.output` (an array of `outputs`
+links); each link is one channel. A node without inputs has no `input` property, and a node without outputs has no
+`output` property.
 
 ```js
 dsp.connect(source.output[0], gain.input[0]);   // output link, input link
@@ -94,31 +96,31 @@ dsp.disconnect(source.output[0], gain.input[0]);
 
 Rules of the graph:
 
-- A wire goes from an output link to an input link. Two outputs or two inputs throw (`connect() expect one input
-  and one output.`).
+- A wire goes from an output link to an input link. Wiring two outputs or two inputs throws
+  (`connect() expect one input and one output.`).
 - An input sums every output wired to it. One output can feed any number of inputs. A link has at most 256 wires
-  (`connect() failed (max connection reached)`). The same wire made twice is one wire.
-- The graph runs one block at a time, on one thread (the queue thread). A node is processed only when it has a
-  path from a source and a path to the target: a node not wired to the target does nothing, and **without a
-  `target` node nothing runs at all**, JS nodes included.
-- The nodes are processed in order: a node after the ones that feed it. Loops are allowed: in a loop one node goes
-  first and reads the block the other made at the round before, so a feedback is one block late (21 ms by
+  (`connect() failed (max connection reached)`). Making the same wire twice has no effect.
+- The graph runs one block at a time, on one thread (the queue thread). A node is processed only when it has a path
+  from a source and a path to the target: a node not wired to the target does nothing, and **without a `target`
+  node nothing runs at all**, JS nodes included.
+- The nodes are processed in order: a node runs after the nodes that feed it. Loops are allowed: one node of the
+  loop goes first and reads the block the other made in the previous round, so feedback is one block late (21 ms by
   default).
-- A round only runs when every source that plays has a block ready. A source that doesn't play gives silence; one
-  that ends gives what it has left. A source that stalls (a network stream with no data) keeps the whole graph
-  waiting, every other sound included. The sound of a video never does.
+- A round only runs when every playing source has a block ready. A source that isn't playing outputs silence; a
+  source that ends outputs the samples it has left. A source that stalls (a network stream with no data) keeps the
+  whole graph waiting, every other sound included. The sound of a video never does.
 
 Nodes are rooted when created and **never garbage collected**: they live until the context is replaced. Create the
 graph once and reuse it; `close()` a source you are done with to stop its decode thread.
 
-Each node can also be wired, changed and observed with events: `addEventListener(name, fn)`,
-`removeEventListener(name)`, or an `on<name>` property (`source.onready = ...`).
+Each node also fires events. Listen to them with `addEventListener(name, fn)` or an `on<name>` property
+(`source.onready = ...`), and stop with `removeEventListener(name)`.
 
 ## Built-in nodes
 
-Parameters are set with `node.set(name, value)` or `node.set({name: value, ...})`. On built-in nodes values must
-be numbers; a string throws `Unsupported value for property ...`, an unknown name `Unknown argument name ...`. A
-value is applied by the audio thread at the start of a later block.
+Set parameters with `node.set(name, value)` or `node.set({name: value, ...})`. On built-in nodes values must be
+numbers; a string throws `Unsupported value for property ...`, an unknown name `Unknown argument name ...`. The
+audio thread applies a value at the start of a later block.
 
 ### `target`
 
@@ -126,9 +128,10 @@ value is applied by the audio thread at the start of a later block.
 const target = dsp.createNode("target", 2, 0);
 ```
 
-The output device. Creating it opens the device (it throws, with `Failed to open audio output` in the message, when there is none).
-There is only one: a second `createNode("target", ...)` returns the same object, whatever its counts. Give it as
-many inputs as the context has channels (`dsp.channels`, 2 by default): input `i` is channel `i` of the output.
+This is the output device. Creating the node opens the device (it throws, with `Failed to open audio output` in the
+message, when there is none). There is only one: a second `createNode("target", ...)` returns the same object,
+whatever its counts. Create it with as many inputs as the context has channels (`dsp.channels`, 2 by default):
+input `i` is channel `i` of the output.
 
 ### `gain`
 
@@ -137,8 +140,8 @@ const gain = dsp.createNode("gain", 2, 2);
 gain.set("gain", 0.5);
 ```
 
-Multiplies each channel by `gain` (default 1, any number: 0 is silence, negative inverts). One gain for all the
-channels.
+Multiplies each channel by `gain` (default 1, any number: 0 is silence, a negative number inverts). The same gain
+applies to all the channels.
 
 ### `delay`
 
@@ -147,7 +150,7 @@ const echo = dsp.createNode("delay", 2, 2);
 echo.set({delay: 250, feedback: 0.4, wet: 1});
 ```
 
-An echo, one delay line per channel. What goes out is the input plus `wet` times `feedback` times what went out
+An echo, with one delay line per channel. The output is the input plus `wet` times `feedback` times the output from
 `delay` ms before, so the dry sound is always there and the echo repeats while it fades.
 
 | parameter | default | range |
@@ -163,14 +166,14 @@ const wide = dsp.createNode("stereo-enhancer", 2, 2);
 wide.set("width", 1.5);
 ```
 
-Mid/side width on a stereo pair: `width` 1 leaves the sound as it is, less narrows it, more widens it. The default
-is **0, which makes the output mono**: set it. It needs exactly 2 inputs and 2 outputs: `createNode()` throws with
-other counts.
+Mid/side width on a stereo pair: `width` 1 leaves the sound as it is, a lower value narrows it, a higher value
+widens it. The default is **0, which makes the output mono**, so set it. It needs exactly 2 inputs and 2 outputs:
+`createNode()` throws with other counts.
 
 ### `reverb`
 
-Does nothing: its processing is empty and the sound goes through unchanged (its `delay` parameter is accepted and
-ignored). Don't use it.
+This node does nothing: its processing is empty and the sound goes through unchanged (its `delay` parameter is
+accepted and ignored). Don't use it.
 
 ## Source nodes: playing a file
 
@@ -192,23 +195,23 @@ source.addEventListener("error", (e) => console.log(e.errorCode, e.error));
 source.open("sounds/theme.mp3");
 ```
 
-A `source` node decodes a file with FFmpeg: MP3, AAC (alone or in MP4/M4A), Vorbis and Opus (in Ogg or WebM),
-FLAC, ALAC, AC-3, WAV and AIFF, and the first audio track of a video file. What it decodes is converted to the channels of the node (a stereo
-file in a node with 1 output is mixed down, a mono file is copied to both outputs of a stereo node) and resampled
-to the rate of the context.
+A `source` node decodes a file with FFmpeg: MP3, AAC (alone or in MP4/M4A), Vorbis and Opus (in Ogg or WebM), FLAC,
+ALAC, AC-3, WAV and AIFF, and the first audio track of a video file. The decoded sound is converted to the node's
+channels (a stereo file in a node with 1 output is mixed down, a mono file is copied to both outputs of a stereo
+node) and resampled to the context's rate.
 
 Methods and properties:
 
 | | |
 |---|---|
-| `open(src)` | `src` is a path or URL, read through the streams of nidium (relative to the application, `http://`, `https://`, `embed://`, `private://`...: see [files](../system/files.md)), or an `ArrayBuffer` with the whole file. Opening is asynchronous: wait for `ready` or `error`. Opening another file closes the current one. A path outside of what the application may read fails with error 1 |
+| `open(src)` | `src` is a path or URL, read through nidium streams (relative to the application, `http://`, `https://`, `embed://`, `private://`...: see [files](../system/files.md)), or an `ArrayBuffer` with the whole file. Opening is asynchronous: wait for `ready` or `error`. Opening another file closes the current one. A path the application isn't allowed to read fails with error 1 |
 | `play()` | plays. Called before `ready`, it plays once the file is opened |
-| `pause()` | stops where it is; `play()` goes on from there |
-| `stop()` | stops; the next `play()` starts from the start |
+| `pause()` | pauses at the current position; `play()` resumes from there |
+| `stop()` | stops; the next `play()` starts from the beginning |
 | `close()` | closes the file and stops the decode thread. The node can `open()` another file |
-| `position` | read: the time in the file, in seconds, of what is heard now (see [Clock and latency](#clock-and-latency)). Set: seeks (asynchronous, see below) |
-| `duration` | seconds, with decimals. 0 before `ready` or when the container doesn't tell |
-| `metadata` | an object with the tags of the file (`title`, `artist`, `album`...: whatever FFmpeg reads) and `streams`, an array with the tags of each stream. `undefined` before `ready` |
+| `position` | read: the position in the file, in seconds, of the sound you are hearing now (see [Clock and latency](#clock-and-latency)). Set: seeks (asynchronous, see below) |
+| `duration` | seconds, with decimals. 0 before `ready` or when the container has no duration |
+| `metadata` | an object with the file's tags (`title`, `artist`, `album`...: whatever FFmpeg reads) and `streams`, an array with the tags of each stream. `undefined` before `ready` |
 | `bitrate` | bits per second, 0 before `ready` |
 
 Events (each listener gets an event object):
@@ -217,29 +220,28 @@ Events (each listener gets an event object):
 |---|---|
 | `ready` | the file is opened: `duration`, `metadata` and `bitrate` are known |
 | `play`, `pause`, `stop` | after the call that asked for it |
-| `end` | the last sample was given to the graph. To play again, set `position = 0` then `play()` |
+| `end` | the last sample was sent to the graph. To play again, set `position = 0` then `play()` |
 | `seek` | a seek ended, whether it worked or not (an `error` comes first if it failed) |
 | `error` | `e.errorCode` and `e.error` (text). Codes: 1 failed to open, 2 failed to read, 3 no stream information, 4 no audio stream, 6 no codec, 7 out of memory, 8 no resampler, 11 decoding failed, 12 seek failed, 13 internal, 14 I/O |
 | `buffering` | only for network streams: `e.filesize`, `e.startByte`, `e.bufferedBytes` |
 
-Seeking: a source does one seek at a time, in its decode thread. Setting `position` while a seek is running is
-ignored; the `seek` event tells when the next one can be asked. A slider that is dragged should remember the last
-value and set it on `seek`.
+A source does one seek at a time, in its decode thread. Setting `position` while a seek is running is ignored; wait
+for the `seek` event before you seek again. For a slider, remember the last value while it's dragged and set it on
+`seek`.
 
-`open(arrayBuffer)` takes the memory of the buffer: the `ArrayBuffer` is detached (length 0) afterwards.
+`open(arrayBuffer)` takes over the buffer's memory: the `ArrayBuffer` is detached (length 0) afterwards.
 
 ### `custom-source`
 
-A source whose samples are made by a JavaScript function on the audio thread (a synthesizer, a generator). It has
-`play()`, `pause()`, `stop()` and their events, the methods of [JavaScript nodes](#javascript-nodes-on-the-audio-thread),
-and `assignSeek(fn)`: `fn(time, scope)` runs on the audio thread when `position` is set. Its `position` always
-reads 0. It has no `open()`, `duration`, `end` event or metadata.
+A `custom-source` is a source whose samples are made by a JavaScript function on the audio thread (a synthesizer, a
+generator). It has `play()`, `pause()`, `stop()` and their events, the methods of [JavaScript
+nodes](#javascript-nodes-on-the-audio-thread), and `assignSeek(fn)`: `fn(time, scope)` runs on the audio thread
+when `position` is set. Its `position` always reads 0. It has no `open()`, `duration`, `end` event or metadata.
 
 ## JavaScript nodes on the audio thread
 
-`"custom"` (inputs and outputs) and `"custom-source"` (outputs only) run functions you give them on the audio
-thread, in a JavaScript context of their own, once per block. This is how an application processes, generates or
-measures sound.
+`"custom"` (inputs and outputs) and `"custom-source"` (outputs only) run your functions on the audio thread, in a
+separate JavaScript context, once per block. Use them to process, generate or measure sound.
 
 ```js
 const dsp = Audio.getContext();
@@ -275,33 +277,35 @@ synth.play();
 
 The functions:
 
-- `assignProcessor(fn)`: `fn(frames, scope)` is called for each block. `frames.data` is an array of
-  `Float32Array`, one per channel (as many as the larger of the input and output counts), each of `frames.size`
-  samples. For a `custom` node they hold the sum of what is wired to its inputs; change them in place and they go
-  to its outputs. You can also replace `frames.data[i]` with another `Float32Array` of at least `frames.size`
-  samples; at the next block `frames.data` has the node's arrays again. `frames` and its arrays are the same
-  objects from a block to the next, nothing is allocated for a block: copy what you keep past the call
+- `assignProcessor(fn)`: `fn(frames, scope)` is called for each block. `frames.data` is an array of `Float32Array`,
+  one per channel (as many as the larger of the input and output counts), each of `frames.size` samples. For a
+  `custom` node they hold the sum of the outputs wired to its inputs; change them in place and they go to its
+  outputs. You can also replace `frames.data[i]` with another `Float32Array` of at least `frames.size` samples; at
+  the next block `frames.data` has the node's arrays again. `frames` and its arrays are the same objects from one
+  block to the next, and nothing is allocated for a block, so copy any data you keep past the call
   (`array.slice()`). `assignProcessor(null)` removes the processor (a `custom` node then lets the sound through).
-- `assignInit(fn)`: `fn(scope)` runs once on the audio thread, when the node is first set up there. Call it
-  before `set()`, `play()` or a processor runs: given after that, it never runs.
-- `assignSetter(fn)`: `fn(key, value, scope)` runs on the audio thread for each key given to `set()`.
+- `assignInit(fn)`: `fn(scope)` runs once on the audio thread, when the node is first set up there. Call it before
+  `set()`, `play()` or a processor runs: if you call it later, `fn` never runs.
+- `assignSetter(fn)`: `fn(key, value, scope)` runs on the audio thread for each key passed to `set()`.
 - `set(key, value)` or `set({key: value, ...})` (main thread): the values are copied (structured clone: any
-  cloneable value, not only numbers), stored on the node of the audio thread, then the setter runs for each key.
-  `null` or a non-string key throws.
+  cloneable value, not only numbers), stored on the audio thread's node, then the setter runs for each key. `null`
+  or a non-string key throws.
 
 In these functions:
 
-- `this` is the node as the audio thread sees it, one per node, which keeps whatever you put on it between calls
-  (`this.phase` above). Its methods: `this.get(key)` reads what `set()` stored, `this.set(key, value)` stores a value
-  (and runs the setter), `this.send(value)` posts a copy of `value` to the main thread, where the node fires a
-  `message` event with `ev.data`.
-- `scope` is the global object of the audio thread. It is **shared by every JS node**: keep per-node state on `this`.
-- The globals are the standard classes of JavaScript (`Math`, typed arrays, `JSON`...), `console`, `ctypes`,
-  `nativeModule()` and nothing else: no `setTimeout`, `performance`, `import()`, `__nidium__`, nor anything of the main script.
-- `ctypes` is there to play what a native library gives (a decoder, a synthesizer, a streaming client): open the
-  library in the setter, when its path comes with `set()`, and ask it for each block in the processor. A typed
-  array is given as the address of its samples (`ctypes.voidptr_t`), so the library fills `frames.data[n]`
-  directly. What it's asked must never wait (a lock, the network, a file): it runs on the thread of the graph.
+- `this` is the node as the audio thread sees it, one per node, and it keeps the properties you set on it between
+  calls (`this.phase` above). Its methods: `this.get(key)` reads a value stored by `set()`, `this.set(key, value)`
+  stores a value (and runs the setter), `this.send(value)` posts a copy of `value` to the main thread, where the
+  node fires a `message` event with `ev.data`.
+- `scope` is the global object of the audio thread. It is **shared by every JS node**: keep per-node state on
+  `this`.
+- The only globals are the standard JavaScript classes (`Math`, typed arrays, `JSON`...), `console`, `ctypes` and
+  `nativeModule()`: there is no `setTimeout`, `performance`, `import()` or `__nidium__`, and nothing from the main
+  script.
+- Use `ctypes` to play sound from a native library (a decoder, a synthesizer, a streaming client): open the library
+  in the setter, when its path comes with `set()`, and call it for each block in the processor. A typed array is
+  passed as the address of its samples (`ctypes.voidptr_t`), so the library fills `frames.data[n]` directly. The
+  library must never block (on a lock, the network or a file), because it runs on the audio thread.
 
   ```js
   source.assignSetter(function (key, value) {
@@ -316,48 +320,47 @@ In these functions:
   source.set("library", "/path/to/libplayer.dylib");
   ```
 - **The functions are copied by their source text**, not shared: a closure loses its variables (reading one throws
-  `ReferenceError`), and a bound function can't be given. Pass data with `set()`, or write the function in its own
-  module (`export default function (frames, scope) {...}`) and give what `import` gives (the function is still
-  copied by its text: it can't use the other names of its module).
+  `ReferenceError`), and bound functions aren't accepted. Pass data with `set()`, or write the function in its own
+  module (`export default function (frames, scope) {...}`) and pass the imported function (it's still copied by its
+  text, so it can't use the other names in its module).
 
-The processor runs on the thread that runs the whole graph. A block lasts `bufferSize / sampleRate` (21 ms at
-1024 frames and 48 kHz) and every node of the graph must be done within that time, or the device gets a gap
+The processor runs on the thread that runs the whole graph. A block lasts `bufferSize / sampleRate` (21 ms at 1024
+frames and 48 kHz) and every node of the graph must be done within that time, or the device gets a gap
 (`dsp.underruns` counts them).
 
 ## Clock and latency
 
-`source.position` is the time in the file of what is heard now, not of what was decoded. The graph notes, for
-each block it takes from a source, where it is in the file and which frame of the output it is; the callback of
-the device notes how many frames it took and when. Read every 2 ms for a second, it stays within 0.03 ms of the
-time that passed. While the device plays, it moves smoothly with the time. A source that doesn't play reads the
-place it will go on from.
+`source.position` is the position in the file of the sound you are hearing now, not of what has been decoded. It
+moves smoothly while the source plays, and stays within 0.03 ms of real time. When the source is paused, it's the
+position playback will resume from.
 
-Where the delay comes from:
+The delay comes from:
 
-- the ring buffer between the graph and the device: the graph writes a block while less than what the device asks
-  for at once plus one block waits there, so a round that comes a period late isn't a gap;
-- the device itself, which reports its latency (0.11 s in total with the speakers of a display, most of it the
+- the ring buffer between the graph and the device: the graph keeps it filled with one block more than the device
+  asks for at a time, so being one period late doesn't cause a gap;
+- the device itself, which reports its latency (0.11 s in total with the speakers of a display, most of it from the
   device).
 
-`dsp.latency` is the sum of both, and is what `position` already subtracts. To align pictures with sound, follow
-`position` (or the clock you send from a JS node, minus `dsp.latency`), not the time of the decode.
+`dsp.latency` is the sum of both, and `position` already subtracts it. To align images with sound, follow
+`position` (or the clock you send from a JS node, minus `dsp.latency`), not the decoding time.
 
-A smaller `bufferSize` lowers the latency by about two blocks at most and gives JS nodes less time per block. The
-device part doesn't change.
+A smaller `bufferSize` lowers the latency by about two blocks at most and leaves JS nodes less time per block. The
+device's part doesn't change.
 
 ## Output, muting and backends
 
-- The output is the default device of the system, opened when the `target` node is created, at the sample rate of
-  the context (the rate of the device by default, so nothing is resampled twice).
+- The output is the system's default device, opened when the `target` node is created, at the context's sample rate
+  (the device's rate by default, so nothing is resampled twice).
 - `NIDIUM_MUTE=1` in the environment makes the output silent: the graph runs as usual (sources are decoded and
   mixed, clocks move, JS nodes run), only the samples sent to the device are zeros. **Set it for every run nobody
-  listens to**: tests, CI, an agent driving the app. `dsp.volume = 0` does the same from the application.
-- The library behind is cubeb (the audio output of Firefox) by default; PortAudio is an option of the build.
-  cubeb follows the default device when it changes; PortAudio doesn't. `dsp.backend` tells which one runs.
-- On a phone the sound of the application stops the music of the other applications, and isn't silenced by
-  the switch of the phone. [`Audio.sessionType`](../../api/audio.md#sessiontype) (`navigator.audioSession.type`
-  in a document) says otherwise: `"mixed"` plays with them, `"ambient"` too and is silenced by the switch,
-  `"transient"` lowers them while it plays. A call or an alarm stops the sound, which goes on after it.
+  listens to**: tests, CI, an agent driving the application. `dsp.volume = 0` does the same from the application.
+- nidium uses cubeb (Firefox's audio output library) by default; PortAudio is a build option. cubeb follows the
+  default device when it changes; PortAudio doesn't. `dsp.backend` contains the one in use.
+- On a phone, your application's sound stops the music of other applications, and isn't silenced by the phone's
+  switch. To change this, set [`Audio.sessionType`](../../api/audio.md#sessiontype) (`navigator.audioSession.type`
+  in a document): `"mixed"` plays along with other applications, `"ambient"` does too and is silenced by the
+  switch, `"transient"` lowers them while it plays. A call or an alarm interrupts the sound, which resumes
+  afterwards.
 
 ## The microphone
 
@@ -369,11 +372,11 @@ mic.addEventListener("lost", () => { /* it stopped by itself */ });
 mic.close();
 ```
 
-It has nothing to do with the graph: no context is needed, and it works when nothing plays. The samples come to the
-main thread, in blocks that are all the same size.
+The microphone is independent of the graph: it needs no context, and works when nothing plays. The samples arrive
+on the main thread, in blocks that are all the same size.
 
-`Audio.getInputs()` and `Audio.getOutputs()` give a promise of what the machine has:
-`[{ id, name, default, channels, sampleRate }]`. They don't ask the user anything.
+`Audio.getInputs()` and `Audio.getOutputs()` return a promise of the list of available devices:
+`[{ id, name, default, channels, sampleRate }]`. They don't ask the user for permission.
 
 Options of `openInput()`, all of them optional:
 
@@ -381,56 +384,56 @@ Options of `openInput()`, all of them optional:
 |---|---|---|
 | `device` | the default microphone | the `id` of one of `getInputs()` |
 | `channels` | 1 | 1 to 8. More than one: the samples are interleaved |
-| `sampleRate` | the one of the device | 8000 to 96000, converted when the device has another |
+| `sampleRate` | the device's rate | 8000 to 96000, converted when the device uses another rate |
 | `frames` | 20 ms | 16 to 96000: the size of a block, per channel |
-| `echoCancellation` | false | removes what the application plays, as it comes back through the speakers |
+| `echoCancellation` | false | removes the application's own sound, as it comes back through the speakers |
 | `noiseSuppression` | false | removes the steady noise around a voice |
 | `autoGainControl` | false | brings a voice to a steady level |
 
-The promise is rejected with a `DOMException`, whose names are the ones of `getUserMedia()`: `NotFoundError` (no
+The promise is rejected with a `DOMException` that has the same names as with `getUserMedia()`: `NotFoundError` (no
 microphone, or none with this id), `NotAllowedError` (the user or the system refused), `NotReadableError` (it
-doesn't start); or with an `Error` for an invalid option.
+doesn't start). For an invalid option, it's rejected with an `Error`.
 
 An `AudioInput` has `device`, `name`, `channels`, `sampleRate`, `frames`, `closed`, `latency` (seconds, 0 when the
-system doesn't tell: PulseAudio and PipeWire don't) and `dropped`: the frames that were lost because the main thread
-was busy for more than four seconds. Before that nothing is lost, the blocks come late and all at once. A microphone
-stays open until `close()`, even when nothing refers to it.
+system doesn't report it, as with PulseAudio and PipeWire) and `dropped`: the number of frames lost because the
+main thread was busy for more than four seconds. For shorter delays nothing is lost: the blocks arrive late, all at
+once. A microphone stays open until `close()`, even when nothing refers to it.
 
-- **macOS** asks the user the first time. An application in its own bundle needs `NSMicrophoneUsageDescription` in its
-  `Info.plist` (the one of nidium has it); without it `openInput()` is rejected. From a terminal, the terminal is what
-  is allowed.
-- **Linux**: nothing is asked. A block can wait for up to 40 ms. With PulseAudio or PipeWire, the server gives another
-  source when the microphone is unplugged: `lost` is only for a server that went. What an output plays can be listened
-  to with the id of the output and `.monitor`, which isn't in the list.
-- `echoCancellation`, `noiseSuppression` and `autoGainControl` are the ones of `getUserMedia()`, made by the audio
-  processing of WebRTC (what Chrome uses). The echo is what the `AudioContext` of the application plays, music and
-  voices, as the microphone hears it from the speakers: an assistant that listens while music plays gets the voice
-  of the person, and can be interrupted while it speaks. It learns the room in a second or two, and a speaker that
-  is turned up until it distorts leaves more. What other applications play isn't removed. The three need a
-  `sampleRate` that is a multiple of 100 (16000 or 48000 for a voice), and add 10 ms of latency.
+- **macOS** asks the user the first time. An application in its own bundle needs `NSMicrophoneUsageDescription` in
+  its `Info.plist` (nidium's own bundle has it); without it `openInput()` is rejected. When you run nidium from a
+  terminal, macOS asks for the terminal's permission instead.
+- **Linux** doesn't ask for permission. A block can wait for up to 40 ms. With PulseAudio or PipeWire, the server
+  switches to another source when the microphone is unplugged: `lost` only fires when the sound server itself goes
+  away. To record what an output is playing, use its id followed by `.monitor` (these ids aren't in the list).
+- `echoCancellation`, `noiseSuppression` and `autoGainControl` work as in `getUserMedia()`, using WebRTC's audio
+  processing (as Chrome does). Echo cancellation removes what your application plays through its `AudioContext`
+  from what the microphone picks up, so a voice assistant can hear the user over its own music or speech. It adapts
+  to the room in a second or two, and works less well when the speakers are loud enough to distort. Sound from
+  other applications isn't removed. The three options need a `sampleRate` that is a multiple of 100 (16000 or 48000
+  for a voice), and add 10 ms of latency.
 
-For the tests there are microphones that need neither a device nor a permission: `test:tone` (440 Hz, at half of the
-range), `test:echo` (what the `AudioContext` plays, 40 ms later and at 0.3, as in a room), `test:lost` (unplugged
-after 0.2 s) and `test:denied`.
+For tests, some virtual microphones need neither a device nor a permission: `test:tone` (440 Hz, at half of the
+range), `test:echo` (the output of the `AudioContext`, 40 ms later and at 0.3, as in a room), `test:lost`
+(unplugged after 0.2 s) and `test:denied`.
 
 ## What it costs
 
-- Each `source` node that has a file open has its own decode thread, which fills a ring buffer and sleeps when it
-  is full. `close()` stops it. Video sound is decoded by the thread of the video.
+- Each `source` node with an open file has its own decode thread, which fills a ring buffer and sleeps when it is
+  full. `close()` stops it. The video's thread decodes its sound.
 - The graph is one thread (high priority on macOS) running one block per round: the cost of a node is per block,
   whatever the number of samples.
-- A JS node costs a call into JavaScript per block, plus a copy of each channel in and out. Keep the processor tight: no allocations in the loop, no `send()` per
-  block (the showcase demo sends 8 times per second).
+- A JS node costs a call into JavaScript per block, plus a copy of each channel in and out. Keep the processor
+  tight: no allocations in the loop, no `send()` per block (the showcase demo sends 8 times per second).
 - `set()` and `send()` serialize their value (structured clone) and cross threads with a message: cheap for small
   objects, not for big arrays each block.
 - Built-in nodes (gain, delay, stereo enhancer) are native loops: their cost is negligible.
-- Latency: blocks of 1024 frames (21 ms) by default. 256 frames lowers the latency and gives JS nodes 5 ms per
+- Latency: blocks are 1024 frames (21 ms) by default. 256 frames lowers the latency and leaves JS nodes 5 ms per
   block.
 
 ## Testing without hearing
 
-The audio tests of nidium (`tests/jsunittest/AV/Graph.js`) listen with a JS node placed before a gain of 0, so
-nothing reaches the speakers even without `NIDIUM_MUTE`:
+nidium's audio tests (`tests/jsunittest/AV/Graph.js`) listen with a JS node placed before a gain of 0, so nothing
+reaches the speakers even without `NIDIUM_MUTE`:
 
 ```js
 const meter = dsp.createNode("custom", 2, 2);
@@ -451,37 +454,37 @@ meter.assignProcessor(function (frames) {
 meter.addEventListener("message", (ev) => { /* ev.data: samples that weren't silence */ });
 ```
 
-`dsp.underruns` tells whether the device was starved during a test.
+Check `dsp.underruns` to know if the device was starved during a test.
 
 ## Compared with the Web Audio API
 
-This is not `window.AudioContext` of browsers. What differs:
+nidium's `AudioContext` isn't the browser's `window.AudioContext`. The differences are:
 
-- One context per application, made by `Audio.getContext()`, not `new AudioContext()`.
-- Nodes are made by `createNode(type, inputs, outputs)` and wired one channel at a time (`node.output[i]` to
-  `node.input[j]`), not `a.connect(b)`.
+- There is one context per application, created by `Audio.getContext()`, not `new AudioContext()`.
+- You create nodes with `createNode(type, inputs, outputs)` and wire them one channel at a time (`node.output[i]`
+  to `node.input[j]`), not with `a.connect(b)`.
 - Node types: source (from a file or URL), custom source, custom (JS), gain, delay (an echo with feedback),
-  analyser (`getSamples()` and `getSpectrum()`, see [AudioNode](../../api/audionode.md#getspectrum)), stereo enhancer,
-  target. Not there: oscillators, biquad filters, convolver, compressor, panner and spatialization,
-  `AudioBuffer` and `decodeAudioData()`, `AudioParam` automation
-  (`setValueAtTime()`, ramps: parameters change at block boundaries), `OfflineAudioContext`, media streams (the
-  microphone isn't a node: see `Audio.openInput()`), `AudioWorklet` (custom nodes play that role, with another API).
+  analyser (`getSamples()` and `getSpectrum()`, see [AudioNode](../../api/audionode.md#getspectrum)), stereo
+  enhancer, target. Not supported: oscillators, biquad filters, convolver, compressor, panner and spatialization,
+  `AudioBuffer` and `decodeAudioData()`, `AudioParam` automation (`setValueAtTime()`, ramps: parameters change at
+  block boundaries), `OfflineAudioContext`, media streams (the microphone isn't a node: see `Audio.openInput()`),
+  `AudioWorklet` (custom nodes play that role, with another API).
 - Parameters are set with `node.set()`, not properties.
 - A source plays a file itself: it is a streaming player (open, play, pause, seek), not a buffer source.
 
 ## Pitfalls
 
-- `Audio.getContext(...)` with other parameters than the current context destroys every node. Calling it
-  without arguments is always safe (it's what the DOM media elements do), but `getContext(1024)` after `getContext()`
+- `Audio.getContext(...)` with parameters that differ from the current context destroys every node. Calling it
+  without arguments is always safe (the DOM media elements do this), but `getContext(1024)` after `getContext()`
   counts as different.
 - Nothing runs without a `target` node, and a node not on a path from a source to the target isn't processed.
-- There is one target; give it `dsp.channels` inputs.
+- There is one target; create it with `dsp.channels` inputs.
 - Nodes are never collected. Build the graph once; `close()` sources you don't need.
 - `load()` isn't implemented.
-- Call `assignInit()` before anything else on the node: an init given after the node was used on the audio thread never
-  runs.
+- Call `assignInit()` before anything else on the node: if the node was already used on the audio thread, the init
+  function never runs.
 - `reverb` does nothing. `stereo-enhancer` defaults to a width of 0 (mono) and throws with the wrong counts.
-- JS node functions are copied by their source: no closures, no bound functions, no globals of the main script.
+- JS node functions are copied by their source: no closures, no bound functions, no globals from the main script.
   `scope` is shared by all JS nodes.
 - `position` set during a seek is ignored: wait for `seek`.
 - After `end`, set `position = 0` before `play()` to play again.

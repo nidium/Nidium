@@ -1,22 +1,17 @@
 ---
 title: Socket
-description: "An advanced non-blocking socket class"
+description: "A TCP or UDP socket, client or server"
 group: Network
 ---
 
 # Socket
 
-An advanced non-blocking socket class.
+A TCP or UDP socket. As a client, it connects to a host and a port. As a server, it listens on a port and accepts connections.
 
-Nidium Socket API was designed to connect to:
-
-*  any host:port as a client
-* to listen to a port as a server to handle incoming client connections.
-
-The underlying system is powered by a powerful, non-blocking event-driven engine.
+Sockets are driven by the event loop: nothing blocks, and results arrive through the event callbacks.
 
 ```js
-//Client Example
+// A client
 var socket = new Socket("example.com", 80).connect();
 socket.onconnect = function() {
     this.write("GET / HTTP/1.1\n");
@@ -26,12 +21,12 @@ socket.ondisconnect = function() {
     console.log("Disconnected");
 }
 socket.onread = function(data) {
-    //console.log("=>", data);
+    // console.log("=>", data);
 }
 ```
 
 ```js
-//Server example
+// A server
 var socket = new Socket("0.0.0.0", 8000).listen();
 socket.onaccept = function(clientSocket) {
     clientSocket.write("Hello");
@@ -40,7 +35,7 @@ socket.ondisconnect = function(clientSocket) {
     console.log("Client Disconnected");
 }
 socket.onread = function(clientSocket, data) {
-    //console.log("=>", data);
+    // console.log("=>", data);
 }
 ```
 
@@ -52,19 +47,19 @@ socket.onread = function(clientSocket, data) {
 new Socket(host: string, port: number)
 ```
 
-Create a new Socket object ready for connecting or listening.
+Creates a socket. Nothing happens until you call `connect()` or `listen()`.
 
-- `host`: Hostname or ip-address. '0.0.0.0' as host means any host when used with 'listen()' (e.g. when the socket must be accessed from the Internet). A name is resolved asynchronously.
-- `port`: Port number
+- `host`: A host name or an IP address. Names are resolved asynchronously. With `listen()`, use '0.0.0.0' to accept connections on every network interface, for example from the Internet
+- `port`: The port number
 
 ```js
-//Client
+// A client
 var client = new Socket("google.com", 80);
 client.connect();
 ```
 
 ```js
-//Server
+// A server
 var server = new Socket("0.0.0.0", 8005);
 server.listen();
 ```
@@ -79,7 +74,7 @@ See also: [`HTTPServer`](httpserver.md), [`SocketClientConnection`](socketclient
 binary: boolean
 ```
 
-Whether `onread` is given an `ArrayBuffer` instead of a string.
+If true, `onread` receives an `ArrayBuffer` instead of a string.
 
 ```js
 var socket = new Socket("0.0.0.0", 8001).listen()
@@ -95,13 +90,13 @@ socket.onread = function(clientSocket, data) {
 encoding: string
 ```
 
-How the bytes received become a string: `"utf8"`, or anything else for one character per byte.
+The encoding used to convert received bytes to a string: `"utf8"`, or any other value for one character per byte.
 
 ```js
 var socket = new Socket("127.0.0.1", 6667).connect();
 socket.binary = false;
 socket.encoding = 'utf8';
-// if the server sends something like :
+// UTF-8 text sent by the server is decoded
 socket.onread = function(data) {
     console.log("=>", data);
 }
@@ -113,7 +108,7 @@ socket.onread = function(data) {
 readline: boolean | number
 ```
 
-`true`: `onread` is called once per line. A number: that byte ends the lines.
+With `true`, `onread` is called once per line. With a number, lines end with that byte instead of a line feed.
 
 ```js
 var socket = new Socket("irc.libera.chat", 6667).connect();
@@ -122,9 +117,9 @@ socket.onconnect = function() {
     this.write("NICK foo\n");
     this.write("USER A A A A\n");
 }
-// if the server sends something like :
-// HELLO\nPING 123\nFOOBAR, the "onread" callback is called twice (once with HELLO and once with PING).
-// The remaining data (FOOBAR) is held in memory until a "\n" is encountered.
+// If the server sends HELLO\nPING 123\nFOOBAR, onread is called twice:
+// with "HELLO", then with "PING 123".
+// The rest (FOOBAR) is kept in memory until a "\n" arrives.
 socket.onread = function(data) {
     console.log("=>", data);
 }
@@ -136,7 +131,7 @@ socket.onread = function(data) {
 timeout: number
 ```
 
-How long the connection can be silent before it's checked (TCP keep-alive), in seconds. 0 for never.
+The time a connection can stay silent before it's checked with TCP keep-alive, in seconds. 0 disables the check.
 
 ## Methods
 
@@ -146,13 +141,11 @@ How long the connection can be silent before it's checked (TCP keep-alive), in s
 connect(protocol?: "tcp" | "ssl" | "udp" | "tcp-lz4", localPort?: number, options?: { rejectUnauthorized?: boolean }): Socket
 ```
 
-Starts a client.
+Connects to the host and port passed to the constructor, as a client.
 
-Connect the socket to the tuple host and port that were specified in the constructor.
-
-- `protocol`: `"ssl"` is TLS. Default: `tcp`
-- `localPort`: Local port to use
-- `options`: `rejectUnauthorized: false` accepts an invalid certificate, for tests
+- `protocol`: The protocol, where `"ssl"` is TLS. Default: `tcp`
+- `localPort`: The local port to use
+- `options`: `rejectUnauthorized: false` accepts an invalid certificate, for tests only
 - Returns: the socket, for chaining
 
 ```js
@@ -171,7 +164,7 @@ See also: [`SocketClientConnection.disconnect()`](socketclientconnection.md#disc
 disconnect(): void
 ```
 
-Close the socket, once what was written is sent. For a server: stop listening.
+Closes the socket, once the data already written is sent. A server stops listening.
 
 See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 
@@ -181,11 +174,9 @@ See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 listen(protocol?: "tcp" | "udp" | "tcp-lz4"): Socket
 ```
 
-Starts a server.
+Listens on the host and port passed to the constructor, as a server.
 
-The server will listen to the host and port that were specified in the constructor.
-
-- `protocol`: Default: `tcp`. There is no TLS server: `"ssl"` throws
+- `protocol`: The protocol. TLS servers aren't supported: `"ssl"` throws. Default: `tcp`
 - Returns: the socket, for chaining
 
 ```js
@@ -205,10 +196,10 @@ See also: [`SocketClientConnection.disconnect()`](socketclientconnection.md#disc
 sendTo(ip: string, port: number, data: string | ArrayBuffer): void
 ```
 
-Send data from a socket server to a client via udp.
+Sends data to a client over UDP, from a listening socket.
 
-- `ip`: The Ip to send to
-- `port`: Portnumber
+- `ip`: The IP address to send to
+- `port`: The port to send to
 - `data`: The data to send
 
 ```js
@@ -227,10 +218,10 @@ See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 write(data: string | ArrayBuffer): number
 ```
 
-Write data. When the system buffer is full, the rest waits in memory: on a client socket, wait for `ondrain` before writing more.
+Sends data. When the system buffer is full, the rest waits in memory. On a client socket, wait for `ondrain` before writing more.
 
-- `data`: Data to send
-- Returns: 0 when the data was sent, a positive number when some of it had to be queued, -1 when the socket isn't connected
+- `data`: The data to send
+- Returns: 0 if the data was sent, a positive number if some of it had to be queued, or -1 if the socket isn't connected
 
 See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 
@@ -242,7 +233,7 @@ See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 onaccept = (clientSocket: SocketClientConnection) => void
 ```
 
-Function to execute on a server when a client connects.
+Called on a server when a client connects.
 
 ```js
 var socket = new Socket("0.0.0.0", 8003).listen();
@@ -257,7 +248,7 @@ socket.onaccept = function(clientSocket) {
 onconnect = () => void
 ```
 
-Function to execute on a socket if client called connect and the connection has been established correctly.
+Called on a client when the connection is established.
 
 ```js
 var socket = new Socket("irc.libera.chat", 6667).connect();
@@ -273,7 +264,7 @@ socket.onconnect = function() {
 ondisconnect = (client?: SocketClientConnection) => void
 ```
 
-Function to execute on a socket upon the disconnect event. A server gets the client that left; a client socket gets no argument.
+Called when a connection is closed. A server receives the client that disconnected. A client socket receives no argument.
 
 ### ondrain
 
@@ -281,9 +272,7 @@ Function to execute on a socket upon the disconnect event. A server gets the cli
 ondrain = () => void
 ```
 
-Function to execute on a socket if it has been drained.
-
-That is: after a `Socket.write` call, when everything was written, and the socket is ready for writing again.
+Called on a client socket when all the data queued by `Socket.write` has been sent. The socket is then ready for more.
 
 ### onmessage
 
@@ -291,7 +280,7 @@ That is: after a `Socket.write` call, when everything was written, and the socke
 onmessage = (data: string | ArrayBuffer, from: { ip: string, port: number }) => void
 ```
 
-Function to execute when a message is available on a 'udp' socket.
+Called when a message arrives on a 'udp' socket.
 
 ```js
 var socket = new Socket("0.0.0.0", 8004).listen("udp");
@@ -308,4 +297,4 @@ onread = (data: string | ArrayBuffer) => void                                   
 onread = (client: SocketClientConnection, data: string | ArrayBuffer) => void   // a server
 ```
 
-Function to execute on a socket upon the read event.
+Called when data is received.

@@ -4,9 +4,9 @@ title: With the display tree
 
 # With the display tree
 
-A display tree is a tree of elements and texts, styled by CSS. nidium makes the canvases, the boxes, the texts
-and the layout from it, and draws it again when something changes. You describe what there is; the mouse is
-still yours.
+A display tree is a tree of elements and texts, styled by CSS. nidium makes the canvases, the boxes, the texts and
+the layout from it, and draws it again when something changes. You describe the interface, and still handle the
+mouse yourself.
 
 The NML file of each step loads `main.js`: [Running the examples](three-ways.md#running-the-examples).
 
@@ -18,7 +18,7 @@ A white card with two lines of text, in the middle of the window.
 // A display tree, shown in the canvas that fills the window
 const tree = new DisplayTree(document.canvas);
 
-// Its stylesheet: the names are the ones of our elements
+// Its stylesheet: it uses the names of our elements
 tree.addSheet(`
     page { display: flex; height: 100%; justify-content: center; align-items: center;
            background: #f2f2f7; font-family: "Helvetica Neue" }
@@ -40,16 +40,16 @@ page.appendChild(card);
 tree.root.appendChild(page);
 ```
 
-- `new DisplayTree(document.canvas)` shows a tree in the canvas that fills the window. `tree.root` is where its
-  elements go.
+- `new DisplayTree(document.canvas)` shows a tree in the canvas that fills the window. Add its elements to
+  `tree.root`.
 - The elements have the names you give them (`page`, `card`): the stylesheet uses the same names. They are
   inline by default, as in CSS: `display: block` or `flex` makes them boxes.
 - `createElement()` and `createText()` make the nodes, `appendChild()` puts them together, as in the DOM.
 
 ## 2. A layout
 
-A bar on top, a sidebar, and a content area that takes what is left. Resize the window: the sidebar keeps its
-width.
+A bar on top, a sidebar, and a content area that takes the remaining space. Resize the window: the sidebar keeps
+its width.
 
 ```js
 const tree = new DisplayTree(document.canvas);
@@ -80,13 +80,13 @@ tree.root.appendChild(
             el("content", "Content"))));
 ```
 
-- The layout is the CSS of the stylesheet: `flex-direction`, `flex-grow`, `width`, `padding`.
-- `el()` is a small function of ours that makes an element with what it has. The tree then reads as the
-  interface it shows.
+- The layout comes from the CSS in the stylesheet: `flex-direction`, `flex-grow`, `width`, `padding`.
+- `el()` is a small function of the example that makes an element with its children. The code then has the same
+  structure as the interface.
 
 ## 3. A list
 
-Fifty rows that scroll, and a row that is selected when it's clicked.
+Fifty rows that scroll. Clicking a row selects it.
 
 ```js
 const tree = new DisplayTree(document.canvas);
@@ -128,13 +128,13 @@ document.canvas.addEventListener("mouseup", (e) => {
 ```
 
 - `overflow-y: auto` makes the list scroll, with the wheel and the trackpad.
-- Selecting a row is giving it a class: the stylesheet says what `row.selected` looks like, and the tree
-  draws it at the next frame. The class of the row before is taken away.
-- The mouse goes to the canvas of the window. `tree.nodeAt(x, y)` says which node is under it, and `closest()`
-  finds the row it's in. A click is a `mousedown` and a `mouseup` on the same row.
+- To select a row, give it a class: the stylesheet defines how `row.selected` looks, and the tree draws it at the
+  next frame. The previously selected row loses its class.
+- The window's canvas receives the mouse events. `tree.nodeAt(x, y)` returns the node under the mouse, and
+  `closest()` finds the row it's in. A click is a `mousedown` and a `mouseup` on the same row.
 
 ## What you do yourself at this level
 
-The mouse: finding what is under it, the clicks, `:hover` (`node.setState("hover", true)`). Text fields, the focus
-and the keyboard aren't there. The [DOM](dom.md) has all of that. More on the display tree:
-[The display tree](../graphics/display.md).
+You handle the mouse: finding the node under it, the clicks, `:hover` (`node.setState("hover", true)`). There are
+no text fields, and no focus or keyboard handling. The [DOM](dom.md) has all of that. See [The display
+tree](../graphics/display.md) for more.

@@ -1,11 +1,11 @@
 ---
 title: HTMLImageElement
-description: "A picture: <img>."
+description: "An <img> element, which displays an image."
 ---
 
 # HTMLImageElement
 
-A picture: `<img>`. Its box has the size of the picture, unless CSS or its attributes say another one. `object-fit` and `object-position` say how the picture is placed in it.
+An `<img>` element, which displays an image. Its box has the size of the image, unless CSS or its attributes set another size. `object-fit` and `object-position` control how the image is placed in the box.
 
 ```js
 const photo = new Image();
@@ -21,7 +21,7 @@ photo.onload = () => gallery.append(photo);
 new Image(width?: number, height?: number)
 ```
 
-The same as `document.createElement("img")`, with its size.
+The same as `document.createElement("img")`, with an optional size.
 
 ## Picture
 
@@ -31,7 +31,7 @@ The same as `document.createElement("img")`, with its size.
 src: string
 ```
 
-Its URL: a file of the application, `http:`, `https:` or `data:`. Each URL is loaded once, and shared by what shows it.
+The URL of the image: a file of the application, `http:`, `https:` or `data:`. Each URL is loaded once, and shared by everything that shows it.
 
 ### decode()
 
@@ -39,7 +39,7 @@ Its URL: a file of the application, `http:`, `https:` or `data:`. Each URL is lo
 decode(): Promise<void>
 ```
 
-Resolved once the picture is loaded, rejected when it can't be.
+Returns a promise resolved once the image is loaded, and rejected if it can't be loaded.
 
 ### complete
 
@@ -47,7 +47,7 @@ Resolved once the picture is loaded, rejected when it can't be.
 readonly complete: boolean
 ```
 
-True when nothing is being loaded.
+True if nothing is being loaded.
 
 ### naturalWidth
 
@@ -56,7 +56,7 @@ readonly naturalWidth: number
 readonly naturalHeight: number
 ```
 
-The size of the picture, 0 until it's loaded.
+The size of the image, 0 until it's loaded.
 
 ### width
 
@@ -65,7 +65,7 @@ width: number
 height: number
 ```
 
-Its attributes, or the size of the picture without them. Not the size of its box.
+The values of the attributes, or the size of the image without them. This isn't the size of the box.
 
 ### currentSrc
 
@@ -73,7 +73,7 @@ Its attributes, or the size of the picture without them. Not the size of its box
 readonly currentSrc: string
 ```
 
-The URL that is displayed.
+The URL of the displayed image.
 
 ### alt
 
@@ -81,7 +81,7 @@ The URL that is displayed.
 alt: string
 ```
 
-Its description. Not shown when the picture is missing.
+The description of the image. It isn't shown when the image is missing.
 
 ## Attributes without effect
 
@@ -108,4 +108,4 @@ Kept as attributes: only `src` is read, and it's loaded at once.
 addEventListener("load" | "error", (event: Event) => void)
 ```
 
-The picture is loaded, or can't be (`error`).
+Fired when the image is loaded, or can't be loaded (`error`).

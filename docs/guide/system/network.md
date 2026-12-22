@@ -4,10 +4,9 @@ title: Network
 
 # Network
 
-What an application uses to talk to the network: raw TCP and UDP sockets (`Socket`), an HTTP client (`HTTP`),
-an HTTP server (`HTTPServer`), a WebSocket client and server, and how TLS and DNS behave. All of them are
-globals, driven by the event loop: nothing
-blocks, every result comes back in a callback or an event.
+This page covers the network APIs: raw TCP and UDP sockets (`Socket`), an HTTP client (`HTTP`), an HTTP server
+(`HTTPServer`), a WebSocket client and server, and how TLS and DNS behave. All of them are globals, driven by the
+event loop: nothing blocks, and every result arrives in a callback or an event.
 
 - [Overview](#overview)
 - [Socket: TCP and UDP](#socket-tcp-and-udp)
@@ -25,21 +24,20 @@ blocks, every result comes back in a callback or an event.
 | Need | Use |
 |---|---|
 | Fetch a URL, as in a browser | [`fetch(url, init)`](../../api/globals.md#fetch) |
-| Fetch a URL with progress events, or a body converted from its type | `new HTTP(url, options, callback)` |
+| Fetch a URL with progress events, or a body converted according to its type | `new HTTP(url, options, callback)` |
 | Read a whole file over HTTP, or stream it by packets | `File.read("https://...")`, `new Stream("https://...")` (see [Files and storage](files.md)) |
 | Serve HTTP | `new HTTPServer(ip, port)` |
 | A WebSocket connection | `new WebSocket("ws://..." or "wss://...")` |
 | Accept WebSocket connections | `new WebSocketServer("ws://ip:port/")` |
 | A raw TCP client or server, UDP | `new Socket(host, port)`, then `connect()` or `listen()` |
 
-There is no same-origin policy and no CORS: an application can connect to any host and port, and listen on any
-port the system lets it have. `fetch()` is the one of the web, over `HTTP`, without streams; there is no
-`XMLHttpRequest` (see [Coming from the browser](../getting-started/from-the-browser.md)).
+There is no same-origin policy and no CORS: an application can connect to any host and port, and listen on any port
+the system allows. `fetch()` works as on the web, except that it has no streams. There is no `XMLHttpRequest` (see
+[Coming from the browser](../getting-started/from-the-browser.md)).
 
-Objects that wait for the network keep themselves alive: a connected or listening `Socket`, an `HTTP` with a
-request in progress, a `WebSocket` until it's closed and the servers forever (an `HTTPServer` until its
-`stop()`). You don't have to keep a reference
-to them.
+Objects that wait for the network keep themselves alive, so you don't have to keep a reference to them: a connected
+or listening `Socket`, an `HTTP` with a request in progress, a `WebSocket` until it's closed, and the servers
+forever (an `HTTPServer` until its `stop()`).
 
 ## Socket: TCP and UDP
 
@@ -47,7 +45,7 @@ to them.
 new Socket(host, port)
 ```
 
-Creates a socket object; nothing happens until `connect()` or `listen()`. `host` is an IPv4 address or a name
+This creates a socket object; nothing happens until `connect()` or `listen()`. `host` is an IPv4 address or a name
 (resolved with DNS, IPv4 only), `port` a number.
 
 ### Client
@@ -73,10 +71,10 @@ sock.connect();                              // returns the socket
 |---|---|
 | `protocol` | `"tcp"` (the default), `"ssl"` (TLS, see [TLS](#tls)), `"udp"`, `"tcp-lz4"` (both ends must use it, see below) |
 | `localPort` | the local port to bind, 0 for any |
-| `options` | the last argument when it's an object: `{ rejectUnauthorized: false }` disables the verification of the certificate |
+| `options` | the last argument when it's an object: `{ rejectUnauthorized: false }` disables certificate verification |
 
-It throws when the socket can't be created or the resolution fails at once; a connection that fails later (refused,
-unreachable, name not found, certificate refused) calls `ondisconnect` without `onconnect`.
+It throws when the socket can't be created or the resolution fails at once. If the connection fails later (refused,
+unreachable, name not found, certificate refused), `ondisconnect` is called without `onconnect`.
 
 ### Server
 
@@ -94,12 +92,12 @@ server.ondisconnect = (client) => console.log("gone", client.ip);
 ```
 
 `listen([protocol])`: `"tcp"` (default), `"udp"` or `"tcp-lz4"`. It throws "Can't listen on socket" when the port
-is taken. There is no TLS server: `listen("ssl")` throws, as any other protocol does.
+is taken. There is no TLS server: `listen("ssl")` throws, like any other protocol.
 
-The `client` objects are `SocketClientConnection`s: `ip`, `port`, `write(data)`, `disconnect()`,
-`sendFile(path)` (sends a file of the disk, by its system path, without reading it in JS). You can store your own
-properties on them, they are the same object in every callback. The data of all the clients arrives in the
-`onread` of the server, with the options (`binary`, `readline`, `encoding`) of the server.
+The `client` objects are `SocketClientConnection`s, with `ip`, `port`, `write(data)`, `disconnect()` and
+`sendFile(path)` (sends a file on disk, by its system path, without reading it in JS). You can store your own
+properties on them: every callback gets the same object. Data from all the clients arrives in the server's
+`onread`, and follows the server's options (`binary`, `readline`, `encoding`).
 
 ### Properties
 
@@ -107,7 +105,7 @@ properties on them, they are the same object in every callback. The data of all 
 |---|---|---|
 | `binary` | `false` | `onread` gets an `ArrayBuffer` instead of a string |
 | `readline` | `false` | `true`: `onread` is called once per line (`\n`), without the delimiter. A number: that byte is the delimiter (`sock.readline = 0` for NUL-delimited frames). A line longer than 8 KB is dropped |
-| `encoding` | `"ascii"` | how received bytes become a string: `"utf8"`, or anything else for one character per byte (Latin-1). Only the exact name `"utf8"` (any case) decodes UTF-8: `"utf-8"` does not |
+| `encoding` | `"ascii"` | how received bytes are converted to a string: `"utf8"`, or anything else for one character per byte (Latin-1). Only the exact name `"utf8"` (any case) decodes UTF-8: `"utf-8"` does not |
 | `timeout` | `0` | enables TCP keep-alive, with this idle time in seconds before the first probe (TCP only); 0 leaves keep-alive off |
 
 Set them before data arrives (before `connect()`/`listen()` is simplest).
@@ -116,13 +114,13 @@ Set them before data arrives (before `connect()`/`listen()` is simplest).
 
 | | |
 |---|---|
-| `write(data)` | `data` is a string (sent as UTF-8) or an `ArrayBuffer`. Returns `0` when it was sent or gathered for sending, a positive number when it had to be queued in memory (the system buffer is full: wait for `ondrain` before writing more), `-1` when the socket isn't connected (with a warning) |
-| `disconnect()` | closes after what was written is sent |
+| `write(data)` | `data` is a string (sent as UTF-8) or an `ArrayBuffer`. Returns `0` when the data was sent or gathered for sending, a positive number when it had to be queued in memory (the system buffer is full: wait for `ondrain` before writing more), `-1` when the socket isn't connected (with a warning) |
+| `disconnect()` | closes the connection once the written data is sent |
 | `sendTo(ip, port, data)` | UDP only, on a socket that `listen("udp")`ed: sends a datagram. A string is sent as Latin-1 (one byte per character, unlike `write()`): send text as an `ArrayBuffer` from `TextEncoder` |
 | `onconnect()` | client connected |
 | `onread(data)` / `onread(client, data)` | data received (client socket / server socket) |
 | `ondisconnect()` / `ondisconnect(client)` | connection closed, refused or failed |
-| `ondrain()` | client socket only: what was queued has been sent. A server has no event that says a client's queue is empty |
+| `ondrain()` | client socket only: the queued data has been sent. On a server, no event reports that a client's queue is empty |
 | `onaccept(client)` | server: a new connection |
 | `onmessage(data, {ip, port})` | UDP: a datagram arrived |
 
@@ -141,9 +139,9 @@ A UDP "connected" socket sends with `write()` and receives in `onmessage`.
 
 ### LZ4 sockets
 
-`listen("tcp-lz4")` and `connect("tcp-lz4")` compress everything in both directions with LZ4 (a stream format of
-libapenetwork, not a standard): only useful between two nidium processes, for large text-like payloads over a slow
-link. `sendFile()` goes through the compression too.
+`listen("tcp-lz4")` and `connect("tcp-lz4")` compress everything in both directions with LZ4, in a stream format
+specific to libapenetwork. This is only useful between two nidium processes, for large text-like payloads over a
+slow link. `sendFile()` goes through the compression too.
 
 ## HTTP client
 
@@ -151,8 +149,9 @@ link. `sendFile()` goes through the compression too.
 new HTTP(url [, options] [, callback])
 ```
 
-One `HTTP` object is one connection to one server, used for one request at a time. With a callback, the request
-starts at once and the callback gets how it ended; otherwise call `request()`. An invalid URL throws.
+One `HTTP` object is one connection to one server, used for one request at a time. If you pass a callback, the
+request starts at once and the callback gets the response or the error; otherwise call `request()`. An invalid URL
+throws.
 
 ```javascript
 // Short form: GET, callback with the response, or with the error
@@ -178,75 +177,74 @@ h.request({
 });
 ```
 
-The callback gets the `response` event or the `error` one: test `ev.error`.
+The callback gets either the `response` event or the `error` event: test `ev.error`.
 
 ### Options
 
-Given to the constructor (with a callback: they are the ones of the request it starts) or to
-`request(options)`. Each `request()` starts again from the URL of the constructor with the options it's given:
-nothing is kept from the request before, neither its `path` nor the server a redirection led to.
+Pass them to `request(options)`, or to the constructor when you also give it a callback, since that starts a
+request. Each `request()` starts again from the constructor's URL with its own options: nothing is kept from the
+previous request, including its `path` and the server a redirection led to.
 
 | Option | Meaning |
 |---|---|
 | `method` | `"GET"` (default), `"POST"`, `"PUT"`, `"DELETE"`, `"PATCH"`, `"HEAD"`, `"OPTIONS"`, in any case. Anything else throws |
-| `path` | another path and query on the same server, read from the URL: `"/items?page=2"`, `"../other"`. A URL of another server throws |
-| `headers` | an object of header names and values (converted to strings; `null` and `undefined` are skipped). A name or a value that can't be a header (a line feed...) throws. `Content-Length` and `Transfer-Encoding` are ignored: the body says them |
-| `data` | the body: a string (sent as UTF-8), an `ArrayBuffer`, a typed array or a `DataView` (their bytes), or any other object, sent as JSON with `Content-Type: application/json` unless you set one. Makes a GET or a HEAD a POST |
-| `timeout` | milliseconds without anything received before the request fails with the error 1; 15000 by default, 0 for no limit. It's about silence: a response that keeps coming isn't cut |
-| `eval` | `true` by default: the body is converted from its `Content-Type` (see below). `false`: the body is always a string |
+| `path` | another path and query on the same server, resolved against the URL: `"/items?page=2"`, `"../other"`. A URL on another server throws |
+| `headers` | an object of header names and values (converted to strings; `null` and `undefined` are skipped). An invalid header name or value (a line feed...) throws. `Content-Length` and `Transfer-Encoding` are ignored: they are set from the body |
+| `data` | the body: a string (sent as UTF-8), an `ArrayBuffer`, a typed array or a `DataView` (their bytes), or any other object, sent as JSON with `Content-Type: application/json` unless you set one. Turns a GET or a HEAD into a POST |
+| `timeout` | milliseconds without receiving anything before the request fails with the error 1; 15000 by default, 0 for no limit. A slow response isn't cut as long as data keeps arriving |
+| `eval` | `true` by default: the body is converted according to its `Content-Type` (see below). `false`: the body is always a string |
 | `raw` | `true`: the body as an `ArrayBuffer`, whatever its `Content-Type` |
-| `followLocation` | `true` by default: follows the redirections (301, 302, 303, 307, 308) |
-| `maxRedirects` | 8 by default, for each request; more gives the error 6 |
-| `rejectUnauthorized` | `false` disables the verification of the certificate (see [TLS](#tls)) |
+| `followLocation` | `true` by default: follows redirections (301, 302, 303, 307, 308) |
+| `maxRedirects` | 8 by default, for each request; more than that fails with the error 6 |
+| `rejectUnauthorized` | `false` disables certificate verification (see [TLS](#tls)) |
 
-The request has the headers `User-Agent`, `Accept-Charset: UTF-8`, `Accept` and `Host`; yours are added, or
-replace them. A POST, a PUT or a PATCH without body says `Content-Length: 0`. Credentials in the URL
-(`http://user:password@host/`) are sent as `Authorization: Basic`. There is no cookie jar: set `Cookie`
-yourself.
+nidium sends the headers `User-Agent`, `Accept-Charset: UTF-8`, `Accept` and `Host`; yours are added, or replace
+them. A POST, PUT or PATCH without a body sends `Content-Length: 0`. Credentials in the URL
+(`http://user:password@host/`) are sent as `Authorization: Basic`. There is no cookie jar: set `Cookie` yourself.
 
-Redirections: the `Location` can be relative. A 303, and a 301 or a 302 that answers a POST, are followed with
-a GET without body, as browsers do; 307 and 308 keep the method and the body. To another host, port or scheme,
-`Authorization`, `Cookie` and a `Host` you set aren't sent. The response of a redirection that is followed isn't given to the
-application (no `headers` nor `progress` event for it).
+In a redirection, the `Location` can be relative. A 303, and a 301 or a 302 in response to a POST, are followed
+with a GET without a body, as browsers do; 307 and 308 keep the method and the body. `Authorization`, `Cookie` and
+a `Host` you set aren't sent to another host, port or scheme. You don't get the response of a redirection that is
+followed (it fires no `headers` or `progress` event).
 
 ### Events
 
 | Event | Fields |
 |---|---|
-| `headers` | `statusCode`, `headers` (names in lower case; a header sent several times has its values joined with `", "`; the trailers of a chunked body aren't there) |
-| `progress` | `read` (bytes so far), `total` (`Content-Length`, 0 without it), `type` (`"string"` or `"binary"`), `data` (the new part: a string, cut between two characters, or an `ArrayBuffer`) |
+| `headers` | `statusCode`, `headers` (names in lower case; the values of a header sent several times are joined with `", "`; the trailers of a chunked body aren't included) |
+| `progress` | `read` (bytes so far), `total` (`Content-Length`, 0 without it), `type` (`"string"` or `"binary"`), `data` (the new part: a string, never cut inside a character, or an `ArrayBuffer`) |
 | `response` | `statusCode`, `statusText`, `headers`, `type`, `data`, `url` and `redirected` |
 | `error` | `errorCode`, `error` (a description) |
 
-A status of 404 or 500 is a `response`, not an `error`. Interim responses (`100 Continue`, `103 Early Hints`)
-are skipped. The error codes: 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or
-closed before the end of the response), 4 socket error (the name can't be resolved...), 6 too many
-redirections, 7 invalid certificate (the description says why, e.g. "self-signed certificate").
+A status of 404 or 500 is a `response`, not an `error`. Interim responses (`100 Continue`, `103 Early Hints`) are
+skipped. The error codes are 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or
+closed before the end of the response), 4 socket error (the name can't be resolved...), 6 too many redirections, 7
+invalid certificate (the description contains the reason, e.g. "self-signed certificate").
 
-`type` and `data` of the response, with `eval: true` (the default), from the `Content-Type`:
+With `eval: true` (the default), the `type` and `data` of the response depend on the `Content-Type`:
 
 | Content-Type | `type` | `data` |
 |---|---|---|
 | `text/*`, `application/javascript`, `application/xml`, `*/*+xml`, `application/x-www-form-urlencoded` | `"string"` | the body as text |
-| `application/json`, `*/*+json` | `"json"` | the parsed value. A body that isn't JSON is given as it is: `"string"` |
+| `application/json`, `*/*+json` | `"json"` | the parsed value. A body that isn't valid JSON is returned as is, with the type `"string"` |
 | `image/png`, `image/jpeg`, `image/webp`, `image/gif` | `"image"` | an `Image` (`"binary"` when it can't be decoded) |
 | anything else, or none | `"binary"` | an `ArrayBuffer` |
 
-Text is UTF-8 (what isn't becomes U+FFFD) unless the `Content-Type` says `charset=iso-8859-1` (or `latin1`,
-`windows-1252`, `us-ascii`): one byte per character then. A response without body (a HEAD, a 204) has `null`
-as `data` and as `type`.
+Text is decoded as UTF-8 (invalid bytes become U+FFFD), or as one byte per character if the `Content-Type` contains
+`charset=iso-8859-1` (or `latin1`, `windows-1252`, `us-ascii`). For a response without a body (a HEAD, a 204),
+`data` and `type` are `null`.
 
 ### Methods
 
-- `request([options] [, callback])`: starts a request. Throws "A request is already pending." if one is
-  running, and changes nothing of it: create one `HTTP` per concurrent request. A request can be started from
-  the `response` or the `error` listener of the one before.
+- `request([options] [, callback])`: starts a request. If one is already running, it throws "A request is already
+  pending." and the running request isn't affected: create one `HTTP` per concurrent request. You can start a
+  request from the `response` or `error` listener of the previous one.
 - `stop()`: aborts the request and closes the connection. No event follows.
 
 The connection is kept open after a response (keep-alive) and reused by the next `request()` of the same object
-when it goes to the same server. A kept connection the server closed meanwhile is replaced without an error.
-The whole body is kept in memory until the `response` event (2 GB at most). Bodies aren't decompressed: no
-`Accept-Encoding` is sent.
+when it goes to the same server. If the server closed it in the meantime, it's replaced without an error. The whole
+body is kept in memory until the `response` event (2 GB at most). Bodies aren't decompressed: no `Accept-Encoding`
+is sent.
 
 ## HTTPServer
 
@@ -254,8 +252,8 @@ The whole body is kept in memory until the `response` event (2 GB at most). Bodi
 new HTTPServer(ip, port [, options])
 ```
 
-Listens at once; throws "HTTPServer() couldn't listen on <port>" when the port is taken. The IP comes first:
-`"0.0.0.0"` for every interface, `"127.0.0.1"` for local connections only.
+The server listens at once, and the constructor throws "HTTPServer() couldn't listen on <port>" when the port is
+taken. The IP comes first: `"0.0.0.0"` for every interface, `"127.0.0.1"` for local connections only.
 
 ```javascript
 const server = new HTTPServer("127.0.0.1", 8080);
@@ -278,57 +276,58 @@ server.onrequest = (req, res) => {
 |---|---|
 | `reusePort` | sets `SO_REUSEPORT`, so that several processes can listen on the same port. On Linux the kernel spreads the connections over them; on macOS one process gets them all |
 | `binary` | `true`: `req.data` is an `ArrayBuffer` instead of a string |
-| `maxBodySize` | the biggest body of a request, in bytes: 64 MB by default. Bigger is answered 413 |
+| `maxBodySize` | the maximum size of a request body, in bytes: 64 MB by default. Larger bodies are answered with 413 |
 | `timeout` | milliseconds a client can stay silent (between two requests, or in the middle of one) before its connection is closed: 10000 by default, 0 for no limit |
 
-`server.stop()` stops listening and closes the connections; the port is free again. A server that listens is
-kept alive, whether a script refers to it or not.
+`server.stop()` stops listening and closes the connections; the port is free again. A listening server stays alive,
+even if no script refers to it.
 
 ### The request
 
-A plain object: `method` (`"GET"`, `"POST"`, `"PUT"`, `"DELETE"`, `"PATCH"`, `"HEAD"`, `"OPTIONS"`...), `url`
-(path and query, not decoded), `headers` (names in lower case; a header sent several times has its values
-joined with `", "`), `client` (the connection, with its `ip`), and `data`: the body, when the request has one
-or is a POST, a PUT or a PATCH (`""` when empty), as a UTF-8 string (replacement characters for what isn't) or
-an `ArrayBuffer` with the `binary` option.
+The request is a plain object: `method` (`"GET"`, `"POST"`, `"PUT"`, `"DELETE"`, `"PATCH"`, `"HEAD"`,
+`"OPTIONS"`...), `url` (path and query, not decoded), `headers` (names in lower case; the values of a header sent
+several times are joined with `", "`), `client` (the connection, with its `ip`), and `data`: the body, when the
+request has one or is a POST, a PUT or a PATCH (`""` when empty), as a UTF-8 string (invalid bytes become
+replacement characters) or an `ArrayBuffer` with the `binary` option.
 
-`onrequest` is called once the whole request is received. Without `onrequest` the answer is a 404; when it
-throws, a 500 (the exception is reported as any other). The requests of a connection are answered one at a
-time: the next one a client sent ahead is given to `onrequest` once the response of the one before is ended.
+`onrequest` is called once the whole request is received. Without `onrequest` the response is a 404; when it
+throws, a 500 (the exception is reported like any other). Requests on the same connection are answered one at a
+time: if a client sends the next one early, `onrequest` gets it once the previous response has ended.
 
-What isn't a valid request never reaches `onrequest`: it's answered 400 (not HTTP), 431 (more than 64 KB of
-headers, or more than 512 of them), 413 (the body is too big), 405 (`CONNECT`: this isn't a proxy) or 417 (an
-`Expect` that isn't `100-continue`, which is answered `100 Continue`), and the connection is closed. A request
-for another protocol (`Upgrade: h2c`) is handled as a plain request. The trailers of a chunked body are read
-and dropped: they aren't in `headers`.
+Invalid requests never reach `onrequest`. nidium answers them itself, then closes the connection: 400 (not HTTP),
+431 (more than 64 KB of headers, or more than 512 of them), 413 (the body is too big), 405 (`CONNECT`: this isn't a
+proxy) or 417 (an `Expect` other than `100-continue`, which is answered `100 Continue`). A request for another
+protocol (`Upgrade: h2c`) is handled as a plain request. The trailers of a chunked body are read and dropped: they
+aren't in `headers`.
 
-A client that asks without reading what it's answered isn't served further: once it has more than 1 MB to read,
-its next requests wait until it did, and it's closed when 1 MB of them wait.
+If a client keeps sending requests without reading the responses, nidium stops serving it: once 1 MB of responses
+is waiting, its next requests are held back, and the connection is closed when 1 MB of requests has piled up.
 
 ### The response
 
 | Method | |
 |---|---|
-| `setHeader(name, value)` | sets a header of the response; an array of values sends it once per value (`Set-Cookie`) |
+| `setHeader(name, value)` | sets a response header; an array of values sends it once per value (`Set-Cookie`) |
 | `writeHead(status [, headers])` | sets the status (100 to 999) and headers. Values are converted to strings, an array sends the header once per value. They are sent with the first `write()`, with `end()`, or when `onrequest` returns, whichever comes first |
-| `write(data)` | a part of the body: a string (UTF-8), an `ArrayBuffer` or a typed array. The response is then sent in chunks (`Transfer-Encoding: chunked`), unless you set its `Content-Length` |
-| `end([data])` | finishes the response. When nothing of the body was sent yet, the response is one message with its `Content-Length` |
+| `write(data)` | sends a part of the body: a string (UTF-8), an `ArrayBuffer` or a typed array. The response is then sent in chunks (`Transfer-Encoding: chunked`), unless you set its `Content-Length` |
+| `end([data])` | finishes the response. If no part of the body was sent yet, the response is one message with its `Content-Length` |
 
-All four return `true`, or `false` when it's too late: the headers are sent (`setHeader()`, `writeHead()`),
-the response is ended, or the client is gone. Nothing is written then. A header that can't be one (a line feed
-in its value...) throws.
+All four return `true`, or `false` when it's too late: the headers are sent (`setHeader()`, `writeHead()`), the
+response is ended, or the client is gone. In that case nothing is written. An invalid header (a line feed in its
+value...) throws.
 
-`res.onclose = (res) => { ... }` is called when the client leaves before the response is ended: the place to
-stop what was producing it (a timer, a stream).
+`res.onclose = (res) => { ... }` is called when the client leaves before the response is ended. Use it to stop
+whatever was producing the response (a timer, a stream).
 
-The response always has `Server`, `Date`, and `Content-Length` or `Transfer-Encoding`. A `Content-Length` you
-set is kept (digits only) and is then the length in bytes of what is sent: what is written past it is dropped,
-and the connection closed after a body that isn't the one announced. Nothing sets `Content-Type` for you. The answer to a HEAD has the headers of the body and no
-body, whatever is written; a 204 and a 304 have none either. An HTTP/1.0 client gets no chunks: a body written
-in parts ends with the connection.
+The response always has `Server`, `Date`, and `Content-Length` or `Transfer-Encoding`. If you set a
+`Content-Length` (digits only), it's kept and is then the length of the body in bytes: anything you write beyond
+that length is dropped. If the body turns out shorter or longer than announced, the connection is closed. nidium
+never sets `Content-Type` for you. The response to a HEAD has the headers of the body but no body, whatever you
+write; a 204 and a 304 have no body either. An HTTP/1.0 client gets no chunks: closing the connection marks the end
+of a body written in parts.
 
-The connections are kept alive unless the client asks otherwise (`Connection: close`, HTTP/1.0). The `timeout`
-is about the client: it doesn't run while `onrequest` prepares its answer, however long it takes.
+Connections are kept alive unless the client asks otherwise (`Connection: close`, HTTP/1.0). The `timeout` only
+applies to the client: it doesn't run while `onrequest` prepares its response, however long it takes.
 
 There is no TLS (HTTPS) server: put a reverse proxy in front for HTTPS.
 
@@ -338,10 +337,10 @@ There is no TLS (HTTPS) server: put a reverse proxy in front for HTTPS.
 new WebSocket(url [, protocol] [, options])
 ```
 
-`url` is `ws://host[:port]/path` or `wss://...` (TLS). `protocol` is accepted and ignored (no subprotocol is
-sent). `options`: `{ rejectUnauthorized: false }`, and `headers`, an object of headers sent with the handshake
-(`{ Authorization: "Bearer ..." }`; `null` and `undefined` are skipped). One that can't be a header throws, and so
-does one the handshake is made of (`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`).
+`url` is `ws://host[:port]/path` or `wss://...` (TLS). `protocol` is accepted and ignored (no subprotocol is sent).
+`options` can contain `rejectUnauthorized: false`, and `headers`, an object of headers sent with the handshake
+(`{ Authorization: "Bearer ..." }`; `null` and `undefined` are skipped). An invalid header throws, and so does a
+header that belongs to the handshake itself (`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`).
 
 ```javascript
 const ws = new WebSocket("wss://echo.example.org/socket");
@@ -357,10 +356,10 @@ ws.onclose = () => console.log("closed");
 | `ping()` | sends a ping frame |
 | `onopen()`, `onmessage(ev)`, `onclose()` | handlers (properties only, no `addEventListener`) |
 
-This is not the WebSocket of the browsers: no `readyState`, no `onerror` (a refused connection or certificate
-calls `onclose` without `onopen`), no close code or reason, no `bufferedAmount`, no `binaryType` (binary frames
-are always `ArrayBuffer`s). **`send()` before `onopen` drops the message silently**: send from `onopen` on.
-A typed array throws: send its `buffer`.
+This API differs from the browser `WebSocket`: it has no `readyState`, no `onerror` (a refused connection or
+certificate calls `onclose` without `onopen`), no close code or reason, no `bufferedAmount`, no `binaryType`
+(binary frames are always `ArrayBuffer`s). **`send()` before `onopen` drops the message silently**, so wait for
+`onopen` before you send. A typed array throws: send its `buffer`.
 
 ## WebSocketServer
 
@@ -378,69 +377,70 @@ wss.onmessage = (client, ev) => {                // a chat: send to everybody
 wss.onclose = (client) => clients.delete(client);   // client.send() now returns -1
 ```
 
-The URL gives the address and the port; its path is ignored (a client can connect with any path). `wss://` is
-accepted but the server still speaks plain WebSocket: there is no TLS server. Throws when it can't bind.
+The URL sets the address and the port; its path is ignored (a client can connect with any path). `wss://` is
+accepted but the server still speaks plain WebSocket: there is no TLS server. The constructor throws when it can't
+bind.
 
 The `client` objects (`WebSocketClientConnection`) have `send(data)` (string or `ArrayBuffer`; returns 0, or -1
-once the connection is closed) and `close()`. They have no `ip`. Keep your own set of clients: add in `onopen`,
-remove in `onclose`.
+once the connection is closed) and `close()`. They have no `ip`. Keep your own set of clients: add them in
+`onopen`, remove them in `onclose`.
 
 ## TLS
 
 The clients (`HTTP` with `https://`, `WebSocket` with `wss://`, `Socket.connect("ssl")`, and everything that reads
-`https://` URLs: `File.read()`, `Stream`, images) verify the certificate of the server and its name:
+`https://` URLs: `File.read()`, `Stream`, images) verify the server's certificate and its name:
 
-- The authorities are the ones of the system, or the file named by the `SSL_CERT_FILE` environment variable.
-- A refused certificate is the `error` event 7 for `HTTP` (with the reason), `onclose` without `onopen` for a
-  `WebSocket`, `ondisconnect` without `onconnect` for a `Socket` (the reason is logged).
+- The trusted authorities are the system's, or those in the file named by the `SSL_CERT_FILE` environment variable.
+- A refused certificate fires the `error` event with code 7 for `HTTP` (with the reason), `onclose` without
+  `onopen` for a `WebSocket`, `ondisconnect` without `onconnect` for a `Socket` (the reason is logged).
 - `rejectUnauthorized: false` in the options of a connection disables the verification, for a server with a
-  self-signed certificate (a local test server). A connection that wasn't verified is never reused for a request
-  that wants verification.
-- TLS 1.3 offers a post-quantum key share (X25519MLKEM768), which makes the first message over 1 KB: a few old
-  servers or middleboxes reset such connections, which gives "Disconnected" (error 3), not a certificate error.
-- There is no TLS on the server side (no HTTPS server, no `wss://` server, no `listen("ssl")`), and no client
-  certificates.
+  self-signed certificate (a local test server). An unverified connection is never reused for a request that
+  requires verification.
+- TLS 1.3 offers a post-quantum key share (X25519MLKEM768), which makes the first message over 1 KB. A few old
+  servers or middleboxes reset such connections, and you get "Disconnected" (error 3) instead of a certificate
+  error.
+- There is no TLS on the server side (no HTTPS server, no `wss://` server, no `listen("ssl")`), and client
+  certificates aren't supported.
 
 ## DNS
 
 Names are resolved asynchronously, **IPv4 only**: a host with only an IPv6 address can't be reached, and IPv6
-literals aren't accepted. On macOS and iOS, the system resolves them, as for the other applications (a VPN,
-encrypted DNS, `/etc/hosts`, `.local` names); on Linux, c-ares asks the servers of `/etc/resolv.conf`, and an
+literals aren't accepted. On macOS and iOS, the system resolves them, as for other applications (a VPN, encrypted
+DNS, `/etc/hosts`, `.local` names). On Linux, c-ares queries the servers listed in `/etc/resolv.conf`, and an
 unreachable server ends with an error after about 10 seconds.
 
 ## Performance
 
-- Sockets have `TCP_NODELAY` (no Nagle delay): each write goes out at once. What a callback of a socket
-  (`onconnect`, `onread`, `onaccept`) writes is gathered and sent as one packet (one TLS record), up to 64 KB:
-  several `write()` calls in a callback cost one packet. Writes made from a timer or another object's callback are
-  sent one by one: build the message, then write it once.
-- `HTTPServer`: a response ended in the handler (`writeHead()` then `end(body)`, or `end(body)` alone) is one
-  write, headers and body. One written in parts is a chunk per `write()`: a few large ones rather than many
-  small ones.
-- One `HTTP` object reuses its connection (keep-alive): for many requests to the same server, run them one after
-  the other on the same object (in the `response` event) rather than creating a new object each time, which costs
-  a new TCP (and TLS) handshake. For parallel requests, keep a small pool of objects.
+- Sockets have `TCP_NODELAY` (no Nagle delay): each write goes out at once. Writes made inside a socket callback
+  (`onconnect`, `onread`, `onaccept`) are gathered and sent as one packet (one TLS record), up to 64 KB, so several
+  `write()` calls in a callback cost one packet. Writes made from a timer or another object's callback are sent one
+  by one: build the message, then write it once.
+- `HTTPServer`: a response ended in the handler (`writeHead()` then `end(body)`, or `end(body)` alone) is sent in
+  one write, headers and body. A response written in parts sends one chunk per `write()`, so prefer a few large
+  parts to many small ones.
+- An `HTTP` object reuses its connection (keep-alive). For many requests to the same server, run them one after the
+  other on the same object (in the `response` event): a new object each time costs a new TCP (and TLS) handshake.
+  For parallel requests, keep a small pool of objects.
 - `HTTP` keeps the whole body in memory and converts it at the end (UTF-8 decoding, JSON parsing). For large
-  downloads read the `progress` chunks, or use a `Stream` (see [Files and storage](files.md)), which reads by packets and
-  discards what was read.
+  downloads read the `progress` chunks, or use a `Stream` (see [Files and storage](files.md)), which reads by
+  packets and discards the data it has read.
 - `binary = true` on a socket avoids decoding bytes to a string; `readline` splits in native code.
-- The loop sleeps when nothing happens: an idle server uses no CPU, and data is delivered as soon as it arrives
-  (no polling).
+- The loop sleeps when nothing happens: an idle server uses no CPU, and data is delivered as soon as it arrives (no
+  polling).
 
 ## Pitfalls
 
 - With the default `eval: true`, a response whose `Content-Type` isn't text, JSON or XML arrives as an
-  `ArrayBuffer`, including the responses without `Content-Type` (which is what `HTTPServer` sends unless you
-  set it).
+  `ArrayBuffer`. This includes responses without a `Content-Type`, which is what `HTTPServer` sends unless you set
+  it.
 - `HTTP`: the callback of the short form gets the errors too (`ev.error`), and `ev.data` is `null` when the
   response has no body.
-- `HTTPServer`: a response nobody ends keeps its connection, and the requests that wait behind it, forever:
-  end it on every path of the handler (`res.onclose` tells when the client left).
-- The server-side objects come first in the server callbacks: `server.onread(client, data)`,
-  `wss.onmessage(client, ev)`.
-- Socket `encoding` must be `"utf8"` to decode UTF-8; the default decodes one byte per character. `write()` of a
-  string always sends UTF-8, and stops at the first NUL character: send binary data as an `ArrayBuffer`.
-- `WebSocket.send()` before `onopen` is lost. The client has no `readyState` nor `onerror`.
+- `HTTPServer`: a response that is never ended keeps its connection, and the requests waiting behind it, forever.
+  End it on every path of the handler (`res.onclose` is called if the client leaves first).
+- In server callbacks, the client comes first: `server.onread(client, data)`, `wss.onmessage(client, ev)`.
+- Socket `encoding` must be `"utf8"` to decode UTF-8; the default decodes one byte per character. `write()` always
+  sends a string as UTF-8, and stops at the first NUL character: send binary data as an `ArrayBuffer`.
+- Messages sent with `WebSocket.send()` before `onopen` are lost. The client has no `readyState` or `onerror`.
 - No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no compressed bodies (gzip).
 - `connect("unix")` exists in the code (the host is the path of the socket) but didn't connect in a test: don't
   rely on it.

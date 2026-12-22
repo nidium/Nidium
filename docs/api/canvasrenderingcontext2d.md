@@ -1,12 +1,12 @@
 ---
 title: CanvasRenderingContext2D
-description: "Draws on a canvas, as the 2D context of the web does, with additions: fragment shaders, round corners, the shadows and the borders of CSS, paragraphs"
+description: "Draws on a canvas, like the standard 2D context, with additions: fragment shaders, rounded corners, CSS shadows and borders, paragraphs"
 group: Canvas
 ---
 
 # CanvasRenderingContext2D
 
-Draws on a canvas, as the 2D context of the web does, with additions: fragment shaders, round corners, the shadows and the borders of CSS, paragraphs.
+Draws on a canvas, like the standard 2D context, with additions: fragment shaders, rounded corners, CSS shadows and borders, paragraphs.
 
 ## Properties
 
@@ -16,9 +16,9 @@ Draws on a canvas, as the 2D context of the web does, with additions: fragment s
 fillStyle: string | CanvasGradient | CanvasPattern
 ```
 
-What shapes and texts are filled with: a color of CSS, a gradient or a pattern.
+The fill of shapes and text: a CSS color, a gradient or a pattern.
 
-Colors can be names, `#rgb` or `#rrggbb` (with or without alpha), `rgb()` and `hsl()`. The newer CSS colors (`hwb()`, `oklch()`...) aren't read.
+Colors can be names, `#rgb` or `#rrggbb` (with or without alpha), `rgb()` and `hsl()`. The newer CSS colors (`hwb()`, `oklch()`...) aren't supported.
 
 ### font
 
@@ -26,7 +26,7 @@ Colors can be names, `#rgb` or `#rrggbb` (with or without alpha), `rgb()` and `h
 font: string
 ```
 
-The font, as CSS writes it (`bold 14px Menlo`). It sets `fontSize`, `fontFamily` (the first family of the list) and `fontStyle`.
+The font, written as in CSS (`bold 14px Menlo`). It sets `fontSize`, `fontFamily` (the first family of the list) and `fontStyle`.
 
 ### fontFamily
 
@@ -34,7 +34,7 @@ The font, as CSS writes it (`bold 14px Menlo`). It sets `fontSize`, `fontFamily`
 fontFamily: string
 ```
 
-The font: one loaded with `document.loadFont()`, or one of the system. Reading it isn't implemented.
+The font family: a font loaded with `document.loadFont()`, or a system font. Reading it isn't implemented.
 
 ### fontFile
 
@@ -50,7 +50,7 @@ A font file to use directly. Reading it isn't implemented.
 fontSize: number
 ```
 
-The size of the font, in points. Reading it isn't implemented.
+The font size, in points. Reading it isn't implemented.
 
 ### fontSkew
 
@@ -58,7 +58,7 @@ The size of the font, in points. Reading it isn't implemented.
 fontSkew: number
 ```
 
-How much `"italic"` slants the text. Reading it isn't implemented.
+The slant of `"italic"` text. Reading it isn't implemented.
 
 ### fontStyle
 
@@ -74,9 +74,9 @@ fontStyle: string
 fontText: string
 ```
 
-Get or set a text that is saved and restored with the state of the context.
+A text that is saved and restored with the state of the context.
 
-The context doesn't read it: its font is what `fontSize`, `fontFamily` and `fontStyle` say. Setting `font` sets all three, and keeps its text here.
+The context doesn't read it: its font comes from `fontSize`, `fontFamily` and `fontStyle`. Setting `font` sets all three, and stores its text here.
 
 ### globalAlpha
 
@@ -84,7 +84,7 @@ The context doesn't read it: its font is what `fontSize`, `fontFamily` and `font
 globalAlpha: number
 ```
 
-The opacity of what is drawn, from 0 to 1.
+The opacity of everything you draw, from 0 to 1.
 
 ### globalCompositeOperation
 
@@ -92,7 +92,7 @@ The opacity of what is drawn, from 0 to 1.
 globalCompositeOperation: "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over" | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "darker" | "copy" | "xor" | "lighten"
 ```
 
-How what is drawn is mixed with what is there. Any other value is ignored. `"darker"` keeps the darkest of the two colors, and `"lighten"` is what CSS calls `color-dodge`. Reading it isn't implemented.
+How new drawing is mixed with the existing content. Any other value is ignored. `"darker"` keeps the darkest of the two colors, and `"lighten"` is the equivalent of `color-dodge` in CSS. Reading it isn't implemented.
 
 ### height
 
@@ -110,7 +110,7 @@ See also: [`Canvas`](canvas.md), [`Image`](image.md)
 imageSmoothingEnabled: boolean
 ```
 
-Whether images are smoothed when their size changes.
+True if images are smoothed when their size changes.
 
 See also: [`Canvas`](canvas.md)
 
@@ -120,7 +120,7 @@ See also: [`Canvas`](canvas.md)
 lineCap: "butt" | "round" | "square"
 ```
 
-The ends of the lines.
+The shape of the ends of lines.
 
 ### lineDashOffset
 
@@ -128,7 +128,7 @@ The ends of the lines.
 lineDashOffset: number
 ```
 
-Where the dashes start.
+The offset at which the dashes start.
 
 ### lineJoin
 
@@ -136,7 +136,7 @@ Where the dashes start.
 lineJoin: "miter" | "round" | "bevel"
 ```
 
-The corners of the lines.
+The shape of the corners of lines.
 
 ### lineWidth
 
@@ -144,7 +144,7 @@ The corners of the lines.
 lineWidth: number
 ```
 
-The width of the lines.
+The width of lines.
 
 ### miterLimit
 
@@ -152,7 +152,7 @@ The width of the lines.
 miterLimit: number
 ```
 
-How far the corner of two lines can go when `lineJoin` is `"miter"`.
+The limit on how far the corner of two lines can extend when `lineJoin` is `"miter"`.
 
 ### shadowBlur
 
@@ -160,7 +160,7 @@ How far the corner of two lines can go when `lineJoin` is `"miter"`.
 shadowBlur: number
 ```
 
-How blurred the shadow of what is drawn is.
+The blur of the shadow.
 
 ### shadowColor
 
@@ -168,7 +168,7 @@ How blurred the shadow of what is drawn is.
 shadowColor: string
 ```
 
-The color of the shadow of what is drawn.
+The color of the shadow.
 
 ### shadowOffsetX
 
@@ -176,7 +176,7 @@ The color of the shadow of what is drawn.
 shadowOffsetX: number
 ```
 
-How far to the right the shadow of what is drawn is.
+The horizontal offset of the shadow, to the right.
 
 ### shadowOffsetY
 
@@ -184,7 +184,7 @@ How far to the right the shadow of what is drawn is.
 shadowOffsetY: number
 ```
 
-How far down the shadow of what is drawn is.
+The vertical offset of the shadow, downward.
 
 ### strokeStyle
 
@@ -192,7 +192,7 @@ How far down the shadow of what is drawn is.
 strokeStyle: string | CanvasGradient
 ```
 
-The color or the gradient of what is stroked. Patterns aren't supported.
+The color or gradient of strokes. Patterns aren't supported.
 
 ### textAlign
 
@@ -200,7 +200,7 @@ The color or the gradient of what is stroked. Patterns aren't supported.
 textAlign: "left" | "start" | "center" | "right" | "end"
 ```
 
-Which side of a text is at the position it's drawn at.
+How text is aligned horizontally on the `x` it's drawn at.
 
 ### textBaseline
 
@@ -208,7 +208,7 @@ Which side of a text is at the position it's drawn at.
 textBaseline: "alphabetic" | "top" | "hanging" | "middle" | "ideographic" | "bottom"
 ```
 
-Which line of a text is at the position it's drawn at. `"hanging"` and `"ideographic"` are drawn as `"alphabetic"`.
+Which line of the text sits on the `y` it's drawn at. `"hanging"` and `"ideographic"` are drawn as `"alphabetic"`.
 
 ### width
 
@@ -228,7 +228,7 @@ See also: [`Canvas`](canvas.md), [`Image`](image.md)
 arc(x: number, y: number, radius: number, start: number, end: number, ccw?: boolean): void
 ```
 
-Adds an arc of a circle to the path. The angles are in radians.
+Adds a circular arc to the path. The angles are in radians.
 
 ### arcTo()
 
@@ -244,7 +244,7 @@ Adds an arc to the path with the given control points and radius, connected to t
 attachFragmentShader(glsl: string): CanvasGLProgram
 ```
 
-Puts a fragment shader over what the context drew, and gives its program. `setShader()` is easier to use. Throws when the shader doesn't compile.
+Applies a fragment shader to the content of the context, and returns its program. `setShader()` is easier to use. Throws if the shader doesn't compile.
 
 ### beginPath()
 
@@ -252,7 +252,7 @@ Puts a fragment shader over what the context drew, and gives its program. `setSh
 beginPath(): void
 ```
 
-Starts a path.
+Starts a new path.
 
 ### bezierCurveTo()
 
@@ -260,11 +260,11 @@ Starts a path.
 bezierCurveTo(cx1: number, cy1: number, cx2: number, cy2: number, x: number, y: number): void
 ```
 
-Adds a cubic curve to the path: its two control points, then where it ends.
+Adds a cubic curve to the path.
 
 - `cx1`, `cy1`: First control point
 - `cx2`, `cy2`: Second control point
-- `x`, `y`: Where the curve ends
+- `x`, `y`: End of the curve
 
 ### boxBorders()
 
@@ -272,13 +272,13 @@ Adds a cubic curve to the path: its two control points, then where it ends.
 boxBorders(x: number, y: number, width: number, height: number, radius: number, widths: number[], colors: string[]): void
 ```
 
-Draws the borders of a box, as CSS does: each side has its width and its color, they follow the round corners of the box, and two sides meet on the line that goes from the corner of the box to the corner of what is inside the borders.
+Draws the borders of a box. Each side has its own width and color, and the borders follow the rounded corners of the box. Two sides meet along a diagonal, as in CSS.
 
-A side without color (`null`) or without width isn't drawn: borders of a box without size, three of them without color, draw a triangle.
+A side without a color (`null`) or a width isn't drawn. The usual CSS triangle works: a box of size 0 with only one colored border.
 
-- `radius`: Radius of its corners
+- `radius`: Radius of the corners
 - `widths`: Widths of the top, right, bottom and left borders
-- `colors`: Their colors
+- `colors`: Colors of the borders, in the same order
 
 ```js
 // A card with a thick blue side
@@ -291,16 +291,16 @@ ctx.boxBorders(20, 20, 200, 100, 8, [1, 1, 1, 6], ["#cccccc", "#cccccc", "#ccccc
 boxShadow(x: number, y: number, width: number, height: number, radius: number, offsetX: number, offsetY: number, blur: number, spread: number, color: string, inset?: boolean): void
 ```
 
-Draws the shadow of a box, as `box-shadow` of CSS: only around the box (nothing is drawn under it, so a box that is transparent stays so), or only inside it with `inset`.
+Draws the shadow of a box, like `box-shadow` in CSS. The shadow is only drawn around the box, or only inside it with `inset`. Nothing is drawn under the box, so a transparent box stays transparent.
 
 The canvas has to be bigger than the box to show a shadow around it: see the `coating` of the canvas.
 
-- `radius`: Radius of its corners
-- `offsetX`: How far to the right the shadow is
-- `offsetY`: How far down the shadow is
-- `spread`: How much bigger than the box the shadow is (smaller, when negative)
+- `radius`: Radius of the corners
+- `offsetX`: Horizontal offset of the shadow, to the right
+- `offsetY`: Vertical offset of the shadow, downward
+- `spread`: How much bigger than the box the shadow is (smaller if it's negative)
 - `color`: Color of the shadow
-- `inset`: The shadow is inside the box. Default: `false`
+- `inset`: True to draw the shadow inside the box. Default: `false`
 
 ```js
 // A card with a soft shadow under it, and a darker edge inside
@@ -323,10 +323,10 @@ breakText(text: string, maxWidth: number): {
 } | null
 ```
 
-Wrap text over multiple lines based on a maximum width. A word that doesn't fit goes to the next line, which starts after a space, a dot, a comma or a dash; the spaces where a line breaks stay at the end of that line. A word wider than `maxWidth` has a line of its own. Joined, the lines are the text.
+Wraps text over several lines, for a maximum width. A word that doesn't fit goes to the next line. Lines break after a space, a dot, a comma or a dash, and the spaces at a break stay at the end of the line. A word wider than `maxWidth` gets its own line. Joined together, the lines are the original text.
 
-- `maxWidth`: The width the text has to fit in
-- Returns: null when the text is empty
+- `maxWidth`: The maximum width of a line
+- Returns: null if the text is empty
 
 ```js
 var canvas = new Canvas(200, 200);
@@ -375,7 +375,7 @@ See also: [`Canvas`](canvas.md)
 clip(): void
 ```
 
-Limits what is drawn next to the inside of the current path.
+Clips the next drawings to the inside of the current path.
 
 ### closePath()
 
@@ -383,7 +383,7 @@ Limits what is drawn next to the inside of the current path.
 closePath(): void
 ```
 
-Close the path.
+Closes the path.
 
 ### createImageData()
 
@@ -391,7 +391,7 @@ Close the path.
 createImageData(width: number, height: number): ImageData
 ```
 
-Makes an empty `ImageData`.
+Creates an empty `ImageData`.
 
 See also: [`Image`](image.md)
 
@@ -401,7 +401,7 @@ See also: [`Image`](image.md)
 createLinearGradient(x1: number, y1: number, x2: number, y2: number): CanvasGradient
 ```
 
-Makes a gradient along a line.
+Creates a gradient along a line.
 
 ### createPattern()
 
@@ -409,7 +409,7 @@ Makes a gradient along a line.
 createPattern(image: Image, mode: "repeat" | "no-repeat" | "repeat-x" | "repeat-y" | "repeat-mirror"): CanvasPattern
 ```
 
-Makes a pattern of an image.
+Creates a pattern from an image.
 
 - `mode`: How the image repeats. `"repeat-mirror"` flips every other copy
 
@@ -419,7 +419,7 @@ Makes a pattern of an image.
 createRadialGradient(x1: number, y1: number, r1: number, x2: number, y2: number, r2: number): CanvasGradient
 ```
 
-Makes a gradient between two circles.
+Creates a gradient between two circles.
 
 ### detachFragmentShader()
 
@@ -445,7 +445,7 @@ Draws an `Image` or a canvas, whole or in part.
 drawParagraph(paragraph: Paragraph, x: number, y: number): void
 ```
 
-Draws a paragraph, as it was laid out. The transformations and the clip of the context apply, not its styles.
+Draws a paragraph with its current layout. The transforms and the clip of the context apply, but its styles don't.
 
 - `x`: Left of the paragraph
 - `y`: Top of the paragraph
@@ -463,9 +463,9 @@ Adds an ellipse to the path.
 - `radiusX`: Horizontal radius
 - `radiusY`: Vertical radius
 - `rotation`: Rotation in radians
-- `startAngle`: Where it starts, in radians
-- `endAngle`: Where it ends, in radians
-- `counterclockwise`: The way it turns. Default: `false`
+- `startAngle`: Start angle, in radians
+- `endAngle`: End angle, in radians
+- `counterclockwise`: True to go counterclockwise. Default: `false`
 
 ### fill()
 
@@ -473,7 +473,7 @@ Adds an ellipse to the path.
 fill(): void
 ```
 
-Fill a path.
+Fills the path.
 
 ### fillRect()
 
@@ -481,7 +481,7 @@ Fill a path.
 fillRect(x1: number, y1: number, width: number, height: number, rx?: number, ry?: number): void
 ```
 
-Fills a rectangle. With radii, its corners are round.
+Fills a rectangle. With radii, its corners are rounded.
 
 ### fillText()
 
@@ -489,9 +489,9 @@ Fills a rectangle. With radii, its corners are round.
 fillText(text: string, x: number, y: number, maxWidth?: number): void
 ```
 
-Draws a text in one font, without line breaks. For real text, see `drawParagraph()`.
+Draws text in one font, without line breaks. For styled or wrapped text, see `drawParagraph()`.
 
-- `maxWidth`: Ignored: a long text isn't squeezed
+- `maxWidth`: Ignored: long text isn't squeezed
 
 ### getImageData()
 
@@ -499,7 +499,7 @@ Draws a text in one font, without line breaks. For real text, see `drawParagraph
 getImageData(left: number, top: number, width: number, height: number): ImageData
 ```
 
-Returns an `ImageData` object that copies the pixel data for the specified rectangle on a canvas.
+Returns an `ImageData` with a copy of the pixels in a rectangle of the canvas.
 
 See also: [`Image`](image.md)
 
@@ -509,9 +509,9 @@ See also: [`Image`](image.md)
 getLineDash(): number[]
 ```
 
-Get the dashes of what is stroked: the list given to `setLineDash` (twice, if it had an odd number of lengths).
+Returns the dashes used for strokes: the list passed to `setLineDash` (repeated twice if it had an odd number of lengths).
 
-- Returns: lengths of the dashes and of the gaps
+- Returns: the lengths of the dashes and gaps
 
 ### getPathBounds()
 
@@ -528,7 +528,7 @@ getPathBounds(): {
 }
 ```
 
-The rectangle the path is in, in pixels of the surface.
+Returns the bounding rectangle of the path, in surface pixels.
 
 ### isPointInPath()
 
@@ -536,9 +536,9 @@ The rectangle the path is in, in pixels of the surface.
 isPointInPath(x: number, y: number): boolean
 ```
 
-Whether a point is in the current path, in pixels of the surface.
+Checks if a point is in the current path. The position is in surface pixels.
 
-- Returns: true when it is
+- Returns: true if it is
 
 ### iTransform()
 
@@ -554,9 +554,7 @@ Applies the inverse of a transform: it undoes a `transform()` with the same argu
 lineTo(x: number, y: number): void
 ```
 
-Adds a new point to a line.
-
- The line created is from the last specified point to that point.
+Adds a line to the path, from the last point to this one.
 
 ```js
 var c = new Canvas(200, 200);
@@ -580,7 +578,7 @@ measureText(text: string): {
 }
 ```
 
-Determine the size of text.
+Measures the width of a text.
 
 ### moveTo()
 
@@ -588,7 +586,7 @@ Determine the size of text.
 moveTo(x: number, y: number): void
 ```
 
-Goes to a point without drawing a line.
+Moves to a point without drawing a line.
 
 ### putImageData()
 
@@ -596,9 +594,9 @@ Goes to a point without drawing a line.
 putImageData(image: ImageData, x: number, y: number): void
 ```
 
-Puts the image data (from a specified `ImageData` object) back onto the canvas.
+Draws the pixels of an `ImageData` on the canvas.
 
-- `x`, `y`: Where its top left corner goes, in pixels of the surface. Transforms don't apply
+- `x`, `y`: Position of the top left corner, in surface pixels. Transforms don't apply
 
 ### quadraticCurveTo()
 
@@ -606,7 +604,7 @@ Puts the image data (from a specified `ImageData` object) back onto the canvas.
 quadraticCurveTo(cx: number, cy: number, x: number, y: number): void
 ```
 
-Adds a quadratic curve to the path: its control point, then where it ends.
+Adds a quadratic curve to the path: `cx`, `cy` is its control point and `x`, `y` its end.
 
 ### rect()
 
@@ -630,7 +628,7 @@ Removes every transform, as `setTransform(1, 0, 0, 1, 0, 0)` does.
 restore(): void
 ```
 
-Goes back to the last saved state.
+Restores the last saved state.
 
 ### rotate()
 
@@ -638,7 +636,7 @@ Goes back to the last saved state.
 rotate(angle: number): void
 ```
 
-Rotates what is drawn next.
+Rotates everything you draw next.
 
 - `angle`: In radians
 
@@ -648,7 +646,7 @@ Rotates what is drawn next.
 roundRect(x: number, y: number, width: number, height: number, radius?: number): void
 ```
 
-Adds a rectangle with round corners to the path.
+Adds a rectangle with rounded corners to the path.
 
 - `radius`: Radius of the corners. Default: `0`
 
@@ -658,7 +656,7 @@ Adds a rectangle with round corners to the path.
 save(): void
 ```
 
-Saves the state of the context: its styles, its transform and its clip. What is drawn isn't saved.
+Saves the state of the context: its styles, its transform and its clip. The drawing isn't saved.
 
 ### scale()
 
@@ -666,7 +664,7 @@ Saves the state of the context: its styles, its transform and its clip. What is 
 scale(x: number, y: number): void
 ```
 
-Scale the current drawing.
+Scales everything you draw next.
 
 ### setLineDash()
 
@@ -674,11 +672,11 @@ Scale the current drawing.
 setLineDash(segments: number[]): void
 ```
 
-Set the dashes of what is stroked from now on.
+Sets the dashes used for the next strokes.
 
-The list has the lengths of the dashes and of the gaps, in turn, in the units of the context. An empty list gives plain lines again, a list with an odd number of lengths is used twice, and one with a negative length changes nothing.
+The list alternates the lengths of dashes and gaps, in the units of the context. An empty list goes back to solid lines, a list with an odd number of lengths is repeated twice, and a list with a negative length changes nothing.
 
-- `segments`: Lengths of the dashes and of the gaps
+- `segments`: Lengths of the dashes and gaps
 
 ```js
 var ctx = new Canvas(200, 100).getContext("2d");
@@ -695,14 +693,14 @@ ctx.stroke();
 setShader(glsl: string): Record<string, number | number[]>
 ```
 
-Puts a fragment shader over what the context drew, and gives its uniforms as the properties of an object.
+Applies a fragment shader to the content of the context, and returns its uniforms as the properties of an object.
 
-The shader is written in the GLSL of WebGL 1. nidium declares `uniform sampler2D n_texture` (what was drawn), `varying vec2 n_TexCoord` (the place of the pixel in it) and `uniform vec2 n_Resolution` (the size in pixels). Colors are premultiplied by their alpha.
+The shader is written in WebGL 1 GLSL. nidium declares `uniform sampler2D n_texture` (the content of the context), `varying vec2 n_TexCoord` (the position of the pixel in it) and `uniform vec2 n_Resolution` (the size in pixels). Colors are premultiplied by their alpha.
 
 > Not available in a build that draws with Vulkan.
 
-- `glsl`: The source of the shader. An error is thrown when it doesn't compile
-- Returns: an object with a property for each uniform of type `float`, `vec2` to `vec4`, `int` and `ivec2` to `ivec4`: setting it sets the uniform
+- `glsl`: The source of the shader. An error is thrown if it doesn't compile
+- Returns: an object with a property for each uniform of type `float`, `vec2` to `vec4`, `int` and `ivec2` to `ivec4`. Set the property to set the uniform
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -733,7 +731,7 @@ setShaderFile(path: string): Record<string, number | number[]>
 The same as `setShader()`, with a shader read from a file.
 
 - `path`: The file
-- Returns: the uniforms, as `setShader()` gives them
+- Returns: the uniforms, as with `setShader()`
 
 ### setTransform()
 
@@ -741,7 +739,7 @@ The same as `setShader()`, with a shader read from a file.
 setTransform(scaleX: number, skewY: number, skewX: number, scaleY: number, translateX: number, translateY: number): void
 ```
 
-Replaces the transform.
+Replaces the current transform.
 
 ### setVertexOffset()
 
@@ -749,9 +747,9 @@ Replaces the transform.
 setVertexOffset(vertex: number, x: number, y: number): void
 ```
 
-Moves a vertex of the 4 by 4 grid the canvas is drawn with, to deform it.
+Moves a vertex of the 4 by 4 grid used to draw the canvas, to deform it.
 
-- `x`, `y`: How far to move it
+- `x`, `y`: Distance to move it
 
 ### stroke()
 
@@ -785,9 +783,9 @@ See also: [`Canvas`](canvas.md)
 strokeText(text: string, x: number, y: number, maxWidth?: number): void
 ```
 
-Draws the outline of a text.
+Draws the outline of text.
 
-- `maxWidth`: Ignored: a long text isn't squeezed
+- `maxWidth`: Ignored: long text isn't squeezed
 
 ### transform()
 
@@ -795,7 +793,7 @@ Draws the outline of a text.
 transform(scaleX: number, skewY: number, skewX: number, scaleY: number, translateX: number, translateY: number, rotate?: number): void
 ```
 
-Transform the current drawing.
+Applies a transform to everything you draw next.
 
 ### translate()
 
@@ -803,4 +801,4 @@ Transform the current drawing.
 translate(x: number, y: number): void
 ```
 
-Translate the current drawing.
+Moves everything you draw next.

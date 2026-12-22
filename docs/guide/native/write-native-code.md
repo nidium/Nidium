@@ -4,9 +4,9 @@ title: Write native code
 
 # Write native code
 
-An application can call functions written in C, C++, Rust or Swift, and the ones of the libraries of the system. There
-is no binding to write and nidium isn't rebuilt: `ctypes`, a global of nidium, opens a shared library and gives its
-functions to JavaScript.
+Your application can call functions written in C, C++, Rust or Swift, and those of the system libraries. You don't
+have to write a binding or rebuild nidium: the `ctypes` global opens a shared library and lets JavaScript call its
+functions.
 
 - [Your first function](#your-first-function)
 - [Giving it data](#giving-it-data)
@@ -17,8 +17,8 @@ functions to JavaScript.
 - [What it costs](#what-it-costs)
 - [With or without ctypes](#with-or-without-ctypes)
 
-Use it for what JavaScript can't do, or not fast enough: a codec, a database, some hardware, a feature of the system, a
-computation on many numbers.
+Use it for things JavaScript can't do, or can't do fast enough: a codec, a database, some hardware, a system
+feature, a computation on many numbers.
 
 ## Your first function
 
@@ -31,7 +31,7 @@ int add(int a, int b)
 }
 ```
 
-Build it as a shared library, next to the NML file of the application:
+Build it as a shared library, next to the application's NML file:
 
 ```sh
 cc -O2 -shared -fPIC -o libhello.dylib hello.c      # macOS
@@ -53,14 +53,15 @@ const add = lib.declare(
 add(2, 3);      // 5
 ```
 
-`process.cwd()` is the directory of the application, with its last `/`.
+`process.cwd()` returns the application's directory, with a `/` at the end.
 
-That's all there is to it. **The declaration has to be right**: nothing can check it against the library. A wrong one
-gives wrong values, or crashes the application.
+**The declaration has to be right**: nothing can check it against the library. A wrong declaration returns wrong
+values, or crashes the application.
 
 ## Giving it data
 
-A typed array is given without a copy: the function reads and writes its memory. This one makes a picture brighter:
+A typed array is passed without a copy: the function reads and writes its memory. This function makes an image
+brighter:
 
 ```c
 #include <stdint.h>
@@ -84,15 +85,15 @@ brighten(image.data, image.data.length, 40);
 ctx.putImageData(image, 0, 0);
 ```
 
-Give the size too, always: C doesn't know it, and writes past the end without a word.
+Always pass the size too: C doesn't know it, and writes past the end without any error.
 
-Texts, pointers and memory are in [Types and memory](types-and-memory.md).
+[Types and memory](types-and-memory.md) covers texts, pointers and memory.
 
 ## In another language
 
-Any language that can export a C function works. In JavaScript nothing changes.
+Any language that can export a C function works. The JavaScript side stays the same.
 
-**C++**: `extern "C"` keeps the name of the function as it is. Catch the exceptions: one that gets out ends the
+**C++**: `extern "C"` keeps the function's name as it is. Catch the exceptions: an uncaught exception ends the
 application.
 
 ```cpp
@@ -108,7 +109,7 @@ extern "C" double mean(const float *values, int count)
 c++ -O2 -std=c++17 -shared -fPIC -o libstats.dylib stats.cpp
 ```
 
-**Rust**: a crate of the type `cdylib`.
+**Rust**: use a `cdylib` crate.
 
 ```rust
 #[no_mangle]
@@ -152,7 +153,7 @@ document.documentElement.classList.toggle("dark", isDark());
 
 ## Calling the system
 
-The libraries of the system open by their name. Nothing to compile:
+You can open the system libraries by name, with nothing to compile:
 
 ```js
 import OS from "OS";
@@ -165,12 +166,13 @@ console.log(getpid());
 
 ## Where to put the library
 
-Next to the NML file, and open it with its whole path, made from `process.cwd()`. **A relative path isn't enough**: it's
-relative to the directory nidium was started from, which is another one when the user opens the application.
+Put it next to the NML file, and open it with its full path, built from `process.cwd()`. **A relative path isn't
+enough**: it's relative to the directory nidium was started from, which is a different one when the user opens the
+application.
 
-A name alone (`"libsqlite3.dylib"`) is looked for in the system.
+With a name alone (`"libsqlite3.dylib"`), the library is looked up in the system.
 
-A library is made for one system and one processor. An application for several of them has several files:
+A library is made for one system and one processor. To support several of them, ship several files:
 
 ```js
 const file = OS.platform == "mac" ? "libhello.dylib" : "libhello.so";
@@ -179,49 +181,50 @@ const lib = ctypes.open(process.cwd() + file);
 
 On macOS, `cc -arch arm64 -arch x86_64` puts both processors in the same file.
 
-With [Vite](../getting-started/vite.md), put the library in the `public` directory of the project: Vite copies it next
+With [Vite](../getting-started/vite.md), put the library in the project's `public` directory: Vite copies it next
 to the NML file it writes.
 
 ## When something is wrong
 
 | What you see | Why |
 |---|---|
-| `ctypes: couldn't open library …` | The file isn't there, or is for another processor. The message says what the system answered |
-| `ctypes: … has no function named …` | Another name. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`. `nm -gU lib.dylib` lists the names |
-| `ctypes: the argument 1 of f() is not a pointer` | A pointer takes a typed array, an `ArrayBuffer`, a `DataView`, `null`, a pointer a function returned, and a string for a `char *` only |
-| `ctypes: f() takes 2 arguments` | All of them have to be given, and no more |
-| `ctypes: libffi isn't there` | On Linux: install the libffi package of the distribution |
-| A wrong number, or the application crashes | The declaration isn't the one of the function, a size is wrong, or a pointer isn't valid anymore |
+| `ctypes: couldn't open library …` | The file isn't there, or is for another processor. The message contains the system's error |
+| `ctypes: … has no function named …` | The function has another name in the library. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`. `nm -gU lib.dylib` lists the names |
+| `ctypes: the argument 1 of f() is not a pointer` | For a pointer, pass a typed array, an `ArrayBuffer`, a `DataView`, `null`, or a pointer returned by a function. A string only works for a `char *` |
+| `ctypes: f() takes 2 arguments` | Pass all of them, and no more |
+| `ctypes: libffi isn't there` | On Linux: install your distribution's libffi package |
+| A wrong number, or the application crashes | The declaration doesn't match the function, a size is wrong, or a pointer isn't valid anymore |
 
-Numbers aren't checked: `2.5` given for an `int` is 2, and a number too big for its type wraps, as a cast of C does.
+Numbers aren't checked: `2.5` passed as an `int` is 2, and a number too big for its type wraps, like a C cast.
 
-For a crash, run nidium in a debugger: `lldb -- nidium.app/Contents/MacOS/nidium app/index.nml`, then `run`, and `bt`
-once it stopped. It says more when the library was built with `-g`. Testing the library alone first, with a small C
-program, saves most of them.
+For a crash, run nidium in a debugger: `lldb -- nidium.app/Contents/MacOS/nidium app/index.nml`, then `run`, and
+`bt` once it stops. You get more details if the library was built with `-g`. Testing the library alone first, with
+a small C program, avoids most crashes.
 
-A library has all the rights of the application. Only open the ones you trust.
+A library has all the rights of the application. Only open libraries you trust.
 
 ## What it costs
 
 A call with numbers takes about 30 nanoseconds, one with a short text about 45 (the text is copied), one with a typed
 array about 100 (measured on an Apple Silicon Mac, December 2026).
 
-So calls are cheap, but not free: give a whole array to a function, rather than its values one by one.
+So calls are cheap, but not free: pass a whole array to a function, rather than its values one by one.
 
-The call lasts as long as the function, and **the application waits**: no frame is drawn meanwhile. What takes more
-than a few milliseconds goes to a thread of the library: see [Callbacks and
+The call lasts as long as the function, and **the application waits**: no frame is drawn meanwhile. Work that takes
+more than a few milliseconds should run on a thread of the library: see [Callbacks and
 threads](callbacks-and-threads.md#long-work).
 
 ## With or without ctypes
 
-`ctypes` calls functions whose arguments and result are numbers and pointers. A function that takes or returns a
-structure by value, one that calls you back (a function given to C), or one with a variable number of arguments
-(`printf`) needs a small C function of your own in front of it, or a native module.
+`ctypes` calls functions whose arguments and result are numbers and pointers. Some functions need a small C
+function that wraps them, or a native module: those that take or return a structure by value, call you back (a
+function passed to C), or have a variable number of arguments (`printf`).
 
-A [native module](native-modules.md) is made with the headers of nidium: it can give classes and events to
+A [native module](native-modules.md) is built with nidium's headers. It can provide classes and events to
 JavaScript, and it's linked into the application, which is the only way to have native code on iOS (there is no
-`ctypes` there). But it's C++ that has to be built again for each version of nidium.
+`ctypes` there). But you write it in C++, and have to build it again for each version of nidium.
 
-Start with `ctypes`: your library stays an ordinary one, that other programs can use and that you can test alone.
+Start with `ctypes`: your library stays an ordinary library that other programs can use and that you can test
+alone.
 
-Every type and every function is in the [reference of `ctypes`](../../api/ctypes.md).
+The [`ctypes` reference](../../api/ctypes.md) lists every type and every function.

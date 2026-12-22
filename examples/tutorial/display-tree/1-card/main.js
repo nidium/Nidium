@@ -1,7 +1,7 @@
 // A display tree, shown in the canvas that fills the window
 const tree = new DisplayTree(document.canvas);
 
-// Its stylesheet: the names are the ones of our elements
+// Its stylesheet: it uses the names of our elements
 tree.addSheet(`
     page { display: flex; height: 100%; justify-content: center; align-items: center;
            background: #f2f2f7; font-family: "Helvetica Neue" }

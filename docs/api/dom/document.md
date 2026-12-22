@@ -1,13 +1,13 @@
 ---
 title: Document
-description: "The document of an application: it makes elements, and finds them."
+description: "The document of an application, used to create and find elements."
 ---
 
 # Document
 
-The document of an application: it makes elements, and finds them. It's a [`Node`](node.md).
+The document of an application, used to create and find elements. It's a [`Node`](node.md).
 
-It also has the functions of the [native document](../document.md) of nidium: `loadFont()`, `getFrameStats()`, `getPasteBuffer()`...
+It also has the functions of nidium's [native document](../document.md): `loadFont()`, `getFrameStats()`, `getPasteBuffer()`...
 
 ## Finding elements
 
@@ -17,7 +17,7 @@ It also has the functions of the [native document](../document.md) of nidium: `l
 getElementById(elementId: string): HTMLElement | null
 ```
 
-The element that has an `id`, or null.
+Returns the element with this `id`, or null.
 
 ### querySelector()
 
@@ -25,7 +25,7 @@ The element that has an `id`, or null.
 querySelector(selectors: string): Element | null
 ```
 
-The first element that matches a [selector](selectors.md), or null.
+Returns the first element that matches a [selector](selectors.md), or null.
 
 ```js
 document.querySelector("#list > li.done");
@@ -37,7 +37,7 @@ document.querySelector("#list > li.done");
 querySelectorAll(selectors: string): NodeList
 ```
 
-Every element that matches, in the order of the document. The list doesn't change afterwards.
+Returns all the elements that match, in document order. The list isn't live.
 
 ### getElementsByClassName()
 
@@ -45,7 +45,7 @@ Every element that matches, in the order of the document. The list doesn't chang
 getElementsByClassName(classNames: string): HTMLCollection
 ```
 
-The elements that have all these classes, as a live list.
+Returns the elements that have all these classes, as a live list.
 
 ### getElementsByTagName()
 
@@ -54,7 +54,7 @@ getElementsByTagName(name: string): HTMLCollection
 getElementsByTagNameNS(namespace: string | null, localName: string): HTMLCollection
 ```
 
-The elements that have this name, as a live list. `"*"` is all of them.
+Returns the elements with this tag name, as a live list. `"*"` matches all of them.
 
 ### getElementsByName()
 
@@ -62,7 +62,7 @@ The elements that have this name, as a live list. `"*"` is all of them.
 getElementsByName(name: string): NodeList
 ```
 
-The elements whose `name` attribute is this one, as a live list.
+Returns the elements with this `name` attribute, as a live list.
 
 ## Creating nodes
 
@@ -72,7 +72,7 @@ The elements whose `name` attribute is this one, as a live list.
 createElement(name: string): HTMLElement
 ```
 
-Makes an element. It's displayed once it's in the document.
+Creates an element. It's displayed once it's in the document.
 
 ```js
 const button = document.createElement("button");
@@ -86,7 +86,7 @@ document.body.append(button);
 createElementNS(namespace: string | null, name: string): Element
 ```
 
-Makes an element of another namespace. An `<svg>` made this way is drawn, with what it has, as one written in the markup.
+Creates an element in another namespace. An `<svg>` created this way is drawn with its content, like an `<svg>` written in the markup.
 
 ### createTextNode()
 
@@ -94,7 +94,7 @@ Makes an element of another namespace. An `<svg>` made this way is drawn, with w
 createTextNode(data: string): Text
 ```
 
-Makes a [text](text.md).
+Creates a [text node](text.md).
 
 ### createComment()
 
@@ -102,7 +102,7 @@ Makes a [text](text.md).
 createComment(data: string): Comment
 ```
 
-Makes a comment.
+Creates a comment.
 
 ### createDocumentFragment()
 
@@ -110,7 +110,7 @@ Makes a comment.
 createDocumentFragment(): DocumentFragment
 ```
 
-Makes a [fragment](documentfragment.md): nodes to insert at once.
+Creates a [fragment](documentfragment.md), used to insert several nodes at once.
 
 ### createAttribute()
 
@@ -119,7 +119,7 @@ createAttribute(name: string): Attr
 createAttributeNS(namespace: string | null, name: string): Attr
 ```
 
-Makes an attribute node. `element.setAttribute()` is simpler, and faster.
+Creates an attribute node. `element.setAttribute()` is simpler, and faster.
 
 ### importNode()
 
@@ -127,7 +127,7 @@ Makes an attribute node. `element.setAttribute()` is simpler, and faster.
 importNode(node: Node, deep?: boolean): Node
 ```
 
-A copy of a node, of another document for instance. What a `<template>` has is copied this way.
+Returns a copy of a node, for instance from another document. Use it to copy the content of a `<template>`.
 
 ### adoptNode()
 
@@ -135,7 +135,7 @@ A copy of a node, of another document for instance. What a `<template>` has is c
 adoptNode(node: Node): Node
 ```
 
-Takes a node out of where it is, and makes it one of this document. Inserting a node does it too.
+Removes a node from its parent and moves it to this document. Inserting a node does this too.
 
 ### createEvent()
 
@@ -143,7 +143,7 @@ Takes a node out of where it is, and makes it one of this document. Inserting a 
 createEvent(type: string): Event
 ```
 
-The old way to make an event, for the libraries that still do. Use `new Event()`.
+The old way to create an event, for libraries that still use it. Use `new Event()` instead.
 
 ## Its elements
 
@@ -161,7 +161,7 @@ The `<html>` element. Scroll the window with it: `document.documentElement.scrol
 readonly head: HTMLHeadElement
 ```
 
-The `<head>` element, where a script adds its `<style>`.
+The `<head>` element, where a script can add a `<style>`.
 
 ### body
 
@@ -169,7 +169,7 @@ The `<head>` element, where a script adds its `<style>`.
 body: HTMLElement
 ```
 
-The `<body>` element, which has what is in the `<layout>` of the application.
+The `<body>` element, which contains the `<layout>` of the application.
 
 ### activeElement
 
@@ -177,7 +177,7 @@ The `<body>` element, which has what is in the `<layout>` of the application.
 readonly activeElement: Element | null
 ```
 
-The element that has the focus, or the body.
+The focused element, or the body.
 
 ### forms
 
@@ -204,9 +204,9 @@ The doctype node: `<!DOCTYPE html>`.
 readonly implementation: DOMImplementation
 ```
 
-Makes other documents, which aren't displayed: `createHTMLDocument(title)` and `createDocument(namespace, name, doctype)`. Also `createDocumentType()`.
+Creates other documents, which aren't displayed: `createHTMLDocument(title)` and `createDocument(namespace, name, doctype)`. Also `createDocumentType()`.
 
-The document of an application is an `HTMLDocument`, what `createDocument()` makes is an `XMLDocument`.
+The document of an application is an `HTMLDocument`; `createDocument()` returns an `XMLDocument`.
 
 ## State
 
@@ -224,7 +224,7 @@ readonly readyState: "loading" | "interactive" | "complete"
 title: string
 ```
 
-The text of the `<title>` element. The title of the window is [`window.title`](../window.md#title).
+The text of the `<title>` element. To change the window title, use [`window.title`](../window.md#title).
 
 ### dir
 
@@ -241,7 +241,7 @@ readonly URL: string
 readonly documentURI: string
 ```
 
-The directory of the application, as a `file:` URL. Relative URLs start from there.
+The directory of the application, as a `file:` URL. Relative URLs are resolved from this directory.
 
 ### defaultView
 
@@ -257,7 +257,7 @@ The window, or null for a document that isn't displayed.
 hasFocus(): boolean
 ```
 
-Always true for the document of the application. The window tells with its `focus` and `blur` events.
+Always true for the document of the application. To follow the focus of the window, use its `focus` and `blur` events.
 
 ### visibilityState
 
@@ -266,7 +266,7 @@ readonly visibilityState: "visible"
 readonly hidden: false
 ```
 
-Always visible.
+The document is always visible.
 
 ## Stylesheets
 
@@ -284,7 +284,7 @@ The sheets of the `<style>` and `<link>` elements. See [`CSSStyleSheet`](cssstyl
 adoptedStyleSheets: CSSStyleSheet[]
 ```
 
-Sheets made by a script, which come after the other ones.
+Sheets created by a script, applied after the other sheets.
 
 ```js
 const sheet = new CSSStyleSheet();
@@ -300,7 +300,7 @@ document.adoptedStyleSheets = [sheet];
 addEventListener("DOMContentLoaded", (event: Event) => void)
 ```
 
-The layout is in the document, and the module scripts ran. A classic script waits for it to find its elements.
+Fired when the layout is in the document and the module scripts have run. A classic script has to wait for it before looking for elements.
 
 ### readystatechange
 
@@ -308,7 +308,7 @@ The layout is in the document, and the module scripts ran. A classic script wait
 addEventListener("readystatechange", (event: Event) => void)
 ```
 
-`readyState` changed.
+Fired when `readyState` changes.
 
 ### scroll
 
@@ -316,4 +316,4 @@ addEventListener("readystatechange", (event: Event) => void)
 addEventListener("scroll", (event: Event) => void)
 ```
 
-The window was scrolled. At most once per frame.
+Fired when the window is scrolled, at most once per frame.

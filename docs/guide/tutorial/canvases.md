@@ -5,8 +5,8 @@ title: With canvases
 # With canvases
 
 A native `Canvas` is a rectangle laid out by flexbox. It can paint a box (a background, a border, round corners)
-and a text, draw with a 2D context, and get the events of the mouse. Everything else is built from canvases,
-so this is the level where you see how nidium works, and where you do the most yourself.
+and a text, draw with a 2D context, and receive mouse events. Everything else is built from canvases, so this is
+where you see how nidium works, and where you do the most yourself.
 
 The NML file of each step loads `main.js`: [Running the examples](three-ways.md#running-the-examples).
 
@@ -38,18 +38,18 @@ card.setBox(new BoxStyle({ background: "#ffffff", radius: 12 }), text);
 page.add(card);
 ```
 
-- `new Canvas({ layout })` makes a canvas and lays it out with the properties of CSS flexbox, written as in
-  JavaScript (`justifyContent`, `paddingLeft`). `flexGrow: 1` makes `page` fill the window.
-- `setBox(style, text)` is what the canvas paints: a `BoxStyle` (the box) and a `Paragraph` (the text in it,
-  inside the padding).
+- `new Canvas({ layout })` makes a canvas and lays it out with the CSS flexbox properties, under their JavaScript
+  names (`justifyContent`, `paddingLeft`). `flexGrow: 1` makes `page` fill the window.
+- `setBox(style, text)` sets the content the canvas paints: a `BoxStyle` (the box) and a `Paragraph` (the text in
+  it, inside the padding).
 - A `Paragraph` is a text in one or several styles: `begin()` starts it, `text()` adds to it, `push()` and `pop()`
   change the style for a part.
-- `setMeasure(text)` makes the canvas as big as its text. Without it, a canvas is as big as its layout says.
+- `setMeasure(text)` makes the canvas as big as its text. Without it, the layout alone sets the size.
 
 ## 2. A layout
 
-A bar on top, a sidebar, and a content area that takes what is left. Resize the window: the sidebar keeps its
-width.
+A bar on top, a sidebar, and a content area that takes the remaining space. Resize the window: the sidebar keeps
+its width.
 
 ```js
 // A canvas with a background color
@@ -91,15 +91,15 @@ sidebar.add(label("Sidebar"));
 content.add(label("Content"));
 ```
 
-- The layout is flexbox, as in CSS: `flexDirection: "column"` stacks the bar and the rest, `"row"` puts the
-  sidebar next to the content, `flexGrow: 1` takes the room that is left.
-- `main` has no box: a canvas that paints nothing only takes room, and costs nothing to draw.
-- `box()` and `label()` are two small functions of ours. That's how an interface is written at this level:
-  with your own building blocks.
+- The layout is flexbox, as in CSS: `flexDirection: "column"` stacks the bar and the rest, `"row"` puts the sidebar
+  next to the content, `flexGrow: 1` takes the remaining space.
+- `main` has no box: a canvas that paints nothing only takes up space, and costs nothing to draw.
+- `box()` and `label()` are two small functions of the example. At this level, you write an interface with your own
+  building blocks like these.
 
 ## 3. A list
 
-Fifty rows that scroll, and a row that is selected when it's clicked.
+Fifty rows that scroll. Clicking a row selects it.
 
 ```js
 const style = new TextStyle({ size: 14, color: "#1d1d1f" });
@@ -115,7 +115,7 @@ document.canvas.add(list);
 let selected = null, pressed = null;
 
 function select(row) {
-    selected?.setBox(null, selected.text);     // the one before has no box anymore
+    selected?.setBox(null, selected.text);     // the previous row loses its box
     row.setBox(selectedLook, row.text);
     selected = row;
 }
@@ -145,17 +145,18 @@ for (let i = 1; i <= 50; i++) {
 }
 ```
 
-- `overflow: "scroll"` clips what doesn't fit, and `scrollableY = true` lets the wheel and the trackpad scroll it.
+- `overflow: "scroll"` clips the rows that don't fit, and `scrollableY = true` lets the wheel and the trackpad
+  scroll it.
 - `flexShrink: 0` keeps each row at the height of its text: without it, the rows of a full list get smaller to
   fit.
 - There is no `click` event: a click is a `mousedown` and a `mouseup` on the same canvas.
-- Selecting a row gives it another box (`setBox()`). A canvas only paints what it's told to paint: the row that
-  was selected before has to be told too.
+- Selecting a row gives it another box (`setBox()`). A canvas only paints the box you set, so you also have to
+  remove the box of the previously selected row.
 
 ## Drawing yourself
 
-A canvas also has a 2D context, for what isn't a box: a chart, a shape, a game. Draw in its `paint` event,
-which comes when the canvas is first shown and after `requestPaint()`:
+A canvas also has a 2D context, for anything that isn't a box: a chart, a shape, a game. Draw in its `paint` event,
+which fires when the canvas is first shown and after `requestPaint()`:
 
 ```js
 const dot = new Canvas({ layout: { width: 40, height: 40 } });
@@ -170,10 +171,10 @@ dot.addEventListener("paint", () => {
 });
 ```
 
-`record: true` keeps the drawing as a list of commands rather than in a texture: right for what is drawn again
-as a whole when it changes. More in [Canvas](../graphics/canvas.md).
+`record: true` keeps the drawing as a list of commands rather than in a texture. It suits content that is entirely
+redrawn when it changes. See [Canvas](../graphics/canvas.md) for more.
 
 ## What you do yourself at this level
 
-Each box, each text and its size, what changes when something is selected, and the clicks. The
-[display tree](display-tree.md) does all of that from a stylesheet.
+You create each box and each text, set its size, update what changes when something is selected, and handle the
+clicks. The [display tree](display-tree.md) does the boxes, the texts and the changes of style from a stylesheet.

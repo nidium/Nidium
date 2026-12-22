@@ -4,9 +4,9 @@ title: CSS
 
 # CSS
 
-How an application is styled. Stylesheets work as on the web: the cascade, variables, nesting, layers, media queries.
-What is drawn has limits: the layout is flexbox only, and nothing is animated nor transformed by CSS. Every property
-that is applied is in the [reference](../../api/dom/css-properties.md).
+This page is about styling your application. Stylesheets work as on the web: the cascade, variables, nesting, layers,
+media queries. There are limits, though: layout is flexbox only, and CSS doesn't animate or transform anything. Every
+property that is applied is in the [reference](../../api/dom/css-properties.md).
 
 - [Adding styles](#adding-styles)
 - [What works](#what-works)
@@ -19,7 +19,7 @@ that is applied is in the [reference](../../api/dom/css-properties.md).
 
 ## Adding styles
 
-In the `<layout>` of the application, in a `<style>` or a file:
+Styles go in the `<layout>` of the application, in a `<style>` or a file:
 
 ```xml
 <layout>
@@ -33,7 +33,8 @@ In the `<layout>` of the application, in a `<style>` or a file:
 
 With Vite, import the file from a module, or write it in a Vue component: the plugin puts it in the layout.
 
-The files are the ones of the application: a stylesheet on a server isn't loaded, and neither is an `@import` of one.
+Stylesheets have to be local files of your application: nidium doesn't load them from a server, not even through
+`@import`.
 
 ## What works
 
@@ -62,35 +63,35 @@ The files are the ones of the application: a stylesheet on a server isn't loaded
 ```
 
 - The cascade: specificity, `!important`, `@layer`, inheritance, `inherit`, `initial`, `unset`, `revert`.
-- Variables, with their fallback, and `@property`.
+- Variables, with fallbacks, and `@property`.
 - Nested rules, `@media`, `@supports`.
-- The [selectors](../../api/dom/selectors.md) of today, `:has()` and `:is()` included.
+- Modern [selectors](../../api/dom/selectors.md), including `:has()` and `:is()`.
 
 ## What doesn't
 
-These are read without an error, and do nothing:
+These are parsed without an error, but do nothing:
 
 | Not applied | Instead |
 |---|---|
 | `grid`, `float` | flexbox |
 | `transform` | `left` and `top`, with `position: relative` |
 | `transition`, `animation`, `@keyframes` | `requestAnimationFrame()`: see [Animating](performance.md#animating) |
-| `z-index` | the order of the document: what comes last is above |
+| `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
 | `pointer-events` | a test in the listener |
 | `@font-face` | `document.loadFont()`: see [Fonts](layout-and-text.md#fonts) |
 | `@container`, `@scope` | classes |
 
-`CSS.supports("display: grid")` is true all the same: it says that the declaration is understood.
+`CSS.supports("display: grid")` is still true: it only means that the declaration is understood.
 
 The rest of the list is in [CSS properties](../../api/dom/css-properties.md#without-effect).
 
 ## Sizes
 
-All the units of CSS work: `px`, `em`, `rem`, `%`, `vw`, `vh`... with `calc()`, `min()`, `max()` and `clamp()`.
+All CSS units work: `px`, `em`, `rem`, `%`, `vw`, `vh`... with `calc()`, `min()`, `max()` and `clamp()`.
 
 **The layout can't mix percentages and pixels.** `width: calc(100% - 200px)` is ignored, and the box keeps `auto`. Let
-flexbox take what is left:
+flexbox fill the remaining space:
 
 ```css
 .sidebar { width: 200px; }
@@ -99,14 +100,14 @@ flexbox take what is left:
 
 ## Colors
 
-Any notation: `#3fbdb9`, `rgb()`, `hsl()`, `oklch()`, `color-mix()`, names, `currentcolor`, and the ones of the system
-(`canvas`, `highlight`, `accentcolor`...), relative colors (`rgb(from var(--accent) r g b / 50%)`). An alpha comes
-last, also in `#rrggbbaa`. A color of a wider space than the display (`color(display-p3 …)`) is drawn as the closest
+Any notation works: `#3fbdb9`, `rgb()`, `hsl()`, `oklch()`, `color-mix()`, names, `currentcolor`, system colors
+(`canvas`, `highlight`, `accentcolor`...) and relative colors (`rgb(from var(--accent) r g b / 50%)`). Alpha comes
+last, also in `#rrggbbaa`. A color from a wider space than the display (`color(display-p3 …)`) is drawn as the closest
 sRGB color.
 
-`light-dark()` gives its second color when the element's `color-scheme` allows `dark` (`color-scheme: light dark` on
-the root) and the system is dark, its first color otherwise, as in browsers. A theme the application chooses itself
-can also be a class on the root element:
+`light-dark()` uses its second color when the element's `color-scheme` allows `dark` (`color-scheme: light dark` on
+the root) and the system is dark, and its first color otherwise, as in browsers. If your application chooses its own
+theme, you can also use a class on the root element:
 
 ```css
 :root { --bg: white; --text: #222; }
@@ -116,7 +117,7 @@ body { background: var(--bg); color: var(--text); }
 
 ## Media queries
 
-They are evaluated again when the window is resized, and when the system switches between light and dark:
+Media queries are evaluated again when the window is resized, and when the system switches between light and dark:
 
 ```css
 @media (width < 600px) {
@@ -124,23 +125,21 @@ They are evaluated again when the window is resized, and when the system switche
 }
 ```
 
-A query can ask for `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display).
-On a desktop `hover` is `hover` and `pointer` is `fine`; on a phone they are `none` and `coarse`.
-`prefers-reduced-motion` is always `no-preference`.
-`prefers-color-scheme` is the appearance of the system (`window.colorScheme`), and follows it when it changes. The
-system colors (`Canvas`, `Field`, the fields drawn by default) are dark only on an element whose `color-scheme` says
-it can be (`color-scheme: light dark`, on `:root` for the whole page), as in browsers. The
-media is `screen`.
+A query can test `width`, `height`, `aspect-ratio`, `orientation` and `resolution` (`2dppx` on a Retina display). On a
+desktop `hover` is `hover` and `pointer` is `fine`; on a phone they are `none` and `coarse`. `prefers-reduced-motion`
+is always `no-preference`. `prefers-color-scheme` is the system appearance (`window.colorScheme`), and follows its
+changes. The system colors (`Canvas`, `Field`, the default look of text fields) are dark only on an element whose
+`color-scheme` allows it (`color-scheme: light dark`, on `:root` for the whole page), as in browsers. The media type
+is `screen`.
 
 From a script, use [`matchMedia()`](../../api/dom/mediaquerylist.md).
 
 ## The edges of the screen
 
-On a phone the system covers parts of the window: the status bar, the camera, the bar to go home.
-`env(safe-area-inset-top)`, `-right`, `-bottom` and `-left` give their sizes, and change when the phone is turned.
-They are `0` on a desktop. A script reads the same values in
-[`window.safeAreaInsets`](../../api/window.md#safeareainsets), and is told when they change by the
-`safeareachange` event.
+On a phone the system covers parts of the window: the status bar, the camera, the home bar.
+`env(safe-area-inset-top)`, `-right`, `-bottom` and `-left` are the sizes of these areas, and change when the phone is
+turned. They are `0` on a desktop. A script reads the same values in
+[`window.safeAreaInsets`](../../api/window.md#safeareainsets), and the `safeareachange` event fires when they change.
 
 ```css
 body {
@@ -149,12 +148,11 @@ body {
 }
 ```
 
-While the keyboard of a phone is shown, the window is the part above it: `innerHeight` is smaller, `resize`
-is fired, and `env(safe-area-inset-bottom)` is `0` (the keyboard covers the bar to go home). What is laid out
-at the bottom of the window, as the field of a chat, is then right above the keyboard, and moves with it
-while it comes and goes (a layout at each frame: [`window.keyboardResize`](../../api/window.md#keyboardresize)
-`= "once"` changes the window once instead). The field that has the focus is scrolled into view, in the boxes
-that scroll around it and in the window.
+While a phone's keyboard is shown, the window is the part above it: `innerHeight` is smaller, `resize` fires, and
+`env(safe-area-inset-bottom)` is `0` (the keyboard covers the home bar). An element at the bottom of the window, such
+as the text field of a chat, then sits right above the keyboard and moves with it as it opens and closes. This takes a
+layout at each frame; [`window.keyboardResize`](../../api/window.md#keyboardresize) `= "once"` changes the window once
+instead. The focused field is scrolled into view, in the scrolling boxes around it and in the window.
 
 ## Changing styles from a script
 
@@ -164,23 +162,23 @@ ball.style.left = `${x}px`;                            // a value that moves: th
 document.documentElement.style.setProperty("--accent", "tomato");
 ```
 
-Elements that match the same rules share their style, which is what makes thousands of them cheap. So prefer classes,
-and keep `element.style` for what is different for each element, or changes at each frame.
+Elements that match the same rules share one style, so having thousands of them is cheap. Prefer classes, and use
+`element.style` only for values that differ from one element to the next or change at every frame.
 
-A stylesheet that is added, removed, disabled, or whose text changes, only styles what its rules are about.
-A sheet is its text, parsed once by nidium: there are no rule objects (`sheet.cssRules`, `insertRule()`). A
-library that writes its rules one by one in a sheet (some CSS-in-JS ones do) needs its mode that writes the
-text of a `<style>` instead.
+When you add, remove, disable or edit a stylesheet, only the elements its rules can match are styled again. nidium
+parses the text of a sheet once and keeps no rule objects (`sheet.cssRules`, `insertRule()`). If a library inserts its
+rules one by one in a sheet (some CSS-in-JS libraries do), use its mode that writes the text of a `<style>` instead.
 
-`getComputedStyle()` gives what the CSS says, not the size of the box: a width of `50%` is `"50%"`. Use
+`getComputedStyle()` returns the CSS value, not the size of the box: a width of `50%` is `"50%"`. Use
 [`clientWidth`](../../api/dom/element.md#clientwidth) for the size.
 
 See [`CSSStyleDeclaration`](../../api/dom/cssstyledeclaration.md) and [`CSSStyleSheet`](../../api/dom/cssstylesheet.md).
 
 ## Pitfalls
 
-- A page made for a browser can look wrong without any error: look for what is [not applied](#what-doesnt).
+- A page made for a browser can look wrong without any error: look for properties that are [not
+  applied](#what-doesnt).
 - Only the first radius of `border-radius` is used, for the four corners.
 - `dashed` and `dotted` borders are drawn `solid`.
-- A `<style>` in the `<layout>` is in an XML file: write `&lt;` for a `<`, as in `(width &lt; 600px)`, or put it in a
+- A `<style>` in the `<layout>` is in an XML file. Write `&lt;` for a `<`, as in `(width &lt; 600px)`, or put it in a
   `.css` file.

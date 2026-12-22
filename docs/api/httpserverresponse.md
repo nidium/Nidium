@@ -1,12 +1,12 @@
 ---
 title: HTTPServerResponse
-description: "Object for handling HTTP response"
+description: "The response to a request received by an HTTPServer"
 group: Network
 ---
 
 # HTTPServerResponse
 
-Object for handling HTTP response.
+The response to a request received by an [`HTTPServer`](httpserver.md), passed to its `onrequest` handler.
 
 ## Methods
 
@@ -16,12 +16,12 @@ Object for handling HTTP response.
 end(data?: string | ArrayBuffer | ArrayBufferView): boolean
 ```
 
-End a response to a client that made a request to the httpserver
+Ends the response.
 
-If the headers weren't sent yet, they are sent first, with the status 200 unless you set another. When nothing of the body was sent yet, the response is one message with its `Content-Length`.
+If the headers haven't been sent yet, they are sent first, with the status 200 unless you set another one. If no part of the body has been sent yet, the response is sent as one message with its `Content-Length`.
 
-- `data`: The data to send out
-- Returns: false when the response was already ended, or the client is gone
+- `data`: The last part of the body, or all of it
+- Returns: false if the response was already ended, or if the client disconnected
 
 See also: [`HTTPServer`](httpserver.md)
 
@@ -31,11 +31,11 @@ See also: [`HTTPServer`](httpserver.md)
 setHeader(name: string, value: string | string[]): boolean
 ```
 
-Set a header of a response, before its headers are sent.
+Sets a header of the response. Call it before the headers are sent.
 
 - `name`: The name of the header
-- `value`: Its value. An array sends the header once per value
-- Returns: false when the headers were already sent
+- `value`: The value of the header. An array sends the header once per value
+- Returns: false if the headers were already sent
 
 See also: [`HTTPServer`](httpserver.md)
 
@@ -45,12 +45,12 @@ See also: [`HTTPServer`](httpserver.md)
 write(data: string | ArrayBuffer | ArrayBufferView): boolean
 ```
 
-Send a part of the body. The headers are sent first if they weren't.
+Sends a part of the body. If the headers haven't been sent yet, they are sent first.
 
-The response is then sent in chunks (`Transfer-Encoding: chunked`) unless its `Content-Length` was set.
+The response is then sent in chunks (`Transfer-Encoding: chunked`), unless you set its `Content-Length`.
 
-- `data`: The data to send out
-- Returns: false when nothing was written: the response is ended, or the client is gone
+- `data`: The data to send
+- Returns: false if nothing was written, because the response was ended or the client disconnected
 
 See also: [`HTTPServer`](httpserver.md)
 
@@ -60,13 +60,13 @@ See also: [`HTTPServer`](httpserver.md)
 writeHead(status: number, headers?: Record<string, string | string[]>): boolean
 ```
 
-Set the status and the headers of a response. They are sent with the first `write()`, with `end()`, or when `onrequest` returns.
+Sets the status and the headers of the response. They are sent with the first `write()`, with `end()`, or when `onrequest` returns.
 
-A status that isn't one (100 to 999) and a header that can't be one (a line feed in its value...) throw.
+Throws for a status outside 100 to 999, or an invalid header (one with a line feed in its value, for example).
 
-- `status`: The HTTP code to set (e.g. 200)
-- `headers`: The headers, by name. A value is converted to a string; an array sends the header once per value (`Set-Cookie`)
-- Returns: false when the headers were already sent
+- `status`: The HTTP status code, such as 200
+- `headers`: The headers, by name. Values are converted to strings. An array sends the header once per value (`Set-Cookie`)
+- Returns: false if the headers were already sent
 
 See also: [`HTTPServer`](httpserver.md)
 
@@ -78,4 +78,4 @@ See also: [`HTTPServer`](httpserver.md)
 onclose = (response: HTTPServerResponse) => void
 ```
 
-Called when the client leaves before the response is ended: nothing more can be written.
+Called when the client disconnects before the response is ended. Nothing more can be written.

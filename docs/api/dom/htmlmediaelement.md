@@ -6,14 +6,14 @@ classes: HTMLMediaElement HTMLVideoElement
 
 # HTMLMediaElement
 
-A video or a sound: `<video>` (`HTMLVideoElement`) and `<audio>` (`HTMLAudioElement`). The files are the ones of the application.
+A video or a sound: `<video>` (`HTMLVideoElement`) and `<audio>` (`HTMLAudioElement`). A `<video>` plays files of the application. An `<audio>` also plays `http:` and `https:` URLs.
 
 ```js
 const video = document.querySelector("video");
 playButton.onclick = () => video.paused ? video.play() : video.pause();
 ```
 
-There are no controls: `controls` is kept, and shows nothing. Make a bar with elements.
+There are no built-in controls: the `controls` attribute is kept, but shows nothing. Build a bar with elements.
 
 ## Source
 
@@ -24,7 +24,7 @@ src: string
 readonly currentSrc: string
 ```
 
-Its file. Setting it stops what is played, and opens the new one.
+The URL of the media file. Setting it stops the current file and opens the new one.
 
 ### load()
 
@@ -32,7 +32,7 @@ Its file. Setting it stops what is played, and opens the new one.
 load(): void
 ```
 
-Opens the file again, from the start.
+Reopens the file, from the start.
 
 ### canPlayType()
 
@@ -40,7 +40,7 @@ Opens the file again, from the start.
 canPlayType(type: string): "" | "maybe" | "probably"
 ```
 
-Whether a type of file can be played: `"maybe"` for MP4, WebM, Ogg, MP3, WAV, FLAC...
+Returns whether a file type can be played: `"maybe"` for MP4, WebM, Ogg, MP3, WAV, FLAC...
 
 ### readyState
 
@@ -48,7 +48,7 @@ Whether a type of file can be played: `"maybe"` for MP4, WebM, Ogg, MP3, WAV, FL
 readonly readyState: number
 ```
 
-How much is there: `HAVE_NOTHING` (0), `HAVE_METADATA` (1), `HAVE_CURRENT_DATA` (2), `HAVE_FUTURE_DATA` (3), `HAVE_ENOUGH_DATA` (4).
+The amount of data available: `HAVE_NOTHING` (0), `HAVE_METADATA` (1), `HAVE_CURRENT_DATA` (2), `HAVE_FUTURE_DATA` (3), `HAVE_ENOUGH_DATA` (4).
 
 ### networkState
 
@@ -56,7 +56,7 @@ How much is there: `HAVE_NOTHING` (0), `HAVE_METADATA` (1), `HAVE_CURRENT_DATA` 
 readonly networkState: number
 ```
 
-Whether it has a file: `NETWORK_EMPTY` (0), `NETWORK_IDLE` (1), `NETWORK_LOADING` (2), `NETWORK_NO_SOURCE` (3).
+The state of the media file: `NETWORK_EMPTY` (0), `NETWORK_IDLE` (1), `NETWORK_LOADING` (2), `NETWORK_NO_SOURCE` (3).
 
 ### error
 
@@ -64,7 +64,7 @@ Whether it has a file: `NETWORK_EMPTY` (0), `NETWORK_IDLE` (1), `NETWORK_LOADING
 readonly error: MediaError | null
 ```
 
-Why it can't be played: its `code` and its `message`. The code is 4 (`MEDIA_ERR_SRC_NOT_SUPPORTED`) when the file isn't found or can't be read, and 3 (`MEDIA_ERR_DECODE`) when decoding fails.
+The reason the file can't be played, with a `code` and a `message`. The code is 4 (`MEDIA_ERR_SRC_NOT_SUPPORTED`) when the file isn't found or can't be read, and 3 (`MEDIA_ERR_DECODE`) when decoding fails.
 
 ## Playing
 
@@ -74,7 +74,7 @@ Why it can't be played: its `code` and its `message`. The code is 4 (`MEDIA_ERR_
 play(): Promise<void>
 ```
 
-Plays. The promise is resolved once it does. It's rejected with a `NotSupportedError` when the file can't be played, and with an `AbortError` when it's paused or given another source first.
+Starts playback. The promise is resolved once it's playing. It's rejected with a `NotSupportedError` if the file can't be played, and with an `AbortError` if you pause it or change its source first.
 
 ### pause()
 
@@ -82,7 +82,7 @@ Plays. The promise is resolved once it does. It's rejected with a `NotSupportedE
 pause(): void
 ```
 
-Stops where it is.
+Pauses at the current position.
 
 ### paused
 
@@ -91,7 +91,7 @@ readonly paused: boolean
 readonly ended: boolean
 ```
 
-Whether it's stopped, and whether it reached the end.
+`paused` is true if playback is stopped, and `ended` is true if it reached the end.
 
 ### currentTime
 
@@ -99,7 +99,7 @@ Whether it's stopped, and whether it reached the end.
 currentTime: number
 ```
 
-Where it is, in seconds. Setting it goes there: `seeking`, then `seeked` once the picture is displayed.
+The playback position, in seconds. Setting it seeks to that position: `seeking` is fired, then `seeked` once the frame is displayed.
 
 ### duration
 
@@ -107,7 +107,7 @@ Where it is, in seconds. Setting it goes there: `seeking`, then `seeked` once th
 readonly duration: number
 ```
 
-How long it is, in seconds. `NaN` until it's known.
+The duration, in seconds. `NaN` until it's known.
 
 ### seeking
 
@@ -115,7 +115,7 @@ How long it is, in seconds. `NaN` until it's known.
 readonly seeking: boolean
 ```
 
-True while it goes somewhere else.
+True during a seek.
 
 ### loop
 
@@ -123,7 +123,7 @@ True while it goes somewhere else.
 loop: boolean
 ```
 
-Starts again at the end.
+True to start again when the end is reached.
 
 ### autoplay
 
@@ -131,7 +131,7 @@ Starts again at the end.
 autoplay: boolean
 ```
 
-Plays as soon as it can.
+True to start playing as soon as possible.
 
 ### playbackRate
 
@@ -140,7 +140,7 @@ playbackRate: number
 defaultPlaybackRate: number
 ```
 
-Only 1: another speed throws.
+Only 1 is supported. Setting any other speed throws.
 
 ### buffered
 
@@ -150,7 +150,7 @@ readonly seekable: TimeRanges
 readonly played: TimeRanges
 ```
 
-The parts that are there, that can be reached, and that were played. A `TimeRanges` has a `length`, and the `start(index)` and `end(index)` of each part.
+The parts that are loaded, that you can seek to, and that were played. A `TimeRanges` has a `length`, and `start(index)` and `end(index)` return the limits of each part.
 
 ## Sound
 
@@ -160,7 +160,7 @@ The parts that are there, that can be reached, and that were played. A `TimeRang
 volume: number
 ```
 
-From 0 to 1.
+The volume, from 0 to 1.
 
 ### muted
 
@@ -169,7 +169,7 @@ muted: boolean
 defaultMuted: boolean
 ```
 
-Silent, whatever its volume is. `defaultMuted` is the attribute.
+True to turn the sound off, whatever the volume. `defaultMuted` is the attribute.
 
 ## Videos only
 
@@ -189,7 +189,7 @@ width: number
 height: number
 ```
 
-Its attributes.
+The values of the attributes.
 
 ### poster
 
@@ -197,7 +197,7 @@ Its attributes.
 poster: string
 ```
 
-The picture that is shown until it's played.
+The image shown until the video is played.
 
 ### getVideoPlaybackQuality()
 
@@ -205,7 +205,7 @@ The picture that is shown until it's played.
 getVideoPlaybackQuality(): { creationTime: number, totalVideoFrames: number, droppedVideoFrames: number }
 ```
 
-How many pictures were shown, and how many came too late.
+Returns the number of frames shown, and the number of frames that came too late.
 
 ## Attributes without effect
 
@@ -221,7 +221,7 @@ Kept as attributes. The file is always opened at once.
 
 ## Events
 
-They come in the order of HTML. The ones an application needs most:
+Events fire in the same order as in HTML. These are the most useful ones:
 
 ### loadedmetadata
 
@@ -229,7 +229,7 @@ They come in the order of HTML. The ones an application needs most:
 addEventListener("loadedmetadata", (event: Event) => void)
 ```
 
-Its duration and its size are known. `loadeddata`, `canplay` and `canplaythrough` follow.
+Fired when the duration and the size are known. `loadeddata`, `canplay` and `canplaythrough` follow.
 
 ### timeupdate
 
@@ -237,7 +237,7 @@ Its duration and its size are known. `loadeddata`, `canplay` and `canplaythrough
 addEventListener("timeupdate", (event: Event) => void)
 ```
 
-`currentTime` moved: every 250 ms while it plays.
+Fired when `currentTime` changes, every 250 ms during playback.
 
 ### play
 
@@ -245,7 +245,7 @@ addEventListener("timeupdate", (event: Event) => void)
 addEventListener("play" | "playing" | "pause" | "waiting" | "ended", (event: Event) => void)
 ```
 
-It was asked to play, plays, stopped, waits for data, or reached the end.
+Fired when playback is requested, starts, is paused, waits for data, or reaches the end.
 
 ### seeked
 
@@ -253,7 +253,7 @@ It was asked to play, plays, stopped, waits for data, or reached the end.
 addEventListener("seeking" | "seeked", (event: Event) => void)
 ```
 
-It goes somewhere else, and is there.
+A seek started, or is done.
 
 ### volumechange
 
@@ -261,4 +261,4 @@ It goes somewhere else, and is there.
 addEventListener("volumechange", (event: Event) => void)
 ```
 
-`volume` or `muted` changed.
+Fired when `volume` or `muted` changes.

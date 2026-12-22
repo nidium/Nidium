@@ -1,13 +1,13 @@
 ---
 title: HTMLElement
-description: "What every element of HTML has: its style, its data, the focus."
+description: "The base class of every HTML element, with its style, its data and the focus."
 ---
 
 # HTMLElement
 
-What every element of HTML has: its style, its data, the focus. It's an [`Element`](element.md). What each tag adds is in [HTML elements](htmlelements.md).
+The base class of every HTML element, with its style, its data and the focus. It's an [`Element`](element.md). The members each tag adds are in [HTML elements](htmlelements.md).
 
-It has an `on…` property for each event (`onclick`, `oninput`...), which takes a function. The `onclick="…"` attributes of markup aren't compiled.
+It has an `on…` property for each event (`onclick`, `oninput`...). Set it to a function. The `onclick="…"` attributes of markup aren't compiled.
 
 ## Look
 
@@ -17,7 +17,7 @@ It has an `on…` property for each event (`onclick`, `oninput`...), which takes
 readonly style: CSSStyleDeclaration
 ```
 
-Its own style, the one of the `style` attribute. See [`CSSStyleDeclaration`](cssstyledeclaration.md).
+The inline style, set by the `style` attribute. See [`CSSStyleDeclaration`](cssstyledeclaration.md).
 
 ```js
 box.style.left = "40px";
@@ -31,7 +31,7 @@ Changing a position, a size or an opacity this way is the cheapest way to animat
 hidden: boolean
 ```
 
-Not displayed.
+True if the element isn't displayed.
 
 ### title
 
@@ -41,7 +41,7 @@ lang: string
 dir: string
 ```
 
-The attributes of the same name. No tooltip is shown for a title, `lang` is what `:lang()` matches, and the direction of a text is the `direction` of CSS.
+The attributes with the same names. No tooltip is shown for `title`. `:lang()` matches `lang`. To set the text direction, use the CSS `direction` property.
 
 ## Data
 
@@ -51,7 +51,7 @@ The attributes of the same name. No tooltip is shown for a title, `lang` is what
 readonly dataset: DOMStringMap
 ```
 
-Its `data-…` attributes, by their names in camel case.
+The `data-…` attributes, by their camel case names.
 
 ```js
 row.dataset.userId = 12;        // data-user-id="12"
@@ -64,7 +64,7 @@ innerText: string
 readonly outerText: string
 ```
 
-The same as [`textContent`](node.md#textcontent) here: what isn't displayed is in it too.
+In nidium, the same as [`textContent`](node.md#textcontent): text that isn't displayed is included too.
 
 ## Focus
 
@@ -74,7 +74,7 @@ The same as [`textContent`](node.md#textcontent) here: what isn't displayed is i
 focus(): void
 ```
 
-Gives it the focus. Nothing happens for an element that can't have it: see [The focus](../../guide/dom/forms-and-focus.md#the-focus).
+Focuses the element. Does nothing if the element can't have the focus: see [The focus](../../guide/dom/forms-and-focus.md#the-focus).
 
 ### blur()
 
@@ -82,7 +82,7 @@ Gives it the focus. Nothing happens for an element that can't have it: see [The 
 blur(): void
 ```
 
-Takes the focus away from it.
+Removes the focus from the element.
 
 ### tabIndex
 
@@ -90,7 +90,7 @@ Takes the focus away from it.
 tabIndex: number
 ```
 
-Its place in the order of the Tab key. 0 lets any element have the focus, -1 only from a script.
+The position in the Tab order. 0 makes any element focusable, and -1 makes it focusable but skipped by the Tab key.
 
 ### autofocus
 
@@ -98,7 +98,7 @@ Its place in the order of the Tab key. 0 lets any element have the focus, -1 onl
 autofocus: boolean
 ```
 
-It gets the focus when the application starts.
+True if the element gets the focus when the application starts.
 
 ## Interaction
 
@@ -108,7 +108,7 @@ It gets the focus when the application starts.
 click(): void
 ```
 
-Clicks it, as the user does. Nothing happens for a disabled control.
+Clicks the element, as the user would. Does nothing on a disabled control.
 
 ## Attributes without effect
 
@@ -124,4 +124,4 @@ contentEditable: string
 readonly isContentEditable: false
 ```
 
-These are kept as attributes, for the libraries that set them. On a phone, `spellcheck` turns the correction of the keyboard on or off in a text field. nidium has no drag and drop, no spell checking of its own, and no editing of the page: use a [text field](htmlinputelement.md).
+These are kept as attributes, for libraries that set them. On a phone, `spellcheck` turns keyboard correction on or off in a text field. nidium has no drag and drop, no spell checking of its own, and no page editing. To edit text, use a [text field](htmlinputelement.md).

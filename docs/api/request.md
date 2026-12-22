@@ -6,7 +6,7 @@ group: Network
 
 # Request
 
-A request for [`fetch()`](globals.md#fetch), as on the web (https://fetch.spec.whatwg.org): what `fetch(url, init)` makes from its arguments, which can be made first and given to it.
+A request for [`fetch()`](globals.md#fetch), as on the web (https://fetch.spec.whatwg.org). `fetch(url, init)` creates one from its arguments, but you can also create it first and pass it to `fetch()`.
 
 ```js
 const request = new Request("https://example.org/api/notes", {
@@ -27,7 +27,7 @@ new Request(input: string | URL | Request, init?: {
   /** GET by default. DELETE, GET, HEAD, OPTIONS, POST and PUT are written in capitals; CONNECT, TRACE and TRACK throw */
   method?: string
   headers?: Headers | Record<string, string> | [string, string][]
-  /** Not with GET nor HEAD */
+  /** Not allowed with GET or HEAD */
   body?: string | ArrayBuffer | ArrayBufferView | URLSearchParams | null
   /** Aborts the request: fetch() rejects with its reason */
   signal?: AbortSignal | null
@@ -44,9 +44,9 @@ new Request(input: string | URL | Request, init?: {
 })
 ```
 
-A relative URL is relative to the document (`location.href`), or to the directory of the application without one. A URL with a user name or a password throws a `TypeError`.
+A relative URL is resolved against the document (`location.href`), or against the application's directory without a document. Throws a `TypeError` for a URL with a user name or a password.
 
-`mode`, `credentials`, `cache`, `referrer`, `referrerPolicy`, `integrity`, `keepalive` and `priority` are kept on the request and do nothing: nidium has no cookies, no cache of HTTP and no origins to protect.
+`mode`, `credentials`, `cache`, `referrer`, `referrerPolicy`, `integrity`, `keepalive` and `priority` are stored on the request but have no effect: nidium has no cookies, no HTTP cache and no origins to protect.
 
 ## Properties
 
@@ -64,7 +64,7 @@ Always `null`: nidium has no `ReadableStream`.
 readonly bodyUsed: boolean
 ```
 
-Whether the body was read, or given to `fetch()` or to another `Request`.
+True if the body was read, or passed to `fetch()` or to another `Request`.
 
 ### cache
 
@@ -72,7 +72,7 @@ Whether the body was read, or given to `fetch()` or to another `Request`.
 readonly cache: string
 ```
 
-What `init` said, `default` otherwise.
+The value from `init`, or `default` by default.
 
 ### credentials
 
@@ -80,7 +80,7 @@ What `init` said, `default` otherwise.
 readonly credentials: string
 ```
 
-What `init` said, `same-origin` otherwise.
+The value from `init`, or `same-origin` by default.
 
 ### destination
 
@@ -88,7 +88,7 @@ What `init` said, `same-origin` otherwise.
 readonly destination: string
 ```
 
-Always the empty string.
+Always an empty string.
 
 ### duplex
 
@@ -104,7 +104,7 @@ Always `half`.
 readonly headers: Headers
 ```
 
-The headers. A string body adds `Content-Type: text/plain;charset=UTF-8` when there is none.
+The headers. A string body adds `Content-Type: text/plain;charset=UTF-8` if you didn't set a type.
 
 ### integrity
 
@@ -112,7 +112,7 @@ The headers. A string body adds `Content-Type: text/plain;charset=UTF-8` when th
 readonly integrity: string
 ```
 
-What `init` said, empty otherwise.
+The value from `init`, or an empty string by default.
 
 ### isHistoryNavigation
 
@@ -136,7 +136,7 @@ Always `false`.
 readonly keepalive: boolean
 ```
 
-What `init` said, `false` otherwise.
+The value from `init`, or `false` by default.
 
 ### method
 
@@ -144,7 +144,7 @@ What `init` said, `false` otherwise.
 readonly method: string
 ```
 
-The method.
+The HTTP method.
 
 ### mode
 
@@ -152,7 +152,7 @@ The method.
 readonly mode: string
 ```
 
-What `init` said, `cors` otherwise.
+The value from `init`, or `cors` by default.
 
 ### redirect
 
@@ -160,7 +160,7 @@ What `init` said, `cors` otherwise.
 readonly redirect: "follow" | "error" | "manual"
 ```
 
-What is done with a redirection: followed, an error, or given as a response of the type `opaqueredirect`.
+How a redirection is handled: followed, treated as an error, or returned as a response of type `opaqueredirect`.
 
 ### referrer
 
@@ -168,7 +168,7 @@ What is done with a redirection: followed, an error, or given as a response of t
 readonly referrer: string
 ```
 
-What `init` said, `about:client` otherwise.
+The value from `init`, or `about:client` by default.
 
 ### referrerPolicy
 
@@ -176,7 +176,7 @@ What `init` said, `about:client` otherwise.
 readonly referrerPolicy: string
 ```
 
-What `init` said, empty otherwise.
+The value from `init`, or an empty string by default.
 
 ### signal
 
@@ -184,7 +184,7 @@ What `init` said, empty otherwise.
 readonly signal: AbortSignal
 ```
 
-Aborted when the signal given in `init` is.
+A signal that is aborted when the signal in `init` is.
 
 ### url
 
@@ -192,7 +192,7 @@ Aborted when the signal given in `init` is.
 readonly url: string
 ```
 
-The URL, absolute.
+The absolute URL.
 
 ## Methods
 
@@ -202,7 +202,7 @@ The URL, absolute.
 arrayBuffer(): Promise<ArrayBuffer>
 ```
 
-The body, as bytes.
+Reads the body as bytes.
 
 ### bytes()
 
@@ -210,7 +210,7 @@ The body, as bytes.
 bytes(): Promise<Uint8Array>
 ```
 
-The body, as bytes.
+Reads the body as bytes.
 
 ### clone()
 
@@ -218,7 +218,7 @@ The body, as bytes.
 clone(): Request
 ```
 
-A copy, with its own body. Throws a `TypeError` once the body was read.
+Returns a copy, with its own body. Throws a `TypeError` if the body was already read.
 
 ### json()
 
@@ -226,7 +226,7 @@ A copy, with its own body. Throws a `TypeError` once the body was read.
 json(): Promise<any>
 ```
 
-The body, read as UTF-8 and parsed as JSON.
+Reads the body as UTF-8 and parses it as JSON.
 
 ### text()
 
@@ -234,6 +234,6 @@ The body, read as UTF-8 and parsed as JSON.
 text(): Promise<string>
 ```
 
-The body, read as UTF-8.
+Reads the body as UTF-8.
 
 See also: [`Response`](response.md), [`Headers`](headers.md)

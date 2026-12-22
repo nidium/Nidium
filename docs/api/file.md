@@ -1,12 +1,12 @@
 ---
 title: File
-description: "Reads and writes the files of the disk."
+description: "Reads and writes files on disk."
 group: Files and data
 ---
 
 # File
 
-Most operations come in two forms: one that runs on another thread and calls back, and one that ends with `Sync`, which blocks the script and throws on error. The operations of a file run one after the other, in order.
+Most operations come in two forms: one runs on another thread and calls back, and the other, whose name ends with `Sync`, blocks the script and throws on error. Operations on the same file run one after the other, in order.
 
 ```js
 const file = new File("private://notes.json", { encoding: "utf8" });
@@ -20,7 +20,7 @@ File.read("private://notes.json", { encoding: "utf8" }, (error, text) => {
 });
 ```
 
-> With `encoding: "utf8"`, what is read is text and the text that is written is UTF-8. **Without it**, what is read is an `ArrayBuffer`, and a character above U+00FF is truncated when a string is written. `"utf-8"` isn't `"utf8"`: it's read one character per byte.
+> With `encoding: "utf8"`, you read strings, and strings are written as UTF-8. **Without it**, you read an `ArrayBuffer`, and writing a string truncates the characters above U+00FF. `"utf-8"` isn't the same as `"utf8"`: the file is read one character per byte.
 
 ## Constructor
 
@@ -30,7 +30,7 @@ File.read("private://notes.json", { encoding: "utf8" }, (error, text) => {
 new File(path: string, options?: { encoding?: "utf8" | string })
 ```
 
-The file isn't opened: see `open()`. Throws for a path outside of the directory of the application, and for `http://`: use `File.read()` or a `Stream`.
+Doesn't open the file: see `open()`. Throws for a path outside the application's directory, and for `http://`. For a URL, use `File.read()` or a `Stream`.
 
 - `path`: A path, or a location like `private://`, `user://` and `system://`
 
@@ -42,7 +42,7 @@ The file isn't opened: see `open()`. Throws for a path outside of the directory 
 readonly filename: string
 ```
 
-The full path on the disk.
+The full path on disk.
 
 ### filesize
 
@@ -50,7 +50,7 @@ The full path on the disk.
 readonly filesize: number
 ```
 
-The size in bytes, once the file is opened. 0 before.
+The size in bytes, or 0 before the file is opened.
 
 ## Methods
 
@@ -62,7 +62,7 @@ open(mode: "r" | "r+" | "w" | "w+" | "a" | "a+", callback: (error: string | null
 
 Opens the file.
 
-- `mode`: The one of `fopen()`. A directory only opens with `"r"`, which is an error for a file that doesn't exist
+- `mode`: The same modes as `fopen()`. A directory only opens with `"r"`, and `"r"` fails if the file doesn't exist
 
 ### openSync()
 
@@ -70,7 +70,7 @@ Opens the file.
 openSync(mode: "r" | "r+" | "w" | "w+" | "a" | "a+"): void
 ```
 
-Opens the file. Throws when it can't.
+Opens the file. Throws if it can't be opened.
 
 ### read()
 
@@ -80,7 +80,7 @@ read(size: number, callback: (error: string | null, data: string | ArrayBuffer) 
 
 Reads from the current position.
 
-- `size`: How many bytes, at most
+- `size`: The maximum number of bytes
 
 ### readSync()
 
@@ -90,7 +90,7 @@ readSync(size?: number): string | ArrayBuffer
 
 Reads from the current position. Opens the file if needed.
 
-- `size`: How many bytes, at most. Without it, the whole file
+- `size`: The maximum number of bytes. Without it, the whole file
 
 ### write()
 
@@ -116,7 +116,7 @@ seek(position: number, callback: (error: string | null) => void): void
 
 Moves the current position.
 
-- `position`: In bytes, from the start of the file
+- `position`: The position in bytes, from the start of the file
 
 ### seekSync()
 
@@ -132,7 +132,7 @@ Moves the current position.
 close(): void
 ```
 
-Closes the file, once the operations that wait are done.
+Closes the file, once the pending operations are done.
 
 ### closeSync()
 
@@ -151,7 +151,7 @@ listFiles(callback: (error: string | null, entries: {
 }[]) => void): void
 ```
 
-Lists a directory. It's opened if needed.
+Lists the entries of a directory, which is opened if needed.
 
 ### isDir()
 
@@ -159,7 +159,7 @@ Lists a directory. It's opened if needed.
 isDir(): boolean
 ```
 
-Whether it's a directory. Throws when the file isn't open.
+Returns true for a directory. Throws if the file isn't open.
 
 ### rm()
 
@@ -194,4 +194,4 @@ Reads a whole file, from any location (`http://` and `https://` included).
 readSync(location: string, options?: { encoding?: "utf8" | string }): string | ArrayBuffer | null
 ```
 
-Reads a whole file of the disk. `null` when it can't be read. Throws for `http://`.
+Reads a whole file from disk. Returns `null` if it can't be read. Throws for `http://`.

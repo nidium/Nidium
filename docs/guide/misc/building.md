@@ -5,7 +5,7 @@ description: "Building nidium"
 
 # Building from the sources
 
-nidium is built with [CMake](https://cmake.org). In order to build it you need about 4GB of disk space. A build from scratch takes from 5 minutes to an hour, depending on the speed of your computer.
+nidium is built with [CMake](https://cmake.org). The build needs about 4GB of disk space. A build from scratch takes from 5 minutes to an hour, depending on the speed of your computer.
 
 ## macOS dependencies
 
@@ -18,7 +18,8 @@ $ brew install cmake ninja rust
 
 ## GNU/Linux dependencies
 
-nidium is built with clang, and was checked on Ubuntu 22.04 and 26.04 (arm64 and x86_64). On a **debian** based system :
+nidium is built with clang, and was checked on Ubuntu 22.04 and 26.04 (arm64 and x86_64). On a **debian** based
+system:
 
 ```bash
 $ apt-get install build-essential clang lld llvm libclang-dev cmake ninja-build python3 pkg-config git curl m4 nasm rustc cargo \
@@ -32,15 +33,15 @@ The executable is then `bin/nidium`.
 
 ### An executable for other systems
 
-What nidium is made of is in the executable: the JavaScript engine, Skia, FFmpeg, OpenSSL, the image decoders, the
-C++ library. It asks the system for the C library, GTK 3 (with GLib), fontconfig, FreeType and OpenGL (`libGL`),
-which a desktop has, and loads the others when it needs them: X11 or Wayland, PulseAudio or ALSA, ICU (any
-version, to break text in lines), libnotify.
+The executable contains nidium's dependencies: the JavaScript engine, Skia, FFmpeg, OpenSSL, the image decoders,
+the C++ library. It needs the C library, GTK 3 (with GLib), fontconfig, FreeType and OpenGL (`libGL`) from the
+system, which a desktop has, and loads other libraries when it needs them: X11 or Wayland, PulseAudio or ALSA, ICU
+(any version, to break text in lines), libnotify.
 
-An executable runs with the C library it was built with and the later ones, not the earlier. The one of a
-release is therefore built on an old distribution, Ubuntu 22.04 (glibc 2.35), with compilers that are not the
-ones it has: `tools/ci/linux-env.sh` installs them in a container, and `tools/ci/linux-distro-test.sh` runs the
-result in the container of another distribution.
+An executable runs with the C library it was built with or a later version, but not with an earlier one. Releases
+are therefore built on an old distribution, Ubuntu 22.04 (glibc 2.35), with newer compilers than its own:
+`tools/ci/linux-env.sh` installs them in a container, and `tools/ci/linux-distro-test.sh` runs the result in a
+container of another distribution.
 
 ## Building
 
@@ -53,6 +54,6 @@ $ ./bin/nidium.app/Contents/MacOS/nidium     # macOS
 $ ./bin/nidium                               # Linux
 ```
 
-The first `cmake` command downloads and builds the third-party libraries in `build/deps` (the first time only), the second one builds nidium.
+The first `cmake` command downloads and builds the third-party libraries in `build/deps` (the first time only). The second one builds nidium.
 
-See the `README.md` of nidium for the presets and the options of the build.
+See nidium's `README.md` for the build presets and options.

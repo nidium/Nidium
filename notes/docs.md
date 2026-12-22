@@ -22,6 +22,11 @@ reading the window with `document.getScreenData()` (a window resized with `windo
 the list scrolled with `window.scrollWheel()`): the three levels give the same pixels. `examples/contacts`, a
 larger application at the three levels, is only named at the end of the first page.
 
+Wording (every page rewritten 2026-12-22, at the user's request: it should read as written by a person): no "what ..." nor
+"the one of" in the place of a noun, "macOS keys" rather than "keys of macOS", two sentences rather than fragments
+chained by colons, "returns", "passes", "supports" rather than "gives", "has", "Fired when", "Returns" in the reference,
+"frame" for a video. `misc/reinventing-the-wheel.md` and the "built from scratch" lines of the introduction stay as they are.
+
 The numbers compared with Chrome (`docs/guide/concepts/performance.md`, `docs/guide/dom/performance.md`) are at the
 refresh rate of the display the pages name, 120 Hz, nidium and Chrome each with its window shown
 (`tests/bench/move`, `tests/dom/apps/rows`; measured again 2026-12-20). Chrome headless can't be used for it: it

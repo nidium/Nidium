@@ -1,20 +1,20 @@
 ---
 title: Handles and lifetime
-description: "What native code keeps of JavaScript, with V8 - nidium"
+description: "How native code keeps references to JavaScript values, with V8 - nidium"
 ---
 
 # Handles and lifetime
 
-The engine of nidium is V8. What C++ holds of JavaScript is always a handle: the collector moves objects and frees
-what nothing reaches, so native code never keeps a raw pointer to a JS value. There are three kinds of handles,
-by how long they live.
+nidium's JavaScript engine is V8. C++ code always refers to JavaScript values through handles. The collector moves
+objects and frees unreachable ones, so never keep a raw pointer to a JS value. There are three kinds of handles,
+depending on how long they live.
 
 ## On the stack: `v8::Local<T>`
 
-A `v8::Local<v8::Object>` (or `v8::String`, `v8::Value`...) lives as long as the `v8::HandleScope` it was made in. A
-native called from JavaScript has the scope of its call, a callback of the event loop has the one of the turn of
-the loop: neither opens one. A loop that makes handles at each step opens its own scope inside, or they pile up
-until the call returns.
+A `v8::Local<v8::Object>` (or `v8::String`, `v8::Value`...) lives as long as the `v8::HandleScope` it was made in.
+A native function called from JavaScript uses the scope of its call, and a callback of the event loop uses the
+scope of the loop's current turn, so neither has to open one. A loop that makes handles at each step opens its own
+scope inside, or they pile up until the call returns.
 
 ```cpp
 bool MyClass::JS_names(v8::Isolate *cx, JSCallArgs &args)
@@ -36,15 +36,15 @@ bool MyClass::JS_names(v8::Isolate *cx, JSCallArgs &args)
 }
 ```
 
-An empty `Local` is not `undefined`: given to V8, it crashes the process. A value that may be read before it's set
-starts as `v8::Undefined(cx)`. What V8 gives back as a `MaybeLocal` is empty when an exception was thrown: check it
-(`ToLocal()`) and return `false`.
+An empty `Local` is not `undefined`: passing one to V8 crashes the process. If a value may be read before it's set,
+initialize it with `v8::Undefined(cx)`. When V8 returns a `MaybeLocal`, it's empty if an exception was thrown:
+check it (`ToLocal()`) and return `false`.
 
 ## In a native object: `JSHeap<T>`
 
-A native object that keeps a JS value (a callback, the JS object of a child) keeps a `JSHeap<T>` (a
-`v8::TracedReference`) and visits it in its `jsTrace()`: the value lives as long as the native object is reachable
-from JavaScript, and nothing more.
+When a native object keeps a JS value (a callback, the JS object of a child), it stores it in a `JSHeap<T>` (a
+`v8::TracedReference`) and visits it in its `jsTrace()`. The value lives as long as the native object is reachable
+from JavaScript, and no longer.
 
 ```cpp
 class MyClass : public ClassMapper<MyClass>
@@ -60,29 +60,30 @@ private:
 };
 ```
 
-Nothing has to be done when an object moves. The address of a JS object is never a key: use
+You don't have to do anything when an object moves. Never use the address of a JS object as a key: use
 `GetIdentityHash()`, or keep the handle.
 
 ## A root: `JSPersistent<T>`
 
-A `JSPersistent<T>` (a `v8::Global`) keeps its value alive whatever reaches it, until it's reset: for what must
-live without an owner in JavaScript, as the promise of a request that waits for the network. A native object that
-waits for something calls `root()` (a persistent to itself) and `unroot()` when it's done.
+A `JSPersistent<T>` (a `v8::Global`) keeps its value alive until it's reset, even if nothing else refers to it. Use
+it for values that must live without an owner in JavaScript, like the promise of a request that waits for the
+network. A native object that waits for something calls `root()` (a persistent to itself) and `unroot()` when it's
+done.
 
 ## The native object and its JS object
 
-The JS object of a native object is bound to a small cell of the C++ heap of V8, which traces the native object
-(its `jsTrace()`) and deletes it when the JS object is collected. `m_Instance`, the JS object of a native one, is
-weak: it reads as empty between the collection and the destructor, so code reached without going through
-JavaScript (a message of another thread, a callback of the loop) checks it. Destructors run on the thread of the
-isolate, in any order: they use no JavaScript and no other native object.
+The JS object of a native object is bound to a small cell in V8's C++ heap, which traces the native object (its
+`jsTrace()`) and deletes it when the JS object is collected. `m_Instance`, the JS object of a native object, is
+weak: it reads as empty between the collection and the destructor, so check it in code that isn't called from
+JavaScript (a message from another thread, a callback of the loop). Destructors run on the isolate's thread, in any
+order: they must not use JavaScript or other native objects.
 
-A native object that keeps others alive through plain C++ pointers (the nodes of a tree) traces them in its
-`jsTrace()`: their class sets `kTracedByOthers` (each object then has a traced handle of its own JS object), and the
-owner calls `child->traceInstance(trc)`. V8 marks while JavaScript runs and doesn't trace again an object it already
-traced, so a native that makes such a link calls `nativeLinked()` on the object whose `jsTrace()` follows it, after
-linking: otherwise a child only reachable through that new link can be collected while the tree still has it.
-Setting a `JSHeap` needs nothing: it tells V8 by itself.
+When a native object keeps others alive through plain C++ pointers (the nodes of a tree), it has to trace them in
+its `jsTrace()`. Their class sets `kTracedByOthers` (each object then has a traced handle to its own JS object),
+and the owner calls `child->traceInstance(trc)`. V8 marks while JavaScript runs, and doesn't trace an object twice.
+So after making such a link, a native function calls `nativeLinked()` on the object whose `jsTrace()` follows it.
+Otherwise, a child only reachable through the new link can be collected while the tree still refers to it. Setting
+a `JSHeap` doesn't need this call: it notifies V8 by itself.
 
 ```cpp
 bool MyNode::JS_appendChild(v8::Isolate *cx, JSCallArgs &args)
@@ -102,6 +103,6 @@ bool MyNode::JS_appendChild(v8::Isolate *cx, JSCallArgs &args)
 
 ## Threads
 
-An isolate belongs to the thread that made it (the main one, a `Thread`, the thread of the audio). A handle of one
-isolate is never used in another: values go from one to the other serialized (`JSUtils::WriteStructuredClone()`,
+An isolate belongs to the thread that made it (the main thread, a `Thread`, the audio thread). Never use a handle
+of one isolate in another: values are serialized to go from one to the other (`JSUtils::WriteStructuredClone()`,
 `JSTransferable`).

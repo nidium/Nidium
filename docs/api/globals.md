@@ -1,12 +1,12 @@
 ---
 title: Globals
-description: "The functions and the values that are there everywhere."
+description: "The functions and values available everywhere."
 group: Essentials
 ---
 
 # Globals
 
-An application also has the ones of [`window`](window.md), and the ones of the DOM.
+An application also gets the members of [`window`](window.md), and the DOM's globals.
 
 ## Properties
 
@@ -24,7 +24,8 @@ The global object. `self` and `window` are the same.
 readonly __dirname: string
 ```
 
-The directory of the script that reads it, with a `/` at the end. In a module, prefer `import.meta.dirname`, which has none.
+The directory of the script that reads it, with a `/` at the end. In a module, prefer `import.meta.dirname`, which
+has no `/` at the end.
 
 ### \_\_filename
 
@@ -45,7 +46,7 @@ readonly performance: {
 }
 ```
 
-The clock of the application, the one `requestAnimationFrame()` uses.
+The application's clock, also used by `requestAnimationFrame()`.
 
 ### process
 
@@ -87,10 +88,10 @@ See [`Debug`](debug.md).
 setTimeout(fn: (...args: any[]) => void, delay?: number, ...args: any[]): number
 ```
 
-Calls a function later.
+Calls a function once, after a delay.
 
-- `delay`: In milliseconds (0 by default: as soon as what runs is over). As in browsers, a timer made by a timer that was made by a timer... waits 4 ms at least from the fifth one
-- `args`: What the function is given
+- `delay`: In milliseconds. With 0, the default, the function runs as soon as the current code is done. As in browsers, once timers are nested five deep, the next ones wait at least 4 ms
+- `args`: The arguments passed to the function
 - Returns: an identifier for `clearTimeout()`
 
 ### setInterval()
@@ -102,7 +103,7 @@ setInterval(fn: (...args: any[]) => void, delay?: number, ...args: any[]): numbe
 Calls a function again and again, at a steady pace: a call that is late doesn't delay the ones that follow.
 
 - `delay`: In milliseconds, 1 at least, and 4 at least from its fifth call (as in browsers)
-- `args`: What the function is given
+- `args`: The arguments passed to the function
 - Returns: an identifier for `clearInterval()`
 
 ### clearTimeout()
@@ -111,7 +112,7 @@ Calls a function again and again, at a steady pace: a call that is late doesn't 
 clearTimeout(id: number): void
 ```
 
-Cancels what `setTimeout()` planned.
+Cancels a timer started with `setTimeout()`.
 
 ### clearInterval()
 
@@ -119,7 +120,7 @@ Cancels what `setTimeout()` planned.
 clearInterval(id: number): void
 ```
 
-Stops what `setInterval()` started.
+Stops a timer started with `setInterval()`.
 
 ### fetch()
 
@@ -127,7 +128,7 @@ Stops what `setInterval()` started.
 fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>
 ```
 
-Fetches a URL, as on the web: `init` is the one of [`Request`](request.md), and the promise has the [`Response`](response.md) once its body came, or rejects with a `TypeError` (a network error, an invalid certificate) or the reason of its `signal`.
+Fetches a URL, as on the web. `init` takes the same options as [`Request`](request.md). The promise resolves with the [`Response`](response.md) once its body has arrived, or rejects with a `TypeError` (a network error, an invalid certificate) or the reason of its `signal`.
 
 ```js
 const response = await fetch("https://example.org/api/notes", {
@@ -139,13 +140,13 @@ const response = await fetch("https://example.org/api/notes", {
 const note = await response.json();
 ```
 
-What it fetches:
+It can fetch:
 
 - `http:` and `https:`, through [`HTTP`](http.md). A request fails after 5 minutes without anything from the server (as in Firefox); a `signal` is the way to wait less.
-- The files of the application: a relative URL (to the document, or to the directory of the application without one), `file:` in that directory, and nidium's locations (`private://`, `user://`, `system://`, `embed://`), through `File.read()`. `GET` and `HEAD` only; the `Content-Type` comes from the extension.
+- The application's files: a relative URL (to the document, or to the directory of the application without one), `file:` in that directory, and nidium's locations (`private://`, `user://`, `system://`, `embed://`), through `File.read()`. `GET` and `HEAD` only; the `Content-Type` comes from the extension.
 - `data:` URLs.
 
-What differs from a browser: no streams (`response.body` is `null`, the promise resolves once the whole body came), no `Blob` nor `FormData` bodies, no cookies, no cache of HTTP, and no CORS: nothing to protect between origins, so a response is never opaque. Bodies aren't decompressed: nidium doesn't ask for compressed ones.
+The differences from a browser: no streams (`response.body` is `null`, and the promise resolves once the whole body has arrived), no `Blob` or `FormData` bodies, no cookies, no HTTP cache, and no CORS. There are no origins to protect from each other, so a response is never opaque. Bodies aren't decompressed: nidium doesn't ask for compressed ones.
 
 ### setImmediate()
 
@@ -161,7 +162,7 @@ Calls a function at the next turn of the event loop. It can't be cancelled.
 queueMicrotask(fn: () => void): void
 ```
 
-Calls a function once the current script or callback returns, as the reactions of a promise are.
+Calls a function once the current script or callback returns, like promise reactions.
 
 ### structuredClone()
 
@@ -169,7 +170,7 @@ Calls a function once the current script or callback returns, as the reactions o
 structuredClone<T>(value: T): T
 ```
 
-A deep copy of a value: objects, arrays, `Map`, `Set`, `Date`, typed arrays... Throws for what can't be copied (a function, a native object).
+Returns a deep copy of a value: objects, arrays, `Map`, `Set`, `Date`, typed arrays... Throws for values that can't be copied (a function, a native object).
 
 ### atob()
 

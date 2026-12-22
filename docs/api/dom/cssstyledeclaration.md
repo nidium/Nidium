@@ -1,13 +1,13 @@
 ---
 title: CSSStyleDeclaration
-description: "Properties of CSS and their values: element.style, and what getComputedStyle() gives (read only)."
+description: "CSS properties and their values: element.style, or the read-only result of getComputedStyle()."
 ---
 
 # CSSStyleDeclaration
 
-Properties of CSS and their values: `element.style`, and what `getComputedStyle()` gives (read only: changing it throws a `NoModificationAllowedError`).
+CSS properties and their values: `element.style`, or the result of `getComputedStyle()`, which is read-only (changing it throws a `NoModificationAllowedError`).
 
-Each property has a name in camel case, and its own name in brackets:
+You can use the camel case name of a property, or its CSS name in brackets:
 
 ```js
 box.style.backgroundColor = "teal";
@@ -15,7 +15,7 @@ box.style["background-color"] = "teal";
 box.style.setProperty("--accent", "#3fbdb9");
 ```
 
-The ones nidium applies are in [CSS properties](css-properties.md).
+The properties nidium applies are listed in [CSS properties](css-properties.md).
 
 ## Methods
 
@@ -25,7 +25,7 @@ The ones nidium applies are in [CSS properties](css-properties.md).
 getPropertyValue(name: string): string
 ```
 
-The value of a property, as it was written. An empty text when it isn't there.
+Returns the value of a property, as it was written, or an empty string if it isn't set.
 
 ### setProperty()
 
@@ -33,7 +33,7 @@ The value of a property, as it was written. An empty text when it isn't there.
 setProperty(name: string, value: string, priority?: "" | "important"): void
 ```
 
-Sets a property. It's the only way to set a custom one (`--accent`), or an `!important`.
+Sets a property. It's the only way to set a custom property (`--accent`) or an `!important` value.
 
 ### removeProperty()
 
@@ -49,7 +49,7 @@ Removes a property, and returns its value.
 getPropertyPriority(name: string): string
 ```
 
-`"important"`, or an empty text.
+Returns `"important"`, or an empty string.
 
 ### item()
 
@@ -58,7 +58,7 @@ item(index: number): string
 readonly length: number
 ```
 
-The names of the properties that are there.
+The names of the properties that are set, by index, and how many there are.
 
 ## Properties
 
@@ -68,7 +68,7 @@ The names of the properties that are there.
 cssText: string
 ```
 
-All of it, as text.
+The whole declaration, as text.
 
 ### cssFloat
 
@@ -76,7 +76,7 @@ All of it, as text.
 cssFloat: string
 ```
 
-The `float` property, whose name is a word of JavaScript. Floats aren't laid out.
+The `float` property, whose name is a reserved word in JavaScript. Floats aren't laid out.
 
 ### parentRule
 

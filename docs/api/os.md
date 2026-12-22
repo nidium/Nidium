@@ -1,12 +1,12 @@
 ---
 title: OS
-description: "The operating system: its name and the language of the user"
+description: "The name of the operating system and the user's language"
 group: Essentials
 ---
 
 # OS
 
-The operating system: its name and the language of the user.
+The name of the operating system and the user's language.
 
 ## Properties
 
@@ -16,7 +16,7 @@ The operating system: its name and the language of the user.
 readonly language: string
 ```
 
-The language of the user, as a BCP 47 tag: `"en-US"`, `"fr-FR"`.
+The user's language, as a BCP 47 tag: `"en-US"`, `"fr-FR"`.
 
 ```js
 import OS from "OS";
@@ -29,7 +29,7 @@ console.log(OS.language)
 readonly platform: string
 ```
 
-The platform running Nidium
+The platform nidium is running on.
 
 Possible values are:
 * mac

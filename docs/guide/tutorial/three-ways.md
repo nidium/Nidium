@@ -4,7 +4,7 @@ title: Three ways to build an interface
 
 # Three ways to build an interface
 
-nidium gives an application three levels to build its interface with, each made of the one under it:
+nidium offers three levels to build an interface, each one built on the previous one:
 
 1. [With canvases](canvases.md): native `Canvas` objects, laid out with flexbox, that paint boxes and texts.
    You place everything and handle the mouse yourself.
@@ -12,15 +12,15 @@ nidium gives an application three levels to build its interface with, each made 
    and draws them; you still handle the mouse.
 3. [With the DOM](dom.md): markup, CSS and `click` events, as on the web.
 
-Each page builds the same three small things, so that the levels can be compared side by side:
+Each page builds the same three small examples, so that you can compare the levels side by side:
 
 | Step | What it shows |
 |---|---|
 | 1. A card | a box with a background, round corners and two lines of text, in the middle of the window |
 | 2. A layout | a bar on top, a sidebar of a fixed width, and a content area that takes the rest of the window |
-| 3. A list | fifty rows that scroll, and a row that is selected when it's clicked |
+| 3. A list | fifty rows that scroll, and can be selected with a click |
 
-Each step is a short, complete program, and looks the same at the three levels:
+Each step is a short, complete program that looks the same at all three levels:
 
 | | Canvases | Display tree | DOM |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Each step is a short, complete program, and looks the same at the three levels:
 
 ## Running the examples
 
-The examples are in `examples/tutorial` of the repository, a directory per step. From the root of a built
+The examples are in `examples/tutorial` in the repository, with a directory per step. From the root of a built
 checkout:
 
 ```sh
@@ -55,31 +55,31 @@ With canvases and with the display tree, the NML file is the same for every step
 </application>
 ```
 
-- `dom="none"`: no DOM. `document.canvas` is the canvas that fills the window and follows its size: what the
-  application adds its canvases, or its display tree, to.
+- `dom="none"` turns the DOM off. `document.canvas` is the canvas that fills the window and follows its size. The
+  application adds its canvases, or its display tree, to it.
 - `<viewport>` is the size of the window, in points; `<resizable>` lets the user change it.
 
-With the DOM, the NML file holds the interface itself: [With the DOM](dom.md).
+With the DOM, the NML file contains the interface itself: see [With the DOM](dom.md).
 
 ## Which one to use
 
-- **The DOM**, for an application: forms, lists, panels, and anything written with React or Vue
-  ([React and Vue](../dom/react-and-vue.md)). It's the one that gives text fields, the focus, the keyboard and
-  scroll bars.
-- **The display tree**, for an interface that a library of yours describes (a renderer, a toolkit), when the DOM
-  is more than you need and you want styles and text laid out for you.
-- **Canvases**, for what draws itself: a game, a visualization, an editor of something that isn't text, a
-  component that animates. Also to understand what the two others make.
+- **The DOM**, for an application: forms, lists, panels, and anything written with React or Vue ([React and
+  Vue](../dom/react-and-vue.md)). It's the only level with text fields, focus and keyboard handling, and scroll
+  bars.
+- **The display tree**, for an interface described by your own library (a renderer, a toolkit), when the DOM is
+  more than you need and you want styles and text laid out for you.
+- **Canvases**, for anything you draw yourself: a game, a visualization, an editor for something other than text,
+  an animated component. They also help you understand the two other levels.
 
 The levels mix: a DOM application draws freely in a `<canvas>` element, which has the same 2D, WebGL and WebGPU
-contexts as a native canvas ([Canvas, video and audio](../dom/canvas-and-media.md)), and a display tree is
-shown in a canvas that can be one of yours.
+contexts as a native canvas ([Canvas, video and audio](../dom/canvas-and-media.md)), and a display tree can be
+shown in any canvas of your application.
 
 ## A complete application
 
-`examples/contacts` builds a larger application three times, with the same three levels: a list of contacts that
-scrolls and filters, rows that highlight under the mouse, a detail with a text that wraps, buttons, a chart drawn
-with a 2D context, and a window that can be resized. Read it once the three pages are clear.
+`examples/contacts` builds a larger application three times, once with each level: a list of contacts that scrolls
+and filters, rows that highlight under the mouse, a detail view with a text that wraps, buttons, a chart drawn with
+a 2D context, and a window that can be resized. Read it once the three pages are clear.
 
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium examples/contacts/canvas/index.nml

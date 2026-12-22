@@ -1,12 +1,12 @@
 ---
 title: Event
-description: "What a listener is given."
+description: "The object passed to an event listener."
 classes: Event CustomEvent
 ---
 
 # Event
 
-What a listener is given. An event goes from the window down to its target, then back up when it bubbles.
+The object passed to an event listener. An event goes from the window down to its target, then back up when it bubbles.
 
 ## Constructor
 
@@ -16,7 +16,7 @@ What a listener is given. An event goes from the window down to its target, then
 new Event(type: string, options?: { bubbles?: boolean, cancelable?: boolean, composed?: boolean })
 ```
 
-Makes an event, for `dispatchEvent()`.
+Creates an event, for `dispatchEvent()`.
 
 ### new CustomEvent()
 
@@ -24,7 +24,7 @@ Makes an event, for `dispatchEvent()`.
 new CustomEvent(type: string, options?: { detail?: any, bubbles?: boolean, cancelable?: boolean })
 ```
 
-Makes an event that carries a value.
+Creates an event that carries a value.
 
 ## What happened
 
@@ -43,7 +43,7 @@ readonly target: EventTarget | null
 readonly srcElement: EventTarget | null
 ```
 
-What it was sent to: the element that was clicked. `srcElement` is its old name.
+The object the event was sent to, such as the element that was clicked. `srcElement` is the old name.
 
 ### currentTarget
 
@@ -51,7 +51,7 @@ What it was sent to: the element that was clicked. `srcElement` is its old name.
 readonly currentTarget: EventTarget | null
 ```
 
-What the listener that runs was added to.
+The object whose listener is currently running.
 
 ### detail
 
@@ -67,7 +67,7 @@ The value of a `CustomEvent`.
 readonly timeStamp: number
 ```
 
-When it was made, on the clock of `performance.now()`.
+The time the event was created, on the same clock as `performance.now()`.
 
 ### isTrusted
 
@@ -75,7 +75,7 @@ When it was made, on the clock of `performance.now()`.
 readonly isTrusted: boolean
 ```
 
-True when nidium made it, false when a script did.
+True if nidium created the event, false if a script did.
 
 ## Canceling and stopping
 
@@ -85,7 +85,7 @@ True when nidium made it, false when a script did.
 preventDefault(): void
 ```
 
-Cancels what the event does: a key typed, a box checked, a form submitted.
+Cancels the default action of the event: typing a character, checking a box, submitting a form.
 
 ### defaultPrevented
 
@@ -94,7 +94,7 @@ readonly defaultPrevented: boolean
 returnValue: boolean
 ```
 
-Whether it was canceled. `returnValue` is the old name, the other way round.
+True if the event was canceled. `returnValue` is the older name for the opposite: it's `false` once the event is canceled.
 
 ### stopPropagation()
 
@@ -103,7 +103,7 @@ stopPropagation(): void
 cancelBubble: boolean
 ```
 
-The event doesn't go further than this target. `cancelBubble = true` does the same.
+Stops the event from going further than the current target. `cancelBubble = true` does the same.
 
 ### stopImmediatePropagation()
 
@@ -111,7 +111,7 @@ The event doesn't go further than this target. `cancelBubble = true` does the sa
 stopImmediatePropagation(): void
 ```
 
-The same, and the other listeners of this target aren't called either.
+Does the same, and also skips the other listeners of this target.
 
 ## Its way
 
@@ -123,7 +123,7 @@ readonly cancelable: boolean
 readonly composed: boolean
 ```
 
-Whether it goes back up from its target, and whether it can be canceled.
+`bubbles` is true if the event goes back up from its target, and `cancelable` is true if it can be canceled.
 
 ### eventPhase
 
@@ -131,7 +131,7 @@ Whether it goes back up from its target, and whether it can be canceled.
 readonly eventPhase: number
 ```
 
-Where it is: `CAPTURING_PHASE` (1), `AT_TARGET` (2), `BUBBLING_PHASE` (3), or `NONE` (0).
+The current phase: `CAPTURING_PHASE` (1), `AT_TARGET` (2), `BUBBLING_PHASE` (3), or `NONE` (0).
 
 ### composedPath()
 
@@ -139,7 +139,7 @@ Where it is: `CAPTURING_PHASE` (1), `AT_TARGET` (2), `BUBBLING_PHASE` (3), or `N
 composedPath(): EventTarget[]
 ```
 
-Everything it goes through, from its target to the window.
+Returns all the objects the event goes through, from its target to the window.
 
 ## The other classes
 
@@ -147,10 +147,10 @@ Everything it goes through, from its target to the window.
 |---|---|
 | [`MouseEvent`, `PointerEvent`, `WheelEvent`](mouseevent.md) | the mouse, or a finger |
 | [`KeyboardEvent`](keyboardevent.md) | the keyboard |
-| [`InputEvent`, `CompositionEvent`, `ClipboardEvent`](inputevent.md) | what is typed, composed and pasted |
+| [`InputEvent`, `CompositionEvent`, `ClipboardEvent`](inputevent.md) | typing, composition and the clipboard |
 | `FocusEvent` | `focus`, `blur`, `focusin`, `focusout`. `relatedTarget` is the other element |
 | `SubmitEvent` | `submit`. `submitter` is the button |
-| `ErrorEvent`, `PromiseRejectionEvent` | [errors](window.md#error) nobody caught |
+| `ErrorEvent`, `PromiseRejectionEvent` | uncaught [errors](window.md#error) |
 | `MediaQueryListEvent` | `change` of a [`MediaQueryList`](mediaquerylist.md) |
 | `WebGLContextEvent` | a [lost context](htmlcanvaselement.md#webglcontextlost) |
 | `TouchEvent`, with its `Touch` | [fingers](../../guide/dom/nodes-and-events.md#fingers): `touchstart`, `touchmove`, `touchend`, `touchcancel` |

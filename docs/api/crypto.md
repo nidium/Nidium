@@ -6,10 +6,11 @@ group: Essentials
 
 # Crypto
 
-`crypto` is the one of the web: random values, and `crypto.subtle` for hashes, encryption, signatures and keys,
-with the same classes (`Crypto`, `SubtleCrypto`, `CryptoKey`), the same names of algorithms and formats of keys, and
-the same errors. Code written for a browser runs as it is, with the algorithms below. Every context has it: the
-application and a `Thread`. The cryptography is [OpenSSL](https://www.openssl.org)'s, the library of TLS in nidium.
+`crypto` is the Web Crypto API of browsers: random values, and `crypto.subtle` for hashes, encryption, signatures
+and keys, with the same classes (`Crypto`, `SubtleCrypto`, `CryptoKey`), the same algorithm and key format names,
+and the same errors. Code written for a browser runs as it is, with the algorithms below. It's available in every
+context: the application and a `Thread`. The cryptography comes from [OpenSSL](https://www.openssl.org), which
+nidium also uses for TLS.
 
 ```js
 const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
@@ -24,7 +25,7 @@ const text = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-G
 |---|---|
 | `getRandomValues(array)` | fills a typed array of integers with random values from the system, and returns it. 65536 bytes at most (`QuotaExceededError`); a `Float32Array` or a `DataView` is a `TypeMismatchError` |
 | `randomUUID()` | a random UUID (version 4): `"6f1c0a4e-3b2d-4c55-9a0e-7d1b2f3c4a5b"` |
-| `subtle` | the `SubtleCrypto` of the application |
+| `subtle` | the application's `SubtleCrypto` |
 
 ## crypto.subtle
 
@@ -47,33 +48,33 @@ of the wrong type): `encrypt()`, `decrypt()`, `sign()`, `verify()`, `digest()`, 
 | `PBKDF2` | `deriveBits()`, `deriveKey()` | `"raw"` only, never extractable |
 | `HKDF` | `deriveBits()`, `deriveKey()` | `"raw"` only, never extractable |
 
-What browsers take, nidium takes:
+The limits are the same as in browsers:
 
-- RSA keys are generated with a modulus of 256 to 16384 bits (by 8) and a public exponent of 65537 or 3. They are the
-  ones of `rsaEncryption` (the `RSASSA-PSS` keys of RFC 4055 aren't imported). A private key in JWK has all of its
+- RSA keys are generated with a modulus of 256 to 16384 bits (by 8) and a public exponent of 65537 or 3. They are
+  `rsaEncryption` keys (the `RSASSA-PSS` keys of RFC 4055 can't be imported). A private key in JWK has all of its
   parts (`p`, `q`, `dp`, `dq`, `qi`).
-- An ECDSA signature is `r` and `s` one after the other, as in browsers (not the DER of OpenSSL).
-- `Ed448` and `X448` are a `NotSupportedError`.
+- An ECDSA signature is `r` and `s` one after the other, as in browsers (not in OpenSSL's DER format).
+- `Ed448` and `X448` fail with a `NotSupportedError`.
 
 ## CryptoKey
 
-What `generateKey()`, `importKey()`, `deriveKey()` and `unwrapKey()` give, with the properties of the web: `type`
-(`"secret"`, `"public"` or `"private"`), `extractable`, `algorithm` (`{ name: "HMAC", hash: { name: "SHA-256" },
-length: 512 }`, `{ name: "ECDSA", namedCurve: "P-256" }`, `{ name: "RSA-PSS", modulusLength: 2048, publicExponent,
-hash }`) and `usages`. A key can't be sent to a `Thread`: it arrives as an empty object. Send the exported key
-instead, or make the key in the thread.
+The key returned by `generateKey()`, `importKey()`, `deriveKey()` and `unwrapKey()`, with the same properties as on
+the web: `type` (`"secret"`, `"public"` or `"private"`), `extractable`, `algorithm`
+(`{ name: "HMAC", hash: { name: "SHA-256" }, length: 512 }`, `{ name: "ECDSA", namedCurve: "P-256" }`,
+`{ name: "RSA-PSS", modulusLength: 2048, publicExponent, hash }`) and `usages`. A key can't be sent to a `Thread`:
+it arrives as an empty object. Send the exported key instead, or make the key in the thread.
 
-The bytes of a key are kept by nidium, out of reach of JavaScript: `exportKey()` gives them only when the key is
-extractable, and a key is only used for what its usages allow, whatever the code that runs next to it does (it may
-change the built-in classes). A key that is generated and isn't extractable is never in JavaScript.
+nidium keeps the bytes of a key out of reach of JavaScript. `exportKey()` returns them only when the key is
+extractable, and a key can only be used as its usages allow, even if other code in the application changes the
+built-in classes. JavaScript never sees the bytes of a generated key that isn't extractable.
 
 ## Threads
 
-An operation runs on the thread that asks for it, before its promise is settled: hashing or encrypting a megabyte takes
-a millisecond or less, and signing with ECDSA a few microseconds, but some take longer (on an Apple M-series
-processor): PBKDF2 with 600,000 iterations of SHA-256, what is advised for a password, 40 ms; generating an RSA key
-of 2048 bits 15 to 40 ms, of 4096 bits up to 400 ms. Do that in a [Thread](thread.md), which has `crypto` too:
-its promises are settled before it ends.
+An operation runs on the thread that asks for it, before its promise is settled: hashing or encrypting a megabyte
+takes a millisecond or less, and signing with ECDSA a few microseconds, but some operations take longer. On an
+Apple M-series processor, PBKDF2 with 600,000 iterations of SHA-256, as advised for a password, takes 40 ms.
+Generating an RSA key takes 15 to 40 ms with 2048 bits, and up to 400 ms with 4096 bits. Do these in a
+[Thread](thread.md), which has `crypto` too: its promises are settled before it ends.
 
 ```js
 const thread = new Thread(function(password) {

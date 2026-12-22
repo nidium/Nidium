@@ -4,9 +4,8 @@ title: With the DOM
 
 # With the DOM
 
-The DOM of nidium is the one of the web, for what applications use: elements, CSS, events, and the frameworks
-on top of them (React, Vue). The interface is written in the NML file as markup; nidium makes a display tree of
-it.
+nidium's DOM is the web's, limited to what applications use: elements, CSS, events, and the frameworks on top of
+them (React, Vue). You write the interface as markup in the NML file, and nidium turns it into a display tree.
 
 ## 1. A card
 
@@ -36,14 +35,14 @@ A white card with two lines of text, in the middle of the window. Everything is 
 </application>
 ```
 
-- Without `dom="none"`, an NML file has a document: what `<layout>` has is its `<body>`.
-- `<style>` is CSS, as in HTML. Elements have the default styles of HTML (`<h1>` is bold, `<p>` has margins).
-- No JavaScript: markup and CSS are enough for what doesn't change.
+- Without `dom="none"`, an NML file has a document, and the content of `<layout>` is its `<body>`.
+- `<style>` is CSS, as in HTML. Elements have HTML's default styles (`<h1>` is bold, `<p>` has margins).
+- There is no JavaScript: markup and CSS are enough for a static interface.
 
 ## 2. A layout
 
-A bar on top, a sidebar, and a content area that takes what is left. Resize the window: the sidebar keeps its
-width.
+A bar on top, a sidebar, and a content area that takes the remaining space. Resize the window: the sidebar keeps
+its width.
 
 ```xml
 <application>
@@ -72,11 +71,12 @@ width.
 ```
 
 - `html, body { height: 100% }` makes the document as high as the window, so that `main` can grow to fill it.
-- The layout is flexbox, as in a browser. Grids and floats aren't there: [Layout and text](../dom/layout-and-text.md).
+- The layout is flexbox, as in a browser. Grids and floats aren't supported: see [Layout and
+  text](../dom/layout-and-text.md).
 
 ## 3. A list
 
-Fifty rows that scroll, and a row that is selected when it's clicked. The NML file has the list and its CSS:
+Fifty rows that scroll. Clicking a row selects it. The NML file contains the list and its CSS:
 
 ```xml
 <application>
@@ -120,13 +120,13 @@ for (let i = 1; i <= 50; i++) {
 }
 ```
 
-- A module script runs once the markup is in the document: `getElementById()` finds the list.
+- A module script runs once the markup is in the document, so `getElementById()` finds the list.
 - `overflow-y: auto` makes the list scroll, with a scroll bar.
-- `click` is the event of the web, and `classList` changes the classes: the stylesheet says the rest.
+- `click` is the same event as on the web. `classList` changes the classes, and the stylesheet does the rest.
 - `cursor: pointer` and `:hover` work as in a browser.
 
 ## What you get at this level
 
 Everything a web developer expects: `click`, `:hover`, text fields, the focus, the keyboard, scroll bars,
-`querySelector()`. And React and Vue run on it: [React and Vue](../dom/react-and-vue.md). What the DOM of nidium
-has and hasn't: [The standard DOM](../dom/overview.md).
+`querySelector()`. [React and Vue](../dom/react-and-vue.md) run on it too. [The standard DOM](../dom/overview.md)
+lists what nidium's DOM supports and what it doesn't.

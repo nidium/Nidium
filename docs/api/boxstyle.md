@@ -1,14 +1,14 @@
 ---
 title: BoxStyle
-description: "What a box of CSS paints of itself: a background, round corners, borders, shadows, an outline"
+description: "The look of a CSS box: background, rounded corners, borders, shadows, outline"
 group: Canvas
 ---
 
 # BoxStyle
 
-What a box of CSS paints of itself: a background, round corners, borders, shadows, an outline.
+The look of a CSS box: background, rounded corners, borders, shadows, outline.
 
-`Canvas.setBox()` gives it to a canvas, which then paints it without a script. A style can't be changed once it's created: give the same one to every canvas that looks like this, and another one to a canvas that changes.
+Pass it to `Canvas.setBox()`: the canvas then paints it without a script. A style can't be changed once it's created. Use the same one for every canvas that looks the same, and set another one on a canvas that changes.
 
 ```js
 var card = new BoxStyle({
@@ -32,11 +32,11 @@ new BoxStyle(options?: {
   /** Radius of its four corners in pixels, or a percentage of its smallest side ('50%') */
   radius?: number | string
   /**
-   * Width of its borders in pixels, or an array with the ones of the top, right, bottom and
+   * Width of its borders in pixels, or an array with the widths of the top, right, bottom and
    * left sides
    */
   borderWidth?: number | number[]
-  /** Color of its borders, or an array with the ones of the top, right, bottom and left sides */
+  /** Color of its borders, or an array with the colors of the top, right, bottom and left sides */
   borderColor?: string | number | (string | number | null)[]
   /**
    * Shadows, the first one over the others: objects with `x`, `y`, `blur`, `spread` (0 by
@@ -55,6 +55,6 @@ new BoxStyle(options?: {
 
 Creates the style of a box.
 
-- `options`: What the box paints, all optional. Colors are the ones of CSS the 2D context takes, or numbers (0xAARRGGBB)
+- `options`: The properties of the box, all optional. Colors are CSS colors supported by the 2D context, or numbers (0xAARRGGBB)
 
 See also: [`Canvas.setBox()`](canvas.md#setbox)

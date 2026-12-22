@@ -1,14 +1,14 @@
 ---
 title: Canvas
-description: "What an application shows is a tree of canvases"
+description: "An application is displayed as a tree of canvases"
 group: Canvas
 ---
 
 # Canvas
 
-What an application shows is a tree of canvases. A canvas is laid out by flexbox, gets mouse events, and shows what its context draws.
+An application is displayed as a tree of canvases. A canvas is laid out by flexbox, gets mouse events, and shows what its context draws.
 
-An application with the DOM uses `<canvas>` elements. One without it (`<application dom="none">`) has `document.canvas`, which fills the window: the canvases added to it are displayed.
+An application with the DOM uses `<canvas>` elements. An application without it (`<application dom="none">`) has `document.canvas`, which fills the window: the canvases you add to it are displayed.
 
 ```js
 // Create a new 200x100 canvas (logical pixels)
@@ -40,10 +40,10 @@ interface CanvasOptions {
 }
 ```
 
-Makes a canvas. It's displayed once it's in the tree of the window: see `add()`.
+Creates a canvas. It's displayed once it's in the tree of the window: see `add()`.
 
-- `width`, `height`: In points. The layout gives the ones that are left out
-- `options`: The same `width` and `height`, and `layout`: what `setLayout()` takes, given to the canvas as it's made. A layout is a whole style: it replaces `width` and `height`, so with a `layout` the size goes in it
+- `width`, `height`: In points. If you leave one out, the layout sets it
+- `options`: The same `width` and `height`, and `layout`, which takes the same value as `setLayout()` and applies it when the canvas is created. A layout is a complete style: it replaces `width` and `height`, so if you pass a `layout`, put the size in it
 
 ```js
 const canvas = new Canvas(200, 100);
@@ -61,7 +61,7 @@ document.canvas.add(canvas);
 alignContent: "auto" | "flex-start" | "center" | "flex-end" | "stretch" | "baseline" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the lines are aligned when there are several.
+Alignment of the lines when there are several.
 
 ### alignItems
 
@@ -69,7 +69,7 @@ How the lines are aligned when there are several.
 alignItems: "auto" | "flex-start" | "center" | "flex-end" | "stretch" | "baseline" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the children are aligned across their line.
+Alignment of the children across their line.
 
 ### alignSelf
 
@@ -77,7 +77,7 @@ How the children are aligned across their line.
 alignSelf: "auto" | "flex-start" | "center" | "flex-end" | "stretch" | "baseline" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the canvas is aligned in its parent, in place of the `alignItems` of the parent.
+Alignment of the canvas in its parent. It overrides the `alignItems` of the parent.
 
 ### allowNegativeScroll
 
@@ -85,7 +85,7 @@ How the canvas is aligned in its parent, in place of the `alignItems` of the par
 allowNegativeScroll: boolean
 ```
 
-Whether the canvas can be scrolled before its start.
+True if the canvas can be scrolled before its start.
 
 ### aspectRatio
 
@@ -93,7 +93,7 @@ Whether the canvas can be scrolled before its start.
 aspectRatio: number | null
 ```
 
-The width for a height of 1, at least 0.1. `null` unsets it.
+The width divided by the height, at least 0.1. `null` unsets it.
 
 ### backgroundEffect
 
@@ -101,7 +101,7 @@ The width for a height of 1, at least 0.1. `null` unsets it.
 backgroundEffect: BackgroundEffect | null
 ```
 
-What is drawn behind the canvas, whatever it draws itself (nothing included), or null.
+An effect drawn behind the canvas, or null. It shows even if the canvas draws nothing.
 
 See also: [`BackgroundEffect`](backgroundeffect.md)
 
@@ -111,7 +111,7 @@ See also: [`BackgroundEffect`](backgroundeffect.md)
 bottom: number | `${number}%` | undefined
 ```
 
-The bottom of the canvas in its parent (see `position`).
+The bottom position of the canvas in its parent (see `position`).
 
 ### clientHeight
 
@@ -119,7 +119,7 @@ The bottom of the canvas in its parent (see `position`).
 readonly clientHeight: number
 ```
 
-The height of the canvas with its `coating`, on both sides.
+The height of the canvas, plus its `coating` on both sides.
 
 ```js
 var canvas = new Canvas(100, 100); // create a 100x100 canvas
@@ -134,7 +134,7 @@ console.log(canvas.clientHeight) // ---> 160 (30 coating top + 100 height + 30 c
 readonly clientLeft: number
 ```
 
-The left of the canvas, with its `coating`.
+The left position of the canvas, including its `coating`.
 
 ### clientTop
 
@@ -142,7 +142,7 @@ The left of the canvas, with its `coating`.
 readonly clientTop: number
 ```
 
-The top of the canvas, with its `coating`.
+The top position of the canvas, including its `coating`.
 
 ### clientWidth
 
@@ -150,7 +150,7 @@ The top of the canvas, with its `coating`.
 readonly clientWidth: number
 ```
 
-The width of the canvas with its `coating`, on both sides.
+The width of the canvas, plus its `coating` on both sides.
 
 ```js
 var canvas = new Canvas(100, 100); // create a 100x100 canvas
@@ -165,7 +165,7 @@ console.log(canvas.clientWidth) // ---> 160 (30 coating left + 100 width + 30 co
 coating: number
 ```
 
-Room around the canvas where its context can draw, at negative coordinates too: a shadow that goes out of the canvas. Its size doesn't change.
+Extra room around the canvas that its context can draw in, for a shadow for example. The size of the canvas doesn't change. The room on the left and at the top has negative coordinates.
 
 ```js
 var canvas = new Canvas(100, 100);
@@ -189,7 +189,7 @@ document.canvas.add(canvas);
 columnGap: number | `${number}%` | undefined
 ```
 
-The room between the columns. See `Canvas.gap`.
+The room between columns. See `Canvas.gap`.
 
 ### ctx
 
@@ -197,7 +197,7 @@ The room between the columns. See `Canvas.gap`.
 readonly ctx: CanvasRenderingContext2D | WebGLRenderingContext | WebGL2RenderingContext | GPUCanvasContext | null
 ```
 
-The context `getContext()` made, or null.
+The context created by `getContext()`, or null.
 
 ### cursor
 
@@ -205,7 +205,7 @@ The context `getContext()` made, or null.
 cursor: "default" | "text" | "pointer" | "grab" | "grabbing" | "crosshair" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "w-resize" | "e-resize" | "n-resize" | "s-resize" | "none"
 ```
 
-The cursor shown when the mouse is over the canvas. A canvas without cursor has the one of its parent.
+The cursor shown when the mouse is over the canvas. A canvas without a cursor uses its parent's.
 
 ```js
 canvas.cursor = "pointer";
@@ -217,7 +217,7 @@ canvas.cursor = "pointer";
 display: "flex" | "none"
 ```
 
-`"none"` takes the canvas out of the layout, anything else puts it back.
+`"none"` takes the canvas out of the layout. Any other value puts it back.
 
 ### flexBasis
 
@@ -233,7 +233,7 @@ The size of the canvas along its line before it grows or shrinks, or `"auto"`.
 flexDirection: "row" | "column" | "row-reverse" | "column-reverse"
 ```
 
-The direction the children are laid out in.
+The direction in which the children are laid out.
 
 ```js
 var bar = new Canvas(400, 40);
@@ -254,7 +254,7 @@ document.canvas.add(bar);
 flexGrow: number
 ```
 
-The share of the free room of its line the canvas takes.
+How much of the free room in its line the canvas takes, relative to its siblings.
 
 ### flexShrink
 
@@ -262,7 +262,7 @@ The share of the free room of its line the canvas takes.
 flexShrink: number
 ```
 
-The share of what is missing in its line the canvas gives up.
+How much the canvas shrinks, relative to its siblings, when its line is too long.
 
 ### flexWrap
 
@@ -270,7 +270,7 @@ The share of what is missing in its line the canvas gives up.
 flexWrap: "nowrap" | "wrap" | "wrap-reverse"
 ```
 
-Whether the children go on several lines.
+Controls if the children wrap onto several lines.
 
 ### gap
 
@@ -299,7 +299,7 @@ canvas.height = 150;
 id: string | null
 ```
 
-A name, for `document.getCanvasById()`.
+A name to find the canvas with `document.getCanvasById()`.
 
 ### idx
 
@@ -307,7 +307,7 @@ A name, for `document.getCanvasById()`.
 readonly idx: number
 ```
 
-A number no other canvas has.
+A number unique to this canvas.
 
 See also: [`document.getCanvasByIdx()`](document.md#getcanvasbyidx)
 
@@ -317,7 +317,7 @@ See also: [`document.getCanvasByIdx()`](document.md#getcanvasbyidx)
 readonly innerHeight: number
 ```
 
-The height of what the canvas contains: what can be scrolled.
+The height of the canvas content, which is the height that can be scrolled.
 
 ### innerWidth
 
@@ -325,7 +325,7 @@ The height of what the canvas contains: what can be scrolled.
 readonly innerWidth: number
 ```
 
-The width of what the canvas contains: what can be scrolled.
+The width of the canvas content, which is the width that can be scrolled.
 
 ### justifyContent
 
@@ -333,7 +333,7 @@ The width of what the canvas contains: what can be scrolled.
 justifyContent: "flex-start" | "center" | "flex-end" | "space-between" | "space-around" | "space-evenly"
 ```
 
-How the children share the room of their line.
+Distribution of the children along their line.
 
 ### layoutHeight
 
@@ -341,7 +341,7 @@ How the children share the room of their line.
 readonly layoutHeight: number
 ```
 
-The height the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
+The height computed by the last layout, in points. It isn't rounded, while `getDimensions()` is.
 
 ### layoutLeft
 
@@ -349,7 +349,7 @@ The height the last layout gave to the canvas, in points. It isn't rounded, whil
 readonly layoutLeft: number
 ```
 
-The left in the parent the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
+The left position in the parent computed by the last layout, in points. It isn't rounded, while `getDimensions()` is.
 
 ### layoutTop
 
@@ -357,7 +357,7 @@ The left in the parent the last layout gave to the canvas, in points. It isn't r
 readonly layoutTop: number
 ```
 
-The top in the parent the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
+The top position in the parent computed by the last layout, in points. It isn't rounded, while `getDimensions()` is.
 
 ### layoutWidth
 
@@ -365,7 +365,7 @@ The top in the parent the last layout gave to the canvas, in points. It isn't ro
 readonly layoutWidth: number
 ```
 
-The width the last layout gave to the canvas, in points. It isn't rounded, while `getDimensions()` is.
+The width computed by the last layout, in points. It isn't rounded, while `getDimensions()` is.
 
 ### left
 
@@ -373,7 +373,7 @@ The width the last layout gave to the canvas, in points. It isn't rounded, while
 left: number | `${number}%` | undefined
 ```
 
-The left of the canvas: in the flow of its parent it's an offset, out of it, where the canvas is (see `position`).
+The left position of the canvas. In the flow of its parent, it's an offset. Out of the flow, it's where the canvas is placed (see `position`).
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -422,7 +422,7 @@ Room above the canvas.
 maxHeight: number | `${number}%` | undefined
 ```
 
-The biggest height the layout can give.
+The maximum height the layout can set.
 
 ### maxWidth
 
@@ -430,7 +430,7 @@ The biggest height the layout can give.
 maxWidth: number | `${number}%` | undefined
 ```
 
-The biggest width the layout can give.
+The maximum width the layout can set.
 
 ### minHeight
 
@@ -438,7 +438,7 @@ The biggest width the layout can give.
 minHeight: number | `${number}%` | undefined
 ```
 
-The smallest height the layout can give.
+The minimum height the layout can set.
 
 ### minWidth
 
@@ -446,7 +446,7 @@ The smallest height the layout can give.
 minWidth: number | `${number}%` | undefined
 ```
 
-The smallest width the layout can give.
+The minimum width the layout can set.
 
 ### opacity
 
@@ -454,7 +454,7 @@ The smallest width the layout can give.
 opacity: number
 ```
 
-From 0 to 1, multiplied by the one of the parents. At 0 the canvas and its children aren't drawn and get no events.
+From 0 to 1, multiplied by the opacity of the parents. At 0, the canvas and its children aren't drawn and get no events.
 
 ### overflow
 
@@ -480,15 +480,15 @@ canvas.overflow = false;
 ownSurface: boolean
 ```
 
-Whether the 2D context of the canvas has a surface of its own.
+True if the 2D context of the canvas has its own surface.
 
-A canvas keeps what is drawn on it in a surface, a texture in the memory of the GPU: it can be drawn bit by bit, read, and it's displayed at each frame without being drawn again.
+A canvas keeps its drawing in a surface, a texture in GPU memory. You can draw on it bit by bit and read it, and it's displayed at each frame without being drawn again.
 
-A context made with `record: true` (see `getContext()`) has no surface: what is drawn is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and drawn again as a whole when it changes (the boxes of the standard DOM do that). A record that is expensive to draw (paths, shadows) and doesn't change is kept as an image until it does, or until the canvas isn't displayed anymore; it's drawn again from the record, without a `paint` event, when the canvas shows again.
+A context created with `record: true` (see `getContext()`) has no surface: the drawing is recorded, and drawn on the window at each frame. It uses no texture and drawing on it is cheap, which suits a canvas that is cleared and fully redrawn when it changes (the boxes of the standard DOM work this way). A record that is expensive to draw (paths, shadows) is kept as an image until it changes, or until the canvas is no longer displayed. When the canvas is displayed again, it's drawn from the record, without a `paint` event.
 
-Such a canvas gets a surface, for good, when it needs its pixels: `getImageData()`, `putImageData()`, `clearRect()` of a part of it, a `globalCompositeOperation` other than `source-over`, a shader, or when it's drawn frame after frame without being cleared. Reading the property tells if the canvas has one.
+Such a canvas gets a permanent surface when it needs its pixels: `getImageData()`, `putImageData()`, `clearRect()` on a part of it, a `globalCompositeOperation` other than `source-over`, a shader, or drawing frame after frame without clearing. Read the property to check if the canvas has one.
 
-The property can be set too, which is the older way to ask for a context that records: `false` before the context is made is what `record: true` says (the option, when it's given, is the one that counts). Set to `true` on a context that records, it gives it a surface; a surface is never taken back.
+You can also set the property, which is the older way to ask for a context that records. Setting it to `false` before the context is created is the same as `record: true` (if you pass the option, the option wins). Setting it to `true` on a context that records gives it a surface. A surface is never taken back.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -544,12 +544,12 @@ Room between the top of the canvas and its children, in points or as a percentag
 position: "default" | "relative" | "absolute" | "fixed"
 ```
 
-Where the canvas is placed. This may be any of:
+How the canvas is placed. This can be any of:
 
 * `"relative"` Out of the flow: placed by `left` and `top` in its parent.
 * `"absolute"` Out of the flow: placed by `left` and `top` in the window, whatever its parent is, and not clipped by its parents.
 * `"fixed"` In the flow of its parent, but not moved when the parent scrolls.
-* anything else: in the flow of its parent, as the flexbox properties say. It then reads `"default"`.
+* anything else: in the flow of its parent, placed by the flexbox properties. It then reads `"default"`.
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -568,7 +568,7 @@ canvas.position = "absolute"; // the same, from the left of the window
 right: number | `${number}%` | undefined
 ```
 
-The right of the canvas in its parent (see `position`).
+The right position of the canvas in its parent (see `position`).
 
 ### rowGap
 
@@ -576,7 +576,7 @@ The right of the canvas in its parent (see `position`).
 rowGap: number | `${number}%` | undefined
 ```
 
-The room between the lines. See `Canvas.gap`.
+The room between lines. See `Canvas.gap`.
 
 ### scrollable
 
@@ -584,7 +584,7 @@ The room between the lines. See `Canvas.gap`.
 scrollable: boolean
 ```
 
-Whether the wheel and the trackpad scroll what the canvas contains. Set `overflow` to `false` too.
+True if the wheel and the trackpad scroll the content of the canvas. Set `overflow` to `false` too.
 
 ```js
 var c = new Canvas(200, 400);
@@ -612,7 +612,7 @@ document.canvas.add(c);
 scrollableX: boolean
 ```
 
-The same as `scrollable`, sideways only.
+The same as `scrollable`, for horizontal scrolling only.
 
 ### scrollableY
 
@@ -620,7 +620,7 @@ The same as `scrollable`, sideways only.
 scrollableY: boolean
 ```
 
-The same as `scrollable`, up and down only.
+The same as `scrollable`, for vertical scrolling only.
 
 ### scrollLeft
 
@@ -628,7 +628,7 @@ The same as `scrollable`, up and down only.
 scrollLeft: number
 ```
 
-How far the canvas is scrolled sideways, in points.
+The horizontal scroll position, in points.
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -646,7 +646,7 @@ document.canvas.scrollLeft = 10;
 scrollTop: number
 ```
 
-How far the canvas is scrolled down, in points.
+The vertical scroll position, in points.
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -664,7 +664,7 @@ document.canvas.scrollTop = 10;
 top: number | `${number}%` | undefined
 ```
 
-The top of the canvas: in the flow of its parent it's an offset, out of it, where the canvas is (see `position`).
+The top position of the canvas. In the flow of its parent, it's an offset. Out of the flow, it's where the canvas is placed (see `position`).
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -681,7 +681,7 @@ canvas.top = 100;
 visible: boolean
 ```
 
-Whether the canvas is displayed, as `show()` and `hide()` say. It keeps its place in the layout.
+True if the canvas is displayed. `show()` and `hide()` change it. A hidden canvas keeps its place in the layout.
 
 ### width
 
@@ -702,7 +702,7 @@ canvas.width = 150;
 windowDrag: boolean | null
 ```
 
-Whether a press of the mouse on the canvas moves the window, for a window without title bar. `null`: what its parent says.
+True if pressing the mouse on the canvas moves the window, for a window without a title bar. `null` uses the value of the parent.
 
 See also: [`window.dragsWindowAt()`](window.md#dragswindowat)
 
@@ -714,11 +714,11 @@ See also: [`window.dragsWindowAt()`](window.md#dragswindowat)
 add(child: Canvas): void
 ```
 
-Add a canvas onto another canvas.
+Adds a canvas to this one.
 
-If a canvas is already attached to a parent, it moves to the new one.
+If the canvas already has a parent, it moves to the new one.
 
-- `child`: Canvas instance to add to this instance.
+- `child`: The canvas to add
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -744,9 +744,9 @@ The same as `Canvas.add()`.
 bringToFront(): boolean
 ```
 
-Puts the canvas over the other children of its parent.
+Puts the canvas in front of the other children of its parent.
 
-- Returns: false when the canvas already was in front of the others: nothing changed. A canvas that is moved has no geometry until the next layout
+- Returns: false if the canvas was already in front of the others: nothing changed. A canvas that is moved has no geometry until the next layout
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -762,7 +762,7 @@ canvas.bringToFront();
 clear(): void
 ```
 
-Clears a Canvas by making it transparent.
+Clears the canvas, which becomes transparent.
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -778,10 +778,7 @@ canvas.clear();
 getChildren(): Canvas[]
 ```
 
-Find all the children of a canvas object.
-
-Returns an array of children, from the lowest z-index to the highest z-index.
-If the canvas does not have any children, it returns an empty array.
+Returns the children of the canvas, from the lowest z-index to the highest. The array is empty if there are none.
 
 ```js
 var canvas1 = new Canvas(200, 400);
@@ -812,13 +809,13 @@ interface Canvas2DOptions extends SurfaceOptions {
 }
 ```
 
-The context to draw with. It's made the first time, and is the same one after: a canvas has one context, and gives `null` for another type.
+Returns the context to draw with. The first call creates it, the next ones return the same one. A canvas has a single context: asking for another type returns `null`.
 
-The options say how the context is made, so they are read the first time only: a canvas that has its context gives it back, whatever the options are.
+The options are only read when the context is created. Later calls ignore them.
 
 - `type`: `2d`, `webgl`, `webgl2` or `webgpu`
-- `record`: `true` for a 2D context that records what is drawn instead of drawing it in a surface: no texture, for a canvas that is drawn again as a whole when it changes (see `ownSurface`). `false` by default
-- `surfaceSize`: The surface of the canvas has this many pixels, whatever its layout is, and is stretched to the size the canvas has when it's displayed, as the bitmap of a `<canvas>` of HTML. A unit of the context is then a pixel of the surface, whatever the display is (not a point, which is two pixels on a display with a ratio of 2). `setSurfaceSize()` gives it another size later. Such a canvas doesn't record. Throws when it isn't a `width` and a `height`
+- `record`: `true` for a 2D context that records the drawing instead of keeping it in a surface. It uses no texture, and suits a canvas that is fully redrawn when it changes (see `ownSurface`). `false` by default
+- `surfaceSize`: The size of the surface in pixels, whatever the layout is. The surface is stretched to the size of the canvas when it's displayed, like the bitmap of an HTML `<canvas>`. A unit of the context is then a pixel of the surface on any display, while a point is two pixels on a display with a ratio of 2. Use `setSurfaceSize()` to change the size later. Such a canvas doesn't record. Throws if it isn't an object with a `width` and a `height`
 - `attributes`: For WebGL: `alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer`
 - Returns: the context or null
 
@@ -857,9 +854,9 @@ getDimensions(): {
 }
 ```
 
-The size and the place the last layout gave to the canvas.
+Returns the size and position computed by the last layout.
 
-The layout is made once per frame: the values are `NaN` before the first one, and the ones of the last frame after a change.
+The layout runs once per frame. The values are `NaN` before the first one, and they don't reflect a change until the next one.
 
 ### getFirstChild()
 
@@ -867,9 +864,7 @@ The layout is made once per frame: the values are `NaN` before the first one, an
 getFirstChild(): Canvas | null
 ```
 
-Find the first child of a canvas object.
-
-The first child is the direct child with the lowest z-index.
+Returns the first child of the canvas: the direct child with the lowest z-index.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -882,8 +877,7 @@ var child = canvas.getFirstChild();
 getLastChild(): Canvas | null
 ```
 
-Find the last child of a canvas object.
-The last child is the direct child with the highest z-index.
+Returns the last child of the canvas: the direct child with the highest z-index.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -896,7 +890,7 @@ var child = canvas.getLastChild();
 getNextSibling(): Canvas | null
 ```
 
-Find the next sibling of a canvas object.
+Returns the next sibling of the canvas.
 
 ```js
 var canvas1 = new Canvas(200, 100);
@@ -915,9 +909,7 @@ var nothing = canvas3.getNextSibling(); // returns null
 getParent(): Canvas | null
 ```
 
-Find the parent of a canvas object.
-
-If the canvas has no parent, null is returned.
+Returns the parent of the canvas, or null if it has none.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -930,7 +922,7 @@ var parent = canvas.getParent();
 getPrevSibling(): Canvas | null
 ```
 
-Find the previous sibling of a canvas object.
+Returns the previous sibling of the canvas.
 
 ```js
 var canvas1 = new Canvas(200, 100);
@@ -958,7 +950,7 @@ getVisibleRect(): {
 }
 ```
 
-The part of the canvas that isn't clipped by its parents, in the window, as the last layout placed it. Its size is 0 when nothing of it is visible.
+Returns the part of the canvas that isn't clipped by its parents, in window coordinates, as of the last layout. Its size is 0 when no part of it is visible.
 
 ### hide()
 
@@ -966,7 +958,7 @@ The part of the canvas that isn't clipped by its parents, in the window, as the 
 hide(): void
 ```
 
-Hides a canvas and all its children.
+Hides the canvas and all its children.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -991,10 +983,10 @@ setInterval(function(canv) {
 insertAfter(insert: Canvas, reference: Canvas): void
 ```
 
-Insert a canvas after another canvas.
+Inserts a canvas after another one.
 
-- `insert`: Canvas instance to insert
-- `reference`: Canvas instance reference
+- `insert`: The canvas to insert
+- `reference`: The canvas to insert it after
 
 ### insertBefore()
 
@@ -1002,10 +994,10 @@ Insert a canvas after another canvas.
 insertBefore(insert: Canvas, reference: Canvas): void
 ```
 
-Insert a canvas before another canvas.
+Inserts a canvas before another one.
 
-- `insert`: Canvas instance to insert
-- `reference`: Canvas instance reference
+- `insert`: The canvas to insert
+- `reference`: The canvas to insert it before
 
 ### removeFromParent()
 
@@ -1013,7 +1005,7 @@ Insert a canvas before another canvas.
 removeFromParent(): void
 ```
 
-Takes the canvas, with its children, out of its parent.
+Removes the canvas, with its children, from its parent.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -1026,9 +1018,9 @@ canvas.removeFromParent();
 requestPaint(): void
 ```
 
-Asks for a `paint` event before the canvas is next drawn.
+Requests a `paint` event before the canvas is next drawn.
 
-A canvas that isn't displayed gets it once it is: an animation that asks for its next step from its `paint` listener stops by itself when the canvas is hidden.
+A canvas that isn't displayed gets the event once it is. An animation that requests its next step from its `paint` listener stops by itself when the canvas is hidden.
 
 ```js
 var canvas = new Canvas(100, 100);
@@ -1051,9 +1043,9 @@ canvas.requestPaint();
 sendToBack(): boolean
 ```
 
-Puts the canvas under the other children of its parent.
+Puts the canvas behind the other children of its parent.
 
-- Returns: false when the canvas already was behind the others: nothing changed
+- Returns: false if the canvas was already behind the others: nothing changed
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -1071,11 +1063,11 @@ canvas2.sendToBack();
 setBox(style: BoxStyle | null, paragraph?: Paragraph): void
 ```
 
-The canvas is a box of CSS: it paints a style, and a text inside its paddings and its borders (the ones of its layout), each time it has to. It has no 2D context and no `paint` event.
+Turns the canvas into a CSS box. It paints the style, and the text inside its borders and padding, by itself whenever needed. It has no 2D context and no `paint` event.
 
-The `coating` of the canvas becomes what the shadows and the outline of the style need. Call `requestPaint()` when the content of the paragraph changed (and `setMeasure()` if the canvas is sized by it). A canvas that has a context, or a surface with its own size, can't be a box: an error is thrown.
+The `coating` of the canvas is set to the room that the shadows and the outline of the style need. Call `requestPaint()` when the content of the paragraph changes (and `setMeasure()` if the paragraph sets the size of the canvas). A canvas that has a context, or a surface with its own size, can't be a box: an error is thrown.
 
-- `style`: The style, or null for a text alone. With neither, the canvas isn't a box anymore
+- `style`: The style, or null to display only the text. Without a style or a paragraph, the canvas stops being a box
 
 ```js
 var label = new Paragraph();
@@ -1098,7 +1090,7 @@ See also: [`BoxStyle`](boxstyle.md), [`Paragraph`](paragraph.md)
 setContext(obj: CanvasRenderingContext2D): void
 ```
 
-Sets the canvas context.
+Sets the context of the canvas.
 
 - `obj`: Context object
 
@@ -1108,9 +1100,9 @@ Sets the canvas context.
 setCoordinates(left: number, top: number): void
 ```
 
-Sets a canvas object at a certain position.
+Moves the canvas to a position.
 
-The behavior depends on the `Canvas.position` type.
+The result depends on `Canvas.position`.
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -1145,11 +1137,11 @@ interface CanvasLayout {
 }
 ```
 
-Gives the canvas a whole layout, with the names and the meanings of CSS.
+Sets the whole layout of the canvas, with the property names and meanings of CSS.
 
-Every property is set: one that isn't given goes back to its initial value. Don't mix it with the layout properties of the canvas (`Canvas.flexDirection`...).
+Every property is set: the ones you leave out go back to their initial value. Don't mix it with the layout properties of the canvas (`Canvas.flexDirection`...).
 
-- `style`: `position`, `display`, `boxSizing`, `overflow`, the properties of flexbox, the sizes, `top`, `right`, `bottom`, `left`, `margin*`, `padding*` and `border*Width`. Or another canvas, whose layout is copied
+- `style`: `position`, `display`, `boxSizing`, `overflow`, the flexbox properties, the sizes, `top`, `right`, `bottom`, `left`, `margin*`, `padding*` and `border*Width`. You can also pass another canvas to copy its layout
 
 ```js
 canvas.setLayout({ flexDirection: "row", width: "100%", paddingLeft: 12, marginTop: "auto" });
@@ -1162,10 +1154,10 @@ other.setLayout(canvas); // the same one
 setLayoutLength(which: number, value: number | `${number}%` | "auto" | null): void
 ```
 
-Changes one length of a layout given by `setLayout()`, which costs much less than giving it again: for animations.
+Changes one length of a layout set with `setLayout()`. It costs much less than setting the whole layout again. Meant for animations.
 
 - `which`: 0 `top`, 1 `right`, 2 `bottom`, 3 `left`, 4 `width`, 5 `height`, 6 `minWidth`, 7 `minHeight`, 8 `maxWidth`, 9 `maxHeight`
-- `value`: As in `setLayout()`
+- `value`: The same values as in `setLayout()`
 
 ### setLayoutPosition()
 
@@ -1173,7 +1165,7 @@ Changes one length of a layout given by `setLayout()`, which costs much less tha
 setLayoutPosition(left: number, top: number): void
 ```
 
-Changes `left` and `top` of a layout given by `setLayout()`: for animations.
+Changes `left` and `top` in a layout set with `setLayout()`. Meant for animations.
 
 ### setMeasure()
 
@@ -1181,11 +1173,11 @@ Changes `left` and `top` of a layout given by `setLayout()`: for animations.
 setMeasure(paragraph: Paragraph): void
 ```
 
-The size of the canvas comes from a paragraph: the layout gives it the width it would give any canvas, and asks the paragraph for the height of its lines at that width. A canvas that isn't stretched is as wide as the text.
+Sizes the canvas from a paragraph. The layout sets the width as it does for any canvas, then asks the paragraph for the height of its lines at that width. A canvas that isn't stretched is as wide as the text.
 
 The canvas can't have children. Call it again when the content of the paragraph changes, and draw the paragraph in the `paint` event of the canvas.
 
-- `paragraph`: The paragraph, or null for a canvas that has its own size again
+- `paragraph`: The paragraph, or null to give the canvas its own size again
 
 ```js
 var p = new Paragraph();
@@ -1212,9 +1204,9 @@ See also: [`Paragraph`](paragraph.md), [`CanvasRenderingContext2D.drawParagraph(
 setScale(x_pos: number, y_pos: number): void
 ```
 
-Scales a canvas.
+Scales the canvas.
 
-> A leftover that isn't applied everywhere: draw with a transform instead.
+> This is a leftover that isn't applied everywhere: draw with a transform instead.
 
 ### setSize()
 
@@ -1222,7 +1214,7 @@ Scales a canvas.
 setSize(width: number, height: number): void
 ```
 
-Sets the width and the height.
+Sets the width and the height of the canvas.
 
 ```js
 var canvas = new Canvas(200, 400);
@@ -1236,15 +1228,15 @@ canvas.setSize(300, 300);
 setSurfaceSize(width: number, height: number): boolean
 ```
 
-Gives the surface of the canvas another size of its own, in pixels.
+Changes the size of a surface that has its own size, in pixels.
 
-A surface has its own size when its context was made with one (the `surfaceSize` of `getContext()`): the layout doesn't change it, it's stretched to the size the canvas has when it's displayed, and a unit of the context is a pixel of it. This changes that size: what a 2D context drew is kept, in pixels, and a WebGL context gets another drawing buffer, empty.
+A surface has its own size when its context was created with the `surfaceSize` option of `getContext()`. The layout doesn't change that size: the surface is stretched to the size of the canvas when it's displayed, and a unit of the context is a pixel of the surface. After the call, a 2D context keeps its drawing, in pixels, and a WebGL context gets a new, empty drawing buffer.
 
-Called before the first `getContext()`, it does what `surfaceSize` does: the older way, which the option replaces when it's given.
+Calling it before the first `getContext()` does the same as `surfaceSize`. This is the older way: if you pass the option, the option wins.
 
 - `width`: Width in pixels
 - `height`: Height in pixels
-- Returns: false for a canvas whose context was made without a surface size (nothing changes)
+- Returns: false if the context of the canvas was created without a surface size (nothing changes)
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -1262,11 +1254,11 @@ canvas.setSurfaceSize(40, 20);
 setZoom(factor: number): void
 ```
 
-Zooms a canvas by a magnifying factor.
+Zooms the canvas by a factor.
 
-The content of the canvas is not redrawn (unlike a `Canvas.setScale`).
+The content of the canvas isn't redrawn (unlike with `Canvas.setScale`).
 
-> A leftover that isn't applied everywhere: draw with a transform instead.
+> This is a leftover that isn't applied everywhere: draw with a transform instead.
 
 - `factor`: Zoom factor
 
@@ -1281,7 +1273,7 @@ canvas.setZoom(2);
 show(): void
 ```
 
-Show a previously hidden canvas.
+Shows a hidden canvas.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -1306,10 +1298,11 @@ setInterval(function(canv) {
 toDataURL(): string
 ```
 
-What the canvas has, as a PNG in a `data:` URL.
+Returns the content of the canvas as a PNG, in a `data:` URL.
 
-A canvas with a 2D context gives its surface, one with a WebGL context its drawing buffer (which is empty after a frame when `preserveDrawingBuffer` is false). The picture has the pixels of the surface: twice the size of the canvas on a display with a ratio of 2, unless the canvas has a surface size of its own (the `surfaceSize` of `getContext()`).
-A canvas without context, or with a WebGPU one, has nothing to read: the result is `"data:,"`.
+With a 2D context, that's the content of the surface. With a WebGL context, it's the drawing buffer (which is empty after a frame when `preserveDrawingBuffer` is false). The image has the pixels of the surface: twice the size of the canvas on a display with a ratio of 2, unless the canvas has its own surface size (the `surfaceSize` of `getContext()`).
+
+A canvas without a context, or with a WebGPU context, can't be read: the result is `"data:,"`.
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -1335,7 +1328,7 @@ addEventListener("change", (obj: {
 }) => void)
 ```
 
-Event fired when the size of what the canvas contains changes: `innerWidth` (`"contentWidth"`) or `innerHeight` (`"contentHeight"`). For the size of the canvas itself, see `resize`.
+Fired when the size of the canvas content changes: `innerWidth` (`"contentWidth"`) or `innerHeight` (`"contentHeight"`). For the size of the canvas itself, see `resize`.
 
 ### contextlost
 
@@ -1343,7 +1336,9 @@ Event fired when the size of what the canvas contains changes: `innerWidth` (`"c
 addEventListener("contextlost", () => void)
 ```
 
-Event fired when the 2D context of the canvas lost its surface: a canvas with a surface that wasn't displayed for a few frames (scrolled out, hidden) gives it to the next canvas of the same size that needs one, when it's painted by a `paint` listener (a canvas drawn outside one keeps its surface, and never gets this event). Its context is gone: `getContext()` makes a new one, and the canvas gets `load` and `paint` again when it's displayed. A context that records (`getContext("2d", { record: true })`) never loses anything.
+Fired when the canvas loses its 2D context. Surfaces are recycled: when a canvas painted by a `paint` listener hasn't been displayed for a few frames, its surface can go to another canvas of the same size. Call `getContext()` again to get a new context: the canvas gets `load` and `paint` when it's displayed again.
+
+A canvas drawn outside a `paint` listener keeps its surface, and never gets this event. A context that records (`getContext("2d", { record: true })`) never loses anything.
 
 ```js
 const row = new Canvas({ layout: { height: 40 } });
@@ -1389,7 +1384,7 @@ addEventListener("dblclick", (event: {
 }) => void)
 ```
 
-Event fired when the mouse is clicked twice over the canvas.
+Fired when the canvas is double-clicked.
 
 ### drag
 
@@ -1410,7 +1405,7 @@ addEventListener("drag", (event: {
 }) => void)
 ```
 
-Event fired on the canvas the button was pressed on, while the mouse moves with the button held. It also has the other fields of `mousemove` (`layerX`, `shiftKey`...).
+Fired while the mouse moves with the button held, on the canvas where the button was pressed. The event also has the other fields of `mousemove` (`layerX`, `shiftKey`...).
 
 ### dragend
 
@@ -1443,7 +1438,7 @@ addEventListener("dragend", (event: {
 }) => void)
 ```
 
-Event fired when the user has finished dragging a canvas.
+Fired when the user finishes dragging a canvas.
 
 ### dragover
 
@@ -1480,8 +1475,7 @@ addEventListener("dragover", (event: {
 }) => void)
 ```
 
-Event fired when a canvas is being dragged over a target canvas.
- This event is fired on the targeted canvas.
+Fired on the target canvas while another canvas is dragged over it.
 
 ### dragstart
 
@@ -1514,7 +1508,7 @@ addEventListener("dragstart", (event: {
 }) => void)
 ```
 
-Event fired when the user starts to drag a canvas.
+Fired when the user starts to drag a canvas.
 
 ### drop
 
@@ -1547,7 +1541,7 @@ addEventListener("drop", (event: {
 }) => void)
 ```
 
-Event fired on a canvas when another one is dropped on it.
+Fired on a canvas when another canvas is dropped on it.
 
 ### load
 
@@ -1555,7 +1549,7 @@ Event fired on a canvas when another one is dropped on it.
 addEventListener("load", () => void)
 ```
 
-Event fired the first time the canvas is displayed.
+Fired the first time the canvas is displayed.
 
 ### mount
 
@@ -1563,7 +1557,7 @@ Event fired the first time the canvas is displayed.
 addEventListener("mount", () => void)
 ```
 
-Event fired when the canvas is put at the end of a parent (`add()`, `addToRootCanvas()`...), or moved by `bringToFront()` or `sendToBack()`. Inserting it between two siblings doesn't fire it.
+Fired when the canvas is added at the end of a parent (`add()`, `addToRootCanvas()`...), or moved by `bringToFront()` or `sendToBack()`. Inserting it between two siblings doesn't fire it.
 
 ### mousedown
 
@@ -1600,7 +1594,7 @@ addEventListener("mousedown", (event: {
 }) => void)
 ```
 
-Event fired when a button of the mouse is pressed over the canvas.
+Fired when a mouse button is pressed over the canvas.
 
 ### mousemove
 
@@ -1635,7 +1629,7 @@ addEventListener("mousemove", (event: {
 }) => void)
 ```
 
-Event fired when the mouse moves over the canvas.
+Fired when the mouse moves over the canvas.
 
 ### mouseup
 
@@ -1672,7 +1666,7 @@ addEventListener("mouseup", (event: {
 }) => void)
 ```
 
-Event fired when a button of the mouse is released over the canvas.
+Fired when a mouse button is released over the canvas.
 
 ### mousewheel
 
@@ -1707,7 +1701,7 @@ addEventListener("mousewheel", (event: {
 }) => void)
 ```
 
-Event fired when the mouse wheel is activated onto a canvas.
+Fired when the mouse wheel is used over the canvas.
 
 ### paint
 
@@ -1715,7 +1709,7 @@ Event fired when the mouse wheel is activated onto a canvas.
 addEventListener("paint", () => void)
 ```
 
-Event fired during a frame, before the canvas is drawn, when it has to be painted: the first time it's displayed, after its size changed, after `requestPaint()`, and when it's displayed again after `contextlost`.
+Fired during a frame, before the canvas is drawn, when it has to be painted: the first time it's displayed, after its size changed, after `requestPaint()`, and when it's displayed again after `contextlost`.
 
 ### resize
 
@@ -1723,7 +1717,7 @@ Event fired during a frame, before the canvas is drawn, when it has to be painte
 addEventListener("resize", () => void)
 ```
 
-Event fired when the layout gave another size to the canvas.
+Fired when the layout changes the size of the canvas.
 
 ### webglcontextlost
 
@@ -1731,7 +1725,7 @@ Event fired when the layout gave another size to the canvas.
 addEventListener("webglcontextlost" | "webglcontextrestored", (event: any) => void)
 ```
 
-The WebGL context of the canvas was lost, or is back. Call `preventDefault()` on the first one, or it can't come back. See [Lost contexts](../guide/graphics/webgl.md#lost-contexts).
+Fired when the WebGL context of the canvas is lost or restored. Call `preventDefault()` on the first event, or the context can't be restored. See [Lost contexts](../guide/graphics/webgl.md#lost-contexts).
 
 ### scroll
 
@@ -1754,7 +1748,7 @@ addEventListener("scroll", (event: {
 }) => void)
 ```
 
-Event fired before a canvas that is scrollable is scrolled by the wheel or the trackpad. `preventDefault()` cancels the scroll. `velocityX` and `velocityY` are always 0 for a wheel or a trackpad.
+Fired before the wheel or the trackpad scrolls a scrollable canvas. `preventDefault()` cancels the scroll. `velocityX` and `velocityY` are always 0 for a wheel or a trackpad.
 
 ## Internal
 
@@ -1764,7 +1758,7 @@ Event fired before a canvas that is scrollable is scrolled by the wheel or the t
 readonly __fixed: boolean
 ```
 
-Whether there is a fixed ancestor.
+True if the canvas has a fixed ancestor.
 
 ### \_\_left
 
@@ -1772,7 +1766,7 @@ Whether there is a fixed ancestor.
 readonly __left: number
 ```
 
-Get the calculated value for the left property of the canvas.
+The computed value of the left property of the canvas.
 
 ### \_\_outofbound
 
@@ -1780,7 +1774,7 @@ Get the calculated value for the left property of the canvas.
 readonly __outofbound: boolean
 ```
 
-Whether the canvas is out of bounds.
+True if the canvas is out of bounds.
 
 ### \_\_top
 
@@ -1788,7 +1782,7 @@ Whether the canvas is out of bounds.
 readonly __top: number
 ```
 
-Get the calculated value for the top property of the canvas.
+The computed value of the top property of the canvas.
 
 ### \_\_visible
 
@@ -1796,4 +1790,4 @@ Get the calculated value for the top property of the canvas.
 readonly __visible: boolean
 ```
 
-Whether the canvas will be displayed.
+True if the canvas will be displayed.

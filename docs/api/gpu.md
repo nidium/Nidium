@@ -1,22 +1,22 @@
 ---
 title: GPU
-description: "WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: navigator.gpu in a standard application, and __nidium__.gpu in any application (undefined when nidium was built without NIDIUM_WEBGPU)"
+description: "WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: navigator.gpu in a standard application, and __nidium__.gpu in any application (undefined when nidium is built without NIDIUM_WEBGPU)"
 group: WebGL and WebGPU
 ---
 
 # GPU
 
-WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: `navigator.gpu` in a standard application, and `__nidium__.gpu` in any application (`undefined` when nidium was built without `NIDIUM_WEBGPU`, which is the case on Linux).
+WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal. Use `navigator.gpu` in a standard application, or `__nidium__.gpu` in any application. Both are `undefined` when nidium is built without `NIDIUM_WEBGPU`, which is the case on Linux.
 
-The classes and the constants of the specification are globals (`GPUDevice`, `GPUBuffer`, `GPUTexture`, `GPUBufferUsage`, `GPUTextureUsage`, `GPUValidationError`...), with the methods the specification gives them. Shaders are written in WGSL. Only the main context has it, not the threads.
+The classes and constants of the specification are globals (`GPUDevice`, `GPUBuffer`, `GPUTexture`, `GPUBufferUsage`, `GPUTextureUsage`, `GPUValidationError`...), with their standard methods. Shaders are written in WGSL. WebGPU is only available in the main context, not in threads.
 
-What differs from a browser:
+Differences from a browser:
 
-- `GPUDevice.importExternalTexture()` throws: a video isn't a texture without a copy. `GPUQueue.copyExternalImageToTexture()` copies its picture.
+- `GPUDevice.importExternalTexture()` throws: a video can't be a texture without a copy. Use `GPUQueue.copyExternalImageToTexture()` to copy its frame.
 - The compatibility mode (`featureLevel: "compatibility"`) and `compilationHints` are ignored.
-- What isn't of the right type throws a `TypeError` that names the member. What WebGPU refuses goes to the error scopes, then to the `uncapturederror` event of the device, then to the console.
+- A value of the wrong type throws a `TypeError` that names the member. Errors from WebGPU go to the error scopes, then to the `uncapturederror` event of the device, then to the console.
 
-The guide has more: [WebGPU](../guide/graphics/webgpu.md).
+The guide covers more: [WebGPU](../guide/graphics/webgpu.md).
 
 ```js
 var gpu = __nidium__.gpu;
@@ -69,7 +69,7 @@ gpu.requestAdapter().then(function(adapter) {
 getPreferredCanvasFormat(): string
 ```
 
-The format of texture a canvas is drawn the fastest with: `"bgra8unorm"`.
+Returns the texture format that is the fastest to draw a canvas with: `"bgra8unorm"`.
 
 See also: [`GPUCanvasContext.configure()`](gpucanvascontext.md#configure)
 
@@ -79,7 +79,7 @@ See also: [`GPUCanvasContext.configure()`](gpucanvascontext.md#configure)
 requestAdapter(options?: object): Promise<GPUAdapter | null>
 ```
 
-Asks for the GPU of the system. The promise gives a `GPUAdapter`, or null when there is none.
+Requests the system GPU. The promise resolves to a `GPUAdapter`, or null if there is none.
 
 - `options`: `powerPreference` (`"low-power"` or `"high-performance"`) and `forceFallbackAdapter`
-- Returns: a promise of the adapter
+- Returns: a promise for the adapter

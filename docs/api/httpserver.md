@@ -42,9 +42,9 @@ new HTTPServer(ip: string, port: number, options?: {
 })
 ```
 
-The server listens at once, and is kept alive until `stop()`.
+The server starts listening immediately, and stays alive until you call `stop()`.
 
-- `ip`: The ip address to bind to
+- `ip`: The IP address to bind to
 - `port`: The port to listen to
 
 ## Methods
@@ -55,7 +55,7 @@ The server listens at once, and is kept alive until `stop()`.
 stop(): void
 ```
 
-Stop listening, and close the connections of the clients. The port is free again.
+Stops listening and closes the client connections. The port can then be used again.
 
 ## Events
 
@@ -65,6 +65,6 @@ Stop listening, and close the connections of the clients. The port is free again
 onrequest = (request: HTTPRequest, response: HTTPServerResponse) => void
 ```
 
-Event that fires when the server has read the complete http request.
+Called when the server has read a complete HTTP request.
 
-Without it the request is answered 404; when it throws, 500. The requests of a connection are answered one at a time: the next one is given once the response of the one before is ended.
+Without this handler, requests are answered with a 404. If it throws, the answer is a 500. Requests on the same connection are handled one at a time: you get the next one once you end the response to the previous one.

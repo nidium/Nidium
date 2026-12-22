@@ -1,13 +1,13 @@
 ---
 title: EventTarget
-description: "What events are sent to: the window, the document, every node."
+description: "The base class of everything that receives events: the window, the document, every node."
 ---
 
 # EventTarget
 
-What events are sent to: the window, the document, every node.
+The base class of everything that receives events: the window, the document, every node.
 
-The objects of nidium that have events (`HTTP`, `Canvas`...) have functions of the same names, with fewer options: see [`Events`](../events.md).
+nidium's own objects that fire events (`HTTP`, `Canvas`...) have functions with the same names, but fewer options: see [`Events`](../events.md).
 
 ## Constructor
 
@@ -17,7 +17,7 @@ The objects of nidium that have events (`HTTP`, `Canvas`...) have functions of t
 new EventTarget()
 ```
 
-Makes one of your own. A class can extend it.
+Creates your own event target. A class can extend it.
 
 ## Methods
 
@@ -32,11 +32,11 @@ addEventListener(type: string, listener: (event: Event) => void, options?: boole
 }): void
 ```
 
-Calls a function at each event of a type. An object with a `handleEvent()` function works too.
+Calls a function each time an event of this type is fired. An object with a `handleEvent()` function works too.
 
-- `capture`: called on the way down to the target, before the listeners of what is in it
+- `capture`: called on the way down to the target, before the listeners of its descendants
 - `once`: removed after the first event
-- `passive`: can't cancel the event
+- `passive`: the listener can't cancel the event
 - `signal`: removes the listener when it's [aborted](abortsignal.md)
 
 ### removeEventListener()
@@ -45,7 +45,7 @@ Calls a function at each event of a type. An object with a `handleEvent()` funct
 removeEventListener(type: string, listener: (event: Event) => void, options?: boolean | { capture?: boolean }): void
 ```
 
-Removes a listener: the same function, with the same `capture`.
+Removes a listener. Pass the same function, with the same `capture`.
 
 ### dispatchEvent()
 
@@ -53,7 +53,7 @@ Removes a listener: the same function, with the same `capture`.
 dispatchEvent(event: Event): boolean
 ```
 
-Sends an event, and calls the listeners before it returns. Returns false when one of them canceled it.
+Sends an event, and calls the listeners before it returns. Returns false if one of them canceled it.
 
 ```js
 panel.dispatchEvent(new CustomEvent("close", { detail: { saved: true }, bubbles: true }));

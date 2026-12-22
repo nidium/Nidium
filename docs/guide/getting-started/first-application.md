@@ -4,8 +4,9 @@ title: Your first application
 
 # Your first application
 
-How to run nidium, how an application is laid out on disk, what an NML file contains and in which order things
-run. Then two minimal applications: one with the standard DOM, one with native canvases.
+This page explains how to run nidium, how an application is laid out on disk, what an NML file contains and in
+which order things run. It then builds two minimal applications: one with the standard DOM, one with native
+canvases.
 
 - [Running nidium](#running-nidium)
 - [The NML file](#the-nml-file)
@@ -26,7 +27,7 @@ From the root of a built checkout (see [building nidium](../misc/building.md)):
 ./bin/nidium path/to/index.nml [arguments]                              # Linux
 ```
 
-Without a file nidium opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
+Without a file, nidium opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
 (`[executable, file, ...arguments]`). Arguments starting with `-` aren't taken as files to open.
 
 nidium reads its JavaScript framework (the DOM, the polyfills) from `src/Embed/` at run time: the executable
@@ -37,7 +38,7 @@ Useful environment variables while developing:
 
 | Variable | Effect |
 |---|---|
-| `NIDIUM_HIDDEN_WINDOW=1` | never show the window (frames are still drawn and can be read back): tests, scripts |
+| `NIDIUM_HIDDEN_WINDOW=1` | never show the window (frames are still drawn and can be read back), for tests and scripts |
 | `NIDIUM_MUTE=1` | the audio graph runs, the output is silence |
 | `NIDIUM_WEBGL_DEBUG=1` | print each WebGL error with the call and ANGLE's explanation |
 | `NIDIUM_VERIFY_REDRAW=1` | check every partial redraw against a full one (prints `[redraw] MISMATCH`) |
@@ -79,62 +80,62 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
 </application>
 ```
 
-- An application gets the standard DOM: `document` is a real `Document`, `<layout>` holds HTML elements (written
-  as XML) that become the children of `<body>`, `<style>` and `<link rel="stylesheet">` are CSS. (`dom="standard"`,
-  which older files have, is accepted: it's the default.) `<application dom="none">` gives no DOM: `document` is
-  the native one of nidium, and `document.canvas` a native canvas that fills the window, for applications that draw
-  their own canvases (see [A native canvas application](#a-native-canvas-application)).
-- `<meta>` is required. `<viewport>` is in points: on a Retina display the window has twice as many pixels.
-  Give an `<identifier>` if you store anything in `private://`: without one, every such application shares the same
+- An application gets the standard DOM: `document` is a real `Document`, `<layout>` holds HTML elements (written as
+  XML) that become the children of `<body>`, `<style>` and `<link rel="stylesheet">` are CSS. (`dom="standard"`,
+  found in older files, is accepted: it's the default.) With `<application dom="none">` there is no DOM: `document`
+  is nidium's native object, and `document.canvas` a native canvas that fills the window, for applications that
+  draw their own canvases (see [A native canvas application](#a-native-canvas-application)).
+- `<meta>` is required. `<viewport>` is in points: on a Retina display the window has twice as many pixels. Set an
+  `<identifier>` if you store anything in `private://`: without one, every such application shares the same
   directory.
-- `<assets>` lists the scripts, and only them: anything else there (a `<style src>`, a `<link>`) is ignored, with
-  an error in the console. Stylesheets are a `<link rel="stylesheet" href="..."/>` or a `<style>` in `<layout>`,
-  as above. A `type="module"` script is an ES module (it can `import`) and is deferred, as in
-  HTML: the module scripts run in order once the layout is in the document. The others are classic scripts, run in
-  order at once, before the layout exists, and they **share one global scope** (two top-level `const x` in two
-  scripts collide).
-- An inline script is XML text: `<` must be `&lt;`, or the whole script a `<![CDATA[ ... ]]>` section.
-- Paths are relative to the NML file. `<link>` and `@import` only read local files of the application.
+- `<assets>` lists scripts only: anything else there (a `<style src>`, a `<link>`) is ignored, with an error in the
+  console. Stylesheets go in `<layout>`, as a `<link rel="stylesheet" href="..."/>` or a `<style>`, as above. A
+  `type="module"` script is an ES module (it can `import`) and is deferred, as in HTML: the module scripts run in
+  order once the layout is in the document. The others are classic scripts, run in order at once, before the layout
+  exists, and they **share one global scope** (two top-level `const x` in two scripts collide).
+- An inline script is XML text: write `<` as `&lt;`, or put the whole script in a `<![CDATA[ ... ]]>` section.
+- Paths are relative to the NML file. `<link>` and `@import` only read the application's local files.
 
 ## A window without title bar
 
-`<titlebar>hidden</titlebar>` in `<meta>` removes the title bar: what the application draws goes up to the top
-of the window, and the three buttons of the system stay over it, at the top left. `<windowbuttons>20,24</windowbuttons>`
-puts them elsewhere (the left of the first one, and their top, in points): lower, for a bar that is higher than
-a title bar. This is macOS; elsewhere the tags are ignored and the window keeps its title bar.
+`<titlebar>hidden</titlebar>` in `<meta>` removes the title bar: your application draws up to the top of the
+window, and the three system buttons stay over it, at the top left. `<windowbuttons>20,24</windowbuttons>` moves
+them (the left of the first button, and their top, in points), for example lower when your bar is taller than a
+title bar. This only works on macOS; elsewhere the tags are ignored and the window keeps its title bar.
 
-Without a title bar the window is moved from what the application says. In a standard application, with CSS:
+Without a title bar, the application chooses where the window can be dragged from. In a standard application, use
+CSS:
 
 ```css
 .bar { app-region: drag; }        /* a press on the bar, and on what it has, moves the window */
 .bar .tab { app-region: no-drag; }  /* but not on this */
 ```
 
-Links and form controls (`<a href>`, `<button>`, `<input>`, `<select>`, `<textarea>`) are `no-drag` by default,
-so they stay pressable in a bar that drags. `-webkit-app-region`, the name Electron has, works too. Two presses
-where the window is dragged from do what they do on a title bar (zoom or minimize, as the settings of the
-system say). With native canvases it's a property: `canvas.windowDrag = true`, `false`, or `null` for what the
-parent says. `window.dragsWindowAt(x, y)` tells whether a press at a point would move the window.
+Links and form controls (`<a href>`, `<button>`, `<input>`, `<select>`, `<textarea>`) are `no-drag` by default, so
+they stay pressable in a bar that drags. `-webkit-app-region`, Electron's name for it, works too. A double click
+where the window can be dragged does the same as on a title bar (zoom or minimize, depending on the system
+settings). With native canvases it's a property: `canvas.windowDrag = true`, `false`, or `null` to follow the
+parent. `window.dragsWindowAt(x, y)` returns true if a press at a point would move the window.
 
-Leave room for the buttons: they are about 60 points wide and nothing of the application shows through them.
-In full screen the system hides them, and brings its own bar down when the mouse is at the top of the display.
+Leave room for the buttons: they are about 60 points wide, and they hide what is under them. In full screen, the
+system hides them, and brings its own bar down when the mouse is at the top of the display.
 
 ## What runs when
 
-Verified order for a standard DOM application:
+A standard DOM application starts in this order:
 
 1. The classic scripts of `<assets>`, in order. The document exists (`document.readyState == "loading"`) but
    `<body>` is empty: the layout isn't built yet.
 2. The `<layout>` markup is turned into elements under `<body>`, and `readyState` becomes `"interactive"`.
-3. The module scripts of `<assets>`, in order: they find the elements of the layout, and can mount the application
-   at once.
+3. The module scripts of `<assets>`, in order. The layout's elements exist, so they can mount the application at
+   once.
 4. `DOMContentLoaded` fires on the document, then `readyState` becomes `"complete"`.
 5. `ready`, then `load`, fire on `window`.
 6. The first frame: styles, layout, paint.
 
 A module that imports over HTTP or awaits at its top level may finish after `DOMContentLoaded`: nothing waits for
-it. A classic script mounts the application in `DOMContentLoaded` or later. A `<script>` written inside `<layout>`
-doesn't run: scripts go in `<assets>`.
+it. A classic script should mount the application in `DOMContentLoaded` or later. A `<script>` written inside
+`<layout>` doesn't run: scripts go in `<assets>`.
 
 With `dom="none"`, `document.canvas` exists from the start, and `window`'s `ready` event comes after the module
 scripts.
@@ -176,7 +177,7 @@ window.addEventListener("load", () => {
 });
 ```
 
-Everything about the DOM, CSS, text fields, `<canvas>`, `<video>` and React/Vue is in [The standard DOM](../dom/overview.md).
+[The standard DOM](../dom/overview.md) covers the DOM, CSS, text fields, `<canvas>`, `<video>` and React/Vue.
 
 ## A native canvas application
 
@@ -214,19 +215,19 @@ window.addEventListener("ready", () => {
 
 The canvas API (layout properties, events, 2D context, shaders) is in [Canvas and 2D](../graphics/canvas.md).
 
-A card, a layout and a list that scrolls, each built with native canvases, with the display tree and with the DOM:
-[Three ways to build an interface](../tutorial/three-ways.md).
+[Three ways to build an interface](../tutorial/three-ways.md) builds a card, a layout and a list that scrolls, each
+with native canvases, with the display tree and with the DOM.
 
 ## Modules and npm packages
 
-- nidium only has ES modules: there is no `require()`, no `module.exports`. A `<script type="module">`
-  is one; `import()` works in any script.
-- The native modules of nidium are imported by their name: `import OS, { platform } from "OS"`, `import DB from
-  "DB"`, `import VM from "VM"`.
+- nidium only supports ES modules: there is no `require()` and no `module.exports`. A `<script type="module">` is
+  an ES module; `import()` works in any script.
+- nidium's native modules are imported by name: `import OS, { platform } from "OS"`, `import DB from "DB"`,
+  `import VM from "VM"`.
 - Packages are found in the `node_modules` directories of the importing file and its parents, through
   `package.json` (`exports` with the `nidium`, `browser`, `import`, `module`, `default` conditions, then `module`,
-  `main`). Packages published as ES modules (Vue, three.js) are imported as they are: `npm install` in the
-  application's directory and import what npm installed.
+  `main`). Packages published as ES modules (Vue, three.js) are imported as they are: run `npm install` in the
+  application's directory and import them.
 - A CommonJS package (React), JSX, TypeScript and Vue single file components need a build: Vite with
   `vite-plugin-nidium` writes an NML file and ES modules ([Building with Vite](vite.md)).
 - Node's built-in modules (`fs`, `path`, `http`...) don't exist: nidium has its own APIs (`File`, `HTTP`, `Socket`).
@@ -235,23 +236,24 @@ Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/
 
 ## Debugging
 
-- `console.log()` and friends write to stdout (and to the console window of nidium, when it's open).
-- An exception nobody catches is printed with its stack. In a standard DOM application it first fires `error` (or
+- `console.log()` and friends write to stdout (and to nidium's console window, when it's open).
+- An uncaught exception is printed with its stack. In a standard DOM application it first fires `error` (or
   `unhandledrejection`) on `window`.
-- `document.getFrameStats()` gives `{frames, drawn, partial, pixels, backdrops, mismatches}`: frames run and frames drawn.
-- `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1` runs an application without disturbing anyone, and it can still read its
-  own pixels: this is how the tests run.
-- A crash in native code: run the debug build (`bin-debug/`), which checks most misuses of the JS engine.
+- `document.getFrameStats()` returns `{frames, drawn, partial, pixels, backdrops, mismatches}`, with the number of
+  frames run and drawn.
+- `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1` runs an application without a window or sound, and it can still read its
+  own pixels. The tests run this way.
+- For a crash in native code, run the debug build (`bin-debug/`), which checks most misuses of the JS engine.
 
 ## Shipping an application
 
-`tools/package.py frontend` builds a package of nidium (in `build/package`). An executable built with
+`tools/package.py frontend` builds a nidium package (in `build/package`). An executable built with
 `-DNIDIUM_EMBED=ON` carries `src/Embed` inside and runs from anywhere. Your application's files are read from its
 directory; nothing is bundled or minified for you, unless it's built with Vite ([Building with Vite](vite.md)).
 
-To give your application its own name and icon, see [An application for macOS](macos.md) and
-[An application for iOS](ios.md). There is no equivalent for Linux yet: distribute the package of nidium with the
-directory of your application.
+To give your application its own name and icon, see [An application for macOS](macos.md) and [An application for
+iOS](ios.md). There is no equivalent for Linux yet: distribute the nidium package with your application's
+directory.
 
 ## Pitfalls
 
@@ -261,5 +263,5 @@ directory of your application.
   `load`/`ready`.
 - A canvas added with `document.addToRootCanvas()` that no variable refers to is collected after a few seconds and
   disappears. Its own children are kept alive through it, as are the children of `document.canvas`.
-- `fetch()` is there, without streams; there is no `XMLHttpRequest` ([Network](../system/network.md)).
-- Don't run applications with sound for others to hear by accident: `NIDIUM_MUTE=1` while testing.
+- `fetch()` is supported, without streams; there is no `XMLHttpRequest` ([Network](../system/network.md)).
+- Set `NIDIUM_MUTE=1` while testing, so that others don't hear your application by accident.

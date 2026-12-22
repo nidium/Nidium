@@ -1,14 +1,14 @@
 ---
 title: DisplayTree
-description: "An interface made of nodes and styles, displayed in a canvas: elements that have a style, and texts, as a document describes them"
+description: "An interface made of nodes and styles, displayed in a canvas. Nodes are elements, which have a style, or texts, as in a document"
 group: Style and display
 ---
 
 # DisplayTree
 
-An interface made of nodes and styles, displayed in a canvas: elements that have a style, and texts, as a document describes them. Nidium makes their boxes (canvases laid out by Yoga, the paragraphs of the text, what each box paints) and keeps them up to date when the tree changes.
+An interface made of nodes and styles, displayed in a canvas. Nodes are elements, which have a style, or texts, as in a document. nidium creates their boxes (canvases laid out by Yoga, paragraphs for the text, the painting of each box) and keeps them up to date when the tree changes.
 
-The canvas keeps its tree (`canvas.displayTree`). What the canvas draws itself is under the boxes.
+The canvas keeps its tree (`canvas.displayTree`). Anything the canvas draws itself is under the boxes.
 
 ```js
 var tree = new DisplayTree(document.canvas);
@@ -33,7 +33,7 @@ new DisplayTree(canvas: Canvas)
 
 Creates a tree whose nodes are displayed in a canvas.
 
-- `canvas`: The canvas, which has no other tree
+- `canvas`: The canvas. It can't have another tree
 
 ## Properties
 
@@ -43,7 +43,7 @@ Creates a tree whose nodes are displayed in a canvas.
 readonly paragraphsBuilt: number
 ```
 
-The number of paragraphs made since the tree exists: a text that didn't change isn't made again.
+The number of paragraphs built since the tree was created. A text that didn't change isn't built again.
 
 ### root
 
@@ -69,16 +69,16 @@ addSheet(css: string, options?: boolean | {
 }): number
 ```
 
-Adds a stylesheet: the tree computes the styles of the elements it makes (`createElement()`) from its sheets.
-Only the elements its rules can be about are styled again.
+Adds a stylesheet. The tree computes the styles of the elements it creates (`createElement()`) from its sheets.
+Only the elements the rules of the sheet can match are styled again.
 
 - `css`: The stylesheet
-- `options`: `true` is `{ userAgent: true }`
-  - `userAgent`: A sheet of the user agent: the defaults, which any other sheet wins over. Default: `false`
-  - `url`: Where the sheet comes from: what its `@import` and its `url()` are relative to
-  - `media`: The media queries the sheet is for (`"(min-width: 600px)"`): it applies while they match the window
-  - `before`: The number of a sheet of the same kind, which this one goes before. Without it the sheet comes after the others
-  - `importer`: Called during `addSheet()` for each sheet an `@import` names, with its URL: it returns the text, or null for one that can't be read. Without it nothing is imported. What it throws is thrown by `addSheet()`
+- `options`: `true` is the same as `{ userAgent: true }`
+  - `userAgent`: True for a user agent sheet: defaults that any other sheet overrides. Default: `false`
+  - `url`: The URL of the sheet. Its `@import` and `url()` are relative to it
+  - `media`: The media queries of the sheet (`"(min-width: 600px)"`): it applies while they match the window
+  - `before`: The number of a sheet of the same kind, to add this one before it. By default, the sheet comes after the others
+  - `importer`: Called during `addSheet()` for each `@import`, with the URL of the sheet. It returns the text, or null if the sheet can't be read. Without it, nothing is imported. If it throws, `addSheet()` throws the same error
 - Returns: the number of the sheet, for `removeSheet()` and `before`
 
 ```js
@@ -103,7 +103,7 @@ tree.removeSheet(sheet);
 clearSheets(): void
 ```
 
-Forgets the stylesheets that aren't the ones of the user agent: every element is styled again.
+Removes all the stylesheets except the user agent ones. Every element is styled again.
 
 ### createElement()
 
@@ -111,11 +111,11 @@ Forgets the stylesheets that aren't the ones of the user agent: every element is
 createElement(name: string, data?: any, namespace?: string): DisplayNode
 ```
 
-Creates an element the tree styles from its stylesheets: `setStyle()` isn't called for it.
+Creates an element that the tree styles from its stylesheets. You don't call `setStyle()` on it.
 
-- `name`: The name of the element, as type selectors read it. Names keep their case: a `Card` is matched by `Card`, not by `card`
-- `data`: What the node stands for, for who makes it
-- `namespace`: The namespace of the element. None by default. An element of `"http://www.w3.org/1999/xhtml"` is one of HTML: selectors match its name whatever their case
+- `name`: The name of the element, for type selectors. Names keep their case: a `Card` is matched by `Card`, not by `card`
+- `data`: Any value you want to attach to the node
+- `namespace`: The namespace of the element. None by default. An element in `"http://www.w3.org/1999/xhtml"` is an HTML element: selectors match its name in any case
 
 See also: [`DisplayNode.setAttribute()`](displaynode.md#setattribute), [`DisplayNode.setState()`](displaynode.md#setstate)
 
@@ -127,7 +127,7 @@ createText(text: string, data?: any): DisplayNode
 
 Creates a text, as `new DisplayNode(text, data)` does.
 
-- `data`: What the node stands for, for who makes it
+- `data`: Any value you want to attach to the node
 
 ### flush()
 
@@ -135,9 +135,9 @@ Creates a text, as `new DisplayNode(text, data)` does.
 flush(): boolean
 ```
 
-Looks at what changed now, instead of at the next frame.
+Processes the changes now, instead of at the next frame.
 
-- Returns: false when nothing had changed
+- Returns: false if nothing had changed
 
 ### matchMedia()
 
@@ -145,11 +145,11 @@ Looks at what changed now, instead of at the next frame.
 matchMedia(queries: string): boolean
 ```
 
-Tells whether media queries match the window right now: its size, its pixel ratio, and the appearance of the system
+Checks if media queries match the window right now: its size, its pixel ratio, and the system appearance
 (`prefers-color-scheme`). The media type is `screen`.
 
-- `queries`: Media queries, as `@media` has them (`"(min-width: 600px) and (orientation: landscape)"`)
-- Returns: true if they match; false also for what can't be read
+- `queries`: Media queries, written as in `@media` (`"(min-width: 600px) and (orientation: landscape)"`)
+- Returns: true if they match, false if they don't or can't be read
 
 ### nodeAt()
 
@@ -157,7 +157,7 @@ Tells whether media queries match the window right now: its size, its pixel rati
 nodeAt(x: number, y: number): DisplayNode | null
 ```
 
-The node that displays what is at a point of the window, as it was at the last frame: the deepest one, a span of a text included.
+Returns the deepest node displayed at a point of the window, as of the last frame. It can be a span in a text.
 
 - `x`: Horizontal position in the window
 - `y`: Vertical position in the window
@@ -169,13 +169,13 @@ The node that displays what is at a point of the window, as it was at the last f
 removeSheet(sheet: number): void
 ```
 
-A stylesheet isn't applied anymore. Only the elements its rules can be about are styled again.
+Removes a stylesheet. Only the elements its rules can match are styled again.
 
-- `sheet`: The number `addSheet()` gave
+- `sheet`: The number returned by `addSheet()`
 
 ## Static methods
 
-What CSS says, asked to the style engine without a tree.
+These methods ask the style engine about CSS, without a tree.
 
 ### declared()
 
@@ -183,12 +183,12 @@ What CSS says, asked to the style engine without a tree.
 declared(declarations: string, property: string): string
 ```
 
-The value a list of declarations gives a property, whichever way it's written: a longhand that a shorthand sets,
+Returns the value that a list of declarations sets for a property, however it's written: a longhand that a shorthand sets,
 or a shorthand when all its longhands are there.
 
-- `declarations`: Declarations as a `style` attribute has them
+- `declarations`: Declarations, written as in a `style` attribute
 - `property`: The name of a property
-- Returns: the value, or an empty string when the declarations don't give one
+- Returns: the value, or an empty string if the declarations don't set one
 
 ```js
 DisplayTree.declared("margin: 1px 2px", "margin-left");            // "2px"
@@ -202,8 +202,8 @@ DisplayTree.declared("font: not a font", "font-size");              // "": not a
 longhands(): string[]
 ```
 
-The names of the properties that have a computed value (`margin-top`, not `margin`), sorted: what
-[`node.computed()`](displaynode.md#computed) can be asked.
+Returns the names of the properties that have a computed value (`margin-top`, not `margin`), sorted. You can pass them to
+[`node.computed()`](displaynode.md#computed).
 
 ### supports()
 
@@ -211,8 +211,8 @@ The names of the properties that have a computed value (`margin-top`, not `margi
 supports(condition: string): boolean
 ```
 
-Tells whether a condition of `@supports` is true: a declaration the engine reads, a selector it knows.
+Checks an `@supports` condition: a declaration the engine can parse, or a selector it knows.
 
 - `condition`: `"(display: flex) and (not (display: grid))"`, `"selector(a:has(> b))"`, or a declaration alone (`"display: flex"`)
 
-That a declaration is read doesn't mean nidium applies it: `display: grid` is read, and laid out as a block.
+The engine can parse a declaration that nidium doesn't apply: `display: grid` is parsed, but laid out as a block.

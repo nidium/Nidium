@@ -1,14 +1,14 @@
 ---
 title: DisplayStyle
-description: "The style of an element of a DisplayTree: the kind of box it is, its layout, what it paints, its text"
+description: "The style of an element of a DisplayTree: its kind of box, its layout, its look, its text"
 group: Style and display
 ---
 
 # DisplayStyle
 
-The style of an element of a `DisplayTree`: the kind of box it is, its layout, what it paints, its text.
+The style of an element of a `DisplayTree`: its kind of box, its layout, its look, its text.
 
-A style can't be changed once it's created: the same one is given to every node that looks like this.
+A style can't be changed once it's created. Use the same one for every node that looks the same.
 
 ## Constructor
 
@@ -20,7 +20,7 @@ new DisplayStyle(options?: {
   display?: string
   /**
    * The layout of the box, as `Canvas.setLayout()` takes it. `block`, `flex` and `atom` are
-   * the ones of a box that is a child of a block, an item of a flex container, or a box in a
+   * for a box that is a child of a block, an item of a flex container, or a box in a
    * text
    */
   layout?: any
@@ -44,9 +44,9 @@ new DisplayStyle(options?: {
   ownsText?: boolean
   /** True for a flex container in a row: its texts get narrower */
   row?: boolean
-  /** The wheel scrolls what it has, horizontally */
+  /** The wheel scrolls its content horizontally */
   scrollX?: boolean
-  /** The wheel scrolls what it has, vertically */
+  /** The wheel scrolls its content vertically */
   scrollY?: boolean
   /** Lines drawn on its text: 1 under it, 2 over it, 4 through it */
   decoration?: number
@@ -58,7 +58,7 @@ new DisplayStyle(options?: {
   background?: string | number
   /** As a span: how far under its line its text is */
   baselineShift?: number
-  /** No line nor background on its text */
+  /** No line or background on its text */
   hidden?: boolean
   /** 'left', 'right', 'center', 'justify', 'start' or 'end' */
   align?: string
@@ -92,6 +92,6 @@ new DisplayStyle(options?: {
 
 Creates a style.
 
-- `options`: What the style is made of, all optional
+- `options`: The properties of the style, all optional
 
 See also: [`DisplayNode.setStyle()`](displaynode.md#setstyle)

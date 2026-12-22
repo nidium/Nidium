@@ -1,16 +1,16 @@
 ---
 title: Paragraph
-description: "A text and its lines: fonts with fallback, ligatures, emojis, right-to-left scripts, lines broken where the language allows it"
+description: "Text and its lines, with font fallback, ligatures, emojis, right-to-left scripts, and lines broken where the language allows it"
 group: Text
 ---
 
 # Paragraph
 
-A text and its lines: fonts with fallback, ligatures, emojis, right-to-left scripts, lines broken where the language allows it.
+Text and its lines, with font fallback, ligatures, emojis, right-to-left scripts, and lines broken where the language allows it.
 
-A paragraph is made of text in several styles and of placeholders (boxes that take the place of a character). Once it's laid out for a width it tells where everything is: the lines, the rectangles of a range of text (a selection), where a caret goes, and what is at a point. A 2D context draws it with `drawParagraph()`, and a canvas gets its size from it with `Canvas.setMeasure()`.
+A paragraph contains text in several styles, and placeholders (boxes that take the place of a character). Once it's laid out for a width, you can get the position of everything: the lines, the rectangles of a range of text (a selection), the caret, and the offset at a point. A 2D context draws it with `drawParagraph()`, and `Canvas.setMeasure()` sizes a canvas from it.
 
-The offsets are the ones of the strings of JavaScript (UTF-16 code units): `paragraph.length` is the sum of the `length` of its strings, plus one per placeholder.
+Offsets count UTF-16 code units, as in JavaScript strings. A placeholder counts as one: `paragraph.length` is the length of all its text plus the number of placeholders.
 
 ```js
 var style = new TextStyle({size: 18, color: "#000000"});
@@ -53,7 +53,7 @@ Creates an empty paragraph.
 readonly baseline: number
 ```
 
-How far under the top of the paragraph the baseline of its first line is. Known once the paragraph is laid out.
+The distance from the top of the paragraph to the baseline of its first line. Known once the paragraph is laid out.
 
 ### height
 
@@ -69,7 +69,7 @@ Height of the lines. Known once the paragraph is laid out.
 readonly length: number
 ```
 
-Length of the content: the one of its strings, and one per placeholder.
+The length of the text, plus one per placeholder.
 
 ### lineCount
 
@@ -93,7 +93,7 @@ Width of the longest line. Known once the paragraph is laid out.
 readonly maxWidth: number
 ```
 
-The width from which the text isn't broken in lines. Known once the paragraph is laid out.
+The smallest width at which the text doesn't wrap. Known once the paragraph is laid out.
 
 ### minWidth
 
@@ -101,7 +101,7 @@ The width from which the text isn't broken in lines. Known once the paragraph is
 readonly minWidth: number
 ```
 
-The width under which a word doesn't fit on a line. Known once the paragraph is laid out.
+The smallest width at which every word fits on a line. Known once the paragraph is laid out.
 
 ### revision
 
@@ -109,7 +109,7 @@ The width under which a word doesn't fit on a line. Known once the paragraph is 
 readonly revision: number
 ```
 
-A number that changes each time the lines are made again: what was read from them has to be read again.
+A number that changes each time the lines are built again. Anything you read from the lines before that is out of date.
 
 ### truncated
 
@@ -141,12 +141,12 @@ begin(style: TextStyle, options?: {
 }): void
 ```
 
-Starts the content of the paragraph: what it had is dropped.
+Starts the content of the paragraph. Any previous content is dropped.
 
-Everything added after the paragraph was laid out, drawn or asked for something is ignored, until `begin()` is called again.
+Once the paragraph has been laid out, drawn or queried, anything you add is ignored until you call `begin()` again.
 
-- `style`: The style of the text that has no other one
-- `options`: How the lines are made, all optional
+- `style`: The default style of the text
+- `options`: The settings of the lines, all optional
 
 ### caret()
 
@@ -154,7 +154,7 @@ Everything added after the paragraph was laid out, drawn or asked for something 
 caret(offset: number): number[]
 ```
 
-Where a caret is drawn before the character at an offset (after the last one, for the length of the text).
+Returns the position of a caret placed before the character at an offset. Pass the length of the text to place it after the last character.
 
 - Returns: the horizontal position of the caret, its top and its height
 
@@ -164,12 +164,12 @@ Where a caret is drawn before the character at an offset (after the last one, fo
 cluster(offset: number): number[] | null
 ```
 
-The character that has a code unit: what a caret doesn't go into, like a letter with its accents or an emoji made of several ones.
+Returns the range of the character that contains a code unit. A caret can't be placed inside this range: a letter with its accents, for example, or an emoji made of several others.
 
-A caret that moves by one character goes to the start or to the end of this range.
+To move a caret by one character, go to the start or the end of this range.
 
-- `offset`: Offset of one of its code units
-- Returns: the offsets of its start and of its end, then its left, top, width and height (a line feed has no width). null at the end of the text
+- `offset`: Offset of one of the character's code units
+- Returns: the start and end offsets, then the left, top, width and height (a line feed has no width). null at the end of the text
 
 ### layout()
 
@@ -177,7 +177,7 @@ A caret that moves by one character goes to the start or to the end of this rang
 layout(width: number): number
 ```
 
-Makes the lines of the paragraph for a width. Nothing is done when they were already made for this width.
+Lays out the lines of the paragraph for a width. Does nothing if they are already laid out for this width.
 
 - `width`: The width of the lines
 - Returns: the height of the lines
@@ -188,9 +188,9 @@ Makes the lines of the paragraph for a width. Nothing is done when they were alr
 lines(): number[]
 ```
 
-The lines of the paragraph.
+Returns the lines of the paragraph.
 
-- Returns: 7 numbers per line: the offsets of its start and of its end, its left, its top, its width, its height, and how far under the top of the paragraph its baseline is
+- Returns: 7 numbers per line: its start and end offsets, its left, top, width and height, and the distance from the top of the paragraph to its baseline
 
 ### offsetAt()
 
@@ -198,7 +198,7 @@ The lines of the paragraph.
 offsetAt(x: number, y: number): number
 ```
 
-The offset of the closest place for a caret to a point.
+Returns the offset of the caret position closest to a point.
 
 - `x`: Horizontal position, from the left of the paragraph
 - `y`: Vertical position, from its top
@@ -209,12 +209,12 @@ The offset of the closest place for a caret to a point.
 placeholder(width: number, height: number, baseline?: number, align?: number): void
 ```
 
-Adds a box in the text: a place that is kept in a line, for something that is drawn apart (an image, another canvas).
+Adds a box in the text. It reserves a place in a line for something you draw separately (an image, another canvas).
 
 It counts as one character.
 
-- `baseline`: How far under the top of the box its baseline is, which is put on the one of the text (its bottom by default)
-- `align`: 0: the baselines are aligned (default). 1: the middle of the box is the one of the text. 2: its top is the one of the line. 3: its bottom is the one of the line. Default: `0`
+- `baseline`: The distance from the top of the box to its baseline, which is aligned with the baseline of the text. By default, it's the bottom of the box
+- `align`: 0: aligns the baselines (default). 1: aligns the middle of the box with the middle of the text. 2: aligns the top of the box with the top of the line. 3: aligns the bottom of the box with the bottom of the line. Default: `0`
 
 ### placeholders()
 
@@ -222,7 +222,7 @@ It counts as one character.
 placeholders(): number[]
 ```
 
-Where the lines put the boxes added with `placeholder()`, in the order they were added.
+Returns the position of the boxes added with `placeholder()`, in the order they were added.
 
 - Returns: 4 numbers per box: left, top, width and height
 
@@ -232,7 +232,7 @@ Where the lines put the boxes added with `placeholder()`, in the order they were
 pop(): void
 ```
 
-Ends the last style that was pushed: the text added from now on has the one before it.
+Removes the last pushed style. The text you add next uses the style before it.
 
 ### push()
 
@@ -240,7 +240,7 @@ Ends the last style that was pushed: the text added from now on has the one befo
 push(style: TextStyle): void
 ```
 
-The text added from now on has this style, until `pop()` is called.
+Sets the style of the text you add next, until `pop()` is called.
 
 ### rects()
 
@@ -248,9 +248,9 @@ The text added from now on has this style, until `pop()` is called.
 rects(start: number, end: number): number[]
 ```
 
-The rectangles of a range of text: what a selection covers. One per line, more where the direction of the text changes.
+Returns the rectangles of a range of text, for a selection for example. There is one per line, or more where the direction of the text changes.
 
-The range has to be made of whole characters (see `cluster()`): a part of one has no rectangle.
+The range has to contain whole characters (see `cluster()`): a part of a character has no rectangle.
 
 - `start`: Offset of the start of the range
 - `end`: Offset of its end
@@ -262,4 +262,4 @@ The range has to be made of whole characters (see `cluster()`): a part of one ha
 text(text: string): void
 ```
 
-Adds text, in the last style that was pushed. A line feed ends a line.
+Adds text, in the last pushed style. A line feed ends a line.

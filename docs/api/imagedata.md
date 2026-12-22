@@ -1,12 +1,12 @@
 ---
 title: ImageData
-description: "The pixels of an image, made by createImageData() and getImageData()"
+description: "The pixels of an image, created by createImageData() and getImageData()"
 group: Canvas
 ---
 
 # ImageData
 
-The pixels of an image. `createImageData()` and `getImageData()` make one; `new ImageData()` throws.
+The pixels of an image. Use `createImageData()` or `getImageData()` to create one: `new ImageData()` throws.
 
 ## Properties
 
@@ -16,7 +16,7 @@ The pixels of an image. `createImageData()` and `getImageData()` make one; `new 
 readonly data: Uint8ClampedArray
 ```
 
-The pixels, four bytes each (red, green, blue, alpha): a copy, which `putImageData()` draws back.
+The pixels, four bytes each (red, green, blue, alpha). It's a copy: use `putImageData()` to draw it back.
 
 ### height
 
@@ -24,7 +24,7 @@ The pixels, four bytes each (red, green, blue, alpha): a copy, which `putImageDa
 readonly height: number
 ```
 
-The height of the image (pixel).
+The height of the image, in pixels.
 
 ### width
 
@@ -32,4 +32,4 @@ The height of the image (pixel).
 readonly width: number
 ```
 
-The width of the image (pixel).
+The width of the image, in pixels.

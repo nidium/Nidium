@@ -1,18 +1,16 @@
 ---
 title: AudioNode
-description: "AudioNode class"
+description: "A node of the audio graph: a source, a processor or the output"
 group: Audio and video
 ---
 
 # AudioNode
 
-AudioNode class.
+A node of the audio graph, created with `AudioContext.createNode()`. There are three kinds:
 
-An `AudioNode` can be a source, a processor or a target.
-
-* A source delivers a stream, which can be decoded and played (MP3, AAC, Ogg, FLAC, WAV...).
-* A processor can change the stream of data (gain, reverb, delay, ...).
-* A target is the audio system output (speakers).
+* A source produces sound, for example by decoding a file (MP3, AAC, Ogg, FLAC, WAV...).
+* A processor changes the sound that goes through it (gain, reverb, delay...).
+* A target is the system's audio output (the speakers).
 
 ```js
 var dsp = Audio.getContext();
@@ -21,31 +19,30 @@ var delay   = dsp.createNode("delay", 2, 2);    // Processor node
 var custom  = dsp.createNode("custom", 2, 2);   // Processor node
 var target  = dsp.createNode("target", 2, 0);   // Target node
 
-// Most processor and custom node allows you to set individual values for a node
+// Set the values of a node one by one
 delay.set("delay", 500);
 delay.set("wet", 0.5);
 
-// You can also pass an object with key/pair to set
+// Or several values at once, with an object
 delay.set({
     delay: 500,
     wet: 0.5
 });
 
-// Custom nodes also support the set()
-// Any type of JS variables can be passed
+// Custom nodes accept values of any type
 custom.set("data", {
     name: "Hello world",
     anArray: [13, 37],
     theAnswer: 42
 });
 
-// Variables are copied to the audio context, not shared
+// Values are copied to the audio thread, not shared
 var foo = 15;
 custom.set("foo", foo);
-// Changing local variable does not affect the value of "foo" in the audio context.
+// Changing the local variable doesn't change "foo" on the audio thread
 foo = 0;
 
-// A setter is also called everytime a value is set
+// The setter is called each time a value is set
 custom.assignSetter(function(key, value) {
     switch (key) {
         case "foo":
@@ -70,8 +67,8 @@ custom.assignProcessor(function(frame, scope) {
 readonly bitrate: number
 ```
 
-The bitrate of the AudioNode, in bits per second.
->This property is only available on `source` node.
+The bitrate of the file, in bits per second.
+> Only on `source` nodes.
 
 ### duration
 
@@ -79,8 +76,8 @@ The bitrate of the AudioNode, in bits per second.
 readonly duration: number
 ```
 
-The duration of the AudioNode in seconds (not a whole number).
->This property is only available on `source` node.
+The duration of the file in seconds, with decimals.
+> Only on `source` nodes.
 
 ### input
 
@@ -88,7 +85,7 @@ The duration of the AudioNode in seconds (not a whole number).
 readonly input: AudioNodeLink[]
 ```
 
-AudioNode Input array.
+The input channels of the node, to pass to `AudioContext.connect()`.
 
 See also: [`Audio`](audio.md), [`AudioNodeLink`](audionodelink.md)
 
@@ -98,7 +95,7 @@ See also: [`Audio`](audio.md), [`AudioNodeLink`](audionodelink.md)
 readonly metadata: Record<string, any>
 ```
 
-The tags of the file.
+The metadata tags of the file.
 
 ```js
 var dsp = Audio.getContext();
@@ -117,7 +114,7 @@ src.open("path/to/file.mp3");
 readonly output: AudioNodeLink[]
 ```
 
-AudioNode Output array.
+The output channels of the node, to pass to `AudioContext.connect()`.
 
 See also: [`Audio`](audio.md), [`AudioNodeLink`](audionodelink.md)
 
@@ -127,9 +124,8 @@ See also: [`Audio`](audio.md), [`AudioNodeLink`](audionodelink.md)
 position: number
 ```
 
-The current position in the AudioNode in seconds.
- Can also be used to set the position to a certain time.
->This property is only available on `source` node.
+The playback position, in seconds. Set it to seek.
+> Only on `source` and `custom-source` nodes. On a `custom-source`, setting it calls the function of `assignSeek()`, and it always reads 0.
 
 ```js
 var dsp = Audio.getContext();
@@ -148,13 +144,12 @@ src.open("path/to/file.mp3");
 assignInit(callback: (scope: object) => void): void
 ```
 
-Assign a function to a `custom-source` or `custom` node called when the node is initialized.
+Sets the function that initializes a `custom-source` or `custom` node. It's called once, on the audio thread. Call `assignInit()` before `set()` or `play()`: after that, the function never runs.
 
-> * Nodes are initialized when they are starting to process data.
-> * The thread of the audio has `nativeModule()`: what a [native module](../guide/native/native-modules.md) linked into the application exports (a decoder that gives what is played).
+> The audio thread has `nativeModule()`, which returns the exports of a [native module](../guide/native/native-modules.md) linked into the application. You can use it to play sound from a native decoder, for example.
 
-- `callback`: Function to execute when the node is initialized
-  - `scope`: Global Object of the Audio thread
+- `callback`: The function to call when the node is initialized
+  - `scope`: The global object of the audio thread
 
 ### assignProcessor()
 
@@ -170,15 +165,15 @@ assignProcessor(processor: (frame: {
 }, scope: object) => void): void
 ```
 
-Assign to the node a function to be called when the node needs to process audio data.
+Sets the function that processes the audio data of a `custom-source` or `custom` node. It's called for each block, and fills or changes the buffers of the node.
 
-`frame` and its arrays are the same objects from one call to the next (nothing is allocated for a block): copy what you keep after the call. An array of `data` replaced by the processor is the node's again at the next call.
+The function runs on the audio thread, so it can't access the variables of the main thread. Pass them with `AudioNode.set`.
 
-This can be used to fill the audio buffers of the node to generate sound. This callback runs in another thread than the main nidium UI. If you need to pass Variables you must explicitly set them with `AudioNode.set`.
+`frame` and its arrays are the same objects from one call to the next, so that no memory is allocated for a block. Copy any data you want to keep after the call. If the processor replaces an array of `data`, the node's own array is back at the next call.
 
-- `processor`: Callback function for generating sound
-  - `frame`: An object with audio buffers
-  - `scope`: Global Object of the Audio thread
+- `processor`: The function to call for each block
+  - `frame`: The audio buffers
+  - `scope`: The global object of the audio thread
 
 ```js
 var dsp = Audio.getContext();
@@ -200,7 +195,7 @@ source.play();
 ```
 
 ```js
-//**Sharing data from/to the audio context and the main thread**
+// Exchanging data between the main thread and the audio thread
 var dsp = Audio.getContext();
 var source = dsp.createNode("custom-source", 0, 2);
 var target = dsp.createNode("target", 2, 0);
@@ -244,11 +239,11 @@ source.play();
 assignSeek(callback: (position: number, scope: object) => void): void
 ```
 
-Assign to the node a function to be called when the `AudioNode.position` is changed on a `custom-source` node.
+Sets the function called on the audio thread when you set the `AudioNode.position` of a `custom-source` node.
 
-- `callback`: Function to execute when the node position is changed
-  - `position`: The new position in seconds.
-  - `scope`: Global Object of the Audio thread
+- `callback`: The function to call when the position is set
+  - `position`: The new position, in seconds
+  - `scope`: The global object of the audio thread
 
 ### assignSetter()
 
@@ -256,13 +251,12 @@ Assign to the node a function to be called when the `AudioNode.position` is chan
 assignSetter(callback: (key: string, value: any, scope: object) => void): void
 ```
 
-Assign a function to the node called when a variable has been set on the node with `AudioNode.set`.
-This is useful if you need to do some extra processing on the variable being set.
+Sets the function called on the audio thread each time a value is set with `AudioNode.set`. Use it to process the values as they arrive.
 
-- `callback`: Function to execute when a variable is set on the `AudioNode`
-  - `key`: The key name
-  - `value`: The value that has been set
-  - `scope`: Global Object of the Audio thread
+- `callback`: The function to call when a value is set on the `AudioNode`
+  - `key`: The name of the value
+  - `value`: The new value
+  - `scope`: The global object of the audio thread
 
 ```js
 var dsp = Audio.getContext();
@@ -279,7 +273,7 @@ custom.assignSetter(function(key, value) {
 var foo = 15;
 custom.set("foo", foo);
 
-// Changing local variable does not affect the value of "foo" in the audio context.
+// Changing the local variable doesn't change "foo" on the audio thread
 foo = 0;
 ```
 
@@ -291,9 +285,8 @@ See also: [`Audio`](audio.md)
 close(): void
 ```
 
-Close a stream.
-This method will free all associated resource with the node. You'll have to call `AudioNode.open` if you want to play a new file
->This method is only available on source node.
+Closes the file and releases its resources. To play another file, call `AudioNode.open` again.
+> Only on `source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -303,13 +296,11 @@ See also: [`Audio`](audio.md)
 getSamples(out: Float32Array, channel?: number): boolean
 ```
 
-Fill `out` with the last samples of an `analyser` node that are heard now: the latency of the output is
-already counted, what the graph made in advance isn't given yet. For what draws the sound (a scope, a
-visualizer) at each frame.
+Fills `out` with the latest samples of an `analyser` node, up to the one you hear now. The output latency is already taken into account, so samples the graph produced in advance aren't included. Use it to draw the sound at each frame, in an oscilloscope or a visualizer.
 
-- `out`: Where the samples go, the last one at the end (16384 of them at most)
-- `channel`: An input of the node; the mean of the inputs when left out
-- Returns: `false` when they are all silence
+- `out`: The array to fill, with the most recent sample at the end (16384 samples at most)
+- `channel`: An input of the node. Without it, the mean of all the inputs
+- Returns: `false` if all the samples are silent
 
 ```js
 const analyser = dsp.createNode("analyser", 2, 2);   // between the source and the target
@@ -329,15 +320,12 @@ requestAnimationFrame(function draw() {
 getSpectrum(out: Float32Array, options?: { channel?: number, window?: "hann" | "none" }): boolean
 ```
 
-Fill `out` with the spectrum of an `analyser` node: the magnitudes of the `out.length` first bins of the
-Fourier transform of the last `2 × out.length` samples heard. Bin `i` is the frequency `i × sampleRate /
-(2 × out.length)`. The magnitudes aren't scaled: a sine of amplitude 1 on a bin gives `out.length`, half
-as much with the window of Hann (its peak spreads over the bins around).
+Fills `out` with the spectrum of an `analyser` node: the magnitudes of the first `out.length` bins of the Fourier transform of the last `2 × out.length` samples heard. Bin `i` is the frequency `i × sampleRate / (2 × out.length)`. The magnitudes aren't scaled. A sine wave of amplitude 1 that falls on a bin produces `out.length`, or half of that with the Hann window, which spreads its peak over the neighboring bins.
 
-- `out`: Where the magnitudes go: a power of two of them, 8192 at most
-- `options.channel`: An input of the node; the mean of the inputs when left out
+- `out`: The array to fill. Its length must be a power of two, 8192 at most
+- `options.channel`: An input of the node. Without it, the mean of all the inputs
 - `options.window`: `"hann"` (the default) or `"none"`
-- Returns: `false` when the samples are all silence
+- Returns: `false` if all the samples are silent
 
 ```js
 const bins = new Float32Array(512);    // 1024 samples, from 0 to 24 kHz at 48 kHz
@@ -351,11 +339,11 @@ analyser.getSpectrum(bins);
 get(key: string): any
 ```
 
-Get a value of a custom node, from the functions of the node on the audio thread (`this.get()`).
-> Variables passed to custom nodes are *copied* to the audio context (thread).
+Returns a value stored on a custom node with `set()`. Call it as `this.get()` in the functions of the node, on the audio thread.
+> Values passed to custom nodes are *copied* to the audio thread.
 
-- `key`: Key to find the value for
-- Returns: the value belonging to 'key'
+- `key`: The name of the value
+- Returns: the value
 
 See also: [`Audio`](audio.md)
 
@@ -365,12 +353,12 @@ See also: [`Audio`](audio.md)
 open(src: string | ArrayBuffer): void
 ```
 
-Opens an audio file. You can use any stream supported by Nidium.
+Opens an audio file, from any location a nidium stream can read.
 
 Supported audio formats: MP3, AAC (alone or in MP4/M4A), Vorbis and Opus (in Ogg or WebM), FLAC, ALAC, AC-3, WAV and AIFF.
->This method is only available on source node.
+> Only on `source` nodes.
 
-- `src`: The file or stream to open. An `ArrayBuffer` holds the whole file, and is detached
+- `src`: The location of the file, or an `ArrayBuffer` with the whole file, which is then detached
 
 See also: [`Audio`](audio.md)
 
@@ -381,7 +369,7 @@ pause(): void
 ```
 
 Pauses playback.
->Only on `source` and `custom-source` nodes.
+> Only on `source` and `custom-source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -392,7 +380,7 @@ play(): void
 ```
 
 Starts playback.
->Only on `source` and `custom-source` nodes.
+> Only on `source` and `custom-source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -402,11 +390,11 @@ See also: [`Audio`](audio.md)
 send(data: any): void
 ```
 
-Send a message to the main thread, from the functions of a `custom-source` or a `custom` node on the audio thread (`this.send()`).
+Sends a message to the main thread. Call it as `this.send()` in the functions of a `custom-source` or `custom` node, on the audio thread.
 
-The values are copied and can be accessed with the `message` event.
+The data is copied, and received in the `message` event.
 
-- `data`: What to send
+- `data`: The data to send
 
 See also: [`Audio`](audio.md)
 
@@ -417,45 +405,43 @@ set(key: string, value: any): void
 set(values: Record<string, any>): void
 ```
 
-Set a value on an `AudioNode` from the main thread.
+Sets one or more values on an `AudioNode`, from the main thread.
 
-For native processor node an error will be thrown if the name of the property is unknown.
-If the value has been set correctly, the function that was defined with `assignSetter` will be called.
-Variables passed to custom nodes are *copied* to the audio context. Audio context runs in a different thread.
-On the audio thread, read them with `this.get(key)`.
+Built-in processors throw for an unknown name. On custom nodes, the values are *copied* to the audio thread, where you read them with `this.get(key)`. The function set with `assignSetter` is called for each of them.
 
-- `value`: Value belonging to Key
+- `key`: The name of the value
+- `value`: The value to set
+- `values`: An object with several names and values
 
 ```js
 var dsp = Audio.getContext();
 var delay = dsp.createNode("delay", 2, 2);
 var custom = dsp.createNode("custom", 2, 2);
 
-// Set individual values for a node
+// Set the values of a node one by one
 delay.set("delay", 500);
 delay.set("wet", 0.5);
 
-// You can also pass an object with key/pair to set
+// Or several values at once, with an object
 delay.set({
     delay: 500,
     wet: 0.5
 });
 
-// Custom nodes also support the set()
-// Any type of JS variables can be passed
+// Custom nodes accept values of any type
 custom.set("data", {
     name: "Hello world",
     anArray: [13, 37],
     theAnswer: 42
 });
 
-// Variables are copied to the audio context, not shared
+// Values are copied to the audio thread, not shared
 var foo = 15;
 custom.set("foo", foo);
-// Changing local variable does not affect the value of "foo" in the audio context.
+// Changing the local variable doesn't change "foo" on the audio thread
 foo = 0;
 
-// A setter is also called everytime a value is set
+// The setter is called each time a value is set
 custom.assignSetter(function(key, value) {
     switch (key) {
         case "foo":
@@ -480,7 +466,7 @@ stop(): void
 ```
 
 Stops playback.
->Only on `source` and `custom-source` nodes.
+> Only on `source` and `custom-source` nodes.
 
 See also: [`Audio`](audio.md)
 
@@ -499,7 +485,7 @@ addEventListener("buffering", (event: {
 }) => void)
 ```
 
-Event fired when the source is buffering data.
+Fired when the source is buffering data.
 
 ```js
 var dsp = Audio.getContext();
@@ -516,7 +502,7 @@ node.addEventListener("buffering", function(ev) {
 addEventListener("end", () => void)
 ```
 
-Event fired when the source reached the end of the file.
+Fired when playback reaches the end of the file.
 
 ### error
 
@@ -529,7 +515,7 @@ addEventListener("error", (event: {
 }) => void)
 ```
 
-Event fired when the source fails to be opened or if a read error happens while playing the media file.
+Fired when the file can't be opened, or can't be read during playback.
 
 ```js
 var dsp = Audio.getContext();
@@ -549,9 +535,9 @@ addEventListener("message", (event: {
 }) => void)
 ```
 
-Event fired when a custom node or custom-source node is sending a message from the audio thread to the main thread.
+Fired when a custom or custom-source node sends a message from the audio thread with `send()`.
 
-As the `AudioContext` has it's own thread, communication between threads must be done via messages.
+The `AudioContext` runs on its own thread, so the threads can only communicate through messages.
 
 ### pause
 
@@ -559,7 +545,7 @@ As the `AudioContext` has it's own thread, communication between threads must be
 addEventListener("pause", () => void)
 ```
 
-Event fired when the source is put on pause.
+Fired when the source is paused.
 
 ### play
 
@@ -567,7 +553,7 @@ Event fired when the source is put on pause.
 addEventListener("play", () => void)
 ```
 
-Event fired when the source is put on play.
+Fired when the source starts playing.
 
 ### ready
 
@@ -575,7 +561,7 @@ Event fired when the source is put on play.
 addEventListener("ready", () => void)
 ```
 
-Event fired when the source is opened and ready to be played.
+Fired when the source is opened and ready to play.
 
 ```js
 var dsp = Audio.getContext();
@@ -592,9 +578,9 @@ node.addEventListener("ready", function() {
 addEventListener("seek", () => void)
 ```
 
-Event fired when a seek is done (`position` was set, or the source was stopped).
+Fired when a seek ends, after you set `position` or stop the source.
 
-A source does one seek at a time: `position` set before this event is ignored.
+A source does one seek at a time: setting `position` again before this event is ignored.
 
 ```js
 var dsp = Audio.getContext();
@@ -614,11 +600,11 @@ node.addEventListener("seek", function() {
 addEventListener("stop", () => void)
 ```
 
-Event fired after `stop()`.
+Fired after `stop()`.
 
 ## On the audio thread
 
-The global object for the audio thread. This thread is separated from the UI/Network thread. This object is shared between all the `AudioNode` you can use it to share variables between the nodes.
+The audio thread is separate from the main thread, and has its own global object. Every `AudioNode` shares this object, so you can use it to share variables between nodes.
 
 ### console
 

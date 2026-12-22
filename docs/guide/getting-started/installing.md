@@ -5,10 +5,10 @@ description: "Get and install nidium"
 
 # Installing
 
->Important: nidium is a work in progress: what it has changes, and it isn't ready for production yet.
+>Important: nidium is a work in progress. Its features change, and it isn't ready for production yet.
 
-There is no binary to download: nidium is built from its sources, with a few commands. See
-[Building from the sources](../misc/building.md).
+There is no binary to download: you build nidium from its sources, with a few commands. See [Building from the
+sources](../misc/building.md).
 
 Once it's built, run an application with:
 
@@ -19,8 +19,8 @@ Once it's built, run an application with:
 
 [Your first application](first-application.md) explains what this file is.
 
-On macOS the executable is also the `nidium` command, which makes applications of macOS: `install-cli` puts it in
-the `PATH`, and [An application for macOS](macos.md) says what it does.
+On macOS the executable is also the `nidium` command, which makes macOS applications. `install-cli` puts it in the
+`PATH`, and [An application for macOS](macos.md) explains how to use it.
 
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium install-cli

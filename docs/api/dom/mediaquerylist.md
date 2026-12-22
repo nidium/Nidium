@@ -1,12 +1,12 @@
 ---
 title: MediaQueryList
-description: "Tells whether a media query matches, and when that changes."
+description: "The result of a media query, with an event fired when it changes."
 classes: MediaQueryList MediaQueryListEvent
 ---
 
 # MediaQueryList
 
-Tells whether a media query matches, and when that changes. Made by [`matchMedia()`](window.md#matchmedia).
+The result of a media query, with an event fired when it changes. Returned by [`matchMedia()`](window.md#matchmedia).
 
 ```js
 const narrow = matchMedia("(max-width: 600px)");
@@ -14,7 +14,7 @@ sidebar.hidden = narrow.matches;
 narrow.addEventListener("change", () => { sidebar.hidden = narrow.matches; });
 ```
 
-What a query can ask is in the [CSS guide](../../guide/dom/css.md#media-queries).
+The supported queries are listed in the [CSS guide](../../guide/dom/css.md#media-queries).
 
 ## Properties
 
@@ -24,7 +24,7 @@ What a query can ask is in the [CSS guide](../../guide/dom/css.md#media-queries)
 readonly matches: boolean
 ```
 
-Whether it matches now.
+True if the query currently matches.
 
 ### media
 
@@ -32,7 +32,7 @@ Whether it matches now.
 readonly media: string
 ```
 
-The query.
+The query, as text.
 
 ## Methods
 
@@ -53,4 +53,4 @@ The old names of `addEventListener("change")` and `removeEventListener("change")
 addEventListener("change", (event: MediaQueryListEvent) => void)
 ```
 
-The answer changed, because the window was resized or the system switched between light and dark. The event has `matches` and `media` too.
+Fired when the result changes, because the window was resized or the system switched between light and dark. The event also has `matches` and `media`.

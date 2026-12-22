@@ -1,14 +1,14 @@
 ---
 title: window
-description: "The window of the application, which is also the global object: window.setSize() is setSize()"
+description: "The application window, which is also the global object: window.setSize() is the same as setSize()"
 group: Window
 ---
 
 # window
 
-The window of the application, which is also the global object: `window.setSize()` is `setSize()`.
+The application window, which is also the global object: `window.setSize()` is the same as `setSize()`.
 
-It is not possible to create an instance of this class, `window` is already available. In an application with the DOM (the default) it's a [`Window`](dom/window.md) of the web too: the keys, the text and the mouse arrive there as DOM events, and the functions whose name starts with `_on` belong to the DOM.
+You don't create it: `window` is always there. In an application with the DOM (the default), it's also a standard [`Window`](dom/window.md): key, text and mouse input arrives there as DOM events, and the functions whose name starts with `_on` belong to the DOM.
 
 ```js
 window.title = "Notes";
@@ -47,10 +47,10 @@ See also: [`navigator`](navigator.md), [`GPU`](gpu.md)
 cacheBudget: number
 ```
 
-How many bytes nidium keeps to draw faster: the textures of the pictures, of the texts and of what was drawn once to be shown many times, and the pictures it decoded. When more is needed, what was used the longest ago is dropped first, and made again if it's shown again. 256 MB by default, 96 MB on a phone; never less than 8 MB. A smaller budget is applied at once.
+The size of nidium's drawing cache, in bytes. It holds textures (images, text, cached drawings) and decoded images. When it's full, the least recently used items are dropped, and rebuilt if they're needed again. The default is 256 MB, or 96 MB on a phone, and the minimum is 8 MB. A smaller budget is applied at once.
 
 ```js
-// An application that shows many pictures, on a phone
+// An application that shows many images, on a phone
 window.cacheBudget = 64 * 1024 * 1024;
 ```
 
@@ -60,7 +60,7 @@ window.cacheBudget = 64 * 1024 * 1024;
 readonly cacheUsage: number
 ```
 
-How many bytes the caches `cacheBudget` limits have now.
+The number of bytes currently used by the caches that `cacheBudget` limits.
 
 ### colorScheme
 
@@ -68,7 +68,7 @@ How many bytes the caches `cacheBudget` limits have now.
 readonly colorScheme: "light" | "dark"
 ```
 
-Whether the system is in its dark appearance: what `prefers-color-scheme` says in CSS and to `matchMedia()`. The `colorschemechange` event tells when it changes.
+The appearance of the system, light or dark. `prefers-color-scheme` gives the same answer in CSS and `matchMedia()`. The `colorschemechange` event fires when it changes.
 
 ### devicePixelRatio
 
@@ -76,7 +76,7 @@ Whether the system is in its dark appearance: what `prefers-color-scheme` says i
 readonly devicePixelRatio: number
 ```
 
-How many pixels of the display a point is: 2 on a Retina display.
+The number of display pixels per point: 2 on a Retina display.
 
 See also: [`Canvas.getContext()`](canvas.md#getcontext)
 
@@ -86,7 +86,7 @@ See also: [`Canvas.getContext()`](canvas.md#getcontext)
 innerHeight: number
 ```
 
-Height of the content of the window, in points. Setting it resizes the window.
+The height of the window content, in points. Setting it resizes the window.
 
 ### innerWidth
 
@@ -94,7 +94,7 @@ Height of the content of the window, in points. Setting it resizes the window.
 innerWidth: number
 ```
 
-Width of the content of the window, in points. Setting it resizes the window.
+The width of the window content, in points. Setting it resizes the window.
 
 ### keyboardRect
 
@@ -102,7 +102,7 @@ Width of the content of the window, in points. Setting it resizes the window.
 readonly keyboardRect: { x: number, y: number, width: number, height: number }
 ```
 
-Where the keyboard of a phone is, or goes while it moves, in points of the window: zeros when it isn't there, or when it floats (an iPad). With `keyboardResize` other than `"none"` the window is above the keyboard, so `y` is its height. The `keyboardchange` event tells when it starts to move. Zeros on a desktop.
+The area covered by a phone's keyboard, or the area it's moving to, in window points. All zeros when the keyboard is closed, when it floats (on an iPad), and on a desktop. With `keyboardResize` other than `"none"`, the window is above the keyboard, so `y` is the height of the window. The `keyboardchange` event fires when the keyboard starts to move.
 
 ### keyboardResize
 
@@ -110,7 +110,11 @@ Where the keyboard of a phone is, or goes while it moves, in points of the windo
 keyboardResize: "animated" | "once" | "none"
 ```
 
-What the window does while the keyboard of a phone comes or goes: the window is the part of the screen above the keyboard. With `"animated"` (the default) its height follows the keyboard at each frame, so what is at the bottom of the window (the field of a chat) moves with it; each frame is laid out again. With `"once"` it changes once, when the keyboard starts to move: what is laid out at the bottom jumps to its place, and the layout is done once. With `"none"` the window keeps its size and the keyboard covers it: the application moves what it needs from `keyboardRect` (the field that has the focus isn't scrolled into view). Has no effect on a desktop.
+How the window resizes when a phone's keyboard opens or closes. With `"animated"` and `"once"`, the window is the part of the screen above the keyboard. Has no effect on a desktop.
+
+- `"animated"` (the default): the height of the window follows the keyboard at each frame, so content at the bottom (the text field of a chat) moves with it. The layout is computed again at each frame
+- `"once"`: the height changes once, when the keyboard starts to move. Content at the bottom jumps to its place, and the layout is computed once
+- `"none"`: the window keeps its size and the keyboard covers it. Use `keyboardRect` to move what has to stay visible: the field that has the focus isn't scrolled into view
 
 ```js
 window.keyboardResize = "once";
@@ -122,7 +126,7 @@ window.keyboardResize = "once";
 left: number
 ```
 
-Horizontal position of the window on the screen. Setting it moves the window.
+The horizontal position of the window on the screen. Setting it moves the window.
 
 ### navigator
 
@@ -130,7 +134,7 @@ Horizontal position of the window on the screen. Setting it moves the window.
 readonly navigator: Navigator
 ```
 
-What the web has to describe a browser.
+Describes the runtime, as in a browser. The values are chosen so that npm libraries recognize it.
 
 See also: [`navigator`](navigator.md)
 
@@ -156,10 +160,9 @@ The same as `innerWidth`.
 readonly safeAreaInsets: { top: number, right: number, bottom: number, left: number }
 ```
 
-What the system covers at the edges of the window, in points: on a phone, the status bar and the camera at
-the top, the bar to go home at the bottom, the sides when it's turned. Zeros on a desktop. The same values as
-`env(safe-area-inset-*)` in CSS: an application drawn with canvases keeps what matters inside them. The
-`safeareachange` event tells when they change.
+The areas the system covers at the edges of the window, in points. On a phone, that's the status bar and the camera at the top, the home indicator at the bottom, and the sides when the phone is turned. All zeros on a desktop.
+
+The values are the same as `env(safe-area-inset-*)` in CSS. If your application draws with canvases, keep important content inside these insets. The `safeareachange` event fires when they change.
 
 ```js
 const { top, bottom } = window.safeAreaInsets;
@@ -171,7 +174,7 @@ const { top, bottom } = window.safeAreaInsets;
 statusBarText: "auto" | "dark" | "light"
 ```
 
-The color of the text of the status bar of a phone: `"dark"` for a light application, `"light"` for a dark one, `"auto"` (the default) the one of the appearance of the system. `<statusbar>` in the NML sets it from the start. Has no effect on a desktop.
+The color of the status bar text on a phone: `"dark"` for a light application, `"light"` for a dark one. With `"auto"` (the default), it follows the system appearance. Use `<statusbar>` in the NML to set it from the start. Has no effect on a desktop.
 
 ```js
 window.statusBarText = "light";
@@ -183,7 +186,7 @@ window.statusBarText = "light";
 statusBarHidden: boolean
 ```
 
-Hides the status bar of a phone (`<statusbar>hidden</statusbar>` from the start). The camera of the screen still covers the top: read `safeAreaInsets`. Has no effect on a desktop.
+Hides the status bar of a phone. Use `<statusbar>hidden</statusbar>` in the NML to hide it from the start. The camera still covers the top of the screen: read `safeAreaInsets`. Has no effect on a desktop.
 
 ### homeIndicatorHidden
 
@@ -191,7 +194,7 @@ Hides the status bar of a phone (`<statusbar>hidden</statusbar>` from the start)
 homeIndicatorHidden: boolean
 ```
 
-The bar to go home of a phone hides itself a moment after the screen was last touched, and comes back at the next touch: for a video or a game. Has no effect on a desktop.
+Hides the home indicator of a phone shortly after the last touch, until the next one. Useful for a video or a game. Has no effect on a desktop.
 
 ### edgeGesturesDeferred
 
@@ -199,7 +202,7 @@ The bar to go home of a phone hides itself a moment after the screen was last to
 edgeGesturesDeferred: boolean
 ```
 
-A swipe from an edge of the screen of a phone goes to the application first: the system (going home, the notifications, the control center) only acts on a second swipe. For a game whose controls are near the edges. Has no effect on a desktop.
+Sends swipes from the edges of a phone's screen to the application first. The system (going home, notifications, control center) only reacts to a second swipe. Useful for a game with controls near the edges. Has no effect on a desktop.
 
 ### title
 
@@ -207,7 +210,7 @@ A swipe from an edge of the screen of a phone goes to the application first: the
 title: string
 ```
 
-Title of the window.
+The window title.
 
 ### top
 
@@ -215,7 +218,7 @@ Title of the window.
 top: number
 ```
 
-Vertical position of the window on the screen. Setting it moves the window.
+The vertical position of the window on the screen. Setting it moves the window.
 
 ## Methods
 
@@ -225,7 +228,7 @@ Vertical position of the window on the screen. Setting it moves the window.
 alert(message: string): void
 ```
 
-Shows a message in a box of the system. The application waits until it's closed.
+Shows a message in a system dialog. The application waits until it's closed.
 
 ### cancelAnimationFrame()
 
@@ -233,9 +236,9 @@ Shows a message in a box of the system. The application waits until it's closed.
 cancelAnimationFrame(id: number): void
 ```
 
-Cancels a callback registered with `requestAnimationFrame()` that wasn't called yet.
+Cancels a callback registered with `requestAnimationFrame()` that hasn't been called yet.
 
-- `id`: What `requestAnimationFrame()` returned
+- `id`: The identifier returned by `requestAnimationFrame()`
 
 ### center()
 
@@ -259,11 +262,11 @@ Hides the window. The application keeps running: `quit()` ends it.
 dragsWindowAt(x: number, y: number): boolean
 ```
 
-Whether a press of the mouse at a point would move the window (a window without title bar is moved from the canvases that have `windowDrag`).
+Checks if pressing the mouse at a point would move the window. A window without a title bar can be moved from the canvases that have `windowDrag`.
 
 - `x`: Horizontal position in the window
 - `y`: Vertical position in the window
-- Returns: true when it would
+- Returns: true if it would
 
 See also: [`Canvas.windowDrag`](canvas.md#windowdrag)
 
@@ -276,7 +279,7 @@ exec(command: string): string
 Runs a command in a shell. The application waits until it ends.
 
 - `command`: The command with its arguments
-- Returns: what it wrote on its standard output
+- Returns: the standard output of the command
 
 ```js
 console.log(window.exec("uname -a"));
@@ -289,7 +292,15 @@ haptic(kind: "light" | "medium" | "heavy" | "soft" | "rigid" | "success" | "warn
 haptic(pattern: { time?: number, duration?: number, intensity?: number, sharpness?: number }[]): boolean
 ```
 
-Haptic feedback, on a phone: what the system plays for its own controls, which says what happened. `"light"`, `"medium"`, `"heavy"`, `"soft"` and `"rigid"` are impacts (something that lands, snaps, collides), with an `intensity` from 0 to 1 (1 by default); `"success"`, `"warning"` and `"error"` end an action; `"selection"` is a value that changes (a picker, a slider that steps). A pattern is a list of taps (`duration` 0) and continuous buzzes, each at its `time` from the start, in seconds, with its `intensity` and `sharpness` (0 to 1: soft to crisp). Returns `true` when it's played, `false` where there are no haptics (a desktop; a pattern also needs the hardware for it, which the simulator of iOS doesn't have). Throws for another kind.
+Plays haptic feedback on a phone, the same kind the system uses for its own controls.
+
+- `"light"`, `"medium"`, `"heavy"`, `"soft"`, `"rigid"`: an impact (something lands, snaps or collides). Its `intensity` goes from 0 to 1 (1 by default)
+- `"success"`, `"warning"`, `"error"`: the end of an action
+- `"selection"`: a value that changes (a picker, a slider that steps)
+- `pattern`: A list of taps (`duration` 0) and continuous buzzes. Each one has its `time` from the start, in seconds, its `intensity` and its `sharpness` (0 to 1, from soft to crisp)
+- Returns: `true` if it's played, `false` where there are no haptics (a desktop). A pattern also needs hardware that supports it, which the iOS simulator doesn't have
+
+Throws for any other kind.
 
 ```js
 haptic("selection");                      // a picker moved to the next value
@@ -302,9 +313,9 @@ haptic([{ time: 0, intensity: 0.8 }, { time: 0.1, duration: 0.3, intensity: 0.4,
 isFullscreen(): boolean
 ```
 
-Whether the window has the whole display.
+Checks if the window fills the display.
 
-- Returns: true when it does
+- Returns: true if it does
 
 ### nativeModule()
 
@@ -312,7 +323,7 @@ Whether the window has the whole display.
 nativeModule(name: string): object
 ```
 
-What a [native module](../guide/native/native-modules.md) linked into the application exports, where nothing can be imported: the code of a `Thread`, and the JavaScript of an audio node that runs on the thread of the audio. In the main context, `import x from "name"` gives the same. Throws when no module of that name is linked.
+Returns the exports of a [native module](../guide/native/native-modules.md) linked into the application. Use it where nothing can be imported: in the code of a `Thread`, and in the JavaScript of an audio node that runs on the audio thread. In the main context, `import x from "name"` returns the same object. Throws when no module with that name is linked.
 
 ```js
 const decoder = nativeModule("decoder");
@@ -324,7 +335,7 @@ const decoder = nativeModule("decoder");
 notify(title: string, body: string, sound?: boolean): void
 ```
 
-Shows a notification of the system.
+Shows a system notification.
 
 - `sound`: Plays a sound. Default: `false`. Ignored on Linux
 
@@ -344,7 +355,7 @@ Shows the window again after `close()`.
 openDirDialog(fn: (files: File[]) => void): void
 ```
 
-Lets the user pick a directory (macOS: on Linux it's the dialog for files).
+Lets the user pick a directory on macOS. On Linux, it opens the file dialog.
 
 - `fn`: Called with the choice
   - `files`: The directory, in an array
@@ -357,9 +368,9 @@ openFileDialog(types: string[] | null, fn: (files: File[]) => void): void
 
 Lets the user pick files.
 
-- `types`: The extensions that can be picked, or null for all
+- `types`: The extensions the user can pick, or null for all
 - `fn`: Called with the choice
-  - `files`: The files. Empty when the user cancels, and always on iOS, which has no file dialog yet
+  - `files`: The files. Empty when the user cancels, and always empty on iOS, which has no file dialog yet
 
 ```js
 window.openFileDialog(["png", "jpg"], (files) => {
@@ -393,10 +404,10 @@ requestAnimationFrame(fn: (timestamp: number) => void): number
 
 Calls a function at the start of the next frame.
 
-Frames follow the refresh rate of the display. An application that has nothing to draw doesn't get any: a callback that always asks for the next frame keeps the application drawing. The callbacks of a frame are called in the order they were registered.
+Frames follow the refresh rate of the display. An application with nothing to draw doesn't get any. A callback that always requests the next frame keeps the application drawing. The callbacks of a frame are called in the order they were registered.
 
 - `fn`: The function
-  - `timestamp`: Time of the frame in milliseconds (with decimals), on the clock of `performance.now()`. On macOS it is the time the frame will be displayed at
+  - `timestamp`: The time of the frame in milliseconds (with decimals), on the same clock as `performance.now()`. On macOS, it's the time at which the frame will be displayed
 - Returns: an identifier for `cancelAnimationFrame()`
 
 ```js
@@ -416,9 +427,9 @@ See also: [`Globals.performance`](globals.md#performance)
 resizeByUser(sizes: number[]): void
 ```
 
-Gives the window several sizes one after the other, as a drag of its edge does, for tests.
+Resizes the window several times in a row, as when the user drags its edge. Meant for tests.
 
-- `sizes`: Width and height of each step
+- `sizes`: Width and height of each step, one after the other
 
 ```js
 window.resizeByUser([800, 600, 820, 610, 840, 620]);
@@ -430,14 +441,14 @@ window.resizeByUser([800, 600, 820, 610, 840, 620]);
 scrollWheel(x: number, y: number, dx: number, dy: number, state?: number, flags?: number): void
 ```
 
-Scrolls as the system does, for tests.
+Simulates a scroll from the system, for tests.
 
 - `x`: Horizontal position of the mouse
 - `y`: Vertical position of the mouse
 - `dx`: Horizontal distance in points
 - `dy`: Vertical distance in points
 - `state`: 0 starts a gesture, 1 moves, 2 ends it. Default: `1`
-- `flags`: 1 for a gesture, 3 for its momentum, 0 for a notch of a wheel. Default: `0`
+- `flags`: 1 for a gesture, 3 for its momentum, 0 for a notch of a mouse wheel. Default: `0`
 
 See also: [`Canvas.scrollable`](canvas.md#scrollable)
 
@@ -462,9 +473,9 @@ window.setFrame("center", "center", 900, 600);
 setFullscreen(fullscreen: boolean): void
 ```
 
-Gives the window the whole display, or brings it back to what it was. Its size changes a moment later, as for any resize.
+Makes the window fill the display, or restores it. The size changes a moment later, as for any resize.
 
-- `fullscreen`: True for the whole display
+- `fullscreen`: True to fill the display
 
 ### setPosition()
 
@@ -472,7 +483,7 @@ Gives the window the whole display, or brings it back to what it was. Its size c
 setPosition(x: number | null, y: number | null): void
 ```
 
-Moves the window. `null` leaves an axis as it is.
+Moves the window. Pass `null` to leave an axis as it is.
 
 - `x`: Left of the window on the screen
 - `y`: Top of the window on the screen
@@ -489,11 +500,11 @@ Resizes the window.
 
 ```ts
 setSystemTray(config: {
-  /** The picture */
+  /** The icon */
   icon: Image
   /** The items of the menu */
   menu: {
-    /** What `_onsystemtrayclick()` is given */
+    /** The id passed to `_onsystemtrayclick()` */
     id: string
     /** The text */
     title: string
@@ -501,7 +512,7 @@ setSystemTray(config: {
 }): void
 ```
 
-Puts an icon with a menu in the menu bar of the system (macOS only).
+Puts an icon with a menu in the system menu bar (macOS only).
 
 - `config`: The icon and its menu
 
@@ -519,7 +530,7 @@ window._onsystemtrayclick = (e) => console.log(e.id);
 setTextInputArea(x: number, y: number, width: number, height: number): void
 ```
 
-Tells the system where the caret of the text being typed is: what an input method shows (the candidates of a composition, the emojis) is put next to it.
+Tells the system where the caret is while the user types. Input methods open next to it (composition candidates, emojis).
 
 - `x`: Left of the caret in the window
 - `y`: Top of the caret in the window
@@ -532,7 +543,17 @@ Tells the system where the caret of the text being typed is: what an input metho
 setTextInputLayout(canvas: Canvas | null, paragraph: Paragraph | null, x: number, y: number, caretColor?: number): boolean
 ```
 
-Tells the system where the text of the field that is typed in is drawn: `paragraph` at `x`, `y` in `canvas`, the field. On a phone the system then shows the caret, the selection and its handles itself, the magnifier and the menu (cut, copy, paste), asking the paragraph where each character is, and where the lines above and below are (the arrows of a keyboard). Returns `true` when it does: the field doesn't draw its caret and its selection then. Call it after `startTextInput()`, and again when the text is drawn elsewhere (it scrolled in the field); `null` when the text isn't known. The offsets of the paragraph are the ones of the text: a password draws a dot for each UTF-16 code unit. `caretColor` (`0xRRGGBBAA`) is the color of the caret and of the selection, the one of the system without it (`caret-color: auto`). A text field of the DOM does it.
+Tells the system where the text of the focused field is drawn: `paragraph`, at `x`, `y` in `canvas`. A DOM text field does it for you.
+
+Call it after `startTextInput()`, and again when the text is drawn elsewhere (when it scrolls in the field). Pass `null` when the text isn't known.
+
+On a phone, the system then draws the caret, the selection and its handles, the magnifier and the menu (cut, copy, paste). It asks the paragraph for the position of each character, and of the lines above and below (for the arrow keys of a keyboard).
+
+- `canvas`: The canvas of the field
+- `paragraph`: The text of the field, with the same offsets: a password draws a dot for each UTF-16 code unit
+- `x`, `y`: Position of the paragraph in the canvas
+- `caretColor`: Color of the caret and the selection (`0xRRGGBBAA`). Default: the system color (`caret-color: auto`)
+- Returns: `true` if the system draws the caret and the selection. The field shouldn't draw them then
 
 ### setTextInputState()
 
@@ -540,7 +561,9 @@ Tells the system where the text of the field that is typed in is drawn: `paragra
 setTextInputState(text: string, selectionStart: number, selectionEnd: number): void
 ```
 
-Tells the system what the field that is typed in has now: its text, and its selection (offsets in UTF-16 code units, as `selectionStart` in the DOM). On a phone the keyboard of the screen reads it to correct and predict words, and to capitalize where a sentence starts. Call it after `startTextInput()` and whenever the field changes, and again after each `_ontextinput`, `_ontextedit` or `_ontextselect`, even when the field refused what came. A text field of the DOM does it.
+Tells the system the content of the focused field: its text and its selection (offsets in UTF-16 code units, like `selectionStart` in the DOM). On a phone, the on-screen keyboard uses it to correct and predict words, and to capitalize the start of sentences. A DOM text field does it for you.
+
+Call it after `startTextInput()` and whenever the field changes. Call it again after each `_ontextinput`, `_ontextedit` or `_ontextselect`, even if the field refused the change.
 
 ### touch()
 
@@ -548,11 +571,11 @@ Tells the system what the field that is typed in has now: its text, and its sele
 touch(phase: string, id: number, x: number, y: number): void
 ```
 
-A finger of a touch screen, as the system gives one, for tests: the application gets it (`finger`), the first finger is also its mouse, and it scrolls what it drags.
+Simulates a finger on a touch screen, for tests. The application gets a `finger` event, the first finger also acts as the mouse, and a finger scrolls what it drags.
 
 - `phase`: `"start"`, `"move"`, `"end"` or `"cancel"`
-- `id`: Which finger: the same one from its start to its end
-- `x`, `y`: Where it is in the window, in points
+- `id`: Identifier of the finger, the same from its start to its end
+- `x`, `y`: Position in the window, in points
 
 ### startTextInput()
 
@@ -563,13 +586,15 @@ startTextInput(options?: {
 }): void
 ```
 
-Tells the system that text is going to be typed in a field: where the keyboard is on the screen (a touch screen without a keyboard), it comes, made for what `options` says. A text field of the DOM does it when it gets the focus, from its attributes (`type`, `inputmode`, `enterkeyhint`, `autocapitalize`, `autocorrect`). Where there is a keyboard, text is typed whether this was called or not.
+Tells the system that the user is about to type. On a touch screen, the on-screen keyboard opens, set up as `options` says. With a physical keyboard, the on-screen one doesn't open, and the user can type even if you don't call this function.
 
-- `type`: What is typed: `"text"` (the default), `"email"`, `"url"`, `"tel"`, `"number"`, `"decimal"`, `"search"` or `"password"`
-- `enterKey`: What the return key says: `"enter"` (the default), `"done"`, `"go"`, `"next"`, `"previous"`, `"search"` or `"send"`
+A DOM text field does it for you when it gets the focus, from its attributes (`type`, `inputmode`, `enterkeyhint`, `autocapitalize`, `autocorrect`).
+
+- `type`: The kind of text: `"text"` (the default), `"email"`, `"url"`, `"tel"`, `"number"`, `"decimal"`, `"search"` or `"password"`
+- `enterKey`: The label of the return key: `"enter"` (the default), `"done"`, `"go"`, `"next"`, `"previous"`, `"search"` or `"send"`
 - `autocapitalize`: `"none"`, `"sentences"` (the default), `"words"` or `"characters"`
-- `autocorrect`: Whether the words typed are corrected (`true` by default)
-- `multiline`: Whether return makes a new line (`false` by default)
+- `autocorrect`: True to correct the words the user types (`true` by default)
+- `multiline`: True if the return key inserts a new line (`false` by default)
 
 ### stopTextInput()
 
@@ -577,7 +602,7 @@ Tells the system that text is going to be typed in a field: where the keyboard i
 stopTextInput(): void
 ```
 
-No field takes text anymore: the keyboard of the screen goes away. A text field of the DOM does it when it loses the focus.
+Tells the system that the user is done typing: the on-screen keyboard closes. A DOM text field does it for you when it loses the focus.
 
 ## Events
 
@@ -604,9 +629,9 @@ addEventListener("keydown", (event: {
 }) => void)
 ```
 
-Event fired when a key is pressed. `window._onkeydown` is called too, with the same fields.
+Fired when a key is pressed. `window._onkeydown` is also called, with the same fields.
 
-It's about the key, not what it types: see `Window.keypress` and `Window._ontextinput` for the text.
+This event is for the key itself. For the text, see `Window.keypress` and `Window._ontextinput`.
 
 ```js
 window.addEventListener("keydown", (e) => {
@@ -625,8 +650,7 @@ addEventListener("safeareachange", (event: {
 }) => void)
 ```
 
-Event fired when what the system covers at the edges of the window changes (the phone is turned): the new
-`safeAreaInsets`. In a document it's a plain `Event` on `window`: read `window.safeAreaInsets`.
+Fired when the areas the system covers at the edges of the window change (when the phone is turned). The event contains the new `safeAreaInsets`. In a document, it's a plain `Event` on `window`: read `window.safeAreaInsets`.
 
 ### keyboardchange
 
@@ -640,7 +664,7 @@ addEventListener("keyboardchange", (event: {
 }) => void)
 ```
 
-Event fired when the keyboard of a phone starts to move: where it goes (the new `keyboardRect`), and how long it takes to get there, in seconds. In a document it's an `Event` on `window` with `duration`: read `window.keyboardRect`.
+Fired when the keyboard of a phone starts to move. The event contains the area it moves to (the new `keyboardRect`) and the duration of the movement, in seconds. In a document, it's an `Event` on `window` with a `duration`: read `window.keyboardRect`.
 
 ```js
 window.keyboardResize = "none";
@@ -655,7 +679,7 @@ window.addEventListener("keyboardchange", () => {
 addEventListener("compositionstart" | "compositionupdate" | "compositionend", (event: { data: string }) => void)
 ```
 
-An input method is composing text (Japanese, Chinese...). In `compositionupdate`, `data` is the text so far; it's empty in the two others. In a document, listen to the [composition events](dom/inputevent.md) of the field instead.
+Fired while an input method composes text (Japanese, Chinese...). In `compositionupdate`, `data` is the text so far. It's empty in the two others. In a document, listen to the [composition events](dom/inputevent.md) of the field instead.
 
 ### colorschemechange
 
@@ -663,7 +687,7 @@ An input method is composing text (Japanese, Chinese...). In `compositionupdate`
 addEventListener("colorschemechange", (event: { scheme: "light" | "dark" }) => void)
 ```
 
-Event fired when the system goes to its dark appearance, or back: the new `colorScheme`. In a document it's a plain `Event` on `window`: read `window.colorScheme`. There, the styles that depend on `prefers-color-scheme` follow at the next frame, and the lists of `matchMedia()` fire their `change`.
+Fired when the system switches between its light and dark appearance. The event contains the new `colorScheme`. In a document, it's a plain `Event` on `window`: read `window.colorScheme`. There, styles that depend on `prefers-color-scheme` update at the next frame, and `matchMedia()` lists fire their `change` event.
 
 ### finger
 
@@ -679,7 +703,7 @@ addEventListener("finger", (event: {
 }) => void)
 ```
 
-Event fired for each finger of a touch screen. The first finger down is also the mouse (`mousedown`, `mouseup`...), as a browser makes one of a touch, and a finger that moves scrolls what it drags. `preventDefault()` keeps the finger: it scrolls nothing, and a `start` that is prevented makes no mouse. A document gets pointer and touch events of its own from it (`pointerType: "touch"`, `TouchEvent`).
+Fired for each finger on a touch screen. The first finger down also acts as the mouse (`mousedown`, `mouseup`...), as in a browser, and a moving finger scrolls what it drags. Call `preventDefault()` to handle the finger yourself: it doesn't scroll anything, and if you prevent `start`, it produces no mouse events. A document gets its own pointer and touch events from it (`pointerType: "touch"`, `TouchEvent`).
 
 ### keypress
 
@@ -690,7 +714,7 @@ addEventListener("keypress", (event: {
 }) => void)
 ```
 
-Event fired when the keyboard types some text, after its layout, the dead keys and the input methods.
+Fired when the keyboard types text, once the keyboard layout, dead keys and input methods have been applied.
 
 ### keyup
 
@@ -715,9 +739,9 @@ addEventListener("keyup", (event: {
 }) => void)
 ```
 
-Event fired when a key is released. `window._onkeyup` is called too, with the same fields.
+Fired when a key is released. `window._onkeyup` is also called, with the same fields.
 
-It's about the key, not what it types: see `Window.keypress` and `Window._ontextinput` for the text.
+This event is for the key itself. For the text, see `Window.keypress` and `Window._ontextinput`.
 
 ```js
 window.addEventListener("keyup", (e) => {
@@ -731,7 +755,7 @@ window.addEventListener("keyup", (e) => {
 addEventListener("ready", () => void)
 ```
 
-Event fired when the layout of the application is ready: what scripts add to the window can be added from there.
+Fired when the layout of the application is ready. Scripts can add their content to the window from there.
 
 ```js
 window.addEventListener("ready", () => console.log("ready"));
@@ -743,9 +767,9 @@ window.addEventListener("ready", () => console.log("ready"));
 _onafterlayout = () => boolean | void
 ```
 
-Function that is called by each frame, after the layout. Return `true` to have the layout computed again (4 times at most per frame).
+Called at each frame, after the layout. Return `true` to compute the layout again (at most 4 times per frame).
 
-The DOM has its own there: don't replace it in an application that has the DOM.
+The DOM uses this function: don't replace it in an application that has the DOM.
 
 ### \_onassetready
 
@@ -760,7 +784,7 @@ _onassetready = (event: {
 }) => void
 ```
 
-Function that is called when an asset of the application is loaded.
+Called when an asset of the application is loaded.
 
 ### \_onbeforeclose
 
@@ -768,7 +792,7 @@ Function that is called when an asset of the application is loaded.
 _onbeforeclose = () => boolean | void
 ```
 
-Function that is called when the user closes the window or quits. Return `false` to stay open.
+Called when the user closes the window or quits. Return `false` to stay open.
 
 ```js
 window._onbeforeclose = () => {
@@ -782,9 +806,9 @@ window._onbeforeclose = () => {
 _onbeforelayout = () => void
 ```
 
-Function that is called by each frame, after the `requestAnimationFrame()` callbacks and before the layout, for code that places canvases.
+Called at each frame, after the `requestAnimationFrame()` callbacks and before the layout. Use it for code that places canvases.
 
-The DOM has its own there: don't replace it in an application that has the DOM.
+The DOM uses this function: don't replace it in an application that has the DOM.
 
 ### \_onblur
 
@@ -792,7 +816,7 @@ The DOM has its own there: don't replace it in an application that has the DOM.
 _onblur = () => void
 ```
 
-Function that is called when the window stops being the active one.
+Called when the window is no longer the active one.
 
 ### \_onFileDrag
 
@@ -811,7 +835,7 @@ _onFileDrag = (event: {
 }) => void
 ```
 
-Function that is called while files are dragged over the window (macOS). Return `true` to keep accepting them: without this function the drop is refused.
+Called while files are dragged over the window (macOS). Return `true` to keep accepting them. Without this function, the drop is refused.
 
 ### \_onFileDragEnter
 
@@ -830,7 +854,7 @@ _onFileDragEnter = (event: {
 }) => void
 ```
 
-Function that is called when files are dragged into the window (macOS). Return `true` to accept them.
+Called when files are dragged into the window (macOS). Return `true` to accept them.
 
 ### \_onFileDragLeave
 
@@ -849,7 +873,7 @@ _onFileDragLeave = (event: {
 }) => void
 ```
 
-Function that is called when the files that were dragged leave the window (macOS).
+Called when the dragged files leave the window (macOS).
 
 ### \_onFileDrop
 
@@ -868,7 +892,7 @@ _onFileDrop = (event: {
 }) => void
 ```
 
-Function that is called when files are dropped on the window (macOS). Return `true` when it's handled.
+Called when files are dropped on the window (macOS). Return `true` if you handled them.
 
 ```js
 window._onFileDragEnter = () => true;
@@ -885,7 +909,7 @@ window._onFileDrop = (e) => {
 _onfocus = () => void
 ```
 
-Function that is called when the window becomes the active one.
+Called when the window becomes the active one.
 
 ### \_onmousedown
 
@@ -912,7 +936,7 @@ _onmousedown = (event: {
 }) => void
 ```
 
-Function that is called when a button of the mouse is pressed.
+Called when a mouse button is pressed.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
@@ -922,7 +946,7 @@ See also: [`Canvas.mousedown`](canvas.md#mousedown)
 _onmouseleave = () => void
 ```
 
-Function that is called when the mouse leaves the window: no mouse event comes until it's back.
+Called when the mouse leaves the window. There are no more mouse events until it comes back.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
@@ -953,7 +977,7 @@ _onmousemove = (event: {
 }) => void
 ```
 
-Function that is called when the mouse moves over the window.
+Called when the mouse moves over the window.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
@@ -982,7 +1006,7 @@ _onmouseup = (event: {
 }) => void
 ```
 
-Function that is called when a button of the mouse is released.
+Called when a mouse button is released.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
@@ -1009,7 +1033,7 @@ _onmousewheel = (event: {
 }) => void
 ```
 
-Function that is called when the wheel or the trackpad scrolls.
+Called when the wheel or the trackpad scrolls.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
@@ -1022,7 +1046,7 @@ _onsystemtrayclick = (event: {
 }) => void
 ```
 
-Function that is called when an item of the menu given to `setSystemTray()` is chosen.
+Called when the user chooses an item in the menu set with `setSystemTray()`.
 
 ### \_ontextedit
 
@@ -1037,9 +1061,9 @@ _ontextedit = (event: {
 }) => void
 ```
 
-Function that is called while a text is composed: after a dead key (the accent that waits for its letter), or with an input method (Japanese, Chinese...).
+Called while text is being composed: after a dead key (an accent waiting for its letter), or with an input method (Japanese, Chinese...).
 
-The text isn't typed yet: it replaces the one of the previous call, and an empty text ends the composition. What is typed in the end comes in `_ontextinput`.
+The text isn't typed yet: it replaces the text of the previous call, and an empty text ends the composition. The final text arrives in `_ontextinput`.
 
 ### \_ontextinput
 
@@ -1050,7 +1074,7 @@ _ontextinput = (event: {
 }) => void
 ```
 
-Function that is called when the keyboard types some text.
+Called when the keyboard types text.
 
 ```js
 let text = "";
@@ -1068,4 +1092,4 @@ _ontextselect = (event: {
 }) => void
 ```
 
-Function that is called when the system moves the caret or selects in the field: a finger that moves the caret on the keyboard of a phone, or before what replaces a word (a correction, a prediction: it's selected, then comes in `_ontextinput`).
+Called when the system moves the caret or changes the selection in the field. This happens when a finger moves the caret on the keyboard of a phone, and before a word is replaced (a correction, a prediction): the word is selected, then the new text arrives in `_ontextinput`.

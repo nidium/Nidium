@@ -6,7 +6,7 @@ group: Essentials
 
 # Thread
 
-For work that would block the event loop: parsing, compression, computation. The function has **no access to its closure** nor to the globals of the application: what it needs comes through its arguments, which are copied, as what it sends is.
+Use a thread for work that would block the event loop, such as parsing, compression or computation. The function has **no access to its closure** or to the application's globals. Pass the data it needs as arguments. Arguments are copied, and so are the messages it sends.
 
 ```js
 const worker = new Thread(function (items, factor) {
@@ -23,7 +23,7 @@ worker.oncomplete = (event) => console.log("result", event.data);
 worker.start(items, 2);
 ```
 
-A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, [`crypto`](crypto.md), and `nativeModule()` for the [native modules](../guide/native/native-modules.md) linked into the application (it can't import). It has no timers, no files, no network and no canvas.
+A thread has the JavaScript language, `send()`, `console`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, [`crypto`](crypto.md), and `nativeModule()` for the [native modules](../guide/native/native-modules.md) linked into the application. It can't import modules, and has no timers, files, network or canvas.
 
 ## Constructor
 
@@ -33,7 +33,7 @@ A thread has the language, `send()`, `console`, `URL`, `URLSearchParams`, `TextE
 new Thread(fn: (...args: any[]) => any)
 ```
 
-Throws for a bound function. A native function, or a method written as `{ run() {} }`, isn't refused but fails when the thread starts: the error is on the console, and `event.data` of `complete` is `null`.
+Throws for a bound function. A native function, or a method written as `{ run() {} }`, is accepted but fails when the thread starts: the error is written to the console, and `event.data` of `complete` is `null`.
 
 - `fn`: The function to run
 
@@ -45,9 +45,9 @@ Throws for a bound function. A native function, or a method written as `{ run() 
 start(...args: any[]): void
 ```
 
-Starts the thread. It can be called once, and there is no way to stop the thread.
+Starts the thread. You can only call it once, and there is no way to stop the thread.
 
-- `args`: The arguments of the function, copied: plain values, objects, arrays, `Map`, `Set`, `Date`, typed arrays. A function can be passed alone (it loses its closure), not inside an object. A native object (`Canvas`, `ImageData`, `CryptoKey`) arrives as an empty object: pass its data instead (`image.data`)
+- `args`: The arguments of the function, which are copied. They can be plain values, objects, arrays, `Map`, `Set`, `Date`, typed arrays. A function can be passed on its own (it loses its closure), but not inside an object. A native object (`Canvas`, `ImageData`, `CryptoKey`) arrives as an empty object: pass its data instead (`image.data`)
 
 ## Events
 
@@ -57,7 +57,7 @@ Starts the thread. It can be called once, and there is no way to stop the thread
 addEventListener("message", (event: { data: any }) => void)
 ```
 
-Event fired for each `send()` of the thread. `onmessage` can be set instead.
+Fired each time the thread calls `send()`. You can set `onmessage` instead.
 
 ### complete
 
@@ -65,9 +65,9 @@ Event fired for each `send()` of the thread. `onmessage` can be set instead.
 addEventListener("complete", (event: { data: any }) => void)
 ```
 
-Event fired when the function returns. `event.data` is its result, or `null` when it threw (the error is on the console). `oncomplete` can be set instead.
+Fired when the function returns. `event.data` is its result, or `null` if it threw (the error is written to the console). You can set `oncomplete` instead.
 
-An `async` function returns a promise, which can't be copied: `event.data` is `null`. Send its result with `send()`.
+An `async` function returns a promise, which can't be copied, so `event.data` is `null`. Send its result with `send()`.
 
 ## In the thread
 
@@ -79,4 +79,4 @@ send(data: any): void
 
 Sends a message to the main thread.
 
-- `data`: What to send, copied as the arguments of `start()` are
+- `data`: The message, copied like the arguments of `start()`

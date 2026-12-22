@@ -1,12 +1,12 @@
 ---
 title: AbortSignal
-description: "Says to stop something: the listeners of an element, a task of yours."
+description: "Signals that something should stop, such as event listeners or a task of your own."
 classes: AbortSignal AbortController
 ---
 
 # AbortSignal
 
-Says to stop something: the listeners of an element, a task of yours. Made by an `AbortController`, and given to [`addEventListener()`](eventtarget.md#addeventlistener) to remove several listeners at once:
+Signals that something should stop, such as event listeners or a task of your own. Created by an `AbortController`. Pass it to [`addEventListener()`](eventtarget.md#addeventlistener) to remove several listeners at once:
 
 ```js
 const controller = new AbortController();
@@ -24,7 +24,7 @@ document.addEventListener("mouseup", () => controller.abort(), { signal });
 new AbortController()
 ```
 
-Makes a controller, with its signal.
+Creates a controller and its signal.
 
 ### signal
 
@@ -32,7 +32,7 @@ Makes a controller, with its signal.
 readonly signal: AbortSignal
 ```
 
-Its signal, to give around.
+The signal of the controller, to pass to the code that should stop.
 
 ### abort()
 
@@ -40,7 +40,7 @@ Its signal, to give around.
 abort(reason?: any): void
 ```
 
-Stops everything the signal was given to.
+Aborts the signal, which stops everything that uses it.
 
 ## AbortSignal
 
@@ -51,7 +51,7 @@ readonly aborted: boolean
 readonly reason: any
 ```
 
-Whether it was aborted, and why.
+True if the signal was aborted, and the reason.
 
 ### throwIfAborted()
 
@@ -59,7 +59,7 @@ Whether it was aborted, and why.
 throwIfAborted(): void
 ```
 
-Throws the reason when it was aborted.
+Throws the reason if the signal was aborted.
 
 ### AbortSignal.timeout()
 
@@ -67,7 +67,7 @@ Throws the reason when it was aborted.
 static timeout(ms: number): AbortSignal
 ```
 
-A signal that is aborted after a time.
+Returns a signal that is aborted after a delay, in milliseconds.
 
 ### AbortSignal.any()
 
@@ -75,7 +75,7 @@ A signal that is aborted after a time.
 static any(signals: AbortSignal[]): AbortSignal
 ```
 
-A signal that is aborted when one of the others is.
+Returns a signal that is aborted as soon as one of the given signals is.
 
 ### AbortSignal.abort()
 
@@ -83,7 +83,7 @@ A signal that is aborted when one of the others is.
 static abort(reason?: any): AbortSignal
 ```
 
-A signal that is aborted already.
+Returns a signal that is already aborted.
 
 ## Events
 
@@ -93,4 +93,4 @@ A signal that is aborted already.
 addEventListener("abort", (event: Event) => void)
 ```
 
-It was aborted.
+Fired when the signal is aborted.

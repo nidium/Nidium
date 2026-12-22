@@ -7,9 +7,9 @@ description: "Exposing C++ classes to JavaScript - nidium"
 
 ## Basic concept
 
-`ClassMapper<T>` is a class template of nidium that exposes a C++ class to JavaScript, over V8: its constructor,
-methods, getters and setters map one to one to the ones of a JavaScript class. Include `Binding/ClassMapper.h`
-(it includes `Binding/JSApi.h`, never `<v8.h>` alone).
+`ClassMapper<T>` is a nidium class template that exposes a C++ class to JavaScript, on top of V8. The constructor,
+methods, getters and setters of the C++ class map one to one to those of a JavaScript class. Include
+`Binding/ClassMapper.h` (it includes `Binding/JSApi.h`, never `<v8.h>` alone).
 
 ### Example
 
@@ -153,8 +153,8 @@ JSPropertySpec *MyClass::ListProperties()
 ## Typed methods
 
 A method that only needs its arguments doesn't have to convert them by hand: declare it with C++ parameters, and
-list it with `CLASSMAPPER_FN_TYPED`. The arguments are converted from the types of the parameters, and what the
-method returns is the result of the call.
+list it with `CLASSMAPPER_FN_TYPED`. The arguments are converted according to the types of the parameters, and the
+method's return value is the result of the call.
 
 ```cpp
 class MyClass : public ClassMapper<MyClass>
@@ -187,17 +187,17 @@ JSFunctionSpec *MyClass::ListMethods()
 
 | Parameter | Argument |
 |---|---|
-| `bool`, `int32_t`, `uint32_t`, `uint16_t`, `int64_t`, `float`, `double` | converted like JavaScript does (`"12"` is 12) |
+| `bool`, `int32_t`, `uint32_t`, `uint16_t`, `int64_t`, `float`, `double` | converted as JavaScript does (`"12"` is 12) |
 | `v8::Local<v8::String>`, `v8::Local<v8::Object>`, `v8::Local<v8::Value>` | the value, a handle of the call |
 | `MyClass &` | the native object of an instance of the class, "Invalid argument" for anything else |
 | `MyClass *` | the same, null for `null` and `undefined` |
 | `std::optional<T>` | an argument that can be left out, after the required ones |
 | `v8::Isolate *` (first) | the context, not an argument |
 
-The method returns nothing, a `bool`, a number, or a `v8::Local<>` of an object, a string or a value. An empty object
-or string is `null` for the script, unless the method threw: the exception then goes to the caller. A method that
-reports its own errors keeps the `v8::Isolate *cx, JSCallArgs &args` signature, and converts its arguments with
-`ConvertArgs()`, which also picks the conversion from the type of each variable:
+The method can return nothing, a `bool`, a number, or a `v8::Local<>` of an object, a string or a value. An empty
+object or string is `null` for the script, unless the method threw: the exception then goes to the caller. A method
+that reports its own errors keeps the `v8::Isolate *cx, JSCallArgs &args` signature, and converts its arguments
+with `ConvertArgs()`, which also picks the conversion from the type of each variable:
 
 ```cpp
 bool MyClass::JS_myMethod(v8::Isolate *cx, JSCallArgs &args)
@@ -216,12 +216,12 @@ bool MyClass::JS_myMethod(v8::Isolate *cx, JSCallArgs &args)
 
 ## Object lifetime
 
-ClassMapper provides two different ways to handle the lifetime of instantiated objects.
+ClassMapper offers two ways to handle the lifetime of objects.
 
-The default behavior is to let the garbage collector of V8 handle it: when the JS object becomes unreachable, it's
-collected, and ClassMapper `delete`s the C++ instance (when the collector sweeps, in any order: a destructor uses no
-JavaScript and no other native object). What a native object keeps of JavaScript, and of other native objects, is
-in [Handles and lifetime](rooting.md).
+By default, V8's garbage collector handles it: when the JS object becomes unreachable, it's collected, and
+ClassMapper `delete`s the C++ instance (when the collector sweeps, in any order: a destructor must not use
+JavaScript or other native objects). [Handles and lifetime](rooting.md) explains how a native object keeps
+references to JavaScript values and to other native objects.
 
 ### Example of GC controlled lifetime
 
@@ -238,10 +238,10 @@ function foobar()
 foobar();
 ```
 
-However it's also possible for a ClassMapper instance to take ownership of the object and control its lifetime.  
-Let's say you have some internal pending operation on your C++ object and you don't want the GC to delete the instance for you.  
+A ClassMapper instance can also control its own lifetime, for example when an operation is pending on your C++
+object and the GC must not delete it.
 
-The only thing you need to do is to call `root()` on your C++ instance.  
+To do so, call `root()` on your C++ instance.
 
 ### Example of C++ controlled lifetime
 
@@ -270,14 +270,14 @@ function foobar()
 foobar();
 ```
 
-It's now up to the C++ to call either `unroot()` on the instance or directly `delete` the object.
+The C++ code then has to call `unroot()` on the instance, or `delete` the object directly.
 
 ## Non constructible Class
 
-It's possible that a JS class is not constructible by the end-user but only by the C++.  
+Some JS classes can only be constructed from C++, not by the user.
 
-For instance, imagine a `Socket` class (which is constructible), where an instance of `SocketClientConnection` is passed as a callback argument when a connection is established.  
-In that case, the user doesn't have to create the instance manually.
+For instance, take a constructible `Socket` class that passes an instance of `SocketClientConnection` to a callback
+when a connection is established. The user never creates that instance.
 
 ```javascript
 var socket = new Socket("127.0.0.1", 8080).listen();
@@ -286,7 +286,7 @@ socket.onaccept = function(client) {
 }
 ```
 
-It's however possible for the user to change the prototype of `SocketClientConnection`, so we need to expose this Class to the JavaScript but disallow its constructor.
+The user can still change the prototype of `SocketClientConnection`, so the class has to be exposed to JavaScript, without its constructor.
 
 
 ```javascript
@@ -307,9 +307,9 @@ socket.onaccept = function(client) {
 }
 ```
 
-In order to create a non constructible Class, the only thing you need is to omit the `Constructor` method in your C++ class (`static T *Constructor()`).
+To create a non constructible class, omit the `Constructor` method (`static T *Constructor()`) in your C++ class.
 
-You can then create an instance from the C++ using `ClassMapper<T>::CreateObject()`.
+You can then create an instance from C++ with `ClassMapper<T>::CreateObject()`.
 
 ```cpp
 MyClass *myclass = new MyClass();
@@ -318,13 +318,13 @@ v8::Local<v8::Object> jinstance = MyClass::CreateObject(m_Cx, myclass);
 
 ## Relationship between the JS object and the C++ instance
 
-Because `ClassMapper<T>` maps a JS class to a C++ class, each JS object of the class has its C++ object, and the other
-way round.
+Because `ClassMapper<T>` maps a JS class to a C++ class, each JS object of the class has a C++ object, and the
+other way round.
 
 ### Get a C++ object from a JS object
 
-`ClassMapper<T>::GetInstance(v8::Local<v8::Object>)` returns the mapped C++ object if existing, `nullptr` for an object
-of another class (or one a native module wrapped itself).
+`ClassMapper<T>::GetInstance(v8::Local<v8::Object>)` returns the mapped C++ object if there is one, or `nullptr`
+for an object of another class (or one that a native module wrapped itself).
 
 ```cpp
 MyClass *myclass = MyClass::GetInstance(a_js_object);
@@ -339,12 +339,12 @@ if (myclass != nullptr) {
 v8::Local<v8::Object> my_js_object = myclass->getJSObject();
 ```
 
-It's empty once the JS object was collected, before the destructor runs: code that isn't called from JavaScript (a
-message of another thread, a callback of the event loop) checks it.
+The handle is empty once the JS object has been collected, before the destructor runs. Check it in code that isn't
+called from JavaScript (a message from another thread, a callback of the event loop).
 
 ## Slots
 
-An object can keep JavaScript values with it, in slots: their number is the third argument of `ExposeClass()`, and
+An object can store JavaScript values in slots. The third argument of `ExposeClass()` sets their number, and
 `JSUtils::GetSlot()` and `JSUtils::SetSlot()` read and write them.
 
 ```cpp
@@ -358,5 +358,5 @@ JSUtils::SetSlot(obj, 0, value);
 v8::Local<v8::Value> kept = JSUtils::GetSlot(obj, 0);
 ```
 
-A class can also give its own `JSClass` (its name and its number of slots) with a static method
+A class can also provide its own `JSClass` (its name and its number of slots) with a static method
 `static JSClass *GetJSClass();`.

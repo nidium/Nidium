@@ -1,12 +1,12 @@
 ---
 title: document
-description: "What the document of nidium does: fonts, the clipboard, what the window shows"
+description: "Fonts, the clipboard and what the window shows"
 group: Window
 ---
 
 # document
 
-What the document of nidium does. With the DOM, these functions are on `document` next to the ones of the [`Document`](dom/document.md) of the web, but for `canvas`.
+Fonts, the clipboard and what the window shows. In an application with the DOM, `document` is also a standard [`Document`](dom/document.md), and has everything here except `canvas`.
 
 ## Properties
 
@@ -16,7 +16,7 @@ What the document of nidium does. With the DOM, these functions are on `document
 readonly canvas: Canvas
 ```
 
-The root canvas: a canvas that fills the window and follows its size, to add others to. Only in an application without the DOM (`<application dom="none">`).
+The root canvas. It fills the window and follows its size: add your own canvases to it. Only in an application without the DOM (`<application dom="none">`).
 
 ```js
 document.canvas.add(new Canvas(200, 100));
@@ -34,7 +34,7 @@ addToRootCanvas(canvas: Canvas): void
 
 Adds a canvas to the window.
 
-Keep a reference to it: a canvas of the window that nothing refers to is collected, and disappears.
+Keep a reference to it: a canvas in the window that nothing refers to is collected, and disappears.
 
 See also: [`Canvas.add()`](canvas.md#add)
 
@@ -46,7 +46,7 @@ getCanvasById(id: string): Canvas | null
 
 Finds a canvas by its `id`.
 
-- `id`: Canvas identifier
+- `id`: The `id` of the canvas
 - Returns: the canvas or null
 
 ### getCanvasByIdx()
@@ -55,7 +55,7 @@ Finds a canvas by its `id`.
 getCanvasByIdx(idx: number): Canvas | null
 ```
 
-The canvas that has a number.
+Finds a canvas by its `idx`.
 
 - Returns: the canvas or null
 
@@ -67,24 +67,24 @@ See also: [`Canvas.idx`](canvas.md#idx)
 getFrameStats(): {
   /** The frames that were run */
   frames: number
-  /** The ones of them that drew the window */
+  /** The frames that drew the window */
   drawn: number
-  /** The ones of them that only drew a part of the window */
+  /** The frames that only drew a part of the window */
   partial: number
   /** The pixels drawn by all the frames */
   pixels: number
-  /** How many times what is behind a canvas was filtered for its `BackgroundEffect` */
+  /** How many times the content behind a canvas was filtered for its `BackgroundEffect` */
   backdrops: number
-  /** With `NIDIUM_VERIFY_REDRAW=1`: the frames whose window wasn't the one a full redraw gives */
+  /** With `NIDIUM_VERIFY_REDRAW=1`: the frames whose result differed from a full redraw */
   mismatches: number
 }
 ```
 
-Counts the frames since the application started.
+Returns the frame counts since the application started.
 
-A frame is run when something may have changed (some JavaScript ran, an event arrived, a `requestAnimationFrame()` callback waits), but the window is only drawn if what it displays changed: `drawn` doesn't change while the JavaScript that runs changes nothing that is visible.
+A frame runs when something may have changed (some JavaScript ran, an event arrived, a `requestAnimationFrame()` callback is waiting), but the window is only drawn if its content changed. `drawn` stays the same as long as the JavaScript that runs changes nothing visible.
 
-A frame that is drawn only draws the parts of the window that changed, when the platform can do it (macOS): `partial` counts these frames and `pixels` what all the frames drew, in device pixels.
+When the platform supports it (macOS), a frame only draws the parts of the window that changed. `partial` counts these frames, and `pixels` is the total drawn by all the frames, in device pixels.
 
 ### getPasteBuffer()
 
@@ -92,9 +92,9 @@ A frame that is drawn only draws the parts of the window that changed, when the 
 getPasteBuffer(): string | null
 ```
 
-The text of the clipboard of the system.
+Returns the text in the system clipboard.
 
-- Returns: the text, or null when there is none
+- Returns: the text, or null if there is none
 
 ### getScreenData()
 
@@ -102,9 +102,9 @@ The text of the clipboard of the system.
 getScreenData(): ImageData | null
 ```
 
-Reads the pixels of the whole window, in pixels of the display: twice its size in points on a Retina display. It's meant for tests.
+Reads the pixels of the whole window, in display pixels: twice its size in points on a Retina display. Meant for tests.
 
-- Returns: the pixels (RGBA), or null when the window can't be read
+- Returns: the pixels (RGBA), or null if the window can't be read
 
 ### loadFont()
 
@@ -112,11 +112,11 @@ Reads the pixels of the whole window, in pixels of the display: twice its size i
 loadFont(font: { file: string, name: string }): boolean
 ```
 
-Loads a font file. You can then use it by its name, in `fontFamily`, a `TextStyle` or the `font-family` of CSS.
+Loads a font file. You can then use it by its name, in `fontFamily`, a `TextStyle` or the CSS `font-family` property.
 
 - `file`: Path of the font file
-- `name`: The family name to give it, in any case
-- Returns: false when the file can't be read or isn't a font
+- `name`: The family name to register it under, in any case
+- Returns: false if the file can't be read or isn't a font
 
 ```js
 document.loadFont({
@@ -138,7 +138,7 @@ document.loadFont({
 parseNML(nml: string): { type: string, attributes: object, children: object[] }[]
 ```
 
-The tree of a string of NML, as nidium reads the `<layout>` of an application (it's XML). Nothing is displayed.
+Parses an NML string into a tree, the way nidium reads the `<layout>` of an application (it's XML). Nothing is displayed.
 
 - `nml`: The markup
 - Returns: the elements, each with its children
@@ -149,7 +149,7 @@ The tree of a string of NML, as nidium reads the `<layout>` of an application (i
 run(location: string): void
 ```
 
-Stops the application and starts the one of another NML file.
+Stops the application and starts another one from its NML file.
 
 - `location`: The NML file
 
@@ -159,9 +159,9 @@ Stops the application and starts the one of another NML file.
 setPasteBuffer(content: string): void
 ```
 
-Puts a text in the clipboard of the system.
+Puts text in the system clipboard.
 
-- `content`: PasteBuffer text
+- `content`: The text
 
 ### showFPS()
 
@@ -171,7 +171,7 @@ showFPS(show: boolean): void
 
 Displays the number of frames per second.
 
-- `show`: Whether it's shown
+- `show`: True to display it
 
 ```js
 var canvas = new Canvas(200, 100);
@@ -192,6 +192,6 @@ toDataArray(): {
 }
 ```
 
-What the window shows, as a PNG.
+Returns the content of the window as a PNG.
 
 See also: [`Canvas.toDataURL()`](canvas.md#todataurl)

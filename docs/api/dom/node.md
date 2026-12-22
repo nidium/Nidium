@@ -1,11 +1,11 @@
 ---
 title: Node
-description: "What is in the tree of a document: an Element, a Text, a comment, a DocumentFragment or the Document itself."
+description: "The base class of everything in a document tree: an Element, a Text, a comment, a DocumentFragment or the Document itself."
 ---
 
 # Node
 
-What is in the tree of a document: an [`Element`](element.md), a [`Text`](text.md), a comment, a [`DocumentFragment`](documentfragment.md) or the [`Document`](document.md) itself. It's an [`EventTarget`](eventtarget.md).
+The base class of everything in a document tree: an [`Element`](element.md), a [`Text`](text.md), a comment, a [`DocumentFragment`](documentfragment.md) or the [`Document`](document.md) itself. It's an [`EventTarget`](eventtarget.md).
 
 ## Position in the tree
 
@@ -15,7 +15,7 @@ What is in the tree of a document: an [`Element`](element.md), a [`Text`](text.m
 readonly parentNode: Node | null
 ```
 
-What it's in, or null.
+The parent of the node, or null.
 
 ### parentElement
 
@@ -23,7 +23,7 @@ What it's in, or null.
 readonly parentElement: Element | null
 ```
 
-What it's in when that's an element, or null.
+The parent of the node if it's an element, or null.
 
 ### childNodes
 
@@ -31,9 +31,9 @@ What it's in when that's an element, or null.
 readonly childNodes: NodeList
 ```
 
-Its children, texts and comments included. The list is live.
+The children of the node, including texts and comments. The list is live.
 
-It's made again when it's read after a change of the tree: in a loop, read it once.
+The list is rebuilt when you read it after the tree changed, so in a loop, read it once.
 
 ### firstChild
 
@@ -42,7 +42,7 @@ readonly firstChild: Node | null
 readonly lastChild: Node | null
 ```
 
-Its first and its last child, or null.
+The first and the last child, or null.
 
 ### nextSibling
 
@@ -51,7 +51,7 @@ readonly nextSibling: Node | null
 readonly previousSibling: Node | null
 ```
 
-The nodes next to it in its parent, or null.
+The next and the previous node in the same parent, or null.
 
 ### isConnected
 
@@ -59,7 +59,7 @@ The nodes next to it in its parent, or null.
 readonly isConnected: boolean
 ```
 
-True when it's in a document.
+True if the node is in a document.
 
 ### ownerDocument
 
@@ -67,7 +67,7 @@ True when it's in a document.
 readonly ownerDocument: Document | null
 ```
 
-The document it was made by. Null for a document.
+The document the node belongs to. Null for a document.
 
 ### getRootNode()
 
@@ -75,7 +75,7 @@ The document it was made by. Null for a document.
 getRootNode(): Node
 ```
 
-The top of the tree it's in: the document, when it's connected.
+Returns the root of the tree that contains the node: the document, if the node is connected.
 
 ### hasChildNodes()
 
@@ -83,7 +83,7 @@ The top of the tree it's in: the document, when it's connected.
 hasChildNodes(): boolean
 ```
 
-True when it has children.
+Returns true if the node has children.
 
 ### contains()
 
@@ -91,7 +91,7 @@ True when it has children.
 contains(other: Node | null): boolean
 ```
 
-True for what is in it, and for itself.
+Returns true if the other node is a descendant, or the node itself.
 
 ```js
 if (!menu.contains(event.target)) close();
@@ -103,7 +103,7 @@ if (!menu.contains(event.target)) close();
 compareDocumentPosition(other: Node): number
 ```
 
-Where another node is: a sum of the `Node.DOCUMENT_POSITION_…` constants.
+Returns the position of another node relative to this one, as a sum of the `Node.DOCUMENT_POSITION_…` constants.
 
 ## Changing the tree
 
@@ -113,9 +113,9 @@ Where another node is: a sum of the `Node.DOCUMENT_POSITION_…` constants.
 appendChild(node: Node): Node
 ```
 
-Adds a node at the end. One that is already somewhere is moved.
+Adds a node after the last child. If the node already has a parent, it's moved.
 
-[`append()`](element.md#append) takes several nodes, and texts.
+[`append()`](element.md#append) accepts several nodes, and strings.
 
 ### insertBefore()
 
@@ -131,7 +131,7 @@ Adds a node before one of the children, or at the end when `child` is null.
 removeChild(child: Node): Node
 ```
 
-Takes out a child. [`remove()`](element.md#remove) is simpler.
+Removes a child. [`remove()`](element.md#remove) is simpler.
 
 ### replaceChild()
 
@@ -139,7 +139,7 @@ Takes out a child. [`remove()`](element.md#remove) is simpler.
 replaceChild(node: Node, child: Node): Node
 ```
 
-Puts a node in the place of a child, and returns the child.
+Replaces a child with a node, and returns the child.
 
 ### normalize()
 
@@ -147,7 +147,7 @@ Puts a node in the place of a child, and returns the child.
 normalize(): void
 ```
 
-Joins the texts that follow each other, and removes the empty ones.
+Joins adjacent text nodes, and removes empty text nodes.
 
 ## Content
 
@@ -157,7 +157,7 @@ Joins the texts that follow each other, and removes the empty ones.
 textContent: string | null
 ```
 
-The text of everything in it. Setting it replaces its children by one text.
+All the text in the node and its descendants. Setting it replaces the children with a single text node.
 
 ```js
 count.textContent = 12;
@@ -169,7 +169,7 @@ count.textContent = 12;
 nodeValue: string | null
 ```
 
-The text of a text or a comment. Null for an element.
+The content of a text node or a comment. Null for an element.
 
 ### nodeType
 
@@ -177,7 +177,7 @@ The text of a text or a comment. Null for an element.
 readonly nodeType: number
 ```
 
-What it is: `Node.ELEMENT_NODE` (1), `TEXT_NODE` (3), `COMMENT_NODE` (8), `DOCUMENT_NODE` (9), `DOCUMENT_FRAGMENT_NODE` (11)...
+The type of the node: `Node.ELEMENT_NODE` (1), `TEXT_NODE` (3), `COMMENT_NODE` (8), `DOCUMENT_NODE` (9), `DOCUMENT_FRAGMENT_NODE` (11)...
 
 ### nodeName
 
@@ -185,7 +185,7 @@ What it is: `Node.ELEMENT_NODE` (1), `TEXT_NODE` (3), `COMMENT_NODE` (8), `DOCUM
 readonly nodeName: string
 ```
 
-The name of an element, in upper case in HTML (`"DIV"`), or `"#text"`, `"#comment"`, `"#document"`.
+The tag name of an element, in upper case for HTML elements (`"DIV"`), or `"#text"`, `"#comment"`, `"#document"`.
 
 ### baseURI
 
@@ -193,7 +193,7 @@ The name of an element, in upper case in HTML (`"DIV"`), or `"#text"`, `"#commen
 readonly baseURI: string
 ```
 
-The URL of its document.
+The URL of the node's document.
 
 ## Copying and comparing
 
@@ -203,7 +203,7 @@ The URL of its document.
 cloneNode(deep?: boolean): Node
 ```
 
-A copy, with what it has in it when `deep` is true. Listeners aren't copied.
+Returns a copy of the node, including its descendants if `deep` is true. Listeners aren't copied.
 
 ### isEqualNode()
 
@@ -211,7 +211,7 @@ A copy, with what it has in it when `deep` is true. Listeners aren't copied.
 isEqualNode(other: Node | null): boolean
 ```
 
-True when both are the same kind of node, with the same attributes and the same children.
+Returns true if both nodes have the same type, the same attributes and the same children.
 
 ### isSameNode()
 
@@ -231,4 +231,4 @@ lookupPrefix(namespace: string | null): string | null
 isDefaultNamespace(namespace: string | null): boolean
 ```
 
-The namespace of a prefix where the node is, and the other way round.
+`lookupNamespaceURI()` returns the namespace of a prefix at this node, and `lookupPrefix()` the prefix of a namespace. `isDefaultNamespace()` returns true if a namespace is the default one.

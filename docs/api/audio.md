@@ -6,7 +6,7 @@ group: Audio and video
 
 # Audio
 
-Plays, mixes and records sound. What is played goes through a graph of nodes, processed on its own thread.
+Plays, mixes and records sound. Sound goes through a graph of nodes, which runs on its own thread.
 
 ```js
 // The following snippet demonstrates loading and playing a sound sample:
@@ -36,7 +36,16 @@ src.play();
 sessionType: "auto" | "playback" | "mixed" | "ambient" | "transient" | "transient-solo" | "play-and-record"
 ```
 
-What the sound of the application is among the sound of the others, on a phone: `"auto"` (the default) and `"playback"` stop the music of the other applications and aren't silenced by the switch of the phone, `"mixed"` plays with it, `"ambient"` too and is silenced by the switch, `"transient"` lowers the others while it plays, `"transient-solo"` stops them, `"play-and-record"` also listens (a call). Changed while something plays, it applies at once. In a document it's also `navigator.audioSession.type`. Kept, and nothing else, on a desktop.
+How your application's sound mixes with other applications on a phone.
+
+- `"auto"` (the default) and `"playback"` stop the music of other applications, and aren't silenced by the phone's mute switch.
+- `"mixed"` plays along with other applications.
+- `"ambient"` does too, but is silenced by the mute switch.
+- `"transient"` lowers the volume of other applications while it plays.
+- `"transient-solo"` stops them.
+- `"play-and-record"` also records, for a call.
+
+A change applies immediately, even while something plays. In a document, it's also available as `navigator.audioSession.type`. On a desktop, the value is stored but has no effect.
 
 ```js
 Audio.sessionType = "mixed";   // a visualizer over the music of another application
@@ -50,16 +59,16 @@ Audio.sessionType = "mixed";   // a visualizer over the music of another applica
 getContext(buffersize?: number, channels?: number, sampleRate?: number): AudioContext
 ```
 
-Create or retrieve the current AudioContext.
+Creates an AudioContext, or returns the current one.
 
-An argument that is 0 or isn't given gets its default: blocks of 1024 samples, 2 channels, and the sample rate of the output device (44100 when it can't be told), so that what is played isn't converted twice.
+An argument that is 0 or missing gets its default: blocks of 1024 samples, 2 channels, and the sample rate of the output device (44100 if it can't be determined), so that the sound isn't converted twice.
 
-The buffer size is how many samples the graph processes at once, per channel (a power of two, from 32 to 16384): fewer is less latency (see `AudioContext.latency`) and more work, and gaps when a custom node takes too long (see `AudioContext.underruns`).
-> You can only have one `AudioContext`, if you call `getContext` multiple times with different parameters the previous `AudioContext` will become invalid. Calling `getContext` without arguments will return the current `AudioContext`.
+The buffer size is the number of samples the graph processes at once, per channel (a power of two, from 32 to 16384). A smaller buffer lowers the latency (see `AudioContext.latency`) but takes more work, and leaves gaps in the sound when a custom node takes too long (see `AudioContext.underruns`).
+> There is only one `AudioContext` at a time. If you call `getContext` again with different parameters, the previous `AudioContext` becomes invalid. Without arguments, `getContext` returns the current `AudioContext`.
 
 - `buffersize`: Samples per block, per channel. Default: `1024`
-- `channels`: Number of channels to use. Default: `2`
-- `sampleRate`: Sample rate (the one of the output device by default). Default: `0`
+- `channels`: The number of channels. Default: `2`
+- `sampleRate`: The sample rate, or `0` for the rate of the output device. Default: `0`
 
 See also: [`AudioContext`](audiocontext.md)
 
@@ -69,11 +78,11 @@ See also: [`AudioContext`](audiocontext.md)
 getInputs(): Promise<AudioDevice[]>
 
 interface AudioDevice {
-  /** What `openInput()` and `setSinkId()` take */
+  /** The id to pass to `openInput()` or `setSinkId()` */
   id: string
   /** The name to show */
   name: string
-  /** Whether it's the one of the system */
+  /** True for the system's default device */
   default: boolean
   /** How many channels it has */
   channels: number
@@ -82,7 +91,7 @@ interface AudioDevice {
 }
 ```
 
-The microphones the machine has. Nothing is asked to the user.
+Lists the microphones of the machine, without asking the user for permission.
 
 - Returns: a promise of the devices
 
@@ -100,7 +109,7 @@ See also: [`AudioContext.setSinkId()`](audiocontext.md#setsinkid)
 getOutputs(): Promise<AudioDevice[]>
 ```
 
-The outputs the machine has. Nothing is asked to the user.
+Lists the audio outputs of the machine, without asking the user for permission.
 
 - Returns: a promise of the devices
 
@@ -116,11 +125,11 @@ See also: [`AudioContext.setSinkId()`](audiocontext.md#setsinkid)
 
 ```ts
 openInput(options?: {
-  /** The `id` of one of `getInputs()`, the one of the system by default */
+  /** The `id` of a device from `getInputs()`, the system's default microphone otherwise */
   device?: string
   /** 1 to 8 (1 by default). The samples of several channels are interleaved */
   channels?: number
-  /** 8000 to 96000 (the one of the device by default) */
+  /** 8000 to 96000 (the rate of the device by default) */
   sampleRate?: number
   /** The size of a block, per channel: 16 to 96000 (20 ms by default) */
   frames?: number
@@ -135,13 +144,13 @@ openInput(options?: {
 
 Opens a microphone.
 
-The samples come to the main thread, in blocks that all have the same size, whether something plays or not: no `AudioContext` is needed. On macOS the user is asked the first time, and an application in its own bundle needs `NSMicrophoneUsageDescription` in its `Info.plist`.
+The samples arrive on the main thread in blocks of a fixed size, even when nothing plays. You don't need an `AudioContext`. On macOS, the user is asked for permission the first time, and an application in its own bundle needs `NSMicrophoneUsageDescription` in its `Info.plist`.
 
-`echoCancellation`, `noiseSuppression` and `autoGainControl` are the ones of `getUserMedia()`, made by the audio processing of WebRTC, for a voice. The echo removed is what the `AudioContext` of the application plays, music included, as it comes back to the microphone through the speakers: someone can talk over it. They need a `sampleRate` that is a multiple of 100, and add 10 ms of latency.
+`echoCancellation`, `noiseSuppression` and `autoGainControl` work like the `getUserMedia()` constraints. They use WebRTC's audio processing and are meant for voice. Echo cancellation removes the sound your application's `AudioContext` plays, music included, when the microphone picks it up from the speakers, so that a person can talk over it. All three need a `sampleRate` that is a multiple of 100, and add 10 ms of latency.
 
-The promise is rejected with a `DOMException`: `NotFoundError` (no such microphone), `NotAllowedError` (it was refused) or `NotReadableError` (it doesn't start).
+The promise is rejected with a `DOMException`: `NotFoundError` (no such microphone), `NotAllowedError` (permission was refused) or `NotReadableError` (the microphone doesn't start).
 
-- `options`: All of them are optional
+- `options`: The settings of the microphone, all optional
 - Returns: a promise of the microphone
 
 ```js

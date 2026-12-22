@@ -1,14 +1,14 @@
 ---
 title: TextStyle
-description: "How a part of a text is drawn: its font, its color, what is drawn on it and behind it"
+description: "The style of a part of a text: its font, its color, and the decorations drawn on it and behind it"
 group: Text
 ---
 
 # TextStyle
 
-How a part of a text is drawn: its font, its color, what is drawn on it and behind it.
+The style of a part of a text: its font, its color, and the decorations drawn on it and behind it.
 
-A style can't be changed once it's created, and can be used by any number of paragraphs.
+A style can't be changed once it's created. You can use it in any number of paragraphs.
 
 ```js
 var normal = new TextStyle({family: "Helvetica Neue", size: 16, color: "#222222"});
@@ -48,11 +48,11 @@ new TextStyle(options?: {
   baselineShift?: number
   /** Lines drawn on the text: 1 under it, 2 over it, 4 through it, or a sum of them */
   decoration?: number
-  /** Color of these lines (the one of the text by default) */
+  /** Color of these lines (the color of the text by default) */
   decorationColor?: string | number
   /** 'solid' (default), 'double', 'dotted', 'dashed' or 'wavy' */
   decorationStyle?: string
-  /** Thickness of these lines, relative to the one of the font (1 by default) */
+  /** Thickness of these lines, relative to the thickness the font defines (1 by default) */
   decorationThickness?: number
   /** Color drawn behind the text */
   background?: string | number
@@ -66,6 +66,6 @@ new TextStyle(options?: {
 
 Creates a text style.
 
-- `options`: What the style is made of, all optional
+- `options`: The properties of the style, all optional
 
 See also: [`Paragraph.begin()`](paragraph.md#begin), [`Paragraph.push()`](paragraph.md#push)

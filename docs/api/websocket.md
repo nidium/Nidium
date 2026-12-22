@@ -14,7 +14,7 @@ ws.onmessage = (event) => console.log(event.data);
 ws.onclose = () => console.log("closed");
 ```
 
-It isn't the one of the browsers: there is no `readyState`, no `onerror` (a connection that fails calls `onclose` without `onopen`), and its events are only properties.
+It differs from the browser's `WebSocket`. There is no `readyState` and no `onerror` (a connection that fails calls `onclose` without `onopen`), and you can only listen to events through properties.
 
 ## Constructor
 
@@ -29,7 +29,7 @@ new WebSocket(url: string, protocol?: string, options?: {
 })
 ```
 
-Connects at once. The options can be the second argument. Throws for a header that can't be sent, or that the handshake is made of.
+Connects immediately. You can pass the options as the second argument. Throws for a header that can't be sent, or that is part of the handshake itself.
 
 - `url`: `ws://` or `wss://`
 - `protocol`: Not used
@@ -46,9 +46,9 @@ new WebSocket("wss://example.org/socket", { headers: { Authorization: "Bearer ..
 send(data: string | ArrayBuffer): number
 ```
 
-Sends a message. **What is sent before `onopen` is lost.**
+Sends a message. **Messages sent before `onopen` are lost.**
 
-- `data`: A string for a text message, an `ArrayBuffer` for a binary one
+- `data`: A string for a text message, an `ArrayBuffer` for a binary message
 
 ### ping()
 
@@ -74,7 +74,7 @@ Closes the connection.
 onopen = () => void
 ```
 
-Function that is called once it's connected.
+Called once it's connected.
 
 ### onmessage
 
@@ -82,7 +82,7 @@ Function that is called once it's connected.
 onmessage = (event: { data: string | ArrayBuffer }) => void
 ```
 
-Function that is called for each message: a string, or an `ArrayBuffer` for a binary one.
+Called for each message. `event.data` is a string, or an `ArrayBuffer` for a binary message.
 
 ### onclose
 
@@ -90,4 +90,4 @@ Function that is called for each message: a string, or an `ArrayBuffer` for a bi
 onclose = () => void
 ```
 
-Function that is called when the connection is closed, or couldn't be made.
+Called when the connection is closed, or can't be established.

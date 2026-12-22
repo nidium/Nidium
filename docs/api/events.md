@@ -1,12 +1,12 @@
 ---
 title: Events
-description: "What every object that fires events has, and what their listeners are given."
+description: "The methods of objects that fire events, and the events their listeners receive."
 group: Essentials
 ---
 
 # Events
 
-The objects of nidium that fire events (a `Canvas`, a `Video`, an `HTTP` request...) have the methods below. Each event can also be listened to with a property: `video.onready = fn`.
+nidium's own objects that fire events (a `Canvas`, a `Video`, an `HTTP` request...) have the methods below. You can also listen to each event with a property: `video.onready = fn`.
 
 ```js
 const video = new Video(canvas);
@@ -15,7 +15,7 @@ video.addEventListener("ready", () => video.play());
 video.on("end", () => console.log("done"));     // the same method
 ```
 
-The objects of the DOM have the events of the web instead.
+DOM objects have the web's event methods instead.
 
 ## Listening
 
@@ -50,11 +50,11 @@ fireEvent(name: string, event: object): void
 Calls the listeners of an event. `emit()` is the same method.
 
 - `name`: Name of the event
-- `event`: What the listeners are given
+- `event`: The object passed to the listeners
 
 ## Event
 
-The events nidium fires have the methods below. An event you fire with `fireEvent()` is the object you passed, which gets a `type` when it has none.
+The events nidium fires have the methods below. When you call `fireEvent()`, the event is the object you passed, with a `type` added if it has none.
 
 ### stopPropagation()
 
@@ -62,7 +62,7 @@ The events nidium fires have the methods below. An event you fire with `fireEven
 stopPropagation(): void
 ```
 
-The event doesn't go up to the parents (the mouse events of the canvases do otherwise).
+Stops the event from going up to the parents. Only the mouse events of canvases do.
 
 ### preventDefault()
 
@@ -70,5 +70,5 @@ The event doesn't go up to the parents (the mouse events of the canvases do othe
 preventDefault(): void
 ```
 
-Cancels what the event does by default. Two events look at it: `scroll` (the canvas isn't scrolled) and `webglcontextlost` (the context can be restored).
+Cancels the default action of the event. Two events support it: `scroll` (the canvas isn't scrolled) and `webglcontextlost` (the context can be restored).
 

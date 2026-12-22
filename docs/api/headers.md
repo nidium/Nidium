@@ -6,7 +6,7 @@ group: Network
 
 # Headers
 
-The headers of a [`Request`](request.md) or a [`Response`](response.md), as on the web (https://fetch.spec.whatwg.org). Names are case-insensitive and read in lower case; a name given several times reads as its values joined with `, `, but `set-cookie` (`getSetCookie()`).
+The headers of a [`Request`](request.md) or a [`Response`](response.md), as on the web (https://fetch.spec.whatwg.org). Names are case-insensitive and returned in lower case. When a name has several values, they're joined with `, `, except for `set-cookie` (see `getSetCookie()`).
 
 ```js
 const headers = new Headers({ "Content-Type": "application/json" });
@@ -25,7 +25,7 @@ for (const [name, value] of headers) {
 new Headers(init?: Headers | Record<string, string> | [string, string][])
 ```
 
-A name that isn't a token of HTTP, and a value with a line break or a null character, throw a `TypeError`. The spaces around a value are removed.
+Throws a `TypeError` for a name that isn't a valid HTTP token, or a value with a line break or a null character. Spaces around a value are removed.
 
 ## Methods
 
@@ -35,7 +35,7 @@ A name that isn't a token of HTTP, and a value with a line break or a null chara
 append(name: string, value: string): void
 ```
 
-Adds a value to the ones of `name`. The headers of a response of `fetch()` can't be changed: it throws a `TypeError`.
+Adds a value to `name`. Throws a `TypeError` on the headers of a `fetch()` response, which can't be changed.
 
 ### delete()
 
@@ -51,7 +51,7 @@ Removes the values of `name`.
 entries(): IterableIterator<[string, string]>
 ```
 
-The names and their values, sorted by name: `for (const [name, value] of headers)` reads them too.
+Returns the names and their values, sorted by name. `for (const [name, value] of headers)` does the same.
 
 ### forEach()
 
@@ -67,7 +67,7 @@ Calls `callback` for each name, in the order of `entries()`.
 get(name: string): string | null
 ```
 
-The values of `name` joined with `, `, or `null`.
+Returns the values of `name` joined with `, `, or `null` if there are none.
 
 ### getSetCookie()
 
@@ -75,7 +75,7 @@ The values of `name` joined with `, `, or `null`.
 getSetCookie(): string[]
 ```
 
-The values of `set-cookie`, one per cookie. nidium joins the ones of a response, so a response of `fetch()` has one.
+Returns the values of `set-cookie`, one per cookie. nidium joins the cookies of a response, so you get a single value for a `fetch()` response.
 
 ### has()
 
@@ -83,7 +83,7 @@ The values of `set-cookie`, one per cookie. nidium joins the ones of a response,
 has(name: string): boolean
 ```
 
-Whether there is a value for `name`.
+Returns true if `name` has a value.
 
 ### keys()
 
@@ -91,7 +91,7 @@ Whether there is a value for `name`.
 keys(): IterableIterator<string>
 ```
 
-The names, sorted.
+Returns the names, sorted.
 
 ### set()
 
@@ -107,4 +107,4 @@ Replaces the values of `name`.
 values(): IterableIterator<string>
 ```
 
-The values, in the order of the names.
+Returns the values, in the order of the names.

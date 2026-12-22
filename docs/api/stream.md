@@ -1,12 +1,12 @@
 ---
 title: Stream
-description: "Reads a file or a URL by packets, without keeping it in memory."
+description: "Reads a file or a URL in packets, without keeping it in memory."
 group: Files and data
 ---
 
 # Stream
 
-For big files and downloads. A location is what `File.read()` takes: a path, `http://`, `https://`, `private://`...
+Use a stream for large files and downloads. It accepts the same locations as `File.read()`: a path, `http://`, `https://`, `private://`...
 
 ```js
 const stream = new Stream("https://example.org/big.bin");
@@ -31,7 +31,7 @@ stream.start(size);
 new Stream(location: string)
 ```
 
-Throws when the scheme of the location isn't known.
+Throws if the location has an unknown scheme.
 
 ## Properties
 
@@ -53,7 +53,7 @@ start(packetSize?: number): void
 
 Starts reading.
 
-- `packetSize`: Size of a packet in bytes. Default: `4096`
+- `packetSize`: The size of a packet, in bytes. Default: `4096`
 
 ### getNextPacket()
 
@@ -61,7 +61,7 @@ Starts reading.
 getNextPacket(): ArrayBuffer | null
 ```
 
-The next packet, or `null` when not enough data has arrived: wait for the next `onavailabledata`. Throws "Stream has ended" after the last one.
+Returns the next packet, or `null` if not enough data has arrived. In that case, wait for the next `onavailabledata`. Throws "Stream has ended" after the last one.
 
 ### seek()
 
@@ -71,7 +71,7 @@ seek(position: number): void
 
 Moves the reading position.
 
-- `position`: In bytes, from the start
+- `position`: The position in bytes, from the start
 
 ### stop()
 
@@ -89,7 +89,7 @@ Stops reading.
 onavailabledata = () => void
 ```
 
-Function that is called when there is something to read.
+Called when there is data to read.
 
 ### onerror
 
@@ -97,4 +97,4 @@ Function that is called when there is something to read.
 onerror = (code: number) => void
 ```
 
-Function that is called when the location can't be opened or read.
+Called when the location can't be opened or read.

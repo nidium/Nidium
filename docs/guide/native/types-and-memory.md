@@ -4,8 +4,8 @@ title: Types and memory
 
 # Types and memory
 
-How values go between JavaScript and [native code](write-native-code.md): numbers, texts, arrays, structures,
-pointers, and who frees what.
+This page explains how to pass values between JavaScript and [native code](write-native-code.md): numbers, texts,
+arrays, structures, pointers, and who frees the memory.
 
 - [Numbers](#numbers)
 - [Texts](#texts)
@@ -18,7 +18,7 @@ pointers, and who frees what.
 
 ## Numbers
 
-The types have the names of C:
+The types have the same names as in C:
 
 | In C | In JavaScript | Values |
 |---|---|---|
@@ -30,7 +30,7 @@ The types have the names of C:
 | `void` | `ctypes.void_t` | nothing: for a result only |
 | `void *` | `ctypes.voidptr_t` | any pointer |
 
-A number is converted as a cast of C does: `2.5` given for an `int` is 2, and a number too big for its type wraps.
+A number is converted like a C cast: `2.5` passed as an `int` is 2, and a number too big for its type wraps.
 
 ```js
 const strlen = libc.declare("strlen", ctypes.default_abi, ctypes.size_t, ctypes.char.ptr);
@@ -60,7 +60,7 @@ When the function made the text for you, you also have to [free it](#who-frees-t
 
 ## Arrays
 
-Give a typed array. The function uses its memory, without a copy:
+Pass a typed array. The function uses its memory, without a copy:
 
 ```c
 float sum(const float *values, int count);
@@ -73,20 +73,20 @@ const values = new Float32Array([1, 2, 3.5]);
 sum(values, values.length);             // 6.5
 ```
 
-Any typed array, `ArrayBuffer` or `DataView` is taken for any pointer, whatever the type of the pointer says: **give
-the array whose elements are the ones of C** (a `Float32Array` for `float *`, an `Int32Array` for `int *`). A view
-starts where it starts in its buffer: `values.subarray(1)` is the address of the second element.
+Any typed array, `ArrayBuffer` or `DataView` is accepted for any pointer, whatever the pointer's type: **use the
+typed array that matches the C type** (a `Float32Array` for `float *`, an `Int32Array` for `int *`). For a view,
+the address is where the view starts in its buffer: `values.subarray(1)` passes the address of the second element.
 
 `ctypes` makes arrays too, filled with zeros: `new (ctypes.float.array(1024))()` is a `Float32Array` of 1024
-elements, and `address()` is the pointer to its first one.
+elements, and its `address()` returns the pointer to the first one.
 
-The memory of an array lasts as long as JavaScript refers to the array. **A library that keeps the pointer after the
-call needs the array to be kept**, in a variable that lives as long as the library uses it.
+The memory of an array lasts as long as JavaScript refers to the array. **If a library keeps the pointer after the
+call, keep the array too**, in a variable that lives as long as the library uses it.
 
 ## Structures
 
-A structure is given through a pointer, as bytes laid out the way C does. When all its fields have the same type, a
-typed array of that type is the structure:
+You pass a structure through a pointer, as bytes laid out like in C. When all its fields have the same type, use a
+typed array of that type:
 
 ```c
 typedef struct {
@@ -104,7 +104,7 @@ move(point, 10, 0);
 point[0];                                       // 11
 ```
 
-With fields of several types, a `DataView` writes and reads each one at its offset, with the padding of C (a field
+With fields of several types, a `DataView` writes and reads each one at its offset, with C's padding (a field
 starts at a multiple of its size):
 
 ```c
@@ -125,15 +125,15 @@ rate(entry);
 entry.getFloat64(8, true);
 ```
 
-Check the size and the offsets against the ones of the compiler (`sizeof(Entry)`, `offsetof(Entry, score)`): a field
-in the wrong place moves all the ones after it.
+Check the size and the offsets with the compiler (`sizeof(Entry)`, `offsetof(Entry, score)`): a field in the wrong
+place moves all the fields after it.
 
-A function that takes or returns a structure by value, not through a pointer, needs a small C function of your own in
-front of it, that takes a pointer.
+If a function takes or returns a structure by value, rather than through a pointer, write a small C function that
+wraps it and takes a pointer.
 
 ## A result given through a pointer
 
-Give an array of one element, then read it:
+Pass an array of one element, then read it:
 
 ```c
 int divide(int a, int b, int *rest);
@@ -148,13 +148,13 @@ divide(17, 5, rest);                // 3
 rest[0];                            // 2
 ```
 
-`errno` isn't readable from JavaScript: a function that says by its result that it failed, and has the reason in
-`errno`, needs a small C function of your own that returns it.
+JavaScript can't read `errno`. If a function reports a failure with its result and puts the reason in `errno`,
+write a small C function that returns it.
 
 ## Objects of the library
 
-Many libraries give a pointer to an object whose content is their business. A function that returns it gives a
-pointer object, given back to the other functions as it is:
+Many libraries return a pointer to an object you never look into. In JavaScript you get a pointer object, which you
+pass to the other functions of the library:
 
 ```js
 const { voidptr_t, char, int, default_abi } = ctypes;
@@ -170,19 +170,19 @@ fputs("Buy milk\n", file);
 fclose(file);
 ```
 
-A library that gives its object through an argument (`int open(const char *path, Database **db)`) needs a small C
-function of your own that returns it: a pointer can only come from a result.
+If a library returns its object through an argument (`int open(const char *path, Database **db)`), write a small C
+function that returns it: JavaScript can only get a pointer from a function's result.
 
 ## Who frees the memory
 
 | Memory | Freed |
 |---|---|
-| a string given to a function | after the call |
-| a typed array, an array of `ctypes` | by JavaScript, when nothing refers to it |
-| what the library made | by the library: call its function |
+| a string passed to a function | after the call |
+| a typed array, a `ctypes` array | by JavaScript, when nothing refers to it |
+| memory allocated by the library | by the library: call its function |
 
-For the last one, call the function that frees it when you're done. When the pointer belongs to an object of
-JavaScript, a `FinalizationRegistry` can call it once that object is collected:
+For the last one, call the function that frees it when you're done. When the pointer belongs to a JavaScript
+object, a `FinalizationRegistry` can call it once that object is collected:
 
 ```c
 char *greet(const char *name);      // made with malloc()
@@ -208,12 +208,14 @@ class Greeting {
 }
 ```
 
-Free the memory with the library that made it. `free()` isn't the right function for what Rust or C++ allocated.
+Free the memory with the library that made it. `free()` isn't the right function for memory allocated by Rust or
+C++.
 
 ## Pitfalls
 
-- The type of a pointer isn't checked against the array given: a `Float64Array` for a `float *` gives wrong values.
+- The type of a pointer isn't checked against the array you pass: a `Float64Array` for a `float *` gives wrong
+  values.
 - Keep a reference to an array as long as C has its address.
-- `readString()` of a null pointer throws, but reading one that was freed doesn't: it gives anything, or crashes.
-- A function with a variable number of arguments (`printf`) can't be declared: give it a C function of your own with
-  fixed arguments.
+- `readString()` on a null pointer throws, but on a freed pointer it doesn't: it returns garbage, or crashes.
+- A function with a variable number of arguments (`printf`) can't be declared: wrap it in a C function with fixed
+  arguments.

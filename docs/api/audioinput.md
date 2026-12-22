@@ -6,7 +6,7 @@ group: Audio and video
 
 # AudioInput
 
-A microphone opened by `Audio.openInput()`. It stays open until `close()`, even when nothing refers to it.
+A microphone opened by `Audio.openInput()`. It stays open until you call `close()`, even if nothing references it anymore.
 
 ## Properties
 
@@ -16,7 +16,7 @@ A microphone opened by `Audio.openInput()`. It stays open until `close()`, even 
 readonly autoGainControl: boolean
 ```
 
-Whether a voice is brought to a steady level.
+True if voices are brought to a steady level.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -26,7 +26,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly channels: number
 ```
 
-How many channels the samples have.
+The number of channels in the samples.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -36,7 +36,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly closed: boolean
 ```
 
-Whether it was closed.
+True once the microphone is closed.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -56,7 +56,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly dropped: number
 ```
 
-How many frames were lost because the main thread was busy for more than four seconds.
+The number of frames lost because the main thread was busy for more than four seconds.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -66,7 +66,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly echoCancellation: boolean
 ```
 
-Whether what the application plays is removed from what is heard.
+True if the sound your application plays is removed from the recording.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -86,7 +86,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly latency: number
 ```
 
-How late the sound is, in seconds: 10 ms more with `echoCancellation`, `noiseSuppression` or `autoGainControl`. 0 when the system doesn't tell.
+The delay of the sound, in seconds. `echoCancellation`, `noiseSuppression` or `autoGainControl` add 10 ms. It's 0 when the system doesn't report it.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -106,7 +106,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly noiseSuppression: boolean
 ```
 
-Whether the steady noise around a voice is removed.
+True if the steady noise around a voice is removed.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -116,7 +116,7 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 readonly sampleRate: number
 ```
 
-The sample rate of the samples.
+The sample rate, in samples per second.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -143,7 +143,7 @@ addEventListener("data", (event: {
 }) => void)
 ```
 
-Event fired for each block of samples.
+Fired for each block of samples.
 
 See also: [`Audio.openInput()`](audio.md#openinput)
 
@@ -153,6 +153,6 @@ See also: [`Audio.openInput()`](audio.md#openinput)
 addEventListener("lost", () => void)
 ```
 
-Event fired when the microphone stopped by itself (it was unplugged).
+Fired when the microphone stops by itself, for example because it was unplugged.
 
 See also: [`Audio.openInput()`](audio.md#openinput)

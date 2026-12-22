@@ -1,14 +1,14 @@
 ---
 title: TextEncoder
-description: "Encode strings in UTF-8"
+description: "Encodes strings in UTF-8"
 group: Essentials
 ---
 
 # TextEncoder
 
-Encode strings in UTF-8.
+Encodes strings in UTF-8.
 
-`encode(string)` returns a `Uint8Array`. `encodeInto(string, array)` writes in an existing `Uint8Array` and returns `{read, written}`: the code units of the string that were read, and the bytes written (a character is never cut).
+`encode(string)` returns a `Uint8Array`. `encodeInto(string, array)` writes to an existing `Uint8Array` and returns `{read, written}`: the number of code units read from the string and the number of bytes written. A character is never cut.
 
 ```js
 var bytes = new TextEncoder().encode("h\u00e9llo");

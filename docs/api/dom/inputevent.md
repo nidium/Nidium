@@ -1,12 +1,12 @@
 ---
 title: InputEvent
-description: "What is typed in a field, composed and pasted."
+description: "The events fired when text is typed, composed or pasted in a field."
 classes: InputEvent CompositionEvent ClipboardEvent DataTransfer
 ---
 
 # InputEvent
 
-What is typed in a field, composed and pasted. It's an [`Event`](event.md).
+The events fired when text is typed, composed or pasted in a field. `InputEvent` is an [`Event`](event.md).
 
 ```js
 field.addEventListener("beforeinput", (event) => {
@@ -22,7 +22,7 @@ field.addEventListener("beforeinput", (event) => {
 readonly inputType: string
 ```
 
-What is done: `"insertText"`, `"insertLineBreak"`, `"insertFromPaste"`, `"insertCompositionText"`, `"deleteContentBackward"`, `"deleteWordBackward"`, `"deleteByCut"`, `"historyUndo"`...
+The type of change: `"insertText"`, `"insertLineBreak"`, `"insertFromPaste"`, `"insertCompositionText"`, `"deleteContentBackward"`, `"deleteWordBackward"`, `"deleteByCut"`, `"historyUndo"`...
 
 ### data
 
@@ -30,7 +30,7 @@ What is done: `"insertText"`, `"insertLineBreak"`, `"insertFromPaste"`, `"insert
 readonly data: string | null
 ```
 
-The text that is added, or null.
+The added text, or null.
 
 ### isComposing
 
@@ -38,7 +38,7 @@ The text that is added, or null.
 readonly isComposing: boolean
 ```
 
-True while a text is composed.
+True while text is being composed.
 
 ### dataTransfer
 
@@ -47,15 +47,15 @@ readonly dataTransfer: DataTransfer | null
 getTargetRanges(): []
 ```
 
-For the code that reads them: null, and an empty list.
+Always null, and an empty list. They exist for code that reads them.
 
 ## CompositionEvent
 
-An accent made of two keys, or an input method for Chinese or Japanese: `compositionstart`, `compositionupdate`, then `compositionend`, with the text in `data`.
+Fired when an accent is typed with two keys, or when an input method for Chinese or Japanese is used: `compositionstart`, `compositionupdate`, then `compositionend`, with the text in `data`.
 
 ## ClipboardEvent
 
-`copy`, `cut` and `paste`.
+The class of the `copy`, `cut` and `paste` events.
 
 ### clipboardData
 
@@ -63,7 +63,7 @@ An accent made of two keys, or an input method for Chinese or Japanese: `composi
 readonly clipboardData: DataTransfer | null
 ```
 
-What is copied or pasted. Only text.
+The copied or pasted data. Only text is supported.
 
 ### getData()
 
@@ -75,7 +75,7 @@ readonly types: string[]
 readonly files: []
 ```
 
-What a `DataTransfer` has. To copy something else than the selection, cancel the event and give your text:
+The members of `DataTransfer`. To copy something other than the selection, cancel the event and set your own text:
 
 ```js
 field.addEventListener("copy", (event) => {
@@ -92,7 +92,7 @@ field.addEventListener("copy", (event) => {
 addEventListener("beforeinput" | "input", (event: InputEvent) => void)
 ```
 
-Before the user changes the value, and after. Canceling the first one refuses the change.
+Fired before and after the user changes the value. Canceling `beforeinput` refuses the change.
 
 ### paste
 
@@ -100,4 +100,4 @@ Before the user changes the value, and after. Canceling the first one refuses th
 addEventListener("copy" | "cut" | "paste", (event: ClipboardEvent) => void)
 ```
 
-The clipboard is used. Canceling `paste` adds nothing.
+Fired when the user copies, cuts or pastes. Canceling `paste` prevents the text from being added.

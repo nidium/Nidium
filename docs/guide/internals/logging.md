@@ -5,18 +5,18 @@ description: "logging in nidium"
 
 # Internal logging
 
-nidium provides various facilities for printing information on screen (or in the debug console).
+nidium has several macros to print messages on screen (or in the debug console).
 
 ## Controlling verbosity
 
 The verbosity level ranges from `0` (only print errors) to `3` (debug).
 A debug build (the `debug` preset) sets the default verbosity to `3`, a release build to `0`.
 
-You can dynamically change the level using the `NIDIUM_VERBOSITY` environment variable. (`$ NIDIUM_VERBOSITY=3 ./nidium`).
+You can change the level with the `NIDIUM_VERBOSITY` environment variable (`$ NIDIUM_VERBOSITY=3 ./nidium`).
 
 ## Printing messages
 
-Various macros are globally available (they don't need an include) to print information.
+These macros are available everywhere, without an include.
 
 ```cpp
 #define NDM_LOG_ERROR 0
@@ -50,6 +50,6 @@ ndm_printf("Hello %d", 42);
 ndm_print(some_message);
 ```
 
-The `tag` (optional) is prepended to the printed message and is used for easier filtering.
+The optional `tag` is printed before the message, to make filtering easier.
 
-Please note that a line feed (`\n`) is automatically appended.
+A line feed (`\n`) is added at the end of each message.

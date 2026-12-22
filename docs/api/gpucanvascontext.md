@@ -1,14 +1,14 @@
 ---
 title: GPUCanvasContext
-description: "The WebGPU context of a canvas: what getContext(\"webgpu\") gives, for a Canvas or a <canvas>"
+description: "The WebGPU context of a canvas, returned by getContext(\"webgpu\") on a Canvas or a <canvas>"
 group: WebGL and WebGPU
 ---
 
 # GPUCanvasContext
 
-The WebGPU context of a canvas: what `getContext("webgpu")` gives, for a `Canvas` or a `<canvas>`.
+The WebGPU context of a canvas, returned by `getContext("webgpu")` on a `Canvas` or a `<canvas>`.
 
-Once it's configured with a device, `getCurrentTexture()` gives the texture the canvas shows at the next frame: what is drawn in it is displayed without a copy. A canvas nothing is drawn in keeps its last image, and costs nothing.
+Once you configure it with a device, `getCurrentTexture()` returns the texture the canvas shows at the next frame. Anything you draw in it is displayed without a copy. If you draw nothing, the canvas keeps its last image, and costs nothing.
 
 ```js
 var canvas = new Canvas(400, 300);
@@ -42,7 +42,7 @@ __nidium__.gpu.requestAdapter().then(function(adapter) {
 readonly canvas: Canvas
 ```
 
-The canvas of the context.
+The canvas this context belongs to.
 
 See also: [`Canvas.getContext()`](canvas.md#getcontext)
 
@@ -57,7 +57,7 @@ configure(configuration: {
   /** `"bgra8unorm"`, `"rgba8unorm"` or `"rgba16float"` */
   format: string
   /**
-   * What its textures are used for, a sum of `GPUTextureUsage` (`RENDER_ATTACHMENT` by
+   * The usage of its textures, a sum of `GPUTextureUsage` (`RENDER_ATTACHMENT` by
    * default)
    */
   usage?: number
@@ -75,11 +75,11 @@ configure(configuration: {
 }): void
 ```
 
-Gives the canvas a device and the format of its textures. What was drawn before is dropped.
+Sets the device of the canvas and the format of its textures. The previous content is dropped.
 
-A `TypeError` is thrown for a format a canvas can't have.
+A `TypeError` is thrown if a canvas doesn't support the format.
 
-- `configuration`: How the canvas is drawn
+- `configuration`: The settings of the canvas
 
 See also: [`GPU.getPreferredCanvasFormat()`](gpu.md#getpreferredcanvasformat)
 
@@ -89,9 +89,9 @@ See also: [`GPU.getPreferredCanvasFormat()`](gpu.md#getpreferredcanvasformat)
 getConfiguration(): object | null
 ```
 
-What `configure()` was given, with the defaults; null when the canvas isn't configured.
+Returns the configuration passed to `configure()`, with the defaults.
 
-- Returns: the configuration
+- Returns: the configuration, or null if the canvas isn't configured
 
 ### getCurrentTexture()
 
@@ -99,9 +99,9 @@ What `configure()` was given, with the defaults; null when the canvas isn't conf
 getCurrentTexture(): GPUTexture
 ```
 
-The texture the canvas shows at the next frame: the same one until the window is drawn, then another one, whose content is cleared. Ask for it at each frame.
+Returns the texture the canvas shows at the next frame. It's the same texture until the window is drawn, then another one with cleared content. Call it at each frame.
 
-It has the size of the bitmap of the canvas, in pixels. An `InvalidStateError` is thrown when the canvas isn't configured.
+The texture has the size of the canvas bitmap, in pixels. An `InvalidStateError` is thrown if the canvas isn't configured.
 
 ### unconfigure()
 
@@ -109,4 +109,4 @@ It has the size of the bitmap of the canvas, in pixels. An `InvalidStateError` i
 unconfigure(): void
 ```
 
-Takes its device from the canvas, which shows nothing anymore.
+Removes the device from the canvas, which then shows nothing.

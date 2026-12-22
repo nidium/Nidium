@@ -1,22 +1,22 @@
 ---
 title: Video
-description: "Video playing"
+description: "Plays a video in a canvas"
 group: Audio and video
 ---
 
 # Video
 
-Video playing.
+Plays a video in a canvas.
 
 ```js
-// Video are rendered inside a Canvas,
-// so first, you need to create a Canvas
+// Videos are drawn in a Canvas,
+// so create one first
 var c = new Canvas(640, 360);
 
-// The Canvas must be initialized with a 2d context
+// The Canvas needs a 2d context
 c.getContext("2d");
 
-// And added to the root canvas, so we can see it
+// Add it to the root canvas, to see it
 document.canvas.add(c);
 
 // Then create the video with a reference to the Canvas
@@ -25,7 +25,7 @@ var video = new Video(c);
 // Open the video file
 video.open("big_buck_bunny_480p_h264.mov");
 
-// And play it !
+// And play it
 video.play();
 ```
 
@@ -63,11 +63,11 @@ video.play();
 new Video(canvas: Canvas)
 ```
 
-Create a new Video instance.
+Creates a video.
 
-A video that plays, or that is being opened, lives until it's paused, stopped or closed. Otherwise it's released, with its canvas, once nothing refers to it.
+A video that is playing or being opened stays alive until it's paused, stopped or closed. Otherwise it's released, along with its canvas, once nothing references it.
 
-- `canvas`: The canvas parent. This must be a 2d Canvas
+- `canvas`: The canvas to draw in, which must have a 2d context
 
 ```js
 var c = new Canvas(720, 400);
@@ -100,7 +100,7 @@ See also: [`Image`](image.md), [`Audio`](audio.md)
 readonly bitrate: number
 ```
 
-The bitrate of the Video, in bits per second.
+The bitrate of the video, in bits per second.
 
 ### canvas
 
@@ -116,9 +116,9 @@ The 2D context the video draws on.
 readonly droppedFrames: number
 ```
 
-The number of pictures of the video that were decoded but not displayed while it played, because their time had passed.
+The number of frames that were decoded but not displayed during playback, because their time had passed.
 
-The pictures left out by a seek aren't counted.
+Frames skipped by a seek aren't counted.
 
 ### duration
 
@@ -126,7 +126,7 @@ The pictures left out by a seek aren't counted.
 readonly duration: number
 ```
 
-The duration of the Video in seconds (not a whole number).
+The duration of the video in seconds, with decimals.
 
 ### height
 
@@ -144,7 +144,7 @@ See also: [`Canvas`](canvas.md), [`Image`](image.md)
 readonly metadata: Record<string, any> | undefined
 ```
 
-The tags of the file.
+The metadata tags of the file.
 
 ```js
 var src = new Video(c);
@@ -162,8 +162,7 @@ src.open("test.ogg");
 position: number
 ```
 
-The current position in the Video in seconds.
- Can also be used to set the position to a certain time.
+The playback position, in seconds. Set it to seek.
 
 ```js
 var src = new Video(c);
@@ -179,9 +178,9 @@ src.open("test.ogg");
 readonly shownFrames: number
 ```
 
-The number of pictures of the video that were displayed since it was created.
+The number of frames displayed since the video was created.
 
-With `Video.droppedFrames` it tells how well a video plays: a video of 60 pictures per second that plays for 10 seconds shows 600 of them, or drops the ones it doesn't.
+Compare it with `Video.droppedFrames` to see how smoothly a video plays. Out of 10 seconds at 60 frames per second, each of the 600 frames is either shown or dropped.
 
 ### width
 
@@ -201,7 +200,7 @@ See also: [`Canvas`](canvas.md), [`Image`](image.md)
 close(): void
 ```
 
-Closes the file and releases what it uses. `open()` can be called again.
+Closes the file and releases its resources. You can call `open()` again.
 
 ### frameAt()
 
@@ -209,7 +208,7 @@ Closes the file and releases what it uses. `open()` can be called again.
 frameAt(time: number, keyframe?: boolean): void
 ```
 
-Shows the picture at a time of a video that is paused.
+Shows the frame at a given time, in a paused video.
 
 - `time`: The time in seconds
 - `keyframe`: Shows the keyframe before this time, which is faster. Default: `false`
@@ -220,9 +219,7 @@ Shows the picture at a time of a video that is paused.
 getAudioNode(): AudioNode | null
 ```
 
-Get the audio node associated to the video.
-
-This method will return `null` if it's called before the `ready` event of the video.
+Returns the audio node of the video, or `null` before the `ready` event.
 
 See also: [`Audio`](audio.md)
 
@@ -232,7 +229,7 @@ See also: [`Audio`](audio.md)
 nextFrame(): void
 ```
 
-Shows the next picture of a video that is paused.
+Shows the next frame of a paused video.
 
 ### open()
 
@@ -240,11 +237,11 @@ Shows the next picture of a video that is paused.
 open(src: string | ArrayBuffer): void
 ```
 
-Opens a file. The `ready` event tells when its size, its duration and its sound are known, or the `error` one that it can't be played.
+Opens a file. The `ready` event is fired once its size, duration and sound are known, or the `error` event if it can't be played.
 
-Opening another file closes the one there was.
+Opening another file closes the previous one.
 
-- `src`: A path in the directory of the application (not a URL), or the bytes of a file
+- `src`: A path in the application's directory (not a URL), or the contents of a file
 
 ### pause()
 
@@ -260,7 +257,7 @@ Pauses the video and its sound.
 play(): void
 ```
 
-Plays the video. Called before `ready`, it plays once it's opened.
+Plays the video. If you call it before `ready`, playback starts once the video is opened.
 
 ### prevFrame()
 
@@ -268,7 +265,7 @@ Plays the video. Called before `ready`, it plays once it's opened.
 prevFrame(): void
 ```
 
-Shows the previous picture of a video that is paused.
+Shows the previous frame of a paused video.
 
 ### setSize()
 
@@ -276,7 +273,7 @@ Shows the previous picture of a video that is paused.
 setSize(width: number | "auto", height: number | "auto"): void
 ```
 
-The size the pictures are drawn at, in the middle of the canvas. By default they fit it.
+Sets the size of the frames, which are drawn in the middle of the canvas. By default they fit the canvas.
 
 - `width`: The width, or `"auto"` to fit the canvas
 - `height`: The height, or `"auto"` to fit the canvas
@@ -298,7 +295,7 @@ Stops the video and goes back to its start.
 addEventListener("end", () => void)
 ```
 
-Event fired when the source reached the end of the file.
+Fired when playback reaches the end of the file.
 
 ### error
 
@@ -311,7 +308,7 @@ addEventListener("error", (event: {
 }) => void)
 ```
 
-Event fired when the source fails to be opened or if a read error happens while playing the media file.
+Fired when the file can't be opened, or can't be read during playback.
 
 ```js
 var video = new Video(c);
@@ -327,7 +324,7 @@ video.addEventListener("error", function(ev) {
 addEventListener("frame", (event: { video: Video }) => void)
 ```
 
-Event fired when a new video frame is drawn.
+Fired when a new frame is drawn.
 
 ```js
 var c = new Canvas(720, 400);
@@ -349,7 +346,7 @@ video.addEventListener("frame", function() {
 addEventListener("pause", () => void)
 ```
 
-Event fired when the source is put on pause.
+Fired when the video is paused.
 
 ### play
 
@@ -357,7 +354,7 @@ Event fired when the source is put on pause.
 addEventListener("play", () => void)
 ```
 
-Event fired when the source is put on play.
+Fired when the video starts playing.
 
 ### ready
 
@@ -365,7 +362,7 @@ Event fired when the source is put on play.
 addEventListener("ready", () => void)
 ```
 
-Event fired when the source is opened and ready to be played.
+Fired when the video is opened and ready to play.
 
 ```js
 var video = new Video(c);
@@ -381,7 +378,7 @@ video.addEventListener("ready", function() {
 addEventListener("stop", () => void)
 ```
 
-Event fired after `stop()`.
+Fired after `stop()`.
 
 ### seek
 
@@ -389,4 +386,4 @@ Event fired after `stop()`.
 addEventListener("seek", () => void)
 ```
 
-Event fired when a seek ended. A video does one at a time: `position` set meanwhile is ignored.
+Fired when a seek ends. A video does one seek at a time: setting `position` during a seek is ignored.

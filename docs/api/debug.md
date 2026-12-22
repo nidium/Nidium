@@ -14,7 +14,7 @@ group: Essentials
 serialize(value: any): ArrayBuffer
 ```
 
-The bytes of a value: an object, an array, a `Date`, a `Map`, a typed array... A function alone is kept as its source. A native object (a `Canvas`) is read back as an empty object.
+Converts a value to bytes: an object, an array, a `Date`, a `Map`, a typed array... A function on its own is stored as its source. A native object, like a `Canvas`, is read back as an empty object.
 
 ### unserialize()
 
@@ -22,6 +22,6 @@ The bytes of a value: an object, an array, a `Date`, a `Map`, a typed array... A
 unserialize(buffer: ArrayBuffer, offset?: number): any
 ```
 
-The value `serialize()` was given.
+Returns the value that was passed to `serialize()`.
 
-- `offset`: Where it starts in the buffer. Default: `0`
+- `offset`: The start of the value in the buffer. Default: `0`

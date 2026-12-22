@@ -1,12 +1,12 @@
 ---
 title: console
-description: "Writes on the standard output."
+description: "Writes to the standard output."
 group: Essentials
 ---
 
 # console
 
-Writes on the standard output, errors included. Values are converted with `String()`, so an object is `[object Object]`: use `JSON.stringify()` or `console.dump()`.
+Writes to the standard output, errors included. Values are converted with `String()`, so an object is written as `[object Object]`. To see its content, use `JSON.stringify()` or `console.dump()`.
 
 While the console window is shown (`console.show()`), the output goes there instead of the standard output. There is no console window on iOS.
 
@@ -54,7 +54,7 @@ The same as `log()`.
 write(text: string): void
 ```
 
-Writes a text, without a line feed.
+Writes text, without a line feed.
 
 ### debug()
 
@@ -86,7 +86,7 @@ The same as `log()`.
 table(value: any): void
 ```
 
-The same as `log()`: there are no columns.
+The same as `log()`, without columns.
 
 ### dump()
 
@@ -94,7 +94,7 @@ The same as `log()`: there are no columns.
 dump(...values: any[]): void
 ```
 
-Writes values with their content. Only arrays and plain objects are opened: a `Map` or an instance of a class is converted with `String()`.
+Writes values with their content. Only arrays and plain objects are expanded. A `Map` or a class instance is converted with `String()`.
 
 ### trace()
 
@@ -102,7 +102,7 @@ Writes values with their content. Only arrays and plain objects are opened: a `M
 trace(...values: any[]): void
 ```
 
-Writes values, then the stack.
+Writes values, then the call stack.
 
 ### assert()
 
@@ -118,7 +118,7 @@ Writes values when the condition isn't true.
 count(label?: string): void
 ```
 
-Writes how many times it was called with this label.
+Writes the number of times it was called with this label.
 
 ### countReset()
 
@@ -126,7 +126,7 @@ Writes how many times it was called with this label.
 countReset(label?: string): void
 ```
 
-Starts the count of a label again.
+Resets the count of a label.
 
 ### time()
 
@@ -158,7 +158,7 @@ Writes the time since `time()`, and ends the timer.
 group(...values: any[]): void
 ```
 
-Writes a title. What follows isn't indented.
+Writes a title. The lines that follow aren't indented.
 
 ### groupCollapsed()
 
@@ -182,7 +182,7 @@ Does nothing: groups aren't indented.
 show(): void
 ```
 
-Opens the console window of nidium.
+Opens the nidium console window.
 
 ### hide()
 
@@ -206,4 +206,4 @@ Clears the console window.
 parse(value: any): string
 ```
 
-The text `dump()` writes.
+Returns the text that `dump()` writes.

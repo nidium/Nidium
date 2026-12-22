@@ -4,11 +4,9 @@ title: WebGPU
 
 # WebGPU
 
-How to use WebGPU in a nidium application: where the API is, drawing in a canvas with a `webgpu` context,
-formats and alpha modes, pictures as textures, errors, how promises are resolved, three.js with its WebGPU
-renderer, and what costs what. The API is the one of the W3C specification, implemented by Dawn (the WebGPU of
-Chrome) on Metal; shaders are WGSL. What a browser documents about WebGPU applies; this page is about what is
-specific to nidium.
+This page explains how to use WebGPU in nidium. The API follows the W3C specification and is implemented by Dawn
+(Chrome's WebGPU) on Metal; shaders are written in WGSL. Browser documentation about WebGPU applies, so only what is
+specific to nidium is covered here.
 
 - [Where it is](#where-it-is)
 - [Adapter, device and features](#adapter-device-and-features)
@@ -24,7 +22,7 @@ specific to nidium.
 
 ## Where it is
 
-WebGPU is there on macOS and iOS (nidium built with `NIDIUM_WEBGPU`, the default there). Linux has none.
+WebGPU is available on macOS and iOS, where it's built by default (`NIDIUM_WEBGPU`), but not on Linux.
 
 | | |
 |---|---|
@@ -32,7 +30,7 @@ WebGPU is there on macOS and iOS (nidium built with `NIDIUM_WEBGPU`, the default
 | `navigator.gpu` | the same object (every application has `navigator`) |
 | `GPUDevice`, `GPUBufferUsage`, `GPUTextureUsage`, `GPUValidationError`... | the classes and constants of the specification are globals |
 
-Only the main context has it: a `Thread` has neither `__nidium__` nor the GPU classes.
+Only the main context supports it: a `Thread` has neither `__nidium__` nor the GPU classes.
 
 ```javascript
 if (navigator.gpu === undefined) {
@@ -47,8 +45,8 @@ const adapter = await navigator.gpu.requestAdapter();
 const device = await adapter.requestDevice({ label: "main", requiredFeatures: ["float32-filterable"] });
 ```
 
-There is one adapter, the GPU of the Mac (`adapter.info.vendor` is `"apple"` on Apple silicon). A device only
-has the features it asked for, plus `core-features-and-limits`. On a Mac with Apple silicon the adapter offers:
+There is one adapter, the GPU of the Mac or the phone (`adapter.info.vendor` is `"apple"` on Apple silicon). A device only
+supports the features you request, plus `core-features-and-limits`. On a Mac with Apple silicon the adapter offers:
 
 `atomic-vec2u-min-max`, `bgra8unorm-storage`, `clip-distances`, `core-features-and-limits`,
 `depth-clip-control`, `depth32float-stencil8`, `dual-source-blending`, `float32-blendable`,
@@ -62,8 +60,8 @@ Read `adapter.features` and `adapter.limits` rather than assuming this list (`ma
 
 ## Drawing in a canvas
 
-`canvas.getContext("webgpu")` gives a `GPUCanvasContext` on a `Canvas` of nidium (see [Canvas and 2D](canvas.md)) or
-on a `<canvas>` of a standard application. A canvas has one context for its whole life.
+`canvas.getContext("webgpu")` returns a `GPUCanvasContext`, on a native `Canvas` (see [Canvas and 2D](canvas.md)) or
+on a `<canvas>` in a standard application. A canvas has one context for its whole life.
 
 ```javascript
 const gpu = navigator.gpu;
@@ -117,44 +115,44 @@ requestAnimationFrame(frame);
 
 The top-level `await` needs a module (`<script type="module">` in `<assets>`) or an `async` function.
 
-- `getCurrentTexture()` returns the same texture until the next frame shows it, then a new one: ask for it at
-  every frame, never keep it. The texture of a frame that was shown is destroyed.
+- `getCurrentTexture()` returns the same texture until the next frame shows it, then a new one. Call it at
+  every frame and never keep the result: the texture is destroyed once its frame has been shown.
 - `getCurrentTexture()` before `configure()` throws an `InvalidStateError`.
-- Calling `configure()` again, or `unconfigure()`, drops the current texture and what the canvas showed.
-- `getConfiguration()` returns what was configured (`device`, `format`, `usage`, `viewFormats`, `colorSpace`,
+- Calling `configure()` again, or `unconfigure()`, drops the current texture and the content of the canvas.
+- `getConfiguration()` returns the current configuration (`device`, `format`, `usage`, `viewFormats`, `colorSpace`,
   `toneMapping`, `alphaMode`).
 - `context.canvas` is the canvas (the element, on a `<canvas>`).
-- A canvas that is configured but never drawn in shows nothing; an unconfigured one too.
+- A canvas shows nothing until it's configured and drawn in.
 
 ## Canvas formats, alpha and size
 
-- `format`: `bgra8unorm` (what `getPreferredCanvasFormat()` gives), `rgba8unorm` or `rgba16float`. Anything
+- `format`: `bgra8unorm` (returned by `getPreferredCanvasFormat()`), `rgba8unorm` or `rgba16float`. Anything
   else throws a `TypeError`.
 - `usage` defaults to `GPUTextureUsage.RENDER_ATTACHMENT`.
 - `alphaMode`: `"opaque"` (the default: the alpha written in the texture is ignored and the canvas is opaque) or
-  `"premultiplied"` (the canvas is composed over what is behind it; write premultiplied colors).
+  `"premultiplied"` (the canvas is composed over the content behind it; write premultiplied colors).
 - `colorSpace` (`"srgb"`, `"display-p3"`) and `toneMapping` (`{ mode: "standard" | "extended" }`) are accepted
   and returned by `getConfiguration()`, and otherwise ignored: colors are shown as sRGB, nothing is drawn
   brighter than the display's white.
 
 Size of the texture:
 
-- **A `Canvas` of nidium**: its layout size multiplied by the pixel ratio of the display. A `new Canvas(50, 50)`
+- **A native `Canvas`**: its layout size multiplied by the pixel ratio of the display. A `new Canvas(50, 50)`
   gets a 100x100 texture on a Retina display. The size comes from the layout, computed during the frame after
-  the `requestAnimationFrame()` callbacks: when the canvas is resized, what was drawn before keeps being shown,
-  stretched, until something is drawn in a texture of the new size.
-  `canvas.getContext("webgpu", { surfaceSize: { width: w, height: h } })` fixes the size in pixels instead.
-- **A DOM `<canvas>`**: its `width` and `height` attributes, at once (stretched to the CSS box). With the
-  `autosize` attribute it follows the box, in pixels of the display.
+  the `requestAnimationFrame()` callbacks. When the canvas is resized, its previous content stays visible,
+  stretched, until you draw in a texture of the new size.
+  `canvas.getContext("webgpu", { surfaceSize: { width: w, height: h } })` sets a fixed size in pixels instead.
+- **A DOM `<canvas>`**: its `width` and `height` attributes, applied at once (stretched to the CSS box). With the
+  `autosize` attribute it follows the box, in display pixels.
 
 ## Pictures as textures
 
-`device.queue.copyExternalImageToTexture(source, destination, size)` takes as `source.source`:
+`device.queue.copyExternalImageToTexture(source, destination, size)` accepts these values as `source.source`:
 
-- an `Image` of nidium once loaded, or a loaded `<img>`
-- a canvas with a 2D or a WebGL context (`Canvas`, `<canvas>`), as it is at the time of the call. A `Canvas`
-  of nidium has the pixels of the display (a `new Canvas(8, 8)` is 16x16 at a ratio of 2)
-- a `<video>`: the picture it shows
+- a native `Image` once loaded, or a loaded `<img>`
+- a canvas with a 2D or a WebGL context (`Canvas`, `<canvas>`), as it is at the time of the call. The pixels of a
+  native `Canvas` are display pixels (a `new Canvas(8, 8)` is 16x16 at a ratio of 2)
+- a `<video>`: its current frame
 - an `ImageData`, or any object with `data` (RGBA bytes, not premultiplied), `width` and `height`
 
 ```javascript
@@ -169,24 +167,25 @@ device.queue.copyExternalImageToTexture({ source: img, flipY: false },
                                         [img.width, img.height]);
 ```
 
-- The destination needs the `COPY_DST` and `RENDER_ATTACHMENT` usages, as the specification says.
+- The destination needs the `COPY_DST` and `RENDER_ATTACHMENT` usages, as the specification requires.
 - `origin` and `flipY` on the source, `premultipliedAlpha` on the destination work as specified. The texture is
-  not premultiplied unless asked, whatever the source (a canvas is premultiplied internally, it's converted).
-- A source without a picture (an image not loaded, a canvas without context) throws an `InvalidStateError`; a
-  copy that goes out of the source an `OperationError`; a canvas with a `webgpu` context as source a `TypeError`
-  (not supported). The `colorSpace` of the destination is ignored.
-- The pixels are read by the CPU, written in a temporary texture, then converted and copied by the GPU. Fine
-  for a texture loaded once; costly for a big canvas or a video copied at every frame.
+  not premultiplied unless you ask for it, whatever the source (a canvas is premultiplied internally, and gets
+  converted).
+- A source without an image (an image not loaded, a canvas without a context) throws an `InvalidStateError`. A
+  copy that goes outside the source throws an `OperationError`. A canvas with a `webgpu` context as source throws a
+  `TypeError` (not supported). The `colorSpace` of the destination is ignored.
+- The CPU reads the pixels and writes them in a temporary texture, then the GPU converts and copies them. That's fine
+  for a texture loaded once, but costly for a big canvas or a video copied at every frame.
 
 ## Errors and labels
 
 - Arguments of the wrong type throw a `TypeError` that names the member:
   `GPUDevice.createBuffer: GPUBufferDescriptor.size is required`.
-- What WebGPU refuses (validation, out of memory, internal errors) doesn't throw. It goes to the innermost error
+- Errors WebGPU detects (validation, out of memory, internal errors) don't throw. They go to the innermost error
   scope (`device.pushErrorScope("validation")`, `await device.popErrorScope()`), otherwise to the
-  `uncapturederror` event of the device (`addEventListener` or `device.onuncapturederror`), and is then written
-  on the console as `WebGPU: <message>` unless a listener calls `event.preventDefault()`.
-- The messages of Dawn name the object by its `label`: set labels on everything you create.
+  `uncapturederror` event of the device (`addEventListener` or `device.onuncapturederror`), and are then written
+  to the console as `WebGPU: <message>` unless a listener calls `event.preventDefault()`.
+- Dawn's messages name the object by its `label`: set labels on everything you create.
 
 ```javascript
 device.addEventListener("uncapturederror", (event) => {
@@ -206,7 +205,7 @@ Buffer usages (BufferUsage::(MapRead|MapWrite)) is invalid. If a buffer usage co
 
 The methods that return a promise (`requestAdapter()`, `requestDevice()`, `mapAsync()`, `popErrorScope()`,
 `onSubmittedWorkDone()`, `createRenderPipelineAsync()`, `createComputePipelineAsync()`,
-`getCompilationInfo()`) are resolved by the event loop of nidium: while at least one of them is pending, a
+`getCompilationInfo()`) are resolved by nidium's event loop. While at least one of them is pending, a
 timer polls Dawn every millisecond; when none is pending, there is no timer at all. Reactions run right after
 the poll that resolved them. `device.lost` and uncaptured errors don't keep the timer running: Dawn's
 callbacks for them start one round of polling when they happen.
@@ -218,15 +217,15 @@ callbacks for them start one round of polling when they happen.
 
 ## Memory
 
-- The memory of buffers and textures isn't known to the garbage collector: a buffer or texture dropped without
+- The garbage collector doesn't see the memory of buffers and textures: a buffer or texture dropped without
   `destroy()` lives until the next collection, which nidium starts every 10 seconds when JS ran. Call `destroy()`
-  on what you replace, especially large textures.
+  on objects you replace, especially large textures.
 - `getMappedRange()` returns an `ArrayBuffer` over the memory of the buffer; `unmap()` detaches it.
 - The texture of a canvas belongs to the canvas: don't destroy it.
 
 ## three.js
 
-three.js (r187, from npm) draws with its WebGPU renderer, in a `<canvas>` of a standard application. This is
+three.js (r187, from npm) draws with its WebGPU renderer, in a `<canvas>` in a standard application. This is
 tested (`tests/dom/apps/three-scene`: planes, lights, a data texture, a `CanvasTexture`, a `TextureLoader`
 texture, an animation loop, a resize). Shadows, instances and a 2D canvas as texture work too.
 
@@ -252,38 +251,38 @@ Install it with npm: see [npm packages](../system/modules.md#npm-packages).
 - `WebGPURenderer` silently falls back to its WebGL 2 backend when WebGPU isn't available. If you rely on WebGPU,
   check `renderer.backend.isWebGPUBackend` after `init()`.
 - A classic script can load it with `await import("three/webgpu")` inside an `async` function.
-- `renderer.backend.device` is the `GPUDevice`: add an `uncapturederror` listener to it to see what three.js
-  does wrong.
+- `renderer.backend.device` is the `GPUDevice`: add an `uncapturederror` listener to it to see the errors three.js
+  causes.
 - `setAnimationLoop()` runs at every refresh: set it to `null` when nothing moves.
 
 ## Performance
 
 - A configured canvas shows its texture without any copy (the texture is an IOSurface composed by Skia on
-  Metal). A frame where the canvas wasn't drawn in costs nothing: the window isn't drawn again for it.
+  Metal). A frame where you didn't draw in the canvas costs nothing: the window isn't drawn again for it.
 - Showing a frame waits until Metal has scheduled the commands submitted for the canvas (500 ms at most); it
   doesn't wait for the GPU to finish them.
-- In the OpenGL builds of macOS (not the default), `bgra8unorm` canvases are still shown without a copy, but
+- In OpenGL builds on macOS (not the default), `bgra8unorm` canvases are still shown without a copy, but
   `rgba8unorm` and `rgba16float` canvases are read by the CPU each time the window is drawn: use `bgra8unorm`
   (the preferred format) unless you need the others.
 - `copyExternalImageToTexture()` reads its source with the CPU: load textures once. For data you generate,
   `queue.writeTexture()` and `queue.writeBuffer()` skip the read-back.
-- A pending promise keeps a 1 ms timer running; nothing pending, no timer.
-- `destroy()` what you replace: the collector doesn't see GPU memory.
+- A pending promise keeps a 1 ms timer running. When nothing is pending, there is no timer.
+- Call `destroy()` on objects you replace: the collector doesn't see GPU memory.
 - `requestAnimationFrame()` (and three.js's `setAnimationLoop()`) run your JS and the layout at every refresh,
   even when nothing changes on screen: stop them when idle.
 
 ## Limits
 
-- macOS only, main context only.
+- macOS and iOS only, main context only.
 - `device.importExternalTexture()` throws (`TypeError: ... it is not supported`), and so does a bind group layout
-  entry with `externalTexture`: copy the picture of a `<video>` with `copyExternalImageToTexture()` instead.
+  entry with `externalTexture`: copy the current frame of a `<video>` with `copyExternalImageToTexture()` instead.
 - A canvas with a `webgpu` context can't be a source of `copyExternalImageToTexture()`, `drawImage()` or
-  `texImage2D()`, and its `toDataURL()` gives `"data:,"`.
+  `texImage2D()`, and its `toDataURL()` returns `"data:,"`.
 - `colorSpace`, `toneMapping` and the `colorSpace` of `copyExternalImageToTexture()` are ignored: sRGB only.
-- The compatibility mode (`featureLevel: "compatibility"`) isn't there; `compilationHints` and `xrCompatible`
+- The compatibility mode (`featureLevel: "compatibility"`) isn't supported; `compilationHints` and `xrCompatible`
   are ignored.
-- A device lost because of the system (GPU removed, driver failure) was never tried: `device.lost` should
-  resolve, and its canvases keep showing their last image.
+- A device lost because of the system (GPU removed, driver failure) was never tested: `device.lost` should
+  resolve, and its canvases keep showing their last frame.
 - Don't keep the texture returned by `getCurrentTexture()` across frames: it's destroyed once shown.
 - Code that falls back to WebGL when WebGPU is missing (three.js) gets WebGL 2 on macOS, not on Linux; see
   [WebGL](webgl.md).

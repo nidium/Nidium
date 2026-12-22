@@ -1,25 +1,25 @@
 ---
 title: WebGLRenderingContext
-description: "WebGL 1, as on the web: the context Canvas.getContext(\"webgl\") gives, with the methods and the constants of its specification"
+description: "WebGL 1, as on the web: the context returned by Canvas.getContext(\"webgl\"), with the methods and constants of its specification"
 group: WebGL and WebGPU
 ---
 
 # WebGLRenderingContext
 
-WebGL 1, as on the web: the context `Canvas.getContext("webgl")` gives, with the methods and the constants of [its specification](https://registry.khronos.org/webgl/specs/latest/1.0/). What a browser documents about them applies.
+WebGL 1, as on the web: the context returned by `Canvas.getContext("webgl")`, with the methods and constants of [its specification](https://registry.khronos.org/webgl/specs/latest/1.0/). The documentation of browsers applies to them.
 
-The objects it makes are the ones of the specification too (`WebGLBuffer`, `WebGLFramebuffer`, `WebGLProgram`, `WebGLRenderbuffer`, `WebGLShader`, `WebGLTexture`, `WebGLUniformLocation`, `WebGLActiveInfo`, `WebGLShaderPrecisionFormat`), and `getExtension()` gives the extensions `getSupportedExtensions()` lists.
+The objects it creates are standard too (`WebGLBuffer`, `WebGLFramebuffer`, `WebGLProgram`, `WebGLRenderbuffer`, `WebGLShader`, `WebGLTexture`, `WebGLUniformLocation`, `WebGLActiveInfo`, `WebGLShaderPrecisionFormat`), and `getExtension()` returns the extensions that `getSupportedExtensions()` lists.
 
-What is particular to nidium:
+Specific to nidium:
 
-- `getContext("webgl", attributes)` takes the context attributes of the web: `alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer` (`true` by default on a `Canvas`, `false` on a `<canvas>`).
-- The size of the drawing buffer is `drawingBufferWidth` by `drawingBufferHeight`, in pixels: the size of a `Canvas` multiplied by the pixel ratio of the display. On a `Canvas`, `viewport()` is in points (in pixels when a framebuffer is bound, or with `surfaceSize`) and the rest (`scissor()`, `readPixels()`, `gl_FragCoord`) in pixels. On a `<canvas>`, everything is in pixels.
-- `texImage2D()` and `texSubImage2D()` take an `Image`, a canvas, or pixels as an `ImageData` has them (an object with `data`, `width` and `height`).
-- `NIDIUM_WEBGL_DEBUG=1` in the environment writes each error of WebGL when it's made, with its reason.
+- `getContext("webgl", attributes)` takes the standard context attributes: `alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer` (`true` by default on a `Canvas`, `false` on a `<canvas>`).
+- The size of the drawing buffer is `drawingBufferWidth` by `drawingBufferHeight`, in pixels: the size of a `Canvas` multiplied by the pixel ratio of the display. On a `Canvas`, `viewport()` is in points (in pixels when a framebuffer is bound, or with `surfaceSize`), and everything else (`scissor()`, `readPixels()`, `gl_FragCoord`) is in pixels. On a `<canvas>`, everything is in pixels.
+- `texImage2D()` and `texSubImage2D()` take an `Image`, a canvas, or pixels in the format of an `ImageData` (an object with `data`, `width` and `height`).
+- Set `NIDIUM_WEBGL_DEBUG=1` in the environment to print each WebGL error as it happens, with its reason.
 
-On Linux, WebGL 1 is an older binding: no extensions, no context attributes, no `drawingBufferWidth`. See [Which build has what](../guide/graphics/webgl.md#which-build-has-what).
+On Linux, WebGL 1 is an older binding, without extensions, context attributes or `drawingBufferWidth`. See [Which build has what](../guide/graphics/webgl.md#which-build-has-what).
 
-The guide has more: the extensions, lost contexts, what isn't there. See [WebGL](../guide/graphics/webgl.md).
+The guide covers more: the extensions, lost contexts, unsupported features. See [WebGL](../guide/graphics/webgl.md).
 
 ```js
 var canvas = new Canvas(200, 200);

@@ -1,11 +1,11 @@
 ---
 title: HTMLFormElement
-description: "A <form>: its controls, and the event that says it's submitted."
+description: "A <form>, with its controls and the event fired when it's submitted."
 ---
 
 # HTMLFormElement
 
-A `<form>`: its controls, and the event that says it's submitted. Nothing is sent anywhere: read the values in a `submit` listener.
+A `<form>`, with its controls and the event fired when it's submitted. Nothing is sent anywhere: read the values in a `submit` listener.
 
 ```js
 form.addEventListener("submit", (event) => {
@@ -29,7 +29,7 @@ readonly elements: HTMLCollection
 readonly length: number
 ```
 
-Its controls, as a live list. `form.elements.namedItem("email")` finds one by its name.
+The controls of the form, as a live list. `form.elements.namedItem("email")` finds a control by its name.
 
 ## Submitting
 
@@ -39,7 +39,7 @@ Its controls, as a live list. `form.elements.namedItem("email")` finds one by it
 requestSubmit(submitter?: HTMLElement | null): void
 ```
 
-Submits it as a click on its button does: fires `submit`.
+Submits the form as a click on its button does, by firing `submit`.
 
 ### submit()
 
@@ -47,7 +47,7 @@ Submits it as a click on its button does: fires `submit`.
 submit(): void
 ```
 
-Does nothing: in a browser it sends the form without firing `submit`.
+Does nothing. In a browser, it sends the form without firing `submit`.
 
 ### reset()
 
@@ -55,7 +55,7 @@ Does nothing: in a browser it sends the form without firing `submit`.
 reset(): void
 ```
 
-Fires `reset`, then gives its controls the values they started with.
+Fires `reset`, then restores the initial values of the controls.
 
 ### checkValidity()
 
@@ -64,7 +64,7 @@ checkValidity(): boolean
 reportValidity(): boolean
 ```
 
-Always true: nothing is validated.
+Always return true, because nothing is validated.
 
 ## Attributes without effect
 
@@ -92,7 +92,7 @@ Kept as attributes.
 addEventListener("submit", (event: SubmitEvent) => void)
 ```
 
-A submit button was clicked, or Enter was pressed in an `<input>`. `event.submitter` is the button.
+Fired when a submit button is clicked, or Enter is pressed in an `<input>`. `event.submitter` is the button.
 
 ### reset
 
@@ -100,4 +100,4 @@ A submit button was clicked, or Enter was pressed in an `<input>`. `event.submit
 addEventListener("reset", (event: Event) => void)
 ```
 
-Before the controls get their first values back.
+Fired before the controls get their initial values back.

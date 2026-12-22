@@ -1,11 +1,11 @@
 ---
 title: KeyboardEvent
-description: "The keyboard: the key, and the modifiers."
+description: "A keyboard event, with the key and the modifiers."
 ---
 
 # KeyboardEvent
 
-The keyboard: the key, and the modifiers. It's an [`Event`](event.md), sent to the element that has the focus, or to the body.
+A keyboard event, with the key and the modifiers. It's an [`Event`](event.md), sent to the focused element, or to the body.
 
 ```js
 window.addEventListener("keydown", (event) => {
@@ -21,9 +21,9 @@ window.addEventListener("keydown", (event) => {
 readonly key: string
 ```
 
-What the key is: `"a"`, `"Enter"`, `"ArrowLeft"`, `"Escape"`, `" "`.
+The name of the key: `"a"`, `"Enter"`, `"ArrowLeft"`, `"Escape"`, `" "`.
 
-For `keydown` it's the key of a US keyboard, whatever the one of the user is. What was really typed is in the `keypress` event, or the `input` event of a field.
+For `keydown`, this is the key as named on a US keyboard, whatever layout the user has. The typed text is in the `keypress` event, or in the `input` event of a field.
 
 ### code
 
@@ -31,7 +31,7 @@ For `keydown` it's the key of a US keyboard, whatever the one of the user is. Wh
 readonly code: string
 ```
 
-Its place: `"KeyA"`, `"Digit1"`, `"ShiftLeft"`, `"Numpad5"`.
+The physical position of the key: `"KeyA"`, `"Digit1"`, `"ShiftLeft"`, `"Numpad5"`.
 
 ### keyCode
 
@@ -41,7 +41,7 @@ readonly charCode: number
 readonly which: number
 ```
 
-Its old number: 13 for Enter, 27 for Escape.
+The old numeric code of the key: 13 for Enter, 27 for Escape.
 
 ### location
 
@@ -49,7 +49,7 @@ Its old number: 13 for Enter, 27 for Escape.
 readonly location: number
 ```
 
-1 for a modifier on the left, 2 on the right, 3 for the keypad, 0 for the others.
+1 for a modifier on the left, 2 for a modifier on the right, 3 for the keypad, 0 for the other keys.
 
 ### repeat
 
@@ -57,7 +57,7 @@ readonly location: number
 readonly repeat: boolean
 ```
 
-True when the key is held down.
+True if the event repeats because the key is held down.
 
 ### isComposing
 
@@ -65,7 +65,7 @@ True when the key is held down.
 readonly isComposing: boolean
 ```
 
-For the code that reads it: nidium sends no key while a text is composed.
+Exists for code that reads it. nidium sends no key events while text is being composed.
 
 ## Modifiers
 
@@ -79,7 +79,7 @@ readonly metaKey: boolean
 getModifierState(key: string): boolean
 ```
 
-The keys that are down with it. `metaKey` is Cmd on a Mac.
+The modifier keys that are held down. `metaKey` is Cmd on a Mac.
 
 ## Events
 
@@ -89,7 +89,7 @@ The keys that are down with it. `metaKey` is Cmd on a Mac.
 addEventListener("keydown" | "keyup", (event: KeyboardEvent) => void)
 ```
 
-A key is pressed, or released. `preventDefault()` on the first one stops what the key does: typing, moving the caret, the Tab key.
+Fired when a key is pressed or released. `preventDefault()` on `keydown` cancels the action of the key: typing, moving the caret, or moving the focus with Tab.
 
 ### keypress
 
@@ -97,4 +97,4 @@ A key is pressed, or released. `preventDefault()` on the first one stops what th
 addEventListener("keypress", (event: KeyboardEvent) => void)
 ```
 
-A text was typed: `key` is the character.
+Fired when text is typed. `key` is the character.

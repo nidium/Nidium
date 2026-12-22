@@ -1,12 +1,12 @@
 ---
 title: SocketClientConnection
-description: "A connected client"
+description: "A client connected to a listening Socket"
 group: Network
 ---
 
 # SocketClientConnection
 
-A connected client.
+A client connected to a listening [`Socket`](socket.md). The server receives it in `Socket.onaccept`.
 
 ## Properties
 
@@ -16,7 +16,7 @@ A connected client.
 readonly ip: string
 ```
 
-The ip address of the connected Socket.
+The IP address of the client.
 
 See also: [`Socket`](socket.md), [`HTTPServer`](httpserver.md)
 
@@ -36,9 +36,9 @@ The port of the client.
 disconnect(): void
 ```
 
-Close the socket on an existing connection.
+Closes the connection, once the data already written is sent.
 
-This can be done by both the server (after the `Socket.onaccept`) and the client (after the `Socket.connect`).
+Either side can close it: the server after `Socket.onaccept`, or the client after `Socket.connect`.
 
 ```js
 var s = new Socket("0.0.0.0", 8007).listen();
@@ -67,9 +67,9 @@ See also: [`HTTPServer`](httpserver.md), [`Socket.connect()`](socket.md#connect)
 sendFile(path: string): void
 ```
 
-Send a file of the disk, without reading it in JavaScript.
+Sends a file from disk, without reading it in JavaScript.
 
-- `path`: The path of the file on the system
+- `path`: The system path of the file
 
 ### write()
 
@@ -77,15 +77,15 @@ Send a file of the disk, without reading it in JavaScript.
 write(data: string | ArrayBuffer): number
 ```
 
-Write data to a connected server/client socket.
+Sends data to the client.
 
-When the system buffer is full, the rest of the data waits in memory and `write()` returns a positive number: slow down.
+When the system buffer is full, the rest of the data waits in memory and `write()` returns a positive number. Slow down when this happens.
 
-- `data`: Data to send
-- Returns: 0 when the data was sent, a positive number when some of it had to be queued, -1 when the socket isn't connected
+- `data`: The data to send
+- Returns: 0 if the data was sent, a positive number if some of it had to be queued, or -1 if the socket isn't connected
 
 ## Events
 
-The events of a client are handled on the server: `onread(client, data)` and `ondisconnect(client)` of the [`Socket`](socket.md) that accepted it.
+You handle a client's events on the server, with `onread(client, data)` and `ondisconnect(client)` on the [`Socket`](socket.md) that accepted it.
 
 See also: [`Socket.binary`](socket.md#binary), [`Socket.readline`](socket.md#readline), [`Socket.onconnect`](socket.md#onconnect), [`Socket.onaccept`](socket.md#onaccept), [`Socket.onread`](socket.md#onread)

@@ -4,9 +4,9 @@ title: Files and storage
 
 # Files and storage
 
-How an application reads and writes files (`File`, `fs`), reads any location by packets (`Stream`), stores data
-(`DB`, a LevelDB key-value store), and how paths and URL schemes (`file://`, `embed://`, `user://`, `private://`,
-`system://`, `http://`...) are resolved. Loading code (`import`, `load()`) is in
+This page explains how an application reads and writes files (`File`, `fs`), reads any location by packets
+(`Stream`), stores data (`DB`, a LevelDB key-value store), and how paths and URL schemes (`file://`, `embed://`,
+`user://`, `private://`, `system://`, `http://`...) are resolved. For loading code (`import`, `load()`), see
 [Globals and threads](system.md).
 
 - [Paths and schemes](#paths-and-schemes)
@@ -20,28 +20,28 @@ How an application reads and writes files (`File`, `fs`), reads any location by 
 
 ## Paths and schemes
 
-The APIs that read a location (`File`, `File.read()`, `Stream`, `DB`, images, `load()`) resolve it this way.
-`import` has rules of its own on top (relative to the importing file, packages, and not
-confined to the application's directory: see [Globals and threads](system.md#modules)).
+All the APIs that read a location (`File`, `File.read()`, `Stream`, `DB`, images, `load()`) resolve it this way.
+`import` adds its own rules (it's relative to the importing file, finds packages, and isn't confined to the
+application directory: see [Globals and threads](system.md#modules)).
 
 | Location | What it is |
 |---|---|
 | `data/a.json` (relative) | relative to the directory of the NML file |
-| `/abs/path`, `file:///abs/path` | only inside the directory of the NML file (see below) |
-| `embed://x.js` | the files of nidium (`src/Embed/`: the DOM), read-only |
-| `private://x` | a directory of the application in the user's cache (below), created when first used |
-| `user://x` | the home directory of the user (`~/x`) |
+| `/abs/path`, `file:///abs/path` | an absolute path, only inside the directory of the NML file (see below) |
+| `embed://x.js` | nidium's own files (`src/Embed/`: the DOM), read-only |
+| `private://x` | the application's directory in the user's cache (below), created when first used |
+| `user://x` | the user's home directory (`~/x`) |
 | `system://etc/hosts` | the root of the disk (`/etc/hosts`) |
 | `http://...`, `https://...` | read only, asynchronously (`File.read()`, `Stream`, images, `import`) |
 
 `private://` is `~/Library/Caches/nidium/<identifier>/` on macOS and `$XDG_CACHE_HOME/nidium/<identifier>/`
-(`~/.cache/nidium/<identifier>/` by default) on Linux, where `<identifier>` is the `<identifier>` of the `<meta>`
-of the NML file with its dots turned into slashes: `com.example.notes` gives
+(`~/.cache/nidium/<identifier>/` by default) on Linux, where `<identifier>` is the `<identifier>` in the `<meta>`
+of the NML file with its dots turned into slashes: for `com.example.notes`, it's
 `~/Library/Caches/nidium/com/example/notes/`. A macOS application made with `nidium build` uses
-`~/Library/Application Support/<identifier>/` instead, dots kept. On iOS it's `Library/Caches/nidium/<identifier>/` in
-the container of the application, which the system may empty: keep what must not be lost in `user://` (its `Documents`
-directory). Always give your application an identifier: without one the
-directory is named `(null)` and is shared by every application without one.
+`~/Library/Application Support/<identifier>/` instead, dots kept. On iOS it's `Library/Caches/nidium/<identifier>/`
+in the application's container, and the system may empty it: keep data you can't lose in `user://` (the
+application's `Documents` directory). Always set an identifier: without one the directory is named `(null)` and is
+shared by every application without one.
 
 ```xml
 <application>
@@ -53,21 +53,21 @@ directory is named `(null)` and is shared by every application without one.
 </application>
 ```
 
-Plain paths (relative, absolute, `file://`) are confined to the directory of the NML file: a path
-that goes outside it (`..`, `/etc/hosts`) is invalid (`new File("..")` throws "FileIO : Invalid file path",
-`File.readSync("/etc/hosts")` returns null). This is not a security boundary: `user://` and `system://` reach the
-whole disk. It only keeps the paths of an application relative to it.
+Plain paths (relative, absolute, `file://`) are confined to the directory of the NML file: a path that goes outside
+it (`..`, `/etc/hosts`) is invalid (`new File("..")` throws "FileIO : Invalid file path",
+`File.readSync("/etc/hosts")` returns null). This is not a security boundary, since `user://` and `system://` reach
+the whole disk. It only keeps an application's paths relative to it.
 
-An application loaded over `http://` (an NML URL) has that URL as its root: relative paths are fetched from the
+If an application is loaded over `http://` (an NML URL), that URL is its root: relative paths are fetched from the
 server, and `file://` locations are refused.
 
-`__dirname` (with a trailing `/`) and `__filename` give the location of the running script.
+`__dirname` (with a trailing `/`) and `__filename` contain the location of the running script.
 
 ## File
 
-`File` reads and writes files of the disk, through the local schemes: plain paths, `file://`,
-`private://`, `user://`, `system://`, `embed://` (read). `new File("http://...")` throws: use
-`File.read()` or a `Stream` for remote locations.
+`File` reads and writes files on disk, through the local schemes: plain paths, `file://`, `private://`, `user://`,
+`system://`, `embed://` (read). `new File("http://...")` throws: use `File.read()` or a `Stream` for remote
+locations.
 
 ### Whole-file helpers
 
@@ -87,9 +87,9 @@ const bytes = File.readSync("data/image.bin");       // an ArrayBuffer
 
 - `File.read(location, [options], callback(err, data))`: `err` is null on success.
 - `File.readSync(location, [options])`: throws "Can't open this file for sync read" for `http://`.
-- `options.encoding`: `"utf8"` gives a string decoded from UTF-8. Without it the data is an `ArrayBuffer`.
-  Any other value gives a string with one character per byte (Latin-1). **Only `"utf8"` decodes UTF-8**:
-  `"utf-8"` gives mojibake (`"cafÃ©"`).
+- `options.encoding`: with `"utf8"`, the data is a string decoded from UTF-8. Without it the data is an
+  `ArrayBuffer`. With any other value, it's a string with one character per byte (Latin-1). **Only `"utf8"` decodes
+  UTF-8**: `"utf-8"` produces mojibake (`"cafÃ©"`).
 
 There is no `File.write()` helper: open a `File` (below).
 
@@ -99,11 +99,11 @@ There is no `File.write()` helper: open a `File` (below).
 new File(path [, { encoding: "utf8" }])
 ```
 
-The object is created closed. Its methods come in two forms: asynchronous ones, run on worker threads, one after
-the other in order for each file, with a callback `(err, result)` called on the main thread (`err` is null or a
-string: "Open error", "read error", "write error", "Seek error"); and synchronous ones (`...Sync`) that block the
-script and throw on error. `rm()` and `rmrf()` are synchronous too, but report nothing: deleting a file that isn't there
-doesn't throw.
+The object is created closed. Its methods come in two forms. The asynchronous methods run on worker threads, in
+order for each file, and call a callback `(err, result)` on the main thread (`err` is null or a string: "Open
+error", "read error", "write error", "Seek error"). The synchronous methods (`...Sync`) block the script and throw
+on error. `rm()` and `rmrf()` are synchronous too, but report nothing: deleting a file that doesn't exist doesn't
+throw.
 
 ```javascript
 // Write a file synchronously
@@ -122,8 +122,8 @@ log.open("a", (err) => {
 
 | Asynchronous | Synchronous | |
 |---|---|---|
-| `open(mode, cb(err))` | `openSync(mode)` | `mode` is the one of `fopen()`: `"r"`, `"r+"`, `"w"`, `"w+"`, `"a"`, `"a+"`. A directory opens in `"r"` only. `"r"` on a missing file is an error |
-| `read(size, cb(err, data))` | `readSync([size])` | reads up to `size` bytes from the current position; `readSync()` without size reads the whole file and opens it in `"r"` if needed |
+| `open(mode, cb(err))` | `openSync(mode)` | `mode` is a `fopen()` mode: `"r"`, `"r+"`, `"w"`, `"w+"`, `"a"`, `"a+"`. A directory opens in `"r"` only. `"r"` on a missing file is an error |
+| `read(size, cb(err, data))` | `readSync([size])` | reads up to `size` bytes from the current position; `readSync()` without a size reads the whole file and opens it in `"r"` if needed |
 | `write(data, cb(err, written))` | `writeSync(data)` | a string or an `ArrayBuffer` |
 | `seek(position, cb(err))` | `seekSync(position)` | |
 | `close()` | `closeSync()` | |
@@ -132,17 +132,17 @@ log.open("a", (err) => {
 | | `rm()` | deletes the file (`unlink`) |
 | | `rmrf()` | deletes a directory and everything in it |
 
-At the end of the file, `read()` gives the error `"read error"` and `readSync(size)` throws: use `filesize` to know when
+At the end of the file, `read()` fails with `"read error"` and `readSync(size)` throws: use `filesize` to know when
 to stop.
 
 Properties: `filename` (the full path on disk) and `filesize` (the size once opened; 0 before).
 
-The `encoding` option changes both directions: with `"utf8"`, reads give strings and strings are written as UTF-8.
-**Without it, a string is written as Latin-1**: each character becomes one byte and anything above U+00FF is
-truncated (`"→"` is written as the byte `0x92`). Write text with `{ encoding: "utf8" }`, or write an
-`ArrayBuffer` (`new TextEncoder().encode(text).buffer`).
+The `encoding` option applies in both directions: with `"utf8"`, reads return strings and strings are written as
+UTF-8. **Without it, a string is written as Latin-1**: each character becomes one byte and anything above U+00FF is
+truncated (`"→"` is written as the byte `0x92`). Write text with `{ encoding: "utf8" }`, or write an `ArrayBuffer`
+(`new TextEncoder().encode(text).buffer`).
 
-The callbacks keep the object alive while an operation is pending; you don't need to keep a reference.
+The object stays alive while an operation is pending, so you don't need to keep a reference.
 
 ## fs.readDir
 
@@ -150,15 +150,16 @@ The callbacks keep the object alive while an operation is pending; you don't nee
 fs.readDir("/var/log", (entry) => console.log(entry.name));
 ```
 
-Lists a directory on a worker thread and calls the callback once per entry (`{ name }`, without `.` and `..`).
-There is no call at the end and no error: a missing directory just gives no entry. The path is a raw path of the
-system, relative to the current directory of the process, without schemes nor the confinement of the other paths.
-Prefer `new File(dir).listFiles()`, which resolves paths like the rest, gives the types and calls once.
+`fs.readDir()` lists a directory on a worker thread and calls the callback once per entry (`{ name }`, without `.`
+and `..`). It doesn't report the end of the list or errors: for a missing directory, the callback is never called.
+The path is a raw system path, relative to the current directory of the process, without the schemes or the
+confinement of the other paths. Prefer `new File(dir).listFiles()`, which resolves paths like the other APIs,
+includes the types and calls back once.
 
 ## Stream
 
 A `Stream` reads any location (local schemes, `http://`, `https://`) by packets of a fixed size, without keeping
-what was read: the right tool for big files and downloads.
+the data it has read. Use it for big files and downloads.
 
 ```javascript
 const stream = new Stream("https://example.org/big.bin");
@@ -187,21 +188,21 @@ stream.start(size);
 |---|---|
 | `new Stream(location)` | throws "Failed to create stream" for an unknown scheme |
 | `start([packetSize])` | starts reading, 4096 bytes per packet by default |
-| `getNextPacket()` | the next packet as an `ArrayBuffer`; `null` when not enough data arrived yet; **throws** "Stream has ended" after the last packet |
+| `getNextPacket()` | returns the next packet as an `ArrayBuffer`, or `null` when not enough data has arrived yet; **throws** "Stream has ended" after the last packet |
 | `seek(position)` | moves the reading position (HTTP uses range requests) |
 | `stop()` | stops reading |
 | `filesize` | the size, once known |
 | `onavailabledata()` | data can be read |
 | `onerror(code)` | open, read or seek error |
 
-A stream that was started stays alive until the end of the process.
+Once started, a stream stays alive until the end of the process.
 
-Over HTTP the body is kept in memory that never moves; without `Content-Length`, 1 GB of address space is
-reserved (not memory used), and a stream read by packets discards what was read.
+Over HTTP, the body is kept in memory, except for packets you have already read. Without a `Content-Length`, nidium
+reserves 1 GB of address space, which isn't actual memory use.
 
 ## DB
 
-A persistent key-value store (LevelDB), synchronous, for settings, caches and application state. It replaces
+`DB` is a persistent, synchronous key-value store (LevelDB) for settings, caches and application state. It replaces
 `localStorage` and IndexedDB.
 
 ```javascript
@@ -217,18 +218,18 @@ db.close();
 | | |
 |---|---|
 | `new DB(path)` | opens (or creates) the database directory. Throws "Failed to create DB" when it can't (a missing parent directory, a database already open in another process: LevelDB locks it) |
-| `set(key, value)` | `key` must be a string; `value` is stored as a structured clone: objects, arrays, `Date`, `Map`, `Set`, `RegExp`, typed arrays, `ArrayBuffer`... Not native objects, nor objects that contain a function (a function alone is stored, as its source) |
-| `get(key)` | a new copy of the value, or `undefined` |
+| `set(key, value)` | `key` must be a string; `value` is stored as a structured clone: objects, arrays, `Date`, `Map`, `Set`, `RegExp`, typed arrays, `ArrayBuffer`... Native objects and objects that contain a function aren't supported (a function alone is stored, as its source) |
+| `get(key)` | returns a new copy of the value, or `undefined` |
 | `delete(key)` | removes a key |
-| `close()` | closes it; using it after throws |
+| `close()` | closes the database; using it afterwards throws |
 | `drop()` | deletes the whole database |
 
-`DB` is not a global: it's a module, `import DB from "DB"` (or `await import("DB")` in a classic script). Use a `private://`
-path.
+`DB` is a module, not a global: `import DB from "DB"` (or `await import("DB")` in a classic script). Use a
+`private://` path.
 
-Writes are not synced to the disk one by one (LevelDB's default): a crash of the system can lose the last writes,
-not a crash of the process. There is no iteration over the keys, no transactions and no expiry: keep an index
-value yourself if you need to list entries.
+Writes are not synced to disk one by one (LevelDB's default): you can lose the last writes if the system crashes,
+but not if only the process does. You can't iterate over the keys, and there are no transactions and no expiry:
+keep an index value yourself if you need to list entries.
 
 ## Choosing
 
@@ -242,13 +243,13 @@ value yourself if you need to list entries.
 
 ## Performance
 
-- The asynchronous `File` methods, `File.read()` and `fs.readDir` run on worker threads (8 at most, shared by
-  nidium): the main thread (layout, rendering, JS) never waits for the disk. Each `File` object runs its
+- The asynchronous `File` methods, `File.read()` and `fs.readDir` run on worker threads (8 at most, shared by all
+  of nidium), so the main thread (layout, rendering, JS) never waits for the disk. Each `File` object runs its
   operations one after the other; different files run in parallel.
 - `...Sync` methods and `File.readSync()` block the main thread: fine at startup or for small files, not in an
   animation.
-- `DB.get()`/`set()` are synchronous but fast; the cost is the structured clone of the
-  value, so store several small keys rather than one huge object you rewrite on each change.
+- `DB.get()`/`set()` are synchronous but fast. Most of the cost is the structured clone of the value, so store
+  several small keys rather than one huge object you rewrite on each change.
 - Reading without `encoding` (an `ArrayBuffer`) skips the UTF-8 decoding: do it when the data is binary.
 - `Stream` keeps memory flat for any size; `File.read()` and the `HTTP` client keep the whole content.
 
@@ -256,15 +257,13 @@ value yourself if you need to list entries.
 
 - Only `encoding: "utf8"` decodes and encodes UTF-8. `"utf-8"` is Latin-1, and writing a string without encoding
   truncates every character above U+00FF.
-- Give the application an `<identifier>`, or `private://` is a directory named `(null)` shared with other
+- Set an `<identifier>` for the application, or `private://` is a directory named `(null)` shared with other
   applications.
-- Plain paths can't leave the directory of the NML file: use `user://` or `system://` to reach
-  other files.
+- Plain paths can't leave the directory of the NML file: use `user://` or `system://` to reach other files.
 - `File.open(mode)` without a callback throws: the asynchronous methods require their callback.
-- `File.readSync()` returns null on a missing file, it doesn't throw; `openSync()`/`readSync()` on an object
-  throw.
-- `getNextPacket()` throws after the last packet; when the size is a multiple of the packet size there is no
-  short packet to tell you, so catch it.
-- `fs.readDir` uses raw system paths relative to the process, not the paths of the application.
-- A read of a `File` object is limited to the size the file had when it was opened: device files
+- `File.readSync()` returns null on a missing file, it doesn't throw; `openSync()`/`readSync()` on an object throw.
+- `getNextPacket()` throws after the last packet. When the size is a multiple of the packet size, no short packet
+  marks the end, so catch the exception.
+- `fs.readDir` uses raw system paths relative to the process, not the application's paths.
+- When you read a `File` object, you can't get more than the size the file had when it was opened: device files
   (`/dev/urandom`), pipes and files whose size the system reports as 0 (`/proc` on Linux) read as empty.

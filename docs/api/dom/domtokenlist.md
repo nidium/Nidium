@@ -1,11 +1,11 @@
 ---
 title: DOMTokenList
-description: "The words of an attribute: classList is the one of the class attribute."
+description: "The words of an attribute. element.classList is the list of its classes."
 ---
 
 # DOMTokenList
 
-The words of an attribute: `classList` is the one of the `class` attribute.
+The words of an attribute. `element.classList` is the list for the `class` attribute.
 
 ```js
 button.classList.add("primary", "large");
@@ -20,7 +20,7 @@ button.classList.toggle("loading", isLoading);
 add(...tokens: string[]): void
 ```
 
-Adds words. The ones that are there stay.
+Adds words. Words already in the list are kept.
 
 ### remove()
 
@@ -36,7 +36,7 @@ Removes words.
 toggle(token: string, force?: boolean): boolean
 ```
 
-Adds a word that isn't there, removes one that is. `force` says which of the two. Returns whether it's there afterwards.
+Adds the word if it's missing, removes it otherwise. `force` chooses: true adds, false removes. Returns true if the word is in the list afterwards.
 
 ### replace()
 
@@ -44,7 +44,7 @@ Adds a word that isn't there, removes one that is. `force` says which of the two
 replace(token: string, newToken: string): boolean
 ```
 
-Replaces a word. Returns false when it isn't there.
+Replaces a word. Returns false if it isn't in the list.
 
 ### value
 
@@ -52,7 +52,7 @@ Replaces a word. Returns false when it isn't there.
 value: string
 ```
 
-The whole attribute.
+The whole attribute, as a string.
 
 ## Reading
 
@@ -62,7 +62,7 @@ The whole attribute.
 contains(token: string): boolean
 ```
 
-True when a word is there.
+Returns true if the word is in the list.
 
 ### length
 
@@ -71,7 +71,7 @@ readonly length: number
 item(index: number): string | null
 ```
 
-How many words there are, and one of them. `list[0]` works too.
+The number of words, and the word at an index. `list[0]` works too.
 
 ### forEach()
 
@@ -82,7 +82,7 @@ values(): Iterator<string>
 entries(): Iterator<[number, string]>
 ```
 
-Go through the words, as `for (const name of element.classList)` does.
+Iterate over the words, as `for (const name of element.classList)` does.
 
 ### supports()
 
@@ -90,4 +90,4 @@ Go through the words, as `for (const name of element.classList)` does.
 supports(token: string): boolean
 ```
 
-For the `relList` of a `<link>`: true for `"stylesheet"` only. Throws for a list that has no such question, as `classList`.
+For the `relList` of a `<link>`: true for `"stylesheet"` only. Throws for a list without supported values, such as `classList`.

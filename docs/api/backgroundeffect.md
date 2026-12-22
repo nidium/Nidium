@@ -1,14 +1,14 @@
 ---
 title: BackgroundEffect
-description: "What is drawn behind a canvas: the window that is under it, blurred or with other colors, a shader, or a shader that reads what is under"
+description: "An effect drawn behind a canvas: the window under it, blurred or with other colors, or a shader, which can read the content under the canvas"
 group: Canvas
 ---
 
 # BackgroundEffect
 
-What is drawn behind a canvas: the window that is under it, blurred or with other colors, a shader, or a shader that reads what is under.
+An effect drawn behind a canvas: the window under it, blurred or with other colors, or a shader, which can read the content under the canvas.
 
-Given to `Canvas.backgroundEffect`, or to the `effect` of a `BoxStyle`. The same one can be given to several canvases. Only the uniforms of its shader can be changed.
+Set it as the `Canvas.backgroundEffect` of a canvas, or as the `effect` of a `BoxStyle`. Several canvases can share the same effect. Once it's created, you can only change the uniforms of its shader.
 
 ```js
 var glass = new Canvas(200, 100);
@@ -23,7 +23,7 @@ document.canvas.add(glass);
 
 ```ts
 new BackgroundEffect(options: {
-  /** How much what is under is blurred, in points (the standard deviation, as blur() in CSS) */
+  /** Blur of the content under the canvas, in points (the standard deviation, as blur() in CSS) */
   blur?: number
   /**
    * Functions of the filter property of CSS: blur(), brightness(), contrast(), saturate(),
@@ -31,8 +31,8 @@ new BackgroundEffect(options: {
    */
   filter?: string
   /**
-   * Radius of its four corners in points, or a percentage of its smallest side ('50%'). The
-   * one of the box by default, for a canvas that is a box
+   * Radius of its four corners in points, or a percentage of its smallest side ('50%'). For a
+   * canvas that is a box, the default is the radius of the box
    */
   radius?: number | string
   /** How far around the canvas it's drawn too, in points */
@@ -47,11 +47,11 @@ new BackgroundEffect(options: {
 })
 ```
 
-Creates an effect. Throws when the filter isn't one, when the shader doesn't compile, and for a uniform it doesn't have.
+Creates an effect. Throws if the filter is invalid, if the shader doesn't compile, or if you pass a uniform the shader doesn't have.
 
-- `options`: What is drawn, all optional
+- `options`: The settings of the effect, all optional
 
-The shader can read two names that nidium declares: `uniform float2 resolution`, the size of the canvas in points, and `uniform shader backdrop`, what is behind it (`backdrop.eval(at)`).
+nidium declares two names the shader can read: `uniform float2 resolution`, the size of the canvas in points, and `uniform shader backdrop`, the content behind it (`backdrop.eval(at)`).
 
 See also: [`Canvas.backgroundEffect`](canvas.md#backgroundeffect)
 
@@ -63,10 +63,10 @@ See also: [`Canvas.backgroundEffect`](canvas.md#backgroundeffect)
 setUniform(name: string, value: number | number[] | Float32Array | string): void
 ```
 
-Changes a uniform of the shader, for each canvas that has this effect.
+Changes a uniform of the shader, for every canvas that uses this effect.
 
 - `name`: The name of the uniform
-- `value`: A number, an array (or a typed array) with its components, or a color for what has three or four of them
+- `value`: A number, an array (or a typed array) of components, or a color for a uniform with three or four components
 
 ```js
 var wave = new BackgroundEffect({

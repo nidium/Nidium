@@ -11,7 +11,7 @@ document.canvas.add(list);
 let selected = null, pressed = null;
 
 function select(row) {
-    selected?.setBox(null, selected.text);     // the one before has no box anymore
+    selected?.setBox(null, selected.text);     // the previous row loses its box
     row.setBox(selectedLook, row.text);
     selected = row;
 }

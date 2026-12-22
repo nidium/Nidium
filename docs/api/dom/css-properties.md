@@ -1,14 +1,14 @@
 ---
 title: CSS properties
-description: "The properties of CSS that change what is displayed, and the ones that don't yet."
+description: "The CSS properties that change what is displayed, and those that have no effect yet."
 classes: none
 ---
 
 # CSS properties
 
-The properties of CSS that change what is displayed, and the ones that don't yet. Any other one is read, inherited and given by `getComputedStyle()`, and does nothing: the last section has the ones an application may miss.
+The CSS properties that change what is displayed, and those that have no effect yet. Any other property is parsed, inherited and returned by `getComputedStyle()`, but does nothing. The last section lists those an application may miss.
 
-How styles are written, and where they come from, is in the [CSS guide](../../guide/dom/css.md).
+To learn how to write and load styles, see the [CSS guide](../../guide/dom/css.md).
 
 ## Box and layout
 
@@ -16,16 +16,16 @@ Everything is laid out with flexbox: see [Layout and text](../../guide/dom/layou
 
 | Property | Values |
 |---|---|
-| `display` | `block`, `flex`, `inline`, `inline-block`, `inline-flex`, `none`, `contents`. The others are laid out as `block` |
+| `display` | `block`, `flex`, `inline`, `inline-block`, `inline-flex`, `none`, `contents`. Other values are laid out as `block` |
 | `position` | `static`, `relative`, `absolute`. `fixed` is `absolute`, `sticky` is `relative` |
 | `top`, `right`, `bottom`, `left`, `inset` | lengths, percentages |
-| `width`, `height`, and their `min-` and `max-` | lengths, percentages, `auto` |
+| `width`, `height`, and their `min-` and `max-` variants | lengths, percentages, `auto` |
 | `aspect-ratio`, `box-sizing` | as in CSS |
-| `margin`, `padding`, `border-width` | lengths, percentages for the first two. An `auto` margin takes the space that is left |
+| `margin`, `padding`, `border-width` | lengths, percentages for the first two. An `auto` margin takes the remaining space |
 | `overflow` | `hidden` clips, `auto` and `scroll` scroll |
 | `flex`, `flex-direction`, `flex-wrap`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` | as in CSS |
-| `justify-content` | `space-evenly` too |
-| `align-items`, `align-self`, `align-content`, `place-content` | `align-content` also works on a block: `center` puts what it has in its middle |
+| `justify-content` | as in CSS, including `space-evenly` |
+| `align-items`, `align-self`, `align-content`, `place-content` | `align-content` also works on a block: `center` centers its content vertically |
 | `gap`, `row-gap`, `column-gap` | lengths, percentages |
 
 The logical names work too: `margin-inline`, `padding-block-start`, `inline-size`...
@@ -38,10 +38,10 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `background-image` | `linear-gradient()`, `radial-gradient()`, `url()`, as many as needed |
 | `background-size`, `background-position`, `background-repeat`, `background-origin`, `background-clip` | as in CSS |
 | `border`, `border-color`, `border-style` | any style but `none` is drawn `solid` |
-| `border-radius` | one radius for the four corners: the one of the top left |
-| `box-shadow` | several, with a blur, a spread, `inset` |
+| `border-radius` | one radius for the four corners, taken from the top left one |
+| `box-shadow` | several shadows, with a blur, a spread, `inset` |
 | `outline`, `outline-offset` | as in CSS |
-| `backdrop-filter` | `blur()`, `brightness()`, `saturate()`... but not `drop-shadow()` nor `url()` |
+| `backdrop-filter` | `blur()`, `brightness()`, `saturate()`... but not `drop-shadow()` or `url()` |
 
 ## Visibility
 
@@ -56,7 +56,7 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | Property | Values |
 |---|---|
 | `color` | a color |
-| `font-family` | a list: the fonts of `document.loadFont()`, the ones of the system, `system-ui`, `monospace`... |
+| `font-family` | a list: fonts loaded with `document.loadFont()`, system fonts, `system-ui`, `monospace`... |
 | `font-size` | lengths, `smaller`, `larger`, `medium`... |
 | `font-weight` | numbers, `bold`. `bolder` is 700, `lighter` is 300 |
 | `font-style`, `font` | as in CSS |
@@ -69,15 +69,15 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `text-shadow` | as in CSS |
 | `text-overflow` | `ellipsis`, with `white-space: nowrap` and a hidden overflow |
 | `line-clamp`, `-webkit-line-clamp` | a number of lines |
-| `vertical-align` | `sub`, `super` and lengths for a text. `middle`, `top`, `bottom` for an inline block |
+| `vertical-align` | `sub`, `super` and lengths for text. `middle`, `top`, `bottom` for an inline block |
 
 ## Interaction
 
 | Property | Values |
 |---|---|
-| `cursor` | `default`, `pointer`, `text`, `none`, `grab`, `grabbing`, `crosshair`, and the arrows that resize (`col-resize`, `ew-resize`...). `move` is `grab`, `cell` is `crosshair`, and any other name (`not-allowed`, `help`, `wait`...) is the arrow |
-| `touch-action` | `none`, `pan-x`, `pan-y`: what a finger can scroll. See [Fingers](../../guide/dom/nodes-and-events.md#fingers) |
-| `caret-color` | the caret of a text field |
+| `cursor` | `default`, `pointer`, `text`, `none`, `grab`, `grabbing`, `crosshair`, and the resize arrows (`col-resize`, `ew-resize`...). `move` shows `grab`, `cell` shows `crosshair`, and any other name (`not-allowed`, `help`, `wait`...) shows the arrow |
+| `touch-action` | `none`, `pan-x`, `pan-y`: the directions a finger can scroll. See [Fingers](../../guide/dom/nodes-and-events.md#fingers) |
+| `caret-color` | the color of the caret in a text field |
 | `app-region` | `drag` moves the window, `no-drag` doesn't. For a window [without title bar](../../guide/graphics/window.md) |
 
 ## Without effect
@@ -86,12 +86,12 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 |---|---|
 | `transform`, `translate`, `rotate`, `scale` | `left` and `top`, with a `position` |
 | `transition`, `animation` | `requestAnimationFrame()` and `element.style`: see [Animating](../../guide/dom/performance.md#animating) |
-| `z-index`, `order` | the order of the document: what comes last is above |
+| `z-index`, `order` | the document order: later elements are drawn above |
 | `grid`, `float`, tables | flexbox |
 | `filter`, `mix-blend-mode`, `mask`, `clip-path` | a `<canvas>` |
 | `pointer-events` | a test in the listener: the element still gets the mouse |
 | `content` | an element: `::before` and `::after` have no box |
 | `list-style` | a text in the item |
-| `user-select`, `appearance`, `accent-color`, `resize` | the controls look as their CSS says |
+| `user-select`, `appearance`, `accent-color`, `resize` | style the controls with other CSS properties |
 | `text-indent`, `word-break`, `hyphens`, `tab-size`, `writing-mode`, `font-variant`, `font-feature-settings` | |
 | `will-change`, `isolation`, `zoom`, `scroll-behavior`, `scroll-snap-type` | |

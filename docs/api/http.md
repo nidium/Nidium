@@ -8,7 +8,7 @@ group: Network
 
 Makes HTTP requests.
 
-For the API of the web, use [`fetch()`](globals.md#fetch), which is built on `HTTP`: a promise of a [`Response`](response.md), [`Headers`](headers.md), an `AbortSignal`. `HTTP` has what `fetch()` doesn't: events while the response comes (`headers`, `progress`), a body converted from its `Content-Type` (JSON parsed, an image as an `Image`), and a server whose certificate isn't valid (`rejectUnauthorized: false`, for tests).
+If you want the standard web API, use [`fetch()`](globals.md#fetch), which is built on `HTTP`. Use `HTTP` when you need what `fetch()` doesn't have: events while the response arrives (`headers`, `progress`), a body converted according to its `Content-Type` (parsed JSON, an `Image` for an image), and servers without a valid certificate (`rejectUnauthorized: false`, for tests).
 
 ```js
 const http = new HTTP("https://example.org/api/notes");
@@ -25,7 +25,7 @@ http.request({
 });
 ```
 
-With a callback, the request is sent at once:
+With a callback, the request is sent immediately:
 
 ```js
 new HTTP("https://example.org/", (event) => {
@@ -41,7 +41,7 @@ new HTTP("https://example.org/", (event) => {
 new HTTP(url: string, options?: HTTPOptions, callback?: (event: HTTPResponse | HTTPError) => void)
 
 interface HTTPOptions {
-  /** `GET` by default, `POST` when there is a body. Another method than the ones of HTTP throws */
+  /** `GET` by default, `POST` when there is a body. Throws for an unknown method */
   method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD" | "OPTIONS"
   /** One that can't be a header throws. `null` and `undefined` are skipped */
   headers?: Record<string, string | null | undefined>
@@ -64,11 +64,11 @@ interface HTTPOptions {
 }
 ```
 
-With a `callback` the request is sent at once, and the callback is given the `response` event or the `error` one. Otherwise, listen to them and call `request()`.
+With a `callback`, the request is sent immediately, and the callback receives the `response` or the `error` event. Otherwise, listen to these events and call `request()`.
 
-Throws when the URL isn't valid.
+Throws if the URL isn't valid.
 
-- `url`: The url to fetch
+- `url`: The URL to fetch
 
 ## Methods
 
@@ -80,9 +80,9 @@ request(options?: HTTPOptions, callback?: (event: HTTPResponse | HTTPError) => v
 
 Sends a request.
 
-Once it's finished (from the `response` or the `error` listener on), it can be called again: the connection is used again when it can be. Each request starts from the URL of the constructor and the options it's given.
+You can call it again once the request is finished, starting from the `response` or `error` listener. The connection is reused when possible. Each request starts from the constructor's URL and the options you pass.
 
-Throws while a request is running, and for an option that can't be sent.
+Throws while a request is running, or if an option can't be sent.
 
 ### stop()
 
@@ -90,9 +90,7 @@ Throws while a request is running, and for an option that can't be sent.
 stop(): HTTP
 ```
 
-Stop a pending request, and close the connection.
-
- No event is fired.
+Stops a pending request and closes the connection. No event is fired.
 
 ```js
 var h = new HTTP("http://www.example.com");
@@ -112,7 +110,7 @@ setImmediate(function() {
 get(url: string, callback: (error?: HTTPError, response?: HTTPResponse) => void): void
 ```
 
-A GET request in one call.
+Sends a GET request in one call.
 
 ```js
 HTTP.get("https://example.com/", (error, response) => {
@@ -120,7 +118,7 @@ HTTP.get("https://example.com/", (error, response) => {
 });
 ```
 
-The callback receives `(undefined, event)` on success, with the `response` event, and `(event, null)` on failure, with the `error` event.
+On success, the callback receives `(undefined, event)`, where `event` is the `response` event. On failure, it receives `(event, null)`, where `event` is the `error` event.
 
 ## Events
 
@@ -135,7 +133,7 @@ interface HTTPError {
 }
 ```
 
-Event called if an error occurs.
+Fired when an error occurs.
 
 The error codes: 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or closed before the end of the response), 4 socket error, 6 too many redirections, 7 invalid certificate.
 
@@ -159,7 +157,7 @@ addEventListener("headers", (event: {
 }) => void)
 ```
 
-Event called when all the headers has been received.
+Fired when all the headers have been received.
 
 ```js
 var h = new HTTP("http://www.example.com");
@@ -175,7 +173,7 @@ h.request();
 
 ```ts
 addEventListener("progress", (event: {
-  /** Total bytes (retrieved from the content-length or if no content-length is providen 0) */
+  /** Total bytes, from the Content-Length header, or 0 without it */
   total: number
   /** Number of bytes read so far */
   read: number
@@ -189,7 +187,7 @@ addEventListener("progress", (event: {
 }) => void)
 ```
 
-Event called whenever new data is received (after the headers).
+Fired each time data is received, after the headers.
 
 ### response
 
@@ -214,15 +212,15 @@ interface HTTPResponse {
 }
 ```
 
-Event called when all the data has been read.
+Fired when the whole response has been read.
 
-A status of 404 or 500 is a response, not an error. Interim responses (100, 103) and the redirections that are followed aren't given.
+A status of 404 or 500 is a response, not an error. The event isn't fired for interim responses (100, 103) or for the redirections that are followed.
 
 `event.data` and `event.type` depend on the `Content-Type` of the response:
 * `text/*`, `application/javascript`, XML: event.type='string' and event.data is the text, read as UTF-8 unless the charset is `iso-8859-1`.
-* `application/json` (and `+json`) and valid data: event.type='json' and event.data is the parsed javascript value.
+* `application/json` (and `+json`) and valid data: event.type='json' and event.data is the parsed JavaScript value.
 * `application/json` and invalid data: event.type='string' and event.data is the original string.
 * `image/jpeg`, `image/png`, `image/webp`, `image/gif`: event.type='image' and event.data is set to an Image object.
-* anything else, or no `Content-Type`: event.type='binary' and event.data is set to an ArrayBuffer object.
-* no body: both are `null`.
-* with `raw: true`: event.type='binary' and event.data is an ArrayBuffer, whatever the `Content-Type`.
+* Anything else, or no `Content-Type`: event.type='binary' and event.data is set to an ArrayBuffer object.
+* No body: both are `null`.
+* With `raw: true`: event.type='binary' and event.data is an ArrayBuffer, whatever the `Content-Type`.

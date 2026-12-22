@@ -1,13 +1,12 @@
 ---
 title: CSSStyleSheet
-description: "A stylesheet: the one of a <style> or a <link> (their sheet), or one a script makes."
+description: "A stylesheet: the sheet of a <style> or a <link>, or a sheet created by a script."
 classes: CSSStyleSheet StyleSheet StyleSheetList MediaList
 ---
 
 # CSSStyleSheet
 
-A stylesheet: the one of a `<style>` or a `<link>` (their `sheet`), or one a script makes. Its text is given to
-nidium as it is, which parses it once and styles with it.
+A stylesheet: the `sheet` of a `<style>` or a `<link>`, or a sheet created by a script. nidium parses its text once and styles the document with it.
 
 ```js
 const theme = new CSSStyleSheet();
@@ -15,8 +14,8 @@ theme.replaceSync(":root { --accent: #3fbdb9; }");
 document.adoptedStyleSheets = [theme];
 ```
 
-A sheet is its text: there are no rule objects (`cssRules`, `insertRule()`, `CSSStyleRule`...). To change the
-styles of an application, change the text of a `<style>`, replace a sheet made by a script, or better, change
+There are no rule objects (`cssRules`, `insertRule()`, `CSSStyleRule`...), only the text of the sheet. To change the
+styles of an application, change the text of a `<style>`, replace a sheet created by a script, or better, change
 classes and [`element.style`](cssstyledeclaration.md), which cost much less.
 
 ## Constructor
@@ -27,8 +26,7 @@ classes and [`element.style`](cssstyledeclaration.md), which cost much less.
 new CSSStyleSheet(options?: { media?: string, disabled?: boolean, baseURL?: string })
 ```
 
-Makes an empty one, for [`document.adoptedStyleSheets`](document.md#adoptedstylesheets). `baseURL` is what the
-`url()` of its text are relative to. Such a sheet imports nothing: its `@import` rules are ignored.
+Creates an empty sheet, for [`document.adoptedStyleSheets`](document.md#adoptedstylesheets). Each `url()` in its text is relative to `baseURL`. Such a sheet can't import others: its `@import` rules are ignored.
 
 ## The text
 
@@ -39,7 +37,7 @@ replaceSync(text: string): void
 replace(text: string): Promise<CSSStyleSheet>
 ```
 
-Replaces everything it has. Only for a sheet made by a script: on any other it throws a `NotAllowedError`. The sheet of a `<style>` follows the text of its element.
+Replaces the whole text of the sheet. This only works on a sheet created by a script; any other sheet throws a `NotAllowedError`. The sheet of a `<style>` follows the text of its element.
 
 ## The sheet
 
@@ -49,7 +47,7 @@ Replaces everything it has. Only for a sheet made by a script: on any other it t
 disabled: boolean
 ```
 
-Its rules don't apply.
+True if the rules of the sheet don't apply.
 
 ### media
 
@@ -57,8 +55,8 @@ Its rules don't apply.
 media: MediaList
 ```
 
-The media queries it's for, as a text: `sheet.media.mediaText`. Setting it (or the `media` attribute of the
-element) changes when the sheet applies.
+The media queries of the sheet, available as text in `sheet.media.mediaText`. Setting it (or the `media` attribute of
+the element) changes when the sheet applies.
 
 ### href
 
@@ -71,9 +69,8 @@ readonly parentStyleSheet: null
 readonly ownerRule: null
 ```
 
-Where it comes from: its URL and its element. A sheet that is imported (`@import`) is a part of the one that imports it, not a sheet of its own.
+The origin of the sheet: its URL and its element. An imported sheet (`@import`) is part of the sheet that imports it, not a separate one.
 
 ## StyleSheetList
 
-[`document.styleSheets`](document.md#stylesheets): the sheets of the `<style>` and `<link>` of the document, in
-their order, read by their index, with `length` and `item()`.
+The type of [`document.styleSheets`](document.md#stylesheets): the sheets of the `<style>` and `<link>` elements, in document order. Read them by index, or with `length` and `item()`.

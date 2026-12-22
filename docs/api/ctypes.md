@@ -15,13 +15,13 @@ const add = lib.declare("add", ctypes.default_abi, ctypes.int, ctypes.int, ctype
 add(2, 3);      // 5
 ```
 
-[Write native code](../guide/native/write-native-code.md) explains how to use it. It's a global of the main context and
-of the audio thread, not of a [`Thread`](thread.md), and there is none on iOS (nothing loads a library there: link a
-[native module](../guide/native/native-modules.md) into the application instead).
+[Write native code](../guide/native/write-native-code.md) explains how to use it. It's a global of the main context
+and of the audio thread. It isn't available in a [`Thread`](thread.md), or on iOS (an application can't load a
+library there: link a [native module](../guide/native/native-modules.md) into the application instead).
 
 It's a part of js-ctypes, with the same names: functions whose arguments and result are numbers and pointers.
-Structures, callbacks, functions with a variable number of arguments and the ABIs of Windows aren't there; a
-native module does what they did.
+Structures, callbacks, functions with a variable number of arguments and the Windows ABIs aren't supported: use a
+native module instead.
 
 ## Libraries
 
@@ -31,9 +31,9 @@ native module does what they did.
 open(path: string): Library
 ```
 
-Opens a shared library. Throws when it can't, with what the system says.
+Opens a shared library. If it can't, it throws an error with the system's message.
 
-- `path`: A whole path, or the name of a library of the system. A relative path starts from the directory nidium was started from, not from the one of the application
+- `path`: A full path, or the name of a system library. A relative path starts from the directory nidium was started from, not from the application's directory
 
 ### declare()
 
@@ -41,12 +41,12 @@ Opens a shared library. Throws when it can't, with what the system says.
 declare(name: string, abi: ABI, returnType: CType, ...argTypes: CType[]): Function
 ```
 
-A function of a library, called as any other. It's a method of what `open()` gives. Throws when the library has
-nothing of that name. A wrong declaration crashes the process.
+Returns a function of the library, which you call like any other. It's a method of the library `open()` returns.
+Throws when the library has no function with that name. A wrong declaration crashes the process.
 
 - `abi`: `ctypes.default_abi`
-- `returnType`: What it returns, `ctypes.void_t` for nothing
-- `argTypes`: Its arguments
+- `returnType`: The type it returns, `ctypes.void_t` for nothing
+- `argTypes`: The types of its arguments
 
 ### close()
 
@@ -54,8 +54,8 @@ nothing of that name. A wrong declaration crashes the process.
 close(): void
 ```
 
-Closes a library. The functions that came from it throw when they are called. There is no need to close one that
-is used until the end: a function keeps its library open as long as it exists.
+Closes a library. Its functions then throw when you call them. You don't need to close a library that you use until
+the end: a function keeps its library open as long as it exists.
 
 ### default_abi
 
@@ -63,7 +63,7 @@ is used until the end: a function keeps its library open as long as it exists.
 readonly default_abi: ABI
 ```
 
-How a function is called: the way of C.
+The calling convention of C.
 
 ## Types
 
@@ -73,7 +73,7 @@ How a function is called: the way of C.
 readonly int: CType
 ```
 
-Each type of C is a property of `ctypes`:
+Each C type is a property of `ctypes`:
 
 | Types | Values |
 |---|---|
@@ -84,8 +84,8 @@ Each type of C is a property of `ctypes`:
 | `void_t` | nothing: the result of a function |
 | `voidptr_t` | any pointer |
 
-A number that doesn't fit its type wraps, as a cast of C does. `CType` and `CData` are the classes of the types and
-of the pointers.
+A number that doesn't fit its type wraps, like a C cast. `CType` and `CData` are the classes of the types and of
+the pointers.
 
 ### ptr
 
@@ -93,10 +93,10 @@ of the pointers.
 readonly ptr: CType
 ```
 
-The pointer to a type: `ctypes.char.ptr` is `char *`. What can be given for a pointer: a pointer a function
-returned, `null`, a typed array, an `ArrayBuffer` or a `DataView` (the address of its bytes: the function reads and
-writes them in place), and a string for a pointer to `char` (its UTF-8 text with a zero after it, which only lasts
-for the call).
+The pointer to a type: `ctypes.char.ptr` is `char *`. For a pointer, you can pass a pointer returned by a function,
+`null`, a typed array, an `ArrayBuffer` or a `DataView` (the address of its bytes: the function reads and writes
+them in place), and a string for a pointer to `char` (its UTF-8 text with a zero after it, which only lasts for the
+call).
 
 ### array()
 
@@ -104,9 +104,10 @@ for the call).
 array(length: number): CType
 ```
 
-The array of a type: `new (ctypes.int32_t.array(16))()` is an `Int32Array` of 16 elements, which also has
-`address()`, the pointer to its first element. There are arrays of `bool`, of the integers of up to 32 bits, of `float`
-and of `double`. For 64-bit integers, use a `BigInt64Array`; an array of pointers can't be made.
+Returns the array type for a type: `new (ctypes.int32_t.array(16))()` is an `Int32Array` of 16 elements, which also
+has an `address()` method that returns the pointer to its first element. There are arrays of `bool`, of the
+integers of up to 32 bits, of `float` and of `double`. For 64-bit integers, use a `BigInt64Array`; an array of
+pointers can't be made.
 
 ### size
 
@@ -115,11 +116,11 @@ readonly size: number
 readonly name: string
 ```
 
-Its size in bytes (undefined for `void_t`), and its name in `ctypes`: `"int"`, `"char.ptr"`. `toString()` gives `type <name>`.
+The size of the type in bytes (undefined for `void_t`), and its name in `ctypes`: `"int"`, `"char.ptr"`. `toString()` returns `type <name>`.
 
 ## Pointers
 
-A pointer a function returns is an object, given back to a function as it is.
+A pointer returned by a function is an object. You can pass it to other functions as it is.
 
 ### isNull()
 
@@ -135,4 +136,4 @@ True for a null pointer.
 readString(): string
 ```
 
-The text it points to, up to its first zero, read as UTF-8.
+Returns the text it points to, up to its first zero, read as UTF-8.

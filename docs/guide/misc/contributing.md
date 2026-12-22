@@ -5,24 +5,25 @@ description: "Contributing to nidium"
 
 # Contributing
 
->Warning: **nidium** is currently under heavy development and we are looking for contributors to join our efforts. The main goal of nidium is to enable developers to build cross platform applications with JavaScript.
+>Warning: nidium is under heavy development. Its goal is to let developers build cross-platform applications with JavaScript, and contributions are welcome.
 
-Depending on your skills, you can help in several areas:
+There are several ways to help:
 
-- If you know **C/C++** by porting nidium to a new platform, fixing bugs or, adding new features.
-- If you know **JavaScript** help us to improve the [DOM](https://github.com/nidium/Nidium/tree/master/src/Embed/dom) for supporting more well-known JavaScript libraries. You can also build awesome applications or libraries unleashing the power of nidium.
-- If you know **Python** you can contribute to our build & documentation system
--  Review & improve our [documentation](https://github.com/nidium/Nidium/tree/master/docs)
-- Test nidium on your computer/devices and report bugs.
-- Spread the word about nidium : social network, blog, etc.
+- With **C/C++**: port nidium to a new platform, fix bugs or add features.
+- With **JavaScript**: improve the [DOM](https://github.com/nidium/Nidium/tree/master/src/Embed/dom) so that it supports more of the well-known JavaScript libraries, or build applications and libraries for nidium.
+- With **Python**: work on the build and documentation tools.
+- Review and improve the [documentation](https://github.com/nidium/Nidium/tree/master/docs).
+- Test nidium on your computer and devices, and report bugs.
+- Tell others about nidium, on social networks or on a blog.
 
-If you are interested in contributing to nidium, open an issue on [GitHub](https://github.com/nidium/Nidium/issues) so we can help you and give you insights.
+If you want to contribute, open an issue on [GitHub](https://github.com/nidium/Nidium/issues) so that we can help you get started.
 
 ## Overview of nidium projects
 
-- **nidium** : It enables you to build graphical software with JavaScript. It exposes various API including Canvas, WebGL, Audio, Timers, Sockets, Threading, Files, ...
-- **libnidiumcore**: A library for V8 embedders with all the core features of nidium (Timers, Sockets, Threading, Files)
-- **libapenetwork**: A fast cross-platform async network library. This library is used as the main event loop of nidium.
+- **nidium**: Runs graphical applications written in JavaScript. Its APIs include Canvas, WebGL, Audio, Timers, Sockets, Threading, Files...
+- **libnidiumcore**: A library for V8 embedders with all of nidium's core features (Timers, Sockets, Threading,
+  Files)
+- **libapenetwork**: A fast cross-platform async network library. nidium uses it as its main event loop.
 
 ## Building nidium
 
@@ -38,11 +39,11 @@ $ cmake --build --preset debug
 $ ./bin-debug/nidium.app/Contents/MacOS/nidium
 ```
 
-The main presets :
+The main presets:
 
-- `release` : Optimized build, the executables are in `bin/`.
-- `debug` : Build nidium (and V8, with the checks of its API) in debug mode, the executables are in `bin-debug/`. When developing nidium, you should always use this preset as it will help you to catch errors sooner.
-> Note : debug builds result in increased binary size and reduced performance.
+- `release`: Optimized build. The executables are in `bin/`.
+- `debug`: Builds nidium (and V8, with its API checks) in debug mode. The executables are in `bin-debug/`. Always use this preset when you work on nidium: it helps you catch errors sooner.
+> Note: debug builds are bigger and slower.
 
 To run the tests:
 
@@ -51,16 +52,16 @@ $ cd bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml
 $ tests/dom/run.sh interact      # the DOM, from the root: see tests/dom/README.md
 ```
 
-The network tests need the server of `tests/tests-server` (see its README).
+The network tests need the server in `tests/tests-server` (see its README).
 
-The other presets (`server`, `sanitize`, `sanitize-frontend`, `ios-sim`, `ios`) are listed in the `README.md` of the repository.
+The other presets (`server`, `sanitize`, `sanitize-frontend`, `ios-sim`, `ios`) are listed in the repository's `README.md`.
 
 
-The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful ones are:
+You can pass options to the build (`cmake --preset debug -DNIDIUM_ASAN=ON`). The most useful options are:
 
-- `NIDIUM_ASAN` : Enable clang address sanitizer.
-- `NIDIUM_UNIT_TESTS` : Build the C++ unit-tests.
-- `NIDIUM_EMBED` : Package the JavaScript files of `src/Embed/` in the executable.
+- `NIDIUM_ASAN`: Enables clang's address sanitizer.
+- `NIDIUM_UNIT_TESTS`: Builds the C++ unit tests.
+- `NIDIUM_EMBED`: Packs the JavaScript files of `src/Embed/` into the executable.
 
 ## nidium directory structure
 <table>
@@ -78,11 +79,11 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>docs/</code></td>
-         <td>This documentation, in markdown: the guides and the reference of the JavaScript API (<code>tools/check_docs.py</code> checks that the reference and the engine agree)</td>
+         <td>This documentation, in markdown: the guides and the JavaScript API reference (<code>tools/check_docs.py</code> checks that the reference and the engine agree)</td>
     </tr>
     <tr>
           <td><code>cmake/</code></td>
-         <td>The third-party libraries and their versions (<code>Dependencies.cmake</code>), and the build files of the ones that are built with our own. The build files of nidium are <code>CMakeLists.txt</code> and <code>src/CMakeLists.txt</code>.</td>
+         <td>The third-party libraries and their versions (<code>Dependencies.cmake</code>), and build files for those that are built with ours. nidium's own build files are <code>CMakeLists.txt</code> and <code>src/CMakeLists.txt</code>.</td>
     </tr>
     <tr>
           <td><code>patch/</code></td>
@@ -90,19 +91,19 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>resources/</code></td>
-         <td>Icons, OS-specific resources.</td>
+         <td>Icons and OS-specific resources.</td>
     </tr>
 <tr>
         <td><code>src</code></td>
-        <td><b>Nidium source code</b></td>
+        <td><b>nidium source code</b></td>
     </tr>
     <tr>
           <td><code>src/AV/</code></td>
-         <td>Audio & Video framework</td>
+         <td>Audio and video framework</td>
     </tr>
     <tr>
           <td><code>src/Binding/</code></td>
-         <td>JavaScript Bindings</td>
+         <td>JavaScript bindings</td>
     </tr>
     <tr>
           <td><code>src/Core/</code></td>
@@ -114,28 +115,28 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>src/Frontend/</code></td>
-         <td>Code related to the applications (NML, Context, Application entrypoint for each OS)</td>
+         <td>Application code (NML, Context, application entry point for each OS)</td>
     </tr>
     <tr>
           <td><code>src/Graphics/</code></td>
-         <td>What draws: canvases (2D, WebGL, WebGPU), images, text, the display tree, Skia on Metal (macOS) or OpenGL</td>
+         <td>Drawing code: canvases (2D, WebGL, WebGPU), images, text, the display tree, Skia on Metal (macOS) or OpenGL</td>
     </tr>
      <tr>
           <td><code>src/IO/</code></td>
-         <td>Input/Output related code (File, Stream)</td>
+         <td>Input/output code (File, Stream)</td>
     </tr>
     <tr>
           <td><code>src/Interface/</code></td>
-         <td>Specific implementation for each OS : 
+         <td>Specific implementation for each OS:
          <ul>
-             <li>System :  System directories, Notifications, Language.</li>
-             <li>Interface : Window creation/interaction, Menu, File picker, Input handler</li>
+             <li>System: System directories, Notifications, Language.</li>
+             <li>Interface: Window creation and interaction, Menu, File picker, Input handler</li>
              </ul>
         </td>
     </tr>
     <tr>
           <td><code>src/Net/</code></td>
-         <td>Implementation of HTTP and WebSocket protocol (client & server) </td>
+         <td>Implementation of the HTTP and WebSocket protocols (client and server)</td>
     </tr>
     <tr>
           <td><code>src/libapenetwork/</code></td>
@@ -143,7 +144,7 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>tests/</code></td>
-         <td><b>Nidium unit-tests</b></td>
+         <td><b>nidium unit tests</b></td>
     </tr>
     <tr>
           <td><code>tests/gunittest/</code></td>
@@ -151,12 +152,12 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>tests/jsunittest/</code></td>
-         <td>JavaScript unit-tests for nidium bindings.</td>
+         <td>JavaScript unit tests for the nidium bindings.</td>
     </tr>
      <tr>
           <td><code>tests/tests-server/</code></td>
          <td>HTTP server used for network tests (Socket, HTTP, WebSocket). 
-         There is no public server anymore, run your own : check the <a href="https://github.com/nidium/Nidium/blob/master/tests/tests-server/README.md">README.md</a> file in the directory.</td>
+         There is no public server, so run your own: see the <a href="https://github.com/nidium/Nidium/blob/master/tests/tests-server/README.md">README.md</a> file in the directory.</td>
     </tr>
      <tr>
           <td><code>third-party/</code></td>
@@ -164,50 +165,51 @@ The build accepts various options (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
      <tr>
           <td><code>tools/</code></td>
-         <td>Nidium Installer for each platform & various tools</td>
+         <td>nidium installer for each platform, and various tools</td>
     </tr>
 </table>
 
 ## Coding practices
 
-- Nidium uses `C++20`, general usage of the standard library is allowed but :
-    - Don't use C++ stream.
+- nidium uses `C++20`. You can use the standard library, with one exception:
+    - Don't use C++ streams.
 - In C++ code, use `nullptr` for pointers. In C code, use `NULL`.
 - Forward-declare classes in your header files instead of including them whenever possible.
-- Don't put an else right after a return. Delete the else, it's unnecessary and increases indentation level.
-- For logging use [nidium logging system](../internals/logging.md).
-- For JavaScript binding use [ClassMapper](../internals/classmapper.md).
-- Rooting of JavaScript object/value can be tricky, make sure to read our [rooting guide](../internals/rooting.md).
-- If you are adding a new feature, make sure to add unit-tests and documentation to your code.
+- Don't put an `else` right after a return: it's unnecessary and adds a level of indentation.
+- For logging, use the [nidium logging system](../internals/logging.md).
+- For JavaScript bindings, use [ClassMapper](../internals/classmapper.md).
+- Rooting JavaScript objects and values can be tricky: read the [rooting guide](../internals/rooting.md) first.
+- If you add a new feature, add unit tests and documentation too.
 
 ## Coding Style
 
-In general, follow the style of the surrounding code, and adhere to the following style guide.
-Code will be read often, so structured, and readable code is welcome, as well as sensible naming of variables, classes, functions etc.
+Follow the style of the surrounding code, and the rules below. Code is read often, so keep it structured and
+readable, and choose sensible names for variables, classes and functions.
 
 - No tabs. No whitespace at the end of a line.
-- Indentation is 4 spaces
+- Indentation is 4 spaces.
 - Unix-style linebreaks (`\n`), not Windows-style (`\r\n`).
-- 80 characters or less
-- Use K&R style for control structure, class and function declaration.
-- Pointer star go with the variable name not the type `Foo *foo = new Foo();`
-- Use camelCase for variables, methods and functions :
+- Lines are 80 characters or less.
+- Use K&R style for control structures, and for class and function declarations.
+- The pointer star goes with the variable name, not the type: `Foo *foo = new Foo();`
+- Use camelCase for variables, methods and functions:
     - `int myFunction();`
     - `ClassName::methodName();`
     - `int myVar = 0;`
-- Use CamelCase for classes, member variable, static method, namespace
+- Use CamelCase for classes, member variables, static methods and namespaces:
     - `ClassName::StaticMethod`
     - `namespace Nidium`
-- Use uppercase for macros or define (e.g `MY_MACRO`). You can use lowercase for function like macro (e.g `ndm_log()`)
-- Prefixes : 
-    - `g_`=global `g_Global`
-    - `m_`=member (variable) `m_VariableName`
-    - `k` Used for constant inside enum e.g. `enum HTTPMethod { kHTTPMethod_get }`
-- Namespace : nidium uses one namespace per directory in `src/`
-    - `using` statements are not allowed in header files (We don't want to pollute the global scope of compilation units that use the header file.)
-    - Don't indent code inside namespace
+- Use uppercase for macros and defines (e.g. `MY_MACRO`). You can use lowercase for function-like macros (e.g.
+  `ndm_log()`).
+- Prefixes:
+    - `g_` for globals: `g_Global`
+    - `m_` for member variables: `m_VariableName`
+    - `k` for constants inside an enum: `enum HTTPMethod { kHTTPMethod_get }`
+- Namespaces: nidium uses one namespace per directory in `src/`.
+    - `using` statements are not allowed in header files, because they would pollute the global scope of the files that include them.
+    - Don't indent code inside a namespace.
 
-**Control structure style : **
+**Control structure style:**
 ```
 if (...) {
 } else if (...) {
@@ -273,11 +275,11 @@ private:
 
 } // namespace Nidium
 ```
-**License block :**
+**License block:**
 
 The MIT license block goes at the top of each new file.
 
-For C/C++/JavaScript :
+For C/C++/JavaScript:
 ```
 /*
    Copyright 2026 Malloc SAS. All rights reserved.
@@ -286,7 +288,7 @@ For C/C++/JavaScript :
 */
 ```
 
-For Python and Bash : 
+For Python and Bash:
 ```
 # Copyright 2026 Malloc SAS. All rights reserved.
 # Use of this source code is governed by a MIT license

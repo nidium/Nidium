@@ -8,7 +8,7 @@ group: Style and display
 
 A node of a `DisplayTree`: an element, which has a style and children, or a text.
 
-A node keeps what it's in and what it has alive.
+As long as you hold a node, its parents and children aren't collected.
 
 ## Constructor
 
@@ -18,10 +18,10 @@ A node keeps what it's in and what it has alive.
 new DisplayNode(text?: string, data?: any)
 ```
 
-Creates an element, or a text when a string is given.
+Creates an element, or a text if you pass a string.
 
-- `text`: The text of a text node. Nothing for an element
-- `data`: What the node stands for, for who makes it
+- `text`: The text of a text node. Leave it out for an element
+- `data`: Any value you want to attach to the node
 
 ## Properties
 
@@ -31,7 +31,7 @@ Creates an element, or a text when a string is given.
 className: string
 ```
 
-The classes of an element its tree styles. Only set.
+The classes of an element styled by its tree. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -41,7 +41,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 data: any
 ```
 
-What the node stands for, for who makes it.
+Any value you want to attach to the node.
 
 ### firstChild
 
@@ -49,7 +49,7 @@ What the node stands for, for who makes it.
 readonly firstChild: DisplayNode | null
 ```
 
-Its first child, or null.
+The first child, or null.
 
 ### hasCanvas
 
@@ -57,7 +57,7 @@ Its first child, or null.
 readonly hasCanvas: boolean
 ```
 
-True for an element that has a box of its own.
+True for an element that has its own box.
 
 ### id
 
@@ -65,7 +65,7 @@ True for an element that has a box of its own.
 id: string
 ```
 
-The id of an element its tree styles. Only set.
+The id of an element styled by its tree. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -75,7 +75,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 readonly isSpan: boolean
 ```
 
-True for an inline element that is a part of the text of the box it's in: it has no canvas.
+True for an inline element that is part of the text of the box around it: it has no canvas.
 
 ### isStyled
 
@@ -83,7 +83,7 @@ True for an inline element that is a part of the text of the box it's in: it has
 readonly isStyled: boolean
 ```
 
-True for an element its tree styles.
+True for an element styled by its tree.
 
 ### isText
 
@@ -99,7 +99,7 @@ True for a text.
 readonly lastChild: DisplayNode | null
 ```
 
-Its last child, or null.
+The last child, or null.
 
 ### leaf
 
@@ -107,7 +107,7 @@ Its last child, or null.
 leaf: boolean
 ```
 
-True for an element that isn't made of what it has: its children aren't displayed. Only set.
+Set it to true to keep the children of an element from being displayed. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -117,7 +117,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 lineBreak: boolean
 ```
 
-True for an element that ends a line of the text it's in, and displays nothing else.
+True for an element that ends a line of the text around it, and displays nothing else.
 
 ### namespace
 
@@ -125,7 +125,7 @@ True for an element that ends a line of the text it's in, and displays nothing e
 namespace: string
 ```
 
-The namespace of an element its tree styles, when it isn't the one it was created with. Only set.
+The namespace of an element styled by its tree, if it isn't the one it was created with. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -135,7 +135,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 readonly nextSibling: DisplayNode | null
 ```
 
-The node after it, or null.
+The next node in the parent, or null.
 
 ### noBackground
 
@@ -143,7 +143,7 @@ The node after it, or null.
 noBackground: boolean
 ```
 
-True for an element whose background isn't painted. Only set.
+Set it to true to keep the background of an element from being painted. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -153,7 +153,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 readonly parent: DisplayNode | null
 ```
 
-The element it's in, or null.
+The parent element, or null.
 
 ### previousSibling
 
@@ -161,7 +161,7 @@ The element it's in, or null.
 readonly previousSibling: DisplayNode | null
 ```
 
-The node before it, or null.
+The previous node in the parent, or null.
 
 ### styleText
 
@@ -169,7 +169,7 @@ The node before it, or null.
 styleText: string
 ```
 
-What an element its tree styles declares itself, as a style attribute does. Only set.
+The declarations of an element styled by its tree, as in a style attribute. Write only.
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -179,7 +179,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 text: string | null
 ```
 
-The text of a text node, null for an element.
+The text of a text node, or null for an element.
 
 ## Methods
 
@@ -189,7 +189,7 @@ The text of a text node, null for an element.
 appendChild(node: DisplayNode): DisplayNode
 ```
 
-Puts a node at the end of this element. It's taken from where it was.
+Adds a node at the end of this element. The node is removed from its previous parent.
 
 ### closest()
 
@@ -197,9 +197,9 @@ Puts a node at the end of this element. It's taken from where it was.
 closest(selector: string): DisplayNode | null
 ```
 
-The closest element that matches a selector: this element, or the first of its parents that does. For an element its tree styles.
+Returns the closest element that matches a selector: this element, or the first of its parents that does. For an element styled by its tree.
 
-- `selector`: A selector of CSS, or a list of them. An error is thrown for what isn't one
+- `selector`: A CSS selector, or a list of selectors. An error is thrown if it's invalid
 - Returns: the element, or null
 
 ```js
@@ -215,11 +215,11 @@ See also: [`matches()`](#matches), [`DisplayTree.nodeAt()`](displaytree.md#nodea
 computed(property: string, pseudo?: string | null, displayed?: boolean): string
 ```
 
-The computed value of a property of an element its tree styles, as CSS writes it. Known once a frame styled the element.
+Returns the computed value of a property, as CSS writes it. For an element styled by its tree, once a frame has styled it.
 
-- `property`: The name of a property (a shorthand is written from what its longhands computed to)
-- `pseudo`: A pseudo-element of the element, by its name without colons (`before`, `after`, `placeholder`, `marker`, `selection`, `first-letter`, `first-line`, `backdrop`, `file-selector-button`): the value is then the one of that pseudo-element
-- `displayed`: True to get colors as they are painted: sRGB, as `rgb()` or `rgba()`, whatever they were written as (`oklch()`, `color(display-p3 ...)`). Default: `false`, the computed value as it is
+- `property`: The name of a property (the value of a shorthand is built from the computed values of its longhands)
+- `pseudo`: The name of a pseudo-element, without colons (`before`, `after`, `placeholder`, `marker`, `selection`, `first-letter`, `first-line`, `backdrop`, `file-selector-button`), to get its value instead of the element's
+- `displayed`: True to get colors as they are painted: in sRGB, as `rgb()` or `rgba()`, however they were written (`oklch()`, `color(display-p3 ...)`). Default: `false`, the computed value as it is
 - Returns: the value, or an empty string
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
@@ -239,9 +239,9 @@ getBounds(): {
 } | null
 ```
 
-Where the node is displayed, as of the last frame. For a span, what its text covers.
+Returns the area where the node is displayed, as of the last frame. For a span, it's the area its text covers.
 
-- Returns: its place in the window, or null when it isn't displayed
+- Returns: the area in the window, or null if the node isn't displayed
 
 ### getRuns()
 
@@ -249,11 +249,11 @@ Where the node is displayed, as of the last frame. For a span, what its text cov
 getRuns(): object[]
 ```
 
-The texts of the box of the node (what it has of text and inline elements between two blocks), as they were laid out at the last frame: for what looks at what is displayed (tests, tools).
+Returns the texts in the box of the node, as they were laid out at the last frame. Each one contains the text and inline elements between two blocks. Meant for code that inspects the display (tests, tools).
 
-Each one is an object: `left`, `top`, `width` and `height` (its canvas, in the window), `textLeft` and `textTop` (where its text starts, in the window), `textHeight` (the height of its lines), `lineCount`, `truncated` (it has more lines than it may show) and `placeholders` (where its inline boxes are in the text: left, top, width and height of each, one after the other).
+Each text is an object with `left`, `top`, `width` and `height` (its canvas, in the window), `textLeft` and `textTop` (the start of its text, in the window), `textHeight` (the height of its lines), `lineCount`, `truncated` (true if it has more lines than it may show) and `placeholders` (the position of its inline boxes in the text: left, top, width and height of each, one after the other).
 
-- Returns: one object per text, in the order of the document
+- Returns: one object per text, in document order
 
 ### insertBefore()
 
@@ -261,9 +261,9 @@ Each one is an object: `left`, `top`, `width` and `height` (its canvas, in the w
 insertBefore(node: DisplayNode, before?: DisplayNode): DisplayNode
 ```
 
-Puts a node in this element, before one of its children.
+Adds a node to this element, before one of its children.
 
-- `before`: A child of this element, or null for the end
+- `before`: A child of this element, or null to add the node at the end
 
 ### matches()
 
@@ -271,10 +271,10 @@ Puts a node in this element, before one of its children.
 matches(selector: string): boolean
 ```
 
-Whether the element matches a selector. Selectors are the ones the stylesheets of its tree are written with, and read the same things: the name, the `id`, the classes, the attributes and the states the element was told, and where it is in the tree. Nothing has to be styled or displayed first.
+Checks if the element matches a selector. It supports the same selectors as the stylesheets of its tree, and reads the same data: the name, the `id`, the classes, the attributes and states set on the element, and its position in the tree. The element doesn't have to be styled or displayed first.
 
-- `selector`: A selector of CSS, or a list of them. An error is thrown for what isn't one
-- Returns: false for a node no tree styles
+- `selector`: A CSS selector, or a list of selectors. An error is thrown if it's invalid
+- Returns: false for a node that isn't styled by a tree
 
 ```js
 var item = tree.createElement("item");
@@ -292,9 +292,9 @@ item.matches("list > item");          // false: it's nowhere yet
 querySelector(selector: string): DisplayNode | null
 ```
 
-The first element under this one that matches a selector, in the order of the tree. On `tree.root`: in the whole tree.
+Returns the first element under this one that matches a selector, in tree order. Call it on `tree.root` to search the whole tree.
 
-- `selector`: A selector of CSS, or a list of them. `:scope` is this element. An error is thrown for what isn't one
+- `selector`: A CSS selector, or a list of selectors. `:scope` is this element. An error is thrown if it's invalid
 - Returns: the element, or null
 
 ### querySelectorAll()
@@ -303,10 +303,10 @@ The first element under this one that matches a selector, in the order of the tr
 querySelectorAll(selector: string): DisplayNode[]
 ```
 
-Every element under this one that matches a selector, in the order of the tree.
+Returns every element under this one that matches a selector, in tree order.
 
-- `selector`: A selector of CSS, or a list of them. `:scope` is this element. An error is thrown for what isn't one
-- Returns: an array, which doesn't follow the tree
+- `selector`: A CSS selector, or a list of selectors. `:scope` is this element. An error is thrown if it's invalid
+- Returns: an array, which isn't updated when the tree changes
 
 ```js
 for (const row of tree.root.querySelectorAll(".row:not(.on)")) {
@@ -320,7 +320,7 @@ for (const row of tree.root.querySelectorAll(".row:not(.on)")) {
 remove(): void
 ```
 
-Takes the node out of what it's in.
+Removes the node from its parent.
 
 ### setAttribute()
 
@@ -328,10 +328,10 @@ Takes the node out of what it's in.
 setAttribute(name: string, value: string | null): void
 ```
 
-Tells an element its tree styles one of its attributes, for the selectors that read it.
+Sets an attribute of an element styled by its tree, for the selectors that read it.
 
 - `name`: The name of the attribute
-- `value`: Its value, or null when the element doesn't have it anymore
+- `value`: The value, or null to remove the attribute
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -341,10 +341,10 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 setState(name: string, on: boolean): void
 ```
 
-Tells an element its tree styles a state a pseudo-class asks for: 'hover', 'active', 'focus', 'checked', 'disabled'...
+Sets a state of an element styled by its tree, for the pseudo-class that matches it: 'hover', 'active', 'focus', 'checked', 'disabled'...
 
 - `name`: The name of the pseudo-class
-- `on`: Whether the element is in that state
+- `on`: True if the element is in that state
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
@@ -354,7 +354,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 setStyle(style: DisplayStyle | null): void
 ```
 
-Gives an element its style. Without one it isn't displayed, nor what it has.
+Sets the style of an element. Without a style, the element and its children aren't displayed.
 
 - `style`: The style, or null
 

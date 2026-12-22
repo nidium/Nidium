@@ -25,9 +25,9 @@ server.onmessage = (client, event) => {
 new WebSocketServer(url: string)
 ```
 
-Listens at once. Throws when it can't.
+Starts listening immediately. Throws if it can't.
 
-- `url`: `ws://` with the address and the port to listen on. Its path is ignored, and there is no TLS
+- `url`: `ws://` with the address and the port to listen on. The path is ignored, and TLS isn't supported
 
 ## Events
 
@@ -37,7 +37,7 @@ Listens at once. Throws when it can't.
 onopen = (client: WebSocketClientConnection) => void
 ```
 
-Function that is called when a client is connected.
+Called when a client connects.
 
 ### onmessage
 
@@ -45,7 +45,7 @@ Function that is called when a client is connected.
 onmessage = (client: WebSocketClientConnection, event: { data: string | ArrayBuffer }) => void
 ```
 
-Function that is called for each message of a client.
+Called for each message from a client.
 
 ### onclose
 
@@ -53,4 +53,4 @@ Function that is called for each message of a client.
 onclose = (client: WebSocketClientConnection) => void
 ```
 
-Function that is called when a client is gone.
+Called when a client disconnects.

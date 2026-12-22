@@ -1,12 +1,12 @@
 ---
 title: DB
-description: "Key/Value store backed by LevelDB"
+description: "A key/value store on disk, backed by LevelDB"
 group: Files and data
 ---
 
 # DB
 
-Key/Value store backed by LevelDB.
+A key/value store on disk, backed by LevelDB.
 
 ```js
 import DB from "DB";
@@ -23,9 +23,11 @@ console.log(db.get("foo"));
 new DB(location: string)
 ```
 
-Opens a database: a directory, made if it isn't there. Give it a location in `private://`, where an application keeps its data (in an application made with `nidium build`, `~/Library/Application Support/<its identifier>/`). A relative path is in the directory of the application, among its files: inside the bundle of a built application, which it must not change.
+Opens a database. It's a directory, created if it doesn't exist.
 
-> You cannot open more than once the same DB.
+Use a location in `private://`, where an application stores its data (`~/Library/Application Support/<its identifier>/` for an application made with `nidium build`). A relative path points to the application's directory, among its own files. In a built application, that's inside the bundle, which must not be modified.
+
+> You can't open the same database twice at the same time.
 
 ```js
 import DB from "DB";
@@ -42,9 +44,9 @@ console.log(db.get("foo"));
 close(): void
 ```
 
-Force the database to be closed
+Closes the database.
 
-> The `DB` instance will automatically be closed when the DB instance is GCed.
+> A database is also closed when its `DB` instance is garbage collected.
 
 ```js
 import DB from "DB";
@@ -55,11 +57,11 @@ db.close();
 try {
     db.get("foo");
 } catch (e) {
-    // Operation on a closed DB throws exception
+    // Using a closed database throws
     console.log(e);
 }
 
-// It's okay to re-use the same DB once it has been closed
+// Once closed, the same database can be opened again
 var otherInstance = new DB("private://mydb_close");
 ```
 
@@ -69,7 +71,7 @@ var otherInstance = new DB("private://mydb_close");
 delete(key: string): void
 ```
 
-Deletes a key from the DB.
+Deletes a key from the database.
 
 - `key`: The key to delete
 
@@ -90,7 +92,7 @@ console.log(db.get("foo"));
 drop(): void
 ```
 
-Drop the database (delete it).
+Closes the database and deletes it from disk.
 
 ```js
 import DB from "DB";
@@ -100,7 +102,7 @@ db.drop();
 try {
     db.get("foo");
 } catch (e) {
-    // Operation on a dropped DB throws exception
+    // Using a dropped database throws
     console.log(e);
 }
 ```
@@ -111,9 +113,9 @@ try {
 get(key: string): any
 ```
 
-A copy of the value of a key, or `undefined`.
+Returns a copy of the value of a key, or `undefined` if the key doesn't exist.
 
-- `key`: The key to get
+- `key`: The key to read
 
 ```js
 import DB from "DB";
@@ -128,21 +130,21 @@ console.log(db.get("foo"));
 set(key: string, value: any): void
 ```
 
-Stores a value: what `structuredClone()` can copy.
+Stores a copy of a value, which can be anything `structuredClone()` accepts.
 
 - `key`: The key to set
-- `value`: The value to set
+- `value`: The value to store
 
 ```js
 import DB from "DB";
 var db = new DB("private://mydb_set");
 db.set("foo", "bar");
 
-// You can store complex JS object too
+// Objects can be stored too
 db.set("foo", {"foo": "bar"});
 console.log(JSON.stringify(db.get("foo")));
 
 db.set("foo", function() { console.log("hello world") });
 var fn = db.get("foo");
-fn(); // Will print "hello world"
+fn(); // Prints "hello world"
 ```

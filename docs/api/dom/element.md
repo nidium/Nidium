@@ -1,11 +1,11 @@
 ---
 title: Element
-description: "An element of the document: its attributes, its classes, what is in it."
+description: "An element of the document, with its attributes, classes and content."
 ---
 
 # Element
 
-An element of the document: its attributes, its classes, what is in it. It's a [`Node`](node.md), and the elements of HTML are also an [`HTMLElement`](htmlelement.md).
+An element of the document, with its attributes, classes and content. It's a [`Node`](node.md), and HTML elements are also an [`HTMLElement`](htmlelement.md).
 
 ## Identity
 
@@ -15,7 +15,7 @@ An element of the document: its attributes, its classes, what is in it. It's a [
 readonly tagName: string
 ```
 
-Its name, in upper case in HTML: `"DIV"`.
+The tag name, in upper case for HTML elements: `"DIV"`.
 
 ### localName
 
@@ -25,7 +25,7 @@ readonly namespaceURI: string | null
 readonly prefix: string | null
 ```
 
-Its name in lower case, without prefix, and its namespace.
+The name in lower case, without prefix, and the namespace.
 
 ### id
 
@@ -33,7 +33,7 @@ Its name in lower case, without prefix, and its namespace.
 id: string
 ```
 
-Its `id` attribute.
+The `id` attribute.
 
 ### className
 
@@ -41,7 +41,7 @@ Its `id` attribute.
 className: string
 ```
 
-Its `class` attribute, as a text.
+The `class` attribute, as a string.
 
 ### classList
 
@@ -49,7 +49,7 @@ Its `class` attribute, as a text.
 readonly classList: DOMTokenList
 ```
 
-Its classes, one by one. See [`DOMTokenList`](domtokenlist.md).
+The list of classes. See [`DOMTokenList`](domtokenlist.md).
 
 ```js
 row.classList.toggle("selected", isSelected);
@@ -64,7 +64,7 @@ getAttribute(name: string): string | null
 getAttributeNS(namespace: string | null, localName: string): string | null
 ```
 
-The value of an attribute, or null when it isn't there.
+Returns the value of an attribute, or null if it isn't set.
 
 ### setAttribute()
 
@@ -82,7 +82,7 @@ removeAttribute(name: string): void
 removeAttributeNS(namespace: string | null, localName: string): void
 ```
 
-Removes an attribute. Nothing happens when it isn't there.
+Removes an attribute. Does nothing if it isn't set.
 
 ### toggleAttribute()
 
@@ -90,7 +90,7 @@ Removes an attribute. Nothing happens when it isn't there.
 toggleAttribute(name: string, force?: boolean): boolean
 ```
 
-Adds an attribute that isn't there, removes one that is. `force` says which of the two. Returns whether it's there afterwards.
+Adds the attribute if it's missing, removes it otherwise. `force` chooses: true adds, false removes. Returns true if the attribute is set afterwards.
 
 ### hasAttribute()
 
@@ -100,7 +100,7 @@ hasAttributeNS(namespace: string | null, localName: string): boolean
 hasAttributes(): boolean
 ```
 
-True when an attribute is there. `hasAttributes()` is for any of them.
+Returns true if the attribute is set. `hasAttributes()` returns true if the element has any attribute.
 
 ### getAttributeNames()
 
@@ -108,7 +108,7 @@ True when an attribute is there. `hasAttributes()` is for any of them.
 getAttributeNames(): string[]
 ```
 
-The names of its attributes.
+Returns the names of the attributes.
 
 ### attributes
 
@@ -116,7 +116,7 @@ The names of its attributes.
 readonly attributes: NamedNodeMap
 ```
 
-Its attributes as nodes ([`Attr`](nodelist.md#attr)). `getAttributeNames()` is cheaper.
+The attributes, as nodes ([`Attr`](nodelist.md#attr)). `getAttributeNames()` is cheaper.
 
 ### getAttributeNode()
 
@@ -128,7 +128,7 @@ setAttributeNodeNS(attribute: Attr): Attr | null
 removeAttributeNode(attribute: Attr): Attr
 ```
 
-The same with attribute nodes.
+The same functions, with attribute nodes.
 
 ## Its content
 
@@ -138,7 +138,7 @@ The same with attribute nodes.
 innerHTML: string
 ```
 
-What is in it, as markup. **It's read as XML**: tags are closed (`<br/>`), and attributes have a value, in quotes.
+The content of the element, as markup. **It's read as XML**: close every tag (`<br/>`), and give every attribute a value, in quotes.
 
 ```js
 list.innerHTML = '<li class="done">milk</li><li>bread &amp; butter</li>';
@@ -152,7 +152,7 @@ Markup that isn't well formed throws a `SyntaxError`. See [Markup](../../guide/d
 outerHTML: string
 ```
 
-The same with the element itself. Setting it replaces the element.
+The same, including the element itself. Setting it replaces the element.
 
 ### insertAdjacentHTML()
 
@@ -164,7 +164,7 @@ insertAdjacentText(position: InsertPosition, text: string): void
 type InsertPosition = "beforebegin" | "afterbegin" | "beforeend" | "afterend"
 ```
 
-Adds markup, an element or a text before or after the element, or at the start or the end of what it has.
+Adds markup, an element or a text before or after the element, or at the start or the end of its content.
 
 ### append()
 
@@ -173,7 +173,7 @@ append(...nodes: (Node | string)[]): void
 prepend(...nodes: (Node | string)[]): void
 ```
 
-Adds nodes at the end of its children, or at the start. A string becomes a text.
+Adds nodes after the last child, or before the first one. A string becomes a text node.
 
 ### replaceChildren()
 
@@ -181,7 +181,7 @@ Adds nodes at the end of its children, or at the start. A string becomes a text.
 replaceChildren(...nodes: (Node | string)[]): void
 ```
 
-Puts these nodes in the place of everything it has. Without argument, empties it.
+Replaces all the children with these nodes. Without arguments, removes them all.
 
 ### children
 
@@ -190,7 +190,7 @@ readonly children: HTMLCollection
 readonly childElementCount: number
 ```
 
-Its children that are elements, as a live list, and how many there are.
+The child elements, as a live list, and how many there are.
 
 ### firstElementChild
 
@@ -199,7 +199,7 @@ readonly firstElementChild: Element | null
 readonly lastElementChild: Element | null
 ```
 
-Its first and its last child that is an element, or null.
+The first and the last child element, or null.
 
 ## Its place
 
@@ -210,7 +210,7 @@ readonly nextElementSibling: Element | null
 readonly previousElementSibling: Element | null
 ```
 
-The elements next to it in its parent, or null.
+The next and the previous element in the same parent, or null.
 
 ### before()
 
@@ -219,7 +219,7 @@ before(...nodes: (Node | string)[]): void
 after(...nodes: (Node | string)[]): void
 ```
 
-Adds nodes just before it, or just after.
+Adds nodes just before the element, or just after it.
 
 ### replaceWith()
 
@@ -227,7 +227,7 @@ Adds nodes just before it, or just after.
 replaceWith(...nodes: (Node | string)[]): void
 ```
 
-Puts nodes in its place.
+Replaces the element with these nodes.
 
 ### remove()
 
@@ -235,7 +235,7 @@ Puts nodes in its place.
 remove(): void
 ```
 
-Takes it out of where it is.
+Removes the element from its parent.
 
 ## Selectors
 
@@ -246,7 +246,7 @@ querySelector(selectors: string): Element | null
 querySelectorAll(selectors: string): NodeList
 ```
 
-The first element in it that matches a [selector](selectors.md), or all of them.
+Returns the first descendant that matches a [selector](selectors.md), or all of them.
 
 ### matches()
 
@@ -254,7 +254,7 @@ The first element in it that matches a [selector](selectors.md), or all of them.
 matches(selectors: string): boolean
 ```
 
-True when the element matches a selector.
+Returns true if the element matches a selector.
 
 ### closest()
 
@@ -262,7 +262,7 @@ True when the element matches a selector.
 closest(selectors: string): Element | null
 ```
 
-The closest element that matches, from itself up to the root. Finds which row of a list was clicked:
+Returns the closest element that matches, from the element itself up to the root. For example, to find which row of a list was clicked:
 
 ```js
 list.addEventListener("click", (event) => {
@@ -279,11 +279,11 @@ getElementsByTagName(name: string): HTMLCollection
 getElementsByTagNameNS(namespace: string | null, localName: string): HTMLCollection
 ```
 
-The elements in it that have these classes, or this name, as live lists.
+Returns the descendants with these classes, or this tag name, as live lists.
 
 ## Size and scrolling
 
-The sizes are in points, and are the ones of the last layout: what was just added has its size at the next frame. `getBoundingClientRect()` and the `offset…` properties don't exist.
+Sizes are in points, and come from the last layout: an element you just added gets its size at the next frame. `getBoundingClientRect()` and the `offset…` properties don't exist.
 
 ### clientWidth
 
@@ -292,7 +292,7 @@ readonly clientWidth: number
 readonly clientHeight: number
 ```
 
-The size of its box, inside its borders.
+The size of the box, inside its borders.
 
 ### scrollWidth
 
@@ -301,7 +301,7 @@ readonly scrollWidth: number
 readonly scrollHeight: number
 ```
 
-The size of what it has, with what is scrolled out of its box. For a `<textarea>`, `scrollHeight` is the height of the field, not of its text.
+The size of the content, including the parts scrolled out of the box. For a `<textarea>`, `scrollHeight` is the height of the field, not of its text.
 
 ### scrollTop
 
@@ -310,7 +310,7 @@ scrollTop: number
 scrollLeft: number
 ```
 
-How far it's scrolled. A position that is set is kept in its limits after the next layout, so this goes to the end of what was just added:
+The scroll position. A position you set is clamped after the next layout, so this scrolls to the end of the content you just added:
 
 ```js
 log.append(line);
@@ -324,7 +324,7 @@ scrollIntoView(alignToTop?: boolean): void
 scrollIntoView(options: { block?: string, inline?: string }): void
 ```
 
-Scrolls the boxes around it, then the window, for it to be seen. `block` (vertically) and `inline` (horizontally) say where: `"start"`, `"center"`, `"end"`, or `"nearest"`, which scrolls just enough and not at all when it's already seen. By default `block` is `"start"` and `inline` is `"nearest"`; `false` is `{ block: "end" }`. It's done at the next frame, once what was just added is laid out, and at once: there is no smooth scrolling.
+Scrolls the boxes around the element, then the window, to make it visible. `block` (vertical) and `inline` (horizontal) set its position: `"start"`, `"center"`, `"end"`, or `"nearest"`, which scrolls just enough, and not at all if the element is already visible. By default `block` is `"start"` and `inline` is `"nearest"`; `false` means `{ block: "end" }`. The scroll happens at the next frame, once new elements are laid out, and in one step: there is no smooth scrolling.
 
 ```js
 list.append(item);
@@ -339,7 +339,7 @@ scrollTo(options: { left?: number, top?: number }): void
 scroll(x: number, y: number): void
 ```
 
-Scrolls to a position, at once: there is no smooth scrolling. `scroll()` is the same function.
+Scrolls to a position, in one step: there is no smooth scrolling. `scroll()` is the same function.
 
 ### scrollBy()
 
@@ -348,7 +348,7 @@ scrollBy(x: number, y: number): void
 scrollBy(options: { left?: number, top?: number }): void
 ```
 
-Scrolls from where it is.
+Scrolls by a distance from the current position.
 
 ### setPointerCapture()
 
@@ -358,7 +358,7 @@ releasePointerCapture(pointerId: number): void
 hasPointerCapture(pointerId: number): boolean
 ```
 
-The pointer events of `pointerId` go to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released: `gotpointercapture` and `lostpointercapture` are fired. The mouse is only captured while a button is down. Throws a `NotFoundError` for a pointer that isn't there, and an `InvalidStateError` when the element isn't in the document.
+Sends the pointer events of `pointerId` to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released. `gotpointercapture` and `lostpointercapture` fire when the capture starts and ends. The mouse is only captured while a button is down. Throws a `NotFoundError` for a pointer that doesn't exist, and an `InvalidStateError` if the element isn't in the document.
 
 ```js
 knob.addEventListener("pointerdown", (event) => knob.setPointerCapture(event.pointerId));

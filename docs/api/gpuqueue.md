@@ -1,12 +1,12 @@
 ---
 title: GPUQueue
-description: "The queue of a device (device.queue), with the methods of the specification: submit(), writeBuffer(), writeTexture(), onSubmittedWorkDone()"
+description: "The queue of a device (device.queue), with its standard methods: submit(), writeBuffer(), writeTexture(), onSubmittedWorkDone()"
 group: WebGL and WebGPU
 ---
 
 # GPUQueue
 
-The queue of a device (`device.queue`), with the methods of the specification: `submit()`, `writeBuffer()`, `writeTexture()`, `onSubmittedWorkDone()`... Only what is particular to nidium is described here.
+The queue of a device (`device.queue`), with its standard methods: `submit()`, `writeBuffer()`, `writeTexture()`, `onSubmittedWorkDone()`... This page only describes the parts specific to nidium.
 
 ## Methods
 
@@ -17,11 +17,11 @@ copyExternalImageToTexture(source: {
   /** An image, a canvas or an `ImageData` */
   source: Image | Canvas | ImageData
   /**
-   * Where the copy starts in the picture: `[x, y]` or `{ x, y }` (its top left corner by
+   * Where the copy starts in the image: `[x, y]` or `{ x, y }` (its top left corner by
    * default)
    */
   origin?: number[]
-  /** The last row of the picture is the first of what is copied */
+  /** The last row of the image is copied first */
   flipY?: boolean
 }, destination: {
   /** The texture */
@@ -35,15 +35,15 @@ copyExternalImageToTexture(source: {
 }, copySize: number[]): void
 ```
 
-Copies a picture in a texture, which needs the `COPY_DST` and `RENDER_ATTACHMENT` usages. The colors are converted to the format of the texture.
+Copies an image to a texture, which needs the `COPY_DST` and `RENDER_ATTACHMENT` usages. The colors are converted to the format of the texture.
 
-The picture is an `Image`, a canvas with a 2D or a WebGL context (as it is now), or pixels as an `ImageData` has them: an object with `data` (RGBA bytes, not premultiplied), `width` and `height`. In a standard application it can be an `<img>`, a `<canvas>` or a `<video>`.
+The source is an `Image`, a canvas with a 2D or a WebGL context (with its current content), or pixels in the format of an `ImageData`: an object with `data` (RGBA bytes, not premultiplied), `width` and `height`. In a standard application, it can be an `<img>`, a `<canvas>` or a `<video>`.
 
-An `InvalidStateError` is thrown for a source that has no picture (an image that isn't loaded, a canvas without context), and an `OperationError` when the copy isn't inside the source. A canvas with a `webgpu` context isn't a source.
+An `InvalidStateError` is thrown if the source has no image (an image that isn't loaded, a canvas without a context), and an `OperationError` if the copied area isn't inside the source. A canvas with a `webgpu` context can't be a source.
 
-- `source`: The picture
-- `destination`: Where it goes
-- `copySize`: The size of what is copied: `[width, height]` or `{ width, height }`
+- `source`: The image to copy
+- `destination`: The texture to copy it to
+- `copySize`: The size of the copied area: `[width, height]` or `{ width, height }`
 
 ```js
 var img = new Image();
