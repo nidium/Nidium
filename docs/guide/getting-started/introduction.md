@@ -11,6 +11,16 @@ system widgets.
 
 That engine was **built from scratch**, not cut out of a browser. Nidium didn't start from an existing browser engine.
 
+To put it simply, nidium aims to expose something close to web technology, but in an easily hackable environment.
+
+We're not trying to copy the web. Think of it as a sandbox where you can quickly prototype new things, without
+depending on Blink or WebKit (as Electron does, for example). This lets us add all sorts of optimizations and
+non-standard features. And nidium is a single executable, with its dependencies built in: about 67 MB on macOS (25 MB
+compressed).
+
+nidium also aims to run on a wide range of devices, and our short-term goal is low-power ones: phones, the Raspberry
+Pi...
+
 You write applications as you would for the web: HTML, CSS and modern JavaScript, with React, Vue or the framework
 of your choice. You also get what a browser doesn't offer: the layers the DOM itself is built on, files, sockets,
 threads, [native libraries](../native/write-native-code.md) and much more.
