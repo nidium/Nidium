@@ -14,6 +14,7 @@
 namespace Nidium {
 namespace Graphics {
 
+class DisplayNode;
 class DisplayTree;
 
 /*
@@ -30,11 +31,25 @@ struct DisplayScroll
     double toldLeft = 0, toldTop = 0;
     double shownLeft = 0, shownTop = 0;
 
-    /* Its canvas went (display: none) : the next one is scrolled as it was */
+    /*
+        What doesn't move while something above it changes : the first thing that is seen, where it was in what is
+        scrolled, and how many its parent had (DisplayTree::holdAnchors())
+    */
+    DisplayNode *anchor = nullptr;
+    float anchorTop     = 0;
+    size_t anchorAmong  = 0;
+    /* What it has changed since */
+    bool anchorChanged = false;
+    /* It was brought into view : the anchor until that walk */
+    bool target         = false;
+    uint64_t targetWalk = 0;
+
     /* The walk until which it stays at its end, whatever is added to it : a script set its position to the height
        of what it had, before the layout (DisplayTree::holdEnds()) */
     uint64_t endWalk = 0;
     bool atEnd       = false;
+
+    /* Its canvas went (display: none) : the next one is scrolled as it was */
     bool restore     = false;
     double savedLeft = 0, savedTop = 0;
 

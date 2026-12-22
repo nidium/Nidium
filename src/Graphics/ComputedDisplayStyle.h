@@ -117,6 +117,7 @@ struct ComputedValues
         kAppRegion,
         /* The same for "content-visibility" */
         kContentVisibility,
+        kOverflowAnchor,
         kCount
     };
 

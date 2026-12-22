@@ -293,13 +293,24 @@ public:
         return m_Stats.nframe;
     }
 
-    /*
-        The number of the last walk of the canvases (CanvasHandler::layerize()),
-        which a canvas keeps when it was placed by it : see CanvasHandler::place()
-    */
+    /* The number of the last walk of the canvases (CanvasHandler::layerize()) */
     uint64_t getWalk() const
     {
         return m_Walk;
+    }
+
+    /*
+        What a canvas keeps when it was placed : another number after each walk, and when the canvases were laid
+        out or scrolled out of a frame (replace()). See CanvasHandler::place().
+    */
+    uint64_t getPlacement() const
+    {
+        return m_Placement;
+    }
+
+    void replace()
+    {
+        m_Placement++;
     }
 
     /* The canvases are being gone through : what a listener does then can't lay them out */
@@ -326,6 +337,7 @@ public:
 
     YGConfigRef m_YogaConfig;
     uint64_t m_Walk             = 0;
+    uint64_t m_Placement        = 0;
     bool m_Walking              = false;
     uint64_t m_CanvasCreatedIdx = 8;
     Graphics::SurfaceCache m_ContextCache;

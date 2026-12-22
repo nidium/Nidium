@@ -1898,7 +1898,78 @@ window.addEventListener("load", async () => {
             check("jumps to messages that are far", missed.join(), "");
             check("which don't make them all", [...list.children].filter(made).length < 100, true);
 
+            /* What is read stays where it is when something above it comes, goes or changes : long lists and short ones */
+            for (const n of [20, 400]) {
+                const stays = async (what, from, change, by = 0) => {
+                    list.scrollTop = from;
+                    await draw();
+                    const read = [...list.children].find((row) => place(row) >= 0), was = place(read);
+                    change(read);
+                    await draw();
+                    const at = place(read);
+                    await draw();
+                    check(`${n} messages, ${what}`, `${at - was} ${place(read) - was}`, `${by} ${by}`);
+                };
+                const older = () => {
+                    const height = list.scrollHeight, top = list.scrollTop;
+                    add(30, list.firstChild);
+                    list.scrollTop = top + list.scrollHeight - height;
+                };
+                list.replaceChildren();
+                add(n);
+                await draw();
+                await stays("older ones at the top, by the height they add", 0, older);
+                await stays("the same, further", 350, older);
+                await stays("some are added above", 350, () => add(10, list.firstChild));
+                await stays("one goes above", 700, () => list.firstChild.remove());
+                await stays("one above gets longer", 700, () => { list.firstChild.firstChild.textContent = "longer ".repeat(90); });
+                await stays("one below goes", 350, () => list.lastChild.remove());
+                const height = 40;
+                await stays("overflow-anchor: none", 350, () => {
+                    const row = document.createElement("div");
+                    list.style.overflowAnchor = "none";
+                    row.style.height = `${height}px`;
+                    list.insertBefore(row, list.firstChild);
+                }, height);
+                list.style.overflowAnchor = "";
+                const come = message();
+                list.appendChild(come);
+                come.scrollIntoView({ block: "end" });
+                await draw();
+                check(`${n} messages, one that comes and is brought into view, in its first frame`, gap(), 0);
+                list.scrollTop = list.scrollHeight;
+                await draw();
+                list.replaceChildren(...[...list.children].slice(0, 15));
+                await draw();
+                check(`${n} messages, then 15: at their end`, gap(), 0);
+            }
+
+            /* Rows that a script fills again as it scrolls, under a box as high as the ones before them */
+            const space = document.createElement("div"), pool = Array.from({ length: 16 }, () => message());
+            const show = () => {
+                const from = Math.max(0, Math.floor(list.scrollTop / 20) - 2);
+                space.style.height = `${from * 20}px`;
+                pool.forEach((row, i) => { row.firstChild.textContent = `row ${from + i}`; });
+            };
+            for (const row of pool) row.style.cssText = "height: 20px; padding: 0; overflow: hidden";
+            const after = document.createElement("div");
+            after.style.height = "4000px";
+            list.replaceChildren(space, ...pool, after);
+            list.addEventListener("scroll", show);
+            const went = [];
+            for (let i = 1; i < 12; i++) {
+                list.scrollTop = i * 90;
+                await draw();
+                await draw();
+                went.push(list.scrollTop - i * 90);
+            }
+            check("rows that are filled again: the scroll stays the one of who scrolls", went.every((by) => by === 0), true);
+            list.removeEventListener("scroll", show);
+
             /* What is in the far ones changes */
+            list.replaceChildren();
+            add(510);
+            await draw();
             list.scrollTop = 0;
             await draw();
             for (const row of list.children) row.firstChild.className = "hid";

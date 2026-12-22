@@ -37,8 +37,10 @@ fields and other controls, `<svg>`, video, and boxes with a picture (`url()`) in
 
 Consequences:
 
-- Making 1,000 changes in one task costs one style pass and one layout, not 1,000. There is no layout thrashing:
-  reading `clientWidth` or `scrollHeight` never forces a layout, but returns the values from the last one.
+- Making 1,000 changes in one task costs one style pass and one layout, not 1,000. Reading `clientWidth` or
+  `clientHeight` never forces a layout, but returns the values from the last one. Reading `scrollHeight`, or `scrollTop`
+  in a box that is scrolled, and setting `scrollTop`, lay out what you just changed: do it once, after your changes.
+  After 8 layouts in a frame, the next reads return the values of the last one.
 - An idle application costs nothing: no frame is drawn while nothing changes. A `requestAnimationFrame()` loop that
   never stops still runs its JS, the style pass and the layout at each display refresh, so stop it when there is
   nothing to animate.
@@ -178,15 +180,16 @@ In a chat:
 
 - `list.scrollTop = list.scrollHeight` goes to the end, including the messages you just added. Do it again each time a
   message arrives or grows, if the reader is at the end.
-- To add older messages above, insert them, then call `scrollIntoView()` on the message that was at the top: it stays
-  where it is. Don't compute the position from `scrollHeight` before and after: sizes are only updated at the next frame.
+- Older messages added above, or a message deleted there, don't move the one being read. Only at the very top (`scrollTop`
+  is 0), where what you add is shown: call `scrollIntoView()` on the message that was first, or add the difference of
+  `scrollHeight` to `scrollTop`, as on the web.
 
 Reading the size or position of something inside a row builds that row first, so the result is right. Reading many of them
 builds the whole list. `content-visibility: visible`, on the list or on a row, always builds everything in it.
 
 The elements themselves are still created and styled. For lists of tens of thousands of rows, or lists that are replaced
 often, create only the visible rows, using `scroll` events, `scrollTop` and `clientHeight` (there is no
-`IntersectionObserver`).
+`IntersectionObserver`). Give that list `overflow-anchor: none`, since your code decides what is where.
 
 ## Rules of thumb
 

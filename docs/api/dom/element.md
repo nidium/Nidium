@@ -283,7 +283,7 @@ Returns the descendants with these classes, or this tag name, as live lists.
 
 ## Size and scrolling
 
-Sizes are in points, and come from the last layout: an element you just added gets its size at the next frame. `getBoundingClientRect()` and the `offset…` properties don't exist.
+Sizes are in points. `clientWidth` and `clientHeight` come from the last layout: an element you just added gets its size at the next frame. `scrollWidth`, `scrollHeight` and the scroll positions include what you just changed. `getBoundingClientRect()` and the `offset…` properties don't exist.
 
 ### clientWidth
 
@@ -310,7 +310,7 @@ scrollTop: number
 scrollLeft: number
 ```
 
-The scroll position. A position you set is clamped after the next layout, so this scrolls to the end of the content you just added:
+The scroll position. It follows the content in view when something above it changes, unless `overflow-anchor` is `none`. This scrolls to the end of the content you just added:
 
 ```js
 log.append(line);

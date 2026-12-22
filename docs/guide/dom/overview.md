@@ -179,8 +179,8 @@ pixel by pixel).
 - `Image` is the HTML `<img>` constructor (`new Image(w, h)`), not nidium's image class, which isn't a global in a
   standard application. `Audio` is the `<audio>` constructor, and keeps `Audio.getContext()`.
 - There is no geometry API: `getBoundingClientRect()`, `offsetWidth` and `offsetTop` don't exist. `clientWidth`,
-  `clientHeight`, `scrollWidth` and `scrollHeight` do, with the sizes from the last layout (an element you just added
-  gets its size at the next frame).
+  `clientHeight`, `scrollWidth` and `scrollHeight` do. `clientWidth` and `clientHeight` are those of the last layout (an
+  element you just added gets its size at the next frame).
 - `getComputedStyle()` returns computed values, not used values: `width` is `"auto"` or the value from the CSS
   (`"50%"`, `"calc(100% - 20px)"`), never the width of the box in pixels.
 - `document.title` changes the `<title>` element, not the window title. Set `window.title` for that.

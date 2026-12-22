@@ -96,8 +96,11 @@ high `z-index`.
 - `scrollTop`, `scrollLeft`, `scrollTo(x, y)` (or `{ left, top }`), `scroll()`, `scrollBy()`, `scrollHeight`,
   `scrollWidth`, `clientHeight`, `clientWidth` work. `scrollTop` and `scrollLeft` aren't always whole numbers (half
   points on a display with a ratio of 2), as in a browser. To scroll the window, use `document.documentElement`
-  (`document.documentElement.scrollTop = 0`). The sizes are those of the last layout. A position you set is clamped
-  after the next layout, so `box.scrollTop = box.scrollHeight` right after adding rows scrolls to the last of them.
+  (`document.documentElement.scrollTop = 0`). `scrollTop` and `scrollHeight` include what you just changed, so
+  `box.scrollTop = box.scrollHeight` right after adding rows scrolls to the last of them. `clientHeight` and
+  `clientWidth` are those of the last layout.
+- What is in view stays in place when something above it is added, removed or resized, as in Chrome: `scrollTop`
+  changes instead. Not at the very top, where what you add is shown. `overflow-anchor: none` on the box turns it off.
 - Not supported: `window.scrollX`/`scrollY`/`window.scrollTo()`, smooth scrolling, a bar for horizontal scrolling (the
   box still scrolls sideways), `position: sticky`, scrolling clipped to round corners.
 

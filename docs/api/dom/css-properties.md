@@ -80,11 +80,12 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `caret-color` | the color of the caret in a text field |
 | `app-region` | `drag` moves the window, `no-drag` doesn't. For a window [without title bar](../../guide/graphics/window.md) |
 
-## Long lists
+## Scrolling and long lists
 
 | Property | Values |
 |---|---|
 | `content-visibility` | `visible`, on a list or on a row: its content is always built, even far out of view. By default, [a long list](../../guide/dom/performance.md#long-lists) only builds the rows near the view. `auto` and `hidden` have no effect |
+| `overflow-anchor` | `none`, on a box that scrolls: it [doesn't follow](../../guide/dom/layout-and-text.md#scrolling) what changes above the content in view. On an element inside: this element isn't the one kept in place. Default: `auto` |
 
 ## Without effect
 

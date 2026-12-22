@@ -50,6 +50,11 @@ new DisplayStyle(options?: {
   scrollY?: boolean
   /** True for a long list, or one of its rows, whose content is always built, even far out of view */
   whole?: boolean
+  /**
+   * False: a box that scrolls doesn't keep what is in view in place when something above it changes, or, on a box
+   * inside, this box isn't the one kept in place. Default: true
+   */
+  scrollAnchor?: boolean
   /** Lines drawn on its text: 1 under it, 2 over it, 4 through it */
   decoration?: number
   /** Color of these lines */

@@ -897,6 +897,36 @@ test("long list guesses", async ({ page }) => {
     Assert.equal(Math.abs(guessed / list.scrollHeight - 1) < 0.03, true, `${guessed} for ${list.scrollHeight}`);
 }, 30000);
 
+/* What is seen stays where it is when something above it changes, and what is read of a scroll is what was just made */
+test("scroll anchor", async ({ page }) => {
+    const row = () => element(block({ height: 40, flexShrink: 0 }));
+
+    for (const scrollAnchor of [true, false]) {
+        const rows = Array.from({ length: 30 }, row);
+        const list = element(new DisplayStyle({ layout: { width: 100, height: 100, overflow: "scroll" }, scrollY: true, scrollAnchor }), rows);
+
+        page.appendChild(list);
+        Assert.equal(list.scrollHeight, 1200, "before any frame");
+        await frames();
+
+        list.scrollTop = 210;
+        await frames();
+        list.insertBefore(row(), list.firstChild);
+        list.insertBefore(row(), list.firstChild);
+        rows[0].remove();
+        Assert.equal(list.scrollTop, scrollAnchor ? 250 : 210, "at once");
+        Assert.equal(list.scrollHeight, 1240, "its height at once");
+        await frames();
+        Assert.equal(list.scrollTop, scrollAnchor ? 250 : 210, "once drawn");
+        list.scrollTop = 0;
+        await frames();
+        list.insertBefore(row(), list.firstChild);
+        await frames();
+        Assert.equal(list.scrollTop, 0, "what comes at the start is seen");
+        list.remove();
+    }
+}, 30000);
+
 /* Trees and nodes without a reference are collected, whatever goes first */
 test("collected", async ({ tree, page }) => {
     const style = block({ height: 2 }, { background: "#ff0000" });

@@ -1789,6 +1789,10 @@ void DisplayTree::detached(DisplayNode *box)
         this->forgetRows(box);
     }
 
+    if (box->m_Anchor) {
+        this->forgetAnchor(box);
+    }
+
     for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
         this->detached(child);
     }
@@ -1847,6 +1851,12 @@ void DisplayTree::Drop(DisplayNode *box)
     if (box->m_PartOf) {
         box->m_PartOf->forget(box);
         box->m_PartOf = nullptr;
+    }
+
+    if (box->m_Anchor) {
+        if (DisplayTree *tree = box->tree()) {
+            tree->forgetAnchor(box);
+        }
     }
 
     box->m_Own = nullptr;
@@ -2811,7 +2821,14 @@ bool DisplayTree::place()
     }
 
     /* The bars once the texts have their lines, which say how much there is to scroll */
-    return this->placeAtoms() || (!m_Longs.empty() && this->placeRows()) || this->placeScrolls();
+    if (this->placeAtoms()) {
+        return true;
+    }
+
+    this->holdEnds();
+    this->holdAnchors(true);
+
+    return (!m_Longs.empty() && this->placeRows()) || this->placeScrolls();
 }
 
 /* The atoms of the texts get the place their text kept for them */

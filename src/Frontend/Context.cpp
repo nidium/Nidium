@@ -763,6 +763,7 @@ bool Context::frame(bool draw)
     /* Build the composition list, and the list of what shows for isWindowDragAt() */
     m_DragRegions.clear();
     m_Walk++;
+    m_Placement++;
     m_Walking = true;
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
     m_Walking = false;

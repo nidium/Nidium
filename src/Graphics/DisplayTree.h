@@ -151,6 +151,8 @@ struct DisplayStyle
     bool scrollX = false, scrollY = false;
     /* As a long list, or one of its rows : what it has is made wherever it is (DisplayRows.cpp) */
     bool whole    = false;
+    /* What it scrolls, or is a part of, isn't kept in place by it when something above changes : overflow-anchor */
+    bool noAnchor = false;
     float opacity = 1;
     /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
     int8_t drag = -1;
@@ -481,6 +483,11 @@ public:
         Before a script reads the place or the size of something in a row that isn't made : it's made and laid out now
     */
     void makeNow(bool itself = false);
+    /*
+        Before a script reads how much it scrolls, or where it is (|position|) : what changed since the last frame
+        is laid out, a few times per frame at most
+    */
+    void layOutNow(bool position);
     void scrollPosition(double *left, double *top) const;
     /* Null : as it is. Kept in its limits after the next layout. */
     void scrollTo(const double *left, const double *top);
@@ -542,6 +549,8 @@ private:
     bool m_NoWait = false;
     /* A row far from what is seen : what it has isn't made. Its height is guessed, and it was just made. */
     bool m_Away = false, m_Guessed = false, m_Fresh = false;
+    /* What it's in is scrolled so that it doesn't move (DisplayScroll::anchor) */
+    bool m_Anchor = false;
     float m_LastHeight = NAN;
     /* }}} */
     /* Its canvas is one it was given, and isn't its to delete */
@@ -805,17 +814,11 @@ private:
         };
         Measured all;
         std::unordered_map<uint64_t, Measured> kinds;
-        /* The first row that is seen, and where it was before others were made */
-        DisplayNode *anchor = nullptr;
-        float anchorTop     = 0;
         /* Where it was scrolled when the far ones were put away */
         float swept = 0;
         /* The rows that were made because a script read something of them, since a walk */
         int asked          = 0;
         uint64_t askedWalk = 0;
-        /* The row that was brought into view, and the walk until which it's the one that doesn't move */
-        DisplayNode *target = nullptr;
-        uint64_t targetWalk = 0;
         /* What the heights were measured for */
         float width = NAN;
     };
@@ -833,6 +836,19 @@ private:
     /* What a row that isn't made has isn't what it was : nor its height */
     static void Stale(DisplayNode *changed);
     void holdEnds();
+    /* {{{ DisplayScroll.cpp : what is seen doesn't move when something above it changes */
+    static float TopIn(const DisplayNode *box, const DisplayNode *node);
+    static void SetAnchor(DisplayNode *box, DisplayNode *anchor);
+    void forgetAnchor(DisplayNode *anchor);
+    static DisplayNode *AnchorOf(const DisplayNode *box);
+    void holdAnchors(bool choose);
+    /* }}} */
+    /* Lays out what changed, out of a frame. False when it can't be now : the layout is the one of the last frame. */
+    bool layOut();
+    void layOutAll();
+    /* The walk after which it was, and how many times */
+    uint64_t m_LaidWalk = UINT64_MAX;
+    int m_LaidCount     = 0;
 
     std::vector<LongList> m_Longs;
     /* }}} */

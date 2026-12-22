@@ -743,7 +743,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
 
     /* Where its children are placed from, for the ones the walk doesn't go to (place()) */
-    m_PlacedWalk         = m_NidiumContext->getWalk();
+    m_Placed             = m_NidiumContext->getPlacement();
     m_ChildrenLeft       = tmpLeft + layerContext.m_pLeft;
     m_ChildrenTop        = tmpTop + layerContext.m_pTop;
     m_ChildrenScrollLeft = -m_Content.scrollLeft;
@@ -1082,10 +1082,10 @@ bool CanvasHandler::isDisplayed() const
 
 void CanvasHandler::place()
 {
-    const uint64_t walk = m_NidiumContext->getWalk();
+    const uint64_t placement = m_NidiumContext->getPlacement();
 
     /* The canvas of the window is where the walk left it */
-    if (m_PlacedWalk == walk || !m_Parent) {
+    if (m_Placed == placement || !m_Parent) {
         return;
     }
 
@@ -1116,7 +1116,7 @@ void CanvasHandler::place()
     p_Top.setCachedValue((m_CoordPosition != COORD_ABSOLUTE ? fromTop : 0)
                          + top);
 
-    m_PlacedWalk         = walk;
+    m_Placed             = placement;
     m_ChildrenLeft       = left + fromLeft;
     m_ChildrenTop        = top + fromTop;
     m_ChildrenScrollLeft = -m_Content.scrollLeft;

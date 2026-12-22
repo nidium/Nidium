@@ -88,6 +88,7 @@ JSDisplayStyle *JSDisplayStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v
         style->scrollX  = BoolOption(cx, options, "scrollX", false);
         style->scrollY  = BoolOption(cx, options, "scrollY", false);
         style->whole    = BoolOption(cx, options, "whole", false);
+        style->noAnchor = !BoolOption(cx, options, "scrollAnchor", true);
         style->opacity  = static_cast<float>(NumberOption(cx, options, "opacity").value_or(1));
 
         /* "layout" is the one of the box wherever it is, the others what it is in a block, in a flex container, in a text */
@@ -849,7 +850,7 @@ bool JSDisplayNode::JSGetter_hasCanvas(v8::Isolate *cx, JSRval vp)
     {                                                                           \
         double at[2];                                                           \
                                                                                 \
-        m_Node.makeNow();                                                       \
+        m_Node.layOutNow(true);                                                 \
         m_Node.scrollPosition(&at[0], &at[1]);                                  \
         vp.setNumber(at[index]);                                                \
                                                                                 \
@@ -879,7 +880,7 @@ DISPLAYNODE_POSITION(scrollTop, 1)
     {                                                                           \
         float size[2];                                                          \
                                                                                 \
-        m_Node.makeNow();                                                       \
+        content ? m_Node.layOutNow(false) : m_Node.makeNow();                   \
         m_Node.innerSize(content, &size[0], &size[1]);                          \
         vp.setNumber(size[index]);                                              \
                                                                                 \
@@ -951,7 +952,6 @@ bool JSDisplayNode::JS_scrollIntoView(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    m_Node.makeNow(true);
     args.rval().setBoolean(m_Node.scrollIntoView(block, inlines, std::isfinite(margin) ? margin : 0));
 
     return true;

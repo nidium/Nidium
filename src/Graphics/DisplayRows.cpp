@@ -18,8 +18,8 @@
     what they have, as if it wasn't displayed. They are made when they come near, in the frame that shows them.
 
     The height of a row that is away is the one its style gives, or the one it had when it was last made, or a guess
-    from the ones that look like it that were : their average, and what their text adds to it (Measured). When one turns out to be another, above what is seen, the scroll follows : what
-    is seen doesn't move.
+    from the ones that look like it that were : their average, and what their text adds to it (Measured). When one
+    turns out to be another, above what is seen, the scroll follows (DisplayTree::holdAnchors()).
 */
 
 namespace Nidium {
@@ -173,7 +173,8 @@ void DisplayTree::sizeAway(DisplayNode *row)
             if (list.box == row->m_Parent && list.all.count) {
                 const auto kind = list.kinds.find(KindOf(row));
 
-                size = (kind == list.kinds.end() ? list.all : kind->second).guess(TextOf(row));
+                /* (whole : what is scrolled and its height are, a part of a point would be lost each time) */
+                size = std::round((kind == list.kinds.end() ? list.all : kind->second).guess(TextOf(row)));
             }
         }
     }
@@ -221,6 +222,14 @@ void DisplayTree::putAway(DisplayNode *row)
 void DisplayTree::Stale(DisplayNode *changed)
 {
     for (DisplayNode *up = changed; up; up = up->m_Parent) {
+        if (up->m_Anchor) {
+            if (DisplayTree *tree = up->tree()) {
+                for (DisplayNode *box : tree->m_Scrollers) {
+                    box->m_Scroll->anchorChanged = box->m_Scroll->anchorChanged || box->m_Scroll->anchor == up;
+                }
+            }
+        }
+
         if (!up->m_Away) {
             continue;
         }
@@ -236,16 +245,6 @@ void DisplayTree::Stale(DisplayNode *changed)
 
 void DisplayTree::forgetRows(DisplayNode *box)
 {
-    for (LongList &list : m_Longs) {
-        if (list.anchor == box) {
-            list.anchor = nullptr;
-        }
-
-        if (list.target == box) {
-            list.target = nullptr;
-        }
-    }
-
     if (box->m_Long) {
         box->m_Long = false;
         m_Longs.erase(std::find_if(m_Longs.begin(), m_Longs.end(), [box](const LongList &list) { return list.box == box; }));
@@ -315,15 +314,74 @@ void DisplayNode::makeNow(bool itself)
         }
 
         tree->flush();
-        tree->m_Context->getRootHandler()->computeLayoutPositions();
+        tree->layOutAll();
+    }
+}
 
-        /* The boxes in its texts, as after the layout of a frame */
-        for (int pass = 0; pass < 4 && tree->placeAtoms(); pass++) {
-            tree->flush();
-            tree->m_Context->getRootHandler()->computeLayoutPositions();
-        }
+/* Once the nodes were looked at (flush()) */
+void DisplayTree::layOutAll()
+{
+    CanvasHandler *root = m_Context->getRootHandler();
 
-        tree->requestFrame();
+    root->computeLayoutPositions();
+
+    /* The boxes in its texts, as after the layout of a frame */
+    for (int pass = 0; pass < 4 && this->placeAtoms(); pass++) {
+        this->flush();
+        root->computeLayoutPositions();
+    }
+
+    if (m_LaidWalk != m_Context->getWalk()) {
+        m_LaidWalk  = m_Context->getWalk();
+        m_LaidCount = 0;
+    }
+
+    this->holdEnds();
+    this->holdAnchors(false);
+    m_Context->replace();
+    this->requestFrame();
+}
+
+/*
+    A script that adds lines one at a time, and reads the height after each, would have everything laid out as many
+    times : after some of them it reads what the last one gave.
+*/
+bool DisplayTree::layOut()
+{
+    static constexpr int kMostLaid = 8;
+
+    if (!m_Host || !m_Root || m_Context->isWalking()
+        || (m_LaidWalk == m_Context->getWalk() && m_LaidCount >= kMostLaid)) {
+        return false;
+    }
+
+    this->flush();
+
+    if (YGNodeIsDirty(m_Context->getRootHandler()->getYogaNode())) {
+        this->layOutAll();
+        m_LaidCount++;
+    }
+
+    return true;
+}
+
+void DisplayNode::layOutNow(bool position)
+{
+    DisplayTree *tree = this->tree();
+
+    /* (nothing moves what is at its start) */
+    if (tree && !(position && this->scrolls() && m_Canvas->getScrollTop() <= 0)) {
+        tree->layOut();
+    }
+
+    this->makeNow();
+
+    if (!tree) {
+        return;
+    }
+
+    if (!position && m_Canvas && tree->m_LaidWalk == tree->m_Context->getWalk() && !tree->m_Context->isWalking()) {
+        m_Canvas->measureContent();
     }
 }
 
@@ -331,10 +389,6 @@ void DisplayNode::makeNow(bool itself)
 bool DisplayTree::placeRows()
 {
     bool again = false;
-
-    if (!m_Longs.empty()) {
-        this->holdEnds();
-    }
 
     for (size_t i = 0; i < m_Longs.size(); i++) {
         LongList &list   = m_Longs[i];
@@ -372,17 +426,6 @@ bool DisplayTree::placeRows()
             this->wakeAll(box);
             i--;
             continue;
-        }
-
-        if (list.anchor) {
-            /* What was made above took another place than the one it had */
-            const float by = list.anchor->m_Canvas ? topOf(list.anchor) - list.anchorTop : 0;
-
-            if (std::fabs(by) >= 0.5f) {
-                view->setScrollTop(std::max(view->getScrollTop() + by, 0.));
-            }
-
-            list.anchor = nullptr;
         }
 
         const float height = Laid(view->getComputedHeight()), top = static_cast<float>(view->getScrollTop()) - offset;
@@ -441,25 +484,6 @@ bool DisplayTree::placeRows()
             }
         }
 
-        /* (not one of which only the edge is seen) */
-        const size_t seen = at(top + 1);
-
-        if (list.target && (m_Context->getWalk() > list.targetWalk || !list.target->m_Canvas)) {
-            list.target = nullptr;
-        }
-
-        auto hold = [&]() {
-            if (!changed && list.target) {
-                list.anchor    = list.target;
-                list.anchorTop = topOf(list.target);
-            } else if (!changed && top > 0 && seen < count && !items[seen]->m_IsRun) {
-                list.anchor    = static_cast<DisplayNode *>(items[seen]);
-                list.anchorTop = topOf(items[seen]);
-            }
-
-            changed = true;
-        };
-
         /*
             The rows that were made say what the others are taken for : again once twice as many of a kind were,
             so that a long list isn't gone through each time
@@ -493,7 +517,7 @@ bool DisplayTree::placeRows()
                 const uint64_t kind = KindOf(row);
 
                 if (better.count(kind) || (others && !list.kinds.count(kind))) {
-                    hold();
+                    changed      = true;
                     row->m_Dirty = true;
                     this->queue(row);
                 }
@@ -511,11 +535,12 @@ bool DisplayTree::placeRows()
         }
 
         if (!changed && missing) {
+            changed = true;
+
             for (size_t k = at(from); k < count && topOf(items[k]) < to; k++) {
                 DisplayNode *row = items[k]->m_IsRun ? nullptr : static_cast<DisplayNode *>(items[k]);
 
                 if (row && row->m_Away) {
-                    hold();
                     Wake(row);
                 }
             }
@@ -540,11 +565,10 @@ bool DisplayTree::placeRows()
             again = true;
             /* If the passes of this frame aren't enough */
             m_Context->requestFrame();
-            list.targetWalk = m_Context->getWalk() + 1;
 
             for (DisplayNode *scroller : m_Scrollers) {
-                if (scroller->m_Canvas == view && scroller->m_Scroll->atEnd) {
-                    scroller->m_Scroll->endWalk = m_Context->getWalk() + 1;
+                if (scroller->m_Canvas == view) {
+                    scroller->m_Scroll->endWalk = scroller->m_Scroll->targetWalk = m_Context->getWalk() + 1;
                 }
             }
         }

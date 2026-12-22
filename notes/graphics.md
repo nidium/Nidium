@@ -102,7 +102,7 @@ rows changes (50 million instructions a frame rather than 7 for 10,000 rows). Th
 after three screens of scrolling. The height of a row that is away is the one of its style, else the one it had, else a guess: the
 average of the rows that look like it (the same style, children of the same styles: `KindOf()`, 64 kinds at most, the average of
 all otherwise), and a line through their heights and the length of their text (`LongList::Measured`). The guesses are made again
-once twice as many rows of a kind were measured; when rows above what is seen turn out to be higher, the scroll follows (`LongList::anchor`).
+once twice as many rows of a kind were measured; when rows above what is seen turn out to be higher, the scroll follows (`holdAnchors()`, below).
 `NIDIUM_NO_LAZY_ROWS=1` makes everything, to compare. 10,000 rows (4 boxes and 3 texts each), millions of
 instructions to build and show for 4 seconds: 4,400 with everything made, 1,100 without (DOM: 8,500, 5,400; Chrome 4,300),
 and 561 MB, 94 without. Scrolled fast, a frame takes 7.5 million, 3.5 with everything made: rows are made on the way. Test: `Display long list`.
@@ -116,11 +116,24 @@ How wrong `scrollHeight` is (2026-12-22, lists of 3,000 rows, after 25 screens),
 styles of the children, with the text: messages of 5 to 900 characters 28%, 5%, 5%, 0%; pictures and texts in rows of one class
 14%, 0.7%, 0%, 0.4%; 60 short rows then long ones 78%, 57%, 57%, 0% (81% before any long one is seen, whatever the guess).
 A row that changes while it's away forgets the height it had (`Stale()`: a closed accordion kept the height of the open one), and
-a list whose width changes measures its rows again. What `scrollIntoView()` brought is what doesn't move until the list settles
-(`LongList::target`), from the position it had before the layout: messages put above it in the same task don't move it. A position
+a list whose width changes measures its rows again. A position
 set to `scrollHeight` is the end until the frame settles (`DisplayScroll::atEnd`, `holdEnds()`), in any box that scrolls.
 Not solved: a list whose width follows its content only knows the rows that were made; a jump far into a list of unknown
 heights lands where the guess says, and `scrollHeight` is a guess too.
+
+**What is seen stays** (scroll anchoring, 2026-12-22, `holdAnchors()` in `DisplayScroll.cpp`). Each box that scrolls has an anchor: the
+first thing seen in it, inside of what is larger than half of what is seen and starts above it (`AnchorOf()`), and where it was in
+what is scrolled. After each layout the box is scrolled by what its anchor moved, then has the anchor of where it is; the wheel
+between the two changes nothing to that. Not at 0, as in Chrome: what is added there is seen. A script that sets the position has the
+anchor of where it goes at once, `scrollIntoView()` what it brought until the rows around are made (`target`). An anchor whose
+content changed while its parent has as many children isn't followed: a script fills its rows again under a spacer, and following it
+would scroll by itself forever (Chrome does; libraries say `overflow-anchor: none`, kept by the host of Stylo as
+`--nidium-overflow-anchor`, `DisplayStyle::noAnchor`).
+For the recipes of the web to work (`scrollTop += scrollHeight - before`), reading `scrollHeight` or `scrollWidth`, `scrollTop` when it isn't 0, setting `scrollTop`,
+and `scrollIntoView()` flush the tree and lay it out when something changed (`DisplayTree::layOut()`), and the frame then has
+nothing left to lay out. 8 times a frame at most: 200 rows added with `scrollTop = scrollHeight` after each, in a list of 3,000, would lay
+it out 400 times. `clientWidth` and `getBounds()` don't. A canvas places itself again after such a layout
+(`Context::getPlacement()`: it was once per walk, and positions in the window were the ones of the last frame).
 
 **What a box scrolls** (`Graphics/DisplayScroll.*`, 2026-12-22). The canvas of the box has the position; `DisplayScroll` has the
 rest, for every box that scrolls whoever draws it, and for the root when the canvas of the tree scrolls (`followHost()`).

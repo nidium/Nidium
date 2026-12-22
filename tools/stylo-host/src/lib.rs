@@ -1008,10 +1008,14 @@ const APP_REGION: &str = "--nidium-app-region";
 /// (everything a long list has is made) from the one who says nothing.
 const CONTENT_VISIBILITY: &str = "--nidium-content-visibility";
 
+/// Only for Firefox too, and what is in something that says "none" is in it as well.
+const OVERFLOW_ANCHOR: &str = "--nidium-overflow-anchor";
+
 /// The names the DOM takes that Stylo doesn't, and what it has for them : the property of nidium, and the
 /// prefixed names of the web it has no alias for ("-webkit-line-clamp" is how the web clamps a text). A name
 /// that is the end of another one is after it.
-const RENAMED: [(&str, &str); 7] = [
+const RENAMED: [(&str, &str); 8] = [
+    ("overflow-anchor", OVERFLOW_ANCHOR),
     ("content-visibility", CONTENT_VISIBILITY),
     ("-webkit-app-region", APP_REGION),
     ("app-region", APP_REGION),
@@ -1023,7 +1027,7 @@ const RENAMED: [(&str, &str); 7] = [
 
 /// A stylesheet, or the style of an element, with the names of RENAMED as Stylo knows them
 fn known(css: &str) -> std::borrow::Cow<'_, str> {
-    if !css.contains("app-region") && !css.contains("content-visibility") && !css.contains("-webkit-") && !css.contains("-moz-") {
+    if !["app-region", "content-visibility", "overflow-anchor", "-webkit-", "-moz-"].iter().any(|name| css.contains(name)) {
         return std::borrow::Cow::Borrowed(css);
     }
 
@@ -2443,6 +2447,7 @@ impl Doc {
         let property = match property {
             "app-region" => APP_REGION,
             "content-visibility" => CONTENT_VISIBILITY,
+            "overflow-anchor" => OVERFLOW_ANCHOR,
             _ => property,
         };
 
@@ -2972,6 +2977,7 @@ mod tests {
         assert_eq!(known("#app-region:hover { -webkit-app-region : no-drag }"), "#app-region:hover { --nidium-app-region : no-drag }");
         assert_eq!(known("app-region:hover { color: red }"), "app-region:hover { color: red }");
         assert_eq!(known("ul { content-visibility: visible }"), "ul { --nidium-content-visibility: visible }");
+        assert_eq!(known("ul { overflow-anchor: none }"), "ul { --nidium-overflow-anchor: none }");
         assert_eq!(known("a { background: url(-webkit-opacity.png); -webkit-opacity: 0.5 }"),
                    "a { background: url(-webkit-opacity.png); opacity: 0.5 }");
         assert_eq!(known("a{transition:-webkit-opacity 1s}"), "a{transition:-webkit-opacity 1s}");

@@ -939,12 +939,12 @@ private:
     /* Its last "paint" event had a listener : it can draw again what it shows (see canGiveSurface()) */
     bool m_PaintListened = false;
     /*
-        The walk that placed it (Frontend::Context::getWalk()), and what its
+        When it was placed (Frontend::Context::getPlacement()), and what its
         children are placed from : where it is, and how far they are scrolled.
         The canvases the walk didn't go to are placed when their place is
         asked (place()).
     */
-    uint64_t m_PlacedWalk = 0;
+    uint64_t m_Placed = 0;
     float m_ChildrenLeft = 0, m_ChildrenTop = 0;
     int m_ChildrenScrollLeft = 0, m_ChildrenScrollTop = 0;
     bool m_Loaded;

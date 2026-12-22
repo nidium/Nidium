@@ -195,7 +195,7 @@ The previous node in the parent, or null.
 readonly scrollHeight: number
 ```
 
-The height of the content of the box, or `clientHeight` if that's larger, as of the last frame.
+The height of the content of the box, or `clientHeight` if that's larger. Reading it lays out what you just changed.
 
 ### scrollLeft
 
