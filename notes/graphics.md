@@ -81,8 +81,8 @@ its box (`node.setCanvas()`, a "foreign" box), painted and driven by the code of
 style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
 the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
 
-After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (61 checks through what an
-application can ask), `run.sh display` (230; 212 of 217 on Linux), `run.sh styles` (random documents,
+After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (93 checks through what an
+application can ask), `run.sh display` (255; 212 of 217 on Linux), `run.sh styles` (random documents,
 selectors and changes: the styles have to be the ones of the rules an element `matches()`, which is still
 `selectors.js`, so two engines are compared) and `run.sh targets`.
 

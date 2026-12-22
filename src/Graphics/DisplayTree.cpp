@@ -696,7 +696,7 @@ void DisplayNode::applyStyle()
     }
 }
 
-void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style)
+void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
 {
     if (m_Kind != kElement || m_Tree || style == m_Style) {
         return;
@@ -719,7 +719,9 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style)
 
     const DisplayStyle &now = *m_Style;
 
-    m_StyleSerial++;
+    if (told) {
+        m_StyleSerial++;
+    }
 
     /*
         What is another one : a style that only moves a box, or only paints it another way (what an
@@ -772,7 +774,7 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style)
 
     DisplayTree *tree = nullptr;
     /* Whose box isn't all the tree's : who made the node is told */
-    const bool reported = m_Foreign || now.script;
+    const bool reported = told && (m_Foreign || now.script);
 
     /* The style of its text may be another one */
     if (kind || text) {
@@ -912,6 +914,8 @@ struct DisplayTree::Styler
     static constexpr uint32_t kEveryStruct = UINT32_MAX;
     /* The struct of a property the host doesn't know the struct of : always read */
     static constexpr uint32_t kUnknownStruct = 1u << 31;
+    /* The margins, and what sizes and places a box : nothing of what is drawn in it (object-fit has its own bit) */
+    static constexpr uint32_t kPlaceStructs = 1u << 13 | 1u << 16;
 
     /*
         Reads the computed values of an element whose struct is in |structs| into |values|, which has the
@@ -1303,6 +1307,10 @@ bool DisplayTree::styleFlush()
         }
 
         auto entry = styler.styles.find(key);
+        /* What it has that the style the element had doesn't : most often nothing, or a length */
+        const uint32_t structs = node->m_StyleKey && (node->m_Foreign || entry == styler.styles.end())
+                                     ? styler.library->styleChanges(styler.document, node->m_StyleKey, index)
+                                     : Styler::kEveryStruct;
 
         if (entry == styler.styles.end()) {
             /* A style that wasn't seen : kept by the engine as long as a node has it, so its key stays its own */
@@ -1310,15 +1318,18 @@ bool DisplayTree::styleFlush()
 
             Styler::Entry made;
             auto before = node->m_StyleKey ? styler.styles.find(node->m_StyleKey) : styler.styles.end();
-            /* What it has that the style the element had doesn't : most often nothing, or a length */
-            const uint32_t structs = before == styler.styles.end()
-                                         ? Styler::kEveryStruct
-                                         : styler.library->styleChanges(styler.document, node->m_StyleKey, index);
 
-            if (structs == 0) {
+            if (before == styler.styles.end() || structs == Styler::kEveryStruct) {
+                NIDIUM_PROFILE_SCOPE("display trees: a DisplayStyle made of computed values");
+                auto values = std::make_shared<ComputedValues>();
+
+                styler.read(index, Styler::kEveryStruct, 0, values.get());
+                made.style  = DisplayStyleFromComputed(values);
+                made.values = std::move(values);
+            } else if (structs == 0) {
                 made.style  = before->second.style;
                 made.values = before->second.values;
-            } else if (structs != Styler::kEveryStruct) {
+            } else {
                 auto values = std::make_shared<ComputedValues>(*before->second.values);
                 const uint32_t parts = styler.read(index, structs | Styler::kUnknownStruct, node->m_StyleKey, values.get());
 
@@ -1331,13 +1342,6 @@ bool DisplayTree::styleFlush()
                     made.style  = DisplayStyleFromComputed(values, before->second.style.get(), parts);
                     made.values = std::move(values);
                 }
-            } else {
-                NIDIUM_PROFILE_SCOPE("display trees: a DisplayStyle made of computed values");
-                auto values = std::make_shared<ComputedValues>();
-
-                styler.read(index, Styler::kEveryStruct, 0, values.get());
-                made.style  = DisplayStyleFromComputed(values);
-                made.values = std::move(values);
             }
 
             entry = styler.styles.emplace(key, std::move(made)).first;
@@ -1345,8 +1349,13 @@ bool DisplayTree::styleFlush()
 
         entry->second.refs++;
 
-        if (node->m_Foreign && node->m_StyleKey && node->m_Style == entry->second.style
-            && styler.library->styleChanges(styler.document, node->m_StyleKey, index) != 0) {
+        /*
+            A box that is drawn by a script and is only somewhere else, or of another size (a canvas that
+            is resized is painted again) : its script isn't told, it would draw the same thing
+        */
+        const bool told = !node->m_Foreign || (structs & ~Styler::kPlaceStructs) != 0;
+
+        if (node->m_Foreign && node->m_StyleKey && node->m_Style == entry->second.style && told) {
             /*
                 Other computed values that make the same DisplayStyle : nothing for the tree, but what a
                 script draws in the box can be made of any of them (object-fit, caret-color...). Not a style
@@ -1358,7 +1367,7 @@ bool DisplayTree::styleFlush()
 
         styler.unref(node->m_StyleKey);
         node->m_StyleKey = key;
-        node->setStyle(entry->second.style);
+        node->setStyle(entry->second.style, told);
     }
 
     return true;

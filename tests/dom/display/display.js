@@ -546,6 +546,104 @@ window.addEventListener("load", async () => {
         scroller.scrollTop = 0;
 
         /*
+            A box a script draws, that only moves : it isn't drawn again, but it is when its size, or
+            how it shows its image, is another one
+        */
+        {
+            const image = document.createElement("img"), shade = document.createElement("div");
+
+            image.src = "pixels.png";
+            image.style.cssText = "position: absolute; left: 280px; top: 580px; width: 40px; height: 40px";
+            shade.style.cssText = "position: absolute; left: 280px; top: 640px; width: 40px; height: 20px; background-image: linear-gradient(to right, rgb(255, 0, 0), rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%)";
+            document.body.append(image, shade);
+            await frames(10);
+
+            let drawn = 0;
+
+            for (const node of [image, shade]) {
+                boxOf(node).canvas.addEventListener("paint", () => drawn++);
+            }
+
+            image.style.left = shade.style.left = "300px";
+            image.style.marginTop = "5px";
+            await draw();
+            check("a box that only moves isn't drawn again", drawn, 0);
+            check("and is where it was moved", `${place(image).aleft} ${pixel(303, 650)} ${pixel(337, 650)}`, "300 255,0,0 0,0,255");
+            check("what its style says is the new one", `${getComputedStyle(image).left} ${getComputedStyle(image).marginTop}`, "300px 5px");
+
+            shade.style.width = "80px";
+            await draw();
+            check("one of another size is", `${drawn > 0} ${pixel(337, 650)} ${pixel(377, 650)}`, "true 255,0,0 0,0,255");
+
+            drawn = 0;
+            image.style.objectFit = "contain";
+            await draw();
+            check("and one that shows its image another way", drawn > 0, true);
+            image.remove();
+            shade.remove();
+        }
+
+        /* A box that scrolls and isn't in the document anymore : nothing keeps it, and it's followed again if it comes back */
+        {
+            const panel = document.createElement("div"), inside = document.createElement("div");
+
+            panel.style.cssText = "position: absolute; left: 280px; top: 580px; width: 60px; height: 50px; overflow: auto";
+            inside.style.height = "200px";
+            panel.append(inside);
+            document.body.append(panel);
+            await draw();
+            panel.scrollTop = 100;
+            await draw();
+            check("a box that scrolls", `${panel.scrollTop} ${boxOf(panel).bar.opacity}`, "100 1");
+
+            const gone = [];
+
+            for (let i = 0; i < 20; i++) {
+                const other = document.createElement("div");
+
+                other.style.cssText = "width: 10px; height: 10px; overflow: auto";
+                document.body.append(other);
+                gone.push(other);
+            }
+
+            await draw();
+            gone.forEach((other) => other.remove());
+
+            const refs = gone.map((other) => new WeakRef(other));
+
+            gone.length = 0;
+            panel.remove();
+            await draw();
+
+            /* Garbage until major collections come by themselves : the last one made can be kept by the stack */
+            let left = 20;
+
+            for (let i = 0, hold = []; i < 400 && left > 2; i++) {
+                hold.push(Array.from({ length: 20000 }, (unused, j) => ({ j, list: [j] })));
+
+                if (hold.length > 20) {
+                    hold.shift();
+                }
+
+                if (i % 10 === 9) {
+                    await frames(1);
+                    left = refs.filter((ref) => ref.deref() !== undefined).length;
+                }
+            }
+
+            check("is forgotten once removed", left <= 2, true);
+            document.body.append(panel);
+            await draw();
+            panel.scrollTop = 1000;
+            await draw();
+            check("put back, it's kept in its limits", panel.scrollTop, 150);
+            inside.style.height = "90px";
+            await draw();
+            check("which follow what it has", panel.scrollTop, 40);
+            panel.remove();
+        }
+
+        /*
             A list that scrolls : the frame doesn't go through the rows that are out of what it shows, which are
             still where they should be for who asks, drawn when they come, and found under the mouse
         */

@@ -13,7 +13,12 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   `Display.flush()`, called by the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`,
   after the `requestAnimationFrame()` callbacks, before the layout), gives the tree the sheets that changed
   and the states, then the tree styles (`styleFlush()`) and tells which of the elements that have a canvas
-  of `display.js` got another style (`takeChanged()`, `stylesChanged()`). 1,000 elements moved at each frame
+  of `display.js` got another style (`takeChanged()`, `stylesChanged()`). One whose style only places it, or
+  sizes it, isn't in there: its script would draw the same thing, and a canvas that is resized is painted again
+  (`Styler::kPlaceStructs` in `DisplayTree.cpp`; `object-fit` and `object-position`, which are in the struct of
+  the place for Stylo, have a bit of their own: `OBJECT_BIT` in the host). So nothing `display.js` reads of a
+  style can be `width`, `left`, a margin...: it isn't told when they change. Moving an image or a gradient costs what
+  a plain box does (2026-12-22, 500 that all move: 2.4 to 2.7 ms of processor time a frame). 1,000 elements moved at each frame
   (`left` and `top`) cost 0.6 ms of JS, 5,000 cost 2 ms and a frame of 17 ms (2026-12-21; nodes of a display tree:
   0.5, 1.3 and 14 ms). `align-content`
   (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
@@ -33,7 +38,9 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
 - Scrolling: a box with `overflow: auto` or `scroll` is scrolled by its canvas (`scrollableX/Y`: what is out
   of the box isn't drawn), and so is the window when the document is higher than it. The wheel and the trackpad
   are native (see "Scrolling" in [applications.md](applications.md)); the `mousewheel` event of the canvases is the `wheel` of the DOM. `display.js` keeps the position in its limits after each
-  layout (`clampScroll()`), fires `scroll` once per frame (on the element; on the document for the window),
+  layout (`clampScroll()`, which also lets go of the boxes that aren't in the document anymore: `scrollers` would
+  keep them, `putBack()` adds the ones that come again), fires `scroll` once per frame (on the element; on the
+  document for the window),
   and shows a bar while it's scrolled (a canvas over the right side of the box, `showBar()`). The bar is
   used with the mouse (`barMouse()`, before anything else in `Display.mouse()`): it comes when the mouse is
   over the side where it is (`laneAt()`, from the place of the boxes: a bar that isn't shown gets no event),

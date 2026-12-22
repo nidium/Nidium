@@ -317,8 +317,11 @@ public:
         return m_Style;
     }
 
-    /* Null : the element isn't displayed, nor what it has */
-    void setStyle(std::shared_ptr<const DisplayStyle> style);
+    /*
+        Null : the element isn't displayed, nor what it has. |told| : who draws its box, when it isn't the tree,
+        is told (DisplayTree::takeChanged()), which a box that only moves doesn't need.
+    */
+    void setStyle(std::shared_ptr<const DisplayStyle> style, bool told = true);
 
     /* An element that ends a line of the text it's in (<br>), and displays nothing else */
     void setLineBreak(bool lineBreak);
@@ -345,7 +348,7 @@ public:
     void setIntrinsicSize(float width, float height, bool ratio);
     void clearIntrinsicSize();
 
-    /* Changes each time the element is given another style */
+    /* Changes each time the element is given another style (one that only places a box a script draws isn't another) */
     uint32_t styleSerial() const
     {
         return m_StyleSerial;

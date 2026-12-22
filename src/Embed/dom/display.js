@@ -1034,6 +1034,17 @@ class Display {
         }
     }
 
+    /* What was somewhere else, or nowhere for a while, is in the document again : the boxes it has scroll */
+    putBack(root) {
+        for (let node = root; node !== null; node = following(node, root)) {
+            const box = node[s_Box];
+
+            if (box !== undefined && !box.dead && box.scrolls !== null) {
+                this.scrollers.add(box);
+            }
+        }
+    }
+
     /* The states of the controls that are in |root|, which what they are in can disable (<fieldset>, <optgroup>) */
     statesIn(root) {
         for (let node = root; node !== null; node = following(node, root)) {
@@ -1205,6 +1216,7 @@ class Display {
 
         if (moved && node[s_NodeType] === ELEMENT_NODE) {
             this.statesIn(node);
+            this.putBack(node);
         }
     }
 
@@ -1284,9 +1296,14 @@ class Display {
 
         const box = element[s_Box];
 
-        /* What a field, an image or a <canvas> shows can depend on any of its attributes */
+        /*
+            What a field, an image or a <canvas> shows can depend on any of its attributes, but the ones that
+            only give it a style : nidium tells when what is drawn has another one (takeChanged())
+        */
         if (box !== undefined && !box.dead && box.leaf) {
-            this.refresh(box);
+            if (attr.local !== "style" && attr.local !== "class") {
+                this.refresh(box);
+            }
         } else if (box === undefined) {
             this.drawnBy(element[s_Parent]);
         }
@@ -1791,6 +1808,18 @@ class Display {
             if (box.dead || canvas === null || box.scrolls === null) {
                 this.scrollers.delete(box);
                 box.bar = null;
+                continue;
+            }
+
+            if (box !== this.root && !box.node.isConnected) {
+                /* Not in the document anymore : it isn't kept for it, putBack() is for the one that comes again */
+                this.scrollers.delete(box);
+
+                if (box.bar !== null) {
+                    box.bar.opacity = 0;
+                    box.barUntil = 0;
+                }
+
                 continue;
             }
 

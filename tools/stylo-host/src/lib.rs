@@ -995,6 +995,9 @@ enum Listed {
 
 /// The bit of what isn't in a style struct : the custom properties
 const CUSTOM_BIT: u32 = 1 << 30;
+/// What a replaced element shows is placed another way in its box (object-fit, object-position) : in the struct of
+/// what places the box itself, which who draws the element doesn't have to know
+const OBJECT_BIT: u32 = 1 << 29;
 
 /// A property of nidium that Stylo doesn't have is a custom property for it : "app-region" (what a window
 /// without title bar is dragged from) is "--nidium-app-region". It's inherited where the property isn't,
@@ -1582,7 +1585,8 @@ impl Doc {
     /// The style structs that differ between a style that is retained (its key) and the one an element has
     /// now : a bit for each, in the order of their names (background, border, box, column, counters, effects,
     /// font, inherited_box, inherited_svg, inherited_table, inherited_text, inherited_ui, list, margin, outline,
-    /// padding, position, svg, table, text, ui), then the bit 30 for the custom properties. Every bit when one of
+    /// padding, position, svg, table, text, ui), then the bit 29 for object-fit and object-position (with the one of position)
+    /// and the bit 30 for the custom properties. Every bit when one of
     /// the two isn't known.
     pub fn style_changes(&self, key: usize, index: u32) -> u32 {
         let new = self.nodes[index as usize].data.get().and_then(|data| data.styles.get_primary().cloned());
@@ -1606,6 +1610,12 @@ impl Doc {
                  9 => get_inherited_table, 10 => get_inherited_text, 11 => get_inherited_ui, 12 => get_list,
                  13 => get_margin, 14 => get_outline, 15 => get_padding, 16 => get_position, 17 => get_svg,
                  18 => get_table, 19 => get_text, 20 => get_ui);
+
+        let (place, placed) = (old.get_position(), new.get_position());
+
+        if place.object_fit != placed.object_fit || place.object_position != placed.object_position {
+            changes |= OBJECT_BIT;
+        }
 
         if old.custom_properties() != new.custom_properties() {
             changes |= CUSTOM_BIT;
@@ -2826,6 +2836,25 @@ mod tests {
         /* What isn't a color, or isn't written as one is */
         assert_eq!(shown("url(color(1).png)"), "url(color(1).png)");
         assert_eq!(shown("mycolor(srgb 1 1 1)"), "mycolor(srgb 1 1 1)");
+    }
+
+    #[test]
+    fn what_only_places_a_box_is_told_from_what_is_drawn_in_it() {
+        let mut doc = doc(".moved { left: 3px; width: 9px; margin-top: 2px } .fit { object-fit: cover } .at { object-position: 0 0 }");
+        let image = add(&mut doc, 0, "img", "");
+
+        doc.flush();
+
+        let key = doc.retain_style(image);
+        let mut changes = |class: &str| {
+            doc.set_classes(image, class);
+            doc.flush();
+            doc.style_changes(key, image)
+        };
+
+        assert_eq!(changes("moved"), 1 << 13 | 1 << 16);
+        assert_eq!(changes("fit"), 1 << 16 | OBJECT_BIT);
+        assert_eq!(changes("at"), 1 << 16 | OBJECT_BIT);
     }
 
     #[test]
