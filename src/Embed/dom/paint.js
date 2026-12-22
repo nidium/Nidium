@@ -147,8 +147,30 @@ function parseColor(text) {
 const values = { tokens, split, call, parseColor, CURRENT };
 
 /* {{{ Values */
-/* "10px", "50%" or "0" : {px, percent}, null for anything else */
+/* "10px", "50%", "0" or "calc(100% - 10px)" (what "right 10px" is once computed) : {px, percent}, null for anything else */
 function lengthOf(text) {
+    const inside = call(text, "calc");
+
+    if (inside !== null) {
+        const sum = { px: 0, percent: 0 };
+        let sign = 1;
+
+        for (const token of tokens(inside)) {
+            const length = token === "+" || token === "-" ? null : lengthOf(token);
+
+            if (length !== null) {
+                sum.px += sign * length.px;
+                sum.percent += sign * length.percent;
+            } else if (token === "+" || token === "-") {
+                sign = token === "+" ? 1 : -1;
+            } else {
+                return null;
+            }
+        }
+
+        return sum;
+    }
+
     const match = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(px|%)?$/i.exec(text);
 
     if (match === null || (match[2] === undefined && Number(match[1]) !== 0)) {
@@ -638,7 +660,14 @@ function drawLayers(ctx, layers, width, height, radius, borders, padding, change
         let picture = null;
 
         if (layer.kind === "image") {
-            picture = images.get(layer.url, changed);
+            /* Asked once for a style : one that failed would be loaded again, and the box drawn again, at each frame */
+            if (layer.picture === undefined) {
+                layer.picture = images.get(layer.url, changed);
+            } else if (layer.picture.state === images.LOADING) {
+                layer.picture.waiting.push(changed);
+            }
+
+            picture = layer.picture;
 
             if (picture.state !== images.READY) {
                 continue;

@@ -75,11 +75,22 @@ the `DisplayStyle` they come from can be gone).
 The tree also computes the styles (`DisplayTree::addSheet()`, `adopt()`, `styleFlush()`;
 `Graphics/ComputedDisplayStyle.cpp` makes a `DisplayStyle` from computed values), and is what displays a
 document: `dom/display.js` gives each node of the DOM one native node and tells it what the document is
-told (see Display, in [dom-display.md](dom-display.md)). What the tree doesn't draw (a field, an image, a `<canvas>`, a
-control, a background with layers, a box that scrolls) is a canvas of `display.js` given to the node as
+told (see Display, in [dom-display.md](dom-display.md)). What the tree doesn't draw (a field, a `<canvas>`, a
+control, a background with a picture, a box that scrolls) is a canvas of `display.js` given to the node as
 its box (`node.setCanvas()`, a "foreign" box), painted and driven by the code of `display.js`, with a
 style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
 the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
+
+Gradients and images are drawn by the box itself (`Graphics/BoxLayers.*`, 2026-12-22). `BoxStyle::layers` has the
+gradients of `background-image`, parsed once per set of values and shared by the styles that have the same ones
+(`Layers()` in `ComputedDisplayStyle.cpp`), each with the shader of the last size it was painted in. One `url()` among
+them and none is there: `DisplayStyle::script` is set, and who made the node paints them all. The image of a node
+(`DisplayNode::setImage()`, `node.image`) is a `BoxContent`, painted over the style where `object-fit` and
+`object-position` put it (`DisplayStyle::content`). Processor time of a frame, 500 boxes of 40x20 on an Apple Silicon Mac,
+with the JIT / without: all removed and made again, 10 / 13 ms with a gradient (30 / 40 drawn by `display.js`), 7.5 / 11
+for an `<img>` (26 / 36), 6.4 / 8.8 for a plain box; the color of the border of all of them changed, 6.4 / 7.0 (13 / 21),
+3.4 / 3.9 (7.5 / 11.5) and 2.9 / 3.5. `display.js` still has the same code for the boxes it draws: `tests/dom/display` draws each
+style both ways and compares the pixels.
 
 After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (93 checks through what an
 application can ask), `run.sh display` (255; 212 of 217 on Linux), `run.sh styles` (random documents,

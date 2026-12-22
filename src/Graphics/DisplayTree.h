@@ -15,6 +15,7 @@
 
 #include <yoga/Yoga.h>
 
+#include "Graphics/BoxLayers.h"
 #include "Graphics/Paragraph.h"
 
 /*
@@ -148,17 +149,20 @@ struct DisplayStyle
     /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
     int8_t drag = -1;
     /*
-        Something of its box isn't done by the tree : the layers of its background (gradients, images) are
-        painted by who made the nodes, in a canvas given to its node (DisplayNode::setCanvas()), and so
+        Something of its box isn't done by the tree : the pictures of its background are painted by who made the nodes, in a canvas given to its node (DisplayNode::setCanvas()), and so
         are the bar and the events of what scrolls
     */
     bool script = false;
+    /* The layers of its background have pictures */
+    bool pictures = false;
 
     /* The style of its Yoga node for each Item (none : the one of kInBlock) */
     std::shared_ptr<const DisplayLayouts> layouts;
 
     /* What it paints, null for nothing */
     std::shared_ptr<const BoxStyle> box;
+    /* Where the image of the node is put, if it has one (DisplayNode::setImage()) */
+    BoxContent content;
 
     /* Its text */
     skia::textlayout::TextStyle text;
@@ -348,6 +352,12 @@ public:
     void setIntrinsicSize(float width, float height, bool ratio);
     void clearIntrinsicSize();
 
+    /*
+        The image it shows in its box, over what its style paints, where object-fit and object-position put
+        it. Null for none. Its size is told apart (setIntrinsicSize()).
+    */
+    void setImage(std::shared_ptr<const BoxImage> image);
+
     /* Changes each time the element is given another style (one that only places a box a script draws isn't another) */
     uint32_t styleSerial() const
     {
@@ -487,6 +497,7 @@ private:
     /* In the list of what changed of its tree */
     bool m_Reported = false;
     bool m_HasIntrinsic = false, m_KeepsRatio = false;
+    std::shared_ptr<const BoxImage> m_Image;
     float m_IntrinsicWidth = 0, m_IntrinsicHeight = 0;
     uint32_t m_StyleSerial = 0;
 

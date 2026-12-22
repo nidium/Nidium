@@ -73,10 +73,11 @@ void BoxContext::getSize(int *width, int *height) const
 }
 
 /*
-    In the order of CSS : the shadows around the box, its background, the
-    shadows inside it, its borders, then its outline
+    In the order of CSS : the shadows around the box, its background and its
+    layers, the shadows inside it, its borders, then its outline
 */
-void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height)
+void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height,
+                            const float insets[4])
 {
     double radius = style.radiusPercent ? std::min(width, height) * style.radius / 100 : style.radius;
 
@@ -100,6 +101,15 @@ void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double wid
     }
 
     const double *borders = style.borderWidths;
+
+    if (style.layers) {
+        const float lines[4] = { static_cast<float>(borders[0]), static_cast<float>(borders[1]),
+                                 static_cast<float>(borders[2]), static_cast<float>(borders[3]) };
+
+        for (auto layer = style.layers->rbegin(); layer != style.layers->rend(); ++layer) {
+            layer->paint(skia, width, height, radius, lines, insets);
+        }
+    }
 
     drawShadows(true, borders[3], borders[0], width - borders[3] - borders[1],
                 height - borders[0] - borders[2], std::max(radius - borders[3], 0.));
@@ -148,12 +158,18 @@ void BoxContext::paint()
         skia->scale(m_ScaleX, m_ScaleY);
     }
 
+    const CanvasHandler::Insets insets = m_Handler->getInsets();
+    const float inside[4]              = { insets.top, insets.right, insets.bottom, insets.left };
+
     if (m_Style) {
-        PaintStyle(skia.get(), *m_Style, width, height);
+        PaintStyle(skia.get(), *m_Style, width, height, inside);
+    }
+
+    if (m_Content) {
+        m_Content->paint(skia.get(), width, height, inside);
     }
 
     if (m_Text && m_Text->hasText()) {
-        const CanvasHandler::Insets insets = m_Handler->getInsets();
 
         m_Text->layout(std::max(m_Handler->getComputedWidth() - insets.left - insets.right, 0.f));
         /* Backgrounds and lines under the letters */

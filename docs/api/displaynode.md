@@ -137,6 +137,16 @@ readonly nextSibling: DisplayNode | null
 
 The next node in the parent, or null.
 
+### image
+
+```ts
+image: Image | null
+```
+
+A loaded [`Image`](image.md) to show in the box of the element, inside its paddings and its borders. For an element
+styled by a stylesheet, `object-fit` and `object-position` place it, and `border-radius` rounds its corners. The image
+doesn't size the box: give it a width and a height. Setting an image that isn't loaded throws.
+
 ### noBackground
 
 ```ts

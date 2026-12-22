@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <unordered_map>
 #include <vector>
 
 #include "Graphics/BoxContext.h"
@@ -473,12 +474,63 @@ void Shadows(const std::string &value, const std::string &current, std::vector<B
     }
 }
 
-/* What a box paints of itself, null for nothing : paintOf() of display.js, without its layers */
-std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined)
+/*
+    The layers of a background, null for none. |pictures| : some are pictures. The boxes with the same ones share
+    them, with their shaders, whatever else their styles have : what an animation changes is seldom a gradient.
+*/
+std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool *pictures)
+{
+    static const int parts[] = { ComputedValues::kBackgroundImage, ComputedValues::kBackgroundSize,
+                                 ComputedValues::kBackgroundPositionX, ComputedValues::kBackgroundPositionY,
+                                 ComputedValues::kBackgroundRepeat, ComputedValues::kBackgroundOrigin,
+                                 ComputedValues::kBackgroundClip };
+    static std::unordered_map<std::string, std::shared_ptr<const std::vector<BoxLayer>>> known;
+
+    if (Has(style[ComputedValues::kBackgroundImage], "url(")) {
+        *pictures = true;
+
+        return nullptr;
+    }
+
+    std::string key = style.color;
+
+    for (int part : parts) {
+        key += '\n';
+        key += style[part];
+    }
+
+    auto found = known.find(key);
+
+    if (found != known.end()) {
+        return found->second;
+    }
+
+    auto layers = std::make_shared<std::vector<BoxLayer>>();
+
+    BoxLayer::Parse(style[parts[0]], style.color, style[parts[1]], style[parts[2]], style[parts[3]], style[parts[4]],
+                    style[parts[5]], style[parts[6]], layers.get());
+
+    if (known.size() >= 256) {
+        /* A gradient that is animated : the styles keep the ones they have */
+        known.clear();
+    }
+
+    return known[key] = layers->empty() ? nullptr : std::move(layers);
+}
+
+/* What a box paints of itself, null for nothing : paintOf() of display.js. |pictures| : its layers have some, and aren't there */
+std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined, bool *pictures)
 {
     auto box = std::make_shared<BoxStyle>();
 
     *outlined = false;
+    *pictures = false;
+
+    const std::string &images = style[ComputedValues::kBackgroundImage];
+
+    if (!images.empty() && images != "none") {
+        box->layers = Layers(style, pictures);
+    }
 
     if (style[ComputedValues::kVisibility] != "visible") {
         return nullptr;
@@ -527,7 +579,8 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined)
         }
     }
 
-    if (box->background == 0 && !style.hasBorders && !*outlined && box->shadows.empty() && !box->effect) {
+    if (box->background == 0 && !style.hasBorders && !*outlined && box->shadows.empty() && !box->effect
+        && !box->layers) {
         return nullptr;
     }
 
@@ -791,7 +844,13 @@ static const struct
     { "align-self", ComputedValues::kLayoutPart },
     { "visibility", ComputedValues::kPaintPart | ComputedValues::kTextPart },
     { "background-color", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "background-image", ComputedValues::kOtherPart },
+    { "background-image", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "background-size", ComputedValues::kPaintPart },
+    { "background-position-x", ComputedValues::kPaintPart },
+    { "background-position-y", ComputedValues::kPaintPart },
+    { "background-repeat", ComputedValues::kPaintPart },
+    { "background-origin", ComputedValues::kPaintPart },
+    { "background-clip", ComputedValues::kPaintPart },
     { "border-top-color", ComputedValues::kPaintPart },
     { "border-right-color", ComputedValues::kPaintPart },
     { "border-bottom-color", ComputedValues::kPaintPart },
@@ -803,6 +862,8 @@ static const struct
     { "outline-offset", ComputedValues::kPaintPart },
     { "box-shadow", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "backdrop-filter", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "object-fit", ComputedValues::kPaintPart },
+    { "object-position", ComputedValues::kPaintPart },
     { "opacity", ComputedValues::kOtherPart },
     { "font-size", ComputedValues::kTextPart },
     { "font-weight", ComputedValues::kTextPart },
@@ -876,11 +937,18 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
 
     /* What it paints */
     if (changed & ComputedValues::kPaintPart) {
+        const std::string &radius = style[ComputedValues::kBorderRadius];
         bool outlined = false;
 
-        out->box = Paint(style, &outlined);
+        out->box                   = Paint(style, &outlined, &out->pictures);
+        out->content.fit           = BoxContent::ParseFit(style[ComputedValues::kObjectFit]);
+        out->content.radius        = std::max(Number(radius), 0.f);
+        out->content.radiusPercent = Has(radius, "%");
+        BoxPosition::Parse(style[ComputedValues::kObjectPosition], &out->content.position);
     } else {
-        out->box = before->box;
+        out->box      = before->box;
+        out->content  = before->content;
+        out->pictures = before->pictures;
     }
 
     /* Its text */
@@ -902,8 +970,8 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
 
     out->plain = !style.hasBorders && !outlined && (shadow == "none" || shadow.empty()) && (image == "none" || image.empty())
                  && (style[ComputedValues::kBackdropFilter] == "none" || style[ComputedValues::kBackdropFilter].empty());
-    /* The layers of a background, and what scrolls, are the business of who made the nodes */
-    out->script = (image != "none" && !image.empty()) || style.scrollX || style.scrollY;
+    /* The pictures of a background, and what scrolls, are the business of who made the nodes */
+    out->script = out->pictures || style.scrollX || style.scrollY;
 
     /* Its canvas can be the one of its text : what is around its text is known without Yoga */
     out->ownsText = display != "contents" && display != "table-row" && style.blockAlign() == 0 && !style.scrollX

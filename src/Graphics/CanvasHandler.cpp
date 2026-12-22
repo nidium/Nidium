@@ -1426,13 +1426,14 @@ void CanvasHandler::detachContext()
     m_Box.reset();
 }
 
-bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text)
+bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text,
+                           std::shared_ptr<const BoxContent> content)
 {
     if ((m_Context && !m_Box) || this->hasSurfaceSize()) {
         return false;
     }
 
-    if (!style && !text && !m_Box) {
+    if (!style && !text && !content && !m_Box) {
         return true;
     }
 
@@ -1441,7 +1442,7 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
     /* What is drawn around the box (an effect behind it) can be another */
     this->spilled();
 
-    if (!style && !text) {
+    if (!style && !text && !content) {
         this->detachContext();
     } else {
         if (!m_Box) {
@@ -1449,7 +1450,7 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
             m_Context = m_Box.get();
         }
 
-        m_Box->set(std::move(style), std::move(text));
+        m_Box->set(std::move(style), std::move(text), std::move(content));
     }
 
     if (!this->getBackgroundEffect()) {

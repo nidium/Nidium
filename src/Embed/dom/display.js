@@ -989,8 +989,13 @@ class Display {
                 native.lineBreak = true;
             } else if (leaf) {
                 native.leaf = true;
-                /* What it shows is drawn here */
-                this.scriptBox(node);
+
+                if (html && local === "img") {
+                    this.showImage(node);
+                } else {
+                    /* What it shows is drawn here */
+                    this.scriptBox(node);
+                }
             }
 
             if (attrs !== null && attrs !== undefined) {
@@ -1014,6 +1019,15 @@ class Display {
         }
 
         return native;
+    }
+
+    /* An <img> : nidium draws it. Its image, once it's loaded, and the size it has without a style */
+    showImage(element) {
+        const native = element[s_Display], picture = element[s_Picture];
+        const size = intrinsicSize(element, null);
+
+        native.image = picture !== undefined && picture !== null && picture.state === images.READY ? picture.image : null;
+        native.setIntrinsicSize(size[0], size[1], true);
     }
 
     tell(native, name, value) {
@@ -1178,7 +1192,7 @@ class Display {
                 }
 
                 box = this.scriptBox(element);
-            } else if (!box.leaf && !native.needsScript) {
+            } else if ((!box.leaf || element[s_Local] === "img") && !native.needsScript) {
                 this.release(box);
                 continue;
             }
@@ -1338,6 +1352,10 @@ class Display {
 
         if (native !== undefined && stateful.has(element[s_Local])) {
             this.states(element, native);
+        }
+
+        if (native !== undefined && element[s_NS] === HTML_NS && element[s_Local] === "img") {
+            this.showImage(element);
         }
 
         /* Its image is there, its bitmap has another size, its value is another one */

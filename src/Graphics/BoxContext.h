@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 
+#include "Graphics/BoxLayers.h"
 #include "Graphics/CanvasContext.h"
 #include "Graphics/SkiaContext.h"
 
@@ -32,6 +33,8 @@ struct BoxStyle
 
     /* The colors are 0xAARRGGBB : what is transparent isn't drawn */
     uint32_t background = 0;
+    /* Over it, the first one above the others */
+    std::shared_ptr<const std::vector<BoxLayer>> layers;
     /* The one of the four corners, in points or a percentage of the smallest side of the box */
     double radius      = 0;
     bool radiusPercent = false;
@@ -61,8 +64,8 @@ struct BoxStyle
 
 /*
     The context of a canvas that is a box of CSS (CanvasHandler::setBox()) :
-    it paints a background, borders, shadows, an outline and a text from a
-    style, and nothing of it is JS. It only keeps what it painted, a record
+    it paints a background, borders, shadows, an outline, a text and an image
+    from a style, and nothing of it is JS. It only keeps what it painted, a record
     the frame draws in the window like the one of a 2D context without
     surface : a box that was never shown has none.
 */
@@ -71,11 +74,13 @@ class BoxContext : public CanvasContext
 public:
     explicit BoxContext(CanvasHandler *handler);
 
-    /* Either can be null : a box without text, a text without box */
-    void set(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text)
+    /* Any can be null : a box without text, a text without box... */
+    void set(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text,
+             std::shared_ptr<const BoxContent> content)
     {
-        m_Style = std::move(style);
-        m_Text  = std::move(text);
+        m_Style   = std::move(style);
+        m_Text    = std::move(text);
+        m_Content = std::move(content);
     }
 
     const BoxStyle *style() const
@@ -110,10 +115,11 @@ public:
     }
 
 private:
-    static void PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height);
+    static void PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height, const float insets[4]);
 
     std::shared_ptr<const BoxStyle> m_Style;
     std::shared_ptr<Paragraph> m_Text;
+    std::shared_ptr<const BoxContent> m_Content;
     float m_ScaleX = 1, m_ScaleY = 1;
     CanvasRecord m_Record;
 };

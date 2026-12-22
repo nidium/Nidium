@@ -8,8 +8,8 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   computes the styles, makes the boxes and the texts, lays them out and paints them without any script.
   What is left in JS: the sheets given to the tree, the events of the mouse, what an element says of its
   box (`scrollTop`, `clientWidth`, `getComputedStyle()`), and what nidium doesn't draw yet, on a canvas
-  given to the node as its box (`createBox()`, `node.setCanvas()`): a field, an image, a `<canvas>`, a
-  control, the layers of a background, a box that scrolls and its bar. Changes are applied once per frame:
+  given to the node as its box (`createBox()`, `node.setCanvas()`): a field, a `<canvas>`, a
+  control, a background that has a picture (`url()`), a box that scrolls and its bar. Changes are applied once per frame:
   `Display.flush()`, called by the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`,
   after the `requestAnimationFrame()` callbacks, before the layout), gives the tree the sheets that changed
   and the states, then the tree styles (`styleFlush()`) and tells which of the elements that have a canvas
@@ -93,10 +93,11 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
     `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
     `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
-- Who paints: a box whose paint is a color, borders, shadows, an outline and a text is painted by nidium
+- Who paints: a box whose paint is a color, gradients, borders, shadows, an outline, a text and the image of an `<img>`
+  (`Display.showImage()` gives it to the node) is painted by nidium
   (a `BoxContext` with the `BoxStyle` of its `DisplayStyle`, made by `ComputedDisplayStyle.cpp`), and so is
-  the canvas of a run. `Display.paint()` is for the boxes of `display.js`: the layers of `background-image`,
-  the fields, the images, the controls.
+  the canvas of a run. `Display.paint()` is for the boxes of `display.js`: the fields, the
+  controls, and whatever has a `url()` in its `background-image` or scrolls (an `<img>` too, then).
 - Paint (`dom/paint.js`): what a box draws behind its content, parsed once per computed style (`paintOf()` in
   `display.js`) and drawn in this order: the shadows around it, its color, the layers of `background-image`
   (the last one first), the shadows inside it, its borders.
@@ -104,7 +105,8 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     (`cover`, `contain`, lengths, `auto`), `background-position`, `background-repeat` (repeated or not, on each
     axis), `background-origin` and `background-clip`, clipped to the round corners of the box
     (`ctx.roundRect()`, native). A gradient is made once per size of tile and kept on the layer; a radial one
-    is a circle of radius 1 that is scaled when it's drawn, which gives the ellipses.
+    is a circle of radius 1 that is scaled when it's drawn, which gives the ellipses. A picture is asked once per style: one
+    that failed isn't asked again at each paint (`images.js` forgets it, so that another element can).
   - The background of the root element, or of the body, is the one of the window: its color and its layers
     are drawn by the viewport, at the size of the window (`Display.updateBackground()`).
   - `box-shadow`: any number of them, with spread, blur and `inset`. `ctx.boxShadow()` (native) draws one as

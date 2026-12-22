@@ -135,6 +135,7 @@ std::shared_ptr<const BoxStyle> DisplayStyle::bareBox() const
             auto bare = std::make_shared<BoxStyle>(*box);
 
             bare->background = 0;
+            bare->layers = nullptr;
             m_Bare           = std::move(bare);
         }
     }
@@ -501,6 +502,17 @@ void DisplayNode::clearIntrinsicSize()
     }
 }
 
+void DisplayNode::setImage(std::shared_ptr<const BoxImage> image)
+{
+    if (m_Kind != kElement || m_Tree
+        || (image ? m_Image && m_Image->image == image->image && m_Image->picture == image->picture : !m_Image)) {
+        return;
+    }
+
+    m_Image = std::move(image);
+    DisplayTree::Paints(this);
+}
+
 void DisplayNode::placeAtom()
 {
     if (m_Canvas && m_ItemOf == DisplayStyle::kAtom) {
@@ -764,7 +776,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         }
     }
 
-    if (!old || old->box != now.box) {
+    if (!old || old->box != now.box
+        || (m_Image && (old->hidden != now.hidden || !old->content.samePlace(now.content)))) {
         DisplayTree::Paints(this);
     }
 
@@ -1750,8 +1763,15 @@ void DisplayTree::Paints(DisplayNode *box)
         return;
     }
 
+    std::shared_ptr<BoxContent> content;
+
+    if (box->m_Image && box->m_Style && !box->m_Style->hidden) {
+        content        = std::make_shared<BoxContent>(box->m_Style->content);
+        content->image = box->m_Image;
+    }
+
     box->m_Canvas->setBox(!box->m_Style ? nullptr : box->m_NoBackground ? box->m_Style->bareBox() : box->m_Style->box,
-                          box->m_Own ? box->m_Own->m_Paragraph : nullptr);
+                          box->m_Own ? box->m_Own->m_Paragraph : nullptr, std::move(content));
 }
 
 bool DisplayTree::displayed(const DisplayNode *box) const

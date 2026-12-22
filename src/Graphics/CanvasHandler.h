@@ -53,6 +53,7 @@ class BoxContext;
 class DisplayNode;
 class DisplayTree;
 struct BoxStyle;
+struct BoxContent;
 
 struct ComposeContext
 {
@@ -570,7 +571,8 @@ public:
         and has no "paint" event. The text is inside its paddings and its
         borders. False for a canvas that has another context.
     */
-    bool setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text);
+    bool setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text,
+                std::shared_ptr<const BoxContent> content = nullptr);
 
     /*
         What is drawn behind the canvas, whatever its context is (none included) : the window under it

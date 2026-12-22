@@ -71,6 +71,12 @@ struct ComputedValues
         kVisibility,
         kBackgroundColor,
         kBackgroundImage,
+        kBackgroundSize,
+        kBackgroundPositionX,
+        kBackgroundPositionY,
+        kBackgroundRepeat,
+        kBackgroundOrigin,
+        kBackgroundClip,
         kBorderTopColor,
         kBorderRightColor,
         kBorderBottomColor,
@@ -82,6 +88,8 @@ struct ComputedValues
         kOutlineOffset,
         kBoxShadow,
         kBackdropFilter,
+        kObjectFit,
+        kObjectPosition,
         kOpacity,
         kFontSize,
         kFontWeight,
@@ -139,7 +147,8 @@ struct ComputedValues
     has of the other parts is kept as it is (the same objects), so that who is given the new style only
     does again what changed. What a style that moves or fades at each frame costs.
 
-    Not read : the layers of a background (background-image), which the boxes don't paint.
+    The layers of a background are read when they are gradients : with a picture (url()), who made the
+    node paints its box (DisplayStyle::script).
 */
 std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<const ComputedValues> values,
                                                              const DisplayStyle *before = nullptr,

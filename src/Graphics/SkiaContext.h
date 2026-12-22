@@ -111,6 +111,9 @@ struct _State
 */
 struct CanvasRecord
 {
+    /* What drawing a path again costs, see SkiaContext::willDraw() */
+    static constexpr int kPathCost = 8;
+
     sk_sp<SkPicture> picture;
     /* What was drawn, see SkiaContext::willDraw() */
     int cost     = 0;
@@ -281,6 +284,9 @@ public:
     static uint32_t ParseColor(const char *str);
     static void GetStringColor(uint32_t color, char *out);
 
+
+    /* How images are drawn (imageSmoothingEnabled, imageSmoothingQuality) */
+    SkSamplingOptions getSampling() const;
 
     SkCanvas *getCanvas() const
     {
@@ -547,7 +553,6 @@ private:
         ones of the surface. |m_CurrentPath| is in surface coordinates.
     */
     SkMatrix getMatrix() const;
-    SkSamplingOptions getSampling() const;
 
     /*
         Call |draw(canvas, paint)| for the shadow, if any, and for the shape itself

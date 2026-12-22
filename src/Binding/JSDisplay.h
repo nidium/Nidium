@@ -79,6 +79,8 @@ public:
     JSHeap<v8::Object> m_Tree;
     /* The canvas it was given as its box (setCanvas()) */
     JSHeap<v8::Object> m_Canvas;
+    /* The Image it shows */
+    JSHeap<v8::Object> m_Image;
 
 protected:
     NIDIUM_DECL_JSCALL(appendChild);
@@ -102,6 +104,7 @@ protected:
     NIDIUM_DECL_JSGETTERSETTER(styleText);
     NIDIUM_DECL_JSGETTERSETTER(leaf);
     NIDIUM_DECL_JSGETTERSETTER(noBackground);
+    NIDIUM_DECL_JSGETTERSETTER(image);
     NIDIUM_DECL_JSGETTER(isStyled);
     /* A box that is the business of who made the node : a canvas of its own, the size of what it shows */
     NIDIUM_DECL_JSCALL(setCanvas);

@@ -1,0 +1,179 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#ifndef graphics_boxlayers_h__
+#define graphics_boxlayers_h__
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "include/core/SkImage.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkShader.h"
+
+namespace Nidium {
+namespace Graphics {
+
+class SkiaContext;
+
+/* A length of CSS : pixels and a percentage of what it's in */
+struct BoxLength
+{
+    float px = 0, percent = 0;
+
+    bool operator==(const BoxLength &other) const = default;
+
+    float resolve(float base) const
+    {
+        return px + percent * base / 100;
+    }
+};
+
+/* background-position, object-position : the percentages are the ones of the room that is left */
+struct BoxPosition
+{
+    BoxLength x{ 0, 50 }, y{ 0, 50 };
+
+    bool operator==(const BoxPosition &other) const = default;
+
+    /* "center", "10px 20%", "right 10px bottom". False for what isn't one : it's in the middle. */
+    static bool Parse(const std::string &text, BoxPosition *out);
+};
+
+/* What an image is to who paints a box : its pixels, or the drawing of an SVG. Null when it isn't loaded. */
+struct BoxImage
+{
+    sk_sp<SkImage> image;
+    sk_sp<SkPicture> picture;
+
+    float width() const
+    {
+        return image ? image->width() : 0;
+    }
+
+    float height() const
+    {
+        return image ? image->height() : 0;
+    }
+
+    /* The part |src| of it in |dst| */
+    void draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) const;
+};
+
+/* What an element shows in its box (an <img>) : object-fit and object-position say where */
+struct BoxContent
+{
+    enum Fit : uint8_t
+    {
+        kFill,
+        kContain,
+        kCover,
+        kNone,
+        kScaleDown
+    };
+
+    std::shared_ptr<const BoxImage> image;
+    Fit fit = kFill;
+    BoxPosition position;
+    /* The corners of its box, which are its own when it has no border nor padding */
+    double radius      = 0;
+    bool radiusPercent = false;
+
+    /* The same but for the image */
+    bool samePlace(const BoxContent &other) const
+    {
+        return fit == other.fit && position == other.position && radius == other.radius && radiusPercent == other.radiusPercent;
+    }
+
+    static Fit ParseFit(const std::string &text);
+
+    /* |insets| : the borders and the paddings of the box, in the order top, right, bottom, left */
+    void paint(SkiaContext *skia, float width, float height, const float insets[4]) const;
+};
+
+/* A layer of background-image : a gradient. The pictures (url()) aren't painted by a box. */
+struct BoxLayer
+{
+    enum Kind : uint8_t
+    {
+        kLinear,
+        kRadial
+    };
+
+    enum Extent : uint8_t
+    {
+        kFarthestCorner,
+        kFarthestSide,
+        kClosestCorner,
+        kClosestSide
+    };
+
+    enum Area : uint8_t
+    {
+        kBorderBox,
+        kPaddingBox,
+        kContentBox
+    };
+
+    struct Stop
+    {
+        uint32_t color = 0;
+        BoxLength at;
+        /* Without a place : shared between the ones around it */
+        bool placed = false;
+    };
+
+    Kind kind = kLinear;
+    std::vector<Stop> stops;
+    /* {{{ linear : in radians, or the corner it goes to (cornerX is 0 without one) */
+    float angle       = 0;
+    int8_t cornerX = 0, cornerY = 0;
+    /* }}} */
+    /* {{{ radial */
+    bool circle   = false;
+    Extent extent = kFarthestCorner;
+    std::vector<BoxLength> radii;
+    BoxPosition center;
+    /* }}} */
+
+    /* A gradient is as big as where it's put : "cover" and "contain" are "auto" */
+    BoxLength width, height;
+    bool autoWidth = true, autoHeight = true;
+    BoxPosition position;
+    bool repeatX = true, repeatY = true;
+    Area origin = kPaddingBox, clip = kBorderBox;
+
+    /*
+        The layers of a style, the first one above the others, from its computed values (the ones of
+        background-image, color, and the lists of the others). The
+        pictures are left out.
+    */
+    static void Parse(const std::string &images, const std::string &current, const std::string &sizes,
+                      const std::string &positionsX, const std::string &positionsY, const std::string &repeats,
+                      const std::string &origins, const std::string &clips, std::vector<BoxLayer> *out);
+
+    /*
+        Paints it in a box at the origin whose corners have this radius. |borders| and |insets| (with the
+        paddings) are in the order top, right, bottom, left.
+    */
+    void paint(SkiaContext *skia, float width, float height, float radius, const float borders[4],
+               const float insets[4]) const;
+
+private:
+    bool parseLinear(const std::vector<std::string> &args, const std::string &current);
+    bool parseRadial(const std::vector<std::string> &args, const std::string &current);
+    bool parseStops(const std::vector<std::string> &args, size_t from, const std::string &current);
+    sk_sp<SkShader> shader(float width, float height) const;
+
+    /* The shader of the last tile it was painted in : the boxes that look the same often have the same size */
+    mutable sk_sp<SkShader> m_Shader;
+    mutable float m_Width = -1, m_Height = -1;
+};
+
+} // namespace Graphics
+} // namespace Nidium
+
+#endif

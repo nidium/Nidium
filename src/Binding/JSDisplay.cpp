@@ -8,10 +8,12 @@
 
 #include "Binding/JSBoxStyle.h"
 #include "Binding/JSCanvas.h"
+#include "Binding/JSImage.h"
 #include "Binding/JSOptions.h"
 #include "Binding/JSParagraph.h"
 #include "Frontend/Context.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/Image.h"
 
 using Nidium::Graphics::DisplayNode;
 using Nidium::Graphics::DisplayStyle;
@@ -221,6 +223,7 @@ void JSDisplayNode::jsTrace(JSTracer *trc)
     };
 
     m_Data.trace(trc);
+    m_Image.trace(trc);
 
     if (m_Tree) {
         m_Tree.trace(trc);
@@ -603,6 +606,54 @@ bool JSDisplayNode::JSSetter_noBackground(v8::Isolate *cx, v8::Local<v8::Value> 
     return true;
 }
 
+bool JSDisplayNode::JSGetter_image(v8::Isolate *cx, JSRval vp)
+{
+    if (m_Image.get().IsEmpty()) {
+        vp.setNull();
+    } else {
+        vp.set(m_Image.get());
+    }
+
+    return true;
+}
+
+/*
+    image = anImage : a loaded Image, shown in the box of the element where object-fit and object-position
+    put it. null : none anymore.
+*/
+bool JSDisplayNode::JSSetter_image(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    if (vp->IsNullOrUndefined()) {
+        m_Image.reset();
+        m_Node.setImage(nullptr);
+
+        return true;
+    }
+
+    JSImage *jsimage = JSImage::GetInstance(vp);
+
+    if (!jsimage) {
+        JSUtils::ReportError(cx, "DisplayNode: an Image is expected");
+        return false;
+    }
+
+    Graphics::Image *image = JSImage::JSObjectToImage(vp.As<v8::Object>());
+
+    if (!image || !image->m_Image) {
+        JSUtils::ReportError(cx, "DisplayNode: the Image isn't loaded");
+        return false;
+    }
+
+    auto shown = std::make_shared<Graphics::BoxImage>();
+
+    shown->image   = image->m_Image;
+    shown->picture = image->m_Picture;
+    m_Image.set(cx, vp.As<v8::Object>());
+    m_Node.setImage(std::move(shown));
+
+    return true;
+}
+
 /*
     setCanvas(canvas) : this canvas is the box of the element, in place of the one the tree makes and
     paints : what the element shows is drawn by a script (the layers of a background, an image, a field,
@@ -836,6 +887,7 @@ JSPropertySpec *JSDisplayNode::ListProperties()
         CLASSMAPPER_PROP_GS(JSDisplayNode, styleText),
         CLASSMAPPER_PROP_GS(JSDisplayNode, leaf),
         CLASSMAPPER_PROP_GS(JSDisplayNode, noBackground),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, image),
         JS_PS_END
     };
 

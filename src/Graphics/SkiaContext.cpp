@@ -304,7 +304,6 @@ void SkiaContext::init()
     sight, as the surfaces (CanvasSurface::canBeClaimed()).
 */
 #define NIDIUM_RECORD_CACHE_KEEP_FRAMES 3
-#define NIDIUM_RECORD_COST_PATH 8
 #define NIDIUM_RECORD_COST_SHADOW 8
 
 SkiaContext *SkiaContext::CreateRecording(int width, int height, float ratio)
@@ -1168,7 +1167,7 @@ void SkiaContext::drawCurrentPath(const SkPaint &paint, bool shadow, bool stroke
     }
 
     /* Simple shapes have their own shaders, the others are drawn by the CPU */
-    this->willDraw(path.isRect(nullptr) || path.isOval(nullptr) ? 1 : NIDIUM_RECORD_COST_PATH);
+    this->willDraw(path.isRect(nullptr) || path.isOval(nullptr) ? 1 : CanvasRecord::kPathCost);
 
     /* Simple shapes have their own shaders */
     SkRect bounds = path.getBounds();
@@ -1346,7 +1345,7 @@ void SkiaContext::drawBoxBorders(double x, double y, double width, double height
     const bool same = colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3];
 
     /* Before the canvas is asked for : it may be another one after */
-    this->willDraw(r > 0 || !same ? NIDIUM_RECORD_COST_PATH : 1, same);
+    this->willDraw(r > 0 || !same ? CanvasRecord::kPathCost : 1, same);
 
     SkCanvas *canvas = getCanvas();
 
@@ -1863,7 +1862,7 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
     }
 
     /* A document of SVG is paths : what the record costs to draw again, see CanvasRecord::cache() */
-    this->willDraw(image->m_Picture ? NIDIUM_RECORD_COST_PATH : 1);
+    this->willDraw(image->m_Picture ? CanvasRecord::kPathCost : 1);
 
     /* DrawImage must not takes the paint alpha, nor its gradient or pattern */
     paint.setColor(SK_ColorBLACK);

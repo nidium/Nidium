@@ -553,8 +553,9 @@ window.addEventListener("load", async () => {
             const image = document.createElement("img"), shade = document.createElement("div");
 
             image.src = "pixels.png";
-            image.style.cssText = "position: absolute; left: 280px; top: 580px; width: 40px; height: 40px";
-            shade.style.cssText = "position: absolute; left: 280px; top: 640px; width: 40px; height: 20px; background-image: linear-gradient(to right, rgb(255, 0, 0), rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%)";
+            image.style.cssText = "position: absolute; left: 280px; top: 580px; width: 40px; height: 40px; background-image: url(missing.png)";
+            /* With a picture in its background : a script draws it */
+            shade.style.cssText = "position: absolute; left: 280px; top: 640px; width: 40px; height: 20px; background-image: linear-gradient(to right, rgb(255, 0, 0), rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%), url(missing.png)";
             document.body.append(image, shade);
             await frames(10);
 
@@ -581,6 +582,130 @@ window.addEventListener("load", async () => {
             check("and one that shows its image another way", drawn > 0, true);
             image.remove();
             shade.remove();
+        }
+
+        /*
+            What nidium paints itself (gradients, images), next to the same thing drawn by display.js, which has the
+            boxes whose background has a picture : one that doesn't exist, under the others, shows nothing
+        */
+        {
+            const gradients = [
+                "background-image: linear-gradient(red, blue)",
+                "background-image: linear-gradient(30deg, red, lime 20%, blue 70px); border-radius: 12px",
+                "background-image: linear-gradient(to top right, red, rgba(0, 0, 255, 0.3)); border: 3px solid black",
+                "background-image: linear-gradient(to left, red 0 30%, blue 30% 60%, lime 0); background-origin: border-box; border: 4px solid rgba(0, 0, 0, 0.2)",
+                "background-image: linear-gradient(red, blue); background-size: 15px 10px; border-radius: 50%",
+                "background-image: linear-gradient(red, blue); background-size: 50% 12px; background-repeat: no-repeat; background-position: right 5px bottom 3px",
+                "background-image: linear-gradient(red, blue); background-clip: content-box; padding: 6px 4px; border: 2px solid black; border-radius: 10px",
+                "background-image: linear-gradient(90deg, red, transparent), linear-gradient(blue, lime); background-size: 20px auto, auto; background-repeat: repeat-y, repeat",
+                "background-image: radial-gradient(red, blue)",
+                "background-image: radial-gradient(circle at 20% 30%, red, lime 30px, blue)",
+                "background-image: radial-gradient(closest-side at 30px 20px, red, blue)",
+                "background-image: radial-gradient(circle closest-corner at 30px 20px, red, blue)",
+                "background-image: radial-gradient(20px 10px at right 20px top 15px, red, blue 90%, lime)",
+                "background-image: linear-gradient(currentcolor, oklch(0.7 0.1 200)); color: rgb(10, 200, 30); box-shadow: inset 0 0 6px black",
+                "background-color: yellow; background-image: linear-gradient(rgba(255, 0, 0, 0.5), transparent); outline: 2px solid black",
+                "background-image: linear-gradient(red, blue); visibility: hidden"
+            ];
+            const pictures = [
+                "", "object-fit: contain", "object-fit: cover; object-position: 20% 80%", "object-fit: none; object-position: right 3px bottom 4px",
+                "object-fit: scale-down; padding: 4px 8px; border: 2px solid black", "border-radius: 14px; border: 2px solid red",
+                "border-radius: 50%; background-color: lime; object-fit: contain", "visibility: hidden"
+            ];
+            const make = (style, name, left, top, more) => {
+                const node = document.createElement(name);
+
+                if (name === "img") {
+                    node.src = "pixels.png";
+                }
+
+                node.style.cssText = `position: absolute; left: ${left}px; top: ${top}px; width: 80px; height: 50px; box-sizing: border-box; ${style}`;
+
+                if (more) {
+                    const image = node.style.backgroundImage;
+
+                    node.style.backgroundImage = `${image && image !== "none" ? `${image}, ` : ""}url(missing.png)`;
+                }
+
+                sheet.append(node);
+
+                return node;
+            };
+            /*
+                Whether the 90x60 pixels around two boxes are the same, but for some pixels along round corners :
+                one shape or a clip don't smooth them the same way
+            */
+            const differ = (left, top, other) => {
+                const ratio = screen.width / innerWidth;
+                let most = 0, count = 0;
+
+                for (let y = 0; y < 60 * ratio; y++) {
+                    for (let x = 0; x < 90 * ratio; x++) {
+                        const line = (Math.round((top - 5) * ratio) + y) * screen.width;
+                        const one = (line + Math.round((left - 5) * ratio) + x) * 4, two = (line + Math.round((other - 5) * ratio) + x) * 4;
+
+                        let own = 0;
+
+                        for (let i = 0; i < 3; i++) {
+                            own = Math.max(own, Math.abs(screen.data[one + i] - screen.data[two + i]));
+                        }
+
+                        most = Math.max(most, own);
+                        count += own > 3 ? 1 : 0;
+                    }
+                }
+
+                return most <= 3 || (most <= 80 && count <= 160 * ratio) ? "same" : `${count} pixels, up to ${most}`;
+            };
+            const sheet = document.createElement("div");
+
+            sheet.style.cssText = "position: absolute; left: 0; top: 0; width: 400px; height: 700px; background-color: white";
+            document.body.append(sheet);
+
+            for (const [name, list] of [["div", gradients], ["img", pictures]]) {
+                const made = list.map((style, i) => {
+                    const left = 10 + (i % 2) * 200, top = 10 + (i >> 1) * 70;
+
+                    return { style, left, top, own: make(style, name, left, top, false), other: make(style, name, left + 95, top, true) };
+                });
+
+                await frames(10);
+                await draw();
+
+                for (const { style, left, top, own, other } of made) {
+                    const drawn = [own, other].map((node) => boxOf(node) !== undefined).join(" ");
+                    const most = differ(left, top, left + 95);
+
+                    check(`${name} drawn by nidium as by display.js: ${style}`, `${drawn} ${most}`, "false true same");
+                    check(`and something is: ${style}`, pixel(left + 40, top + 25) !== "255,255,255", !/hidden|no-repeat|right 3px/.test(style));
+                }
+
+                /* Its background has a picture, then not : who draws it changes, not what is seen */
+                const { left, top, own, other, style } = made[0];
+
+                own.style.backgroundImage = other.style.backgroundImage;
+                other.style.backgroundImage = style.replace(/^background-image: /, "") || "none";
+                await draw();
+                check(`${name} that changes hands`, `${boxOf(own) !== undefined} ${boxOf(other) !== undefined} ${differ(left, top, left + 95)}`, "true false same");
+                sheet.textContent = "";
+            }
+
+            /* Another image, another place for it, then none */
+            const image = make("object-fit: contain", "img", 10, 10, false);
+
+            await frames(10);
+            await draw();
+
+            /* 4x2 pixels in a box of 80x50 : 5 points are left over it and under it */
+            const before = pixel(20, 12), inside = pixel(35, 25);
+
+            image.style.objectFit = "fill";
+            await draw();
+            check("an image shown another way is drawn again", `${before} ${pixel(20, 12) !== before} ${inside !== "255,255,255"}`, "255,255,255 true true");
+            image.removeAttribute("src");
+            await draw();
+            check("an image without src shows nothing", pixel(35, 25), "255,255,255");
+            sheet.remove();
         }
 
         /* A box that scrolls and isn't in the document anymore : nothing keeps it, and it's followed again if it comes back */
