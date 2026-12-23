@@ -162,6 +162,8 @@ template into HTML strings for `innerHTML`, which nidium reads as XML (`<br>` is
 sets `hoistStatic: false` for `@vitejs/plugin-vue`, so every node is created one by one. Leave it that way.
 `vue-tsc --noEmit` checks the types in the components (Vite only strips them).
 
+To animate a `ref` or a `reactive()` object, see [Animation](../graphics/animation.md#with-vue), which has a complete example.
+
 ## Vue without a build
 
 ```

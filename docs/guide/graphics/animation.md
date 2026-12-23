@@ -67,6 +67,7 @@ frame, as in the counter above: use it for a text, a drawing or a setting. `Anim
 - [Interrupting an animation](#interrupting-an-animation)
 - [Your own objects](#your-own-objects)
 - [Numbers and text](#numbers-and-text)
+- [With Vue](#with-vue)
 - [Elements of the DOM](#elements-of-the-dom)
 - [Costs](#costs)
 - [Pitfalls](#pitfalls)
@@ -242,6 +243,82 @@ Animate.value(0, 100, 400, (percent) => {
 ```
 
 To animate several numbers together, put them in an object and pass it to `Animate()`, as in the previous section.
+
+## With Vue
+
+Pass a `ref` to `Animate()`, and set its `value` in the function:
+
+```js
+const percent = ref(0);
+
+Animate(800, (p) => { p.value = 100; }, percent);
+```
+
+`percent` changes at every frame, and Vue updates everything that depends on it: the template, the computed values, the
+watchers. An object made with `reactive()` works the same way:
+
+```js
+const stats = reactive({ sales: 0, visitors: 0 });
+
+Animate(800, (s) => {
+    s.sales = 1250;
+    s.visitors = 340;
+}, stats);
+```
+
+Here is a complete application. It shows a number and a bar, and three buttons animate both to 0, 50 or 100. Everything
+comes from a single animated value.
+
+`src/App.vue`:
+
+```vue
+<script setup>
+import { computed, ref } from "vue";
+
+const percent = ref(0);
+const text = computed(() => `${Math.round(percent.value)}%`);
+
+function goTo(value) {
+    Animate(800, Animate.ease.outCubic, (p) => { p.value = value; }, percent);
+}
+</script>
+
+<template>
+    <main>
+        <p class="number">{{ text }}</p>
+        <div class="track">
+            <div class="bar" :style="{ width: `${percent}%` }"></div>
+        </div>
+        <div class="buttons">
+            <button @click="goTo(0)">0</button>
+            <button @click="goTo(50)">50</button>
+            <button @click="goTo(100)">100</button>
+        </div>
+    </main>
+</template>
+
+<style>
+main { display: flex; flex-direction: column; gap: 16px; padding: 32px; }
+.number { margin: 0; font-size: 48px; font-weight: 700; color: #223; }
+.track { height: 12px; border-radius: 6px; background-color: #dde3f0; overflow: hidden; }
+.bar { height: 12px; border-radius: 6px; background-color: #3355ff; }
+.buttons { display: flex; gap: 8px; }
+button { padding: 8px 20px; border: none; border-radius: 6px; background-color: #3355ff; color: white; }
+</style>
+```
+
+`src/main.js`:
+
+```js
+import { createApp } from "vue";
+import App from "./App.vue";
+
+createApp(App).mount("#app");
+```
+
+Click a button while the number is moving: it leaves from the number on the screen, without a jump. The project has the
+same `index.html` and `vite.config` as any Vue application, see [React and
+Vue](../dom/react-and-vue.md#vue-with-single-file-components).
 
 ## Elements of the DOM
 
