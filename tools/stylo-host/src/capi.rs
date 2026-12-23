@@ -338,6 +338,49 @@ pub unsafe extern "C" fn nstylo_computed_list(
     values.len()
 }
 
+/// The time of the transitions at the next flush, in seconds
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_time(pointer: *mut c_void, now: f64) {
+    unsafe { doc(pointer) }.set_time(now);
+}
+
+/// When a transition moves next, see Doc::next_transition()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_next_transition(pointer: *mut c_void) -> f64 {
+    unsafe { doc(pointer) }.next_transition()
+}
+
+/// Takes the oldest thing that happened to a transition : its element, what it is (0 : run, 1 : start, 2 : end,
+/// 3 : cancel), the seconds it ran, and the name of its property, of which |size| bytes at most are written. Returns
+/// the length of the name, 0 when nothing happened.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_take_transition(
+    pointer: *mut c_void,
+    node: *mut u32,
+    step: *mut u32,
+    elapsed: *mut f64,
+    name: *mut u8,
+    size: usize,
+) -> usize {
+    let events = &mut unsafe { doc(pointer) }.transition_events;
+
+    if events.is_empty() {
+        return 0;
+    }
+
+    let one = events.remove(0);
+    let length = one.property.len().min(size);
+
+    unsafe {
+        *node = one.node;
+        *step = one.step as u32;
+        *elapsed = one.elapsed;
+        std::ptr::copy_nonoverlapping(one.property.as_ptr(), name, length);
+    }
+
+    length
+}
+
 /// How the box of an element is drawn : 16 numbers, see Doc::drawn(). 0 when it isn't styled.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_drawn(pointer: *mut c_void, node: u32, out: *mut f32) -> i32 {

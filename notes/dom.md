@@ -96,7 +96,7 @@ count isn't a goal). Ask before adding what no target application uses.
   before 5,000 others when a rule uses `+`, `~` or `:nth-child()` 7 ms (every sibling after it is styled again,
   as Firefox does: `children_changed()`); a class an ancestor selector reads 8 ms. `docs/guide/dom/performance.md` has the table.
   Not there: pseudo-elements are only computed (`getComputedStyle(e, "::before")`), `@scope`, `@container`,
-  animations and transitions are read and not applied, and a declaration is kept as written (`el.style.margin`
+  animations are read and not applied (transitions are: `notes/stylo.md`), and a declaration is kept as written (`el.style.margin`
   isn't normalized).
 - What Vite and the routers ask of the window and of `<link>`, found with a Vue application that uses Pinia and
   Vue Router (`~/dev/nidium-demo/onde-vue`): `history` only keeps a state (`dom/window.js`: no pages, which is

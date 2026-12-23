@@ -61,7 +61,7 @@ UNDOCUMENTED = {
     # what the display of the DOM asks
     "DisplayNode": {"getText", "hasBackground", "insets", "keepsWheel", "paintBackground", "paintBox", "paintContent",
                     "setCanvas", "setIntrinsicSize", "styleSerial", "told"},
-    "DisplayTree": {"createHolder", "scrollBarOf", "setPicture", "takeChanged", "takePictures"},
+    "DisplayTree": {"createHolder", "scrollBarOf", "setPicture", "takeChanged", "takePictures", "takeTransitions"},
     "ctypes": {"CType", "CData", "prototype", "field", "call", "apply", "getRuntime"},
 }
 

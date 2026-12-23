@@ -119,7 +119,7 @@ nothing waits for it.
 |---|---|---|
 | Nodes | `Node`, `Element`, `Text`, `Comment`, `DocumentFragment`, `<template>`, attributes, `classList`, `dataset`, `innerHTML` (as XML) | shadow DOM, custom elements, `MutationObserver`, `Range`/`Selection`, `TreeWalker`, an HTML parser, `DOMParser` |
 | Events | capture/bubble, `once`/`passive`/`signal`, mouse, pointer, wheel, keyboard, focus, input, composition, clipboard, `submit` | drag and drop |
-| CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()`, transforms | transitions, animations, 3D, `z-index`, grid, float, table layout, `::before`/`::after` content, rule objects (`cssRules`, `insertRule()`) |
+| CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()`, transforms, transitions | `@keyframes` animations, 3D, `z-index`, grid, float, table layout, `::before`/`::after` content, rule objects (`cssRules`, `insertRule()`) |
 | Layout | flexbox (Yoga) with the CSS names, blocks as columns, `relative`/`absolute`, scrolling boxes | `getBoundingClientRect()`, `offsetWidth`..., `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
 | Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `document.loadFont()` | `@font-face`, `text-indent`, hyphens, selecting page text |
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |

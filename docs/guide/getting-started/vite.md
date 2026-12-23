@@ -94,7 +94,7 @@ Vite's dev server (hot module replacement) doesn't work yet.
 ## Pitfalls
 
 - nidium's DOM covers the needs of React and Vue, not everything a browser does ([The standard
-  DOM](../dom/overview.md)). There is no grid, no floats, `z-index`, transforms, CSS animations or transitions. A
+  DOM](../dom/overview.md)). There is no grid, no floats, `z-index` or CSS animations (`@keyframes`). A
   UI kit that relies on them looks wrong.
 - `localStorage` and the other APIs listed in [Coming from the browser](from-the-browser.md) don't exist:
   bundling doesn't add them.

@@ -75,7 +75,7 @@ These are parsed without an error, but do nothing:
 | Not applied | Instead |
 |---|---|
 | `grid`, `float` | flexbox |
-| `transition`, `animation`, `@keyframes` | `requestAnimationFrame()`: see [Animating](performance.md#animating) |
+| `animation`, `@keyframes` | `requestAnimationFrame()`: see [Animating](performance.md#animating) |
 | `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
 | `pointer-events` | a test in the listener |

@@ -34,6 +34,9 @@ import * as markup from "./markup.js";
 import * as media from "./media.js";
 import * as windowing from "./window.js";
 
+/* The order of the host of Stylo (TransitionStep) */
+const TRANSITION_EVENTS = ["transitionrun", "transitionstart", "transitionend", "transitioncancel"];
+
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, DOCUMENT_NODE, DOCUMENT_FRAGMENT_NODE, HTML_NS } = tree.constants;
 const { getAttr, following } = tree.internals;
@@ -966,6 +969,10 @@ class Display {
 
         this.passes = 0;
 
+        if (this.tellTransitions()) {
+            idle = false;
+        }
+
         if (this.revealFocus) {
             /* Laid out in the size it has now */
             this.revealFocus = false;
@@ -1022,6 +1029,23 @@ class Display {
         }
 
         return idle;
+    }
+
+    /* The events of the CSS transitions of the last frame. True when there were some. */
+    tellTransitions() {
+        const steps = this.tree.takeTransitions();
+
+        for (let i = 0; i < steps.length; i += 4) {
+            const element = steps[i].data;
+
+            if (element) {
+                events.fire(element, new uievents.interfaces.TransitionEvent(TRANSITION_EVENTS[steps[i + 1]], {
+                    bubbles: true, cancelable: false, propertyName: steps[i + 2], elapsedTime: steps[i + 3]
+                }));
+            }
+        }
+
+        return steps.length > 0;
     }
 
     /* What nidium has to know before it styles : the states that changed, the sheets of the document. True when it had something. */

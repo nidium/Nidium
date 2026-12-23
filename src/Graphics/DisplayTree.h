@@ -683,6 +683,19 @@ public:
     */
     std::vector<DisplayNode *> takeChanged();
 
+    /* What happened to a CSS transition (nstylo_take_transition()) */
+    struct Transition
+    {
+        DisplayNode *node;
+        uint32_t step;
+        double elapsed;
+        std::string property;
+    };
+    std::vector<Transition> takeTransitions();
+
+    /* Does a transition, or what is told of one, need a frame. |time| : nanoseconds, of Utils::GetTick() */
+    bool needsFrame(uint64_t time) const;
+
     /* The pictures of the backgrounds that no style had yet, as they are named : who has the tree loads them */
     std::vector<std::string> takePictures()
     {
@@ -887,6 +900,11 @@ private:
     static void UpdateHasText(DisplayNode *parent);
 
     std::unique_ptr<Styler> m_Styler;
+    /* Seconds : what the transitions are at, and when one moves next */
+    double m_Time           = 0;
+    double m_NextTransition = INFINITY;
+    std::vector<Transition> m_Transitions;
+    void followTransitions();
 
     CanvasHandler *m_Host;
     DisplayNode *m_Root;

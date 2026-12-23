@@ -26,7 +26,7 @@ use selectors::parser::SelectorList;
 use selectors::sink::Push;
 use selectors::OpaqueElement;
 use style::CaseSensitivityExt;
-use style::animation::DocumentAnimationSet;
+use style::animation::{AnimationSetKey, AnimationState, DocumentAnimationSet};
 use style::applicable_declarations::ApplicableDeclarationBlock;
 use style::bloom::each_relevant_element_hash;
 use style::context::{
@@ -186,6 +186,10 @@ pub struct Node {
     data: StyloData,
     flags: Cell<ElementSelectorFlags>,
     dirty_descendants: AtomicBool,
+    /// Something in it has a transition whose value is another one
+    moving_descendants: AtomicBool,
+    /// It has, or had, transitions
+    animated: AtomicBool,
     has_snapshot: Cell<bool>,
     handled_snapshot: AtomicBool,
 }
@@ -215,6 +219,8 @@ impl Node {
             has_text: false,
             style_attribute: None,
             changing: None,
+            moving_descendants: AtomicBool::new(false),
+            animated: AtomicBool::new(false),
             data: StyloData::default(),
             flags: Cell::new(ElementSelectorFlags::empty()),
             dirty_descendants: AtomicBool::new(false),
@@ -674,33 +680,58 @@ impl<'a> TElement for N<'a> {
     }
 
     fn may_have_animations(&self) -> bool {
-        false
+        self.0.animated.load(Ordering::Relaxed)
     }
 
-    fn set_may_have_animations(&self) {}
+    fn set_may_have_animations(&self) {
+        self.0.animated.store(true, Ordering::Relaxed);
+    }
+
+    fn has_animation_only_dirty_descendants(&self) -> bool {
+        self.0.moving_descendants.load(Ordering::Relaxed)
+    }
+
+    unsafe fn set_animation_only_dirty_descendants(&self) {
+        self.0.moving_descendants.store(true, Ordering::Relaxed);
+    }
+
+    unsafe fn unset_animation_only_dirty_descendants(&self) {
+        self.0.moving_descendants.store(false, Ordering::Relaxed);
+    }
 
     fn animation_rule(&self, _context: &SharedStyleContext) -> Option<Arc<Locked<PropertyDeclarationBlock>>> {
         None
     }
 
-    fn transition_rule(&self, _context: &SharedStyleContext) -> Option<Arc<Locked<PropertyDeclarationBlock>>> {
-        None
+    fn transition_rule(&self, context: &SharedStyleContext) -> Option<Arc<Locked<PropertyDeclarationBlock>>> {
+        if !self.may_have_animations() {
+            return None;
+        }
+
+        let doc = unsafe { &*self.0.doc };
+
+        context.animations.get_transition_declarations(
+            &AnimationSetKey::new_for_non_pseudo(TNode::opaque(self)),
+            context.current_time_for_animations,
+            &doc.guard,
+        )
     }
 
     fn get_attr(&self, attr: &StyleLocalName, _ns: &StyleNamespace) -> Option<String> {
         self.0.attribute(&attr.0).map(|value| value.into_owned())
     }
 
-    fn has_animations(&self, _context: &SharedStyleContext) -> bool {
-        false
+    fn has_animations(&self, context: &SharedStyleContext) -> bool {
+        self.has_css_transitions(context, None)
     }
 
     fn has_css_animations(&self, _context: &SharedStyleContext, _pseudo: Option<PseudoElement>) -> bool {
         false
     }
 
-    fn has_css_transitions(&self, _context: &SharedStyleContext, _pseudo: Option<PseudoElement>) -> bool {
-        false
+    fn has_css_transitions(&self, context: &SharedStyleContext, pseudo: Option<PseudoElement>) -> bool {
+        self.may_have_animations()
+            && context.animations.has_active_transitions(&AnimationSetKey::new(TNode::opaque(self), pseudo))
     }
 
     fn shadow_root(&self) -> Option<N<'a>> {
@@ -856,7 +887,11 @@ impl<'dom> DomTraversal<N<'dom>> for Recalc<'_> {
             self.styled.fetch_add(1, Ordering::Relaxed);
             self.visited.lock().unwrap().push(node.0.index);
 
-            unsafe { element.unset_dirty_descendants() };
+            if context.shared.traversal_flags.for_animation_only() {
+                unsafe { element.unset_animation_only_dirty_descendants() };
+            } else {
+                unsafe { element.unset_dirty_descendants() };
+            }
         }
     }
 
@@ -964,6 +999,10 @@ pub struct Doc {
     stylist: Stylist,
     snapshots: SnapshotMap,
     animations: DocumentAnimationSet,
+    /// Seconds : what the transitions are at
+    now: f64,
+    /// What happened to them since who has the document asked
+    pub transition_events: Vec<TransitionEvent>,
     url: UrlExtraData,
     /// The elements the last flush styled
     pub styled: u32,
@@ -987,6 +1026,22 @@ pub struct Doc {
     asked: HashMap<String, Option<SelectorList<SelectorImpl>>>,
     /// What the last query() found
     pub found: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TransitionStep {
+    Run,
+    Start,
+    End,
+    Cancel,
+}
+
+pub struct TransitionEvent {
+    pub node: u32,
+    pub step: TransitionStep,
+    pub property: String,
+    /// Seconds, without the delay
+    pub elapsed: f64,
 }
 
 /// A property whose value is asked
@@ -1349,6 +1404,13 @@ fn displayed_colors(value: String) -> String {
     out
 }
 
+fn event(node: u32, step: TransitionStep, one: &style::animation::Transition, elapsed: f64) -> TransitionEvent {
+    /* (the durations are written in single precision : 0.3, not 0.30000001) */
+    let elapsed = (elapsed * 1e6).round() / 1e6;
+
+    TransitionEvent { node, step, property: one.property_animation.property_id().name().into_owned(), elapsed }
+}
+
 /// Is the value of a longhand the same in two styles ? For the ones an animation changes, and the ones of the
 /// same structs: false when it isn't known here.
 fn same_value(longhand: LonghandId, old: &ComputedValues, new: &ComputedValues) -> bool {
@@ -1437,6 +1499,8 @@ impl Doc {
             stylist: Stylist::new(device(width, height, ratio, SafeArea::zero(), PrefersColorScheme::Light), QuirksMode::NoQuirks),
             snapshots: SnapshotMap::new(),
             animations: DocumentAnimationSet::default(),
+            now: 0.,
+            transition_events: Vec::new(),
             url: blank(),
             styled: 0,
             restyled: Vec::new(),
@@ -2243,6 +2307,8 @@ impl Doc {
     }
 
     pub fn remove(&mut self, child: u32) {
+        self.forget_transitions(child);
+        self.forget_styles(child);
         self.unlink(child);
 
         if self.nodes[child as usize].released {
@@ -2278,6 +2344,12 @@ impl Doc {
         }
 
         self.snapshots.remove(&OpaqueNode(index as usize + 1));
+
+        /* (its number will be the one of another node) */
+        if self.nodes[index as usize].animated.swap(false, Ordering::Relaxed) {
+            self.animations.sets.write().remove(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1)));
+            self.transition_events.retain(|one| one.node != index);
+        }
 
         let node = &mut self.nodes[index as usize];
 
@@ -2575,6 +2647,141 @@ impl Doc {
     }
     // }}}
 
+    /// The time of the next flush, in seconds. The elements whose transitions run are styled again by it.
+    /// Returns whether there is one.
+    pub fn set_time(&mut self, now: f64) -> bool {
+        self.now = now;
+
+        let mut moving = Vec::new();
+
+        for (key, set) in self.animations.sets.write().iter_mut() {
+            let node = key.node.0 as u32 - 1;
+            let mut moves = false;
+
+            for one in set.transitions.iter_mut() {
+                if one.state == AnimationState::Pending && now >= one.start_time {
+                    one.state = AnimationState::Running;
+                    self.transition_events.push(event(node, TransitionStep::Start, one, (-one.delay).max(0.)));
+                }
+
+                if one.state == AnimationState::Running {
+                    moves = true;
+
+                    if one.has_ended(now) {
+                        one.state = AnimationState::Finished;
+                        self.transition_events.push(event(node, TransitionStep::End, one, one.property_animation.duration));
+                    }
+                }
+            }
+
+            if moves {
+                moving.push(node);
+            }
+        }
+
+        for &node in &moving {
+            if let Some(mut data) = self.nodes[node as usize].data.get_mut() {
+                data.hint.insert(RestyleHint::RESTYLE_CSS_TRANSITIONS);
+            }
+
+            let mut at = self.nodes[node as usize].parent;
+
+            while at != NONE && !self.nodes[at as usize].moving_descendants.swap(true, Ordering::Relaxed) {
+                at = self.nodes[at as usize].parent;
+            }
+        }
+
+        self.has_transitions()
+    }
+
+    /// When the next one moves, in seconds : 0 when one runs, infinity when there is none
+    pub fn next_transition(&self) -> f64 {
+        let sets = self.animations.sets.read();
+
+        sets.values().flat_map(|set| set.transitions.iter()).fold(f64::INFINITY, |next, one| match one.state {
+            AnimationState::Pending => next.min(one.start_time),
+            AnimationState::Running => 0.,
+            _ => next,
+        })
+    }
+
+    /// Is there one that runs, or waits for its delay
+    pub fn has_transitions(&self) -> bool {
+        self.animations.sets.read().values().any(|set| set.needs_animation_ticks())
+    }
+
+    /// The transitions a flush made or canceled
+    fn follow_transitions(&mut self) {
+        let events = &mut self.transition_events;
+
+        self.animations.sets.write().retain(|key, set| {
+            let node = key.node.0 as u32 - 1;
+
+            for one in set.transitions.iter_mut() {
+                if one.state == AnimationState::Canceled {
+                    /* (one that comes and goes in the same flush was never there) */
+                    if !one.is_new {
+                        let elapsed = (self.now - one.start_time).clamp(0., one.property_animation.duration);
+
+                        events.push(event(node, TransitionStep::Cancel, one, elapsed));
+                    }
+                } else if one.is_new {
+                    one.is_new = false;
+                    events.push(event(node, TransitionStep::Run, one, (-one.delay).max(0.)));
+                }
+            }
+
+            set.clear_canceled_animations();
+            !set.is_empty()
+        });
+    }
+
+    /// What leaves the document has no style before the one it gets when it's put back : nothing goes from one to the other
+    fn forget_styles(&mut self, index: u32) {
+        let node = &mut self.nodes[index as usize];
+        let moves = node.data.get().is_some_and(|data| {
+            data.styles.get_primary().is_some_and(|style| style.get_ui().specifies_transitions())
+        });
+
+        if moves {
+            node.data.clear();
+        }
+
+        let mut child = node.first;
+
+        while child != NONE {
+            self.forget_styles(child);
+            child = self.nodes[child as usize].next;
+        }
+    }
+
+    /// |index| isn't in the document anymore, nor what it has
+    fn forget_transitions(&mut self, index: u32) {
+        if self.animations.sets.read().is_empty() {
+            return;
+        }
+
+        let inside = |mut at: u32| loop {
+            if at == index {
+                break true;
+            }
+
+            if at == NONE {
+                break false;
+            }
+
+            at = self.nodes[at as usize].parent;
+        };
+
+        for (key, set) in self.animations.sets.write().iter_mut() {
+            if inside(key.node.0 as u32 - 1) {
+                set.cancel_all_animations();
+            }
+        }
+
+        self.follow_transitions();
+    }
+
     /// Styles what has to be : the elements that came, and the ones that may match something else
     pub fn flush(&mut self) -> u32 {
         let roots = self.roots();
@@ -2614,11 +2821,36 @@ impl Doc {
                 guards,
                 visited_styles_enabled: false,
                 animations: self.animations.clone(),
-                current_time_for_animations: 0.0,
+                current_time_for_animations: self.now,
                 snapshot_map: &self.snapshots,
                 registered_speculative_painters: &NoPainters,
             };
             let traversal = Recalc { context, styled: AtomicU32::new(0), visited: Mutex::new(Vec::new()) };
+
+            /* What only moved, first : its rules are the same ones */
+            let traversal = if roots.iter().any(|root| {
+                let root = &nodes[*root as usize];
+
+                root.moving_descendants.load(Ordering::Relaxed)
+                    || root.data.get().is_some_and(|data| data.hint.has_animation_hint())
+            }) {
+                let mut only = traversal;
+
+                only.context.traversal_flags = TraversalFlags::AnimationOnly;
+
+                for root in &roots {
+                    let token = Recalc::pre_traverse(N(&nodes[*root as usize]), &only.context);
+
+                    if token.should_traverse() {
+                        style::driver::traverse_dom(&only, token, None);
+                    }
+                }
+
+                only.context.traversal_flags = TraversalFlags::empty();
+                only
+            } else {
+                traversal
+            };
 
             for root in &roots {
                 let token = Recalc::pre_traverse(N(&nodes[*root as usize]), &traversal.context);
@@ -2649,6 +2881,7 @@ impl Doc {
             }
         }
 
+        self.follow_transitions();
         self.stylist.rule_tree().maybe_gc();
 
         thread_state::exit(ThreadState::LAYOUT);
@@ -3481,6 +3714,91 @@ mod tests {
         assert_eq!(with("transform: none; translate: 1px 2px; rotate: 90deg; scale: 2 3; opacity: 0.5")[..7], [1., 0., 2., -3., 0., 1., 2.]);
         assert_eq!(with("transform: none; opacity: 0.25")[0], 0.);
         assert_eq!(with("transform: none; opacity: 0.25")[15], 0.25);
+    }
+
+    /// The transitions, from the change of a value to their events
+    #[test]
+    fn transitions() {
+        let mut doc = doc("p { opacity: 1; color: rgb(0, 0, 0); transition: opacity 1s linear, color 1s linear 1s } p.a { opacity: 0 } p.b { color: rgb(100, 0, 0) }");
+        let root = add(&mut doc, 0, "div", "");
+        let p = add(&mut doc, root, "p", "");
+        let span = add(&mut doc, p, "span", "");
+        let steps = |doc: &mut Doc| -> Vec<String> {
+            doc.transition_events.drain(..).map(|one| format!("{:?} {} {:.2}", one.step, one.property, one.elapsed)).collect()
+        };
+        let at = |doc: &mut Doc, time: f64| {
+            let more = doc.set_time(time);
+
+            doc.flush();
+            more
+        };
+
+        /* The first style isn't a change */
+        at(&mut doc, 10.);
+        assert_eq!(doc.computed(p, "opacity"), "1");
+        assert!(steps(&mut doc).is_empty() && !doc.has_transitions());
+
+        doc.set_attribute(p, "class", Some("a"));
+        doc.flush();
+        assert_eq!(doc.computed(p, "opacity"), "1");
+        assert_eq!(steps(&mut doc), ["Run opacity 0.00"]);
+        assert!(at(&mut doc, 10.25));
+        assert_eq!(doc.computed(p, "opacity"), "0.75");
+        assert_eq!(steps(&mut doc), ["Start opacity 0.00"]);
+
+        /* Something else changes while it runs */
+        doc.set_attribute(p, "style", Some("left: 3px"));
+        doc.flush();
+        assert_eq!(doc.computed(p, "opacity"), "0.75");
+        assert!(steps(&mut doc).is_empty());
+
+        /* Back from where it is, in the time it took */
+        doc.set_attribute(p, "class", None);
+        doc.flush();
+        assert_eq!(doc.computed(p, "opacity"), "0.75");
+        assert_eq!(steps(&mut doc), ["Cancel opacity 0.25", "Run opacity 0.00"]);
+        at(&mut doc, 10.375);
+        assert_eq!(doc.computed(p, "opacity"), "0.875");
+        assert!(!at(&mut doc, 10.51));
+        assert_eq!(doc.computed(p, "opacity"), "1");
+        assert_eq!(steps(&mut doc), ["Start opacity 0.00", "End opacity 0.25"]);
+
+        /* A delay, and what inherits */
+        doc.set_attribute(p, "class", Some("b"));
+        doc.flush();
+        assert!(at(&mut doc, 11.4));
+        assert_eq!(doc.computed(span, "color"), "rgb(0, 0, 0)");
+        assert!(at(&mut doc, 12.01));
+        assert_eq!(doc.computed(p, "color"), "rgb(50, 0, 0)");
+        assert_eq!(doc.computed(span, "color"), "rgb(50, 0, 0)");
+        assert!(!at(&mut doc, 13.));
+        assert_eq!(doc.computed(span, "color"), "rgb(100, 0, 0)");
+        assert_eq!(steps(&mut doc), ["Run color 0.00", "Start color 0.00", "End color 1.00"]);
+
+        /* Not displayed, then taken out, while it runs */
+        doc.set_attribute(p, "class", Some("a b"));
+        doc.flush();
+        at(&mut doc, 13.5);
+        doc.set_attribute(p, "style", Some("display: none"));
+        doc.flush();
+        assert!(!doc.has_transitions());
+        assert_eq!(steps(&mut doc), ["Run opacity 0.00", "Start opacity 0.00", "Cancel opacity 0.50"]);
+        doc.set_attribute(p, "style", None);
+        doc.flush();
+        assert!(!doc.has_transitions());
+        doc.set_attribute(p, "class", Some("b"));
+        doc.flush();
+        assert!(doc.has_transitions());
+        doc.remove(p);
+        assert!(!doc.has_transitions());
+        assert_eq!(steps(&mut doc), ["Run opacity 0.00", "Cancel opacity 0.00"]);
+
+        /* Put back, with another class */
+        doc.set_attribute(p, "class", Some("a"));
+        doc.insert(root, p, NONE);
+        doc.flush();
+        assert_eq!(doc.computed(p, "opacity"), "0");
+        assert!(!doc.has_transitions() && steps(&mut doc).is_empty());
     }
 
     /// A style attribute made of the one before is the one that is parsed, whatever changed

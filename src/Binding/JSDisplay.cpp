@@ -1662,6 +1662,37 @@ bool JSDisplayTree::JS_takePictures(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/*
+    takeTransitions() : what happened to the CSS transitions since the last call, four values for each : the element,
+    0 (run), 1 (start), 2 (end) or 3 (cancel), the property, the seconds it ran
+*/
+bool JSDisplayTree::JS_takeTransitions(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::vector<v8::Local<v8::Value>> values;
+
+    for (const Graphics::DisplayTree::Transition &one : m_Tree->takeTransitions()) {
+        v8::Local<v8::Object> node = JSDisplayNode::ObjectOf(one.node);
+        v8::Local<v8::String> name = JSUtils::NewStringWithEncoding(cx, one.property.data(), one.property.size(), "utf8");
+
+        if (name.IsEmpty()) {
+            return false;
+        }
+
+        if (node.IsEmpty()) {
+            continue;
+        }
+
+        values.push_back(node);
+        values.push_back(v8::Integer::NewFromUnsigned(cx, one.step));
+        values.push_back(name);
+        values.push_back(v8::Number::New(cx, one.elapsed));
+    }
+
+    args.rval().set(JSUtils::NewArray(cx, values));
+
+    return true;
+}
+
 /* setPicture(url, image) : one of these, loaded. The boxes that have it are painted again. */
 bool JSDisplayTree::JS_setPicture(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -1766,6 +1797,7 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, nodeAt, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeChanged, 0),
         CLASSMAPPER_FN(JSDisplayTree, takePictures, 0),
+        CLASSMAPPER_FN(JSDisplayTree, takeTransitions, 0),
         CLASSMAPPER_FN(JSDisplayTree, setPicture, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeScrolled, 0),
         CLASSMAPPER_FN(JSDisplayTree, scrollBarEvent, 1),

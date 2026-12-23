@@ -264,8 +264,8 @@ Pass the `style` of an element as you would any other object:
 Animate(300, (style) => { style.left = "200px"; style.opacity = 0.5; }, element.style);
 ```
 
-The properties must have a value in the `style` attribute first, with the same unit. CSS transitions and
-`@keyframes` aren't supported.
+The properties must have a value in the `style` attribute first, with the same unit. [CSS
+transitions](../dom/performance.md#animating) work too, but `@keyframes` isn't supported.
 
 ## Costs
 

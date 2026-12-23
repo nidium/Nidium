@@ -161,6 +161,7 @@ protected:
     NIDIUM_DECL_JSCALL(nodeAt);
     NIDIUM_DECL_JSCALL(takeChanged);
     NIDIUM_DECL_JSCALL(takePictures);
+    NIDIUM_DECL_JSCALL(takeTransitions);
     NIDIUM_DECL_JSCALL(setPicture);
     NIDIUM_DECL_JSCALL(takeScrolled);
     NIDIUM_DECL_JSCALL(scrollBarEvent);

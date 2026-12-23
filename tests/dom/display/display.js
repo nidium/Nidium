@@ -2380,6 +2380,68 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ Transitions */
+        {
+            const style = document.createElement("style"), box = document.createElement("div"), told = [];
+            const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+            const now = (name) => parseFloat(getComputedStyle(box)[name]);
+            const between = (value, a, b) => value > a && value < b;
+
+            style.textContent = `.fades { width: 100px; height: 20px; opacity: 1; background: rgb(255, 0, 0);
+                                          transition: opacity 200ms linear, width 200ms linear 100ms }
+                                 .fades.on { opacity: 0; width: 200px }`;
+            document.head.append(style);
+            box.className = "fades";
+
+            for (const step of ["run", "start", "end", "cancel"]) {
+                document.body.addEventListener(`transition${step}`, (e) => {
+                    told.push(`${step} ${e.propertyName} ${e.elapsedTime} ${e.target === box} ${e.isTrusted}`);
+                });
+            }
+
+            document.body.append(box);
+            await draw();
+            check("the first style isn't a transition", `${now("opacity")} ${told.length}`, "1 0");
+
+            box.className = "fades on";
+            check("a transition starts from the value before", now("opacity") > 0.9, true);
+            await wait(80);
+            check("a transition is in the middle, another waits", `${between(now("opacity"), 0.1, 0.9)} ${now("width")}`, "true 100");
+            await wait(320);
+            check("the transitions ended", `${now("opacity")} ${now("width")}`, "0 200");
+            check("their events", told.sort().join(), ["end opacity 0.2 true true", "end width 0.2 true true", "run opacity 0 true true",
+                  "run width 0 true true", "start opacity 0 true true", "start width 0 true true"].join());
+
+            told.length = 0;
+            box.className = "fades";
+            await wait(80);
+            const middle = now("opacity");
+            box.className = "fades on";
+            check("a transition turns back from where it is", Math.abs(now("opacity") - middle) < 0.1 && between(middle, 0.1, 0.9), true);
+            await wait(350);
+            check("and tells it", `${told.some((one) => one.startsWith("cancel opacity"))} ${now("opacity")}`, "true 0");
+
+            told.length = 0;
+            box.style.transition = "none";
+            box.className = "fades";
+            check("without a transition, at once", `${now("opacity")} ${now("width")}`, "1 100");
+            await wait(50);
+            check("and nothing is told", told.length, 0);
+
+            box.style.transition = "";
+            await draw();
+            box.className = "fades on";
+            await wait(60);
+            box.remove();
+            await wait(60);
+            document.body.append(box);
+            await draw();
+            check("taken out while it runs, then put back", `${now("opacity")} ${now("width")}`, "0 200");
+            box.remove();
+            style.remove();
+        }
+        /* }}} */
+
         /* {{{ Transforms */
         {
             const style = document.createElement("style"), host = document.createElement("div");

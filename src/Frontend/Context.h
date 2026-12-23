@@ -84,6 +84,12 @@ private:
 class Context : public Core::Context
 {
 public:
+    /* The time of the last frame, in nanoseconds (Utils::GetTick()) */
+    uint64_t getFrameTime() const
+    {
+        return m_LastFrameTime;
+    }
+
     friend class Nidium::Graphics::CanvasHandler;
 
     Context(ape_global *net);

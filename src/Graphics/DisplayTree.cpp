@@ -12,6 +12,7 @@
 #include "Binding/NativeProfile.h"
 #include "Binding/StyloLibrary.h"
 #include "Frontend/Context.h"
+#include "Core/Utils.h"
 #include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/ComputedDisplayStyle.h"
@@ -1403,6 +1404,8 @@ void DisplayTree::styleGone(DisplayNode *node)
         styler.nodes[node->m_StyleIndex] = nullptr;
     }
 
+    std::erase_if(m_Transitions, [node](const Transition &one) { return one.node == node; });
+
     node->m_Owner = nullptr;
 }
 
@@ -1444,10 +1447,20 @@ bool DisplayTree::styleFlush()
 
     this->syncViewport();
 
+    /* One that starts while nothing ran does it now : the last frame can be old */
+    const uint64_t time = m_NextTransition == 0 ? m_Context->getFrameTime() : Core::Utils::GetTick();
+
+    m_Time = std::max(m_Time, time / 1e9);
+    Stylo::setTime(styler.document, m_Time);
+
     {
         NIDIUM_PROFILE_SCOPE("display trees: the styles (Stylo)");
 
-        if (Stylo::flush(styler.document) == 0) {
+        const uint32_t styled = Stylo::flush(styler.document);
+
+        this->followTransitions();
+
+        if (styled == 0) {
             return false;
         }
     }
@@ -1889,6 +1902,34 @@ void DisplayTree::report(DisplayNode *box)
         box->m_Reported = true;
         m_Changed.push_back(box);
     }
+}
+
+void DisplayTree::followTransitions()
+{
+    Styler &styler = *m_Styler;
+    uint32_t index = 0, step = 0;
+    double elapsed = 0;
+    char name[128];
+
+    while (const size_t length = Stylo::takeTransition(styler.document, &index, &step, &elapsed, name, sizeof(name))) {
+        DisplayNode *node = index < styler.nodes.size() ? styler.nodes[index] : nullptr;
+
+        if (node) {
+            m_Transitions.push_back({ node, step, elapsed, std::string(name, length) });
+        }
+    }
+
+    m_NextTransition = Stylo::nextTransition(styler.document);
+}
+
+std::vector<DisplayTree::Transition> DisplayTree::takeTransitions()
+{
+    return std::exchange(m_Transitions, {});
+}
+
+bool DisplayTree::needsFrame(uint64_t time) const
+{
+    return !m_Transitions.empty() || m_NextTransition <= time / 1e9;
 }
 
 std::vector<DisplayNode *> DisplayTree::takeChanged()

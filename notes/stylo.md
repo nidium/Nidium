@@ -67,6 +67,19 @@ value that isn't valid. `a_style_is_patched_as_it_would_be_parsed` compares both
 `transform` 102 to 66, `opacity` 87 to 63, `left` 101 to 78, `background` 105 to 99, a class 62 to 53; a text with other names 178 as before.
 What is left is mostly the cascade of Stylo, then `style_changes()` and the copies of the styles.
 
+**CSS transitions** are the ones of Stylo in its Servo mode (`style::animation`): it starts them when a computed value changes, turns them
+back, cancels them, and gives their values as a rule above the others (`transition_rule()`). The host has the clock. `Doc::set_time()`, before
+each flush, starts and ends the ones whose time came, and asks for a traversal of the elements that move only (`AnimationOnly`, whose rules
+aren't matched again), run before the usual one. The clock is the one of the frames while a transition runs, and the time of now when
+none does (the last frame can be old). `DisplayTree::needsFrame()` asks for a frame while one runs, or once its delay is over: nothing is
+drawn during a delay. The events are kept by the tree and dispatched at the start of the next frame, before the layout
+(`tellTransitions()` in `dom/display.js`): a listener can change the document. An element that leaves the document loses its style if it has
+transitions (`forget_styles()`), otherwise it would go on from its old values when it's put back. Not there: the transitions of
+`::before` and `::after`, which aren't displayed, `@starting-style`, `getAnimations()`.
+Measured 2026-12-23, 1,000 elements in transition, millions of instructions a frame: `opacity` 64, `transform` 71, `left` 81. It's what a script
+that sets them costs (63, 66, 79), without its JS: each one is still styled again at each frame. Next: opacity and transforms given to the
+box without a style (`ROADMAP.md`).
+
 Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`; it needs
 `build/deps/stylo`, which cmake fetches), which need no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
 
