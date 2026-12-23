@@ -78,7 +78,8 @@ the lines break again.
 ## Animating
 
 CSS transitions work as in a browser, with their events (`transitionrun`, `transitionstart`, `transitionend` and
-`transitioncancel`). No JavaScript runs while a value changes:
+`transitioncancel`). No JavaScript runs while a value changes. `opacity` and the transforms are the cheapest: the
+element is neither styled nor laid out again until the transition ends.
 
 ```css
 .panel { opacity: 1; transition: opacity 200ms ease-out, transform 200ms ease-out; }

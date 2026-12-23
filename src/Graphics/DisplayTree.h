@@ -579,8 +579,12 @@ private:
     bool m_Scrolls = false;
     std::unique_ptr<DisplayScroll> m_Scroll;
     float m_Opacity = 1;
-    /* Gives its canvas the transform of its style */
+    /* The transform of a transition that runs without a style, in place of the one of its style */
+    std::unique_ptr<StyleTransform> m_Moving;
+    uint32_t m_MoveStamp = 0;
+    /* Gives its canvas the transform it has */
     void applyTransform();
+    void applyOpacity(float opacity);
     /* An atom : the size and the baseline its text keeps a place for, and where that place is */
     float m_AtomWidth = 0, m_AtomHeight = 0, m_AtomBaseline = 0;
     float m_AtomLeft = 0, m_AtomTop = 0;
@@ -905,6 +909,10 @@ private:
     double m_NextTransition = INFINITY;
     std::vector<Transition> m_Transitions;
     void followTransitions();
+    /* Whose boxes are moved or faded by a transition, without another style */
+    std::vector<DisplayNode *> m_Moves;
+    uint32_t m_MoveStamp = 0;
+    void move();
 
     CanvasHandler *m_Host;
     DisplayNode *m_Root;

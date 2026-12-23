@@ -1,0 +1,18 @@
+--- a/style/matching.rs
++++ b/style/matching.rs
+@@ -549,6 +549,15 @@
+     ) {
+         use crate::animation::AnimationSetKey;
+         use crate::dom::TDocument;
++
++        // Only the time changed for the transitions of this element : no other one starts, which would
++        // take another cascade, without them, to know (Gecko does the same)
++        if context.shared.traversal_flags.for_animation_only()
++            && old_styles.primary.is_some()
++            && self.has_css_transitions(context.shared, /* pseudo_element = */ None)
++        {
++            return;
++        }
+ 
+         let style_changed = self.process_animations_for_style(
+             context,

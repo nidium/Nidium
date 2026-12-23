@@ -2438,6 +2438,42 @@ window.addEventListener("load", async () => {
             await draw();
             check("taken out while it runs, then put back", `${now("opacity")} ${now("width")}`, "0 200");
             box.remove();
+
+            /* Moved and faded without another style : what is drawn, asked and pressed is the same thing */
+            style.textContent += `
+                .flies { position: absolute; left: 0; top: 0; width: 20px; height: 20px; background: rgb(255, 0, 0); transition: transform 300ms linear, opacity 300ms linear }
+                .flies.on { transform: translateX(200px) }
+                .field { position: absolute; left: 0; top: 0; width: 400px; height: 60px; background: rgb(255, 255, 255) }`;
+
+            const field = document.createElement("div"), flies = document.createElement("div");
+            const left = () => Math.round(nodeOf(flies).getBounds().left);
+
+            field.className = "field";
+            flies.className = "flies";
+            field.append(flies);
+            document.body.append(field);
+            await draw();
+            flies.className = "flies on";
+            await wait(150);
+            {
+                await draw();
+                const x = left();
+                check("a box is where its transition is", `${between(x, 20, 199)} ${pixel(x + 10, 10) === "255,0,0"}`, "true true");
+                flies.style.background = "rgb(0, 0, 255)";
+                await draw();
+                check("another style while it moves", pixel(left() + 10, 10) === "0,0,255", true);
+            }
+            await wait(300);
+            await draw();
+            check("it stays where it ends", `${left()} ${pixel(210, 10) === "0,0,255"} ${pixel(10, 10) === "255,255,255"}`, "200 true true");
+
+            flies.style.opacity = "0";
+            await wait(120);
+            flies.style.transition = "none";
+            flies.style.opacity = "1";
+            await draw();
+            check("a fade that is canceled leaves nothing", pixel(210, 10) === "0,0,255", true);
+            field.remove();
             style.remove();
         }
         /* }}} */

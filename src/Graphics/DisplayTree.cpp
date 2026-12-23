@@ -825,7 +825,7 @@ void DisplayNode::applyTransform()
         return;
     }
 
-    const StyleTransform matrix = m_Style ? m_Style->matrix : StyleTransform();
+    const StyleTransform matrix = m_Moving ? *m_Moving : m_Style ? m_Style->matrix : StyleTransform();
     CanvasTransform transform   = m_Canvas->getTransform();
     YGNodeRef node              = m_Canvas->getYogaNode();
 
@@ -841,6 +841,17 @@ void DisplayNode::applyTransform()
             /* What is absolute in it is placed from another box : Yoga only lays out again for another style */
             YGNodeStyleSetPositionType(node, YGPositionTypeRelative);
             YGNodeStyleSetPositionType(node, position);
+        }
+    }
+}
+
+void DisplayNode::applyOpacity(float opacity)
+{
+    if (opacity != m_Opacity) {
+        m_Opacity = opacity;
+
+        if (m_Canvas) {
+            m_Canvas->setPropOpacity(m_Opacity);
         }
     }
 }
@@ -910,12 +921,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         }
     }
 
-    if (now.opacity != m_Opacity) {
-        m_Opacity = now.opacity;
-
-        if (m_Canvas) {
-            m_Canvas->setPropOpacity(m_Opacity);
-        }
+    if (!m_Moving) {
+        this->applyOpacity(now.opacity);
     }
 
     if (!old || old->box != now.box
@@ -1112,11 +1119,7 @@ struct DisplayTree::Styler
         float drawn[16];
 
         if ((structs & kDrawStructs) && Stylo::drawn(document, index, drawn)) {
-            StyleTransform matrix;
-
-            static_assert(offsetof(StyleTransform, originH) == offsetof(StyleTransform, a) + 13 * sizeof(float));
-            matrix.set = drawn[0] != 0;
-            memcpy(&matrix.a, drawn + 1, 14 * sizeof(float));
+            const StyleTransform matrix = StyleTransform::From(drawn);
 
             if (values->opacity != drawn[15] || !(values->matrix == matrix)) {
                 values->opacity = drawn[15];
@@ -1404,6 +1407,11 @@ void DisplayTree::styleGone(DisplayNode *node)
         styler.nodes[node->m_StyleIndex] = nullptr;
     }
 
+    if (node->m_Moving) {
+        node->m_Moving = nullptr;
+        std::erase(m_Moves, node);
+    }
+
     std::erase_if(m_Transitions, [node](const Transition &one) { return one.node == node; });
 
     node->m_Owner = nullptr;
@@ -1461,6 +1469,7 @@ bool DisplayTree::styleFlush()
         this->followTransitions();
 
         if (styled == 0) {
+            this->move();
             return false;
         }
     }
@@ -1547,7 +1556,72 @@ bool DisplayTree::styleFlush()
         node->setStyle(entry->second.style, told);
     }
 
+    this->move();
+
     return true;
+}
+
+/*
+    The transitions that only change how a box is drawn once laid out (its opacity, its transform) : the elements keep the
+    style they have, the host only works out these. What is drawn is given its style again at the end.
+*/
+void DisplayTree::move()
+{
+    Styler &styler = *m_Styler;
+
+    if (m_NextTransition == INFINITY && m_Moves.empty()) {
+        return;
+    }
+
+    NIDIUM_PROFILE_SCOPE("display trees: boxes moved by transitions");
+
+    size_t count             = 0;
+    const NstyloMoved *moved = Stylo::moves(styler.document, &count);
+    std::vector<DisplayNode *> before;
+
+    before.swap(m_Moves);
+
+    for (size_t i = 0; i < count; i++) {
+        DisplayNode *node = moved[i].node < styler.nodes.size() ? styler.nodes[moved[i].node] : nullptr;
+
+        if (!node || !node->m_Style) {
+            continue;
+        }
+
+        if (node->m_Inline || node->m_Span || node->m_Foreign || node->m_Told) {
+            /* In the text of its parent, or drawn by a script : from the next frame, its style changes */
+            Stylo::moveByStyle(styler.document, moved[i].node);
+            continue;
+        }
+
+        StyleTransform matrix = StyleTransform::From(moved[i].values);
+
+        if (!node->m_Moving) {
+            node->m_Moving = std::make_unique<StyleTransform>(matrix);
+            node->applyTransform();
+        } else if (*node->m_Moving != matrix) {
+            *node->m_Moving = matrix;
+            node->applyTransform();
+        }
+
+        if (node->m_Away && !matrix.isIdentity()) {
+            Wake(node);
+        }
+
+        node->applyOpacity(moved[i].values[15]);
+        node->m_MoveStamp = m_MoveStamp + 1;
+        m_Moves.push_back(node);
+    }
+
+    m_MoveStamp++;
+
+    for (DisplayNode *node : before) {
+        if (node->m_MoveStamp != m_MoveStamp) {
+            node->m_Moving = nullptr;
+            node->applyTransform();
+            node->applyOpacity(node->m_Style ? node->m_Style->opacity : 1);
+        }
+    }
 }
 // }}}
 

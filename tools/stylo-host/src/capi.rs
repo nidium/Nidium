@@ -381,6 +381,22 @@ pub unsafe extern "C" fn nstylo_take_transition(
     length
 }
 
+/// The boxes that move without another style (|count| of them), each as nstylo_drawn() gives it. Valid until the next call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_moves(pointer: *mut c_void, count: *mut usize) -> *const crate::Moved {
+    let doc = unsafe { doc(pointer) };
+
+    doc.moves();
+    unsafe { *count = doc.moved.len() };
+    doc.moved.as_ptr()
+}
+
+/// This one needs its style, see Doc::move_by_style()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_move_by_style(pointer: *mut c_void, node: u32) {
+    unsafe { doc(pointer) }.move_by_style(node);
+}
+
 /// How the box of an element is drawn : 16 numbers, see Doc::drawn(). 0 when it isn't styled.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_drawn(pointer: *mut c_void, node: u32, out: *mut f32) -> i32 {

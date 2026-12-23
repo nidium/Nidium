@@ -33,6 +33,13 @@ struct StyleTransform
 
     bool operator==(const StyleTransform &) const = default;
 
+    /* |values| : whether there is one, then the fourteen numbers */
+    static StyleTransform From(const float *values)
+    {
+        return { values[0] != 0, values[1], values[2], values[3], values[4], values[5], values[6], values[7],
+                 values[8], values[9], values[10], values[11], values[12], values[13], values[14] };
+    }
+
     bool isIdentity() const
     {
         return a == 1 && b == 0 && c == 0 && d == 1 && x == 0 && y == 0 && xw == 0 && yw == 0 && xh == 0 && yh == 0;

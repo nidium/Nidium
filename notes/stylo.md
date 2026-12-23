@@ -76,9 +76,28 @@ drawn during a delay. The events are kept by the tree and dispatched at the star
 (`tellTransitions()` in `dom/display.js`): a listener can change the document. An element that leaves the document loses its style if it has
 transitions (`forget_styles()`), otherwise it would go on from its old values when it's put back. Not there: the transitions of
 `::before` and `::after`, which aren't displayed, `@starting-style`, `getAnimations()`.
-Measured 2026-12-23, 1,000 elements in transition, millions of instructions a frame: `opacity` 64, `transform` 71, `left` 81. It's what a script
-that sets them costs (63, 66, 79), without its JS: each one is still styled again at each frame. Next: opacity and transforms given to the
-box without a style (`ROADMAP.md`).
+**Moved without a style.** While the transitions that run on an element only change `opacity`, `transform`, `translate`, `rotate` or `scale`
+(`by_itself()`), the element isn't styled again: `Doc::moves()` works out the matrix and the opacity, and `DisplayTree::move()` gives them to
+the canvas (`DisplayNode::m_Moving`, in place of the matrix of its style). It's styled at the end, or when something else changes.
+`getComputedStyle()` asks the host, which gives the value of now (`moving_value()`). The whole way is kept when a child inherits one of these
+values (`opacity: inherit`), and for what isn't drawn by its own canvas alone: an inline text, a box a script draws (`move_by_style()`).
+The others (`left`, a color) are styled again at each frame. `patch/stylo_transition_time.patch`: Stylo styled them twice, the second time
+without the transition to see whether another one starts, when only the time had changed; finished transitions are dropped by
+`follow_transitions()` since then.
+Measured 2026-12-23 against Chrome 159, windows shown, 1000x800 at 2x, every process of Chrome counted, in milliseconds of processor time
+(millions of instructions) a frame, 120 frames a second unless told:
+
+| | nidium | Chrome |
+|---|---|---|
+| 1,000 boxes, `translate` | 2.9 (16) | 4.6 (34) |
+| `rotate` | 3.1 (17) | 3.1 (33) |
+| `opacity` | 2.8 (15) | 3.7 (26) |
+| `left` | 4.6 (63) | 6.2 (59) |
+| `background-color` | 4.5 (58) | 5.6 (82) |
+| 5,000 boxes, `translate` | 5.0 (76) | 33 (600), 33 frames a second |
+| `opacity` | 4.8 (73) | 15 (253), 63 frames a second |
+| `left` | 18 (305), 58 frames a second | 19 (246), 77 frames a second |
+| `background-color` | 19 (345), 56 frames a second | 59 (1073), 18 frames a second |
 
 Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`; it needs
 `build/deps/stylo`, which cmake fetches), which need no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.

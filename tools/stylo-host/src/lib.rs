@@ -26,7 +26,9 @@ use selectors::parser::SelectorList;
 use selectors::sink::Push;
 use selectors::OpaqueElement;
 use style::CaseSensitivityExt;
-use style::animation::{AnimationSetKey, AnimationState, DocumentAnimationSet};
+use style::animation::{AnimationSetKey, AnimationState, DocumentAnimationSet, ElementAnimationSet};
+use style::properties::animated_properties::AnimationValue;
+use style::computed_value_flags::ComputedValueFlags;
 use style::applicable_declarations::ApplicableDeclarationBlock;
 use style::bloom::each_relevant_element_hash;
 use style::context::{
@@ -190,6 +192,8 @@ pub struct Node {
     moving_descendants: AtomicBool,
     /// It has, or had, transitions
     animated: AtomicBool,
+    /// Its transitions need its style at each frame, whatever they change (see by_itself())
+    by_style: Cell<bool>,
     has_snapshot: Cell<bool>,
     handled_snapshot: AtomicBool,
 }
@@ -221,6 +225,7 @@ impl Node {
             changing: None,
             moving_descendants: AtomicBool::new(false),
             animated: AtomicBool::new(false),
+            by_style: Cell::new(false),
             data: StyloData::default(),
             flags: Cell::new(ElementSelectorFlags::empty()),
             dirty_descendants: AtomicBool::new(false),
@@ -1003,6 +1008,8 @@ pub struct Doc {
     now: f64,
     /// What happened to them since who has the document asked
     pub transition_events: Vec<TransitionEvent>,
+    /// What moves() found
+    pub moved: Vec<Moved>,
     url: UrlExtraData,
     /// The elements the last flush styled
     pub styled: u32,
@@ -1026,6 +1033,13 @@ pub struct Doc {
     asked: HashMap<String, Option<SelectorList<SelectorImpl>>>,
     /// What the last query() found
     pub found: Vec<u32>,
+}
+
+/// How a box is drawn while it moves without another style : see drawn()
+#[repr(C)]
+pub struct Moved {
+    pub node: u32,
+    pub values: [f32; 16],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1404,6 +1418,51 @@ fn displayed_colors(value: String) -> String {
     out
 }
 
+fn running(set: &ElementAnimationSet) -> impl Iterator<Item = &style::animation::Transition> {
+    set.transitions.iter().filter(|one| one.state == AnimationState::Running)
+}
+
+/// Do the transitions that run only change how the box is drawn once laid out ? It's then moved or faded as it is : the
+/// element isn't styled again before they end. Not when one of its children inherits these values, which it doesn't
+/// unless it's told to.
+fn by_itself(nodes: &[Node], index: u32, set: &ElementAnimationSet) -> bool {
+    let node = &nodes[index as usize];
+    let mut any = false;
+
+    for one in running(set) {
+        any = true;
+
+        if !matches!(
+            one.property_animation.property_id(),
+            PropertyDeclarationId::Longhand(
+                LonghandId::Opacity | LonghandId::Transform | LonghandId::Translate | LonghandId::Rotate | LonghandId::Scale
+            )
+        ) {
+            return false;
+        }
+    }
+
+    if !any || node.by_style.get() {
+        return false;
+    }
+
+    let mut child = node.first;
+
+    while child != NONE {
+        let own = &nodes[child as usize];
+
+        if own.data.get().is_some_and(|data| {
+            data.styles.get_primary().is_some_and(|style| style.flags.contains(ComputedValueFlags::INHERITS_RESET_STYLE))
+        }) {
+            return false;
+        }
+
+        child = own.next;
+    }
+
+    true
+}
+
 fn event(node: u32, step: TransitionStep, one: &style::animation::Transition, elapsed: f64) -> TransitionEvent {
     /* (the durations are written in single precision : 0.3, not 0.30000001) */
     let elapsed = (elapsed * 1e6).round() / 1e6;
@@ -1501,6 +1560,7 @@ impl Doc {
             animations: DocumentAnimationSet::default(),
             now: 0.,
             transition_events: Vec::new(),
+            moved: Vec::new(),
             url: blank(),
             styled: 0,
             restyled: Vec::new(),
@@ -1865,29 +1925,53 @@ impl Doc {
     /// y for each point of width, then of height), its origin (x and y, then in parts of the width and of the height), and its opacity.
     /// The 3D functions are seen from the front, without perspective.
     pub fn drawn(&self, index: u32) -> Option<[f32; 16]> {
+        self.drawn_with(index, &[])
+    }
+
+    /// The same, with other values than the ones of its style
+    fn drawn_with(&self, index: u32, values: &[AnimationValue]) -> Option<[f32; 16]> {
+        use style::values::animated::ToAnimatedValue;
         use style::values::computed::transform::{Rotate, Scale, Translate};
         use style::values::generics::transform::{ToMatrix, TransformOperation};
 
         let style = self.nodes[index as usize].data.get().and_then(|data| data.styles.get_primary().cloned())?;
         let own = style.get_box();
-        let mut out = [0., 1., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0.5, 0.5, style.get_effects().opacity];
+        let mut opacity = style.get_effects().opacity;
+        let (mut translate, mut rotate, mut scale, mut transform) = (None, None, None, None);
+
+        for value in values {
+            match value {
+                AnimationValue::Opacity(value) => opacity = ToAnimatedValue::from_animated_value(value.clone()),
+                AnimationValue::Translate(value) => translate = Some(ToAnimatedValue::from_animated_value(value.clone())),
+                AnimationValue::Rotate(value) => rotate = Some(ToAnimatedValue::from_animated_value(value.clone())),
+                AnimationValue::Scale(value) => scale = Some(ToAnimatedValue::from_animated_value(value.clone())),
+                AnimationValue::Transform(value) => transform = Some(ToAnimatedValue::from_animated_value(value.clone())),
+                _ => {},
+            }
+        }
+
+        let translate = translate.as_ref().unwrap_or(&own.translate);
+        let rotate = rotate.as_ref().unwrap_or(&own.rotate);
+        let scale = scale.as_ref().unwrap_or(&own.scale);
+        let transform = transform.as_ref().unwrap_or(&own.transform);
+        let mut out = [0., 1., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0.5, 0.5, opacity];
         let mut first = Vec::new();
 
-        if let Translate::Translate(x, y, z) = &own.translate {
+        if let Translate::Translate(x, y, z) = translate {
             first.push(TransformOperation::Translate3D(x.clone(), y.clone(), *z));
         }
 
-        match &own.rotate {
+        match rotate {
             Rotate::None => {},
             Rotate::Rotate(angle) => first.push(TransformOperation::Rotate(*angle)),
             Rotate::Rotate3D(x, y, z, angle) => first.push(TransformOperation::Rotate3D(*x, *y, *z, *angle)),
         }
 
-        if let Scale::Scale(x, y, z) = &own.scale {
+        if let Scale::Scale(x, y, z) = scale {
             first.push(TransformOperation::Scale3D(*x, *y, *z));
         }
 
-        if first.is_empty() && own.transform.0.is_empty() {
+        if first.is_empty() && transform.0.is_empty() {
             return Some(out);
         }
 
@@ -1896,7 +1980,7 @@ impl Doc {
             let size = euclid::default::Rect::new(euclid::default::Point2D::zero(), PlainSize2D::new(Length::new(width), Length::new(height)));
             let mut all = euclid::default::Transform3D::<f64>::identity();
 
-            for one in first.iter().chain(own.transform.0.iter()) {
+            for one in first.iter().chain(transform.0.iter()) {
                 let percentage = match one {
                     TransformOperation::Translate(x, y) | TransformOperation::Translate3D(x, y, _) => {
                         x.has_percentage() || y.has_percentage()
@@ -2656,7 +2740,7 @@ impl Doc {
 
         for (key, set) in self.animations.sets.write().iter_mut() {
             let node = key.node.0 as u32 - 1;
-            let mut moves = false;
+            let (mut moves, mut ended) = (false, false);
 
             for one in set.transitions.iter_mut() {
                 if one.state == AnimationState::Pending && now >= one.start_time {
@@ -2668,13 +2752,14 @@ impl Doc {
                     moves = true;
 
                     if one.has_ended(now) {
+                        ended = true;
                         one.state = AnimationState::Finished;
                         self.transition_events.push(event(node, TransitionStep::End, one, one.property_animation.duration));
                     }
                 }
             }
 
-            if moves {
+            if ended || (moves && !by_itself(&self.nodes, node, set)) {
                 moving.push(node);
             }
         }
@@ -2692,6 +2777,52 @@ impl Doc {
         }
 
         self.has_transitions()
+    }
+
+    /// The boxes that move without another style, as they are drawn now : in |moved|
+    pub fn moves(&mut self) {
+        let mut moved = std::mem::take(&mut self.moved);
+
+        moved.clear();
+
+        for (key, set) in self.animations.sets.read().iter() {
+            let node = key.node.0 as u32 - 1;
+
+            if by_itself(&self.nodes, node, set) {
+                let values: Vec<AnimationValue> = running(set).map(|one| one.calculate_value(self.now)).collect();
+
+                if let Some(values) = self.drawn_with(node, &values) {
+                    moved.push(Moved { node, values });
+                }
+            }
+        }
+
+        self.moved = moved;
+    }
+
+    /// The box of |index| isn't all in its canvas : its transitions give it a style at each frame
+    pub fn move_by_style(&mut self, index: u32) {
+        self.nodes[index as usize].by_style.set(true);
+    }
+
+    /// The value of a property that moves without its style, as text
+    fn moving_value(&self, index: u32, property: &str) -> Option<String> {
+        if !self.nodes[index as usize].animated.load(Ordering::Relaxed) {
+            return None;
+        }
+
+        let sets = self.animations.sets.read();
+        let set = sets.get(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1)))?;
+
+        if !by_itself(&self.nodes, index, set) {
+            return None;
+        }
+
+        let one = running(set).find(|one| one.property_animation.property_id().name() == property)?;
+        let mut out = String::new();
+
+        one.calculate_value(self.now).uncompute().to_css(&mut out).ok()?;
+        Some(out)
     }
 
     /// When the next one moves, in seconds : 0 when one runs, infinity when there is none
@@ -2731,7 +2862,8 @@ impl Doc {
                 }
             }
 
-            set.clear_canceled_animations();
+            /* The ones that are over are in the style now */
+            set.transitions.retain(|one| !matches!(one.state, AnimationState::Canceled | AnimationState::Finished));
             !set.is_empty()
         });
     }
@@ -2904,7 +3036,7 @@ impl Doc {
             return String::new();
         };
 
-        let value = Self::value_of(style, property);
+        let value = self.moving_value(index, property).unwrap_or_else(|| Self::value_of(style, property));
 
         if displayed { displayed_colors(value) } else { value }
     }
@@ -3763,6 +3895,20 @@ mod tests {
         assert_eq!(doc.computed(p, "opacity"), "1");
         assert_eq!(steps(&mut doc), ["Start opacity 0.00", "End opacity 0.25"]);
 
+        /* Once over, the same again */
+        doc.set_attribute(p, "class", Some("a"));
+        doc.flush();
+        at(&mut doc, 10.75);
+        assert_eq!(doc.computed(p, "opacity"), "0.76");
+        at(&mut doc, 11.6);
+        assert_eq!(doc.computed(p, "opacity"), "0");
+        doc.set_attribute(p, "class", None);
+        doc.flush();
+        at(&mut doc, 12.7);
+        assert_eq!(doc.computed(p, "opacity"), "1");
+        steps(&mut doc);
+        doc.now = 10.51;
+
         /* A delay, and what inherits */
         doc.set_attribute(p, "class", Some("b"));
         doc.flush();
@@ -3799,6 +3945,64 @@ mod tests {
         doc.flush();
         assert_eq!(doc.computed(p, "opacity"), "0");
         assert!(!doc.has_transitions() && steps(&mut doc).is_empty());
+    }
+
+    /// The ones that only move or fade a box, without another style
+    #[test]
+    fn transitions_without_styles() {
+        let mut doc = doc("p { opacity: 1; left: 0; transition: opacity 1s linear, transform 1s linear, left 1s linear 1s } p.a { opacity: 0; transform: translateX(100px) } p.b { left: 100px } .i { opacity: inherit }");
+        let root = add(&mut doc, 0, "div", "");
+        let p = add(&mut doc, root, "p", "");
+        let span = add(&mut doc, p, "span", "");
+        /* (how many were styled, how the box is drawn) */
+        let at = |doc: &mut Doc, time: f64| {
+            doc.set_time(time);
+            let styled = doc.flush();
+            doc.moves();
+            (styled, doc.moved.iter().map(|one| (one.node == p, one.values[5].round(), (one.values[15] * 100.).round())).collect::<Vec<_>>())
+        };
+
+        at(&mut doc, 10.);
+        doc.set_attribute(p, "class", Some("a"));
+        doc.flush();
+        assert_eq!(at(&mut doc, 10.25), (0, vec![(true, 25., 75.)]));
+        assert_eq!(at(&mut doc, 10.5), (0, vec![(true, 50., 50.)]));
+        assert_eq!((doc.computed(p, "opacity"), doc.computed(p, "transform")), ("0.5".into(), "translateX(50px)".into()));
+        assert_eq!(doc.computed(span, "opacity"), "1");
+
+        /* Another style meanwhile, then another property that needs one, then alone again */
+        doc.set_attribute(p, "style", Some("top: 1px"));
+        assert_eq!(at(&mut doc, 10.6).1, vec![(true, 60., 40.)]);
+        assert_eq!(at(&mut doc, 10.7), (0, vec![(true, 70., 30.)]));
+
+        /* A child that inherits it */
+        doc.set_attribute(span, "class", Some("i"));
+        at(&mut doc, 10.75);
+        let (styled, moved) = at(&mut doc, 10.8);
+        assert!(styled > 0 && moved.is_empty());
+        assert_eq!((doc.computed(p, "opacity"), doc.computed(span, "opacity")), ("0.2".into(), "0.2".into()));
+        doc.set_attribute(span, "class", None);
+        at(&mut doc, 10.85);
+        assert_eq!(at(&mut doc, 10.9), (0, vec![(true, 90., 10.)]));
+
+        /* The end is in its style */
+        let (styled, moved) = at(&mut doc, 11.);
+        assert!(styled > 0 && moved.is_empty());
+        assert_eq!((doc.computed(p, "opacity"), doc.drawn(p).unwrap()[5]), ("0".into(), 100.));
+        assert_eq!(at(&mut doc, 11.1), (0, vec![]));
+
+        /* With one that is laid out */
+        doc.set_attribute(p, "class", Some("b"));
+        doc.flush();
+        assert_eq!(at(&mut doc, 11.6).1.len(), 1);
+        assert_eq!(at(&mut doc, 12.2).1.len(), 0);
+        assert_eq!(doc.computed(p, "left"), "10px");
+
+        doc.move_by_style(p);
+        doc.set_attribute(p, "class", Some("a b"));
+        doc.flush();
+        let (styled, moved) = at(&mut doc, 12.5);
+        assert!(styled > 0 && moved.is_empty());
     }
 
     /// A style attribute made of the one before is the one that is parsed, whatever changed

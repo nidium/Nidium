@@ -77,6 +77,8 @@
     X(nextTransition, nstylo_next_transition, double, (void *))                                            \
     X(takeTransition, nstylo_take_transition, size_t,                                                      \
       (void *, uint32_t *, uint32_t *, double *, char *, size_t))                                          \
+    X(moves, nstylo_moves, const NstyloMoved *, (void *, size_t *))                                        \
+    X(moveByStyle, nstylo_move_by_style, void, (void *, uint32_t))                                         \
     X(drawn, nstylo_drawn, int32_t, (void *, uint32_t, float *))                                           \
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
     X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))                              \
@@ -87,6 +89,13 @@
     X(query, nstylo_query, const uint32_t *, (void *, uint32_t, const char *, size_t, bool, size_t *))
 
 extern "C" {
+/* A box that moves without another style : Moved in the host */
+struct NstyloMoved
+{
+    uint32_t node;
+    float values[16];
+};
+
 #define NIDIUM_STYLO_DECLARE(name, symbol, result, parameters) result symbol parameters;
 NIDIUM_STYLO_FUNCTIONS(NIDIUM_STYLO_DECLARE)
 #undef NIDIUM_STYLO_DECLARE
