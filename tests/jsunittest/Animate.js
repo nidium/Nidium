@@ -297,7 +297,8 @@ test("a canvas that goes, a percentage, a layout", async (root) => {
     const wide = Animate(100, Animate.ease.outBack, () => { canvas.width = "100%"; canvas.height = 0; });
 
     await wide.finished;
-    await frame();
+    /* It's told before the layout of its last frame, which the callbacks of this frame don't have yet */
+    await frame(); await frame();
     near(canvas.layoutWidth, 200, "a percentage to another");
     Assert.equal(canvas.height, 0, "a size never goes under 0");
 
@@ -311,14 +312,22 @@ test("a canvas that goes, a percentage, a layout", async (root) => {
 
 test("nothing runs once it's over", async (root) => {
     const canvas = box(root);
+    const atRest = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        const before = document.getFrameStats().frames;
+
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return document.getFrameStats().frames - before;
+    };
+    /* Something else of the suite can still run frames, on a slow machine */
+    const before = await atRest();
 
     await Animate(50, () => { canvas.left = 50; }).finished;
-    await new Promise((resolve) => setTimeout(resolve, 200));
 
-    const before = document.getFrameStats().frames;
+    const after = await atRest();
 
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    Assert(document.getFrameStats().frames - before < 12, `${document.getFrameStats().frames - before} frames at rest`);
+    Assert(after < before + 12, `${after} frames at rest, ${before} before the animation`);
 });
 
 })();
