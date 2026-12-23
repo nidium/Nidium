@@ -10,6 +10,7 @@
 
 #include "Binding/ClassMapperWithEvents.h"
 #include "Core/Messages.h"
+#include "Graphics/Animation.h"
 
 namespace Nidium {
 namespace Interface {
@@ -26,7 +27,7 @@ namespace Binding {
 #define JSCANVAS_GENERIC_PERCENT_PROP_GETTER(name, prop) \
     bool JSCanvas::JSGetter_##prop(v8::Isolate *cx, JSRval vp) \
     { \
-        float name = m_CanvasHandler->getProp##name(); \
+        float name = Graphics::Animation::End(m_CanvasHandler, Graphics::AnimatedProperty::k##name, m_CanvasHandler->getProp##name()); \
         if (isnan(name)) { \
             vp.setUndefined(); \
             return true; \
@@ -37,7 +38,7 @@ namespace Binding {
             vp.setString(JSUtils::NewStringLatin1(cx, ret, len)); \
             return true; \
         }   \
-        vp.setNumber(static_cast<double>(m_CanvasHandler->getProp##name())); \
+        vp.setNumber(static_cast<double>(name)); \
         return true; \
     }
 
@@ -45,6 +46,7 @@ namespace Binding {
     bool JSCanvas::JSSetter_##prop(v8::Isolate *cx, v8::Local<v8::Value> vp) \
     { \
         double dval; \
+        Graphics::AnimatedSetter animated(m_CanvasHandler, Graphics::AnimatedProperty::k##name); \
         if (vp->IsNullOrUndefined()) { \
             m_CanvasHandler->setProp##name(NAN); \
             return true; \

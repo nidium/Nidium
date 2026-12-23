@@ -15,6 +15,7 @@
 
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Graphics/Animation.h"
 #include "Graphics/BoxContext.h"
 #include "Graphics/DisplayTree.h"
 #include "Graphics/NodeMemory.h"
@@ -330,6 +331,9 @@ void CanvasHandler::setPropHeight(float height)
 
 void CanvasHandler::setSize(float width, float height)
 {
+    Animation::Release(this, AnimatedProperty::kWidth);
+    Animation::Release(this, AnimatedProperty::kHeight);
+
     p_Width.setIsPercentageValue(false);
     p_Height.setIsPercentageValue(false);
 
@@ -1384,6 +1388,9 @@ void CanvasHandler::scroll(double relX, double relY)
     m_NidiumContext->requestFrame();
 
     if (m_ScrollableY && relY != 0) {
+        /* The user takes over */
+        Animation::Release(this, AnimatedProperty::kScrollTop);
+
         double max = this->getScrollRange(true);
         /* (what is asked, not the pixel it's on: a slow scroll starts with less than one) */
         double asked = m_Content.scrollTop + relY + m_ScrollRestY;
@@ -1399,6 +1406,8 @@ void CanvasHandler::scroll(double relX, double relY)
     }
 
     if (m_ScrollableX && relX != 0) {
+        Animation::Release(this, AnimatedProperty::kScrollLeft);
+
         double max = this->getScrollRange(false);
         double asked = m_Content.scrollLeft + relX + m_ScrollRestX;
         double pos   = SnapScroll(m_Content.scrollLeft + relX, &m_ScrollRestX);
@@ -1929,6 +1938,7 @@ void CanvasHandler::handleEvent(InputEvent *ev)
 CanvasHandler::~CanvasHandler()
 {
     NodeMemory::Add(-NodeMemory::kCanvas);
+    Animation::Forget(this);
 
     /* (its tree deletes the canvases of its boxes, which are children of this one : before they are listed) */
     if (m_DisplayTree) {

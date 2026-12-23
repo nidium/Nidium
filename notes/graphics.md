@@ -157,7 +157,7 @@ one at each frame. `nodeAt()` finds what is transparent, not what is `visibility
 every paragraph again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
 
 After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (118 checks through what an
-application can ask), `run.sh display` (389; 371 of 376 on Linux), `run.sh styles` (random documents,
+application can ask), `run.sh display` (390; 372 of 377 on Linux), `run.sh styles` (random documents,
 selectors and changes: the styles have to be the ones of the rules an element `matches()`: what is
 styled again after a change, against what is true) and `run.sh targets`.
 
@@ -233,6 +233,33 @@ same picture is drawn twice before frames are skipped (two buffers). What makes 
 `Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
 `NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
 `NIDIUM_CONTINUOUS_FRAMES=1` runs and draws a frame at every refresh, as in 2018.
+
+## Animations (`Graphics/Animation.h`, `Embed/additions/animate.js`)
+
+`Animate()` runs its function once, in a block (`Animation::beginBlock()`): the setters of the 24 properties of a canvas that
+can be animated have an `AnimatedSetter` on the stack, which compares what the canvas had before and after, and gives the
+difference to the animation whose block runs. No proxy: the setter is ours.
+
+- **The canvas has the value that shows**, the one the layout and the drawing read, and the animation has the end
+  (`AnimatedTrack`), which the getters of JS return (`Animation::End()`). The contrary would need a second value
+  everywhere Yoga is read. A native that sets one of these properties itself has to call `Animation::Release()` (as
+  `setSize()`, `setCoordinates()` and the scroll of the user do), or the next frame puts back the value of the animation.
+  `setLayout()` forgets them all.
+- A property has one track at most: a new animation starts from what shows, and a value set outside of a block takes the property
+  back. The tracks of a canvas are a list from it (`m_AnimatedTracks`, 8 bytes for the ones that have none).
+- `Animation::Frame()` samples the ones that run in `Context::callFrame()`, at the time the frame will be shown, before
+  the callbacks. One that starts has its first sample at the next frame, as on the web: a script that takes long after
+  `Animate()` skips nothing. `NeedsFrame()` is what makes frames run, not for one that waits for its delay.
+- With `reverse` it ends where it started, so that is what the getters say (UIKit says the other end, and jumps there when
+  it's over).
+- A spring is given the speed of what it takes over, for each property. Its own duration ends when it's within 1/2000 of its end.
+- The objects of the application are changed by `animate.js`, one callback a frame for an animation: a set from C++ costs more
+  than JS with the JIT. A function given as an easing is read 257 times, once.
+
+Measured 2026-12-23 (M5 Max), 1,000 canvases that move: 14.2 million instructions a frame, 16.3 with a
+`requestAnimationFrame()` loop that sets `left` (without the JIT 14.2 and 17.1); most is the layout. A setter outside of a block:
+10.6 to 12.5 ns for `left`, 9.5 to 10.3 for `opacity`. 1,000 objects: 0.3 million, 2.5 without the JIT. Skia can be told that a path changes
+(`SkPath::setIsVolatile()`): no difference on 50 paths, 3% more on big ones, so it isn't.
 
 ## The budget of the caches (`SkiaContext::SetCacheBudget()`, `window.cacheBudget`)
 

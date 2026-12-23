@@ -51,6 +51,9 @@ class SkiaContext;
 class CanvasContext;
 class BoxContext;
 class DisplayNode;
+class Animation;
+class AnimatedSetter;
+struct AnimatedTrack;
 class DisplayTree;
 struct BoxStyle;
 struct BoxContent;
@@ -241,6 +244,8 @@ class CanvasHandler : public CanvasHandlerBase, public Core::Events
 {
 public:
     friend class SkiaContext;
+    friend class Animation;
+    friend class AnimatedSetter;
     friend class Nidium::Frontend::Context;
     friend class Binding::JSCanvas;
     friend class Binding::Canvas2DContext;
@@ -941,6 +946,8 @@ private:
     BackgroundEffect::Backdrop m_Backdrop;
     DisplayTree *m_DisplayTree = nullptr;
     DisplayNode *m_DisplayNode = nullptr;
+    /* Its properties that are animated, most have none (Graphics/Animation.h) */
+    AnimatedTrack *m_AnimatedTracks = nullptr;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 

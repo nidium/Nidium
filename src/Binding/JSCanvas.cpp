@@ -40,6 +40,9 @@ using Nidium::Core::SharedMessages;
 using Nidium::Interface::UIInterface;
 using Nidium::Graphics::CanvasContext;
 using Nidium::Graphics::Canvas3DContext;
+using Nidium::Graphics::AnimatedProperty;
+using Nidium::Graphics::AnimatedSetter;
+using Nidium::Graphics::Animation;
 using Nidium::Graphics::CanvasHandler;
 using Nidium::Graphics::Rect;
 using Nidium::Frontend::Context;
@@ -421,6 +424,9 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
                            Graphics::CanvasHandler *handler,
                            v8::Local<v8::Object> style)
 {
+    /* It decides of all that an animation can change */
+    Animation::Forget(handler);
+
     /*
         Another canvas : its style is copied. Many boxes have the same
         style, which is then read once, on a canvas kept for that.
@@ -732,6 +738,8 @@ bool JSCanvas::JS_getVisibleRect(v8::Isolate *cx, JSCallArgs &args)
 
 void JSCanvas::JS_setCoordinates(double left, double top)
 {
+    Animation::Release(m_CanvasHandler, AnimatedProperty::kLeft);
+    Animation::Release(m_CanvasHandler, AnimatedProperty::kTop);
     m_CanvasHandler->p_Left.setIsPercentageValue(false);
     m_CanvasHandler->p_Top.setIsPercentageValue(false);
     m_CanvasHandler->setPropLeft(left);
@@ -1150,6 +1158,7 @@ bool JSCanvas::JSSetter_scrollLeft(v8::Isolate *cx, v8::Local<v8::Value> vp)
         return true;
     }
 
+    AnimatedSetter animated(m_CanvasHandler, AnimatedProperty::kScrollLeft);
     m_CanvasHandler->setScrollLeft(dval);
 
     return true;
@@ -1164,6 +1173,7 @@ bool JSCanvas::JSSetter_scrollTop(v8::Isolate *cx, v8::Local<v8::Value> vp)
         return true;
     }
 
+    AnimatedSetter animated(m_CanvasHandler, AnimatedProperty::kScrollTop);
     m_CanvasHandler->setScrollTop(dval);
 
     return true;
@@ -1464,7 +1474,7 @@ bool JSCanvas::JSSetter_backgroundEffect(v8::Isolate *cx, v8::Local<v8::Value> v
 
 bool JSCanvas::JSGetter_opacity(v8::Isolate *cx, JSRval vp)
 {
-    vp.setDouble(m_CanvasHandler->getPropOpacity());
+    vp.setDouble(Animation::End(m_CanvasHandler, AnimatedProperty::kOpacity, m_CanvasHandler->getPropOpacity()));
 
     return true;
 }
@@ -1478,6 +1488,7 @@ bool JSCanvas::JSSetter_opacity(v8::Isolate *cx, v8::Local<v8::Value> vp)
         return true;
     }
 
+    AnimatedSetter animated(m_CanvasHandler, AnimatedProperty::kOpacity);
     m_CanvasHandler->setPropOpacity(dval);
 
     return true;
@@ -1600,14 +1611,14 @@ bool JSCanvas::JSSetter_scrollableY(v8::Isolate *cx, v8::Local<v8::Value> vp)
 
 bool JSCanvas::JSGetter_scrollLeft(v8::Isolate *cx, JSRval vp)
 {
-    vp.setNumber(m_CanvasHandler->m_Content.scrollLeft);
+    vp.setNumber(Animation::End(m_CanvasHandler, AnimatedProperty::kScrollLeft, m_CanvasHandler->m_Content.scrollLeft));
 
     return true;
 }
 
 bool JSCanvas::JSGetter_scrollTop(v8::Isolate *cx, JSRval vp)
 {
-    vp.setNumber(m_CanvasHandler->m_Content.scrollTop);
+    vp.setNumber(Animation::End(m_CanvasHandler, AnimatedProperty::kScrollTop, m_CanvasHandler->m_Content.scrollTop));
 
     return true;
 }
@@ -1837,8 +1848,9 @@ KEYWORD_SETTER(alignContent, AlignContent, YogaAlignFromString)
     Space between the children of a flexbox container : a number, or a
     percentage ("5%") of the size of the container
 */
-static bool GetYogaGap(YGNodeRef node, YGGutter gutter, JSRval vp)
+static bool GetYogaGap(CanvasHandler *canvas, AnimatedProperty property, YGGutter gutter, JSRval vp)
 {
+    YGNodeRef node = canvas->getYogaNode();
     /* Not YGNodeStyleGetGap() : it gives the number without its unit */
     const YGValue val = static_cast<YGValue>(
         facebook::yoga::resolveRef(node)->style().gap(facebook::yoga::scopedEnum(gutter)));
@@ -1846,20 +1858,22 @@ static bool GetYogaGap(YGNodeRef node, YGGutter gutter, JSRval vp)
     if (val.unit == YGUnitPercent) {
         char str[32];
 
-        snprintf(str, sizeof(str), "%g%%", val.value);
+        snprintf(str, sizeof(str), "%g%%", Animation::End(canvas, property, val.value));
         vp.setString(JSUtils::NewString(v8::Isolate::GetCurrent(), str));
     } else if (val.unit != YGUnitPoint || isnan(val.value)) {
         vp.setUndefined();
     } else {
-        vp.setNumber(val.value);
+        vp.setNumber(Animation::End(canvas, property, val.value));
     }
 
     return true;
 }
 
-static bool SetYogaGap(v8::Isolate *cx, YGNodeRef node, YGGutter gutter,
+static bool SetYogaGap(v8::Isolate *cx, CanvasHandler *canvas, AnimatedProperty property, YGGutter gutter,
                        v8::Local<v8::Value> vp)
 {
+    YGNodeRef node = canvas->getYogaNode();
+    AnimatedSetter animated(canvas, property);
     double dval;
 
     if (vp->IsNullOrUndefined()) {
@@ -1892,32 +1906,32 @@ static bool SetYogaGap(v8::Isolate *cx, YGNodeRef node, YGGutter gutter,
 
 bool JSCanvas::JSGetter_gap(v8::Isolate *cx, JSRval vp)
 {
-    return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterAll, vp);
+    return GetYogaGap(m_CanvasHandler, AnimatedProperty::kGap, YGGutterAll, vp);
 }
 
 bool JSCanvas::JSGetter_rowGap(v8::Isolate *cx, JSRval vp)
 {
-    return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterRow, vp);
+    return GetYogaGap(m_CanvasHandler, AnimatedProperty::kRowGap, YGGutterRow, vp);
 }
 
 bool JSCanvas::JSGetter_columnGap(v8::Isolate *cx, JSRval vp)
 {
-    return GetYogaGap(m_CanvasHandler->m_YogaRef, YGGutterColumn, vp);
+    return GetYogaGap(m_CanvasHandler, AnimatedProperty::kColumnGap, YGGutterColumn, vp);
 }
 
 bool JSCanvas::JSSetter_gap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterAll, vp);
+    return SetYogaGap(cx, m_CanvasHandler, AnimatedProperty::kGap, YGGutterAll, vp);
 }
 
 bool JSCanvas::JSSetter_rowGap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterRow, vp);
+    return SetYogaGap(cx, m_CanvasHandler, AnimatedProperty::kRowGap, YGGutterRow, vp);
 }
 
 bool JSCanvas::JSSetter_columnGap(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
-    return SetYogaGap(cx, m_CanvasHandler->m_YogaRef, YGGutterColumn, vp);
+    return SetYogaGap(cx, m_CanvasHandler, AnimatedProperty::kColumnGap, YGGutterColumn, vp);
 }
 
 /* Flexbox items setter */

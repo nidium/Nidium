@@ -18,6 +18,7 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSDocument.h"
 #include "Binding/JSCanvas.h"
+#include "Binding/JSAnimation.h"
 #include "Binding/JSBackgroundEffect.h"
 #include "Binding/JSBoxStyle.h"
 #include "Binding/JSDisplay.h"
@@ -307,6 +308,7 @@ void Context::loadNativeObjects(int width, int height)
     JSTextStyle::RegisterObject(cx);
     JSParagraph::RegisterObject(cx);
     JSBackgroundEffect::RegisterObject(cx);
+    JSAnimation::RegisterObject(cx);
     JSBoxStyle::RegisterObject(cx);
     JSDisplayTree::RegisterAllObjects(cx);
     JSImageData::RegisterObject(cx);
@@ -486,6 +488,9 @@ void Context::callFrame()
 
         m_Stats.samples[0] = m_Stats.fps;
     }
+
+    /* What is animated has its value of this frame when the callbacks run */
+    Animation::Frame(tmptime);
     m_JSWindow->callFrameCallbacks(tmptime);
 }
 
@@ -525,7 +530,8 @@ bool Context::needsFrame()
 
     if (continuous || entryCount != m_FrameEntryCount
         || messageCount != m_FrameMessageCount || m_SizeDirty
-        || (m_JSWindow && m_JSWindow->hasFrameCallbacks())) {
+        || (m_JSWindow && m_JSWindow->hasFrameCallbacks())
+        || Animation::NeedsFrame(Utils::GetTick())) {
         this->requestFrame();
     }
 

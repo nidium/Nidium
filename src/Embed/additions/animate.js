@@ -1,0 +1,403 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+
+/*
+    Animate() : what a function sets is animated, instead of set at once.
+
+        Animate(300, Animate.ease.outCubic, () => { canvas.left += 200; });
+
+    The function runs once, now. The setters of the canvases know that it runs (Graphics::AnimatedSetter) : the time,
+    the easings and the canvases are native, and no JS runs at each frame for them. The objects of the application
+    have no setters of ours : they are given after the function, which gets proxies of them, and are changed here.
+*/
+
+const Native = globalThis.__Animation;
+
+delete globalThis.__Animation;
+
+/* {{{ Easings */
+/* The order of Graphics::Easing */
+const curves = ["Quad", "Cubic", "Quart", "Quint", "Sine", "Expo", "Circ", "Elastic", "Back", "Bounce"];
+const BEZIER = curves.length + 1, STEPS = BEZIER + 1, SPRING = STEPS + 1;
+/* The values a function of the application is read at */
+const SAMPLES = 256;
+
+/* Of each easing made here (a function, from 0 to 1), what the native side takes */
+const natives = new WeakMap();
+
+function easing(kind, mode = 0, a = 0, b = 0, c = 0, d = 0) {
+    const values = new Float64Array([kind, mode, a, b, c, d]);
+    const ease = (time) => Native.ease(values, time);
+
+    natives.set(ease, values);
+
+    return Object.freeze(ease);
+}
+
+function number(value, name, least = -Infinity) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < least) {
+        throw new TypeError(`Animate: ${name} is ${String(value)}, a number${least > -Infinity ? ` of ${least} or more` : ""} is expected`);
+    }
+
+    return value;
+}
+
+function bezier(x1, y1, x2, y2) {
+    for (const x of [x1, x2]) {
+        if (number(x, "the x of a point", 0) > 1) {
+            throw new TypeError("Animate.bezier(): the x of a point is from 0 to 1");
+        }
+    }
+
+    return easing(BEZIER, 0, x1, number(y1, "the y of a point"), x2, number(y2, "the y of a point"));
+}
+
+function steps(count, atStart = false) {
+    return easing(STEPS, 0, Math.floor(number(count, "the number of steps", 1)), atStart ? 1 : 0);
+}
+
+function spring({ stiffness = 170, damping = 26 } = {}) {
+    if (number(stiffness, "stiffness", 0) === 0) {
+        throw new TypeError("Animate.spring(): stiffness is more than 0");
+    }
+
+    return easing(SPRING, 0, stiffness, number(damping, "damping", 0));
+}
+
+/* What the native side takes for |ease|. A function of the application is read once, not at each frame */
+function native(ease) {
+    let values = natives.get(ease);
+
+    if (values === undefined) {
+        values = new Float32Array(SAMPLES + 1);
+
+        for (let i = 0; i <= SAMPLES; i++) {
+            values[i] = number(ease(i / SAMPLES), "what an easing returns");
+        }
+
+        natives.set(ease, values);
+    }
+
+    return values;
+}
+
+const ease = { linear: easing(0), in: bezier(0.42, 0, 1, 1), out: bezier(0, 0, 0.58, 1), inOut: bezier(0.42, 0, 0.58, 1) };
+
+curves.forEach((name, index) => {
+    ["in", "out", "inOut"].forEach((mode, value) => {
+        ease[mode + name] = easing(index + 1, value);
+    });
+});
+
+Object.freeze(ease);
+/* }}} */
+
+/* {{{ The objects of the application */
+/* The tracks of each object, by property : the last animation of a property is the one that has it */
+const tracksOf = new WeakMap();
+
+/* The number of a value, and what is written after it ("px", "%") : null for what has nothing in between */
+function measure(value) {
+    if (typeof value === "number") {
+        return Number.isFinite(value) ? { number: value, unit: "" } : null;
+    }
+
+    const parts = typeof value === "string" ? /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([a-z%]*)\s*$/i.exec(value) : null;
+
+    return parts === null ? null : { number: parseFloat(parts[1]), unit: parts[2] };
+}
+
+class Track {
+    constructor(target, key, from, to, unit) {
+        this.target = target;
+        this.key = key;
+        this.from = from;
+        this.to = to;
+        this.unit = unit;
+        /* Per second : when it started, and now */
+        this.velocity = this.speed = 0;
+        this.last = from;
+    }
+
+    write(value) {
+        this.target[this.key] = this.unit === "" ? value : value + this.unit;
+    }
+}
+
+function proxy(target, tracks) {
+    if (target === null || (typeof target !== "object" && typeof target !== "function")) {
+        throw new TypeError("Animate: only objects can be given after the function");
+    }
+
+    /* Its setters know what to do, and want the canvas itself */
+    if (target instanceof Canvas) {
+        return target;
+    }
+
+    const written = (key) => tracks.find((track) => track.target === target && track.key === key);
+
+    return new Proxy(target, {
+        get(target, key) {
+            const track = written(key);
+
+            /* A length is read as a number : "10px" += 5 */
+            if (track !== undefined) {
+                return track.to;
+            }
+
+            const value = Reflect.get(target, key);
+
+            return typeof value === "string" ? measure(value)?.number ?? value : value;
+        },
+
+        set(target, key, value) {
+            const from = measure(target[key]), to = measure(value);
+            let track = written(key);
+
+            /* "10px" to 20 : the unit it has */
+            if (from === null || to === null || (typeof value === "string" && to.unit !== from.unit)) {
+                if (track !== undefined) {
+                    tracks.splice(tracks.indexOf(track), 1);
+                }
+
+                release(target, key);
+
+                return Reflect.set(target, key, value);
+            }
+
+            if (track !== undefined) {
+                track.to = to.number;
+                return true;
+            }
+
+            track = new Track(target, key, from.number, to.number, from.unit);
+            track.velocity = release(target, key);
+            tracks.push(track);
+
+            return true;
+        }
+    });
+}
+
+/* Nothing animates this property any more. Returns the speed it had */
+function release(target, key) {
+    const tracks = tracksOf.get(target), track = tracks?.get(key);
+
+    if (track === undefined) {
+        return 0;
+    }
+
+    tracks.delete(key);
+    track.target = null;
+
+    return track.speed;
+}
+
+function own(track) {
+    let tracks = tracksOf.get(track.target);
+
+    if (tracks === undefined) {
+        tracksOf.set(track.target, tracks = new Map());
+    }
+
+    tracks.set(track.key, track);
+}
+/* }}} */
+
+/* {{{ Animation */
+class Animation {
+    #native;
+    #tracks;
+    #reverse;
+    #elapsed = 0;
+    #finished = Promise.withResolvers();
+
+    constructor(options, tracks, block) {
+        const { duration, delay, loops, reverse, speed } = options;
+
+        this.#tracks = tracks;
+        this.#reverse = reverse;
+        this.#native = new Native(native(options.ease), () => this.#frame(), (finished) => this.#over(finished));
+
+        if (block !== null) {
+            this.#native.beginBlock();
+
+            try {
+                block();
+            } catch (e) {
+                this.#native.endBlock();
+                /* What it set before is set */
+                tracks.forEach((track) => track.write(track.to));
+                this.#native.start(0, 0, 1, false, 1, false);
+                this.#native.finish();
+                throw e;
+            }
+
+            this.#native.endBlock();
+        }
+
+        for (const track of tracks) {
+            if (track.key !== null) {
+                own(track);
+            }
+        }
+
+        this.#native.start(duration, delay, loops, reverse, speed, tracks.length > 0);
+    }
+
+    #frame() {
+        const elapsed = this.#native.elapsed, since = elapsed - this.#elapsed;
+        const progress = this.#native.progress();
+        let alive = false;
+
+        for (const track of this.#tracks) {
+            if (track.target === null) {
+                continue;
+            }
+
+            const distance = track.to - track.from;
+            const at = track.velocity === 0 || distance === 0 ? progress : this.#native.progress(track.velocity / distance);
+            const value = at === 1 ? track.to : track.from + distance * at;
+
+            if (since > 0) {
+                track.speed = (value - track.last) / since * 1000;
+            }
+
+            track.last = value;
+            track.write(value);
+            alive = true;
+        }
+
+        this.#elapsed = elapsed;
+
+        /* Others took all it had */
+        if (!alive && this.#tracks.length > 0) {
+            this.#tracks = [];
+            this.#native.stop();
+        }
+    }
+
+    #over(finished) {
+        for (const track of this.#tracks) {
+            if (track.target !== null && track.key !== null) {
+                release(track.target, track.key);
+            }
+        }
+
+        this.#tracks = [];
+        this.#finished.resolve(finished);
+    }
+
+    /** A promise : true once it's at its end, false when it was stopped, or when others took all it had */
+    get finished() {
+        return this.#finished.promise;
+    }
+
+    get playing() {
+        return this.#native.playing;
+    }
+
+    /** Milliseconds, of one way */
+    get duration() {
+        return this.#native.duration;
+    }
+
+    pause() {
+        this.#native.pause();
+    }
+
+    resume() {
+        this.#native.resume();
+    }
+
+    /** What it animates stays where it is */
+    stop() {
+        this.#native.stop();
+    }
+
+    /** What it animates goes to its end */
+    finish() {
+        this.#native.finish();
+    }
+}
+
+function read(options) {
+    const { ease: curve = ease.inOut, delay = 0, loop = 1, reverse = false, speed = 1 } = options;
+    let { duration } = options;
+
+    if (typeof curve !== "function") {
+        throw new TypeError("Animate: ease is a function, one of Animate.ease or your own");
+    }
+
+    if (duration === undefined) {
+        /* The one of a spring is its own */
+        duration = natives.get(curve)?.[0] === SPRING && natives.get(curve).length === 6 ? -1 : 250;
+    } else {
+        number(duration, "duration", 0);
+    }
+
+    if (loop !== true && loop !== false && loop !== Infinity && !(Number.isInteger(loop) && loop > 0)) {
+        throw new TypeError("Animate: loop is true, or how many times it's played");
+    }
+
+    if (number(speed, "speed", 0) === 0) {
+        throw new TypeError("Animate: speed is more than 0");
+    }
+
+    return {
+        duration, ease: curve, delay: number(delay, "delay", 0), reverse: Boolean(reverse), speed,
+        loops: loop === true || loop === Infinity ? -1 : Number(loop) || 1
+    };
+}
+
+/* Animate([duration or options], [ease], block, ...objects) */
+function Animate(...args) {
+    let options = {};
+
+    if (typeof args[0] === "number") {
+        options = { duration: args.shift() };
+    } else if (typeof args[0] === "object" && args[0] !== null) {
+        options = { ...args.shift() };
+    }
+
+    if (typeof args[0] === "function" && typeof args[1] === "function") {
+        options.ease = args.shift();
+    }
+
+    const block = args.shift();
+
+    if (typeof block !== "function") {
+        throw new TypeError("Animate: a function that sets the values to go to is expected");
+    }
+
+    const tracks = [], proxies = args.map((target) => proxy(target, tracks));
+
+    return new Animation(read(options), tracks, () => {
+        const result = block(...proxies);
+
+        if (typeof result?.then === "function") {
+            console.warn("Animate: what an async function sets after its first await isn't animated");
+        }
+    });
+}
+
+/* A value, given to a function at each frame */
+function value(from, to, options, change) {
+    if (typeof change !== "function") {
+        throw new TypeError("Animate.value(): a function that takes the value is expected");
+    }
+
+    const track = new Track({}, null, number(from, "from"), number(to, "to"), "");
+
+    track.write = change;
+
+    return new Animation(read(typeof options === "number" ? { duration: options } : options ?? {}), [track], null);
+}
+
+Object.assign(Animate, { ease, bezier, steps, spring, value });
+
+Object.defineProperty(globalThis, "Animate", { configurable: true, writable: true, enumerable: false, value: Animate });
+/* }}} */

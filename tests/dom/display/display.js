@@ -2371,6 +2371,11 @@ window.addEventListener("load", async () => {
 
             check("a computed style lists the longhands", `${names.length > 200} ${names.includes("margin-top")} ${names.includes("margin")}`,
                   "true true false");
+
+            mark.style.left = "10px";
+            mark.style.opacity = "1";
+            await Animate(60, (style) => { style.left += 20; style.opacity = 0.5; style.color = "red"; }, mark.style).finished;
+            check("Animate() with the style of an element", `${mark.style.left} ${mark.style.opacity} ${mark.style.color}`, "30px 0.5 red");
             mark.remove();
         }
         /* }}} */

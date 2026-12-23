@@ -18,6 +18,7 @@
 import "./dom/index.js";
 import * as standard from "./dom/standard.js";
 
+import "./additions/animate.js";
 import "./additions/Context.js";
 import "./additions/HTTP.js";
 import "./additions/fetch.js";

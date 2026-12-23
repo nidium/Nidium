@@ -77,13 +77,13 @@ UNSEEN = {
 }
 
 # Classes of the reference that aren't classes for JavaScript: the fields of an event, the global of a thread...
-NOT_CLASSES = {"HTTPRequest"}
+NOT_CLASSES = {"HTTPRequest", "Animation"}
 
 # What has the members of a page of the reference, when it isn't what has its title
 RUNTIME = {"VM": "module VM", "OS": "module OS", "DB": "module DB", "Events": "JSEvent"}
 
 # Sections of a page that aren't about the members of its class
-OTHER_SECTIONS = {"Events", "Listening", "In the thread", "On the audio thread"}
+OTHER_SECTIONS = {"Function", "Events", "Listening", "In the thread", "On the audio thread"}
 
 # The DOM: what isn't in its reference. The classes nidium has anyway, documented elsewhere or by their specification
 DOM_OTHERS = re.compile(r"""(GPU.*|WebGL(?!ContextEvent).*|URL|URLSearchParams|TextEncoder|TextDecoder|Crypto|CryptoKey

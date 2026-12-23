@@ -19,6 +19,7 @@
     {"title": "CSS", "folder": "css", "from": "dom", "pages": ["css-properties", "selectors", "cssstyledeclaration", "cssstylesheet", "mediaquerylist"]},
     {"title": "Native window", "folder": "window", "pages": ["window", "document", "navigator", "image"]},
     {"title": "Canvas", "folder": "canvas", "pages": ["canvas", "canvasrenderingcontext2d", "canvasgradient", "canvaspattern", "canvasglprogram", "imagedata", "backgroundeffect", "boxstyle"]},
+    {"title": "Animation", "folder": "animation", "pages": ["animate", "animation"]},
     {"title": "Text", "folder": "text", "pages": ["paragraph", "textstyle"]},
     {"title": "WebGL and WebGPU", "folder": "gpu", "pages": ["webglrenderingcontext", "webgl2renderingcontext", "gpu", "gpucanvascontext", "gpuqueue"]},
     {"title": "Display", "folder": "style", "pages": ["displaytree", "displaynode", "displaystyle"]},
