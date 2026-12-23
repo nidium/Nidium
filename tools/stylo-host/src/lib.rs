@@ -1072,7 +1072,8 @@ fn struct_bit(name: &str) -> u32 {
         "background-color" | "background-image" | "background-size" | "background-position-x"
         | "background-position-y" | "background-repeat" | "background-origin" | "background-clip" => 0,
         name if name.starts_with("border-") => 1,
-        "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" | "line-clamp" => 2,
+        "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" | "line-clamp"
+        | "transform" | "translate" | "rotate" | "scale" | "transform-origin" => 2,
         "opacity" | "box-shadow" | "backdrop-filter" => 5,
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,
@@ -1198,6 +1199,9 @@ fn same_value(longhand: LonghandId, old: &ComputedValues, new: &ComputedValues) 
         PaddingRight => get_padding.padding_right, PaddingBottom => get_padding.padding_bottom,
         PaddingLeft => get_padding.padding_left, Opacity => get_effects.opacity, BoxShadow => get_effects.box_shadow,
         BackgroundColor => get_background.background_color,
+        Display => get_box.display, Position => get_box.position, OverflowX => get_box.overflow_x,
+        OverflowY => get_box.overflow_y, Transform => get_box.transform, Translate => get_box.translate,
+        Rotate => get_box.rotate, Scale => get_box.scale, TransformOrigin => get_box.transform_origin,
     }
 }
 
@@ -3165,4 +3169,16 @@ mod tests {
         assert!(!longhands.lines().any(|name| name == "margin"));
     }
 
+    /// The transforms : what the display reads of them, and only them when one changes
+    #[test]
+    fn transforms() {
+        let mut doc = doc("p { transform: translate(calc(50% - 10px), 1em) rotate(0.5turn); transform-origin: left 10px; font-size: 20px }");
+        let root = add(&mut doc, 0, "div", "");
+        let p = add(&mut doc, root, "p", "");
+
+        color(&mut doc, p);
+        assert_eq!(doc.computed(p, "transform"), "translate(calc(50% - 10px), 20px) rotate(180deg)");
+        assert_eq!(doc.computed(p, "transform-origin"), "0% 10px 0px");
+        assert_eq!(doc.computed(p, "scale"), "none");
+    }
 }

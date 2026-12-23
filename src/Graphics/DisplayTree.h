@@ -150,6 +150,8 @@ struct DisplayStyle
     /* What it scrolls, or is a part of, isn't kept in place by it when something above changes : overflow-anchor */
     bool noAnchor = false;
     float opacity = 1;
+    /* How its box is moved, scaled and turned once laid out */
+    StyleTransform matrix;
     /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
     int8_t drag = -1;
     /* The style of its Yoga node for each Item (none : the one of kInBlock) */
@@ -438,6 +440,8 @@ public:
         displayed.
     */
     bool bounds(float *left, float *top, float *width, float *height);
+    /* The canvas it's displayed by, whose transforms are its own : bounds() is before them */
+    CanvasHandler *shownIn() const;
 
     /* A text of a box (a run), as it was laid out : for who looks at what is displayed (tests, tools) */
     struct RunInfo
@@ -574,6 +578,8 @@ private:
     bool m_Scrolls = false;
     std::unique_ptr<DisplayScroll> m_Scroll;
     float m_Opacity = 1;
+    /* Gives its canvas the transform of its style */
+    void applyTransform();
     /* An atom : the size and the baseline its text keeps a place for, and where that place is */
     float m_AtomWidth = 0, m_AtomHeight = 0, m_AtomBaseline = 0;
     float m_AtomLeft = 0, m_AtomTop = 0;

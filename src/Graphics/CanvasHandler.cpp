@@ -1607,6 +1607,10 @@ SkMatrix CanvasHandler::transformMatrix(float left, float top, float width, floa
     matrix.preScale(transform.scaleX, transform.scaleY);
     matrix.preTranslate(-x, -y);
 
+    if (!transform.style.isIdentity()) {
+        matrix.preConcat(transform.style.matrix(left, top, isnan(width) ? 0 : width, isnan(height) ? 0 : height));
+    }
+
     return matrix;
 }
 
@@ -1664,6 +1668,21 @@ bool CanvasHandler::windowToLayout(float *x, float *y)
     }
 
     return (!m_Parent || m_Parent->windowToLayout(x, y)) && this->undoTransform(x, y);
+}
+
+void CanvasHandler::layoutTo(const CanvasHandler *until, SkRect *rect)
+{
+    if (s_Transforms == 0) {
+        return;
+    }
+
+    for (CanvasHandler *cur = this; cur && cur != until; cur = cur->m_Parent) {
+        if (cur->isTransformed()) {
+            cur->place();
+            *rect = cur->transformMatrix(cur->p_Left.getCachedValue(), cur->p_Top.getCachedValue(),
+                                         cur->p_Width.getCachedValue(), cur->p_Height.getCachedValue()).mapRect(*rect);
+        }
+    }
 }
 
 void CanvasHandler::layerPoint(const InputEvent *ev, int64_t *x, int64_t *y)

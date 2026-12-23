@@ -332,6 +332,14 @@ bool JSDisplayNode::JS_getBounds(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
+    SkRect rect = SkRect::MakeXYWH(left, top, width, height);
+
+    m_Node.shownIn()->layoutTo(nullptr, &rect);
+    left   = rect.left();
+    top    = rect.top();
+    width  = rect.width();
+    height = rect.height();
+
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "left", left);
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "top", top);
     NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "width", width);
@@ -340,6 +348,63 @@ bool JSDisplayNode::JS_getBounds(v8::Isolate *cx, JSCallArgs &args)
     args.rval().setObject(out);
 
     return true;
+}
+
+/* A point of the window in the box of the node, or the other way : null for what isn't displayed */
+static bool MovePoint(v8::Isolate *m_Cx, JSCallArgs &args, DisplayNode &node, bool window)
+{
+    double x, y;
+    float left, top, width, height;
+
+    if (!JSUtils::ToNumber(m_Cx, args[0], &x) || !JSUtils::ToNumber(m_Cx, args[1], &y)) {
+        return false;
+    }
+
+    node.makeNow();
+    args.rval().setNull();
+
+    if (!node.bounds(&left, &top, &width, &height)) {
+        return true;
+    }
+
+    float toX = static_cast<float>(x), toY = static_cast<float>(y);
+
+    if (window) {
+        SkRect point = SkRect::MakeXYWH(left + toX, top + toY, 0, 0);
+
+        node.shownIn()->layoutTo(nullptr, &point);
+        toX = point.left();
+        toY = point.top();
+    } else {
+        if (!node.shownIn()->windowToLayout(&toX, &toY)) {
+            return true;
+        }
+
+        toX -= left;
+        toY -= top;
+    }
+
+    v8::Local<v8::Object> out = JSUtils::NewObject(m_Cx);
+
+    if (out.IsEmpty()) {
+        return false;
+    }
+
+    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "x", toX);
+    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "y", toY);
+    args.rval().setObject(out);
+
+    return true;
+}
+
+bool JSDisplayNode::JS_fromWindow(v8::Isolate *cx, JSCallArgs &args)
+{
+    return MovePoint(cx, args, m_Node, false);
+}
+
+bool JSDisplayNode::JS_toWindow(v8::Isolate *cx, JSCallArgs &args)
+{
+    return MovePoint(cx, args, m_Node, true);
 }
 
 /* The texts of a box as they were laid out : see DisplayNode::runs() */
@@ -1119,6 +1184,8 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, remove, 0),
         CLASSMAPPER_FN(JSDisplayNode, setStyle, 1),
         CLASSMAPPER_FN(JSDisplayNode, getBounds, 0),
+        CLASSMAPPER_FN(JSDisplayNode, fromWindow, 2),
+        CLASSMAPPER_FN(JSDisplayNode, toWindow, 2),
         CLASSMAPPER_FN(JSDisplayNode, getRuns, 0),
         CLASSMAPPER_FN(JSDisplayNode, setAttribute, 2),
         CLASSMAPPER_FN(JSDisplayNode, setState, 2),

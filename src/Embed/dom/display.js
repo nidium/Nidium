@@ -972,6 +972,11 @@ class Display {
             this.showFocus();
         }
 
+        if (this.intoView.size > 0 && this.sync()) {
+            /* (with the styles that were just changed : a transform isn't laid out, nothing corrects it after) */
+            idle = false;
+        }
+
         for (const [element, asked] of this.intoView) {
             if (element.isConnected && !this.bringIntoView(element, asked.block, asked.inline) && ++asked.frames < 3) {
                 /* Not laid out yet */
@@ -1174,16 +1179,17 @@ class Display {
         return node !== null && node.isConnected ? node : this.doc.documentElement;
     }
 
-    originOf(target) {
-        const native = target[s_Display];
-        const bounds = native === undefined ? null : native.getBounds();
+    /* Where the mouse is in the box of an element, from the inside of its borders : before its transforms */
+    pointIn(target, native) {
+        const display = target[s_Display];
+        const point = display === undefined ? null : display.fromWindow(native.x, native.y);
 
-        if (bounds === null) {
+        if (point === null) {
             return null;
         }
 
-        return [bounds.left + (parseFloat(native.computed("border-left-width")) || 0),
-                bounds.top + (parseFloat(native.computed("border-top-width")) || 0)];
+        return [point.x - (parseFloat(display.computed("border-left-width")) || 0),
+                point.y - (parseFloat(display.computed("border-top-width")) || 0)];
     }
 
     rendered(element) {
@@ -1469,14 +1475,14 @@ class Display {
     /* The offset in the value of a field of the place between two characters that is the closest to the mouse */
     offsetIn(box, native) {
         const place = this.fieldPlace(box);
-        const at = box.canvas.getDimensions();
+        const at = place.field.placeholder ? null : box.node[s_Display].fromWindow(native.x, native.y);
 
-        if (place.field.placeholder) {
+        if (at === null) {
             return 0;
         }
 
-        const x = native.x - at.aleft - place.left + place.field.x;
-        const y = native.y - at.atop - place.top + place.field.y;
+        const x = at.x - place.left + place.field.x;
+        const y = at.y - place.top + place.field.y;
 
         return place.paragraph.offsetAt(x, Math.max(Math.min(y, place.paragraph.height - 1), 0));
     }
@@ -1520,10 +1526,11 @@ class Display {
 
             if (focused) {
                 /* Where the system shows what it has for the text that is typed */
-                const at = box.canvas.getDimensions();
+                const at = node[s_Display].toWindow(place.left - field.x + caret[0], place.top - field.y + caret[1]);
 
-                globalThis.setTextInputArea(at.aleft + place.left - field.x + caret[0], at.atop + place.top - field.y + caret[1],
-                                            1, caret[2]);
+                if (at !== null) {
+                    globalThis.setTextInputArea(at.x, at.y, 1, caret[2]);
+                }
             }
         }
 
@@ -1941,14 +1948,11 @@ class Display {
             let at = this.offsetAt;
 
             if (at === null || at.native !== native || at.target !== target) {
-                const origin = this.originOf(target);
-
-                at = this.offsetAt = { native, target, left: origin === null ? NaN : origin[0],
-                                       top: origin === null ? NaN : origin[1] };
+                at = this.offsetAt = { native, target, point: this.pointIn(target, native) };
             }
 
-            if (Number.isFinite(at.left) && Number.isFinite(at.top)) {
-                uievents.setOffset(event, native.x - at.left, native.y - at.top);
+            if (at.point !== null) {
+                uievents.setOffset(event, at.point[0], at.point[1]);
             }
         }
 

@@ -294,7 +294,7 @@ aren't:
 - **Storage**: there is no `localStorage`. Use `File`, `fs` or the `DB` module ([Files and
   storage](../system/files.md)).
 - **Markup**: `dangerouslySetInnerHTML` and `v-html` need XML (`<br/>`).
-- **Layout**: flexbox only, with no grid, `z-index`, transforms or CSS transitions. UI kits that rely on them look
+- **Layout**: flexbox only, with no grid, `z-index` or CSS transitions. UI kits that rely on them look
   wrong. Vue's `<Transition>` and React animation libraries based on CSS transitions show the end state at once.
   Animate with `requestAnimationFrame()` and inline styles.
 - **Measuring**: there is no `getBoundingClientRect()`, `ResizeObserver`, `IntersectionObserver` or

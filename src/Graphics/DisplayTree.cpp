@@ -497,6 +497,7 @@ void DisplayNode::setCanvas(CanvasHandler *canvas)
     if (canvas) {
         canvas->setDisplayNode(this);
         canvas->setPropOpacity(m_Opacity);
+        this->applyTransform();
         DisplayTree::Styles(this);
         DisplayTree::Paints(this);
     }
@@ -817,6 +818,32 @@ void DisplayNode::applyStyle()
     }
 }
 
+void DisplayNode::applyTransform()
+{
+    if (!m_Canvas) {
+        return;
+    }
+
+    const StyleTransform matrix = m_Style ? m_Style->matrix : StyleTransform();
+    CanvasTransform transform   = m_Canvas->getTransform();
+    YGNodeRef node              = m_Canvas->getYogaNode();
+
+    transform.style = matrix;
+    m_Canvas->setTransform(transform);
+
+    if (YGNodeGetAlwaysFormsContainingBlock(node) != matrix.set) {
+        const YGPositionType position = YGNodeStyleGetPositionType(node);
+
+        YGNodeSetAlwaysFormsContainingBlock(node, matrix.set);
+
+        if (position == YGPositionTypeStatic) {
+            /* What is absolute in it is placed from another box : Yoga only lays out again for another style */
+            YGNodeStyleSetPositionType(node, YGPositionTypeRelative);
+            YGNodeStyleSetPositionType(node, position);
+        }
+    }
+}
+
 void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
 {
     if (m_Kind != kElement || m_Tree || style == m_Style) {
@@ -895,7 +922,11 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         DisplayTree::Paints(this);
     }
 
-    if (m_Away && now.whole) {
+    if (old ? old->matrix != now.matrix : now.matrix.set) {
+        this->applyTransform();
+    }
+
+    if (m_Away && (now.whole || !now.matrix.isIdentity())) {
         DisplayTree::Wake(this);
     }
 
@@ -924,6 +955,11 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
             tree->report(this);
         }
     }
+}
+
+CanvasHandler *DisplayNode::shownIn() const
+{
+    return m_Canvas ? m_Canvas : m_Span && m_PartOf ? m_PartOf->m_Leaf : nullptr;
 }
 
 bool DisplayNode::bounds(float *left, float *top, float *width, float *height)
@@ -2036,6 +2072,8 @@ CanvasHandler *DisplayTree::canvasOf(DisplayNode *box)
         if (box->m_Opacity != 1) {
             box->m_Canvas->setPropOpacity(box->m_Opacity);
         }
+
+        box->applyTransform();
 
         Paints(box);
         Styles(box);

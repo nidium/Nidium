@@ -16,6 +16,44 @@ namespace Nidium {
 namespace Graphics {
 
 /*
+    The transform of a style : a list of functions of CSS, made one matrix. What a percentage of the size of the box
+    moves is apart (|xw| : of its width, along x), so that nothing is worked out again when the size changes.
+*/
+struct StyleTransform
+{
+    /* There is one, that may do nothing : the box is what its absolute children are placed from */
+    bool set = false;
+    /* x' = a x + c y + x, y' = b x + d y + y */
+    float a = 1, b = 0, c = 0, d = 1;
+    float x = 0, y = 0;
+    float xw = 0, yw = 0, xh = 0, yh = 0;
+    /* Its origin : points, then parts of the size */
+    float originX = 0, originY = 0, originW = 0.5, originH = 0.5;
+
+    bool operator==(const StyleTransform &) const = default;
+
+    bool isIdentity() const
+    {
+        return a == 1 && b == 0 && c == 0 && d == 1 && x == 0 && y == 0 && xw == 0 && yw == 0 && xh == 0 && yh == 0;
+    }
+
+    /* Nothing is left of what it's applied to */
+    bool isFlat() const
+    {
+        return a * d - b * c == 0;
+    }
+
+    SkMatrix matrix(float left, float top, float width, float height) const
+    {
+        const float fromX = left + originX + originW * width, fromY = top + originY + originH * height;
+        SkMatrix matrix   = SkMatrix::MakeAll(a, c, fromX + x + xw * width + xh * height,
+                                              b, d, fromY + y + yw * width + yh * height, 0, 0, 1);
+
+        return matrix.preTranslate(-fromX, -fromY);
+    }
+};
+
+/*
     How a canvas is moved, scaled and turned once it's laid out, with all it has : nothing of the layout changes. The
     angle is in degrees, clockwise; the origin, that stays where it is, in parts of the size of the canvas.
 */
@@ -25,13 +63,16 @@ struct CanvasTransform
     double scaleX = 1, scaleY = 1;
     double rotation = 0;
     double originX = 0.5, originY = 0.5;
+    /* The one of the style of its box, applied first */
+    StyleTransform style;
 
     bool operator==(const CanvasTransform &) const = default;
 
     /* Wherever its origin is */
     bool isIdentity() const
     {
-        return translateX == 0 && translateY == 0 && scaleX == 1 && scaleY == 1 && rotation == 0;
+        return translateX == 0 && translateY == 0 && scaleX == 1 && scaleY == 1 && rotation == 0
+               && style.isIdentity();
     }
 };
 

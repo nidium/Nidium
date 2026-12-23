@@ -697,6 +697,8 @@ public:
     bool undoTransform(float *x, float *y);
     /* The same, from the window : through all its parents */
     bool windowToLayout(float *x, float *y);
+    /* The rectangle around where one of the layout is displayed : in |until|, one of its parents, or in the window */
+    void layoutTo(const CanvasHandler *until, SkRect *rect);
     void removeFromParent(bool willBeAdopted = false);
 
     bool checkLoaded(bool async = false);
@@ -910,7 +912,8 @@ private:
     /* Nothing of it shows : a scale of 0 */
     bool isFlattened() const
     {
-        return m_Transform && m_Parent && (m_Transform->scaleX == 0 || m_Transform->scaleY == 0);
+        return m_Transform && m_Parent && (m_Transform->scaleX == 0 || m_Transform->scaleY == 0
+                                                     || m_Transform->style.isFlat());
     }
     /* Where the point of an event is from its corner */
     void layerPoint(const Frontend::InputEvent *ev, int64_t *x, int64_t *y);

@@ -88,6 +88,8 @@ protected:
     NIDIUM_DECL_JSCALL(remove);
     NIDIUM_DECL_JSCALL(setStyle);
     NIDIUM_DECL_JSCALL(getBounds);
+    NIDIUM_DECL_JSCALL(fromWindow);
+    NIDIUM_DECL_JSCALL(toWindow);
     NIDIUM_DECL_JSCALL(getRuns);
     /* An element its tree styles (tree.createElement()) : what the selectors read, and what was computed */
     NIDIUM_DECL_JSCALL(setAttribute);

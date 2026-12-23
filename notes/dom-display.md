@@ -24,7 +24,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   (`center`, `end`) on a block moves what it has when it's higher than it, as in CSS: it's how a `<button>`
   has its label in its middle (default stylesheet). This is the flexbox of
   Yoga, not the layout of CSS: a flex container is one; a block is a column; grids, floats and tables aren't
-  laid out, `position: fixed` is `absolute`, no `z-index`, transforms.
+  laid out, `position: fixed` is `absolute`, no `z-index`. Transforms: "Transforms" in `notes/graphics.md`.
   `<select>` only shows its value. The mouse events the canvases get become the ones of the DOM
   (`pointer*`, `mouse*`, `click`, `dblclick`, `contextmenu`, `wheel`), with `:hover` and `:active`. Clicks
   in a row (`detail`: a word, a line) are presses at the same place, 4 pixels at most from the one before.

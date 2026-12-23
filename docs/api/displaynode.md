@@ -289,6 +289,20 @@ Returns the computed value of a property, as CSS writes it. For an element style
 
 See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 
+### fromWindow()
+
+```ts
+fromWindow(x: number, y: number): { x: number, y: number } | null
+```
+
+Converts a point of the window to a point of the box of the node, such as the position of the mouse. Transforms are undone: the result is relative to the top left corner of the box as it was laid out.
+
+- `x`: The point, from the left of the window
+- `y`: The point, from the top of the window
+- Returns: the point in the box, or null if the node isn't displayed
+
+See also: [`toWindow()`](#towindow)
+
 ### getBounds()
 
 ```ts
@@ -304,7 +318,7 @@ getBounds(): {
 } | null
 ```
 
-Returns the area where the node is displayed, as of the last frame. For a span, it's the area its text covers.
+Returns the area where the node is displayed, as of the last frame. For a span, it's the area its text covers. For a node with a transform, or in one, it's the smallest rectangle around what is displayed.
 
 - Returns: the area in the window, or null if the node isn't displayed
 
@@ -314,7 +328,7 @@ Returns the area where the node is displayed, as of the last frame. For a span, 
 getRuns(): object[]
 ```
 
-Returns the texts in the box of the node, as they were laid out at the last frame. Each one contains the text and inline elements between two blocks. Meant for code that inspects the display (tests, tools).
+Returns the texts in the box of the node, as they were laid out at the last frame, before any transform. Each one contains the text and inline elements between two blocks. Meant for code that inspects the display (tests, tools).
 
 Each text is an object with `left`, `top`, `width` and `height` (its canvas, in the window), `textLeft` and `textTop` (the start of its text, in the window), `textHeight` (the height of its lines), `lineCount`, `truncated` (true if it has more lines than it may show) and `placeholders` (the position of its inline boxes in the text: left, top, width and height of each, one after the other).
 
@@ -445,3 +459,17 @@ Sets the style of an element. Without a style, the element and its children aren
 - `style`: The style, or null
 
 See also: [`DisplayStyle`](displaystyle.md)
+
+### toWindow()
+
+```ts
+toWindow(x: number, y: number): { x: number, y: number } | null
+```
+
+Converts a point of the box of the node to a point of the window, where it's displayed with its transforms.
+
+- `x`: The point, from the left of the box
+- `y`: The point, from the top of the box
+- Returns: the point in the window, or null if the node isn't displayed
+
+See also: [`fromWindow()`](#fromwindow)

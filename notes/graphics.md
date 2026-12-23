@@ -284,6 +284,20 @@ for the others, which cost a test.
   `n_Untransform` gives the shader its `gl_FragCoord` back. Their clip is a scissor: the rectangle around.
 - The canvas of the window has none. `getVisibleRect()` and `getDimensions()` are before the transforms.
 
+**The ones of CSS** (`StyleTransform`, in the `CanvasTransform` of the canvas of the box; made by `Transform()` in
+`ComputedDisplayStyle.cpp` from what Stylo computes: `translate`, `rotate`, `scale`, then `transform`). A list is one matrix, and what a
+percentage of the size moves is apart, so another size works nothing out again. 3D functions are multiplied in 3D and seen
+from the front. They are a `kOtherPart` of the style: no layout, but when a box gets its first one or loses it, which makes
+it what its absolute children are placed from (`YGNodeSetAlwaysFormsContainingBlock()`). What reasons from the places of the layout,
+and had to know them:
+- the mouse and `offsetX` (`fromWindow()`), the scroll bars, a text field (the caret, and where the system types: `toWindow()`);
+- `scrollIntoView()` (`CanvasHandler::layoutTo()`). It's asked before the frame is styled: the styles are told first
+  (`sync()`), nothing corrects a transform afterwards as the anchor does for the layout;
+- the rows of a long list (`placeRows()`): a virtual list of the web moves itself with `translateY()`. A row that has one never waits.
+
+The range of a box that scrolls doesn't count what a transform moved. 1,000 elements given another `style.transform` at each frame cost 102
+million instructions, as `left` does (101; `opacity` 87): nearly all of it is the style. Tests: "Transforms" in `tests/dom/display/display.js`.
+
 Measured 2026-12-23 (M5 Max), 1,000 canvases animated by `Animate()`, in millions of instructions a frame: `left` 14.2, `translateX`
 10.5, `scale` 10.8, `rotation` 11.7. Tests: `Transform.js`.
 

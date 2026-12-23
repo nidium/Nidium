@@ -2379,6 +2379,183 @@ window.addEventListener("load", async () => {
             mark.remove();
         }
         /* }}} */
+
+        /* {{{ Transforms */
+        {
+            const style = document.createElement("style"), host = document.createElement("div");
+
+            style.textContent = `#moved { position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: rgb(255, 255, 255); }
+                                 .t { position: absolute; left: 100px; top: 100px; width: 80px; height: 20px; background: rgb(255, 0, 0); }
+                                 .half { position: absolute; left: 40px; top: 0; width: 40px; height: 20px; background: rgb(0, 255, 0); }
+                                 .turned { transform: rotate(90deg) }`;
+            host.id = "moved";
+            document.head.append(style);
+            document.body.append(host);
+
+            const WHITE = "255,255,255", RED = "255,0,0", GREEN = "0,255,0", BLUE = "0,0,255";
+            const show = async (css, inner = `<div class="half"></div>`) => {
+                host.innerHTML = `<div class="t">${inner}</div>`;
+                host.firstChild.style.cssText = css;
+                await draw();
+                return host.firstChild;
+            };
+            const at = (...points) => points.map(([x, y]) => pixel(x, y)).join(" ");
+            const rect = (node) => { const b = nodeOf(node).getBounds(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 10) / 10).join(" "); };
+
+            const press = (x, y) => { for (const type of ["mousemove", "mousedown", "mouseup"]) mouse(type, host, x, y); };
+
+            /* The box is from 100 to 180 and from 100 to 120, its middle is 140, 110 */
+            let box = await show("transform: rotate(90deg)");
+            check("rotate()", at([140, 75], [140, 145], [105, 110]), `${RED} ${GREEN} ${WHITE}`);
+            check("where it's displayed", rect(box), "130 70 20 80");
+            box = await show("transform: translate(50%, -200%)");
+            check("translate() with percentages of its size", at([145, 70], [215, 70], [105, 110]), `${RED} ${GREEN} ${WHITE}`);
+            box = await show("transform: translateX(calc(100% + 20px)) scale(0.5)");
+            check("a sum, then another function", rect(box), "220 105 40 10");
+            box = await show("transform: scale(0.5) translateX(100px)");
+            check("the order of the functions", rect(box), "170 105 40 10");
+            box = await show("translate: 10px 20px; rotate: 90deg; scale: 2; transform: translateX(10px)");
+            check("translate, rotate, scale, then transform", rect(box), "130 70 40 160");
+            box = await show("transform: scale(2); transform-origin: left 10px");
+            check("transform-origin", rect(box), "100 90 160 40");
+            box = await show("transform: scale(2); transform-origin: 100% 100%");
+            check("in percentages", rect(box), "20 80 160 40");
+            box = await show("transform: matrix(0, 1, -1, 0, 0, 0)");
+            check("matrix()", rect(box), "130 70 20 80");
+            box = await show("transform: skewX(45deg)");
+            check("skewX()", rect(box), "90 100 100 20");
+            box = await show("transform: translate3d(10px, 0, 0) rotateY(180deg) translateZ(5px)");
+            check("3D, seen from the front", `${rect(box)} ${at([115, 110], [185, 110])}`, `110 100 80 20 ${GREEN} ${RED}`);
+            box = await show("transform: scale(0)");
+            check("scale(0)", at([140, 110]), WHITE);
+            box = await show("-webkit-transform: translateY(50px)");
+            check("with its prefix", rect(box), "100 150 80 20");
+
+            /* It changes */
+            box.className = "t turned";
+            box.style.cssText = "";
+            await draw();
+            check("by a class", at([140, 75], [105, 110], [105, 160]), `${RED} ${WHITE} ${WHITE}`);
+            box.className = "t";
+            await draw();
+            check("then without", at([140, 75], [105, 110]), `${WHITE} ${RED}`);
+            box.style.transform = "translateX(100px)";
+            box.style.width = "40px";
+            await draw();
+            check("with another size", rect(box), "200 100 40 20");
+            box.style.cssText = "display: none; transform: translateX(100px)";
+            await draw();
+            box.style.display = "";
+            await draw();
+            check("displayed again", rect(box), "200 100 80 20");
+            check("its computed value", getComputedStyle(box).transform, "translateX(100px)");
+
+            /* The mouse */
+            box = await show("transform: rotate(90deg) scale(2); border: 1px solid rgb(0, 0, 255); box-sizing: border-box");
+            {
+                const got = [], half = box.firstChild;
+
+                for (const type of ["mousedown", "click"]) {
+                    host.addEventListener(type, (ev) => got.push(`${type} ${ev.target === half ? "half" : ev.target === box ? "box" : "host"} ${Math.round(ev.offsetX)} ${Math.round(ev.offsetY)} ${ev.clientX}`));
+                }
+
+                /* It's from 120 to 160, and from 30 to 190 */
+                press(140, 50);
+                press(140, 150);
+                press(105, 110);
+                await draw();
+                check("the mouse finds it", got.join(), "mousedown box 9 9 140,click box 9 9 140,mousedown half 19 9 140,click half 19 9 140,mousedown host 105 110 105,click host 105 110 105");
+            }
+
+            /* A text, a span, what is placed in it */
+            box = await show("transform: translateX(100px); white-space: nowrap", `some <span id="sp">text</span>`);
+            check("a span in it", Math.round(nodeOf(document.getElementById("sp")).getBounds().left) > 210, true);
+            host.innerHTML = `<div style="margin: 50px; height: 40px"><i class="half" style="left: 10px"></i></div>`;
+            await draw();
+            check("an absolute box, in one that isn't positioned", rect(host.querySelector("i")), "10 0 40 20");
+            host.firstChild.style.transform = "translateX(0)";
+            await draw();
+            check("nor when it has a transform", rect(host.querySelector("i")), "60 50 40 20");
+            host.firstChild.style.transform = "";
+            await draw();
+            check("then has none", rect(host.querySelector("i")), "10 0 40 20");
+
+            /* What can be in it, or with it */
+            box = await show("transform: rotate(180deg); overflow: hidden", `<div class="half" style="left: 60px"></div>`);
+            check("overflow: hidden", at([105, 110], [90, 110], [175, 110]), `${GREEN} ${WHITE} ${RED}`);
+            box = await show("transform: translateY(100px); opacity: 0.5");
+            check("opacity", at([110, 210], [110, 110]), `255,127,127 ${WHITE}`);
+            box = await show("transform: rotate(90deg); box-shadow: 0 0 0 5px rgb(0, 0, 255); border-radius: 2px");
+            check("a shadow", at([140, 67], [140, 152], [95, 110]), `${BLUE} ${BLUE} ${WHITE}`);
+            box = await show("transform: rotate(90deg)", `<canvas width="80" height="20"></canvas>`);
+            box.firstChild.getContext("2d").fillStyle = "rgb(0, 0, 255)";
+            box.firstChild.getContext("2d").fillRect(0, 0, 40, 20);
+            await draw();
+            check("a <canvas>", at([140, 75], [140, 145]), `${BLUE} ${RED}`);
+
+            /* A text field : the mouse puts the caret where it's seen */
+            box = await show("transform: translate(50px, 100px) scale(2); transform-origin: 0 0; width: 150px; height: 30px",
+                             `<input id="tf" value="aaaaaaaaaa" style="font: 16px sans-serif; width: 140px"/>`);
+            {
+                const field = document.getElementById("tf"), b = nodeOf(field).getBounds();
+
+                press(b.left + b.width - 10, b.top + b.height / 2);
+                await draw();
+                check("its end", field.selectionStart, 10);
+                press(b.left + 6, b.top + b.height / 2);
+                await draw();
+                check("its start", field.selectionStart, 0);
+                press(b.left + 60, b.top + b.height / 2);
+                await draw();
+                check("in between", field.selectionStart > 1 && field.selectionStart < 5, true);
+                field.blur();
+            }
+
+            /* What scrolls */
+            const rows = (n, css = "") => Array.from({ length: n }, (unused, i) => `<div class="row" style="height: 20px; ${css}"><b>${i}</b></div>`).join("");
+            box = await show("transform: translate(100px, 100px); width: 100px; height: 100px; overflow-y: auto", rows(50));
+            box.children[40].scrollIntoView();
+            await draw();
+            check("scrollIntoView() in it", box.scrollTop, 800);
+            check("the lane of its scroll bar", [viewport.displayTree.scrollBarEvent("mousemove", 297, 250) !== null,
+                                                viewport.displayTree.scrollBarEvent("mousemove", 197, 150) !== null].join(), "true,false");
+            box = await show("width: 100px; height: 100px; overflow-y: auto", rows(50));
+            box.children[40].style.transform = "translateY(-200px)";
+            box.children[40].scrollIntoView();
+            await draw();
+            check("scrollIntoView() of what is moved", box.scrollTop, 600);
+
+            /* A long list that moves itself, as the virtual ones of the web do */
+            const has = (row) => nodeOf(row.firstChild).getBounds() !== null && nodeOf(row).getRuns().length > 0;
+            box = await show("width: 100px; height: 100px; overflow-y: auto",
+                             `<div style="height: 20000px"><div id="vl">${rows(400)}</div></div>`);
+            document.getElementById("vl").style.transform = "translateY(6000px)";
+            box.scrollTop = 6000;
+            await draw();
+            await draw();
+            {
+                const list = document.getElementById("vl");
+                const hidden = nodeOf(list.children[200]);
+
+                check("a long list moved where it's scrolled to", rect(list.children[0]), "100 100 100 20");
+                screen = document.getScreenData();
+                let dark = 0;
+                for (let y = 100; y < 200; y++) for (let x = 100; x < 120; x++) if (pixel(x, y) !== RED) dark++;
+                check("its rows have their text", dark > 100, true);
+                check("the others are still not made", hidden.hasCanvas && nodeOf(list.children[200].firstChild).hasCanvas, false);
+            }
+
+            /* A row that comes to what is seen with a transform */
+            box = await show("width: 100px; height: 100px; overflow-y: auto", `<div id="vl">${rows(400)}</div>`);
+            box.firstChild.children[300].style.cssText += "transform: translateY(-6000px); background: rgb(0, 0, 255)";
+            await draw();
+            await draw();
+            check("a far row, moved to the first", `${rect(box.firstChild.children[300])} ${has(box.firstChild.children[300])}`, "100 100 100 20 true");
+
+            host.remove();
+            style.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

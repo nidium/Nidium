@@ -136,10 +136,9 @@ bool DisplayNode::scrollIntoView(Align block, Align inlines, float margin)
         return false;
     }
 
-    left -= margin;
-    top -= margin;
-    width += margin * 2;
-    height += margin * 2;
+    SkRect rect = SkRect::MakeXYWH(left, top, width, height);
+    /* Where |rect| is : in what scrolls it, a transform between both moves it */
+    CanvasHandler *from = this->shownIn();
 
     for (DisplayNode *box = m_Parent; box; box = box->m_Parent) {
         if (!box->scrolls()) {
@@ -147,6 +146,14 @@ bool DisplayNode::scrollIntoView(Align block, Align inlines, float margin)
         }
 
         CanvasHandler *canvas = box->m_Canvas;
+
+        from->layoutTo(canvas, &rect);
+        from   = canvas;
+        left   = rect.left() - margin;
+        top    = rect.top() - margin;
+        width  = rect.width() + margin * 2;
+        height = rect.height() + margin * 2;
+
         const float viewLeft = canvas->getPropLeftAbsolute(), viewTop = canvas->getPropTopAbsolute();
         const float viewWidth = Laid(canvas->getComputedWidth()), viewHeight = Laid(canvas->getComputedHeight());
         auto show = [](double before, double by, double range) {
@@ -161,7 +168,7 @@ bool DisplayNode::scrollIntoView(Align block, Align inlines, float margin)
                                        canvas->getScrollRange(true));
 
             box->scrollTo(nullptr, after != before ? &after : nullptr);
-            top -= canvas->getScrollTop() - before;
+            rect.offset(0, before - canvas->getScrollTop());
         }
 
         if (canvas->isScrollable(false)) {
@@ -170,7 +177,7 @@ bool DisplayNode::scrollIntoView(Align block, Align inlines, float margin)
                                        canvas->getScrollRange(false));
 
             box->scrollTo(after != before ? &after : nullptr, nullptr);
-            left -= canvas->getScrollLeft() - before;
+            rect.offset(before - canvas->getScrollLeft(), 0);
         }
     }
 
@@ -799,8 +806,9 @@ DisplayNode *DisplayTree::laneAt(float x, float y)
         CanvasHandler *canvas = node->m_Canvas;
         const float right     = canvas->getPropLeftAbsolute() + Laid(canvas->getComputedWidth());
         const float top       = canvas->getPropTopAbsolute();
+        float inX = x, inY = y;
 
-        if (x >= right - kLane && x < right && y >= top && y < top + bar.height) {
+        if (canvas->windowToLayout(&inX, &inY) && inX >= right - kLane && inX < right && inY >= top && inY < top + bar.height) {
             return node;
         }
     }
@@ -848,7 +856,7 @@ DisplayNode *DisplayTree::barEvent(BarEvent type, float x, float y, int button)
         DisplayNode *box = m_BarDrag.box;
         Bar bar;
 
-        if (type == kMove && m_BarDrag.thumb && BarOf(box, &bar) && bar.room > 0) {
+        if (type == kMove && m_BarDrag.thumb && BarOf(box, &bar) && bar.room > 0 && box->m_Canvas->windowToLayout(&x, &y)) {
             const double top = std::min(std::max(m_BarDrag.top + (y - m_BarDrag.y) * bar.range / bar.room, 0.),
                                         static_cast<double>(bar.range));
 
@@ -890,7 +898,7 @@ DisplayNode *DisplayTree::barEvent(BarEvent type, float x, float y, int button)
 
     Bar bar;
 
-    if (type == kPress && BarOf(box, &bar)) {
+    if (type == kPress && BarOf(box, &bar) && box->m_Canvas->windowToLayout(&x, &y)) {
         const float at   = y - box->m_Canvas->getPropTopAbsolute();
         const double top = box->m_Canvas->getScrollTop();
 

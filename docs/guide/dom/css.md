@@ -5,12 +5,13 @@ title: CSS
 # CSS
 
 This page is about styling your application. Stylesheets work as on the web: the cascade, variables, nesting, layers,
-media queries. There are limits, though: layout is flexbox only, and CSS doesn't animate or transform anything. Every
+media queries. There are limits, though: layout is flexbox only, and CSS doesn't animate anything. Every
 property that is applied is in the [reference](../../api/dom/css-properties.md).
 
 - [Adding styles](#adding-styles)
 - [What works](#what-works)
 - [What doesn't](#what-doesnt)
+- [Transforms](#transforms)
 - [Sizes](#sizes)
 - [Colors](#colors)
 - [Media queries](#media-queries)
@@ -74,7 +75,6 @@ These are parsed without an error, but do nothing:
 | Not applied | Instead |
 |---|---|
 | `grid`, `float` | flexbox |
-| `transform` | `left` and `top`, with `position: relative` |
 | `transition`, `animation`, `@keyframes` | `requestAnimationFrame()`: see [Animating](performance.md#animating) |
 | `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
@@ -85,6 +85,25 @@ These are parsed without an error, but do nothing:
 `CSS.supports("display: grid")` is still true: it only means that the declaration is understood.
 
 The rest of the list is in [CSS properties](../../api/dom/css-properties.md#without-effect).
+
+## Transforms
+
+`transform` moves, scales and turns an element with everything in it, without changing the layout: the elements around
+it stay where they are. `translate`, `rotate` and `scale` do the same as separate properties.
+
+```css
+.card:hover { transform: translateY(-4px) scale(1.02); }
+.badge { rotate: -8deg; }
+.dialog { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+```
+
+- Text stays sharp when it's enlarged.
+- The mouse finds an element where it's displayed, and `offsetX`/`offsetY` are relative to the element as if it wasn't
+  transformed.
+- An element with a transform is what its `position: absolute` children are placed from.
+- A box that scrolls doesn't scroll further to reach what a transform moved out of it.
+- `getComputedStyle(element).transform` returns the functions as they were written, with lengths in pixels, not a
+  `matrix()`.
 
 ## Sizes
 

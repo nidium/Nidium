@@ -91,7 +91,8 @@ bool DisplayTree::MayWait(const DisplayNode *row)
     const DisplayStyle &style = *row->m_Style;
 
     return !row->m_Leaf && !row->m_Foreign && !row->m_HasIntrinsic && !row->m_InlineLevel && !row->m_OutOfFlow
-           && row->m_First && !style.scrollX && !style.scrollY && !style.whole;
+           && row->m_First && !style.scrollX && !style.scrollY && !style.whole
+           && style.matrix.isIdentity();
 }
 
 void DisplayTree::LongList::Measured::add(double h, double t)
@@ -401,9 +402,11 @@ bool DisplayTree::placeRows()
         /* Where the list is in what scrolls it */
         CanvasHandler *view = box->m_Canvas;
         float offset        = 0;
+        bool transformed    = false;
 
         while (view && !view->isScrollable(true)) {
             offset += Laid(view->getComputedTop());
+            transformed = transformed || view->isTransformed();
             view = view->getParent();
         }
 
@@ -429,7 +432,32 @@ bool DisplayTree::placeRows()
         }
 
         const float height = Laid(view->getComputedHeight()), top = static_cast<float>(view->getScrollTop()) - offset;
-        const float from = top - height, to = top + height * 2;
+        float from = top - height, to = top + height * 2;
+
+        if (transformed) {
+            /* What is seen, where the list is before the transforms (a virtual list moves itself with one) */
+            SkMatrix matrix, back;
+
+            for (CanvasHandler *cur = box->m_Canvas; cur != view; cur = cur->getParent()) {
+                const float x = Laid(cur->getComputedLeft()), y = Laid(cur->getComputedTop());
+
+                matrix.postTranslate(x, y);
+
+                if (cur->isTransformed()) {
+                    matrix.postConcat(cur->transformMatrix(x, y, Laid(cur->getComputedWidth()), Laid(cur->getComputedHeight())));
+                }
+            }
+
+            if (matrix.invert(&back)) {
+                const float left = static_cast<float>(view->getScrollLeft()), start = static_cast<float>(view->getScrollTop());
+                const SkRect seen = back.mapRect(SkRect::MakeLTRB(left, start - height, left + Laid(view->getComputedWidth()),
+                                                                 start + height * 2));
+
+                from = seen.top();
+                to   = seen.bottom();
+            }
+        }
+
         auto at = [&](float y) {
             return static_cast<size_t>(std::partition_point(items.begin(), items.begin() + count,
                                                             [&](const DisplayItem *item) { return bottomOf(item) <= y; })

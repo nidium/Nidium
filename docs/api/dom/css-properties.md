@@ -51,6 +51,16 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `visibility` | `hidden` hides the text and the background |
 | `object-fit`, `object-position` | for `<img>` and `<video>` |
 
+## Transforms
+
+| Property | Values |
+|---|---|
+| `transform` | `translate()`, `scale()`, `rotate()`, `skew()`, `matrix()` and their variants. 3D functions are drawn flat, without perspective |
+| `translate`, `rotate`, `scale` | as in CSS, applied before `transform` |
+| `transform-origin` | lengths, percentages, `left`, `center`... Default: the middle of the box |
+
+They have no effect on inline text (a `<span>`): use `display: inline-block`. See [Transforms](../../guide/dom/css.md#transforms).
+
 ## Text
 
 | Property | Values |
@@ -91,7 +101,7 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 
 | Property | Instead |
 |---|---|
-| `transform`, `translate`, `rotate`, `scale` | `left` and `top`, with a `position` |
+| `perspective`, `transform-style`, `backface-visibility` | nothing: there is no 3D |
 | `transition`, `animation` | `requestAnimationFrame()` and `element.style`: see [Animating](../../guide/dom/performance.md#animating) |
 | `z-index`, `order` | the document order: later elements are drawn above |
 | `grid`, `float`, tables | flexbox |

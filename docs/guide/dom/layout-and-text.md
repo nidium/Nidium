@@ -55,7 +55,7 @@ Layout is done by Yoga (flexbox), so it differs from CSS layout:
   how the label of a `<button>` is centered, and the simplest way to center text vertically in a box of fixed height.
 - **Not laid out**: grids (`display: grid` is a block), floats, tables (a `table-row` is a row whose
   `table-cell`s share the width, the rest are blocks), multi-column, `z-index` (boxes are drawn in the order
-  of the document), transforms.
+  of the document).
 
 A typical application layout, with a sidebar and content that scrolls:
 
