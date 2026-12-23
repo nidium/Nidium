@@ -175,7 +175,7 @@ YGConfigRef CanvasHandler::StandardLayoutConfig()
     return standard;
 }
 
-void CanvasHandler::setLayoutFrom(YGNodeConstRef from, bool clips)
+void CanvasHandler::setLayoutFrom(YGNodeConstRef from)
 {
     if (YGNodeGetConfig(m_YogaRef) != StandardLayoutConfig()) {
         YGNodeSetConfig(m_YogaRef, StandardLayoutConfig());
@@ -183,7 +183,7 @@ void CanvasHandler::setLayoutFrom(YGNodeConstRef from, bool clips)
 
     YGNodeCopyStyle(m_YogaRef, from);
     this->setFixedInParent(false);
-    this->setClipsContent(clips);
+    this->setClipsContent(YGNodeStyleGetOverflow(from) != YGOverflowVisible);
 
     if (!m_ContentHasEdges) {
         m_ContentHasEdges = true;
@@ -215,7 +215,6 @@ void CanvasHandler::setPositioning(CanvasHandler::COORD_POSITION mode)
             break;
     }
 
-    this->computeAbsolutePosition();
 }
 
 void CanvasHandler::setId(const char *str)
@@ -224,17 +223,25 @@ void CanvasHandler::setId(const char *str)
         return;
     }
 
-    if (m_Identifier.str) {
+    this->forgetId();
+
+    m_NidiumContext->m_CanvasList.set(str, this);
+    m_Identifier.str = strdup(str);
+}
+
+/* Another canvas may have been given the same id since : it keeps it */
+void CanvasHandler::forgetId()
+{
+    if (!m_Identifier.str) {
+        return;
+    }
+
+    if (m_NidiumContext->m_CanvasList.get(m_Identifier.str) == this) {
         m_NidiumContext->m_CanvasList.erase(m_Identifier.str);
     }
 
-    m_NidiumContext->m_CanvasList.set(str, this);
-
-    if (m_Identifier.str) {
-        free(m_Identifier.str);
-    }
-
-    m_Identifier.str = strdup(str);
+    free(m_Identifier.str);
+    m_Identifier.str = nullptr;
 }
 
 void CanvasHandler::setPropMinWidth(float width)
@@ -291,10 +298,6 @@ void CanvasHandler::setPropMaxHeight(float height)
 
 void CanvasHandler::setPropWidth(float width)
 {
-    if (p_Width.get() == width) {
-        return;
-    }
-
     p_Width.set(width);
 
     if (isnan(width)) {
@@ -311,10 +314,6 @@ void CanvasHandler::setPropWidth(float width)
 
 void CanvasHandler::setPropHeight(float height)
 {
-    if (p_Height.get() == height) {
-        return;
-    }
-
     p_Height.set(height);
 
     if (isnan(height)) {
@@ -331,6 +330,9 @@ void CanvasHandler::setPropHeight(float height)
 
 void CanvasHandler::setSize(float width, float height, bool redraw)
 {
+    p_Width.setIsPercentageValue(false);
+    p_Height.setIsPercentageValue(false);
+
     setPropWidth(width);
     setPropHeight(height);
 }
@@ -1227,11 +1229,11 @@ bool CanvasHandler::addInk(float scrolledLeft,
     return true;
 }
 
-void CanvasHandler::computeAbsolutePosition()
+void CanvasHandler::absolutePosition(double *left, double *top)
 {
     if (m_CoordPosition == COORD_ABSOLUTE) {
-        p_Top.setCachedValue(this->getPropTop());
-        p_Left.setCachedValue(this->getPropLeft());
+        *top  = this->getPropTop();
+        *left = this->getPropLeft();
         return;
     }
 
@@ -1251,8 +1253,8 @@ void CanvasHandler::computeAbsolutePosition()
         cparent = cparent->getParent();
     }
 
-    p_Top.setCachedValue(ctop);
-    p_Left.setCachedValue(cleft);
+    *top  = ctop;
+    *left = cleft;
 }
 
 void CanvasHandler::setWindowDrag(WindowDrag drag)
@@ -1352,15 +1354,6 @@ Rect CanvasHandler::getVisibleRect()
 bool CanvasHandler::isHidden() const
 {
     return (m_Visibility == CANVAS_VISIBILITY_HIDDEN);
-}
-
-void CanvasHandler::getChildren(CanvasHandler **out) const
-{
-    CanvasHandler *cur;
-    int i = 0;
-    for (cur = m_Children; cur != NULL; cur = cur->m_Next) {
-        out[i++] = cur;
-    }
 }
 
 int CanvasHandler::getCursor()
@@ -1656,11 +1649,6 @@ void CanvasHandler::recursiveScale(double x, double y, double oldX, double oldY)
     for (cur = m_Children; cur != NULL; cur = cur->m_Next) {
         cur->recursiveScale(x, y, oldX, oldY);
     }
-}
-
-int32_t CanvasHandler::countChildren() const
-{
-    return m_nChildren;
 }
 
 bool CanvasHandler::containsPoint(float x, float y)
@@ -2147,10 +2135,7 @@ CanvasHandler::~CanvasHandler()
 
     m_NidiumContext->m_CanvasListIdx.erase(m_Identifier.idx);
 
-    if (m_Identifier.str) {
-        m_NidiumContext->m_CanvasList.erase(m_Identifier.str);
-        free(m_Identifier.str);
-    }
+    this->forgetId();
 
     YGNodeFree(m_YogaRef);
 }

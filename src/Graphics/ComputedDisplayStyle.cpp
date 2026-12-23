@@ -210,7 +210,7 @@ YGAlign Align(const std::string &value, YGAlign fallback)
     The style of the Yoga node of a box that is a child of a block, an atom of a text or an item of a
     flex container : layoutOf() of display.js, as canvas.setLayout() gives it to Yoga
 */
-YGNodeRef Layout(const Computed &style, int itemOf, bool replaced, bool *clips)
+YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
 {
     static const YGEdge edges[4] = { YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft };
 
@@ -220,8 +220,6 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced, bool *clips)
     /* An atom is put where its text has its place */
     const bool absolute       = style.position == "absolute" || style.position == "fixed" || atom;
     bool positioned           = absolute || style.position == "relative" || style.position == "sticky";
-
-    *clips = false;
 
     /* What setLayout() gives a box that says nothing */
     YGNodeStyleSetBoxSizing(node, style[ComputedValues::kBoxSizing] == "content-box" ? YGBoxSizingContentBox : YGBoxSizingBorderBox);
@@ -380,7 +378,6 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced, bool *clips)
         const bool scrolls = style.scrollX || style.scrollY;
 
         YGNodeStyleSetOverflow(node, scrolls ? YGOverflowScroll : YGOverflowHidden);
-        *clips = true;
 
         /*
             The boxes it has that are out of the flow are placed in it : they are scrolled and clipped by
@@ -1003,8 +1000,8 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     if (changed & ComputedValues::kLayoutPart) {
         auto layouts = std::make_shared<DisplayLayouts>();
 
-        layouts->make = [values](int item, bool replaced, bool *clips) {
-            return Layout(Computed(*values), item, replaced, clips);
+        layouts->make = [values](int item, bool replaced) {
+            return Layout(Computed(*values), item, replaced);
         };
         out->layouts  = std::move(layouts);
     } else {

@@ -124,3 +124,56 @@ Tests.registerAsync("Canvas.getParent() of a parent found dead", function(next) 
         next();
     }, 50);
 }, 20000);
+
+Tests.registerAsync("Canvas size in points then in percents", function(next) {
+    var parent = new Canvas(200, 100), child = new Canvas(50, 10);
+
+    parent.add(child);
+    document.canvas.add(parent);
+
+    requestAnimationFrame(function() {
+        Assert.equal(child.clientWidth, 50);
+        child.width = "50%";
+
+        requestAnimationFrame(function() {
+            Assert.equal(child.clientWidth, 100, "50% of 200");
+            child.width = 50;
+
+            requestAnimationFrame(function() {
+                Assert.equal(child.clientWidth, 50, "50 points again");
+                parent.removeFromParent();
+                next();
+            });
+        });
+    });
+}, 5000);
+
+Tests.registerAsync("Canvas.setCoordinates() moves a canvas", function(next) {
+    var canvas = new Canvas(20, 20);
+
+    canvas.position = "absolute";
+    document.canvas.add(canvas);
+    canvas.setCoordinates(30, 50);
+
+    requestAnimationFrame(function() {
+        requestAnimationFrame(function() {
+            var place = canvas.getVisibleRect();
+
+            Assert.equal(place.left, 30);
+            Assert.equal(place.top, 50);
+            canvas.removeFromParent();
+            next();
+        });
+    });
+}, 5000);
+
+Tests.register("Canvas id given to another canvas", function() {
+    var first = new Canvas(10, 10), second = new Canvas(10, 10);
+
+    first.id = "twice";
+    second.id = "twice";
+    first.id = "other";
+
+    Assert(document.getCanvasById("twice") === second, "the one that has it");
+    Assert(document.getCanvasById("other") === first);
+});

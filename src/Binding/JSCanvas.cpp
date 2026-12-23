@@ -486,7 +486,8 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
         Graphics::CanvasHandler *from = JSCanvas::GetInstanceUnsafe(style)->getHandler();
 
         if (from != nullptr && from != handler) {
-            handler->setLayoutFrom(from->m_YogaRef, !from->canOverflow());
+            handler->setLayoutFrom(from->m_YogaRef);
+            handler->setClipsContent(!from->canOverflow());
         }
 
         return true;
@@ -497,19 +498,19 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
         what the configuration of the other canvases keeps of the old Yoga
     */
     YGNodeRef node = handler->m_YogaRef;
-    bool fixed = false, clips = false;
+    bool fixed = false;
 
     if (YGNodeGetConfig(node) != Graphics::CanvasHandler::StandardLayoutConfig()) {
         YGNodeSetConfig(node, Graphics::CanvasHandler::StandardLayoutConfig());
     }
 
-    if (!ReadLayout(cx, style, node, &fixed, &clips)) {
+    if (!ReadLayout(cx, style, node, &fixed)) {
         return false;
     }
 
     /* Fixed : not scrolled with what its parent has. What is out of the box is drawn unless the canvas clips its content */
     handler->setFixedInParent(fixed);
-    handler->setClipsContent(clips);
+    handler->setClipsContent(YGNodeStyleGetOverflow(node) != YGOverflowVisible);
 
     if (!handler->m_ContentHasEdges) {
         handler->m_ContentHasEdges = true;
@@ -519,7 +520,7 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
     return true;
 }
 
-bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed, bool *clips)
+bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed)
 {
     static const struct { const char *suffix; YGEdge edge; } edges[] = {
         { "Top", YGEdgeTop }, { "Right", YGEdgeRight }, { "Bottom", YGEdgeBottom }, { "Left", YGEdgeLeft }
@@ -556,7 +557,6 @@ bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRe
         return false;
     }
 
-    *clips = keyword == "hidden" || keyword == "scroll";
     YGNodeStyleSetOverflow(node, keyword == "hidden" ? YGOverflowHidden
                                  : keyword == "scroll" ? YGOverflowScroll : YGOverflowVisible);
 
@@ -834,27 +834,14 @@ bool JSCanvas::JS_getPrevSibling(v8::Isolate *cx, JSCallArgs &args)
 
 bool JSCanvas::JS_getChildren(v8::Isolate *cx, JSCallArgs &args)
 {
-    uint32_t i;
-    int32_t count = m_CanvasHandler->countChildren();
+    v8::Local<v8::Object> children = JSUtils::NewArray(cx, 0);
+    uint32_t count = 0;
 
-    if (!count) {
-        v8::Local<v8::Object> retObj = JSUtils::NewArray(cx, 0);
-        args.rval().setObjectOrNull(retObj);
-        return true;
+    for (CanvasHandler *child = m_CanvasHandler->getFirstChild(); child; child = child->m_Next) {
+        JSUtils::SetElement(cx, children, count++, JSUtils::ObjectOrNullValue(cx, LiveObject(child)));
     }
 
-    CanvasHandler *list[count];
-
-    m_CanvasHandler->getChildren(list);
-    v8::Local<v8::Object> jlist = JSUtils::NewArray(cx, count);
-    for (i = 0; i < count; i++) {
-        v8::Local<v8::Value> objVal
-            = JSUtils::ObjectOrNullValue(cx, LiveObject(list[i]));
-        JSUtils::SetElement(cx, jlist, i, objVal);
-    }
-    v8::Local<v8::Value> val = jlist;
-
-    args.rval().set(val);
+    args.rval().setObjectOrNull(children);
 
     return true;
 }
@@ -881,8 +868,10 @@ bool JSCanvas::JS_getVisibleRect(v8::Isolate *cx, JSCallArgs &args)
 
 void JSCanvas::JS_setCoordinates(double left, double top)
 {
-    m_CanvasHandler->p_Left = left;
-    m_CanvasHandler->p_Top  = top;
+    m_CanvasHandler->p_Left.setIsPercentageValue(false);
+    m_CanvasHandler->p_Top.setIsPercentageValue(false);
+    m_CanvasHandler->setPropLeft(left);
+    m_CanvasHandler->setPropTop(top);
 }
 
 bool JSCanvas::JS_addSubCanvas(v8::Isolate *cx, JSCallArgs &args)
@@ -1534,16 +1523,20 @@ bool JSCanvas::JSGetter___visible(v8::Isolate *cx, JSRval vp)
 bool JSCanvas::JSGetter___top(v8::Isolate *cx, JSRval vp)
 {
     /* From the properties, not from the layout : what was just worked out, as it is */
-    m_CanvasHandler->computeAbsolutePosition();
-    vp.setDouble(m_CanvasHandler->p_Top.getCachedValue());
+    double left, top;
+
+    m_CanvasHandler->absolutePosition(&left, &top);
+    vp.setDouble(top);
 
     return true;
 }
 
 bool JSCanvas::JSGetter___left(v8::Isolate *cx, JSRval vp)
 {
-    m_CanvasHandler->computeAbsolutePosition();
-    vp.setDouble(m_CanvasHandler->p_Left.getCachedValue());
+    double left, top;
+
+    m_CanvasHandler->absolutePosition(&left, &top);
+    vp.setDouble(left);
 
     return true;
 }

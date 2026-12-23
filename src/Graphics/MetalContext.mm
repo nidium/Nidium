@@ -579,6 +579,9 @@ bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
                                                                   slices:NSMakeRange(0, 1)
                                                                  swizzle:channels];
 
+            /* The view keeps the texture it's one of (there is no ARC here) */
+            [texture release];
+
             if (!view) {
                 return false;
             }

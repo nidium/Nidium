@@ -104,10 +104,6 @@ bool GLState::initGLBase(bool withProgram)
     NIDIUM_GL_CALL_MAIN(GenBuffers(2, m_GLObjects.vbo));
     NIDIUM_GL_CALL_MAIN(GenVertexArrays(1, &m_GLObjects.vao));
 
-    m_Resources.add(m_GLObjects.vbo[0], GLResources::RBUFFER);
-    m_Resources.add(m_GLObjects.vbo[1], GLResources::RBUFFER);
-    m_Resources.add(m_GLObjects.vao, GLResources::RVERTEX_ARRAY);
-
     Vertices *vtx = m_GLObjects.vtx = CanvasContext::BuildVerticesStripe(SURFACE_VERTICE_RESOLUTION);
 
     NIDIUM_GL_CALL_MAIN(BindVertexArray(m_GLObjects.vao));
@@ -145,8 +141,7 @@ bool GLState::initGLBase(bool withProgram)
         sizeof(Vertex), (GLvoid *)offsetof(Vertex, Modifier)));
 
     if (withProgram) {
-        m_GLObjects.program
-            = CanvasContext::CreatePassThroughProgram(m_Resources);
+        m_OwnProgram = m_GLObjects.program = CanvasContext::CreatePassThroughProgram();
 
         if (m_GLObjects.program == 0) {
             return false;
@@ -192,6 +187,18 @@ void GLState::setActive()
 
 GLState::~GLState()
 {
+#ifndef NIDIUM_METAL
+    /* They were made in the main context, whatever the one of this state : another one may be current */
+    UIInterface *ui = m_GLContext->getUI();
+
+    if (ui->makeGLCurrent(ui->getGLContext())) {
+        glDeleteProgram(m_OwnProgram);
+        glDeleteBuffers(2, m_GLObjects.vbo);
+        glDeleteVertexArrays(1, &m_GLObjects.vao);
+        MainContextChanged(kAll_GrBackendState);
+    }
+#endif
+
     free(m_GLObjects.vtx->indices);
     free(m_GLObjects.vtx->vertices);
     free(m_GLObjects.vtx);

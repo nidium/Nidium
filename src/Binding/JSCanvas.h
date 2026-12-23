@@ -83,10 +83,9 @@ public:
 
     /*
         Gives a Yoga node the style setLayout() reads in an object, with the
-        names and the meanings of CSS. |fixed| : "position: fixed",
-        |clips| : an overflow that isn't visible.
+        names and the meanings of CSS. |fixed| : "position: fixed".
     */
-    static bool ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed, bool *clips);
+    static bool ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRef node, bool *fixed);
 
     /* setLayout() : the style of |style| (an object, or a canvas whose style is copied) given to a canvas */
     static bool ApplyLayout(v8::Isolate *cx,

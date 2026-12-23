@@ -414,8 +414,13 @@ public:
         *width = ceilf(*width);
         *height = ceilf(*height);
 
-        *left = floorf(*left);
-        *top = floorf(*top);
+        if (left) {
+            *left = floorf(*left);
+        }
+
+        if (top) {
+            *top = floorf(*top);
+        }
 
         return true;
     }
@@ -610,7 +615,8 @@ public:
     void setPositioning(CanvasHandler::COORD_POSITION mode);
     void setScrollTop(double value);
     void setScrollLeft(double value);
-    void computeAbsolutePosition();
+    /* The place its properties and the ones of its parents say, which may not be the one of the last frame */
+    void absolutePosition(double *left, double *top);
     /*
         Where it is in the window (the cached values of p_Left and p_Top), as
         the last walk would have placed it : the walk doesn't go into a
@@ -683,7 +689,6 @@ public:
     void setPropOpacity(float val) override;
     void setZoom(double val);
     void removeFromParent(bool willBeAdopted = false);
-    void getChildren(CanvasHandler **out) const;
 
     bool checkLoaded(bool async = false);
 
@@ -717,8 +722,8 @@ public:
     */
     static YGConfigRef StandardLayoutConfig();
 
-    /* The layout of a box of CSS, copied from a node that has it. |clips| : what is out of the canvas isn't drawn */
-    void setLayoutFrom(YGNodeConstRef from, bool clips);
+    /* The layout of a box of CSS, copied from a node that has it. Its overflow says whether what is out of the canvas is drawn */
+    void setLayoutFrom(YGNodeConstRef from);
 
     YGNodeRef getYogaNode() const
     {
@@ -840,7 +845,6 @@ public:
     {
         return m_Prev;
     }
-    int32_t countChildren() const;
     bool containsPoint(float x, float y);
     void layerize(LayerizeContext &layerContext,
         std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
@@ -904,6 +908,8 @@ private:
         uint64_t idx;
         char *str;
     } m_Identifier;
+
+    void forgetId();
 
     void recursiveScale(double x, double y, double oldX, double oldY);
 

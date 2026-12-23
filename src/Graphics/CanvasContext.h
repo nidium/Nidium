@@ -18,7 +18,6 @@
 #include "include/core/SkPoint.h"
 #include "include/core/SkPicture.h"
 
-#include "Graphics/GLResources.h"
 #include "Graphics/ShaderNames.h"
 #include "Graphics/GLState.h"
 #include "Graphics/GLContext.h"
@@ -216,7 +215,7 @@ public:
 
     static uint32_t CreatePassThroughVertex();
     static uint32_t CreatePassThroughFragment();
-    static uint32_t CreatePassThroughProgram(GLResources &resource);
+    static uint32_t CreatePassThroughProgram();
 
 
     /*

@@ -56,10 +56,10 @@ static bool ReadLayoutOption(v8::Isolate *cx, v8::Local<v8::Object> options, con
 
     v8::Local<v8::Object> layout = value.As<v8::Object>();
     YGNodeRef node = YGNodeNewWithConfig(Graphics::CanvasHandler::StandardLayoutConfig());
-    bool fixed = false, clips = false;
-    const bool read = JSCanvas::ReadLayout(cx, layout, node, &fixed, &clips);
+    bool fixed = false;
+    const bool read = JSCanvas::ReadLayout(cx, layout, node, &fixed);
 
-    layouts->set(item, node, clips);
+    layouts->set(item, node);
 
     return read;
 }

@@ -119,6 +119,70 @@ Tests.register("Canvas2D rectangles", function() {
     assertPixel(ctx, 60, 60, RED);
 });
 
+Tests.register("Canvas2D globalCompositeOperation", function() {
+    var ctx = create();
+
+    Assert.equal(ctx.globalCompositeOperation, "source-over");
+
+    [["lighten", [200, 100, 50, 255]], ["darken", [100, 50, 25, 255]], ["multiply", [78, 20, 5, 255]]].forEach(function(test) {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "rgb(200, 50, 25)";
+        ctx.fillRect(0, 0, 50, 50);
+        ctx.globalCompositeOperation = test[0];
+        Assert.equal(ctx.globalCompositeOperation, test[0]);
+        ctx.globalCompositeOperation = "unknown";
+        Assert.equal(ctx.globalCompositeOperation, test[0], "a name it doesn't know");
+        ctx.fillStyle = "rgb(100, 100, 50)";
+        ctx.fillRect(0, 0, 50, 50);
+        assertPixel(ctx, 20, 20, test[1], test[0]);
+    });
+
+    ctx.save();
+    ctx.globalCompositeOperation = "copy";
+    ctx.restore();
+    Assert.equal(ctx.globalCompositeOperation, "multiply");
+});
+
+Tests.register("Canvas2D fillStyle that isn't one", function() {
+    var ctx = create(), gradient = ctx.createLinearGradient(0, 0, 100, 0);
+
+    gradient.addColorStop(0, "red");
+    gradient.addColorStop(1, "red");
+    ctx.fillStyle = gradient;
+    ctx.fillStyle = undefined;
+    ctx.fillStyle = {};
+    Assert(ctx.fillStyle === gradient, "the one it had");
+    ctx.fillRect(0, 0, 20, 20);
+    assertPixel(ctx, 10, 10, RED);
+});
+
+// The size was compared with the one in pixels : on a display with a ratio of 2, twice the size changed nothing
+Tests.registerAsync("WebGL canvas made as big as its pixels were", function(next) {
+    var canvas = new Canvas(40, 30), gl = canvas.getContext("webgl");
+
+    if (gl.drawingBufferWidth === undefined) {
+        // The WebGL of 2016 doesn't tell
+        next();
+        return;
+    }
+
+    document.canvas.add(canvas);
+    requestAnimationFrame(function() {
+        Assert.equal(gl.drawingBufferWidth, 40 * RATIO);
+        canvas.width = 40 * RATIO;
+        canvas.height = 30 * RATIO;
+
+        requestAnimationFrame(function() {
+            requestAnimationFrame(function() {
+                Assert.equal(gl.drawingBufferWidth, 40 * RATIO * RATIO);
+                Assert.equal(gl.drawingBufferHeight, 30 * RATIO * RATIO);
+                canvas.removeFromParent();
+                next();
+            });
+        });
+    });
+}, 5000);
+
 Tests.register("Canvas2D save/restore", function() {
     var ctx = create();
 

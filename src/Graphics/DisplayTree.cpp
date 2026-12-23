@@ -49,21 +49,20 @@ YGNodeConstRef DisplayLayouts::node(int item, bool replaced) const
         m_Made[slot] = true;
 
         if (make) {
-            m_Nodes[slot] = make(item, replaced, &m_Clips[slot]);
+            m_Nodes[slot] = make(item, replaced);
         }
     }
 
     return m_Nodes[slot];
 }
 
-void DisplayLayouts::set(int item, YGNodeRef node, bool clips)
+void DisplayLayouts::set(int item, YGNodeRef node)
 {
     if (m_Nodes[item]) {
         YGNodeFree(m_Nodes[item]);
     }
 
     m_Nodes[item] = node;
-    m_Clips[item] = clips;
     m_Made[item]  = true;
 }
 
@@ -2253,6 +2252,11 @@ static char16_t Upper(char16_t c)
         return c - 0x50;
     }
 
+    /* The i without a dot */
+    if (c == 0x131) {
+        return u'I';
+    }
+
     if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) {
         return c & ~1;
     }
@@ -2277,6 +2281,11 @@ static char16_t Lower(char16_t c)
 
     if (c >= 0x400 && c <= 0x40F) {
         return c + 0x50;
+    }
+
+    /* The I with a dot */
+    if (c == 0x130) {
+        return u'i';
     }
 
     if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) {
@@ -2532,14 +2541,14 @@ void DisplayTree::settle(DisplayRun *run, int shrink)
 
         Detach(run);
         container->addChild(leaf);
-        leaf->setLayoutFrom(RunLayout(false, 0), false);
+        leaf->setLayoutFrom(RunLayout(false, 0));
         run->m_Canvas = container;
         run->m_Shrink = -1;
     }
 
     if (run->m_Shrink != shrink) {
         run->m_Shrink = shrink;
-        run->m_Canvas->setLayoutFrom(RunLayout(run->m_Canvas != leaf, shrink), false);
+        run->m_Canvas->setLayoutFrom(RunLayout(run->m_Canvas != leaf, shrink));
     }
 
     if (run->m_Changed) {
@@ -2707,7 +2716,7 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
     box->m_ItemOf       = itemOf;
 
     if (layouts && layouts->node(which, replaced)) {
-        canvas->setLayoutFrom(layouts->node(which, replaced), layouts->clips(which));
+        canvas->setLayoutFrom(layouts->node(which, replaced));
     }
 
     if (replaced) {

@@ -423,6 +423,7 @@ public:
     double getLineDashOffset() const;
     void setGlobalAlpha(double value);
     void setGlobalComposite(const char *str);
+    const char *getGlobalComposite() const;
     void setLineCap(const char *capStyle);
     void setLineJoin(const char *joinStyle);
     void setFontType(const char *str, Binding::JSDocument *doc = NULL);

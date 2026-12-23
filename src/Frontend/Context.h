@@ -20,7 +20,6 @@
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
 
-#include "Graphics/GLResources.h"
 #include "Graphics/Geometry.h"
 
 #include "Core/Context.h"
@@ -343,7 +342,6 @@ public:
     Graphics::SurfaceCache m_ContextCache;
 private:
     bool m_ApplicationReady = false;
-    Graphics::GLResources m_Resources;
     Graphics::CanvasHandler *m_RootHandler;
     Graphics::CanvasHandler *m_DebugHandler;
 #ifdef DEBUG

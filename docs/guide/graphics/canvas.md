@@ -498,10 +498,9 @@ below) a unit is a pixel of the surface.
   `textAlign` (`"left"`/`"start"`, `"center"`, `"right"`/`"end"`), `textBaseline` (`"alphabetic"`,
   `"top"`, `"middle"`, `"bottom"`; `"hanging"` and `"ideographic"` are drawn as `"alphabetic"`).
 
-`globalCompositeOperation` takes `"source-over"`, `"source-in"`, `"source-out"`, `"source-atop"`,
-`"destination-over"`, `"destination-in"`, `"destination-out"`, `"destination-atop"`, `"lighter"`,
-`"darker"`, `"copy"`, `"xor"`, `"lighten"` (drawn as a color dodge, not as CSS's `lighten`). Reading it
-returns `undefined` with a "Not implemented" warning.
+`globalCompositeOperation` takes the modes of the web: `"source-over"` and the other ways to combine
+shapes (`"source-in"`, `"destination-out"`, `"copy"`, `"xor"`, `"lighter"`...), and the blend modes
+(`"multiply"`, `"screen"`, `"darken"`, `"lighten"`, `"color-dodge"`...).
 
 ### Text in the 2D context
 
@@ -642,7 +641,7 @@ displayed (no frame skipping).
 - `drawImage(canvas, x, y)` draws the source at its size in its own units: a 40-point canvas is 40 points wide,
   whatever the display. The source rectangle (`sx`, `sy`, `sw`, `sh`) is in the same units. For a canvas with a
   `surfaceSize`, they are its pixels.
-- `fontSize`, `fontFamily`, `fontStyle` and `globalCompositeOperation` can't be read back: use `save()` and
+- `fontSize`, `fontFamily` and `fontStyle` can't be read back: use `save()` and
   `restore()` rather than keeping the old value yourself.
 - `getDimensions()` and the `layout*` getters are the result of the last frame: `NaN` before the first
   layout, and stale right after `add()`, `bringToFront()`, `insertBefore()` or a style change, until the

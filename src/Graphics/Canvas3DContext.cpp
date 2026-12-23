@@ -133,17 +133,20 @@ void Canvas3DContext::translate(double x, double y)
 
 void Canvas3DContext::setSize(float width, float height, bool redraw)
 {
-    if (width == m_Device.width && height == m_Device.height) {
+    const float ratio = this->getPixelRatio();
+    int deviceWidth   = ceilf(width * ratio);
+    int deviceHeight  = ceilf(height * ratio);
+
+    ClampDrawingBuffer(&deviceWidth, &deviceHeight);
+
+    if (deviceWidth == m_Device.width && deviceHeight == m_Device.height) {
         return;
     }
 
     this->cleanUp();
 
-    float ratio = this->getPixelRatio();
-
-    m_Device.width  = ceilf(width * ratio);
-    m_Device.height = ceilf(height * ratio);
-    ClampDrawingBuffer(&m_Device.width, &m_Device.height);
+    m_Device.width  = deviceWidth;
+    m_Device.height = deviceHeight;
 
     this->createFBO(m_Device.width, m_Device.height);
     /* Its drawing buffer : its colors, and its depth and stencil (eight bytes a pixel) */

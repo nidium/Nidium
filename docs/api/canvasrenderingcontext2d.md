@@ -89,10 +89,10 @@ The opacity of everything you draw, from 0 to 1.
 ### globalCompositeOperation
 
 ```ts
-globalCompositeOperation: "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over" | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "darker" | "copy" | "xor" | "lighten"
+globalCompositeOperation: "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over" | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "copy" | "xor" | "multiply" | "screen" | "overlay" | "darken" | "darker" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity"
 ```
 
-How new drawing is mixed with the existing content. Any other value is ignored. `"darker"` keeps the darkest of the two colors, and `"lighten"` is the equivalent of `color-dodge` in CSS. Reading it isn't implemented.
+How new drawing is mixed with the existing content. The modes are the ones of the web, and any other value is ignored. `"darker"` is another name for `"darken"`.
 
 ### height
 

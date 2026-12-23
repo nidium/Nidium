@@ -280,7 +280,7 @@ What isn't walked keeps its size and what it scrolls (the layout is the same), b
 when a parent scrolls: `CanvasHandler::place()` works it out when it's asked (`getPropLeftAbsolute()`,
 `getDimensions()`: what `DisplayNode::bounds()` and `DisplayTree::hit()` read), from the closest parent the last
 walk placed (`Frontend::Context::getWalk()`, `m_PlacedWalk`, `m_ChildrenLeft`...). `canvas.__left` and `__top`
-are another thing (from the `left` and `top` properties, `computeAbsolutePosition()`).
+are another thing (from the `left` and `top` properties, `absolutePosition()`).
 
 **Many children one under another** (2026-12-22, `m_RowsFrom`, `findRows()`): a walk that finds nothing changed in a canvas
 (`m_InkKnown`, no new layout) doesn't look at each of its children either, when it has 32 or more in order from top to bottom:

@@ -277,7 +277,6 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/CanvasContext.cpp
     Graphics/CanvasHandler.cpp
     Graphics/CanvasSurface.cpp
-    Graphics/GLResources.cpp
     Graphics/Gradient.cpp
     Graphics/Image.cpp
     Graphics/Paragraph.cpp

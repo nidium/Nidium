@@ -250,7 +250,7 @@ uint32_t CanvasContext::CreatePassThroughFragment()
     return TranslateAndCompileShader(&fragment_s, 1, SHADER_FRAGMENT);
 }
 
-uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
+uint32_t CanvasContext::CreatePassThroughProgram()
 {
 #ifdef NIDIUM_METAL
     return 0;
@@ -264,15 +264,15 @@ uint32_t CanvasContext::CreatePassThroughProgram(GLResources &resource)
 
     GLuint programHandle = glCreateProgram();
 
-    resource.add(fragmentshader, GLResources::RSHADER);
-    resource.add(vertexshader, GLResources::RSHADER);
-    resource.add(programHandle, GLResources::RPROGRAM);
-
     GLint linkSuccess;
 
     NIDIUM_GL_CALL_MAIN(AttachShader(programHandle, vertexshader));
 
     NIDIUM_GL_CALL_MAIN(AttachShader(programHandle, fragmentshader));
+
+    /* The program keeps them */
+    NIDIUM_GL_CALL_MAIN(DeleteShader(vertexshader));
+    NIDIUM_GL_CALL_MAIN(DeleteShader(fragmentshader));
 
     NIDIUM_GL_CALL_MAIN(BindAttribLocation(
         programHandle, CanvasContext::SH_ATTR_POSITION,

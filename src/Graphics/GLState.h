@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "Graphics/GLResources.h"
 #include "Graphics/GLContext.h"
 
 namespace Nidium {
@@ -97,7 +96,9 @@ public:
 private:
     GLState(Frontend::Context *nctx);
 
-    GLResources m_Resources;
+    /* The program initGLBase() made : setProgram() gives another one, that isn't ours */
+    uint32_t m_OwnProgram = 0;
+
 
     bool m_Shared;
     GLContext *m_GLContext;

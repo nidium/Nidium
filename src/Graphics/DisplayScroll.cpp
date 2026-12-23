@@ -691,10 +691,11 @@ bool DisplayTree::showBar(DisplayNode *box)
             YGNodeStyleSetPosition(node, YGEdgeTop, 0);
             YGNodeStyleSetPosition(node, YGEdgeBottom, 0);
             YGNodeStyleSetWidth(node, kLane);
+            YGNodeStyleSetOverflow(node, YGOverflowHidden);
         }
 
         scroll.bar.reset(this->newCanvas());
-        scroll.bar->setLayoutFrom(node, true);
+        scroll.bar->setLayoutFrom(node);
         scroll.bar->setFixedInParent(true);
         box->m_Canvas->addChild(scroll.bar.get());
         scroll.thumbTop = -1;
