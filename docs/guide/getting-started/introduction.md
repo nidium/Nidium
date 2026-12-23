@@ -59,7 +59,7 @@ frame, and what goes to another thread or to [native code](../native/write-nativ
 drawn when something changed, and on macOS only the parts that did.
 
 The amount of work depends on what changes. In a page of a thousand elements where one moves at each frame, at 120
-frames a second, nidium uses about 17% of a core and Chrome about 45%: it styles that element, and draws that part
+frames a second, nidium uses about 14% of a core and Chrome about 38%: it styles that element, and draws that part
 of the window. The styles are computed by Stylo, Firefox's engine. The layout, the text and the painting are native
 too, and none of it needs compiled JavaScript, which a phone doesn't always allow.
 [Performance](../concepts/performance.md) has the numbers.

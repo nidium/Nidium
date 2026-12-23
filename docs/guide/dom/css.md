@@ -105,6 +105,22 @@ it stay where they are. `translate`, `rotate` and `scale` do the same as separat
 - `getComputedStyle(element).transform` returns the functions as they were written, with lengths in pixels, not a
   `matrix()`.
 
+## Transitions
+
+`transition` makes a property go to its new value over time, whatever changes it: a class, `:hover`, a script.
+
+```css
+.card { transition: transform 150ms ease-out, background-color 150ms; }
+.card:hover { transform: translateY(-4px); background-color: #eef; }
+```
+
+- A change in the middle of a transition starts from the value on screen, without a jump.
+- An element that was just added gets its first style at once. To make it appear with a transition, change its class
+  in the next frame.
+- A size only moves between two lengths: `auto` isn't one.
+
+[Animating](performance.md#animating) says what each property costs.
+
 ## Sizes
 
 All CSS units work: `px`, `em`, `rem`, `%`, `vw`, `vh`... with `calc()`, `min()`, `max()` and `clamp()`.

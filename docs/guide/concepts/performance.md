@@ -67,21 +67,35 @@ the number of frames drawn per second (the display shows 120).
 
 | | nidium | Chrome |
 |---|---|---|
-| Nothing changes | about 1% | 0.5% |
-| One element moves at each frame | 16 to 19%, 120 frames a second | 44 to 46%, 120 frames a second |
-| The 1,000 elements move at each frame | 58 to 64%, 120 frames a second | 57 to 60%, 120 frames a second |
-| 5,000 elements move at each frame | 100%, 58 frames a second | 117%, 120 frames a second |
+| Nothing changes | 1% | 1% |
+| One element moves at each frame | 14%, 120 frames a second | 38%, 120 frames a second |
+| The 1,000 elements move at each frame | 56%, 120 frames a second | 52%, 120 frames a second |
+| 5,000 elements move at each frame | 101%, 55 frames a second | 116%, 120 frames a second |
 
 Most of the time an application is in the second case: one thing changes. nidium then styles one element, lays out,
 and draws the part of the window that changed, in the process that ran the script. A browser goes through its whole
 pipeline, between several processes, for any change.
 
-When everything changes at each frame, a browser is faster. Its DOM is native code, while nidium's is JavaScript on
-top of native nodes, so each change is recorded twice. nidium also builds the whole frame on one thread, where
-Chrome spreads the work over several processes. 1,000 elements cost the same in both; 5,000 take nidium about 17 ms
+When a script changes everything at each frame, a browser is faster. Its DOM is native code, while nidium's is
+JavaScript on top of native nodes, so each change is recorded twice. nidium also builds the whole frame on one thread, where
+Chrome spreads the work over several processes. 1,000 elements cost about the same in both; 5,000 take nidium about 18 ms
 a frame, half the refresh rate of the display. At that point, leave the DOM. The same 1,000 elements as nodes of a
 [display tree](../graphics/display.md) take 0.5 ms of script per frame, and 5,000 take 1.3 ms (a frame of 14 ms).
 If a single canvas draws them all, they count as one element, and you only pay for the drawing.
+
+With CSS transitions, no script runs at each frame. This is the processor time of a frame, for elements that all have
+a transition at the same time, at 120 frames a second unless the table says otherwise:
+
+| | nidium | Chrome |
+|---|---|---|
+| 1,000 elements, `transform: translateX()` | 2.9 ms | 4.6 ms |
+| 1,000 elements, `opacity` | 2.8 ms | 3.7 ms |
+| 1,000 elements, `left` | 4.6 ms | 6.2 ms |
+| 5,000 elements, `opacity` | 4.8 ms | 15 ms, 63 frames a second |
+| 5,000 elements, `left` | 18 ms, 58 frames a second | 19 ms, 77 frames a second |
+
+nidium moves or fades an element without computing its style again. `left` needs the style and the layout of each
+element at each frame.
 
 **Where JavaScript can't be compiled.** iOS doesn't let an application generate machine code, so V8 runs there
 without its JIT, with its interpreter (Ignition). `NIDIUM_V8_FLAGS=--jitless` runs nidium that way on a desktop, so
@@ -139,11 +153,11 @@ tests/bench/run.sh --n=1000 --mode=paint --surface=0   # recorded canvases
 
 | Situation | Cost |
 |---|---|
-| 1,000 elements moved every frame with `el.style.left/top` | 0.4 ms of script, a frame of 4 to 5 ms: 120 fps, 58 to 64% of a core in all |
-| 5,000 elements moved every frame | 1.5 ms of script; a frame takes about 17 ms: 58 fps |
-| The class of 5,000 elements changed every frame (another background) | 1.5 ms of script; 62 fps |
-| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 3.5 ms of script, 18.5 ms until the frame is shown (Chrome: 1.2 ms and 17 ms) |
-| Creating 10,000 rows | 27 ms of script, 126 ms until the frame (Chrome: 11 ms and 96 ms) |
+| 1,000 elements moved every frame with `el.style.left/top` | 0.3 ms of script, a frame of 4 to 5 ms: 120 fps, 56% of a core in all |
+| 5,000 elements moved every frame | 1.3 ms of script; a frame takes about 18 ms: 55 fps |
+| The class of 5,000 elements changed every frame (another background) | 1 ms of script; 52 fps |
+| Creating 1,000 rows (DOM API, benchmark `tests/dom/apps/rows`) | 3.5 ms of script, 12 ms until the frame is shown (Chrome: 1.1 ms and 18 ms) |
+| Creating 10,000 rows | 27 ms of script, 56 ms until the frame (Chrome: 11 ms and 95 ms) |
 | One step of a window resize on a long text (421 paragraphs, 20,000 words) | 2 ms when the column keeps its width, 6 ms when lines are broken again |
 
 Styles are computed by Stylo, Firefox's style engine, in native code, and nidium makes the boxes from the result.

@@ -61,6 +61,17 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 
 They have no effect on inline text (a `<span>`): use `display: inline-block`. See [Transforms](../../guide/dom/css.md#transforms).
 
+## Transitions
+
+| Property | Values |
+|---|---|
+| `transition-property` | names of properties, `all`, `none` |
+| `transition-duration`, `transition-delay` | `200ms`, `0.2s` |
+| `transition-timing-function` | `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier()`, `steps()` |
+| `transition` | the shorthand. Several transitions are separated by commas |
+
+The element receives the [events of its transitions](event.md#transitionevent). See [Animating](../../guide/dom/performance.md#animating).
+
 ## Text
 
 | Property | Values |
@@ -102,7 +113,7 @@ They have no effect on inline text (a `<span>`): use `display: inline-block`. Se
 | Property | Instead |
 |---|---|
 | `perspective`, `transform-style`, `backface-visibility` | nothing: there is no 3D |
-| `transition`, `animation` | `requestAnimationFrame()` and `element.style`: see [Animating](../../guide/dom/performance.md#animating) |
+| `animation`, `@keyframes` | a transition, or `requestAnimationFrame()` and `element.style`: see [Animating](../../guide/dom/performance.md#animating) |
 | `z-index`, `order` | the document order: later elements are drawn above |
 | `grid`, `float`, tables | flexbox |
 | `filter`, `mix-blend-mode`, `mask`, `clip-path` | a `<canvas>` |

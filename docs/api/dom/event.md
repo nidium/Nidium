@@ -153,6 +153,18 @@ Returns all the objects the event goes through, from its target to the window.
 | `ErrorEvent`, `PromiseRejectionEvent` | uncaught [errors](window.md#error) |
 | `MediaQueryListEvent` | `change` of a [`MediaQueryList`](mediaquerylist.md) |
 | `WebGLContextEvent` | a [lost context](htmlcanvaselement.md#webglcontextlost) |
+| [`TransitionEvent`](#transitionevent) | the CSS transitions |
 | `TouchEvent`, with its `Touch` | [fingers](../../guide/dom/nodes-and-events.md#fingers): `touchstart`, `touchmove`, `touchend`, `touchcancel` |
 
-`AnimationEvent`, `TransitionEvent`, `ProgressEvent` and `MessageEvent` exist so that your code can create them. The DOM never fires the first three.
+`AnimationEvent`, `ProgressEvent` and `MessageEvent` exist so that your code can create them. The DOM never fires the first two.
+
+## TransitionEvent
+
+| Event | Fired when |
+|---|---|
+| `transitionrun` | a transition is created, before its delay |
+| `transitionstart` | its delay is over |
+| `transitionend` | it reached its end |
+| `transitioncancel` | it was interrupted: the value changed again, or the element isn't displayed anymore |
+
+`propertyName` is the property (`"opacity"`), and `elapsedTime` the seconds it ran, without the delay. There is one event for each property. They bubble, and can't be canceled.

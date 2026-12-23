@@ -128,12 +128,12 @@ a 120 Hz display. It shows the processor time of all their processes (as a perce
 
 | | nidium | Chrome |
 |---|---|---|
-| 1,000 elements, one moves at each frame | 16 to 19%, 120 fps | 44 to 46%, 120 fps |
-| 1,000 elements, all move at each frame | 58 to 64%, 120 fps (0.4 ms of script per frame) | 57 to 60%, 120 fps (0.15 ms) |
-| 5,000 elements, all move | 100%: a frame takes about 17 ms, 58 fps (1.5 ms of script) | 117%, 120 fps (0.35 ms) |
+| 1,000 elements, one moves at each frame | 14%, 120 fps | 38%, 120 fps |
+| 1,000 elements, all move at each frame | 56%, 120 fps (0.3 ms of script per frame) | 52%, 120 fps (0.17 ms) |
+| 5,000 elements, all move | 101%: a frame takes about 18 ms, 55 fps (1.3 ms of script) | 116%, 120 fps (0.4 ms) |
 
-A few moving elements in an otherwise static document cost less than half as much as in a browser. Thousands that move
-at each frame cost more: each is an element in JavaScript and a native node, and the frame is built on one thread.
+A few moving elements in an otherwise static document cost less than half as much as in a browser. Thousands that a script
+moves at each frame cost more: each is an element in JavaScript and a native node, and the frame is built on one thread.
 
 For thousands of small moving things (particles, charts, games), draw on one `<canvas>` instead, which is one element
 and one layout node. Or make them nodes of a [display tree](../graphics/display.md), which are styled, laid out and
@@ -143,20 +143,21 @@ ms.
 ## Numbers
 
 `tests/dom/apps/rows` creates, updates, swaps and removes rows of three `<span>` with the DOM API alone (the
-operations of the usual framework benchmarks). Median of 5 runs, in nidium and in Chrome 159, on the same Apple
+operations of the usual framework benchmarks). Median of 3 launches of 5 runs, in nidium and in Chrome 159, on the same Apple
 silicon Mac, December 2026, each in its window on a 120 Hz display. "script" is the time spent in the DOM calls, and
 "frame" is the time until the next frame was drawn, which includes waiting for the display (8.3 ms at most at 120 Hz).
 
 | Operation | nidium script | nidium frame | Chrome script | Chrome frame |
 |---|---|---|---|---|
-| create 1,000 rows | 3.5 ms | 18.5 ms | 1.2 ms | 17 ms |
-| replace 1,000 rows | 3.5 ms | 16 ms | 1.6 ms | 14 ms |
-| append 1,000 rows to 1,000 | 2.6 ms | 13 ms | 1.1 ms | 16 ms |
-| clear 1,000 rows | 0.7 ms | 7 ms | 0.7 ms | 8.4 ms |
-| update every 10th row | 0.3 ms | 8.5 ms | 0.1 ms | 9.3 ms |
-| select a row, swap two, remove one | 0.1 ms | 7 to 8 ms | under 0.1 ms | 9 to 10 ms |
-| create 10,000 rows | 27 ms | 126 ms | 11 ms | 96 ms |
+| create 1,000 rows | 3.5 ms | 12 ms | 1.1 ms | 18 ms |
+| replace 1,000 rows | 3.3 ms | 11 ms | 1.6 ms | 15 ms |
+| append 1,000 rows to 1,000 | 2.5 ms | 10 ms | 1 ms | 17 ms |
+| clear 1,000 rows | 0.7 ms | 9 ms | 0.7 ms | 11 ms |
+| update every 10th row | 0.2 ms | 9 ms | 0.1 ms | 12 ms |
+| select a row, swap two, remove one | 0.1 ms | 8 to 9 ms | under 0.1 ms | 10 to 12 ms |
+| create 10,000 rows | 27 ms | 56 ms | 11 ms | 95 ms |
 
+The frame is short because nidium only lays out and paints the rows near the view ([Long lists](#long-lists)).
 The first run takes longer, because the JavaScript isn't compiled yet.
 
 The same comparison for single calls, once compiled (nanoseconds, best of 7 runs):
