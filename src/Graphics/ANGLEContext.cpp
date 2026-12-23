@@ -173,23 +173,6 @@ static EGLConfig ConfigFor(EGLDisplay display, const ANGLEContext::Attributes &a
         }
     }
 
-    for (EGLint i = 0; i < count && least != 0; i++) {
-        EGLint hasDepth = 0, hasStencil = 0, hasSamples = 0, hasAlpha = 0, red = 0;
-
-        EGL_GetConfigAttrib(display, found[i], EGL_RED_SIZE, &red);
-        EGL_GetConfigAttrib(display, found[i], EGL_ALPHA_SIZE, &hasAlpha);
-        EGL_GetConfigAttrib(display, found[i], EGL_DEPTH_SIZE, &hasDepth);
-        EGL_GetConfigAttrib(display, found[i], EGL_STENCIL_SIZE, &hasStencil);
-        EGL_GetConfigAttrib(display, found[i], EGL_SAMPLES, &hasSamples);
-
-        /* 8 bits per color : the EGL of the system has deeper ones too, and gives them first */
-        if (red == 8 && (hasAlpha > 0) == alpha && (hasDepth > 0) == (depth > 0)
-            && (hasStencil > 0) == (stencil > 0) && (hasSamples > 1) == (samples > 1)) {
-            configs[index] = found[i];
-            break;
-        }
-    }
-
     return configs[index];
 }
 

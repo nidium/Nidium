@@ -43,7 +43,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   `Display.mouse()`): the document gets none of what is done to a bar (no focus, no click), only the hover. A thumb that is dragged
   goes on when the mouse is out of the window: SDL keeps the mouse for the window while a button is down, and
   the moves and the release that are over no canvas go to the one that was pressed
-  (`Context::triggerHeldEvents()`, after the events of the canvases; before 2026-12-18 they were dropped, and
+  (`Context::triggerEvents()`; before 2026-12-18 they were dropped, and
   the release never came). It's the same for a selection and for what follows `pointermove` on the document. The
   window tells when the mouse leaves it (`_onmouseleave`, `Display.leave()`): nothing is hovered anymore. The sizes are the ones of
   the last layout (nothing forces one). The wheel over a `<textarea>` that has more text than it shows is for this text

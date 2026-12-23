@@ -60,9 +60,7 @@ enum _Baseline
 {
     BASELINE_ALPHABETIC,
     BASELINE_TOP,
-    BASELINE_HANGING,
     BASELINE_MIDDLE,
-    BASELINE_IDEOGRAPHIC,
     BASELINE_BOTTOM
 };
 
@@ -498,14 +496,8 @@ public:
         return m_State->m_FontText;
     }
 
-    enum BindMode
-    {
-        BIND_NO,
-        BIND_GL,
-        BIND_OFFSCREEN,
-        BIND_ONSCREEN,
-        BIND_RECORD
-    } m_CanvasBindMode;
+    /* It draws in the framebuffer of the window (OpenGL) */
+    bool m_InFramebuffer;
 
     ~SkiaContext();
 

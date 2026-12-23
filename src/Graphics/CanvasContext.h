@@ -31,12 +31,6 @@ namespace Graphics {
 struct Rect;
 class CanvasHandler;
 
-enum ContextType
-{
-    ContextType_kSkia2D,
-    ContextType_kWebGL
-};
-
 class CanvasContext
 {
 public:
@@ -69,7 +63,6 @@ public:
     /*
         Create a CanvasContext of type |type|
     */
-    static CanvasContext *Create(ContextType type);
 
     mode getContextType() const
     {
@@ -79,10 +72,6 @@ public:
     /*
         Check if the context has a program installed
     */
-    bool hasShader() const
-    {
-        return m_GLState && m_GLState->getProgram() != 0;
-    }
 
     /*
         Whether the canvas is drawn on the window by its own OpenGL state (a
@@ -152,11 +141,6 @@ public:
         }
 
         return m_GLState->getNidiumGLContext();
-    }
-
-    bool makeGLCurrent()
-    {
-        return m_GLState->makeGLCurrent();
     }
 
     bool validateCurrentFBO();

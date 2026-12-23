@@ -353,15 +353,6 @@ Image *Image::CreateFromEncoded(void *data, size_t len)
     return img;
 }
 
-Image *Image::CreateFromRGBA(const void *data, int width, int height)
-{
-    SkPixmap pixmap(SkImageInfo::Make(width, height, kRGBA_8888_SkColorType,
-                                      kUnpremul_SkAlphaType),
-                    data, width * 4);
-
-    return CreateFromSkImage(SkImages::RasterFromPixmapCopy(pixmap));
-}
-
 Image *Image::CreateFromSurface(sk_sp<SkSurface> surface)
 {
     return CreateFromSkImage(surface->makeImageSnapshot());

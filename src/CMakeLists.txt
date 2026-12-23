@@ -64,7 +64,6 @@ set(core_sources
     Binding/JSWeb.cpp
     Binding/JSCrypto.cpp
     Binding/JSDB.cpp
-    Binding/StyloLibrary.cpp
     Binding/JSDebug.cpp
     Binding/JSFS.cpp
     Binding/JSFile.cpp
@@ -362,8 +361,7 @@ if(NIDIUM_WEBGPU)
     target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGPU)
 endif()
-# Stylo : its host is a part of the executable (Binding/StyloLibrary.cpp)
-target_compile_definitions(nidiumcore-frontend PRIVATE NIDIUM_STYLO)
+# Stylo : its host is a part of the executable (Binding/StyloLibrary.h)
 target_link_libraries(nidiumfrontend PUBLIC dep::stylo-host)
 # The window drawn with the OpenGL of the system : its contexts, and the programs that
 # draw the canvases that have one (a shader, deformed vertices). Not with Metal, which

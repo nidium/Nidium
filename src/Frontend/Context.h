@@ -12,7 +12,6 @@
 #include <vector>
 #include <unordered_map>
 
-#include <ape_pool.h>
 #include <ape_netlib.h>
 
 #include <GLSLANG/ShaderLang.h>
@@ -107,11 +106,6 @@ public:
         return m_JSWindow;
     }
 
-    void setJSWindow(Binding::JSWindow *obj)
-    {
-        m_JSWindow = obj;
-    }
-
     inline Graphics::GLState *getGLState() const
     {
         return m_GLState;
@@ -136,7 +130,6 @@ public:
     void callFrame();
     void createDebugCanvas();
 #if DEBUG
-    void createDebug2Canvas();
 #endif
     void postDraw();
     /*
@@ -235,7 +228,6 @@ public:
     bool needsFrame();
 
     // called during offline rendering
-    void rendered(uint8_t *pdata, int width, int height);
 
     void setWindowSize(int width, int height);
 
@@ -252,10 +244,6 @@ public:
     void sizeChanged(int w, int h);
 
     void setUIObject(Interface::UIInterface *ui);
-    void setNML(NML *nml)
-    {
-        m_NML = nml;
-    }
 
     void sizeNeedUpdate()
     {
@@ -345,7 +333,6 @@ private:
     Graphics::CanvasHandler *m_RootHandler;
     Graphics::CanvasHandler *m_DebugHandler;
 #ifdef DEBUG
-    Graphics::CanvasHandler *m_Debug2Handler;
 #endif
     Interface::UIInterface *m_UI;
     NML *m_NML;
@@ -441,8 +428,6 @@ private:
         float cumultimems;
         float samples[60];
         float fps;
-        float minfps;
-        float sampleminfps;
 
         int repaint = 0;
         int resize = 0;
@@ -457,7 +442,6 @@ private:
         m_Stats.resize++;
     }
 
-    void forceLinking();
     void loadNativeObjects(int width, int height);
 
     void initStats();
@@ -470,14 +454,7 @@ private:
     /* Hash of all canvases (key: string identifier) */
     Core::Hash<Graphics::CanvasHandler *> m_CanvasList;
 
-    std::vector<Graphics::CanvasHandler *> m_CanvasOrderedEvents;
-
-    ape_pool_list_t m_CanvasEventsCanvas;
-
-    Graphics::CanvasHandler *m_CurrentClickedHandler;
-
     void triggerEvents();
-    void triggerHeldEvents();
 
     static bool WriteStructuredCloneOp(v8::Isolate *cx,
                                        v8::ValueSerializer *w,

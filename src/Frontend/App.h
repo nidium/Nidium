@@ -35,14 +35,6 @@ public:
                    void *closure);
     ~App();
 
-    const char *getTitle() const
-    {
-        return m_AppInfos.title.asCString();
-    }
-    const char *getUDID() const
-    {
-        return m_AppInfos.udid.asCString();
-    }
     int getWidth() const
     {
         return m_AppInfos.width;

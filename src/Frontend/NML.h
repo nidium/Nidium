@@ -142,16 +142,6 @@ public:
         return m_Meta.statusBar;
     }
 
-    rapidxml::xml_node<> *getLST() const
-    {
-        return m_LST;
-    }
-
-    v8::Local<v8::Object> getJSObjectLST() const
-    {
-        return m_JSObjectLST;
-    }
-
     v8::Local<v8::Object> buildLST(rapidxml::xml_node<> &node);
 
     void setNJS(Binding::NidiumJS *js);

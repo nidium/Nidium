@@ -2444,25 +2444,6 @@ void JSCanvas::jsTrace(JSTracer *trc)
     }
 }
 
-static v8::Local<v8::Value> TouchToJSVal(v8::Isolate *cx, Frontend::InputTouch *touch)
-{
-    JSObjectBuilder obj(cx);
-
-    v8::Local<v8::Object> targetObj = JSCanvas::LiveObject(touch->getTarget());
-
-    obj.set("screenX", touch->x);
-    obj.set("screenY", touch->y);
-    obj.set("clientX", touch->x);
-    obj.set("clientY", touch->y);
-    obj.set("pageX", touch->x);
-    obj.set("pageY", touch->y);
-
-    obj.set("target", (v8::Local<v8::Object>)targetObj);
-    obj.set("identifier", touch->getIdentifier());
-
-    return obj;
-}
-
 void JSCanvas::onMessage(const SharedMessages::Message &msg)
 {
     /*
@@ -2562,14 +2543,6 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             this->fireJSEvent("mount", eventValue);
             break;
         }
-        case NIDIUM_EVENT(CanvasHandler, UNMOUNT_EVENT): {
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("unmount", eventValue);
-            break;
-        }
         case NIDIUM_EVENT(CanvasHandler, CHANGE_EVENT): {
             const char *name = NULL;
             v8::Local<v8::Value> value;
@@ -2594,9 +2567,6 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             this->fireJSEvent("change", eventValue);
 
             break;
-        }
-        case NIDIUM_EVENT(CanvasHandler, DRAG_EVENT): {
-            ndm_log(NDM_LOG_DEBUG, "JSCanvas", "Drag event detected");
         }
         case NIDIUM_EVENT(CanvasHandler, MOUSE_EVENT): {
             v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
@@ -2692,56 +2662,6 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             obj.set("velocityX", msg.m_Args[6].toInt());
             obj.set("velocityY", msg.m_Args[7].toInt());
             obj.set("state", msg.m_Args[8].toInt());
-
-            if (!this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg)) {
-                break;
-            }
-        } break;
-        case NIDIUM_EVENT(CanvasHandler, TOUCH_EVENT): {
-            Frontend::InputHandler *inputHandler
-                = Context::GetObject<Frontend::Context>(m_Cx)->getInputHandler();
-            std::vector<std::shared_ptr<Frontend::InputTouch>> touches
-                = inputHandler->getTouches();
-            std::set<std::shared_ptr<Frontend::InputTouch>> changedTouches
-                = inputHandler->getChangedTouches();
-            InputEvent::Type evType = static_cast<InputEvent::Type>(msg.m_Args[1].toInt());
-
-            std::vector<v8::Local<v8::Value>> jsTouchesVector;
-            std::vector<v8::Local<v8::Value>> jsTargetTouchesVector;
-            for(auto const& touch : touches) {
-                if (!touch) continue;
-
-                jsTouchesVector.push_back(TouchToJSVal(m_Cx, touch.get()));
-
-                if (touch->hasOrigin(this->getHandler())) {
-                    jsTargetTouchesVector.push_back(TouchToJSVal(m_Cx, touch.get()));
-                }
-            }
-
-            std::vector<v8::Local<v8::Value>> jsChangedTouchesVector;
-            if (evType == InputEvent::kTouchStart_Type || evType == InputEvent::kTouchEnd_Type) {
-                Frontend::InputTouch *touch
-                    = static_cast<Frontend::InputTouch *>(msg.m_Args[2].toPtr());
-                if (touch) {
-                    jsChangedTouchesVector.push_back(TouchToJSVal(m_Cx, touch));
-                }
-            } else {
-                for(auto const& touch : changedTouches) {
-                    if (!touch) continue;
-                    jsChangedTouchesVector.push_back(TouchToJSVal(m_Cx, touch.get()));
-                }
-            }
-
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            JSObjectBuilder obj(m_Cx, eventObj);
-
-            v8::Local<v8::Object> jsTouchesObj = JSUtils::NewArray(m_Cx, jsTouchesVector);
-            v8::Local<v8::Object> jsChangedTouchesObj = JSUtils::NewArray(m_Cx, jsChangedTouchesVector);
-            v8::Local<v8::Object> jsTargetTouchesObj = JSUtils::NewArray(m_Cx, jsTargetTouchesVector);
-
-            obj.set("touches", (v8::Local<v8::Object>)jsTouchesObj);
-            obj.set("changedTouches", (v8::Local<v8::Object>)jsChangedTouchesObj);
-            obj.set("targetTouches", (v8::Local<v8::Object>)jsTargetTouchesObj);
 
             if (!this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg)) {
                 break;

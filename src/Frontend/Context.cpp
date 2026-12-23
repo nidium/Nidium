@@ -212,8 +212,6 @@ void Context::initStats()
     m_Stats.cumulframe       = 0;
     m_Stats.cumultimems      = 0.f;
     m_Stats.fps              = 0.f;
-    m_Stats.minfps           = UINT32_MAX;
-    m_Stats.sampleminfps     = 0.f;
 
     memset(m_Stats.samples, 0, sizeof(m_Stats.samples));
 }
@@ -222,7 +220,6 @@ void Context::initStats()
 Context::Context(ape_global *net)
     : Core::Context(net), m_RootHandler(NULL), m_DebugHandler(NULL),
 #if DEBUG
-      m_Debug2Handler(NULL),
 #endif
       m_UI(NULL), m_NML(NULL), m_GLState(NULL),
       m_JSWindow(NULL), m_SizeDirty(false)
@@ -259,8 +256,6 @@ Context::Context(ape_global *net)
     Path::RegisterScheme(SCHEME_DEFINE("system://", SystemStream, false));
     Path::RegisterScheme(SCHEME_DEFINE("user://", UserStream, false));
     Path::RegisterScheme(SCHEME_DEFINE("private://", PrivateStream, false));
-
-    ape_init_pool_list(&m_CanvasEventsCanvas, 0, 8);
 
     m_JS->setStructuredCloneAddition(Context::WriteStructuredCloneOp,
                                      Context::ReadStructuredCloneOp);
@@ -332,7 +327,6 @@ void Context::loadNativeObjects(int width, int height)
 
 
 #if DEBUG
-    //createDebug2Canvas();
 #endif
 }
 
@@ -404,26 +398,6 @@ void Context::createDebugCanvas()
     ctx2d->getSkiaContext()->setFontType("monospace");
 }
 
-#if DEBUG
-void Context::createDebug2Canvas()
-{
-    Canvas2DContext *context
-        = static_cast<Canvas2DContext *>(m_RootHandler->getContext());
-    static const int DEBUG_HEIGHT = 60;
-    m_Debug2Handler = new CanvasHandler(context->getSkiaContext()->getWidth(),
-                                        DEBUG_HEIGHT, this);
-    Canvas2DContext *ctx2d = new Canvas2DContext(
-        m_Debug2Handler, context->getSkiaContext()->getWidth(), DEBUG_HEIGHT, NULL,
-        false);
-    m_Debug2Handler->setContext(ctx2d);
-    ctx2d->setGLState(this->getGLState());
-
-    m_RootHandler->addChild(m_Debug2Handler);
-    m_Debug2Handler->setPropRight(0);
-    m_Debug2Handler->setPropBottom(0);
-}
-#endif
-
 void Context::postDraw()
 {
     if (JSDocument::m_ShowFPS && m_DebugHandler) {
@@ -469,23 +443,6 @@ void Context::postDraw()
         s->flush();
         m_DebugHandler->bringToFront();
     }
-#if DEBUG
-    if (m_Debug2Handler) {
-        m_Debug2Handler->bringToFront();
-        m_Debug2Handler->getContext()->clear();
-        SkiaContext *rootctx
-            = (static_cast<Canvas2DContext *>(m_Debug2Handler->getContext())
-                   ->getSkiaContext());
-        rootctx->save();
-
-        rootctx->setFillColor("black");
-        rootctx->drawText("DEBUG build", 10, 30);
-        rootctx->setFillColor("white");
-        rootctx->drawText("DEBUG build", 10, 45);
-        rootctx->restore();
-        rootctx->flush();
-    }
-#endif
 }
 
 /* TODO, move out */
@@ -518,18 +475,11 @@ void Context::callFrame()
     m_Stats.cumultimems += (float)m_Stats.lastdifftime / 1000000.f;
     m_Stats.cumulframe++;
 
-    m_Stats.minfps = nidium_min(m_Stats.minfps, 1000.f/(m_Stats.lastdifftime/1000000.f));
-    //printf("FPS : %f\n", 1000.f/(m_Stats.lastdifftime/1000000.f));
-
-    //printf("Last diff : %f\n", (float)(m_Stats.lastdifftime/1000000.f));
-
     /* Sample every 1000ms */
     if (m_Stats.cumultimems >= 1000.f) {
         m_Stats.fps = 1000.f/(float)(m_Stats.cumultimems/(float)m_Stats.cumulframe);
         m_Stats.cumulframe = 0;
         m_Stats.cumultimems = 0.f;
-        m_Stats.sampleminfps = m_Stats.minfps;
-        m_Stats.minfps = UINT32_MAX;
 
         memmove(&m_Stats.samples[1], m_Stats.samples, sizeof(m_Stats.samples)-sizeof(float));
 
@@ -538,10 +488,6 @@ void Context::callFrame()
     m_JSWindow->callFrameCallbacks(tmptime);
 }
 
-
-void Context::rendered(uint8_t *pdata, int width, int height)
-{
-}
 
 /*
     Frames drawn once the activity stopped : what a frame changes can need
@@ -733,8 +679,6 @@ bool Context::frame(bool draw)
         Exec the pending events a second time in case
         there are resize in the requestAnimationFrame
     */
-    m_CanvasOrderedEvents.clear();
-
     m_RootHandler->computeLayoutPositions();
 
     /*
@@ -1150,8 +1094,7 @@ bool Context::frame(bool draw)
     */
     bool sameSize = windowSize.width() == m_DrawnWidth && windowSize.height() == m_DrawnHeight;
     bool same     = known && !m_ForceDraw && draw && sameSize && composition == m_Drawn;
-    bool drawn    = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous
-                    || m_UI->getFBO() != 0;
+    bool drawn    = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous;
 
     /*
         Something changed : only where it did is drawn (see below), when it
@@ -1165,7 +1108,7 @@ bool Context::frame(bool draw)
     static const bool noPartial = getenv("NIDIUM_NO_PARTIAL_REDRAW") != nullptr;
 
     if (drawn && !same && known && !m_ForceDraw && draw && sameSize && !continuous && !noPartial
-        && m_DrawnTimes > 0 && m_UI->getFBO() == 0) {
+        && m_DrawnTimes > 0) {
         whole = !damageBetween(m_Drawn, composition, &damage);
 
         if (!whole && damage.isEmpty()) {
@@ -1459,7 +1402,7 @@ bool Context::frame(bool draw)
                 continue;
 #endif
                 /* We draw on the UI fbo */
-                glBindFramebuffer(GL_FRAMEBUFFER, m_UI->getFBO());
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
                 canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
                                         com.zoom, com.needClip ? &com.clip : nullptr);
@@ -1574,7 +1517,6 @@ bool Context::frame(bool draw)
     }
 
     this->triggerEvents();
-    this->triggerHeldEvents();
     m_InputHandler.clear();
 
     m_UI->makeMainGLCurrent();
@@ -1587,69 +1529,28 @@ bool Context::frame(bool draw)
     return drawn;
 }
 
-void NidiumContext_destroy_and_handle_events(ape_pool_t *pool, void *ctx)
-{
-    if (!pool->ptr.data) {
-        return;
-    }
-    InputEvent *ev = static_cast<InputEvent *>(pool->ptr.data);
-
-    /* top-most element */
-    if (ev->getDepth() == ev->m_Origin->getDepth()) {
-        ev->m_Handler->_handleEvent(ev);
-    }
-
-    delete ev;
-}
-
-void Context::triggerEvents()
-{
-    void *val;
-    APE_P_FOREACH((&m_CanvasEventsCanvas), val)
-    {
-        /* process through the cleaner callback avoiding a complete iteration */
-        ape_destroy_pool_list_ordered((ape_pool_list_t *)val,
-                                      NidiumContext_destroy_and_handle_events,
-                                      NULL);
-        __pool_item->ptr.data = NULL;
-    }
-
-    /*
-        Reset the 'push' pointer.
-    */
-    ape_pool_rewind(&m_CanvasEventsCanvas);
-}
-
 /*
+    The mouse events of the frame, each to the canvas at the top of the ones that are under it (which the walk
+    found, CanvasHandler::dispatchMouseEvents()).
+
     A button that is held keeps the mouse : the window still gets what it does when it goes out
     of it (SDL captures the mouse while a button is down), but no canvas is there. These moves,
     and the release, are for the canvas that was pressed, with the place they have : a scroll bar
     that is dragged further than the edge of the window, a selection, a slider go on.
 */
-void Context::triggerHeldEvents()
+void Context::triggerEvents()
 {
     for (InputEvent &ev : *m_InputHandler.getEvents()) {
-        Graphics::CanvasHandler *pressed = m_InputHandler.getCurrentClickedHandler();
+        const bool held = ev.getType() == InputEvent::kMouseMove_Type
+                          || (ev.getType() == InputEvent::kMouseClickRelease_Type && ev.m_data[0] == 1);
 
-        if (!pressed) {
-            return;
+        if (!ev.m_Handler && held) {
+            ev.m_Handler = m_InputHandler.getCurrentClickedHandler();
         }
 
-        /* Over a canvas : it was given to it */
-        if (ev.getDepth() != 0) {
-            continue;
+        if (ev.m_Handler) {
+            ev.m_Handler->handleEvent(&ev);
         }
-
-        if (ev.getType() != InputEvent::kMouseMove_Type
-            && (ev.getType() != InputEvent::kMouseClickRelease_Type || ev.m_data[0] != 1)) {
-            continue;
-        }
-
-        InputEvent *held = ev.dupWithHandler(pressed);
-
-        pressed->_handleEvent(held);
-
-        delete held;
     }
 }
 
@@ -1979,7 +1880,6 @@ Context::~Context()
     /* Without OpenGL (Metal) there is none */
     delete m_GLState;
 #endif
-    ape_destroy_pool_ordered(m_CanvasEventsCanvas.head, NULL, NULL);
     m_InputHandler.clear();
 
 #ifndef NIDIUM_WINDOW_RENDERER

@@ -6,7 +6,7 @@ license = "MIT"
 description = "Stylo behind a tree of nodes, with a C interface: what styles the documents nidium displays"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 # Stylo has no stable interface : a commit, the one this was written against (version 0.25.0)
 [dependencies]

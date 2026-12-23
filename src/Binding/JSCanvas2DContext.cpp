@@ -74,7 +74,6 @@ namespace Binding {
 
 static const char *getCoopFragmentShader();
 
-#define NIDIUM_LOG_2D_CALL()
 // {{{ AutoGLProgram
 AutoGLProgram::AutoGLProgram(int32_t program)
     : m_Program(program)
@@ -122,7 +121,6 @@ bool JSCanvasGLProgram::JS_getUniformLocation(v8::Isolate *cx, JSCallArgs &args)
     v8::Local<v8::String> location;
     int ret;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 1, &location)) {
         return false;
     }
@@ -139,7 +137,6 @@ bool JSCanvasGLProgram::JS_getUniformLocation(v8::Isolate *cx, JSCallArgs &args)
 
 bool JSCanvasGLProgram::JS_getActiveUniforms(v8::Isolate *cx, JSCallArgs &args)
 {
-    NIDIUM_LOG_2D_CALL();
     int nactives = 0;
 
     PROGRAM_GL(GetProgramiv(m_Program, GL_ACTIVE_UNIFORMS, &nactives));
@@ -179,7 +176,6 @@ bool JSCanvasGLProgram::JS_uniform1i(v8::Isolate *cx, JSCallArgs &args)
 {
     int location, val;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 2, &location, &val)) {
         return false;
     }
@@ -198,7 +194,6 @@ bool JSCanvasGLProgram::JS_uniform1f(v8::Isolate *cx, JSCallArgs &args)
     int location;
     double val;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 2, &location, &val)) {
         return false;
     }
@@ -219,7 +214,6 @@ bool JSCanvasGLProgram::uniformXiv(v8::Isolate *cx, JSCallArgs &args, int nb)
     int location;
     bool isarray;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::Object> array;
     if (!ConvertArgs(cx, args, 2, &location, &array)) {
         return false;
@@ -269,7 +263,6 @@ bool JSCanvasGLProgram::uniformXfv(v8::Isolate *cx, JSCallArgs &args, int nb)
     int location;
     bool isarray;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::Object> array;
     if (!ConvertArgs(cx, args, 2, &location, &array)) {
         return false;
@@ -354,16 +347,8 @@ bool JSCanvasGLProgram::JS_uniform4fv(v8::Isolate *cx, JSCallArgs &args)
 // }}}
 
 // {{{ Canvas2DContext
-void Canvas2DContext::JS_onerror()
-{
-    NIDIUM_LOG_2D_CALL();
-
-}
-
 void Canvas2DContext::JS_fillRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry)
 {
-    NIDIUM_LOG_2D_CALL();
-
     /* One radius is used for both axes */
     if (rx) {
         m_Skia->drawRect(x, y, width, height, *rx, ry.value_or(*rx), 0);
@@ -374,8 +359,6 @@ void Canvas2DContext::JS_fillRect(double x, double y, double width, double heigh
 
 void Canvas2DContext::JS_strokeRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry)
 {
-    NIDIUM_LOG_2D_CALL();
-
     if (rx) {
         m_Skia->drawRect(x, y, width, height, *rx, ry.value_or(*rx), 1);
     } else {
@@ -385,14 +368,11 @@ void Canvas2DContext::JS_strokeRect(double x, double y, double width, double hei
 
 void Canvas2DContext::JS_clearRect(double x, double y, double width, double height)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->clearRect(x, y, width, height);
 }
 
 bool Canvas2DContext::JS_breakText(v8::Isolate *cx, JSCallArgs &args)
 {
-
-    NIDIUM_LOG_2D_CALL();
 
 #define SET_PROP(where, name, val)                        \
     JSUtils::DefineProperty(cx, where, (const char *)name, val, \
@@ -453,7 +433,6 @@ bool Canvas2DContext::JS_fillText(v8::Isolate *cx, JSCallArgs &args)
 {
     double x, y, maxwidth;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::String> str;
     if (!ConvertArgs(cx, args, 3, &str, &x, &y, &maxwidth)) {
         return false;
@@ -479,7 +458,6 @@ bool Canvas2DContext::JS_strokeText(v8::Isolate *cx, JSCallArgs &args)
 {
     double x, y, maxwidth;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::String> str;
     if (!ConvertArgs(cx, args, 3, &str, &x, &y, &maxwidth)) {
         return false;
@@ -493,61 +471,47 @@ bool Canvas2DContext::JS_strokeText(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-void Canvas2DContext::JS_shadow()
-{
-    // m_Skia->setShadow();
-}
-
 void Canvas2DContext::JS_beginPath()
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->beginPath();
 }
 
 void Canvas2DContext::JS_moveTo(double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->moveTo(x, y);
 }
 
 void Canvas2DContext::JS_lineTo(double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->lineTo(x, y);
 }
 
 void Canvas2DContext::JS_fill()
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->fill();
 }
 
 void Canvas2DContext::JS_stroke()
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->stroke();
 }
 void Canvas2DContext::JS_closePath()
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->closePath();
 }
 
 void Canvas2DContext::JS_clip()
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->clip();
 }
 
 void Canvas2DContext::JS_rect(double x, double y, double width, double height)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->rect(x, y, width, height);
 }
 
 void Canvas2DContext::JS_roundRect(double x, double y, double width, double height, std::optional<double> radius)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->roundRect(x, y, width, height, radius.value_or(0));
 }
 
@@ -555,8 +519,6 @@ void Canvas2DContext::JS_boxShadow(v8::Isolate *cx, double x, double y, double w
                                    double offsetX, double offsetY, double blur, double spread,
                                    v8::Local<v8::String> color, std::optional<bool> inset)
 {
-    NIDIUM_LOG_2D_CALL();
-
     JSAutoByteString text(cx, color);
 
     if (!text.ptr()) {
@@ -570,8 +532,6 @@ void Canvas2DContext::JS_boxShadow(v8::Isolate *cx, double x, double y, double w
 void Canvas2DContext::JS_boxBorders(v8::Isolate *cx, double x, double y, double width, double height, double radius,
                                     v8::Local<v8::Object> widths, v8::Local<v8::Object> colors)
 {
-    NIDIUM_LOG_2D_CALL();
-
     double lines[4];
     uint32_t paints[4];
 
@@ -610,14 +570,11 @@ void Canvas2DContext::JS_boxBorders(v8::Isolate *cx, double x, double y, double 
 
 void Canvas2DContext::JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW)
 {
-    NIDIUM_LOG_2D_CALL();
-
     m_Skia->arc(x, y, radius, startAngle, endAngle, CCW.value_or(false));
 }
 
 void Canvas2DContext::JS_arcTo(double x1, double y1, double x2, double y2, double radius)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->arcTo(x1, y1, x2, y2, radius);
 }
 
@@ -628,32 +585,26 @@ void Canvas2DContext::JS_quadraticCurveTo(double cpx, double cpy, double x, doub
 
 void Canvas2DContext::JS_bezierCurveTo(double cpx, double cpy, double cpx2, double cpy2, double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->bezierCurveTo(cpx, cpy, cpx2, cpy2, x, y);
 }
 
 void Canvas2DContext::JS_rotate(double angle)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->rotate(angle);
 }
 
 void Canvas2DContext::JS_scale(double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->scale(x, y);
 }
 
 void Canvas2DContext::JS_translate(double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->translate(x, y);
 }
 
 void Canvas2DContext::JS_transform(double scalex, double skewx, double skewy, double scaley, double translatex, double translatey, std::optional<double> rotate)
 {
-    NIDIUM_LOG_2D_CALL();
-
     m_Skia->transform(scalex, skewx, skewy, scaley, translatex, translatey, 0);
 
     if (rotate) {
@@ -663,14 +614,11 @@ void Canvas2DContext::JS_transform(double scalex, double skewx, double skewy, do
 
 void Canvas2DContext::JS_iTransform(double scalex, double skewx, double skewy, double scaley, double translatex, double translatey)
 {
-    NIDIUM_LOG_2D_CALL();
     m_Skia->itransform(scalex, skewx, skewy, scaley, translatex, translatey);
 }
 
 void Canvas2DContext::JS_setTransform(double scalex, double skewx, double skewy, double scaley, double translatex, double translatey)
 {
-    NIDIUM_LOG_2D_CALL();
-
     /* The context of a canvas that lost it has no canvas */
     float coating = m_Handler ? m_Handler->p_Coating : 0;
 
@@ -681,7 +629,6 @@ void Canvas2DContext::JS_setTransform(double scalex, double skewx, double skewy,
 
 void Canvas2DContext::JS_save()
 {
-    NIDIUM_LOG_2D_CALL();
     /*
         TODO: limit? (avoid while(1) ctx.save())
     */
@@ -691,14 +638,12 @@ void Canvas2DContext::JS_save()
 
 void Canvas2DContext::JS_restore()
 {
-    NIDIUM_LOG_2D_CALL();
     this->popState();
     m_Skia->restore();
 }
 
 bool Canvas2DContext::JS_createLinearGradient(v8::Isolate *cx, JSCallArgs &args)
 {
-    NIDIUM_LOG_2D_CALL();
     double x1, y1, x2, y2;
 
     if (!ConvertArgs(cx, args, 4, &x1, &y1, &x2, &y2)) {
@@ -718,7 +663,6 @@ bool Canvas2DContext::JS_getImageData(v8::Isolate *cx, JSCallArgs &args)
     int left, top, width, height;
     uint8_t *data;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 4, &left, &top, &width, &height)) {
         return false;
     }
@@ -770,7 +714,6 @@ bool Canvas2DContext::JS_putImageData(v8::Isolate *cx, JSCallArgs &args)
     uint8_t *pixels;
     int32_t w, h;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::Object> dataObject;
     if (!ConvertArgs(cx, args, 3, &dataObject, &x, &y)) {
         return false;
@@ -815,7 +758,6 @@ bool Canvas2DContext::JS_createImageData(v8::Isolate *cx, JSCallArgs &args)
 {
     uint32_t x, y;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 2, &x, &y)) {
         return false;
     }
@@ -859,8 +801,6 @@ bool Canvas2DContext::JS_createImageData(v8::Isolate *cx, JSCallArgs &args)
 
 bool Canvas2DContext::JS_createPattern(v8::Isolate *cx, JSCallArgs &args)
 {
-    NIDIUM_LOG_2D_CALL();
-
     v8::Local<v8::Object> jsimage;
     v8::Local<v8::String> mode;
     if (!ConvertArgs(cx, args, 2, &jsimage, &mode)) {
@@ -905,7 +845,6 @@ bool Canvas2DContext::JS_createRadialGradient(v8::Isolate *cx, JSCallArgs &args)
 {
     double x1, y1, x2, y2, r1, r2;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 6, &x1, &y1, &r1, &x2, &y2, &r2)) {
         return false;
     }
@@ -927,7 +866,6 @@ bool Canvas2DContext::JS_drawImage(v8::Isolate *cx, JSCallArgs &args)
     double ratio  = 1;
     int need_free = 0;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::Object> jsimage;
     if (args.length() == 9) {
         if (!ConvertArgs(cx, args, 9, &jsimage, &sx, &sy, &swidth, &sheight, &x, &y, &width, &height)) {
@@ -998,7 +936,6 @@ bool Canvas2DContext::JS_measureText(v8::Isolate *cx, JSCallArgs &args)
     JSUtils::DefineProperty(cx, obj, name, val, \
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY)
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 1, &text)) {
         return false;
     }
@@ -1018,8 +955,6 @@ bool Canvas2DContext::JS_measureText(v8::Isolate *cx, JSCallArgs &args)
 
 bool Canvas2DContext::JS_isPointInPath(double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
-
     return m_Skia->SkPathContainsPoint(x, y);
 }
 
@@ -1032,7 +967,6 @@ bool Canvas2DContext::JS_getPathBounds(v8::Isolate *cx, JSCallArgs &args)
     double left = 0, right = 0, top = 0, bottom = 0;
     v8::Local<v8::Object> obj = JSUtils::NewObject(cx);
 
-    NIDIUM_LOG_2D_CALL();
     m_Skia->getPathBounds(&left, &right, &top, &bottom);
     v8::Local<v8::Value> leftVal = v8::Number::New(cx, left);
     v8::Local<v8::Value> rightVal = v8::Number::New(cx, right);
@@ -1050,13 +984,11 @@ bool Canvas2DContext::JS_getPathBounds(v8::Isolate *cx, JSCallArgs &args)
 
 void Canvas2DContext::JS_detachFragmentShader()
 {
-    NIDIUM_LOG_2D_CALL();
-    this->detachShader();
+    /* Nothing : a canvas keeps its shader */
 }
 
 void Canvas2DContext::JS_setVertexOffset(uint32_t vertex, double x, double y)
 {
-    NIDIUM_LOG_2D_CALL();
     this->setVertexDeformation(vertex, x, y);
 }
 
@@ -1064,7 +996,6 @@ bool Canvas2DContext::JS_attachFragmentShader(v8::Isolate *cx, JSCallArgs &args)
 {
     uint32_t program;
 
-    NIDIUM_LOG_2D_CALL();
     v8::Local<v8::String> glsl;
     if (!ConvertArgs(cx, args, 1, &glsl)) {
         return false;
@@ -1341,9 +1272,7 @@ v8::Local<v8::Object> Canvas2DContext::JS_getLineDash(v8::Isolate *cx)
     std::vector<v8::Local<v8::Value>> items;
 
     for (SkScalar value : dash) {
-        items.push_back(v8::Number::New(cx, SkScalarToDouble(value))); if (false) {
-            return {};
-        }
+        items.push_back(v8::Number::New(cx, SkScalarToDouble(value)));
     }
 
     return JSUtils::NewArray(cx, items);
@@ -1779,13 +1708,6 @@ static const char *getCoopFragmentShader()
         "#define gl_FragCoord _nm_gl_FragCoord\n";
 }
 
-uint32_t Canvas2DContext::compileCoopFragmentShader(const char *glslversion)
-{
-    const char *shader = getCoopFragmentShader();
-
-    return this->CompileShader(&shader, 1, GL_FRAGMENT_SHADER);
-}
-
 void Canvas2DContext::drawTexture(uint32_t textureID, bool border)
 {
 #ifndef NIDIUM_METAL
@@ -1943,10 +1865,6 @@ uint32_t Canvas2DContext::attachShader(const char *string)
     return program;
 }
 
-void Canvas2DContext::detachShader()
-{
-}
-
 void Canvas2DContext::setVertexDeformation(uint32_t vertex, float x, float y)
 {
 #ifdef NIDIUM_METAL
@@ -2023,7 +1941,7 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
                                  int height,
                                  UIInterface *ui,
                                  bool ownSurface)
-    : CanvasContext(handler), m_SetterDisabled(false), m_CurrentState(NULL)
+    : CanvasContext(handler), m_CurrentState(NULL)
 {
     m_Mode = CONTEXT_2D;
 
@@ -2056,7 +1974,7 @@ Canvas2DContext::Canvas2DContext(CanvasHandler *handler,
 
 Canvas2DContext::Canvas2DContext(
     CanvasHandler *handler, int width, int height, UIInterface *ui, bool isGL)
-    : CanvasContext(handler), m_SetterDisabled(false)
+    : CanvasContext(handler)
 {
     m_Mode = CONTEXT_2D;
 
@@ -2078,10 +1996,6 @@ Canvas2DContext::Canvas2DContext(
 
     m_Skia->set2dContext(this);
 
-    assert(m_Skia != nullptr);
-    if (m_Skia == nullptr) {
-        nlogf("ERROR");
-    }
     /* Vertex buffers were unbound by parent constructor */
     m_Skia->resetGrBackendContext();
 
@@ -2130,7 +2044,6 @@ bool JSGradient::JS_addColorStop(v8::Isolate *cx, JSCallArgs &args)
     v8::Local<v8::String> color;
     double position;
 
-    NIDIUM_LOG_2D_CALL();
     if (!ConvertArgs(cx, args, 2, &position, &color)) {
         return false;
     }
@@ -2181,8 +2094,6 @@ JSFunctionSpec *Canvas2DContext::ListMethods()
 {
     static JSFunctionSpec funcs[] = {
         CLASSMAPPER_FN(Canvas2DContext, breakText, 2),
-        CLASSMAPPER_FN_TYPED(Canvas2DContext, shadow),
-        CLASSMAPPER_FN_TYPED(Canvas2DContext, onerror),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, fillRect),
         CLASSMAPPER_FN(Canvas2DContext, fillText, 3),
         CLASSMAPPER_FN_TYPED(Canvas2DContext, drawParagraph),

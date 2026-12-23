@@ -1,4 +1,4 @@
-//! The same thing for C : what the binding of nidium loads (libnidium_stylo.dylib).
+//! The same thing for C : what nidium calls (src/Binding/StyloLibrary.h).
 
 use std::ffi::c_void;
 
@@ -98,16 +98,8 @@ pub unsafe extern "C" fn nstylo_longhands(out: *mut u8, capacity: usize) -> usiz
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nstylo_create(
-    pointer: *mut c_void,
-    name: *const u8,
-    name_length: usize,
-    id: *const u8,
-    id_length: usize,
-    classes: *const u8,
-    classes_length: usize,
-) -> u32 {
-    unsafe { doc(pointer).create(text(name, name_length), text(id, id_length), text(classes, classes_length)) }
+pub unsafe extern "C" fn nstylo_create(pointer: *mut c_void, name: *const u8, name_length: usize) -> u32 {
+    unsafe { doc(pointer).create(text(name, name_length)) }
 }
 
 #[unsafe(no_mangle)]
@@ -123,11 +115,6 @@ pub unsafe extern "C" fn nstylo_remove(pointer: *mut c_void, node: u32) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_release(pointer: *mut c_void, node: u32) {
     unsafe { doc(pointer).release(node) };
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nstylo_parent(pointer: *mut c_void, node: u32) -> u32 {
-    unsafe { doc(pointer).parent(node) }
 }
 
 #[unsafe(no_mangle)]

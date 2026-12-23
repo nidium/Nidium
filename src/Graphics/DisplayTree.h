@@ -348,11 +348,6 @@ public:
     void setCanvas(CanvasHandler *canvas);
     void canvasIsGone();
 
-    bool isForeign() const
-    {
-        return m_Foreign;
-    }
-
     /*
         The size of what a replaced element shows (an image, a control), for the sides its style doesn't
         size. |ratio| : it keeps its proportions when one side is given.
@@ -661,7 +656,7 @@ public:
     /* The names of the longhands of CSS, one per line */
     static std::string Longhands();
     /* An element named |name| is styled by this tree from now on */
-    bool adopt(DisplayNode *node, const std::string &name);
+    void adopt(DisplayNode *node, const std::string &name);
 
     bool styles() const
     {
@@ -854,7 +849,7 @@ private:
 
     struct Styler;
 
-    bool useStyles();
+    void useStyles();
     void syncViewport();
     /* Styles what changed, and gives each element that has another style its DisplayStyle. False when nothing was styled. */
     bool styleFlush();

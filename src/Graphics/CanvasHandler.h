@@ -265,12 +265,9 @@ public:
         LOADED_EVENT,
         CHANGE_EVENT,
         MOUSE_EVENT,
-        TOUCH_EVENT,
-        DRAG_EVENT,
         SCROLL_EVENT,
         PAINT_EVENT,
         MOUNT_EVENT,
-        UNMOUNT_EVENT,
         CONTEXTLOST_EVENT,
         /* WEBGL_lose_context : the events of WebGL, see WebGLContext::loseContext() */
         WEBGLCONTEXTLOST_EVENT,
@@ -331,11 +328,6 @@ public:
     CanvasContext *getContext() const
     {
         return m_Context;
-    }
-
-    double getZoom() const
-    {
-        return m_Zoom;
     }
 
     inline float getPropLeftAbsolute()
@@ -433,14 +425,6 @@ public:
         return YGNodeLayoutGetLeft(m_YogaRef);
     }
 
-    inline float getComputedRight() const {
-        return YGNodeLayoutGetRight(m_YogaRef);
-    }
-
-    inline float getComputedBottom() const {
-        return YGNodeLayoutGetBottom(m_YogaRef);
-    }
-
     inline float getComputedWidth() const {
         return YGNodeLayoutGetWidth(m_YogaRef);
     }
@@ -522,16 +506,6 @@ public:
 
     void setId(const char *str);
 
-    double getScaleX() const
-    {
-        return m_ScaleX;
-    }
-
-    double getScaleY() const
-    {
-        return m_ScaleY;
-    }
-
     uint64_t getIdentifier(char **str = NULL)
     {
         if (str != NULL) {
@@ -564,7 +538,6 @@ public:
     virtual ~CanvasHandler();
 
 
-    void unrootHierarchy();
 
     void setContext(CanvasContext *context);
     /* The canvas has no context anymore, and the context no canvas */
@@ -845,7 +818,6 @@ public:
     {
         return m_Prev;
     }
-    bool containsPoint(float x, float y);
     void layerize(LayerizeContext &layerContext,
         std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
 
@@ -856,7 +828,7 @@ public:
     CanvasHandler *m_Prev;
     CanvasHandler *m_Last;
 
-    bool _handleEvent(Frontend::InputEvent *ev);
+    void handleEvent(Frontend::InputEvent *ev);
 
     uint32_t m_Flags;
 
@@ -878,7 +850,6 @@ private:
     void paint();
     void contextLost();
 
-    void onTouch(Frontend::InputEvent *ev, Core::Args &args, CanvasHandler *handler);
     void onInputEvent(Frontend::InputEvent *ev);
     void onDrag(Frontend::InputEvent *ev, CanvasHandler *target, bool end = false);
     void onDrop(Frontend::InputEvent *ev, CanvasHandler *droped);

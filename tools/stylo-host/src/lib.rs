@@ -1070,19 +1070,18 @@ fn struct_bit(name: &str) -> u32 {
         | "background-position-y" | "background-repeat" | "background-origin" | "background-clip" => 0,
         name if name.starts_with("border-") => 1,
         "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" | "line-clamp" => 2,
-        "opacity" | "box-shadow" | "filter" | "backdrop-filter" => 5,
+        "opacity" | "box-shadow" | "backdrop-filter" => 5,
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,
         "color" | "white-space-collapse" | "text-wrap-mode" | "letter-spacing" | "word-spacing" | "text-shadow"
         | "text-align" | "text-transform" => 10,
-        "cursor" => 11,
         name if name.starts_with("margin-") => 13,
         name if name.starts_with("outline-") => 14,
         name if name.starts_with("padding-") => 15,
         "box-sizing" | "flex-direction" | "flex-wrap" | "justify-content" | "align-items" | "align-content"
         | "align-self" | "row-gap" | "column-gap" | "width" | "height" | "min-width" | "min-height" | "max-width"
         | "max-height" | "aspect-ratio" | "top" | "right" | "bottom" | "left" | "flex-grow" | "flex-shrink"
-        | "flex-basis" | "object-fit" | "object-position" | "z-index" => 16,
+        | "flex-basis" | "object-fit" | "object-position" => 16,
         "text-decoration-line" | "text-decoration-style" | "text-decoration-color" | "text-overflow" => 19,
         _ => 31,
     };
@@ -1209,7 +1208,6 @@ fn prefs() {
         style_config::set_pref!("layout.css.nth-child-of.enabled", true);
         style_config::set_pref!("layout.css.first-line.enabled", true);
         style_config::set_pref!("layout.css.flexbox-balance.enabled", true);
-        style_config::set_pref!("layout.css.backdrop-filter.enabled", true);
         style_config::set_pref!("layout.css.background-clip.text.enabled", true);
         style_config::set_pref!("layout.css.webkit-text-fill-color.enabled", true);
         style_config::set_pref!("layout.css.columns.enabled", true);
@@ -1714,7 +1712,7 @@ impl Doc {
     // }}}
 
     // {{{ The tree
-    pub fn create(&mut self, name: &str, id: &str, classes: &str) -> u32 {
+    pub fn create(&mut self, name: &str) -> u32 {
         let pointer: *const Doc = self;
         let index = match self.unused.pop() {
             Some(index) => {
@@ -1726,13 +1724,6 @@ impl Doc {
                 self.nodes.len() as u32 - 1
             },
         };
-        let node = &mut self.nodes[index as usize];
-
-        if !id.is_empty() {
-            node.id = Some(Atom::from(id));
-        }
-
-        node.classes = classes.split_ascii_whitespace().map(Atom::from).collect();
 
         index
     }
@@ -2018,18 +2009,6 @@ impl Doc {
         node.free = true;
         node.element = false;
         self.unused.push(index);
-    }
-
-    pub fn parent(&self, index: u32) -> u32 {
-        self.nodes[index as usize].parent
-    }
-
-    pub fn first_child(&self, index: u32) -> u32 {
-        self.nodes[index as usize].first
-    }
-
-    pub fn next_sibling(&self, index: u32) -> u32 {
-        self.nodes[index as usize].next
     }
     // }}}
 
@@ -2498,15 +2477,8 @@ impl Doc {
             .and_then(|data| data.styles.get_primary().map(|style| &**style as *const ComputedValues as usize))
             .unwrap_or(0)
     }
-
-    pub fn count(&self) -> usize {
-        self.nodes.len() - self.unused.len() - 1
-    }
 }
 // }}}
-
-#[allow(dead_code)]
-fn unused(_: LonghandId) {}
 
 #[cfg(test)]
 mod tests {
@@ -2522,9 +2494,18 @@ mod tests {
         doc
     }
 
+    /// An element without a namespace
+    fn named(doc: &mut Doc, name: &str, classes: &str) -> u32 {
+        let index = doc.create(name);
+
+        doc.set_classes(index, classes);
+
+        index
+    }
+
     /// An element of HTML
     fn add(doc: &mut Doc, parent: u32, name: &str, classes: &str) -> u32 {
-        let index = doc.create(name, "", classes);
+        let index = named(doc, name, classes);
 
         doc.set_namespace(index, "http://www.w3.org/1999/xhtml");
 
@@ -2844,7 +2825,7 @@ mod tests {
 
     /// An element without namespace : its name is the one it was given
     fn plain(doc: &mut Doc, parent: u32, name: &str) -> u32 {
-        let index = doc.create(name, "", "");
+        let index = doc.create(name);
 
         doc.insert(parent, index, NONE);
 
@@ -3003,10 +2984,10 @@ mod tests {
     #[test]
     fn imports() {
         let mut doc = Doc::new(800.0, 600.0, 1.0);
-        let root = doc.create("html", "", "");
-        let a = doc.create("div", "", "imported");
-        let b = doc.create("div", "", "deeper");
-        let c = doc.create("div", "", "missing");
+        let root = doc.create("html");
+        let a = named(&mut doc, "div", "imported");
+        let b = named(&mut doc, "div", "deeper");
+        let c = named(&mut doc, "div", "missing");
 
         doc.insert(0, root, NONE);
         doc.insert(root, a, NONE);
@@ -3031,8 +3012,8 @@ mod tests {
     #[test]
     fn sheets_by_number() {
         let mut doc = Doc::new(800.0, 600.0, 1.0);
-        let root = doc.create("html", "", "");
-        let a = doc.create("div", "", "a");
+        let root = doc.create("html");
+        let a = named(&mut doc, "div", "a");
 
         doc.insert(0, root, NONE);
         doc.insert(root, a, NONE);

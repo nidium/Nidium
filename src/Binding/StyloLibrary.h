@@ -11,15 +11,9 @@
 
 /*
     Stylo, the style engine of Servo and Firefox, behind the C interface of its host
-    (tools/stylo-host, see its capi.rs). The host is linked in the frontend (not in the server, which has
-    no library), and another build of it can be loaded instead from the path NIDIUM_STYLO_LIB gives.
-*/
+    (tools/stylo-host, see its capi.rs), which is linked in the frontend.
 
-namespace Nidium {
-namespace Binding {
-
-/*
-    The functions of the host : X(member of StyloLibrary, symbol, result, parameters).
+    The functions of the host : X(name in Binding::Stylo, symbol, result, parameters).
 
     computedPseudo   as computed, for a pseudo-element of the element : its name without colons
                      ("before"), then the property
@@ -56,12 +50,10 @@ namespace Binding {
     X(supports, nstylo_supports, int32_t, (const char *, size_t))                                          \
     X(declared, nstylo_declared, size_t, (const char *, size_t, const char *, size_t, char *, size_t))     \
     X(longhands, nstylo_longhands, size_t, (char *, size_t))                                               \
-    X(createNode, nstylo_create, uint32_t,                                                                 \
-      (void *, const char *, size_t, const char *, size_t, const char *, size_t))                          \
+    X(createNode, nstylo_create, uint32_t, (void *, const char *, size_t))                                 \
     X(insert, nstylo_insert, void, (void *, uint32_t, uint32_t, uint32_t))                                 \
     X(remove, nstylo_remove, void, (void *, uint32_t))                                                     \
     X(release, nstylo_release, void, (void *, uint32_t))                                                   \
-    X(parent, nstylo_parent, uint32_t, (void *, uint32_t))                                                 \
     X(setClasses, nstylo_set_classes, void, (void *, uint32_t, const char *, size_t))                      \
     X(setId, nstylo_set_id, void, (void *, uint32_t, const char *, size_t))                                \
     X(setAttribute, nstylo_set_attribute, void,                                                            \
@@ -88,16 +80,21 @@ namespace Binding {
     X(closest, nstylo_closest, int32_t, (void *, uint32_t, const char *, size_t, uint32_t *))              \
     X(query, nstylo_query, const uint32_t *, (void *, uint32_t, const char *, size_t, bool, size_t *))
 
-struct StyloLibrary
-{
-#define NIDIUM_STYLO_MEMBER(member, symbol, result, parameters) result(*member) parameters;
-    NIDIUM_STYLO_FUNCTIONS(NIDIUM_STYLO_MEMBER)
-#undef NIDIUM_STYLO_MEMBER
-};
+extern "C" {
+#define NIDIUM_STYLO_DECLARE(name, symbol, result, parameters) result symbol parameters;
+NIDIUM_STYLO_FUNCTIONS(NIDIUM_STYLO_DECLARE)
+#undef NIDIUM_STYLO_DECLARE
+}
 
-/* Made once : null when there is no library, or when the one NIDIUM_STYLO_LIB names isn't the one this was written for */
-const StyloLibrary *LoadStyloLibrary();
+namespace Nidium {
+namespace Binding {
+namespace Stylo {
 
+#define NIDIUM_STYLO_NAME(name, symbol, result, parameters) inline constexpr auto name = symbol;
+NIDIUM_STYLO_FUNCTIONS(NIDIUM_STYLO_NAME)
+#undef NIDIUM_STYLO_NAME
+
+} // namespace Stylo
 } // namespace Binding
 } // namespace Nidium
 

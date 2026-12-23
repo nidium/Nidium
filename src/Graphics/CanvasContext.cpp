@@ -556,18 +556,6 @@ bool CanvasContext::validateCurrentFBO()
 /*
     TODO: implement
 */
-CanvasContext *CanvasContext::Create(ContextType type)
-{
-    switch (type) {
-        case ContextType_kWebGL:
-            return NULL;
-        case ContextType_kSkia2D:
-            return NULL;
-        default:
-            ndm_logf(NDM_LOG_ERROR, "CanvasContext", "Invalid CanvasContext requested");
-            return NULL;
-    }
-}
 
 } // namespace Graphics
 } // namespace Nidium

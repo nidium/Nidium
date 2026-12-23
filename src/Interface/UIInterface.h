@@ -565,8 +565,6 @@ public:
     {
         return 0;
     }
-    virtual int useOffScreenRendering(bool val);
-    virtual void toggleOfflineBuffer(bool val);
     virtual void enableSysTray(){};
     virtual void disableSysTray(){};
 
@@ -652,12 +650,6 @@ public:
     /* The pixels of the window, and their size. Null when it can't be read. They are the ones of the interface */
     uint8_t *readScreenPixel(int *readWidth, int *readHeight);
 
-    void initPBOs();
-
-    bool hasPixelBuffer() const
-    {
-        return m_ReadPixelInBuffer;
-    }
 
     NativeGLContext getGLContext()
     {
@@ -674,16 +666,6 @@ public:
     void present();
     /* Show the one that couldn't be (WindowRenderer::presentPending()), if any */
     void presentPending();
-
-    int getFBO() const
-    {
-        return m_FBO;
-    }
-
-    uint8_t *getFrameBufferData()
-    {
-        return m_FrameBuffer;
-    }
 
     bool isWindowHidden() const
     {
@@ -779,8 +761,6 @@ protected:
     int m_Turn = 0;
     char *m_FilePath;
     bool m_Initialized;
-    bool m_IsOffscreen;
-    bool m_ReadPixelInBuffer;
     bool m_Hidden;
 
     /* Events, then a frame if needed. |frameTime| : 0 if it's not known */
@@ -827,20 +807,8 @@ protected:
     /* Time of the last tick handled by the loop */
     uint64_t m_LastDisplayTick = 0;
     bool m_DisplayPaced        = false;
-    int m_FBO;
-    uint8_t *m_FrameBuffer;
     bool m_PendingRefresh = false;
     int m_KeyModifiers    = 0;
-
-#define NUM_PBOS 1
-
-    struct
-    {
-        uint32_t pbo[NUM_PBOS];
-        int vram2sys;
-        int gpu2vram;
-    } m_PBOs;
-
 
     UIConsole *m_Console;
     NativeGLContext m_MainGLCtx;
@@ -869,8 +837,8 @@ protected:
     bool m_DisplayIdle = false;
     /* The last tick() ran a frame */
     bool m_TickRanFrame = false;
-    /* Size of m_FrameBuffer, in bytes */
-    size_t m_FrameBufferSize = 0;
+    /* What readScreenPixel() gives, kept until the next time */
+    std::vector<uint8_t> m_ScreenPixels;
     SystemMenu m_SystemMenu;
 
     bool m_CursorNeedsUpdate = false;

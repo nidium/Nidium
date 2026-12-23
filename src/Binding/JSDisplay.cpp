@@ -1196,11 +1196,6 @@ bool JSDisplayTree::JS_addSheet(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    if (!number) {
-        JSUtils::ReportError(cx, "DisplayTree: no style engine");
-        return false;
-    }
-
     args.rval().setNumber(number);
 
     return true;
@@ -1335,10 +1330,7 @@ bool JSDisplayTree::JS_createElement(v8::Isolate *cx, JSCallArgs &args)
     /* Once the node has its object : what it refers to isn't traced before, and making the object can move it */
     node->m_Data = args.get(1);
 
-    if (!m_Tree->adopt(&node->m_Node, name)) {
-        JSUtils::ReportError(cx, "DisplayTree: no style engine");
-        return false;
-    }
+    m_Tree->adopt(&node->m_Node, name);
 
     /* Its namespace, when it has one : an element has none otherwise, and its name is the one that was given */
     if (args.get(2)->IsString()) {

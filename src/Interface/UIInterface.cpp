@@ -47,7 +47,6 @@ using Nidium::Frontend::Context;
 using Nidium::Frontend::NML;
 using Nidium::Frontend::InputEvent;
 using Nidium::Frontend::InputHandler;
-using Nidium::Frontend::InputTouch;
 
 namespace Nidium {
 namespace Interface {
@@ -58,8 +57,7 @@ extern UIInterface *__NidiumUI;
 UIInterface::UIInterface()
     : m_CurrentCursor(UIInterface::ARROW), m_NidiumCtx(NULL), m_Nml(NULL),
       m_Gnet(APE_init()), m_Width(0), m_Height(0), m_FilePath(NULL),
-      m_Initialized(false), m_IsOffscreen(false), m_ReadPixelInBuffer(false),
-      m_Hidden(false), m_FBO(0), m_FrameBuffer(NULL), m_Console(NULL),
+      m_Initialized(false), m_Hidden(false), m_Console(NULL),
       m_MainGLCtx(NULL), m_SystemMenu(this)
 {
     this->setSignalHandler();
@@ -624,20 +622,7 @@ void UIInterface::tick(uint64_t frameTime)
         FrameTrace::Count(FrameTrace::Drawn);
     }
 
-#ifndef NIDIUM_WINDOW_RENDERER
-    if (uii->getFBO() != 0 && uii->m_NidiumCtx) {
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-
-        glReadPixels(0, 0, uii->getWidth(), uii->getHeight(), GL_RGBA,
-                     GL_UNSIGNED_BYTE, uii->getFrameBufferData());
-        uint8_t *pdata = uii->getFrameBufferData();
-
-        uii->m_NidiumCtx->rendered(pdata, uii->getWidth(), uii->getHeight());
-    } else
-#endif
-    {
-        uii->present();
-    }
+    uii->present();
 
     ttfps++;
 }
@@ -916,53 +901,6 @@ const char *UIInterface::getWindowTitle() const
     return "";
 }
 
-void UIInterface::toggleOfflineBuffer(bool val)
-{
-#if !defined(NIDIUM_OPENGLES) && !defined(NIDIUM_WINDOW_RENDERER)
-    if (val && !m_ReadPixelInBuffer) {
-        this->initPBOs();
-    } else if (!val && m_ReadPixelInBuffer) {
-
-        glDeleteBuffers(NUM_PBOS, m_PBOs.pbo);
-        free(m_FrameBuffer);
-        m_FrameBuffer     = nullptr;
-        m_FrameBufferSize = 0;
-    }
-    m_ReadPixelInBuffer = val;
-#endif
-}
-
-void UIInterface::initPBOs()
-{
-    if (m_ReadPixelInBuffer) {
-        return;
-    }
-
-#ifdef NIDIUM_WINDOW_RENDERER
-    return;
-#endif
-
-    /* The size readScreenPixel() reads */
-    float pixelRatio = SystemInterface::GetInstance()->backingStorePixelRatio();
-    int width = m_Width * pixelRatio;
-    int height = m_Height * pixelRatio;
-    uint32_t screenPixelSize = static_cast<uint32_t>(width) * height * 4;
-
-    glGenBuffers(NUM_PBOS, m_PBOs.pbo);
-    for (int i = 0; i < NUM_PBOS; i++) {
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, m_PBOs.pbo[i]);
-        glBufferData(GL_PIXEL_PACK_BUFFER, screenPixelSize, 0, GL_DYNAMIC_READ);
-    }
-
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-
-    m_PBOs.vram2sys = 0;
-    m_PBOs.gpu2vram = NUM_PBOS - 1;
-
-    m_FrameBuffer     = static_cast<uint8_t *>(malloc(screenPixelSize));
-    m_FrameBufferSize = m_FrameBuffer ? screenPixelSize : 0;
-}
-
 uint8_t *UIInterface::readScreenPixel(int *readWidth, int *readHeight)
 {
     /*
@@ -978,109 +916,28 @@ uint8_t *UIInterface::readScreenPixel(int *readWidth, int *readHeight)
     *readWidth  = width;
     *readHeight = height;
 
+    m_ScreenPixels.resize(static_cast<size_t>(width) * height * 4);
+
 #ifdef NIDIUM_WINDOW_RENDERER
     /* The last image of the window is kept by the renderer */
-    size_t size = static_cast<size_t>(width) * height * 4;
-
-    if (size != m_FrameBufferSize) {
-        free(m_FrameBuffer);
-        m_FrameBuffer     = static_cast<uint8_t *>(calloc(1, size));
-        m_FrameBufferSize = m_FrameBuffer ? size : 0;
-    }
-
-    if (!m_FrameBuffer || !m_Renderer
-        || !m_Renderer->readPixels(Graphics::SkiaContext::GetGrContext(),
-                                   m_FrameBuffer, width, height)) {
+    if (!m_Renderer
+        || !m_Renderer->readPixels(Graphics::SkiaContext::GetGrContext(), m_ScreenPixels.data(), width, height)) {
         ndm_log(NDM_LOG_ERROR, "UIInterface", "Failed to read the window");
         return NULL;
     }
-
-    return m_FrameBuffer;
 #else
-    if (m_ReadPixelInBuffer && m_FrameBufferSize != static_cast<size_t>(width) * height * 4) {
-        /* The buffers have the size the window had : it was resized since */
-        this->toggleOfflineBuffer(false);
+    const size_t row = static_cast<size_t>(width) * 4;
+    uint8_t *pixels  = m_ScreenPixels.data();
+
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+    /* The first row OpenGL gives is the one at the bottom */
+    for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
+        std::swap_ranges(pixels + top * row, pixels + (top + 1) * row, pixels + bottom * row);
     }
-
-    if (!m_ReadPixelInBuffer) {
-        this->toggleOfflineBuffer(true);
-    }
-
-    if (!m_FrameBuffer) {
-        return NULL;
-    }
-
-    glReadBuffer(GL_COLOR_ATTACHMENT0);
-
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_PBOs.pbo[m_PBOs.gpu2vram]);
-
-    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, 0);
-
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_PBOs.pbo[m_PBOs.vram2sys]);
-    uint8_t *ret = (uint8_t *)glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY);
-    if (!ret) {
-        uint32_t err = glGetError();
-        ndm_logf(NDM_LOG_ERROR, "UIInterface", "Failed to map buffer: Error %d", err);
-        return NULL;
-    }
-
-    /* Flip Y pixels (row by row) */
-    for (uint32_t i = 0; i < height; i++) {
-        memcpy(m_FrameBuffer + i * width * 4,
-                &ret[(height - i - 1) * width * 4],
-                width * 4);
-    }
-
-    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-
-    int temp = m_PBOs.pbo[0];
-    for (int i = 1; i < NUM_PBOS; i++)
-        m_PBOs.pbo[i - 1]    = m_PBOs.pbo[i];
-    m_PBOs.pbo[NUM_PBOS - 1] = temp;
-
-    return m_FrameBuffer;
 #endif
-}
 
-int UIInterface::useOffScreenRendering(bool val)
-{
-#ifdef NIDIUM_WINDOW_RENDERER
-    /* Nothing uses it */
-    return 0;
-#endif
-    if (!val && m_IsOffscreen) {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        m_IsOffscreen = false;
-        m_FBO = 0;
-        free(m_FrameBuffer);
-        m_FrameBuffer = NULL;
-        // TODO : delete fbo & renderbuffer
-        return 0;
-    }
-
-    if (val && !m_IsOffscreen) {
-        GLuint fbo, render_buf;
-        glGenFramebuffers(1, &fbo);
-        glGenRenderbuffers(1, &render_buf);
-
-        glBindRenderbuffer(GL_RENDERBUFFER, render_buf);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA4, m_Width, m_Height);
-
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-        glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                  GL_RENDERBUFFER, render_buf);
-
-        m_FBO = fbo;
-
-        m_FrameBuffer = (uint8_t *)malloc(m_Width * m_Height * 4);
-
-        this->hideWindow();
-
-        return fbo;
-    }
-
-    return 0;
+    return m_ScreenPixels.data();
 }
 
 void UIInterface::refreshApplication(bool clearConsole)

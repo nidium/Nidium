@@ -91,10 +91,6 @@ public:
         m_LastMarkedFrame = frame;
     }
 
-    uint64_t getMark() {
-        return m_LastMarkedFrame;
-    }
-
     void attachToSkiaContext(SkiaContext *sc) {
         m_CurrentSkiaContext = sc;
     }

@@ -38,7 +38,6 @@ public:
     /*
         Create from a copy of pixels (not premultiplied)
     */
-    static Image *CreateFromRGBA(const void *data, int width, int height);
 
     /*  
         Create from a surface

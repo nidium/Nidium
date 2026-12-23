@@ -127,7 +127,6 @@ public:
 
     NIDIUM_DECL_JSTRACER();
 
-    bool m_SetterDisabled;
 
     void markFrame(uint64_t frame) override;
     void clear(uint32_t color = 0x00000000) override;
@@ -152,7 +151,6 @@ public:
         return this->hasOwnGLState();
 #endif
     }
-    void detachShader();
 
     void setVertexDeformation(uint32_t vertex, float x, float y);
 
@@ -222,8 +220,6 @@ public:
     virtual ~Canvas2DContext();
 protected:
     NIDIUM_DECL_JSCALL(breakText);
-    void JS_shadow();
-    void JS_onerror();
     void JS_fillRect(double x, double y, double width, double height, std::optional<double> rx, std::optional<double> ry);
     NIDIUM_DECL_JSCALL(fillText);
     void JS_drawParagraph(class JSParagraph &paragraph, double x, double y);
@@ -305,11 +301,8 @@ private:
     bool useShaderLayer();
 #endif
     Canvas2DContextState *m_CurrentState = nullptr;
-    bool m_CanBeRecycled = true;
 
     void contextIsGone();
-    void initCopyTex();
-    uint32_t compileCoopFragmentShader(const char *glslversion);
 };
 // }}}
 

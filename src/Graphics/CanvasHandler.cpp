@@ -22,7 +22,6 @@
 using Nidium::Core::Args;
 using Nidium::Frontend::Context;
 using Nidium::Frontend::InputEvent;
-using Nidium::Frontend::InputTouch;
 using Nidium::Frontend::InputHandler;
 using Nidium::Graphics::CanvasHandler;
 using Nidium::Binding::Canvas2DContext;
@@ -613,10 +612,6 @@ void CanvasHandler::removeFromParent(bool willBeAdopted)
     m_Next   = NULL;
     m_Prev   = NULL;
 
-    /*
-    Args arg;
-    this->fireEventSync<CanvasHandler>(UNMOUNT_EVENT, arg);
-    */
 }
 
 /*
@@ -652,42 +647,12 @@ void CanvasHandler::dispatchMouseEvents(LayerizeContext &layerContext)
         }
     }
 
-    /*
-        |evlist| is the list of event regarding |this| canvas.
-    */
-    ape_pool_list_t *evlist = NULL;
-
-    /*
-        Loop through all new events
-    */
-    for (auto &ev : *eventList) {
-        /* This event is happening in a zone inside |this| canvas  */
+    for (InputEvent &ev : *eventList) {
+        /* The canvases come from the bottom to the top : the last one has it */
         if (ev.isInRect(actualRect)) {
-            /*
-                Increment depth (Nth canvas affected by this event)
-            */
-            ev.inc();
-
-            if (!evlist) {
-                evlist = ape_new_pool_list(0, 4);
-            }
-
-            /* 
-               Dupplicate the event and set |this|
-               as the handler of the new event 
-            */
-            InputEvent *dup = ev.dupWithHandler(this);
-
-            ape_pool_push(evlist, dup);
+            ev.m_Under   = ev.m_Handler;
+            ev.m_Handler = this;
         }
-    }
-
-
-    if (evlist) {
-        /*
-            m_NidiumContext->m_CanvasEventsCanvas is a set of all lists
-        */
-        ape_pool_push(&m_NidiumContext->m_CanvasEventsCanvas, evlist);
     }
 }
 
@@ -1651,16 +1616,6 @@ void CanvasHandler::recursiveScale(double x, double y, double oldX, double oldY)
     }
 }
 
-bool CanvasHandler::containsPoint(float x, float y)
-{
-    return (x >= getPropLeftAbsolute() && x <= getPropLeftAbsolute() + getComputedWidth()
-            && y >= getPropTopAbsolute() && y <= getPropTopAbsolute() + getComputedHeight());
-}
-
-void CanvasHandler::unrootHierarchy()
-{
-}
-
 bool CanvasHandler::checkLoaded(bool async)
 {
     if (m_Loaded) {
@@ -1781,10 +1736,7 @@ void CanvasHandler::checkDrop(InputEvent *ev,
 {
     if (!drag || !(drag->m_Flags & kDrag_Flag)) return;
 
-    CanvasHandler *underneath = this;
-    if (CanvasHandler *tmp = ev->getUnderneathCanvas()) {
-        underneath = tmp;
-    }
+    CanvasHandler *underneath = ev->m_Under ? ev->m_Under : this;
 
     CanvasHandler *target = (drag == this) ? underneath : this;
 
@@ -1799,10 +1751,7 @@ void CanvasHandler::checkDrag(InputEvent *ev,
 {
     if (!drag) return;
 
-    CanvasHandler *underneath = this;
-    if (CanvasHandler *tmp = ev->getUnderneathCanvas()) {
-        underneath = tmp;
-    }
+    CanvasHandler *underneath = ev->m_Under ? ev->m_Under : this;
 
     drag->onDrag(ev, (this == drag) ? underneath : this);
 }
@@ -1812,65 +1761,6 @@ void CanvasHandler::onInputEvent(InputEvent *ev)
     InputHandler *inputHandler = m_NidiumContext->getInputHandler();
 
     switch (ev->getType()) {
-        case InputEvent::kTouchScroll_type: {
-            int consumed = ev->m_Origin->m_data[5];
-
-            if (consumed) {
-                InputEvent::ScrollState state
-                    = static_cast<InputEvent::ScrollState>(ev->m_data[4]);
-
-                if (state == InputEvent::kScrollState_end) {
-                    inputHandler->setCurrentScrollHandler(nullptr);
-                }
-                return;
-            }
-
-            Graphics::CanvasHandler *scrollHandler
-                = inputHandler->getCurrentScrollHandler();
-
-            if (!scrollHandler) {
-                return;
-            }
-
-            Args args;
-            args[0].set(ev->getType());
-            args[1].set(ev->m_x);
-            args[2].set(ev->m_y);
-            args[3].setDouble(ev->m_data[0]); // scrollX
-            args[4].setDouble(ev->m_data[1]); // scrollY
-            args[5].set(ev->m_data[2]); // velocityX
-            args[6].set(ev->m_data[3]); // velocityY
-            args[7].set(ev->m_data[4]); // state
-
-            // Mark the event as consumed
-            ev->m_Origin->m_data[5] = 1;
-
-            scrollHandler->fireEvent<CanvasHandler>(CanvasHandler::SCROLL_EVENT, args);
-            scrollHandler->scroll(ev->m_data[0], ev->m_data[1]);
-        } break;
-        case InputEvent::kTouchStart_Type:
-            inputHandler->setCurrentTouchedHandler(ev->getTouch()->getIdentifier(), this);
-            break;
-        case InputEvent::kTouchMove_Type:
-            /*
-                If the touchmove event is received on an handler outside of the
-                origin handlers fire the touchmove event of the original handler.
-            */
-            if (!ev->getTouch()->hasOrigin(this)) {
-                Args arg;
-                this->onTouch(ev, arg, nullptr);
-                ev->getTouch()->getTarget()->fireEvent<CanvasHandler>(CanvasHandler::TOUCH_EVENT, arg);
-            }
-
-            this->checkDrag(ev, inputHandler->getCurrentTouchHandler(ev->getTouch()->getIdentifier()));
-            break;
-        case InputEvent::kTouchEnd_Type: {
-            unsigned int id = ev->getTouch()->getIdentifier();
-
-            this->checkDrop(ev, inputHandler->getCurrentTouchHandler(id));
-            inputHandler->setCurrentTouchedHandler(id, nullptr);
-        } break;
-
         case InputEvent::kMouseClick_Type:
             if (ev->m_data[0] == 1) { // left click
                 inputHandler->setCurrentClickedHandler(this);
@@ -1893,38 +1783,6 @@ void CanvasHandler::onInputEvent(InputEvent *ev)
         (UIInterface::CURSOR_TYPE) this->getCursor());
 }
 
-void CanvasHandler::onTouch(InputEvent *ev, Args &args, CanvasHandler *handler)
-{
-    InputHandler *inputHandler = m_NidiumContext->getInputHandler();
-    std::shared_ptr<InputTouch> touch = ev->getTouch();
-
-    if (ev->getType() == InputEvent::kTouchStart_Type) {
-        if (inputHandler->getCurrentScrollHandler() == handler) {
-            Interface::SystemInterface::GetInstance()->stopScrolling();
-            inputHandler->setCurrentScrollHandler(nullptr);
-        }
-
-        if (!inputHandler->getTouch(ev->getTouch()->getTouchID())) {
-            inputHandler->addTouch(ev->getTouch());
-        }
-
-        touch->addOrigin(handler);
-    } else if (ev->getType() == InputEvent::kTouchEnd_Type) {
-        inputHandler->rmTouch(touch->getIdentifier());
-    }
-
-    inputHandler->addChangedTouch(touch);
-
-    args[0].set(ev->getType());
-    args[1].set(touch.get());
-
-    /*
-        Update touch coordinates when they are processed
-    */
-    touch->x    = ev->m_x;
-    touch->y    = ev->m_y;
-}
-
 /*
     A scroll of the wheel or of the trackpad, on the canvas under the mouse
     (|this|). What it scrolls is the closest canvas that can move that way: one
@@ -1934,17 +1792,14 @@ void CanvasHandler::onTouch(InputEvent *ev, Args &args, CanvasHandler *handler)
 */
 void CanvasHandler::handleScroll(InputEvent *ev)
 {
-    InputHandler *inputHandler = m_NidiumContext->getInputHandler();
-    InputEvent *origin         = ev->m_Origin ? ev->m_Origin : ev;
-
-    if (origin->m_data[5] /* consumed */) {
+    /* Context::scrollLatched() did it, before the canvases were drawn */
+    if (ev->m_data[5] /* consumed */) {
         return;
     }
 
-    origin->m_data[5] = 1;
-
-    bool gesture         = (ev->m_data[6] & InputEvent::kScrollFlag_Gesture) != 0;
-    CanvasHandler *target = nullptr;
+    InputHandler *inputHandler = m_NidiumContext->getInputHandler();
+    bool gesture               = (ev->m_data[6] & InputEvent::kScrollFlag_Gesture) != 0;
+    CanvasHandler *target      = nullptr;
 
     if (gesture && ev->m_data[4] != InputEvent::kScrollState_start) {
         target = inputHandler->getCurrentScrollHandler();
@@ -1976,19 +1831,17 @@ void CanvasHandler::handleScroll(InputEvent *ev)
 
 /*
     Called by Context whenever there are pending events on this canvas
-    Currently only handle mouse, touch & scroll events.
+    Currently only handle mouse & scroll events.
 */
-bool CanvasHandler::_handleEvent(InputEvent *ev)
+void CanvasHandler::handleEvent(InputEvent *ev)
 {
-    Events canvasEvent = MOUSE_EVENT;
-
     InputHandler *inputHandler = m_NidiumContext->getInputHandler();
 
     if (ev->getType() == InputEvent::kScroll_type) {
         this->handleScroll(ev);
         this->onInputEvent(ev);
 
-        return true;
+        return;
     }
 
     for (CanvasHandler *handler = this; handler != NULL;
@@ -2027,62 +1880,15 @@ bool CanvasHandler::_handleEvent(InputEvent *ev)
                 if (ev->getType() == InputEvent::kMouseClick_Type
                         && ev->m_data[0] == 1
                         && inputHandler->getCurrentScrollHandler() == handler) {
-                    Interface::SystemInterface::GetInstance()->stopScrolling();
                     inputHandler->setCurrentScrollHandler(nullptr);
                 }
                 break;
-            case InputEvent::kTouchScroll_type: {
-                if (!handler->isScrollable() || ev->m_Origin->m_data[5] /* consumed */) {
-                    continue;
-                }
-
-                canvasEvent = SCROLL_EVENT;
-
-                arg[0].set(ev->getType());
-                arg[1].set(ev->m_x);
-                arg[2].set(ev->m_y);
-
-                /*
-                    Set a flag on the original event to mark it as consumed
-                */
-                ev->m_Origin->m_data[5] = 1;
-
-                arg[3].setDouble(ev->m_data[0]); // scrollX
-                arg[4].setDouble(ev->m_data[1]); // scrollY
-                arg[5].set(ev->m_data[2]); // velocityX
-                arg[6].set(ev->m_data[3]); // velocityY
-                arg[7].set(ev->m_data[4]); // state
-
-                inputHandler->setCurrentScrollHandler(handler);
-            } break;
-            case InputEvent::kTouchStart_Type:
-            case InputEvent::kTouchEnd_Type:
-            case InputEvent::kTouchMove_Type: {
-                /*
-                    If the handler isn't one of the handlers that
-                    received the touchstart event ignore it.
-                 */
-                if (ev->getType() != InputEvent::kTouchStart_Type &&
-                        !ev->getTouch()->hasOrigin(handler)) {
-                    continue;
-                }
-
-                canvasEvent = TOUCH_EVENT;
-
-                this->onTouch(ev, arg, handler);
-            } break;
+            default:
+                break;
         }
 
         EventState evState;
-        handler->fireEventSync<CanvasHandler>(canvasEvent, arg, &evState);
-
-        if (canvasEvent == SCROLL_EVENT) {
-            if (!evState.defaultPrevented) {
-                handler->scroll(ev->m_data[0], ev->m_data[1]);
-            }
-            // Scroll event does not bubble
-            break;
-        }
+        handler->fireEventSync<CanvasHandler>(MOUSE_EVENT, arg, &evState);
 
         if (evState.stopped) {
             // stopPropagation() has been called on the event
@@ -2091,8 +1897,6 @@ bool CanvasHandler::_handleEvent(InputEvent *ev)
     }
 
     this->onInputEvent(ev);
-
-    return true;
 }
 // }}}
 
@@ -2128,10 +1932,7 @@ CanvasHandler::~CanvasHandler()
         cur = cnext;
     }
 
-    /* A gesture that scrolled it goes on without it */
-    if (m_NidiumContext->getInputHandler()->getCurrentScrollHandler() == this) {
-        m_NidiumContext->getInputHandler()->setCurrentScrollHandler(nullptr);
-    }
+    m_NidiumContext->getInputHandler()->forget(this);
 
     m_NidiumContext->m_CanvasListIdx.erase(m_Identifier.idx);
 

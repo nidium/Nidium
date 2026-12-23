@@ -30,6 +30,8 @@ using namespace skia::textlayout;
 namespace Nidium {
 namespace Graphics {
 
+namespace Stylo = Binding::Stylo;
+
 // {{{ DisplayStyle
 DisplayLayouts::~DisplayLayouts()
 {
@@ -1004,12 +1006,12 @@ struct DisplayTree::Styler
         /* The host says how long the values are, and writes them when they fit : a long one is asked again */
         char buffer[4096];
         std::string longer;
-        size_t length  = library->computedList(document, index, structs, key, buffer, sizeof(buffer));
+        size_t length  = Stylo::computedList(document, index, structs, key, buffer, sizeof(buffer));
         const char *at = buffer;
 
         if (length > sizeof(buffer)) {
             longer.resize(length);
-            length = library->computedList(document, index, structs, key, longer.data(), longer.size());
+            length = Stylo::computedList(document, index, structs, key, longer.data(), longer.size());
             length = length > longer.size() ? 0 : length;
             at     = longer.data();
         }
@@ -1049,7 +1051,7 @@ struct DisplayTree::Styler
 
     ~Styler()
     {
-        library->free(document);
+        Stylo::free(document);
     }
 
     /* What the host writes in a buffer it's given, whatever its length : it's asked again when it doesn't fit */
@@ -1075,8 +1077,8 @@ struct DisplayTree::Styler
     {
         return Text([&](char *out, size_t capacity) {
             return pseudo.empty()
-                       ? library->computed(document, index, property.data(), property.length(), displayed, out, capacity)
-                       : library->computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
+                       ? Stylo::computed(document, index, property.data(), property.length(), displayed, out, capacity)
+                       : Stylo::computedPseudo(document, index, pseudo.data(), pseudo.length(), property.data(),
                                                  property.length(), displayed, out, capacity);
         });
     }
@@ -1088,11 +1090,10 @@ struct DisplayTree::Styler
         if (entry != styles.end() && --entry->second.refs == 0) {
             styles.erase(entry);
             /* Its key isn't the one of this style anymore */
-            library->releaseStyle(document, key);
+            Stylo::releaseStyle(document, key);
         }
     }
 
-    const Binding::StyloLibrary *library = nullptr;
     void *document                       = nullptr;
     /* The element of each number, null for none */
     std::vector<DisplayNode *> nodes;
@@ -1108,25 +1109,18 @@ struct DisplayTree::Styler
     int dark = -1;
 };
 
-bool DisplayTree::useStyles()
+void DisplayTree::useStyles()
 {
     if (m_Styler) {
-        return true;
-    }
-
-    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
-
-    if (!library) {
-        return false;
+        return;
     }
 
     Interface::UIInterface *ui = Interface::__NidiumUI;
 
     m_Styler           = std::make_unique<Styler>();
-    m_Styler->library  = library;
     m_Styler->width    = ui ? ui->getWidth() : 800;
     m_Styler->height   = ui ? ui->getHeight() : 600;
-    m_Styler->document = library->create(m_Styler->width, m_Styler->height,
+    m_Styler->document = Stylo::create(m_Styler->width, m_Styler->height,
                                          Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
 
     /* The values a DisplayStyle is made of, asked together */
@@ -1137,9 +1131,7 @@ bool DisplayTree::useStyles()
         names += '\n';
     }
 
-    library->setProperties(m_Styler->document, names.data(), names.length(), m_Styler->bits, ComputedValues::kCount);
-
-    return true;
+    Stylo::setProperties(m_Styler->document, names.data(), names.length(), m_Styler->bits, ComputedValues::kCount);
 }
 
 /* What the host asks for each @import of the sheet it's given */
@@ -1165,21 +1157,18 @@ struct SheetImports
 
 uint32_t DisplayTree::addSheet(const std::string &css, const Sheet &sheet)
 {
-    if (!this->useStyles()) {
-        return 0;
-    }
+    this->useStyles();
 
-    const Binding::StyloLibrary *library = m_Styler->library;
     SheetImports imports{ &sheet, {} };
 
     if (sheet.importer) {
-        library->setImporter(m_Styler->document, SheetImports::Read, &imports);
+        Stylo::setImporter(m_Styler->document, SheetImports::Read, &imports);
     }
 
-    const uint32_t number = library->addSheet(m_Styler->document, css.data(), css.length(), sheet.userAgent, sheet.url.data(),
+    const uint32_t number = Stylo::addSheet(m_Styler->document, css.data(), css.length(), sheet.userAgent, sheet.url.data(),
                                               sheet.url.length(), sheet.media.data(), sheet.media.length(), sheet.before);
 
-    library->setImporter(m_Styler->document, nullptr, nullptr);
+    Stylo::setImporter(m_Styler->document, nullptr, nullptr);
     m_Context->requestFrame();
 
     return number;
@@ -1188,66 +1177,51 @@ uint32_t DisplayTree::addSheet(const std::string &css, const Sheet &sheet)
 void DisplayTree::removeSheet(uint32_t sheet)
 {
     if (m_Styler) {
-        m_Styler->library->removeSheet(m_Styler->document, sheet);
+        Stylo::removeSheet(m_Styler->document, sheet);
         m_Context->requestFrame();
     }
 }
 
 bool DisplayTree::mediaMatches(const std::string &query)
 {
-    if (!this->useStyles()) {
-        return false;
-    }
+    this->useStyles();
 
     /* Of the window as it is now, not as of the last frame */
     this->syncViewport();
 
-    return m_Styler->library->mediaMatches(m_Styler->document, query.data(), query.length());
+    return Stylo::mediaMatches(m_Styler->document, query.data(), query.length());
 }
 
 bool DisplayTree::Supports(const std::string &condition)
 {
-    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
-
-    return library && library->supports(condition.data(), condition.length());
+    return Stylo::supports(condition.data(), condition.length());
 }
 
 std::string DisplayTree::Declared(const std::string &declarations, const std::string &property)
 {
-    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
-
-    if (!library) {
-        return std::string();
-    }
-
     return Styler::Text([&](char *out, size_t capacity) {
-        return library->declared(declarations.data(), declarations.length(), property.data(), property.length(), out, capacity);
+        return Stylo::declared(declarations.data(), declarations.length(), property.data(), property.length(), out, capacity);
     });
 }
 
 std::string DisplayTree::Longhands()
 {
-    const Binding::StyloLibrary *library = Binding::LoadStyloLibrary();
-
-    return library ? Styler::Text([&](char *out, size_t capacity) { return library->longhands(out, capacity); })
-                   : std::string();
+    return Styler::Text([](char *out, size_t capacity) { return Stylo::longhands(out, capacity); });
 }
 
 void DisplayTree::clearSheets()
 {
     if (m_Styler) {
-        m_Styler->library->clearAuthorSheets(m_Styler->document);
+        Stylo::clearAuthorSheets(m_Styler->document);
         m_Context->requestFrame();
     }
 }
 
-bool DisplayTree::adopt(DisplayNode *node, const std::string &name)
+void DisplayTree::adopt(DisplayNode *node, const std::string &name)
 {
-    if (node->m_Kind != DisplayNode::kElement || node->m_Owner || node->m_Tree || !this->useStyles()) {
-        return false;
-    }
+    this->useStyles();
 
-    const uint32_t index = m_Styler->library->createNode(m_Styler->document, name.data(), name.length(), "", 0, "", 0);
+    const uint32_t index = Stylo::createNode(m_Styler->document, name.data(), name.length());
 
     if (m_Styler->nodes.size() <= index) {
         m_Styler->nodes.resize(index + 1, nullptr);
@@ -1256,8 +1230,6 @@ bool DisplayTree::adopt(DisplayNode *node, const std::string &name)
     m_Styler->nodes[index] = node;
     node->m_Owner          = this;
     node->m_StyleIndex     = index;
-
-    return true;
 }
 
 void DisplayTree::UpdateHasText(DisplayNode *parent)
@@ -1276,7 +1248,7 @@ void DisplayTree::UpdateHasText(DisplayNode *parent)
         Styler &styler = *parent->m_Owner->m_Styler;
 
         parent->m_HasText = has;
-        styler.library->setHasText(styler.document, parent->m_StyleIndex, has);
+        Stylo::setHasText(styler.document, parent->m_StyleIndex, has);
     }
 }
 
@@ -1301,12 +1273,12 @@ void DisplayTree::styleLinked(DisplayNode *node)
         }
     }
 
-    m_Styler->library->insert(m_Styler->document, over, node->m_StyleIndex, before);
+    Stylo::insert(m_Styler->document, over, node->m_StyleIndex, before);
 }
 
 void DisplayTree::styleUnlinked(DisplayNode *node)
 {
-    m_Styler->library->remove(m_Styler->document, node->m_StyleIndex);
+    Stylo::remove(m_Styler->document, node->m_StyleIndex);
 }
 
 void DisplayTree::styleGone(DisplayNode *node)
@@ -1314,7 +1286,7 @@ void DisplayTree::styleGone(DisplayNode *node)
     Styler &styler = *m_Styler;
 
     styler.unref(node->m_StyleKey);
-    styler.library->release(styler.document, node->m_StyleIndex);
+    Stylo::release(styler.document, node->m_StyleIndex);
 
     if (node->m_StyleIndex < styler.nodes.size()) {
         styler.nodes[node->m_StyleIndex] = nullptr;
@@ -1334,7 +1306,7 @@ void DisplayTree::syncViewport()
         if (width != styler.width || height != styler.height) {
             styler.width  = width;
             styler.height = height;
-            styler.library->setViewport(styler.document, width, height,
+            Stylo::setViewport(styler.document, width, height,
                                         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
         }
 
@@ -1342,7 +1314,7 @@ void DisplayTree::syncViewport()
 
         if (memcmp(area, styler.safeArea, sizeof(styler.safeArea)) != 0) {
             memcpy(styler.safeArea, area, sizeof(styler.safeArea));
-            styler.library->setSafeArea(styler.document, area[0], area[1], area[2], area[3]);
+            Stylo::setSafeArea(styler.document, area[0], area[1], area[2], area[3]);
         }
 
         /* prefers-color-scheme */
@@ -1350,7 +1322,7 @@ void DisplayTree::syncViewport()
 
         if (dark != styler.dark) {
             styler.dark = dark;
-            styler.library->setColorScheme(styler.document, dark);
+            Stylo::setColorScheme(styler.document, dark);
         }
     }
 }
@@ -1364,7 +1336,7 @@ bool DisplayTree::styleFlush()
     {
         NIDIUM_PROFILE_SCOPE("display trees: the styles (Stylo)");
 
-        if (styler.library->flush(styler.document) == 0) {
+        if (Stylo::flush(styler.document) == 0) {
             return false;
         }
     }
@@ -1372,7 +1344,7 @@ bool DisplayTree::styleFlush()
     NIDIUM_PROFILE_SCOPE("display trees: styles given to the nodes");
 
     size_t count          = 0;
-    const uint64_t *pairs = styler.library->restyled(styler.document, &count);
+    const uint64_t *pairs = Stylo::restyled(styler.document, &count);
 
     for (size_t i = 0; i + 1 < count; i += 2) {
         const uint32_t index = static_cast<uint32_t>(pairs[i]);
@@ -1386,12 +1358,12 @@ bool DisplayTree::styleFlush()
         auto entry = styler.styles.find(key);
         /* What it has that the style the element had doesn't : most often nothing, or a length */
         const uint32_t structs = node->m_StyleKey && (node->m_Foreign || entry == styler.styles.end())
-                                     ? styler.library->styleChanges(styler.document, node->m_StyleKey, index)
+                                     ? Stylo::styleChanges(styler.document, node->m_StyleKey, index)
                                      : Styler::kEveryStruct;
 
         if (entry == styler.styles.end()) {
             /* A style that wasn't seen : kept by the engine as long as a node has it, so its key stays its own */
-            styler.library->retainStyle(styler.document, index);
+            Stylo::retainStyle(styler.document, index);
 
             Styler::Entry made;
             auto before = node->m_StyleKey ? styler.styles.find(node->m_StyleKey) : styler.styles.end();
@@ -1510,28 +1482,28 @@ void DisplayTree::fontsChanged()
 void DisplayNode::setId(const std::string &id)
 {
     if (m_Owner) {
-        m_Owner->m_Styler->library->setId(m_Owner->m_Styler->document, m_StyleIndex, id.data(), id.length());
+        Stylo::setId(m_Owner->m_Styler->document, m_StyleIndex, id.data(), id.length());
     }
 }
 
 void DisplayNode::setClasses(const std::string &classes)
 {
     if (m_Owner) {
-        m_Owner->m_Styler->library->setClasses(m_Owner->m_Styler->document, m_StyleIndex, classes.data(), classes.length());
+        Stylo::setClasses(m_Owner->m_Styler->document, m_StyleIndex, classes.data(), classes.length());
     }
 }
 
 void DisplayNode::setNamespace(const std::string &ns)
 {
     if (m_Owner) {
-        m_Owner->m_Styler->library->setNamespace(m_Owner->m_Styler->document, m_StyleIndex, ns.data(), ns.length());
+        Stylo::setNamespace(m_Owner->m_Styler->document, m_StyleIndex, ns.data(), ns.length());
     }
 }
 
 void DisplayNode::setAttribute(const std::string &name, const std::string *value)
 {
     if (m_Owner) {
-        m_Owner->m_Styler->library->setAttribute(m_Owner->m_Styler->document, m_StyleIndex, name.data(), name.length(),
+        Stylo::setAttribute(m_Owner->m_Styler->document, m_StyleIndex, name.data(), name.length(),
                                                  value ? value->data() : nullptr, value ? value->length() : 0,
                                                  value != nullptr);
     }
@@ -1543,12 +1515,12 @@ void DisplayNode::setState(const std::string &name, bool on)
         return;
     }
 
-    const uint64_t bit    = m_Owner->m_Styler->library->stateBit(name.data(), name.length());
+    const uint64_t bit    = Stylo::stateBit(name.data(), name.length());
     const uint64_t states = on ? (m_States | bit) : (m_States & ~bit);
 
     if (states != m_States) {
         m_States = states;
-        m_Owner->m_Styler->library->setState(m_Owner->m_Styler->document, m_StyleIndex, states);
+        Stylo::setState(m_Owner->m_Styler->document, m_StyleIndex, states);
     }
 }
 
@@ -1566,7 +1538,8 @@ DisplayTree *DisplayNode::styledBy(uint32_t *index, bool orRoot) const
         return m_Owner;
     }
 
-    if (orRoot && m_Tree && m_Tree->useStyles()) {
+    if (orRoot && m_Tree) {
+        m_Tree->useStyles();
         *index = 0;
 
         return m_Tree;
@@ -1580,7 +1553,7 @@ int DisplayNode::matches(const std::string &selector) const
     uint32_t index;
     DisplayTree *tree = this->styledBy(&index, false);
 
-    return tree ? tree->m_Styler->library->matches(tree->m_Styler->document, index, selector.data(), selector.length()) : 0;
+    return tree ? Stylo::matches(tree->m_Styler->document, index, selector.data(), selector.length()) : 0;
 }
 
 int DisplayNode::closest(const std::string &selector, DisplayNode **found) const
@@ -1594,7 +1567,7 @@ int DisplayNode::closest(const std::string &selector, DisplayNode **found) const
 
     DisplayTree::Styler *styler = tree->m_Styler.get();
 
-    const int result = styler->library->closest(styler->document, index, selector.data(), selector.length(), &at);
+    const int result = Stylo::closest(styler->document, index, selector.data(), selector.length(), &at);
 
     if (result == 1) {
         *found = at < styler->nodes.size() ? styler->nodes[at] : nullptr;
@@ -1615,7 +1588,7 @@ int DisplayNode::query(const std::string &selector, bool all, std::vector<Displa
     DisplayTree::Styler *styler = tree->m_Styler.get();
 
     size_t count           = 0;
-    const uint32_t *matched = styler->library->query(styler->document, index, selector.data(), selector.length(), all, &count);
+    const uint32_t *matched = Stylo::query(styler->document, index, selector.data(), selector.length(), all, &count);
 
     if (!matched) {
         return -1;

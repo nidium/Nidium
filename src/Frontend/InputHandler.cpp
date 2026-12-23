@@ -7,7 +7,6 @@ namespace Frontend {
 void InputHandler::clear()
 {
     m_InputEvents->clear();
-    m_ChangedTouches.clear();
 
     /*
         Switch pending events & processed events
@@ -17,75 +16,27 @@ void InputHandler::clear()
     m_PendingInputEvents = tmp;
 }
 
-void InputHandler::addTouch(std::shared_ptr<InputTouch> touch)
+void InputHandler::forget(const Graphics::CanvasHandler *handler)
 {
-    for(std::vector<int>::size_type i = 0; i < m_Touches.size(); i++) {
-        if (m_Touches[i] == nullptr) {
-            touch->m_Identifier = i;
-            m_Touches[i] = touch;
-            return;
+    for (InputEvent &ev : *m_InputEvents) {
+        if (ev.m_Handler == handler) {
+            ev.m_Handler = nullptr;
+        }
+
+        if (ev.m_Under == handler) {
+            ev.m_Under = nullptr;
         }
     }
 
-    touch->m_Identifier = m_Touches.size();
-    m_Touches.push_back(touch);
-}
+    if (m_CurrentClickedHandler == handler) {
+        m_CurrentClickedHandler = nullptr;
+    }
 
-void InputHandler::rmTouch(unsigned int id)
-{
-    if (m_Touches[id]) {
-        m_Touches[id] = nullptr;
+    /* A gesture that scrolled it goes on without it */
+    if (m_CurrentScrollHandler == handler) {
+        m_CurrentScrollHandler = nullptr;
     }
 }
 
-std::shared_ptr<InputTouch> InputHandler::getTouch(InputTouch::TouchID id)
-{
-    for(auto const& touch : m_Touches) {
-        if (touch && touch->m_TouchID == id) {
-            return touch;
-        }
-    }
-
-    return nullptr;
-}
-
-std::shared_ptr<InputTouch> InputHandler::getKnownTouch(InputTouch::TouchID id)
-{
-    for(auto const& touch : m_KnownTouch) {
-        if (touch && touch->m_TouchID == id) {
-            return touch;
-        }
-    }
-
-    return nullptr;
-}
-
-void InputHandler::rmKnownTouch(InputTouch::TouchID id)
-{
-    for(std::vector<int>::size_type i = 0; i < m_KnownTouch.size(); i++) {
-        if (m_KnownTouch[i] && m_KnownTouch[i]->getTouchID() == id) {
-            m_KnownTouch[i] = nullptr;
-            return;
-        }
-    }
-}
-
-void InputHandler::setCurrentTouchedHandler(unsigned int id, Graphics::CanvasHandler *handler)
-{
-    if (m_CurrentTouchedHandler.capacity() <= id) {
-        m_CurrentTouchedHandler.reserve(id <= 8 ? 8 : id);
-    }
-    m_CurrentTouchedHandler[id] = handler;
-}
-
-Graphics::CanvasHandler *InputHandler::getCurrentTouchHandler(unsigned int id)
-{
-    if (m_CurrentTouchedHandler.capacity() < id) {
-        return nullptr;
-    }
-
-    return m_CurrentTouchedHandler[id];
-}
-
-}
-}
+} // namespace Frontend
+} // namespace Nidium

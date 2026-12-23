@@ -140,106 +140,6 @@ static const struct
 #define PAINT_STROKE (&m_State->m_PaintStroke)
 #define FONT (&m_State->m_Font)
 
-/* TODO: Move this to an util file */
-#define WHITESPACE      \
-    while (' ' == *str) \
-        ++str;
-
-/*
- * Parse color channel value
- */
-
-#define CHANNEL(NAME)                         \
-    c = 0;                                    \
-    if (*str >= '0' && *str <= '9') {         \
-        do {                                  \
-            c *= 10;                          \
-            c += *str++ - '0';                \
-        } while (*str >= '0' && *str <= '9'); \
-    } else {                                  \
-        return 0;                             \
-    }                                         \
-    if (c > 255) c = 255;                     \
-    NAME = c;                                 \
-    while (' ' == *str || ',' == *str)        \
-        str++;
-
-
-static int count_separators(const char *str, const char *sep)
-{
-    char c;
-    int separators = 0;
-    while ((c = *str++) != '\0') {
-        if (strchr(sep, c) == NULL) continue;
-        do {
-            if ((c = *str++) == '\0') goto goHome;
-        } while (strchr(sep, c) != NULL);
-        separators++;
-    }
-goHome:
-    return separators;
-}
-
-static inline int32_t argb_from_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
-{
-    return a << 24 | r << 16 | g << 8 | b;
-}
-
-static int32_t rgba_from_rgba_string(const char *str, short *ok)
-{
-    if (str == strstr(str, "rgba(")) {
-        str += 5;
-        WHITESPACE;
-        uint8_t r = 0, g = 0, b = 0;
-        int c;
-        float a = 0;
-        CHANNEL(r);
-        CHANNEL(g);
-        CHANNEL(b);
-        if (*str >= '1' && *str <= '9') {
-            a = 1;
-        } else {
-            if ('0' == *str) ++str;
-            if ('.' == *str) {
-                ++str;
-                float n = .1;
-                while (*str >= '0' && *str <= '9') {
-                    a += (*str++ - '0') * n;
-                    n *= .1;
-                }
-            }
-        }
-        return *ok = 1, argb_from_rgba(r, g, b, static_cast<int>(a * 255));
-    }
-    return *ok = 0;
-}
-
-
-static int32_t argb_from_rgb(uint8_t r, uint8_t g, uint8_t b)
-{
-    return argb_from_rgba(r, g, b, 255);
-}
-
-/*
- * Return rgb from "rgb()"
- */
-
-static int32_t rgba_from_rgb_string(const char *str, short *ok)
-{
-    if (str == strstr(str, "rgb(")) {
-        str += 4;
-        WHITESPACE;
-        uint8_t r = 0, g = 0, b = 0;
-        int c;
-        CHANNEL(r);
-        CHANNEL(g);
-        CHANNEL(b);
-        return *ok = 1, argb_from_rgb(r, g, b);
-    }
-    return *ok = 0;
-}
-
-
 static inline double calcHue(double temp1, double temp2, double hueVal)
 {
     if (hueVal < 0.0)
@@ -273,7 +173,7 @@ static float RatioOr(float ratio)
 }
 
 SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface, float ratio)
-    : m_CanvasBindMode(SkiaContext::BIND_NO), m_State(new struct _State),
+    : m_InFramebuffer(false), m_State(new struct _State),
       m_CSurface(surface), m_Ratio(ratio), m_FontSkew(-0.25)
 {
     this->init();
@@ -282,7 +182,7 @@ SkiaContext::SkiaContext(std::shared_ptr<CanvasSurface> surface, float ratio)
 }
 
 SkiaContext::SkiaContext(SkISize size, float ratio)
-    : m_CanvasBindMode(SkiaContext::BIND_RECORD), m_State(new struct _State),
+    : m_InFramebuffer(false), m_State(new struct _State),
       m_RecordSize(size), m_Ratio(ratio), m_FontSkew(-0.25)
 {
     this->beginRecording(nullptr);
@@ -561,7 +461,6 @@ bool SkiaContext::useSurface()
     m_RecordDirty = false;
 
     m_CSurface       = surface;
-    m_CanvasBindMode = BIND_ONSCREEN;
     surface->attachToSkiaContext(this);
 
     SkCanvas *canvas = getCanvas();
@@ -848,7 +747,6 @@ SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
     /* New canvas are transparent */
     skcontext->getCanvas()->clear(0x00000000);
 
-    skcontext->m_CanvasBindMode = SkiaContext::BIND_ONSCREEN;
 
     return skcontext;
 }
@@ -883,7 +781,7 @@ sk_sp<SkSurface> SkiaContext::CreateGLSurface(int width, int height,
 #ifdef NIDIUM_WINDOW_RENDERER
 bool SkiaContext::useNextWindowSurface(SkRegion *dirty)
 {
-    if (m_CanvasBindMode != BIND_GL || !m_CSurface) {
+    if (!m_InFramebuffer || !m_CSurface) {
         return false;
     }
 
@@ -919,7 +817,7 @@ SkiaContext *SkiaContext::CreateWithFBOBackend(Frontend::Context *fctx,
 
     /* Base FBO is white */
     skcontext->getCanvas()->clear(0xffffffff);
-    skcontext->m_CanvasBindMode = SkiaContext::BIND_GL;
+    skcontext->m_InFramebuffer = true;
 
     return skcontext;
 }
@@ -1020,7 +918,7 @@ bool SkiaContext::setSize(float width, float height, bool redraw)
 
     sk_sp<SkSurface> newSurface;
 
-    if (this->m_CanvasBindMode == BIND_GL) {
+    if (m_InFramebuffer) {
 #ifdef NIDIUM_WINDOW_RENDERER
         /* The surface is an image of the window, which has its size */
         this->useNextWindowSurface();
@@ -1148,7 +1046,7 @@ void SkiaContext::updateMultisampling()
     m_BigPaths   = 0;
 
     if (bigPaths < NIDIUM_MAX_BIG_PATHS_PER_FRAME || m_CSurface->hasMultisampling()
-        || m_CanvasBindMode == BIND_GL) {
+        || m_InFramebuffer) {
         return;
     }
 
@@ -1703,12 +1601,8 @@ const char *SkiaContext::getTextBaseline() const
     switch (m_State->m_Baseline) {
         case BASELINE_TOP:
             return "top";
-        case BASELINE_HANGING:
-            return "hanging";
         case BASELINE_MIDDLE:
             return "middle";
-        case BASELINE_IDEOGRAPHIC:
-            return "ideographic";
         case BASELINE_BOTTOM:
             return "bottom";
         default:

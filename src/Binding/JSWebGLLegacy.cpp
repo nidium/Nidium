@@ -18,11 +18,6 @@
 #include "Binding/JSCanvas.h"
 #include "Binding/JSCanvas2DContext.h"
 
-#ifdef NIDIUM_WEBGL_ANGLE
-#include <string>
-
-#include <angle_entry_points.h>
-#endif
 
 using Nidium::Frontend::Context;
 using Nidium::Interface::SystemInterface;
@@ -36,35 +31,11 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ Helper Macros
-#ifdef NIDIUM_WEBGL_ANGLE
-/*
-    The context is a GLES one of ANGLE (see Graphics::ANGLEContext) : its
-    functions are the GL_Xxx() ones, and it does by itself what WebGL has
-    and OpenGL doesn't (formats, limits, names of the shaders).
-*/
-#define GL_CALL(IFACE, FN)         \
-    do {                           \
-        if ((IFACE)->useANGLE()) { \
-            GL_##FN;               \
-        }                          \
-    } while (false);
-#define GL_CALL_RET(IFACE, FN, RET) \
-    do {                            \
-        if ((IFACE)->useANGLE()) {  \
-            (RET) = GL_##FN;        \
-        }                           \
-    } while (false);
-
-/* The names of a shader are the ones the application gave */
-#define SHADER_MAPPED_NAME(NAME) std::string(NAME)
-#define SHADER_ORIGINAL_NAME(NAME) std::string(NAME)
-#else
 #define GL_CALL(IFACE, FN) NIDIUM_GL_CALL((IFACE)->getGLContext(), FN);
 #define GL_CALL_RET(IFACE, FN, RET) NIDIUM_GL_CALL_RET((IFACE)->getGLContext(), FN, RET);
 
 #define SHADER_MAPPED_NAME(NAME) Graphics::ShaderMappedName(NAME)
 #define SHADER_ORIGINAL_NAME(NAME) Graphics::ShaderOriginalName(NAME)
-#endif
 
 #define NGL_JS_FN_DELETE_X(FUNC_NAME, RESOURCE_CLASS)                         \
     bool JSWebGLRenderingContext::JS_##FUNC_NAME(v8::Isolate *cx,               \
@@ -559,9 +530,7 @@ void WebGLResource::release()
             GL_CALL(m_WebGLCtx, DeleteBuffers(1, &m_GlIdentifier));
             break;
         case kVertexArray:
-#ifndef NIDIUM_WEBGL_ANGLE
             GL_CALL(m_WebGLCtx, DeleteVertexArrays(1, &m_GlIdentifier));
-#endif
             break;
         case kFramebuffer:
             GL_CALL(m_WebGLCtx, DeleteFramebuffers(1, &m_GlIdentifier));
@@ -896,11 +865,7 @@ void JSWebGLRenderingContext::JS_clearColor(double r, double g, double b, double
 
 void JSWebGLRenderingContext::JS_clearDepth(double clampd)
 {
-#ifdef NIDIUM_WEBGL_ANGLE
-    GL_CALL(this, ClearDepthf(clampd));
-#else
     GL_CALL(this, ClearDepth(clampd));
-#endif
 }
 
 void JSWebGLRenderingContext::JS_clearStencil(GLint s)
@@ -936,21 +901,11 @@ bool JSWebGLRenderingContext::JS_compileShader(v8::Isolate *cx,
         return false;
     }
 
-#ifdef NIDIUM_WEBGL_ANGLE
-    /* ANGLE translates it, the errors are in the log of the shader */
-    if (!webglShader->getShaderSource()) {
-        JSUtils::ReportError(cx, "The shader has no source");
-        return false;
-    }
-
-    shaderStr = strdup(webglShader->getShaderSource());
-#else
     if (!(shaderStr = CanvasContext::ProcessShader(
               webglShader->getShaderSource(), webglShader->getShaderType()))) {
         JSUtils::ReportError(cx, "Failed to process the shader");
         return false;
     }
-#endif
 
     shaderLen = strlen(shaderStr);
 
@@ -1457,7 +1412,6 @@ bool JSWebGLRenderingContext::JS_getParameter(v8::Isolate *cx, JSCallArgs &args)
             value = v8::Integer::New(cx, 24);
             break;
 
-#ifndef NIDIUM_WEBGL_ANGLE
         // The limits given to the shader translator (ANGLE has them, as GLES does)
         case NGL_MAX_VERTEX_UNIFORM_VECTORS:
         case NGL_MAX_FRAGMENT_UNIFORM_VECTORS:
@@ -1472,14 +1426,8 @@ bool JSWebGLRenderingContext::JS_getParameter(v8::Isolate *cx, JSCallArgs &args)
                                      : resources->MaxVaryingVectors);
             break;
         }
-#endif
 
         // int
-#ifdef NIDIUM_WEBGL_ANGLE
-        case NGL_MAX_VERTEX_UNIFORM_VECTORS:
-        case NGL_MAX_FRAGMENT_UNIFORM_VECTORS:
-        case NGL_MAX_VARYING_VECTORS:
-#endif
         case NGL_STENCIL_CLEAR_VALUE:
         case NGL_STENCIL_REF:
         case NGL_STENCIL_BACK_REF:
@@ -1603,14 +1551,10 @@ bool JSWebGLRenderingContext::JS_getParameter(v8::Isolate *cx, JSCallArgs &args)
                 return false;
             }
 
-#ifdef NIDIUM_WEBGL_ANGLE
-            GL_CALL(this, GetFloatv(name, fv));
-#else
             // It has another name in the core profile
             GL_CALL(this, GetFloatv(name == NGL_ALIASED_POINT_SIZE_RANGE
                                         ? GL_POINT_SIZE_RANGE
                                         : name, fv));
-#endif
 
             {
                 data = static_cast<float *>(JSUtils::ViewData(obj));
@@ -1847,7 +1791,6 @@ void JSWebGLRenderingContext::JS_shaderSource(JSWebGLShader &shader, v8::Local<v
     shader.setShaderSource(source);
 }
 
-#ifndef NIDIUM_WEBGL_ANGLE
 /*
     Textures with only a luminance and/or an alpha channel don't exist in the core
     profile. Store them in the red & green channels, and let the GPU read them from there.
@@ -1883,7 +1826,6 @@ static void ConvertTextureFormat(GLenum format,
     *uploadFormat = format;
     memcpy(swizzle, identity, sizeof(identity));
 }
-#endif
 
 bool JSWebGLRenderingContext::JS_texImage2D(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -1912,10 +1854,6 @@ bool JSWebGLRenderingContext::JS_texImage2D(v8::Isolate *cx, JSCallArgs &args)
 
         GLenum uploadFormat;
 
-#ifdef NIDIUM_WEBGL_ANGLE
-        /* GLES has the luminance and alpha formats */
-        uploadFormat = format;
-#else
         GLint swizzle[4];
 
         ConvertTextureFormat(format, &internalFormat, &uploadFormat, swizzle);
@@ -1923,7 +1861,6 @@ bool JSWebGLRenderingContext::JS_texImage2D(v8::Isolate *cx, JSCallArgs &args)
         GL_CALL(this, TexParameteriv(target == NGL_TEXTURE_2D ? GL_TEXTURE_2D
                                                               : GL_TEXTURE_CUBE_MAP,
                                      GL_TEXTURE_SWIZZLE_RGBA, swizzle));
-#endif
 
 
         if (!array.IsEmpty()) {

@@ -51,7 +51,6 @@ EVENTS = {"addEventListener", "removeEventListener", "fireEvent", "on", "emit"}
 # Members that aren't in the reference (class: names)
 UNDOCUMENTED = {
     "AudioContext": {"load"},                                  # throws "Not implemented"
-    "CanvasRenderingContext2D": {"shadow", "onerror"},         # do nothing
     "console": {"lazylog", "timeStamp"},
     "Events": {"forcePropagation"},                            # does nothing
     # what is about nidium-server, which the documentation leaves out for now
