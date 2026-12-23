@@ -11,7 +11,6 @@
 */
 
 import { Event, EventTarget, fire, defineEventHandler, finishInterface } from "./events.js";
-import DOMException from "./DOMException.js";
 import OS from "OS";
 import * as uievents from "./uievents.js";
 
@@ -179,7 +178,7 @@ class Navigator {
             time += ms;
         });
 
-        return events.length > 0 && typeof globalThis.haptic == "function" && globalThis.haptic(events) === true;
+        return events.length > 0 && globalThis.haptic(events) === true;
     }
 }
 
@@ -374,7 +373,6 @@ finishInterface(MessageChannel, "MessageChannel");
 /* {{{ console */
 function extendConsole(console) {
     const counts = new Map(), timers = new Map();
-    let indent = "";
 
     const define = (name, fn) => {
         if (typeof console[name] != "function") {
@@ -399,12 +397,9 @@ function extendConsole(console) {
     define("countReset", (label = "default") => counts.delete(label));
     define("group", (...args) => {
         if (args.length) console.log(...args);
-        indent += "  ";
     });
     define("groupCollapsed", (...args) => console.group(...args));
-    define("groupEnd", () => {
-        indent = indent.slice(2);
-    });
+    define("groupEnd", () => {});
     define("time", (label = "default") => timers.set(label, performance.now()));
     define("timeLog", (label = "default", ...args) => {
         if (timers.has(label)) {

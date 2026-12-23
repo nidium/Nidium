@@ -69,7 +69,6 @@ const s_Observer = Symbol("observer");
 
 /* What the classes of the elements override */
 const s_AttrChanged = Symbol("attributeChanged");
-const s_Inserted = Symbol("inserted");
 const s_Removed = Symbol("removed");
 const s_ChildrenChanged = Symbol("childrenChanged");
 const s_Cloned = Symbol("cloned");
@@ -808,7 +807,6 @@ class Node extends EventTarget {
     }
 
     /* What the classes of the nodes override. Called once the tree is as it will be */
-    [s_Inserted]() {}
     [s_Removed](parent) {}
     [s_ChildrenChanged]() {}
     [s_Cloned](copy, deep) {}
@@ -1319,7 +1317,6 @@ function connect(node) {
         }
     }
 
-    current[s_Inserted]();
     }
 }
 
@@ -3277,7 +3274,7 @@ function elementById(doc, id) {
 const symbols = {
     s_NodeType, s_Doc, s_Parent, s_First, s_Last, s_Prev, s_Next, s_ChildVersion, s_Data, s_Target, s_Local, s_NS,
     s_Prefix, s_Name, s_TagName, s_Attrs, s_Record, s_PublicId, s_SystemId, s_Host, s_IsHTML, s_Ids, s_Observer,
-    s_AttrChanged, s_Inserted, s_Removed, s_ChildrenChanged, s_Cloned, s_CreateElement, s_Collection, s_Items,
+    s_AttrChanged, s_Removed, s_ChildrenChanged, s_Cloned, s_CreateElement, s_Collection, s_Items,
     s_TemplateDocument, s_Adopted
 };
 const constants = {

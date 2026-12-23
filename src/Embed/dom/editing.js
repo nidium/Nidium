@@ -507,7 +507,7 @@ function clipboard(element, type) {
     }));
 
     if (type === "paste") {
-        const text = typeof doc.getPasteBuffer == "function" ? doc.getPasteBuffer() : null;
+        const text = doc.getPasteBuffer();
 
         if (text !== null && text !== undefined) {
             transfer.setData("text/plain", `${text}`);
@@ -529,7 +529,7 @@ function clipboard(element, type) {
         text = transfer.types.includes("text/plain") ? transfer.getData("text/plain") : "";
     }
 
-    if (text !== "" && typeof doc.setPasteBuffer == "function") {
+    if (text !== "") {
         doc.setPasteBuffer(text);
     }
 
@@ -844,7 +844,7 @@ let synced = null;
 function textInput(element) {
     textInputEnds = false;
 
-    if (isEditable(element) && typeof globalThis.startTextInput == "function") {
+    if (isEditable(element)) {
         globalThis.startTextInput(textInputOptions(element));
         syncTextInput(element, true);
     }
@@ -854,7 +854,7 @@ function endTextInput() {
     textInputEnds = true;
 
     queueMicrotask(() => {
-        if (textInputEnds && typeof globalThis.stopTextInput == "function") {
+        if (textInputEnds) {
             textInputEnds = false;
             synced = null;
             globalThis.stopTextInput();
@@ -951,4 +951,4 @@ focusing.hooks.gone = (element) => {
 
 const symbols = { s_Edit };
 
-export { hooks, keydown, insert, compose, press, drag, selectAll, isEditable, focusOf, syncTextInput, selectRange, symbols };
+export { hooks, keydown, insert, compose, press, drag, isEditable, focusOf, syncTextInput, selectRange, symbols };

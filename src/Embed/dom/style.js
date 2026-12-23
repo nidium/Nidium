@@ -23,7 +23,6 @@ const s_Declarations = Symbol("declarations");
 const s_Seen = Symbol("attribute");
 const s_Style = Symbol("style");
 /* Called when the declarations of a style that isn't the one of an element change (the one of a rule) */
-const s_Notify = Symbol("notify");
 /* The style getComputedStyle() returns : a function that gives the value of a property, and the names it lists */
 const s_Lookup = Symbol("lookup");
 const s_Names = Symbol("names");
@@ -287,8 +286,6 @@ function changed(style) {
 
         style[s_Seen] = text;
         setAttr(owner, "style", text);
-    } else if (style[s_Notify] !== null) {
-        style[s_Notify]();
     }
 }
 
@@ -475,13 +472,12 @@ for (const property of properties) {
     }
 }
 
-function createStyle(owner, notify = null) {
+function createStyle(owner) {
     const style = Object.create(CSSStyleDeclaration.prototype);
 
     style[s_Owner] = owner;
     style[s_Declarations] = [];
     style[s_Seen] = null;
-    style[s_Notify] = notify;
     style[s_Lookup] = null;
     style[s_Names] = null;
 
@@ -519,4 +515,4 @@ function inlineStyle(cls) {
 
 const symbols = { s_Style, s_Declarations };
 
-export { CSSStyleDeclaration, inlineStyle, parseDeclarations, supported, createComputedStyle, symbols };
+export { CSSStyleDeclaration, inlineStyle, supported, createComputedStyle, symbols };

@@ -5,12 +5,6 @@
 */
 {
 
-    console.lazylog = function(m){
-        setTimeout(function(){
-            console.log(m);
-        }, 3000);
-    };
-
     console.dump = function(...n){
         this.iteration = 0;
         this.maxIterations = 5000;

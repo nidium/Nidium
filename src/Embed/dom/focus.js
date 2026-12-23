@@ -268,5 +268,5 @@ function next(doc, backward) {
 
 const symbols = { s_Active, s_Visible };
 
-export { focus, blur, move, activeOf, isFocusable, isTextField, focusableFrom, next, usingKeyboard, hooks,
+export { focus, blur, move, activeOf, isTextField, focusableFrom, next, usingKeyboard, hooks,
     textTypes, symbols };

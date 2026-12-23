@@ -15,7 +15,6 @@ import * as documents from "./document.js";
 import * as selectors from "./selectors.js";
 import * as focus from "./focus.js";
 import DOMException from "./DOMException.js";
-import { finishInterface } from "./events.js";
 
 const { Element, DocumentFragment } = tree;
 const { Document } = documents;
@@ -382,4 +381,4 @@ define(Element, {
 });
 /* }}} */
 
-export { serializeChildren, serializeNode, build };
+export { serializeChildren, build };

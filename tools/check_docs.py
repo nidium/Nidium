@@ -51,7 +51,7 @@ EVENTS = {"addEventListener", "removeEventListener", "fireEvent", "on", "emit"}
 # Members that aren't in the reference (class: names)
 UNDOCUMENTED = {
     "AudioContext": {"load"},                                  # throws "Not implemented"
-    "console": {"lazylog", "timeStamp"},
+    "console": {"timeStamp"},
     "Events": {"forcePropagation"},                            # does nothing
     # what is about nidium-server, which the documentation leaves out for now
     "process": {"workerId", "setSignalHandler", "shutdown"},

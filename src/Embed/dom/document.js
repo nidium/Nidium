@@ -16,7 +16,7 @@ import * as html from "./html.js";
 import * as focus from "./focus.js";
 import * as style from "./style.js";
 
-const { Node, Element, Text, CDATASection, Comment, ProcessingInstruction, Attr } = tree;
+const { Node, Element, CDATASection, Comment, ProcessingInstruction } = tree;
 const { defineEventHandler, finishInterface } = events;
 const { s_GetParent } = events.symbols;
 const {
@@ -46,7 +46,6 @@ const s_TemplateDocument = tree.symbols.s_TemplateDocument;
 /* The element that has the focus (see focus.js) */
 const s_Active = focus.symbols.s_Active;
 /* Was the document written for the browsers of the 90s : only the parser says so */
-const s_Quirks = Symbol("quirks");
 
 /* {{{ Elements that aren't HTML */
 class SVGElement extends Element {
@@ -136,7 +135,6 @@ function initDocument(doc, options) {
     doc[s_Window] = null;
     doc[s_Implementation] = null;
     doc[s_ReadyState] = "complete";
-    doc[s_Quirks] = false;
 }
 
 class Document extends Node {
@@ -170,7 +168,7 @@ class Document extends Node {
     }
 
     get compatMode() {
-        return this[s_Quirks] ? "BackCompat" : "CSS1Compat";
+        return "CSS1Compat";
     }
 
     get characterSet() {
@@ -779,6 +777,6 @@ function populate(doc, title) {
 }
 /* }}} */
 
-const symbols = { s_ContentType, s_URL, s_Window, s_ReadyState, s_Active, s_Quirks };
+const symbols = { s_ContentType, s_URL, s_Window, s_ReadyState, s_Active };
 
 export { Document, HTMLDocument, XMLDocument, DOMImplementation, SVGElement, createDocument, populate, symbols };

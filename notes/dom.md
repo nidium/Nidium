@@ -42,7 +42,7 @@ count isn't a goal). Ask before adding what no target application uses.
   the `getElementsBy...` lists are proxies filled when they are read, again once a version counter changed.
   Attributes are plain records (`{ns, prefix, local, name, value, owner, node}`), their `Attr` node only exists
   once a script asks for it. A class reacts to its attributes and to the tree by overriding `s_AttrChanged`,
-  `s_Inserted`, `s_Removed`, `s_ChildrenChanged`, `s_Cloned`; what displays the document registers an observer
+  `s_Removed`, `s_ChildrenChanged`, `s_Cloned`; what displays the document registers an observer
   on it (`s_Observer`: `inserted`, `removed`, `text`, `attribute`, `control`).
   A node is only created by the DOM (`construct()`, `createText()`...): the constructors throw otherwise.
 - `src/Embed/dom/events.js` has `Event`, `EventTarget` and the dispatch: the path of an event is built by calling

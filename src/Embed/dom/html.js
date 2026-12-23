@@ -21,7 +21,7 @@ import * as images from "./images.js";
 import * as media from "./media.js";
 import * as uievents from "./uievents.js";
 
-const { Element, DocumentFragment, HTMLCollection } = tree;
+const { Element, HTMLCollection } = tree;
 const { defineEventHandler, finishInterface } = events;
 const {
     s_NodeType, s_Doc, s_Parent, s_First, s_Next, s_Local, s_NS, s_Host, s_AttrChanged, s_ChildrenChanged, s_Cloned,
@@ -641,12 +641,6 @@ class HTMLImageElement extends HTMLElement {
         pictureChanged(this);
     }
     }
-
-    [s_Cloned](copy) {
-    if (copy[s_Picture] === null) {
-        loadPicture(copy);
-    }
-    }
 }
 
 /* What displays the document is told that the image of an <img> isn't the same */
@@ -696,7 +690,6 @@ define("HTMLImageElement", ["img", "image"], HTMLImageElement);
 
 /* {{{ <canvas> */
 /* The class of nidium : what a <canvas> draws on is one of its canvases */
-const NativeCanvas = typeof Canvas == "function" ? Canvas : null;
 
 /* The canvas of nidium a <canvas> draws on, once a context was asked : null before */
 const s_Surface = Symbol("surface"), s_Effect = Symbol("background effect");
@@ -756,7 +749,7 @@ class HTMLCanvasElement extends HTMLElement {
         const webgl = type === "webgl" || type === "webgl2";
         const known = type === "2d" || webgl || (type === "webgpu" && __nidium__.gpu !== undefined);
 
-        if (!known || NativeCanvas === null) {
+        if (!known) {
             return null;
         }
 
@@ -764,7 +757,7 @@ class HTMLCanvasElement extends HTMLElement {
             return this[s_ContextType] === type ? this[s_Context] : null;
         }
 
-        const surface = new NativeCanvas(this.width, this.height);
+        const surface = new Canvas(this.width, this.height);
         const fitted = getAttr(this, "autosize") !== null;
         const asked = (typeof attributes === "object" || typeof attributes === "function") && attributes !== null;
 
@@ -866,7 +859,7 @@ class HTMLCanvasElement extends HTMLElement {
     toDataURL() {
         const width = this.width, height = this.height;
 
-        if (NativeCanvas === null || !(width > 0 && height > 0)) {
+        if (!(width > 0 && height > 0)) {
             return "data:,";
         }
 
@@ -874,7 +867,7 @@ class HTMLCanvasElement extends HTMLElement {
 
         if (surface === null) {
             /* Nothing was drawn : a picture of this size with nothing in it */
-            surface = new NativeCanvas(width, height);
+            surface = new Canvas(width, height);
             surface.getContext("2d", { surfaceSize: { width, height } });
         }
 
@@ -1016,7 +1009,7 @@ function fontOf(value) {
 
     font = null;
 
-    if (!value.includes(";") && typeof DisplayTree == "function" && DisplayTree.declared(text, "font-size") !== "") {
+    if (!value.includes(";") && DisplayTree.declared(text, "font-size") !== "") {
         font = {};
 
         for (const name of ["font-size", "font-family", "font-weight", "font-style"]) {
@@ -2454,4 +2447,4 @@ function classOf(local) {
 const symbols = { s_Value, s_Checked, s_Picture, s_Formats, s_Surface };
 const internals = { rawValue, hasSelection, selectionOf, setSelection, setText, formOwner };
 
-export { interfaces, classOf, globalEvents, reflectString, reflectBoolean, symbols, internals };
+export { interfaces, classOf, globalEvents, symbols, internals };

@@ -57,7 +57,6 @@ const s_Box = Symbol("box");
 /* What the URLs of the styles are relative to : the document that is displayed */
 let baseURL = "about:blank";
 /* On a canvas that is a part of a box (its bar, the surface of a <canvas>) : this box */
-const s_PartOf = Symbol("partOf");
 /* On the surface of a <canvas> : it was given its layout */
 const s_Fit = Symbol("fit");
 /*
@@ -235,7 +234,7 @@ function textStyleOf(style) {
         nowrap: space === "nowrap" || space === "pre",
         transform: valueOf(style, "text-transform"),
         /* What TextStyle takes, and the ones made of it */
-        options, plain: null, natives: null
+        options, plain: null
     };
     }
 
@@ -270,46 +269,13 @@ function textShadows(value, current) {
     return out;
 }
 
-/* The TextStyle of the text of a box, with the lines drawn on it, what is behind it and how far under its line it is */
-function nativeStyle(text, decoration, background, shift) {
-    if (decoration === null && background === null && shift === 0) {
+/* The TextStyle of the text of a box */
+function nativeStyle(text) {
     if (text.plain === null) {
         text.plain = new TextStyle(text.options);
     }
 
     return text.plain;
-    }
-
-    const key = `${decoration === null ? "" : decoration.key}|${background}|${shift}`;
-
-    if (text.natives === null) {
-    text.natives = new Map();
-    }
-
-    let native = text.natives.get(key);
-
-    if (native === undefined) {
-    const options = Object.assign({}, text.options);
-
-    if (decoration !== null && !text.hidden) {
-        options.decoration = decoration.lines;
-        options.decorationColor = decoration.color;
-        options.decorationStyle = decoration.kind;
-    }
-
-    if (background !== null && !text.hidden) {
-        options.background = background;
-    }
-
-    if (shift !== 0) {
-        options.baselineShift = shift;
-    }
-
-    native = new TextStyle(options);
-    text.natives.set(key, native);
-    }
-
-    return native;
 }
 
 /* What Paragraph.begin() takes for the text of a box, and what tells two of them apart */
@@ -371,7 +337,7 @@ function textWidth(text, look) {
     ruler = new Paragraph();
     }
 
-    ruler.begin(nativeStyle(look, null, null, 0), { wrap: false });
+    ruler.begin(nativeStyle(look), { wrap: false });
     ruler.text(text);
     ruler.layout(100000);
 
@@ -475,7 +441,6 @@ function intrinsicSize(node, style) {
     }
 }
 
-const sides = ["top", "right", "bottom", "left"];
 
 
 /* How far inside a box its content is : its paddings and its borders */
@@ -861,8 +826,7 @@ class Display {
         this.onBar = false;
         /* Where the box of the last target of a mouse event is : { native, box, left, top } */
         this.offsetAt = null;
-        /* The canvas under the mouse, and the one that was given a cursor (its name) */
-        this.over = null;
+        /* The cursor the window was given (its name) */
         this.pointer = "default";
 
         /* Text fields : the one whose text the mouse selects, and the caret, which blinks */
@@ -1062,7 +1026,6 @@ class Display {
         box.leaf = element[s_NS] !== HTML_NS || leaves.has(element[s_Local]);
         box.style = this.styleOf(element);
         box.surface = null;
-        box.dirty = false;
 
         /* Painted by its listener : Display.paint() */
         canvas.addEventListener("paint", () => {
@@ -1564,24 +1527,20 @@ class Display {
 
 
     /* {{{ Boxes */
-    createBox(node, canvas = null) {
+    createBox(node, canvas) {
         const box = {
             node, canvas,
             /* The computed style of an element (see makeStyle()), null for the document */
             style: null,
             /* An element that isn't made of what it has : a field, an image, a control */
             leaf: false, field: null,
-            /* Its style or what it shows changed, it's gone */
-            dirty: true, dead: false,
+            /* It's gone */
+            dead: false,
             /* What an <svg> shows, held (images.js) */
             picture: null,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
             surface: null
         };
-
-        if (canvas !== null) {
-            canvas[s_Box] = box;
-        }
 
         node[s_Box] = box;
 
@@ -1596,13 +1555,13 @@ class Display {
         const paint = box.style === null ? null : paintOf(box.style);
         const coating = paint === null ? 0 : paint.reach;
 
-        if (box.canvas !== null && box.canvas.coating !== coating) {
+        if (box.canvas.coating !== coating) {
             box.canvas.coating = coating;
         }
 
         const effect = paint === null ? null : paint.effect;
 
-        if (box.canvas !== null && box.canvas.backgroundEffect !== effect) {
+        if (box.canvas.backgroundEffect !== effect) {
             box.canvas.backgroundEffect = effect;
         }
     }
@@ -1616,14 +1575,13 @@ class Display {
     fitSurface(box) {
         const surface = box.node[s_Surface];
 
-        if (surface === null || surface === undefined || box.canvas === null) {
+        if (surface === null || surface === undefined) {
             return;
         }
 
         if (box.surface !== surface) {
             box.canvas.add(surface);
             box.surface = surface;
-            surface[s_PartOf] = box;
         }
 
         if (surface[s_Fit] !== true) {
@@ -1718,7 +1676,7 @@ class Display {
     frame(element) {
         const box = element[s_Box];
 
-        if (box !== undefined && box.canvas !== null) {
+        if (box !== undefined) {
             box.canvas.requestPaint();
         }
     }
@@ -1747,7 +1705,7 @@ class Display {
 
 
     paint(box) {
-        if (box.dead || box.canvas === null) {
+        if (box.dead) {
             return;
         }
 
@@ -1832,7 +1790,7 @@ class Display {
 
     /* An image that wasn't loaded is : the box that shows it is drawn again */
     repaint(box) {
-        if (!box.dead && box.canvas !== null) {
+        if (!box.dead) {
             box.canvas.requestPaint();
         }
     }
@@ -1990,7 +1948,7 @@ class Display {
         if (field.text !== text || field.look !== look || field.placeholder !== placeholder || field.from !== from
             || field.to !== to || field.formats !== formats) {
             const paragraph = field.paragraph;
-            let base = nativeStyle(look, null, null, 0);
+            let base = nativeStyle(look);
 
             if (placeholder) {
                 if (look.placeholder === undefined) {
@@ -2097,7 +2055,7 @@ class Display {
                 field.x = caret[0] + 1 - place.width;
             }
 
-            if (focused && typeof globalThis.setTextInputArea == "function") {
+            if (focused) {
                 /* Where the system shows what it has for the text that is typed */
                 const at = box.canvas.getDimensions();
 
@@ -2117,7 +2075,7 @@ class Display {
             its paragraph has a dot for each UTF-16 unit of the text, so its offsets are the ones of the text.
             The caret has the color of caret-color ("auto" : the tint of the system)
         */
-        const system = focused && typeof globalThis.setTextInputLayout == "function"
+        const system = focused
                        && globalThis.setTextInputLayout(box.canvas, paragraph, x, y, caretColorOf(box.style)) === true;
 
         field.system = system;
@@ -2161,7 +2119,7 @@ class Display {
 
         this.blinker = setInterval(() => this.blink(), 530);
 
-        if (box !== undefined && !box.dead && box.canvas !== null) {
+        if (box !== undefined && !box.dead) {
             this.fieldOf(box).reveal = true;
             box.canvas.requestPaint();
 
@@ -2193,7 +2151,7 @@ class Display {
 
         this.caretOn = !this.caretOn;
 
-        if (box !== undefined && !box.dead && box.canvas !== null) {
+        if (box !== undefined && !box.dead) {
             box.canvas.requestPaint();
         }
     }
@@ -2626,7 +2584,7 @@ class Display {
         focusing.focus(element, "mouse");
 
         if (!system && focusing.activeOf(this.doc) === element && focusing.isTextField(element) && box !== undefined
-            && !box.dead && box.canvas !== null) {
+            && !box.dead) {
             this.selecting = {
                 box, clicks: this.clicks,
                 anchor: editing.press(element, this.offsetIn(box, native), this.clicks, Boolean(native.shiftKey))
@@ -2655,8 +2613,6 @@ class Display {
         const button = Math.max((native.which | 0) - 1, 0);
         const send = this.muted(target) ? () => true : (...args) => this.fire(...args);
 
-        this.over = native.target || null;
-
         const bar = this.tree.scrollBarEvent(type, native.x, native.y, button);
 
         this.onBar = bar !== null;
@@ -2678,7 +2634,7 @@ class Display {
                 if (this.selecting !== null) {
                     const { box, anchor, clicks } = this.selecting;
 
-                    if (box.dead || box.canvas === null || !(this.buttons & 1)) {
+                    if (box.dead || !(this.buttons & 1)) {
                         this.selecting = null;
                     } else {
                         editing.drag(box.node, anchor, this.offsetIn(box, native), clicks);
@@ -2800,7 +2756,7 @@ class Display {
                 const dx = Number(native.xrel) || 0, dy = Number(native.yrel) || 0;
 
                 if (this.fire(target, "wheel", native, { deltaX: -dx, deltaY: -dy, deltaMode: 0 })
-                    && box !== undefined && box.field !== null && box.canvas !== null) {
+                    && box !== undefined && box.field !== null) {
                     /* The text of a field is scrolled : paintField() keeps it in its limits */
                     box.field.x -= dx;
                     box.field.y -= dy;
@@ -2959,7 +2915,7 @@ function install(doc) {
     editing.hooks.paragraph = (element) => {
         const box = element[s_Box];
 
-        return box === undefined || box.dead || box.canvas === null ? null : main.fieldPlace(box).paragraph;
+        return box === undefined || box.dead ? null : main.fieldPlace(box).paragraph;
     };
 
     globalThis.addEventListener("focus", () => main.activate(true));
@@ -3007,4 +2963,4 @@ function installHooks() {
     });
 }
 
-export { install, Display, s_Box };
+export { install, Display };

@@ -403,13 +403,7 @@ class Parser {
             this.skipSpaces();
         }
 
-        let specificity = 0;
-
-        for (let i = 0; i < compounds.length; i++) {
-            specificity += compounds[i].specificity;
-        }
-
-        return { compounds, combinators, specificity, pseudoElement };
+        return { compounds, combinators, pseudoElement };
     }
 
     compound() {
@@ -420,8 +414,6 @@ class Parser {
             /* undefined : any namespace (no prefix), null : no namespace ("|a") */
             ns: undefined,
             id: null, classes: null, attrs: null, pseudos: null, pseudoElement: null,
-            /* ids << 16 | classes << 8 | types */
-            specificity: 0,
             /* What hasClasses() found : "class" attribute -> boolean, and the last one */
             known: null, classText: null, classFound: false
         };
@@ -462,7 +454,6 @@ class Parser {
             if (name !== "*") {
                 compound.tag = name;
                 compound.tagLower = name.toLowerCase();
-                compound.specificity += 1;
             }
 
             any = true;
@@ -483,15 +474,12 @@ class Parser {
                     (compound.pseudos === null ? (compound.pseudos = []) : compound.pseudos).push({ type: "id", id });
                 }
 
-                compound.specificity += 0x10000;
             } else if (c == 0x2e) {
                 this.pos++;
                 (compound.classes === null ? (compound.classes = []) : compound.classes).push(this.ident());
-                compound.specificity += 0x100;
             } else if (c == 0x5b) {
                 this.pos++;
                 (compound.attrs === null ? (compound.attrs = []) : compound.attrs).push(this.attribute());
-                compound.specificity += 0x100;
             } else if (c == 0x3a) {
                 this.pos++;
 
@@ -636,7 +624,6 @@ class Parser {
             }
 
             compound.pseudoElement = name;
-            compound.specificity += 1;
 
             return;
         }
@@ -649,7 +636,6 @@ class Parser {
             }
 
             pseudos.push({ type: name });
-            compound.specificity += 0x100;
 
             return;
         }
@@ -657,7 +643,6 @@ class Parser {
         this.pos++;
 
         const pseudo = { type: name, list: null, a: 0, b: 0, value: null };
-        let specificity = 0x100;
 
         switch (name) {
             case "is":
@@ -667,15 +652,12 @@ class Parser {
             case "-moz-any":
                 pseudo.type = "is";
                 pseudo.list = this.forgivingList();
-                specificity = name == "where" ? 0 : mostSpecific(pseudo.list);
                 break;
             case "not":
                 pseudo.list = this.list(true);
-                specificity = mostSpecific(pseudo.list);
                 break;
             case "has":
                 pseudo.list = this.list(true, true);
-                specificity = mostSpecific(pseudo.list);
 
                 for (const complex of pseudo.list) {
                     if (complex.pseudoElement !== null) {
@@ -694,7 +676,6 @@ class Parser {
                         this.fail();
                     }
 
-                    specificity += mostSpecific(pseudo.list);
                 }
                 break;
             case "lang":
@@ -734,7 +715,6 @@ class Parser {
         }
 
         pseudos.push(pseudo);
-        compound.specificity += specificity;
     }
 
     /* an+b, even, odd, and "of selector" */
@@ -787,24 +767,12 @@ class Parser {
 /* The compound of the element :has() is asked about */
 const anchorCompound = {
     tag: null, tagLower: null, ns: undefined, id: null, classes: null, attrs: null,
-    pseudos: [{ type: "anchor" }], pseudoElement: null, specificity: 0, known: null, classText: null, classFound: false
+    pseudos: [{ type: "anchor" }], pseudoElement: null, known: null, classText: null, classFound: false
 };
-
-function mostSpecific(list) {
-    let specificity = 0;
-
-    for (let i = 0; i < list.length; i++) {
-        if (list[i].specificity > specificity) {
-            specificity = list[i].specificity;
-        }
-    }
-
-    return specificity;
-}
 
 const cache = new Map();
 
-/* Returns the complex selectors of |text| : [{ compounds, combinators, specificity, pseudoElement }] */
+/* Returns the complex selectors of |text| : [{ compounds, combinators, pseudoElement }] */
 function parse(text) {
     let list = cache.get(text);
 
@@ -1678,4 +1646,4 @@ function querySelectorAll(root, text) {
 }
 /* }}} */
 
-export { parse, matches, closest, querySelector, querySelectorAll, matchList, context, hooks, state, isDisabled };
+export { parse, matches, closest, querySelector, querySelectorAll, context, hooks, state, isDisabled };

@@ -787,7 +787,7 @@ function getComputedStyle(element, pseudo = null) {
     }
 
     if (computedNames === null) {
-        computedNames = typeof DisplayTree == "function" ? DisplayTree.longhands() : [];
+        computedNames = DisplayTree.longhands();
     }
 
     /* An element that isn't in a document that is displayed has no style */

@@ -28,7 +28,6 @@ const { getAttr, isConnected } = tree.internals;
 
 /* The classes of nidium : a standard application has another "Audio" */
 const NativeVideo = typeof Video == "function" ? Video : null;
-const NativeCanvas = typeof Canvas == "function" ? Canvas : null;
 const NativeAudio = typeof Audio != "undefined" && Audio !== null && typeof Audio.getContext == "function" ? Audio : null;
 
 const HAVE_NOTHING = 0, HAVE_METADATA = 1, HAVE_CURRENT_DATA = 2, HAVE_FUTURE_DATA = 3, HAVE_ENOUGH_DATA = 4;
@@ -413,9 +412,9 @@ function open(media, url) {
 
     try {
         if (media.video) {
-            if (NativeVideo !== null && NativeCanvas !== null) {
+            if (NativeVideo !== null) {
                 /* What the video draws on : it gets the size of the video once it's known */
-                const surface = new NativeCanvas(2, 2);
+                const surface = new Canvas(2, 2);
 
                 surface.getContext("2d", { surfaceSize: { width: 2, height: 2 } });
                 player = new NativeVideo(surface);

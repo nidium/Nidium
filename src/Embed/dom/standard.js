@@ -11,7 +11,6 @@
     file, and loaded() fires its events once the module scripts ran.
 */
 
-import DOMException from "./DOMException.js";
 import * as events from "./events.js";
 import * as tree from "./tree.js";
 import * as html from "./html.js";

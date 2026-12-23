@@ -379,4 +379,4 @@ const hooks = {
     media: () => {}
 };
 
-export { Window, install, loaded, hooks };
+export { install, loaded, hooks };

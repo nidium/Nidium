@@ -12,7 +12,7 @@
 */
 
 /* The class of nidium : a standard application may define another "Image" */
-const NativeImage = typeof Image == "function" ? Image : null;
+const NativeImage = Image;
 
 const LOADING = 0, READY = 1, FAILED = 2;
 
