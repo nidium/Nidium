@@ -16,7 +16,8 @@ panel.left = 200;
 Animate(300, () => { panel.left = 200; });
 ```
 
-This way of writing animations is inspired by the animation blocks of UIKit, on iOS, and by
+This way of writing animations is inspired by the
+[animation blocks of UIKit](https://developer.apple.com/library/archive/documentation/WindowsViews/Conceptual/ViewPG_iPhoneOS/AnimatingViews/AnimatingViews.html#//apple_ref/doc/uid/TP40009503-CH6-SW4), on iOS, and by
 [tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
 
 `Animate()` calls your function once, immediately, and records each value it sets: where it starts and where it ends.
