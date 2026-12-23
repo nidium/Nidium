@@ -115,6 +115,7 @@ protected:
     NIDIUM_DECL_JSGETTER(insets);
     NIDIUM_DECL_JSGETTER(hasBackground);
     NIDIUM_DECL_JSGETTERSETTER(told);
+    NIDIUM_DECL_JSCALL(getText);
     NIDIUM_DECL_JSCALL(paintBox);
     NIDIUM_DECL_JSCALL(paintContent);
     NIDIUM_DECL_JSCALL(paintBackground);

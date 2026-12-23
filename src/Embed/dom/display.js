@@ -21,7 +21,6 @@
     one, a block is a column, grids, floats and tables aren't laid out.
 */
 
-import OS from "OS";
 import * as tree from "./tree.js";
 import * as html from "./html.js";
 import * as sheets from "./stylesheets.js";
@@ -33,7 +32,6 @@ import * as editing from "./editing.js";
 import * as images from "./images.js";
 import * as markup from "./markup.js";
 import * as media from "./media.js";
-import * as values from "./values.js";
 import * as windowing from "./window.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
@@ -42,7 +40,6 @@ const { getAttr, following } = tree.internals;
 const { s_Value, s_Checked } = html.symbols;
 const { rawValue, selectionOf } = html.internals;
 const { s_Edit } = editing.symbols;
-const { valueOf } = sheets;
 const { MouseEvent, PointerEvent, WheelEvent, Touch, TouchEvent } = uievents.interfaces;
 
 /* How long a finger stays down for a long press (contextmenu), in ms : what Android takes */
@@ -66,247 +63,6 @@ const RECORD = Object.freeze({ record: true });
 const drawn = new Set(["input", "textarea", "select", "canvas", "video"]);
 const leaves = new Set(["input", "textarea", "select", "img", "br", "hr", "canvas", "video", "audio", "iframe",
                         "object", "embed", "svg", "math", "progress", "meter"]);
-
-/* {{{ Values */
-/* A computed length for setLayout() : a number of pixels, "50%", "auto", or undefined for what Yoga can't take */
-function length(value) {
-    const last = value.charCodeAt(value.length - 1);
-
-    if (last === 120 /* px */) {
-        const number = parseFloat(value);
-
-        return number === number ? number : undefined;
-    }
-
-    if (last === 37 /* % */) {
-        return value;
-    }
-
-    return value === "auto" ? value : undefined;
-}
-
-function pixels(value) {
-    const number = parseFloat(value);
-
-    return number === number ? number : 0;
-}
-
-const colors = new Map();
-
-/* A computed color as the canvas takes it, null when nothing would be drawn */
-/* caret-color as 0xRRGGBBAA, for the caret the system draws ; undefined for "auto" (its own tint) */
-function caretColorOf(style) {
-    const value = valueOf(style, "caret-color");
-    const parsed = value === "auto" ? null : values.parseColor(value);
-
-    if (parsed === null || parsed === values.CURRENT) {
-        return undefined;
-    }
-
-    const channel = (v) => Math.max(Math.min(Math.round(v), 255), 0);
-
-    return (channel(parsed.r) * 0x1000000) + channel(parsed.g) * 0x10000 + channel(parsed.b) * 0x100 + channel(parsed.a * 255);
-}
-
-function paintColor(text) {
-    let color = colors.get(text);
-
-    if (color === undefined) {
-        const parsed = values.parseColor(text);
-
-        color = parsed === null || parsed === values.CURRENT || !(parsed.a > 0) ? null
-            : `rgba(${Math.round(parsed.r)}, ${Math.round(parsed.g)}, ${Math.round(parsed.b)}, ${parsed.a})`;
-
-        if (colors.size > 4096) {
-            colors.clear();
-        }
-
-        colors.set(text, color);
-    }
-
-    return color;
-}
-
-/* }}} */
-
-/* {{{ Text */
-const genericFonts = {
-    "serif": "Times New Roman", "monospace": "Menlo", "ui-monospace": "Menlo", "cursive": "Apple Chancery",
-    "sans-serif": "Helvetica Neue", "system-ui": "Helvetica Neue", "ui-sans-serif": "Helvetica Neue",
-    "-apple-system": "Helvetica Neue", "blinkmacsystemfont": "Helvetica Neue"
-};
-
-if (["mac", "osx", "darwin", "ios"].includes(`${OS.platform}`.toLowerCase())) {
-    /* The font of the system (San Francisco) has no family that is listed : CoreText knows it by these names */
-    for (const name of ["system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont"]) {
-    genericFonts[name] = ".AppleSystemUIFont";
-    }
-
-    genericFonts["ui-monospace"] = ".AppleSystemUIFontMonospaced";
-} else {
-    /* fontconfig knows the generic names, not the fonts of macOS (ComputedDisplayStyle.cpp, Families()) */
-    for (const name of Object.keys(genericFonts)) {
-    genericFonts[name] = name.startsWith("ui-") ? name.slice(3) : name;
-    }
-
-    for (const name of ["system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont"]) {
-    genericFonts[name] = "sans-serif";
-    }
-}
-
-/* The fonts of a font-family, as the system (or document.loadFont()) names them */
-function fontFamilies(list) {
-    const families = [];
-
-    for (const item of values.split(list, ",")) {
-    const name = item.trim().replace(/^["']|["']$/g, "");
-
-    if (name !== "") {
-        families.push(genericFonts[name.toLowerCase()] || name);
-    }
-    }
-
-    return families;
-}
-
-/* What text needs of the style of its parent : all of it is inherited, so it's kept with the inherited values */
-function textStyleOf(style) {
-    const inh = style.inh;
-    let text = inh.text;
-
-    if (text === undefined) {
-    const size = inh.fontSize;
-    const weight = valueOf(style, "font-weight");
-    const height = valueOf(style, "line-height");
-    const space = valueOf(style, "white-space");
-    const number = weight === "bold" || weight === "bolder" ? 700 : (weight === "lighter" ? 300 : (parseInt(weight) || 400));
-    const italic = valueOf(style, "font-style") !== "normal";
-    const families = fontFamilies(valueOf(style, "font-family"));
-    const hidden = valueOf(style, "visibility") !== "visible";
-    const color = hidden ? null : paintColor(inh.color);
-    const options = { family: families, size, weight: number, italic, color: color === null ? 0 : color };
-    /* In pixels, 0 for the one of the font */
-    let lineHeight = 0;
-
-    if (height.endsWith("px")) {
-        lineHeight = parseFloat(height);
-    } else if (height.endsWith("%")) {
-        lineHeight = size * parseFloat(height) / 100;
-    } else if (height !== "normal") {
-        lineHeight = size * (parseFloat(height) || 0);
-    }
-
-    if (lineHeight > 0) {
-        options.lineHeight = lineHeight;
-    }
-
-    const letters = parseFloat(valueOf(style, "letter-spacing"));
-    const words = parseFloat(valueOf(style, "word-spacing"));
-
-    if (letters) {
-        options.letterSpacing = letters;
-    }
-
-    if (words) {
-        options.wordSpacing = words;
-    }
-
-    const shadow = valueOf(style, "text-shadow");
-
-    if (shadow !== "none" && !hidden) {
-        const shadows = textShadows(shadow, inh.color);
-
-        if (shadows.length > 0) {
-            options.shadows = shadows;
-        }
-    }
-
-    text = inh.text = {
-        size, family: families[0] || "Helvetica Neue",
-        lineHeight: Math.round(lineHeight > 0 ? lineHeight : size * 1.2),
-        fontStyle: number >= 600 ? (italic ? "bold italic" : "bold") : (italic ? "italic" : "normal"),
-        color, align: valueOf(style, "text-align"), hidden,
-        /* White spaces : several are one, a new line is kept, lines aren't broken */
-        collapse: space === "normal" || space === "nowrap" || space === "pre-line",
-        newlines: space === "pre-line",
-        nowrap: space === "nowrap" || space === "pre",
-        transform: valueOf(style, "text-transform"),
-        /* What TextStyle takes, and the ones made of it */
-        options, plain: null
-    };
-    }
-
-    return text;
-}
-
-/* A text-shadow as TextStyle takes it : x, y, blur and color of each */
-function textShadows(value, current) {
-    const out = [];
-
-    for (const item of values.split(value, ",")) {
-    const numbers = [];
-    let color = null;
-
-    for (const part of values.split(item, " ")) {
-        if (part === "") {
-            continue;
-        }
-
-        if (/^[-+.\d]/.test(part)) {
-            numbers.push(parseFloat(part) || 0);
-        } else {
-            color = paintColor(part);
-        }
-    }
-
-    if (numbers.length >= 2) {
-        out.push(numbers[0], numbers[1], numbers[2] || 0, color === null ? (paintColor(current) || 0) : color);
-    }
-    }
-
-    return out;
-}
-
-/* The TextStyle of the text of a box */
-function nativeStyle(text) {
-    if (text.plain === null) {
-        text.plain = new TextStyle(text.options);
-    }
-
-    return text.plain;
-}
-
-/* What Paragraph.begin() takes for the text of a box, and what tells two of them apart */
-function paragraphOf(style) {
-    let paragraph = style.paragraph;
-
-    if (paragraph === undefined) {
-    const text = textStyleOf(style);
-    const align = text.align === "-webkit-center" ? "center" : (text.align === "match-parent" ? "start" : text.align);
-    const clamp = parseInt(valueOf(style, "line-clamp"));
-    const options = { align, rtl: valueOf(style, "direction") === "rtl", wrap: !text.nowrap };
-
-    if (clamp > 0) {
-        options.maxLines = clamp;
-        options.ellipsis = "…";
-    } else if (text.nowrap && valueOf(style, "overflow-x") !== "visible"
-               && valueOf(style, "text-overflow").indexOf("ellipsis") != -1) {
-        options.maxLines = 1;
-        options.ellipsis = "…";
-    }
-
-    paragraph = style.paragraph = { options, key: `${align}|${options.rtl}|${options.wrap}|${options.maxLines}` };
-    }
-
-    return paragraph;
-}
-
-function setFont(ctx, text) {
-    ctx.fontSize = text.size;
-    ctx.fontFamily = text.family;
-    ctx.fontStyle = text.fontStyle;
-}
-/* }}} */
 
 /* {{{ Style to layout */
 /* The content size of what has no children to give it one */
@@ -335,34 +91,33 @@ function textWidth(text, look) {
     ruler = new Paragraph();
     }
 
-    ruler.begin(nativeStyle(look), { wrap: false });
+    ruler.begin(look.style, { wrap: false });
     ruler.text(text);
     ruler.layout(100000);
 
     return Math.ceil(ruler.maxWidth);
 }
 
-function intrinsicSize(node, style) {
+function intrinsicSize(node, look) {
     switch (node[s_Local]) {
     case "input": {
         const type = (getAttr(node, "type") || "text").toLowerCase();
         const label = buttonLabel(node);
 
         if (label !== null) {
-            return [textWidth(label, textStyleOf(style)), textStyleOf(style).lineHeight];
+            return [textWidth(label, look), look.lineHeight];
         }
 
-        return type === "checkbox" || type === "radio" ? null : [150, textStyleOf(style).lineHeight];
+        return type === "checkbox" || type === "radio" ? null : [150, look.lineHeight];
     }
     case "textarea": {
         /* Its "cols" and "rows" : characters of a monospace font, and lines */
-        const text = textStyleOf(style);
         const cols = parseInt(getAttr(node, "cols"), 10), rows = parseInt(getAttr(node, "rows"), 10);
 
-        return [Math.ceil((cols > 0 ? cols : 20) * text.size * 0.6) + 20, text.lineHeight * (rows > 0 ? rows : 2)];
+        return [Math.ceil((cols > 0 ? cols : 20) * look.size * 0.6) + 20, look.lineHeight * (rows > 0 ? rows : 2)];
     }
     case "select":
-        return [100, textStyleOf(style).lineHeight];
+        return [100, look.lineHeight];
     case "img": {
         /* The size of its image, or the one its attributes give : the third value says it keeps its proportions */
         const picture = node[s_Picture];
@@ -455,7 +210,7 @@ function formatStyle(look, key, format, composed) {
     let style = look.formats.get(key);
 
     if (style === undefined) {
-        const options = Object.assign({}, look.options);
+        const options = { base: look.style };
         let lines = composed ? 1 : 0;
 
         if (format !== null) {
@@ -574,9 +329,9 @@ function cursorOf(value) {
 }
 
 /* {{{ The nodes of nidium */
-/* The native node of a node of the DOM, and the style of an element as display.js reads one */
+/* The native node of a node of the DOM, and how the text of an element looks (lookOf()) */
 const s_Display = Symbol("display node");
-const s_Style = Symbol("style");
+const s_Look = Symbol("look");
 /* The image of an <svg> (images.js) */
 const s_Vector = Symbol("vector");
 
@@ -589,9 +344,9 @@ const disableable = new Set(["button", "input", "select", "textarea"]);
 /* The ones that disable what they have */
 const containers = new Set(["fieldset", "optgroup"]);
 
-/* {{{ The style of an element, for the functions of display.js */
-/* A value display.js reads and Stylo has another way : "" for one it doesn't have */
-function read(native, name, pseudo = null, displayed = true) {
+/* {{{ The style of an element */
+/* A computed value, the ones Stylo has another way too : "" for one it doesn't have */
+function read(native, name, pseudo) {
     switch (name) {
         case "white-space": {
             const collapse = native.computed("white-space-collapse", pseudo);
@@ -607,44 +362,12 @@ function read(native, name, pseudo = null, displayed = true) {
             return baseline !== "baseline" && baseline !== "" ? baseline : (shift === "0px" || shift === "" ? "baseline" : shift);
         }
         default:
-            /* |displayed| : with the colors as who paints reads them */
-            return native.computed(name, pseudo, displayed);
+            return native.computed(name, pseudo);
     }
 }
 
-/*
-    What valueOf() takes for a computed style : its values are asked to the node when they are
-    read, and kept. What display.js works out of a style (its paint, its text...) is kept on it too.
-*/
-function makeStyle(native, serial) {
-    const known = new Map();
-    const values = new Proxy({}, {
-        get(target, name) {
-            if (typeof name != "string") {
-                return undefined;
-            }
-
-            let value = known.get(name);
-
-            if (value === undefined) {
-                value = read(native, name);
-                known.set(name, value);
-            }
-
-            /* Without a value : the initial one, which valueOf() knows */
-            return value === "" ? undefined : value;
-        }
-    });
-
-    return {
-        serial, values,
-        inh: {
-            values: {}, fontSize: parseFloat(native.computed("font-size")) || 16,
-            color: native.computed("color", null, true) || "rgb(0, 0, 0)"
-        },
-        display: native.computed("display") || "inline"
-    };
-}
+/* How the text of what isn't displayed looks */
+const nothing = { serial: -1, style: new TextStyle(), size: 16, lineHeight: 19, align: "start", rtl: false, wrap: true, hidden: true };
 /* }}} */
 
 class Display {
@@ -758,7 +481,7 @@ class Display {
                 this.tree.flush();
             }
 
-            return read(native, name, pseudo, false);
+            return read(native, name, pseudo);
         }, (query) => this.tree.matchMedia(query));
     }
 
@@ -929,17 +652,26 @@ class Display {
         }
     }
 
-    /* The style Stylo computed for an element, as display.js reads one : another object when it's another style */
-    styleOf(element) {
+    /* How the text of an element that is drawn here looks (node.getText()) : another object when it has another style */
+    lookOf(element) {
         const native = element[s_Display];
         const serial = native.styleSerial;
-        let style = element[s_Style];
+        let look = element[s_Look];
 
-        if (style === undefined || style.serial !== serial) {
-            style = element[s_Style] = makeStyle(native, serial);
+        if (look === undefined || look.serial !== serial) {
+            look = native.getText();
+
+            if (look === null) {
+                return nothing;
+            }
+
+            look.serial = serial;
+            look.color = look.hidden ? "transparent" : native.computed("color", null, true);
+            look.caret = native.computed("caret-color", null, true);
+            element[s_Look] = look;
         }
 
-        return style;
+        return look;
     }
     /* }}} */
 
@@ -951,8 +683,6 @@ class Display {
     scriptBox(element) {
         const canvas = new Canvas();
         const box = this.createBox(element, canvas);
-
-        box.style = this.styleOf(element);
 
         /* Painted by its listener : Display.paint() */
         canvas.addEventListener("paint", () => {
@@ -968,8 +698,7 @@ class Display {
     /* The style of a box that is drawn here, or what it is in its parent, changed */
     refresh(box) {
         const element = box.node, native = element[s_Display];
-        const style = box.style = this.styleOf(element);
-        const size = intrinsicSize(element, style);
+        const size = intrinsicSize(element, this.lookOf(element));
 
         if (size === null) {
             native.setIntrinsicSize();
@@ -1439,8 +1168,6 @@ class Display {
     createBox(node, canvas) {
         const box = {
             node, canvas,
-            /* The computed style of an element (see makeStyle()), null for the document */
-            style: null,
             /* What a text field displays, see fieldOf() */
             field: null,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
@@ -1606,7 +1333,7 @@ class Display {
         } else {
             const { width, height } = canvas.getDimensions();
 
-            this.paintControl(box, ctx, width, height);
+            this.paintControl(box.node, ctx, width, height);
         }
     }
 
@@ -1618,7 +1345,7 @@ class Display {
     */
     fieldOf(box) {
         const node = box.node;
-        const look = textStyleOf(box.style);
+        const look = this.lookOf(node);
         const multiline = node[s_Local] === "textarea";
         let field = box.field;
 
@@ -1654,19 +1381,17 @@ class Display {
         if (field.text !== text || field.look !== look || field.placeholder !== placeholder || field.from !== from
             || field.to !== to || field.formats !== formats) {
             const paragraph = field.paragraph;
-            let base = nativeStyle(look);
+            let base = look.style;
 
             if (placeholder) {
                 if (look.placeholder === undefined) {
-                    look.placeholder = new TextStyle(Object.assign({}, look.options, { color: "rgba(117, 117, 117, 1)" }));
+                    look.placeholder = new TextStyle({ base: look.style, color: look.hidden ? 0 : "rgba(117, 117, 117, 1)" });
                 }
 
                 base = look.placeholder;
             }
 
-            const options = paragraphOf(box.style).options;
-
-            paragraph.begin(base, { align: options.align, rtl: options.rtl, wrap: multiline && options.wrap });
+            paragraph.begin(base, { align: look.align, rtl: look.rtl, wrap: multiline && look.wrap });
 
             if (formats !== null) {
                 formatted(paragraph, text, look, formats, from, to);
@@ -1729,6 +1454,7 @@ class Display {
         const node = box.node;
         const place = this.fieldPlace(box);
         const { field, paragraph, multiline } = place;
+        const look = this.lookOf(node);
 
         /* The wheel is for its text when it has more than it shows, not for what is around it */
         node[s_Display].keepsWheel = multiline && paragraph.height > place.height + 1;
@@ -1781,7 +1507,8 @@ class Display {
             The caret has the color of caret-color ("auto" : the tint of the system)
         */
         const system = focused
-                       && globalThis.setTextInputLayout(box.canvas, paragraph, x, y, caretColorOf(box.style)) === true;
+                       && globalThis.setTextInputLayout(box.canvas, paragraph, x, y,
+                                                        look.caret === "auto" ? undefined : look.caret) === true;
 
         field.system = system;
 
@@ -1803,9 +1530,7 @@ class Display {
         ctx.drawParagraph(paragraph, x, y);
 
         if (focused && !system && this.caretOn && selection.start === selection.end && editing.isEditable(node)) {
-            const color = valueOf(box.style, "caret-color");
-
-            ctx.fillStyle = (color === "auto" ? null : paintColor(color)) || textStyleOf(box.style).color || "rgba(0, 0, 0, 1)";
+            ctx.fillStyle = look.caret === "auto" ? look.color : look.caret;
             ctx.fillRect(Math.min(Math.round(x + caret[0]), place.left + place.width - 1), y + caret[1], 1, caret[2]);
         }
 
@@ -1874,20 +1599,19 @@ class Display {
     /* }}} */
 
     /* The value of the other form controls : just enough to see it, until they are done */
-    paintControl(box, ctx, width, height) {
-        const node = box.node;
+    paintControl(node, ctx, width, height) {
         const local = node[s_Local];
 
         if (local !== "input" && local !== "select") {
             return;
         }
 
-        const style = textStyleOf(box.style);
+        const look = this.lookOf(node);
         const type = local === "input" ? (getAttr(node, "type") || "text").toLowerCase() : local;
 
         if (type === "checkbox" || type === "radio") {
-            if (node[s_Checked] && style.color !== null) {
-                ctx.fillStyle = style.color;
+            if (node[s_Checked]) {
+                ctx.fillStyle = look.color;
                 ctx.fillRect(3, 3, width - 6, height - 6, type === "radio" ? width : 1, type === "radio" ? width : 1);
             }
 
@@ -1897,17 +1621,20 @@ class Display {
         const label = local === "input" ? buttonLabel(node) : null;
         const text = local === "select" ? (node.selectedOptions[0] ? node.selectedOptions[0].text : "")
                      : (label === null ? `${node.value}` : label);
-        const color = style.color;
 
-        if (text === "" || color === null) {
+        if (text === "") {
             return;
         }
 
-        setFont(ctx, style);
-        ctx.fillStyle = color;
-        ctx.textBaseline = "middle";
+        const [top, right, bottom, left] = node[s_Display].insets;
+        const paragraph = new Paragraph();
 
-        ctx.fillText(text, node[s_Display].insets[3], height / 2);
+        paragraph.begin(look.style, { align: look.align, rtl: look.rtl, wrap: false });
+        paragraph.text(text);
+
+        const high = paragraph.layout(Math.max(width - left - right, 0));
+
+        ctx.drawParagraph(paragraph, left, top + (height - top - bottom - high) / 2);
     }
     /* }}} */
 

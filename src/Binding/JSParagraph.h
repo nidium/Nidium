@@ -16,7 +16,7 @@ namespace Nidium {
 namespace Binding {
 
 /*
-    new TextStyle({ family, size, weight, italic, color, lineHeight,
+    new TextStyle({ base, family, size, weight, italic, color, lineHeight,
     letterSpacing, wordSpacing, decoration, decorationColor, decorationStyle,
     decorationThickness, background, shadows, baselineShift }) : the style of
     a run of text. It can't be changed : the same object is given to every
@@ -26,6 +26,8 @@ class JSTextStyle : public ClassMapper<JSTextStyle>
 {
 public:
     static JSTextStyle *Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj);
+    /* The object of a style that is already made */
+    static v8::Local<v8::Object> ObjectOf(v8::Isolate *cx, const skia::textlayout::TextStyle &style);
     static void RegisterObject(v8::Isolate *cx);
 
     const skia::textlayout::TextStyle &style() const

@@ -59,7 +59,7 @@ UNDOCUMENTED = {
     "GPU": {"wgslLanguageFeatures"},                           # the one of the specification
     "GPUQueue": {"label", "onSubmittedWorkDone", "submit", "writeBuffer", "writeTexture"},
     # what the display of the DOM asks
-    "DisplayNode": {"hasBackground", "insets", "itemOf", "keepsWheel", "paintBackground", "paintBox", "paintContent", "placeAtom",
+    "DisplayNode": {"getText", "hasBackground", "insets", "itemOf", "keepsWheel", "paintBackground", "paintBox", "paintContent", "placeAtom",
                     "setCanvas", "setIntrinsicSize", "styleSerial", "told"},
     "DisplayTree": {"scrollBarOf", "setPicture", "takeChanged", "takePictures"},
     "ctypes": {"CType", "CData", "prototype", "field", "call", "apply", "getRuntime"},

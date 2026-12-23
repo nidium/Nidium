@@ -158,7 +158,7 @@ protected:
                                class JSParagraph *paragraph,
                                double x,
                                double y,
-                               std::optional<double> caretColor);
+                               v8::Local<v8::Value> caretColor);
     void JS_setTextInputState(v8::Isolate *cx,
                               v8::Local<v8::String> text,
                               double start,

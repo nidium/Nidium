@@ -83,9 +83,8 @@ count isn't a goal). Ask before adding what no target application uses.
   where they are (`before`), with the file reader of `standard.js` as their importer (`hooks.read`: only the
   files of the application). `element.style` keeps declarations as written; a property that isn't declared
   under its name (`style.marginTop` after `margin: 1px`) is asked to `DisplayTree.declared()`, and so is the
-  `font` of a 2D context (`fontOf()` in `html.js`). What `display.js` reads of computed values
-  (lists, `rgb()`) is in `values.js`: it's given colors
-  as they are painted (`computed(name, pseudo, true)`), never another color space.
+  `font` of a 2D context (`fontOf()` in `html.js`). What `display.js` draws with text (a field, the
+  label of a button) has the style nidium made for it (`node.getText()`).
   The states (`:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled`...) are told to the
   nodes by `display.js` (`states()`, `setState()`): whatever makes an element focused, hovered or checked
   without telling it is a wrong style.

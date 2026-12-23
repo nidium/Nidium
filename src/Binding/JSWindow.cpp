@@ -1842,7 +1842,7 @@ void JSWindow::JS_stopTextInput(v8::Isolate *cx)
 }
 
 /*
-    setTextInputLayout(canvas, paragraph, x, y) : where the text of the field that has the focus is
+    setTextInputLayout(canvas, paragraph, x, y, caretColor) : where the text of the field that has the focus is
     drawn, |paragraph| at |x|, |y| in |canvas| (null : not known). Returns true when the system draws
     the caret and the selection (iOS), with its handles : the field doesn't.
 */
@@ -1851,14 +1851,18 @@ bool JSWindow::JS_setTextInputLayout(v8::Isolate *cx,
                                      JSParagraph *paragraph,
                                      double x,
                                      double y,
-                                     std::optional<double> caretColor)
+                                     v8::Local<v8::Value> caretColor)
 {
     UIInterface *ui = Context::GetObject<Frontend::Context>(cx)->getUI();
     /* 0xRRGGBBAA, or the one of the system */
-    const int64_t caret
-        = caretColor && *caretColor >= 0 && *caretColor <= 0xffffffff
-              ? static_cast<int64_t>(*caretColor)
-              : -1;
+    int64_t caret = -1;
+
+    if (caretColor->IsString()) {
+        JSAutoByteString color(cx, caretColor.As<v8::String>());
+        const uint32_t argb = color.ptr() ? Graphics::SkiaContext::ParseColor(color.ptr()) : 0;
+
+        caret = static_cast<int64_t>((argb << 8) | (argb >> 24));
+    }
 
     if (!canvas || !paragraph) {
         return ui->setTextInputLayout(0, nullptr, 0, 0, caret);

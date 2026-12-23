@@ -113,6 +113,7 @@ button, input:is([type=button i], [type=submit i], [type=reset i], [type=file i]
     background-color: buttonface; color: buttontext; border: 1px solid buttonborder; padding: 1px 6px;
     text-align: center; align-content: center; cursor: default;
 }
+select { text-align: start; }
 input:is([type=checkbox i], [type=radio i]) {
     margin: 3px 3px 3px 4px; padding: 0; width: 13px; height: 13px; cursor: default;
 }
@@ -711,55 +712,6 @@ function setDisplay(computed, matchMedia) {
 /* }}} */
 
 /* {{{ getComputedStyle() */
-/*
-    The value of a property in a style of display.js (Display.styleOf()) : the initial one when the
-    element has no style yet
-*/
-const initials = {
-    "backdrop-filter": "none", "background-color": "rgba(0, 0, 0, 0)", "background-image": "none",
-    "background-size": "auto", "background-position": "0% 0%", "background-repeat": "repeat",
-    "background-origin": "padding-box", "background-clip": "border-box", "border-top-left-radius": "0px",
-    "box-shadow": "none", "caret-color": "auto", "direction": "ltr", "font-family": "system-ui", "font-style": "normal",
-    "font-weight": "400", "letter-spacing": "normal", "line-clamp": "none", "line-height": "normal",
-    "object-fit": "fill", "object-position": "50% 50%", "outline-offset": "0px", "outline-style": "none",
-    "overflow-x": "visible", "overflow-y": "visible", "text-align": "start", "text-overflow": "clip",
-    "text-shadow": "none", "text-transform": "none", "visibility": "visible", "white-space": "normal",
-    "word-spacing": "0px", "cursor": "auto", "opacity": "1"
-};
-
-function valueOf(style, name) {
-    let value = style.values[name];
-
-    if (value !== undefined) {
-        return value;
-    }
-
-    value = style.inh.values[name];
-
-    if (value !== undefined) {
-        return value;
-    }
-
-    switch (name) {
-        case "font-size":
-            return style.inh.fontSize + "px";
-        case "color":
-            return style.inh.color;
-        case "display":
-            return style.display;
-        case "border-top-color": case "border-right-color": case "border-bottom-color": case "border-left-color":
-        case "outline-color": case "text-decoration-color": case "-webkit-text-fill-color":
-            return style.inh.color;
-        case "border-top-width": case "border-right-width": case "border-bottom-width": case "border-left-width":
-        case "outline-width": case "padding-top": case "padding-right": case "padding-bottom": case "padding-left":
-            return "0px";
-        case "border-top-style": case "border-right-style": case "border-bottom-style": case "border-left-style":
-            return "none";
-    }
-
-    return initials[name] || "";
-}
-
 const knownPseudoElements = new Set(["before", "after", "first-line", "first-letter", "marker", "placeholder",
                                      "selection", "backdrop", "file-selector-button", "details-content",
                                      "target-text", "spelling-error", "grammar-error", "checkmark", "picker-icon"]);
@@ -997,5 +949,5 @@ for (const [name, cls] of Object.entries({ StyleSheetList, MediaList, MediaQuery
 
 const interfaces = { CSS, StyleSheetList, MediaList, MediaQueryList, MediaQueryListEvent, StyleSheet, CSSStyleSheet };
 
-export { interfaces, hooks, setDisplay, defaultSheetText, stylesOf, getComputedStyle, valueOf, given, versionOf,
+export { interfaces, hooks, setDisplay, defaultSheetText, stylesOf, getComputedStyle, given, versionOf,
     createMediaQueryList, updateMediaQueryLists };

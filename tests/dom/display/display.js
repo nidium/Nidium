@@ -585,6 +585,46 @@ window.addEventListener("load", async () => {
             shade.remove();
         }
 
+        /* The label of a button is in its middle, the text of a <select> at its start ; a padding in percents is one of its layout */
+        {
+            const holder = document.createElement("div");
+
+            holder.style.cssText = "position: absolute; left: 0; top: 0; width: 200px; height: 200px; background: rgb(255, 255, 255)";
+            holder.innerHTML = '<input type="button" value="MM"/><select><option>MM</option></select><input value="MM"/>';
+            document.body.append(holder);
+
+            /* The first and the last columns of a control that have something of its text */
+            const inked = (node) => {
+                const at = place(node), columns = [];
+
+                for (let x = 3; x < at.width - 3; x++) {
+                    for (let y = 6; y < at.height - 6; y += 0.5) {
+                        if (rgb(at.aleft + x, at.atop + y)[0] < 128) {
+                            columns.push(x);
+                            break;
+                        }
+                    }
+                }
+
+                return [columns[0], at.width - 1 - columns[columns.length - 1]];
+            };
+
+            for (const [i, node] of [...holder.childNodes].entries()) {
+                node.style.cssText = `position: absolute; left: 0; top: ${i * 50}px; width: 160px; height: 40px; color: black; background: white; border: 0`
+                                     + (i === 2 ? "; padding: 0 0 0 25%" : "; padding: 0 10px");
+            }
+
+            await draw();
+
+            const [button, select, field] = [...holder.childNodes].map(inked);
+
+            check("the label of a button is in its middle", Math.abs(button[0] - button[1]) <= 2 && button[0] > 40, true);
+            check("the text of a <select> is at its start", select[0] >= 10 && select[0] <= 13, true);
+            check("a padding in percents of a field", field[0] >= 50 && field[0] <= 53, true);
+            holder.remove();
+            await draw();
+        }
+
         /*
             What nidium paints itself (gradients, images), next to the same thing in the canvas of a script (the one of a
             <video> : node.paintBox()). A picture that doesn't exist, under the others, shows nothing.

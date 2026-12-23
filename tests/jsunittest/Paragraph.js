@@ -187,6 +187,19 @@ Tests.register("Paragraph styles", function() {
     near(lines[2] + lines[4], 300, "The line ends at the right");
 });
 
+Tests.register("TextStyle made of another one", function() {
+    var base = new TextStyle({ size: 20, lineHeight: 30, weight: 700, letterSpacing: 2 });
+    var same = paragraph("iiii", {}, new TextStyle({ base: base })), own = paragraph("iiii", {}, base);
+    var plain = paragraph("iiii", {}, new TextStyle({ base: base, letterSpacing: 0 }));
+    var small = paragraph("iiii", {}, new TextStyle({ base: base, size: 10 }));
+
+    [same, own, plain, small].forEach(function(p) { p.layout(1000); });
+    near(same.maxWidth, own.maxWidth, "What isn't given is the one of the base");
+    near(plain.maxWidth, own.maxWidth - 8, "What is given isn't");
+    Assert(small.maxWidth < own.maxWidth, "Smaller letters");
+    Assert.equal(small.height, 30, "The height of its lines stays in pixels");
+});
+
 Tests.register("Paragraph placeholders", function() {
     var p = new Paragraph();
 

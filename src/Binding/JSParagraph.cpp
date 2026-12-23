@@ -60,6 +60,13 @@ JSTextStyle *JSTextStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Loc
     v8::Local<v8::Value> value;
     TextStyle &style = self->m_Style;
 
+    /* What isn't given is the one of another style */
+    if (GetOption(cx, options, "base", &value) && value->IsObject()) {
+        if (JSTextStyle *base = JSTextStyle::GetInstance(value.As<v8::Object>())) {
+            style = base->m_Style;
+        }
+    }
+
     /* A name, or the list of the fonts to look for, in order */
     if (GetOption(cx, options, "family", &value)) {
         std::vector<SkString> families;
@@ -86,15 +93,21 @@ JSTextStyle *JSTextStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Loc
         }
     }
 
-    const double size = NumberOption(cx, options, "size").value_or(16);
+    const double before = style.getFontSize(), size = NumberOption(cx, options, "size").value_or(before);
 
     style.setFontSize(size);
 
-    const int weight = static_cast<int>(NumberOption(cx, options, "weight").value_or(SkFontStyle::kNormal_Weight));
+    if (style.getHeightOverride() && size > 0) {
+        /* Kept in pixels */
+        style.setHeight(style.getHeight() * before / size);
+    }
+
+    const SkFontStyle font = style.getFontStyle();
+    const int weight       = static_cast<int>(NumberOption(cx, options, "weight").value_or(font.weight()));
 
     style.setFontStyle(SkFontStyle(std::min(std::max(weight, 1), 1000), SkFontStyle::kNormal_Width,
-                                   BoolOption(cx, options, "italic", false) ? SkFontStyle::kItalic_Slant
-                                                                            : SkFontStyle::kUpright_Slant));
+                                   BoolOption(cx, options, "italic", font.slant() != SkFontStyle::kUpright_Slant)
+                                       ? SkFontStyle::kItalic_Slant : SkFontStyle::kUpright_Slant));
 
     if (auto color = ColorOption(cx, options, "color")) {
         style.setColor(*color);
@@ -172,6 +185,15 @@ JSTextStyle *JSTextStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Loc
     }
 
     return self;
+}
+
+v8::Local<v8::Object> JSTextStyle::ObjectOf(v8::Isolate *cx, const TextStyle &style)
+{
+    JSTextStyle *self = new JSTextStyle();
+
+    self->m_Style = style;
+
+    return JSTextStyle::CreateObject(cx, self);
 }
 
 void JSTextStyle::RegisterObject(v8::Isolate *cx)

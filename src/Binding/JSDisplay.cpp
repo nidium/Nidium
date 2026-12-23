@@ -703,6 +703,45 @@ static Graphics::SkiaContext *ToSkia(v8::Isolate *cx, v8::Local<v8::Value> value
     return context ? context->getSkiaContext() : nullptr;
 }
 
+/*
+    getText() : how the text of the element looks, for who draws it (a field) : { style, size, lineHeight, align, rtl,
+    wrap, hidden }, with a TextStyle. Null for what isn't displayed.
+*/
+bool JSDisplayNode::JS_getText(v8::Isolate *cx, JSCallArgs &args)
+{
+    const std::shared_ptr<const Graphics::DisplayStyle> &style = m_Node.style();
+
+    if (!style) {
+        args.rval().setNull();
+        return true;
+    }
+
+    using skia::textlayout::TextAlign;
+
+    const double size = style->text.getFontSize();
+    /* The one of the font isn't asked : about what it is */
+    const double line = std::round(style->text.getHeightOverride() ? style->text.getHeight() * size : size * 1.2);
+    const char *align = style->align == TextAlign::kRight ? "right" : style->align == TextAlign::kCenter ? "center"
+                        : style->align == TextAlign::kJustify ? "justify" : style->align == TextAlign::kEnd ? "end"
+                        : style->align == TextAlign::kStart ? "start" : "left";
+    v8::Local<v8::Object> out  = JSUtils::NewObject(cx);
+    v8::Local<v8::Object> text = JSTextStyle::ObjectOf(cx, *style->textStyle(Graphics::DisplayStyle::Lines(), false));
+
+    if (out.IsEmpty() || text.IsEmpty() || !JSUtils::DefineProperty(cx, out, "style", text, JSPROP_ENUMERATE)
+        || !JSUtils::DefineProperty(cx, out, "size", v8::Number::New(cx, size), JSPROP_ENUMERATE)
+        || !JSUtils::DefineProperty(cx, out, "lineHeight", v8::Number::New(cx, line), JSPROP_ENUMERATE)
+        || !JSUtils::DefineProperty(cx, out, "align", JSUtils::Name(cx, align), JSPROP_ENUMERATE)
+        || !JSUtils::DefineProperty(cx, out, "rtl", v8::Boolean::New(cx, style->rtl), JSPROP_ENUMERATE)
+        || !JSUtils::DefineProperty(cx, out, "wrap", v8::Boolean::New(cx, !style->nowrap), JSPROP_ENUMERATE)
+        || !JSUtils::DefineProperty(cx, out, "hidden", v8::Boolean::New(cx, style->hidden), JSPROP_ENUMERATE)) {
+        return false;
+    }
+
+    args.rval().setObject(out);
+
+    return true;
+}
+
 /* paintBox(context) : what its style paints of its box (its background, its borders, its shadows...), in the canvas it was given */
 bool JSDisplayNode::JS_paintBox(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -1105,6 +1144,7 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, querySelectorAll, 1),
         CLASSMAPPER_FN(JSDisplayNode, setCanvas, 1),
         CLASSMAPPER_FN(JSDisplayNode, setIntrinsicSize, 0),
+        CLASSMAPPER_FN(JSDisplayNode, getText, 0),
         CLASSMAPPER_FN(JSDisplayNode, paintBox, 1),
         CLASSMAPPER_FN(JSDisplayNode, paintContent, 2),
         CLASSMAPPER_FN(JSDisplayNode, paintBackground, 3),

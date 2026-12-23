@@ -21,6 +21,8 @@ var link = new TextStyle({family: "Helvetica Neue", size: 16, color: "#0066cc", 
 
 ```ts
 new TextStyle(options?: {
+  /** Another style: what the options don't give is what it has */
+  base?: TextStyle
   /**
    * The name of a font, or an array of names: the first one that exists is used, the fonts of
    * the system give the characters it doesn't have (emojis...). A font loaded with
