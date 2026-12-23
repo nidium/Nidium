@@ -137,11 +137,12 @@ function proxy(target, tracks) {
         return target;
     }
 
-    const written = (key) => tracks.find((track) => track.target === target && track.key === key);
+    /* What the block wrote in it, by property */
+    const written = new Map();
 
     return new Proxy(target, {
         get(target, key) {
-            const track = written(key);
+            const track = written.get(key);
 
             /* A length is read as a number : "10px" += 5 */
             if (track !== undefined) {
@@ -155,12 +156,13 @@ function proxy(target, tracks) {
 
         set(target, key, value) {
             const from = measure(target[key]), to = measure(value);
-            let track = written(key);
+            let track = written.get(key);
 
             /* "10px" to 20 : the unit it has */
             if (from === null || to === null || (typeof value === "string" && to.unit !== from.unit)) {
                 if (track !== undefined) {
                     tracks.splice(tracks.indexOf(track), 1);
+                    written.delete(key);
                 }
 
                 release(target, key);
@@ -176,6 +178,7 @@ function proxy(target, tracks) {
             track = new Track(target, key, from.number, to.number, from.unit);
             track.velocity = release(target, key);
             tracks.push(track);
+            written.set(key, track);
 
             return true;
         }
@@ -373,7 +376,9 @@ function Animate(...args) {
         throw new TypeError("Animate: a function that sets the values to go to is expected");
     }
 
-    const tracks = [], proxies = args.map((target) => proxy(target, tracks));
+    /* The same object given twice has one proxy */
+    const tracks = [], made = new Map();
+    const proxies = args.map((target) => made.get(target) ?? made.set(target, proxy(target, tracks)).get(target));
 
     return new Animation(read(options), tracks, () => {
         const result = block(...proxies);
