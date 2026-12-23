@@ -16,6 +16,16 @@ panel.left = 200;
 Animate(300, () => { panel.left = 200; });
 ```
 
+You can animate anything that is a number, not only what moves: a price that counts up in a text, the progress of a
+download, the volume of a sound, the camera of a 3D scene. For example, this counts from 0 to 1,250 in the text of an
+element:
+
+```js
+Animate.value(0, 1250, 800, (value) => {
+    total.textContent = `${Math.round(value)} €`;
+});
+```
+
 This way of writing animations is inspired by the
 [animation blocks of UIKit](https://developer.apple.com/library/archive/documentation/WindowsViews/Conceptual/ViewPG_iPhoneOS/AnimatingViews/AnimatingViews.html#//apple_ref/doc/uid/TP40009503-CH6-SW4), on iOS, and by
 [tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
@@ -26,7 +36,7 @@ what you animate:
 
 | | Canvases | Everything else |
 |---|---|---|
-| For example | `panel.left`, `panel.opacity` | `player.x`, the `style` of an element |
+| For example | `panel.left`, `panel.opacity` | a number shown in a text, `player.x`, the `style` of an element |
 | How to write it | use the canvas directly | pass the object after the function, and use the argument |
 | Which properties | the position, the sizes, the margins, the opacity, the scroll ([list](../../api/animate.md)) | any number, or a text such as `"10px"` |
 | At each frame | nidium moves the canvas, no JavaScript runs | nidium changes the property of your object |
@@ -45,7 +55,8 @@ Animate(300, () => { panel.left = 200; });
 Animate(300, (p) => { p.x = 200; }, player);
 ```
 
-You can mix both in the same function. `Animate()` works with or without the DOM.
+You can mix both in the same function. When you only need a number, `Animate.value()` passes it to a function at each
+frame, as in the counter above: use it for a text, a drawing or a setting. `Animate()` works with or without the DOM.
 
 - [Quick example](#quick-example)
 - [The values you read](#the-values-you-read)
@@ -55,6 +66,7 @@ You can mix both in the same function. `Animate()` works with or without the DOM
 - [Waiting, pausing, stopping](#waiting-pausing-stopping)
 - [Interrupting an animation](#interrupting-an-animation)
 - [Your own objects](#your-own-objects)
+- [Numbers and text](#numbers-and-text)
 - [Elements of the DOM](#elements-of-the-dom)
 - [Costs](#costs)
 - [Pitfalls](#pitfalls)
@@ -209,11 +221,27 @@ Animate(500, Animate.ease.outBounce, (b) => {
 Use the argument (`b`), not the original object: a change made to `ball` directly isn't animated. Only the object itself is
 watched, so to animate `player.position.x`, pass `player.position`. The real `ball` changes at every frame, before the `requestAnimationFrame()` callbacks, so a drawing loop reads the right values.
 
-For a single number, `Animate.value()` calls a function at every frame:
+## Numbers and text
+
+`Animate.value()` animates a single number, and calls your function with it at every frame. What you do with the number is up
+to you. Write it in a text:
 
 ```js
-Animate.value(0, 100, 400, (percent) => drawGauge(percent));
+Animate.value(0, 100, { duration: 400, ease: Animate.ease.outCubic }, (percent) => {
+    label.textContent = `${Math.round(percent)}%`;
+});
 ```
+
+Round the number or format it yourself, because the values in between have decimals. In a canvas, draw it:
+
+```js
+Animate.value(0, 100, 400, (percent) => {
+    ctx.clearRect(0, 0, 200, 40);
+    ctx.fillText(`${Math.round(percent)}%`, 10, 25);
+});
+```
+
+To animate several numbers together, put them in an object and pass it to `Animate()`, as in the previous section.
 
 ## Elements of the DOM
 

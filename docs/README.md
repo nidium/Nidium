@@ -96,7 +96,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [Coming from the browser](guide/getting-started/from-the-browser.md) | differences from a browser, API equivalents |
 | [Building with Vite](guide/getting-started/vite.md) | building an application with Vite and `vite-plugin-nidium` |
 | [Canvas and 2D](guide/graphics/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
-| [Animation](guide/graphics/animation.md) | `Animate()`: canvases, objects, easings, springs |
+| [Animation](guide/graphics/animation.md) | `Animate()`: canvases, objects, numbers in a text, easings, springs |
 | [Text](guide/graphics/text.md) | `Paragraph`, `TextStyle`, fonts |
 | [Window and input](guide/graphics/window.md) | `window`, `document`, `Image`, input, frame stats, environment variables |
 | [WebGL](guide/graphics/webgl.md) | WebGL 1 and 2 |
