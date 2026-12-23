@@ -1369,6 +1369,106 @@ Rect CanvasHandler::getViewport()
     return this->getPlacedRect();
 }
 
+bool CanvasHandler::inkOf(SkRect *ink, int *budget) const
+{
+    const float width = YGNodeLayoutGetWidth(m_YogaRef), height = YGNodeLayoutGetHeight(m_YogaRef), around = this->reach();
+
+    if (--*budget < 0 || isnan(width) || isnan(height) || m_Zoom != 1.0) {
+        return false;
+    }
+
+    *ink = SkRect::MakeLTRB(-around, -around, width + around, height + around);
+
+    if (m_InkKnown && m_Overflow) {
+        *ink = SkRect::MakeLTRB(-m_InkLeft, -m_InkTop, width + m_InkRight, height + m_InkBottom);
+        return true;
+    }
+
+    for (const CanvasHandler *child = m_Overflow ? m_Children : nullptr; child; child = child->m_Next) {
+        const float left = YGNodeLayoutGetLeft(child->m_YogaRef), top = YGNodeLayoutGetTop(child->m_YogaRef);
+        SkRect own;
+
+        if (child->isOutOfFlow() || isnan(left) || isnan(top) || !child->inkOf(&own, budget)) {
+            return false;
+        }
+
+        own.offset(left, top);
+
+        if (child->isTransformed()) {
+            own = child->transformMatrix(left, top, YGNodeLayoutGetWidth(child->m_YogaRef), YGNodeLayoutGetHeight(child->m_YogaRef))
+                      .mapRect(own);
+        }
+
+        ink->join(own.makeOffset(-m_Content.scrollLeft, -m_Content.scrollTop));
+    }
+
+    return true;
+}
+
+bool CanvasHandler::mayShow(const std::vector<StyleTransform> &way)
+{
+    /* What isn't drawn where the layout says by a few points (a shadow that is changed at the same time) */
+    static constexpr float kAround = 40;
+
+    if (this->isOutOfFlow() || !m_Parent) {
+        return true;
+    }
+
+    for (const CanvasHandler *cur = m_Parent; cur; cur = cur->m_Parent) {
+        if (cur->m_Parent && (cur->isTransformed() || cur->isOutOfFlow())) {
+            return true;
+        }
+    }
+
+    SkRect ink;
+    int budget = 64;
+
+    if (!this->inkOf(&ink, &budget)) {
+        return true;
+    }
+
+    const Rect clip   = this->getViewport(), place = this->getPlacedRect();
+    const float width = YGNodeLayoutGetWidth(m_YogaRef), height = YGNodeLayoutGetHeight(m_YogaRef);
+    const SkRect shown = SkRect::MakeLTRB(clip.m_fLeft, clip.m_fTop, clip.m_fRight, clip.m_fBottom).makeOutset(kAround, kAround);
+
+    ink.offset(place.m_fLeft, place.m_fTop);
+
+    if (way.empty()) {
+        if (this->isTransformed()) {
+            ink = this->transformMatrix(place.m_fLeft, place.m_fTop, width, height).mapRect(ink);
+        }
+
+        return SkRect::Intersects(ink, shown);
+    }
+
+    /* Between two of the places it's known at, it's no further from them than they are from each other */
+    SkRect all;
+    SkPoint before[4];
+    float step = 0;
+
+    for (size_t i = 0; i < way.size(); i++) {
+        const SkMatrix matrix = way[i].matrix(place.m_fLeft, place.m_fTop, width, height);
+        const SkRect at       = matrix.mapRect(ink);
+        SkPoint corners[4]    = { { ink.fLeft, ink.fTop }, { ink.fRight, ink.fTop }, { ink.fRight, ink.fBottom }, { ink.fLeft, ink.fBottom } };
+
+        matrix.mapPoints(corners);
+
+        for (int j = 0; j < 4 && i > 0; j++) {
+            step = nidium_max(step, SkPoint::Distance(corners[j], before[j]));
+        }
+
+        std::copy(corners, corners + 4, before);
+
+        if (i == 0) {
+            all = at;
+        } else {
+            all.join(at);
+        }
+    }
+
+    return SkRect::Intersects(all.makeOutset(step, step), shown);
+}
+
 Rect CanvasHandler::getVisibleRect()
 {
     CanvasHandler *top = this;

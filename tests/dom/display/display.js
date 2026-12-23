@@ -2590,6 +2590,283 @@ window.addEventListener("load", async () => {
                 check("nothing runs when it isn't displayed", document.getFrameStats().frames - frames < 10, true);
             }
 
+            /* Out of view : no frame for what can't show */
+            {
+                const run = async (time = 250) => {
+                    const frames = document.getFrameStats().frames;
+
+                    await wait(time);
+                    return document.getFrameStats().frames - frames;
+                };
+                const quiet = async () => { await draw(); await wait(50); return await run() < 6; };
+                const more = document.createElement("style");
+
+                more.textContent = `
+                    @keyframes spin { to { transform: rotate(360deg) } }
+                    @keyframes enter { from { transform: translateX(-600px) } to { transform: translateX(0px) } }
+                    @keyframes far { from { transform: translateX(-600px) } to { transform: translateX(-500px) } }
+                    @keyframes higher { to { height: 40px } }
+                    @keyframes glow { to { background: rgb(0, 0, 255) } }
+                    .scroller { position: absolute; left: 0; top: 0; width: 200px; height: 60px; overflow: auto }
+                    .before { height: 600px }
+                    .it { width: 20px; height: 20px; background: rgb(255, 0, 0) }
+                    .spin { animation: spin 1s linear infinite }
+                    .glow { animation: glow 1s linear infinite }
+                    .higher { animation: higher 1s linear infinite }
+                    .short { animation: glow 200ms linear 2 }
+                    .enter { animation: enter 1s linear infinite }
+                    .far { animation: far 1s linear infinite }
+                    .fade { animation: appear 1s linear infinite }`;
+                document.head.append(more);
+                field.style.display = "";
+
+                const scrolled = (name) => {
+                    field.innerHTML = `<div class="scroller"><div class="before"></div><div class="it ${name}"></div><div class="before"></div></div>`;
+                    return field.firstChild;
+                };
+
+                let scroller = scrolled("spin");
+                check("a transform out of view runs no frame", await quiet(), true);
+                scroller.scrollTop = 580;
+                await draw();
+                check("scrolled into view, it runs", await run() > 8, true);
+                scroller.scrollTop = 0;
+                check("and out of it, it doesn't", await quiet(), true);
+
+                scroller = scrolled("glow");
+                check("nor a color", await quiet(), true);
+                scroller.scrollTop = 580;
+                await draw();
+                {
+                    const [red, , blue] = pixel(10, 30).split(",").map(Number);
+                    check("it's where it would be when it comes back", between(blue, 20, 255) && between(red, 0, 235), true);
+                }
+
+                scrolled("higher");
+                await draw();
+                check("what is laid out always runs", await run() > 8, true);
+
+                told.length = 0;
+                scrolled("short");
+                await wait(550);
+                check("the events come on time", told.join(), "start glow 0 true true,iteration glow 0.2 true true,end glow 0.4 true true");
+
+                field.innerHTML = `<div class="one enter"></div>`;
+                field.style.overflow = "hidden";
+                await draw();
+                check("what starts out of view and comes in runs", await run() > 8, true);
+                field.innerHTML = `<div class="one far"></div>`;
+                check("what never comes in doesn't", await quiet(), true);
+                field.innerHTML = `<div class="one far"><div style="position: absolute; left: 540px; top: 0; width: 10px; height: 10px; background: rgb(0, 0, 255)"></div></div>`;
+                await draw();
+                check("but for what it has that does", await run() > 8, true);
+                field.innerHTML = `<div class="one fade"></div>`;
+                await draw();
+                check("a fade from nothing runs", await run() > 8, true);
+
+                field.style.overflow = "";
+                more.remove();
+            }
+
+            /* Element.animate() */
+            {
+                const x = (element) => Math.round(nodeOf(element).getBounds().left);
+                const width = (element) => Math.round(now(element, "width"));
+                const fails = (run) => { try { run(); return "nothing"; } catch (e) { return e.name; } };
+                const slide = [{ transform: "translateX(0px)" }, { transform: "translateX(200px)" }];
+                const near = (value, wanted, by = 40) => Math.abs(value - wanted) <= by;
+
+                box = make("one");
+                let a = box.animate(slide, 400);
+
+                check("it waits for a frame", `${a.playState} ${a.pending} ${a.currentTime} ${a.startTime}`, "running true 0 null");
+                await a.ready;
+                check("then it plays", `${a.playState} ${a.pending} ${between(a.startTime, 0, document.timeline.currentTime + 1)}`, "running false true");
+                await wait(150);
+                await draw();
+                check("the box is where it says", `${near(x(box), a.currentTime / 2, 25)} ${pixel(x(box) + 10, 10)}`, "true 255,0,0");
+                a.onfinish = (e) => told.push(`${e.type} ${e.currentTime} ${e instanceof AnimationPlaybackEvent}`);
+                told.length = 0;
+                check("finished gives the animation", await a.finished === a, true);
+                await draw();
+                check("it's over", `${x(box)} ${a.playState} ${told.join()} ${box.getAnimations().length}`, "0 finished finish 400 true 0");
+
+                /* What it's given */
+                a = box.animate({ width: ["40px", "80px", "100px"], opacity: 0.5 }, { duration: 1000, easing: "linear", fill: "both", id: "w" });
+                a.pause();
+                a.currentTime = 250;
+                check("keyframes by property, seen at once", `${width(box)} ${now(box, "opacity")} ${a.id}`, "60 0.875 w");
+                a.currentTime = 750;
+                check("and further", width(box), 90);
+                check("getKeyframes()", a.effect.getKeyframes().map((k) => `${k.computedOffset}:${k.width}:${k.opacity}`).join(),
+                      "0:40px:undefined,0.5:80px:undefined,1:100px:0.5");
+                a.cancel();
+                check("canceled, nothing is left of it", `${width(box)} ${a.playState} ${a.currentTime}`, "20 idle null");
+
+                a = box.animate([{ width: "0px", easing: "steps(2, end)" }, { width: "100px", offset: 0.5 }, { width: "200px" }],
+                                { duration: 1000, fill: "forwards" });
+                a.pause();
+                a.currentTime = 300;
+                const early = width(box);
+                a.currentTime = 750;
+                check("an offset, and an easing for each", `${early} ${width(box)}`, "50 150");
+                a.effect.setKeyframes([{ width: "10px" }, { width: "30px" }]);
+                a.currentTime = 500;
+                check("setKeyframes()", width(box), 20);
+                a.effect.updateTiming({ duration: 2000 });
+                check("updateTiming()", `${width(box)} ${a.effect.getComputedTiming().endTime}`, "15 2000");
+                a.cancel();
+
+                a = box.animate([{ width: "0px" }, { width: "100px" }], { duration: 100, iterations: 2.5, direction: "alternate", fill: "both" });
+                a.finish();
+                await draw();
+                check("a part of an iteration, where it ends", `${width(box)} ${a.currentTime} ${a.effect.getComputedTiming().activeDuration}`, "50 250 250");
+                a.cancel();
+                a = box.animate([{ width: "0px" }, { width: "100px" }], { duration: 0, fill: "forwards" });
+                await a.finished;
+                check("without a duration", width(box), 100);
+                a.cancel();
+
+                /* Speed, direction */
+                a = box.animate([{ width: "0px" }, { width: "100px" }], { duration: 1000, easing: "ease-in" });
+                await a.ready;
+                a.currentTime = 700;
+                const forth = width(box);
+                a.reverse();
+                await a.ready;
+                await draw();
+                const back = width(box);
+                await wait(200);
+                await draw();
+                check("reverse() goes back the same way", `${near(back, forth, 8)} ${width(box) < back - 10} ${a.playbackRate}`, "true true -1");
+                a.updatePlaybackRate(-20);
+                await a.finished;
+                await draw();
+                check("to its start", `${a.currentTime} ${a.playState} ${width(box)}`, "0 finished 20");
+                a = box.animate([{ width: "0px" }, { width: "100px" }], { duration: 300, iterations: 2, direction: "alternate", fill: "both" });
+                a.playbackRate = -1;
+                a.play();
+                await a.ready;
+                await wait(60);
+                check("backwards from its end", between(width(box), 5, 60), true);
+                await a.finished;
+                await draw();
+                check("it stays at its start", width(box), 0);
+                a.cancel();
+
+                /* Pause and play again */
+                a = box.animate(slide, 1000);
+                await wait(120);
+                a.pause();
+                await a.ready;
+                await draw();
+                {
+                    const at = x(box), frames = document.getFrameStats().frames;
+
+                    await wait(250);
+                    check("paused, without a frame", `${a.playState} ${x(box) === at} ${at > 5} ${document.getFrameStats().frames - frames < 6}`, "paused true true true");
+                    a.play();
+                    await a.ready;
+                    await wait(100);
+                    await draw();
+                    check("it goes on from there", `${x(box) > at + 5} ${near(x(box), at + 25, 25)}`, "true true");
+                }
+                told.length = 0;
+                a.oncancel = (e) => told.push(e.type);
+                a.finished.catch((e) => told.push(e.name));
+                a.cancel();
+                await wait(20);
+                check("cancel() tells", told.sort().join(), "AbortError,cancel");
+
+                /* With the styles */
+                box = make("one slides");
+                box.style.animationDuration = "10s";
+                a = box.animate([{ transform: "translateX(50px)" }, { transform: "translateX(50px)" }], 10000);
+                await draw();
+                check("above an @keyframes", x(box), 50);
+                const b = box.animate([{ transform: "translateX(70px)" }, { transform: "translateX(70px)" }], 10000);
+                await draw();
+                check("the last one wins", `${x(box)} ${box.getAnimations().length} ${document.getAnimations().length} ${field.getAnimations({ subtree: true })[1] === b}`, "70 2 2 true");
+                b.cancel();
+                await draw();
+                check("then the one under it", x(box), 50);
+                a.cancel();
+
+                box = make("one");
+                a = box.animate({ transform: "translateX(90px)" }, { duration: 50, fill: "forwards" });
+                await a.finished;
+                a.commitStyles();
+                a.cancel();
+                await draw();
+                check("commitStyles()", `${x(box)} ${box.style.transform}`, "90 translateX(90px)");
+                box.style.transform = "";
+                a = box.animate({ transform: "translateX(90px)" }, { duration: 50, fill: "forwards" });
+                await a.finished;
+                box.animate({ transform: "translateX(30px)" }, { duration: 50, fill: "forwards" });
+                await wait(120);
+                await draw();
+                check("what a newer one covers is let go", `${a.replaceState} ${box.getAnimations().length} ${x(box)}`, "removed 1 30");
+                box = make("one");
+                box.style.transform = "translateX(30px)";
+                a = box.animate({ transform: "translateX(10px)" }, { duration: 1000, composite: "add", fill: "forwards" });
+                a.finish();
+                await draw();
+                check("added to the value of the element", x(box), 40);
+
+                /* Out of the document, and back */
+                box = make("one");
+                a = box.animate([{ width: "0px" }, { width: "100px" }], { duration: 400, fill: "forwards" });
+                await wait(50);
+                box.remove();
+                await wait(150);
+                field.append(box);
+                await draw();
+                check("it went on while its element was out", between(width(box), 40, 95), true);
+                box.style.display = "none";
+                await a.finished;
+                box.style.display = "";
+                await draw();
+                check("and ended while it wasn't displayed", width(box), 100);
+                {
+                    const alone = document.createElement("div");
+                    const one = alone.animate({ opacity: 0 }, 60);
+
+                    check("without a document at all", await one.finished === one, true);
+                }
+
+                /* Delays */
+                a = make("one").animate(slide, { duration: 100, delay: 150, endDelay: 100, fill: "none" });
+                await a.ready;
+                await wait(60);
+                check("its delay", `${x(field.firstChild)} ${a.playState}`, "0 running");
+                {
+                    const began = performance.now() - a.currentTime;
+
+                    await a.finished;
+                    check("its end has one too", near(performance.now() - began, 350, 30), true);
+                }
+
+                check("what isn't right is refused", [
+                    fails(() => box.animate(3, 100)), fails(() => box.animate([], { duration: -1 })), fails(() => box.animate([], { easing: "fast" })),
+                    fails(() => box.animate([{ offset: 0.6 }, { offset: 0.2 }], 100)), fails(() => box.animate([], { fill: "all" })),
+                    fails(() => box.animate([], { iterations: Infinity, duration: 10 }).finish()), fails(() => box.animate([], { pseudoElement: "::before" }))
+                ].join(), "TypeError,TypeError,TypeError,TypeError,TypeError,InvalidStateError,NotSupportedError");
+                check("what nothing can be made of does nothing", box.animate({ nothing: 3, width: "a}b" }, 10) instanceof Animation, true);
+                await wait(30);
+
+                /* Out of view, as the ones of CSS */
+                field.innerHTML = `<div style="position: absolute; left: 0; top: 0; width: 200px; height: 60px; overflow: auto"><div style="height: 600px"></div><div style="height: 20px"></div></div>`;
+                a = field.firstChild.lastChild.animate({ transform: "rotate(360deg)" }, { duration: 500, iterations: Infinity });
+                await wait(80);
+                {
+                    const frames = document.getFrameStats().frames;
+
+                    await wait(250);
+                    check("out of view, it runs no frame", document.getFrameStats().frames - frames < 6, true);
+                }
+                a.cancel();
+            }
+
             field.remove();
             style.remove();
         }

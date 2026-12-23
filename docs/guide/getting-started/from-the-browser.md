@@ -118,7 +118,7 @@ In a standard application:
 | DOM nodes, `querySelector`, events (mouse, pointer, keyboard, focus, input, clipboard), `CustomEvent`, `AbortController` | `MutationObserver`, `ResizeObserver`, `IntersectionObserver` |
 | CSS: stylesheets, the cascade, variables, media queries, flexbox, backgrounds, borders, shadows, transforms, transitions, `@keyframes` animations, `getComputedStyle()`, `matchMedia()` | grid, floats, tables, `z-index` |
 | `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<img>`, `<video>`, `<audio>`, text fields, buttons, checkboxes | `<iframe>`, form submission, `<select>` popups, `contenteditable` |
-| `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | navigation (`location.assign()` and `history.back()` do nothing) |
+| `element.animate()`, `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | navigation (`location.assign()` and `history.back()` do nothing) |
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |
 | Web Crypto: `crypto.getRandomValues()`, `randomUUID()`, and [`crypto.subtle`](../../api/crypto.md) with the algorithms of browsers (AES-GCM, CBC, CTR and KW, RSA-OAEP, RSA-PSS and PKCS #1, ECDSA and ECDH on the NIST curves, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF), keys in every format (raw, SPKI, PKCS #8, JWK) | Ed448, X448 |
 | `fetch()`, `Headers`, `Request`, `Response` (without streams); `WebSocket` (nidium's, see below) | `XMLHttpRequest`, `EventSource`, WebRTC |

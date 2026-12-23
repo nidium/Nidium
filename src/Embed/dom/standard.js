@@ -20,6 +20,7 @@ import * as windows from "./window.js";
 import * as markup from "./markup.js";
 import * as sheets from "./stylesheets.js";
 import * as display from "./display.js";
+import * as animations from "./animations.js";
 /* Times what the two above do, when nidium is asked for a profile */
 import "./profile.js";
 
@@ -187,6 +188,10 @@ function install() {
         expose(name, sheets.interfaces[name]);
     }
 
+    for (const name of Object.keys(animations.interfaces)) {
+        expose(name, animations.interfaces[name]);
+    }
+
     /* The sheets of <link> and @import : only the files of the application */
     sheets.hooks.read = (url) => {
         const location = URL.parse(url);
@@ -215,6 +220,7 @@ function install() {
     expose("document", main);
 
     windows.install(main);
+    animations.install(main);
 
     /* The elements are displayed in the window (there is none for a script without one) */
     if (typeof Canvas == "function" && typeof main.addToRootCanvas == "function") {

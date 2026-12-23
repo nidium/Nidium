@@ -142,10 +142,12 @@ the element is added, when it's displayed again, or when a class names the anima
 - The values of the animation go away when it ends. To keep the last ones, add `forwards`.
 - With a delay, the element shows its own values until the animation starts. To show the first ones instead, add
   `backwards`, or `both`.
-- An `infinite` animation runs frames as long as the element is displayed, even scrolled out of view. Hide it with
-  `display: none`, or set `animation-play-state: paused`.
+- An `infinite` animation stops costing anything when it's scrolled out of view, as long as it only changes transforms,
+  the opacity, colors or the background. The ones that change the layout (`width`, `left`) or a shadow keep running: pause
+  them with `animation-play-state: paused`.
 
-The element receives [events](../../api/dom/event.md#animationevent), such as `animationend`.
+The element receives [events](../../api/dom/event.md#animationevent), such as `animationend`. To start an animation from
+JavaScript, with values you compute, use [`element.animate()`](performance.md#animating).
 
 ## Sizes
 

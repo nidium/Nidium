@@ -98,6 +98,9 @@ protected:
     /* Selectors, asked to the engine that styles */
     NIDIUM_DECL_JSCALL(matches);
     NIDIUM_DECL_JSCALL(closest);
+    NIDIUM_DECL_JSCALL(animate);
+    NIDIUM_DECL_JSCALL(timeAnimation);
+    NIDIUM_DECL_JSCALL(stopAnimation);
     NIDIUM_DECL_JSCALL(querySelector);
     NIDIUM_DECL_JSCALL(querySelectorAll);
     NIDIUM_DECL_JSGETTERSETTER(id);
@@ -162,6 +165,7 @@ protected:
     NIDIUM_DECL_JSCALL(takeChanged);
     NIDIUM_DECL_JSCALL(takePictures);
     NIDIUM_DECL_JSCALL(takeTransitions);
+    NIDIUM_DECL_JSCALL(now);
     NIDIUM_DECL_JSCALL(setPicture);
     NIDIUM_DECL_JSCALL(takeScrolled);
     NIDIUM_DECL_JSCALL(scrollBarEvent);

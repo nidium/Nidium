@@ -75,7 +75,7 @@ none does (the last frame can be old). `DisplayTree::needsFrame()` asks for a fr
 drawn during a delay. The events are kept by the tree and dispatched at the start of the next frame, before the layout
 (`tellTransitions()` in `dom/display.js`): a listener can change the document. An element that leaves the document loses its style if it has
 transitions (`forget_styles()`), otherwise it would go on from its old values when it's put back. Not there: the transitions of
-`::before` and `::after`, which aren't displayed, `@starting-style`, `getAnimations()`.
+`::before` and `::after`, which aren't displayed, `@starting-style`.
 **CSS animations** (`@keyframes`, 2026-12-24) go the same way: `animation_rule()` is the level under the transitions, and their events
 are told with the ones of the transitions (`TransitionStep`). `patch/stylo_animations.patch` corrects what Servo does otherwise: a second
 animation added to an element never started; one that is over was forgotten, and played again when the list or a stylesheet changed (it's
@@ -83,9 +83,26 @@ kept as long as the style names it); one that is canceled left its value until t
 took the value another animation gave at that time; only one iteration went by at each frame; the order of the list wasn't kept;
 `0s` with `forwards` did nothing (what reduced motion uses). A change of the sheets sets `ForCSSRuleChanges`, for the
 `@keyframes` that are other ones. What isn't displayed, or is in what isn't, is canceled by `follow_transitions()`. An `!important` value is
-above an animation: the element is then styled at each frame (`drawn_as_told()`). Not there: `element.animate()`,
-`getAnimations()`; the values a running animation took from the element (no `to`, `em`) don't follow it when they change; an animation
-out of view still runs frames.
+above an animation: the element is then styled at each frame (`drawn_as_told()`). Not there: the values a running animation took
+from the element (no `to`, `em`) don't follow it when they change; CSS animations and transitions in `getAnimations()`.
+**`Element.animate()`** (2026-12-24). `dom/animations.js` has the timing model of Web Animations (start, hold, rate, pending, finished,
+replaced) and nothing that runs at each frame; the values are the host's. The keyframes are written as the text of an `@keyframes`, parsed
+once per text (`Doc::keyframes()`), and wait in `ElementAnimationSet::asked` for the next style of the element, which computes them; `Timing`
+then moves the same `Animation` (pause, seek, rate, fill) without computing them again. They have a number (`Animation::script`), are above
+the ones of the style and above the transitions, in the order they were made, and are never canceled by the style. Playing backwards is the
+other direction from the other end (`#played()`). The end is found in JS, in `flush()` or by one timer: `finished` has to resolve
+when nothing is displayed, and an element that isn't runs no frame. An element that comes back in the document is another node for
+the host: `timeAnimation()` then returns false, and it's given again. An animation without an end is only kept by its element.
+Two corrections in Servo's code on the way: played in reverse, a timing function was not (`ease-in` has to end
+slowly), and a transition started from the value an animation gave (`style_without_animations()`). `composite: "add"` is computed with the
+keyframes, so it adds to the styles of the element only. Checked with Motion 15 (`motion/mini` and the whole of it).
+**Out of view** (2026-12-24). `DisplayTree::needsFrame()` is asked last, when nothing else needs a frame: only then `anyShows()` looks for
+one animated box that can be seen, the last one found first. When there is none, the next frame is the one of the next start, iteration or end
+(`Doc::next_step()`), so that the events come on time. Any other frame (a scroll) styles everything at its time, and it's looked at again
+after it. What can wait: colors, the background, the opacity (`painted_in_place()`), and transforms when the whole way of the box is out of
+the clip, with all it draws: `Doc::way()` samples 33 places of it, widened by the longest step between two (`CanvasHandler::mayShow()`).
+Seen when it isn't known: a parent with a transform, a fixed box, more than 64 canvases to look at, two animations that move the
+same box. Not done: when other things run frames, the ones that aren't seen are still computed.
 **Moved without a style.** While the transitions and the animations that run on an element only change `opacity`, `transform`, `translate`, `rotate` or `scale`
 (`by_itself()`), the element isn't styled again: `Doc::moves()` works out the matrix and the opacity, and `DisplayTree::move()` gives them to
 the canvas (`DisplayNode::m_Moving`, in place of the matrix of its style). It's styled at the end, or when something else changes.

@@ -59,9 +59,9 @@ UNDOCUMENTED = {
     "GPU": {"wgslLanguageFeatures"},                           # the one of the specification
     "GPUQueue": {"label", "onSubmittedWorkDone", "submit", "writeBuffer", "writeTexture"},
     # what the display of the DOM asks
-    "DisplayNode": {"getText", "hasBackground", "insets", "keepsWheel", "paintBackground", "paintBox", "paintContent",
-                    "setCanvas", "setIntrinsicSize", "styleSerial", "told"},
-    "DisplayTree": {"createHolder", "scrollBarOf", "setPicture", "takeChanged", "takePictures", "takeTransitions"},
+    "DisplayNode": {"animate", "getText", "hasBackground", "insets", "keepsWheel", "paintBackground", "paintBox", "paintContent",
+                    "setCanvas", "setIntrinsicSize", "stopAnimation", "styleSerial", "timeAnimation", "told"},
+    "DisplayTree": {"createHolder", "now", "scrollBarOf", "setPicture", "takeChanged", "takePictures", "takeTransitions"},
     "ctypes": {"CType", "CData", "prototype", "field", "call", "apply", "getRuntime"},
 }
 

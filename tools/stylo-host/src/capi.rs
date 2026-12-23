@@ -381,6 +381,61 @@ pub unsafe extern "C" fn nstylo_take_transition(
     length
 }
 
+/// Plays an animation of a script, see Doc::animate(). 0 when nothing of it can be animated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_animate(
+    pointer: *mut c_void,
+    node: u32,
+    id: u32,
+    css: *const u8,
+    length: usize,
+    easing: *const u8,
+    easing_length: usize,
+    timing: *const crate::Timing,
+) -> i32 {
+    unsafe { doc(pointer).animate(node, id, text(css, length), text(easing, easing_length), &*timing) as i32 }
+}
+
+/// The time of one of them changes, or it's stopped (|timing| is null). 0 when the node doesn't have it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_time_animation(pointer: *mut c_void, node: u32, id: u32, timing: *const crate::Timing) -> i32 {
+    unsafe { doc(pointer).time_animation(node, id, timing.as_ref()) as i32 }
+}
+
+/// See Doc::animated()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_animated(pointer: *mut c_void, node: u32) -> u32 {
+    unsafe { doc(pointer) }.animated(node)
+}
+
+/// The elements something animates now. Valid until the next call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_running(pointer: *mut c_void, count: *mut usize) -> *const u32 {
+    let doc = unsafe { doc(pointer) };
+
+    doc.running();
+    unsafe { *count = doc.found.len() };
+
+    doc.found.as_ptr()
+}
+
+/// Where the box of an element that is moved goes : as nstylo_moves(), from the start to the end
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_way(pointer: *mut c_void, node: u32, count: *mut usize) -> *const crate::Moved {
+    let doc = unsafe { doc(pointer) };
+
+    doc.way(node);
+    unsafe { *count = doc.moved.len() };
+
+    doc.moved.as_ptr()
+}
+
+/// See Doc::next_step()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_next_step(pointer: *mut c_void) -> f64 {
+    unsafe { doc(pointer) }.next_step()
+}
+
 /// The boxes that move without another style (|count| of them), each as nstylo_drawn() gives it. Valid until the next call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_moves(pointer: *mut c_void, count: *mut usize) -> *const crate::Moved {

@@ -363,3 +363,52 @@ Sends the pointer events of `pointerId` to the element, wherever the pointer is,
 ```js
 knob.addEventListener("pointerdown", (event) => knob.setPointerCapture(event.pointerId));
 ```
+
+### animate()
+
+```ts
+animate(keyframes: Keyframe[] | { [property: string]: any }, options?: number | KeyframeOptions): Animation
+
+interface KeyframeOptions {
+  /** In milliseconds. 0 by default */
+  duration?: number;
+  delay?: number;
+  endDelay?: number;
+  /** Infinity to repeat it forever. 1 by default */
+  iterations?: number;
+  direction?: "normal" | "reverse" | "alternate" | "alternate-reverse";
+  /** As in CSS: "ease-out", "cubic-bezier(…)", "steps(…)". "linear" by default */
+  easing?: string;
+  /** Whether the first and last values apply before and after the animation. "none" by default */
+  fill?: "none" | "forwards" | "backwards" | "both";
+  composite?: "replace" | "add" | "accumulate";
+  id?: string;
+}
+```
+
+Animates the element and returns an [`Animation`](web-animation.md). A number instead of `options` is the duration.
+
+`keyframes` is an array of steps, or an object with the values of each property. Properties are written as in `style` (`backgroundColor`), and values as in CSS. Leave out the first step to start from the current styles.
+
+```js
+row.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], 200);
+row.animate({ backgroundColor: ["gold", "white"] }, { duration: 600, easing: "ease-out" });
+```
+
+A step can have an `offset` (from 0 to 1, evenly spread by default) and an `easing`, which applies until the next step:
+
+```js
+bell.animate([
+    { transform: "rotate(0deg)" },
+    { transform: "rotate(20deg)", offset: 0.2, easing: "ease-in-out" },
+    { transform: "rotate(0deg)" }
+], { duration: 500, iterations: 3 });
+```
+
+### getAnimations()
+
+```ts
+getAnimations(options?: { subtree?: boolean }): Animation[]
+```
+
+Returns the animations of the element started with `animate()` that are playing, paused, or keeping their last value. With `subtree`, the ones of its descendants are included.

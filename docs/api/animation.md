@@ -6,7 +6,7 @@ group: Animation
 
 # Animation
 
-An animation that plays. [`Animate()`](animate.md) returns it. You don't have to keep it: it plays to its end anyway.
+An animation that plays. [`Animate()`](animate.md) returns it. You don't have to keep it: it plays to its end anyway. The animations of [`element.animate()`](dom/web-animation.md) are another class.
 
 ```js
 const slide = Animate(300, () => { list.scrollTop = 1200; });

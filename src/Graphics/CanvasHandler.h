@@ -640,6 +640,11 @@ public:
     bool isOutOfBound();
     Rect getPlacedRect();
     Rect getViewport();
+    /*
+        Can something of it, or of what it has, show, in its place or on its way (|way| : the transforms of its style from
+        the start to the end) ? True when it isn't known.
+    */
+    bool mayShow(const std::vector<StyleTransform> &way);
     Rect getVisibleRect();
 
     bool bringToFront();
@@ -953,6 +958,13 @@ private:
         canvas it has is placed in the window, or zoomed.
     */
     bool m_InkKnown = false;
+    /* Placed in the window, whatever its parents clip and scroll */
+    bool isOutOfFlow() const
+    {
+        return m_CoordPosition == COORD_ABSOLUTE || m_CoordPosition == COORD_FIXED;
+    }
+    /* What it and what it has draw, from its corner. False when it isn't known, or after |budget| canvases. */
+    bool inkOf(SkRect *ink, int *budget) const;
     /*
         Many children, each one under the one before : a walk that finds nothing changed (m_InkKnown) only goes to
         the ones that are near the clip, from the first it went to the last time. Null when it isn't so, and once a

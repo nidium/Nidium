@@ -643,7 +643,7 @@ bool Context::needsFrame()
         || (m_JSWindow && m_JSWindow->hasFrameCallbacks())
         || Animation::NeedsFrame(Utils::GetTick())
         || std::any_of(m_DisplayTrees.begin(), m_DisplayTrees.end(),
-                       [](const DisplayTree *tree) { return tree->needsFrame(Utils::GetTick()); })) {
+                       [](DisplayTree *tree) { return tree->needsFrame(Utils::GetTick()); })) {
         this->requestFrame();
     }
 

@@ -77,6 +77,13 @@
     X(nextTransition, nstylo_next_transition, double, (void *))                                            \
     X(takeTransition, nstylo_take_transition, size_t,                                                      \
       (void *, uint32_t *, uint32_t *, double *, char *, size_t))                                          \
+    X(animate, nstylo_animate, int32_t,                                                                    \
+      (void *, uint32_t, uint32_t, const char *, size_t, const char *, size_t, const NstyloTiming *)) \
+    X(timeAnimation, nstylo_time_animation, int32_t, (void *, uint32_t, uint32_t, const NstyloTiming *))   \
+    X(animated, nstylo_animated, uint32_t, (void *, uint32_t))                                             \
+    X(running, nstylo_running, const uint32_t *, (void *, size_t *))                                       \
+    X(way, nstylo_way, const NstyloMoved *, (void *, uint32_t, size_t *))                                  \
+    X(nextStep, nstylo_next_step, double, (void *))                                                        \
     X(moves, nstylo_moves, const NstyloMoved *, (void *, size_t *))                                        \
     X(moveByStyle, nstylo_move_by_style, void, (void *, uint32_t))                                         \
     X(drawn, nstylo_drawn, int32_t, (void *, uint32_t, float *))                                           \
@@ -94,6 +101,20 @@ struct NstyloMoved
 {
     uint32_t node;
     float values[16];
+};
+
+/* When an animation of a script is played : Timing in the host */
+struct NstyloTiming
+{
+    /* Seconds : the end of its delay, and one iteration */
+    double startedAt, duration;
+    double iterations;
+    /* The iterations it's paused at, NaN when it isn't */
+    double paused;
+    /* 0 : normal, 1 : reverse, 2 : alternate, 3 : alternate-reverse */
+    uint32_t direction;
+    /* 0 : none, 1 : forwards, 2 : backwards, 3 : both */
+    uint32_t fill;
 };
 
 #define NIDIUM_STYLO_DECLARE(name, symbol, result, parameters) result symbol parameters;

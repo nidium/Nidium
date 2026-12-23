@@ -26,6 +26,13 @@ use selectors::parser::SelectorList;
 use selectors::sink::Push;
 use selectors::OpaqueElement;
 use style::CaseSensitivityExt;
+use style::properties::longhands::animation_direction::computed_value::single_value::T as AnimationDirection;
+use style::properties::longhands::animation_fill_mode::computed_value::single_value::T as AnimationFillMode;
+use style::parser::Parse;
+use style::stylesheets::keyframes_rule::KeyframesAnimation;
+use style::stylesheets::CssRule;
+use style::values::computed::easing::TimingFunction;
+use style::values::generics::easing::TimingKeyword;
 use style::animation::{Animation, AnimationSetKey, AnimationState, DocumentAnimationSet, ElementAnimationSet, KeyframesIterationState};
 use style::properties::animated_properties::AnimationValue;
 use style::computed_value_flags::ComputedValueFlags;
@@ -740,7 +747,9 @@ impl<'a> TElement for N<'a> {
         self.may_have_animations()
             && context
                 .animations
-                .has_active_animations_or_transitions(&AnimationSetKey::new_for_non_pseudo(TNode::opaque(self)))
+                .sets
+                .read()
+                .contains_key(&AnimationSetKey::new_for_non_pseudo(TNode::opaque(self)))
     }
 
     fn has_css_animations(&self, context: &SharedStyleContext, pseudo: Option<PseudoElement>) -> bool {
@@ -1011,6 +1020,64 @@ fn blank() -> UrlExtraData {
 // }}}
 
 // {{{ The document
+/// When an animation of a script is played, in seconds : |started_at| is the end of its delay
+#[repr(C)]
+pub struct Timing {
+    pub started_at: f64,
+    pub duration: f64,
+    pub iterations: f64,
+    /// The iterations it's paused at, NaN when it isn't
+    pub paused: f64,
+    /// 0 : normal, 1 : reverse, 2 : alternate, 3 : alternate-reverse
+    pub direction: u32,
+    /// 0 : none, 1 : forwards, 2 : backwards, 3 : both
+    pub fill: u32,
+}
+
+impl Timing {
+    fn direction(&self) -> AnimationDirection {
+        match self.direction {
+            1 => AnimationDirection::Reverse,
+            2 => AnimationDirection::Alternate,
+            3 => AnimationDirection::AlternateReverse,
+            _ => AnimationDirection::Normal,
+        }
+    }
+
+    fn give(&self, one: &mut Animation, now: f64) {
+        let fill = match self.fill {
+            1 => AnimationFillMode::Forwards,
+            2 => AnimationFillMode::Backwards,
+            3 => AnimationFillMode::Both,
+            _ => AnimationFillMode::None,
+        };
+        let paused = (!self.paused.is_nan()).then_some(self.paused);
+
+        one.set_timing(self.duration, self.iterations, self.direction(), fill, self.started_at, paused, now);
+    }
+}
+
+/// "ease-out", "cubic-bezier(...)" : none for what isn't one
+pub fn timing_function(text: &str) -> Option<TimingFunction> {
+    let url = blank();
+    let mut context = ParserContext::new(
+        Origin::Author,
+        &url,
+        Some(CssRuleType::Style),
+        ParsingMode::DEFAULT,
+        QuirksMode::NoQuirks,
+        Default::default(),
+        None,
+        None,
+        Default::default(),
+    );
+
+    Parser::new(text)
+        .parse_entirely(|input| style::values::specified::TimingFunction::parse(&mut context, input))
+        .ok()
+        .map(|function| function.to_computed_value_without_context())
+}
+
 pub struct Doc {
     nodes: Vec<Node>,
     unused: Vec<u32>,
@@ -1047,6 +1114,8 @@ pub struct Doc {
     asked: HashMap<String, Option<SelectorList<SelectorImpl>>>,
     /// What the last query() found
     pub found: Vec<u32>,
+    /// What Element.animate() was given, once parsed : a list animates its rows with the same one
+    keyframes: std::collections::HashMap<String, Arc<KeyframesAnimation>>,
 }
 
 /// How a box is drawn while it moves without another style : see drawn()
@@ -1470,13 +1539,124 @@ fn drawn_as_told(style: &ComputedValues) -> bool {
         .any(|rule| rule.cascade_level().is_important() && guard(rule))
 }
 
+/// Does it only change the pixels of what the element draws, and of what it has ? (not a shadow nor a filter, which can
+/// reach further)
+fn painted_in_place(property: PropertyDeclarationId) -> bool {
+    use LonghandId::*;
+
+    matches!(
+        property,
+        PropertyDeclarationId::Longhand(
+            Opacity
+                | Color
+                | BackgroundColor
+                | BackgroundImage
+                | BackgroundPositionX
+                | BackgroundPositionY
+                | BackgroundSize
+                | BackgroundRepeat
+                | BackgroundOrigin
+                | BackgroundClip
+                | BackgroundAttachment
+                | BorderTopColor
+                | BorderRightColor
+                | BorderBottomColor
+                | BorderLeftColor
+                | BorderTopLeftRadius
+                | BorderTopRightRadius
+                | BorderBottomLeftRadius
+                | BorderBottomRightRadius
+                | OutlineColor
+        )
+    )
+}
+
+/// Is an element styled, and displayed ? What is in one that isn't has no style.
+fn displayed(nodes: &[Node], index: u32) -> bool {
+    nodes[index as usize]
+        .data
+        .get()
+        .is_some_and(|data| data.styles.get_primary().is_some_and(|style| !style.get_box().get_display().is_none()))
+}
+
+/// What the style asked for stops. What a script did goes on, wherever its element is.
+fn cancel_own(set: &mut ElementAnimationSet) {
+    for one in set.animations.iter_mut().filter(|one| one.script == 0) {
+        one.state = AnimationState::Canceled;
+    }
+
+    for one in set.transitions.iter_mut().filter(|one| one.state != AnimationState::Finished) {
+        one.state = AnimationState::Canceled;
+    }
+}
+
+fn displaces(property: PropertyDeclarationId) -> bool {
+    only_drawn(property) && property != PropertyDeclarationId::Longhand(LonghandId::Opacity)
+}
+
+fn moves_box(one: &Animation) -> bool {
+    one.state == AnimationState::Running && one.properties_changed.iter().any(displaces)
+}
+
+/// See Doc::animated()
+fn how(set: &ElementAnimationSet) -> u32 {
+    let mut any = false;
+    let mut movers = 0;
+    let mut elsewhere = false;
+    let mut look = |property: PropertyDeclarationId| {
+        elsewhere |= !painted_in_place(property) && !only_drawn(property);
+    };
+
+    for one in running(set) {
+        any = true;
+        look(one.property_animation.property_id());
+        movers += displaces(one.property_animation.property_id()) as u32;
+    }
+
+    for one in set.animations.iter().filter(|one| one.state == AnimationState::Running) {
+        any = true;
+        one.properties_changed.iter().for_each(&mut look);
+        movers += moves_box(one) as u32;
+    }
+
+    match (any, elsewhere, movers) {
+        (false, ..) => 0,
+        (_, false, 0) => 2,
+        /* (two that aren't at the same point of their way : anywhere) */
+        (_, false, 1) => 3,
+        _ => 1,
+    }
+}
+
+/// When something of an animation or of a transition happens next, but for its values
+fn next_step(set: &ElementAnimationSet) -> f64 {
+    let transitions = set.transitions.iter().map(|one| match one.state {
+        AnimationState::Pending => one.start_time,
+        AnimationState::Running => one.start_time + one.property_animation.duration,
+        _ => f64::INFINITY,
+    });
+    let animations = set.animations.iter().map(|one| match one.state {
+        AnimationState::Pending => one.started_at,
+        AnimationState::Running => one.started_at + one.current_iteration_duration(),
+        _ => f64::INFINITY,
+    });
+
+    transitions.chain(animations).fold(f64::INFINITY, f64::min)
+}
+
 /// The values of what moves : a transition is above an animation
 fn values_at(set: &ElementAnimationSet, now: f64) -> Vec<AnimationValue> {
     let mut values: Vec<AnimationValue> =
         set.get_value_map_for_active_animations(now).map(|map| map.into_values().collect()).unwrap_or_default();
 
+    let scripts = set.get_values_of_scripts(now);
+
     for one in running(set) {
         let value = one.calculate_value(now);
+
+        if scripts.contains_key(&value.id().to_owned()) {
+            continue;
+        }
 
         values.retain(|own| own.id() != value.id());
         values.push(value);
@@ -1660,6 +1840,7 @@ impl Doc {
             sheets_changed: false,
             asked: HashMap::new(),
             found: Vec::new(),
+            keyframes: Default::default(),
         });
         let pointer: *const Doc = &*doc;
 
@@ -2827,6 +3008,11 @@ impl Doc {
 
         for (key, set) in self.animations.sets.write().iter_mut() {
             let node = key.node.0 as u32 - 1;
+
+            if !displayed(&self.nodes, node) {
+                continue;
+            }
+
             let mut moves = false;
             let mut hint = RestyleHint::empty();
 
@@ -2850,7 +3036,10 @@ impl Doc {
             for one in set.animations.iter_mut() {
                 if one.state == AnimationState::Pending && now >= one.started_at {
                     one.state = AnimationState::Running;
-                    self.transition_events.push(animation_event(node, TransitionStep::AnimationStart, one, (-one.delay).max(0.)));
+
+                    if one.script == 0 {
+                        self.transition_events.push(animation_event(node, TransitionStep::AnimationStart, one, (-one.delay).max(0.)));
+                    }
                 }
 
                 if one.state != AnimationState::Running {
@@ -2859,7 +3048,7 @@ impl Doc {
 
                 moves = true;
 
-                if one.iterate_if_necessary(now) && !one.has_ended(now) {
+                if one.iterate_if_necessary(now) && !one.has_ended(now) && one.script == 0 {
                     let (KeyframesIterationState::Finite(count, _) | KeyframesIterationState::Infinite(count)) = one.iteration_state;
 
                     self.transition_events.push(animation_event(node, TransitionStep::AnimationIteration, one, count * one.duration));
@@ -2872,7 +3061,10 @@ impl Doc {
 
                     hint |= RestyleHint::RESTYLE_CSS_ANIMATIONS;
                     one.state = AnimationState::Finished;
-                    self.transition_events.push(animation_event(node, TransitionStep::AnimationEnd, one, count * one.duration));
+
+                    if one.script == 0 {
+                        self.transition_events.push(animation_event(node, TransitionStep::AnimationEnd, one, count * one.duration));
+                    }
                 }
             }
 
@@ -2886,18 +3078,195 @@ impl Doc {
         }
 
         for &(node, hint) in &moving {
-            if let Some(mut data) = self.nodes[node as usize].data.get_mut() {
-                data.hint.insert(hint);
-            }
-
-            let mut at = self.nodes[node as usize].parent;
-
-            while at != NONE && !self.nodes[at as usize].moving_descendants.swap(true, Ordering::Relaxed) {
-                at = self.nodes[at as usize].parent;
-            }
+            self.moving(node, hint);
         }
 
         self.has_transitions()
+    }
+
+    /// Only what moves in |node| is styled by the next flush
+    fn moving(&self, node: u32, hint: RestyleHint) {
+        if let Some(mut data) = self.nodes[node as usize].data.get_mut() {
+            data.hint.insert(hint);
+        }
+
+        let mut at = self.nodes[node as usize].parent;
+
+        while at != NONE && !self.nodes[at as usize].moving_descendants.swap(true, Ordering::Relaxed) {
+            at = self.nodes[at as usize].parent;
+        }
+    }
+
+    /// What an @keyframes that has |css| animates. None when it's nothing.
+    fn keyframes(&mut self, css: &str) -> Option<Arc<KeyframesAnimation>> {
+        const KEPT: usize = 64;
+
+        if let Some(keyframes) = self.keyframes.get(css) {
+            return Some(keyframes.clone());
+        }
+
+        let sheet = Stylesheet::from_str(
+            &format!("@keyframes a{{{}}}", known(css)),
+            self.url.clone(),
+            Origin::Author,
+            Arc::new(self.guard.wrap(MediaList::empty())),
+            self.guard.clone(),
+            None,
+            None,
+            QuirksMode::NoQuirks,
+            AllowImportRules::No,
+        );
+        let guard = self.guard.read();
+        let Some(CssRule::Keyframes(rule)) = sheet.contents.read_with(&guard).rules(&guard).first() else {
+            return None;
+        };
+        let keyframes = KeyframesAnimation::from_keyframes(&rule.read_with(&guard).keyframes, None, &guard);
+
+        if keyframes.steps.is_empty() {
+            return None;
+        }
+
+        let keyframes = Arc::new(keyframes);
+
+        drop(guard);
+
+        if self.keyframes.len() >= KEPT {
+            self.keyframes.clear();
+        }
+
+        self.keyframes.insert(css.into(), keyframes.clone());
+
+        Some(keyframes)
+    }
+
+    /// Plays an animation a script asks for (`Element.animate()`), above the ones of the style : |css| is what an @keyframes
+    /// has. |id| isn't 0. False when nothing of it can be animated.
+    pub fn animate(&mut self, node: u32, id: u32, css: &str, easing: &str, timing: &Timing) -> bool {
+        let Some(keyframes) = self.keyframes(css) else {
+            return false;
+        };
+        let easing = timing_function(easing).filter(|easing| *easing != TimingFunction::Keyword(TimingKeyword::Linear));
+        let mut one = Animation::for_script(id, &keyframes, easing);
+
+        timing.give(&mut one, self.now);
+        self.nodes[node as usize].animated.store(true, Ordering::Relaxed);
+        self.animations
+            .sets
+            .write()
+            .entry(AnimationSetKey::new_for_non_pseudo(OpaqueNode(node as usize + 1)))
+            .or_default()
+            .asked
+            .push(((*keyframes).clone(), one));
+        self.hint(node, RestyleHint::RESTYLE_SELF);
+
+        true
+    }
+
+    /// The time of one of them was changed by the script, or it's stopped (no |timing|). False when |node| doesn't have it.
+    pub fn time_animation(&mut self, node: u32, id: u32, timing: Option<&Timing>) -> bool {
+        let mut known = false;
+
+        {
+            let mut sets = self.animations.sets.write();
+            let Some(set) = sets.get_mut(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(node as usize + 1))) else {
+                return false;
+            };
+
+            if timing.is_none() {
+                set.asked.retain(|(_, one)| one.script != id);
+            }
+
+            for one in set.asked.iter_mut().map(|(_, one)| one).chain(set.animations.iter_mut()).filter(|one| one.script == id) {
+                known = true;
+
+                match timing {
+                    Some(timing) => timing.give(one, self.now),
+                    None => one.state = AnimationState::Canceled,
+                }
+            }
+        }
+
+        if known {
+            self.moving(node, RestyleHint::RESTYLE_CSS_ANIMATIONS);
+        }
+
+        known
+    }
+
+    /// How the element is animated now : 0 (it isn't), 1 (what is around can change, or it isn't known), 2 (only its pixels),
+    /// 3 (it's also moved, see way())
+    pub fn animated(&self, index: u32) -> u32 {
+        let sets = self.animations.sets.read();
+
+        match sets.get(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1))) {
+            Some(set) if displayed(&self.nodes, index) => how(set),
+            _ => 0,
+        }
+    }
+
+    /// The elements something animates now, in |found|
+    pub fn running(&mut self) {
+        let sets = self.animations.sets.read();
+
+        self.found.clear();
+        self.found.extend(
+            sets.iter()
+                .map(|(key, set)| (key.node.0 as u32 - 1, set))
+                .filter(|(node, set)| how(set) != 0 && displayed(&self.nodes, *node))
+                .map(|(node, _)| node),
+        );
+    }
+
+    /// Where the box of an element that is moved goes, from the start to the end : in |moved|
+    pub fn way(&mut self, index: u32) {
+        const STEPS: u32 = 32;
+
+        let mut moved = std::mem::take(&mut self.moved);
+
+        moved.clear();
+
+        if let Some(set) = self.animations.sets.read().get(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1))) {
+            let now = values_at(set, self.now);
+            let mut alone = ElementAnimationSet::default();
+
+            for one in set.animations.iter().filter(|one| moves_box(one)) {
+                let mut one = one.clone();
+
+                one.set_timing(1., 1., AnimationDirection::Normal, AnimationFillMode::Both, 0., None, 0.);
+                alone.animations.push(one);
+            }
+
+            for one in running(set).filter(|one| displaces(one.property_animation.property_id())) {
+                let mut one = one.clone();
+
+                one.start_time = 0.;
+                one.property_animation.duration = 1.;
+                alone.transitions.push(one);
+            }
+
+            for step in 0..=STEPS {
+                /* (not the end itself, where it isn't animated anymore) */
+                let mut values = values_at(&alone, (step as f64 / STEPS as f64).min(0.999999));
+
+                values.extend(now.iter().filter(|own| !values.iter().any(|one| one.id() == own.id())).cloned().collect::<Vec<_>>());
+
+                if let Some(values) = self.drawn_with(index, &values) {
+                    moved.push(Moved { node: index, values });
+                }
+            }
+        }
+
+        self.moved = moved;
+    }
+
+    /// When something happens to what is animated, but for the values : the next frame when none of it can be seen
+    pub fn next_step(&self) -> f64 {
+        self.animations
+            .sets
+            .read()
+            .iter()
+            .filter(|(key, _)| displayed(&self.nodes, key.node.0 as u32 - 1))
+            .fold(f64::INFINITY, |next, (_, set)| next.min(next_step(set)))
     }
 
     /// The boxes that move without another style, as they are drawn now : in |moved|
@@ -2948,8 +3317,9 @@ impl Doc {
     pub fn next_transition(&self) -> f64 {
         let sets = self.animations.sets.read();
 
-        let transitions = sets.values().flat_map(|set| set.transitions.iter()).map(|one| (&one.state, one.start_time));
-        let animations = sets.values().flat_map(|set| set.animations.iter()).map(|one| (&one.state, one.started_at));
+        let shown = || sets.iter().filter(|(key, _)| displayed(&self.nodes, key.node.0 as u32 - 1)).map(|(_, set)| set);
+        let transitions = shown().flat_map(|set| set.transitions.iter()).map(|one| (&one.state, one.start_time));
+        let animations = shown().flat_map(|set| set.animations.iter()).map(|one| (&one.state, one.started_at));
 
         transitions.chain(animations).fold(f64::INFINITY, |next, (state, start)| match state {
             AnimationState::Pending => next.min(start),
@@ -2975,14 +3345,10 @@ impl Doc {
             }
 
             let node = key.node.0 as u32 - 1;
-            /* (what is in an element that isn't displayed has no style) */
-            let displayed = nodes[node as usize].data.get().is_some_and(|data| {
-                data.styles.get_primary().is_some_and(|style| !style.get_box().get_display().is_none())
-            });
 
-            if !displayed {
-                set.animations.retain(|one| one.state != AnimationState::Finished);
-                set.cancel_all_animations();
+            if !displayed(nodes, node) {
+                set.animations.retain(|one| one.script != 0 || one.state != AnimationState::Finished);
+                cancel_own(set);
             }
 
             for one in set.transitions.iter_mut() {
@@ -3001,7 +3367,7 @@ impl Doc {
 
             for one in set.animations.iter_mut() {
                 if one.state == AnimationState::Canceled {
-                    if !one.is_new {
+                    if !one.is_new && one.script == 0 {
                         events.push(animation_event(node, TransitionStep::AnimationCancel, one, played(one, self.now)));
                     }
                 } else if one.is_new {
@@ -3025,7 +3391,7 @@ impl Doc {
     /// What leaves the document has no style before the one it gets when it's put back : nothing goes from one to the other
     fn forget_styles(&mut self, index: u32) {
         let node = &mut self.nodes[index as usize];
-        let moves = node.data.get().is_some_and(|data| {
+        let moves = node.animated.load(Ordering::Relaxed) || node.data.get().is_some_and(|data| {
             data.styles.get_primary().is_some_and(|style| style.get_ui().specifies_transitions() || style.get_ui().specifies_animations())
         });
 
@@ -3061,7 +3427,7 @@ impl Doc {
 
         for (key, set) in self.animations.sets.write().iter_mut() {
             if inside(key.node.0 as u32 - 1) {
-                set.cancel_all_animations();
+                cancel_own(set);
             }
         }
 
@@ -4276,6 +4642,147 @@ mod tests {
         let (styled, moved) = at(&mut doc, 81.);
         assert!(styled > 0 && moved.is_empty());
         assert_eq!(doc.computed(p, "opacity"), "0.5");
+    }
+
+    /// Which ones can be left alone when they aren't seen, and until when
+    #[test]
+    fn animations_out_of_view() {
+        let mut doc = doc(
+            "@keyframes spin { to { transform: rotate(360deg) } }
+             @keyframes slide { from { transform: translateX(-300px) } }
+             @keyframes grow { to { width: 100px } }
+             @keyframes glow { to { background-color: red; opacity: 0.5 } }
+             .spin { animation: spin 1s linear infinite } .slide { animation: slide 2s linear }
+             .grow { animation: grow 1s infinite } .glow { animation: glow 1s 1.5 } .both { animation: spin 1s infinite, slide 3s }
+             .later { animation: glow 1s 5s } .fade { opacity: 0.2; transition: opacity 1s }",
+        );
+        let root = add(&mut doc, 0, "div", "");
+        let all: Vec<u32> = ["spin", "slide", "grow", "glow", "both", "later", ""].iter().map(|class| add(&mut doc, root, "p", class)).collect();
+
+        at(&mut doc, 10.);
+        doc.set_attribute(all[6], "class", Some("fade"));
+        at(&mut doc, 10.1);
+        at(&mut doc, 10.2);
+        assert_eq!(all.iter().map(|one| doc.animated(*one)).collect::<Vec<_>>(), [3, 3, 1, 2, 1, 0, 2]);
+        doc.running();
+        assert_eq!(doc.found.len(), 6);
+        assert_eq!(doc.next_step(), 11.);
+
+        doc.way(all[1]);
+        assert_eq!((doc.moved.len(), doc.moved[0].values[5], doc.moved[16].values[5]), (33, -300., -150.));
+        assert!(doc.moved[32].values[5].abs() < 0.01);
+        doc.way(all[0]);
+        assert!((doc.moved[8].values[2] - 1.).abs() < 0.001);
+    }
+
+    /// The timing functions of what is played backwards are too
+    #[test]
+    fn animations_in_reverse() {
+        let mut doc = doc(
+            "@keyframes go { from { width: 0px } to { width: 100px } } p { animation: go 1s cubic-bezier(0.42, 0, 1, 1) both }
+             .back { animation-direction: reverse }",
+        );
+        let root = add(&mut doc, 0, "div", "");
+        let (p, back) = (add(&mut doc, root, "p", ""), add(&mut doc, root, "p", "back"));
+        let width = |doc: &Doc, node: u32| doc.computed(node, "width").trim_end_matches("px").parse::<f64>().unwrap();
+
+        at(&mut doc, 10.);
+        assert_eq!((width(&doc, p), width(&doc, back)), (0., 100.));
+        at(&mut doc, 10.25);
+        let early = width(&doc, p);
+        at(&mut doc, 10.75);
+        assert!(early < 20. && (width(&doc, back) - early).abs() < 0.5);
+        at(&mut doc, 11.);
+        assert_eq!((width(&doc, p), width(&doc, back)), (100., 0.));
+    }
+
+    /// What Element.animate() asks for
+    #[test]
+    fn animations_of_scripts() {
+        let mut doc = doc(
+            "p { width: 40px; transition: width 1s linear } .css { animation: other 1s linear infinite } @keyframes other { to { width: 1000px } }
+             .hidden { display: none }",
+        );
+        let root = add(&mut doc, 0, "div", "");
+        let p = add(&mut doc, root, "p", "css");
+        let timing = |started_at: f64, paused: f64, fill: u32| Timing { started_at, duration: 1., iterations: 1., paused, direction: 0, fill };
+        const RUNS: f64 = f64::NAN;
+
+        at(&mut doc, 10.);
+        assert!(!doc.animate(p, 1, "to { nothing: 3 }", "linear", &timing(10., RUNS, 0)));
+        /* Above the one of the style, from the value of the element, with an easing for the whole of it */
+        assert!(doc.animate(p, 1, "50% { width: 100px } to { width: 240px }", "steps(4, end)", &timing(10., RUNS, 3)));
+        doc.flush();
+        assert_eq!(doc.computed(p, "width"), "40px");
+        at(&mut doc, 10.3);
+        assert_eq!(doc.computed(p, "width"), "70px");
+        at(&mut doc, 10.8);
+        assert_eq!(doc.computed(p, "width"), "170px");
+        at(&mut doc, 11.5);
+        assert_eq!(doc.computed(p, "width"), "240px");
+
+        /* Another one above it, paused, then moved, then both are taken away : no transition comes of it */
+        doc.set_attribute(p, "class", None);
+        assert!(doc.animate(p, 2, "from { width: 0px } to { width: 10px }", "linear", &timing(0., 0.5, 0)));
+        doc.flush();
+        assert_eq!(doc.computed(p, "width"), "5px");
+        doc.time_animation(p, 2, Some(&timing(0., 0.9, 0)));
+        assert!(!at(&mut doc, 12.));
+        assert_eq!(doc.computed(p, "width"), "9px");
+        doc.time_animation(p, 2, None);
+        doc.flush();
+        assert_eq!(doc.computed(p, "width"), "240px");
+        doc.time_animation(p, 1, None);
+        doc.flush();
+        assert_eq!((doc.computed(p, "width"), doc.has_transitions()), ("40px".into(), false));
+
+        /* It goes on while its element isn't displayed, or is out of the document, and runs nothing */
+        assert!(doc.animate(p, 3, "from { width: 0px } to { width: 100px }", "linear", &timing(12., RUNS, 1)));
+        at(&mut doc, 12.1);
+        doc.set_attribute(root, "class", Some("hidden"));
+        at(&mut doc, 12.2);
+        assert_eq!((doc.next_transition(), doc.next_step()), (f64::INFINITY, f64::INFINITY));
+        doc.set_attribute(root, "class", None);
+        at(&mut doc, 12.4);
+        assert_eq!(doc.computed(p, "width"), "40px");
+        doc.remove(p);
+        assert_eq!(doc.next_transition(), f64::INFINITY);
+        at(&mut doc, 12.5);
+        doc.insert(root, p, NONE);
+        at(&mut doc, 12.6);
+        assert_eq!(doc.computed(p, "width"), "60px");
+        at(&mut doc, 13.5);
+        assert_eq!(doc.computed(p, "width"), "100px");
+        doc.transition_events.clear();
+
+        /* An animation of the style isn't a change either, a change of the element during it is one */
+        assert!(doc.time_animation(p, 3, None) && !doc.time_animation(p, 7, None));
+        doc.flush();
+
+        /* The order is the one they were made in, and they are above a transition */
+        assert!(doc.animate(p, 9, "from { width: 9px } to { width: 9px }", "linear", &timing(13.5, RUNS, 0)));
+        doc.flush();
+        assert!(doc.animate(p, 8, "from { width: 8px } to { width: 8px }", "linear", &timing(13.5, RUNS, 0)));
+        doc.flush();
+        assert_eq!(doc.computed(p, "width"), "9px");
+        doc.set_attribute(p, "style", Some("width: 90px"));
+        at(&mut doc, 13.52);
+        assert_eq!((doc.computed(p, "width"), doc.has_transitions()), ("9px".into(), true));
+        doc.time_animation(p, 8, None);
+        doc.time_animation(p, 9, None);
+        doc.set_attribute(p, "style", Some("transition: none"));
+        doc.flush();
+        doc.set_attribute(p, "style", None);
+        doc.flush();
+        doc.transition_events.clear();
+        doc.set_attribute(p, "class", Some("css"));
+        doc.flush();
+        at(&mut doc, 13.6);
+        assert!(doc.transition_events.iter().all(|one| one.property == "other"));
+        doc.set_attribute(p, "style", Some("width: 80px"));
+        doc.flush();
+        assert!(doc.transition_events.iter().any(|one| one.property == "width"));
+        assert!(timing_function("ease-out").is_some() && timing_function("nope").is_none());
     }
 
     /// The ones that only move or fade a box, without another style

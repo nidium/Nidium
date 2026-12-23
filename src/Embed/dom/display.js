@@ -32,6 +32,7 @@ import * as editing from "./editing.js";
 import * as images from "./images.js";
 import * as markup from "./markup.js";
 import * as media from "./media.js";
+import * as animations from "./animations.js";
 import * as windowing from "./window.js";
 
 /* The order of the host of Stylo (TransitionStep) */
@@ -467,6 +468,7 @@ class Display {
         /* The fonts of what says nothing are the ones the DOM has by default */
         this.tree.addSheet(sheets.defaultSheetText + "\n:root { font-family: system-ui; }", true);
         doc[s_Display] = this.tree.root;
+        animations.display((element) => element[s_Display], () => this.tree.now(), () => { this.dirty = true; });
 
         /* What the document already has */
         for (let node = doc[s_First]; node !== null; node = node[s_Next]) {
@@ -791,6 +793,7 @@ class Display {
         /* Before the next one, when it's already there : the ones that come with it are told after */
         holder.insertBefore(native, before !== undefined && before.parent === holder ? before : null);
         this.dirty = true;
+        animations.inserted();
         this.focusMoved(node, parent);
         this.drawnBy(parent);
 
@@ -974,6 +977,11 @@ class Display {
             idle = false;
         }
 
+        /* The ones of the scripts : the last ones asked for start with this frame */
+        if (!animations.frame()) {
+            idle = false;
+        }
+
         if (this.revealFocus) {
             /* Laid out in the size it has now */
             this.revealFocus = false;
@@ -1061,7 +1069,7 @@ class Display {
     /* What nidium has to know before it styles : the states that changed, the sheets of the document. True when it had something. */
     sync() {
         const own = this.sheets;
-        let told = false;
+        let told = animations.apply();
 
         if (this.restyled.size > 0 || this.stale.length > 0) {
             this.settle();

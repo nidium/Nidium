@@ -12,6 +12,7 @@
 #include "Binding/JSImage.h"
 #include "Binding/JSOptions.h"
 #include "Binding/JSParagraph.h"
+#include "Binding/StyloLibrary.h"
 #include "Frontend/Context.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/Image.h"
@@ -515,6 +516,65 @@ bool JSDisplayNode::JS_computed(v8::Isolate *cx, JSCallArgs &args)
     }
 
     args.rval().setString(str);
+
+    return true;
+}
+
+/* From args[first] : when its delay is over and how long an iteration lasts (seconds), how many there are, the ones it's
+   paused at (NaN when it isn't), its direction, its fill : 0 (none), 1 (forwards), 2 (backwards), 3 (both) */
+static bool ToTiming(v8::Isolate *cx, JSCallArgs &args, int first, NstyloTiming *timing)
+{
+    return JSUtils::ToNumber(cx, args.get(first), &timing->startedAt) && JSUtils::ToNumber(cx, args.get(first + 1), &timing->duration)
+           && JSUtils::ToNumber(cx, args.get(first + 2), &timing->iterations)
+           && JSUtils::ToNumber(cx, args.get(first + 3), &timing->paused)
+           && JSUtils::ToUint32(cx, args.get(first + 4), &timing->direction)
+           && JSUtils::ToUint32(cx, args.get(first + 5), &timing->fill);
+}
+
+/*
+    animate(id, keyframes, easing, startedAt, duration, iterations, paused, direction, fill) : for Element.animate(). |keyframes| is
+    what an @keyframes has. False when nothing of it can be animated, or when the node isn't in the tree.
+*/
+bool JSDisplayNode::JS_animate(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::string css, easing;
+    uint32_t id;
+    NstyloTiming timing;
+
+    if (!JSUtils::ToUint32(cx, args.get(0), &id) || !ToUtf8(cx, args.get(1), &css) || !ToUtf8(cx, args.get(2), &easing)
+        || !ToTiming(cx, args, 3, &timing)) {
+        return false;
+    }
+
+    args.rval().setBoolean(m_Node.animate(id, css, easing, timing));
+
+    return true;
+}
+
+/* timeAnimation(id, startedAt, duration, iterations, paused, direction, fill) : false when the node doesn't have it */
+bool JSDisplayNode::JS_timeAnimation(v8::Isolate *cx, JSCallArgs &args)
+{
+    uint32_t id;
+    NstyloTiming timing;
+
+    if (!JSUtils::ToUint32(cx, args.get(0), &id) || !ToTiming(cx, args, 1, &timing)) {
+        return false;
+    }
+
+    args.rval().setBoolean(m_Node.timeAnimation(id, &timing));
+
+    return true;
+}
+
+bool JSDisplayNode::JS_stopAnimation(v8::Isolate *cx, JSCallArgs &args)
+{
+    uint32_t id;
+
+    if (!JSUtils::ToUint32(cx, args.get(0), &id)) {
+        return false;
+    }
+
+    m_Node.timeAnimation(id, nullptr);
 
     return true;
 }
@@ -1190,6 +1250,9 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, setAttribute, 2),
         CLASSMAPPER_FN(JSDisplayNode, setState, 2),
         CLASSMAPPER_FN(JSDisplayNode, computed, 1),
+        CLASSMAPPER_FN(JSDisplayNode, animate, 9),
+        CLASSMAPPER_FN(JSDisplayNode, timeAnimation, 7),
+        CLASSMAPPER_FN(JSDisplayNode, stopAnimation, 1),
         CLASSMAPPER_FN(JSDisplayNode, matches, 1),
         CLASSMAPPER_FN(JSDisplayNode, closest, 1),
         CLASSMAPPER_FN(JSDisplayNode, querySelector, 1),
@@ -1694,6 +1757,14 @@ bool JSDisplayTree::JS_takeTransitions(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/* now() : the time of the transitions and of the animations, in seconds */
+bool JSDisplayTree::JS_now(v8::Isolate *, JSCallArgs &args)
+{
+    args.rval().setNumber(m_Tree->now());
+
+    return true;
+}
+
 /* setPicture(url, image) : one of these, loaded. The boxes that have it are painted again. */
 bool JSDisplayTree::JS_setPicture(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -1799,6 +1870,7 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, takeChanged, 0),
         CLASSMAPPER_FN(JSDisplayTree, takePictures, 0),
         CLASSMAPPER_FN(JSDisplayTree, takeTransitions, 0),
+        CLASSMAPPER_FN(JSDisplayTree, now, 0),
         CLASSMAPPER_FN(JSDisplayTree, setPicture, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeScrolled, 0),
         CLASSMAPPER_FN(JSDisplayTree, scrollBarEvent, 1),

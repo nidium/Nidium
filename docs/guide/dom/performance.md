@@ -93,8 +93,22 @@ panel.addEventListener("transitionend", (e) => console.log(e.propertyName, e.ela
 panel.classList.add("closed");
 ```
 
-For what CSS can't do, use [`Animate()`](../graphics/animation.md#elements-of-the-dom), or set inline styles in a
-`requestAnimationFrame()` loop.
+When the values are only known in JavaScript, use [`element.animate()`](../../api/dom/element.md#animate). It costs the
+same as a CSS animation, and you can wait for it, pause it or reverse it:
+
+```js
+const rows = document.querySelectorAll(".row");
+
+rows.forEach((row, i) => {
+    row.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }],
+                { duration: 200, delay: i * 30, easing: "ease-out", fill: "backwards" });
+});
+```
+
+An animation that can't be seen doesn't run frames: scrolled out of view, a spinner costs nothing. This is true of the
+transforms, the opacity, the colors and the background. An animation of the layout, such as `height`, always runs.
+
+For an animation that follows something else, such as the mouse, set inline styles in a `requestAnimationFrame()` loop.
 Changing a `style` attribute doesn't match the rules again, and nidium only reads the values that changed:
 
 - **Cheapest**: `left`, `top`, `right`, `bottom`, sizes, margins and paddings (the box is laid out, not painted),

@@ -39,6 +39,8 @@
 
 typedef struct _ape_timer_t ape_timer_t;
 
+struct NstyloTiming;
+
 namespace Nidium {
 namespace Frontend {
 class Context;
@@ -404,6 +406,10 @@ public:
     /* |pseudo| : of one of its pseudo-elements, by its name without colons ("before") */
     std::string computed(const std::string &property, const std::string &pseudo = std::string(),
                          bool displayed = false) const;
+    /* An animation a script asks for (Element.animate()), then its time, null to stop it : false when
+       the node doesn't have it. |id| isn't 0. */
+    bool animate(uint32_t id, const std::string &css, const std::string &easing, const NstyloTiming &timing);
+    bool timeAnimation(uint32_t id, const NstyloTiming *timing);
     /*
         Selectors, asked to the engine that styles : for an element a tree styles, and for the root of a
         tree (what is under it). 1, 0, or -1 for a text that isn't a selector ; 0 for any other node.
@@ -698,7 +704,10 @@ public:
     std::vector<Transition> takeTransitions();
 
     /* Does a transition, or what is told of one, need a frame. |time| : nanoseconds, of Utils::GetTick() */
-    bool needsFrame(uint64_t time) const;
+    bool needsFrame(uint64_t time);
+
+    /* Seconds : the time of the transitions and of the animations, now */
+    double now() const;
 
     /* The pictures of the backgrounds that no style had yet, as they are named : who has the tree loads them */
     std::vector<std::string> takePictures()
@@ -909,6 +918,11 @@ private:
     double m_NextTransition = INFINITY;
     std::vector<Transition> m_Transitions;
     void followTransitions();
+    /* Can what the element |index| is animated by be seen ? And one of all of them ? */
+    bool shows(uint32_t index);
+    bool anyShows();
+    /* The last one that did */
+    uint32_t m_Shows = 0;
     /* Whose boxes are moved or faded by a transition, without another style */
     std::vector<DisplayNode *> m_Moves;
     uint32_t m_MoveStamp = 0;

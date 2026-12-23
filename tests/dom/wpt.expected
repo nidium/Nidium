@@ -48,7 +48,7 @@ skip css/css-cascade/presentational-hints-rollback.html
 0/2 css/css-cascade/revert-rule-layer.html
 0/5 css/css-cascade/revert-rule-revert-layer.html
 0/1 css/css-cascade/revert-rule-shadow.html
-0/1 css/css-cascade/revert-val-003.html
+1/1 css/css-cascade/revert-val-003.html
 0/1 css/css-cascade/revert-val-004.html
 0/2 css/css-cascade/revert-val-005.html
 0/1 css/css-cascade/revert-val-006.html
@@ -201,7 +201,7 @@ skip css/css-variables/variable-substitution-replaced-size.html
 16/31 css/css-variables/variable-substitution-variable-declaration.html
 0/4 css/css-variables/variable-transitions-transition-property-all-before-value.html
 0/4 css/css-variables/variable-transitions-value-before-transition-property-all.html
-1/36 css/css-variables/variables-animation-math-functions.html
+2/36 css/css-variables/variables-animation-math-functions.html
 0/3 css/css-variables/variables-substitute-guaranteed-invalid.html
 3/3 css/css-variables/vars-border-shorthand-serialize.html
 10/13 css/cssom/adoptedstylesheets-cascade-order.html

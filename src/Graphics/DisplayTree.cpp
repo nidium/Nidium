@@ -1456,9 +1456,7 @@ bool DisplayTree::styleFlush()
     this->syncViewport();
 
     /* One that starts while nothing ran does it now : the last frame can be old */
-    const uint64_t time = m_NextTransition == 0 ? m_Context->getFrameTime() : Core::Utils::GetTick();
-
-    m_Time = std::max(m_Time, time / 1e9);
+    m_Time = this->now();
     Stylo::setTime(styler.document, m_Time);
 
     {
@@ -2001,9 +1999,105 @@ std::vector<DisplayTree::Transition> DisplayTree::takeTransitions()
     return std::exchange(m_Transitions, {});
 }
 
-bool DisplayTree::needsFrame(uint64_t time) const
+double DisplayTree::now() const
 {
-    return !m_Transitions.empty() || m_NextTransition <= time / 1e9;
+    const uint64_t time = m_NextTransition == 0 ? m_Context->getFrameTime() : Core::Utils::GetTick();
+
+    return std::max(m_Time, time / 1e9);
+}
+
+/* Asked when nothing else needs a frame : what is laid out is what the last one left */
+bool DisplayTree::needsFrame(uint64_t time)
+{
+    if (!m_Transitions.empty()) {
+        return true;
+    }
+
+    if (m_NextTransition > time / 1e9) {
+        return false;
+    }
+
+    if (m_NextTransition == 0 && !this->anyShows()) {
+        /* None of it can be seen : until one starts, starts again or ends. A scroll, or anything else that changes, runs a
+           frame, after which it's looked at again. */
+        m_NextTransition = Stylo::nextStep(m_Styler->document);
+
+        return m_NextTransition <= time / 1e9;
+    }
+
+    return true;
+}
+
+bool DisplayTree::anyShows()
+{
+    size_t count = 0;
+
+    if (this->shows(m_Shows)) {
+        return true;
+    }
+
+    const uint32_t *running = Stylo::running(m_Styler->document, &count);
+
+    /* (shows() asks the host other things) */
+    for (const uint32_t index : std::vector<uint32_t>(running, running + count)) {
+        if (this->shows(index)) {
+            m_Shows = index;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool DisplayTree::shows(uint32_t index)
+{
+    const Styler &styler = *m_Styler;
+    DisplayNode *node    = index < styler.nodes.size() ? styler.nodes[index] : nullptr;
+    const uint32_t how   = node ? Stylo::animated(styler.document, index) : 0;
+    std::vector<StyleTransform> way;
+
+    if (how == 0) {
+        return false;
+    }
+
+    for (const DisplayNode *at = node->m_Parent; at; at = at->m_Parent) {
+        if (at->m_Away) {
+            /* In a row of a long list that isn't made */
+            return false;
+        }
+    }
+
+    if (how == 1) {
+        return true;
+    }
+
+    if (how == 3 && node->m_Canvas) {
+        size_t count             = 0;
+        const NstyloMoved *moved = Stylo::way(styler.document, index, &count);
+
+        for (size_t i = 0; i < count; i++) {
+            way.push_back(StyleTransform::From(moved[i].values));
+        }
+    }
+
+    /* In the text of a box, it's this box that shows it */
+    while (node && !node->m_Canvas) {
+        node = node->m_Parent;
+    }
+
+    return !node || node->m_Canvas->mayShow(way);
+}
+
+bool DisplayNode::animate(uint32_t id, const std::string &css, const std::string &easing, const NstyloTiming &timing)
+{
+    return m_Owner
+           && Stylo::animate(m_Owner->m_Styler->document, m_StyleIndex, id, css.data(), css.length(), easing.data(), easing.length(),
+                             &timing);
+}
+
+bool DisplayNode::timeAnimation(uint32_t id, const NstyloTiming *timing)
+{
+    return m_Owner && Stylo::timeAnimation(m_Owner->m_Styler->document, m_StyleIndex, id, timing);
 }
 
 std::vector<DisplayNode *> DisplayTree::takeChanged()
