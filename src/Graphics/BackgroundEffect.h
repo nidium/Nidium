@@ -113,11 +113,11 @@ public:
 
     /*
         Draws it at the origin of |canvas|, in points, around a box of this size. |radius| is what cornersOf() gave.
-        |backdrop| (null if it isn't read) is what filter() gave, for
-        the rectangle |at| in the same points
+        |backdrop| (null if it isn't read) is what filter() gave : |place|
+        goes from its pixels to the same points
     */
     void draw(SkCanvas *canvas, double width, double height, double radius, const sk_sp<SkImage> &backdrop,
-              const SkRect &at, float opacity) const;
+              const SkMatrix &place, float opacity) const;
 
 private:
     bool hasFilter() const

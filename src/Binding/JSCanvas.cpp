@@ -1494,6 +1494,53 @@ bool JSCanvas::JSSetter_opacity(v8::Isolate *cx, v8::Local<v8::Value> vp)
     return true;
 }
 
+// {{{ Its transform (Graphics::CanvasTransform)
+/* False, and nothing changes, for what isn't a number that can be drawn */
+static bool TransformValue(v8::Isolate *cx, v8::Local<v8::Value> vp, double *value)
+{
+    /* (the matrices are made of floats) */
+    return JSUtils::ToNumber(cx, vp, value) && std::isfinite(static_cast<float>(*value));
+}
+
+#define X(name, field)                                                                          \
+    bool JSCanvas::JSGetter_##field(v8::Isolate *cx, JSRval vp)                                 \
+    {                                                                                           \
+        vp.setDouble(Animation::End(m_CanvasHandler, AnimatedProperty::k##name,                 \
+                                    m_CanvasHandler->getTransform().field));                    \
+                                                                                                \
+        return true;                                                                            \
+    }                                                                                           \
+                                                                                                \
+    bool JSCanvas::JSSetter_##field(v8::Isolate *cx, v8::Local<v8::Value> vp)                   \
+    {                                                                                           \
+        double value;                                                                           \
+                                                                                                \
+        if (TransformValue(cx, vp, &value)) {                                                   \
+            AnimatedSetter animated(m_CanvasHandler, AnimatedProperty::k##name);                \
+            Graphics::CanvasTransform transform = m_CanvasHandler->getTransform();              \
+                                                                                                \
+            transform.field = value;                                                            \
+            m_CanvasHandler->setTransform(transform);                                           \
+        }                                                                                       \
+                                                                                                \
+        return true;                                                                            \
+    }
+
+NIDIUM_ANIMATED_TRANSFORMS(X)
+#undef X
+
+/* Both */
+bool JSCanvas::JSGetter_scale(v8::Isolate *cx, JSRval vp)
+{
+    return this->JSGetter_scaleX(cx, vp);
+}
+
+bool JSCanvas::JSSetter_scale(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    return this->JSSetter_scaleX(cx, vp) && this->JSSetter_scaleY(cx, vp);
+}
+// }}}
+
 /*
     false : the 2D context of the canvas has no surface, it records what is
     drawn. Read, it tells if the canvas has (or will have) a surface : a
@@ -2167,6 +2214,14 @@ JSPropertySpec *JSCanvas::ListProperties()
 {
     static JSPropertySpec props[] = {
         CLASSMAPPER_PROP_GS(JSCanvas, opacity),
+        CLASSMAPPER_PROP_GS(JSCanvas, translateX),
+        CLASSMAPPER_PROP_GS(JSCanvas, translateY),
+        CLASSMAPPER_PROP_GS(JSCanvas, scaleX),
+        CLASSMAPPER_PROP_GS(JSCanvas, scaleY),
+        CLASSMAPPER_PROP_GS(JSCanvas, scale),
+        CLASSMAPPER_PROP_GS(JSCanvas, rotation),
+        CLASSMAPPER_PROP_GS(JSCanvas, originX),
+        CLASSMAPPER_PROP_GS(JSCanvas, originY),
         CLASSMAPPER_PROP_GS(JSCanvas, overflow),
         CLASSMAPPER_PROP_GS(JSCanvas, ownSurface),
         CLASSMAPPER_PROP_GS(JSCanvas, scrollable),

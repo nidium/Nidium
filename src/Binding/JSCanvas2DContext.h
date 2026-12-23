@@ -165,7 +165,7 @@ public:
 
     void drawTexture(uint32_t textureID, bool border);
     sk_sp<SkImage> composeImage(Composed *info) override;
-    sk_sp<SkPicture> composePicture(double opacity, bool *flat) override;
+    sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger) override;
 
 
     Canvas2DContextState *getCurrentState() const

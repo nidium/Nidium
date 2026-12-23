@@ -125,6 +125,7 @@ if (args["file"]) {
             'Paragraph.js',
             'Box.js',
             'Animate.js',
+            'Transform.js',
             'BackgroundEffect.js',
             'Display.js',
             'DB.js', // Only for frontend, because server does not support "cache://"

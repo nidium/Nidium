@@ -38,7 +38,7 @@ what you animate:
 |---|---|---|
 | For example | `panel.left`, `panel.opacity` | a number shown in a text, `player.x`, the `style` of an element |
 | How to write it | use the canvas directly | pass the object after the function, and use the argument |
-| Which properties | the position, the sizes, the margins, the opacity, the scroll ([list](../../api/animate.md)) | any number, or a text such as `"10px"` |
+| Which properties | the position, the scale, the rotation, the sizes, the opacity, the scroll ([list](../../api/animate.md)) | any number, or a text such as `"10px"` |
 | At each frame | nidium moves the canvas, no JavaScript runs | nidium changes the property of your object |
 | The value you read | the final one, immediately | the current one, which changes at each frame |
 
@@ -99,8 +99,21 @@ calls, so you can reuse the code you already have:
 Animate(300, () => showDetails(contact));
 ```
 
-You can animate the position (`left`, `top`, `right`, `bottom`), the sizes with their minimum and maximum, the margins,
-the paddings, the gaps, `opacity`, `scrollLeft` and `scrollTop`. The other properties change immediately.
+You can animate:
+
+- how a canvas is displayed: `translateX`, `translateY`, `scale`, `rotation` ([Moving, scaling,
+  turning](canvas.md#moving-scaling-turning)), `opacity`, `scrollLeft` and `scrollTop`
+- its layout: the position (`left`, `top`, `right`, `bottom`), the sizes with their minimum and maximum, the margins, the
+  paddings and the gaps
+
+The other properties change immediately. To move something, prefer `translateX` and `translateY` to `left` and `top`:
+they cost less, and the neighbors of the canvas don't move.
+
+```js
+// A button that shrinks a little while it's pressed
+button.addEventListener("mousedown", () => Animate(120, () => { button.scale = 0.95; }));
+button.addEventListener("mouseup", () => Animate(120, () => { button.scale = 1; }));
+```
 
 ## The values you read
 
@@ -198,8 +211,8 @@ Start a new animation whenever you want, without stopping the previous one. For 
 it starts from the displayed value:
 
 ```js
-button.addEventListener("mouseenter", () => Animate(150, () => { button.opacity = 1; }));
-button.addEventListener("mouseleave", () => Animate(150, () => { button.opacity = 0.6; }));
+button.addEventListener("mousedown", () => Animate(150, () => { button.opacity = 0.6; }));
+button.addEventListener("mouseup", () => Animate(150, () => { button.opacity = 1; }));
 ```
 
 If you set a property outside of `Animate()`, it changes immediately and stops being animated. The same happens to
@@ -257,7 +270,7 @@ The properties must have a value in the `style` attribute first, with the same u
 ## Costs
 
 - **Canvases** are animated by nidium itself. No JavaScript runs during the frames.
-- **`opacity`, `scrollLeft` and `scrollTop`** don't change the layout. The other properties compute it again at each frame, so give
+- **`translateX`, `translateY`, `scale`, `rotation`, `opacity`, `scrollLeft` and `scrollTop`** don't change the layout. The other properties compute it again at each frame, so give
   the canvases you move `position = "absolute"`: moving one then doesn't move its neighbors.
 - **Your own objects and the DOM** run some JavaScript at each frame. An element is also styled again.
 - When nothing is animated, no frame runs. An animation with `loop: true` keeps the application busy, so stop it when it's hidden.

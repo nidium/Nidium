@@ -55,6 +55,7 @@ Runs `block` once, immediately, and animates the values it sets. Returns an [`An
 - `left`, `top`, `right`, `bottom`
 - `width`, `height`, and their `min` and `max`
 - the margins, the paddings and the gaps
+- `translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotation`, `originX`, `originY`
 - `opacity`, `scrollLeft`, `scrollTop`
 
 A canvas reads as if it was already at its end: after the example above, `canvas.opacity` is `0.5` at once, and only the display is in between. With `reverse`, it ends where it started, so it keeps the value it had.

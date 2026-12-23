@@ -29,6 +29,7 @@ class Canvas2DContext;
 namespace Graphics {
 
 struct Rect;
+struct TransformScope;
 class CanvasHandler;
 
 class CanvasContext
@@ -238,9 +239,10 @@ public:
         before composeImage() : null for the canvases that have a surface,
         and for the ones whose record is kept as an image. |flat| : nothing
         of it is drawn over something else of it, so a translucent canvas
-        doesn't need to be drawn as a whole.
+        doesn't need to be drawn as a whole. |larger| : it's shown larger
+        than its size (a transform), where such an image would be blurred.
     */
-    virtual sk_sp<SkPicture> composePicture(double opacity, bool *flat)
+    virtual sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger)
     {
         return nullptr;
     }
@@ -254,7 +256,7 @@ public:
                       float left,
                       float top,
                       double opacity,
-                      double zoom,
+                      const TransformScope *scope,
                       const Rect *rclip);
 
     virtual v8::Local<v8::Object> getJSInstance()=0;
@@ -283,7 +285,9 @@ protected:
                       float top,
                       float layerWidth,
                       float layerHeight,
-                      GLState *glstate);
+                      GLState *glstate,
+                      const TransformScope *scope,
+                      float ratio);
 
     /*
         Set various uniform values
@@ -295,7 +299,8 @@ protected:
                      float left,
                      float top,
                      float wWidth,
-                     float wHeight);
+                     float wHeight,
+                     const TransformScope *scope);
 };
 
 } // namespace Graphics

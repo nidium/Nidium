@@ -228,6 +228,11 @@ Shown Read(CanvasHandler *canvas, AnimatedProperty property)
             return { canvas->getProp##name(), canvas->p_##name.isPercentageValue() };
         NIDIUM_ANIMATED_LENGTHS(X)
 #undef X
+#define X(name, field)                                                                          \
+        case AnimatedProperty::k##name:                                                         \
+            return { canvas->getTransform().field };
+        NIDIUM_ANIMATED_TRANSFORMS(X)
+#undef X
         case AnimatedProperty::kOpacity:
             return { canvas->getPropOpacity() };
         case AnimatedProperty::kScrollLeft:
@@ -255,6 +260,16 @@ void Write(CanvasHandler *canvas, AnimatedProperty property, double value)
             canvas->setProp##name(static_cast<float>(std::max<double>(least, value)));          \
             break;
         NIDIUM_ANIMATED_LENGTHS(X)
+#undef X
+#define X(name, field)                                                                          \
+        case AnimatedProperty::k##name: {                                                       \
+            CanvasTransform transform = canvas->getTransform();                                 \
+                                                                                                \
+            transform.field = value;                                                            \
+            canvas->setTransform(transform);                                                    \
+            break;                                                                              \
+        }
+        NIDIUM_ANIMATED_TRANSFORMS(X)
 #undef X
         case AnimatedProperty::kOpacity:
             canvas->setPropOpacity(value);

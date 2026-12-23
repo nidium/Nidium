@@ -371,7 +371,8 @@ void CanvasContext::traceHandler(JSTracer *trc)
 }
 
 void CanvasContext::updateMatrix(
-    float left, float top, float layerWidth, float layerHeight, GLState *glstate)
+    float left, float top, float layerWidth, float layerHeight, GLState *glstate,
+    const TransformScope *scope, float ratio)
 {
 
     if (!m_GLState) {
@@ -414,6 +415,21 @@ void CanvasContext::updateMatrix(
 
     m_Transform.preScale((ratioX), (ratioY), 1);
 
+    if (scope) {
+        /* It's in pixels, from the top of the window : there, transformed, and back */
+        SkMatrix pixels = scope->toWindow;
+
+        pixels.setTranslateX(pixels.getTranslateX() * ratio);
+        pixels.setTranslateY(pixels.getTranslateY() * ratio);
+
+        SkM44 fromPixels = SkM44::Translate(-1, 1), toPixels = SkM44::Scale(px / 2, -py / 2);
+
+        fromPixels.preScale(2 / px, -2 / py);
+        toPixels.preTranslate(1, -1);
+
+        m_Transform = fromPixels * SkM44(pixels) * toPixels * m_Transform;
+    }
+
     if (m_GLState->m_GLObjects.uniforms.u_projectionMatrix != -1) {
         GLfloat mat4[16];
         m_Transform.getColMajor(mat4);
@@ -437,7 +453,8 @@ void CanvasContext::setupShader(float opacity,
                                 float left,
                                 float top,
                                 float wWidth,
-                                float wHeight)
+                                float wHeight,
+                                const TransformScope *scope)
 {
     uint32_t program = this->getProgram();
     NIDIUM_GL_CALL_MAIN(UseProgram(program));
@@ -462,6 +479,29 @@ void CanvasContext::setupShader(float opacity,
         if (m_GLState->m_GLObjects.uniforms.u_padding != -1)
             NIDIUM_GL_CALL_MAIN(
                 Uniform1f(m_GLState->m_GLObjects.uniforms.u_padding, padding));
+
+        if (m_GLState->m_GLObjects.uniforms.u_untransform != -1) {
+            SkMatrix back;
+
+            if (scope && scope->toWindow.invert(&back)) {
+                /* In pixels, from the bottom of the window */
+                SkMatrix flip = SkMatrix::Translate(0, ratio * wHeight);
+
+                flip.preScale(1, -1);
+                back.setTranslateX(back.getTranslateX() * ratio);
+                back.setTranslateY(back.getTranslateY() * ratio);
+                back = SkMatrix::Concat(flip, SkMatrix::Concat(back, flip));
+            }
+
+            GLfloat mat3[9];
+
+            for (int i = 0; i < 9; i++) {
+                /* By columns */
+                mat3[i] = back.get(i % 3 * 3 + i / 3);
+            }
+
+            NIDIUM_GL_CALL_MAIN(UniformMatrix3fv(m_GLState->m_GLObjects.uniforms.u_untransform, 1, GL_FALSE, mat3));
+        }
     }
 }
 
@@ -469,7 +509,7 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
                                  float left,
                                  float top,
                                  double opacity,
-                                 double zoom,
+                                 const TransformScope *scope,
                                  const Rect *rclip)
 {
     bool revertScissor = false;
@@ -492,6 +532,30 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
         SkRect r = SkRect::MakeLTRB(rclip->m_fLeft * ratio, rclip->m_fTop * ratio,
                                     rclip->m_fRight * ratio,
                                     rclip->m_fBottom * ratio);
+
+        if (scope) {
+            /* The rectangle around it : OpenGL clips nothing that is turned */
+            const SkRect around = scope->toWindow.mapRect(
+                SkRect::MakeLTRB(rclip->m_fLeft, rclip->m_fTop, rclip->m_fRight, rclip->m_fBottom));
+
+            r = SkRect::MakeLTRB(around.left() * ratio, around.top() * ratio, around.right() * ratio, around.bottom() * ratio);
+
+            for (const TransformScope *cur = scope; cur; cur = cur->outer) {
+                if (cur->clips) {
+                    SkRect clip = SkRect::MakeLTRB(cur->clip.m_fLeft, cur->clip.m_fTop, cur->clip.m_fRight, cur->clip.m_fBottom);
+
+                    if (cur->outer) {
+                        clip = cur->outer->toWindow.mapRect(clip);
+                    }
+
+                    if (!r.intersect(SkRect::MakeLTRB(clip.left() * ratio, clip.top() * ratio, clip.right() * ratio,
+                                                      clip.bottom() * ratio))) {
+                        r.setEmpty();
+                    }
+                }
+            }
+        }
+
         NIDIUM_GL_CALL(layer->m_GLState->getNidiumGLContext(),
                        Enable(GL_SCISSOR_TEST));
         NIDIUM_GL_CALL(layer->m_GLState->getNidiumGLContext(),
@@ -510,10 +574,10 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
 
     this->setupShader(static_cast<float>(opacity), width, height, left, top,
                       layer->getHandler()->getComputedWidth(),
-                      layer->getHandler()->getComputedHeight());
+                      layer->getHandler()->getComputedHeight(), scope);
 
     this->updateMatrix(left * ratio, top * ratio, layerSize.width(),
-                       layerSize.height(), layer->m_GLState);
+                       layerSize.height(), layer->m_GLState, scope, ratio);
 
     /*
         The shader of a 2D canvas reads nothing out of it. A WebGL canvas has

@@ -456,6 +456,22 @@ opacity: number
 
 From 0 to 1, multiplied by the opacity of the parents. At 0, the canvas and its children aren't drawn and get no events.
 
+### originX
+
+```ts
+originX: number
+```
+
+The point that stays in place when the canvas is scaled or turned, as a part of its width: `0` is the left, `1` the right, `0.5` the middle (the default).
+
+### originY
+
+```ts
+originY: number
+```
+
+The same for the height: `0` is the top, `1` the bottom, `0.5` the middle (the default).
+
 ### overflow
 
 ```ts
@@ -570,6 +586,18 @@ right: number | `${number}%` | undefined
 
 The right position of the canvas in its parent (see `position`).
 
+### rotation
+
+```ts
+rotation: number
+```
+
+Turns the canvas and its children, in degrees, clockwise. 0 by default.
+
+```js
+canvas.rotation = 45;
+```
+
 ### rowGap
 
 ```ts
@@ -577,6 +605,30 @@ rowGap: number | `${number}%` | undefined
 ```
 
 The room between lines. See `Canvas.gap`.
+
+### scale
+
+```ts
+scale: number
+```
+
+Sets `scaleX` and `scaleY` together. Returns `scaleX`.
+
+### scaleX
+
+```ts
+scaleX: number
+```
+
+Scales the canvas and its children horizontally, when they are displayed: the layout keeps its size. 1 by default. A negative value flips the canvas. At 0, the canvas and its children aren't drawn and get no events.
+
+### scaleY
+
+```ts
+scaleY: number
+```
+
+The same, vertically.
 
 ### scrollable
 
@@ -674,6 +726,22 @@ ctx.fillStyle = "red";
 ctx.fillRect(0, 0, 100, 100);
 canvas.top = 100;
 ```
+
+### translateX
+
+```ts
+translateX: number
+```
+
+Moves the canvas and its children to the right, in points, when they are displayed: the layout keeps their place. 0 by default.
+
+### translateY
+
+```ts
+translateY: number
+```
+
+The same, to the bottom.
 
 ### visible
 

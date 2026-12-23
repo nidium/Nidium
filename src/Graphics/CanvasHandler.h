@@ -20,6 +20,7 @@
 #include "Frontend/InputHandler.h"
 #include "Graphics/BackgroundEffect.h"
 #include "Graphics/Geometry.h"
+#include "Graphics/Transform.h"
 
 #include <yoga/Yoga.h>
 
@@ -67,6 +68,8 @@ struct ComposeContext
     double zoom;
     bool   needClip;
     Rect   clip;
+    /* What it's drawn in, null when neither it nor its parents have a transform */
+    const TransformScope *scope;
 };
 
 struct LayerizeContext
@@ -79,6 +82,7 @@ struct LayerizeContext
     Rect *m_Clip;
     /* A press here drags the window : what the closest parent that says so says */
     bool m_Drag;
+    const TransformScope *m_Scope;
 
     void reset()
     {
@@ -89,6 +93,7 @@ struct LayerizeContext
         m_aZoom      = 1.0;
         m_Clip       = NULL;
         m_Drag       = false;
+        m_Scope      = nullptr;
     }
 };
 
@@ -670,6 +675,28 @@ public:
     bool hasAFixedAncestor() const;
     void setPropOpacity(float val) override;
     void setZoom(double val);
+
+    const CanvasTransform &getTransform() const
+    {
+        static const CanvasTransform none;
+
+        return m_Transform ? *m_Transform : none;
+    }
+    void setTransform(const CanvasTransform &transform);
+    /* The canvas of the window has none */
+    bool isTransformed() const
+    {
+        return m_Transform && m_Parent && !m_Transform->isIdentity();
+    }
+    /* From where the layout put it, with its corner at |left| and |top|, to where it shows in its parent */
+    SkMatrix transformMatrix(float left, float top, float width, float height) const;
+    /*
+        A point of what its parent has, in what it has : both in the places of the layout. False when it has no
+        size (a scale of 0)
+    */
+    bool undoTransform(float *x, float *y);
+    /* The same, from the window : through all its parents */
+    bool windowToLayout(float *x, float *y);
     void removeFromParent(bool willBeAdopted = false);
 
     bool checkLoaded(bool async = false);
@@ -876,6 +903,17 @@ private:
     double m_Zoom;
 
     double m_ScaleX, m_ScaleY;
+    /* Most have none */
+    std::unique_ptr<CanvasTransform> m_Transform;
+    /* How many canvases have one : the point of an event is only worked out when there are */
+    static int s_Transforms;
+    /* Nothing of it shows : a scale of 0 */
+    bool isFlattened() const
+    {
+        return m_Transform && m_Parent && (m_Transform->scaleX == 0 || m_Transform->scaleY == 0);
+    }
+    /* Where the point of an event is from its corner */
+    void layerPoint(const Frontend::InputEvent *ev, int64_t *x, int64_t *y);
     bool m_AllowNegativeScroll;
     /* What a scroll left that is less than a pixel of the display, added to the next one */
     double m_ScrollRestX = 0, m_ScrollRestY = 0;
@@ -936,6 +974,9 @@ private:
     bool m_Loaded;
     int m_Cursor;
     bool m_NeedPaint = true;
+    /* Of a record drawn with a transform (its id) : is all it draws in the canvas, when it's known. For Context::frame() */
+    bool m_Inside = false, m_InsideKnown = false;
+    uint32_t m_InsideOf = 0;
     std::shared_ptr<Paragraph> m_Measure;
     /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
     const BoxStyle *boxStyle() const;

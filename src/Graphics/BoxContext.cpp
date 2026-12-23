@@ -184,12 +184,12 @@ void BoxContext::paint()
     m_Record.changed(before.get());
 }
 
-sk_sp<SkPicture> BoxContext::composePicture(double opacity, bool *flat)
+sk_sp<SkPicture> BoxContext::composePicture(double opacity, bool *flat, bool larger)
 {
     *flat = !m_Record.needsLayer();
 
     /* Costly to draw again, it's kept as an image : composeImage() has it */
-    return m_Record.cache(opacity < 1.0) ? nullptr : m_Record.picture;
+    return !larger && m_Record.cache(opacity < 1.0) ? nullptr : m_Record.picture;
 }
 
 sk_sp<SkImage> BoxContext::composeImage(Composed *info)

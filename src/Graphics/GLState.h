@@ -88,6 +88,7 @@ public:
             int32_t u_resolution;
             int32_t u_position;
             int32_t u_padding;
+            int32_t u_untransform;
         } uniforms;
     } m_GLObjects;
 

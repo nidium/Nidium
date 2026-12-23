@@ -95,10 +95,16 @@ private:
     X(MarginBottom, -INFINITY) X(MarginLeft, -INFINITY)                                         \
     X(PaddingTop, 0) X(PaddingRight, 0) X(PaddingBottom, 0) X(PaddingLeft, 0)
 
+/* The fields of CanvasTransform */
+#define NIDIUM_ANIMATED_TRANSFORMS(X)                                                           \
+    X(TranslateX, translateX) X(TranslateY, translateY) X(ScaleX, scaleX) X(ScaleY, scaleY)     \
+    X(Rotation, rotation) X(OriginX, originX) X(OriginY, originY)
+
 enum class AnimatedProperty : uint8_t
 {
 #define X(name, least) k##name,
     NIDIUM_ANIMATED_LENGTHS(X)
+    NIDIUM_ANIMATED_TRANSFORMS(X)
 #undef X
     kOpacity,
     kScrollLeft,

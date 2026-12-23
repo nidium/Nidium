@@ -3090,6 +3090,10 @@ DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
         return nullptr;
     }
 
+    if (!canvas->undoTransform(&x, &y)) {
+        return nullptr;
+    }
+
     const float left = canvas->getPropLeftAbsolute(), top = canvas->getPropTopAbsolute();
     const bool inside = x >= left && x < left + Laid(canvas->getComputedWidth()) && y >= top
                         && y < top + Laid(canvas->getComputedHeight());
@@ -3132,7 +3136,8 @@ DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
 
 DisplayNode *DisplayTree::nodeAt(float x, float y)
 {
-    return m_Root && m_Host ? this->hit(m_Root, x, y) : nullptr;
+    /* (|m_Host| is in a canvas that can have a transform) */
+    return m_Root && m_Host && m_Host->windowToLayout(&x, &y) ? this->hit(m_Root, x, y) : nullptr;
 }
 // }}}
 

@@ -653,8 +653,14 @@ void CanvasHandler::dispatchMouseEvents(LayerizeContext &layerContext)
     }
 
     for (InputEvent &ev : *eventList) {
+        double x = ev.m_x, y = ev.m_y;
+
+        if (layerContext.m_Scope && !layerContext.m_Scope->fromWindow(&x, &y)) {
+            continue;
+        }
+
         /* The canvases come from the bottom to the top : the last one has it */
-        if (ev.isInRect(actualRect)) {
+        if (actualRect.contains(x, y)) {
             ev.m_Under   = ev.m_Handler;
             ev.m_Handler = this;
         }
@@ -669,7 +675,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     /* Dragging the window from here : said by this canvas, or by the closest parent that says */
     bool drag = m_WindowDrag == kWindowDrag_Inherit ? layerContext.m_Drag : m_WindowDrag == kWindowDrag_Yes;
 
-    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0) {
+    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0 || this->isFlattened()) {
         return;
     }
 
@@ -721,6 +727,36 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     m_ChildrenScrollLeft = -m_Content.scrollLeft;
     m_ChildrenScrollTop  = -m_Content.scrollTop;
 
+    /* From here the places are still the ones of the layout, and the clip is what shows of it there */
+    Rect scopeClip;
+
+    if (this->isTransformed()) {
+        const bool inWindow = m_CoordPosition == COORD_ABSOLUTE;
+        const TransformScope *scope
+            = m_NidiumContext->addScope(this->transformMatrix(tmpLeft + (inWindow ? 0 : layerContext.m_pLeft),
+                                                              tmpTop + (inWindow ? 0 : layerContext.m_pTop), nwidth, nheight),
+                                        layerContext.m_Scope, layerContext.m_Clip);
+        SkMatrix back;
+
+        if (!scope->own.invert(&back)) {
+            return;
+        }
+
+        if (layerContext.m_Clip) {
+            const Rect &clip   = *layerContext.m_Clip;
+            const SkRect shown = back.mapRect(SkRect::MakeLTRB(clip.m_fLeft, clip.m_fTop, clip.m_fRight, clip.m_fBottom));
+
+            scopeClip.m_fLeft   = shown.left();
+            scopeClip.m_fTop    = shown.top();
+            scopeClip.m_fRight  = shown.right();
+            scopeClip.m_fBottom = shown.bottom();
+
+            layerContext.m_Clip = &scopeClip;
+        }
+
+        layerContext.m_Scope = scope;
+    }
+
     /*
         This is the base surface on top of the window frame buffer
     */
@@ -766,7 +802,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 .opacity  = popacity,
                 .zoom     = m_Zoom,
                 .needClip = (m_CoordPosition != COORD_ABSOLUTE && layerContext.m_Clip),
-                .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect()
+                .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect(),
+                .scope    = layerContext.m_Scope
             };
 
             if (m_Context) {
@@ -790,6 +827,17 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 if (!layerContext.m_Clip
                     || seen.intersect(layerContext.m_Clip->m_fLeft, layerContext.m_Clip->m_fTop,
                                       layerContext.m_Clip->m_fRight, layerContext.m_Clip->m_fBottom)) {
+                    if (layerContext.m_Scope) {
+                        /* The rectangle around it, once it's turned */
+                        const SkRect around = layerContext.m_Scope->toWindow.mapRect(
+                            SkRect::MakeLTRB(seen.m_fLeft, seen.m_fTop, seen.m_fRight, seen.m_fBottom));
+
+                        seen.m_fLeft   = around.left();
+                        seen.m_fTop    = around.top();
+                        seen.m_fRight  = around.right();
+                        seen.m_fBottom = around.bottom();
+                    }
+
                     m_NidiumContext->addDragRegion(seen, drag);
                 }
             }
@@ -956,7 +1004,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                    .m_aOpacity   = popacity,
                    .m_aZoom      = m_Zoom,
                    .m_Clip       = layerContext.m_Clip,
-                   .m_Drag       = drag};
+                   .m_Drag       = drag,
+                   .m_Scope      = layerContext.m_Scope};
 
             cur->layerize(ctx, compList, draw, frame);
 
@@ -1146,6 +1195,14 @@ void CanvasHandler::findRows()
         if (cur->m_Overflow && cur->m_nChildren && cur->m_InkKnown) {
             m_RowsReach = nidium_max(m_RowsReach, nidium_max(cur->m_InkTop, cur->m_InkBottom));
         }
+
+        if (cur->isTransformed()) {
+            float ink[4] = { INFINITY, INFINITY, -INFINITY, -INFINITY };
+
+            if (cur->addInk(0, 0, ink) && ink[1] <= ink[3]) {
+                m_RowsReach = nidium_max(m_RowsReach, nidium_max(at - ink[1], ink[3] - to));
+            }
+        }
     }
 
     if (count >= kMany) {
@@ -1158,7 +1215,7 @@ bool CanvasHandler::addInk(float scrolledLeft,
                            float scrolledTop,
                            float ink[4]) const
 {
-    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0) {
+    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0 || this->isFlattened()) {
         /* Draws nothing : showing it calls spilled() */
         return true;
     }
@@ -1191,10 +1248,17 @@ bool CanvasHandler::addInk(float scrolledLeft,
         return false;
     }
 
-    ink[0] = nidium_min(ink[0], left + scrolledLeft - out[0]);
-    ink[1] = nidium_min(ink[1], top + scrolledTop - out[1]);
-    ink[2] = nidium_max(ink[2], left + scrolledLeft + width + out[2]);
-    ink[3] = nidium_max(ink[3], top + scrolledTop + height + out[3]);
+    SkRect drawn = SkRect::MakeLTRB(left - out[0], top - out[1], left + width + out[2], top + height + out[3]);
+
+    if (this->isTransformed()) {
+        /* (the walk places it on whole points, setTransform() calls spilled()) */
+        drawn = this->transformMatrix(floorf(left), floorf(top), width, height).mapRect(drawn);
+    }
+
+    ink[0] = nidium_min(ink[0], drawn.left() + scrolledLeft);
+    ink[1] = nidium_min(ink[1], drawn.top() + scrolledTop);
+    ink[2] = nidium_max(ink[2], drawn.right() + scrolledLeft);
+    ink[3] = nidium_max(ink[3], drawn.bottom() + scrolledTop);
 
     return true;
 }
@@ -1502,6 +1566,119 @@ void CanvasHandler::setZoom(double zoom)
 
     m_Zoom = zoom;
 }
+
+// }}}
+
+// {{{ Transform
+int CanvasHandler::s_Transforms = 0;
+
+void CanvasHandler::setTransform(const CanvasTransform &transform)
+{
+    if (transform == this->getTransform()) {
+        return;
+    }
+
+    if (!m_Transform) {
+        m_Transform = std::make_unique<CanvasTransform>();
+        s_Transforms++;
+    }
+
+    *m_Transform = transform;
+
+    if (transform == CanvasTransform()) {
+        m_Transform.reset();
+        s_Transforms--;
+    }
+
+    this->spilled();
+}
+
+SkMatrix CanvasHandler::transformMatrix(float left, float top, float width, float height) const
+{
+    const CanvasTransform &transform = this->getTransform();
+    const float x = left + (isnan(width) ? 0 : width) * transform.originX,
+                y = top + (isnan(height) ? 0 : height) * transform.originY;
+    SkMatrix matrix = SkMatrix::Translate(x + transform.translateX, y + transform.translateY);
+
+    if (transform.rotation != 0) {
+        matrix.preRotate(transform.rotation);
+    }
+
+    matrix.preScale(transform.scaleX, transform.scaleY);
+    matrix.preTranslate(-x, -y);
+
+    return matrix;
+}
+
+bool TransformScope::fromWindow(double *x, double *y) const
+{
+    if (outer && !outer->fromWindow(x, y)) {
+        return false;
+    }
+
+    if (clips && !clip.contains(*x, *y)) {
+        return false;
+    }
+
+    SkMatrix back;
+
+    if (!own.invert(&back)) {
+        return false;
+    }
+
+    const SkPoint point = back.mapPoint({ static_cast<float>(*x), static_cast<float>(*y) });
+
+    *x = point.x();
+    *y = point.y();
+
+    return true;
+}
+
+bool CanvasHandler::undoTransform(float *x, float *y)
+{
+    if (!this->isTransformed()) {
+        return true;
+    }
+
+    this->place();
+
+    SkMatrix back;
+
+    if (!this->transformMatrix(p_Left.getCachedValue(), p_Top.getCachedValue(), p_Width.getCachedValue(),
+                               p_Height.getCachedValue()).invert(&back)) {
+        return false;
+    }
+
+    const SkPoint point = back.mapPoint({ *x, *y });
+
+    *x = point.x();
+    *y = point.y();
+
+    return true;
+}
+
+bool CanvasHandler::windowToLayout(float *x, float *y)
+{
+    if (s_Transforms == 0) {
+        return true;
+    }
+
+    return (!m_Parent || m_Parent->windowToLayout(x, y)) && this->undoTransform(x, y);
+}
+
+void CanvasHandler::layerPoint(const InputEvent *ev, int64_t *x, int64_t *y)
+{
+    float left = ev->m_x, top = ev->m_y;
+
+    if (this->windowToLayout(&left, &top) && s_Transforms != 0) {
+        /* In the middle of what the inverse is known to */
+        left = roundf(left * 1000) / 1000;
+        top  = roundf(top * 1000) / 1000;
+    }
+
+    *x = static_cast<int64_t>(left - p_Left.getCachedValue());
+    *y = static_cast<int64_t>(top - p_Top.getCachedValue());
+}
 // }}}
 
 void CanvasHandler::setScale(double x, double y)
@@ -1717,6 +1894,9 @@ void CanvasHandler::propertyChanged(EventsChangedProperty property)
 void CanvasHandler::onDrag(InputEvent *ev, CanvasHandler *target, bool end)
 {
     Args arg;
+    int64_t layerX, layerY;
+
+    this->layerPoint(ev, &layerX, &layerY);
 
     if (!end) {
         arg[0].set((m_Flags & kDrag_Flag) == 0
@@ -1730,8 +1910,8 @@ void CanvasHandler::onDrag(InputEvent *ev, CanvasHandler *target, bool end)
     arg[2].set(ev->m_y);
     arg[3].set(ev->m_data[0]);
     arg[4].set(ev->m_data[1]);
-    arg[5].set(ev->m_x - p_Left.getCachedValue()); // layerX
-    arg[6].set(ev->m_y - p_Top.getCachedValue());  // layerY
+    arg[5].set(layerX);
+    arg[6].set(layerY);
     arg[7].set(target);            // target
     arg[8].set(ev->m_Modifiers);
 
@@ -1752,13 +1932,17 @@ void CanvasHandler::onDrag(InputEvent *ev, CanvasHandler *target, bool end)
 void CanvasHandler::onDrop(InputEvent *ev, CanvasHandler *drop)
 {
     Args arg;
+    int64_t layerX, layerY;
+
+    this->layerPoint(ev, &layerX, &layerY);
+
     arg[0].set(InputEvent::kMouseDrop_Type);
     arg[1].set(ev->m_x);
     arg[2].set(ev->m_y);
     arg[3].set((int64_t)0);
     arg[4].set((int64_t)0);
-    arg[5].set(ev->m_x - p_Left.getCachedValue()); // layerX
-    arg[6].set(ev->m_y - p_Top.getCachedValue());  // layerY
+    arg[5].set(layerX);
+    arg[6].set(layerY);
     arg[7].set(drop);
     arg[8].set(ev->m_Modifiers);
 
@@ -1878,6 +2062,10 @@ void CanvasHandler::handleEvent(InputEvent *ev)
         return;
     }
 
+    int64_t layerX, layerY;
+
+    this->layerPoint(ev, &layerX, &layerY);
+
     for (CanvasHandler *handler = this; handler != NULL;
          handler = handler->getParent()) {
 
@@ -1906,8 +2094,8 @@ void CanvasHandler::handleEvent(InputEvent *ev)
                     arg[4].setDouble(ev->m_ScrollY);
                 }
 
-                arg[5].set(ev->m_x - p_Left.getCachedValue()); // layerX
-                arg[6].set(ev->m_y - p_Top.getCachedValue());  // layerY
+                arg[5].set(layerX);
+                arg[6].set(layerY);
                 arg[7].set(this);              // target
                 arg[8].set(ev->m_Modifiers);
 
@@ -1939,6 +2127,10 @@ CanvasHandler::~CanvasHandler()
 {
     NodeMemory::Add(-NodeMemory::kCanvas);
     Animation::Forget(this);
+
+    if (m_Transform) {
+        s_Transforms--;
+    }
 
     /* (its tree deletes the canvases of its boxes, which are children of this one : before they are listed) */
     if (m_DisplayTree) {

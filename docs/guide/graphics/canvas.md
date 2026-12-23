@@ -17,6 +17,7 @@ resize or fade them smoothly, see [Animation](animation.md).
 - [The tree of canvases](#the-tree-of-canvases)
 - [Layout](#layout)
 - [Showing, hiding, order, opacity](#showing-hiding-order-opacity)
+- [Moving, scaling, turning](#moving-scaling-turning)
 - [Events](#events)
 - [Scrolling](#scrolling)
 - [Surfaces and records: what a canvas costs](#surfaces-and-records-what-a-canvas-costs)
@@ -170,6 +171,29 @@ those of the last frame:
   aren't drawn and get no events.
 - `clear()`: clears the drawing of the context (to transparent).
 - `requestPaint()`: makes the `paint` event fire again before the canvas is next drawn.
+
+## Moving, scaling, turning
+
+These properties change how a canvas and its children are displayed, without changing the layout. Its neighbors stay
+where they are, and nothing is computed or painted again.
+
+```js
+card.translateX = 20;     // in points, to the right
+card.translateY = -10;    // to the top
+card.scale = 1.2;         // or scaleX and scaleY; a negative value flips
+card.rotation = 45;       // in degrees, clockwise
+```
+
+- The canvas is scaled and turned around its middle. Set `originX` and `originY` to choose another point, from 0 (left,
+  top) to 1 (right, bottom).
+- It's scaled, then turned, then moved, whatever the order in which you set them.
+- Children follow their parent, and can have their own values. A parent with `overflow = false` still clips them, even turned.
+- Texts, boxes and recorded contexts are drawn at their final size, so they stay sharp. A context with a surface is
+  stretched, like an image.
+- Mouse events find the canvas where it's displayed. `layerX` and `layerY` are in the canvas, as if it hadn't moved.
+- `layoutLeft`, `getDimensions()` and `getVisibleRect()` return the layout, before these changes.
+
+They are the cheapest way to move something at each frame: see [Animation](animation.md).
 
 ## Events
 
@@ -651,6 +675,8 @@ displayed (no frame skipping).
   place a child inside its parent. In `setLayout()`, `"absolute"` has its CSS meaning.
 - Don't mix the layout properties and `setLayout()` on the same canvas: `setLayout()` replaces the whole
   style.
+- With OpenGL (Linux), a canvas with a shader or a WebGL context that is turned is clipped by the rectangle around the turned
+  clip of its parents, not by its exact shape.
 - Opacity isn't group opacity: overlapping children of a translucent parent show through each other.
 - A transparent canvas without a context still takes the mouse events of the canvases under it. There is no
   `click` event.

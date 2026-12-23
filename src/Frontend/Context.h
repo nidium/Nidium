@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <algorithm>
+#include <deque>
 #include <vector>
 #include <unordered_map>
 
@@ -20,6 +21,7 @@
 #include "Binding/ThreadLocalContext.h"
 
 #include "Graphics/Geometry.h"
+#include "Graphics/Transform.h"
 
 #include "Core/Context.h"
 #include "Frontend/InputHandler.h"
@@ -290,6 +292,9 @@ public:
         What a canvas keeps when it was placed : another number after each walk, and when the canvases were laid
         out or scrolled out of a frame (replace()). See CanvasHandler::place().
     */
+    /* For the walk : what a canvas with a transform is drawn in, until the next one */
+    const Graphics::TransformScope *addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
+                                             const Graphics::Rect *clip);
     uint64_t getPlacement() const
     {
         return m_Placement;
@@ -366,6 +371,8 @@ private:
         */
         uint64_t effect         = 0;
         int32_t effectBounds[4] = { 0, 0, 0, 0 };
+        /* The transforms it's drawn with (TransformScope::id) */
+        uint64_t transform = 0;
 
         bool operator==(const Composition &) const = default;
 
@@ -387,6 +394,8 @@ private:
     };
 
     std::vector<Composition> m_Drawn;
+    /* Of the last walk. They don't move : the list of the canvases points to them */
+    std::deque<Graphics::TransformScope> m_Scopes;
     /* Frames drawn with m_Drawn */
     int m_DrawnTimes             = 0;
     int m_DrawnWidth             = 0;

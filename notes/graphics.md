@@ -236,7 +236,7 @@ same picture is drawn twice before frames are skipped (two buffers). What makes 
 
 ## Animations (`Graphics/Animation.h`, `Embed/additions/animate.js`)
 
-`Animate()` runs its function once, in a block (`Animation::beginBlock()`): the setters of the 24 properties of a canvas that
+`Animate()` runs its function once, in a block (`Animation::beginBlock()`): the setters of the 31 properties of a canvas that
 can be animated have an `AnimatedSetter` on the stack, which compares what the canvas had before and after, and gives the
 difference to the animation whose block runs. No proxy: the setter is ours.
 
@@ -260,6 +260,32 @@ Measured 2026-12-23 (M5 Max), 1,000 canvases that move: 14.2 million instruction
 `requestAnimationFrame()` loop that sets `left` (without the JIT 14.2 and 17.1); most is the layout. A setter outside of a block:
 10.6 to 12.5 ns for `left`, 9.5 to 10.3 for `opacity`. 1,000 objects: 0.3 million, 2.5 without the JIT. Skia can be told that a path changes
 (`SkPath::setIsVolatile()`): no difference on 50 paths, 3% more on big ones, so it isn't.
+
+## Transforms (`Graphics/Transform.h`)
+
+`translateX`, `translateY`, `scaleX`, `scaleY`, `rotation`, `originX` and `originY` of a canvas (`CanvasTransform`, allocated for the
+ones that have one) are applied when the window is drawn. The layout, the places (`p_Left`, `place()`) and the clips
+stay the ones **before** any transform. The walk makes a `TransformScope` for a canvas that has one, which it and all it has are
+drawn in: its matrix to what is around it, the clip that was there, and the scope around. `ComposeContext::scope` is null
+for the others, which cost a test.
+
+- In a scope the clip of the walk is the rectangle around the real one, turned back: enough to know what to skip. What is drawn is
+  clipped by the real ones, one after the other (`EnterScope()`).
+- `Composition::transform` is the identity of the scope (its matrices and clips), `bounds` are where it ends in the window.
+- What is under the mouse: `TransformScope::fromWindow()` in the walk, `CanvasHandler::windowToLayout()` out of it (`layerX`, the hit
+  test of the display tree), which does nothing when no canvas has a transform (`s_Transforms`).
+- `setTransform()` calls `spilled()`: what is drawn out of its box changed (`addInk()` maps it, so the parents of a transformed
+  canvas can still be skipped, unlike with `zoom`).
+- A record kept as an image has the pixels of its size: drawn larger, the record is used (`composePicture(..., larger)`).
+- **A clip that is turned costs a lot** (1,000 canvases that turn: 31 million instructions a frame with them, 11.7 without). The ones
+  that cut nothing aren't set (`ClippedAround()`), nor the one of a record to its canvas when all it draws is inside: it's
+  asked once, at the second frame that draws the same record (`DrawsInside()`).
+- With OpenGL, the canvases drawn by their own program (a shader, the WebGL of 2016) have the matrix in their vertices, and
+  `n_Untransform` gives the shader its `gl_FragCoord` back. Their clip is a scissor: the rectangle around.
+- The canvas of the window has none. `getVisibleRect()` and `getDimensions()` are before the transforms.
+
+Measured 2026-12-23 (M5 Max), 1,000 canvases animated by `Animate()`, in millions of instructions a frame: `left` 14.2, `translateX`
+10.5, `scale` 10.8, `rotation` 11.7. Tests: `Transform.js`.
 
 ## The budget of the caches (`SkiaContext::SetCacheBudget()`, `window.cacheBudget`)
 

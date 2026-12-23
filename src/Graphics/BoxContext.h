@@ -92,7 +92,7 @@ public:
 
     void paint() override;
 
-    sk_sp<SkPicture> composePicture(double opacity, bool *flat) override;
+    sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger) override;
     sk_sp<SkImage> composeImage(Composed *info) override;
 
     /* What is painted is made of the size, the coating and the scale of the canvas, read when it is */

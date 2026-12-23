@@ -386,7 +386,7 @@ sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, 
 }
 
 void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, double radius,
-                            const sk_sp<SkImage> &backdrop, const SkRect &at, float opacity) const
+                            const sk_sp<SkImage> &backdrop, const SkMatrix &place, float opacity) const
 {
     const float spread  = static_cast<float>(m_Spread);
     const SkRRect shape = SkRRect::MakeRectXY(SkRect::MakeWH(width, height).makeOutset(spread, spread), radius, radius);
@@ -397,8 +397,6 @@ void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, doubl
     paint.setAlphaf(opacity);
 
     if (backdrop) {
-        const SkMatrix place = SkMatrix::RectToRectOrIdentity(SkRect::Make(backdrop->bounds()), at);
-
         under = backdrop->makeShader(SkTileMode::kMirror, SkTileMode::kMirror, SkSamplingOptions(SkFilterMode::kLinear), &place);
     }
 

@@ -1530,13 +1530,15 @@ static const char *getCoopFragmentShader()
         "uniform vec2 n_Resolution;\n"
         "uniform float u_opacity;\n"
         "uniform float n_Padding;\n"
+        /* From the pixels of the window to where they are before the transform of the canvas */
+        "uniform mat3 n_Untransform;\n"
         "varying vec2 n_TexCoord;\n"
         "vec4 _nm_gl_FragCoord;\n"
         "void user_redefined_main(void);\n"
 
         "void main(void) {\n"
-        "_nm_gl_FragCoord = vec4(gl_FragCoord.x-n_Position.x-n_Padding, "
-        "gl_FragCoord.y-n_Position.y-n_Padding, gl_FragCoord.zw);\n"
+        "_nm_gl_FragCoord = vec4((n_Untransform * vec3(gl_FragCoord.xy, 1.)).xy"
+        " - n_Position - n_Padding, gl_FragCoord.zw);\n"
 
         "if (_nm_gl_FragCoord.x+n_Padding < n_Padding ||\n"
         "    _nm_gl_FragCoord.x > n_Resolution.x ||\n"
@@ -1592,7 +1594,7 @@ void Canvas2DContext::drawTexture(uint32_t textureID, bool border)
 #endif
 }
 
-sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity, bool *flat)
+sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity, bool *flat, bool larger)
 {
     /* A shader or deformed vertices need the texture of a surface */
     if (this->hasProgram()) {
@@ -1605,7 +1607,7 @@ sk_sp<SkPicture> Canvas2DContext::composePicture(double opacity, bool *flat)
 
     *flat = !m_Skia->record().needsLayer();
 
-    if (picture && m_Skia->record().cache(opacity < 1.0)) {
+    if (picture && !larger && m_Skia->record().cache(opacity < 1.0)) {
         /* composeImage() has it */
         return nullptr;
     }
@@ -1704,6 +1706,8 @@ uint32_t Canvas2DContext::attachShader(const char *string)
 
         NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, Graphics::ShaderMappedName("n_Padding").c_str()),
                            m_GLState->m_GLObjects.uniforms.u_padding);
+        NIDIUM_GL_CALL_RET(iface, GetUniformLocation(program, Graphics::ShaderMappedName("n_Untransform").c_str()),
+                           m_GLState->m_GLObjects.uniforms.u_untransform);
     }
 
     return program;

@@ -58,6 +58,8 @@
 #include "IO/EmbedStream.h"
 #include "IO/SystemStream.h"
 #include "Interface/UIInterface.h"
+#include "include/core/SkBBHFactory.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkPicture.h"
@@ -116,6 +118,89 @@ protected:
     }
 };
 
+uint64_t Mix(uint64_t hash, uint64_t value)
+{
+    /* The finalizer of splitmix64 */
+    hash += value + 0x9e3779b97f4a7c15;
+    hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9;
+    hash = (hash ^ (hash >> 27)) * 0x94d049bb133111eb;
+
+    return hash ^ (hash >> 31);
+}
+
+uint64_t MixFloat(uint64_t hash, float value)
+{
+    uint32_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+
+    return Mix(hash, bits);
+}
+
+/* From the pixels of what |matrix| starts from to the ones of where it goes : its lengths are in points */
+SkMatrix InPixels(const SkMatrix &matrix, float ratio)
+{
+    SkMatrix pixels = matrix;
+
+    pixels.setTranslateX(matrix.getTranslateX() * ratio);
+    pixels.setTranslateY(matrix.getTranslateY() * ratio);
+
+    return pixels;
+}
+
+/* Does what is around |scope| cut something of |area|, which is in it (in pixels) */
+bool ClippedAround(const Nidium::Graphics::TransformScope *scope, SkRect area, float ratio)
+{
+    for (; scope; scope = scope->outer) {
+        area = InPixels(scope->own, ratio).mapRect(area);
+
+        if (scope->clips
+            && !SkRect::MakeLTRB(scope->clip.m_fLeft * ratio, scope->clip.m_fTop * ratio, scope->clip.m_fRight * ratio,
+                                 scope->clip.m_fBottom * ratio).contains(area)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/* Is all that |picture| draws in its rectangle */
+bool DrawsInside(const SkPicture *picture)
+{
+    /* Recorded again with room around it, by what finds the bounds of each thing it draws */
+    const SkRect bounds = picture->cullRect(), room = bounds.makeOutset(bounds.width() + 100, bounds.height() + 100);
+    SkRTreeFactory factory;
+    SkPictureRecorder recorder;
+
+    picture->playback(recorder.beginRecording(room, &factory));
+
+    return bounds.contains(recorder.finishRecordingAsPicture()->cullRect());
+}
+
+/* What follows is drawn in |scope|, on a |canvas| in the pixels of the window. |clips| : by what is around it */
+void EnterScope(SkCanvas *canvas, const Nidium::Graphics::TransformScope *scope, float ratio, bool clips)
+{
+    if (!scope) {
+        return;
+    }
+
+    EnterScope(canvas, scope->outer, ratio, clips);
+
+    if (clips && scope->clips) {
+        const SkRect clip = SkRect::MakeLTRB(scope->clip.m_fLeft * ratio, scope->clip.m_fTop * ratio,
+                                             scope->clip.m_fRight * ratio, scope->clip.m_fBottom * ratio);
+
+        if (scope->outer) {
+            canvas->clipRect(clip, true);
+        } else {
+            /* Whole pixels, as a scissor */
+            canvas->clipRect(SkRect::Make(clip.round()));
+        }
+    }
+
+    canvas->concat(InPixels(scope->own, ratio));
+}
+
 } // namespace
 
 namespace Nidium {
@@ -125,6 +210,31 @@ enum
 {
     NIDIUM_SCTAG_IMAGEDATA = NidiumJS::kSctag_Max,
 };
+
+const Graphics::TransformScope *Context::addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
+                                                  const Graphics::Rect *clip)
+{
+    Graphics::TransformScope &scope = m_Scopes.emplace_back();
+
+    scope.own      = own;
+    scope.toWindow = outer ? SkMatrix::Concat(outer->toWindow, own) : own;
+    scope.outer    = outer;
+    scope.clips    = clip != nullptr;
+    scope.clip     = clip ? *clip : Graphics::Rect();
+    scope.id       = outer ? outer->id : 1;
+
+    for (int i = 0; i < 6; i++) {
+        scope.id = MixFloat(scope.id, own.get(i));
+    }
+
+    if (clip) {
+        for (double value : { clip->m_fLeft, clip->m_fTop, clip->m_fRight, clip->m_fBottom }) {
+            scope.id = MixFloat(scope.id, static_cast<float>(value));
+        }
+    }
+
+    return &scope;
+}
 
 // {{{ Logging
 void Context::log(const char *str)
@@ -716,6 +826,7 @@ bool Context::frame(bool draw)
 
     /* Build the composition list, and the list of what shows for isWindowDragAt() */
     m_DragRegions.clear();
+    m_Scopes.clear();
     m_Walk++;
     m_Placement++;
     m_Walking = true;
@@ -736,6 +847,10 @@ bool Context::frame(bool draw)
         SkRect src = SkRect::MakeEmpty(), dst = SkRect::MakeEmpty();
         /* Its clip, if it has one */
         SkRect clip = SkRect::MakeEmpty();
+        /* In a transform : what of its clip, and of the ones around, cuts something of it. A turned clip costs a lot */
+        bool clipped = false, clippedAround = false;
+        /* A record whose drawing is all in its canvas : not clipped to it either */
+        bool inside = false;
         /* The pixels of the window it can change */
         SkIRect bounds = SkIRect::MakeEmpty();
         /* Nothing of it is in its clip */
@@ -752,21 +867,8 @@ bool Context::frame(bool draw)
         uint64_t under = 0;
     };
 
-    auto mix = [](uint64_t hash, uint64_t value) {
-        /* The finalizer of splitmix64 */
-        hash += value + 0x9e3779b97f4a7c15;
-        hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9;
-        hash = (hash ^ (hash >> 27)) * 0x94d049bb133111eb;
-
-        return hash ^ (hash >> 31);
-    };
-    auto mixFloat = [&mix](uint64_t hash, float value) {
-        uint32_t bits;
-
-        memcpy(&bits, &value, sizeof(bits));
-
-        return mix(hash, bits);
-    };
+    const auto mix      = Mix;
+    const auto mixFloat = MixFloat;
 
     float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
 
@@ -796,10 +898,27 @@ bool Context::frame(bool draw)
             key.clip[3] = com.clip.m_fBottom;
             key.kind    = 1;
 
-            /* Whole pixels, as a scissor */
-            item.clip = SkRect::MakeLTRB(
-                roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
-                roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio));
+            if (com.scope) {
+                /* It can be turned, or between two pixels */
+                item.clip = SkRect::MakeLTRB(com.clip.m_fLeft * ratio, com.clip.m_fTop * ratio,
+                                             com.clip.m_fRight * ratio, com.clip.m_fBottom * ratio);
+            } else {
+                /* Whole pixels, as a scissor */
+                item.clip = SkRect::MakeLTRB(
+                    roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
+                    roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio));
+            }
+        }
+
+        /* Everything below is where the layout puts it, but for the bounds */
+        SkMatrix toWindow;
+        /* The image kept of a record has the pixels of its size : it's drawn again when it's shown larger */
+        bool larger = false;
+
+        if (com.scope) {
+            key.transform = com.scope->id;
+            toWindow      = InPixels(com.scope->toWindow, ratio);
+            larger        = com.scope->toWindow.getMaxScale() > 1.001f;
         }
 
         if (!canvasctx) {
@@ -807,15 +926,31 @@ bool Context::frame(bool draw)
             item.empty  = true;
             key.kind   |= 8;
             key.content = 1;
-        } else if ((item.picture = canvasctx->composePicture(com.opacity, &item.flat))) {
+        } else if ((item.picture = canvasctx->composePicture(com.opacity, &item.flat, larger))) {
             /* Another record each time something is drawn */
             key.kind |= 2;
             key.content = item.picture->uniqueID();
 
+            if (com.scope) {
+                CanvasHandler *handler = com.handler;
+                const uint32_t id      = item.picture->uniqueID();
+
+                if (handler->m_InsideOf != id) {
+                    /* Asked at the next frame, if it's still this one : not for a canvas drawn at each frame */
+                    handler->m_InsideOf    = id;
+                    handler->m_InsideKnown = false;
+                } else if (!handler->m_InsideKnown) {
+                    handler->m_Inside      = DrawsInside(item.picture.get());
+                    handler->m_InsideKnown = true;
+                }
+
+                item.inside = handler->m_InsideKnown && handler->m_Inside;
+            }
+
             /* Nothing out of the surface it would have */
             area = item.picture->cullRect().makeOffset(com.left * ratio, com.top * ratio);
 
-            if (com.needClip && !area.intersect(item.clip)) {
+            if (com.needClip && !com.scope && !area.intersect(item.clip)) {
                 area.setEmpty();
             }
         } else {
@@ -856,6 +991,8 @@ bool Context::frame(bool draw)
 
                 if (item.hidden) {
                     item.dst.setEmpty();
+                } else if (com.scope) {
+                    /* Clipped when it's drawn */
                 } else if (com.needClip) {
                     SkRect visible = item.dst;
 
@@ -884,6 +1021,19 @@ bool Context::frame(bool draw)
             known = false;
         }
 
+        if (com.scope && !area.isEmpty()) {
+            if (com.needClip) {
+                item.clipped       = !item.clip.contains(area);
+                item.clippedAround = ClippedAround(com.scope, area, ratio);
+            }
+
+            if (com.needClip && !area.intersect(item.clip)) {
+                area.setEmpty();
+            } else {
+                area = toWindow.mapRect(area);
+            }
+        }
+
         if (!area.isEmpty()) {
             /* With the pixels its edges are smoothed on */
             item.bounds = area.roundOut().makeOutset(1, 1);
@@ -903,8 +1053,13 @@ bool Context::frame(bool draw)
             /* Where it's drawn */
             const SkRect whole = box.makeOutset(spread, spread);
             SkRect visible     = whole;
+            const bool clipped = com.needClip && !visible.intersect(item.clip);
 
-            if (visible.intersect(SkRect::Make(windowSize)) && (!com.needClip || visible.intersect(item.clip))) {
+            if (com.scope) {
+                visible = toWindow.mapRect(visible);
+            }
+
+            if (!clipped && visible.intersect(SkRect::Make(windowSize))) {
                 item.effect = effect;
                 item.box    = box;
                 key.effect  = mix(effect->version(), 1);
@@ -913,6 +1068,8 @@ bool Context::frame(bool draw)
                                      static_cast<float>(com.handler->getBackgroundRadius()) }) {
                     key.effect = mixFloat(key.effect, value);
                 }
+
+                key.effect = mix(key.effect, key.transform);
 
                 const SkIRect around = visible.roundOut().makeOutset(1, 1);
 
@@ -928,7 +1085,7 @@ bool Context::frame(bool draw)
                         at the same place give the same backdrop, that its canvas kept (and what is drawn over it, or next
                         to it, doesn't matter).
                     */
-                    item.backdrop = whole.roundOut();
+                    item.backdrop = (com.scope ? toWindow.mapRect(whole) : whole).roundOut();
                     (void)item.backdrop.intersect(SkIRect::MakeSize(windowSize));
                     item.under = mix(effect->filterId(), 2);
                     item.under = mix(item.under, static_cast<uint64_t>(item.backdrop.left()) << 32 | static_cast<uint32_t>(item.backdrop.top()));
@@ -948,6 +1105,7 @@ bool Context::frame(bool draw)
 
                         if (before.effect != 0 && reads(before.effectBounds)) {
                             item.under = mix(item.under, before.effect);
+                            item.under = mix(item.under, before.transform);
                             item.under = mixFloat(item.under, before.opacity);
 
                             /* What of it shows */
@@ -962,6 +1120,7 @@ bool Context::frame(bool draw)
 
                         item.under = mix(item.under, reinterpret_cast<uintptr_t>(before.context));
                         item.under = mix(item.under, before.content);
+                        item.under = mix(item.under, before.transform);
                         item.under = mix(item.under, static_cast<uint64_t>(before.x) << 32 | static_cast<uint32_t>(before.y));
 
                         for (float value : { before.left, before.top, before.opacity, before.clip[0], before.clip[1], before.clip[2],
@@ -1304,20 +1463,31 @@ bool Context::frame(bool draw)
                     }
 
                     canvas->save();
+                    EnterScope(canvas, com.scope, ratio, com.needClip);
 
                     if (com.needClip) {
-                        canvas->clipRect(item.clip);
+                        canvas->clipRect(item.clip, com.scope != nullptr);
                     }
 
                     canvas->translate(item.box.left(), item.box.top());
                     canvas->scale(ratio, ratio);
 
-                    const SkRect at = SkRect::Make(item.backdrop).makeOffset(-item.box.left(), -item.box.top());
+                    /* Its backdrop is the pixels of the window : where they are in the box, turned back when it's turned */
+                    SkMatrix pixels = SkMatrix::Translate(item.box.left(), item.box.top()), place;
 
-                    item.effect->draw(canvas, item.box.width() / ratio, item.box.height() / ratio,
-                                      com.handler->getBackgroundRadius(), item.backdrop.isEmpty() ? nullptr : kept.image,
-                                      SkRect::MakeLTRB(at.left() / ratio, at.top() / ratio, at.right() / ratio, at.bottom() / ratio),
-                                      static_cast<float>(com.opacity));
+                    if (com.scope) {
+                        pixels.postConcat(InPixels(com.scope->toWindow, ratio));
+                    }
+
+                    pixels.preScale(ratio, ratio);
+
+                    if (pixels.invert(&place)) {
+                        place.preTranslate(item.backdrop.left(), item.backdrop.top());
+                        item.effect->draw(canvas, item.box.width() / ratio, item.box.height() / ratio,
+                                          com.handler->getBackgroundRadius(), item.backdrop.isEmpty() ? nullptr : kept.image,
+                                          place, static_cast<float>(com.opacity));
+                    }
+
                     canvas->restore();
                 }
 
@@ -1336,13 +1506,17 @@ bool Context::frame(bool draw)
 
                     translucent->m_Opacity = static_cast<float>(com.opacity);
                     translucent->save();
+                    EnterScope(translucent.get(), com.scope, ratio, item.clippedAround);
 
-                    if (com.needClip) {
-                        translucent->clipRect(item.clip);
+                    if (com.scope ? item.clipped : com.needClip) {
+                        translucent->clipRect(item.clip, com.scope != nullptr);
                     }
 
                     translucent->translate(com.left * ratio, com.top * ratio);
-                    translucent->clipRect(item.picture->cullRect());
+                    if (!item.inside) {
+                        translucent->clipRect(item.picture->cullRect(), com.scope != nullptr);
+                    }
+
                     item.picture->playback(translucent.get());
                     translucent->restore();
 
@@ -1360,14 +1534,17 @@ bool Context::frame(bool draw)
                     drawImages();
 
                     canvas->save();
+                    EnterScope(canvas, com.scope, ratio, item.clippedAround);
 
-                    if (com.needClip) {
-                        canvas->clipRect(item.clip);
+                    if (com.scope ? item.clipped : com.needClip) {
+                        canvas->clipRect(item.clip, com.scope != nullptr);
                     }
 
                     canvas->translate(com.left * ratio, com.top * ratio);
                     /* Nothing out of the surface it would have */
-                    canvas->clipRect(bounds);
+                    if (!item.inside) {
+                        canvas->clipRect(bounds, com.scope != nullptr);
+                    }
 
                     if (com.opacity < 1.0) {
                         /* As a whole : what it draws can overlap */
@@ -1386,6 +1563,27 @@ bool Context::frame(bool draw)
 
                 if (item.image) {
                     if (item.hidden) {
+                        continue;
+                    }
+
+                    if (com.scope) {
+                        SkPaint paint;
+
+                        paint.setAntiAlias(true);
+                        paint.setAlphaf(static_cast<float>(com.opacity));
+
+                        drawImages();
+                        canvas->save();
+                        EnterScope(canvas, com.scope, ratio, item.clippedAround);
+
+                        if (item.clipped) {
+                            canvas->clipRect(item.clip, true);
+                        }
+
+                        canvas->drawImageRect(item.image, item.src, item.dst, SkSamplingOptions(SkFilterMode::kLinear), &paint,
+                                              SkCanvas::kFast_SrcRectConstraint);
+                        canvas->restore();
+
                         continue;
                     }
 
@@ -1415,7 +1613,7 @@ bool Context::frame(bool draw)
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
                 canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
-                                        com.zoom, com.needClip ? &com.clip : nullptr);
+                                        com.scope, com.needClip ? &com.clip : nullptr);
 
                 /* The state of OpenGL isn't the one Skia left */
                 rootctx->getSkiaContext()->resetGrBackendContext();
