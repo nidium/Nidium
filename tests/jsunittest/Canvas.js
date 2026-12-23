@@ -177,3 +177,27 @@ Tests.register("Canvas id given to another canvas", function() {
     Assert(document.getCanvasById("twice") === second, "the one that has it");
     Assert(document.getCanvasById("other") === first);
 });
+
+// A value that can't be a text throws, as in a browser, and the property stays as it was
+Tests.register("Canvas properties that can't be a text", function() {
+    var canvas = new Canvas(10, 10), ctx = canvas.getContext("2d");
+
+    ctx.lineCap = "round";
+
+    ["shadowColor", "fontStyle", "textBaseline", "textAlign", "fontFamily", "globalCompositeOperation", "lineCap",
+     "lineJoin", "flexBasis"].forEach(function(name) {
+        [Symbol("x"), { toString: function() { throw new TypeError("mine"); } }].forEach(function(value) {
+            var thrown = null, object = name == "flexBasis" ? canvas : ctx;
+
+            try {
+                object[name] = value;
+            } catch (e) {
+                thrown = e;
+            }
+
+            Assert(thrown instanceof TypeError, name + " should throw");
+        });
+    });
+
+    Assert.equal(ctx.lineCap, "round");
+});

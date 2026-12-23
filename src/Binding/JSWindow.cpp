@@ -1244,6 +1244,10 @@ bool JSWindow::JSSetter_title(v8::Isolate *cx,
 
     v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
 
+    if (vpStr.IsEmpty()) {
+        return false;
+    }
+
     JSAutoByteString title(cx, vpStr);
     NUI->setWindowTitle(title.ptr());
 

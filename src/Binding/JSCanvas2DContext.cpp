@@ -1018,6 +1018,77 @@ bool Canvas2DContext::JS_attachFragmentShader(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/* A text : what can't be one throws, and changes nothing */
+#define STRING_SETTER(property, set)                                                   \
+    bool Canvas2DContext::JSSetter_##property(v8::Isolate *cx, v8::Local<v8::Value> vp) \
+    {                                                                                  \
+        v8::Local<v8::String> text = JSUtils::ToString(cx, vp);                        \
+                                                                                       \
+        if (text.IsEmpty()) {                                                          \
+            return false;                                                              \
+        }                                                                              \
+                                                                                       \
+        JSAutoByteString value(cx, text);                                              \
+                                                                                       \
+        if (value.ptr()) {                                                             \
+            set;                                                                       \
+        }                                                                              \
+                                                                                       \
+        return true;                                                                   \
+    }
+
+#define STRING_GETTER(property, get)                                                   \
+    bool Canvas2DContext::JSGetter_##property(v8::Isolate *cx, JSRval vp)              \
+    {                                                                                  \
+        vp.setString(JSUtils::NewString(cx, m_Skia->get()));                           \
+                                                                                       \
+        return true;                                                                   \
+    }
+
+/* A number : anything else changes nothing */
+#define NUMBER_SETTER(property, set)                                                   \
+    bool Canvas2DContext::JSSetter_##property(v8::Isolate *cx, v8::Local<v8::Value> vp) \
+    {                                                                                  \
+        if (vp->IsNumber()) {                                                          \
+            m_Skia->set(vp.As<v8::Number>()->Value());                                 \
+        }                                                                              \
+                                                                                       \
+        return true;                                                                   \
+    }
+
+#define NUMBER_PROPERTY(property, name)                                                \
+    NUMBER_SETTER(property, set##name)                                                 \
+    bool Canvas2DContext::JSGetter_##property(v8::Isolate *cx, JSRval vp)              \
+    {                                                                                  \
+        vp.setDouble(m_Skia->get##name());                                             \
+                                                                                       \
+        return true;                                                                   \
+    }
+
+STRING_SETTER(shadowColor, m_Skia->setShadowColor(value.ptr()))
+STRING_SETTER(fontStyle, m_Skia->setFontStyle(value.ptr()))
+STRING_SETTER(textBaseline, m_Skia->textBaseline(value.ptr()))
+STRING_SETTER(textAlign, m_Skia->textAlign(value.ptr()))
+STRING_SETTER(globalCompositeOperation, m_Skia->setGlobalComposite(value.ptr()))
+STRING_SETTER(lineCap, m_Skia->setLineCap(value.ptr()))
+STRING_SETTER(lineJoin, m_Skia->setLineJoin(value.ptr()))
+STRING_SETTER(fontFamily, m_Skia->setFontType(value.ptr(), JSDocument::GetInstanceSingleton()))
+STRING_GETTER(lineCap, getLineCap)
+STRING_GETTER(lineJoin, getLineJoin)
+STRING_GETTER(globalCompositeOperation, getGlobalComposite)
+NUMBER_PROPERTY(shadowOffsetX, ShadowOffsetX)
+NUMBER_PROPERTY(shadowOffsetY, ShadowOffsetY)
+NUMBER_PROPERTY(shadowBlur, ShadowBlur)
+NUMBER_PROPERTY(lineWidth, LineWidth)
+NUMBER_PROPERTY(miterLimit, MiterLimit)
+NUMBER_PROPERTY(globalAlpha, GlobalAlpha)
+NUMBER_SETTER(fontSize, setFontSize)
+NUMBER_SETTER(fontSkew, setFontSkew)
+#undef STRING_SETTER
+#undef STRING_GETTER
+#undef NUMBER_SETTER
+#undef NUMBER_PROPERTY
+
 bool Canvas2DContext::JSSetter_imageSmoothingEnabled(v8::Isolate *cx,
     v8::Local<v8::Value> vp)
 {
@@ -1028,111 +1099,16 @@ bool Canvas2DContext::JSSetter_imageSmoothingEnabled(v8::Isolate *cx,
     return true;
 }
 
-bool Canvas2DContext::JSSetter_shadowOffsetX(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setShadowOffsetX(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_shadowOffsetY(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setShadowOffsetY(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_shadowBlur(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setShadowBlur(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_shadowColor(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString color(cx, vpStr);
-    m_Skia->setShadowColor(color.ptr());
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_fontSize(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setFontSize(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_fontStyle(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString style(cx, vpStr);
-    m_Skia->setFontStyle(style.ptr());
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_fontSkew(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setFontSkew(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_textBaseline(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString baseline(cx, vpStr);
-    m_Skia->textBaseline(baseline.ptr());
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_textAlign(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString align(cx, vpStr);
-    m_Skia->textAlign(align.ptr());
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_fontFamily(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString font(cx, vpStr);
-    m_Skia->setFontType(font.ptr(), JSDocument::GetInstanceSingleton());;
-
-    return true;
-}
-
 bool Canvas2DContext::JSSetter_fontFile(v8::Isolate *cx,
     v8::Local<v8::Value> vp)
 {
 
     v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
+
+    if (vpStr.IsEmpty()) {
+        return false;
+    }
+
     JSAutoByteString font(cx, vpStr);
 
     if (!m_Skia->setFontFile(font.ptr())) {
@@ -1195,16 +1171,6 @@ bool Canvas2DContext::JSSetter_strokeStyle(v8::Isolate *cx,
         /* Since out obj doesn't store the actual value (JSPROP_SHARED),
            we implicitly store and root our pattern obj */
         state->m_CurrentStrokeShader = vp;
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_lineWidth(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setLineWidth(vp.As<v8::Number>()->Value());
     }
 
     return true;
@@ -1296,56 +1262,6 @@ bool Canvas2DContext::JSGetter_lineDashOffset(v8::Isolate *cx,
     return true;
 }
 
-bool Canvas2DContext::JSSetter_miterLimit(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setMiterLimit(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_globalAlpha(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    if (vp->IsNumber()) {
-        m_Skia->setGlobalAlpha(vp.As<v8::Number>()->Value());
-    }
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_globalCompositeOperation(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString composite(cx, vpStr);
-    m_Skia->setGlobalComposite(composite.ptr());
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_lineCap(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString lineCap(cx, vpStr);
-    m_Skia->setLineCap(lineCap.ptr());
-
-    return true;
-}
-
-bool Canvas2DContext::JSSetter_lineJoin(v8::Isolate *cx,
-    v8::Local<v8::Value> vp)
-{
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString lineJoin(cx, vpStr);
-    m_Skia->setLineJoin(lineJoin.ptr());
-
-    return true;
-}
-
 bool Canvas2DContext::JSGetter_width(v8::Isolate *cx,
     JSRval vp)
 {
@@ -1408,74 +1324,10 @@ bool Canvas2DContext::JSGetter_strokeStyle(v8::Isolate *cx,
     return true;
 }
 
-bool Canvas2DContext::JSGetter_lineWidth(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setDouble(m_Skia->getLineWidth());
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_miterLimit(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setDouble(m_Skia->getMiterLimit());
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_globalAlpha(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setDouble(m_Skia->getGlobalAlpha());
-
-    return true;
-}
-
 bool Canvas2DContext::JSGetter_imageSmoothingEnabled(v8::Isolate *cx,
     JSRval vp)
 {
     vp.setBoolean(!!m_Skia->getSmooth());
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_shadowOffsetX(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setDouble(m_Skia->getShadowOffsetX());
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_shadowOffsetY(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setDouble(m_Skia->getShadowOffsetY());
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_shadowBlur(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setDouble(m_Skia->getShadowBlur());
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_lineCap(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setString(JSUtils::NewString(cx, m_Skia->getLineCap()));
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_lineJoin(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.setString(JSUtils::NewString(cx, m_Skia->getLineJoin()));
 
     return true;
 }
@@ -1488,14 +1340,6 @@ bool Canvas2DContext::JSGetter_shadowColor(v8::Isolate *cx,
     SkiaContext::GetStringColor(m_Skia->getShadowColor(), rgba_str);
 
     vp.setString(JSUtils::NewString(cx, rgba_str));
-
-    return true;
-}
-
-bool Canvas2DContext::JSGetter_globalCompositeOperation(v8::Isolate *cx,
-    JSRval vp)
-{
-    vp.set(JSUtils::NewString(cx, m_Skia->getGlobalComposite()));
 
     return true;
 }

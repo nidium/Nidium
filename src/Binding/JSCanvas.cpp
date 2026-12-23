@@ -1954,9 +1954,14 @@ bool JSCanvas::JSSetter_flexShrink(v8::Isolate *cx, v8::Local<v8::Value> vp)
 bool JSCanvas::JSSetter_flexBasis(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
     v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
+
+    if (vpStr.IsEmpty()) {
+        return false;
+    }
+
     JSAutoByteString setstr(cx, vpStr);
 
-    if (strcmp("auto", setstr.ptr()) == 0) {
+    if (setstr.ptr() && strcmp("auto", setstr.ptr()) == 0) {
 
         YGNodeStyleSetFlexBasisAuto(m_CanvasHandler->m_YogaRef);
 
@@ -2260,88 +2265,60 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
         return;
     }
 
+    /* An event that says nothing but its name */
+    auto fire = [&](const char *name) {
+        v8::Local<v8::Object> event = JSEvents::CreateEventObject(cx);
+
+        this->fireJSEvent(name, JSUtils::ObjectOrNullValue(cx, event));
+
+        return event;
+    };
+
     switch (msg.event()) {
-        case NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT): {
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("resize", eventValue);
+        case NIDIUM_EVENT(CanvasHandler, RESIZE_EVENT):
+            fire("resize");
             break;
-        }
-        case NIDIUM_EVENT(CanvasHandler, PAINT_EVENT): {
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
+        case NIDIUM_EVENT(CanvasHandler, PAINT_EVENT):
             /* Painted by a listener, it can be painted again : its surface can go to another canvas */
-            m_CanvasHandler->setPaintListened(
-                this->hasJSEventListener("paint"));
-            this->fireJSEvent("paint", eventValue);
+            m_CanvasHandler->setPaintListened(this->hasJSEventListener("paint"));
+            fire("paint");
             break;
-        }
-        case NIDIUM_EVENT(CanvasHandler, CONTEXTLOST_EVENT): {
+        case NIDIUM_EVENT(CanvasHandler, CONTEXTLOST_EVENT):
             /* No longer retain a reference to the context */
             JSUtils::SetSlot(m_Instance, 0, v8::Undefined(cx));
-
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("contextlost", eventValue);
+            fire("contextlost");
             break;
-        }
         case NIDIUM_EVENT(CanvasHandler, WEBGLCONTEXTLOST_EVENT): {
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-            v8::Local<v8::Value> prevented;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("webglcontextlost", eventValue);
+            v8::Local<v8::Object> event     = fire("webglcontextlost");
+            v8::Local<v8::Value> prevented = v8::Undefined(cx);
 
             /* A listener that calls preventDefault() says that it can handle a context that is restored */
-            if (!eventObj.IsEmpty()) {
-                (void)NIDIUM_JS_QUIET(m_Cx, JSUtils::GetProperty(m_Cx, eventObj, "defaultPrevented", &prevented));
+            if (!event.IsEmpty()) {
+                (void)NIDIUM_JS_QUIET(cx, JSUtils::GetProperty(cx, event, "defaultPrevented", &prevented));
             }
 
             CanvasContext *context = m_CanvasHandler ? m_CanvasHandler->getContext() : nullptr;
 
             if (context && context->m_Mode == CanvasContext::CONTEXT_WEBGL) {
-                static_cast<Canvas3DContext *>(context)->contextLostEventFired(prevented->IsTrue());
+                static_cast<Canvas3DContext *>(context)->contextLostEventFired(!prevented.IsEmpty() && prevented->IsTrue());
             }
             break;
         }
         case NIDIUM_EVENT(CanvasHandler, WEBGLCONTEXTRESTORED_EVENT): {
             CanvasContext *context = m_CanvasHandler ? m_CanvasHandler->getContext() : nullptr;
 
-            if (!context || context->m_Mode != CanvasContext::CONTEXT_WEBGL
-                || !static_cast<Canvas3DContext *>(context)->restoreLostContext()) {
-                break;
+            if (context && context->m_Mode == CanvasContext::CONTEXT_WEBGL
+                && static_cast<Canvas3DContext *>(context)->restoreLostContext()) {
+                fire("webglcontextrestored");
             }
-
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("webglcontextrestored", eventValue);
             break;
         }
-        case NIDIUM_EVENT(CanvasHandler, LOADED_EVENT): {
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("load", eventValue);
+        case NIDIUM_EVENT(CanvasHandler, LOADED_EVENT):
+            fire("load");
             break;
-        }
-        case NIDIUM_EVENT(CanvasHandler, MOUNT_EVENT): {
-            v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
-            v8::Local<v8::Value> eventValue;
-
-            eventValue = JSUtils::ObjectOrNullValue(cx, eventObj);
-            this->fireJSEvent("mount", eventValue);
+        case NIDIUM_EVENT(CanvasHandler, MOUNT_EVENT):
+            fire("mount");
             break;
-        }
         case NIDIUM_EVENT(CanvasHandler, CHANGE_EVENT): {
             const char *name = NULL;
             v8::Local<v8::Value> value;
@@ -2446,9 +2423,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
                     break;
             }
 
-            if (!this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg)) {
-                break;
-            }
+            this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg);
         } break;
         case NIDIUM_EVENT(CanvasHandler, SCROLL_EVENT): {
             v8::Local<v8::Object> eventObj = JSEvents::CreateEventObject(m_Cx);
@@ -2462,9 +2437,7 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             obj.set("velocityY", msg.m_Args[7].toInt());
             obj.set("state", msg.m_Args[8].toInt());
 
-            if (!this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg)) {
-                break;
-            }
+            this->fireInputEvent(msg.m_Args[1].toInt(), eventObj, msg);
         } break;
         default:
             break;
