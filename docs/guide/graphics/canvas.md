@@ -270,6 +270,9 @@ nothing is animated, no frame runs.
 Moving a canvas (`left`, `top`, sizes, margins) computes the layout again at each frame. `opacity` and the scroll
 don't.
 
+Writing the end state in a function is inspired by the animation blocks of UIKit, on iOS, and by
+[tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
+
 All the options are in the reference of [`Animate()`](../../api/animate.md).
 
 ## Surfaces and records: what a canvas costs
