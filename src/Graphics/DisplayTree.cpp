@@ -15,6 +15,7 @@
 #include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/ComputedDisplayStyle.h"
+#include "Graphics/NodeMemory.h"
 #include "Interface/SystemInterface.h"
 #include "Interface/UIInterface.h"
 
@@ -251,10 +252,13 @@ struct DisplayRun : DisplayItem
     explicit DisplayRun(DisplayNode *owner) : m_Owner(owner)
     {
         m_IsRun = true;
+        NodeMemory::Add(NodeMemory::kText);
     }
 
     ~DisplayRun() override
     {
+        NodeMemory::Add(-NodeMemory::kText);
+
         if (m_AtomicIn) {
             m_AtomicIn->runIsGone(this);
         }
@@ -393,10 +397,13 @@ struct DisplayPen
 // {{{ DisplayNode
 DisplayNode::DisplayNode(Kind kind) : m_Kind(kind)
 {
+    NodeMemory::Add(NodeMemory::kNode);
 }
 
 DisplayNode::~DisplayNode()
 {
+    NodeMemory::Add(-NodeMemory::kNode);
+
     if (m_Tree) {
         m_Tree->rootIsGone();
     }

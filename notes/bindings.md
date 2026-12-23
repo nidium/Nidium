@@ -191,6 +191,11 @@ aren't written to be read by another thread.
   the drawing buffer; WebGPU: its two textures) and of the images weigh (`v8::ExternalMemoryAccounter`,
   `CanvasContext::setPixelBytes()`, `JSImage::countPixels()`): it collects them when they weigh, as it collects
   anything. The limits of its heap are made from the memory of the device (`ConfigureDefaults()`).
+- The nodes of the display tree, the canvases (boxes) and the texts are told too (`Graphics/NodeMemory.h`): 0.9, 2.6 and 7 KB,
+  where the JS object is small. Without it V8 kept hundreds of MB of dropped elements (replacing 500 fields, buttons and
+  texts at each frame: a peak of 850 MB instead of 1000, and a third of the small allocations, 2026-12-23). They are counted
+  when made and deleted, and told at the start of a frame or by `createElement()` and `createText()` after 1 MB: telling V8
+  can start a collection, so never where native code holds a node.
 - `NidiumJS::maybeGC()` is called by the loop: while JS runs, a memory pressure notification every 10 seconds,
   for what V8 isn't told about (the buffers and textures of WebGL and WebGPU, sockets: an `HTTP` object closes its
   connection when it's collected, which a test of `HTTPClient.js` checks within 20 s), and one more after 10 s

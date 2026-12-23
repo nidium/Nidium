@@ -17,6 +17,7 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Graphics/BoxContext.h"
 #include "Graphics/DisplayTree.h"
+#include "Graphics/NodeMemory.h"
 #include "Graphics/Paragraph.h"
 
 using Nidium::Core::Args;
@@ -42,6 +43,8 @@ CanvasHandler::CanvasHandler(float width,
       m_AllowNegativeScroll(false), m_NidiumContext(nctx),
       m_Loaded(!lazyLoad), m_Cursor(UIInterface::ARROW)
 {
+    NodeMemory::Add(NodeMemory::kCanvas);
+
     m_Identifier.idx = ++nctx->m_CanvasCreatedIdx;
     m_NidiumContext->m_CanvasListIdx.insert({m_Identifier.idx, this});
     m_Identifier.str = nullptr;
@@ -1925,6 +1928,8 @@ void CanvasHandler::handleEvent(InputEvent *ev)
 
 CanvasHandler::~CanvasHandler()
 {
+    NodeMemory::Add(-NodeMemory::kCanvas);
+
     /* (its tree deletes the canvases of its boxes, which are children of this one : before they are listed) */
     if (m_DisplayTree) {
         m_DisplayTree->hostIsGone();

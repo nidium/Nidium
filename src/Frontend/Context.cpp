@@ -32,6 +32,7 @@
 #include "Binding/JSNML.h"
 
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/NodeMemory.h"
 #include "Graphics/SkiaContext.h"
 #include "Graphics/GLHeader.h"
 
@@ -651,6 +652,9 @@ bool Context::frame(bool draw)
     assert(m_UI != NULL);
 
     m_FrameCount++;
+
+    /* What the nodes weigh is told to V8 while nothing native holds one */
+    NodeMemory::Report(v8::Isolate::GetCurrent());
 
     /* The textures of the records that left the window go back to Skia */
     CanvasRecord::Sweep();

@@ -15,6 +15,7 @@
 #include "Frontend/Context.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/Image.h"
+#include "Graphics/NodeMemory.h"
 
 using Nidium::Graphics::DisplayNode;
 using Nidium::Graphics::DisplayStyle;
@@ -1455,6 +1456,8 @@ bool JSDisplayTree::JS_clearSheets(v8::Isolate *cx, JSCallArgs &args)
 /* createElement(name, data) : an element the tree styles, from its sheets, its name and what it's told of it */
 bool JSDisplayTree::JS_createElement(v8::Isolate *cx, JSCallArgs &args)
 {
+    Graphics::NodeMemory::ReportMany(cx);
+
     std::string name;
 
     if (!ToUtf8(cx, args.get(0), &name)) {
@@ -1515,6 +1518,8 @@ bool JSDisplayTree::JS_createHolder(v8::Isolate *cx, JSCallArgs &args)
 /* createText(text, data) : the same as new DisplayNode(text, data) */
 bool JSDisplayTree::JS_createText(v8::Isolate *cx, JSCallArgs &args)
 {
+    Graphics::NodeMemory::ReportMany(cx);
+
     v8::Local<v8::String> str = JSUtils::ToString(cx, args.get(0));
     JSAutoStableChars chars(cx);
 

@@ -965,4 +965,26 @@ test("collected", async ({ tree, page }) => {
     /* Slow with a collector that is made to run all the time (JS_GC_ZEAL) */
 }, 120000);
 
+/* The JS object of a node is small, what it has isn't : V8 is told, or it keeps the ones that were dropped */
+test("dropped nodes are collected for what they weigh", async ({ tree, page }) => {
+    const style = block({ height: 10 }), made = [];
+
+    for (let round = 0; round < 100; round++) {
+        const holder = element(style);
+
+        for (let i = 0; i < 200; i++) {
+            holder.appendChild(element(style, ["some text"]));
+        }
+
+        page.appendChild(holder);
+        made.push(new WeakRef(holder));
+        await frames();
+        holder.remove();
+    }
+
+    const left = made.filter((ref) => ref.deref() !== undefined).length;
+
+    Assert.equal(left < 80, true, `${left} of 100 are still there`);
+}, 60000);
+
 })();
