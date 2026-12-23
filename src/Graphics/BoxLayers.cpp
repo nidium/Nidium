@@ -196,7 +196,8 @@ void BoxImage::draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) con
         return;
     }
 
-    SkCanvas *canvas = skia->getCanvas();
+    SkCanvas *canvas  = skia->getCanvas();
+    const SkRect part = SkRect::MakeLTRB(src.fLeft * ratio, src.fTop * ratio, src.fRight * ratio, src.fBottom * ratio);
 
     if (picture) {
         /* Paths, drawn again at this size */
@@ -217,8 +218,8 @@ void BoxImage::draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) con
 
     paint.setAntiAlias(true);
     paint.setDither(true);
-    canvas->drawImageRect(image, src, dst, skia->getSampling(), &paint,
-                          src.contains(SkRect::MakeWH(image->width(), image->height())) ? SkCanvas::kFast_SrcRectConstraint
+    canvas->drawImageRect(image, part, dst, skia->getSampling(), &paint,
+                          part.contains(SkRect::MakeWH(image->width(), image->height())) ? SkCanvas::kFast_SrcRectConstraint
                                                                                      : SkCanvas::kStrict_SrcRectConstraint);
 }
 
@@ -437,6 +438,26 @@ bool BoxLayer::parseRadial(const std::vector<std::string> &args, const std::stri
     return this->parseStops(args, from, current);
 }
 
+/* What is in url(...) : as it is, or a string */
+static std::string Unquoted(const std::string &text)
+{
+    if (text.size() < 2 || (text.front() != '"' && text.front() != '\'') || text.back() != text.front()) {
+        return text;
+    }
+
+    std::string value;
+
+    for (size_t i = 1; i < text.size() - 1; i++) {
+        if (text[i] == '\\' && i + 2 < text.size()) {
+            i++;
+        }
+
+        value.push_back(text[i]);
+    }
+
+    return value;
+}
+
 void BoxLayer::Parse(const std::string &images, const std::string &current, const std::string &sizes,
                      const std::string &positionsX, const std::string &positionsY, const std::string &repeats,
                      const std::string &origins, const std::string &clips, std::vector<BoxLayer> *out)
@@ -467,6 +488,11 @@ void BoxLayer::Parse(const std::string &images, const std::string &current, cons
                 known = layer.parseLinear(Parts(inside, ','), current);
             } else if (name == "radial-gradient" || name == "repeating-radial-gradient") {
                 known = layer.parseRadial(Parts(inside, ','), current);
+            } else if (name == "url") {
+                layer.kind    = kPicture;
+                layer.picture = std::make_shared<BoxPicture>();
+                layer.picture->url = Unquoted(inside);
+                known = !layer.picture->url.empty();
             }
         }
 
@@ -478,6 +504,8 @@ void BoxLayer::Parse(const std::string &images, const std::string &current, cons
 
         layer.autoWidth  = sides.empty() || !ParseLength(sides[0], &layer.width);
         layer.autoHeight = sides.size() < 2 || !ParseLength(sides[1], &layer.height);
+        layer.cover      = !sides.empty() && sides[0] == "cover";
+        layer.contain    = !sides.empty() && sides[0] == "contain";
 
         BoxPosition::Parse(at(x, i) + " " + at(y, i), &layer.position);
 
@@ -618,13 +646,41 @@ static SkRect AreaOf(BoxLayer::Area area, float width, float height, const float
                             std::max(height - outside[0] - outside[2], 0.f));
 }
 
+/* How big it is drawn in an area. A picture keeps its proportions for the side that isn't given. */
+SkSize BoxLayer::tileIn(const SkRect &area) const
+{
+    const float ownWidth  = kind == kPicture ? picture->image->width() : area.width();
+    const float ownHeight = kind == kPicture ? picture->image->height() : area.height();
+
+    if (kind != kPicture || ownWidth <= 0 || ownHeight <= 0) {
+        return SkSize::Make(autoWidth ? area.width() : width.resolve(area.width()),
+                            autoHeight ? area.height() : height.resolve(area.height()));
+    }
+
+    if (cover || contain) {
+        const float across = area.width() / ownWidth, along = area.height() / ownHeight;
+        const float scale  = cover ? std::max(across, along) : std::min(across, along);
+
+        return SkSize::Make(ownWidth * scale, ownHeight * scale);
+    }
+
+    const float asked = width.resolve(area.width()), high = height.resolve(area.height());
+
+    return SkSize::Make(!autoWidth ? asked : autoHeight ? ownWidth : high * ownWidth / ownHeight,
+                        !autoHeight ? high : autoWidth ? ownHeight : asked * ownHeight / ownWidth);
+}
+
 void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float radius, const float borders[4],
                      const float insets[4]) const
 {
+    if (kind == kPicture && !picture->image) {
+        return;
+    }
+
     const SkRect area   = AreaOf(origin, boxWidth, boxHeight, borders, insets);
     const SkRect inside = AreaOf(clip, boxWidth, boxHeight, borders, insets);
-    const float tileWidth = autoWidth ? area.width() : width.resolve(area.width());
-    const float tileHeight = autoHeight ? area.height() : height.resolve(area.height());
+    const SkSize tile     = this->tileIn(area);
+    const float tileWidth = tile.width(), tileHeight = tile.height();
 
     if (!(tileWidth > 0 && tileHeight > 0) || inside.isEmpty()) {
         return;
@@ -657,9 +713,11 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
     paint.setAntiAlias(true);
     paint.setDither(true);
 
-    paint.setShader(this->shader(tileWidth, tileHeight));
+    if (kind != kPicture) {
+        paint.setShader(this->shader(tileWidth, tileHeight));
+    }
 
-    if (columns == 1 && rows == 1 && SkRect::MakeXYWH(x, y, tileWidth, tileHeight).contains(inside)) {
+    if (kind != kPicture && columns == 1 && rows == 1 && SkRect::MakeXYWH(x, y, tileWidth, tileHeight).contains(inside)) {
         /* What most of them are : one shape, nothing to clip */
         if (x != 0 || y != 0) {
             paint.setShader(paint.getShader()->makeWithLocalMatrix(SkMatrix::Translate(x, y)));
@@ -677,6 +735,14 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
 
     for (int row = 0; row < rows; row++) {
         for (int column = 0; column < columns; column++) {
+            if (kind == kPicture) {
+                const BoxImage &image = *picture->image;
+
+                image.draw(skia, SkRect::MakeWH(image.width(), image.height()),
+                           SkRect::MakeXYWH(x + column * tileWidth, y + row * tileHeight, tileWidth, tileHeight));
+                continue;
+            }
+
             SkAutoCanvasRestore tile(canvas, true);
 
             skia->willDraw();

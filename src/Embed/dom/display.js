@@ -15,8 +15,7 @@
     - the events of the mouse become the ones of the DOM, with :hover and :active;
     - what the elements say of their box : scrollTop, clientWidth, getComputedStyle()...
     - and what nidium doesn't draw yet of a box, which is drawn here on a canvas given to its node
-      as its box (DisplayNode.setCanvas()) : a field, an image, a <canvas>, a control, the layers of
-      a background. To become native, one by one.
+      as its box (DisplayNode.setCanvas()) : a field, a control, a <canvas>, a <video>.
 
     This is not the layout of CSS, only what the flexbox of Yoga can do : a flex container is
     one, a block is a column, grids, floats and tables aren't laid out.
@@ -31,10 +30,10 @@ import * as events from "./events.js";
 import * as uievents from "./uievents.js";
 import * as focusing from "./focus.js";
 import * as editing from "./editing.js";
-import * as painting from "./paint.js";
 import * as images from "./images.js";
 import * as markup from "./markup.js";
 import * as media from "./media.js";
+import * as values from "./values.js";
 import * as windowing from "./window.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
@@ -44,8 +43,6 @@ const { s_Value, s_Checked } = html.symbols;
 const { rawValue, selectionOf } = html.internals;
 const { s_Edit } = editing.symbols;
 const { valueOf } = sheets;
-/* What reads computed values : lists, functions, colors */
-const { values } = painting;
 const { MouseEvent, PointerEvent, WheelEvent, Touch, TouchEvent } = uievents.interfaces;
 
 /* How long a finger stays down for a long press (contextmenu), in ms : what Android takes */
@@ -65,7 +62,8 @@ const s_Fit = Symbol("fit");
 */
 const RECORD = Object.freeze({ record: true });
 
-/* The elements that display something else than their children */
+/* The elements that display something else than their children. The first ones are drawn here (scriptBox()). */
+const drawn = new Set(["input", "textarea", "select", "canvas", "video"]);
 const leaves = new Set(["input", "textarea", "select", "img", "br", "hr", "canvas", "video", "audio", "iframe",
                         "object", "embed", "svg", "math", "progress", "meter"]);
 
@@ -443,40 +441,6 @@ function intrinsicSize(node, style) {
 
 
 
-/* How far inside a box its content is : its paddings and its borders */
-function insetsOf(style) {
-    let insets = style.insets;
-
-    if (insets === undefined) {
-        const borders = bordersOf(style);
-        const padding = (side) => pixels(valueOf(style, `padding-${side}`));
-
-        insets = style.insets = {
-            top: padding("top") + (borders === null ? 0 : borders.top),
-            right: padding("right") + (borders === null ? 0 : borders.right),
-            bottom: padding("bottom") + (borders === null ? 0 : borders.bottom),
-            left: padding("left") + (borders === null ? 0 : borders.left)
-        };
-    }
-
-    return insets;
-}
-
-const noPadding = { top: 0, right: 0, bottom: 0, left: 0 };
-
-function paddingOf(style) {
-    let padding = style.padding;
-
-    if (padding === undefined) {
-        padding = style.padding = {
-            top: pixels(valueOf(style, "padding-top")), right: pixels(valueOf(style, "padding-right")),
-            bottom: pixels(valueOf(style, "padding-bottom")), left: pixels(valueOf(style, "padding-left"))
-        };
-    }
-
-    return padding;
-}
-
 /* {{{ The formats of a field */
 const formatNames = ["bold", "italic", "underline", "strike", "color", "background", "size"];
 
@@ -592,110 +556,6 @@ function formatted(paragraph, text, look, formats, from, to) {
     }
 }
 /* }}} */
-
-/* The widths of the borders that are drawn, null without any */
-function bordersOf(style) {
-    let borders = style.borders;
-
-    if (borders === undefined) {
-        const width = (side) => {
-            const kind = valueOf(style, `border-${side}-style`);
-
-            return kind === "none" || kind === "hidden" ? 0 : pixels(valueOf(style, `border-${side}-width`));
-        };
-        const top = width("top"), right = width("right"), bottom = width("bottom"), left = width("left");
-
-        borders = style.borders = top + right + bottom + left > 0 ? { top, right, bottom, left } : null;
-    }
-
-    return borders;
-}
-
-/* What a box paints of itself, null for nothing */
-/* The line around a box (the one of the focus) : {width, offset, color}, null without any */
-function outlineOf(style) {
-    let outline = style.outline;
-
-    if (outline === undefined) {
-        const kind = valueOf(style, "outline-style");
-        const width = kind === "none" || kind === "hidden" ? 0 : pixels(valueOf(style, "outline-width"));
-        const value = valueOf(style, "outline-color");
-        const color = width > 0 ? paintColor(value === "auto" || value === "invert" ? valueOf(style, "color") : value) : null;
-
-        outline = style.outline = color === null ? null : { width, offset: pixels(valueOf(style, "outline-offset")), color };
-    }
-
-    return outline;
-}
-
-/*
-    backdrop-filter : what is under the box in the window, filtered by nidium (canvas.backgroundEffect), in its
-    corners. null for "none", and for what isn't a filter nidium has (drop-shadow(), url()).
-*/
-function effectOf(filter, radius) {
-    if (filter === "none" || filter === "") {
-        return null;
-    }
-
-    const key = `${filter} / ${radius}`;
-    let effect = effects.get(key);
-
-    if (effect === undefined) {
-        try {
-            effect = new BackgroundEffect({ filter, radius });
-        } catch {
-            effect = null;
-        }
-
-        if (effects.size > 200) {
-            /* A filter that is animated : the boxes keep the ones they have */
-            effects.clear();
-        }
-
-        effects.set(key, effect);
-    }
-
-    return effect;
-}
-
-const effects = new Map();
-
-function paintOf(style) {
-    let paint = style.paint;
-
-    if (paint === undefined) {
-        const background = paintColor(valueOf(style, "background-color"));
-        const borders = bordersOf(style);
-        const radius = valueOf(style, "border-top-left-radius");
-        const visible = valueOf(style, "visibility") === "visible";
-        let colors = null;
-
-        if (borders !== null) {
-            colors = ["top", "right", "bottom", "left"].map((side) => paintColor(valueOf(style, `border-${side}-color`)));
-        }
-
-        const outline = outlineOf(style);
-        const layers = painting.layersOf(style, valueOf, baseURL);
-        const shadows = painting.shadowsOf(valueOf(style, "box-shadow"), valueOf(style, "color"));
-
-        const effect = effectOf(valueOf(style, "backdrop-filter"), radius.indexOf("%") != -1 ? radius : parseFloat(radius) || 0);
-
-        paint = style.paint = !visible || (background === null && borders === null && outline === null && layers === null
-                                           && shadows === null && effect === null) ? null : {
-            background, borders, colors, outline, layers, shadows, effect,
-            /* How far around the box it draws */
-            reach: Math.max(outline === null ? 0 : Math.ceil(outline.width + Math.max(outline.offset, 0)),
-                            shadows === null ? 0 : painting.shadowReach(shadows)),
-            radius: parseFloat(radius) || 0,
-            radiusPercent: radius.indexOf("%") != -1,
-            uniform: borders !== null && borders.top === borders.right && borders.top === borders.bottom
-                     && borders.top === borders.left && colors[0] === colors[1] && colors[0] === colors[2]
-                     && colors[0] === colors[3]
-        };
-    }
-
-    return paint;
-}
 /* }}} */
 
 /*
@@ -717,6 +577,8 @@ function cursorOf(value) {
 /* The native node of a node of the DOM, and the style of an element as display.js reads one */
 const s_Display = Symbol("display node");
 const s_Style = Symbol("style");
+/* The image of an <svg> (images.js) */
+const s_Vector = Symbol("vector");
 
 /* The states of HTML that come from attributes : nobody can be asked, they are set when they can change */
 const states = ["link", "disabled", "enabled", "checked", "required", "optional", "read-write", "placeholder-shown",
@@ -802,10 +664,11 @@ class Display {
         /* The elements to bring into view (scrollIntoView()) : { block, inline, frames } of each */
         this.intoView = new Map();
         this.height = -1;
-        this.background = null;
-        this.propagated = null;
-        /* The layers of this background (gradients, images), drawn in the whole window */
-        this.backgroundLayers = null;
+        /* The element whose background is the one of the window, and the style it had */
+        this.backdrop = null;
+        this.backdropSerial = 0;
+        /* The <svg> to draw again at this frame */
+        this.vectors = new Set();
 
         /* Mouse */
         this.hover = null;
@@ -915,9 +778,9 @@ class Display {
             const attrs = node[s_Attrs];
             const parent = node[s_Parent];
             /* What an <svg> has is drawn by the <svg>, from its markup : it has nothing of its own */
-            const drawn = !html && parent !== null && parent !== undefined && parent[s_NodeType] === ELEMENT_NODE
-                          && parent[s_NS] !== HTML_NS;
-            const leaf = !drawn && (!html || leaves.has(local));
+            const inside = !html && parent !== null && parent !== undefined && parent[s_NodeType] === ELEMENT_NODE
+                           && parent[s_NS] !== HTML_NS;
+            const leaf = !inside && (!html || leaves.has(local));
 
             /* With its namespace : what makes an element one of HTML, for the engine that styles */
             native = node[s_Display] = this.tree.createElement(local, node, node[s_NS]);
@@ -929,9 +792,12 @@ class Display {
 
                 if (html && local === "img") {
                     this.showImage(node);
-                } else {
-                    /* What it shows is drawn here */
+                } else if (html && drawn.has(local)) {
                     this.scriptBox(node);
+                } else if (local === "svg") {
+                    /* "currentColor" is the color of its style */
+                    native.told = true;
+                    this.drawnBy(node);
                 }
             }
 
@@ -965,6 +831,75 @@ class Display {
 
         native.image = picture !== undefined && picture !== null && picture.state === images.READY ? picture.image : null;
         native.setIntrinsicSize(size[0], size[1], true);
+    }
+
+    /*
+        An <svg> : its markup is given to nidium as an image (Skia draws SVG), which is drawn again at the
+        size of the box, whatever it is. The same markup is one image, however many elements have it (an
+        icon). "currentColor" is the color of the element ; the rules of the sheets don't reach what the
+        <svg> has, only its attributes do (fill, stroke, style...).
+    */
+    showVector(element) {
+        const native = element[s_Display];
+        const color = native.computed("color", null, true);
+        /*
+            Its attributes but the ones that are about its box (CSS has them : "width: 20px" in a
+            style isn't the width of what is drawn), then what it has
+        */
+        let source = "<svg xmlns=\"http://www.w3.org/2000/svg\"";
+
+        for (const name of element.getAttributeNames()) {
+            if (name !== "style" && name !== "class" && name !== "xmlns") {
+                source += ` ${name}="${element.getAttribute(name).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`;
+            }
+        }
+
+        /* What "currentColor" is : said once, for all it has */
+        if (getAttr(element, "color") === null && /^rgb\(/.test(color)) {
+            source += ` color="${color}"`;
+        }
+
+        source += ">" + markup.serializeChildren(element) + "</svg>";
+
+        const url = "data:image/svg+xml," + encodeURIComponent(source);
+
+        if (element[s_Vector] !== undefined && element[s_Vector].url === url) {
+            return;
+        }
+
+        /* The one before stays until this one is there */
+        const show = (picture) => {
+            if (element[s_Vector] === picture) {
+                native.image = picture.state === images.READY ? picture.image : null;
+            }
+        };
+        const picture = element[s_Vector] = images.get(url, show);
+
+        if (picture.state !== images.LOADING) {
+            show(picture);
+        }
+    }
+
+    /* The url() of a background, which nidium paints once it's loaded */
+    loadPicture(url) {
+        const at = URL.parse(url, baseURL);
+        const show = (picture) => {
+            if (picture.state === images.READY) {
+                this.tree.setPicture(url, picture.image);
+
+                if (this.backdrop !== null) {
+                    this.root.canvas.requestPaint();
+                }
+            }
+        };
+
+        if (at !== null) {
+            const picture = images.get(at.href, show);
+
+            if (picture.state !== images.LOADING) {
+                show(picture);
+            }
+        }
     }
 
     tell(native, name, value) {
@@ -1014,18 +949,10 @@ class Display {
         nidium doesn't draw
     */
     scriptBox(element) {
-        let box = element[s_Box];
-
-        if (box !== undefined && !box.dead) {
-            return box;
-        }
-
         const canvas = new Canvas();
+        const box = this.createBox(element, canvas);
 
-        box = this.createBox(element, canvas);
-        box.leaf = element[s_NS] !== HTML_NS || leaves.has(element[s_Local]);
         box.style = this.styleOf(element);
-        box.surface = null;
 
         /* Painted by its listener : Display.paint() */
         canvas.addEventListener("paint", () => {
@@ -1036,65 +963,40 @@ class Display {
             }
         });
         element[s_Display].setCanvas(canvas);
-
-        return box;
     }
 
     /* The style of a box that is drawn here, or what it is in its parent, changed */
     refresh(box) {
         const element = box.node, native = element[s_Display];
         const style = box.style = this.styleOf(element);
+        const size = intrinsicSize(element, style);
 
-        if (box.leaf) {
-            const size = intrinsicSize(element, style);
-
-            /* What an <svg> draws is read again from what it has */
-            box.vector = null;
-
-            if (size === null) {
-                native.setIntrinsicSize();
-            } else {
-                native.setIntrinsicSize(size[0], size[1], size.length === 3);
-            }
-
-            if (element[s_Local] === "canvas") {
-                this.fitSurface(box);
-            }
+        if (size === null) {
+            native.setIntrinsicSize();
+        } else {
+            native.setIntrinsicSize(size[0], size[1], size.length === 3);
         }
 
-        this.around(box);
+        if (element[s_Local] === "canvas") {
+            this.fitSurface(box);
+        }
+
         box.canvas.requestPaint();
     }
 
-    /* A box that was drawn here has nothing left that nidium doesn't draw */
-    release(box) {
-        const element = box.node;
-
-        box.dead = true;
-        element[s_Box] = undefined;
-        element[s_Display].setCanvas(null);
-    }
-
-    /* What nidium tells of the elements whose box isn't all its own. True when a box came, went or has another size. */
+    /* What nidium tells of the elements whose box isn't all its own. True when there are some. */
     takeChanged() {
         const changed = this.tree.takeChanged();
 
         for (let i = 0; i < changed.length; i++) {
-            const native = changed[i], element = native.data;
-            let box = element[s_Box];
+            const element = changed[i].data;
+            const box = element[s_Box];
 
-            if (box === undefined || box.dead) {
-                if (!native.needsScript) {
-                    continue;
-                }
-
-                box = this.scriptBox(element);
-            } else if ((!box.leaf || element[s_Local] === "img") && !native.needsScript) {
-                this.release(box);
-                continue;
+            if (box !== undefined) {
+                this.refresh(box);
+            } else {
+                this.vectors.add(element);
             }
-
-            this.refresh(box);
         }
 
         return changed.length > 0;
@@ -1189,16 +1091,25 @@ class Display {
 
     /*
         Something changed in |node|, which an <svg> can be drawing (what an <svg> has isn't displayed by
-        itself, see paintVector()) : the <svg> is drawn again
+        itself, see showVector()) : the <svg> is drawn again, at the next frame
     */
     drawnBy(node) {
-        for (let up = node; up !== null && up !== undefined && up[s_NodeType] === ELEMENT_NODE && up[s_NS] !== HTML_NS; up = up[s_Parent]) {
-            const box = up[s_Box];
+        let svg = null;
 
-            if (up[s_Local] === "svg" && box !== undefined && !box.dead) {
-                this.refresh(box);
-                return;
+        for (let up = node; up !== null && up !== undefined && up[s_NodeType] === ELEMENT_NODE && up[s_NS] !== HTML_NS; up = up[s_Parent]) {
+            svg = up;
+        }
+
+        if (svg !== null && svg[s_Local] === "svg" && svg[s_Display] !== undefined) {
+            const size = intrinsicSize(svg, null);
+
+            svg[s_Display].setIntrinsicSize(size[0], size[1], true);
+
+            if (this.vectors.size === 0) {
+                requestAnimationFrame(() => {});
             }
+
+            this.vectors.add(svg);
         }
     }
 
@@ -1229,12 +1140,10 @@ class Display {
             What a field, an image or a <canvas> shows can depend on any of its attributes, but the ones that
             only give it a style : nidium tells when what is drawn has another one (takeChanged())
         */
-        if (box !== undefined && !box.dead && box.leaf) {
-            if (attr.local !== "style" && attr.local !== "class") {
-                this.refresh(box);
-            }
-        } else if (box === undefined) {
-            this.drawnBy(element[s_Parent]);
+        if (box === undefined) {
+            this.drawnBy(element);
+        } else if (attr.local !== "style" && attr.local !== "class") {
+            this.refresh(box);
         }
     }
 
@@ -1274,7 +1183,7 @@ class Display {
         }
 
         /* Its image is there, its bitmap has another size, its value is another one */
-        if (box !== undefined && !box.dead) {
+        if (box !== undefined) {
             this.refresh(box);
         }
     }
@@ -1334,7 +1243,7 @@ class Display {
             }
         }
 
-        if (this.sync()) {
+        if (this.sync() || this.vectors.size > 0) {
             idle = false;
         }
 
@@ -1417,6 +1326,16 @@ class Display {
     place() {
         const again = this.takeChanged();
 
+        for (const url of this.tree.takePictures()) {
+            this.loadPicture(url);
+        }
+
+        for (const element of this.vectors) {
+            this.showVector(element);
+        }
+
+        this.vectors.clear();
+
         if (this.dirty || again) {
             this.dirty = false;
             this.updateBackground();
@@ -1429,21 +1348,20 @@ class Display {
 
     /* The background of the root element (or of the body) is the one of the window */
     updateBackground() {
-        let from = null, color = null, layers = null;
+        let from = null;
 
         for (const element of [this.doc.documentElement, this.doc.body]) {
             const native = element === null ? undefined : element[s_Display];
 
-            if (native !== undefined && from === null && native.computed("display") !== "none"
-                && native.computed("display") !== "") {
-                const paint = paintOf(this.styleOf(element));
-
-                if (paint !== null && (paint.background !== null || paint.layers !== null)) {
-                    color = paint.background;
-                    layers = paint.layers;
-                    from = element;
-                }
+            if (from === null && native !== undefined && native.hasBackground) {
+                from = element;
             }
+        }
+
+        const serial = from === null ? 0 : from[s_Display].styleSerial;
+
+        if (from === this.backdrop && serial === this.backdropSerial) {
+            return;
         }
 
         if (from !== this.backdrop) {
@@ -1454,20 +1372,11 @@ class Display {
             if (from !== null) {
                 from[s_Display].noBackground = true;
             }
-
-            this.backdrop = from;
         }
 
-        /* What Display.paint() doesn't paint the background of */
-        const box = from === null ? undefined : from[s_Box];
-
-        this.propagated = box === undefined ? null : box;
-
-        if (color !== this.background || layers !== this.backgroundLayers) {
-            this.background = color;
-            this.backgroundLayers = layers;
-            this.root.canvas.requestPaint();
-        }
+        this.backdrop = from;
+        this.backdropSerial = serial;
+        this.root.canvas.requestPaint();
     }
 
     updateCursor() {
@@ -1532,12 +1441,8 @@ class Display {
             node, canvas,
             /* The computed style of an element (see makeStyle()), null for the document */
             style: null,
-            /* An element that isn't made of what it has : a field, an image, a control */
-            leaf: false, field: null,
-            /* It's gone */
-            dead: false,
-            /* What an <svg> shows, held (images.js) */
-            picture: null,
+            /* What a text field displays, see fieldOf() */
+            field: null,
             /* The canvas a <canvas> draws on, once it's in the one of its box */
             surface: null
         };
@@ -1545,25 +1450,6 @@ class Display {
         node[s_Box] = box;
 
         return box;
-    }
-
-    /*
-        The canvas of a box is drawn around it too, as far as its outline and its shadows go, and has something
-        behind it (backdrop-filter) : what setBox() gives to the ones nidium paints
-    */
-    around(box) {
-        const paint = box.style === null ? null : paintOf(box.style);
-        const coating = paint === null ? 0 : paint.reach;
-
-        if (box.canvas.coating !== coating) {
-            box.canvas.coating = coating;
-        }
-
-        const effect = paint === null ? null : paint.effect;
-
-        if (box.canvas.backgroundEffect !== effect) {
-            box.canvas.backgroundEffect = effect;
-        }
     }
 
     /*
@@ -1694,213 +1580,33 @@ class Display {
         const { width, height } = canvas.getDimensions();
 
         canvas.clear();
-        ctx.fillStyle = this.background === null ? "#ffffff" : this.background;
+        ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, width, height);
 
-        if (this.backgroundLayers !== null) {
-            painting.drawLayers(ctx, this.backgroundLayers, width, height, 0, null, noPadding,
-                                () => this.root.canvas.requestPaint());
+        if (this.backdrop !== null) {
+            this.backdrop[s_Display].paintBackground(ctx, width, height);
         }
     }
-
 
     paint(box) {
-        if (box.dead) {
-            return;
-        }
-
-        const canvas = box.canvas;
+        const canvas = box.canvas, native = box.node[s_Display];
         const ctx = canvas.getContext("2d", RECORD);
-        const { width, height } = canvas.getDimensions();
 
         canvas.clear();
+        native.paintBox(ctx);
 
-        const paint = paintOf(box.style);
-
-        if (paint !== null) {
-            let radius = paint.radiusPercent ? Math.min(width, height) * paint.radius / 100 : paint.radius;
-
-            radius = Math.min(radius, width / 2, height / 2);
-
-            if (paint.shadows !== null) {
-                painting.drawShadows(ctx, paint.shadows, false, 0, 0, width, height, radius);
-            }
-
-            if (paint.background !== null && box !== this.propagated) {
-                ctx.fillStyle = paint.background;
-                ctx.fillRect(0, 0, width, height, radius, radius);
-            }
-
-            const borders = paint.borders;
-
-            if (paint.layers !== null && box !== this.propagated) {
-                painting.drawLayers(ctx, paint.layers, width, height, radius, borders, paddingOf(box.style),
-                                    () => this.repaint(box));
-            }
-
-            if (paint.shadows !== null) {
-                /* Inside the borders */
-                const inside = borders === null ? { top: 0, right: 0, bottom: 0, left: 0 } : borders;
-
-                painting.drawShadows(ctx, paint.shadows, true, inside.left, inside.top, width - inside.left - inside.right,
-                                     height - inside.top - inside.bottom, Math.max(radius - inside.left, 0));
-            }
-
-            if (borders !== null) {
-                if (paint.uniform) {
-                    if (paint.colors[0] !== null) {
-                        const line = borders.top;
-                        const inner = Math.max(radius - line / 2, 0);
-
-                        ctx.lineWidth = line;
-                        ctx.strokeStyle = paint.colors[0];
-                        ctx.strokeRect(line / 2, line / 2, width - line, height - line, inner, inner);
-                    }
-                } else {
-                    /* Sides that differ : they follow the corners, and meet on their diagonals */
-                    ctx.boxBorders(0, 0, width, height, radius, [borders.top, borders.right, borders.bottom, borders.left],
-                                   paint.colors);
-                }
-            }
-        }
-
-        if (paint !== null && paint.outline !== null) {
-            /* Around the box : the canvas is bigger for it, see around() */
-            const { width: line, offset, color } = paint.outline;
-            const out = offset + line / 2;
-            let radius = paint.radiusPercent ? Math.min(width, height) * paint.radius / 100 : paint.radius;
-
-            radius = Math.max(Math.min(radius, width / 2, height / 2) + out, 0);
-
-            ctx.lineWidth = line;
-            ctx.strokeStyle = color;
-            ctx.strokeRect(-out, -out, width + out * 2, height + out * 2, radius, radius);
-        }
-
-        if (box.leaf && focusing.isTextField(box.node)) {
+        if (focusing.isTextField(box.node)) {
             this.paintField(box, ctx);
-        } else if (box.leaf && (box.node[s_Local] === "img" || box.node[s_Local] === "video")) {
-            this.paintImage(box, ctx, width, height);
-        } else if (box.leaf && box.node[s_Local] === "svg") {
-            this.paintVector(box, ctx, width, height);
-        } else if (box.leaf) {
-            this.paintControl(box, ctx, width, height);
-        }
-    }
+        } else if (box.node[s_Local] === "video") {
+            const picture = media.pictureOf(box.node);
 
-    /* An image that wasn't loaded is : the box that shows it is drawn again */
-    repaint(box) {
-        if (!box.dead) {
-            box.canvas.requestPaint();
-        }
-    }
-
-    /*
-        An <svg> : its markup is given to nidium as an image (Skia draws SVG), which is drawn again at the
-        size of the box, whatever it is. The same markup is one image, however many elements have it (an
-        icon). "currentColor" is the color of the element ; the rules of the sheets don't reach what the
-        <svg> has, only its attributes do (fill, stroke, style...).
-    */
-    paintVector(box, ctx, width, height) {
-        if (valueOf(box.style, "visibility") !== "visible") {
-            return;
-        }
-
-        const color = valueOf(box.style, "color");
-
-        if (box.vector === null || box.vector === undefined || box.vector.color !== color) {
-            /*
-                Its attributes but the ones that are about its box (CSS has them : "width: 20px" in a
-                style isn't the width of what is drawn), then what it has
-            */
-            let source = "<svg xmlns=\"http://www.w3.org/2000/svg\"";
-
-            for (const name of box.node.getAttributeNames()) {
-                if (name !== "style" && name !== "class" && name !== "xmlns") {
-                    source += ` ${name}="${box.node.getAttribute(name).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`;
-                }
-            }
-
-            /* What "currentColor" is : said once, for all it has */
-            if (getAttr(box.node, "color") === null && /^rgb\(/.test(color)) {
-                source += ` color="${color}"`;
-            }
-
-            source += ">" + markup.serializeChildren(box.node) + "</svg>";
-
-            box.vector = { color, picture: images.get("data:image/svg+xml," + encodeURIComponent(source), () => this.repaint(box)) };
-        }
-
-        const picture = box.vector.picture;
-
-        if (picture.state !== images.READY) {
-            return;
-        }
-
-        const insets = insetsOf(box.style);
-        const inner = [Math.max(width - insets.left - insets.right, 0), Math.max(height - insets.top - insets.bottom, 0)];
-        /* In the middle of its box, whole : what preserveAspectRatio is by default */
-        const place = painting.fit("contain", "50% 50%", picture.width, picture.height, inner[0], inner[1]);
-
-        if (place !== null) {
-            ctx.drawImage(picture.image, place[0], place[1], place[2], place[3],
-                          insets.left + place[4], insets.top + place[5], place[6], place[7]);
-        }
-    }
-
-    /* The image of an <img>, or what a <video> shows, where object-fit and object-position put it in its box */
-    paintImage(box, ctx, width, height) {
-        let picture;
-
-        if (valueOf(box.style, "visibility") !== "visible") {
-            return;
-        }
-
-        if (box.node[s_Local] === "video") {
-            picture = media.pictureOf(box.node);
-
-            if (picture === null) {
-                return;
+            if (picture !== null) {
+                native.paintContent(ctx, picture.image);
             }
         } else {
-            picture = box.node[s_Picture];
+            const { width, height } = canvas.getDimensions();
 
-            if (picture === undefined || picture === null || picture.state !== images.READY) {
-                return;
-            }
-        }
-
-        const insets = insetsOf(box.style);
-        const inner = [Math.max(width - insets.left - insets.right, 0), Math.max(height - insets.top - insets.bottom, 0)];
-        const place = painting.fit(valueOf(box.style, "object-fit"), valueOf(box.style, "object-position"),
-                                   picture.width, picture.height, inner[0], inner[1]);
-
-        if (place === null) {
-            return;
-        }
-
-        /* Its corners are round whether the box paints something else or not */
-        const corner = valueOf(box.style, "border-top-left-radius");
-        let radius = parseFloat(corner) || 0;
-
-        if (corner.indexOf("%") != -1) {
-            radius = Math.min(width, height) * radius / 100;
-        }
-
-        radius = Math.max(Math.min(radius, width / 2, height / 2) - insets.left, 0);
-
-        if (radius > 0) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.roundRect(insets.left, insets.top, inner[0], inner[1], radius);
-            ctx.clip();
-        }
-
-        ctx.drawImage(picture.image, place[0], place[1], place[2], place[3],
-                      insets.left + place[4], insets.top + place[5], place[6], place[7]);
-
-        if (radius > 0) {
-            ctx.restore();
+            this.paintControl(box, ctx, width, height);
         }
     }
 
@@ -1988,19 +1694,19 @@ class Display {
     /* Where the text of a field is in its canvas, its paragraph laid out for it */
     fieldPlace(box) {
         const canvas = box.canvas;
-        const insets = insetsOf(box.style);
+        const [top, right, bottom, left] = box.node[s_Display].insets;
         const multiline = box.node[s_Local] === "textarea";
-        const width = Math.max((canvas.layoutWidth || 0) - insets.left - insets.right, 0);
-        const height = Math.max((canvas.layoutHeight || 0) - insets.top - insets.bottom, 0);
+        const width = Math.max((canvas.layoutWidth || 0) - left - right, 0);
+        const height = Math.max((canvas.layoutHeight || 0) - top - bottom, 0);
         const field = this.fieldOf(box);
         const paragraph = field.paragraph;
 
         paragraph.layout(width);
 
         return {
-            field, paragraph, multiline, left: insets.left, width, height,
+            field, paragraph, multiline, left, width, height,
             /* One line is in the middle */
-            top: insets.top + (multiline ? 0 : (height - paragraph.height) / 2)
+            top: top + (multiline ? 0 : (height - paragraph.height) / 2)
         };
     }
 
@@ -2068,7 +1774,6 @@ class Display {
         field.y = multiline ? Math.max(Math.min(field.y, paragraph.height - place.height), 0) : 0;
 
         const x = place.left - field.x, y = place.top - field.y;
-        const insets = insetsOf(box.style);
         /*
             Where the system shows the caret and the selection itself, with its handles, its magnifier and
             its menu (iOS), it's told where the text is, and the field doesn't draw them. A password too :
@@ -2082,7 +1787,7 @@ class Display {
 
         ctx.save();
         ctx.beginPath();
-        ctx.rect(place.left, multiline ? insets.top : 0, place.width, multiline ? place.height : box.canvas.layoutHeight || 0);
+        ctx.rect(place.left, multiline ? place.top : 0, place.width, multiline ? place.height : box.canvas.layoutHeight || 0);
         ctx.clip();
 
         if (focused && !system && !field.placeholder && selection.start < selection.end) {
@@ -2119,7 +1824,7 @@ class Display {
 
         this.blinker = setInterval(() => this.blink(), 530);
 
-        if (box !== undefined && !box.dead) {
+        if (box !== undefined) {
             this.fieldOf(box).reveal = true;
             box.canvas.requestPaint();
 
@@ -2142,7 +1847,7 @@ class Display {
 
         const box = active[s_Box];
 
-        if (box !== undefined && !box.dead && box.field && box.field.system) {
+        if (box !== undefined && box.field && box.field.system) {
             /* The system blinks its own caret */
             this.caretOn = true;
 
@@ -2151,7 +1856,7 @@ class Display {
 
         this.caretOn = !this.caretOn;
 
-        if (box !== undefined && !box.dead) {
+        if (box !== undefined) {
             box.canvas.requestPaint();
         }
     }
@@ -2198,14 +1903,11 @@ class Display {
             return;
         }
 
-        const borders = bordersOf(box.style);
-        const left = pixels(valueOf(box.style, "padding-left")) + (borders === null ? 0 : borders.left);
-
         setFont(ctx, style);
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
 
-        ctx.fillText(text, left, height / 2);
+        ctx.fillText(text, node[s_Display].insets[3], height / 2);
     }
     /* }}} */
 
@@ -2578,13 +2280,13 @@ class Display {
             A field typed in whose caret and selection the system shows (iOS) : its own gestures place the
             caret, select, and move the handles ; a press here would put the caret under the finger
         */
-        const system = focusing.activeOf(this.doc) === element && box !== undefined && !box.dead
+        const system = focusing.activeOf(this.doc) === element && box !== undefined
                        && box.field !== null && box.field !== undefined && box.field.system === true;
 
         focusing.focus(element, "mouse");
 
         if (!system && focusing.activeOf(this.doc) === element && focusing.isTextField(element) && box !== undefined
-            && !box.dead) {
+            ) {
             this.selecting = {
                 box, clicks: this.clicks,
                 anchor: editing.press(element, this.offsetIn(box, native), this.clicks, Boolean(native.shiftKey))
@@ -2634,7 +2336,7 @@ class Display {
                 if (this.selecting !== null) {
                     const { box, anchor, clicks } = this.selecting;
 
-                    if (box.dead || !(this.buttons & 1)) {
+                    if (!(this.buttons & 1)) {
                         this.selecting = null;
                     } else {
                         editing.drag(box.node, anchor, this.offsetIn(box, native), clicks);
@@ -2915,7 +2617,7 @@ function install(doc) {
     editing.hooks.paragraph = (element) => {
         const box = element[s_Box];
 
-        return box === undefined || box.dead ? null : main.fieldPlace(box).paragraph;
+        return box === undefined ? null : main.fieldPlace(box).paragraph;
     };
 
     globalThis.addEventListener("focus", () => main.activate(true));

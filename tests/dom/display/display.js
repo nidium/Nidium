@@ -550,46 +550,44 @@ window.addEventListener("load", async () => {
 
         /*
             A box a script draws, that only moves : it isn't drawn again, but it is when its size, or
-            how it shows its image, is another one
+            how it shows its text, is another one
         */
         {
-            const image = document.createElement("img"), shade = document.createElement("div");
+            const field = document.createElement("input"), shade = document.createElement("video");
 
-            image.src = "pixels.png";
-            image.style.cssText = "position: absolute; left: 280px; top: 580px; width: 40px; height: 40px; background-image: url(missing.png)";
-            /* With a picture in its background : a script draws it */
+            field.style.cssText = "position: absolute; left: 280px; top: 580px; width: 40px; height: 40px";
             shade.style.cssText = "position: absolute; left: 280px; top: 640px; width: 40px; height: 20px; background-image: linear-gradient(to right, rgb(255, 0, 0), rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%), url(missing.png)";
-            document.body.append(image, shade);
+            document.body.append(field, shade);
             await frames(10);
 
             let drawn = 0;
 
-            for (const node of [image, shade]) {
+            for (const node of [field, shade]) {
                 boxOf(node).canvas.addEventListener("paint", () => drawn++);
             }
 
-            image.style.left = shade.style.left = "300px";
-            image.style.marginTop = "5px";
+            field.style.left = shade.style.left = "300px";
+            field.style.marginTop = "5px";
             await draw();
             check("a box that only moves isn't drawn again", drawn, 0);
-            check("and is where it was moved", `${place(image).aleft} ${pixel(303, 650)} ${pixel(337, 650)}`, "300 255,0,0 0,0,255");
-            check("what its style says is the new one", `${getComputedStyle(image).left} ${getComputedStyle(image).marginTop}`, "300px 5px");
+            check("and is where it was moved", `${place(field).aleft} ${pixel(303, 650)} ${pixel(337, 650)}`, "300 255,0,0 0,0,255");
+            check("what its style says is the new one", `${getComputedStyle(field).left} ${getComputedStyle(field).marginTop}`, "300px 5px");
 
             shade.style.width = "80px";
             await draw();
             check("one of another size is", `${drawn > 0} ${pixel(337, 650)} ${pixel(377, 650)}`, "true 255,0,0 0,0,255");
 
             drawn = 0;
-            image.style.objectFit = "contain";
+            field.style.caretColor = "red";
             await draw();
-            check("and one that shows its image another way", drawn > 0, true);
-            image.remove();
+            check("and one that shows its text another way", drawn > 0, true);
+            field.remove();
             shade.remove();
         }
 
         /*
-            What nidium paints itself (gradients, images), next to the same thing drawn by display.js, which has the
-            boxes whose background has a picture : one that doesn't exist, under the others, shows nothing
+            What nidium paints itself (gradients, images), next to the same thing in the canvas of a script (the one of a
+            <video> : node.paintBox()). A picture that doesn't exist, under the others, shows nothing.
         */
         {
             const gradients = [
@@ -669,7 +667,8 @@ window.addEventListener("load", async () => {
                 const made = list.map((style, i) => {
                     const left = 10 + (i % 2) * 200, top = 10 + (i >> 1) * 70;
 
-                    return { style, left, top, own: make(style, name, left, top, false), other: make(style, name, left + 95, top, true) };
+                    return { style, left, top, own: make(style, name, left, top, false),
+                             other: make(style, name === "div" ? "video" : name, left + 95, top, true) };
                 });
 
                 await frames(10);
@@ -679,17 +678,10 @@ window.addEventListener("load", async () => {
                     const drawn = [own, other].map((node) => boxOf(node) !== undefined).join(" ");
                     const most = differ(left, top, left + 95);
 
-                    check(`${name} drawn by nidium as by display.js: ${style}`, `${drawn} ${most}`, "false true same");
+                    check(`${name} drawn the same: ${style}`, `${drawn} ${most}`, `false ${name === "div"} same`);
                     check(`and something is: ${style}`, pixel(left + 40, top + 25) !== "255,255,255", !/hidden|no-repeat|right 3px/.test(style));
                 }
 
-                /* Its background has a picture, then not : who draws it changes, not what is seen */
-                const { left, top, own, other, style } = made[0];
-
-                own.style.backgroundImage = other.style.backgroundImage;
-                other.style.backgroundImage = style.replace(/^background-image: /, "") || "none";
-                await draw();
-                check(`${name} that changes hands`, `${boxOf(own) !== undefined} ${boxOf(other) !== undefined} ${differ(left, top, left + 95)}`, "true false same");
                 sheet.textContent = "";
             }
 
@@ -708,7 +700,58 @@ window.addEventListener("load", async () => {
             image.removeAttribute("src");
             await draw();
             check("an image without src shows nothing", pixel(35, 25), "255,255,255");
+
+            /* Pictures in a background : 4x2 pixels, red then blue */
+            const shown = async (style, ...at) => {
+                const node = make(`background-image: url(pixels.png); ${style}`, "div", 10, 10, false);
+
+                await frames(10);
+                await draw();
+
+                const names = { "255,0,0": "red", "0,0,255": "blue", "255,255,255": "white", "0,255,0": "lime" };
+                const seen = at.map(([x, y]) => names[pixel(10 + x, 10 + y)] || pixel(10 + x, 10 + y)).join(" ");
+
+                node.remove();
+
+                return seen;
+            };
+
+            check("a picture stretched", await shown("background-size: 100% 100%", [10, 5], [25, 45], [55, 5], [70, 45]), "red red blue blue");
+            check("contain, not repeated : 80x40 at the top",
+                  await shown("background-size: contain; background-repeat: no-repeat", [10, 30], [70, 30], [10, 47], [70, 47]), "red blue white white");
+            check("cover, on the right : 100x50, its left is cut",
+                  await shown("background-size: cover; background-position: right", [3, 25], [12, 25], [48, 25], [70, 45]), "red red blue blue");
+            check("one side given : 40x20, in the middle",
+                  await shown("background-size: 40px; background-repeat: no-repeat; background-position: center", [10, 25], [30, 25], [50, 25], [30, 10], [70, 25]),
+                  "white red blue white white");
+            check("the other one : 20x10, repeated in a line",
+                  await shown("background-size: auto 10px; background-repeat: repeat-x", [5, 5], [15, 5], [25, 5], [35, 5], [5, 20]), "red blue red blue white");
+            check("inside the borders and the paddings, in round corners",
+                  await shown("background-size: 100% 100%; background-repeat: no-repeat; background-origin: content-box; background-clip: content-box;"
+                              + "padding: 10px; border-radius: 4px", [5, 25], [20, 25], [60, 25]), "white red blue");
+            check("over the color, under a gradient",
+                  await shown("background-image: linear-gradient(red, red), url(pixels.png); background-repeat: no-repeat; background-color: lime;"
+                              + "background-size: 10px 10px, 40px 20px", [5, 5], [12, 5], [30, 5], [60, 40]), "red red blue lime");
+            check("hidden, nothing", await shown("background-size: 100% 100%; visibility: hidden", [10, 5]), "white");
+
+            /* Two boxes, one picture : and the one of the window */
+            const twice = [0, 1].map((i) => make("background: url(pixels.png) 0 0 / 100% 100%", "div", 10 + i * 100, 10, false));
+
+            await frames(10);
+            await draw();
+            check("one picture in two boxes", twice.map((node, i) => pixel(20 + i * 100, 20)).join(" "), "255,0,0 255,0,0");
             sheet.remove();
+
+            const own = document.body.style.cssText;
+
+            document.body.style.background = "url(pixels.png) 0 0 / 100% 100% no-repeat";
+            await frames(10);
+            await draw();
+            check("the one of the body is the one of the window", `${pixel(3, innerHeight - 60)} ${pixel(innerWidth - 3, innerHeight - 60)}`,
+                  "255,0,0 0,0,255");
+            document.body.style.cssText = own;
+            await draw();
+            check("then not anymore", pixel(innerWidth - 3, innerHeight - 60) !== "0,0,255", true);
         }
 
         /* A box that scrolls and isn't in the document anymore : nothing keeps it, and it's followed again if it comes back */
@@ -795,13 +838,13 @@ window.addEventListener("load", async () => {
             check("shown again, it's where it was", `${panel.scrollTop} ${told}`, "139 1");
             panel.style.backgroundImage = "url(missing.png)";
             await draw();
-            check("a script draws its background", `${boxOf(panel) !== undefined} ${panel.scrollTop}`, "true 139");
+            check("a picture in its background changes nothing", panel.scrollTop, 139);
             panel.scrollTop = 100;
             await draw();
             check("and it has its bar", `${panel.scrollTop} ${barOf(panel).opacity} ${told}`, "100 1 2");
             panel.style.backgroundImage = "";
             await draw();
-            check("nidium does again", `${boxOf(panel) === undefined} ${panel.scrollTop}`, "true 100");
+            check("nor without it", panel.scrollTop, 100);
             /* What comes after what it has goes under its bar */
             panel.scrollTop = 20;
             await draw();
@@ -901,7 +944,7 @@ window.addEventListener("load", async () => {
             check("sharp at any size : the edge of what is drawn", `${pixel(where.aleft + 46, where.atop + 15)} ${pixel(where.aleft + 104, where.atop + 15)}`,
                   "0,128,0 0,128,0");
             check("what it has is in the document, and has no box of its own",
-                  `${vec.namespaceURI} ${inside.namespaceURI === vec.namespaceURI} ${boxOf(vec) !== undefined} ${boxOf(inside) === undefined}`,
+                  `${vec.namespaceURI} ${inside.namespaceURI === vec.namespaceURI} ${boxOf(vec) === undefined} ${!nodeOf(inside).hasCanvas}`,
                   "http://www.w3.org/2000/svg true true true");
 
             inside.setAttribute("fill", "rgb(0, 255, 0)");

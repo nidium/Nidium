@@ -47,7 +47,7 @@ title, noscript, dialog:not([open]), [popover]:not(:popover-open), details:not([
 }
 input[type=hidden i] { display: none !important; }
 audio:not([controls]) { display: none !important; }
-video { object-fit: contain; }
+video, svg { object-fit: contain; }
 
 html, body, address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing,
 main, p, plaintext, pre, search, xmp, article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, dir, dd, dl, dt,

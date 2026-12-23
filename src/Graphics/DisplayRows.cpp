@@ -91,7 +91,7 @@ bool DisplayTree::MayWait(const DisplayNode *row)
     const DisplayStyle &style = *row->m_Style;
 
     return !row->m_Leaf && !row->m_Foreign && !row->m_HasIntrinsic && !row->m_InlineLevel && !row->m_OutOfFlow
-           && row->m_First && !style.scrollX && !style.scrollY && !style.script && !style.whole;
+           && row->m_First && !style.scrollX && !style.scrollY && !style.whole;
 }
 
 void DisplayTree::LongList::Measured::add(double h, double t)

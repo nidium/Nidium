@@ -9,7 +9,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   What is left in JS: the sheets given to the tree, the events of the mouse, what an element says of its
   box (`scrollTop`, `clientWidth`, `getComputedStyle()`), and what nidium doesn't draw yet, on a canvas
   given to the node as its box (`createBox()`, `node.setCanvas()`): a field, a `<canvas>`, a
-  control, a background that has a picture (`url()`). Changes are applied once per frame:
+  control, a `<video>`. Changes are applied once per frame:
   `Display.flush()`, called by the `_onbeforelayout` hook of the window (`JSWindow::callBeforeLayout()`,
   after the `requestAnimationFrame()` callbacks, before the layout), gives the tree the sheets that changed
   and the states, then the tree styles (`styleFlush()`) and tells which of the elements that have a canvas
@@ -81,25 +81,28 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
     `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
     `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
-- Who paints: a box whose paint is a color, gradients, borders, shadows, an outline, a text and the image of an `<img>`
-  (`Display.showImage()` gives it to the node) is painted by nidium
-  (a `BoxContext` with the `BoxStyle` of its `DisplayStyle`, made by `ComputedDisplayStyle.cpp`), and so is
-  the canvas of a run. `Display.paint()` is for the boxes of `display.js`: the fields, the
-  controls, and whatever has a `url()` in its `background-image` or scrolls (an `<img>` too, then).
-- Paint (`dom/paint.js`): what a box draws behind its content, parsed once per computed style (`paintOf()` in
-  `display.js`) and drawn in this order: the shadows around it, its color, the layers of `background-image`
-  (the last one first), the shadows inside it, its borders.
+- Who paints: nidium (a `BoxContext` with the `BoxStyle` of the `DisplayStyle`, made by `ComputedDisplayStyle.cpp`),
+  for every box and every run. An `<img>` gives its image to the node (`Display.showImage()`), and an `<svg>` the
+  image made of its markup (`showVector()`, once per frame whatever changed in it; the image before stays until the
+  new one is there; the sheet says `object-fit: contain` for it). `Display.paint()` is for the boxes of `display.js`
+  (the fields, the controls, a `<video>`): it asks the node to paint what its style says (`node.paintBox(context)`),
+  then what it shows (`node.paintContent(context, image)` puts the picture of a `<video>`). The room around the canvas
+  and what is behind it are given by the tree (`CanvasHandler::wearBox()`), and `node.insets` are the borders and the
+  paddings as they were laid out. Until 2026-12-23 `dom/paint.js` painted these boxes, with its own parsers.
+- In this order: the shadows around the box, its color, the layers of `background-image` (the last one first), the
+  shadows inside it, its borders, its outline.
   - A layer is a tile (a `linear-gradient()`, a `radial-gradient()`, a `url()`) with its `background-size`
     (`cover`, `contain`, lengths, `auto`), `background-position`, `background-repeat` (repeated or not, on each
-    axis), `background-origin` and `background-clip`, clipped to the round corners of the box
-    (`ctx.roundRect()`, native). A gradient is made once per size of tile and kept on the layer; a radial one
-    is a circle of radius 1 that is scaled when it's drawn, which gives the ellipses. A picture is asked once per style: one
-    that failed isn't asked again at each paint (`images.js` forgets it, so that another element can).
+    axis), `background-origin` and `background-clip`, clipped to the round corners of the box.
+  - Pictures: the tree gives each URL of a `background-image` it had in no style once (`tree.takePictures()`, asked
+    by `Display.place()`), `display.js` loads it (`images.js`) and gives it (`tree.setPicture()`), and the
+    boxes that have it are painted again. The styles with the same URL share one `BoxPicture`, forgotten with the
+    last of them.
   - The background of the root element, or of the body, is the one of the window: its color and its layers
-    are drawn by the viewport, at the size of the window (`Display.updateBackground()`).
+    are drawn by the viewport, at the size of the window (`Display.updateBackground()`, `node.paintBackground()`).
   - `box-shadow`: any number of them, with spread, blur and `inset`. `ctx.boxShadow()` (native) draws one as
     CSS has it: around the box only (nothing under it, a transparent box stays so) or inside it only. The
-    canvas of the box has a `coating` as wide as what its shadows and its outline need (`paint.reach`).
+    canvas of the box has a `coating` as wide as what its shadows and its outline need (`BoxStyle::reach()`).
   - Borders that are the same on the four sides are one stroke. The others are drawn by `ctx.boxBorders()`
     (native): what is between the round shape of the box and the one of what is inside, each side with its
     color up to the diagonals of its corners (so borders of a box without size draw a triangle). Only

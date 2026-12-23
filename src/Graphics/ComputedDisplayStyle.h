@@ -143,15 +143,11 @@ struct ComputedValues
 
 /*
     The DisplayStyle of the computed style of an element : what its box is, its layout for Yoga, what it
-    paints, its text. Null for "display: none". It's what dom/display.js works out of a style in
-    layoutOf(), paintOf(), textStyleOf(), paragraphOf()... : the two are compared, so change both.
+    paints, its text. Null for "display: none".
 
     |before| is the style of values that are these but for properties of the parts of |changed| : what it
     has of the other parts is kept as it is (the same objects), so that who is given the new style only
     does again what changed. What a style that moves or fades at each frame costs.
-
-    The layers of a background are read when they are gradients : with a picture (url()), who made the
-    node paints its box (DisplayStyle::script).
 */
 std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<const ComputedValues> values,
                                                              const DisplayStyle *before = nullptr,

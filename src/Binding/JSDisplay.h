@@ -112,7 +112,12 @@ protected:
     NIDIUM_DECL_JSCALL(placeAtom);
     NIDIUM_DECL_JSGETTER(styleSerial);
     NIDIUM_DECL_JSGETTER(itemOf);
-    NIDIUM_DECL_JSGETTER(needsScript);
+    NIDIUM_DECL_JSGETTER(insets);
+    NIDIUM_DECL_JSGETTER(hasBackground);
+    NIDIUM_DECL_JSGETTERSETTER(told);
+    NIDIUM_DECL_JSCALL(paintBox);
+    NIDIUM_DECL_JSCALL(paintContent);
+    NIDIUM_DECL_JSCALL(paintBackground);
 
     NIDIUM_DECL_JSGETTERSETTER(text);
     NIDIUM_DECL_JSGETTERSETTER(data);
@@ -154,6 +159,8 @@ protected:
     NIDIUM_DECL_JSCALL(flush);
     NIDIUM_DECL_JSCALL(nodeAt);
     NIDIUM_DECL_JSCALL(takeChanged);
+    NIDIUM_DECL_JSCALL(takePictures);
+    NIDIUM_DECL_JSCALL(setPicture);
     NIDIUM_DECL_JSCALL(takeScrolled);
     NIDIUM_DECL_JSCALL(scrollBarEvent);
     NIDIUM_DECL_JSCALL(scrollBarOf);

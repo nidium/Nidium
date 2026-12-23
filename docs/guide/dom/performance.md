@@ -33,7 +33,7 @@ new styles. Then, once per frame:
 5. The window is drawn only if what it shows changed (on macOS with Metal, only the parts that changed).
 
 Steps 3 to 5 run no JavaScript for plain boxes and text. They do for the few things the DOM still draws itself: text
-fields and other controls, `<svg>`, video, and boxes with a picture (`url()`) in their background.
+fields and other controls, and video.
 
 Consequences:
 

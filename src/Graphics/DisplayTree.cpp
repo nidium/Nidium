@@ -165,7 +165,8 @@ std::shared_ptr<const BoxStyle> DisplayStyle::bareBox() const
             auto bare = std::make_shared<BoxStyle>(*box);
 
             bare->background = 0;
-            bare->layers = nullptr;
+            bare->layers     = nullptr;
+            bare->pictures   = false;
             m_Bare           = std::move(bare);
         }
     }
@@ -490,6 +491,7 @@ void DisplayNode::setCanvas(CanvasHandler *canvas)
         canvas->setDisplayNode(this);
         canvas->setPropOpacity(m_Opacity);
         DisplayTree::Styles(this);
+        DisplayTree::Paints(this);
     }
 
     m_Dirty        = true;
@@ -566,6 +568,57 @@ void DisplayNode::setImage(std::shared_ptr<const BoxImage> image)
 
     m_Image = std::move(image);
     DisplayTree::Paints(this);
+}
+
+std::shared_ptr<const BoxStyle> DisplayNode::boxStyle() const
+{
+    return !m_Style ? nullptr : m_NoBackground ? m_Style->bareBox() : m_Style->box;
+}
+
+void DisplayNode::paintBox(SkiaContext *skia) const
+{
+    const std::shared_ptr<const BoxStyle> style = this->boxStyle();
+
+    if (style && m_Canvas) {
+        const CanvasHandler::Insets insets = m_Canvas->getInsets();
+        const float inside[4]              = { insets.top, insets.right, insets.bottom, insets.left };
+
+        skia->save();
+        BoxContext::PaintStyle(skia, *style, m_Canvas->getComputedWidth(), m_Canvas->getComputedHeight(), inside);
+        skia->restore();
+    }
+}
+
+void DisplayNode::paintContent(SkiaContext *skia, std::shared_ptr<const BoxImage> image) const
+{
+    if (m_Style && !m_Style->hidden && m_Canvas) {
+        const CanvasHandler::Insets insets = m_Canvas->getInsets();
+        const float inside[4]              = { insets.top, insets.right, insets.bottom, insets.left };
+        BoxContent content                 = m_Style->content;
+
+        content.image = std::move(image);
+        content.paint(skia, m_Canvas->getComputedWidth(), m_Canvas->getComputedHeight(), inside);
+    }
+}
+
+bool DisplayNode::hasBackground() const
+{
+    return m_Style && m_Style->box && (SkColorGetA(m_Style->box->background) != 0 || m_Style->box->layers);
+}
+
+void DisplayNode::paintBackground(SkiaContext *skia, float width, float height) const
+{
+    if (this->hasBackground()) {
+        const float none[4] = { 0, 0, 0, 0 };
+        BoxStyle style;
+
+        style.background = m_Style->box->background;
+        style.layers     = m_Style->box->layers;
+
+        skia->save();
+        BoxContext::PaintStyle(skia, style, width, height, none);
+        skia->restore();
+    }
 }
 
 void DisplayNode::placeAtom()
@@ -853,7 +906,7 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
 
     DisplayTree *tree = nullptr;
     /* Whose box isn't all the tree's : who made the node is told */
-    const bool reported = told && (m_Foreign || now.script);
+    const bool reported = told && (m_Foreign || m_Told);
 
     /* The style of its text may be another one */
     if (kind || text) {
@@ -1394,6 +1447,10 @@ bool DisplayTree::styleFlush()
             }
 
             entry = styler.styles.emplace(key, std::move(made)).first;
+
+            if (entry->second.style) {
+                this->pictures(*entry->second.style);
+            }
         }
 
         entry->second.refs++;
@@ -1720,6 +1777,54 @@ void DisplayTree::attached(DisplayNode *box)
     }
 }
 
+/* The pictures of a style that was just made : the ones another one has are the same objects, the others are asked */
+void DisplayTree::pictures(const DisplayStyle &style)
+{
+    if (!style.box || !style.box->pictures) {
+        return;
+    }
+
+    for (const BoxLayer &layer : *style.box->layers) {
+        if (!layer.picture) {
+            continue;
+        }
+
+        std::weak_ptr<BoxPicture> &known = m_Pictures[layer.picture->url];
+
+        if (std::shared_ptr<BoxPicture> same = known.lock()) {
+            layer.picture = std::move(same);
+        } else {
+            known = layer.picture;
+            m_Asked.push_back(layer.picture->url);
+        }
+    }
+}
+
+void DisplayTree::setPicture(const std::string &url, std::shared_ptr<const BoxImage> image)
+{
+    std::erase_if(m_Pictures, [](const auto &entry) { return entry.second.expired(); });
+
+    auto found = m_Pictures.find(url);
+
+    if (found == m_Pictures.end() || !m_Styler) {
+        return;
+    }
+
+    const std::shared_ptr<BoxPicture> picture = found->second.lock();
+
+    picture->image = std::move(image);
+
+    for (DisplayNode *node : m_Styler->nodes) {
+        if (node && node->m_Style && node->m_Style->box && node->m_Style->box->pictures
+            && std::ranges::any_of(*node->m_Style->box->layers,
+                                   [&](const BoxLayer &layer) { return layer.picture == picture; })) {
+            Paints(node);
+        }
+    }
+
+    m_Context->requestFrame();
+}
+
 void DisplayTree::report(DisplayNode *box)
 {
     if (!box->m_Reported) {
@@ -1880,6 +1985,7 @@ void DisplayTree::Paints(DisplayNode *box)
 
     if (box->m_Foreign) {
         /* Painted by who gave the canvas */
+        box->m_Canvas->wearBox(box->boxStyle());
         box->m_Canvas->invalidate();
 
         return;
@@ -1892,8 +1998,7 @@ void DisplayTree::Paints(DisplayNode *box)
         content->image = box->m_Image;
     }
 
-    box->m_Canvas->setBox(!box->m_Style ? nullptr : box->m_NoBackground ? box->m_Style->bareBox() : box->m_Style->box,
-                          box->m_Own ? box->m_Own->m_Paragraph : nullptr, std::move(content));
+    box->m_Canvas->setBox(box->boxStyle(), box->m_Own ? box->m_Own->m_Paragraph : nullptr, std::move(content));
 }
 
 bool DisplayTree::displayed(const DisplayNode *box) const

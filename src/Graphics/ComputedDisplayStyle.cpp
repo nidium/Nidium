@@ -472,7 +472,7 @@ void Shadows(const std::string &value, const std::string &current, std::vector<B
 }
 
 /*
-    The layers of a background, null for none. |pictures| : some are pictures. The boxes with the same ones share
+    The layers of a background, null for none. |pictures| : some may be pictures. The boxes with the same ones share
     them, with their shaders, whatever else their styles have : what an animation changes is seldom a gradient.
 */
 std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool *pictures)
@@ -483,11 +483,7 @@ std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool 
                                  ComputedValues::kBackgroundClip };
     static std::unordered_map<std::string, std::shared_ptr<const std::vector<BoxLayer>>> known;
 
-    if (Has(style[ComputedValues::kBackgroundImage], "url(")) {
-        *pictures = true;
-
-        return nullptr;
-    }
+    *pictures = Has(style[ComputedValues::kBackgroundImage], "url(");
 
     std::string key = style.color;
 
@@ -496,7 +492,8 @@ std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool 
         key += style[part];
     }
 
-    auto found = known.find(key);
+    /* A picture belongs to the tree that asked for it, and can be long : it isn't kept here */
+    auto found = *pictures ? known.end() : known.find(key);
 
     if (found != known.end()) {
         return found->second;
@@ -507,6 +504,10 @@ std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool 
     BoxLayer::Parse(style[parts[0]], style.color, style[parts[1]], style[parts[2]], style[parts[3]], style[parts[4]],
                     style[parts[5]], style[parts[6]], layers.get());
 
+    if (*pictures) {
+        return layers;
+    }
+
     if (known.size() >= 256) {
         /* A gradient that is animated : the styles keep the ones they have */
         known.clear();
@@ -515,18 +516,15 @@ std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool 
     return known[key] = layers->empty() ? nullptr : std::move(layers);
 }
 
-/* What a box paints of itself, null for nothing : paintOf() of display.js. |pictures| : its layers have some, and aren't there */
-std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined, bool *pictures)
+/* What a box paints of itself, null for nothing */
+std::shared_ptr<const BoxStyle> Paint(const Computed &style)
 {
     auto box = std::make_shared<BoxStyle>();
-
-    *outlined = false;
-    *pictures = false;
 
     const std::string &images = style[ComputedValues::kBackgroundImage];
 
     if (!images.empty() && images != "none") {
-        box->layers = Layers(style, pictures);
+        box->layers = Layers(style, &box->pictures);
     }
 
     if (style[ComputedValues::kVisibility] != "visible") {
@@ -561,8 +559,6 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined, boo
         }
     }
 
-    *outlined = box->outlineWidth > 0;
-
     Shadows(style[ComputedValues::kBoxShadow], style.color, &box->shadows);
 
     const std::string &filter = style[ComputedValues::kBackdropFilter];
@@ -576,7 +572,7 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style, bool *outlined, boo
         }
     }
 
-    if (box->background == 0 && !style.hasBorders && !*outlined && box->shadows.empty() && !box->effect
+    if (box->background == 0 && !style.hasBorders && box->outlineWidth <= 0 && box->shadows.empty() && !box->effect
         && !box->layers) {
         return nullptr;
     }
@@ -945,17 +941,15 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     /* What it paints */
     if (changed & ComputedValues::kPaintPart) {
         const std::string &radius = style[ComputedValues::kBorderRadius];
-        bool outlined = false;
 
-        out->box                   = Paint(style, &outlined, &out->pictures);
+        out->box                   = Paint(style);
         out->content.fit           = BoxContent::ParseFit(style[ComputedValues::kObjectFit]);
         out->content.radius        = std::max(Number(radius), 0.f);
         out->content.radiusPercent = Has(radius, "%");
         BoxPosition::Parse(style[ComputedValues::kObjectPosition], &out->content.position);
     } else {
-        out->box      = before->box;
-        out->content  = before->content;
-        out->pictures = before->pictures;
+        out->box     = before->box;
+        out->content = before->content;
     }
 
     /* Its text */
@@ -977,8 +971,6 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
 
     out->plain = !style.hasBorders && !outlined && (shadow == "none" || shadow.empty()) && (image == "none" || image.empty())
                  && (style[ComputedValues::kBackdropFilter] == "none" || style[ComputedValues::kBackdropFilter].empty());
-    /* The pictures of a background, and what scrolls, are the business of who made the nodes */
-    out->script = out->pictures;
 
     /* Its canvas can be the one of its text : what is around its text is known without Yoga */
     out->ownsText = display != "contents" && display != "table-row" && style.blockAlign() == 0 && !style.scrollX

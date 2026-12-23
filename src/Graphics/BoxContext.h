@@ -35,6 +35,8 @@ struct BoxStyle
     uint32_t background = 0;
     /* Over it, the first one above the others */
     std::shared_ptr<const std::vector<BoxLayer>> layers;
+    /* Some of them are pictures */
+    bool pictures = false;
     /* The one of the four corners, in points or a percentage of the smallest side of the box */
     double radius      = 0;
     bool radiusPercent = false;
@@ -114,9 +116,10 @@ public:
         return {};
     }
 
-private:
+    /* What a style paints in a box at the origin. |insets| : its borders and its paddings (top, right, bottom, left) */
     static void PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height, const float insets[4]);
 
+private:
     std::shared_ptr<const BoxStyle> m_Style;
     std::shared_ptr<Paragraph> m_Text;
     std::shared_ptr<const BoxContent> m_Content;

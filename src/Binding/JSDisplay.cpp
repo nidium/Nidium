@@ -8,6 +8,7 @@
 
 #include "Binding/JSBoxStyle.h"
 #include "Binding/JSCanvas.h"
+#include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSImage.h"
 #include "Binding/JSOptions.h"
 #include "Binding/JSParagraph.h"
@@ -623,6 +624,24 @@ bool JSDisplayNode::JSGetter_image(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+/* What a loaded Image has to draw. Null, and an exception, for anything else. */
+static std::shared_ptr<Graphics::BoxImage> ToBoxImage(v8::Isolate *cx, v8::Local<v8::Value> value)
+{
+    Graphics::Image *image = JSImage::GetInstance(value) ? JSImage::JSObjectToImage(value.As<v8::Object>()) : nullptr;
+
+    if (!image || !image->m_Image) {
+        JSUtils::ReportError(cx, "DisplayNode: a loaded Image is expected");
+        return nullptr;
+    }
+
+    auto shown = std::make_shared<Graphics::BoxImage>();
+
+    shown->image   = image->m_Image;
+    shown->picture = image->m_Picture;
+
+    return shown;
+}
+
 /*
     image = anImage : a loaded Image, shown in the box of the element where object-fit and object-position
     put it. null : none anymore.
@@ -636,24 +655,12 @@ bool JSDisplayNode::JSSetter_image(v8::Isolate *cx, v8::Local<v8::Value> vp)
         return true;
     }
 
-    JSImage *jsimage = JSImage::GetInstance(vp);
+    std::shared_ptr<Graphics::BoxImage> shown = ToBoxImage(cx, vp);
 
-    if (!jsimage) {
-        JSUtils::ReportError(cx, "DisplayNode: an Image is expected");
+    if (!shown) {
         return false;
     }
 
-    Graphics::Image *image = JSImage::JSObjectToImage(vp.As<v8::Object>());
-
-    if (!image || !image->m_Image) {
-        JSUtils::ReportError(cx, "DisplayNode: the Image isn't loaded");
-        return false;
-    }
-
-    auto shown = std::make_shared<Graphics::BoxImage>();
-
-    shown->image   = image->m_Image;
-    shown->picture = image->m_Picture;
     m_Image.set(cx, vp.As<v8::Object>());
     m_Node.setImage(std::move(shown));
 
@@ -662,7 +669,7 @@ bool JSDisplayNode::JSSetter_image(v8::Isolate *cx, v8::Local<v8::Value> vp)
 
 /*
     setCanvas(canvas) : this canvas is the box of the element, in place of the one the tree makes and
-    paints : what the element shows is drawn by a script (the layers of a background, an image, a field,
+    paints : what the element shows is drawn by a script (a field, a video,
     any context). null : the tree makes its box again.
 */
 bool JSDisplayNode::JS_setCanvas(v8::Isolate *cx, JSCallArgs &args)
@@ -680,6 +687,121 @@ bool JSDisplayNode::JS_setCanvas(v8::Isolate *cx, JSCallArgs &args)
         m_Canvas.reset();
     }
     m_Node.setCanvas(canvas ? canvas->getHandler() : nullptr);
+
+    return true;
+}
+
+/* The 2D context a script paints the canvas of a node with */
+static Graphics::SkiaContext *ToSkia(v8::Isolate *cx, v8::Local<v8::Value> value)
+{
+    Canvas2DContext *context = value->IsObject() ? Canvas2DContext::GetInstance(value.As<v8::Object>()) : nullptr;
+
+    if (!context) {
+        JSUtils::ReportError(cx, "DisplayNode: a 2D context is expected");
+    }
+
+    return context ? context->getSkiaContext() : nullptr;
+}
+
+/* paintBox(context) : what its style paints of its box (its background, its borders, its shadows...), in the canvas it was given */
+bool JSDisplayNode::JS_paintBox(v8::Isolate *cx, JSCallArgs &args)
+{
+    Graphics::SkiaContext *skia = ToSkia(cx, args.get(0));
+
+    if (!skia) {
+        return false;
+    }
+
+    m_Node.paintBox(skia);
+
+    return true;
+}
+
+/* paintContent(context, image) : an Image, or what a Canvas shows, where object-fit and object-position put it */
+bool JSDisplayNode::JS_paintContent(v8::Isolate *cx, JSCallArgs &args)
+{
+    Graphics::SkiaContext *skia = ToSkia(cx, args.get(0));
+
+    if (!skia) {
+        return false;
+    }
+
+    if (!args.get(1)->IsObject() || !JSCanvas::InstanceOf(args[1].As<v8::Object>())) {
+        std::shared_ptr<Graphics::BoxImage> image = ToBoxImage(cx, args.get(1));
+
+        if (!image) {
+            return false;
+        }
+
+        m_Node.paintContent(skia, std::move(image));
+
+        return true;
+    }
+
+    Graphics::CanvasContext *drawn = JSCanvas::GetInstanceUnsafe(args[1].As<v8::Object>())->getHandler()->getContext();
+    std::unique_ptr<Graphics::Image> snapshot(drawn ? JSCanvas::Snapshot(drawn) : nullptr);
+
+    /* Nothing was drawn in it : nothing to show */
+    if (snapshot) {
+        auto image = std::make_shared<Graphics::BoxImage>();
+
+        image->image = snapshot->m_Image;
+        image->ratio = drawn->getPixelRatio();
+        m_Node.paintContent(skia, std::move(image));
+    }
+
+    return true;
+}
+
+/* paintBackground(context, width, height) : its background alone, at the origin, in a rectangle of this size */
+bool JSDisplayNode::JS_paintBackground(v8::Isolate *cx, JSCallArgs &args)
+{
+    Graphics::SkiaContext *skia = ToSkia(cx, args.get(0));
+    double width = 0, height = 0;
+
+    if (!skia || !JSUtils::ToNumber(cx, args.get(1), &width) || !JSUtils::ToNumber(cx, args.get(2), &height)) {
+        return false;
+    }
+
+    m_Node.paintBackground(skia, width, height);
+
+    return true;
+}
+
+bool JSDisplayNode::JSGetter_hasBackground(v8::Isolate *cx, JSRval vp)
+{
+    vp.setBoolean(m_Node.hasBackground());
+
+    return true;
+}
+
+/* [top, right, bottom, left] : how far inside its canvas its content is, by its borders and its paddings, from the last layout */
+bool JSDisplayNode::JSGetter_insets(v8::Isolate *cx, JSRval vp)
+{
+    const Graphics::CanvasHandler *canvas = m_Node.canvas();
+    const auto insets = canvas ? canvas->getInsets() : Graphics::CanvasHandler::Insets{};
+    std::vector<v8::Local<v8::Value>> sides;
+
+    for (float side : { insets.top, insets.right, insets.bottom, insets.left }) {
+        sides.push_back(v8::Number::New(cx, std::isfinite(side) ? side : 0));
+    }
+
+    vp.set(JSUtils::NewArray(cx, sides));
+
+    return true;
+}
+
+bool JSDisplayNode::JSGetter_told(v8::Isolate *cx, JSRval vp)
+{
+    vp.setUndefined();
+
+    return true;
+}
+
+/* takeChanged() gives it when it has another style, as a node that was given a canvas */
+bool JSDisplayNode::JSSetter_told(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    m_Node.setTold(JSUtils::ToBoolean(cx, vp));
 
     return true;
 }
@@ -727,14 +849,6 @@ bool JSDisplayNode::JSGetter_styleSerial(v8::Isolate *cx, JSRval vp)
 bool JSDisplayNode::JSGetter_itemOf(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_Node.itemOf());
-
-    return true;
-}
-
-/* True when the style of the element has something the tree doesn't do : the layers of a background, scrolling */
-bool JSDisplayNode::JSGetter_needsScript(v8::Isolate *cx, JSRval vp)
-{
-    vp.setBoolean(m_Node.style() && m_Node.style()->script);
 
     return true;
 }
@@ -991,6 +1105,9 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, querySelectorAll, 1),
         CLASSMAPPER_FN(JSDisplayNode, setCanvas, 1),
         CLASSMAPPER_FN(JSDisplayNode, setIntrinsicSize, 0),
+        CLASSMAPPER_FN(JSDisplayNode, paintBox, 1),
+        CLASSMAPPER_FN(JSDisplayNode, paintContent, 2),
+        CLASSMAPPER_FN(JSDisplayNode, paintBackground, 3),
         CLASSMAPPER_FN(JSDisplayNode, placeAtom, 0),
         CLASSMAPPER_FN(JSDisplayNode, scrollTo, 2),
         CLASSMAPPER_FN(JSDisplayNode, scrollIntoView, 0),
@@ -1017,7 +1134,9 @@ JSPropertySpec *JSDisplayNode::ListProperties()
         CLASSMAPPER_PROP_G(JSDisplayNode, isStyled),
         CLASSMAPPER_PROP_G(JSDisplayNode, styleSerial),
         CLASSMAPPER_PROP_G(JSDisplayNode, itemOf),
-        CLASSMAPPER_PROP_G(JSDisplayNode, needsScript),
+        CLASSMAPPER_PROP_G(JSDisplayNode, insets),
+        CLASSMAPPER_PROP_G(JSDisplayNode, hasBackground),
+        CLASSMAPPER_PROP_GS(JSDisplayNode, told),
         CLASSMAPPER_PROP_GS(JSDisplayNode, id),
         CLASSMAPPER_PROP_GS(JSDisplayNode, className),
         CLASSMAPPER_PROP_GS(JSDisplayNode, namespace),
@@ -1401,12 +1520,51 @@ static bool NodeList(v8::Isolate *cx, JSCallArgs &args, const std::vector<Displa
 }
 
 /*
-    takeChanged() : the elements whose box isn't all the tree's (a canvas of their own, or a style that
-    asks for one : needsScript) and whose style, or what they are in their parent, changed since the last call
+    takeChanged() : the elements whose box isn't all the tree's (a canvas of their own, or |told|) and whose style, or what they are in their parent, changed since the last call
 */
 bool JSDisplayTree::JS_takeChanged(v8::Isolate *cx, JSCallArgs &args)
 {
     return NodeList(cx, args, m_Tree->takeChanged());
+}
+
+/* takePictures() : the url() of the backgrounds nothing had before the last call, as they are written */
+bool JSDisplayTree::JS_takePictures(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::vector<v8::Local<v8::Value>> urls;
+
+    for (const std::string &url : m_Tree->takePictures()) {
+        v8::Local<v8::String> str = JSUtils::NewStringWithEncoding(cx, url.data(), url.size(), "utf8");
+
+        if (str.IsEmpty()) {
+            return false;
+        }
+
+        urls.push_back(str);
+    }
+
+    args.rval().set(JSUtils::NewArray(cx, urls));
+
+    return true;
+}
+
+/* setPicture(url, image) : one of these, loaded. The boxes that have it are painted again. */
+bool JSDisplayTree::JS_setPicture(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::string url;
+
+    if (!ToUtf8(cx, args.get(0), &url)) {
+        return false;
+    }
+
+    std::shared_ptr<Graphics::BoxImage> image = ToBoxImage(cx, args.get(1));
+
+    if (!image) {
+        return false;
+    }
+
+    m_Tree->setPicture(url, std::move(image));
+
+    return true;
 }
 
 /* takeScrolled() : the nodes that were scrolled since the last call, by the wheel, their bar or a script */
@@ -1492,6 +1650,8 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, flush, 0),
         CLASSMAPPER_FN(JSDisplayTree, nodeAt, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeChanged, 0),
+        CLASSMAPPER_FN(JSDisplayTree, takePictures, 0),
+        CLASSMAPPER_FN(JSDisplayTree, setPicture, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeScrolled, 0),
         CLASSMAPPER_FN(JSDisplayTree, scrollBarEvent, 1),
         CLASSMAPPER_FN(JSDisplayTree, scrollBarOf, 1),

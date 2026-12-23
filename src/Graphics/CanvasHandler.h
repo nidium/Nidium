@@ -551,6 +551,11 @@ public:
     */
     bool setBox(std::shared_ptr<const BoxStyle> style, std::shared_ptr<Paragraph> text,
                 std::shared_ptr<const BoxContent> content = nullptr);
+    /*
+        For a canvas somebody else paints, which is the box of an element : the room around it this style
+        draws in, and what is behind it (BoxStyle::effect), in its corners. Null : none anymore.
+    */
+    void wearBox(std::shared_ptr<const BoxStyle> style);
 
     /*
         What is drawn behind the canvas, whatever its context is (none included) : the window under it
@@ -929,7 +934,10 @@ private:
     bool m_NeedPaint = true;
     std::shared_ptr<Paragraph> m_Measure;
     /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
+    const BoxStyle *boxStyle() const;
     std::unique_ptr<BoxContext> m_Box;
+    /* See wearBox() */
+    std::shared_ptr<const BoxStyle> m_Worn;
     std::shared_ptr<BackgroundEffect> m_BackgroundEffect;
     BackgroundEffect::Backdrop m_Backdrop;
     DisplayTree *m_DisplayTree = nullptr;

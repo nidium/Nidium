@@ -83,8 +83,8 @@ count isn't a goal). Ask before adding what no target application uses.
   where they are (`before`), with the file reader of `standard.js` as their importer (`hooks.read`: only the
   files of the application). `element.style` keeps declarations as written; a property that isn't declared
   under its name (`style.marginTop` after `margin: 1px`) is asked to `DisplayTree.declared()`, and so is the
-  `font` of a 2D context (`fontOf()` in `html.js`). What `paint.js` and `display.js` read of computed values
-  (lists, functions, `rgb()`) is a few functions at the top of `paint.js` (`values`): they are given colors
+  `font` of a 2D context (`fontOf()` in `html.js`). What `display.js` reads of computed values
+  (lists, `rgb()`) is in `values.js`: it's given colors
   as they are painted (`computed(name, pseudo, true)`), never another color space.
   The states (`:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled`...) are told to the
   nodes by `display.js` (`states()`, `setState()`): whatever makes an element focused, hovered or checked

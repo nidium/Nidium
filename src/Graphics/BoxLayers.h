@@ -48,19 +48,31 @@ struct BoxImage
 {
     sk_sp<SkImage> image;
     sk_sp<SkPicture> picture;
+    /* The pixels of a unit of it : the ones of a canvas, 1 for an image */
+    float ratio = 1;
 
     float width() const
     {
-        return image ? image->width() : 0;
+        return image ? image->width() / ratio : 0;
     }
 
     float height() const
     {
-        return image ? image->height() : 0;
+        return image ? image->height() / ratio : 0;
     }
 
     /* The part |src| of it in |dst| */
     void draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) const;
+};
+
+/*
+    A picture of a background (url()), as its style names it. Who has the tree loads it
+    (DisplayTree::takePictures()) : nothing is painted until it's there.
+*/
+struct BoxPicture
+{
+    std::string url;
+    std::shared_ptr<const BoxImage> image;
 };
 
 /* The bar of a box that scrolls, in a canvas along its side */
@@ -107,13 +119,14 @@ struct BoxContent
     void paint(SkiaContext *skia, float width, float height, const float insets[4]) const;
 };
 
-/* A layer of background-image : a gradient. The pictures (url()) aren't painted by a box. */
+/* A layer of background-image : a gradient or a picture */
 struct BoxLayer
 {
     enum Kind : uint8_t
     {
         kLinear,
-        kRadial
+        kRadial,
+        kPicture
     };
 
     enum Extent : uint8_t
@@ -152,17 +165,20 @@ struct BoxLayer
     BoxPosition center;
     /* }}} */
 
-    /* A gradient is as big as where it's put : "cover" and "contain" are "auto" */
+    /* The same object for all the layers of a tree with this URL, once the tree has seen its style */
+    mutable std::shared_ptr<BoxPicture> picture;
+
     BoxLength width, height;
     bool autoWidth = true, autoHeight = true;
+    /* A gradient is as big as where it's put : they are "auto" for it */
+    bool cover = false, contain = false;
     BoxPosition position;
     bool repeatX = true, repeatY = true;
     Area origin = kPaddingBox, clip = kBorderBox;
 
     /*
         The layers of a style, the first one above the others, from its computed values (the ones of
-        background-image, color, and the lists of the others). The
-        pictures are left out.
+        background-image, color, and the lists of the others)
     */
     static void Parse(const std::string &images, const std::string &current, const std::string &sizes,
                       const std::string &positionsX, const std::string &positionsY, const std::string &repeats,
@@ -180,6 +196,7 @@ private:
     bool parseRadial(const std::vector<std::string> &args, const std::string &current);
     bool parseStops(const std::vector<std::string> &args, size_t from, const std::string &current);
     sk_sp<SkShader> shader(float width, float height) const;
+    SkSize tileIn(const SkRect &area) const;
 
     /* The shader of the last tile it was painted in : the boxes that look the same often have the same size */
     mutable sk_sp<SkShader> m_Shader;

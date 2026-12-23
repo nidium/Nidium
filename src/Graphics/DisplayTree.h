@@ -12,6 +12,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <yoga/Yoga.h>
@@ -48,6 +49,7 @@ class CanvasHandler;
 class DisplayNode;
 class DisplayTree;
 struct BoxStyle;
+class SkiaContext;
 struct DisplayRun;
 struct DisplayPen;
 
@@ -150,14 +152,6 @@ struct DisplayStyle
     float opacity = 1;
     /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
     int8_t drag = -1;
-    /*
-        Something of its box isn't done by the tree : the pictures of its background are painted by who made the nodes, in a canvas given to its node (DisplayNode::setCanvas()), and so
-        are the bar and the events of what scrolls
-    */
-    bool script = false;
-    /* The layers of its background have pictures */
-    bool pictures = false;
-
     /* The style of its Yoga node for each Item (none : the one of kInBlock) */
     std::shared_ptr<const DisplayLayouts> layouts;
 
@@ -347,6 +341,20 @@ public:
     /* Null : the tree makes its box again. The canvas isn't owned : it has to tell when it goes (canvasIsGone()). */
     void setCanvas(CanvasHandler *canvas);
     void canvasIsGone();
+
+    /* {{{ For who paints this canvas : what its style paints of the box, then an image where object-fit puts it */
+    void paintBox(SkiaContext *skia) const;
+    void paintContent(SkiaContext *skia, std::shared_ptr<const BoxImage> image) const;
+    /* Its background alone, in a rectangle of this size at the origin : the window has the one of the root element */
+    void paintBackground(SkiaContext *skia, float width, float height) const;
+    bool hasBackground() const;
+    /* }}} */
+
+    /* Its style is told as the one of a foreign box is (DisplayTree::takeChanged()) */
+    void setTold(bool told)
+    {
+        m_Told = told;
+    }
 
     /*
         The size of what a replaced element shows (an image, a control), for the sides its style doesn't
@@ -544,6 +552,8 @@ private:
     /* }}} */
     /* Its canvas is one it was given, and isn't its to delete */
     bool m_Foreign = false;
+    bool m_Told = false;
+    std::shared_ptr<const BoxStyle> boxStyle() const;
     /* In the list of what changed of its tree */
     bool m_Reported = false;
     bool m_HasIntrinsic = false, m_KeepsRatio = false;
@@ -665,10 +675,19 @@ public:
     /* }}} */
 
     /*
-        The elements whose box is the business of who made them (DisplayStyle::script, or a canvas of their
-        own) and whose style, or what they are in their parent, changed since the last call
+        The elements whose box is the business of who made them (a canvas of their own, or
+        DisplayNode::setTold()) and whose style, or what they are in their parent, changed since the last call
     */
     std::vector<DisplayNode *> takeChanged();
+
+    /* The pictures of the backgrounds that no style had yet, as they are named : who has the tree loads them */
+    std::vector<std::string> takePictures()
+    {
+        return std::exchange(m_Asked, {});
+    }
+
+    /* The boxes that have it are painted again */
+    void setPicture(const std::string &url, std::shared_ptr<const BoxImage> image);
 
     /* The boxes that were scrolled since the last call, the root of the tree included */
     std::vector<DisplayNode *> takeScrolled();
@@ -846,6 +865,11 @@ private:
     void detached(DisplayNode *box);
     void report(DisplayNode *box);
     std::vector<DisplayNode *> m_Changed;
+
+    /* The pictures the styles have, by their URL */
+    void pictures(const DisplayStyle &style);
+    std::unordered_map<std::string, std::weak_ptr<BoxPicture>> m_Pictures;
+    std::vector<std::string> m_Asked;
 
     struct Styler;
 

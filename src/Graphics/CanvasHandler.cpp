@@ -1565,6 +1565,28 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
     return true;
 }
 
+void CanvasHandler::wearBox(std::shared_ptr<const BoxStyle> style)
+{
+    if (style == m_Worn) {
+        return;
+    }
+
+    this->spilled();
+    m_Worn = std::move(style);
+
+    if (!this->getBackgroundEffect()) {
+        m_Backdrop = BackgroundEffect::Backdrop();
+    }
+
+    this->setPropCoating(m_Worn ? m_Worn->reach() : 0);
+    this->invalidate();
+}
+
+const BoxStyle *CanvasHandler::boxStyle() const
+{
+    return m_Box ? m_Box->style() : m_Worn.get();
+}
+
 void CanvasHandler::setBackgroundEffect(std::shared_ptr<BackgroundEffect> effect)
 {
     m_BackgroundEffect = std::move(effect);
@@ -1581,14 +1603,16 @@ const BackgroundEffect *CanvasHandler::getBackgroundEffect() const
         return m_BackgroundEffect.get();
     }
 
-    return m_Box && m_Box->style() ? m_Box->style()->effect.get() : nullptr;
+    const BoxStyle *style = this->boxStyle();
+
+    return style ? style->effect.get() : nullptr;
 }
 
 double CanvasHandler::getBackgroundRadius() const
 {
     const BackgroundEffect *effect = this->getBackgroundEffect();
     const double width = this->getComputedWidth(), height = this->getComputedHeight();
-    const BoxStyle *style = m_Box ? m_Box->style() : nullptr;
+    const BoxStyle *style = this->boxStyle();
     const double own = !style ? 0 : style->radiusPercent ? style->radius / 100 * std::min(width, height) : style->radius;
 
     return effect ? effect->cornersOf(width, height, own) : 0;
