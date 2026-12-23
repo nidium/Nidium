@@ -4,8 +4,47 @@ title: Animation
 
 # Animation
 
-`Animate()` moves, resizes and fades canvases, and animates the numbers of your own objects. You write the end
-state, and nidium computes every frame until it's reached. It works with or without the DOM.
+An interface feels better when things move to their new place instead of jumping there. With `Animate()`, you don't
+compute the steps in between. You write a function that sets the final values, as you would without an animation, and
+nidium takes care of the frames:
+
+```js
+// Jumps
+panel.left = 200;
+
+// Slides there in 300 ms
+Animate(300, () => { panel.left = 200; });
+```
+
+This way of writing animations is inspired by the animation blocks of UIKit, on iOS, and by
+[tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
+
+`Animate()` calls your function once, immediately, and records each value it sets: where it starts and where it ends.
+Then, at every frame, nidium computes the value for the current time and displays it. There are two cases, depending on
+what you animate:
+
+| | Canvases | Everything else |
+|---|---|---|
+| For example | `panel.left`, `panel.opacity` | `player.x`, the `style` of an element |
+| How to write it | use the canvas directly | pass the object after the function, and use the argument |
+| Which properties | the position, the sizes, the margins, the opacity, the scroll ([list](../../api/animate.md)) | any number, or a text such as `"10px"` |
+| At each frame | nidium moves the canvas, no JavaScript runs | nidium changes the property of your object |
+| The value you read | the final one, immediately | the current one, which changes at each frame |
+
+The `Canvas` class belongs to nidium, so its properties know when they are set inside an animation. Setting a property of
+your own object doesn't run any code of nidium, so `Animate()` can't see it. That's why you pass the object: your function
+receives a [`Proxy`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy) of it, which
+records the changes.
+
+```js
+// A canvas: nothing to pass
+Animate(300, () => { panel.left = 200; });
+
+// Your own object: pass it, and use the argument
+Animate(300, (p) => { p.x = 200; }, player);
+```
+
+You can mix both in the same function. `Animate()` works with or without the DOM.
 
 - [Quick example](#quick-example)
 - [The values you read](#the-values-you-read)
@@ -40,8 +79,8 @@ Animate(300, Animate.ease.outCubic, () => {
 });
 ```
 
-The panel slides in for 300 milliseconds. The function runs only once, immediately: it tells nidium where things end up.
-Every canvas it changes is animated, including in the functions it calls, so you can reuse the code you already have:
+The panel slides in for 300 milliseconds. Every canvas the function changes is animated, including in the functions it
+calls, so you can reuse the code you already have:
 
 ```js
 Animate(300, () => showDetails(contact));
@@ -49,9 +88,6 @@ Animate(300, () => showDetails(contact));
 
 You can animate the position (`left`, `top`, `right`, `bottom`), the sizes with their minimum and maximum, the margins,
 the paddings, the gaps, `opacity`, `scrollLeft` and `scrollTop`. The other properties change immediately.
-
-This way of writing animations is inspired by the animation blocks of UIKit, on iOS, and by
-[tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
 
 ## The values you read
 
@@ -169,8 +205,8 @@ Animate(500, Animate.ease.outBounce, (b) => {
 }, ball);
 ```
 
-Use the arguments (`b`), not the original object: nidium only sees the changes made through them. The real `ball` changes at every
-frame, before the `requestAnimationFrame()` callbacks, so a drawing loop reads the right values.
+Use the argument (`b`), not the original object: a change made to `ball` directly isn't animated. Only the object itself is
+watched, so to animate `player.position.x`, pass `player.position`. The real `ball` changes at every frame, before the `requestAnimationFrame()` callbacks, so a drawing loop reads the right values.
 
 For a single number, `Animate.value()` calls a function at every frame:
 
