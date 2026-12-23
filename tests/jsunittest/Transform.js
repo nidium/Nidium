@@ -347,4 +347,222 @@ test("with an effect behind it, and a shader", async (root) => {
     assertColor(at(130, 50), BLACK, "a half turn : the right too");
 });
 
+// {{{ With everything else a canvas can be, have, or be in
+/* Red on the left, green on the right (blue at the top left corner of a WebGL one) */
+function halves(canvas, ctx, width, height) {
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, width / 2, height);
+    ctx.fillStyle = "#00ff00";
+    ctx.fillRect(width / 2, 0, width / 2, height);
+}
+
+function glHalves(gl, width, height) {
+    gl.enable(gl.SCISSOR_TEST);
+
+    for (const [x, color] of [[0, [1, 0, 0, 1]], [width / 2, [0, 1, 0, 1]]]) {
+        gl.scissor(x, 0, width / 2, height);
+        gl.clearColor(...color);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+
+    gl.disable(gl.SCISSOR_TEST);
+}
+
+test("of a WebGL canvas, in what clips it", async (root) => {
+    const make = (parent, left, top) => {
+        const canvas = put(parent, left, top, 80, 20), gl = canvas.getContext("webgl", { preserveDrawingBuffer: true });
+
+        glHalves(gl, 80 * RATIO, 20 * RATIO);
+
+        return canvas;
+    };
+    const turned = make(root, 10, 50), view = put(root, 150, 20, 60, 60), clipped = make(view, -10, 20),
+          faded = make(root, 250, 20);
+
+    turned.rotation = 90;
+    view.overflow = false;
+    view.scale = 2;
+    faded.opacity = 0.5;
+    faded.translateY = 50;
+
+    let at = await readScreen();
+
+    assertColor(at(50, 25), RED, "turned, its left is at the top");
+    assertColor(at(50, 95), GREEN, "turned, its right is at the bottom");
+    assertColor(at(15, 60), WHITE, "turned, where it was");
+    /* The view is from 120 to 240 and -10 to 110, its content from 30 to 70 */
+    assertColor(at(125, 50), RED, "in a view that is larger");
+    assertColor(at(235, 50), GREEN, "in a view that is larger");
+    assertColor(at(245, 50), WHITE, "out of the view");
+    assertColor(at(180, 75), WHITE, "under it");
+    assertColor(at(260, 80), [255, 127, 127, 255], "translucent", 4);
+    assertColor(at(260, 30), WHITE, "where the translucent one was");
+    turned.rotation = 0;
+    at = await readScreen();
+    assertColor(at(15, 60), RED, "turned back");
+    assertColor(at(50, 25), WHITE, "nothing is left of it turned");
+});
+
+if (__nidium__.gpu) {
+    test("of a WebGPU canvas", async (root) => {
+        const canvas = put(root, 10, 50, 80, 20), context = canvas.getContext("webgpu");
+        const device = await (await __nidium__.gpu.requestAdapter()).requestDevice(), encoder = device.createCommandEncoder();
+
+        context.configure({ device, format: __nidium__.gpu.getPreferredCanvasFormat() });
+        encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: "clear",
+                                                       storeOp: "store", clearValue: { r: 1, g: 0, b: 0, a: 1 } }] }).end();
+        device.queue.submit([encoder.finish()]);
+        canvas.rotation = 90;
+
+        const at = await readScreen();
+
+        assertColor(at(50, 25), RED, "its top");
+        assertColor(at(50, 95), RED, "its bottom");
+        assertColor(at(15, 60), WHITE, "where it was");
+    });
+}
+
+test("of a surface with its own size, and with a coating", async (root) => {
+    const canvas = put(root, 20, 50, 80, 20);
+
+    canvas.setSurfaceSize(8, 2);
+    halves(canvas, canvas.getContext("2d"), 8, 2);
+    canvas.rotation = 90;
+
+    /* What is drawn around the canvas follows it */
+    const coated = put(root, 200, 50, 80, 20), ctx = coated.getContext("2d", { record: true });
+
+    coated.coating = 10;
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, 80, 20);
+    ctx.fillStyle = "#0000ff";
+    ctx.fillRect(-10, 0, 10, 20);
+    coated.rotation = 90;
+
+    const at = await readScreen();
+
+    assertColor(at(60, 25), RED, "stretched, its left");
+    assertColor(at(60, 95), GREEN, "stretched, its right");
+    assertColor(at(25, 60), WHITE, "stretched, where it was");
+    assertColor(at(240, 15), BLUE, "around it, on its left");
+    assertColor(at(240, 25), RED, "the canvas");
+    assertColor(at(240, 105), WHITE, "nothing on its right");
+});
+
+test("of what scrolls, and in it", async (root) => {
+    const view = put(root, 50, 50, 100, 100, "#0000ff");
+    const tile = put(view, 0, 0, 100, 100, "#ff0000"), next = put(view, 0, 100, 100, 100, "#00ff00");
+
+    view.overflow = false;
+    view.scrollable = true;
+    view.rotation = 180;
+    await readScreen();
+    view.scrollTop = 50;
+
+    let at = await readScreen();
+
+    /* Upside down : what comes from the bottom comes from the top */
+    assertColor(at(100, 60), GREEN, "scrolled");
+    assertColor(at(100, 140), RED, "scrolled");
+    assertColor(at(100, 45), WHITE, "out of it");
+    view.rotation = 0;
+    next.translateX = 50;
+    at = await readScreen();
+    assertColor(at(70, 140), BLUE, "one of its canvases moved");
+    assertColor(at(140, 140), GREEN, "one of its canvases moved");
+    assertColor(at(155, 140), WHITE, "and clipped");
+    next.translateX = 0;
+    view.rotation = 180;
+    await frame(); await frame();
+
+    const before = view.scrollTop;
+
+    window.scrollWheel(100, 60, 0, -20);
+    await frame(); await frame(); await frame();
+    Assert(view.scrollTop !== before, "the wheel finds it");
+});
+
+test("an effect in what is turned, and over it", async (root) => {
+    put(root, 0, 0, 200, 100, "#000000");
+
+    const group = put(root, 50, 50, 100, 100), glass = put(group, 0, 0, 100, 50);
+
+    glass.backgroundEffect = new BackgroundEffect({ filter: "invert(1)" });
+    /* Its glass is on the right : from 100 to 150, half over the black */
+    group.rotation = 90;
+
+    let at = await readScreen();
+
+    assertColor(at(125, 75), WHITE, "inverted black");
+    assertColor(at(125, 125), BLACK, "inverted white");
+    assertColor(at(75, 75), BLACK, "next to it");
+
+    /* What moves under it with a transform only */
+    const under = put(root, 300, 200, 20, 20, "#ff0000");
+
+    root.insertBefore(under, group);
+    await readScreen();
+    under.translateX = -185;
+    under.translateY = -85;
+    at = await readScreen();
+    assertColor(at(125, 125), [0, 255, 255, 255], "what came under it");
+    under.scale = 0;
+    at = await readScreen();
+    assertColor(at(125, 125), BLACK, "and went");
+});
+
+test("while the canvas changes", async (root) => {
+    const canvas = put(root, 100, 100, 40, 40, "#ff0000"), other = put(root, 100, 100, 40, 40, "#0000ff");
+
+    canvas.scale = 2;
+    canvas.setLayout({ position: "absolute", left: 100, top: 100, width: 80, height: 40 });
+
+    let at = await readScreen();
+
+    /* From its new middle, 140 */
+    assertColor(at(65, 120), RED, "a new size");
+    assertColor(at(215, 120), RED, "a new size");
+    assertColor(at(225, 120), WHITE, "a new size");
+    assertColor(at(120, 120), BLUE, "the order is the same");
+    canvas.bringToFront();
+    at = await readScreen();
+    assertColor(at(120, 120), RED, "in front");
+    canvas.hide();
+    at = await readScreen();
+    assertColor(at(65, 120), WHITE, "hidden");
+    canvas.show();
+    canvas.removeFromParent();
+    other.add(canvas);
+    other.translateX = 100;
+    at = await readScreen();
+    /* 100 from its new parent, 100 with it */
+    assertColor(at(270, 220), RED, "in another one that is moved");
+    assertColor(at(110, 110), WHITE, "nothing is left");
+    Assert.equal(canvas.scaleX, 2, "it keeps it");
+});
+
+test("dragged, and a window without a title bar", async (root) => {
+    const canvas = put(root, 50, 50, 40, 40, "#ff0000"), got = [];
+
+    for (const type of ["dragstart", "drag", "dragend"]) {
+        canvas.addEventListener(type, (ev) => got.push(`${type} ${ev.layerX} ${ev.layerY}`));
+    }
+
+    canvas.windowDrag = true;
+    canvas.scale = 2;
+    canvas.translateX = 100;
+    await readScreen();
+    Assert.equal(window.dragsWindowAt(200, 40), true, "the window is dragged from where it shows");
+    Assert.equal(window.dragsWindowAt(60, 60), false, "not from where it was");
+    window.touch("start", 1, 170, 70);
+    await frame(); await frame();
+    window.touch("move", 1, 180, 80);
+    await frame(); await frame();
+    window.touch("end", 1, 180, 80);
+    await frame(); await frame();
+    /* 10 points of the window are 5 of its own */
+    Assert.equal(got.join(), "dragstart 25 25,dragend 25 25", "in the canvas");
+});
+// }}}
+
 })();
