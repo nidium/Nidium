@@ -104,7 +104,8 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     (native): what is between the round shape of the box and the one of what is inside, each side with its
     color up to the diagonals of its corners (so borders of a box without size draw a triangle). Only
     `solid` : the other styles (`dashed`, `dotted`, `double`...) are drawn as it.
-  - Images (`dom/images.js`): each URL is loaded once with the `Image` of nidium and shared by what uses it;
+  - Images (`dom/images.js`): each URL is loaded once with the `Image` of nidium and shared by what uses it,
+    which is what keeps it (the cache has a `WeakRef`, and the last 100 asked, for what leaves a page and comes back);
     a box that waits for one is painted again when it comes. `<img>` is a leaf box that has the size of its
     image, or the one its `width`/`height` attributes give (one of them alone, or one CSS size alone, keeps
     the proportions through `aspectRatio`), drawn where `object-fit` and `object-position` put it. It has

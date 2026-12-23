@@ -696,6 +696,9 @@ const s_Signal = Symbol("signal");
 
 let g_Constructing = false;
 
+/* What a signal that lives long has of the ones that followed it goes with them */
+const g_Dependents = new FinalizationRegistry(({ source, ref }) => source.deref()?.[s_Dependents].delete(ref));
+
 function createSignal() {
     g_Constructing = true;
 
@@ -857,10 +860,9 @@ class AbortSignal extends EventTarget {
         const ref = new WeakRef(result);
 
         for (const source of sources) {
-            if (!source[s_Dependents]) {
-                source[s_Dependents] = new Set();
-            }
+            source[s_Dependents] ??= new Set();
             source[s_Dependents].add(ref);
+            g_Dependents.register(result, { source: new WeakRef(source), ref });
         }
 
         return result;

@@ -397,22 +397,14 @@ class Request {
         }
 
         /* The signal of a request follows the one it was given, as a browser's does */
-        const controller = new AbortController();
         const given = init.signal !== undefined ? init.signal : from !== null ? from.signal : null;
 
-        if (given !== null && given !== undefined) {
-            if (!(given instanceof AbortSignal)) {
-                throw new TypeError("Request constructor: signal isn't an AbortSignal");
-            }
-
-            if (given.aborted) {
-                controller.abort(given.reason);
-            } else {
-                given.addEventListener("abort", () => controller.abort(given.reason), { once: true });
-            }
+        if (given !== null && given !== undefined && !(given instanceof AbortSignal)) {
+            throw new TypeError("Request constructor: signal isn't an AbortSignal");
         }
 
-        state.signal = controller.signal;
+        /* any() only keeps a weak reference : the same signal may be given to every request */
+        state.signal = given ? AbortSignal.any([given]) : new AbortController().signal;
         state.headers = headers;
 
         this[s_State] = state;

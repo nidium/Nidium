@@ -1871,10 +1871,6 @@ class Display {
             source += ">" + markup.serializeChildren(box.node) + "</svg>";
 
             box.vector = { color, picture: images.get("data:image/svg+xml," + encodeURIComponent(source), () => this.repaint(box)) };
-            images.hold(box.vector.picture);
-            /* What it was isn't kept for it : one that is animated is another picture at each frame */
-            images.release(box.picture);
-            box.picture = box.vector.picture;
         }
 
         const picture = box.vector.picture;

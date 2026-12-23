@@ -321,3 +321,34 @@ Tests.registerAsync("AbortSignal.any() lives as long as it has a listener", func
         next();
     }, 5);
 }, 10000);
+
+Tests.registerAsync("Request with a signal that outlives it", function(next) {
+    const controller = new AbortController(), refs = [];
+
+    (function() {
+        for (let i = 0; i < 50; i++) {
+            refs.push(new WeakRef(new Request("http://example.org/", { signal: controller.signal }).signal));
+        }
+    })();
+
+    const followed = new Request("http://example.org/", { signal: controller.signal });
+    const start = Date.now(), timer = setInterval(function() {
+        let hold = [];
+
+        for (let i = 0; i < 200000; i++) {
+            hold.push({ i, a: [i] });
+        }
+
+        if (refs.some((ref) => ref.deref() !== undefined) && Date.now() - start < 8000) {
+            return;
+        }
+
+        clearInterval(timer);
+        Assert.strictEqual(refs.filter((ref) => ref.deref() !== undefined).length, 0, "signals of requests nobody has");
+
+        controller.abort("enough");
+        Assert.strictEqual(followed.signal.aborted, true);
+        Assert.strictEqual(followed.signal.reason, "enough");
+        next();
+    }, 20);
+}, 10000);

@@ -6,7 +6,8 @@
 
 /*
     The images of a document (<img>, background-image) : each URL is loaded
-    once, with the Image class of nidium, and kept while something uses it.
+    once, with the Image class of nidium, and kept while something uses it (and
+    the last ones a while longer : what leaves a page often comes back).
     One that failed isn't kept : what asks for it again loads it again.
 */
 
@@ -15,8 +16,26 @@ const NativeImage = typeof Image == "function" ? Image : null;
 
 const LOADING = 0, READY = 1, FAILED = 2;
 
-/* url => { url, state, image, width, height, waiting } */
+/* url => { url, state, image, width, height, waiting } while it loads, then a WeakRef to it : its users have it */
 const cache = new Map();
+const forgotten = new FinalizationRegistry(({ url, ref }) => {
+    if (cache.get(url) === ref) {
+        cache.delete(url);
+    }
+});
+
+/* The last ones that were asked, the oldest first */
+const RECENT = 100;
+const recent = new Set();
+
+function keep(entry) {
+    recent.delete(entry);
+    recent.add(entry);
+
+    if (recent.size > RECENT) {
+        recent.delete(recent.values().next().value);
+    }
+}
 
 /*
     The image at |url| (absolute) : an entry whose |state| tells where it is.
@@ -24,7 +43,8 @@ const cache = new Map();
     already is.
 */
 function get(url, changed = null) {
-    let entry = cache.get(url);
+    const known = cache.get(url);
+    let entry = known instanceof WeakRef ? known.deref() : known;
 
     if (entry === undefined) {
         entry = { url, state: LOADING, image: null, width: 0, height: 0, waiting: [] };
@@ -47,12 +67,18 @@ function get(url, changed = null) {
                 */
                 if (state === FAILED && cache.get(url) === entry) {
                     cache.delete(url);
+                    recent.delete(entry);
                 }
 
                 if (state === READY) {
                     entry.image = image;
                     entry.width = image.width;
                     entry.height = image.height;
+
+                    const ref = new WeakRef(entry);
+
+                    cache.set(url, ref);
+                    forgotten.register(entry, { url, ref });
                 }
 
                 for (const callback of waiting) {
@@ -76,24 +102,16 @@ function get(url, changed = null) {
         }
     }
 
+    /* What an <svg> draws is a data: URL, which is another one each time it changes */
+    if (entry.state !== FAILED && !/^data:/i.test(url)) {
+        keep(entry);
+    }
+
     if (changed !== null && entry.state === LOADING) {
         entry.waiting.push(changed);
     }
 
     return entry;
-}
-
-/* A picture made for a few elements (what an <svg> draws) : it's forgotten once the last one that held it lets go */
-function hold(entry) {
-    entry.uses = (entry.uses || 0) + 1;
-
-    return entry;
-}
-
-function release(entry) {
-    if (entry && --entry.uses === 0 && cache.get(entry.url) === entry) {
-        cache.delete(entry.url);
-    }
 }
 
 /*
@@ -124,4 +142,4 @@ function dataBytes(url) {
 
 const available = NativeImage !== null;
 
-export { get, hold, release, available, LOADING, READY, FAILED };
+export { get, available, LOADING, READY, FAILED };
