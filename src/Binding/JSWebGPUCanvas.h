@@ -45,7 +45,7 @@ public:
 
     // {{{ CanvasContext
     void translate(double x, double y) override {}
-    void setSize(float width, float height, bool redraw = true) override;
+    void setSize(float width, float height) override;
     /* Tells V8 what its textures take (CanvasContext::setPixelBytes()) */
     void countPixels();
     void setScale(double x, double y, double px = 1, double py = 1) override {}

@@ -114,12 +114,7 @@ void JSCanvas::JS_setScale(double x, double y)
 // {{{ setLayout()
 namespace {
 
-/* A length of CSS : a number of pixels, "50%", "auto", or nothing */
-struct LayoutLength
-{
-    enum Kind { kUndefined, kPoints, kPercent, kAuto } kind = kUndefined;
-    float value = 0;
-};
+using LayoutLength = Graphics::YogaLength;
 
 bool ToLayoutLength(v8::Isolate *cx, v8::Local<v8::Value> val, LayoutLength *out);
 
@@ -205,21 +200,6 @@ bool ReadLayoutNumber(v8::Isolate *cx, v8::Local<v8::Object> style, const char *
     *out = val->IsNumber() && !std::isnan(val.As<v8::Number>()->Value()) ? static_cast<float>(val.As<v8::Number>()->Value()) : fallback;
 
     return true;
-}
-
-YGAlign LayoutAlign(const std::string &value, YGAlign fallback)
-{
-    if (value == "flex-start" || value == "start") return YGAlignFlexStart;
-    if (value == "flex-end" || value == "end") return YGAlignFlexEnd;
-    if (value == "center") return YGAlignCenter;
-    if (value == "stretch") return YGAlignStretch;
-    if (value == "baseline") return YGAlignBaseline;
-    if (value == "space-between") return YGAlignSpaceBetween;
-    if (value == "space-around") return YGAlignSpaceAround;
-    if (value == "space-evenly") return YGAlignSpaceEvenly;
-    if (value == "auto") return YGAlignAuto;
-
-    return fallback;
 }
 
 } // namespace
@@ -397,51 +377,14 @@ void JSCanvas::JS_setLayoutLength(v8::Isolate *cx, int32_t which, v8::Local<v8::
         return;
     }
 
-    const bool points = length.kind == LayoutLength::kPoints, percent = length.kind == LayoutLength::kPercent;
-
     switch (which) {
-        case 0: case 1: case 2: case 3:
-            if (points) {
-                YGNodeStyleSetPosition(node, edges[which], length.value);
-            } else if (percent) {
-                YGNodeStyleSetPositionPercent(node, edges[which], length.value);
-            } else {
-                YGNodeStyleSetPositionAuto(node, edges[which]);
-            }
-            break;
-        case 4:
-            if (points) {
-                YGNodeStyleSetWidth(node, length.value);
-            } else if (percent) {
-                YGNodeStyleSetWidthPercent(node, length.value);
-            } else {
-                YGNodeStyleSetWidthAuto(node);
-            }
-            break;
-        case 5:
-            if (points) {
-                YGNodeStyleSetHeight(node, length.value);
-            } else if (percent) {
-                YGNodeStyleSetHeightPercent(node, length.value);
-            } else {
-                YGNodeStyleSetHeightAuto(node);
-            }
-            break;
-#define LAYOUT_LIMIT(index, setter) \
-        case index: \
-            if (percent) { \
-                setter##Percent(node, length.value); \
-            } else { \
-                setter(node, points ? length.value : YGUndefined); \
-            } \
-            break;
-        LAYOUT_LIMIT(6, YGNodeStyleSetMinWidth)
-        LAYOUT_LIMIT(7, YGNodeStyleSetMinHeight)
-        LAYOUT_LIMIT(8, YGNodeStyleSetMaxWidth)
-        LAYOUT_LIMIT(9, YGNodeStyleSetMaxHeight)
-#undef LAYOUT_LIMIT
-        default:
-            break;
+        case 0: case 1: case 2: case 3: NIDIUM_YOGA_LENGTH_OR_AUTO(node, Position, length, edges[which]); break;
+        case 4: NIDIUM_YOGA_LENGTH_OR_AUTO(node, Width, length); break;
+        case 5: NIDIUM_YOGA_LENGTH_OR_AUTO(node, Height, length); break;
+        case 6: NIDIUM_YOGA_LENGTH(node, MinWidth, length, YGUndefined); break;
+        case 7: NIDIUM_YOGA_LENGTH(node, MinHeight, length, YGUndefined); break;
+        case 8: NIDIUM_YOGA_LENGTH(node, MaxWidth, length, YGUndefined); break;
+        case 9: NIDIUM_YOGA_LENGTH(node, MaxHeight, length, YGUndefined); break;
     }
 }
 
@@ -564,45 +507,37 @@ bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRe
         return false;
     }
 
-    YGNodeStyleSetFlexDirection(node, keyword == "row" ? YGFlexDirectionRow
-                                      : keyword == "row-reverse" ? YGFlexDirectionRowReverse
-                                      : keyword == "column-reverse" ? YGFlexDirectionColumnReverse
-                                      : YGFlexDirectionColumn);
+    YGNodeStyleSetFlexDirection(node, Graphics::YogaFlexDirectionFromString(keyword.c_str()));
 
     if (!ReadLayoutKeyword(cx, style, "flexWrap", &keyword)) {
         return false;
     }
 
-    YGNodeStyleSetFlexWrap(node, keyword == "wrap" ? YGWrapWrap
-                                 : keyword == "wrap-reverse" ? YGWrapWrapReverse : YGWrapNoWrap);
+    YGNodeStyleSetFlexWrap(node, Graphics::YogaWrapFromString(keyword.c_str()));
 
     if (!ReadLayoutKeyword(cx, style, "justifyContent", &keyword)) {
         return false;
     }
 
-    YGNodeStyleSetJustifyContent(node, keyword == "center" ? YGJustifyCenter
-                                       : keyword == "flex-end" || keyword == "end" ? YGJustifyFlexEnd
-                                       : keyword == "space-between" ? YGJustifySpaceBetween
-                                       : keyword == "space-around" ? YGJustifySpaceAround
-                                       : keyword == "space-evenly" ? YGJustifySpaceEvenly : YGJustifyFlexStart);
+    YGNodeStyleSetJustifyContent(node, Graphics::YogaJustifyFromString(keyword.c_str()));
 
     if (!ReadLayoutKeyword(cx, style, "alignItems", &keyword)) {
         return false;
     }
 
-    YGNodeStyleSetAlignItems(node, LayoutAlign(keyword, YGAlignStretch));
+    YGNodeStyleSetAlignItems(node, Graphics::YogaAlignFromString(keyword.c_str(), YGAlignStretch));
 
     if (!ReadLayoutKeyword(cx, style, "alignSelf", &keyword)) {
         return false;
     }
 
-    YGNodeStyleSetAlignSelf(node, LayoutAlign(keyword, YGAlignAuto));
+    YGNodeStyleSetAlignSelf(node, Graphics::YogaAlignFromString(keyword.c_str(), YGAlignAuto));
 
     if (!ReadLayoutKeyword(cx, style, "alignContent", &keyword)) {
         return false;
     }
 
-    YGNodeStyleSetAlignContent(node, LayoutAlign(keyword, YGAlignFlexStart));
+    YGNodeStyleSetAlignContent(node, Graphics::YogaAlignFromString(keyword.c_str(), YGAlignFlexStart));
 
     if (!ReadLayoutNumber(cx, style, "flexGrow", 0, &number)) {
         return false;
@@ -622,85 +557,27 @@ bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRe
 
     YGNodeStyleSetAspectRatio(node, number);
 
-    if (!ReadLayoutLength(cx, style, "flexBasis", &length)) {
-        return false;
-    }
+    /* What has no value is what CSS says of it */
+#define LAYOUT_LENGTH(property, set)                           \
+    if (!ReadLayoutLength(cx, style, property, &length)) {     \
+        return false;                                          \
+    }                                                          \
+    set;
 
-    switch (length.kind) {
-        case LayoutLength::kPoints: YGNodeStyleSetFlexBasis(node, length.value); break;
-        case LayoutLength::kPercent: YGNodeStyleSetFlexBasisPercent(node, length.value); break;
-        default: YGNodeStyleSetFlexBasisAuto(node); break;
-    }
-
-    if (!ReadLayoutLength(cx, style, "width", &length)) {
-        return false;
-    }
-
-    switch (length.kind) {
-        case LayoutLength::kPoints: YGNodeStyleSetWidth(node, length.value); break;
-        case LayoutLength::kPercent: YGNodeStyleSetWidthPercent(node, length.value); break;
-        default: YGNodeStyleSetWidthAuto(node); break;
-    }
-
-    if (!ReadLayoutLength(cx, style, "height", &length)) {
-        return false;
-    }
-
-    switch (length.kind) {
-        case LayoutLength::kPoints: YGNodeStyleSetHeight(node, length.value); break;
-        case LayoutLength::kPercent: YGNodeStyleSetHeightPercent(node, length.value); break;
-        default: YGNodeStyleSetHeightAuto(node); break;
-    }
-
-#define LAYOUT_LIMIT(property, setter) \
-    if (!ReadLayoutLength(cx, style, property, &length)) { \
-        return false; \
-    } \
-    if (length.kind == LayoutLength::kPercent) { \
-        setter##Percent(node, length.value); \
-    } else { \
-        setter(node, length.kind == LayoutLength::kPoints ? length.value : YGUndefined); \
-    }
-
-    LAYOUT_LIMIT("minWidth", YGNodeStyleSetMinWidth)
-    LAYOUT_LIMIT("minHeight", YGNodeStyleSetMinHeight)
-    LAYOUT_LIMIT("maxWidth", YGNodeStyleSetMaxWidth)
-    LAYOUT_LIMIT("maxHeight", YGNodeStyleSetMaxHeight)
-#undef LAYOUT_LIMIT
-
-    if (!ReadLayoutLength(cx, style, "rowGap", &length)) {
-        return false;
-    }
-
-    if (length.kind == LayoutLength::kPercent) {
-        YGNodeStyleSetGapPercent(node, YGGutterRow, length.value);
-    } else {
-        YGNodeStyleSetGap(node, YGGutterRow, length.kind == LayoutLength::kPoints ? length.value : 0);
-    }
-
-    if (!ReadLayoutLength(cx, style, "columnGap", &length)) {
-        return false;
-    }
-
-    if (length.kind == LayoutLength::kPercent) {
-        YGNodeStyleSetGapPercent(node, YGGutterColumn, length.value);
-    } else {
-        YGNodeStyleSetGap(node, YGGutterColumn, length.kind == LayoutLength::kPoints ? length.value : 0);
-    }
+    LAYOUT_LENGTH("flexBasis", NIDIUM_YOGA_LENGTH_OR_AUTO(node, FlexBasis, length))
+    LAYOUT_LENGTH("width", NIDIUM_YOGA_LENGTH_OR_AUTO(node, Width, length))
+    LAYOUT_LENGTH("height", NIDIUM_YOGA_LENGTH_OR_AUTO(node, Height, length))
+    LAYOUT_LENGTH("minWidth", NIDIUM_YOGA_LENGTH(node, MinWidth, length, YGUndefined))
+    LAYOUT_LENGTH("minHeight", NIDIUM_YOGA_LENGTH(node, MinHeight, length, YGUndefined))
+    LAYOUT_LENGTH("maxWidth", NIDIUM_YOGA_LENGTH(node, MaxWidth, length, YGUndefined))
+    LAYOUT_LENGTH("maxHeight", NIDIUM_YOGA_LENGTH(node, MaxHeight, length, YGUndefined))
+    LAYOUT_LENGTH("rowGap", NIDIUM_YOGA_LENGTH(node, Gap, length, 0, YGGutterRow))
+    LAYOUT_LENGTH("columnGap", NIDIUM_YOGA_LENGTH(node, Gap, length, 0, YGGutterColumn))
 
     for (const auto &edge : edges) {
         /* "top", "right"... : where the box is, or how far it's moved */
         snprintf(name, sizeof(name), "%c%s", tolower(edge.suffix[0]), edge.suffix + 1);
-
-        if (!ReadLayoutLength(cx, style, name, &length)) {
-            return false;
-        }
-
-        switch (length.kind) {
-            case LayoutLength::kPoints: YGNodeStyleSetPosition(node, edge.edge, length.value); break;
-            case LayoutLength::kPercent: YGNodeStyleSetPositionPercent(node, edge.edge, length.value); break;
-            default: YGNodeStyleSetPositionAuto(node, edge.edge); break;
-        }
+        LAYOUT_LENGTH(name, NIDIUM_YOGA_LENGTH_OR_AUTO(node, Position, length, edge.edge))
 
         snprintf(name, sizeof(name), "margin%s", edge.suffix);
 
@@ -708,33 +585,20 @@ bool JSCanvas::ReadLayout(v8::Isolate *cx, v8::Local<v8::Object> style, YGNodeRe
             return false;
         }
 
-        switch (length.kind) {
-            case LayoutLength::kPoints: YGNodeStyleSetMargin(node, edge.edge, length.value); break;
-            case LayoutLength::kPercent: YGNodeStyleSetMarginPercent(node, edge.edge, length.value); break;
-            case LayoutLength::kAuto: YGNodeStyleSetMarginAuto(node, edge.edge); break;
-            default: YGNodeStyleSetMargin(node, edge.edge, 0); break;
+        if (length.kind == LayoutLength::kAuto) {
+            YGNodeStyleSetMarginAuto(node, edge.edge);
+        } else {
+            NIDIUM_YOGA_LENGTH(node, Margin, length, 0, edge.edge);
         }
 
         snprintf(name, sizeof(name), "padding%s", edge.suffix);
-
-        if (!ReadLayoutLength(cx, style, name, &length)) {
-            return false;
-        }
-
-        if (length.kind == LayoutLength::kPercent) {
-            YGNodeStyleSetPaddingPercent(node, edge.edge, length.value);
-        } else {
-            YGNodeStyleSetPadding(node, edge.edge, length.kind == LayoutLength::kPoints ? length.value : 0);
-        }
+        LAYOUT_LENGTH(name, NIDIUM_YOGA_LENGTH(node, Padding, length, 0, edge.edge))
 
         snprintf(name, sizeof(name), "border%sWidth", edge.suffix);
-
-        if (!ReadLayoutLength(cx, style, name, &length)) {
-            return false;
-        }
-
-        YGNodeStyleSetBorder(node, edge.edge, length.kind == LayoutLength::kPoints ? length.value : 0);
+        LAYOUT_LENGTH(name, YGNodeStyleSetBorder(node, edge.edge, length.kind == LayoutLength::kPoints ? length.value : 0))
     }
+
+#undef LAYOUT_LENGTH
 
     return true;
 }
@@ -1951,75 +1815,23 @@ bool JSCanvas::JSGetter_aspectRatio(v8::Isolate *cx, JSRval vp)
 
 
 /* Flexbox container setter */
-bool JSCanvas::JSSetter_flexDirection(v8::Isolate *cx, v8::Local<v8::Value> vp)
-{
-    if (!vp->IsString()) {
-        return true;
+#define KEYWORD_SETTER(property, name, FromString)                                       \
+    bool JSCanvas::JSSetter_##property(v8::Isolate *cx, v8::Local<v8::Value> vp)         \
+    {                                                                                    \
+        if (vp->IsString()) {                                                            \
+            JSAutoByteString value(cx, vp.As<v8::String>());                             \
+                                                                                         \
+            YGNodeStyleSet##name(m_CanvasHandler->m_YogaRef, Graphics::FromString(value.ptr())); \
+        }                                                                                \
+                                                                                         \
+        return true;                                                                     \
     }
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString setstr(cx, vpStr);
 
-    YGNodeStyleSetFlexDirection(m_CanvasHandler->m_YogaRef,
-        Graphics::YogaFlexDirectionFromString(setstr.ptr()));
-
-    return true;
-}
-
-bool JSCanvas::JSSetter_flexWrap(v8::Isolate *cx, v8::Local<v8::Value> vp)
-{
-    if (!vp->IsString()) {
-        return true;
-    }
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString setstr(cx, vpStr);
-
-    YGNodeStyleSetFlexWrap(m_CanvasHandler->m_YogaRef,
-        Graphics::YogaWrapFromString(setstr.ptr()));
-
-    return true;
-}
-
-bool JSCanvas::JSSetter_justifyContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
-{
-    if (!vp->IsString()) {
-        return true;
-    }
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString setstr(cx, vpStr);
-
-    YGNodeStyleSetJustifyContent(m_CanvasHandler->m_YogaRef,
-        Graphics::YogaJustifyFromString(setstr.ptr()));
-
-    return true;
-}
-
-bool JSCanvas::JSSetter_alignItems(v8::Isolate *cx, v8::Local<v8::Value> vp)
-{
-    if (!vp->IsString()) {
-        return true;
-    }
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString setstr(cx, vpStr);
-
-    YGNodeStyleSetAlignItems(m_CanvasHandler->m_YogaRef,
-        Graphics::YogaAlignFromString(setstr.ptr()));
-
-    return true;
-}
-
-bool JSCanvas::JSSetter_alignContent(v8::Isolate *cx, v8::Local<v8::Value> vp)
-{
-    if (!vp->IsString()) {
-        return true;
-    }
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString setstr(cx, vpStr);
-
-    YGNodeStyleSetAlignContent(m_CanvasHandler->m_YogaRef,
-        Graphics::YogaAlignFromString(setstr.ptr()));
-
-    return true;
-}
+KEYWORD_SETTER(flexDirection, FlexDirection, YogaFlexDirectionFromString)
+KEYWORD_SETTER(flexWrap, FlexWrap, YogaWrapFromString)
+KEYWORD_SETTER(justifyContent, JustifyContent, YogaJustifyFromString)
+KEYWORD_SETTER(alignItems, AlignItems, YogaAlignFromString)
+KEYWORD_SETTER(alignContent, AlignContent, YogaAlignFromString)
 
 /*
     Space between the children of a flexbox container : a number, or a
@@ -2164,20 +1976,8 @@ bool JSCanvas::JSSetter_flexBasis(v8::Isolate *cx, v8::Local<v8::Value> vp)
     return true;
 }
 
-bool JSCanvas::JSSetter_alignSelf(v8::Isolate *cx, v8::Local<v8::Value> vp)
-{
-    if (!vp->IsString()) {
-        return true;
-    }
-
-    v8::Local<v8::String> vpStr = JSUtils::ToString(cx, vp);
-    JSAutoByteString setstr(cx, vpStr);
-
-    YGNodeStyleSetAlignSelf(m_CanvasHandler->m_YogaRef,
-        Graphics::YogaAlignFromString(setstr.ptr()));
-
-    return true;
-}
+KEYWORD_SETTER(alignSelf, AlignSelf, YogaAlignFromString)
+#undef KEYWORD_SETTER
 
 bool JSCanvas::JSSetter_aspectRatio(v8::Isolate *cx, v8::Local<v8::Value> vp)
 {
@@ -2290,7 +2090,6 @@ JSCanvas *JSCanvas::Constructor(v8::Isolate *cx, JSCallArgs &args,
         Context::GetObject<Frontend::Context>(cx), true);
 
     handler->m_Context = NULL;
-    handler->m_JsCx    = cx;
 
     /* Its getters are JS : the canvas has no object yet, nothing can reach it */
     if (layout->IsObject()

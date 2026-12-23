@@ -868,26 +868,10 @@ bool JSDisplayNode::JS_setIntrinsicSize(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-/* placeAtom() : an element in a text whose canvas was given another layout gets back the place its text has for it */
-bool JSDisplayNode::JS_placeAtom(v8::Isolate *cx, JSCallArgs &args)
-{
-    m_Node.placeAtom();
-
-    return true;
-}
-
 /* A number that changes each time the element is given another style */
 bool JSDisplayNode::JSGetter_styleSerial(v8::Isolate *cx, JSRval vp)
 {
     vp.setNumber(m_Node.styleSerial());
-
-    return true;
-}
-
-/* What its box is in its parent : 0 a child of a block, 1 a box in a text, 2 an item of a flex container, -1 nothing */
-bool JSDisplayNode::JSGetter_itemOf(v8::Isolate *cx, JSRval vp)
-{
-    vp.setInt32(m_Node.itemOf());
 
     return true;
 }
@@ -1148,7 +1132,6 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, paintBox, 1),
         CLASSMAPPER_FN(JSDisplayNode, paintContent, 2),
         CLASSMAPPER_FN(JSDisplayNode, paintBackground, 3),
-        CLASSMAPPER_FN(JSDisplayNode, placeAtom, 0),
         CLASSMAPPER_FN(JSDisplayNode, scrollTo, 2),
         CLASSMAPPER_FN(JSDisplayNode, scrollIntoView, 0),
         JS_FS_END
@@ -1173,7 +1156,6 @@ JSPropertySpec *JSDisplayNode::ListProperties()
         CLASSMAPPER_PROP_G(JSDisplayNode, hasCanvas),
         CLASSMAPPER_PROP_G(JSDisplayNode, isStyled),
         CLASSMAPPER_PROP_G(JSDisplayNode, styleSerial),
-        CLASSMAPPER_PROP_G(JSDisplayNode, itemOf),
         CLASSMAPPER_PROP_G(JSDisplayNode, insets),
         CLASSMAPPER_PROP_G(JSDisplayNode, hasBackground),
         CLASSMAPPER_PROP_GS(JSDisplayNode, told),

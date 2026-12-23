@@ -621,14 +621,6 @@ void DisplayNode::paintBackground(SkiaContext *skia, float width, float height) 
     }
 }
 
-void DisplayNode::placeAtom()
-{
-    if (m_Canvas && m_ItemOf == DisplayStyle::kAtom) {
-        YGNodeStyleSetPosition(m_Canvas->getYogaNode(), YGEdgeLeft, m_AtomLeft);
-        YGNodeStyleSetPosition(m_Canvas->getYogaNode(), YGEdgeTop, m_AtomTop);
-    }
-}
-
 DisplayTree *DisplayNode::tree() const
 {
     const DisplayNode *node = this;

@@ -59,7 +59,7 @@ void JSGPUCanvasContext::getSize(int *width, int *height) const
     if (height) *height = m_Height;
 }
 
-void JSGPUCanvasContext::setSize(float width, float height, bool redraw)
+void JSGPUCanvasContext::setSize(float width, float height)
 {
     float ratio = this->getPixelRatio();
     int w = nidium_max(static_cast<int>(ceilf(width * ratio)), 1);

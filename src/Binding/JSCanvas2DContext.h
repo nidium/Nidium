@@ -133,7 +133,7 @@ public:
 
     uint32_t getTextureID() const override;
     void flush() override;
-    virtual void setSize(float width, float height, bool redraw = true) override;
+    virtual void setSize(float width, float height) override;
     /* Tells V8 what its surface takes (CanvasContext::setPixelBytes()) */
     void countPixels();
 

@@ -34,7 +34,7 @@ CanvasHandler::CanvasHandler(float width,
                              float height,
                              Context *nctx,
                              bool lazyLoad)
-    : m_Context(NULL), m_JsCx(nctx->getNJS()->getJSContext()),
+    : m_Context(NULL),
       m_Overflow(true), m_Parent(NULL), m_Children(NULL), m_Next(NULL),
       m_Prev(NULL), m_Last(NULL), m_Flags(0), m_nChildren(0),
       m_CoordPosition(COORD_DEFAULT), m_Visibility(CANVAS_VISIBILITY_VISIBLE),
@@ -61,8 +61,6 @@ CanvasHandler::CanvasHandler(float width,
     YGNodeSetContext(m_YogaRef, this);
 
     YGNodeStyleSetPositionType(m_YogaRef, YGPositionTypeRelative);
-    //YGNodeStyleSetPosition(m_YogaRef, YGEdgeLeft, p_Left);
-    //YGNodeStyleSetPosition(m_YogaRef, YGEdgeTop, p_Top);
 
 
     if (p_Width >= 0) {
@@ -327,7 +325,7 @@ void CanvasHandler::setPropHeight(float height)
     }
 }
 
-void CanvasHandler::setSize(float width, float height, bool redraw)
+void CanvasHandler::setSize(float width, float height)
 {
     p_Width.setIsPercentageValue(false);
     p_Height.setIsPercentageValue(false);

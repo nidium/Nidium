@@ -374,15 +374,6 @@ public:
     {
         return m_StyleSerial;
     }
-
-    /* What its box is in its parent (DisplayStyle::Item), -1 when it has none */
-    int itemOf() const
-    {
-        return m_ItemOf;
-    }
-
-    /* As an atom of a text : the place its text has for it, given to its layout again */
-    void placeAtom();
     /* }}} */
 
     /* An element that isn't made of what it has (a field, an image) : its children aren't displayed */

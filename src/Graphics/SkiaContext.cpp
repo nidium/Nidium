@@ -879,7 +879,7 @@ void SkiaContext::resetGrBackendContext(uint32_t flag)
     GetGrContext()->resetContext(flag ? flag : kAll_GrBackendState);
 }
 
-bool SkiaContext::setSize(float width, float height, bool redraw)
+bool SkiaContext::setSize(float width, float height)
 {
     if (isnan(width) || isnan(height)) {
         ndm_logf(NDM_LOG_ERROR, "Canvas", "(BIND_GL) Can't create new surface of size %fx%f", width, height);

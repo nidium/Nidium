@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/ComputedDisplayStyle.h"
+#include "Graphics/YogaEnums.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,11 +46,7 @@ float Number(const std::string &value)
 }
 
 /* A length for Yoga : pixels, a percentage, "auto", or nothing it can take (calc(), a keyword) */
-struct Length
-{
-    enum Kind { kUndefined, kPoints, kPercent, kAuto } kind = kUndefined;
-    float value = 0;
-};
+using Length = YogaLength;
 
 Length ToLength(const std::string &value)
 {
@@ -191,17 +188,7 @@ std::string Keyword(const std::string &value, const char *fallback)
 
 YGAlign Align(const std::string &value, YGAlign fallback)
 {
-    if (value == "flex-start" || value == "start") return YGAlignFlexStart;
-    if (value == "flex-end" || value == "end") return YGAlignFlexEnd;
-    if (value == "center") return YGAlignCenter;
-    if (value == "stretch") return YGAlignStretch;
-    if (value == "baseline") return YGAlignBaseline;
-    if (value == "space-between") return YGAlignSpaceBetween;
-    if (value == "space-around") return YGAlignSpaceAround;
-    if (value == "space-evenly") return YGAlignSpaceEvenly;
-    if (value == "auto") return YGAlignAuto;
-
-    return fallback;
+    return YogaAlignFromString(value.c_str(), fallback);
 }
 // }}}
 
@@ -248,34 +235,16 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
 
     /* Its children */
     if (style.flex) {
-        const std::string direction = style[ComputedValues::kFlexDirection], wrap = style[ComputedValues::kFlexWrap], justify = style[ComputedValues::kJustifyContent];
-
-        YGNodeStyleSetFlexDirection(node, direction == "row" ? YGFlexDirectionRow
-                                          : direction == "row-reverse" ? YGFlexDirectionRowReverse
-                                          : direction == "column-reverse" ? YGFlexDirectionColumnReverse
-                                          : YGFlexDirectionColumn);
-        YGNodeStyleSetFlexWrap(node, wrap == "wrap" ? YGWrapWrap : wrap == "wrap-reverse" ? YGWrapWrapReverse : YGWrapNoWrap);
-        YGNodeStyleSetJustifyContent(node, justify == "center" ? YGJustifyCenter
-                                           : justify == "flex-end" || justify == "end" ? YGJustifyFlexEnd
-                                           : justify == "space-between" ? YGJustifySpaceBetween
-                                           : justify == "space-around" ? YGJustifySpaceAround
-                                           : justify == "space-evenly" ? YGJustifySpaceEvenly : YGJustifyFlexStart);
+        YGNodeStyleSetFlexDirection(node, YogaFlexDirectionFromString(style[ComputedValues::kFlexDirection].c_str()));
+        YGNodeStyleSetFlexWrap(node, YogaWrapFromString(style[ComputedValues::kFlexWrap].c_str()));
+        YGNodeStyleSetJustifyContent(node, YogaJustifyFromString(style[ComputedValues::kJustifyContent].c_str()));
         YGNodeStyleSetAlignItems(node, Align(Keyword(style[ComputedValues::kAlignItems], "stretch"), YGAlignStretch));
         YGNodeStyleSetAlignContent(node, Align(Keyword(style[ComputedValues::kAlignContent], "stretch"), YGAlignFlexStart));
 
         const Length rows = ToLength(style[ComputedValues::kRowGap]), columns = ToLength(style[ComputedValues::kColumnGap]);
 
-        if (rows.kind == Length::kPercent) {
-            YGNodeStyleSetGapPercent(node, YGGutterRow, rows.value);
-        } else if (rows.kind == Length::kPoints) {
-            YGNodeStyleSetGap(node, YGGutterRow, rows.value);
-        }
-
-        if (columns.kind == Length::kPercent) {
-            YGNodeStyleSetGapPercent(node, YGGutterColumn, columns.value);
-        } else if (columns.kind == Length::kPoints) {
-            YGNodeStyleSetGap(node, YGGutterColumn, columns.value);
-        }
+        NIDIUM_YOGA_LENGTH(node, Gap, rows, 0, YGGutterRow);
+        NIDIUM_YOGA_LENGTH(node, Gap, columns, 0, YGGutterColumn);
     } else if (display == "table-row") {
         YGNodeStyleSetFlexDirection(node, YGFlexDirectionRow);
     } else {
@@ -294,33 +263,15 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
 
         width = ToLength(style[ComputedValues::kWidth]);
 
-        if (width.kind == Length::kPoints) {
-            YGNodeStyleSetWidth(node, width.value);
-        } else if (width.kind == Length::kPercent) {
-            YGNodeStyleSetWidthPercent(node, width.value);
-        }
+        const Length minWidth = ToLength(style[ComputedValues::kMinWidth]), minHeight = ToLength(style[ComputedValues::kMinHeight]);
+        const Length maxWidth = ToLength(style[ComputedValues::kMaxWidth]), maxHeight = ToLength(style[ComputedValues::kMaxHeight]);
 
-        if (height.kind == Length::kPoints) {
-            YGNodeStyleSetHeight(node, height.value);
-        } else if (height.kind == Length::kPercent) {
-            YGNodeStyleSetHeightPercent(node, height.value);
-        }
-
-#define LIMIT(property, setter)                                \
-    {                                                          \
-        const Length limit = ToLength(style[property]);        \
-        if (limit.kind == Length::kPercent) {                  \
-            setter##Percent(node, limit.value);                \
-        } else if (limit.kind == Length::kPoints) {            \
-            setter(node, limit.value);                         \
-        }                                                      \
-    }
-
-        LIMIT(ComputedValues::kMinWidth, YGNodeStyleSetMinWidth)
-        LIMIT(ComputedValues::kMinHeight, YGNodeStyleSetMinHeight)
-        LIMIT(ComputedValues::kMaxWidth, YGNodeStyleSetMaxWidth)
-        LIMIT(ComputedValues::kMaxHeight, YGNodeStyleSetMaxHeight)
-#undef LIMIT
+        NIDIUM_YOGA_LENGTH_OR_AUTO(node, Width, width);
+        NIDIUM_YOGA_LENGTH_OR_AUTO(node, Height, height);
+        NIDIUM_YOGA_LENGTH(node, MinWidth, minWidth, YGUndefined);
+        NIDIUM_YOGA_LENGTH(node, MinHeight, minHeight, YGUndefined);
+        NIDIUM_YOGA_LENGTH(node, MaxWidth, maxWidth, YGUndefined);
+        NIDIUM_YOGA_LENGTH(node, MaxHeight, maxHeight, YGUndefined);
 
         std::string ratio = style[ComputedValues::kAspectRatio];
 
@@ -344,19 +295,13 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
     for (int side = 0; side < 4; side++) {
         const Length margin = ToLength(style.margin[side]), padding = ToLength(style.padding[side]);
 
-        if (margin.kind == Length::kPoints) {
-            YGNodeStyleSetMargin(node, edges[side], margin.value);
-        } else if (margin.kind == Length::kPercent) {
-            YGNodeStyleSetMarginPercent(node, edges[side], margin.value);
-        } else if (margin.kind == Length::kAuto) {
+        if (margin.kind == Length::kAuto) {
             YGNodeStyleSetMarginAuto(node, edges[side]);
+        } else {
+            NIDIUM_YOGA_LENGTH(node, Margin, margin, 0, edges[side]);
         }
 
-        if (padding.kind == Length::kPercent) {
-            YGNodeStyleSetPaddingPercent(node, edges[side], padding.value);
-        } else if (padding.kind == Length::kPoints) {
-            YGNodeStyleSetPadding(node, edges[side], padding.value);
-        }
+        NIDIUM_YOGA_LENGTH(node, Padding, padding, 0, edges[side]);
 
         if (style.hasBorders) {
             YGNodeStyleSetBorder(node, edges[side], style.borders[side]);
@@ -365,11 +310,7 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
         if (style.position != "static" && !atom) {
             const Length place = ToLength(style[ComputedValues::kTop + side]);
 
-            if (place.kind == Length::kPoints) {
-                YGNodeStyleSetPosition(node, edges[side], place.value);
-            } else if (place.kind == Length::kPercent) {
-                YGNodeStyleSetPositionPercent(node, edges[side], place.value);
-            }
+            NIDIUM_YOGA_LENGTH_OR_AUTO(node, Position, place, edges[side]);
         }
     }
 
@@ -403,12 +344,7 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
         YGNodeStyleSetFlexGrow(node, Number(style[ComputedValues::kFlexGrow]));
         YGNodeStyleSetFlexShrink(node, shrink.empty() ? 1 : Number(shrink));
 
-        if (basis.kind == Length::kPoints) {
-            YGNodeStyleSetFlexBasis(node, basis.value);
-        } else if (basis.kind == Length::kPercent) {
-            YGNodeStyleSetFlexBasisPercent(node, basis.value);
-        }
-
+        NIDIUM_YOGA_LENGTH_OR_AUTO(node, FlexBasis, basis);
         YGNodeStyleSetAlignSelf(node, Align(style[ComputedValues::kAlignSelf], YGAlignAuto));
     } else {
         /* A block is as high as what it contains */

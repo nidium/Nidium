@@ -97,7 +97,7 @@ public:
 
     /* What is painted is made of the size, the coating and the scale of the canvas, read when it is */
     void translate(double x, double y) override {}
-    void setSize(float width, float height, bool redraw = true) override {}
+    void setSize(float width, float height) override {}
     void setScale(double x, double y, double px = 1, double py = 1) override;
 
     /* The box isn't drawn by a script : it isn't cleared by one either */

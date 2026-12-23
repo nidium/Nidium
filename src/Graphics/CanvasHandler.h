@@ -302,7 +302,6 @@ public:
         Traced by the JSCanvas too, the engine drops a reference nobody traces.
     */
     JSHeap<v8::Object> m_JsObj;
-    v8::Isolate *m_JsCx;
     /*
         The JSCanvas of this canvas, null for one that has none (the canvases of a
         display tree) : JSCanvas::LiveObject() is what JS is given of a canvas
@@ -589,7 +588,7 @@ public:
     void setPropMaxWidth(float width) override;
     void setPropMaxHeight(float height) override;
 
-    void setSize(float width, float height, bool redraw = true);
+    void setSize(float width, float height);
     void setPositioning(CanvasHandler::COORD_POSITION mode);
     void setScrollTop(double value);
     void setScrollLeft(double value);

@@ -109,9 +109,7 @@ protected:
     /* A box that is the business of who made the node : a canvas of its own, the size of what it shows */
     NIDIUM_DECL_JSCALL(setCanvas);
     NIDIUM_DECL_JSCALL(setIntrinsicSize);
-    NIDIUM_DECL_JSCALL(placeAtom);
     NIDIUM_DECL_JSGETTER(styleSerial);
-    NIDIUM_DECL_JSGETTER(itemOf);
     NIDIUM_DECL_JSGETTER(insets);
     NIDIUM_DECL_JSGETTER(hasBackground);
     NIDIUM_DECL_JSGETTERSETTER(told);

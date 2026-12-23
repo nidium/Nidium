@@ -131,7 +131,7 @@ void Canvas3DContext::translate(double x, double y)
     m_CachedPixels.height = 0;
 }
 
-void Canvas3DContext::setSize(float width, float height, bool redraw)
+void Canvas3DContext::setSize(float width, float height)
 {
     const float ratio = this->getPixelRatio();
     int deviceWidth   = ceilf(width * ratio);
