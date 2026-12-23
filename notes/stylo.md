@@ -76,7 +76,17 @@ drawn during a delay. The events are kept by the tree and dispatched at the star
 (`tellTransitions()` in `dom/display.js`): a listener can change the document. An element that leaves the document loses its style if it has
 transitions (`forget_styles()`), otherwise it would go on from its old values when it's put back. Not there: the transitions of
 `::before` and `::after`, which aren't displayed, `@starting-style`, `getAnimations()`.
-**Moved without a style.** While the transitions that run on an element only change `opacity`, `transform`, `translate`, `rotate` or `scale`
+**CSS animations** (`@keyframes`, 2026-12-24) go the same way: `animation_rule()` is the level under the transitions, and their events
+are told with the ones of the transitions (`TransitionStep`). `patch/stylo_animations.patch` corrects what Servo does otherwise: a second
+animation added to an element never started; one that is over was forgotten, and played again when the list or a stylesheet changed (it's
+kept as long as the style names it); one that is canceled left its value until the next style; keyframes without a `from` or a `to`
+took the value another animation gave at that time; only one iteration went by at each frame; the order of the list wasn't kept;
+`0s` with `forwards` did nothing (what reduced motion uses). A change of the sheets sets `ForCSSRuleChanges`, for the
+`@keyframes` that are other ones. What isn't displayed, or is in what isn't, is canceled by `follow_transitions()`. An `!important` value is
+above an animation: the element is then styled at each frame (`drawn_as_told()`). Not there: `element.animate()`,
+`getAnimations()`; the values a running animation took from the element (no `to`, `em`) don't follow it when they change; an animation
+out of view still runs frames.
+**Moved without a style.** While the transitions and the animations that run on an element only change `opacity`, `transform`, `translate`, `rotate` or `scale`
 (`by_itself()`), the element isn't styled again: `Doc::moves()` works out the matrix and the opacity, and `DisplayTree::move()` gives them to
 the canvas (`DisplayNode::m_Moving`, in place of the matrix of its style). It's styled at the end, or when something else changes.
 `getComputedStyle()` asks the host, which gives the value of now (`moving_value()`). The whole way is kept when a child inherits one of these

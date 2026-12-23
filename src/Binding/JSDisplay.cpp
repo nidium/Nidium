@@ -1663,8 +1663,9 @@ bool JSDisplayTree::JS_takePictures(v8::Isolate *cx, JSCallArgs &args)
 }
 
 /*
-    takeTransitions() : what happened to the CSS transitions since the last call, four values for each : the element,
-    0 (run), 1 (start), 2 (end) or 3 (cancel), the property, the seconds it ran
+    takeTransitions() : what happened to the CSS transitions and animations since the last call, four values for each : the element,
+    0 (run), 1 (start), 2 (end) or 3 (cancel), or for an animation 4 (start), 5 (iteration), 6 (end) or 7 (cancel), the
+    property or the name of the animation, the seconds it ran
 */
 bool JSDisplayTree::JS_takeTransitions(v8::Isolate *cx, JSCallArgs &args)
 {

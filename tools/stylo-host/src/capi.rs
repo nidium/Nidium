@@ -350,8 +350,8 @@ pub unsafe extern "C" fn nstylo_next_transition(pointer: *mut c_void) -> f64 {
     unsafe { doc(pointer) }.next_transition()
 }
 
-/// Takes the oldest thing that happened to a transition : its element, what it is (0 : run, 1 : start, 2 : end,
-/// 3 : cancel), the seconds it ran, and the name of its property, of which |size| bytes at most are written. Returns
+/// Takes the oldest thing that happened to a transition or to an animation : its element, what it is (see TransitionStep),
+/// the seconds it ran, and the name of its property or its own, of which |size| bytes at most are written. Returns
 /// the length of the name, 0 when nothing happened.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_take_transition(

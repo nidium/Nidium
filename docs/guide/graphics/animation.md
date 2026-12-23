@@ -265,7 +265,7 @@ Animate(300, (style) => { style.left = "200px"; style.opacity = 0.5; }, element.
 ```
 
 The properties must have a value in the `style` attribute first, with the same unit. [CSS
-transitions](../dom/performance.md#animating) work too, but `@keyframes` isn't supported.
+transitions and `@keyframes`](../dom/performance.md#animating) work too.
 
 ## Costs
 

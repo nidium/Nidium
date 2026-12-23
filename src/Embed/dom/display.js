@@ -36,6 +36,7 @@ import * as windowing from "./window.js";
 
 /* The order of the host of Stylo (TransitionStep) */
 const TRANSITION_EVENTS = ["transitionrun", "transitionstart", "transitionend", "transitioncancel"];
+const ANIMATION_EVENTS = ["animationstart", "animationiteration", "animationend", "animationcancel"];
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
 const { ELEMENT_NODE, TEXT_NODE, DOCUMENT_NODE, DOCUMENT_FRAGMENT_NODE, HTML_NS } = tree.constants;
@@ -1031,16 +1032,25 @@ class Display {
         return idle;
     }
 
-    /* The events of the CSS transitions of the last frame. True when there were some. */
+    /* The events of the CSS transitions and animations of the last frame. True when there were some. */
     tellTransitions() {
         const steps = this.tree.takeTransitions();
 
         for (let i = 0; i < steps.length; i += 4) {
             const element = steps[i].data;
+            const step = steps[i + 1];
 
-            if (element) {
-                events.fire(element, new uievents.interfaces.TransitionEvent(TRANSITION_EVENTS[steps[i + 1]], {
+            if (!element) {
+                continue;
+            }
+
+            if (step < TRANSITION_EVENTS.length) {
+                events.fire(element, new uievents.interfaces.TransitionEvent(TRANSITION_EVENTS[step], {
                     bubbles: true, cancelable: false, propertyName: steps[i + 2], elapsedTime: steps[i + 3]
+                }));
+            } else {
+                events.fire(element, new uievents.interfaces.AnimationEvent(ANIMATION_EVENTS[step - TRANSITION_EVENTS.length], {
+                    bubbles: true, cancelable: false, animationName: steps[i + 2], elapsedTime: steps[i + 3]
                 }));
             }
         }

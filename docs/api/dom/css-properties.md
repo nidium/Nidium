@@ -72,6 +72,21 @@ They have no effect on inline text (a `<span>`): use `display: inline-block`. Se
 
 The element receives the [events of its transitions](event.md#transitionevent). See [Animating](../../guide/dom/performance.md#animating).
 
+## Animations
+
+| Property | Values |
+|---|---|
+| `animation-name` | names of `@keyframes`, `none` |
+| `animation-duration`, `animation-delay` | `200ms`, `0.2s`. A negative delay starts in the middle |
+| `animation-timing-function` | as for a transition. It applies from one keyframe to the next |
+| `animation-iteration-count` | a number, `infinite` |
+| `animation-direction` | `normal`, `reverse`, `alternate`, `alternate-reverse` |
+| `animation-fill-mode` | `none`, `forwards`, `backwards`, `both` |
+| `animation-play-state` | `running`, `paused` |
+| `animation` | the shorthand. Several animations are separated by commas: for the same property, the last one wins |
+
+The element receives the [events of its animations](event.md#animationevent). See [Animations](../../guide/dom/css.md#animations).
+
 ## Text
 
 | Property | Values |
@@ -113,7 +128,6 @@ The element receives the [events of its transitions](event.md#transitionevent). 
 | Property | Instead |
 |---|---|
 | `perspective`, `transform-style`, `backface-visibility` | nothing: there is no 3D |
-| `animation`, `@keyframes` | a transition, or `requestAnimationFrame()` and `element.style`: see [Animating](../../guide/dom/performance.md#animating) |
 | `z-index`, `order` | the document order: later elements are drawn above |
 | `grid`, `float`, tables | flexbox |
 | `filter`, `mix-blend-mode`, `mask`, `clip-path` | a `<canvas>` |

@@ -154,9 +154,10 @@ Returns all the objects the event goes through, from its target to the window.
 | `MediaQueryListEvent` | `change` of a [`MediaQueryList`](mediaquerylist.md) |
 | `WebGLContextEvent` | a [lost context](htmlcanvaselement.md#webglcontextlost) |
 | [`TransitionEvent`](#transitionevent) | the CSS transitions |
+| [`AnimationEvent`](#animationevent) | the `@keyframes` animations |
 | `TouchEvent`, with its `Touch` | [fingers](../../guide/dom/nodes-and-events.md#fingers): `touchstart`, `touchmove`, `touchend`, `touchcancel` |
 
-`AnimationEvent`, `ProgressEvent` and `MessageEvent` exist so that your code can create them. The DOM never fires the first two.
+`ProgressEvent` and `MessageEvent` exist so that your code can create them. The DOM never fires the first one.
 
 ## TransitionEvent
 
@@ -168,3 +169,14 @@ Returns all the objects the event goes through, from its target to the window.
 | `transitioncancel` | it was interrupted: the value changed again, or the element isn't displayed anymore |
 
 `propertyName` is the property (`"opacity"`), and `elapsedTime` the seconds it ran, without the delay. There is one event for each property. They bubble, and can't be canceled.
+
+## AnimationEvent
+
+| Event | Fired when |
+|---|---|
+| `animationstart` | the animation starts, after its delay |
+| `animationiteration` | it starts again. If several iterations went by between two frames, there is one event |
+| `animationend` | it reached its end. An `infinite` one never does |
+| `animationcancel` | it was interrupted: nothing names it anymore, or the element isn't displayed anymore |
+
+`animationName` is the name of the `@keyframes`, and `elapsedTime` the seconds it ran, without the delay. They bubble, and can't be canceled.

@@ -2478,6 +2478,123 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ Animations (@keyframes) */
+        {
+            const style = document.createElement("style"), field = document.createElement("div"), told = [];
+            const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+            const between = (value, a, b) => value > a && value < b;
+            const now = (element, name) => parseFloat(getComputedStyle(element)[name]);
+            const make = (className, content = "") => {
+                field.innerHTML = `<div class="${className}">${content}</div>`;
+                return field.firstChild;
+            };
+            const tell = (e) => told.push(`${e.type.slice(9)} ${e.animationName} ${e.elapsedTime} ${e.isTrusted} ${e instanceof AnimationEvent}`);
+
+            style.textContent = `
+                @keyframes slide { from { transform: translateX(0px) } to { transform: translateX(200px) } }
+                @keyframes appear { from { opacity: 0 } }
+                @keyframes grow { to { width: 200px } }
+                @keyframes paint { 0%, 100% { background: rgb(0, 0, 255) } }
+                .field { position: absolute; left: 0; top: 0; width: 400px; height: 60px; background: rgb(255, 255, 255) }
+                .one { position: absolute; left: 0; top: 0; width: 20px; height: 20px; background: rgb(255, 0, 0) }
+                .slides { animation: slide 400ms linear }
+                .stays { animation: slide 100ms linear forwards }
+                .appears { animation: appear 300ms linear }
+                .grows { animation: grow 100ms linear 2 alternate }
+                .painted { animation: paint 1s infinite }
+                .still { animation-play-state: paused }
+                .word { display: inline-block; width: 10px; height: 10px; animation: slide 400ms linear infinite }`;
+            document.head.append(style);
+            field.className = "field";
+            document.body.append(field);
+
+            for (const type of ["start", "iteration", "end", "cancel"]) {
+                field.addEventListener(`animation${type}`, tell);
+            }
+
+            let box = make("one slides");
+
+            await wait(150);
+            await draw();
+            {
+                const x = Math.round(nodeOf(box).getBounds().left);
+                check("a box is where its animation is", `${between(x, 20, 199)} ${pixel(x + 10, 10) === "255,0,0"}`, "true true");
+            }
+            await wait(400);
+            await draw();
+            check("it comes back at the end", `${pixel(10, 10)} ${pixel(210, 10)}`, "255,0,0 255,255,255");
+            check("the events of an animation", told.join(), "start slide 0 true true,end slide 0.4 true true");
+
+            told.length = 0;
+            box = make("one stays");
+            await wait(200);
+            box.style.background = "rgb(0, 0, 255)";
+            await draw();
+            check("forwards : it stays at its end", `${pixel(10, 10)} ${pixel(210, 10)}`, "255,255,255 0,0,255");
+
+            box = make("one appears");
+            await draw();
+            {
+                const [, green] = pixel(10, 10).split(",");
+                check("it fades in from its first frame", between(+green, 100, 256), true);
+            }
+            await wait(400);
+            await draw();
+            check("to the opacity it has", pixel(10, 10), "255,0,0");
+
+            told.length = 0;
+            box = make("one grows");
+            await wait(400);
+            check("its iterations, and the layout", `${now(box, "width")} ${told.join()}`,
+                  "20 start grow 0 true true,iteration grow 0.1 true true,end grow 0.2 true true");
+
+            box = make("one painted");
+            await draw();
+            check("a color", pixel(10, 10), "0,0,255");
+
+            box = make("one slides");
+            await wait(100);
+            box.className = "one slides still";
+            await draw();
+            {
+                const before = nodeOf(box).getBounds().left, frames = document.getFrameStats().frames;
+
+                await wait(300);
+                check("paused, without a frame", `${nodeOf(box).getBounds().left === before} ${between(before, 1, 199)} ${document.getFrameStats().frames - frames < 10}`,
+                      "true true true");
+            }
+            told.length = 0;
+            box.className = "one";
+            await draw();
+            check("canceled, it's in its place", `${pixel(10, 10)} ${told.join().slice(0, 12)}`, "255,0,0 cancel slide");
+
+            box = make("", `text <span class="word"></span> text`);
+            await wait(100);
+            await draw();
+            {
+                const word = () => parseFloat(getComputedStyle(box.children[0]).transform.slice("translateX(".length));
+                const before = word();
+
+                await wait(50);
+                check("in a line of text", between(before, 1, 199) && word() !== before, true);
+            }
+
+            box = make("one slides");
+            await draw();
+            field.style.display = "none";
+            await wait(50);
+            {
+                const frames = document.getFrameStats().frames;
+
+                await wait(300);
+                check("nothing runs when it isn't displayed", document.getFrameStats().frames - frames < 10, true);
+            }
+
+            field.remove();
+            style.remove();
+        }
+        /* }}} */
+
         /* {{{ Transforms */
         {
             const style = document.createElement("style"), host = document.createElement("div");

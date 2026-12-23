@@ -78,8 +78,8 @@ the lines break again.
 ## Animating
 
 CSS transitions work as in a browser, with their events (`transitionrun`, `transitionstart`, `transitionend` and
-`transitioncancel`). No JavaScript runs while a value changes. `opacity` and the transforms are the cheapest: the
-element is neither styled nor laid out again until the transition ends.
+`transitioncancel`), and so do [`@keyframes` animations](css.md#animations). No JavaScript runs while a value changes. `opacity` and the transforms are the cheapest: the
+element is neither styled nor laid out again until the end.
 
 ```css
 .panel { opacity: 1; transition: opacity 200ms ease-out, transform 200ms ease-out; }
@@ -93,8 +93,8 @@ panel.addEventListener("transitionend", (e) => console.log(e.propertyName, e.ela
 panel.classList.add("closed");
 ```
 
-`@keyframes` animations aren't supported. For what a transition can't do, set inline styles in a
-`requestAnimationFrame()` loop, or use [`Animate()`](../graphics/animation.md#elements-of-the-dom), which does it for you.
+For what CSS can't do, use [`Animate()`](../graphics/animation.md#elements-of-the-dom), or set inline styles in a
+`requestAnimationFrame()` loop.
 Changing a `style` attribute doesn't match the rules again, and nidium only reads the values that changed:
 
 - **Cheapest**: `left`, `top`, `right`, `bottom`, sizes, margins and paddings (the box is laid out, not painted),

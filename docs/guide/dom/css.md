@@ -5,13 +5,14 @@ title: CSS
 # CSS
 
 This page is about styling your application. Stylesheets work as on the web: the cascade, variables, nesting, layers,
-media queries, transforms and transitions. There are limits, though: layout is flexbox only, and `@keyframes` animations
-aren't supported. Every property that is applied is in the [reference](../../api/dom/css-properties.md).
+media queries, transforms, transitions and animations. There is a limit, though: layout is flexbox only. Every property that is applied is in the [reference](../../api/dom/css-properties.md).
 
 - [Adding styles](#adding-styles)
 - [What works](#what-works)
 - [What doesn't](#what-doesnt)
 - [Transforms](#transforms)
+- [Transitions](#transitions)
+- [Animations](#animations)
 - [Sizes](#sizes)
 - [Colors](#colors)
 - [Media queries](#media-queries)
@@ -75,7 +76,6 @@ These are parsed without an error, but do nothing:
 | Not applied | Instead |
 |---|---|
 | `grid`, `float` | flexbox |
-| `animation`, `@keyframes` | a [transition](#transitions), or [`Animate()`](../graphics/animation.md#elements-of-the-dom) |
 | `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
 | `pointer-events` | a test in the listener |
@@ -120,6 +120,32 @@ it stay where they are. `translate`, `rotate` and `scale` do the same as separat
 - A size only moves between two lengths: `auto` isn't one.
 
 [Animating](performance.md#animating) says what each property costs.
+
+## Animations
+
+`@keyframes` describes the steps of an animation, and `animation` plays it. Unlike a transition, it starts by itself: when
+the element is added, when it's displayed again, or when a class names the animation.
+
+```css
+@keyframes appear {
+    from { opacity: 0; transform: translateY(20px); }
+}
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.row     { animation: appear 200ms ease-out; }
+.spinner { animation: spin 1s linear infinite; }
+```
+
+- Without a `from` or a `to`, the animation uses the values the element has.
+- The values of the animation go away when it ends. To keep the last ones, add `forwards`.
+- With a delay, the element shows its own values until the animation starts. To show the first ones instead, add
+  `backwards`, or `both`.
+- An `infinite` animation runs frames as long as the element is displayed, even scrolled out of view. Hide it with
+  `display: none`, or set `animation-play-state: paused`.
+
+The element receives [events](../../api/dom/event.md#animationevent), such as `animationend`.
 
 ## Sizes
 

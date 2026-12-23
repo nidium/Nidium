@@ -116,7 +116,7 @@ In a standard application:
 | Exists | Doesn't |
 |---|---|
 | DOM nodes, `querySelector`, events (mouse, pointer, keyboard, focus, input, clipboard), `CustomEvent`, `AbortController` | `MutationObserver`, `ResizeObserver`, `IntersectionObserver` |
-| CSS: stylesheets, the cascade, variables, media queries, flexbox, backgrounds, borders, shadows, transforms, transitions, `getComputedStyle()`, `matchMedia()` | grid, floats, tables, `z-index`, `@keyframes` animations (animate from JS) |
+| CSS: stylesheets, the cascade, variables, media queries, flexbox, backgrounds, borders, shadows, transforms, transitions, `@keyframes` animations, `getComputedStyle()`, `matchMedia()` | grid, floats, tables, `z-index` |
 | `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<img>`, `<video>`, `<audio>`, text fields, buttons, checkboxes | `<iframe>`, form submission, `<select>` popups, `contenteditable` |
 | `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | navigation (`location.assign()` and `history.back()` do nothing) |
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |

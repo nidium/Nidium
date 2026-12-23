@@ -1,0 +1,235 @@
+--- a/style/matching.rs
++++ b/style/matching.rs
+@@ -550,11 +550,11 @@
+         use crate::animation::AnimationSetKey;
+         use crate::dom::TDocument;
+ 
+-        // Only the time changed for the transitions of this element : no other one starts, which would
++        // Only the time changed for what moves in this element : nothing else starts, which would
+         // take another cascade, without them, to know (Gecko does the same)
+         if context.shared.traversal_flags.for_animation_only()
+             && old_styles.primary.is_some()
+-            && self.has_css_transitions(context.shared, /* pseudo_element = */ None)
++            && self.has_animations(context.shared)
+         {
+             return;
+         }
+@@ -719,7 +719,6 @@
+         pseudo_element: Option<PseudoElement>,
+     ) -> bool {
+         use crate::animation::{AnimationSetKey, AnimationState};
+-        use crate::properties::longhands::animation_fill_mode::computed_value::single_value::T as AnimationFillMode;
+ 
+         // We need to call this before accessing the `ElementAnimationSet` from the
+         // map because this call will do a RwLock::read().
+@@ -766,11 +765,26 @@
+                 RuleInclusion::All,
+                 PseudoElementResolution::IfApplicable,
+             );
++
++            // What the keyframes start from, or go to, when they don't say it : the values of the
++            // element, not the ones the animations give it now
++            let rules = new_values.rules();
++            let own = shared_context.stylist.rule_tree().remove_animation_rules(rules);
++            let base = (own != *rules).then(|| {
++                resolver
++                    .cascade_style_and_visited_with_default_parents(CascadeInputs {
++                        rules: Some(own),
++                        visited_rules: new_values.visited_rules().cloned(),
++                        flags: new_values.flags.for_cascade_inputs(),
++                        included_cascade_flags: RuleCascadeFlags::empty(),
++                    })
++                    .0
++            });
+ 
+             animation_set.update_animations_for_new_style::<Self>(
+                 *self,
+                 &shared_context,
+-                &new_values,
++                base.as_ref().unwrap_or(&new_values),
+                 &mut resolver,
+             );
+         }
+@@ -788,16 +802,8 @@
+             .transitions
+             .retain(|transition| transition.state != AnimationState::Finished);
+ 
+-        // Finished animations still need to be kept around if they are filling
+-        // forwards, since their end values keep applying to the element
+-        // (animation-fill-mode: forwards / both). Otherwise they can be dropped.
+-        animation_set.animations.retain(|animation| {
+-            animation.state != AnimationState::Finished ||
+-            matches!(
+-                animation.fill_mode,
+-                AnimationFillMode::Forwards | AnimationFillMode::Both
+-            )
+-        });
++        // Finished animations are kept as long as the style names them : they would be
++        // played again at the next change of the list, or of the stylesheets.
+ 
+         // If the ElementAnimationSet is empty, and don't store it in order to
+         // save memory and to avoid extra processing later.
+--- a/style/servo/animation.rs
++++ b/style/servo/animation.rs
+@@ -563,7 +563,7 @@
+     pub name: Atom,
+ 
+     /// The properties that change in this animation.
+-    properties_changed: PropertyDeclarationIdSet,
++    pub properties_changed: PropertyDeclarationIdSet,
+ 
+     /// The computed style for each keyframe of this animation.
+     computed_steps: Box<[ComputedKeyframe]>,
+@@ -605,15 +605,9 @@
+     /// Whether or not this animation is cancelled by changes from a new style.
+     fn is_cancelled_in_new_style(&self, new_style: &Arc<ComputedValues>) -> bool {
+         let new_ui = new_style.get_ui();
+-        let index = new_ui
++        !new_ui
+             .animation_name_iter()
+-            .position(|animation_name| Some(&self.name) == animation_name.as_atom());
+-        let index = match index {
+-            Some(index) => index,
+-            None => return true,
+-        };
+-
+-        new_ui.animation_duration_mod(index).seconds() == 0.
++            .any(|animation_name| Some(&self.name) == animation_name.as_atom())
+     }
+ 
+     /// Given the current time, advances this animation to the next iteration,
+@@ -629,7 +623,8 @@
+             return false;
+         }
+ 
+-        self.iterate_by(1.) == 1.
++        // (all the ones that went by since the last time)
++        self.iterate_by(((time - self.started_at) / self.duration).max(1.)) >= 1.
+     }
+ 
+     /// Attempts to advance this animation by `n` iterations, but stops when reaching
+@@ -748,9 +743,11 @@
+         let old_direction = self.current_direction;
+         let old_state = self.state.clone();
+         let old_iteration_state = self.iteration_state.clone();
++        let old_is_new = self.is_new;
+ 
+         *self = other.clone();
+         self.current_direction = old_direction;
++        self.is_new = old_is_new;
+ 
+         if self.delay != old_delay {
+             // `started_at` incorporates the delay, so changing the delay necessarily changes `started_at`.
+@@ -801,6 +798,10 @@
+                     &mut KeyframesIterationState::Finite(ref mut iters, _),
+                     KeyframesIterationState::Finite(old_iters, _),
+                 ) => *iters = old_iters,
++                (
++                    &mut KeyframesIterationState::Infinite(ref mut iters),
++                    KeyframesIterationState::Infinite(old_iters),
++                ) => *iters = old_iters,
+                 _ => {},
+             }
+ 
+@@ -1294,13 +1295,30 @@
+     ) where
+         E: TElement,
+     {
++        let count = self.animations.len();
++
++        // (one that is over isn't canceled : it goes)
++        self.animations.retain(|animation| {
++            animation.state != AnimationState::Finished
++                || !animation.is_cancelled_in_new_style(new_style)
++        });
++        self.dirty |= self.animations.len() != count;
++
+         for animation in self.animations.iter_mut() {
+             if animation.is_cancelled_in_new_style(new_style) {
+                 animation.state = AnimationState::Canceled;
++                self.dirty = true;
+             }
+         }
+ 
+         maybe_start_animations(element, &context, &new_style, self, resolver);
++
++        // The last one of the list wins, whenever each was added
++        let ui = new_style.get_ui();
++        self.animations.sort_by_key(|animation| {
++            ui.animation_name_iter()
++                .position(|name| Some(&animation.name) == name.as_atom())
++        });
+     }
+ 
+     /// Update our transitions given a new style, canceling or starting new animations
+@@ -1826,9 +1844,15 @@
+         };
+ 
+         debug!("maybe_start_animations: name={}", name);
+-        let duration = style.animation_duration_mod(i).seconds() as f64;
+-        if duration == 0. {
+-            continue;
++        let fill_mode = style.animation_fill_mode_mod(i);
++        let mut duration = style.animation_duration_mod(i).seconds() as f64;
++        // Without a duration, only the end is seen, if it stays
++        let at_once = duration == 0.;
++        if at_once {
++            if !matches!(fill_mode, AnimationFillMode::Forwards | AnimationFillMode::Both) {
++                continue;
++            }
++            duration = 1e-6;
+         }
+ 
+         let Some(keyframe_animation) = context.stylist.lookup_keyframes(name, element) else {
+@@ -1843,7 +1867,9 @@
+         let delay = style.animation_delay_mod(i).seconds() as f64;
+ 
+         let iteration_count = style.animation_iteration_count_mod(i);
+-        let iteration_state = if iteration_count.0.is_infinite() {
++        let iteration_state = if at_once {
++            KeyframesIterationState::Finite(0.0, 1.0)
++        } else if iteration_count.0.is_infinite() {
+             KeyframesIterationState::Infinite(0.0)
+         } else {
+             KeyframesIterationState::Finite(0.0, iteration_count.0 as f64)
+@@ -1861,7 +1887,7 @@
+         };
+ 
+         let now = context.current_time_for_animations;
+-        let started_at = now + delay;
++        let started_at = now + delay - if at_once { duration } else { 0. };
+         let starting_progress = (now - started_at) / duration;
+         let state = match style.animation_play_state_mod(i) {
+             AnimationPlayState::Paused => AnimationState::Paused(starting_progress),
+@@ -1899,7 +1925,7 @@
+             computed_steps,
+             started_at,
+             duration,
+-            fill_mode: style.animation_fill_mode_mod(i),
++            fill_mode,
+             delay,
+             iteration_state,
+             state,
+@@ -1916,16 +1942,12 @@
+         animation_state.dirty = true;
+ 
+         // If the animation was already present in the list for the node, just update its state.
+-        for existing_animation in animation_state.animations.iter_mut() {
+-            if existing_animation.state == AnimationState::Canceled {
+-                continue;
+-            }
+-
+-            if new_animation.name == existing_animation.name {
+-                existing_animation
+-                    .update_from_other(&new_animation, context.current_time_for_animations);
+-                return;
+-            }
++        if let Some(existing_animation) = animation_state.animations.iter_mut().find(|one| {
++            one.state != AnimationState::Canceled && one.name == new_animation.name
++        }) {
++            existing_animation
++                .update_from_other(&new_animation, context.current_time_for_animations);
++            continue;
+         }
+ 
+         animation_state.animations.push(new_animation);
