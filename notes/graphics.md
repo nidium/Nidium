@@ -295,8 +295,21 @@ and had to know them:
   (`sync()`), nothing corrects a transform afterwards as the anchor does for the layout;
 - the rows of a long list (`placeRows()`): a virtual list of the web moves itself with `translateY()`. A row that has one never waits.
 
-The range of a box that scrolls doesn't count what a transform moved. 1,000 elements given another `style.transform` at each frame cost 102
-million instructions, as `left` does (101; `opacity` 87): nearly all of it is the style. Tests: "Transforms" in `tests/dom/display/display.js`.
+The range of a box that scrolls doesn't count what a transform moved. Tests: "Transforms" in `tests/dom/display/display.js`. The matrix
+is made by the host of Stylo (`Doc::drawn()`), with the opacity: numbers, not the text of a computed value.
+
+Against Chrome 159, both with their window shown at 120 frames a second (2026-12-23, M5 Max, 1000x800 at 2x, every process of Chrome
+counted), in milliseconds of processor time and millions of instructions a frame:
+
+| What moves | canvases | DOM | Chrome |
+|---|---|---|---|
+| 1,000 boxes, `translate` set by a script | 2.0, 11 | 4.6, 66 | 3.3, 44 |
+| the same, `rotate` | 2.3, 14 | 4.6, 68 | 4.7, 61 |
+| `translate` run by the engine (`Animate()`, `element.animate()`) | 2.3, 12 | | 4.8, 34 |
+| `rotate` run by the engine | 2.8, 15 | | 6.8, 85 |
+| 300 cards (text, shadow), `translate` by a script | | 5.0, 31 | 3.2, 53 |
+| the same, `rotate` | | 4.9, 31 | 42, 520 (32 frames a second; with `will-change` 4.7, 38) |
+| 5,000 boxes, `translate` by a script | 4.8, 52 | 16.7, 327 (62 frames a second) | 8.8, 182 (120) |
 
 Measured 2026-12-23 (M5 Max), 1,000 canvases animated by `Animate()`, in millions of instructions a frame: `left` 14.2, `translateX`
 10.5, `scale` 10.8, `rotation` 11.7. Tests: `Transform.js`.

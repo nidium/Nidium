@@ -58,6 +58,15 @@ the patch made again, and the lock updated (`cargo fetch` without `--locked`, wi
 Another window size, color scheme or safe area is another `Device` for Stylo, which forgets the font of the root element
 and only tells it again when it changes: `Doc::set_device()` copies it (without it, `rem` counts from 16 px).
 
+**A style attribute that changes** (`Changing` in the host): what a script animates is the value of the same declarations each time. When two
+texts only differ by the values of at most 6 declarations, whose longhands nothing else in the text sets, only these values are parsed, and
+put at the same places in a copy of the block. Which ones they are is kept on the node: the next text is only compared around them.
+Anything that needs a real parser (a string, a comment, `!important`, an unknown property) goes through the whole parse, and so does a
+value that isn't valid. `a_style_is_patched_as_it_would_be_parsed` compares both on 200,000 random texts. What only moves or fades a box
+(`kDrawPart`, `kLayoutPart`) copies the `DisplayStyle` before. Measured 2026-12-23, millions of instructions a frame for 1,000 elements:
+`transform` 102 to 66, `opacity` 87 to 63, `left` 101 to 78, `background` 105 to 99, a class 62 to 53; a text with other names 178 as before.
+What is left is mostly the cascade of Stylo, then `style_changes()` and the copies of the styles.
+
 Its tests: `cargo test --release --locked --lib` in `tools/stylo-host` (give another `CARGO_TARGET_DIR`; it needs
 `build/deps/stylo`, which cmake fetches), which need no nidium: a rule that isn't applied is reproduced there first. Then `tests/dom/run.sh styles`.
 
