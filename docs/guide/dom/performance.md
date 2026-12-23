@@ -77,7 +77,8 @@ the lines break again.
 
 ## Animating
 
-There are no CSS transitions or animations. To animate, set inline styles in a `requestAnimationFrame()` loop.
+There are no CSS transitions or animations. To animate, set inline styles in a `requestAnimationFrame()` loop, or use
+[`Animate()`](../graphics/animation.md#elements-of-the-dom), which does it for you.
 Changing a `style` attribute doesn't match the rules again, and nidium only reads the values that changed:
 
 - **Cheapest**: `left`, `top`, `right`, `bottom`, sizes, margins and paddings (the box is laid out, not painted),

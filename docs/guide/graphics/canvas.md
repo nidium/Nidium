@@ -11,7 +11,8 @@ context (Skia), WebGL ([WebGL](webgl.md)) or WebGPU ([WebGPU](webgpu.md)). This 
 A standard application (the default for an NML file) uses `<canvas>` elements, which own a native
 canvas and provide the same contexts: see [The standard DOM](../dom/overview.md). An application that only
 draws native canvases can turn the DOM off with `<application dom="none">`. `document` is then the native one,
-and `document.canvas` is a canvas that fills the window and follows its size. Add your canvases to it.
+and `document.canvas` is a canvas that fills the window and follows its size. Add your canvases to it. To move,
+resize or fade them smoothly, see [Animation](animation.md).
 
 - [The tree of canvases](#the-tree-of-canvases)
 - [Layout](#layout)
@@ -246,34 +247,6 @@ On Linux, the distance is the number of notches SDL counts, 64 points each, with
 - `window.scrollWheel(x, y, dx, dy, state, flags)` simulates a system scroll, for tests. It scrolls by (`dx`, `dy`)
   points with the mouse at (`x`, `y`). `state` is 0 to start a gesture, 1 to move (the default), 2 to end.
   `flags` is 1 for a gesture, 3 for its momentum, 0 (the default) for a notch of a wheel.
-
-## Animating
-
-Write where things end up in a function, and give it to `Animate()`:
-
-```js
-Animate(300, Animate.ease.outCubic, () => {
-    panel.left = 0;
-    panel.opacity = 1;
-});
-```
-
-The function runs once. nidium then moves the canvases itself at each frame, without running any JavaScript. When
-nothing is animated, no frame runs.
-
-- Your code sees the end at once: `panel.left` is `0` right after the call.
-- Start another animation whenever you want: it goes on from what is displayed.
-- `await animation.finished` waits for the end, `stop()` stops where it is.
-- `{ loop: true, reverse: true }` goes back and forth, and `Animate.spring()` moves like a spring.
-- For what you draw yourself, animate your own objects, or a number with `Animate.value()`.
-
-Moving a canvas (`left`, `top`, sizes, margins) computes the layout again at each frame. `opacity` and the scroll
-don't.
-
-Writing the end state in a function is inspired by the animation blocks of UIKit, on iOS, and by
-[tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
-
-All the options are in the reference of [`Animate()`](../../api/animate.md).
 
 ## Surfaces and records: what a canvas costs
 

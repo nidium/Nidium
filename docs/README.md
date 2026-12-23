@@ -51,7 +51,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 - `Thread`: JS in parallel, with its own context; arguments and results are copied.
 - `process` (argv, env, exit), `OS`, `VM`.
 
-**Graphics** ([Canvas and 2D](guide/graphics/canvas.md), [Text](guide/graphics/text.md),
+**Graphics** ([Canvas and 2D](guide/graphics/canvas.md), [Animation](guide/graphics/animation.md), [Text](guide/graphics/text.md),
 [Window and input](guide/graphics/window.md))
 
 - A tree of canvases laid out by flexbox (Yoga), with mouse events, scrolling, opacity and cursors.
@@ -96,6 +96,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [Coming from the browser](guide/getting-started/from-the-browser.md) | differences from a browser, API equivalents |
 | [Building with Vite](guide/getting-started/vite.md) | building an application with Vite and `vite-plugin-nidium` |
 | [Canvas and 2D](guide/graphics/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
+| [Animation](guide/graphics/animation.md) | `Animate()`: canvases, objects, easings, springs |
 | [Text](guide/graphics/text.md) | `Paragraph`, `TextStyle`, fonts |
 | [Window and input](guide/graphics/window.md) | `window`, `document`, `Image`, input, frame stats, environment variables |
 | [WebGL](guide/graphics/webgl.md) | WebGL 1 and 2 |

@@ -1,12 +1,13 @@
 ---
 title: Animate
-description: "Animates what a function sets: the properties of canvases, or the numbers of your own objects"
+description: "Animates the values a function sets: the properties of canvases, or the numbers of your own objects"
 group: Animation
 ---
 
 # Animate
 
-Animates what a function sets. Write the values you want to end with, and they are reached over time instead of at once.
+Animates the values a function sets. Write the end state, and nidium goes there over time. The guide has more examples:
+[Animation](../guide/graphics/animation.md).
 
 ```js
 const move = Animate(300, Animate.ease.outCubic, () => {
@@ -64,9 +65,9 @@ A canvas reads as if it was already at its end: after the example above, `canvas
 Animate(500, Animate.ease.outBack, (p) => { p.x += 100; }, player);
 ```
 
-A value that can't be in between is set at once: a text, a value that wasn't set before, or points to a percentage. So is what `block` sets after an `await`.
+A value that can't be in between is set at once: a text, a value that wasn't set before, or points to a percentage. So are the changes `block` makes after an `await`.
 
-Animate a property again and the new animation starts from what is displayed. Set it outside of `block`, and it stops being animated. When the user scrolls a canvas, its scroll animation stops.
+Animate a property again and the new animation starts from the displayed value. Set it outside of `block`, and it stops being animated. When the user scrolls a canvas, its scroll animation stops.
 
 ```js
 // Goes on until you stop it
@@ -98,7 +99,7 @@ Animate.value(0, 100, { duration: 400, ease: Animate.ease.outQuad }, (v) => draw
 Animate.spring(options?: { stiffness?: number, damping?: number }): (time: number) => number
 ```
 
-An easing that moves like a spring. When it takes over a value that was moving, it keeps its speed, which feels natural for what the user drags or interrupts.
+An easing that moves like a spring. When it takes over a value that was moving, it keeps its speed, which feels natural for things the user drags or interrupts.
 
 - `options.stiffness`: How strong it pulls. 170 by default
 - `options.damping`: How fast it stops. 26 by default; less makes it bounce

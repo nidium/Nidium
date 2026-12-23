@@ -26,7 +26,7 @@ if (await slide.finished) {
 readonly finished: Promise<boolean>
 ```
 
-`true` once the animation reached its end. `false` when it was stopped, or when other animations or values took over all that it animated.
+`true` once the animation reached its end. `false` when it was stopped, or when other animations or values took over all its properties.
 
 ### playing
 

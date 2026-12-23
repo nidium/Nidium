@@ -1,0 +1,206 @@
+---
+title: Animation
+---
+
+# Animation
+
+`Animate()` moves, resizes and fades canvases, and animates the numbers of your own objects. You write the end
+state, and nidium computes every frame until it's reached. It works with or without the DOM.
+
+- [Quick example](#quick-example)
+- [The values you read](#the-values-you-read)
+- [Easings](#easings)
+- [Springs](#springs)
+- [Delay, loop, reverse](#delay-loop-reverse)
+- [Waiting, pausing, stopping](#waiting-pausing-stopping)
+- [Interrupting an animation](#interrupting-an-animation)
+- [Your own objects](#your-own-objects)
+- [Elements of the DOM](#elements-of-the-dom)
+- [Costs](#costs)
+- [Pitfalls](#pitfalls)
+
+All the options are in the reference of [`Animate()`](../../api/animate.md).
+
+## Quick example
+
+```js
+const panel = new Canvas(200, 120);
+const ctx = panel.getContext("2d");
+
+panel.position = "absolute";
+panel.left = -200;
+panel.top = 40;
+ctx.fillStyle = "#3355ff";
+ctx.fillRect(0, 0, 200, 120);
+document.canvas.add(panel);
+
+Animate(300, Animate.ease.outCubic, () => {
+    panel.left = 20;
+    panel.opacity = 0.8;
+});
+```
+
+The panel slides in for 300 milliseconds. The function runs only once, immediately: it tells nidium where things end up.
+Every canvas it changes is animated, including in the functions it calls, so you can reuse the code you already have:
+
+```js
+Animate(300, () => showDetails(contact));
+```
+
+You can animate the position (`left`, `top`, `right`, `bottom`), the sizes with their minimum and maximum, the margins,
+the paddings, the gaps, `opacity`, `scrollLeft` and `scrollTop`. The other properties change immediately.
+
+This way of writing animations is inspired by the animation blocks of UIKit, on iOS, and by
+[tatween](https://github.com/paraboul/tatween), a JavaScript library that brought them to the web.
+
+## The values you read
+
+A canvas already has its final value for your code, and only the display is in between:
+
+```js
+panel.left = 0;
+Animate(300, () => { panel.left = 100; });
+
+panel.left;         // 100, right away
+panel.layoutLeft;   // the displayed position, as of the last frame
+```
+
+Your code doesn't have to know that an animation is running. `panel.left += 10` always adds 10 to the final position.
+
+## Easings
+
+An easing decides how the value goes from start to end. Pass it after the duration, or as the `ease` option:
+
+```js
+Animate(400, Animate.ease.outBack, () => { panel.top = 200; });
+```
+
+| Easing | Use it for |
+|---|---|
+| `outCubic`, `outQuad`, `out` | something that appears or answers the user: it starts fast and slows down |
+| `inCubic`, `inQuad`, `in` | something that leaves |
+| `inOut` (the default), `inOutCubic` | something that moves from one place to another |
+| `outBack`, `outElastic`, `outBounce` | a playful effect: the value goes past its end, or bounces |
+| `linear` | a steady movement, such as a progress bar |
+
+`Animate.bezier(x1, y1, x2, y2)` takes the same values as `cubic-bezier()` in CSS, and `Animate.steps(n)` moves in jumps. An
+easing can also be your own function, which takes the time from 0 to 1 and returns the progress:
+
+```js
+Animate(400, (t) => t * t * (3 - 2 * t), () => { panel.top = 40; });
+```
+
+## Springs
+
+A spring has no fixed duration. It pulls the value to its end, and stops when it's at rest:
+
+```js
+const spring = Animate.spring({ stiffness: 200, damping: 18 });
+
+Animate(spring, () => { panel.left = 300; });
+```
+
+A higher `stiffness` pulls harder, and a lower `damping` bounces more. When a spring interrupts another animation, it starts
+at the current speed, so the movement has no visible break. This makes springs the best choice for things the user
+drags, throws or changes their mind about.
+
+## Delay, loop, reverse
+
+Pass an object instead of the duration to set the other options:
+
+```js
+// Blinks until you stop it
+const pulse = Animate({ duration: 800, loop: true, reverse: true }, () => { panel.opacity = 0.3; });
+
+// Three round trips
+Animate({ duration: 100, loop: 3, reverse: true }, () => { panel.left += 10; });
+
+// The rows appear one after the other
+rows.forEach((row, i) => {
+    Animate({ duration: 250, delay: i * 40 }, () => { row.opacity = 1; });
+});
+```
+
+`duration` is the time of one way, so a round trip with `reverse` takes twice as long. With `reverse`, a canvas ends where it
+started.
+
+## Waiting, pausing, stopping
+
+`Animate()` returns an [`Animation`](../../api/animation.md). Its `finished` promise tells when it's over:
+
+```js
+await Animate(200, () => { panel.opacity = 0; }).finished;
+panel.removeFromParent();
+```
+
+Use it to play animations one after the other:
+
+```js
+await Animate(200, () => { panel.left = 100; }).finished;
+await Animate(200, () => { panel.top = 100; }).finished;
+```
+
+`pause()` and `resume()` do what they say. `stop()` leaves the values where they are, and `finish()` jumps to the end. The promise
+resolves to `true` when the animation reached its end, and to `false` otherwise.
+
+## Interrupting an animation
+
+Start a new animation whenever you want, without stopping the previous one. For each property, the last animation wins, and
+it starts from the displayed value:
+
+```js
+button.addEventListener("mouseenter", () => Animate(150, () => { button.opacity = 1; }));
+button.addEventListener("mouseleave", () => Animate(150, () => { button.opacity = 0.6; }));
+```
+
+If you set a property outside of `Animate()`, it changes immediately and stops being animated. The same happens to
+`scrollTop` and `scrollLeft` when the user scrolls.
+
+## Your own objects
+
+For a drawing, a game or a 3D scene, pass your objects after the function. It receives them as arguments:
+
+```js
+const ball = { x: 0, y: 0, radius: 10 };
+
+Animate(500, Animate.ease.outBounce, (b) => {
+    b.y = 300;
+    b.radius = 20;
+}, ball);
+```
+
+Use the arguments (`b`), not the original object: nidium only sees the changes made through them. The real `ball` changes at every
+frame, before the `requestAnimationFrame()` callbacks, so a drawing loop reads the right values.
+
+For a single number, `Animate.value()` calls a function at every frame:
+
+```js
+Animate.value(0, 100, 400, (percent) => drawGauge(percent));
+```
+
+## Elements of the DOM
+
+Pass the `style` of an element as you would any other object:
+
+```js
+Animate(300, (style) => { style.left = "200px"; style.opacity = 0.5; }, element.style);
+```
+
+The properties must have a value in the `style` attribute first, with the same unit. CSS transitions and
+`@keyframes` aren't supported.
+
+## Costs
+
+- **Canvases** are animated by nidium itself. No JavaScript runs during the frames.
+- **`opacity`, `scrollLeft` and `scrollTop`** don't change the layout. The other properties compute it again at each frame, so give
+  the canvases you move `position = "absolute"`: moving one then doesn't move its neighbors.
+- **Your own objects and the DOM** run some JavaScript at each frame. An element is also styled again.
+- When nothing is animated, no frame runs. An animation with `loop: true` keeps the application busy, so stop it when it's hidden.
+
+## Pitfalls
+
+- Only the changes made while the function runs are animated. After an `await` or in a timer, they are immediate.
+- A value needs a start: a canvas whose `width` was never set changes size immediately. So does a change from points to
+  a percentage.
+- Colors can't be animated yet, except by drawing them yourself from a number.
+- `panel.left` is the final value. To know where a canvas is displayed, read `layoutLeft`.
