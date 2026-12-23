@@ -157,7 +157,7 @@ one at each frame. `nodeAt()` finds what is transparent, not what is `visibility
 every paragraph again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
 
 After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (118 checks through what an
-application can ask), `run.sh display` (317; before those of 2026-12-22, 212 of 217 on Linux), `run.sh styles` (random documents,
+application can ask), `run.sh display` (389; 371 of 376 on Linux), `run.sh styles` (random documents,
 selectors and changes: the styles have to be the ones of the rules an element `matches()`: what is
 styled again after a change, against what is true) and `run.sh targets`.
 
