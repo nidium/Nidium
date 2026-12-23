@@ -102,7 +102,12 @@ one animated box that can be seen, the last one found first. When there is none,
 after it. What can wait: colors, the background, the opacity (`painted_in_place()`), and transforms when the whole way of the box is out of
 the clip, with all it draws: `Doc::way()` samples 33 places of it, widened by the longest step between two (`CanvasHandler::mayShow()`).
 Seen when it isn't known: a parent with a transform, a fixed box, more than 64 canvases to look at, two animations that move the
-same box. Not done: when other things run frames, the ones that aren't seen are still computed.
+same box. The way is kept (`Doc::ways`) while its style and its animation are the same: it's asked each time the application goes quiet.
+Not done: when other things run frames, the ones that aren't seen are still computed.
+`Element.animate()` beside Chrome 159, each in its window at 120 Hz (2026-12-24), ms of processor time a frame, nidium / Chrome. 1,000
+elements, all at 120 fps: transform 4.3 / 6.0, opacity 3.3 / 4.3, `left` 4.5 / 4.7, background 4.6 / 8.5. 5,000: transform 5.4 / 76 (120 fps / 30),
+opacity 5.1 / 46 (120 / 41), `left` 16 / 36 (66 / 34), background 17 / 68 (59 / 21). From the call to the first frame, 5,000 transforms:
+10 ms / 142. 1,000 out of view: 2% of a core / 70% (transform), 2% / 50% (opacity).
 **Moved without a style.** While the transitions and the animations that run on an element only change `opacity`, `transform`, `translate`, `rotate` or `scale`
 (`by_itself()`), the element isn't styled again: `Doc::moves()` works out the matrix and the opacity, and `DisplayTree::move()` gives them to
 the canvas (`DisplayNode::m_Moving`, in place of the matrix of its style). It's styled at the end, or when something else changes.

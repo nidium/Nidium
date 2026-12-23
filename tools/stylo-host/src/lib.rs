@@ -1114,11 +1114,14 @@ pub struct Doc {
     asked: HashMap<String, Option<SelectorList<SelectorImpl>>>,
     /// What the last query() found
     pub found: Vec<u32>,
+    /// See way() : asked each time nothing else runs, for each element that moves
+    ways: std::collections::HashMap<u32, (WayOf, Vec<Moved>)>,
     /// What Element.animate() was given, once parsed : a list animates its rows with the same one
     keyframes: std::collections::HashMap<String, Arc<KeyframesAnimation>>,
 }
 
 /// How a box is drawn while it moves without another style : see drawn()
+#[derive(Clone)]
 #[repr(C)]
 pub struct Moved {
     pub node: u32,
@@ -1590,6 +1593,19 @@ fn cancel_own(set: &mut ElementAnimationSet) {
     }
 }
 
+/// The way of a box is the same as long as this is
+struct WayOf {
+    style: Arc<ComputedValues>,
+    name: Atom,
+    script: u32,
+}
+
+impl WayOf {
+    fn is(&self, other: &WayOf) -> bool {
+        Arc::ptr_eq(&self.style, &other.style) && self.name == other.name && self.script == other.script
+    }
+}
+
 fn displaces(property: PropertyDeclarationId) -> bool {
     only_drawn(property) && property != PropertyDeclarationId::Longhand(LonghandId::Opacity)
 }
@@ -1840,6 +1856,7 @@ impl Doc {
             sheets_changed: false,
             asked: HashMap::new(),
             found: Vec::new(),
+            ways: Default::default(),
             keyframes: Default::default(),
         });
         let pointer: *const Doc = &*doc;
@@ -1886,6 +1903,7 @@ impl Doc {
         }
 
         self.sheets_changed = true;
+        self.ways.clear();
 
         number
     }
@@ -1898,6 +1916,7 @@ impl Doc {
 
             self.stylist.remove_stylesheet(sheet, &self.guard.read());
             self.sheets_changed = true;
+        self.ways.clear();
         }
     }
 
@@ -2116,6 +2135,7 @@ impl Doc {
         }
 
         self.sheets_changed = true;
+        self.ways.clear();
     }
 
     /// Keeps the style an element has now, and gives its key : the same number for the elements that have the
@@ -2699,6 +2719,7 @@ impl Doc {
 
         /* (its number will be the one of another node) */
         if self.nodes[index as usize].animated.swap(false, Ordering::Relaxed) {
+            self.ways.remove(&index);
             self.animations.sets.write().remove(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1)));
             self.transition_events.retain(|one| one.node != index);
         }
@@ -3142,6 +3163,8 @@ impl Doc {
     /// Plays an animation a script asks for (`Element.animate()`), above the ones of the style : |css| is what an @keyframes
     /// has. |id| isn't 0. False when nothing of it can be animated.
     pub fn animate(&mut self, node: u32, id: u32, css: &str, easing: &str, timing: &Timing) -> bool {
+        self.ways.remove(&node);
+
         let Some(keyframes) = self.keyframes(css) else {
             return false;
         };
@@ -3222,8 +3245,17 @@ impl Doc {
         const STEPS: u32 = 32;
 
         let mut moved = std::mem::take(&mut self.moved);
+        let known = self.way_of(index);
 
         moved.clear();
+
+        if let (Some(key), Some((of, way))) = (&known, self.ways.get(&index)) {
+            if key.is(of) {
+                moved.extend_from_slice(way);
+                self.moved = moved;
+                return;
+            }
+        }
 
         if let Some(set) = self.animations.sets.read().get(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1))) {
             let now = values_at(set, self.now);
@@ -3256,7 +3288,30 @@ impl Doc {
             }
         }
 
+        if let Some(key) = known {
+            self.ways.insert(index, (key, moved.clone()));
+        }
+
         self.moved = moved;
+    }
+
+    /// What the way of an element depends on. None when it's on more than its style and one animation.
+    fn way_of(&self, index: u32) -> Option<WayOf> {
+        let sets = self.animations.sets.read();
+        let set = sets.get(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1)))?;
+        let mut movers = set
+            .animations
+            .iter()
+            .filter(|one| one.state != AnimationState::Canceled && one.properties_changed.iter().any(displaces));
+        let one = movers.next()?;
+
+        if movers.next().is_some() || running(set).any(|one| displaces(one.property_animation.property_id())) {
+            return None;
+        }
+
+        let style = self.nodes[index as usize].data.get()?.styles.get_primary()?.clone();
+
+        Some(WayOf { style, name: one.name.clone(), script: one.script })
     }
 
     /// When something happens to what is animated, but for the values : the next frame when none of it can be seen
@@ -4673,6 +4728,20 @@ mod tests {
         assert!(doc.moved[32].values[5].abs() < 0.01);
         doc.way(all[0]);
         assert!((doc.moved[8].values[2] - 1.).abs() < 0.001);
+
+        /* It's kept, until its animation or its style is another one */
+        assert_eq!(doc.ways.len(), 2);
+        doc.way(all[0]);
+        assert!(doc.moved.len() == 33 && (doc.moved[8].values[2] - 1.).abs() < 0.001);
+        doc.set_attribute(all[0], "class", Some("slide"));
+        at(&mut doc, 10.3);
+        doc.way(all[0]);
+        assert_eq!(doc.moved[0].values[5], -300.);
+        doc.remove(all[1]);
+        doc.add_sheet("@keyframes slide { from { transform: translateX(-90px) } }", false, "about:blank", "", 0);
+        at(&mut doc, 10.4);
+        doc.way(all[0]);
+        assert_eq!(doc.moved[0].values[5], -90.);
     }
 
     /// The timing functions of what is played backwards are too
