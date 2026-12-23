@@ -23,7 +23,8 @@ struct StyleTransform
 {
     /* There is one, that may do nothing : the box is what its absolute children are placed from */
     bool set = false;
-    /* x' = a x + c y + x, y' = b x + d y + y */
+    /* The fourteen numbers below are in the order the host of Stylo gives them (DisplayTree::Styler::read()).
+       x' = a x + c y + x, y' = b x + d y + y */
     float a = 1, b = 0, c = 0, d = 1;
     float x = 0, y = 0;
     float xw = 0, yw = 0, xh = 0, yh = 0;

@@ -90,12 +90,6 @@ struct ComputedValues
         kBackdropFilter,
         kObjectFit,
         kObjectPosition,
-        kOpacity,
-        kTransform,
-        kTranslate,
-        kRotate,
-        kScale,
-        kTransformOrigin,
         kFontSize,
         kFontWeight,
         kFontStyle,
@@ -135,15 +129,20 @@ struct ComputedValues
         kPaintPart = 2,
         /* Its text and its paragraphs */
         kTextPart = 4,
-        /* What is cheap to work out again each time : the kind of box, its opacity... */
+        /* What is cheap to work out again each time : the kind of box, what it scrolls... */
         kOtherPart = 8,
-        kEveryPart = 15
+        /* How the box that is laid out is drawn : its opacity, its transform. Nothing else is made of it. */
+        kDrawPart  = 16,
+        kEveryPart = 31
     };
 
     static const char *Name(int property);
     static uint32_t Parts(int property);
 
     std::string value[kCount];
+    /* The ones of kDrawPart are numbers (Doc::drawn() in the host) */
+    StyleTransform matrix;
+    float opacity = 1;
 };
 
 /*

@@ -338,6 +338,18 @@ pub unsafe extern "C" fn nstylo_computed_list(
     values.len()
 }
 
+/// How the box of an element is drawn : 16 numbers, see Doc::drawn(). 0 when it isn't styled.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_drawn(pointer: *mut c_void, node: u32, out: *mut f32) -> i32 {
+    match unsafe { doc(pointer).drawn(node) } {
+        Some(values) => {
+            unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, values.len()) };
+            1
+        },
+        None => 0,
+    }
+}
+
 /// The style structs that differ between a retained style and the one of an element, see Doc::style_changes()
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_style_changes(pointer: *mut c_void, key: u64, node: u32) -> u32 {

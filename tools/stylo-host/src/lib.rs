@@ -46,7 +46,7 @@ use style::invalidation::element::restyle_hints::RestyleHint;
 use style::media_queries::{MediaList, MediaType};
 use style::properties::style_structs::Font;
 use style::properties::{
-    ComputedValues, Importance, LonghandId, PropertyDeclarationBlock, PropertyDeclarationId, PropertyId, ShorthandId,
+    ComputedValues, Importance, LonghandId, LonghandIdSet, PropertyDeclarationBlock, PropertyDeclarationId, PropertyId, ShorthandId,
 };
 use style::queries::values::{
     PrefersColorScheme, PrefersContrast, PrefersReducedMotion, PrefersReducedTransparency,
@@ -182,6 +182,7 @@ pub struct Node {
     state: ElementState,
     has_text: bool,
     style_attribute: Option<Arc<Locked<PropertyDeclarationBlock>>>,
+    changing: Option<Changing>,
     data: StyloData,
     flags: Cell<ElementSelectorFlags>,
     dirty_descendants: AtomicBool,
@@ -213,6 +214,7 @@ impl Node {
             state: ElementState::READONLY,
             has_text: false,
             style_attribute: None,
+            changing: None,
             data: StyloData::default(),
             flags: Cell::new(ElementSelectorFlags::empty()),
             dirty_descendants: AtomicBool::new(false),
@@ -1065,6 +1067,187 @@ fn known(css: &str) -> std::borrow::Cow<'_, str> {
     text
 }
 
+/// Goes through declarations, from |at| : where the one that starts there ends (its semicolon, or the end). None when
+/// something in it needs a real parser : a string, an escape, a comment, a block, parentheses that aren't closed.
+fn declaration_end(css: &[u8], mut at: usize) -> Option<usize> {
+    let mut depth = 0;
+
+    while at < css.len() {
+        match css[at] {
+            b'"' | b'\'' | b'\\' | b'{' | b'}' | b'[' | b']' => return None,
+            b'*' if at > 0 && css[at - 1] == b'/' => return None,
+            b'(' => depth += 1,
+            b')' if depth == 0 => return None,
+            b')' => depth -= 1,
+            b';' if depth == 0 => return Some(at),
+            _ => {},
+        }
+
+        at += 1;
+    }
+
+    (depth == 0).then_some(at)
+}
+
+/// The name of a declaration, as Stylo knows it : None without one
+fn declaration_name(css: &str) -> Option<&str> {
+    let name = css[..css.find(':')?].trim();
+
+    Some(RENAMED.iter().find(|(own, _)| name.eq_ignore_ascii_case(own)).map_or(name, |(_, known)| *known))
+}
+
+/// The longhands a property sets : itself, or the ones of a shorthand. None for a custom one, "all", and what isn't one
+fn longhands_of(name: &str) -> Option<LonghandIdSet> {
+    let mut longhands = LonghandIdSet::new();
+
+    match PropertyId::parse_enabled_for_all_content(name).ok()?.as_shorthand() {
+        Ok(ShorthandId::All) => return None,
+        Ok(shorthand) => shorthand.longhands().for_each(|one| longhands.insert(one)),
+        Err(PropertyDeclarationId::Longhand(one)) => longhands.insert(one),
+        Err(_) => return None,
+    }
+
+    Some(longhands)
+}
+
+/// The declarations that changed in the style attribute of an element, which are most often the next ones that do (what a
+/// script animates), when it's only their values, and nothing else sets their longhands
+struct Changing {
+    /// In order
+    values: Vec<ChangingValue>,
+    /// How much there is after the last one
+    rest: usize,
+}
+
+struct ChangingValue {
+    /// What it sets : one, or the ones of a shorthand
+    longhands: LonghandIdSet,
+    /// How much there is before it, from the end of the one before, and how much of it is the name (with its colon)
+    before: usize,
+    name: usize,
+}
+
+impl Changing {
+    /// More aren't followed : parsing all of it costs the same
+    const MOST: usize = 6;
+
+    /// What differs between two style attributes. None when it isn't only values : all of it has to be parsed.
+    fn new(old: &str, new: &str) -> Option<Changing> {
+        let mut values: Vec<ChangingValue> = Vec::new();
+        let mut names = Vec::new();
+        let (mut from, mut to, mut last) = (0, 0, 0);
+
+        while to < new.len() || from < old.len() {
+            if to > new.len() || from > old.len() {
+                return None;
+            }
+
+            let (old_end, end) = (declaration_end(old.as_bytes(), from)?, declaration_end(new.as_bytes(), to)?);
+            let (was, is) = (&old[from..old_end], &new[to..end]);
+            let name = declaration_name(is);
+
+            if was != is {
+                let name = name?;
+
+                if values.len() == Self::MOST || was.contains('!') || !declaration_name(was)?.eq_ignore_ascii_case(name) {
+                    return None;
+                }
+
+                let longhands = longhands_of(name)?;
+                let colon = is.find(':')? + 1;
+
+                values.push(ChangingValue { longhands, before: to + colon - last, name: colon });
+                last = end;
+            } else if let Some(name) = name && !name.starts_with("--") {
+                names.push(name);
+            }
+
+            from = old_end + 1;
+            to = end + 1;
+        }
+
+        for (i, one) in values.iter().enumerate() {
+            if values[..i].iter().any(|other| other.longhands.contains_any(&one.longhands)) {
+                return None;
+            }
+        }
+
+        /* The others are about something else */
+        for name in names {
+            if name.eq_ignore_ascii_case("all") {
+                return None;
+            }
+
+            if let Some(longhands) = longhands_of(name) && values.iter().any(|one| one.longhands.contains_any(&longhands)) {
+                return None;
+            }
+        }
+
+        (!values.is_empty()).then(|| Changing { values, rest: new.len() - last })
+    }
+
+    /// The declarations of |new|, made of |block|, the ones of |old| (which these are of) : only the values that are others
+    /// are parsed. None when something else changed, or when one isn't valid.
+    fn patched(&self, old: &str, new: &str, block: &PropertyDeclarationBlock, url: &UrlExtraData) -> Option<PropertyDeclarationBlock> {
+        let mut parsed: Vec<PropertyDeclarationBlock> = Vec::with_capacity(self.values.len());
+        let (mut from, mut to) = (0, 0);
+        let (was, is) = (old.as_bytes(), new.as_bytes());
+
+        for one in &self.values {
+            if was.get(from..from + one.before)? != is.get(to..to + one.before)? {
+                return None;
+            }
+
+            from += one.before;
+            to += one.before;
+
+            let (old_end, end) = (declaration_end(was, from)?, declaration_end(is, to)?);
+
+            if was[from..old_end] != is[to..end] {
+                if is[to..end].contains(&b'!') {
+                    return None;
+                }
+
+                let value = parse_declarations(&known(&new[to - one.name..end]), url);
+
+                if value.is_empty() || !value.declarations().iter().all(|own| own.id().as_longhand().is_some_and(|id| one.longhands.contains(id))) {
+                    return None;
+                }
+
+                parsed.push(value);
+            }
+
+            from = old_end;
+            to = end;
+        }
+
+        if new.len() - to != self.rest || was[from..] != is[to..] {
+            return None;
+        }
+
+        /* At the same places : the order counts between "margin-left" and "margin-inline-start" */
+        let mut out = PropertyDeclarationBlock::new();
+        let mut found = 0usize;
+
+        for (own, importance) in block.declaration_importance_iter() {
+            let id = own.id();
+
+            if let Some(value) = parsed.iter().flat_map(|value| value.declarations()).find(|value| value.id() == id) {
+                found += 1;
+                out.push(value.clone(), importance);
+            } else {
+                out.push(own.clone(), importance);
+            }
+        }
+
+        (found == parsed.iter().map(PropertyDeclarationBlock::len).sum::<usize>()).then_some(out)
+    }
+}
+
+fn parse_declarations(css: &str, url: &UrlExtraData) -> PropertyDeclarationBlock {
+    style::properties::parse_style_attribute(css, url, None, QuirksMode::NoQuirks, style::stylesheets::CssRuleType::Style)
+}
+
 /// The style struct each property the display reads is in, as a bit (see style_changes()). A name that isn't
 /// here has the last bit : it's always taken for changed.
 fn struct_bit(name: &str) -> u32 {
@@ -1072,9 +1255,8 @@ fn struct_bit(name: &str) -> u32 {
         "background-color" | "background-image" | "background-size" | "background-position-x"
         | "background-position-y" | "background-repeat" | "background-origin" | "background-clip" => 0,
         name if name.starts_with("border-") => 1,
-        "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" | "line-clamp"
-        | "transform" | "translate" | "rotate" | "scale" | "transform-origin" => 2,
-        "opacity" | "box-shadow" | "backdrop-filter" => 5,
+        "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" | "line-clamp" => 2,
+        "box-shadow" | "backdrop-filter" => 5,
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,
         "color" | "white-space-collapse" | "text-wrap-mode" | "letter-spacing" | "word-spacing" | "text-shadow"
@@ -1105,7 +1287,8 @@ fn displayed_colors(value: String) -> String {
         ("color(", None),
     ];
 
-    if !value.contains("lch(") && !value.contains("lab(") && !value.contains("color(") {
+    /* (most values have no function, and it's asked for each) */
+    if !value.contains('(') || (!value.contains("lch(") && !value.contains("lab(") && !value.contains("color(")) {
         return value;
     }
 
@@ -1197,11 +1380,13 @@ fn same_value(longhand: LonghandId, old: &ComputedValues, new: &ComputedValues) 
         MarginRight => get_margin.margin_right, MarginBottom => get_margin.margin_bottom,
         MarginLeft => get_margin.margin_left, PaddingTop => get_padding.padding_top,
         PaddingRight => get_padding.padding_right, PaddingBottom => get_padding.padding_bottom,
-        PaddingLeft => get_padding.padding_left, Opacity => get_effects.opacity, BoxShadow => get_effects.box_shadow,
+        PaddingLeft => get_padding.padding_left, BoxShadow => get_effects.box_shadow,
         BackgroundColor => get_background.background_color,
         Display => get_box.display, Position => get_box.position, OverflowX => get_box.overflow_x,
-        OverflowY => get_box.overflow_y, Transform => get_box.transform, Translate => get_box.translate,
-        Rotate => get_box.rotate, Scale => get_box.scale, TransformOrigin => get_box.transform_origin,
+        OverflowY => get_box.overflow_y,
+        LineClamp => get_box.line_clamp, BaselineShift => get_box.baseline_shift,
+        AlignmentBaseline => get_box.alignment_baseline, ObjectFit => get_position.object_fit,
+        ObjectPosition => get_position.object_position, BackdropFilter => get_effects.backdrop_filter,
     }
 }
 
@@ -1610,6 +1795,84 @@ impl Doc {
 
             out.push('\u{1f}');
         }
+    }
+
+    /// How the box of an element is drawn once laid out : whether it has a transform, then its matrix (a, b, c, d, x, y ; x and
+    /// y for each point of width, then of height), its origin (x and y, then in parts of the width and of the height), and its opacity.
+    /// The 3D functions are seen from the front, without perspective.
+    pub fn drawn(&self, index: u32) -> Option<[f32; 16]> {
+        use style::values::computed::transform::{Rotate, Scale, Translate};
+        use style::values::generics::transform::{ToMatrix, TransformOperation};
+
+        let style = self.nodes[index as usize].data.get().and_then(|data| data.styles.get_primary().cloned())?;
+        let own = style.get_box();
+        let mut out = [0., 1., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0.5, 0.5, style.get_effects().opacity];
+        let mut first = Vec::new();
+
+        if let Translate::Translate(x, y, z) = &own.translate {
+            first.push(TransformOperation::Translate3D(x.clone(), y.clone(), *z));
+        }
+
+        match &own.rotate {
+            Rotate::None => {},
+            Rotate::Rotate(angle) => first.push(TransformOperation::Rotate(*angle)),
+            Rotate::Rotate3D(x, y, z, angle) => first.push(TransformOperation::Rotate3D(*x, *y, *z, *angle)),
+        }
+
+        if let Scale::Scale(x, y, z) = &own.scale {
+            first.push(TransformOperation::Scale3D(*x, *y, *z));
+        }
+
+        if first.is_empty() && own.transform.0.is_empty() {
+            return Some(out);
+        }
+
+        let parts = Cell::new(false);
+        let matrix = |width: f32, height: f32| {
+            let size = euclid::default::Rect::new(euclid::default::Point2D::zero(), PlainSize2D::new(Length::new(width), Length::new(height)));
+            let mut all = euclid::default::Transform3D::<f64>::identity();
+
+            for one in first.iter().chain(own.transform.0.iter()) {
+                let percentage = match one {
+                    TransformOperation::Translate(x, y) | TransformOperation::Translate3D(x, y, _) => {
+                        x.has_percentage() || y.has_percentage()
+                    },
+                    TransformOperation::TranslateX(by) | TransformOperation::TranslateY(by) => by.has_percentage(),
+                    TransformOperation::Perspective(_) => continue,
+                    _ => false,
+                };
+
+                parts.set(parts.get() || percentage);
+
+                if let Ok(matrix) = one.to_3d_matrix(Some(&size)) {
+                    all = matrix.then(&all);
+                }
+            }
+
+            all
+        };
+        /* (a quarter of a turn has zeros, not nearly) */
+        let value = |value: f64| if value.abs() < 1e-10 { 0. } else { value as f32 };
+        const SIZE: f32 = 1024.;
+        let all = matrix(0., 0.);
+
+        out[..7].copy_from_slice(&[1., value(all.m11), value(all.m12), value(all.m21), value(all.m22), value(all.m41), value(all.m42)]);
+
+        if parts.get() {
+            let (wide, high) = (matrix(SIZE, 0.), matrix(0., SIZE));
+            let part = |with: f64, without: f64| value((with - without) / SIZE as f64);
+
+            out[7..11].copy_from_slice(&[part(wide.m41, all.m41), part(wide.m42, all.m42), part(high.m41, all.m41), part(high.m42, all.m42)]);
+        }
+
+        for (at, side) in [(11, &own.transform_origin.horizontal), (12, &own.transform_origin.vertical)] {
+            let points = side.resolve(Length::new(0.)).px();
+
+            out[at] = points;
+            out[at + 2] = if side.has_percentage() { (side.resolve(Length::new(SIZE)).px() - points) / SIZE } else { 0. };
+        }
+
+        Some(out)
     }
 
     /// The style structs that differ between a style that is retained (its key) and the one an element has
@@ -2167,15 +2430,34 @@ impl Doc {
     pub fn set_attribute(&mut self, index: u32, name: &str, value: Option<&str>) {
         if name == "style" {
             /* What the element declares itself */
+            let node = &self.nodes[index as usize];
+            let old = node.attrs.iter().find(|(own, _)| *own == local_name!("style")).map(|(_, old)| old.as_str());
+            let mut changing = None;
+            let mut known_one = false;
+
             let block = value.filter(|text| !text.is_empty()).map(|text| {
-                Arc::new(self.guard.wrap(style::properties::parse_style_attribute(
-                    &known(text),
-                    &self.url,
-                    None,
-                    QuirksMode::NoQuirks,
-                    style::stylesheets::CssRuleType::Style,
-                )))
+                let next = old.zip(node.style_attribute.as_ref()).and_then(|(old, block)| {
+                    let guard = self.guard.read();
+                    let block = block.read_with(&guard);
+
+                    if let Some(next) = node.changing.as_ref().and_then(|one| one.patched(old, text, block, &self.url)) {
+                        known_one = true;
+                        return Some(next);
+                    }
+
+                    changing = Changing::new(old, text);
+                    changing.as_ref()?.patched(old, text, block, &self.url)
+                });
+
+                Arc::new(self.guard.wrap(next.unwrap_or_else(|| {
+                    changing = None;
+                    parse_declarations(&known(text), &self.url)
+                })))
             });
+
+            if !known_one {
+                self.nodes[index as usize].changing = changing;
+            }
 
             self.nodes[index as usize].style_attribute = block;
             self.hint(index, RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
@@ -3180,5 +3462,105 @@ mod tests {
         assert_eq!(doc.computed(p, "transform"), "translate(calc(50% - 10px), 20px) rotate(180deg)");
         assert_eq!(doc.computed(p, "transform-origin"), "0% 10px 0px");
         assert_eq!(doc.computed(p, "scale"), "none");
+
+        let drawn = doc.drawn(p).unwrap();
+
+        assert_eq!(&drawn[..7], &[1., -1., 0., 0., -1., -10., 20.]);
+        assert_eq!(&drawn[7..], &[0.5, 0., 0., 0., 0., 10., 0., 0., 1.]);
+
+        /* In the middle of an animation, and each time from the style attribute */
+        let mut with = |style: &str| {
+            doc.set_attribute(p, "style", Some(style));
+            color(&mut doc, p);
+            doc.drawn(p).unwrap().map(|value| (value * 1000.).round() / 1000.)
+        };
+
+        assert_eq!(with("transform: rotate(90deg)")[..7], [1., 0., 1., -1., 0., 0., 0.]);
+        assert_eq!(with("transform: rotate(90deg) translate(10px, 20%)")[..11], [1., 0., 1., -1., 0., 0., 10., 0., 0., -0.2, 0.]);
+        assert_eq!(with("transform: perspective(100px) translateZ(50px) rotateY(60deg)")[..7], [1., 0.5, 0., 0., 1., 0., 0.]);
+        assert_eq!(with("transform: none; translate: 1px 2px; rotate: 90deg; scale: 2 3; opacity: 0.5")[..7], [1., 0., 2., -3., 0., 1., 2.]);
+        assert_eq!(with("transform: none; opacity: 0.25")[0], 0.);
+        assert_eq!(with("transform: none; opacity: 0.25")[15], 0.25);
+    }
+
+    /// A style attribute made of the one before is the one that is parsed, whatever changed
+    #[test]
+    fn a_style_is_patched_as_it_would_be_parsed() {
+        const DECLARATIONS: [&str; 56] = [
+            "left: 1px", "left: 2px", "left: 3em", "left: calc(1px + 2%)", "left: nothing", "LEFT: 4px", "left: var(--a)",
+            "left: 5px !important", "left:6px", "left: inherit", "left: ", "inset: 0", "inset: 1px 2px", "inset-inline-start: 9px",
+            "margin: 1px", "margin-left: 1px", "margin-left: 2px", "margin-inline-start: 3px", "margin-inline-start: 4px",
+            "transform: translateX(1px)", "transform: translateX(2px) rotate(3deg)", "transform: none", "-webkit-transform: scale(2)",
+            "transform: rotate(", "opacity: 0.5", "opacity: 1", "-webkit-opacity: 0.2", "-webkit-line-clamp: 2", "line-clamp: 3",
+            "background: red", "background: url(a;b.png) blue", "background-color: green", "background-color: rgb(1, 2, 3)",
+            "background: url(\"a;b\")", "font: bold 12px/2 a, b", "font: 13px a", "font-size: 14px", "background: var(--b)", "margin: 2px 3px",
+            "border: 1px solid", "border: none", "border-left: 2px solid red", "border-width: 3px", "border-left-color: blue", "flex: 1", "flex: 2 1 0", "color: red", "color: currentcolor", "all: unset", "--a: 1px", "--a: 2px", "app-region: drag",
+            "left: 1px /* a; b */", "nothing", "content: 'left: 1px;'", "color: r\\65 d",
+        ];
+        let url = blank();
+        let write = |block: &PropertyDeclarationBlock| {
+            block.declaration_importance_iter().map(|(own, importance)| format!("{own:?} {}", importance.important())).collect::<Vec<_>>()
+        };
+        let mut seed = 1u64;
+        let mut random = |most: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % most
+        };
+        let (mut count, mut again) = (0, 0);
+
+        for _ in 0..200_000 {
+            let mut list: Vec<&str> = (0..1 + random(5)).map(|_| DECLARATIONS[random(DECLARATIONS.len())]).collect();
+            let separator = ["; ", ";", " ;\n"][random(3)];
+            let end = ["", ";"][random(2)];
+            let old = list.join(separator) + end;
+            let changed: Vec<usize> = (0..1 + random(3)).map(|_| random(list.len())).collect();
+
+            for &at in &changed {
+                /* (most often the same property) */
+                let name = list[at].split(':').next().unwrap();
+                let same: Vec<&str> = DECLARATIONS.iter().copied().filter(|one| one.split(':').next() == Some(name)).collect();
+
+                list[at] = if random(4) == 0 { DECLARATIONS[random(DECLARATIONS.len())] } else { same[random(same.len())] };
+            }
+
+            let new = list.join(separator) + end;
+            let before = parse_declarations(&known(&old), &url);
+
+            if let Some(one) = Changing::new(&old, &new) && let Some(block) = one.patched(&old, &new, &before, &url) {
+                assert_eq!(write(&block), write(&parse_declarations(&known(&new), &url)), "{old} -> {new}");
+                count += 1;
+
+                /* And the next one, as it's remembered */
+                let list: Vec<String> = list.iter().enumerate().map(|(i, own)| {
+                    if changed.contains(&i) {
+                        let value = ["3px", "none", "bad", "0.3 !important", "1px; color: red", "blue", "", "0.7", "scale(3)"][random(9)];
+
+                        format!("{}: {value}", own.split(':').next().unwrap())
+                    } else {
+                        own.to_string()
+                    }
+                }).collect();
+                let last = list.join(separator) + end;
+
+                if let Some(next) = one.patched(&new, &last, &block, &url) {
+                    assert_eq!(write(&next), write(&parse_declarations(&known(&last), &url)), "{new} -> {last}");
+                    again += 1;
+                }
+            }
+        }
+
+        /* (it's used) */
+        assert!(count > 3_000 && again > 500, "{count} {again}");
+
+        let used = |old: &str, new: &str| Changing::new(old, new).is_some_and(|one| one.patched(old, new, &parse_declarations(&known(old), &url), &url).is_some());
+
+        assert!(used("position: absolute; background: red; transform: scale(1);", "position: absolute; background: red; transform: scale(2);"));
+        assert!(used("background: red; left: 1px", "background: url(a.png) 1px 2px blue; left: 1px"));
+        assert!(used("margin: 1px; font: 12px a", "margin: 1px 2px; font: bold 13px b"));
+        assert!(!used("background: red; background-color: blue", "background: green; background-color: blue"));
+        assert!(!used("left: 1px; inset: 0", "left: 2px; inset: 0"));
+        assert!(used("left: 1px; top: 1px", "left: 22px; top: 2px"));
+        assert!(!used("left: 1px; top: 1px", "left: 1px; bottom: 1px"));
+        assert!(!used("left: 1px", "left: 1px; top: 1px"));
     }
 }

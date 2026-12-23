@@ -82,29 +82,25 @@ uint32_t Color(const std::string &value, const std::string &current)
 std::vector<std::string> Split(const std::string &value, char separator)
 {
     std::vector<std::string> parts;
-    std::string part;
-    int depth = 0;
+    size_t start = 0;
+    int depth    = 0;
 
-    for (char c : value) {
+    for (size_t i = 0; i <= value.size(); i++) {
+        const char c = i < value.size() ? value[i] : 0;
+
         if (c == '(') {
             depth++;
         } else if (c == ')') {
             depth--;
         }
 
-        if (c == separator && depth == 0) {
-            if (!part.empty() || separator == ',') {
-                parts.push_back(part);
+        if (i == value.size() ? i > start : c == separator && depth == 0) {
+            if (i > start || separator == ',') {
+                parts.emplace_back(value, start, i - start);
             }
 
-            part.clear();
-        } else {
-            part.push_back(c);
+            start = i + 1;
         }
-    }
-
-    if (!part.empty()) {
-        parts.push_back(part);
     }
 
     return parts;
@@ -725,244 +721,6 @@ void Text(const Computed &style, DisplayStyle *out)
 }
 // }}}
 
-// {{{ Transforms
-/* A length, a percentage, or the sum of both : "calc(50% - 10px)" */
-void Mixed(const std::string &value, float *points, float *part)
-{
-    const bool sum = value.rfind("calc(", 0) == 0;
-    float sign     = 1;
-
-    *points = *part = 0;
-
-    for (const std::string &one : Split(sum ? value.substr(5, value.size() - 6) : value, ' ')) {
-        if (one == "+" || one == "-") {
-            sign = one == "+" ? 1 : -1;
-        } else {
-            (EndsWith(one, "%") ? *part : *points) += sign * Number(one) / (EndsWith(one, "%") ? 100 : 1);
-            sign = 1;
-        }
-    }
-}
-
-/* What a list of functions makes : in 3D, of which what is seen from the front, without perspective, is kept */
-struct TransformList
-{
-    double m[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
-    /* Points, then parts of the width and of the height */
-    double moved[3][3] = {};
-
-    void multiply(const double by[3][3])
-    {
-        double out[3][3];
-
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                out[row][column] = m[row][0] * by[0][column] + m[row][1] * by[1][column] + m[row][2] * by[2][column];
-            }
-        }
-
-        memcpy(m, out, sizeof(m));
-    }
-
-    void move(const std::string &x, const std::string &y, const std::string &z)
-    {
-        const std::string *const values[3] = { &x, &y, &z };
-
-        for (int axis = 0; axis < 3; axis++) {
-            float points, part;
-
-            Mixed(*values[axis], &points, &part);
-
-            for (int row = 0; row < 3; row++) {
-                moved[0][row] += m[row][axis] * points;
-
-                if (axis < 2) {
-                    moved[1 + axis][row] += m[row][axis] * part;
-                }
-            }
-        }
-    }
-
-    void scale(double x, double y, double z)
-    {
-        const double by[3][3] = { { x, 0, 0 }, { 0, y, 0 }, { 0, 0, z } };
-
-        this->multiply(by);
-    }
-
-    void rotate(double x, double y, double z, double degrees)
-    {
-        const double length = std::sqrt(x * x + y * y + z * z);
-
-        if (length == 0) {
-            return;
-        }
-
-        x /= length;
-        y /= length;
-        z /= length;
-
-        /* (the sine of half a turn is 0, not nearly) */
-        const double angle = std::remainder(degrees, 360), radians = angle * M_PI / 180;
-        const double s     = std::fabs(angle) == 180 ? 0 : std::sin(radians), c = std::fabs(angle) == 90 ? 0 : std::cos(radians);
-        const double by[3][3] = { { x * x * (1 - c) + c, x * y * (1 - c) - z * s, x * z * (1 - c) + y * s },
-                                  { y * x * (1 - c) + z * s, y * y * (1 - c) + c, y * z * (1 - c) - x * s },
-                                  { z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, z * z * (1 - c) + c } };
-
-        this->multiply(by);
-    }
-
-    void skew(double x, double y)
-    {
-        const double by[3][3] = { { 1, std::tan(x * M_PI / 180), 0 }, { std::tan(y * M_PI / 180), 1, 0 }, { 0, 0, 1 } };
-
-        this->multiply(by);
-    }
-
-    void apply(const std::string &function)
-    {
-        const size_t open = function.find('(');
-
-        if (open == std::string::npos) {
-            return;
-        }
-
-        const std::string name = function.substr(0, open);
-        std::vector<std::string> args = Split(function.substr(open + 1, function.size() - open - 2), ',');
-        double n[16] = {};
-
-        for (size_t i = 0; i < args.size(); i++) {
-            args[i] = Trim(args[i]);
-
-            if (i < 16) {
-                n[i] = Number(args[i]);
-            }
-        }
-
-        const size_t count = args.size();
-
-        if (count == 0) {
-            return;
-        }
-
-        if (name == "translate") {
-            this->move(args[0], count > 1 ? args[1] : "0", "0");
-        } else if (name == "translateX") {
-            this->move(args[0], "0", "0");
-        } else if (name == "translateY") {
-            this->move("0", args[0], "0");
-        } else if (name == "translateZ") {
-            this->move("0", "0", args[0]);
-        } else if (name == "translate3d" && count == 3) {
-            this->move(args[0], args[1], args[2]);
-        } else if (name == "scale") {
-            this->scale(n[0], count > 1 ? n[1] : n[0], 1);
-        } else if (name == "scaleX") {
-            this->scale(n[0], 1, 1);
-        } else if (name == "scaleY") {
-            this->scale(1, n[0], 1);
-        } else if (name == "scaleZ") {
-            this->scale(1, 1, n[0]);
-        } else if (name == "scale3d" && count == 3) {
-            this->scale(n[0], n[1], n[2]);
-        } else if (name == "rotate" || name == "rotateZ") {
-            this->rotate(0, 0, 1, n[0]);
-        } else if (name == "rotateX") {
-            this->rotate(1, 0, 0, n[0]);
-        } else if (name == "rotateY") {
-            this->rotate(0, 1, 0, n[0]);
-        } else if (name == "rotate3d" && count == 4) {
-            this->rotate(n[0], n[1], n[2], n[3]);
-        } else if (name == "skew") {
-            this->skew(n[0], n[1]);
-        } else if (name == "skewX") {
-            this->skew(n[0], 0);
-        } else if (name == "skewY") {
-            this->skew(0, n[0]);
-        } else if (name == "matrix" && count == 6) {
-            const double by[3][3] = { { n[0], n[2], 0 }, { n[1], n[3], 0 }, { 0, 0, 1 } };
-
-            this->move(args[4], args[5], "0");
-            this->multiply(by);
-        } else if (name == "matrix3d" && count == 16) {
-            const double by[3][3] = { { n[0], n[4], n[8] }, { n[1], n[5], n[9] }, { n[2], n[6], n[10] } };
-
-            this->move(args[12], args[13], args[14]);
-            this->multiply(by);
-        }
-    }
-};
-
-StyleTransform Transform(const Computed &style)
-{
-    auto given = [&style](int property) { return !style[property].empty() && style[property] != "none"; };
-    StyleTransform out;
-
-    out.set = given(ComputedValues::kTransform) || given(ComputedValues::kTranslate) || given(ComputedValues::kRotate)
-              || given(ComputedValues::kScale);
-
-    if (!out.set) {
-        return out;
-    }
-
-    TransformList list;
-
-    if (given(ComputedValues::kTranslate)) {
-        std::vector<std::string> parts = Split(style[ComputedValues::kTranslate], ' ');
-
-        parts.resize(3, "0");
-        list.move(parts[0], parts[1], parts[2]);
-    }
-
-    if (given(ComputedValues::kRotate)) {
-        /* "45deg", or its axis before it : "x 45deg", "1 0 0 45deg" */
-        const std::vector<std::string> parts = Split(style[ComputedValues::kRotate], ' ');
-        const double angle = Number(parts.back());
-
-        if (parts.size() == 4) {
-            list.rotate(Number(parts[0]), Number(parts[1]), Number(parts[2]), angle);
-        } else {
-            const std::string axis = parts.size() == 2 ? parts[0] : "z";
-
-            list.rotate(axis == "x", axis == "y", axis == "z", angle);
-        }
-    }
-
-    if (given(ComputedValues::kScale)) {
-        const std::vector<std::string> parts = Split(style[ComputedValues::kScale], ' ');
-        const double x = Number(parts[0]);
-
-        list.scale(x, parts.size() > 1 ? Number(parts[1]) : x, parts.size() > 2 ? Number(parts[2]) : 1);
-    }
-
-    if (given(ComputedValues::kTransform)) {
-        for (const std::string &function : Split(style[ComputedValues::kTransform], ' ')) {
-            list.apply(function);
-        }
-    }
-
-    out.a  = static_cast<float>(list.m[0][0]);
-    out.b  = static_cast<float>(list.m[1][0]);
-    out.c  = static_cast<float>(list.m[0][1]);
-    out.d  = static_cast<float>(list.m[1][1]);
-    out.x  = static_cast<float>(list.moved[0][0]);
-    out.y  = static_cast<float>(list.moved[0][1]);
-    out.xw = static_cast<float>(list.moved[1][0]);
-    out.yw = static_cast<float>(list.moved[1][1]);
-    out.xh = static_cast<float>(list.moved[2][0]);
-    out.yh = static_cast<float>(list.moved[2][1]);
-
-    const std::vector<std::string> origin = Split(style[ComputedValues::kTransformOrigin], ' ');
-
-    if (origin.size() >= 2) {
-        Mixed(origin[0], &out.originX, &out.originW);
-        Mixed(origin[1], &out.originY, &out.originH);
-    }
-
-    return out;
-}
-// }}}
-
 } // namespace
 
 static const struct
@@ -1036,12 +794,6 @@ static const struct
     { "backdrop-filter", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "object-fit", ComputedValues::kPaintPart },
     { "object-position", ComputedValues::kPaintPart },
-    { "opacity", ComputedValues::kOtherPart },
-    { "transform", ComputedValues::kOtherPart },
-    { "translate", ComputedValues::kOtherPart },
-    { "rotate", ComputedValues::kOtherPart },
-    { "scale", ComputedValues::kOtherPart },
-    { "transform-origin", ComputedValues::kOtherPart },
     { "font-size", ComputedValues::kTextPart },
     { "font-weight", ComputedValues::kTextPart },
     { "font-style", ComputedValues::kTextPart },
@@ -1079,9 +831,37 @@ uint32_t ComputedValues::Parts(int property)
     return kProperties[property].parts;
 }
 
+/* The layout of a box, made when it's first asked for what the box is in its parent */
+static std::shared_ptr<const DisplayLayouts> Layouts(std::shared_ptr<const ComputedValues> values)
+{
+    auto layouts = std::make_shared<DisplayLayouts>();
+
+    layouts->make = [values = std::move(values)](int item, bool replaced) {
+        return Layout(Computed(*values), item, replaced);
+    };
+
+    return layouts;
+}
+
 std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<const ComputedValues> values,
                                                              const DisplayStyle *before, uint32_t changed)
 {
+    if (before && !(changed & ~(ComputedValues::kLayoutPart | ComputedValues::kDrawPart))) {
+        /* What an animation changes : the rest is the same, and isn't read */
+        auto out = std::make_shared<DisplayStyle>(*before);
+
+        if (changed & ComputedValues::kLayoutPart) {
+            out->layouts = Layouts(values);
+        }
+
+        if (changed & ComputedValues::kDrawPart) {
+            out->opacity = values->opacity;
+            out->matrix  = values->matrix;
+        }
+
+        return out;
+    }
+
     const Computed style(*values);
     const std::string &display = style.display;
 
@@ -1113,11 +893,8 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     out->whole    = style[ComputedValues::kContentVisibility] == "visible";
     out->noAnchor = style[ComputedValues::kOverflowAnchor] == "none";
 
-    const std::string &opacity = style[ComputedValues::kOpacity];
-
-    out->opacity = opacity.empty() ? 1 : Number(opacity);
-
-    out->matrix = Transform(style);
+    out->opacity = values->opacity;
+    out->matrix  = values->matrix;
 
     /* What it paints */
     if (changed & ComputedValues::kPaintPart) {
@@ -1169,14 +946,8 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     out->atomWidth  = margin(3) + margin(1);
     out->atomHeight = margin(0) + margin(2);
 
-    /* Its layout, made when it's first asked for what the box is in its parent */
     if (changed & ComputedValues::kLayoutPart) {
-        auto layouts = std::make_shared<DisplayLayouts>();
-
-        layouts->make = [values](int item, bool replaced) {
-            return Layout(Computed(*values), item, replaced);
-        };
-        out->layouts  = std::move(layouts);
+        out->layouts = Layouts(values);
     } else {
         out->layouts = before->layouts;
     }

@@ -1081,6 +1081,8 @@ struct DisplayTree::Styler
     static constexpr uint32_t kEveryStruct = UINT32_MAX;
     /* The struct of a property the host doesn't know the struct of : always read */
     static constexpr uint32_t kUnknownStruct = 1u << 31;
+    /* Where the transforms and the opacity are */
+    static constexpr uint32_t kDrawStructs = 1u << 2 | 1u << 5;
     /* The margins, and what sizes and places a box : nothing of what is drawn in it (object-fit has its own bit) */
     static constexpr uint32_t kPlaceStructs = 1u << 13 | 1u << 16;
 
@@ -1106,6 +1108,21 @@ struct DisplayTree::Styler
 
         const char *end  = at + length;
         uint32_t changed = 0;
+        float drawn[16];
+
+        if ((structs & kDrawStructs) && Stylo::drawn(document, index, drawn)) {
+            StyleTransform matrix;
+
+            static_assert(offsetof(StyleTransform, originH) == offsetof(StyleTransform, a) + 13 * sizeof(float));
+            matrix.set = drawn[0] != 0;
+            memcpy(&matrix.a, drawn + 1, 14 * sizeof(float));
+
+            if (values->opacity != drawn[15] || !(values->matrix == matrix)) {
+                values->opacity = drawn[15];
+                values->matrix  = matrix;
+                changed |= ComputedValues::kDrawPart;
+            }
+        }
 
         for (int property = 0; property < ComputedValues::kCount && at < end; property++) {
             if (structs != kEveryStruct && (bits[property] & structs) == 0) {

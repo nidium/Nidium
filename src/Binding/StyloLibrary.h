@@ -73,6 +73,7 @@
     X(releaseStyle, nstylo_release_style, void, (void *, uint64_t))                                        \
     X(setProperties, nstylo_set_properties, size_t, (void *, const char *, size_t, uint32_t *, size_t))    \
     X(computedList, nstylo_computed_list, size_t, (void *, uint32_t, uint32_t, uint64_t, char *, size_t))  \
+    X(drawn, nstylo_drawn, int32_t, (void *, uint32_t, float *))                                           \
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
     X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))                              \
     X(setSafeArea, nstylo_set_safe_area, void, (void *, float, float, float, float))                      \

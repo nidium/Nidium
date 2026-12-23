@@ -132,7 +132,8 @@ struct DisplayStyle
 
     DisplayStyle();
 
-    DisplayStyle(const DisplayStyle &) = delete;
+    /* One that only moves or fades : what it has is shared, with what was made of it (DisplayStyleFromComputed()) */
+    DisplayStyle(const DisplayStyle &) = default;
     DisplayStyle &operator=(const DisplayStyle &) = delete;
 
     Display display = kBlock;
