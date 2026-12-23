@@ -1285,6 +1285,12 @@ void DisplayTree::adopt(DisplayNode *node, const std::string &name)
     node->m_StyleIndex     = index;
 }
 
+void DisplayTree::adoptHolder(DisplayNode *node, bool document)
+{
+    this->adopt(node, document ? "#document" : "#fragment");
+    Stylo::setHolder(m_Styler->document, node->m_StyleIndex, document);
+}
+
 void DisplayTree::UpdateHasText(DisplayNode *parent)
 {
     if (!parent || !parent->m_Owner) {

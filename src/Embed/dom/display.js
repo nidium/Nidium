@@ -35,7 +35,7 @@ import * as media from "./media.js";
 import * as windowing from "./window.js";
 
 const { s_NodeType, s_Parent, s_First, s_Next, s_Local, s_NS, s_Data, s_Attrs } = tree.symbols;
-const { ELEMENT_NODE, TEXT_NODE, HTML_NS } = tree.constants;
+const { ELEMENT_NODE, TEXT_NODE, DOCUMENT_NODE, DOCUMENT_FRAGMENT_NODE, HTML_NS } = tree.constants;
 const { getAttr, following } = tree.internals;
 const { s_Value, s_Checked } = html.symbols;
 const { rawValue, selectionOf } = html.internals;
@@ -434,6 +434,7 @@ class Display {
         doc.addToRootCanvas(canvas);
 
         styles.listener = this;
+        selectors.hooks.nodeOf = (node) => this.asked(node);
         selectors.hooks.isHovered = (element) => this.hovered.has(element);
         selectors.hooks.isActive = (element) => this.active.has(element);
 
@@ -539,12 +540,45 @@ class Display {
             for (let child = node[s_First]; child !== null; child = child[s_Next]) {
                 native.appendChild(this.nodeOf(child));
             }
+        } else if (type === DOCUMENT_NODE || type === DOCUMENT_FRAGMENT_NODE) {
+            /* Not displayed, and asked about : what it has is told from now on (inserted()) */
+            native = node[s_Display] = this.tree.createHolder(type === DOCUMENT_NODE, node);
+
+            if (type === DOCUMENT_NODE) {
+                sheets.stylesOf(node).listener = this;
+            }
+
+            for (let child = node[s_First]; child !== null; child = child[s_Next]) {
+                native.appendChild(this.nodeOf(child));
+            }
         } else {
             /* A comment is a text that says nothing : every node has a node, the next one is where to put one */
             native = node[s_Display] = this.tree.createText(type === TEXT_NODE ? node[s_Data] : "", node);
         }
 
         return native;
+    }
+
+    /*
+        The native node of a node, for the selectors. A tree that isn't in the document has its nodes too, from what it's
+        in : a node that has none is in a tree that was cloned or parsed, and nothing was put in since.
+    */
+    asked(node) {
+        let root = node;
+
+        for (let up = node[s_Parent]; up !== null && up !== undefined; up = up[s_Parent]) {
+            root = up;
+        }
+
+        if (root[s_Display] === undefined) {
+            this.nodeOf(root);
+        }
+
+        if (this.restyled.size > 0 || this.stale.length > 0) {
+            this.settle();
+        }
+
+        return this.nodeOf(node);
     }
 
     /* An <img> : nidium draws it. Its image, once it's loaded, and the size it has without a style */
@@ -739,14 +773,14 @@ class Display {
     }
 
     inserted(node, parent) {
-        if (parent !== this.doc && parent[s_NodeType] !== ELEMENT_NODE) {
-            /* In a fragment : nothing of it is displayed, its nodes are told when they are put somewhere */
+        if (parent[s_NodeType] !== ELEMENT_NODE && parent[s_Display] === undefined) {
+            /* In a fragment nobody asked about : its nodes are told when they are put somewhere */
             return;
         }
 
         const moved = node[s_Display] !== undefined;
         const native = this.nodeOf(node);
-        const holder = parent === this.doc ? this.tree.root : this.nodeOf(parent);
+        const holder = this.nodeOf(parent);
         const next = node[s_Next];
         const before = next === null ? undefined : next[s_Display];
 
@@ -885,9 +919,15 @@ class Display {
         this.dirty = true;
     }
 
+    /* Tells the nodes what waits for the next frame : their "style", and their states */
     settle() {
         const stale = this.stale;
 
+        for (const element of this.restyled) {
+            element[s_Display].styleText = getAttr(element, "style") || "";
+        }
+
+        this.restyled.clear();
         this.stale = [];
 
         for (let i = 0; i < stale.length; i += 2) {
@@ -984,16 +1024,7 @@ class Display {
         const own = this.sheets;
         let told = false;
 
-        if (this.restyled.size > 0) {
-            for (const element of this.restyled) {
-                element[s_Display].styleText = getAttr(element, "style") || "";
-            }
-
-            this.restyled.clear();
-            told = true;
-        }
-
-        if (this.stale.length > 0) {
+        if (this.restyled.size > 0 || this.stale.length > 0) {
             this.settle();
             told = true;
         }

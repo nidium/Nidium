@@ -154,12 +154,12 @@ The same comparison for single calls, once compiled (nanoseconds, best of 7 runs
 | `textContent = …` | 240 | 60 |
 | `classList.toggle()` | 195 | 80 |
 | `style.left = …` | 149 | 45 |
-| `querySelectorAll(".a")` in 200 elements | 1,600 | 350 |
+| `querySelectorAll(".a")` in 200 elements | 970 | 350 |
 
 nidium's DOM is written in JavaScript, which the engine compiles, so reading nodes costs the same as in Chrome.
 Changing the document costs more, because each element also has a native node, which nidium styles, lays out and
-paints without JavaScript. `querySelectorAll()` looks at each element. Several searches in the same part of the
-document cost less when nothing is added or removed between them, so search first, then change.
+paints without JavaScript. `querySelector()`, `matches()` and `closest()` are
+answered by the engine that styles the document, without JavaScript either. `querySelectorAll()` looks at each element.
 
 ## Long lists
 

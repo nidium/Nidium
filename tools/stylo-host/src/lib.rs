@@ -164,8 +164,10 @@ pub struct Node {
     last: u32,
     prev: u32,
     next: u32,
-    /// The document itself is the node 0, which isn't an element
+    /// The document itself is the node 0, which isn't an element, nor what holds elements out of it (see set_holder())
     element: bool,
+    /// What it has are roots : the document, or another one
+    document: bool,
     free: bool,
     /// Nothing refers to it anymore : released once it's out of any tree
     released: bool,
@@ -198,6 +200,7 @@ impl Node {
             prev: NONE,
             next: NONE,
             element,
+            document: !element,
             free: false,
             released: false,
             name: LocalName::from(name),
@@ -511,7 +514,7 @@ impl selectors::Element for N<'_> {
     }
 
     fn is_root(&self) -> bool {
-        self.0.parent == 0
+        self.at(self.0.parent).is_some_and(|parent| parent.0.document)
     }
 
     fn has_custom_state(&self, _name: &AtomIdent) -> bool {
@@ -1728,6 +1731,14 @@ impl Doc {
         index
     }
 
+    /// |index| isn't an element : it holds the ones of another document, or of a fragment, which are only asked about
+    pub fn set_holder(&mut self, index: u32, document: bool) {
+        let node = &mut self.nodes[index as usize];
+
+        node.element = false;
+        node.document = document;
+    }
+
     fn mark_ancestors_dirty(&self, index: u32) {
         let mut at = self.nodes[index as usize].parent;
 
@@ -2134,6 +2145,20 @@ impl Doc {
         }
     }
 
+    fn keep_attribute(&mut self, index: u32, name: &LocalName, value: Option<&str>) {
+        let attrs = &mut self.nodes[index as usize].attrs;
+        let at = attrs.iter().position(|(own, _)| own == name);
+
+        match (at, value) {
+            (Some(at), Some(value)) => attrs[at].1 = value.to_string(),
+            (Some(at), None) => {
+                attrs.remove(at);
+            },
+            (None, Some(value)) => attrs.push((name.clone(), value.to_string())),
+            (None, None) => {},
+        }
+    }
+
     /// An attribute; None : it isn't there anymore
     pub fn set_attribute(&mut self, index: u32, name: &str, value: Option<&str>) {
         if name == "style" {
@@ -2150,6 +2175,25 @@ impl Doc {
 
             self.nodes[index as usize].style_attribute = block;
             self.hint(index, RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
+
+            let name = local_name!("style");
+            let mut asked = false;
+
+            self.stylist.for_each_cascade_data_with_scope(N(&self.nodes[index as usize]), |data, _| {
+                asked |= data.might_have_attribute_dependency(GenericAtomIdent::cast(&name));
+            });
+
+            /* Following it costs more than the rest, and it can change at each frame : for "[style]" in a sheet only */
+            if asked {
+                self.snapshot(index, Some(&name));
+            }
+
+            self.keep_attribute(index, &name, value.filter(|text| !text.is_empty()));
+
+            if self.has.used {
+                self.has_changed(index, |map| of_attribute(map, &name));
+            }
+
             return;
         }
 
@@ -2170,17 +2214,7 @@ impl Doc {
 
         self.snapshot(index, Some(&name));
 
-        let attrs = &mut self.nodes[index as usize].attrs;
-        let at = attrs.iter().position(|(own, _)| *own == name);
-
-        match (at, value) {
-            (Some(at), Some(value)) => attrs[at].1 = value.to_string(),
-            (Some(at), None) => {
-                attrs.remove(at);
-            },
-            (None, Some(value)) => attrs.push((name.clone(), value.to_string())),
-            (None, None) => {},
-        }
+        self.keep_attribute(index, &name, value);
 
         if name == local_name!("lang") {
             /* What is in it speaks it too */
@@ -2670,6 +2704,44 @@ mod tests {
         assert_eq!(color(&mut doc, a), BLACK);
         add(&mut doc, child, "div", "");
         assert_eq!(color(&mut doc, a), RED);
+    }
+
+    #[test]
+    fn the_style_attribute_is_one() {
+        let mut doc = doc("[style*=top] { color: red } [style] + div { color: red }");
+        let root = add(&mut doc, 0, "div", "");
+        let a = add(&mut doc, root, "div", "");
+        let b = add(&mut doc, root, "div", "");
+
+        assert_eq!(color(&mut doc, a), BLACK);
+        doc.set_attribute(a, "style", Some("left: 1px"));
+        assert_eq!(color(&mut doc, a), BLACK);
+        assert_eq!(color(&mut doc, b), RED);
+        doc.set_attribute(a, "style", Some("top: 1px"));
+        assert_eq!(color(&mut doc, a), RED);
+        assert_eq!(doc.matches(a, "[style='top: 1px']"), Some(true));
+        doc.set_attribute(a, "style", None);
+        assert_eq!(color(&mut doc, a), BLACK);
+        assert_eq!(color(&mut doc, b), BLACK);
+    }
+
+    #[test]
+    fn a_holder_is_no_element() {
+        let mut doc = doc("");
+        let fragment = add(&mut doc, 0, "#fragment", "");
+        doc.remove(fragment);
+        doc.set_holder(fragment, false);
+        let child = add(&mut doc, fragment, "div", "a");
+        let inside = add(&mut doc, child, "p", "");
+
+        assert_eq!(doc.matches(child, ":root"), Some(false));
+        assert_eq!(doc.matches(child, "* > div"), Some(false));
+        assert_eq!(doc.closest(inside, "#fragment, .a"), Some(child));
+        assert!(doc.query(fragment, "div, p", true));
+        assert_eq!(doc.found, vec![child, inside]);
+        doc.set_holder(fragment, true);
+        assert_eq!(doc.matches(child, ":root"), Some(true));
+        assert_eq!(doc.matches(inside, ":root"), Some(false));
     }
 
     #[test]

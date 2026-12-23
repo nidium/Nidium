@@ -95,7 +95,6 @@ const XMLNS_NS = "http://www.w3.org/2000/xmlns/";
 */
 let treeVersion = 1;
 /* Changes with the nodes of the trees only, not with their attributes */
-let structureVersion = 1;
 
 /* The document of the node being created by the DOM itself, null otherwise */
 let constructing = null;
@@ -1347,7 +1346,6 @@ function insert(node, parent, child) {
 
     parent[s_ChildVersion]++;
     treeVersion++;
-    structureVersion++;
 
     if (connected) {
         connect(node);
@@ -1392,7 +1390,6 @@ function insert(node, parent, child) {
 
     parent[s_ChildVersion]++;
     treeVersion++;
-    structureVersion++;
 
     if (connected) {
         for (const current of nodes) {
@@ -1424,7 +1421,6 @@ function remove(node, silent = false) {
 
     parent[s_ChildVersion]++;
     treeVersion++;
-    structureVersion++;
 
     if (connected) {
     disconnect(node, parent);
@@ -3300,13 +3296,9 @@ const internals = {
     treeVersion() {
         return treeVersion;
     },
-    structureVersion() {
-        return structureVersion;
-    },
     changed() {
         treeVersion++;
-        structureVersion++;
-    }
+        }
 };
 
 export { Node, NodeList, HTMLCollection, CharacterData, Text, CDATASection, Comment, ProcessingInstruction,

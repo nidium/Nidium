@@ -176,6 +176,7 @@ protected:
     NIDIUM_DECL_JSCALL_STATIC(longhands);
     NIDIUM_DECL_JSCALL(createElement);
     NIDIUM_DECL_JSCALL(createText);
+    NIDIUM_DECL_JSCALL(createHolder);
     NIDIUM_DECL_JSGETTER(root);
     NIDIUM_DECL_JSGETTER(paragraphsBuilt);
 

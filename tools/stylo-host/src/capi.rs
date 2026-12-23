@@ -102,6 +102,12 @@ pub unsafe extern "C" fn nstylo_create(pointer: *mut c_void, name: *const u8, na
     unsafe { doc(pointer).create(text(name, name_length)) }
 }
 
+/// Makes a node hold elements without being one, see Doc::set_holder()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_holder(pointer: *mut c_void, node: u32, document: bool) {
+    unsafe { doc(pointer).set_holder(node, document) };
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_insert(pointer: *mut c_void, parent: u32, child: u32, before: u32) {
     unsafe { doc(pointer).insert(parent, child, before) };

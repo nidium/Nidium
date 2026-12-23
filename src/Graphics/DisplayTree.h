@@ -667,6 +667,11 @@ public:
     static std::string Longhands();
     /* An element named |name| is styled by this tree from now on */
     void adopt(DisplayNode *node, const std::string &name);
+    /*
+        |node| holds nodes that aren't displayed and isn't an element : another document, or a fragment. For the
+        selectors, which are asked about what it has.
+    */
+    void adoptHolder(DisplayNode *node, bool document);
 
     bool styles() const
     {

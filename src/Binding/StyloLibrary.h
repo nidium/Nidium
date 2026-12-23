@@ -51,6 +51,7 @@
     X(declared, nstylo_declared, size_t, (const char *, size_t, const char *, size_t, char *, size_t))     \
     X(longhands, nstylo_longhands, size_t, (char *, size_t))                                               \
     X(createNode, nstylo_create, uint32_t, (void *, const char *, size_t))                                 \
+    X(setHolder, nstylo_set_holder, void, (void *, uint32_t, bool))                                        \
     X(insert, nstylo_insert, void, (void *, uint32_t, uint32_t, uint32_t))                                 \
     X(remove, nstylo_remove, void, (void *, uint32_t))                                                     \
     X(release, nstylo_release, void, (void *, uint32_t))                                                   \

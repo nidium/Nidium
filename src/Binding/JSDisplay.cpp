@@ -1509,6 +1509,27 @@ bool JSDisplayTree::JS_createElement(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/*
+    createHolder(document, data) : a node that isn't an element, for the nodes of another document, or of a fragment :
+    they aren't displayed, and answer querySelector()... as the others
+*/
+bool JSDisplayTree::JS_createHolder(v8::Isolate *cx, JSCallArgs &args)
+{
+    JSDisplayNode *node = new JSDisplayNode(DisplayNode::kElement);
+    v8::Local<v8::Object> object = JSDisplayNode::CreateObject(cx, node);
+
+    if (object.IsEmpty()) {
+        return false;
+    }
+
+    node->m_Data = args.get(1);
+    m_Tree->adoptHolder(&node->m_Node, args.get(0)->BooleanValue(cx));
+
+    args.rval().setObject(object);
+
+    return true;
+}
+
 /* createText(text, data) : the same as new DisplayNode(text, data) */
 bool JSDisplayTree::JS_createText(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -1701,6 +1722,7 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, matchMedia, 1),
         CLASSMAPPER_FN(JSDisplayTree, createElement, 1),
         CLASSMAPPER_FN(JSDisplayTree, createText, 1),
+        CLASSMAPPER_FN(JSDisplayTree, createHolder, 2),
         JS_FS_END
     };
 

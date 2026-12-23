@@ -585,6 +585,54 @@ window.addEventListener("load", async () => {
             shade.remove();
         }
 
+        /* Selectors, where nothing is displayed : what changes there is known at once */
+        {
+            const other = document.implementation.createHTMLDocument("other"), fragment = document.createDocumentFragment();
+            const loose = document.createElement("div");
+            const names = (list) => [...list].map((node) => node.className).join(",");
+
+            for (const root of [fragment, loose, other.body]) {
+                const kind = root === fragment ? "a fragment" : root === loose ? "an element out of the document" : "another document";
+                const doc = root.ownerDocument;
+                const one = doc.createElement("p"), two = doc.createElement("p"), field = doc.createElement("input");
+
+                one.className = "one";
+                two.className = "two";
+                check(`nothing is in ${kind} yet`, root.querySelector("p"), null);
+                root.append(one, two);
+                two.append(field);
+                check(`the selectors of ${kind}`, names(root.querySelectorAll("p, .one + p")), "one,two");
+                check(`:has() in ${kind}`, names(root.querySelectorAll("p:has(input:enabled)")), "two");
+                field.disabled = true;
+                root.insertBefore(two, one);
+                check(`a change in ${kind}`, names(root.querySelectorAll("p")) + field.matches(".two:first-child > :disabled"), "two,onetrue");
+                one.remove();
+                check(`a removal in ${kind}`, names(root.querySelectorAll("p")) + one.matches("p:not(div p)"), "twotrue");
+                check(`closest() in ${kind}`, field.closest("p") === two && field.closest("section") === null, true);
+
+                if (root === loose) {
+                    document.body.append(root);
+                } else {
+                    loose.append(two);
+                }
+
+                check(`moved from ${kind}`, root === loose ? field.matches("body > div input") : root.querySelector("p") === null && two.matches("div > p"), true);
+                loose.remove();
+                loose.textContent = "";
+            }
+
+            const deep = document.createElement("div");
+
+            deep.innerHTML = '<ul><li><b class="x">a</b></li></ul>';
+
+            const copy = deep.cloneNode(true).firstChild.firstChild.firstChild;
+
+            copy.append(document.createElement("i"));
+            check("a cloned tree, from the inside", copy.matches("div > ul b:has(i)") && copy.firstElementChild.closest("ul") !== null, true);
+            check("the style attribute, before a frame", (copy.style.top = "1px", copy.matches("[style*='top']")), true);
+            check("a selector that isn't one", (() => { try { copy.matches("::"); } catch (e) { return e.name; } })(), "SyntaxError");
+        }
+
         /* The label of a button is in its middle, the text of a <select> at its start ; a padding in percents is one of its layout */
         {
             const holder = document.createElement("div");

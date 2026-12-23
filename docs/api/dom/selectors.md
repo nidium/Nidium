@@ -51,10 +51,12 @@ This page lists the selectors supported in stylesheets, and in `querySelector()`
 | `:disabled`, `:enabled`, `:read-only`, `:read-write` | controls that can or can't be used or changed |
 | `:required`, `:optional`, `:placeholder-shown` | fields |
 | `:link`, `:any-link` | an `<a>` with an `href` |
-| `:lang()`, `:dir()`, `:defined` | as in CSS |
+| `:lang()`, `:defined` | as in CSS |
 
 ## Never matched
 
 `:visited`, `:target`, `:invalid`, `:fullscreen`, `:popover-open`. `:valid` matches every control, as nothing is validated.
+
+`:dir()` isn't supported: `querySelector()` throws, and a stylesheet ignores the rule. Use `[dir=rtl]`.
 
 `::before`, `::after`, `::placeholder`, `::selection` are parsed, but never displayed. `getComputedStyle(element, "::before")` returns their style.

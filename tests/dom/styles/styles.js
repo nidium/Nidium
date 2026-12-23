@@ -7,9 +7,8 @@
 /*
     Do the styles follow the document : random elements, a stylesheet of random selectors, then random
     changes. After each one, every element has to have the value of the rules whose selector matches() it,
-    and no other. What styles the document (Stylo) and what matches() is made of (selectors.js)
-    are two implementations of the selectors : one that is wrong, or a change that isn't followed, shows as a
-    difference between them.
+    and no other. matches() looks at the element as it is, and what styles only looks again at what a change can
+    be about : a change that isn't followed shows as a difference between them. (Both are Stylo.)
 
         SEED=<number> ROUNDS=<documents>       another series, a longer one
 */

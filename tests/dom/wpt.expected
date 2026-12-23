@@ -105,7 +105,7 @@ skip css/css-conditional/at-media-matches-002.html
 skip css/css-conditional/idlharness.html
 0/10 css/css-conditional/js/001.html
 0/1 css/css-conditional/js/conditional-CSSGroupingRule.html
-1204/1495 css/css-conditional/js/CSS-supports-CSSStyleDeclaration.html
+1208/1495 css/css-conditional/js/CSS-supports-CSSStyleDeclaration.html
 6/8 css/css-conditional/js/CSS-supports-details-content-pseudo-parsing.html
 17/17 css/css-conditional/js/CSS-supports-L3.html
 18/18 css/css-conditional/js/CSS-supports-L4.html
@@ -511,7 +511,7 @@ skip css/selectors/attribute-selectors/attribute-case/syntax.html
 57/57 css/selectors/child-indexed-pseudo-class.html
 1/1 css/selectors/class-selector-change.html
 0/1 css/selectors/class-selector-escape-exclamation.html
-2/5 css/selectors/dir-pseudo-on-bdi-element.html
+0/5 css/selectors/dir-pseudo-on-bdi-element.html
 0/20 css/selectors/dir-pseudo-on-input-element.html
 0/1 css/selectors/dir-selector-auto.html
 1/4 css/selectors/dir-selector-querySelector.html
@@ -738,7 +738,7 @@ skip css/selectors/modal-pseudo-class.html
 0/1 css/selectors/not-complex.html
 0/8 css/selectors/not-specificity.html
 0/3 css/selectors/nth-child-large-anplusb-clamp.html
-7/7 css/selectors/nth-child-large-negative-b-no-overflow.html
+1/7 css/selectors/nth-child-large-negative-b-no-overflow.html
 0/1 css/selectors/nth-last-child-invalid.html
 2/2 css/selectors/nth-last-of-type-namespace.html
 0/1 css/selectors/nth-of-type-namespace.html
@@ -784,7 +784,7 @@ skip css/selectors/user-invalid.html
 skip css/selectors/user-valid.html
 skip css/selectors/valid-invalid-form-fieldset.html
 0/4 css/selectors/valid-invalid-pseudo.html
-2/6 css/selectors/webkit-pseudo-element.html
+1/6 css/selectors/webkit-pseudo-element.html
 0/1 css/selectors/x-pseudo-element.html
 0/0 dom/abort/abort-signal-any-crash.html
 14/14 dom/abort/abort-signal-any.any.js
@@ -1202,7 +1202,7 @@ skip dom/nodes/ParentNode-querySelector-All.html
 6/6 dom/nodes/ParentNode-querySelector-class-change.html
 0/2 dom/nodes/ParentNode-querySelector-dupe-id.html
 2/2 dom/nodes/ParentNode-querySelector-empty-attribute-value.html
-67/68 dom/nodes/ParentNode-querySelector-escapes.html
+66/68 dom/nodes/ParentNode-querySelector-escapes.html
 4/4 dom/nodes/ParentNode-querySelector-external-siblings.html
 0/1 dom/nodes/ParentNode-querySelector-host-pseudo-class.html
 4/4 dom/nodes/ParentNode-querySelector-hyphen-prefix.html

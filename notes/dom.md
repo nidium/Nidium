@@ -51,14 +51,17 @@ count isn't a goal). Ask before adding what no target application uses.
   (`MouseEvent`, `KeyboardEvent`...), which only hold what their constructor is given. What a click does (a
   checkbox, a submit button, a label) is the `s_Activation` method of the element, with `s_PreActivation` and
   `s_CanceledActivation` for what changes before the listeners run; only a `MouseEvent` does it.
-- `dom/selectors.js` parses selectors (cached by their text) and matches them from right to left; it's what
-  `querySelector()`, `matches()` and `closest()` use (`dom/markup.js`) and what the stylesheets will. The states it
-  can't know (`:hover`, `:focus`, `:checked`...) are asked to its `hooks`. A search (`search()`) looks at the name and
-  the classes the last compound asks before anything else, keeps the place `:nth-child()` found for the last child, and
-  the elements of the root it walked until the script ends (`elementsOf()`, dropped when `structureVersion()` changes:
-  whatever adds, moves or removes a node has to change it). It's five times slower than the selectors of
-  Stylo on the display nodes (5 us against 0.9 for 20 elements among 200, and twenty times more without a JIT):
-  replacing it needs a native node for each element that isn't displayed too (`ROADMAP.md`). After a change there, compare with the version before on random trees: it's how this one was checked.
+- `dom/selectors.js` : `querySelector()`, `matches()` and `closest()` (`dom/markup.js`) are asked to the native node of
+  the element, which answers with Stylo (`selectors.hooks.nodeOf`, `Display.asked()`). Every tree has native nodes, and not only the
+  document: whatever is put in an element is told to `display.js` (`inserted()`), displayed or not. What was cloned or
+  parsed and never changed gets them when it's asked about, from its root down. A fragment or another document gets a node
+  that isn't an element (`tree.createHolder()`, `set_holder()` in the host) the first time it's asked about, and is told from then on. Before
+  an answer, `settle()` tells what waits for the next frame (the `style` attributes, the states). The states of HTML
+  (`:checked`, `:disabled`...) are worked out by `state()`, for the styles and the queries alike.
+  Until 2026-12-23 a second engine in JS answered (1,650 lines): 150,000 random queries gave the same with both. Measured then on 600
+  elements, JS / Stylo, in us: `.sel` 4.2 / 2.4 (38 / 3.2 without JIT), `.row > a` 5.4 / 6.8 (64 / 11), `matches()` 0.02 / 0.07
+  (0.30 / 0.24). What Stylo doesn't have: `:dir()`, `::-webkit-` pseudo-elements nobody knows (an error, as in a
+  sheet), `:nth-child()` with an offset near -2^31; an id with half of a surrogate pair is read as U+FFFD.
 - There is no HTML parser, on purpose. `innerHTML`, `outerHTML` and `insertAdjacentHTML()` (`dom/markup.js`)
   read markup with the XML parser of nidium (`NML.parse()`, rapidxml, also what reads the `<layout>` of an
   application): it must be well formed (`<br/>`, quoted attributes with a value, `&amp;` `&lt;` `&gt;` `&quot;`
