@@ -5,8 +5,8 @@ title: CSS
 # CSS
 
 This page is about styling your application. Stylesheets work as on the web: the cascade, variables, nesting, layers,
-media queries. There are limits, though: layout is flexbox only, and CSS doesn't animate anything. Every
-property that is applied is in the [reference](../../api/dom/css-properties.md).
+media queries, transforms and transitions. There are limits, though: layout is flexbox only, and `@keyframes` animations
+aren't supported. Every property that is applied is in the [reference](../../api/dom/css-properties.md).
 
 - [Adding styles](#adding-styles)
 - [What works](#what-works)
@@ -75,7 +75,7 @@ These are parsed without an error, but do nothing:
 | Not applied | Instead |
 |---|---|
 | `grid`, `float` | flexbox |
-| `animation`, `@keyframes` | `requestAnimationFrame()`: see [Animating](performance.md#animating) |
+| `animation`, `@keyframes` | a [transition](#transitions), or [`Animate()`](../graphics/animation.md#elements-of-the-dom) |
 | `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
 | `pointer-events` | a test in the listener |

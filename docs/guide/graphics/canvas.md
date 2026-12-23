@@ -139,7 +139,8 @@ it replaces everything else.
 const row = new Canvas({ layout: { flexDirection: "row", alignItems: "center", columnGap: 10 } });
 ```
 
-`setLayout()` reads some forty properties. To animate one length, use the setters that change only it:
+To animate a canvas, use [`Animate()`](animation.md). `setLayout()` reads some forty properties: to change one length
+at each frame yourself, use the setters that change only it:
 
 - `canvas.setLayoutLength(which, value)`: `which` is 0 `top`, 1 `right`, 2 `bottom`, 3 `left`,
   4 `width`, 5 `height`, 6 `minWidth`, 7 `minHeight`, 8 `maxWidth`, 9 `maxHeight`; `value` as in
@@ -648,8 +649,8 @@ displayed (no frame skipping).
    surface (reading pixels, partial `clearRect()`, other blend modes).
 4. Translucent canvases are cheap when they draw one shape. Several shapes in a translucent recorded
    canvas cost a layer (20 µs each) in every frame where the canvas changes.
-5. Animate with `left`/`top` or `setLayoutLength()`, not by redrawing: a canvas that only moves keeps its
-   texture or record.
+5. Move a canvas instead of redrawing it: it keeps its texture or record. [`Animate()`](animation.md) does it without
+   running JavaScript at each frame, and `translateX`, `translateY`, `scale` and `rotation` don't change the layout.
 6. Stop `requestAnimationFrame()` loops and timers when nothing moves: any JS that runs causes a frame
    (layout included), even when nothing is drawn.
 7. Set `fontFamily`/`fontSize` once per change rather than before each `fillText()` if you can; prefer

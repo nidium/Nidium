@@ -26,10 +26,12 @@ same way (see [Measuring](#measuring)).
 1. **Do nothing when nothing changes.** An idle application runs no JavaScript and draws nothing; checking for
    system events takes less than 1% of a core. Stop `requestAnimationFrame()` loops and timers when nothing
    animates; an animation driven from `paint()` stops by itself when its element is hidden.
-2. **Animate from `requestAnimationFrame()`**, never with a short `setInterval()`. You get one frame per refresh
-   at the right time; a timer can run several times per frame or between frames.
+2. **Let nidium animate.** With [`Animate()`](../graphics/animation.md) on a canvas, or a [CSS
+   transition](../dom/css.md#transitions), no JavaScript runs at each frame. For anything else, use
+   `requestAnimationFrame()`, never a short `setInterval()`: you get one frame per refresh at the right time, while a
+   timer can run several times per frame or between frames.
 3. **Change values, not structure.** In the DOM, setting `el.style.left` and `top` every frame on 1,000 elements
-   costs 0.4 ms of JavaScript per frame, and no rule is matched again. Adding or removing nodes, or changing a
+   costs 0.3 ms of JavaScript per frame, and no rule is matched again. Adding or removing nodes, or changing a
    class that an ancestor selector reads, restyles whole parts of the document.
 4. **When there are many elements, keep them opaque and simple.** A translucent element that draws one shape is as
    cheap as an opaque one; a translucent element that draws several things costs a layer (20 µs per element per

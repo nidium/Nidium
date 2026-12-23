@@ -144,8 +144,8 @@ between two compositions gives the damaged rectangles, and only the canvases tha
 Opacity is cheap when a canvas draws one shape (a rectangle, a rounded rectangle, a circle): it's applied to the
 paint. A translucent canvas that draws several things is drawn in a layer first (about 20 µs each per frame).
 
-**What it means for you**: animating `left`, `top`, `opacity` or the size of a few boxes redraws only the area they
-cover. A full-window animation (a WebGL scene) redraws the window each frame, which is expected. Translucent
+**What it means for you**: animating the position, the transform, the opacity or the size of a few boxes redraws only the
+area they cover. A full-window animation (a WebGL scene) redraws the window each frame, which is expected. Translucent
 complex elements cost more than opaque ones.
 
 ## Threads you don't see

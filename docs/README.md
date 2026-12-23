@@ -120,10 +120,11 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 5. React (CommonJS on npm), JSX, TypeScript and Vue single file components need a build: Vite with
    `vite-plugin-nidium` ([Building with Vite](guide/getting-started/vite.md)). Vue alone runs without a build, imported from `node_modules` (render
    functions, or its runtime template compiler).
-6. The DOM's layout is **flexbox only** (a block is a flex column): no grid, floats, tables, `z-index` or transforms.
+6. The DOM's layout is **flexbox only** (a block is a flex column): no grid, floats, tables or `z-index`.
 7. An idle application must draw nothing: stop animation loops when there is nothing to animate.
-8. Animate `left`/`top`/sizes/`opacity` through `el.style`: it's an order of magnitude cheaper than changing
-   classes.
+8. Animate with CSS transitions (`transform` and `opacity` are the cheapest) or with
+   [`Animate()`](guide/graphics/animation.md). `@keyframes` isn't supported. In a loop of your own, change `el.style`
+   rather than classes.
 9. Geometry comes from the last layout: read it in the next frame, not right after a change. The DOM has
    `clientWidth`/`scrollHeight`..., but no `getBoundingClientRect()` or `offset*`.
 10. Run tests and background applications with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`.
