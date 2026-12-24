@@ -1,13 +1,13 @@
 ---
 title: Introduction to nidium
-description: "JavaScript applications with their own window and their own GPU rendering engine."
+description: "JavaScript applications without a browser: a GPU rendering engine, a DOM, CSS, layout, audio, video and network."
 ---
 
 # Introduction
 
-nidium started in 2012 with a simple goal: run UI applications written in JavaScript, without a browser. It opens
-its own window and draws it with **its own rendering engine**, on the GPU. There is no webview, and there are no
-system widgets.
+nidium started in 2012 with a simple goal: run UI applications written in JavaScript, without a browser. It
+draws them with **its own GPU rendering engine**, and has its own DOM and its own network library. There is no webview,
+and there are no system widgets.
 
 That engine was **built from scratch**, not cut out of a browser. Nidium didn't start from an existing browser engine.
 
@@ -15,7 +15,7 @@ To put it simply, nidium aims to expose something close to web technology, but i
 
 We're not trying to copy the web. Think of it as a sandbox where you can quickly prototype new things, without
 depending on Blink or WebKit (as Electron does, for example). This lets us add all sorts of optimizations and
-non-standard features. And nidium is a single executable, with its dependencies built in: about 67 MB on macOS (25 MB
+non-standard features. And nidium is a single executable, with its dependencies built in: about 72 MB on macOS (26 MB
 compressed).
 
 nidium also aims to run on a wide range of devices, and our short-term goal is low-power ones: phones, the Raspberry
@@ -103,7 +103,7 @@ still drawn and can be read back.
 
 ## Where to go next
 
-1. [Build nidium](../misc/building.md).
+1. [Install nidium](installing.md).
 2. [Your first application](first-application.md): write an application in an NML file, and learn what runs when.
 3. [Three ways to build an interface](../tutorial/three-ways.md): a card, a layout and a list, with canvases, the
    display tree and the DOM.

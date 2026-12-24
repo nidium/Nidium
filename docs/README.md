@@ -1,6 +1,6 @@
 # Building applications with nidium
 
-nidium runs JavaScript applications without a browser. It draws its own window, with its own rendering engine: V8
+nidium runs JavaScript applications without a browser. It has its own GPU rendering engine: V8
 for JS, Skia on Metal or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for media. On top
 of the native objects, an embedded library provides a standard DOM with CSS, complete enough to run React, Vue
 and similar frameworks as published on npm.

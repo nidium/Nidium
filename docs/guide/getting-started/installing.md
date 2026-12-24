@@ -7,22 +7,38 @@ description: "Get and install nidium"
 
 >Important: nidium is a work in progress. Its features change, and it isn't ready for production yet.
 
-There is no binary to download: you build nidium from its sources, with a few commands. See [Building from the
+## macOS
+
+nidium runs on Macs with Apple silicon.
+
+1. Download the [latest version for macOS](https://www.nidium.org/downloads/macos), a `.dmg` file.
+2. Open it, and drag nidium to `Applications`.
+3. Add the `nidium` command to your `PATH`:
+
+```sh
+/Applications/nidium.app/Contents/MacOS/nidium install-cli
+```
+
+The command runs an application (`nidium path/to/index.nml`), and also makes macOS applications: see
+[An application for macOS](macos.md).
+
+## Linux
+
+nidium runs on x86_64, on distributions with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer ones).
+
+1. Download the [latest version for Linux](https://www.nidium.org/downloads/linux), a `.run` file.
+2. Run it. It asks where to install nidium: `~/nidium` by default, for your user only.
+
+```sh
+sh Nidium-*-linux-x86_64.run
+```
+
+Then run an application with `~/nidium/nidium path/to/index.nml`.
+
+## Other versions
+
+The [releases on GitHub](https://github.com/nidium/Nidium/releases) have the previous versions, what changed in each one, and
+the checksums of the files. To use a change that isn't released yet, or to run nidium on an iPhone, [build it from the
 sources](../misc/building.md).
 
-Once it's built, run an application with:
-
-```sh
-./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml     # macOS
-./bin/nidium path/to/index.nml                               # Linux
-```
-
-[Your first application](first-application.md) explains what this file is.
-
-On macOS the executable is also the `nidium` command, which makes macOS applications. `install-cli` puts it in the
-`PATH`, and [An application for macOS](macos.md) explains how to use it.
-
-```sh
-./bin/nidium.app/Contents/MacOS/nidium install-cli
-nidium help
-```
+[Your first application](first-application.md) explains how to write the `index.nml` file.
