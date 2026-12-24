@@ -16,7 +16,7 @@ The frontend is built with its framework (src/Embed) inside the executable.
 executables of a build configured with -DNIDIUM_EMBED=ON, which they are stripped in) :
 what the CI does, to build once.
 
-A package is named after the tag of the commit (v1.2.3 : Nidium_frontend_1.2.3_...), or
+A package is named after the tag of the commit (v1.2.3 : Nidium_1.2.3_...), or
 after the date and the commit when it has none.
 
 macOS : what is packaged runs with the hardened runtime and the entitlements of
@@ -68,7 +68,7 @@ def output(*cmd):
                           stderr=subprocess.DEVNULL, universal_newlines=True).stdout.strip()
 
 
-def package_name(flavour):
+def package_name(product):
     revision = output("git", "rev-parse", "HEAD")
     try:
         # The CI says which tag it builds : a commit can have two (v1.2.3-rc.2 and v1.2.3)
@@ -79,7 +79,7 @@ def package_name(flavour):
     except subprocess.CalledProcessError:
         version = "%s_%s" % (time.strftime("%Y%m%d_%H%M%S"), revision)
 
-    return "Nidium_%s_%s_%s_%s" % (flavour, version, SYSTEM, platform.machine())
+    return "%s_%s_%s_%s" % (product, version, SYSTEM, platform.machine())
 
 
 def build(flavour):
@@ -153,7 +153,7 @@ def write_license(directory):
 
 
 def package_server(bin_dir, identity, credentials):
-    name = package_name("server")
+    name = package_name("Nidium_server")
     tmp_dir = os.path.join(PACKAGE_DIR, "nidium-server")
     executable = os.path.join(bin_dir, "nidium-server")
 
@@ -178,7 +178,7 @@ def package_server(bin_dir, identity, credentials):
 
 
 def package_frontend(bin_dir, identity, credentials):
-    name = package_name("frontend")
+    name = package_name("Nidium")
     resources = os.path.join(ROOT, "resources")
     tmp_dir = os.path.join(PACKAGE_DIR, "nidium.tmp")
 

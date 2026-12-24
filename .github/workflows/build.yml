@@ -396,8 +396,8 @@ jobs:
         run: |
           # Names without the version : releases/latest/download/<name>, the links of
           # www.nidium.org/downloads, is always the last release
-          mv Nidium_frontend_*.dmg Nidium-macos-arm64.dmg
-          mv Nidium_frontend_*.run Nidium-linux-x86_64.run
+          mv Nidium_*.dmg Nidium-macos-arm64.dmg
+          mv Nidium_*.run Nidium-linux-x86_64.run
           sha256sum Nidium-* > SHA256SUMS
           cat SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then

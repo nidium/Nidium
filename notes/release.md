@@ -6,7 +6,7 @@
 exists (configured with `-DNIDIUM_EMBED=ON`, its executables are stripped in place). The `.dmg` is made by
 `tools/installer/osx/create-dmg`, whose AppleScript asks the Finder for the layout of the window: without
 it (no session) the image is made anyway, without background nor places for its icons. A package is named
-after the tag of its commit (`Nidium_frontend_1.2.3_Darwin_arm64.dmg`), after the date and the commit
+after the tag of its commit (`Nidium_1.2.3_Darwin_arm64.dmg`), after the date and the commit
 without one.
 
 On macOS what is packaged is signed for the **hardened runtime**, with the entitlements of
