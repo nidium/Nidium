@@ -107,6 +107,18 @@ bool WebSocketClient::setHeader(const char *name, const char *value)
     return true;
 }
 
+bool WebSocketClient::setProtocols(const char *protocols)
+{
+    if (protocols[0] == '\0'
+        || !HTTPHeaders::IsValidValue(protocols, strlen(protocols))) {
+        return false;
+    }
+
+    m_Headers += std::string("Sec-WebSocket-Protocol: ") + protocols + "\r\n";
+
+    return true;
+}
+
 bool WebSocketClient::connect(bool ssl, ape_global *ape, bool verifyCertificate)
 {
     if (m_Socket) {

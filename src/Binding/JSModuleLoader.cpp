@@ -145,6 +145,18 @@ static std::string DirOf(const std::string &referrer)
 
     return path.dir();
 }
+
+/* "http://host:port" of a module that comes from a server, "" for a file */
+static std::string OriginOf(const std::string &referrer)
+{
+    for (const char *scheme : { "http://", "https://" }) {
+        if (referrer.compare(0, strlen(scheme), scheme) == 0) {
+            return referrer.substr(0, referrer.find('/', strlen(scheme)));
+        }
+    }
+
+    return "";
+}
 // }}}
 
 // {{{ Packages
@@ -867,7 +879,8 @@ bool JSModuleLoader::resolve(const std::string &specifier,
     } else if (!specifier.empty()
                && (specifier[0] == '/'
                    || specifier.find("://") != std::string::npos)) {
-        target = specifier;
+        /* "/src/app.js" is on the server of the module that imports it, as in a browser */
+        target = (specifier[0] == '/' ? OriginOf(referrer) : "") + specifier;
     } else if (!specifier.empty()
                && (FindNative(specifier) || FindLinked(specifier))) {
         out->url  = "nidium:" + specifier;
@@ -1022,9 +1035,16 @@ void JSModuleLoader::fetched(const std::string &key)
     JSAutoEntry entry(cx);
     v8::HandleScope scope(cx);
     Failure failure;
-    Module *module = nullptr;
 
-    if (fetch->m_Failed) {
+    /*
+        A script of the application can have given it meanwhile (evaluate()) : a module is made once, and the
+        graphs keep pointers to the one there is
+    */
+    Module *module = this->lookup(key);
+
+    if (module) {
+        /* Nothing to compile */
+    } else if (fetch->m_Failed) {
         if (fetch->m_Code > 0) {
             Fail(cx, &failure, Format("Failed to fetch the module %s (HTTP %d)",
                                       fetch->m_Location.url.c_str(),

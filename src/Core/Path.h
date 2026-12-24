@@ -167,7 +167,7 @@ public:
     static bool InDir(const char *dir, const char *root);
 
 private:
-    void parse(const char *path);
+    void parse(const char *path, bool allowAll);
     void invalidatePath();
     char *m_Path;
     char *m_Dir;

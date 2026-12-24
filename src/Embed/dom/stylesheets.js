@@ -37,6 +37,7 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const s_Styles = Symbol("documentStyles");
 const s_SheetOf = Symbol("sheet");
+const s_Asked = Symbol("asked");
 const s_Adopted = Symbol("adoptedStyleSheets");
 
 /* {{{ The default stylesheet : https://html.spec.whatwg.org/multipage/rendering.html */
@@ -531,6 +532,35 @@ function isStyleSheetLink(element) {
         && getAttr(element, "href") !== null && getAttr(element, "disabled") === null;
 }
 
+/*
+    The sheet of a <link> that is on a server : none until it's there. What the element became meanwhile
+    (another href, out of the document) asks again, or doesn't want it anymore.
+*/
+async function fetchSheet(element, url, options) {
+    const asked = element[s_Asked] = {};
+    let text = null;
+
+    try {
+        /* What a browser asks : the dev server of Vite gives a module otherwise */
+        const response = await fetch(url, { headers: { Accept: "text/css,*/*;q=0.1" } });
+
+        text = response.ok ? await response.text() : null;
+    } catch (e) {
+    }
+
+    if (element[s_Asked] !== asked || element[s_SheetOf] !== null || !element.isConnected) {
+        return;
+    }
+
+    if (text !== null) {
+        options.baseURL = options.href = url;
+        element[s_SheetOf] = initSheet(Object.create(CSSStyleSheet.prototype), text, options);
+        stylesOf(element[s_Doc]).reset();
+    }
+
+    events.fire(element, new events.Event(text !== null ? "load" : "error"));
+}
+
 /* The sheet of a <style> or <link> element in a document : null if it has none */
 function sheetOf(element) {
     if (!element.isConnected || element[s_Doc][s_NodeType] !== 9) {
@@ -556,6 +586,13 @@ function sheetOf(element) {
             sheet = initSheet(Object.create(CSSStyleSheet.prototype), element.textContent, options);
         }
     } else if (isStyleSheetLink(element)) {
+        const href = URL.parse(getAttr(element, "href"), base || undefined);
+
+        if (href !== null && (href.protocol === "http:" || href.protocol === "https:")) {
+            fetchSheet(element, href.href, options);
+            return element[s_SheetOf] = null;
+        }
+
         try {
             const url = new URL(getAttr(element, "href"), base || undefined).href;
             const text = hooks.read(url);

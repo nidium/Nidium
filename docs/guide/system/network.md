@@ -334,32 +334,26 @@ There is no TLS (HTTPS) server: put a reverse proxy in front for HTTPS.
 ## WebSocket client
 
 ```javascript
-new WebSocket(url [, protocol] [, options])
+new WebSocket(url [, protocols] [, options])
 ```
 
-`url` is `ws://host[:port]/path` or `wss://...` (TLS). `protocol` is accepted and ignored (no subprotocol is sent).
-`options` can contain `rejectUnauthorized: false`, and `headers`, an object of headers sent with the handshake
-(`{ Authorization: "Bearer ..." }`; `null` and `undefined` are skipped). An invalid header throws, and so does a
-header that belongs to the handshake itself (`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`).
+This is the browser's `WebSocket`, with two additions: `ping()`, and the options. `url` is `ws://host[:port]/path` or
+`wss://...` (TLS). `options` can contain `rejectUnauthorized: false`, and `headers`, an object of headers sent with the
+handshake (`{ Authorization: "Bearer ..." }`; `null` and `undefined` are skipped). An invalid header throws, and so does
+a header that belongs to the handshake itself (`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`).
 
 ```javascript
 const ws = new WebSocket("wss://echo.example.org/socket");
-ws.onopen = () => ws.send("hello");
-ws.onmessage = (ev) => console.log(ev.data);   // a string, or an ArrayBuffer for a binary frame
-ws.onclose = () => console.log("closed");
+
+ws.addEventListener("open", () => ws.send("hello"));
+ws.addEventListener("message", (event) => console.log(event.data));   // a string, or an ArrayBuffer for a binary message
+ws.addEventListener("error", () => console.log("can't connect"));
+ws.addEventListener("close", () => console.log("closed"));
 ```
 
-| | |
-|---|---|
-| `send(data)` | a string (a text frame, UTF-8) or an `ArrayBuffer` (a binary frame). Returns 0 |
-| `close()` | closes the connection |
-| `ping()` | sends a ping frame |
-| `onopen()`, `onmessage(ev)`, `onclose()` | handlers (properties only, no `addEventListener`) |
-
-This API differs from the browser `WebSocket`: it has no `readyState`, no `onerror` (a refused connection or
-certificate calls `onclose` without `onopen`), no close code or reason, no `bufferedAmount`, no `binaryType`
-(binary frames are always `ArrayBuffer`s). **`send()` before `onopen` drops the message silently**, so wait for
-`onopen` before you send. A typed array throws: send its `buffer`.
+A few things differ from a browser: binary messages are always `ArrayBuffer`s (there is no `Blob`), the code and the
+reason sent by the server aren't known (`event.code` is 1005 after your `close()`, 1006 otherwise), and `close()` takes no
+arguments. See the [reference](../../api/websocket.md).
 
 ## WebSocketServer
 

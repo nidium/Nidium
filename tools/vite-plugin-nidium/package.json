@@ -17,6 +17,7 @@
   },
   "files": [
     "index.js",
+    "dev.js",
     "index.d.ts",
     "client.d.ts",
     "html.js",

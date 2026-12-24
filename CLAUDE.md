@@ -69,11 +69,11 @@ cd tests/jsunittest
 ../../bin/nidium-server unittests.js --file File/File.js                  # a single suite
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 
-tests/dom/run.sh wpt|interact|display|styles|targets|reload    # the DOM (see tests/dom/README.md)
+tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (see tests/dom/README.md)
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 237 server tests, and 576 of the 578 frontend ones (`Canvas.fillRect` and `Canvas.left`
+Expected on macOS: the 238 server tests, and 580 of the 582 frontend ones (`Canvas.fillRect` and `Canvas.left`
 need `skdiff`, which isn't built). On Linux: 223, and 529 of 540. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 134
 and 77 before V8. The other counts are in `notes/tests.md` and in the note of each area.
@@ -88,6 +88,7 @@ What to run after a change, beyond the suites of what changed:
 | `src/AV` | its suites with the other output (`-DNIDIUM_AUDIO_BACKEND=portaudio`: `notes/av.md`) |
 | The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
 | The host of Stylo | `cargo test --release --locked --lib` in `tools/stylo-host`, then `run.sh styles` |
+| The module loader, the Vite plugin | `tests/dom/run.sh dev` |
 | The WebGL binding | `tests/webgl/run.sh` and `--version 2` (`--update` records progress, commit the file) |
 | Something JS sees | its page of `docs/api`, then `tools/check_docs.py` |
 | The CLI of macOS (`resources/osx/cli`, `app/osx`) | `tests/cli/macos.sh`, with a build that embeds (`notes/release.md`) |

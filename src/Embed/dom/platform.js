@@ -374,6 +374,13 @@ finishInterface(MessageChannel, "MessageChannel");
 function extendConsole(console) {
     const counts = new Map(), timers = new Map();
 
+    /* Called without the console, as in a browser : const { log } = console, promise.catch(console.error) */
+    for (const name of ["log", "info", "warn", "error", "debug", "trace"]) {
+        if (typeof console[name] == "function") {
+            console[name] = console[name].bind(console);
+        }
+    }
+
     const define = (name, fn) => {
         if (typeof console[name] != "function") {
             console[name] = fn;

@@ -50,8 +50,8 @@ npx vite build
 - The entry is a module script, which is deferred: it runs once the `<body>` is in the document, so it can mount the
   application right away.
 - A Vite build is a production build: `process.env.NODE_ENV` is `"production"` in its output.
-- `vite build --watch` with the `run: true` option restarts nidium after each build. Vite's dev server (hot module
-  replacement) doesn't work yet.
+- `npx vite` with the `run: true` option opens the application from Vite's dev server: what you change shows without
+  a restart (see [Develop with hot reload](../getting-started/vite.md#develop-with-hot-reload)).
 
 For the options, and how the plugin works, see [Building with Vite](../getting-started/vite.md).
 
@@ -68,8 +68,9 @@ export default defineConfig({
 });
 ```
 
-Vite compiles JSX and TypeScript by itself (`"jsx": "react-jsx"` in `tsconfig.json`): `@vitejs/plugin-react`, which
-the `react-ts` template adds, can stay but isn't needed (it adds fast refresh to the dev server).
+Vite compiles JSX and TypeScript by itself (`"jsx": "react-jsx"` in `tsconfig.json`). `@vitejs/plugin-react`, which
+the `react-ts` template adds, isn't needed for a build, but keep it for the dev server: with it, a component you change
+keeps its state.
 
 `index.html`:
 

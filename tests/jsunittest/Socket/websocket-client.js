@@ -167,3 +167,82 @@ Tests.register("WebSocket : invalid headers", function() {
         Assert(error !== null, JSON.stringify(headers) + " should have been refused");
     });
 });
+
+/* In the frontend WebSocket is the one of the web, over the native one */
+if (typeof EventTarget == "function" && WebSocket.prototype instanceof EventTarget) {
+    Tests.registerAsync("WebSocket : the interface of the web", function(next) {
+        var seen = [];
+        var client = new WebSocket(WS_TEST_URL);
+
+        Assert.equal(client.readyState, WebSocket.CONNECTING);
+        Assert.equal(client.url.indexOf("ws://"), 0, client.url);
+        Assert.throws(function() { client.send("too early"); });
+
+        client.addEventListener("open", function() {
+            seen.push("open");
+            Assert.equal(client.readyState, client.OPEN);
+            client.send(new Uint8Array([0, 42, 90, 0]).subarray(1, 3));
+        });
+
+        client.addEventListener("message", function(ev) {
+            seen.push("message");
+            Assert(ev instanceof MessageEvent);
+            Assert.equal(new Uint8Array(ev.data).join(), "42,90");
+            client.close();
+            Assert.equal(client.readyState, WebSocket.CLOSING);
+        });
+
+        client.addEventListener("error", function() { seen.push("error"); });
+
+        client.addEventListener("close", function(ev) {
+            seen.push("close");
+            Assert(ev instanceof CloseEvent && ev.wasClean);
+            Assert.equal(client.readyState, WebSocket.CLOSED);
+            Assert.equal(seen.join(), "open,message,close");
+            client.send("nothing, and no error");
+            next();
+        });
+    }, 3000);
+
+    Tests.registerAsync("WebSocket : a connection that fails", function(next) {
+        var seen = [];
+        var client = new WebSocket("ws://127.0.0.1:1/");
+
+        client.onopen = client.onerror = function(ev) { seen.push(ev.type); };
+        client.onclose = function(ev) {
+            Assert.equal(seen.join(), "error");
+            Assert.equal(ev.wasClean, false);
+            Assert.equal(ev.code, 1006);
+            next();
+        };
+    }, 3000);
+
+    Tests.registerAsync("WebSocket : closed before it's connected", function(next) {
+        var client = new WebSocket(WS_TEST_URL);
+
+        client.onopen = function() { throw new Error("It was closed"); };
+        client.onclose = function() { next(); };
+        client.close();
+    }, 3000);
+}
+
+Tests.registerAsync("WebSocket : the protocols of the handshake", function(next) {
+    var server = new Socket("127.0.0.1", 9042).listen();
+    var received = "";
+
+    server.onread = function(client, data) {
+        received += data;
+
+        if (received.indexOf("\r\n\r\n") > 0) {
+            client.disconnect();
+        }
+    };
+
+    var ws = new WebSocket("ws://127.0.0.1:9042/", typeof EventTarget == "function" ? ["a", "b"] : "a, b");
+
+    ws.onclose = function() {
+        Assert(received.indexOf("\r\nSec-WebSocket-Protocol: a, b\r\n") > 0, received);
+        server.disconnect();
+        next();
+    };
+}, 3000);

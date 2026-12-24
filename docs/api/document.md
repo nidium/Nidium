@@ -145,6 +145,14 @@ Parses an NML string into a tree, the way nidium reads the `<layout>` of an appl
 - `nml`: The markup
 - Returns: the elements, each with its children
 
+### reload()
+
+```ts
+reload(): void
+```
+
+Loads the application again, as Cmd+R (Ctrl+R on Linux) does. In a document of the DOM, `location.reload()` does the same.
+
 ### run()
 
 ```ts

@@ -769,6 +769,10 @@ protected:
     */
     int m_Turn = 0;
     char *m_FilePath;
+    /* The application the window got its size for, and the size its file asked */
+    std::string m_SizedPath;
+    int m_SizedWidth  = 0;
+    int m_SizedHeight = 0;
     bool m_Initialized;
     bool m_Hidden;
 

@@ -35,13 +35,15 @@ npx vite build
 /path/to/nidium/bin-linux/nidium dist/index.nml                          # Linux
 ```
 
-With `run: true` the build starts nidium itself, and `vite build --watch` starts it again after each build:
-a change of a source shows in a second, until nidium has the dev server of Vite. The executable is the
-`nidium` option, or `$NIDIUM`, or `nidium` in the `PATH` (`nidium.app` is accepted on macOS).
+With `run: true` nidium is started with the dev server, and what changes is replaced while it runs (hot module
+replacement). The executable is the `nidium` option, or `$NIDIUM`, or `nidium` in the `PATH` (`nidium.app` is accepted
+on macOS).
 
 ```sh
-NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
+NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 ```
+
+`vite build` starts it too with `run: true`, and `vite build --watch` starts it again after each build.
 
 ## Options
 
@@ -58,7 +60,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |
-| `run` | `false` | start nidium after each build |
+| `run` | `false` | start nidium with the dev server, or after each build |
 | `nidium` | `$NIDIUM`, then `nidium` | the executable for `run` |
 | `args` | `[]` | more arguments for nidium |
 
@@ -81,14 +83,25 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
   which nidium reads as XML (`<br>` isn't): the plugin sets `hoistStatic: false` for `@vitejs/plugin-vue`, so that
   every node is created one by one, unless the configuration says otherwise.
 
+## The dev server
+
+- `/index.nml` is made from `index.html` each time it's asked, with what the plugins add to the page (the client of
+  Vite). nidium runs it from there: `nidium http://127.0.0.1:5173/index.nml`. A browser can still open the page.
+- `dev.js` displays the errors: the overlay of Vite is a custom element, which nidium doesn't have.
+- An import of a module of nidium (`OS`, `DB`, `VM`, `nativeModules`) is given by the server as a module that imports it.
+- `server.host` is `127.0.0.1` unless the configuration says otherwise: `localhost` can be `::1` alone, and nidium only
+  has IPv4.
+- When the configuration changes, Vite starts its server again: nidium stays, and loads the page again once the server
+  is there.
+
 ## What nidium doesn't have
 
 What the DOM of nidium is (`docs/guide/dom`): the DOM and the CSS that React and Vue need, not a browser. No grid,
-no floats, no `z-index`. The dev server of Vite (hot module
-replacement) doesn't work yet: `--watch` with `run: true` instead.
+no floats, no `z-index`.
 
 ## Tests
 
 `node --test tools/vite-plugin-nidium/test` checks the NML that is written. `tests/dom/run.sh targets` builds
 `tests/dom/apps/react-todo` (React with JSX and TypeScript) and `tests/dom/apps/vue-sfc` (Vue, single file
-components in TypeScript) with it, and drives them in nidium.
+components in TypeScript) with it, and drives them in nidium. `tests/dom/run.sh dev` changes an application while the dev
+server gives it.

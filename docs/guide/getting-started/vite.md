@@ -13,6 +13,7 @@ a compiler. Its [README](../../../tools/vite-plugin-nidium/README.md) has the de
 output.
 
 - [Setup](#setup)
+- [Develop with hot reload](#develop-with-hot-reload)
 - [Options](#options)
 - [What the build is](#what-the-build-is)
 - [Pitfalls](#pitfalls)
@@ -46,14 +47,33 @@ npx vite build
 /path/to/nidium/bin/nidium dist/index.nml                                # Linux
 ```
 
-While developing, `vite build --watch` with the `run: true` option starts nidium after each build (the executable
-is the `nidium` option, `$NIDIUM`, or `nidium` in the `PATH`):
+## Develop with hot reload
 
-```sh
-NIDIUM=/path/to/nidium/bin/nidium.app npx vite build --watch
+With the `run: true` option, Vite's dev server opens your application in nidium. When you save a file, the change
+shows in the window without restarting the application:
+
+```ts
+plugins: [vue(), nidium({ width: 1024, height: 768, run: true })]
 ```
 
-Vite's dev server (hot module replacement) doesn't work yet.
+```sh
+NIDIUM=/path/to/nidium/bin/nidium.app npx vite
+```
+
+The executable is the `nidium` option, `$NIDIUM`, or `nidium` in the `PATH`. Without `run`, Vite prints a URL that you
+can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
+
+- A change to a stylesheet or to the template of a Vue component keeps the state of the application. A change to the
+  script of a Vue component restarts that component only. For React, add `@vitejs/plugin-react` to the plugins: a
+  component you change keeps its state. Without it, each change loads the application again.
+- When a module can't be replaced, the application is loaded again in the same window, which keeps its size.
+- When a file doesn't compile, the error covers the application until you fix it.
+- The application comes from a server, not from the disk: `location.href` is an `http://` URL, and so are relative
+  paths.
+- The dev server listens on `127.0.0.1`, because nidium only connects to IPv4 addresses. If your configuration sets
+  `server.host`, that value is kept.
+
+`vite build --watch` also works with `run: true`: it writes the files of the build and restarts nidium after each one.
 
 ## Options
 
@@ -70,7 +90,7 @@ Vite's dev server (hot module replacement) doesn't work yet.
 | `title` | the `<title>` of the page | window title |
 | `identifier` | | `<identifier>` of the NML file: set it if the application uses `private://` |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |
-| `run` | `false` | start nidium after each build |
+| `run` | `false` | start nidium with the dev server, or after each build |
 | `nidium` | `$NIDIUM`, then `nidium` | the executable for `run` |
 | `args` | `[]` | more arguments for nidium |
 

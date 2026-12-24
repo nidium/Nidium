@@ -140,6 +140,14 @@ void JSWebSocket::onMessage(const Core::SharedMessages::Message &msg)
                           WebSocketClient::kEvents_ClientConnect): {
             v8::Local<v8::Object> obj = this->getJSObject();
 
+            const char *protocol
+                = m_WebSocketClient->getHeader("sec-websocket-protocol");
+
+            /* The one the server chose */
+            JSUtils::SetProperty(
+                cx, obj, "protocol",
+                JSUtils::NewString(cx, protocol ? protocol : ""));
+
             JSOBJ_CALLFUNCNAME(obj, "onopen", JSCallValues());
 
             break;
@@ -231,10 +239,15 @@ JSWebSocket *JSWebSocket::Constructor(v8::Isolate *cx, JSCallArgs &args,
         return nullptr;
     }
 
-    // new WebSocket(url [, protocol] [, options]). The protocol isn't used
+    JSAutoByteString protocols;
+
+    // new WebSocket(url [, protocols] [, options]) : the protocols as the header has them ("a, b")
     for (unsigned i = 1; i < args.length() && i < 3; i++) {
         if (args[i]->IsObject()) {
             options = args[i].As<v8::Object>();
+        } else if (args[i]->IsString()
+                   && !protocols.encodeUtf8(cx, args[i].As<v8::String>())) {
+            return nullptr;
         }
     }
 
@@ -259,6 +272,13 @@ JSWebSocket *JSWebSocket::Constructor(v8::Isolate *cx, JSCallArgs &args,
 
     JSWebSocket *wss = new JSWebSocket(parsed.host.c_str(), parsed.port,
                                        parsed.path.c_str());
+
+    if (protocols.ptr() && protocols.length() > 0
+        && !wss->ws()->setProtocols(protocols.ptr())) {
+        JSUtils::ReportError(cx, "Invalid protocol \"%s\"", protocols.ptr());
+        delete wss;
+        return nullptr;
+    }
 
     NIDIUM_JS_GET_OPT(options, "headers")
     {

@@ -646,9 +646,25 @@ void UIInterface::applicationFailed(const char *reason)
 
 void UIInterface::onNMLLoaded()
 {
-    if (!this->createWindow(this->m_Nml->getMetaWidth(),
-                            this->m_Nml->getMetaHeight()
-                                + NIDIUM_TITLEBAR_HEIGHT)) {
+    const int metaWidth  = m_Nml->getMetaWidth(),
+              metaHeight = m_Nml->getMetaHeight();
+    int width = metaWidth, height = metaHeight + NIDIUM_TITLEBAR_HEIGHT;
+
+    /*
+        The same application again : the window stays as the user made it, unless its file now asks for
+        another size
+    */
+    if (m_SizedPath == m_FilePath && m_SizedWidth == metaWidth
+        && m_SizedHeight == metaHeight && m_Width > 0 && m_Height > 0) {
+        width  = m_Width;
+        height = m_Height;
+    }
+
+    m_SizedPath   = m_FilePath;
+    m_SizedWidth  = metaWidth;
+    m_SizedHeight = metaHeight;
+
+    if (!this->createWindow(width, height)) {
         this->applicationFailed("no window could be made");
         return;
     }

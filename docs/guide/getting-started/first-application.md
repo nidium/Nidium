@@ -94,7 +94,7 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
   order once the layout is in the document. The others are classic scripts, run in order at once, before the layout
   exists, and they **share one global scope** (two top-level `const x` in two scripts collide).
 - An inline script is XML text: write `<` as `&lt;`, or put the whole script in a `<![CDATA[ ... ]]>` section.
-- Paths are relative to the NML file. `<link>` and `@import` only read the application's local files.
+- Paths are relative to the NML file. `@import` only reads the application's local files.
 
 ## A window without title bar
 

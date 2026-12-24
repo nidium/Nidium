@@ -329,7 +329,9 @@ function install(doc) {
         },
         assign() {},
         replace() {},
-        reload() {},
+        reload() {
+            doc.reload();
+        },
         toString() {
             return doc.URL;
         }

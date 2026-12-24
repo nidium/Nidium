@@ -33,7 +33,7 @@ framework and don't run anymore).
   `build.modulePreload: false`, and `hoistStatic: false` for `@vitejs/plugin-vue` (the compiler writes the static
   parts of templates as HTML for `innerHTML`, which nidium reads as XML). `OS`, `DB` and `VM` stay imports
   (`resolveId`, external), typed by `vite-plugin-nidium/client` (`client.d.ts`). `run: true` starts nidium after each
-  build, again after each one of `vite build --watch`. The dev server of Vite (HMR) doesn't work yet. Tested by
+  build, again after each one of `vite build --watch`. Its dev server: below. Tested by
   `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
 - An application at rest draws nothing and runs no JS, but the loop still asks the system for its events
   (0.7% of a core on macOS, at each refresh; 0.45% on Linux, every 8 ms: `ROADMAP.md`). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
@@ -172,3 +172,27 @@ A key, the menu and the signal only ask (`askRefresh()`): it's done by the next 
 application loaded are forgotten (`Paragraph::ForgetTypefaces()`). `tests/dom/run.sh reload` loads one again 35 times, most while it
 loads, and compares what it draws. Skia keeps its textures for some seconds: the memory is higher just after, then it's
 what it was.
+
+The window keeps the size the user gave it, unless the NML file now asks for another one than the last time
+(`UIInterface::onNMLLoaded()`).
+
+A timer of the application that ended could still run (found 2026-12-24 with the dev server, which reloads right after a
+change): `APE_timers_destroy_unprotected()` went through a heap whose order each removal changes, and could miss some.
+
+## The dev server of Vite
+
+`tools/vite-plugin-nidium` gives `/index.nml` (the page of Vite, through `html.js`), nidium runs it from there, and the
+client of Vite is the one of the browsers, unchanged. What it took from the engine:
+
+- The loader: `/src/x.js` is on the server of the module that imports it (`OriginOf()`), when the modules of nidium itself are
+  on the disk (`Path` with `allowAll`). A script of the page that another one was importing was compiled twice, and the first
+  one was freed while it was used (`JSModuleLoader::fetched()`).
+- `WebSocket` is an `EventTarget`, with `readyState` and the subprotocols (`additions/WebSocket.js`, over the native one that
+  the server has): Vite only answers `vite-hmr`.
+- A `<link>` of a server is fetched, with `Accept: text/css` (Vite gives a module otherwise), and fires `load` once it's
+  there (`stylesheets.js`, `fetchSheet()`): Vite removes the one it replaces then.
+- The methods of `console` work without it (`const { log } = console`).
+- `location.reload()`.
+
+The first load bundles the packages: a module can be answered 504 then ("Outdated Optimize Dep"), and Vite loads the page
+again. `tests/dom/run.sh dev` changes an application while it runs (templates, styles, errors, the configuration).

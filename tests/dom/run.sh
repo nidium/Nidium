@@ -2,7 +2,7 @@
 # Runs the DOM tests : the files of web-platform-tests listed in wpt.expected, the target applications, then
 # what is displayed.
 #
-#   tests/dom/run.sh [wpt|targets|display|interact|styles|reload|bench] [options of wpt-run.js : --filter <text> --verbose --update]
+#   tests/dom/run.sh [wpt|targets|display|interact|styles|reload|dev|bench] [options of wpt-run.js : --filter <text> --verbose --update]
 #
 # NIDIUM=<path of the executable> selects another build (default: bin/). Fails when a file of
 # web-platform-tests passes less tests than wpt.expected says, or when a target passes less stages than below.
@@ -14,7 +14,7 @@ what=all
 status=0
 
 case "$1" in
-    wpt|targets|display|interact|styles|reload|bench) what=$1; shift ;;
+    wpt|targets|display|interact|styles|reload|dev|bench) what=$1; shift ;;
 esac
 
 # run <seconds> <nml> [args] : output of the application, without what macOS logs
@@ -121,6 +121,11 @@ if [ "$what" = all ] || [ "$what" = reload ]; then
     fi
     wait "$pid" 2>/dev/null
     rm -f "$log"
+fi
+
+# The dev server of Vite : an application is changed while it runs
+if [ "$what" = all ] || [ "$what" = dev ]; then
+    NIDIUM="$nidium" node "$PWD/tests/dom/dev/run.mjs" || status=1
 fi
 
 if [ "$what" = bench ]; then

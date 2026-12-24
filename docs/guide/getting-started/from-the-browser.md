@@ -102,8 +102,8 @@ or `XMLSerializer`.
 - Absolute paths and `file://` URLs are confined to the application's directory; the schemes `user://`,
   `system://`, `private://` (the application's own storage) and `embed://` (nidium's framework) reach the rest.
   `http://` and `https://` URLs work wherever a location is read (images, scripts, modules, media, `File.read()`).
-- There is no navigation between pages: an application is one document. `location.assign()`, `location.reload()`
-  and `history.back()` exist but do nothing, and `history` only keeps the last state you set. Routers must use an
+- There is no navigation between pages: an application is one document. `location.reload()` loads it again;
+  `location.assign()` and `history.back()` exist but do nothing, and `history` only keeps the last state you set. Routers must use an
   in-memory mode (React Router's `MemoryRouter`, Vue Router's `createMemoryHistory()`).
 - npm packages that are ES modules are imported from `node_modules` as published, without a bundler (see
   [Globals and threads](../system/system.md#modules)). There is no `require()`: CommonJS packages go through Vite
@@ -121,7 +121,7 @@ In a standard application:
 | `element.animate()`, `requestAnimationFrame()`, `requestIdleCallback()`, `performance.now()`, timers, `queueMicrotask()`, `structuredClone()` | navigation (`location.assign()` and `history.back()` do nothing) |
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |
 | Web Crypto: `crypto.getRandomValues()`, `randomUUID()`, and [`crypto.subtle`](../../api/crypto.md) with the algorithms of browsers (AES-GCM, CBC, CTR and KW, RSA-OAEP, RSA-PSS and PKCS #1, ECDSA and ECDH on the NIST curves, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF), keys in every format (raw, SPKI, PKCS #8, JWK) | Ed448, X448 |
-| `fetch()`, `Headers`, `Request`, `Response` (without streams); `WebSocket` (nidium's, see below) | `XMLHttpRequest`, `EventSource`, WebRTC |
+| `fetch()`, `Headers`, `Request`, `Response` (without streams); `WebSocket` | `XMLHttpRequest`, `EventSource`, WebRTC |
 | | `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API |
 | `SharedArrayBuffer`, but it can't be passed to a `Thread` | `Worker`, `SharedWorker`, service workers |
 | | `navigator.clipboard`, geolocation, notifications |
@@ -135,7 +135,7 @@ the globals that exist everywhere.
 |---|---|
 | `fetch(url)` | `fetch(url)`, or `new HTTP(url, options, callback)` for its events (`headers`, `progress`, `response`, `error`) |
 | `XMLHttpRequest` | `fetch()`, or `HTTP` |
-| `new WebSocket(url)` | `new WebSocket(url)`: `onopen`, `onmessage`, `onclose`, `send()`, `close()`; no `readyState`, no `onerror`, no `addEventListener`, and messages sent before `onopen` are lost |
+| `new WebSocket(url)` | the same; `new WebSocket(url, { headers })` also sends headers with the handshake |
 | `EventSource` | `HTTP` with `progress` events (each chunk as it arrives), or a `Socket` |
 | (a server) | `HTTPServer`, `WebSocketServer`, `Socket.listen()` |
 | (impossible) | raw TCP/UDP: `new Socket(host, port).connect()` |

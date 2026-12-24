@@ -22,6 +22,7 @@ import "./additions/animate.js";
 import "./additions/Context.js";
 import "./additions/HTTP.js";
 import "./additions/fetch.js";
+import "./additions/WebSocket.js";
 import "./additions/console.js";
 
 let standardDocument = null;

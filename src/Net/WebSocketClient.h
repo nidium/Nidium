@@ -35,6 +35,9 @@ public:
         when it can't be one, or is one the handshake is made of.
     */
     bool setHeader(const char *name, const char *value);
+
+    /* What Sec-WebSocket-Protocol says : "a, b" */
+    bool setProtocols(const char *protocols);
     void write(uint8_t *data, size_t len, bool binary = false);
     void close();
     void ping();

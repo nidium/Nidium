@@ -72,7 +72,7 @@ Path::Path(const char *origin, bool allowAll, bool noFilter)
         return;
     }
 
-    this->parse(origin);
+    this->parse(origin, allowAll);
 
     if (!m_Path) {
         this->invalidatePath();
@@ -87,7 +87,7 @@ Path::Path(const char *origin, bool allowAll, bool noFilter)
     }
 }
 
-void Path::parse(const char *origin)
+void Path::parse(const char *origin, bool allowAll)
 {
     const char *pOrigin;
     const char *baseDir;
@@ -133,7 +133,8 @@ void Path::parse(const char *origin)
 
     // Relative path (no prefix) on a remote root.
     // Set the appropriate host & scheme.
-    if ((isRelative || origin[0] == '/') && !isLocalRoot) {
+    // With allowAll an absolute path is one of the disk (the modules of nidium are).
+    if ((isRelative || (origin[0] == '/' && !allowAll)) && !isLocalRoot) {
         int hostStart       = strlen(rootScheme->str);
         const char *hostEnd = strchr(&root[hostStart], '/');
         int hostLen         = (hostEnd - &root[hostStart]);

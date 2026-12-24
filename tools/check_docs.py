@@ -56,6 +56,8 @@ UNDOCUMENTED = {
     # what is about nidium-server, which the documentation leaves out for now
     "process": {"workerId", "setSignalHandler", "shutdown"},
     "document": {"readyState"},                          # set by preload.js, for the scripts that look at it
+    # the constants of readyState, and what always says the same
+    "WebSocket": {"CONNECTING", "OPEN", "CLOSING", "CLOSED", "bufferedAmount", "extensions"},
     "GPU": {"wgslLanguageFeatures"},                           # the one of the specification
     "GPUQueue": {"label", "onSubmittedWorkDone", "submit", "writeBuffer", "writeTexture"},
     # what the display of the DOM asks
@@ -87,7 +89,7 @@ OTHER_SECTIONS = {"Function", "Events", "Listening", "In the thread", "On the au
 
 # The DOM: what isn't in its reference. The classes nidium has anyway, documented elsewhere or by their specification
 DOM_OTHERS = re.compile(r"""(GPU.*|WebGL(?!ContextEvent).*|URL|URLSearchParams|TextEncoder|TextDecoder|Crypto|CryptoKey
-|SubtleCrypto|DOMException
+|SubtleCrypto|DOMException|CloseEvent
 |Navigator|MessagePort|MessageChannel|Image|ImageBitmap|Audio|Window|[a-z_].*)\Z""".replace("\n", ""))
 # Old names, and what always says the same: there for the libraries that look at them
 DOM_LEGACY = {

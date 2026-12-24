@@ -86,6 +86,14 @@ bool JSDocument::JS_run(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/* The application is loaded again, by the next turn of the loop */
+bool JSDocument::JS_reload(v8::Isolate *cx, JSCallArgs &args)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->askRefresh();
+
+    return true;
+}
+
 bool JSDocument::JS_parseNML(v8::Isolate *cx, JSCallArgs &args)
 {
 
@@ -472,6 +480,7 @@ JSFunctionSpec *JSDocument::ListMethods()
 {
     static JSFunctionSpec funcs[] = {
         CLASSMAPPER_FN(JSDocument, run, 1),
+        CLASSMAPPER_FN(JSDocument, reload, 0),
         CLASSMAPPER_FN(JSDocument, showFPS, 1),
         CLASSMAPPER_FN(JSDocument, setPasteBuffer, 1),
         CLASSMAPPER_FN(JSDocument, getPasteBuffer, 0),
