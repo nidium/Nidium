@@ -6,6 +6,9 @@
 #include "Frontend/Context.h"
 #include "Net/HTTPCache.h"
 #include "Binding/NativeProfile.h"
+#ifdef NIDIUM_METAL
+#include "Graphics/MetalContext.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -918,9 +921,13 @@ static void TraceMemory()
 #endif
 
     fprintf(stderr,
-            "[memory] %.0f MB for the process, caches %.0f of %.0f MB\n",
+            "[memory] %.0f MB for the process, caches %.0f of %.0f MB",
             footprint, SkiaContext::GetCacheUsage() / 1048576.0,
             SkiaContext::GetCacheBudget() / 1048576.0);
+#ifdef NIDIUM_METAL
+    fprintf(stderr, ", Metal %.0f MB", MetalContext::AllocatedSize() / 1048576.0);
+#endif
+    fputc('\n', stderr);
 }
 
 /* The layers of the translucent canvases that are open on a canvas, from |stop| (not a layer, the one it starts in) */

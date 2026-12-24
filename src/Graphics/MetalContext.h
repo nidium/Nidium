@@ -75,6 +75,9 @@ public:
                               int width, int height, GrBackendTexture *out,
                               bool opaque = false);
 
+    /* What Metal has allocated for the process, in bytes : textures and buffers, not what the driver keeps */
+    static uint64_t AllocatedSize();
+
     /* The device : what ANGLE has to use to share textures with Skia */
     static uint64_t DeviceRegistryID();
 

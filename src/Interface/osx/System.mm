@@ -70,7 +70,9 @@ static NSString *runCommand(NSString *commandToRun)
 
     NSString *output;
     output = [[NSString alloc] initWithData: data encoding: NSUTF8StringEncoding];
-    return output;
+    [task release];
+
+    return [output autorelease];
 }
 
 const char *System::execute(const char *cmd)
@@ -154,34 +156,42 @@ const char *System::getDataDirectory()
     return dir;
 }
 
+/* Kept : what asks for a directory may keep it, and a string of Cocoa only lasts until the end of the turn */
 const char *System::getCacheDirectory()
 {
+    static char *dir = nullptr;
+
+    if (dir) {
+        return dir;
+    }
+
     NSArray* paths = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
-    NSString* cacheDir = [paths objectAtIndex:0];
+    NSString* cacheDir = [paths firstObject];
 
     if (cacheDir) {
         /* A built application has its own : nidium's is shared by the applications it runs */
         NSString *identifier = BuiltApplicationIdentifier();
         NSString *path = [NSString stringWithFormat:@"%@/%@/", cacheDir, identifier ? identifier : @"nidium"];
-        const char *cpath = [path cStringUsingEncoding:NSASCIIStringEncoding];
+        const char *cpath = [path UTF8String];
         if (mkdir(cpath, 0777) == -1 && errno != EEXIST) {
             fprintf(stderr, "Can't create cache directory %s\n", cpath);
             return NULL;
         }
-        return cpath;
+        dir = strdup(cpath);
     }
-    return NULL;
+
+    return dir;
 }
 
 const char *System::getUserDirectory()
 {
-    NSString* userDir = [NSString stringWithFormat:@"%@/", NSHomeDirectory()];
+    static char *dir = nullptr;
 
-    if (!userDir) {
-        return NULL;
+    if (!dir) {
+        dir = strdup([[NSString stringWithFormat:@"%@/", NSHomeDirectory()] UTF8String]);
     }
 
-    return [userDir cStringUsingEncoding:NSUTF8StringEncoding];
+    return dir;
 }
 
 void System::alert(const char *message, AlertType type)

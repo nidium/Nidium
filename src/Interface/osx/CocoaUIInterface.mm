@@ -34,6 +34,9 @@
 #import "UIConsole.h"
 #import "DragNSView.h"
 
+/* What APE_loop_stop() clears (ape_netlib.c) */
+extern "C" int ape_running;
+
 #define NIDIUM_TITLEBAR_HEIGHT 0
 #define NIDIUM_VSYNC 1
 
@@ -675,7 +678,27 @@ void UICocoaInterface::runLoop()
     this->startDisplayLink();
 
     APE_timer_create(m_Gnet, 1, UIInterface::HandleEvents, static_cast<void *>(this));
-    APE_loop_run(m_Gnet);
+
+    /*
+        APE_loop_run(), with a pool for each turn : this never goes back to the loop of AppKit, which has
+        the only other one. What Metal gives (each command buffer, each encoder) would stay until the end.
+    */
+    int64_t next = 1000000;
+
+    while (true) {
+        while (m_Gnet->is_running && ape_running) {
+            @autoreleasepool {
+                next = APE_loop_step(m_Gnet, next);
+            }
+        }
+
+        /* process.shutdown() : the application can refuse */
+        if (!m_Gnet->is_running || !m_Gnet->kill_handler || !m_Gnet->kill_handler(0, m_Gnet)) {
+            break;
+        }
+
+        ape_running = 1;
+    }
 }
 
 void UICocoaInterface::setWindowFrame(int x, int y, int w, int h)

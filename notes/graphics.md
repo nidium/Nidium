@@ -351,11 +351,20 @@ kept. The surfaces of the canvases aren't in it (they are what the canvases show
 `NIDIUM_TRACE_MEMORY=1` prints each second what the system counts to the process (`phys_footprint`, on macOS
 and iOS) and what the caches have.
 
-Measured 2026-12-20, `~/dev/nidium-demo/demos/minipouce-explore` scrolled on the Mac (window hidden): what
-Skia says it has follows the budget (255 MB of 256, 42 MB of 32 with what isn't counted), but the process has
-200 to 330 MB of graphics memory more while it scrolls, whatever the budget (578 MB with 256, 418 with 96,
-361 with 32), which is given back a few seconds after it stops (17 MB). About 130 allocations of 2.7 MB, half
-a window. Not the pool of Objective-C (a pool around each frame changes nothing). Not found yet: `ROADMAP.md`.
+It says what Metal allocated too (`MetalContext::AllocatedSize()`).
+
+What a process has more than that while it draws (looked into 2026-12-24, M5 Max) is the driver's: blocks of 8 MB, about
+180 MB as soon as something is drawn at each frame, freed within 4 s of the last one. A program of 40 lines that draws one
+square of 200x200 with Metal has the same. It grows with the passes of a frame (320 MB for 400 `backdrop-filter` made again
+at each frame). A page of 600 pictures that scrolls, 820 MB: 257 of textures (the budget), 176 of the driver, 40 for the images
+of the window, the rest is decoded pictures and the documents. A hidden window and one that shows are the same.
+
+**A pool for each turn of the loop** (`UICocoaInterface::runLoop()`, 2026-12-24). The loop runs inside
+`applicationDidFinishLaunching:` and never goes back to AppKit's, whose pool was the only one: each command buffer and each
+encoder Skia asked Metal for stayed until the end (15 MB a second with 400 `backdrop-filter` over a `<canvas>` that is
+drawn at each frame). UIKit has a pool for each turn, iOS never had it. So on macOS too, **an object of Cocoa that isn't
+retained, and the `UTF8String` of a string, only last until the end of the turn**. To look for what has no pool in the other
+threads: `OBJC_DEBUG_MISSING_POOLS=YES` (a video leaves some 200 small objects when it's opened, none for each picture).
 
 ## The walk of a frame (`CanvasHandler::layerize()`)
 

@@ -452,6 +452,11 @@ uint64_t MetalContext::DeviceRegistryID()
     return device ? [device registryID] : 0;
 }
 
+uint64_t MetalContext::AllocatedSize()
+{
+    return [Device() currentAllocatedSize];
+}
+
 void *MetalContext::Event()
 {
     static id<MTLSharedEvent> event = nil;

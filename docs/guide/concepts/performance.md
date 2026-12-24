@@ -59,7 +59,7 @@ Chrome:
 | | nidium | Electron |
 |---|---|---|
 | From the launch to the first frame | 0.21 s | 0.26 s |
-| Memory | 45 MB | 80 MB |
+| Memory | 60 MB | 80 MB |
 | Processes | 1 | 4 |
 | Size, without the application | 67 MB | 250 MB |
 
@@ -282,10 +282,13 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
   times) and decoded images. `window.cacheBudget` limits their size: 256 MB by default, 96 MB on a phone. Over this
   budget, nidium drops the least recently used entries, and makes them again if they are shown again. A long page
   of images only has textures for the images it showed recently. `window.cacheUsage` returns the current usage.
-- A small application takes 45 MB (the memory shown by Activity Monitor), in one process, in a window of 800x600
+- A small application takes 60 MB (the memory shown by Activity Monitor), in one process, in a window of 800x600
   points. The rest is mostly pixels, at 4 bytes each. The window itself counts: at 1440x900 points on a Retina
   display, it takes about 30 MB more. So does each surface (a `<canvas>`, an image, a video frame). A surface that
   became multisampled ([Canvas and 2D](../graphics/canvas.md)) takes 40 bytes per pixel.
+- On macOS, the graphics driver keeps memory of its own while an application draws at each frame: about 180 MB on an M5
+  Max, for any application that uses Metal. Activity Monitor counts it, and it's freed a few seconds after the last
+  frame. Measure the memory of an application when nothing moves.
 - The executable is 67 MB stripped (macOS, with WebGL, WebGPU and the style engine).
 
 ## Measuring
