@@ -490,3 +490,27 @@ refresh, which wakes the loop up to run `UIInterface::tick()` (events of the sys
 buffers are swapped without waiting (swap interval 0), so the loop is never blocked by the display.
 `requestAnimationFrame()` callbacks get the time the frame will be displayed at. When the link doesn't tick (display
 asleep, or `NIDIUM_NO_DISPLAY_LINK=1`), the `HandleEvents` timer runs `tick()` every 8ms as before
+
+### At rest
+
+The display stops ticking when nothing is drawn (2026-12-24; iOS since 2026-12-18, [platforms.md](platforms.md)). After
+`kIdleTicks` ticks in a row that drew nothing (`UIInterface::countIdleTick()`), `restDisplay()` stops what the platform
+asks at each refresh, and `m_DisplayIdle` is set. What may need a frame calls `wakeDisplay()`: an event of the system, or a
+turn of the loop where JS ran, a message was handled or `requestFrame()` was called (`UIInterface::loopTurn()`, which compares
+the counts `Context::needsFrame()` uses). `HandleEvents()` still ticks twice a second, for native code that did none of that, or
+sooner when an animation in its `delay` is due (`Context::nextFrame()`: nothing else tells, it was up to 500 ms late on iOS).
+
+- **macOS.** The events come from the run loop of the main thread, which the loop of nidium isn't. At rest the wait is therefore
+  `nextEventMatchingMask:` (`waitAtRest()`), with the kqueue of nidium as a source of that run loop (a `CFFileDescriptor`; an
+  event of ours, `kLoopEvent`, ends the wait) and the next timer as the limit. The event is left in the queue, for
+  `pollEvents()`. AppKit can call JS while it waits (the end of a file dialog): it's in a `LoopTurn`. The first frame runs at
+  once, not at the first refresh the link tells, with the time it will be displayed at (`m_DisplayedIn`).
+- **Linux.** The connection to X11 or Wayland is a descriptor of the loop. An event that Xlib read ahead with something else
+  waits for the timer (500 ms at most). No rest while a key is held: with Wayland, SDL repeats it when it's asked for its events.
+- `NIDIUM_NO_REST=1` never rests, to compare with.
+
+Measured 2026-12-24, 10 s, window hidden, M5 Max at 120 Hz: a document that draws nothing 0.12% of a core and 7 wake ups a second
+(0.93% and 142 without rest), a caret that blinks 0.5% (1.2%). In the Linux machine (Xvfb) 14 context switches a second
+(126), 10 with Wayland; a key gets to the application in 3 to 6 ms (5 to 10). `kIdleTicks` is 10: with 30 a caret kept the link half of the
+time (0.84%), with 4 something that changes every 100 ms cost more than without rest (1.86% against 1.70%: to stop and start a
+`CVDisplayLink` isn't free). At rest macOS groups the timers of an application in the background: one of 613 ms was 3 to 8 ms late.

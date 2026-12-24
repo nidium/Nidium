@@ -240,6 +240,8 @@ public:
     static void Frame(uint64_t time);
     /* Does one need a frame */
     static bool NeedsFrame(uint64_t time);
+    /* When NeedsFrame() is false : in how many nanoseconds one will (its delay is over), UINT64_MAX when none waits */
+    static uint64_t NextFrame(uint64_t time);
     /* }}} */
 
     /* {{{ For the canvases */

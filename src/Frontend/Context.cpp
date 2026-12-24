@@ -802,6 +802,18 @@ bool Context::needsFrame()
     return true;
 }
 
+uint64_t Context::nextFrame() const
+{
+    const uint64_t now = Utils::GetTick();
+    uint64_t next      = Animation::NextFrame(now);
+
+    for (const DisplayTree *tree : m_DisplayTrees) {
+        next = std::min(next, tree->nextFrame(now));
+    }
+
+    return next;
+}
+
 /*
     How many times the same picture is drawn before the frames are skipped.
     With OpenGL the window has two buffers that are swapped : both must have

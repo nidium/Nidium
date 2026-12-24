@@ -49,6 +49,11 @@ public:
     void showWindow();
     void quit();
 
+    /* From the display link : what is drawn when it ticks is displayed |ns| later */
+    void displayedIn(uint64_t ns)
+    {
+        m_DisplayedIn.store(ns);
+    }
 
     struct
     {
@@ -67,6 +72,9 @@ protected:
     void hitRefresh() override;
     void onNMLLoaded() override;
     void onDisplayChanged() override;
+    bool restDisplay() override;
+    void wakeDisplay() override;
+    int64_t loopTurn(int64_t next) override;
 
 private:
     /* What listens to the scrolls of the window, before SDL (an id) */
@@ -82,6 +90,11 @@ private:
     void startDisplayLink();
     void stopDisplayLink();
     void *m_DisplayLink = nullptr; /* CVDisplayLinkRef */
+
+    /* At rest : waits |timeout| ns at most, for an event of the system or for what the loop has to do */
+    void waitAtRest(int64_t timeout);
+    void *m_LoopFD = nullptr; /* CFFileDescriptorRef */
+    std::atomic<uint64_t> m_DisplayedIn{ 0 };
 
     /*
         We need to patch SDLView in order to add NSView(drawRect:) method.

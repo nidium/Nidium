@@ -141,8 +141,6 @@ private:
     void *m_TextInput   = nullptr; /* NidiumTextInput : a field is typed in */
     /* A turn of the loop or a frame runs : not another one inside it */
     bool m_Busy = false;
-    /* Ticks of the display link in a row that drew nothing */
-    int m_IdleTicks = 0;
 
     std::vector<std::function<void()>> m_Events;
     /* Made once asked for, retained : the generators of the impacts (by style), of the notifications, of the selection, and the engine of the patterns */

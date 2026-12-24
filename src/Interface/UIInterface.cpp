@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include <algorithm>
 #include <cmath>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,8 @@
 #include <stdbool.h>
 #include <signal.h>
 
+#include "Binding/JSUtils.h"
+#include "Core/Messages.h"
 #include "Core/TaskManager.h"
 #include "Core/Utils.h"
 #include "Net/HTTPStream.h"
@@ -47,6 +50,8 @@ using Nidium::Frontend::Context;
 using Nidium::Frontend::NML;
 using Nidium::Frontend::InputEvent;
 using Nidium::Frontend::InputHandler;
+
+extern "C" int ape_running;
 
 namespace Nidium {
 namespace Interface {
@@ -496,6 +501,7 @@ void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
     FrameTrace::Count(FrameTrace::Woken);
 
     uii->tick(uii->m_DisplayTickTime.load());
+    uii->countIdleTick();
 }
 
 int UIInterface::HandleEvents(void *arg)
@@ -508,9 +514,11 @@ int UIInterface::HandleEvents(void *arg)
 
     if (uii->m_DisplayIdle) {
         /* Whatever needs a frame wakes the display : this is in case something didn't */
+        uii->m_InEventsTimer = true;
         uii->tick(0);
+        uii->m_InEventsTimer = false;
 
-        return 500;
+        return uii->m_DisplayIdle ? uii->idleDelay() : 1;
     }
 
     if (uii->m_DisplayPaced
@@ -523,9 +531,111 @@ int UIInterface::HandleEvents(void *arg)
     FrameTrace::Count(FrameTrace::TimerTicks);
     /* The display doesn't tick : the lines of the trace are asked from here */
     FrameTrace::Line(Core::Utils::GetTick());
+    uii->m_InEventsTimer = true;
     uii->tick(0);
+    uii->countIdleTick();
+    uii->m_InEventsTimer = false;
 
-    return 8;
+    return uii->m_DisplayIdle ? uii->idleDelay() : 8;
+}
+
+/* In ms. An animation in its delay needs a frame when it's over, and nothing else tells */
+int UIInterface::idleDelay()
+{
+    const uint64_t next
+        = this->isContextReady() ? m_NidiumCtx->nextFrame() : UINT64_MAX;
+
+    return static_cast<int>(std::clamp<uint64_t>(next / 1000000, 1, 500));
+}
+
+void UIInterface::startEventsTimer()
+{
+    /* From the timer itself, what it returns is when it runs next */
+    if (m_InEventsTimer) {
+        return;
+    }
+
+    if (m_EventsTimer) {
+        APE_timer_clearbyid(m_Gnet, m_EventsTimer, 1);
+    }
+
+    m_EventsTimer = APE_timer_getid(
+        APE_timer_create(m_Gnet, 1, UIInterface::HandleEvents, this));
+}
+
+void UIInterface::countIdleTick()
+{
+    if (m_DisplayIdle) {
+        return;
+    }
+
+    bool pending = m_TickRanFrame || m_Held || !this->isContextReady()
+                   || m_TouchScroll.busy();
+
+#ifdef NIDIUM_WINDOW_RENDERER
+    pending = pending || (m_Renderer && m_Renderer->presentPending());
+#endif
+
+    /* NIDIUM_NO_REST=1 : the display always ticks, to compare with */
+    static const bool never = getenv("NIDIUM_NO_REST") != nullptr;
+
+    if (pending || never) {
+        m_IdleTicks = 0;
+    } else if (++m_IdleTicks >= kIdleTicks) {
+        m_IdleTicks   = 0;
+        m_DisplayIdle = this->restDisplay();
+    }
+}
+
+void UIInterface::wakeDisplay()
+{
+    m_IdleTicks = 0;
+
+    if (m_DisplayIdle) {
+        m_DisplayIdle = false;
+        this->startEventsTimer();
+    }
+}
+
+int64_t UIInterface::loopTurn(int64_t next)
+{
+    next = APE_loop_step(m_Gnet, next);
+
+    const uint64_t entries  = Binding::JSAutoEntry::Count();
+    const uint64_t messages = Core::Messages::HandledCount();
+    const bool ran = entries != m_TurnEntries || messages != m_TurnMessages;
+
+    m_TurnEntries  = entries;
+    m_TurnMessages = messages;
+
+    /* What ran may have changed what is displayed */
+    if (m_DisplayIdle
+        && (ran || (this->isContextReady() && m_NidiumCtx->frameRequested()))) {
+        this->wakeDisplay();
+
+        return 0;
+    }
+
+    return next;
+}
+
+void UIInterface::runTurns()
+{
+    int64_t next = 1000000;
+
+    while (true) {
+        while (m_Gnet->is_running && ape_running) {
+            next = this->loopTurn(next);
+        }
+
+        /* process.shutdown() : the application can refuse */
+        if (!m_Gnet->is_running || !m_Gnet->kill_handler
+            || !m_Gnet->kill_handler(0, m_Gnet)) {
+            break;
+        }
+
+        ape_running = 1;
+    }
 }
 
 void UIInterface::tick(uint64_t frameTime)

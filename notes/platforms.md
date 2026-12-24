@@ -92,7 +92,7 @@ one view, `NidiumView` (`src/Interface/ios`, `src/Frontend/app/ios/main.mm`), wh
   loop, which the display link of macOS needs from its own thread; `targetTimestamp` is the clock of
   `Utils::GetTick()`), up to 120 Hz (`CADisableMinimumFrameDurationOnPhone`). Neither runs inside the other (a run
   loop that runs inside a turn, an alert: `m_Busy`). The `HandleEvents` timer stays, for when the link doesn't tick.
-  At rest the link stops (2026-12-18): after 30 ticks in a row that drew nothing (a quarter of a second),
+  At rest the link stops (2026-12-18): after 10 ticks in a row that drew nothing (80 ms, 30 until 2026-12-24),
   with no event waiting, no keyboard that moves and nothing `TouchScroll` goes on with, it's paused
   (`m_DisplayIdle`). What may need a frame wakes it (`wakeDisplay()`): an event of the system
   (`queueEvent()`), a turn of the loop where JS ran or a message was handled (`stepLoop()`, the counts

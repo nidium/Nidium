@@ -268,6 +268,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_NO_FRAME_SKIP` | Draws every frame that runs, even when nothing visible changed. |
 | `NIDIUM_CONTINUOUS_FRAMES` | Runs and draws a frame at every refresh of the display. |
 | `NIDIUM_NO_DISPLAY_LINK` | Paces frames with a timer instead of the display (macOS). |
+| `NIDIUM_NO_REST` | Keeps asking the system for events at each refresh, even when nothing is drawn. |
 | `NIDIUM_NO_INCREMENTAL_GC` | Every garbage collection runs in one go. |
 | `NIDIUM_NO_HW_DECODING` | Videos are decoded by the CPU instead of VideoToolbox ([Video](../media/video.md)). |
 | `NIDIUM_WEBGL_DEBUG` | Prints each WebGL error when it happens ([WebGL](webgl.md)). |

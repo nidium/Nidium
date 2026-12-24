@@ -619,6 +619,28 @@ bool Animation::NeedsFrame(uint64_t time)
     return false;
 }
 
+uint64_t Animation::NextFrame(uint64_t time)
+{
+    double next = INFINITY;
+
+    for (const Animation *animation : s_Running) {
+        if (animation && animation->m_Last && animation->m_Options.speed > 0) {
+            const double since = time > animation->m_Last
+                                     ? (time - animation->m_Last) / 1000000.
+                                     : 0;
+
+            next = std::min(next,
+                            (animation->m_Options.delay - animation->m_Elapsed)
+                                    / animation->m_Options.speed
+                                - since);
+        }
+    }
+
+    return next == INFINITY
+               ? UINT64_MAX
+               : static_cast<uint64_t>(std::max(next, 0.) * 1000000);
+}
+
 AnimatedTrack *Animation::Find(const CanvasHandler *canvas, AnimatedProperty property)
 {
     AnimatedTrack *track = canvas->m_AnimatedTracks;

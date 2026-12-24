@@ -23,8 +23,8 @@ same way (see [Measuring](#measuring)).
 
 ## The rules
 
-1. **Do nothing when nothing changes.** An idle application runs no JavaScript and draws nothing; checking for
-   system events takes less than 1% of a core. Stop `requestAnimationFrame()` loops and timers when nothing
+1. **Do nothing when nothing changes.** An idle application runs no JavaScript and draws nothing, and the
+   display doesn't wake it up: it takes about 0.1% of a core. Stop `requestAnimationFrame()` loops and timers when nothing
    animates; an animation driven from `paint()` stops by itself when its element is hidden.
 2. **Let nidium animate.** With [`Animate()`](../graphics/animation.md) on a canvas, or a [CSS
    transition](../dom/css.md#transitions), no JavaScript runs at each frame. For anything else, use
@@ -137,7 +137,7 @@ waits. It only draws when the composition changed, and with Metal it redraws onl
 
 | Situation | Cost |
 |---|---|
-| Idle application | under 1% of a core: no frame, no JavaScript |
+| Idle application | about 0.1% of a core: no frame, no JavaScript |
 | A timer that changes nothing visible (30 Hz) | its JS and the layout; 30 frames run, none drawn |
 | A 20×20 rectangle redrawn every frame, alone, 120 fps | 6.6% of a core |
 | The same with 1,000 other (still) elements | 10.2% of a core: only the part that changed is drawn |

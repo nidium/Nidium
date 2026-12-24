@@ -2077,6 +2077,15 @@ bool DisplayTree::needsFrame(uint64_t time)
     return true;
 }
 
+uint64_t DisplayTree::nextFrame(uint64_t time) const
+{
+    /* (more than an hour is never, for who waits) */
+    const double wait = m_NextTransition - time / 1e9;
+
+    return wait > 3600 ? UINT64_MAX
+                       : static_cast<uint64_t>(std::max(wait, 0.) * 1e9);
+}
+
 bool DisplayTree::anyShows()
 {
     size_t count = 0;

@@ -8,6 +8,8 @@
 
 #include "Interface/sdl/SDLUIInterface.h"
 #include <gtk/gtk.h>
+#include <ape_netlib.h>
+#include <ape_events.h>
 
 namespace Nidium {
 namespace Interface {
@@ -78,6 +80,9 @@ public:
         size_t offset;
     } m_Mainjs;
 
+    /* The connection of the display, in the loop */
+    struct _ape_fd_delegate m_DisplayIO = {};
+
 protected:
     void renderSystemTray();
     void setSystemCursor(CURSOR_TYPE cursor);
@@ -86,6 +91,7 @@ protected:
         return 64;
     }
     void hitRefresh();
+    bool restDisplay() override;
     void onWindowCreated();
 
 private:

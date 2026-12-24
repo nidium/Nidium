@@ -61,9 +61,10 @@ file reads, decoded media events, input events and frames are all callbacks of t
 other threads when you ask for it: in a `Thread` ([Globals and threads](../system/system.md)), or on the audio
 thread, which runs the code of custom audio nodes.
 
-The loop sleeps when there is nothing to do. An idle application runs no JavaScript and draws no frame; checking
-for system events takes less than 1% of a core. It wakes up for a timer, a socket, a message posted by an internal
-thread (decoded audio, a finished file read, a task of the thread pool) or a refresh of the display.
+The loop sleeps when there is nothing to do. An idle application runs no JavaScript and draws no frame: it takes
+about 0.1% of a core. The loop wakes up for a timer, a socket, an event of the system, a message posted by an internal
+thread (decoded audio, a finished file read, a task of the thread pool), and at each refresh of the display while
+something is being drawn.
 
 After each callback that ran JS from native code, the engine reports uncaught exceptions and runs promise jobs. So
 `await` and `.then()` behave as in a browser: microtasks run before the next callback.

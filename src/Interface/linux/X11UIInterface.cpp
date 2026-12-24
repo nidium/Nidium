@@ -5,6 +5,8 @@
 */
 #include "X11UIInterface.h"
 
+#include <algorithm>
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -18,6 +20,7 @@
 #include "Core/Utils.h"
 
 #include <gtk/gtk.h>
+#include <X11/Xlib.h>
 
 namespace Nidium {
 namespace Interface {
@@ -187,10 +190,72 @@ static int ProcessSystemLoop(void *arg)
 
 void UIX11Interface::runLoop()
 {
-    APE_timer_create(m_Gnet, 1, UIInterface::HandleEvents,
-                     static_cast<void *>(this));
+    this->startEventsTimer();
     APE_timer_create(m_Gnet, 1, ProcessSystemLoop, static_cast<void *>(this));
-    APE_loop_run(m_Gnet);
+    this->runTurns();
+}
+
+/* The connection to X11 or to the compositor of Wayland, -1 when there is none (another driver of SDL) */
+static int DisplayFD(SDL_Window *window)
+{
+    SDL_PropertiesID properties = SDL_GetWindowProperties(window);
+
+    if (void *x11 = SDL_GetPointerProperty(
+            properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)) {
+        return ConnectionNumber(static_cast<Display *>(x11));
+    }
+
+    if (void *wayland = SDL_GetPointerProperty(
+            properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr)) {
+        /* Not linked : SDL loaded it */
+        static void *library = dlopen("libwayland-client.so.0", RTLD_LAZY);
+        static auto getFD = library ? reinterpret_cast<int (*)(void *)>(
+                                          dlsym(library, "wl_display_get_fd"))
+                                    : nullptr;
+
+        return getFD ? getFD(wayland) : -1;
+    }
+
+    return -1;
+}
+
+/*
+    At rest the events aren't asked every 8 ms : the loop waits for the connection of the display to be
+    readable. The one that Xlib or the library of Wayland read with something else is seen by the timer
+    (HandleEvents(), twice a second then).
+*/
+bool UIX11Interface::restDisplay()
+{
+    int count          = 0;
+    const bool *states = SDL_GetKeyboardState(&count);
+
+    /* With Wayland it's SDL that repeats a key that is held, when it's asked for its events */
+    if (std::any_of(states, states + count, [](bool down) { return down; })) {
+        return false;
+    }
+
+    if (m_DisplayIO.s.fd <= 0) {
+        const int fd = m_Win ? DisplayFD(m_Win) : -1;
+
+        if (fd < 0) {
+            return false;
+        }
+
+        m_DisplayIO.s.type = APE_EVENT_DELEGATE;
+        m_DisplayIO.s.fd   = fd;
+        m_DisplayIO.data   = this;
+        m_DisplayIO.on_io  = [](int, int, void *data, ape_global *) {
+            static_cast<UIX11Interface *>(data)->wakeDisplay();
+        };
+
+        /* (told once for what arrives, not for as long as it isn't read) */
+        if (events_add(&m_DisplayIO.s, EVENT_READ, m_Gnet) == -1) {
+            m_DisplayIO.s.fd = 0;
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void UIX11Interface::processGtkPendingEvents()

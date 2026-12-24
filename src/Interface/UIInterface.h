@@ -648,7 +648,7 @@ public:
     void textSelect(int start, int end);
 
     /* Something may need a frame : the display ticks again (m_DisplayIdle) */
-    virtual void wakeDisplay(){};
+    virtual void wakeDisplay();
 
     /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
     /* |wheel| : false when it isn't a wheel for the application (its "wheel" event), only what scrolls */
@@ -804,6 +804,40 @@ protected:
 
     static void DisplayWakeup(ape_global *ape, void *arg);
 
+    /* {{{ An application at rest (m_DisplayIdle) */
+    /*
+        The display stops once this many ticks in a row drew nothing : soon enough for a caret that blinks,
+        and not between the changes of what moves 20 times a second (to stop and start again costs more)
+    */
+    static const int kIdleTicks = 10;
+
+    /* What HandleEvents() waits then */
+    int idleDelay();
+    /* After a tick() */
+    void countIdleTick();
+    /*
+        Stops what calls tick() at each refresh : from now on an event of the system calls wakeDisplay().
+        False when the platform can't tell that one waits, it's then asked as before.
+    */
+    virtual bool restDisplay()
+    {
+        return false;
+    }
+    /* (Re)starts the HandleEvents timer, which runs at the next turn of the loop */
+    void startEventsTimer();
+    /* One turn of the loop, which waits |next| ns at most. Returns what the next one can wait */
+    virtual int64_t loopTurn(int64_t next);
+    /* APE_loop_run(), with loopTurn() */
+    void runTurns();
+
+    int m_IdleTicks        = 0;
+    uint64_t m_EventsTimer = 0;
+    bool m_InEventsTimer   = false;
+    /* What had run at the end of the last turn : JSAutoEntry::Count() and Messages::HandledCount() */
+    uint64_t m_TurnEntries  = 0;
+    uint64_t m_TurnMessages = 0;
+    /* }}} */
+
     /*
         Nothing is to be drawn (an application of iOS in the background, where the GPU can't be
         used) : the HandleEvents timer doesn't run frames, and the platform stops its display link
@@ -842,8 +876,8 @@ protected:
     /* The fingers that are down, and the number the application knows each by (from 1) */
     std::vector<std::pair<uint64_t, int>> m_Fingers;
     /*
-        The display doesn't tick : nothing was drawn for a while, the platform stopped asking (iOS,
-        for the battery). HandleEvents() ticks seldom then, in case native code needs a frame
+        The display doesn't tick : nothing was drawn for a while, the platform stopped asking (for
+        the battery). HandleEvents() ticks seldom then, in case native code needs a frame
         without waking it ; whatever wakes it up calls wakeDisplay().
     */
     bool m_DisplayIdle = false;

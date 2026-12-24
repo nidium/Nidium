@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #import "CocoaUIInterface.h"
+#include "Interface/LoopTurn.h"
 
 #import <sys/stat.h>
 #import <objc/runtime.h>
@@ -35,7 +36,6 @@
 #import "DragNSView.h"
 
 /* What APE_loop_stop() clears (ape_netlib.c) */
-extern "C" int ape_running;
 
 #define NIDIUM_TITLEBAR_HEIGHT 0
 #define NIDIUM_VSYNC 1
@@ -198,14 +198,19 @@ static CVReturn Nidium_displayLinkCallback(CVDisplayLinkRef link,
         like Utils::GetTick(). It's regular (8.33ms steps at 120Hz), which
         |now| isn't : this thread is woken up within 1 or 2ms.
     */
-    static_cast<UICocoaInterface *>(arg)->displayTick(
-        outputTime->hostTime * timebase.numer / timebase.denom);
+    UICocoaInterface *ui = static_cast<UICocoaInterface *>(arg);
+    const uint64_t time  = outputTime->hostTime * timebase.numer / timebase.denom;
+
+    ui->displayedIn(time - now->hostTime * timebase.numer / timebase.denom);
+    ui->displayTick(time);
 
     return kCVReturnSuccess;
 }
 
 void UICocoaInterface::startDisplayLink()
 {
+    this->wakeDisplay();
+
     CVDisplayLinkRef link = NULL;
 
     if (m_DisplayLink || getenv("NIDIUM_NO_DISPLAY_LINK") != nullptr) {
@@ -678,6 +683,28 @@ void UICocoaInterface::run(void (^block)(void))
     }
 }
 
+/* The event that ends the wait of waitAtRest() when the loop of nidium has something to do */
+static const short kLoopEvent = 0x6e64;
+
+static bool IsLoopEvent(NSEvent *event)
+{
+    return event && event.type == NSEventTypeApplicationDefined && event.subtype == kLoopEvent;
+}
+
+static void LoopReadable(CFFileDescriptorRef fd, CFOptionFlags types, void *info)
+{
+    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                        location:NSZeroPoint
+                                   modifierFlags:0
+                                       timestamp:0
+                                    windowNumber:0
+                                         context:nil
+                                         subtype:kLoopEvent
+                                           data1:0
+                                           data2:0]
+             atStart:YES];
+}
+
 void UICocoaInterface::runLoop()
 {
     /*
@@ -686,27 +713,100 @@ void UICocoaInterface::runLoop()
     */
     this->startDisplayLink();
 
-    APE_timer_create(m_Gnet, 1, UIInterface::HandleEvents, static_cast<void *>(this));
+    this->startEventsTimer();
+    this->runTurns();
+}
 
-    /*
-        APE_loop_run(), with a pool for each turn : this never goes back to the loop of AppKit, which has
-        the only other one. What Metal gives (each command buffer, each encoder) would stay until the end.
-    */
-    int64_t next = 1000000;
-
-    while (true) {
-        while (m_Gnet->is_running && ape_running) {
-            @autoreleasepool {
-                next = APE_loop_step(m_Gnet, next);
-            }
+/*
+    A turn has its own pool : this never goes back to the loop of AppKit, which has the only other one.
+    What Metal gives (each command buffer, each encoder) would stay until the end.
+*/
+int64_t UICocoaInterface::loopTurn(int64_t next)
+{
+    @autoreleasepool {
+        if (m_DisplayIdle && next > 0) {
+            this->waitAtRest(next);
+            next = 0;
         }
 
-        /* process.shutdown() : the application can refuse */
-        if (!m_Gnet->is_running || !m_Gnet->kill_handler || !m_Gnet->kill_handler(0, m_Gnet)) {
-            break;
+        return SDLUIInterface::loopTurn(next);
+    }
+}
+
+/*
+    The events of the system come from the run loop of this thread, which the loop of nidium isn't : they are
+    asked at each refresh of the display. At rest nothing refreshes, so it's the run loop that waits, with
+    what the loop of nidium waits for (a socket, APE_loop_wakeup()) as one of its sources, and its next timer
+    as the limit.
+*/
+bool UICocoaInterface::restDisplay()
+{
+    if (m_LoopFD == nullptr) {
+        CFFileDescriptorRef fd = CFFileDescriptorCreate(kCFAllocatorDefault, APE_loop_fd(m_Gnet), false,
+                                                        LoopReadable, nullptr);
+
+        if (fd == nullptr) {
+            return false;
         }
 
-        ape_running = 1;
+        CFRunLoopSourceRef source = CFFileDescriptorCreateRunLoopSource(kCFAllocatorDefault, fd, 0);
+
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopDefaultMode);
+        CFRelease(source);
+        m_LoopFD = fd;
+    }
+
+    if (m_DisplayLink) {
+        CVDisplayLinkStop(static_cast<CVDisplayLinkRef>(m_DisplayLink));
+    }
+
+    return true;
+}
+
+void UICocoaInterface::wakeDisplay()
+{
+    const bool idle = m_DisplayIdle;
+
+    SDLUIInterface::wakeDisplay();
+
+    if (!idle || !m_DisplayLink) {
+        return;
+    }
+
+    CVDisplayLinkStart(static_cast<CVDisplayLinkRef>(m_DisplayLink));
+    /* What woke it is shown now, not at the first refresh the link tells */
+    this->displayTick(Core::Utils::GetTick() + m_DisplayedIn.load());
+}
+
+void UICocoaInterface::waitAtRest(int64_t timeout)
+{
+    /* For what AppKit calls while it waits : JS can run (openFileDialog()) */
+    LoopTurn turn(m_Gnet);
+    NSEvent *event = nil;
+
+    CFFileDescriptorEnableCallBacks(static_cast<CFFileDescriptorRef>(m_LoopFD), kCFFileDescriptorReadCallBack);
+
+    @try {
+        event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                   untilDate:[NSDate dateWithTimeIntervalSinceNow:timeout / 1e9]
+                                      inMode:NSDefaultRunLoopMode
+                                     dequeue:NO];
+
+        if (IsLoopEvent(event)) {
+            [NSApp nextEventMatchingMask:NSEventMaskApplicationDefined
+                               untilDate:[NSDate distantPast]
+                                  inMode:NSDefaultRunLoopMode
+                                 dequeue:YES];
+            return;
+        }
+    } @catch (NSException *exception) {
+        LogException(exception, "Exception while the application waited");
+        return;
+    }
+
+    if (event) {
+        /* Left where it is, for pollEvents() */
+        this->wakeDisplay();
     }
 }
 

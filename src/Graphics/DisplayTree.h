@@ -722,6 +722,8 @@ public:
 
     /* Does a transition, or what is told of one, need a frame. |time| : nanoseconds, of Utils::GetTick() */
     bool needsFrame(uint64_t time);
+    /* When it doesn't : in how many nanoseconds one will, UINT64_MAX when none waits */
+    uint64_t nextFrame(uint64_t time) const;
 
     /* Seconds : the time of the transitions and of the animations, now */
     double now() const;

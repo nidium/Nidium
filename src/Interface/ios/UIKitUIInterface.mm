@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "UIKitUIInterface.h"
+#include "Interface/LoopTurn.h"
 
 #import <CoreHaptics/CoreHaptics.h>
 #import <QuartzCore/QuartzCore.h>
@@ -62,33 +63,6 @@ static void LoopTimer(CFRunLoopTimerRef timer, void *info)
 // }}}
 
 
-/*
-    What UIKit calls (the display link, the size of the view, the scene, a warning of
-    memory) is outside of the turns of the loop of nidium, where the handles of the JS
-    engine are made and freed (NidiumJS : the begin and end hooks of the loop). Each
-    one is a turn of its own : without it, what it made of JS (the events of a frame, of
-    the fingers) was kept until the end of the application.
-*/
-class LoopTurn
-{
-public:
-    explicit LoopTurn(ape_global *ape) : m_Ape(ape)
-    {
-        if (m_Ape && m_Ape->turn.begin) {
-            m_Ape->turn.begin(m_Ape, m_Ape->turn.arg);
-        }
-    }
-    ~LoopTurn()
-    {
-        if (m_Ape && m_Ape->turn.end) {
-            m_Ape->turn.end(m_Ape, m_Ape->turn.arg);
-        }
-    }
-
-private:
-    ape_global *m_Ape;
-};
-
 namespace Nidium {
 namespace Interface {
 
@@ -110,13 +84,11 @@ void UIKitUIInterface::stopSystemMomentum()
     run loop that runs inside one : an alert, what UIKit waits for).
 */
 /*
-    The display link stops once this many of its ticks in a row drew nothing (a quarter of a second
+    The display link stops once kIdleTicks of its ticks in a row drew nothing (80 ms
     at 120 Hz) : an application at rest doesn't wake the processor 120 times a second. What may need
     a frame wakes it up : an event of the system (queueEvent()), a turn of the loop where JS ran or a
     message was handled (stepLoop(), as Context::needsFrame() counts them), the keyboard that moves.
 */
-static const int kIdleTicks = 30;
-
 void UIKitUIInterface::displayRefreshed(uint64_t time)
 {
     LoopTurn turn(m_Gnet);

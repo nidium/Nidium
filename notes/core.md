@@ -35,8 +35,8 @@ ended the loop and left a window nothing drew anymore. `UICocoaInterface::nextEv
 (UIKit's, on iOS) drives it instead: it watches `APE_loop_fd()` (the kqueue, or epoll: readable when there are
 events, wake ups included) and calls `APE_loop_step(ape, 0)`, which handles them, runs the wake up callbacks and
 the timers that are due, and returns when the next timer is (what to wait at most). `APE_loop_run()` is
-`APE_loop_step()` in a loop. On macOS `UICocoaInterface::runLoop()` does the same, with an autorelease pool for each
-turn ("The budget of the caches" in `notes/graphics.md`).
+`APE_loop_step()` in a loop. A desktop application runs `UIInterface::runTurns()`, which is the same with `loopTurn()` ("At rest" in
+`notes/graphics.md`); on macOS each turn has an autorelease pool ("The budget of the caches" in `notes/graphics.md`).
 
 Timers are in a binary heap (`ape_timers_next.c`); the ones created or executed during `ape_timers_process()` wait in
 a list until it ends, so each runs at most once per call. A timer keeping its interval is scheduled from the time it

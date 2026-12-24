@@ -35,8 +35,8 @@ framework and don't run anymore).
   (`resolveId`, external), typed by `vite-plugin-nidium/client` (`client.d.ts`). `run: true` starts nidium after each
   build, again after each one of `vite build --watch`. Its dev server: below. Tested by
   `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
-- An application at rest draws nothing and runs no JS, but the loop still asks the system for its events
-  (0.7% of a core on macOS, at each refresh; 0.45% on Linux, every 8 ms: `ROADMAP.md`). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
+- An application at rest draws nothing, runs no JS and isn't woken up by the display ("At rest" in
+  [graphics.md](graphics.md): 0.12% of a core on macOS). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
   its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
   there is nothing to animate.
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
