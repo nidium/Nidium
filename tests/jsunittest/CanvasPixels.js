@@ -2442,11 +2442,11 @@ Tests.registerAsync("Canvas composition order and clip", function(next) {
         assertColor(screen(100, 40), BLUE, "last canvas");
 
         assertColor(screen(160, 15), [255, 127, 127, 255], "parent");
-        // The opacity of the parent is the one of its children too
-        assertColor(screen(180, 30), [127, 63, 191, 255], "child inside its parent");
+        // The opacity of the parent is the one of all it has, at once : it isn't seen through its child
+        assertColor(screen(180, 30), [127, 127, 255, 255], "child inside its parent");
         assertColor(screen(200, 30), WHITE, "child outside its parent");
         assertColor(screen(180, 55), WHITE, "child under its parent");
-        assertColor(screen(155, 45), [127, 63, 191, 255], "second child");
+        assertColor(screen(155, 45), [127, 127, 255, 255], "second child");
         next();
     });
 }, 3000);

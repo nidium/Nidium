@@ -309,11 +309,16 @@ public:
     const Graphics::TransformScope *addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
                                              const Graphics::Rect *clip);
     /*
-        What moves as a whole : a canvas with a transform that isn't the one of the last frame (|before|), and that has many
-        others (|content|), is drawn once in a texture, which is what moves for as long as what is in it is the same.
+        What moves as a whole : a canvas whose transform or opacity isn't the one of the last frame (|moved|), and that has
+        others (|content| in all), is drawn once in a texture, which is what moves for as long as what is in it is
+        the same.
     */
-    bool movesAsOne(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, uint64_t before,
-                    size_t content);
+    bool movesAsOne(const Graphics::CanvasHandler *canvas, bool moved, bool translucent, size_t content);
+    /* For the walk, with the place in the list where it starts : they return their index, and end at |end| */
+    int addGroup(const Graphics::CanvasHandler *canvas, float opacity, int outer, size_t first);
+    int addUnit(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, const Graphics::Rect *clip,
+                int group, int outer, size_t first);
+    void endWhole(int group, int unit, size_t end);
     /* A texture can be made of what has this size, in points */
     bool canKeep(float width, float height) const;
     uint64_t getPlacement() const
@@ -396,6 +401,8 @@ private:
         uint64_t transform = 0;
         /* The texture it's in, 0 when it's drawn on the window (see Moving) */
         uint64_t moving = 0;
+        /* The translucent canvases it's in, and which ones are layers. 0 without */
+        uint64_t group = 0;
 
         bool operator==(const Composition &) const = default;
 
@@ -421,9 +428,7 @@ private:
     /* What moves as a whole, see movesAsOne() */
     struct Moving
     {
-        /* Of this walk */
-        const Graphics::TransformScope *scope = nullptr;
-        uint64_t frame                        = 0;
+        uint64_t frame = 0;
         /* The frames since it moved */
         int still = 0;
         /* The frames that found something else in it, since its texture was used */
@@ -432,13 +437,48 @@ private:
         bool refused = false;
         /* What was in it at the last frame, and what is in its texture */
         uint64_t content = 0, drawn = 0;
+        /* The textures made in the same frame are one image, where this one starts at |place| */
         sk_sp<SkImage> image;
+        SkIPoint place = SkIPoint::Make(0, 0);
         /* What the texture has, in pixels where the layout put it, and its pixels for one of these */
         SkRect bounds = SkRect::MakeEmpty();
         float scale   = 1;
     };
 
     std::unordered_map<const Graphics::CanvasHandler *, Moving> m_Moving;
+
+    /*
+        A translucent canvas that has others, in the list of the last walk : they are drawn in a layer, that gets the
+        opacity. Not |live| : each of them has it instead.
+    */
+    struct Group
+    {
+        const Graphics::CanvasHandler *canvas;
+        float opacity;
+        int outer;
+        size_t first, end;
+        bool live;
+        /* The pixels of the window it can change */
+        SkRect bounds;
+    };
+
+    /* What moves as a whole in the list of the last walk : its own group, the one around it, and what clips it */
+    struct Unit
+    {
+        Moving *moving;
+        const Graphics::TransformScope *scope;
+        bool clips;
+        Graphics::Rect clip;
+        int group, outer;
+        size_t first, end;
+        uint64_t content;
+        float opacity;
+    };
+
+    class Layers;
+
+    std::vector<Group> m_Groups;
+    std::vector<Unit> m_Units;
     uint64_t m_MovingCount = 0;
     /* Of the last walk. They don't move : the list of the canvases points to them */
     std::deque<Graphics::TransformScope> m_Scopes;

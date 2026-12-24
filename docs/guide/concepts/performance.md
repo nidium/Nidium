@@ -101,8 +101,9 @@ element at each frame.
 
 ### Moving a large panel
 
-When an element or a canvas moves with a transform and has 16 or more canvases in it, nidium draws all of it once in a
-texture, then only moves the texture. This is how a page slides in, or a drawer opens. The processor time of a frame,
+When an element or a canvas moves with a transform, or fades with its opacity, nidium draws it once in a texture with
+all it has, then only moves or fades the texture. This is how a page slides in, or a dialog appears. A slide needs 16
+canvases or more, a fade 2. The processor time of a frame,
 for one panel with 1,000 elements in it, at 120 frames a second:
 
 | | nidium | Chrome |
@@ -110,11 +111,10 @@ for one panel with 1,000 elements in it, at 120 frames a second:
 | `translate` | 1.0 ms | 1.6 ms |
 | `scale` | 0.9 ms | 0.9 ms |
 | `rotate` | 0.9 ms | 2.1 ms |
-| `opacity` | 2.4 ms | 1.3 ms |
+| `opacity` | 0.9 ms | 1.9 ms |
 
 You have nothing to turn on, and the texture is freed when the panel stops. These cases are drawn without a texture:
 
-- the opacity of the panel, or of a parent, changes at the same time;
 - something in the panel changes at each frame;
 - an element in the panel has its own transform or a background effect;
 - the panel is larger than twice the window;

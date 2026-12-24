@@ -58,6 +58,7 @@
 #include "IO/EmbedStream.h"
 #include "IO/SystemStream.h"
 #include "Interface/UIInterface.h"
+#include <unordered_set>
 #include "include/core/SkBBHFactory.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkRegion.h"
@@ -243,27 +244,31 @@ const Graphics::TransformScope *Context::addScope(const SkMatrix &own, const Gra
     return &scope;
 }
 
-/* The canvases it takes for a texture to cost less than drawing them again, and the frames it's kept once nothing moves */
-static constexpr size_t kMovingContent = 16;
-static constexpr int kMovingStill      = 4;
+/*
+    The canvases it takes for a texture to cost less than drawing them again (what is translucent is in a layer without it), and the
+    frames it's kept once nothing moves
+*/
+static constexpr size_t kMovingContent = 16, kFadingContent = 2;
+static constexpr int kMovingStill = 4;
 /* The changes in a row after which it isn't tried anymore */
 static constexpr int kMovingChanges = 8;
+/* The canvases of a translucent one that are compared, to do without a layer when none is over another */
+static constexpr size_t kApart = 8;
 
-bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, uint64_t before,
-                         size_t content)
+bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, bool moved, bool translucent, size_t content)
 {
     /* NIDIUM_NO_MOVING_TEXTURE=1 draws all of it at each frame (to compare) */
     static const bool never = getenv("NIDIUM_NO_MOVING_TEXTURE") != nullptr;
-    const bool moved        = before && before != scope->id;
+    const bool starts       = moved && content >= (translucent ? kFadingContent : kMovingContent);
 
-    if (content < kMovingContent || never || (!moved && m_Moving.empty())) {
+    if (never || (!starts && m_Moving.empty())) {
         return false;
     }
 
     auto found = m_Moving.find(canvas);
 
     if (found == m_Moving.end()) {
-        if (!moved) {
+        if (!starts) {
             return false;
         }
 
@@ -281,10 +286,35 @@ bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, const Graphics::
         return false;
     }
 
-    moving.scope = scope;
     moving.frame = m_FrameCount;
 
     return !moving.refused;
+}
+
+int Context::addGroup(const Graphics::CanvasHandler *canvas, float opacity, int outer, size_t first)
+{
+    m_Groups.push_back({ canvas, opacity, outer, first, first, true, SkRect::MakeEmpty() });
+
+    return static_cast<int>(m_Groups.size()) - 1;
+}
+
+int Context::addUnit(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, const Graphics::Rect *clip,
+                     int group, int outer, size_t first)
+{
+    m_Units.push_back({ &m_Moving[canvas], scope, clip != nullptr, clip ? *clip : Graphics::Rect(), group, outer, first, first, 0, 1 });
+
+    return static_cast<int>(m_Units.size()) - 1;
+}
+
+void Context::endWhole(int group, int unit, size_t end)
+{
+    if (group >= 0) {
+        m_Groups[group].end = end;
+    }
+
+    if (unit >= 0) {
+        m_Units[unit].end = end;
+    }
 }
 
 bool Context::canKeep(float width, float height) const
@@ -802,6 +832,85 @@ static void TraceMemory()
             SkiaContext::GetCacheBudget() / 1048576.0);
 }
 
+/* The layers of the translucent canvases that are open on a canvas, from |stop| (not a layer, the one it starts in) */
+class Context::Layers
+{
+public:
+    Layers(SkCanvas *canvas, const std::vector<Group> &groups, int stop) : m_Canvas(canvas), m_Groups(groups), m_Stop(stop)
+    {
+    }
+
+    /* Is what is in |group| drawn in the layer that is open */
+    bool isIn(int group) const
+    {
+        return this->closest(group) == (m_Open.empty() ? m_Stop : m_Open.back());
+    }
+
+    /* |inWindow| : the canvas has the pixels of the window, a layer only takes the ones of its group */
+    void enter(int group, bool inWindow)
+    {
+        std::vector<int> missing;
+
+        for (group = this->closest(group); group != m_Stop; group = this->closest(m_Groups[group].outer)) {
+            const auto open = std::find(m_Open.begin(), m_Open.end(), group);
+
+            if (open != m_Open.end()) {
+                this->leave(open - m_Open.begin() + 1);
+                break;
+            }
+
+            missing.push_back(group);
+        }
+
+        if (group == m_Stop) {
+            this->leave();
+        }
+
+        for (auto next = missing.rbegin(); next != missing.rend(); ++next) {
+            const Group &one = m_Groups[*next];
+
+            m_Canvas->saveLayerAlphaf(inWindow ? &one.bounds : nullptr, one.opacity * this->outside(one.outer));
+            m_Open.push_back(*next);
+        }
+    }
+
+    /* But for the |count| first */
+    void leave(size_t count = 0)
+    {
+        for (; m_Open.size() > count; m_Open.pop_back()) {
+            m_Canvas->restore();
+        }
+    }
+
+private:
+    int closest(int group) const
+    {
+        while (group != m_Stop && group >= 0 && !m_Groups[group].live) {
+            group = m_Groups[group].outer;
+        }
+
+        return group;
+    }
+
+    /* The opacity of the ones without a layer around it */
+    float outside(int group) const
+    {
+        float opacity = 1;
+
+        for (; group != m_Stop && group >= 0 && !m_Groups[group].live; group = m_Groups[group].outer) {
+            opacity *= m_Groups[group].opacity;
+        }
+
+        return opacity;
+    }
+
+    SkCanvas *m_Canvas;
+    const std::vector<Group> &m_Groups;
+    int m_Stop;
+    /* From the outermost */
+    std::vector<int> m_Open;
+};
+
 bool Context::frame(bool draw)
 {
     NIDIUM_PROFILE_SCOPE("a frame (its self time: the layout, the composition, drawing the window)");
@@ -886,6 +995,8 @@ bool Context::frame(bool draw)
     /* Build the composition list, and the list of what shows for isWindowDragAt() */
     m_DragRegions.clear();
     m_Scopes.clear();
+    m_Groups.clear();
+    m_Units.clear();
     m_Walk++;
     m_Placement++;
     m_Walking = true;
@@ -940,15 +1051,39 @@ bool Context::frame(bool draw)
 
     const SkISize windowSize = rootctx->getSkiaContext()->getCanvas()->getBaseLayerSize();
 
+    /* The opacity of what is in |group|, up to the one it has to be drawn in (or to |stop|) : the ones without a layer */
+    auto opacityIn = [this](int group, int stop) {
+        float opacity = 1;
+
+        for (; group != stop && group >= 0 && !m_Groups[group].live; group = m_Groups[group].outer) {
+            opacity *= m_Groups[group].opacity;
+        }
+
+        return opacity;
+    };
+
+    for (Group &group : m_Groups) {
+        /* Alone, it's drawn with its opacity. A few that don't touch each other too : it's known once they are placed */
+        group.live = group.end - group.first > 1;
+    }
+
     for (size_t i = 0; i < compList.size(); i++) {
         const ComposeContext &com = compList[i];
         CanvasContext *canvasctx  = com.handler->m_Context;
         Composed &item            = composed[i];
+        /* The records that would be drawn in a layer of their own keep an image */
+        const int in         = com.group;
+        const bool translucent = com.opacity < 1 || (in >= 0 && m_Groups[in].end - m_Groups[in].first <= kApart);
         SkRect area               = SkRect::MakeEmpty();
 
         Composition key = { canvasctx ? static_cast<const void *>(canvasctx) : com.handler, 0, 0, com.left, com.top,
                             static_cast<float>(com.opacity), { 0, 0, 0, 0 }, 0, 0, 0, 0,
                             { 0, 0, 0, 0 } };
+
+        for (int g = com.group; g >= 0; g = m_Groups[g].outer) {
+            key.opacity *= m_Groups[g].opacity;
+            key.group = mixFloat(mix(key.group, reinterpret_cast<uintptr_t>(m_Groups[g].canvas)), m_Groups[g].opacity);
+        }
 
         if (com.needClip) {
             key.clip[0] = com.clip.m_fLeft;
@@ -985,7 +1120,7 @@ bool Context::frame(bool draw)
             item.empty  = true;
             key.kind   |= 8;
             key.content = 1;
-        } else if ((item.picture = canvasctx->composePicture(com.opacity, &item.flat, larger))) {
+        } else if ((item.picture = canvasctx->composePicture(translucent ? 0.5 : 1, &item.flat, larger))) {
             /* Another record each time something is drawn */
             key.kind |= 2;
             key.content = item.picture->uniqueID();
@@ -1180,6 +1315,7 @@ bool Context::frame(bool draw)
                         item.under = mix(item.under, reinterpret_cast<uintptr_t>(before.context));
                         item.under = mix(item.under, before.content);
                         item.under = mix(item.under, before.transform);
+                        item.under = mix(item.under, before.group);
                         item.under = mix(item.under, static_cast<uint64_t>(before.x) << 32 | static_cast<uint32_t>(before.y));
 
                         for (float value : { before.left, before.top, before.opacity, before.clip[0], before.clip[1], before.clip[2],
@@ -1200,49 +1336,52 @@ bool Context::frame(bool draw)
         composition.push_back(key);
     }
 
-    /* What is drawn from a texture that moves (see movesAsOne()) : the canvases from |first|, before |end| */
-    struct Group
-    {
-        size_t first, end;
-        Moving *moving;
-        uint64_t content;
-    };
-
-    std::vector<Group> groups;
-
     std::erase_if(m_Moving, [this](const auto &one) { return one.second.frame != m_FrameCount; });
 
-    if (!m_Moving.empty()) {
-        auto outermost = [](const TransformScope *scope) {
-            while (scope && scope->outer) {
-                scope = scope->outer;
+    if (!m_Groups.empty()) {
+        /* What reads the window, or draws on it by itself, can't be in a layer : each has the opacity, all the way up */
+        for (size_t i = 0; i < compList.size(); i++) {
+            const BackgroundEffect *effect = compList[i].group >= 0 ? compList[i].handler->getBackgroundEffect() : nullptr;
+
+            if (compList[i].group >= 0
+                && ((effect && effect->readsBackdrop()) || (!composed[i].picture && !composed[i].image && !composed[i].empty))) {
+                for (int group = compList[i].group; group >= 0; group = m_Groups[group].outer) {
+                    m_Groups[group].live = false;
+                }
             }
+        }
+    }
 
-            return scope;
-        };
+    if (!m_Units.empty()) {
+        /* What the textures take : no more than a few windows */
+        float room = 4.f * windowSize.width() * windowSize.height();
 
-        for (size_t i = 0; i < compList.size();) {
-            const TransformScope *scope = outermost(compList[i].scope);
-            const size_t first          = i;
+        std::unordered_set<const SkImage *> images;
 
-            if (!scope || !compList[i].whole) {
-                i++;
-                continue;
+        for (const auto &one : m_Moving) {
+            const SkImage *image = one.second.image.get();
+
+            if (image && images.insert(image).second) {
+                room -= static_cast<float>(image->width()) * image->height();
             }
+        }
 
+        for (Unit &unit : m_Units) {
+            Moving &moving   = *unit.moving;
             SkRect bounds    = SkRect::MakeEmpty();
             uint64_t content = 1;
-            bool can         = true;
+            bool can         = unit.group < 0 || m_Groups[unit.group].end - m_Groups[unit.group].first < 2
+                       || m_Groups[unit.group].live;
 
-            for (; i < compList.size() && outermost(compList[i].scope) == scope; i++) {
+            for (size_t i = unit.first; i < unit.end; i++) {
                 const ComposeContext &com = compList[i];
                 const Composed &item      = composed[i];
                 const Composition &key    = composition[i];
 
                 /* A transform in it, what is behind a canvas, a program of OpenGL : drawn as they are */
-                if (com.scope != scope || !com.whole || key.content == 0 || com.handler->getBackgroundEffect()) {
+                if (com.scope != unit.scope || !com.whole || key.content == 0 || com.handler->getBackgroundEffect()) {
                     can = false;
-                    continue;
+                    break;
                 }
 
                 if (item.empty || item.hidden) {
@@ -1256,6 +1395,12 @@ bool Context::frame(bool draw)
 
                 for (float value : { com.left, com.top, static_cast<float>(com.opacity), area.width(), area.height() }) {
                     content = mixFloat(content, value);
+                }
+
+                /* The layers in it */
+                for (int group = com.group; group != unit.group && group != unit.outer && group >= 0; group = m_Groups[group].outer) {
+                    content = mix(content, m_Groups[group].first - unit.first);
+                    content = mixFloat(content, m_Groups[group].opacity);
                 }
 
                 if (com.clippedInside) {
@@ -1273,14 +1418,6 @@ bool Context::frame(bool draw)
                 bounds.join(area);
             }
 
-            auto found = std::find_if(m_Moving.begin(), m_Moving.end(),
-                                      [scope](const auto &one) { return one.second.scope == scope; });
-
-            if (found == m_Moving.end()) {
-                continue;
-            }
-
-            Moving &moving     = found->second;
             const bool settled = moving.content == content;
 
             moving.content = content;
@@ -1299,11 +1436,11 @@ bool Context::frame(bool draw)
             }
 
             /* Not much larger than its texture, nor so small that pixels of it are skipped */
-            const float wanted = scope->toWindow.getMaxScale();
+            const float wanted = unit.scope ? unit.scope->toWindow.getMaxScale() : 1;
 
             if (moving.image && moving.drawn == content && wanted <= moving.scale * 1.1f && wanted >= moving.scale / 2) {
                 moving.changes = 0;
-                groups.push_back({ first, i, &moving, content });
+                unit.content   = content;
             } else if (wanted > 0) {
                 moving.image  = nullptr;
                 moving.bounds = bounds;
@@ -1313,18 +1450,94 @@ bool Context::frame(bool draw)
                 const float most = sqrtf(3.f * windowSize.width() * windowSize.height() / (bounds.width() * bounds.height()));
 
                 moving.scale = nidium_min(moving.scale, nidium_max(most, 1.f));
-                groups.push_back({ first, i, &moving, content });
+
+                const float takes = bounds.width() * bounds.height() * moving.scale * moving.scale;
+
+                if (takes <= room) {
+                    room -= takes;
+                    unit.content = content;
+                }
             }
         }
 
-        for (const Group &group : groups) {
-            for (size_t i = group.first; i < group.end; i++) {
-                composition[i].moving = mixFloat(group.content, group.moving->scale);
-            }
-        }
+        /* Only the ones that have a texture */
+        std::erase_if(m_Units, [](const Unit &unit) { return unit.content == 0; });
+    }
 
+    if (!m_Moving.empty()) {
         /* Something has to see that it doesn't move anymore */
         this->requestFrame();
+    }
+
+    if (!m_Groups.empty()) {
+        size_t next = 0;
+
+        /* The inner ones come after the ones they are in */
+        for (size_t g = m_Groups.size(); g-- > 0;) {
+            Group &group = m_Groups[g];
+
+            if (!group.live || group.end - group.first > kApart) {
+                continue;
+            }
+
+            /* (they are in the order of the list, and none is in another) */
+            const auto unit = std::partition_point(m_Units.begin(), m_Units.end(),
+                                                   [&group](const Unit &one) { return one.end <= group.first; });
+
+            if (unit != m_Units.end() && unit->first < group.end) {
+                continue;
+            }
+
+            /* None over another : the same picture without a layer */
+            bool apart = true;
+
+            for (size_t i = group.first; apart && i < group.end; i++) {
+                const SkIRect one = composed[i].bounds.makeInset(1, 1);
+
+                for (size_t j = i + 1; apart && !one.isEmpty() && j < group.end; j++) {
+                    const SkIRect other = composed[j].bounds.makeInset(1, 1);
+
+                    apart = other.isEmpty() || !SkIRect::Intersects(one, other);
+                }
+            }
+
+            group.live = !apart;
+        }
+
+        for (size_t i = 0; i < compList.size(); i++) {
+            ComposeContext &com = compList[i];
+            Composition &key    = composition[i];
+
+            if (com.group < 0) {
+                continue;
+            }
+
+            while (next < m_Units.size() && m_Units[next].end <= i) {
+                next++;
+            }
+
+            const Unit *unit = next < m_Units.size() && m_Units[next].first <= i ? &m_Units[next] : nullptr;
+
+            /* What is in a texture doesn't have what the texture is drawn with */
+            com.opacity *= opacityIn(com.group, unit ? (unit->group >= 0 ? unit->group : unit->outer) : -1);
+
+            for (int g = com.group; g >= 0; g = m_Groups[g].outer) {
+                key.group = mix(key.group, m_Groups[g].live);
+
+                if (m_Groups[g].live) {
+                    m_Groups[g].bounds.join(SkRect::Make(composed[i].bounds));
+                }
+            }
+        }
+    }
+
+    for (Unit &unit : m_Units) {
+        unit.opacity = unit.group >= 0 ? m_Groups[unit.group].opacity * opacityIn(m_Groups[unit.group].outer, -1)
+                                       : opacityIn(unit.outer, -1);
+
+        for (size_t i = unit.first; i < unit.end; i++) {
+            composition[i].moving = mixFloat(unit.content, unit.moving->scale);
+        }
     }
 
     /*
@@ -1582,30 +1795,83 @@ bool Context::frame(bool draw)
         }
 #endif
 
-        /* The textures of what moves, the first time or when it changed */
-        for (Group &group : groups) {
-            Moving &moving = *group.moving;
+        /*
+            The textures of what moves, the first time or when it changed. The ones of a frame are in one image, in rows :
+            hundreds of small ones are drawn at once, and a texture for each would be a pass, then a draw.
+        */
+        std::vector<const Unit *> asked;
+        SkISize sheet = SkISize::Make(0, 0);
 
-            if (moving.image) {
-                continue;
+        auto pixelsOf = [](const Moving &moving) {
+            return SkSize::Make(moving.bounds.width() * moving.scale, moving.bounds.height() * moving.scale).toCeil();
+        };
+
+        for (const Unit &unit : m_Units) {
+            if (!unit.moving->image) {
+                asked.push_back(&unit);
+            }
+        }
+
+        if (!asked.empty()) {
+            /* Nothing of one is drawn with the one next to it */
+            static constexpr int kGap = 2;
+            float all                 = 0;
+            int widest                = 0, x = 0, y = 0, row = 0;
+
+            for (const Unit *unit : asked) {
+                const SkISize pixels = pixelsOf(*unit->moving);
+
+                all += static_cast<float>(pixels.width() + kGap) * (pixels.height() + kGap);
+                widest = nidium_max(widest, pixels.width());
             }
 
-            const SkISize pixels = SkSize::Make(moving.bounds.width() * moving.scale, moving.bounds.height() * moving.scale).toCeil();
-            sk_sp<SkSurface> surface
-                = rootCanvas->makeSurface(SkImageInfo::Make(pixels, rootCanvas->imageInfo().colorType(), kPremul_SkAlphaType,
-                                                            rootCanvas->imageInfo().refColorSpace()));
+            widest = nidium_max(widest, static_cast<int>(sqrtf(all)));
 
+            for (const Unit *unit : asked) {
+                const SkISize pixels = pixelsOf(*unit->moving);
+
+                if (x > 0 && x + pixels.width() > widest) {
+                    x = 0;
+                    y += row + kGap;
+                    row = 0;
+                }
+
+                unit->moving->place = SkIPoint::Make(x, y);
+                row                 = nidium_max(row, pixels.height());
+                sheet = SkISize::Make(nidium_max(sheet.width(), x + pixels.width()), nidium_max(sheet.height(), y + row));
+                x += pixels.width() + kGap;
+            }
+        }
+
+        sk_sp<SkSurface> surface;
+
+        if (!asked.empty()) {
+            surface = rootCanvas->makeSurface(SkImageInfo::Make(sheet, rootCanvas->imageInfo().colorType(), kPremul_SkAlphaType,
+                                                                rootCanvas->imageInfo().refColorSpace()));
+        }
+
+        if (surface) {
+            surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+        }
+
+        for (const Unit *one : asked) {
             if (!surface) {
-                continue;
+                break;
             }
 
+            const Unit &unit     = *one;
+            const Moving &moving = *unit.moving;
             SkCanvas *canvas = surface->getCanvas();
 
-            canvas->clear(SK_ColorTRANSPARENT);
+            canvas->save();
+            canvas->clipIRect(SkIRect::MakePtSize(moving.place, pixelsOf(moving)));
+            canvas->translate(moving.place.x(), moving.place.y());
             canvas->scale(moving.scale, moving.scale);
             canvas->translate(-moving.bounds.left(), -moving.bounds.top());
 
-            for (size_t i = group.first; i < group.end; i++) {
+            Layers layers(canvas, m_Groups, unit.group >= 0 ? unit.group : unit.outer);
+
+            for (size_t i = unit.first; i < unit.end; i++) {
                 const ComposeContext &com = compList[i];
                 const Composed &item      = composed[i];
                 SkPaint paint;
@@ -1613,6 +1879,8 @@ bool Context::frame(bool draw)
                 if (item.empty || item.hidden) {
                     continue;
                 }
+
+                layers.enter(com.group, false);
 
                 paint.setAntiAlias(true);
                 paint.setAlphaf(static_cast<float>(com.opacity));
@@ -1638,9 +1906,18 @@ bool Context::frame(bool draw)
                 canvas->restore();
             }
 
-            moving.image = surface->makeImageSnapshot();
-            moving.drawn = group.content;
+            layers.leave();
+            canvas->restore();
             m_MovingCount++;
+        }
+
+        if (surface) {
+            const sk_sp<SkImage> image = surface->makeImageSnapshot();
+
+            for (const Unit *unit : asked) {
+                unit->moving->image = image;
+                unit->moving->drawn = unit->content;
+            }
         }
 
         /*
@@ -1681,31 +1958,52 @@ bool Context::frame(bool draw)
 
             canvas->clear(SK_ColorWHITE);
 
-            size_t group = 0;
+            size_t next = 0;
+            Layers layers(canvas, m_Groups, -1);
+
+            /* What was drawn before is in the layer that was there */
+            auto enterGroup = [&](int group) {
+                if (!layers.isIn(group)) {
+                    drawImages();
+                    layers.enter(group, true);
+                }
+            };
 
             for (size_t i = 0; i < compList.size(); i++) {
-                while (group < groups.size() && groups[group].end <= i) {
-                    group++;
+                while (next < m_Units.size() && m_Units[next].end <= i) {
+                    next++;
                 }
 
-                if (group < groups.size() && groups[group].first == i && groups[group].moving->image) {
+                if (next < m_Units.size() && m_Units[next].first == i && m_Units[next].moving->image) {
                     /* All of it at once */
-                    const Moving &moving = *groups[group].moving;
+                    const Unit &unit     = m_Units[next];
+                    const Moving &moving = *unit.moving;
                     SkPaint paint;
 
                     paint.setAntiAlias(true);
+                    paint.setAlphaf(unit.opacity);
                     drawImages();
+                    layers.enter(unit.outer, true);
                     canvas->save();
-                    EnterScope(canvas, moving.scope, ratio, true);
+                    EnterScope(canvas, unit.scope, ratio, true);
+
+                    if (unit.clips) {
+                        const SkRect clip = SkRect::MakeLTRB(unit.clip.m_fLeft * ratio, unit.clip.m_fTop * ratio,
+                                                             unit.clip.m_fRight * ratio, unit.clip.m_fBottom * ratio);
+
+                        /* Whole pixels when it isn't in a transform, as for the others */
+                        canvas->clipRect(unit.scope ? clip : SkRect::Make(clip.round()), unit.scope != nullptr);
+                    }
+
                     canvas->drawImageRect(moving.image,
-                                          SkRect::MakeWH(moving.bounds.width() * moving.scale,
-                                                         moving.bounds.height() * moving.scale),
+                                          SkRect::MakeXYWH(moving.place.x(), moving.place.y(), moving.bounds.width() * moving.scale,
+                                                           moving.bounds.height() * moving.scale),
                                           moving.bounds, SkSamplingOptions(SkFilterMode::kLinear), &paint,
-                                          SkCanvas::kFast_SrcRectConstraint);
+                                          SkCanvas::kStrict_SrcRectConstraint);
                     canvas->restore();
 
                     m_Stats.composed++;
-                    i = groups[group].end - 1;
+                    i = unit.end - 1;
 
                     continue;
                 }
@@ -1720,6 +2018,7 @@ bool Context::frame(bool draw)
                 }
 
                 m_Stats.composed++;
+                enterGroup(com.group);
 
                 if (item.effect) {
                     drawImages();
@@ -1895,6 +2194,7 @@ bool Context::frame(bool draw)
             }
 
             drawImages();
+            layers.leave();
             canvas->restore();
         };
 

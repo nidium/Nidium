@@ -381,30 +381,48 @@ Tests: `Canvas out of the clip, what it has` (CanvasPixels.js: places asked, som
 by its layout, shown, made opaque, what is scrolled), the list of `tests/dom/display`. Each fails when its part is
 taken out (the flag of Yoga ignored, `spilled()` or `place()` that do nothing).
 
+## The opacity of a group (2026-12-24)
+
+The opacity of a canvas is the one of it and all it has, at once, as in CSS and UIKit (until then it was multiplied into
+each canvas, and a parent was seen through its children). The walk (`CanvasHandler::Whole`) records each translucent canvas that
+has children with its part of the list (`Context::m_Groups`, the parents before what is in them): the items of the list are in the order
+they are drawn, so a group is a range. `ComposeContext::opacity` is then the one of the canvas alone, or 1 when it's a group.
+
+- `Context::Layers` opens the layers (`saveLayer()`) that an item needs, and closes the others, when it's drawn: a group with nothing
+  in the part that is drawn has none. A layer has the bounds of its group.
+- Without a layer (`Group::live` false), each has the opacity: one canvas alone, or 8 at most that don't touch each other (`kApart`:
+  the same picture). Also, and there the parent is seen through: a background effect that reads the window, a program of OpenGL (WebGL and
+  shaders of the OpenGL builds), which can't be in a layer. The groups around these have none either.
+- `Composition::opacity` is the whole product and `Composition::group` the groups it's in: a parent that fades redraws where all its
+  children are, and an effect over it filters again.
+
 ## What moves as a whole (`Context::movesAsOne()`, 2026-12-24)
 
-A canvas whose transform isn't the one of the last walk (`m_ScopeId`), and that had 16 canvases or more drawn in it
-(`m_ScopeContent`), is drawn once in a texture, which is what is composed while its content is the same. `Context::m_Moving`
-has one entry for each, gone 5 frames after it stopped (then it's drawn as usual, as sharp as it can be).
+A canvas whose transform or opacity isn't the one of the last walk (`m_ScopeId`, `m_LastOpacity`), and that had enough canvases drawn
+in it (`m_ScopeContent`: 16, or 2 when it's translucent, as it would be a layer), is drawn once in a texture, which is what is
+composed while its content is the same. `Context::m_Moving` has one entry for each, gone 5 frames after it stopped (then it's drawn as
+usual, as sharp as it can be). `Context::m_Units` are the ones of a walk, each a range of the list, never one in another.
 
 - The walk goes through all of it (`LayerizeContext::m_Whole`), out of the clip of the window too: the texture is right
   whatever shows of it later. `m_ClippedInside` and `m_Inside` are what clips *in* it (`ComposeContext::inside`); `clip` is
   still what shows, which the events of the mouse use. What is drawn that way gets its `paint` before it's seen.
-- `Context::frame()` makes the groups: the items of one outermost scope, and a hash of what they are, without the transform.
-  The same hash as the frame before makes the texture. `Composition::moving` is that hash with the scale: going in and out of the
-  texture is a change, that the partial redraw sees.
-- Refused until it stops: another transform in it, an effect behind a canvas, a canvas placed in the window, a program
-  of OpenGL, more than twice the window, 8 changes without its texture having been used.
+- `Context::frame()` makes a hash of what the items are, without the transform nor the opacity of the canvas that moves (the groups in it
+  are in the hash). The same hash as the frame before makes the texture. `Composition::moving` is that hash with the scale:
+  going in and out of the texture is a change, that the partial redraw sees.
+- The textures made in the same frame are one image (`Moving::place`), in rows. One each took a pass each to draw, then a texture to bind
+  each at every frame: 300 groups that fade took 3.2 ms a frame, 1.6 in one image.
+- Refused until it stops: another transform in it (that one is tried by itself then), an effect behind a canvas, a canvas placed in the
+  window, a program of OpenGL, more than twice the window, 8 changes without its texture having been used. All the textures: 4 windows.
 - A scale: the texture is made 1.25 times larger than what is needed, and again when it's 1.1 times too small or twice too
   large. At most 3 times the pixels of the window.
-- **The opacity is in the hash** (the one of each canvas has its parents'), so what moves and fades at once has no texture. A
-  texture with the opacity of the group wouldn't be the same picture: ours isn't the opacity of a group (what overlaps shows through).
 - `m_InkKnown` can't be asked of what moves: `setTransform()` calls `spilled()` at each frame.
 
-One panel with 1,000 elements (M5 Max, 120 Hz, visible window, CPU ms a frame, one run; Chrome in the same run): translate 0.96 (4.8
-without, Chrome 1.65), scale 0.92 (4.9, 0.85), rotate 0.92 (4.6, 2.14), opacity 2.4 (the same, 1.27). 300 cards and 1,000 boxes
-that move each: the same with and without. 5 MB more for a panel of 990x800. `NIDIUM_NO_MOVING_TEXTURE=1` to compare,
-`getFrameStats().moving` counts the textures drawn. Tests: the last section of `tests/dom/display`.
+One panel with 1,000 elements (M5 Max, 120 Hz, visible window, CPU ms a frame, Chrome in the same run): translate 0.92 (4.8
+without a texture, Chrome 1.62), scale 0.91 (4.9, 0.83), rotate 0.94 (4.6, 2.09), opacity 0.90 (2.4, 1.89). 300 cards of three canvases,
+the build before the opacity of a group / after, the two in turn: fade 2.8 / 1.6, fade and slide 2.8 / 2.1, slide at half 2.7 / 2.1, fade
+while the inside changes 5.0 / 4.8, at half while the inside changes 3.5 / 4.5 (a layer each at every frame; Chrome 9.5). 300 cards of one canvas
+and 1,000 boxes: the same. `NIDIUM_NO_MOVING_TEXTURE=1` to compare, `getFrameStats().moving` counts the textures drawn. Tests: the last
+section of `tests/dom/display`; with that variable only the ones that count textures fail (the picture is the same).
 
 ## Partial redraw
 

@@ -673,6 +673,70 @@ static const Rect *CullOf(const LayerizeContext &context)
     return !context.m_Whole ? context.m_Clip : context.m_ClippedInside ? &context.m_Inside : nullptr;
 }
 
+/*
+    A canvas that is translucent, or that moves, with all it has : its opacity is the one of all of it at once
+    (Context::m_Groups), and what moves can be drawn once (Context::movesAsOne()).
+*/
+class CanvasHandler::Whole
+{
+public:
+    Whole(CanvasHandler *canvas, LayerizeContext &context, const std::vector<ComposeContext> &list, float width, float height)
+        : m_Canvas(canvas), m_List(list)
+    {
+        Frontend::Context *nidium = canvas->m_NidiumContext;
+        const bool transformed    = canvas->isTransformed();
+        const float opacity       = canvas->p_Opacity;
+        const uint64_t scope      = transformed ? context.m_Scope->id : 0;
+        const bool moved          = transformed && canvas->m_ScopeId && canvas->m_ScopeId != scope;
+        const bool faded          = canvas->m_nChildren && canvas->m_LastOpacity != opacity;
+        const int outer           = context.m_Group;
+
+        if (opacity < 1 && canvas->m_nChildren) {
+            m_Group = context.m_Group = nidium->addGroup(canvas, opacity, outer, list.size());
+        }
+
+        if (context.m_Whole) {
+            /* In something that moves : what clips a transform in it is in the places of that one */
+            context.m_Whole = !transformed;
+        } else if ((transformed || faded || m_Group >= 0) && nidium->movesAsOne(canvas, moved || faded, faded || m_Group >= 0, canvas->m_ScopeContent)
+                   /* (what the last walk found, close enough : its real size is looked at when it's composed) */
+                   && nidium->canKeep(width + canvas->m_InkLeft + canvas->m_InkRight, height + canvas->m_InkTop + canvas->m_InkBottom)) {
+            context.m_Whole         = true;
+            context.m_ClippedInside = false;
+            m_Unit = nidium->addUnit(canvas, context.m_Scope, transformed ? nullptr : context.m_Clip, m_Group, outer, list.size());
+        }
+
+        m_Counts                = transformed || m_Group >= 0 || m_Unit >= 0;
+        m_From                  = list.size();
+        canvas->m_ScopeId       = scope;
+        canvas->m_LastOpacity   = opacity;
+        canvas->m_ScopeContent  = 0;
+    }
+
+    ~Whole()
+    {
+        if (m_Counts) {
+            m_Canvas->m_ScopeContent = m_List.size() - m_From;
+            m_Canvas->m_NidiumContext->endWhole(m_Group, m_Unit, m_List.size());
+        }
+    }
+
+    Whole(const Whole &) = delete;
+    Whole &operator=(const Whole &) = delete;
+
+    int group() const
+    {
+        return m_Group;
+    }
+
+private:
+    CanvasHandler *m_Canvas;
+    const std::vector<ComposeContext> &m_List;
+    size_t m_From = 0;
+    int m_Group = -1, m_Unit = -1;
+    bool m_Counts = false;
+};
+
 void CanvasHandler::layerize(LayerizeContext &layerContext,
     std::vector<ComposeContext> &compList, bool draw, uint64_t frame)
 {
@@ -686,7 +750,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     }
 
     // double pzoom = this->zoom * azoom;
-    double popacity = p_Opacity * layerContext.m_aOpacity;
 
     float tmpLeft, tmpTop;
     float nwidth, nheight;
@@ -760,22 +823,11 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             layerContext.m_Clip = &scopeClip;
         }
 
-        if (!layerContext.m_Scope && m_NidiumContext->movesAsOne(this, scope, m_ScopeId, m_ScopeContent)) {
-            const float width = nwidth + m_InkLeft + m_InkRight, height = nheight + m_InkTop + m_InkBottom;
-
-            /* (what the last walk found, close enough : its real size is looked at when it's composed) */
-            layerContext.m_Whole = m_NidiumContext->canKeep(width, height);
-        } else {
-            /* In another transform : what clips it is in the places of that one */
-            layerContext.m_Whole = false;
-        }
-
-        m_ScopeId            = scope->id;
-        m_ScopeContent       = 0;
         layerContext.m_Scope = scope;
     }
 
-    const size_t scopeFrom = compList.size();
+    /* What the canvases it has make with it, whatever returns from here */
+    Whole whole(this, layerContext, compList, nwidth, nheight);
 
     /*
         This is the base surface on top of the window frame buffer
@@ -821,11 +873,12 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 .handler  = this,
                 .left     = p_Left.getCachedValue() - p_Coating,
                 .top      = p_Top.getCachedValue() - p_Coating,
-                .opacity  = popacity,
+                .opacity  = whole.group() >= 0 ? 1. : p_Opacity,
                 .zoom     = m_Zoom,
                 .needClip = (m_CoordPosition != COORD_ABSOLUTE && layerContext.m_Clip),
                 .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect(),
                 .scope    = layerContext.m_Scope,
+                .group    = layerContext.m_Group,
                 .whole    = layerContext.m_Whole && m_CoordPosition != COORD_ABSOLUTE,
                 .clippedInside = layerContext.m_ClippedInside,
                 .inside        = layerContext.m_Inside
@@ -1046,7 +1099,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 = {.m_Layer      = layerContext.m_Layer,
                    .m_pLeft      = tmpLeft + layerContext.m_pLeft + offsetLeft,
                    .m_pTop       = tmpTop  + layerContext.m_pTop  + offsetTop,
-                   .m_aOpacity   = popacity,
+                   .m_Group      = layerContext.m_Group,
                    .m_aZoom      = m_Zoom,
                    .m_Clip       = layerContext.m_Clip,
                    .m_Drag       = drag,
@@ -1093,10 +1146,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     }
     if (!sameRows) {
         this->findRows();
-    }
-
-    if (m_ScopeId) {
-        m_ScopeContent = compList.size() - scopeFrom;
     }
 
     m_InkKnown  = inkKnown;

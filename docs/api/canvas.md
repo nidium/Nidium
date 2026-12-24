@@ -454,7 +454,7 @@ The minimum width the layout can set.
 opacity: number
 ```
 
-From 0 to 1, multiplied by the opacity of the parents. At 0, the canvas and its children aren't drawn and get no events.
+From 0 to 1. It applies to the canvas and its children as one picture, so the canvas isn't seen through its children. At 0, the canvas and its children aren't drawn and get no events.
 
 ### originX
 

@@ -167,9 +167,8 @@ those of the last frame:
 
 - `hide()` / `show()`, or `visible = false/true`: a hidden canvas (and its children) isn't drawn and gets
   no events, but keeps its place in the layout. `display = "none"` removes it from the layout.
-- `opacity` (0 to 1): multiplied by the opacity of the parents. It's applied to each canvas separately, not to
-  the group, so overlapping translucent children show through each other. At 0 the canvas and its children
-  aren't drawn and get no events.
+- `opacity` (0 to 1): the opacity of the canvas and all its children, as one picture. A parent isn't seen through its
+  children, as in CSS. At 0 the canvas and its children aren't drawn and get no events.
 - `clear()`: clears the drawing of the context (to transparent).
 - `requestPaint()`: makes the `paint` event fire again before the canvas is next drawn.
 
@@ -316,6 +315,10 @@ Other costs to know:
   rect, a path) is replayed with the opacity in its paints. One that draws several shapes, or a paragraph,
   needs a layer (about 20 µs per canvas per frame) while it changes. After 3 frames without a change it's
   kept in a texture. 1,000 moving translucent discs, one shape each, take less than 8.3 ms per frame.
+- **Translucent parents.** A translucent canvas and its children are drawn in a layer when some of them overlap. While its
+  opacity or its transform changes, they are [kept in a texture](../concepts/performance.md#moving-a-large-panel) if they
+  don't change themselves. When a child has a background effect that reads the window, or with a shader or WebGL on
+  OpenGL (Linux), each canvas gets the opacity separately, and the parent shows through.
 - **Big paths.** A path is drawn by the CPU (about 0.2 ms each for a big one) unless the surface is
   multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
   multisampled (8 samples, about 40 bytes per pixel) for good.
@@ -678,7 +681,6 @@ displayed (no frame skipping).
   style.
 - With OpenGL (Linux), a canvas with a shader or a WebGL context that is turned is clipped by the rectangle around the turned
   clip of its parents, not by its exact shape.
-- Opacity isn't group opacity: overlapping children of a translucent parent show through each other.
 - A transparent canvas without a context still takes the mouse events of the canvases under it. There is no
   `click` event.
 - `record` and `surfaceSize` are read by the `getContext()` that creates the context. The next calls return

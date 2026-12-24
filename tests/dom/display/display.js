@@ -3280,6 +3280,92 @@ window.addEventListener("load", async () => {
             await frames(12);
             check("the opacities in it", at([130, 110], [150, 110]), during);
 
+            /* {{{ The opacity is the one of all it has, at once */
+            const near = (what, points, expected) => {
+                const got = at(...points).split(" ");
+                const same = got.length === expected.length && got.every((one, i) => one.split(",").every((c, j) => Math.abs(c - expected[i].split(",")[j]) <= 2));
+
+                check(what, same ? "same" : got.join(" "), "same");
+            };
+            const cell = (css, inner = "") => `<div style="position: absolute; ${css}">${inner}</div>`;
+            const blue = "background: rgb(0, 0, 255)", red = "background: rgb(255, 0, 0)";
+            const half = "255,127,127", halfBlue = "127,127,255", halfGreen = "127,255,127";
+            /* Over the green of the panel : at 110,110 the parent, at 130,110 its child, at 170,110 what is out of it */
+            const over = "50% of the parent";
+            const G = { parent: "127,127,0", child: "0,127,127" };
+
+            await show("", cell(`left: 0px; top: 0px; width: 100px; height: 40px; opacity: 0.5; ${red}`, cell(`left: 20px; top: 0px; width: 30px; height: 20px; ${blue}`)));
+            near(`the parent isn't seen through its child (${over})`, [[110, 110], [130, 110], [230, 110]], [G.parent, G.child, GREEN]);
+
+            await show("", cell(`left: 0px; top: 0px; width: 100px; height: 40px; opacity: 0.5; ${red}`,
+                                cell(`left: 20px; top: 0px; width: 60px; height: 20px; opacity: 0.5; ${blue}`, cell(`left: 20px; top: 0px; width: 20px; height: 20px; ${red}`))));
+            near("one in another", [[110, 110], [130, 110], [150, 110], [170, 110]], [G.parent, "64,127,64", G.parent, "64,127,64"]);
+
+            await show("background: none; opacity: 0.5", cell(`left: 0px; top: 0px; width: 20px; height: 20px; ${red}`) + cell(`left: 20px; top: 0px; width: 20px; height: 20px; ${blue}`));
+            near("next to each other", [[110, 110], [130, 110]], [half, halfBlue]);
+
+            await show("opacity: 0.5; transform: rotate(180deg)", cell(`left: 0px; top: 0px; width: 40px; height: 40px; ${red}`, cell(`left: 20px; top: 0px; width: 20px; height: 40px; ${blue}`)));
+            near("in a transform", [[290, 170], [270, 170], [110, 110]], [half, halfBlue, halfGreen]);
+
+            /* It fades */
+            panel = await show();
+            before = textures();
+            for (let i = 1; i <= 20; i++) {
+                panel.style.opacity = 1 - i * 0.025;
+                panel.style.transform = `translateX(${i}px)`;
+                await frames(1);
+            }
+            check("what fades and moves is drawn once", textures() - before, 1);
+            /* (with OpenGL, what is read is a frame late) */
+            await frames(2);
+            near("with its opacity", [[130, 110], [150, 110]], [half, halfBlue]);
+            await frames(12);
+            near("the same when it stopped", [[130, 110], [150, 110]], [half, halfBlue]);
+            panel.children[0].style.background = "rgb(0, 255, 0)";
+            await frames(2);
+            near("what changes in it", [[130, 110], [150, 110]], [halfGreen, halfBlue]);
+            panel.style.opacity = "";
+            await frames(8);
+            near("opaque again", [[130, 110], [150, 110]], [GREEN, BLUE]);
+
+            /* One that fades in one that fades */
+            panel = await show("background: none", cell(`left: 0px; top: 0px; width: 100px; height: 40px; ${red}`, cell(`left: 20px; top: 0px; width: 30px; height: 20px; ${blue}`)));
+            for (let i = 1; i <= 25; i++) {
+                panel.style.opacity = 1 - i * 0.02;
+                panel.firstChild.style.opacity = 1 - i * 0.02;
+                await frames(1);
+            }
+            /* (with OpenGL, what is read is a frame late) */
+            await frames(2);
+            near("two that fade, one in the other", [[110, 110], [130, 110]], ["255,191,191", "191,191,255"]);
+            await frames(12);
+            near("stopped", [[110, 110], [130, 110]], ["255,191,191", "191,191,255"]);
+
+            /* What reads the window follows what fades under it, and has the opacity of what it's in */
+            panel = await show("background: none", cell(`left: 0px; top: 0px; width: 200px; height: 80px; ${red}`, cell(`left: 0px; top: 0px; width: 10px; height: 10px; ${blue}`)));
+            holder.insertAdjacentHTML("beforeend", cell("left: 150px; top: 110px; width: 60px; height: 50px; opacity: 0.5", cell("left: 0px; top: 0px; width: 60px; height: 50px; backdrop-filter: invert(1)") + cell(`left: 0px; top: 0px; width: 10px; height: 10px; ${blue}`)));
+            for (let i = 1; i <= 10; i++) {
+                panel.firstChild.style.opacity = 1 - i * 0.05;
+                await frames(1);
+            }
+            await frames(2);
+            near("an effect over what fades", [[120, 140], [180, 140]], [half, "128,127,127"]);
+            await frames(12);
+            near("the same once it stopped", [[120, 140], [180, 140]], [half, "128,127,127"]);
+
+            /* In what clips, out of a transform */
+            panel = await show("background: none; overflow: hidden; width: 50px", cell(`left: 0px; top: 0px; width: 100px; height: 40px; ${red}`, cell(`left: 20px; top: 0px; width: 80px; height: 20px; ${blue}`)));
+            for (let i = 1; i <= 10; i++) {
+                panel.firstChild.style.opacity = 1 - i * 0.05;
+                await frames(1);
+            }
+            /* (with OpenGL, what is read is a frame late) */
+            await frames(2);
+            near("clipped while it fades", [[110, 110], [130, 110], [160, 110]], [half, halfBlue, WHITE]);
+            await frames(12);
+            near("clipped once it stopped", [[110, 110], [130, 110], [160, 110]], [half, halfBlue, WHITE]);
+            /* }}} */
+
             holder.remove();
         }
         /* }}} */

@@ -70,6 +70,8 @@ struct ComposeContext
     Rect   clip;
     /* What it's drawn in, null when neither it nor its parents have a transform */
     const TransformScope *scope;
+    /* The translucent canvas it's in, or is, an index of Context::m_Groups (-1 : none). |opacity| is without its own */
+    int group;
     /* In what moves as a whole (Context::movesAsOne()) : what clips it there, without what is around */
     bool whole;
     bool clippedInside;
@@ -81,7 +83,8 @@ struct LayerizeContext
     CanvasHandler *m_Layer;
     float m_pLeft;
     float m_pTop;
-    double m_aOpacity;
+    /* The translucent canvas around, see ComposeContext::group */
+    int m_Group;
     double m_aZoom;
     Rect *m_Clip;
     /* A press here drags the window : what the closest parent that says so says */
@@ -100,7 +103,7 @@ struct LayerizeContext
         m_Layer      = NULL;
         m_pLeft      = 0.;
         m_pTop       = 0.;
-        m_aOpacity   = 1.0;
+        m_Group      = -1;
         m_aZoom      = 1.0;
         m_Clip       = NULL;
         m_Drag       = false;
@@ -873,6 +876,7 @@ public:
     {
         return m_Prev;
     }
+    class Whole;
     void layerize(LayerizeContext &layerContext,
         std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
 
@@ -1016,9 +1020,10 @@ private:
     DisplayNode *m_DisplayNode = nullptr;
     /* Its properties that are animated, most have none (Graphics/Animation.h) */
     AnimatedTrack *m_AnimatedTracks = nullptr;
-    /* Its transform at the last walk (TransformScope::id), and how many canvases were drawn in it */
+    /* Its transform at the last walk (TransformScope::id), and how many canvases were drawn in it, and its opacity */
     uint64_t m_ScopeId    = 0;
     size_t m_ScopeContent = 0;
+    float m_LastOpacity   = 1;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 
