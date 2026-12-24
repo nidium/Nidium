@@ -5,7 +5,7 @@ Read from disk at run time (`embed://` is `src/Embed/`), no rebuild needed. An N
 canvases, NSS, components, `Elements`, `setAnimation()`) was removed on 2026-12-11. `<application dom="none">`
 gives no DOM: the document of nidium, with `document.canvas`, a native `Canvas` that fills the window, for what
 draws its canvases itself (the frontend tests, `tests/bench`, `examples/contacts/canvas`). Examples:
-`~/dev/nidium-demo/` (`dom-showcase`, `dom-form`, `onde`, `vue`, `vite-vue`: the hello world of Vite with Vue,
+`~/dev/nidium-demo/demos/` (`dom-showcase`, `dom-form`, `onde`, `vue`, `vite-vue`: the hello world of Vite with Vue,
 TypeScript and single file components, see its README; `kitchen/`, `hud/` and `showcase/` were made with the old
 framework and don't run anymore).
 

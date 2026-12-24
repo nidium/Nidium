@@ -238,7 +238,7 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   `Library/Caches/nidium`, the user directory `Documents`.
 - **The application run** is the NML given as the first argument (relative to `Documents` if it isn't absolute
   nor a URL), else `embed://default.nml`. In the simulator a path of the Mac can be given: `xcrun simctl install <device> bin-ios-sim/nidium.app`, then
-  `SIMCTL_CHILD_NIDIUM_MUTE=1 xcrun simctl launch <device> org.nidium.app ~/dev/nidium-demo/dom-showcase/index.nml`
+  `SIMCTL_CHILD_NIDIUM_MUTE=1 xcrun simctl launch <device> org.nidium.app ~/dev/nidium-demo/demos/dom-showcase/index.nml`
   (`SIMCTL_CHILD_` passes a variable to the application). `xcrun simctl io <device> screenshot out.png` reads the
   screen. Nothing simulates a touch from a script (no `idb` installed): the touches weren't tried yet.
 - What was seen running, 2026-12-18, iOS 27.2 simulator (iPhone 18 Pro) on macmax: `default.nml` (its animation)

@@ -180,7 +180,7 @@ with what the speakers play, which only the engine knows, and the microphone isn
 
 The JS of the `custom` and `custom-source` nodes runs on the queue thread, in a context of its own
 (`JSAudioContext::createContext()`) that has the standard classes, `console` and `ctypes`: a node can ask a
-native library for its samples at each block (how `~/dev/nidium-demo/onde-vue` plays what a library decodes),
+native library for its samples at each block (how `~/dev/nidium-demo/demos/onde-vue` plays what a library decodes),
 `AV/Graph.js` has a test of it.
 The object given to a processor (`AudioNodeFrame`, `JSAudioNodeBuffers`) and its arrays are made at the
 first block and kept by the node until it shuts down (`m_Buffers`, rooted): each block is copied in their

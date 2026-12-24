@@ -18,7 +18,7 @@
 # What it needs, none of it in this repository:
 #   NIDIUM_V8   the V8 build (default: bin/ of this checkout)
 #   NIDIUM_SM   the SpiderMonkey build to compare with (default: bin/ of ../Nidium, a checkout of master)
-#   ONDE        the demo (default: ~/dev/nidium-demo/onde-vue), built (npm run build: dist/), with its native
+#   ONDE        the demo (default: ~/dev/nidium-demo/demos/onde-vue), built (npm run build: dist/), with its native
 #               library (native/target/release) and a login of Spotify in its cache (native/.cache: the
 #               application was signed in once by hand). Never print nor copy that cache.
 #   ONDE_BENCH_DIR  where the copy that is run and the results go (default: build/onde-compare)
@@ -41,7 +41,7 @@ BUILDS = {
     "sm": os.environ.get("NIDIUM_SM", os.path.join(ROOT, "..", "Nidium", BINARY)),
     "v8": os.environ.get("NIDIUM_V8", os.path.join(ROOT, BINARY)),
 }
-ONDE = os.environ.get("ONDE", os.path.expanduser("~/dev/nidium-demo/onde-vue"))
+ONDE = os.environ.get("ONDE", os.path.expanduser("~/dev/nidium-demo/demos/onde-vue"))
 WORK = os.environ.get("ONDE_BENCH_DIR", ROOT + "/build/onde-compare")
 ANSI = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
 

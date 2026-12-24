@@ -181,7 +181,7 @@ Releases and documentation:
 Not in a note: `src/Interface` is the window and the OS, one directory per platform (`sdl/` is the window and the events of
 macOS and Linux, which the two derive from; `UIInterface` has no SDL); `src/Embed` is the JS of the
 frontend (`preload.js`, the first module of an application, `dom/`, and `additions/` to the native classes).
-Example applications are in `~/dev/nidium-demo/` (`dom-showcase`, `dom-form`, `onde-vue`, `vite-vue`).
+Example applications are in `~/dev/nidium-demo/demos/` (`dom-showcase`, `kitchen`, `dom-form`, `onde-vue`, `vite-vue`).
 
 ## Keeping this up to date
 

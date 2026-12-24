@@ -228,7 +228,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     `{start, end, bold, italic, underline, strike, color, background, size}` (offsets in the value, the later
     ones win over the ones before) that the paragraph of the field is built with, so the caret, the selection
     and the mouse follow. The field stays a plain one: editing doesn't know the formats, who sets them moves
-    them when the value changes (in its `input` listener). `~/dev/nidium-demo/dom-form/rich.js` is such an
+    them when the value changes (in its `input` listener). `~/dev/nidium-demo/demos/dom-form/rich.js` is such an
     editor (and `dom-showcase/text.js`): a number per code unit for its look, and what was replaced found from the caret.
   - Tests give keys as nidium does: `window.fireEvent("keydown", { keyCode, shiftKey, metaKey... })`,
     `window.fireEvent("keypress", { char })`, `window._ontextedit({ val, start })`. One that copies or pastes
