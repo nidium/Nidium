@@ -671,7 +671,7 @@ bool JSSocket::JS_sendTo(v8::Isolate *cx, JSCallArgs &args)
 
     if (args[2]->IsString()) {
         JSAutoByteString cdata;
-        cdata.encodeLatin1(cx, args[2].As<v8::String>());
+        cdata.encodeUtf8(cx, args[2].As<v8::String>());
 
         ape_socket_write_udp(this->m_Socket, cdata.ptr(), cdata.length(),
                              cip.ptr(), static_cast<uint16_t>(port));

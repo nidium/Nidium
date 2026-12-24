@@ -27,7 +27,7 @@ new WebSocketServer(url: string)
 
 Starts listening immediately. Throws if it can't.
 
-- `url`: `ws://` with the address and the port to listen on. The path is ignored, and TLS isn't supported
+- `url`: `ws://` with the address and the port to listen on. The path is ignored. A `wss://` URL throws, because the server has no TLS
 
 ## Events
 

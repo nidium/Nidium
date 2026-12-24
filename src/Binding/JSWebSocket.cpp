@@ -265,6 +265,12 @@ JSWebSocketServer *JSWebSocketServer::Constructor(v8::Isolate *cx,
         return nullptr;
     }
 
+    if (parsed.secure) {
+        /* It would speak in clear */
+        JSUtils::ReportError(cx, "WebSocketServer: wss:// isn't supported, the server has no TLS (use ws://)");
+        return nullptr;
+    }
+
     JSWebSocketServer *wss
         = new JSWebSocketServer(parsed.host.c_str(), parsed.port);
 

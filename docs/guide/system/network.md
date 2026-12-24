@@ -116,7 +116,7 @@ Set them before data arrives (before `connect()`/`listen()` is simplest).
 |---|---|
 | `write(data)` | `data` is a string (sent as UTF-8), an `ArrayBuffer`, a typed array or a `DataView` (their bytes). Returns `0` when the data was sent or gathered for sending, a positive number when it had to be queued in memory (the system buffer is full: wait for `ondrain` before writing more), `-1` when the socket isn't connected (with a warning) |
 | `disconnect()` | closes the connection once the written data is sent |
-| `sendTo(ip, port, data)` | UDP only, on a socket that `listen("udp")`ed: sends a datagram. A string is sent as Latin-1 (one byte per character, unlike `write()`): send text as the bytes `TextEncoder` gives |
+| `sendTo(ip, port, data)` | UDP only, on a socket that `listen("udp")`ed: sends a datagram. A string is sent as UTF-8, as with `write()` |
 | `onconnect()` | client connected |
 | `onread(data)` / `onread(client, data)` | data received (client socket / server socket) |
 | `ondisconnect()` / `ondisconnect(client)` | connection closed, refused or failed |
@@ -377,9 +377,8 @@ wss.onmessage = (client, ev) => {                // a chat: send to everybody
 wss.onclose = (client) => clients.delete(client);   // client.send() now returns -1
 ```
 
-The URL sets the address and the port; its path is ignored (a client can connect with any path). `wss://` is
-accepted but the server still speaks plain WebSocket: there is no TLS server. The constructor throws when it can't
-bind.
+The URL sets the address and the port; its path is ignored (a client can connect with any path). The
+constructor throws when it can't bind, and for a `wss://` URL: there is no TLS server.
 
 The `client` objects (`WebSocketClientConnection`) have `send(data)` (string or `ArrayBuffer`; returns 0, or -1
 once the connection is closed) and `close()`. They have no `ip`. Keep your own set of clients: add them in

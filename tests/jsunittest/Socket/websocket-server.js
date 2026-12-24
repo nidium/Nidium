@@ -167,43 +167,14 @@ Tests.registerAsync("Websocket - A message in several frames", function(next) {
     }
 }, 3000);
 
-/*
-Tests.registerAsync("Websocket - Echo local server (Secure)", function(next) {
-    var server = new WebSocketServer("wss://127.0.0.1:9102/");
-    var done = false;
+// It has no TLS : it used to accept this URL and to speak in clear
+Tests.register("Websocket - a server with wss:// throws", function() {
+    Assert.throws(function() { new WebSocketServer("wss://127.0.0.1:9102/"); });
 
-    server.onopen = function(client) {
-        client.send("hello !");
-    }
-
-    server.onmessage = function(client, ev) {
-        Assert.equal(ev.data, "hello !");
-
-        done = true;
-        client.close();
-    }
-
-    server.onclose = function(client) {
-        Assert.equal(done, true);
-        next();
-    }
-
-    var wsclient = new WebSocket("wss://127.0.0.1:9102/");
-
-    wsclient.onopen = function() {
-        
-    }
-
-    wsclient.onmessage = function(ev) {
-        Assert.equal(ev.data, "hello !");
-        wsclient.send(ev.data);
-    }
-
-    wsclient.onclose = function() {
-    }
-
-}, 3000);
-*/
+    // Nothing listens there
+    var server = new Socket("127.0.0.1", 9102).listen();
+    server.disconnect();
+});
 
 // Both sides cut a string at its first NUL
 Tests.registerAsync("Websocket - NUL in a string", function(next) {

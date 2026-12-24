@@ -347,6 +347,22 @@ Tests.registerAsync("Socket write (NUL in a string, typed arrays)", function(nex
     };
 }, 2000);
 
+Tests.registerAsync("Socket sendTo (a string is UTF-8)", function(next) {
+    var server = new Socket("127.0.0.1", 9152).listen("udp");
+    var receiver = new Socket("127.0.0.1", 9153).listen("udp");
+
+    receiver.binary = true;
+    receiver.onmessage = function(data) {
+        Assert.equal(new TextDecoder().decode(data), "h\u00e9 \u20ac \ud83d\ude00\0!");
+
+        server.disconnect();
+        receiver.disconnect();
+        next();
+    };
+
+    server.sendTo("127.0.0.1", 9153, "h\u00e9 \u20ac \ud83d\ude00\0!");
+}, 2000);
+
 Tests.registerAsync("Socket sendTo (typed array)", function(next) {
     var server = new Socket("127.0.0.1", 9150).listen("udp");
     var receiver = new Socket("127.0.0.1", 9151).listen("udp");

@@ -200,7 +200,7 @@ Sends data to a client over UDP, from a listening socket.
 
 - `ip`: The IP address to send to
 - `port`: The port to send to
-- `data`: The data to send: a string, an `ArrayBuffer`, a typed array or a `DataView`
+- `data`: The data to send: a string (sent as UTF-8), an `ArrayBuffer`, a typed array or a `DataView`
 
 ```js
 var s = new Socket("0.0.0.0", 8008).listen("udp");
