@@ -28,6 +28,12 @@ if (navigator.gpu) {
 
 fetch("http://127.0.0.1:1/").catch(() => {});
 
+/* Timers of any delay : none may run once the application is gone, whatever the order they are kept in */
+for (let i = 0; i < 300; i++) {
+    setTimeout(() => {}, Math.random() * 3000);
+    setInterval(() => {}, 100 + Math.random() * 3000);
+}
+
 for (let i = 0; i < 40; i++) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
 }
