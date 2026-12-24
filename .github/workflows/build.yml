@@ -394,13 +394,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum Nidium_* > SHA256SUMS
+          # Names without the version : releases/latest/download/<name>, the links of
+          # www.nidium.org/downloads, is always the last release
+          mv Nidium_frontend_*.dmg Nidium-macos-arm64.dmg
+          mv Nidium_frontend_*.run Nidium-linux-x86_64.run
+          sha256sum Nidium-* > SHA256SUMS
           cat SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
               # The run of a tag started again
-              gh release upload "$GITHUB_REF_NAME" --clobber Nidium_* SHA256SUMS
+              gh release upload "$GITHUB_REF_NAME" --clobber Nidium-* SHA256SUMS
           else
               case "$GITHUB_REF_NAME" in *-*) set -- --prerelease ;; esac
               gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
-                  --title "nidium ${GITHUB_REF_NAME#v}" "$@" Nidium_* SHA256SUMS
+                  --title "nidium ${GITHUB_REF_NAME#v}" "$@" Nidium-* SHA256SUMS
           fi
