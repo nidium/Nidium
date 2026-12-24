@@ -791,6 +791,51 @@ void Context::scrollLatched()
     }
 }
 
+void Context::bouncing(CanvasHandler *canvas, bool goes)
+{
+    std::erase(m_Bouncing, canvas);
+
+    if (goes) {
+        m_Bouncing.push_back(canvas);
+        this->requestFrame();
+    }
+}
+
+void Context::bounce()
+{
+    if (m_Bouncing.empty()) {
+        return;
+    }
+
+    const uint64_t now = Utils::GetTick();
+
+    bool goes          = false;
+
+    std::erase_if(m_Bouncing, [now, &goes](CanvasHandler *canvas) {
+        if (canvas->isBounceHeld()) {
+            /* Where the fingers left it : nothing to draw until they move */
+            return false;
+        }
+
+        goes = true;
+
+        return !canvas->stepBounce(now);
+    });
+
+    if (goes) {
+        this->requestFrame();
+    }
+}
+
+void Context::letGo(const CanvasHandler *but)
+{
+    for (CanvasHandler *canvas : m_Bouncing) {
+        if (canvas != but) {
+            canvas->releaseBounce();
+        }
+    }
+}
+
 /*
     NIDIUM_TRACE_MEMORY=1 : a line each second (of frames) with the memory the system counts to the
     process, and what the caches have of their budget (window.cacheBudget). To see what an application
@@ -945,6 +990,7 @@ bool Context::frame(bool draw)
 
     /* Before the callbacks: they see what was scrolled, and so does the layout */
     this->scrollLatched();
+    this->bounce();
 
     /* Call requestAnimationFrame */
     this->callFrame();

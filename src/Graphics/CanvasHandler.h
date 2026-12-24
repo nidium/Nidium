@@ -20,6 +20,7 @@
 #include "Frontend/InputHandler.h"
 #include "Graphics/BackgroundEffect.h"
 #include "Graphics/Geometry.h"
+#include "Graphics/ScrollBounce.h"
 #include "Graphics/Transform.h"
 
 #include <yoga/Yoga.h>
@@ -372,7 +373,7 @@ public:
     {
         float top = getPropTop();
         if (m_CoordPosition == COORD_RELATIVE && m_Parent != NULL) {
-            top -= m_Parent->m_Content.scrollTop;
+            top -= m_Parent->shownScroll(true);
         }
 
         return top;
@@ -382,7 +383,7 @@ public:
     {
         float left = getPropLeft();
         if (m_CoordPosition == COORD_RELATIVE && m_Parent != NULL) {
-            left -= m_Parent->m_Content.scrollLeft;
+            left -= m_Parent->shownScroll(false);
         }
         return left;
     }
@@ -845,6 +846,32 @@ public:
     void scrollFromEvent(Frontend::InputEvent *ev);
     void handleScroll(Frontend::InputEvent *ev);
 
+    /* What it does at the ends of what it scrolls : overscroll-behavior (auto : what is around it may scroll instead) */
+    enum Overscroll : uint8_t { kOverscroll_Auto, kOverscroll_Contain, kOverscroll_None };
+
+    void setOverscroll(Overscroll horizontal, Overscroll vertical)
+    {
+        m_Overscroll[0] = horizontal;
+        m_Overscroll[1] = vertical;
+    }
+    Overscroll getOverscroll(bool vertical) const
+    {
+        return m_Overscroll[vertical];
+    }
+    /* It goes past its ends, and comes back (ScrollBounce.cpp) */
+    bool bounces(bool vertical) const;
+    /* How far past them it's shown now */
+    double getBounce(bool vertical) const;
+    void stopBounce();
+    /* The fingers left */
+    void releaseBounce();
+    bool isBounceHeld() const
+    {
+        return m_Bounce && m_Bounce->isHeld();
+    }
+    /* For each frame, false once it's back */
+    bool stepBounce(uint64_t now);
+
     void invalidate()
     {
         m_NeedPaint = true;
@@ -941,6 +968,16 @@ private:
     bool m_AllowNegativeScroll;
     /* What a scroll left that is less than a pixel of the display, added to the next one */
     double m_ScrollRestX = 0, m_ScrollRestY = 0;
+    Overscroll m_Overscroll[2] = { kOverscroll_Auto, kOverscroll_Auto };
+    std::unique_ptr<ScrollBounce> m_Bounce;
+    /* When a gesture scrolled it last */
+    uint64_t m_LastGesture = 0;
+    /* Its momentum made it bounce : the rest of it scrolls nothing */
+    bool m_MomentumSpent   = false;
+
+    /* Where what it has is shown from : its position, and its bounce */
+    double shownScroll(bool vertical) const;
+    void scrollByGesture(const Frontend::InputEvent *ev);
 
     Frontend::Context *m_NidiumContext;
     WindowDrag m_WindowDrag = kWindowDrag_Inherit;

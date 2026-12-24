@@ -316,6 +316,28 @@ counted), in milliseconds of processor time and millions of instructions a frame
 Measured 2026-12-23 (M5 Max), 1,000 canvases animated by `Animate()`, in millions of instructions a frame: `left` 14.2, `translateX`
 10.5, `scale` 10.8, `rotation` 11.7. Tests: `Transform.js`.
 
+## Past the end of what scrolls (`Graphics/ScrollBounce.*`, 2026-12-24)
+
+AppKit and UIKit only bounce in their own scroll views: nidium does it, from the events of the gestures (trackpad, and
+fingers through `Interface/TouchScroll`), never for the notches of a wheel.
+
+- `scrollTop` and `scrollLeft` never go past their limits: the bounce is a distance of its own (`m_Bounce`), added where
+  the children are placed (`shownScroll()`). So `scroll` events, anchors, `holdEnds()` and the bars know nothing of it,
+  and `getScreenData()` or `place()` see it, as they see a transform.
+- While the fingers pull, `f(x) = (1 - 1 / (0.55 x / size + 1)) * size`, the resistance of the scroll views of iOS:
+  never more than the size of the canvas. What was pulled is given back before the content scrolls the other way. A
+  bounce that is caught goes on from where it is (the contrary of `f`).
+- Then a critically damped spring (12 a second: half a second from 20 points). The momentum that gets to the end gives
+  it its speed (its last distance over the time since the event before, 4,000 points a second at most), and the rest of
+  this momentum is dropped (`m_MomentumSpent`): the one of macOS lasts longer than the spring, and bounced again.
+- Who bounces: `handleScroll()` looks for the closest canvas that can scroll that way, and only when there is none takes
+  the closest one that has something to scroll along this axis. `overscroll-behavior` (`Canvas.overscrollBehavior`)
+  stops the search there (`contain`), or stops it without a bounce (`none`). The window takes the one of the root
+  element, or else of the body (`DisplayTree::overscrollHost()`).
+- `Context::bounce()` moves them at the start of each frame and asks for the next one. While the fingers hold it still,
+  no frame is asked for. A gesture that starts lets go what another one held (`Context::letGo()`): its end may never have
+  come.
+
 ## The budget of the caches (`SkiaContext::SetCacheBudget()`, `window.cacheBudget`)
 
 What is kept to draw faster is the two caches of Skia: what the GPU has (the textures of the pictures, of the

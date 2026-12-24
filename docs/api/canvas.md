@@ -490,6 +490,22 @@ canvas2.top = -10;
 canvas.overflow = false;
 ```
 
+### overscrollBehavior
+
+```ts
+overscrollBehavior: "auto" | "contain" | "none"
+```
+
+What a scrollable canvas does when a gesture reaches the end of its content. With `"auto"`, the default, the canvas around it scrolls, or it bounces when none can. With `"contain"` it bounces, and the canvas around it never scrolls. With `"none"` it does neither. A canvas with `allowNegativeScroll` doesn't bounce.
+
+```js
+var list = new Canvas(200, 300);
+list.scrollableY = true;
+list.overflow = false;
+list.overscrollBehavior = "contain";
+document.canvas.add(list);
+```
+
 ### ownSurface
 
 ```ts

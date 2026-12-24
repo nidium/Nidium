@@ -2178,6 +2178,175 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ Past the end of what is scrolled : it follows the fingers less and less, then a spring brings it back */
+        {
+            const START = 0, MOVE = 1, END = 2, GESTURE = 1, MOMENTUM = 3;
+            const outer = document.createElement("div"), inner = document.createElement("div");
+            const tall = document.createElement("div"), content = document.createElement("div");
+            const scrolls = [];
+
+            outer.style.cssText = "position: absolute; left: 0; top: 0; width: 200px; height: 100px; overflow-y: auto";
+            inner.style.cssText = "width: 100px; height: 80px; overflow-y: auto";
+            content.style.height = "200px";
+            tall.style.height = "300px";
+            inner.appendChild(content);
+            outer.append(inner, tall);
+            document.body.appendChild(outer);
+            await draw();
+            outer.addEventListener("scroll", () => scrolls.push("outer"));
+            inner.addEventListener("scroll", () => scrolls.push("inner"));
+
+            const past = (element) => Math.round(place(element).atop);
+            const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+            const back = async () => {
+                for (let i = 0; i < 200 && (past(inner) !== -outer.scrollTop || past(content) !== past(inner) - inner.scrollTop); i++) {
+                    await draw();
+                }
+
+                /* (the last half of a point isn't seen) */
+                await sleep(100);
+                await draw();
+            };
+
+            window.scrollWheel(50, 25, 0, -20, START, GESTURE);
+            await draw();
+            const first = past(content);
+
+            window.scrollWheel(50, 25, 0, -20, MOVE, GESTURE);
+            await draw();
+            const second = past(content);
+
+            check("pulled past its start, less and less", first > 5 && first < 20 && second > first && second - first < first,
+                  true);
+            check("the closest box does it, and its position doesn't move",
+                  `${inner.scrollTop} ${outer.scrollTop} ${past(inner)} ${scrolls.length}`, "0 0 0 0");
+
+            for (let i = 0; i < 20; i++) {
+                window.scrollWheel(50, 25, 0, -200, MOVE, GESTURE);
+            }
+
+            await draw();
+            check("never further than its size", past(content) > 60 && past(content) < 80, true);
+
+            const held = past(content);
+            await sleep(150);
+            await draw();
+            check("it stays there as long as the fingers do", past(content), held);
+
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await sleep(60);
+            await draw();
+            const going = past(content);
+            window.scrollWheel(50, 25, 0, -30, MOVE, MOMENTUM);
+            check("then it comes back", going > 0 && going < held, true);
+            await back();
+            check("all the way, whatever the momentum says", `${past(content)} ${inner.scrollTop} ${scrolls.length}`, "0 0 0");
+
+            /* What the fingers pulled is given back before it scrolls the other way */
+            window.scrollWheel(50, 25, 0, -40, START, GESTURE);
+            window.scrollWheel(50, 25, 0, 30, MOVE, GESTURE);
+            await draw();
+            check("back with the fingers", `${past(content) > 0} ${inner.scrollTop}`, "true 0");
+            window.scrollWheel(50, 25, 0, 30, MOVE, GESTURE);
+            await draw();
+            check("and on", `${past(content)} ${inner.scrollTop}`, "-20 20");
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+
+            /* The momentum gets to the end with some speed */
+            inner.scrollTop = 110;
+            await draw();
+            window.scrollWheel(50, 25, 0, 1, START, GESTURE);
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            window.scrollWheel(50, 25, 0, 30, MOVE, MOMENTUM);
+            await draw();
+            await sleep(40);
+            await draw();
+            check("the momentum goes past the end", `${past(content) < -120} ${inner.scrollTop}`, "true 120");
+            await back();
+            check("and comes back", `${past(content)} ${inner.scrollTop} ${outer.scrollTop}`, "-120 120 0");
+
+            window.scrollWheel(50, 25, 0, 20, MOVE, MOMENTUM);
+            window.scrollWheel(50, 25, 0, -20, MOVE, MOMENTUM);
+            await draw();
+            check("once, even when the momentum lasts longer", `${past(content)} ${inner.scrollTop}`, "-120 120");
+            window.scrollWheel(50, 25, 0, 0, END, MOMENTUM);
+
+            /* One at its end lets the one around it scroll first */
+            window.scrollWheel(50, 25, 0, 10, START, GESTURE);
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await draw();
+            check("what is around it scrolls first", `${inner.scrollTop} ${outer.scrollTop} ${past(content)}`, "120 10 -130");
+
+            inner.style.overscrollBehavior = "contain";
+            await draw();
+            window.scrollWheel(50, 25, 0, 20, START, GESTURE);
+            await draw();
+            check("overscroll-behavior: contain, it bounces instead", `${outer.scrollTop} ${past(content) < -130}`, "10 true");
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await back();
+
+            inner.style.overscrollBehavior = "none";
+            await draw();
+            window.scrollWheel(50, 25, 0, 20, START, GESTURE);
+            await draw();
+            check("none, nothing does", `${outer.scrollTop} ${past(content)}`, "10 -130");
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+
+            inner.style.overscrollBehavior = "";
+            inner.scrollTop = outer.scrollTop = 0;
+            await draw();
+            window.scrollWheel(50, 25, 0, -20);
+            await draw();
+            check("a wheel doesn't bounce", past(content), 0);
+
+            /* No frame once it's back, nor while the fingers don't move, but the ones of the timers here (once the bars are gone) */
+            await sleep(1500);
+            window.scrollWheel(50, 25, 0, -20, START, GESTURE);
+            await sleep(100);
+            const drawn = document.getFrameStats().frames;
+            await sleep(200);
+            const still = document.getFrameStats().frames;
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await sleep(1200);
+            const after = document.getFrameStats().frames;
+            await sleep(200);
+            check("frames only while it moves", `${still - drawn <= 6} ${after - still > 15} ${document.getFrameStats().frames - after <= 6}`,
+                  "true true true");
+
+            /* The window, which does what the root element or the body says */
+            outer.remove();
+            tall.style.height = "3000px";
+            document.body.appendChild(tall);
+            await draw();
+            const before = past(tall);
+            window.scrollWheel(50, 25, 0, -40, START, GESTURE);
+            await draw();
+            check("the window bounces", `${past(tall) - before > 5} ${document.documentElement.scrollTop}`, "true 0");
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await sleep(900);
+            await draw();
+            check("and comes back", past(tall), before);
+            document.body.style.overscrollBehavior = "none";
+            await draw();
+            window.scrollWheel(50, 25, 0, -40, START, GESTURE);
+            await draw();
+            check("unless the body says no", past(tall), before);
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            document.body.style.overscrollBehavior = "";
+            tall.remove();
+            document.body.appendChild(outer);
+            await draw();
+
+            /* Taken out while it's pulled */
+            window.scrollWheel(50, 25, 0, -20, START, GESTURE);
+            await draw();
+            outer.remove();
+            await draw();
+            window.scrollWheel(50, 25, 0, 0, END, GESTURE);
+            await draw();
+        }
+        /* }}} */
+
         /* {{{ Where a press moves the window (a window without title bar) */
         {
             const bar = document.createElement("div");

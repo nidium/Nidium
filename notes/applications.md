@@ -65,8 +65,8 @@ framework and don't run anymore).
   its events are applied at the start of the frame (`Context::scrollLatched()`), without the canvas under
   the mouse (which is only known once the canvases are drawn, a frame later), so they also go on with the
   mouse out of the window. Distances and positions are doubles: `scrollTop` is kept on a pixel of the
-  display, what is left is added to the next scroll (`m_ScrollRestX/Y`). No bounce at the ends yet
-  (`ROADMAP.md`). On Linux the distance is the notches of SDL (`getScrollWheelStep()`), without gestures.
+  display, what is left is added to the next scroll (`m_ScrollRestX/Y`). The bounce at the
+  ends is in `notes/graphics.md` ("Past the end of what scrolls"). On Linux the distance is the notches of SDL (`getScrollWheelStep()`), without gestures.
   A finger on a touch screen scrolls too (`Interface/TouchScroll`, where the system only says where the fingers are:
   Linux): SDL makes mouse events of the first finger, which is what an application sees of a touch (a press, a drag);
   once the finger moved 10 points the gesture is started to ask the frame whether something scrolls that way under

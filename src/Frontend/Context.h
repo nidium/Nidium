@@ -150,6 +150,7 @@ public:
     */
     bool frame(bool draw = true);
     void scrollLatched();
+    void bounce();
 
     /* The next frame draws the window whatever it shows (it was resized, exposed...) */
     void forceDraw()
@@ -321,6 +322,10 @@ public:
     void endWhole(int group, int unit, size_t end);
     /* A texture can be made of what has this size, in points */
     bool canKeep(float width, float height) const;
+    /* A canvas is shown past the end of what it scrolls : each frame moves it, until it's back */
+    void bouncing(Graphics::CanvasHandler *canvas, bool goes);
+    /* Another gesture starts : the end of the one that pulled a canvas may never have come */
+    void letGo(const Graphics::CanvasHandler *but);
     uint64_t getPlacement() const
     {
         return m_Placement;
@@ -478,6 +483,7 @@ private:
     class Layers;
 
     std::vector<Group> m_Groups;
+    std::vector<Graphics::CanvasHandler *> m_Bouncing;
     std::vector<Unit> m_Units;
     uint64_t m_MovingCount = 0;
     /* Of the last walk. They don't move : the list of the canvases points to them */

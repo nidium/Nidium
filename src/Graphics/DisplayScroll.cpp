@@ -335,6 +335,29 @@ void DisplayTree::followHost()
     }
 }
 
+/* The window does what the root element says at its ends, or else what one of its children (the body) does */
+void DisplayTree::overscrollHost()
+{
+    auto x = CanvasHandler::kOverscroll_Auto, y = x;
+
+    auto take = [&](const DisplayNode *node) {
+        if (node->m_Style) {
+            x = x == CanvasHandler::kOverscroll_Auto && !node->m_Style->scrollX ? node->m_Style->overscrollX : x;
+            y = y == CanvasHandler::kOverscroll_Auto && !node->m_Style->scrollY ? node->m_Style->overscrollY : y;
+        }
+    };
+
+    for (const DisplayNode *root = m_Root->m_First; root; root = root->m_Next) {
+        take(root);
+
+        for (const DisplayNode *child = root->m_First; child; child = child->m_Next) {
+            take(child);
+        }
+    }
+
+    m_Host->setOverscroll(x, y);
+}
+
 std::vector<DisplayNode *> DisplayTree::takeScrolled()
 {
     std::vector<DisplayNode *> scrolled;

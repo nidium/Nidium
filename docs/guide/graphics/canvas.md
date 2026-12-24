@@ -254,7 +254,10 @@ momentum (events keep coming after the fingers leave the trackpad). In practice:
 - Only one axis scrolls at a time: the one the event moves the most.
 - Positions aren't whole numbers: `scrollTop` is kept on a display pixel (half a point with a ratio of 2), and
   the remainder of a slow scroll is added to the next one.
-- There is no bounce at the ends yet.
+- With a trackpad or a finger, the content can be pulled past its ends: it resists, then a spring brings it back. The
+  closest canvas under the mouse bounces, when nothing around it can scroll that way. `scrollTop` stays at its end
+  meanwhile, and no `scroll` event tells about the return. `overscrollBehavior = "none"` turns it off, and `"contain"`
+  makes a canvas bounce at its ends instead of scrolling the one around it. A mouse wheel doesn't bounce.
 
 On Linux, the distance is the number of notches SDL counts, 64 points each, without gestures or momentum.
 

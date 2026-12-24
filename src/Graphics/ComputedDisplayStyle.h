@@ -117,6 +117,8 @@ struct ComputedValues
         /* The same for "content-visibility" */
         kContentVisibility,
         kOverflowAnchor,
+        kOverscrollX,
+        kOverscrollY,
         kCount
     };
 

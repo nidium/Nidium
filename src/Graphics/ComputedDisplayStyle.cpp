@@ -818,7 +818,9 @@ static const struct
     { "alignment-baseline", ComputedValues::kTextPart },
     { "--nidium-app-region", ComputedValues::kOtherPart },
     { "--nidium-content-visibility", ComputedValues::kOtherPart },
-    { "--nidium-overflow-anchor", ComputedValues::kOtherPart }
+    { "--nidium-overflow-anchor", ComputedValues::kOtherPart },
+    { "overscroll-behavior-x", ComputedValues::kOtherPart },
+    { "overscroll-behavior-y", ComputedValues::kOtherPart }
 };
 
 const char *ComputedValues::Name(int property)
@@ -892,6 +894,14 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
 
     out->whole    = style[ComputedValues::kContentVisibility] == "visible";
     out->noAnchor = style[ComputedValues::kOverflowAnchor] == "none";
+
+    auto overscroll = [](const std::string &value) {
+        return value == "none" ? CanvasHandler::kOverscroll_None
+               : value == "contain" ? CanvasHandler::kOverscroll_Contain : CanvasHandler::kOverscroll_Auto;
+    };
+
+    out->overscrollX = overscroll(style[ComputedValues::kOverscrollX]);
+    out->overscrollY = overscroll(style[ComputedValues::kOverscrollY]);
 
     out->opacity = values->opacity;
     out->matrix  = values->matrix;

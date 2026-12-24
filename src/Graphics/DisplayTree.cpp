@@ -893,7 +893,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
     const bool text   = !old || !old->sameText(now);
     const bool behind = !old || old->background != now.background || old->opacity != now.opacity;
     const bool layout = !old || old->layouts != now.layouts || old->scrollX != now.scrollX
-                        || old->scrollY != now.scrollY;
+                        || old->scrollY != now.scrollY || old->overscrollX != now.overscrollX
+                        || old->overscrollY != now.overscrollY;
     const bool placed = !old || old->atomAlign != now.atomAlign;
 
     this->applyStyle();
@@ -2318,6 +2319,10 @@ bool DisplayTree::flush()
 
     const bool styled = m_Styler && m_Root && m_Host && this->styleFlush();
 
+    if (styled) {
+        this->overscrollHost();
+    }
+
     if (m_Queue.empty()) {
         return styled;
     }
@@ -3127,6 +3132,7 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
 
     /* What isn't made of its children has nothing to scroll */
     this->setScrolls(box, style.scrollX && !box->m_Leaf, style.scrollY && !box->m_Leaf);
+    canvas->setOverscroll(style.overscrollX, style.overscrollY);
 }
 // }}}
 

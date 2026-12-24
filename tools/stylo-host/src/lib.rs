@@ -1418,7 +1418,8 @@ fn struct_bit(name: &str) -> u32 {
         "background-color" | "background-image" | "background-size" | "background-position-x"
         | "background-position-y" | "background-repeat" | "background-origin" | "background-clip" => 0,
         name if name.starts_with("border-") => 1,
-        "display" | "position" | "overflow-x" | "overflow-y" | "baseline-shift" | "alignment-baseline" | "line-clamp" => 2,
+        "display" | "position" | "overflow-x" | "overflow-y" | "overscroll-behavior-x" | "overscroll-behavior-y"
+        | "baseline-shift" | "alignment-baseline" | "line-clamp" => 2,
         "box-shadow" | "backdrop-filter" => 5,
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,

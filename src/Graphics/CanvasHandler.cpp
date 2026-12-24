@@ -793,8 +793,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     m_Placed             = m_NidiumContext->getPlacement();
     m_ChildrenLeft       = tmpLeft + layerContext.m_pLeft;
     m_ChildrenTop        = tmpTop + layerContext.m_pTop;
-    m_ChildrenScrollLeft = -m_Content.scrollLeft;
-    m_ChildrenScrollTop  = -m_Content.scrollTop;
+    m_ChildrenScrollLeft = -this->shownScroll(false);
+    m_ChildrenScrollTop  = -this->shownScroll(true);
 
     /* From here the places are still the ones of the layout, and the clip is what shows of it there */
     Rect scopeClip;
@@ -1039,8 +1039,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         }
 
         /* A listener of "paint" or of the mouse can have scrolled it */
-        m_ChildrenScrollLeft = -m_Content.scrollLeft;
-        m_ChildrenScrollTop  = -m_Content.scrollTop;
+        m_ChildrenScrollLeft = -this->shownScroll(false);
+        m_ChildrenScrollTop  = -this->shownScroll(true);
         cur = m_Children;
 
         /* (in what scrolls its children, where they are shown from) */
@@ -1241,8 +1241,8 @@ void CanvasHandler::place()
     m_Placed             = placement;
     m_ChildrenLeft       = left + fromLeft;
     m_ChildrenTop        = top + fromTop;
-    m_ChildrenScrollLeft = -m_Content.scrollLeft;
-    m_ChildrenScrollTop  = -m_Content.scrollTop;
+    m_ChildrenScrollLeft = -this->shownScroll(false);
+    m_ChildrenScrollTop  = -this->shownScroll(true);
 }
 
 void CanvasHandler::spilled()
@@ -1500,7 +1500,7 @@ bool CanvasHandler::inkOf(SkRect *ink, int *budget) const
                       .mapRect(own);
         }
 
-        ink->join(own.makeOffset(-m_Content.scrollLeft, -m_Content.scrollTop));
+        ink->join(own.makeOffset(-this->shownScroll(false), -this->shownScroll(true)));
     }
 
     return true;
@@ -1720,7 +1720,17 @@ void CanvasHandler::scrollFromEvent(InputEvent *ev)
 
     this->fireEventSync<CanvasHandler>(SCROLL_EVENT, arg, &evState);
 
-    if (!evState.defaultPrevented) {
+    if (ev->m_data[6] & InputEvent::kScrollFlag_Gesture) {
+        if (!evState.defaultPrevented) {
+            this->scrollByGesture(ev);
+        }
+
+        /* (whatever a listener says) */
+        if (ev->m_data[4] == InputEvent::kScrollState_end) {
+            this->releaseBounce();
+        }
+    } else if (!evState.defaultPrevented) {
+        this->stopBounce();
         this->scroll(ev->m_ScrollX, ev->m_ScrollY);
     }
 }
@@ -2238,6 +2248,7 @@ void CanvasHandler::handleScroll(InputEvent *ev)
     InputHandler *inputHandler = m_NidiumContext->getInputHandler();
     bool gesture               = (ev->m_data[6] & InputEvent::kScrollFlag_Gesture) != 0;
     CanvasHandler *target      = nullptr;
+    CanvasHandler *bounces     = nullptr;
 
     if (gesture && ev->m_data[4] != InputEvent::kScrollState_start) {
         target = inputHandler->getCurrentScrollHandler();
@@ -2249,15 +2260,34 @@ void CanvasHandler::handleScroll(InputEvent *ev)
                 break;
             }
 
-            if (handler->canScrollBy(ev->m_ScrollX, ev->m_ScrollY)) {
+            /* (what still comes back is caught by the fingers) */
+            if (handler->canScrollBy(ev->m_ScrollX, ev->m_ScrollY) || (gesture && handler->m_Bounce)) {
                 target = handler;
                 break;
             }
+
+            const bool vertical = fabs(ev->m_ScrollY) >= fabs(ev->m_ScrollX);
+
+            if (gesture && !bounces && handler->bounces(vertical)) {
+                bounces = handler;
+            }
+
+            if (handler->m_Overscroll[vertical] != kOverscroll_Auto
+                && (vertical ? handler->m_ScrollableY : handler->m_ScrollableX) && handler->getScrollRange(vertical) > 0) {
+                /* Nothing around it scrolls instead */
+                break;
+            }
+        }
+
+        if (!target) {
+            /* All of them are at their end : the closest one goes past it */
+            target = bounces;
         }
 
         inputHandler->setCurrentScrollHandler(target);
 
         if (gesture) {
+            m_NidiumContext->letGo(target);
             inputHandler->scrollGestureStarted();
         }
     }
@@ -2347,6 +2377,7 @@ CanvasHandler::~CanvasHandler()
 {
     NodeMemory::Add(-NodeMemory::kCanvas);
     Animation::Forget(this);
+    m_NidiumContext->bouncing(this, false);
 
     if (m_Transform) {
         s_Transforms--;

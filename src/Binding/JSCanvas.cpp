@@ -1677,6 +1677,35 @@ bool JSCanvas::JSGetter_allowNegativeScroll(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+static const char *const s_Overscroll[] = { "auto", "contain", "none" };
+
+bool JSCanvas::JSGetter_overscrollBehavior(v8::Isolate *cx, JSRval vp)
+{
+    vp.setString(JSUtils::NewString(cx, s_Overscroll[m_CanvasHandler->getOverscroll(true)]));
+
+    return true;
+}
+
+/* What it does at the ends of what it scrolls, along both axes */
+bool JSCanvas::JSSetter_overscrollBehavior(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    if (!vp->IsString()) {
+        return true;
+    }
+
+    JSAutoByteString value(cx, vp.As<v8::String>());
+
+    for (int i = 0; i < 3; i++) {
+        if (strcasecmp(value.ptr(), s_Overscroll[i]) == 0) {
+            const auto overscroll = static_cast<CanvasHandler::Overscroll>(i);
+
+            m_CanvasHandler->setOverscroll(overscroll, overscroll);
+        }
+    }
+
+    return true;
+}
+
 bool JSCanvas::JSGetter_display(v8::Isolate *cx, JSRval vp)
 {
     if (m_CanvasHandler->getPropDisplay()) {
@@ -2230,6 +2259,7 @@ JSPropertySpec *JSCanvas::ListProperties()
         CLASSMAPPER_PROP_GS(JSCanvas, scrollLeft),
         CLASSMAPPER_PROP_GS(JSCanvas, scrollTop),
         CLASSMAPPER_PROP_GS(JSCanvas, allowNegativeScroll),
+        CLASSMAPPER_PROP_GS(JSCanvas, overscrollBehavior),
         CLASSMAPPER_PROP_GS(JSCanvas, width),
         CLASSMAPPER_PROP_GS(JSCanvas, coating),
         CLASSMAPPER_PROP_GS(JSCanvas, backgroundEffect),

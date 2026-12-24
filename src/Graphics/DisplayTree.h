@@ -152,6 +152,8 @@ struct DisplayStyle
     bool whole    = false;
     /* What it scrolls, or is a part of, isn't kept in place by it when something above changes : overflow-anchor */
     bool noAnchor = false;
+    /* What it does at the ends of what it scrolls : overscroll-behavior */
+    CanvasHandler::Overscroll overscrollX = CanvasHandler::kOverscroll_Auto, overscrollY = CanvasHandler::kOverscroll_Auto;
     float opacity = 1;
     /* How its box is moved, scaled and turned once laid out */
     StyleTransform matrix;
@@ -806,6 +808,7 @@ private:
     void follow(DisplayNode *box);
     void unfollow(DisplayNode *box);
     void followHost();
+    void overscrollHost();
     static void KeepScroll(DisplayNode *box);
     void setScrolls(DisplayNode *box, bool horizontal, bool vertical);
     bool placeScrolls();

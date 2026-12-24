@@ -87,7 +87,10 @@ high `z-index`.
 - A box with `overflow: auto` or `overflow: scroll` (or `overflow-y`) scrolls its content. The wheel and the trackpad
   feel native (on macOS, distances, acceleration and momentum come straight from AppKit; see [Canvas and
   2D](../graphics/canvas.md#scrolling)). When a box reaches its end, the box around it scrolls next, but a single
-  gesture stays on the box it started on. There is no bounce at the ends yet. Content outside the box isn't drawn.
+  gesture stays on the box it started on. With a trackpad or a finger, the
+  content can be pulled past its ends and springs back. `scrollTop` doesn't change meanwhile, and no `scroll` event
+  fires. `overscroll-behavior: contain` makes a box bounce at its ends instead of scrolling the box around it, and
+  `none` turns the bounce off too (on the root element or the body, it's for the window). Content outside the box isn't drawn.
   `overflow: hidden` clips without scrolling. The window scrolls when the document is taller than it.
 - A scroll bar shows while the box is scrolled. It's drawn over the right side and takes no room. When the mouse is
   over that side, the bar widens and shows a track. You can drag its thumb, and a press above or below the thumb

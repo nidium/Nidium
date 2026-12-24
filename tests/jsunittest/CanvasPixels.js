@@ -3896,3 +3896,77 @@ Tests.register("Context2D : fillStyle and strokeStyle are read back", function()
         Assert.equal(ctx[name], gradient);
     });
 });
+
+// Past the end of what a canvas scrolls : it follows the fingers, then comes back. Its position stays at the end.
+Tests.registerAsync("Canvas scrolled past its end", async function(next) {
+    var START = 0, END = 2, GESTURE = 1;
+    var frames = async function(count) {
+        while (count-- > 0) {
+            await new Promise(function(done) { requestAnimationFrame(done); });
+        }
+    };
+    var box = new Canvas(100, 100), content = new Canvas(100, 400);
+
+    box.position = "absolute";
+    box.left = box.top = 0;
+    box.overflow = false;
+    box.scrollableY = true;
+
+    var ctx = box.getContext("2d");
+    ctx.fillStyle = "#0000ff";
+    ctx.fillRect(0, 0, 100, 100);
+    ctx = content.getContext("2d");
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, 100, 400);
+
+    box.add(content);
+    document.canvas.add(box);
+
+    // The first line that is red, in points
+    var edge = async function() {
+        await frames(4);
+
+        var screen = document.getScreenData(), ratio = screen.width / window.innerWidth;
+
+        for (var y = 0; y < 100; y++) {
+            if (screen.data[(Math.round((y + 0.25) * ratio) * screen.width + Math.round(50 * ratio)) * 4] > 200) {
+                return y;
+            }
+        }
+
+        return -1;
+    };
+
+    try {
+        Assert.equal(box.overscrollBehavior, "auto");
+        Assert.equal(await edge(), 0, "at its start");
+        window.scrollWheel(50, 50, 0, -40, START, GESTURE);
+
+        var pulled = await edge();
+
+        Assert(pulled > 10 && pulled < 40, "pulled by " + pulled);
+        Assert.equal(box.scrollTop, 0);
+        window.scrollWheel(50, 50, 0, 0, END, GESTURE);
+        await new Promise(function(done) { setTimeout(done, 1000); });
+        Assert.equal(await edge(), 0, "back");
+
+        box.overscrollBehavior = "none";
+        Assert.equal(box.overscrollBehavior, "none");
+        window.scrollWheel(50, 50, 0, -40, START, GESTURE);
+        Assert.equal(await edge(), 0, "none");
+        window.scrollWheel(50, 50, 0, 0, END, GESTURE);
+
+        // A listener that cancels everything doesn't keep it there
+        box.overscrollBehavior = "contain";
+        window.scrollWheel(50, 50, 0, -40, START, GESTURE);
+        Assert(await edge() > 10, "contain");
+        box.addEventListener("scroll", function(ev) { ev.preventDefault(); });
+        window.scrollWheel(50, 50, 0, 0, END, GESTURE);
+        await new Promise(function(done) { setTimeout(done, 1000); });
+        Assert.equal(await edge(), 0, "back, whatever a listener says");
+    } finally {
+        box.removeFromParent();
+    }
+
+    next();
+}, 10000);
