@@ -71,11 +71,28 @@ check("rowGap & columnGap", {flexDirection: "row", flexWrap: "wrap", rowGap: 6, 
     The second one can only shrink to nothing, and the third one takes the rest of what is
     missing. Yoga worked out what the third one would lose from what the second one had left
     (nothing): it froze it at its minimum too, found space to spare, and shrank nothing
-    (patch/yoga_flex_freeze.patch).
+    (patch/yoga_flex_lengths.patch, as the four after it).
 */
 check("flexShrink, when an item is at its minimum", {flexDirection: "row"},
       [{width: 120, flexShrink: 0}, {width: 40, flexShrink: 20, minWidth: 0}, {width: 100, flexShrink: 1, minWidth: 50}],
       ["0,0,120,20", "120,0,0,20", "120,0,80,20"]);
+
+// The minimums only count for the items that would be narrower: the space isn't what is left once each has its own
+check("flexGrow, with minimums that are smaller", {flexDirection: "row"},
+      [{flexGrow: 1, flexBasis: 0, minWidth: 60}, {flexGrow: 1, flexBasis: 0, minWidth: 10}],
+      ["0,0,100,20", "100,0,100,20"]);
+
+check("flexGrow, with a minimum that is larger", {flexDirection: "row"},
+      [{flexGrow: 1, flexBasis: 0, minWidth: 120}, {flexGrow: 1, flexBasis: 0, minWidth: 10}],
+      ["0,0,120,20", "120,0,80,20"]);
+
+// The second one is only stopped once the first one is
+check("flexShrink, when an item stops another one", {flexDirection: "row"},
+      [{width: 200, flexShrink: 1, minWidth: 150}, {width: 60, flexShrink: 1, minWidth: 40}, {width: 100, flexShrink: 1, minWidth: 0}],
+      ["0,0,150,20", "150,0,40,20", "190,0,10,20"]);
+
+check("minWidth over maxWidth", {flexDirection: "row"}, [{width: 100, maxWidth: 50, minWidth: 80}],
+      ["0,0,80,20"]);
 
 // A ratio only gives a size the style doesn't: a width of 100% stays the one of the column, not its flexed
 // height times the ratio (patch/yoga_aspect_ratio_definite.patch)

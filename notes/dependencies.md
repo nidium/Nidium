@@ -39,13 +39,13 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
 
 ## Yoga, SDL
 
-- Yoga is patched (`patch/yoga_flex_freeze.patch`): when an item of a line was frozen at its minimum (or its
-  maximum), the items after it were given what it left to work out their own share of the free space, with the
-  free space of the whole line: the next one was frozen at its minimum too, the space that was missing came out
-  as space to spare, and nothing shrank at all (a name with `flex-shrink: 20` before a search field with a
-  `min-width`: the name came back whole and the field went out of its box). The share of each item is now worked
-  out from the factors of the whole line. `Layout.js` has the case. Yoga still isn't the algorithm of CSS, which
-  freezes items until none is left to freeze.
+- `patch/yoga_flex_lengths.patch`: the sizes of the items of a line are worked out as CSS says (`resolveMainSizes()`, "resolving
+  flexible lengths": the space is shared from the bases, and again each time a minimum or a maximum stops
+  some items). Yoga had two passes, from bases that already had their minimum: `flex: 1` on three items with other
+  minimums made three widths, and an item stopped by its own could leave its share to nobody. With it, a minimum wins
+  over a smaller maximum, and a lone item with a factor under 1 only takes that part of the space. 2026-12-24: of
+  1,500 random rows and columns (factors, bases, minimums, maximums, margins, gaps, wrapping), 321 were different from
+  Chrome, none is now. `Layout.js` has some.
 - `patch/yoga_flex_basis_percent.patch`: a `flex-basis` in percents (`flex: 1` gives `0%`) is the size of what the
   item has while its container's main size isn't definite (Yoga's sizing mode isn't `StretchFit`), as in CSS, and
   is worked out again at each pass (Yoga keeps a basis from a pass to the next). Yoga took the percentage of the
