@@ -108,7 +108,9 @@ version of the system: a new image of the runner found nothing and built for hou
 2026-12-20 is the second restore key, a notice says what was found) and by a hash of what describes the dependencies (`cmake`, `patch`,
 `tools/v8`, `tools/dawn`, `tools/stylo-host`): a cache of an older commit is restored and the stamps
 build again what changed. The commands of the dependencies have the number of processors (`make -j`), so
-a cache is only good for runners of the same size. A dependency that fails leaves its logs as an artifact.
+a cache is only good for runners of the same size. The version of Rust is
+given in `tools/ci/linux-env.sh`: with the last one, the release of 1.101 (2026-12-24) made Linux build everything again, for
+more than an hour. Changing it there costs that once. macOS has the one of the runner's image. A dependency that fails leaves its logs as an artifact.
 
 ## Applications built with nidium (macOS, 2026-12-20)
 
