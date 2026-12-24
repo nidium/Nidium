@@ -1,0 +1,23 @@
+<application>
+    <meta>
+        <title>Reload</title>
+        <viewport>400x300</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="reload.js"></script>
+    </assets>
+    <layout>
+        <style>
+            body { margin: 0; background: rgb(255, 255, 255); }
+            div { position: absolute; top: 20px; width: 80px; height: 80px; }
+            #plain { left: 20px; background: rgb(255, 0, 0); }
+            #shadow { left: 120px; background: rgb(0, 128, 0); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5); }
+            #gradient { left: 220px; border-radius: 10px; background: linear-gradient(rgb(0, 0, 255), rgb(0, 0, 200)); box-shadow: 0 1px 2px black; }
+            #line { left: 20px; top: 120px; border-bottom: 20px solid rgb(255, 128, 0); }
+        </style>
+        <div id="plain"></div>
+        <div id="shadow"></div>
+        <div id="gradient"></div>
+        <div id="line"></div>
+    </layout>
+</application>

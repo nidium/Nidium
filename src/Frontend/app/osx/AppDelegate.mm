@@ -107,7 +107,8 @@ static void NameMenus(NSMenu *menu, NSString *name)
 
 - (void) refreshApp
 {
-    self->UI->refreshApplication(true);
+    /* From the events of the system : loaded again once they're handled */
+    self->UI->askRefresh();
 }
 
 - (void) openConsole

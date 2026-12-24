@@ -32,6 +32,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <unordered_set>
 
 
 #include <ape_events_loop.h>
@@ -519,6 +520,11 @@ InstanceState::~InstanceState()
         g_GPU = nullptr;
     }
 }
+
+struct Request;
+
+/* The ones Dawn has not answered */
+static std::unordered_set<Request *> g_Requests;
 static pthread_t g_Thread;
 static int g_Waiting     = 0;
 static bool g_Timer      = false;
@@ -645,7 +651,18 @@ static v8::Local<v8::Value> TakeThrown(v8::Isolate *cx)
 
 void Events::Process()
 {
-    if (!g_Instance || g_Processing || !g_GPU) {
+    if (!g_Instance || g_Processing) {
+        return;
+    }
+
+    if (!g_GPU) {
+        /* Between two applications, or the next one has no use of it : what the last one asked still ends */
+        if (!g_Requests.empty()) {
+            g_Processing = true;
+            wgpuInstanceProcessEvents(g_Instance);
+            g_Processing = false;
+        }
+
         return;
     }
 
@@ -708,12 +725,30 @@ struct Request {
     Request(v8::Isolate *cx, v8::Local<v8::Object> promise, v8::Local<v8::Object> kept = {})
         : cx(cx), promise(cx, promise), kept(cx, kept)
     {
+        g_Requests.insert(this);
         Events::Wait();
     }
 
     ~Request()
     {
+        g_Requests.erase(this);
         Events::Done();
+    }
+
+    /*
+        The application that asked ended (it's loaded again) before Dawn answered :
+        nobody waits anymore, what is given is only released
+    */
+    bool abandoned() const
+    {
+        return cx == nullptr;
+    }
+
+    void abandon()
+    {
+        promise = nullptr;
+        kept    = nullptr;
+        cx      = nullptr;
     }
 
     void resolve(v8::Local<v8::Value> value)
@@ -1173,6 +1208,14 @@ bool JSGPU::JS_requestAdapter(v8::Isolate *cx, JSCallArgs &args)
                        void *userdata1, void *userdata2) {
         std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
 
+        if (request->abandoned()) {
+            if (adapter) {
+                wgpuAdapterRelease(adapter);
+            }
+
+            return;
+        }
+
         if (status == WGPURequestAdapterStatus_Success) {
             request->resolveObject(JSGPUAdapter::New(request->cx, adapter));
         } else if (status != WGPURequestAdapterStatus_CallbackCancelled) {
@@ -1373,6 +1416,17 @@ bool JSGPUAdapter::JS_requestDevice(v8::Isolate *cx, JSCallArgs &args)
                        void *userdata1, void *userdata2) {
         std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
         DeviceLink *link = static_cast<DeviceLink *>(userdata2);
+
+        if (request->abandoned()) {
+            if (device) {
+                wgpuDeviceRelease(device);
+            }
+
+            link->release();
+
+            return;
+        }
+
         v8::Isolate *cx    = request->cx;
 
         if (status != WGPURequestDeviceStatus_Success) {
@@ -1503,6 +1557,10 @@ bool JSGPUDevice::JS_popErrorScope(v8::Isolate *cx, JSCallArgs &args)
     info.callback = [](WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message,
                        void *userdata1, void *userdata2) {
         std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
+
+        if (request->abandoned()) {
+            return;
+        }
         v8::Isolate *cx = request->cx;
 
         if (status == WGPUPopErrorScopeStatus_CallbackCancelled) {
@@ -1548,12 +1606,31 @@ bool JSGPUDevice::JS_popErrorScope(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+static void ReleasePipeline(WGPURenderPipeline pipeline)
+{
+    wgpuRenderPipelineRelease(pipeline);
+}
+
+static void ReleasePipeline(WGPUComputePipeline pipeline)
+{
+    wgpuComputePipelineRelease(pipeline);
+}
+
 /* The callback of both kinds of pipelines : T is the class of the pipeline */
 template <typename T>
 static void Device_Pipeline(WGPUCreatePipelineAsyncStatus status, typename T::Handle pipeline,
                             WGPUStringView message, void *userdata1, void *userdata2)
 {
     std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
+
+    if (request->abandoned()) {
+        if (pipeline) {
+            ReleasePipeline(pipeline);
+        }
+
+        return;
+    }
+
     v8::Isolate *cx = request->cx;
 
     if (status == WGPUCreatePipelineAsyncStatus_CallbackCancelled) {
@@ -1680,6 +1757,10 @@ bool JSGPUBuffer::JS_mapAsync(v8::Isolate *cx, JSCallArgs &args)
 
     info.callback = [](WGPUMapAsyncStatus status, WGPUStringView message, void *userdata1, void *userdata2) {
         std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
+
+        if (request->abandoned()) {
+            return;
+        }
 
         switch (status) {
             case WGPUMapAsyncStatus_Success:
@@ -1839,6 +1920,10 @@ bool JSGPUShaderModule::JS_getCompilationInfo(v8::Isolate *cx, JSCallArgs &args)
     info.callback = [](WGPUCompilationInfoRequestStatus status, struct WGPUCompilationInfo const *info,
                        void *userdata1, void *userdata2) {
         std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
+
+        if (request->abandoned()) {
+            return;
+        }
         v8::Isolate *cx = request->cx;
 
         if (status != WGPUCompilationInfoRequestStatus_Success || !info) {
@@ -2084,6 +2169,10 @@ bool JSGPUQueue::JS_onSubmittedWorkDone(v8::Isolate *cx, JSCallArgs &args)
     info.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView message, void *userdata1,
                        void *userdata2) {
         std::unique_ptr<Request> request(static_cast<Request *>(userdata1));
+
+        if (request->abandoned()) {
+            return;
+        }
 
         /* Also when the device was lost : the work will never be more done */
         if (status != WGPUQueueWorkDoneStatus_CallbackCancelled) {
@@ -2473,6 +2562,13 @@ bool JSGPUQueue::JS_copyExternalImageToTexture(v8::Isolate *cx, JSCallArgs &args
 } // namespace WebGPU
 
 // {{{ Registration
+void JSWebGPU::Shutdown()
+{
+    for (WebGPU::Request *request : WebGPU::g_Requests) {
+        request->abandon();
+    }
+}
+
 bool JSWebGPU::RegisterObject(v8::Isolate *cx)
 {
     using namespace WebGPU;

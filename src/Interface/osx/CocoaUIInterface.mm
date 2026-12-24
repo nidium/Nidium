@@ -301,7 +301,6 @@ void UICocoaInterface::onWindowCreated()
 
     m_DragNSView = [[DragNSView alloc] initWithFrame:NSMakeRect(0, 0, m_Width, m_Height)];
     [[window contentView] addSubview:this->m_DragNSView];
-    [this->m_DragNSView setResponder:Binding::JSWindow::GetObject(m_NidiumCtx->getNJS())];
 
     this->patchSDLView([window contentView]);
 
@@ -385,6 +384,16 @@ void UICocoaInterface::scrollWheelEvent(void *nsevent)
     }
 
     this->scrollWheel(x, y - NIDIUM_TITLEBAR_HEIGHT, dx, dy, state, flags);
+}
+
+void UICocoaInterface::onNMLLoaded()
+{
+    SDLUIInterface::onNMLLoaded();
+
+    /* The window of each application that is loaded gets what is dropped */
+    if (m_NidiumCtx && m_NidiumCtx->getUI()) {
+        [this->m_DragNSView setResponder:Binding::JSWindow::GetObject(m_NidiumCtx->getNJS())];
+    }
 }
 
 void UICocoaInterface::hitRefresh()

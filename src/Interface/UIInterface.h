@@ -253,6 +253,15 @@ public:
     virtual void refreshApplication(bool clearConsole = false);
 
     /*
+        The same at the next tick : from an event, a menu or a signal, when the
+        application may be running
+    */
+    void askRefresh()
+    {
+        m_DoRefresh = true;
+    }
+
+    /*
         Schedule a cursor change
     */
     virtual void setCursor(CURSOR_TYPE);
@@ -807,7 +816,6 @@ protected:
     /* Time of the last tick handled by the loop */
     uint64_t m_LastDisplayTick = 0;
     bool m_DisplayPaced        = false;
-    bool m_PendingRefresh = false;
     int m_KeyModifiers    = 0;
 
     UIConsole *m_Console;

@@ -833,8 +833,12 @@ sk_sp<GrDirectContext> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 
     sk_sp<GrDirectContext> context = renderer ? renderer->createGrContext(options) : nullptr;
 #else
-    sk_sp<GrDirectContext> context = GrDirectContexts::MakeGL(
-        fctx->getGLState()->getNidiumGLContext()->iface(), options);
+    /* The context of the window, as the GLState of the application has it, but it outlives the application */
+    static GLContext *window
+        = new GLContext(fctx->getUI(), fctx->getUI()->getGLContext(), false);
+
+    sk_sp<GrDirectContext> context
+        = GrDirectContexts::MakeGL(window->iface(), options);
 #endif
 
     if (context) {

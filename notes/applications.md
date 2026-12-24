@@ -153,3 +153,22 @@ framework and don't run anymore).
   no timer, no frame of the display). `window.setSize()` goes another way: the root canvas is resized by the
   call and the next frame is an ordinary one.
 - `fontFamily` of the native contexts also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
+
+## Loading again (Cmd+R, Ctrl+R, SIGHUP, `document.run()`)
+
+The process, its window and what draws in it stay; the isolate, the `Frontend::Context` and all the application made go
+(`UIInterface::restartApplication()`). So nothing static may keep something of an isolate or of an application, and what outlives
+it can't be made again for the next one. Three were wrong until 2026-12-24:
+
+- `NodeMemory` told the new isolate what the old one had less of: V8 ends the process when its count gets under 0
+  (`NodeMemory::Forget()`, before the isolate ends).
+- Each application had its own context of Skia, when the surfaces of the window kept the first one: what is
+  kept as a texture (a box with a shadow, a gradient, sides that differ) was of the other context, which Skia doesn't
+  draw, without an error. There is one `LocalContext` for the process, and with OpenGL the `GLContext` Skia calls is its own.
+- What Dawn had not answered resolved promises of the isolate that ended (`JSWebGPU::Shutdown()`: a `Request` that is
+  abandoned only releases what it's given).
+
+A key, the menu and the signal only ask (`askRefresh()`): it's done by the next `tick()`, not in the middle of an event. The fonts the
+application loaded are forgotten (`Paragraph::ForgetTypefaces()`). `tests/dom/run.sh reload` loads one again 35 times, most while it
+loads, and compares what it draws. Skia keeps its textures for some seconds: the memory is higher just after, then it's
+what it was.

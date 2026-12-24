@@ -2,7 +2,7 @@
 # Runs the DOM tests : the files of web-platform-tests listed in wpt.expected, the target applications, then
 # what is displayed.
 #
-#   tests/dom/run.sh [wpt|targets|display|interact|styles|bench] [options of wpt-run.js : --filter <text> --verbose --update]
+#   tests/dom/run.sh [wpt|targets|display|interact|styles|reload|bench] [options of wpt-run.js : --filter <text> --verbose --update]
 #
 # NIDIUM=<path of the executable> selects another build (default: bin/). Fails when a file of
 # web-platform-tests passes less tests than wpt.expected says, or when a target passes less stages than below.
@@ -14,7 +14,7 @@ what=all
 status=0
 
 case "$1" in
-    wpt|targets|display|interact|styles|bench) what=$1; shift ;;
+    wpt|targets|display|interact|styles|reload|bench) what=$1; shift ;;
 esac
 
 # run <seconds> <nml> [args] : output of the application, without what macOS logs
@@ -86,6 +86,41 @@ if [ "$what" = all ] || [ "$what" = styles ]; then
     out=$(run 120 styles/index.nml | grep -a -E '^STYLES|FAIL')
     echo "${out:-STYLES did not report}"
     echo "$out" | grep -a '^STYLES' | awk '{ split($2, n, "/"); exit !(n[1] > 0 && n[1] == n[2]) }' || status=1
+fi
+
+# The application is loaded again (Cmd+R) : 5 times once it's displayed, 30 times while it loads, then it has to
+# draw what it drew the first time. SIGHUP does what the key does.
+if [ "$what" = all ] || [ "$what" = reload ]; then
+    log=$(mktemp)
+    "$nidium" "$PWD/tests/dom/reload/index.nml" -ApplePersistenceIgnoreState YES > "$log" 2>&1 &
+    pid=$!
+    # pictures <count> : waits for that many
+    pictures() {
+        n=0
+        while [ "$(grep -a -c '^PICTURE' "$log")" -lt "$1" ] && [ "$n" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
+            sleep 0.1; n=$((n + 1))
+        done
+    }
+    pictures 1
+    for i in 2 3 4 5 6; do
+        kill -HUP "$pid" 2>/dev/null; pictures $i
+    done
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        for pause in 0.02 0.09 0.25; do kill -HUP "$pid" 2>/dev/null; sleep $pause; done
+    done
+    before=$(grep -a -c '^PICTURE' "$log")
+    pictures $((before + 1))
+    count=$(grep -a -c '^PICTURE' "$log")
+    kinds=$(grep -a '^PICTURE' "$log" | sort -u | wc -l | tr -d ' ')
+    if ! kill "$pid" 2>/dev/null; then
+        echo "RELOAD 0/1 the application ended"; status=1
+    elif [ "$count" -lt 7 ] || [ "$kinds" != 1 ]; then
+        echo "RELOAD 0/1 $count pictures, $kinds different"; grep -a '^PICTURE' "$log" | sort | uniq -c; status=1
+    else
+        echo "RELOAD 1/1"
+    fi
+    wait "$pid" 2>/dev/null
+    rm -f "$log"
 fi
 
 if [ "$what" = bench ]; then

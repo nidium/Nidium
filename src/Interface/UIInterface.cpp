@@ -371,11 +371,7 @@ void UIInterface::keyEvent(int code,
 
     /* Ctrl+R : the application is loaded again */
     if (code == 82 && (mods & InputEvent::kKeyModifier_Control) && !up) {
-        if (!m_PendingRefresh) {
-            m_PendingRefresh = true;
-
-            this->hitRefresh();
-        }
+        this->askRefresh();
 
         return;
     }
@@ -555,14 +551,10 @@ void UIInterface::tick(uint64_t frameTime)
     /* What a finger scrolled goes on once it left */
     uii->m_TouchScroll.tick();
 
+    /* Asked by a key, the menu or a signal : done here, where nothing of the application runs */
     if (uii->m_DoRefresh) {
-        uii->hitRefresh();
         uii->m_DoRefresh = false;
-    }
-
-    if (uii->m_DoRefresh) {
         uii->hitRefresh();
-        uii->m_DoRefresh = false;
     }
 
     if (uii->isContextReady()) {
@@ -771,7 +763,7 @@ void UIInterface::signalHandler(int sig)
 {
     switch(sig) {
         case SIGHUP:
-            this->m_DoRefresh = true;;
+            this->askRefresh();
             break;
     }
 }
@@ -991,8 +983,6 @@ void UIInterface::stopApplication()
         delete this->m_NidiumCtx;
         this->m_NidiumCtx = NULL;
     }
-
-    m_PendingRefresh = false;
 
 #ifdef NIDIUM_WINDOW_RENDERER
     if (m_Renderer) {

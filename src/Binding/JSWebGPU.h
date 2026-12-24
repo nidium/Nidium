@@ -25,6 +25,9 @@ public:
         standard application. Main context only, once its window exists.
     */
     static bool RegisterObject(v8::Isolate *cx);
+
+    /* Before the isolate ends : what Dawn has not answered yet isn't for it anymore */
+    static void Shutdown();
 };
 
 } // namespace Binding

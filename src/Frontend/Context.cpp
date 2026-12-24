@@ -486,7 +486,14 @@ Context::Context(ape_global *net)
         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
 
     Binding::NidiumLocalContext *nlc = Binding::NidiumLocalContext::Get();
-    nlc->ptr = (void *)new LocalContext();
+
+    /*
+        One for the process : it has the context of Skia, and the surfaces of
+        the window, which outlive the application (it's loaded again), only
+        draw the textures of their own.
+    */
+    static LocalContext *local = new LocalContext();
+    nlc->ptr                   = local;
 
     /* What is loaded by its URL, kept for the next time */
     if (const char *cache = Interface::SystemInterface::GetInstance()->getCacheDirectory()) {
@@ -2763,7 +2770,14 @@ Context::~Context()
         CanvasHandler are released by the JS engine (unroot) and require
         this context to be available in their destructor.
     */
+#ifdef NIDIUM_WEBGPU
+    JSWebGPU::Shutdown();
+#endif
+    NodeMemory::Forget(v8::Isolate::GetCurrent());
     destroyJS();
+
+    /* The next application has its own */
+    Paragraph::ForgetTypefaces();
 
 #ifndef NIDIUM_METAL
     /* Without OpenGL (Metal) there is none */

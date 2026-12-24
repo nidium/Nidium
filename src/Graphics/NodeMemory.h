@@ -9,6 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <memory>
+
 #include "Binding/JSApi.h"
 
 namespace Nidium {
@@ -51,17 +53,34 @@ public:
         }
     }
 
+    /*
+        The isolate ends (the application is loaded again, another one has its own) : it's given back what it was told.
+        The nodes that go with it are only counted.
+    */
+    static void Forget(v8::Isolate *cx)
+    {
+        if (s_Reported != 0) {
+            s_Accounter->Decrease(cx, static_cast<size_t>(s_Reported));
+            s_Reported = 0;
+        }
+
+        s_Accounter.reset();
+    }
+
 private:
     static constexpr int64_t kMany = 1024 * 1024;
 
     static v8::ExternalMemoryAccounter *Accounter()
     {
-        /* Never deleted : what is left at the end of the process has not been given back */
-        static v8::ExternalMemoryAccounter *accounter = new v8::ExternalMemoryAccounter();
+        /* It belongs to an isolate */
+        if (!s_Accounter) {
+            s_Accounter = std::make_unique<v8::ExternalMemoryAccounter>();
+        }
 
-        return accounter;
+        return s_Accounter.get();
     }
 
+    static inline std::unique_ptr<v8::ExternalMemoryAccounter> s_Accounter;
     static inline int64_t s_Bytes    = 0;
     static inline int64_t s_Reported = 0;
 };

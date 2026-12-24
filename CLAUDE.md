@@ -69,7 +69,7 @@ cd tests/jsunittest
 ../../bin/nidium-server unittests.js --file File/File.js                  # a single suite
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 
-tests/dom/run.sh wpt|interact|display|styles|targets    # the DOM (see tests/dom/README.md)
+tests/dom/run.sh wpt|interact|display|styles|targets|reload    # the DOM (see tests/dom/README.md)
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
@@ -84,6 +84,7 @@ What to run after a change, beyond the suites of what changed:
 |---|---|
 | Bindings (`src/Binding`) | the tests with the debug V8 and its stress flags (`NIDIUM_V8_FLAGS`, `notes/bindings.md`) |
 | What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the two OpenGL builds (`build/gl`, and `-DNIDIUM_METAL=OFF`: `notes/skia.md`), and a run with `NIDIUM_VERIFY_REDRAW=1` |
+| Something static, or what lives with the window or the isolate | `tests/dom/run.sh reload` (also with `build/gl` and the debug V8) |
 | `src/AV` | its suites with the other output (`-DNIDIUM_AUDIO_BACKEND=portaudio`: `notes/av.md`) |
 | The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
 | The host of Stylo | `cargo test --release --locked --lib` in `tools/stylo-host`, then `run.sh styles` |

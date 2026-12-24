@@ -65,6 +65,7 @@ protected:
     /* A scroll of the wheel or of the trackpad, as AppKit gives it (an NSEvent) */
     void scrollWheelEvent(void *event);
     void hitRefresh() override;
+    void onNMLLoaded() override;
     void onDisplayChanged() override;
 
 private:

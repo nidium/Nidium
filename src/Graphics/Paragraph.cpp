@@ -33,7 +33,7 @@ namespace Nidium {
 namespace Graphics {
 
 // {{{ Fonts
-static sk_sp<TypefaceFontProvider> LoadedFonts()
+static sk_sp<TypefaceFontProvider> &LoadedFonts()
 {
     static sk_sp<TypefaceFontProvider> provider = sk_make_sp<TypefaceFontProvider>();
 
@@ -81,6 +81,18 @@ void Paragraph::RegisterTypeface(sk_sp<SkTypeface> typeface, const char *family)
     LoadedFonts()->registerTypeface(std::move(typeface), SkString(family));
     LoadedFamilies().insert(family);
     /* What was found (or not) for this name isn't true anymore */
+    Fonts()->clearCaches();
+}
+
+void Paragraph::ForgetTypefaces()
+{
+    if (LoadedFamilies().empty()) {
+        return;
+    }
+
+    LoadedFamilies().clear();
+    LoadedFonts() = sk_make_sp<TypefaceFontProvider>();
+    Fonts()->setAssetFontManager(LoadedFonts());
     Fonts()->clearCaches();
 }
 
