@@ -975,7 +975,7 @@ private:
     /* Its momentum made it bounce : the rest of it scrolls nothing */
     bool m_MomentumSpent   = false;
 
-    /* Where what it has is shown from : its position, and its bounce */
+    /* Where what it has is shown from : its position, and its bounce, on a pixel of the display */
     double shownScroll(bool vertical) const;
     void scrollByGesture(const Frontend::InputEvent *ev);
 
@@ -1038,7 +1038,7 @@ private:
     */
     uint64_t m_Placed = 0;
     float m_ChildrenLeft = 0, m_ChildrenTop = 0;
-    int m_ChildrenScrollLeft = 0, m_ChildrenScrollTop = 0;
+    float m_ChildrenScrollLeft = 0, m_ChildrenScrollTop = 0;
     bool m_Loaded;
     int m_Cursor;
     bool m_NeedPaint = true;

@@ -2203,7 +2203,7 @@ window.addEventListener("load", async () => {
                     await draw();
                 }
 
-                /* (the last half of a point isn't seen) */
+                /* (what is left of it isn't seen) */
                 await sleep(100);
                 await draw();
             };
@@ -2298,6 +2298,16 @@ window.addEventListener("load", async () => {
             window.scrollWheel(50, 25, 0, -20);
             await draw();
             check("a wheel doesn't bounce", past(content), 0);
+
+            /* Drawn on each pixel of the display, not on each point */
+            inner.scrollTop = 0;
+            await draw();
+            window.scrollWheel(50, 25, 0, 10.5);
+            await draw();
+            check("half a point is drawn too", `${-place(content).atop} ${inner.scrollTop}`,
+                  window.devicePixelRatio >= 2 ? "10.5 10.5" : "11 11");
+            inner.scrollTop = 0;
+            await draw();
 
             /* No frame once it's back, nor while the fingers don't move, but the ones of the timers here (once the bars are gone) */
             await sleep(1500);

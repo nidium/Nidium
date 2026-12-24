@@ -3970,3 +3970,58 @@ Tests.registerAsync("Canvas scrolled past its end", async function(next) {
 
     next();
 }, 10000);
+
+// Scrolled by half a point, what is drawn moves by one pixel of a display that has two for a point, and stays sharp
+Tests.registerAsync("Canvas scrolled by half a point", async function(next) {
+    var box = new Canvas(100, 100), content = new Canvas(100, 400), ctx = content.getContext("2d");
+
+    box.position = "absolute";
+    box.left = box.top = 0;
+    box.overflow = false;
+    box.scrollableY = true;
+    ctx.fillStyle = "#0000ff";
+    ctx.fillRect(0, 0, 100, 50);
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 50, 100, 350);
+    box.add(content);
+    document.canvas.add(box);
+
+    // The first line of pixels that is red, and how many are neither red nor blue
+    var edge = async function() {
+        for (var i = 0; i < 4; i++) {
+            await new Promise(function(done) { requestAnimationFrame(done); });
+        }
+
+        var screen = document.getScreenData(), ratio = screen.width / window.innerWidth, first = -1, mixed = 0;
+
+        for (var y = 0; y < 100 * ratio; y++) {
+            var at = (y * screen.width + Math.round(50 * ratio)) * 4;
+            var red = screen.data[at], blue = screen.data[at + 2];
+
+            if (red > 200 && blue < 100 && first < 0) {
+                first = y;
+            } else if (!(red > 200 && blue < 100) && !(blue > 200 && red < 100)) {
+                mixed++;
+            }
+        }
+
+        return { first: first, mixed: mixed, ratio: ratio };
+    };
+
+    try {
+        var before = await edge();
+
+        for (var top of [10, 10.5, 11, 11.2]) {
+            box.scrollTop = top;
+
+            var now = await edge();
+
+            Assert.equal(before.first - now.first, Math.round(top * now.ratio), "scrolled by " + top);
+            Assert.equal(now.mixed, 0, "sharp at " + top);
+        }
+    } finally {
+        box.removeFromParent();
+    }
+
+    next();
+}, 5000);

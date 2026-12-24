@@ -322,7 +322,8 @@ AppKit and UIKit only bounce in their own scroll views: nidium does it, from the
 fingers through `Interface/TouchScroll`), never for the notches of a wheel.
 
 - `scrollTop` and `scrollLeft` never go past their limits: the bounce is a distance of its own (`m_Bounce`), added where
-  the children are placed (`shownScroll()`). So `scroll` events, anchors, `holdEnds()` and the bars know nothing of it,
+  the children are placed (`shownScroll()`, rounded to a pixel of the display: half a point with a ratio of 2; it was an integer until
+  2026-12-24, so scrolling moved by two pixels at a time). So `scroll` events, anchors, `holdEnds()` and the bars know nothing of it,
   and `getScreenData()` or `place()` see it, as they see a transform.
 - While the fingers pull, `f(x) = (1 - 1 / (0.55 x / size + 1)) * size`, the resistance of the scroll views of iOS:
   never more than the size of the canvas. What was pulled is given back before the content scrolls the other way. A

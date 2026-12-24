@@ -1089,7 +1089,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 }
             }
 
-            int offsetLeft = 0, offsetTop = 0;
+            float offsetLeft = 0, offsetTop = 0;
             if (cur->m_CoordPosition != COORD_FIXED) {
                 offsetLeft = m_ChildrenScrollLeft;
                 offsetTop  = m_ChildrenScrollTop;

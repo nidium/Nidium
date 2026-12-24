@@ -12,6 +12,7 @@
 #include "Frontend/Context.h"
 #include "Frontend/InputHandler.h"
 #include "Graphics/CanvasHandler.h"
+#include "Interface/SystemInterface.h"
 
 using Nidium::Frontend::InputEvent;
 
@@ -21,7 +22,7 @@ namespace Graphics {
 /* What it follows of the fingers at first, as the scroll views of iOS. It never goes further than the size of what is seen. */
 static constexpr double kFollows = 0.55;
 /* The spring has no oscillation : its frequency (a second), and when it's over (points, points a second) */
-static constexpr double kSpring = 12, kNear = 0.5, kSlow = 10;
+static constexpr double kSpring = 12, kNear = 0.25, kSlow = 5;
 /* The fastest it starts at : it goes about 0.03 times that far */
 static constexpr double kFastest = 4000;
 /* The time between two events of a momentum, when what is measured can't be (ms) : several can come at once */
@@ -105,9 +106,15 @@ bool CanvasHandler::bounces(bool vertical) const
 
 double CanvasHandler::shownScroll(bool vertical) const
 {
-    const double position = vertical ? m_Content.scrollTop : m_Content.scrollLeft;
+    const double ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+    double position    = vertical ? m_Content.scrollTop : m_Content.scrollLeft;
 
-    return m_Bounce && m_Bounce->isVertical() == vertical ? position + std::round(m_Bounce->shown()) : position;
+    if (m_Bounce && m_Bounce->isVertical() == vertical) {
+        position += m_Bounce->shown();
+    }
+
+    /* (a script can put it anywhere) */
+    return std::round(position * ratio) / ratio;
 }
 
 double CanvasHandler::getBounce(bool vertical) const
