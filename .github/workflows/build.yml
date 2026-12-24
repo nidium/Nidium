@@ -394,10 +394,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # Names without the version : releases/latest/download/<name>, the links of
-          # www.nidium.org/downloads, is always the last release
-          mv Nidium_*.dmg Nidium-macos-arm64.dmg
-          mv Nidium_*.run Nidium-linux-x86_64.run
+          # www.nidium.org/downloads/macos and /linux redirect to these names, for the last
+          # release (web/worker/index.js of the website)
+          version=${GITHUB_REF_NAME#v}
+          mv Nidium_*.dmg "Nidium-$version-macos-arm64.dmg"
+          mv Nidium_*.run "Nidium-$version-linux-x86_64.run"
           sha256sum Nidium-* > SHA256SUMS
           cat SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then

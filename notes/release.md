@@ -34,10 +34,10 @@ the version, commits and tags (`1.2.3-rc.1`: a prerelease of 1.2.3), and pushes 
 master v1.2.3` starts the CI, which checks the tag (`tools/release.py --check`), builds, signs and
 notarizes, and drafts a release on GitHub with the packages and their `SHA256SUMS`, to publish by hand.
 
-The packages of a release have names without the version (`Nidium-macos-arm64.dmg`, `Nidium-linux-x86_64.run`): GitHub
-redirects `releases/latest/download/<name>` to the last release that is published (neither a draft nor a prerelease), which is
-what www.nidium.org/downloads and the documentation link to. Nothing has to be deployed for a new release; renaming a
-package breaks these links.
+The packages of a release are `Nidium-1.2.3-macos-arm64.dmg` and `Nidium-1.2.3-linux-x86_64.run`. What links to them (the page
+of the downloads, the documentation) uses `www.nidium.org/downloads/macos` and `/linux`: the Worker of the website
+(`web/worker/index.js` there) asks GitHub which release is the last one that is published (neither a draft nor a prerelease),
+and redirects to its file. Nothing has to be deployed for a new release; renaming a package breaks these links.
 
 ## Size of the executables
 
