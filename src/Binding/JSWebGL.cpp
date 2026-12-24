@@ -285,7 +285,7 @@ void WebGLVertexArrayState::trace(JSTracer *trc)
 }
 
 JSWebGLUniformLocation::JSWebGLUniformLocation(JSWebGLProgram *program, GLint location, const std::string &name)
-    : m_Program(program->jsObject()), m_Links(program->m_Links), m_Location(location), m_Name(name)
+    : m_Links(program->m_Links), m_Location(location), m_Name(name)
 {
 }
 
@@ -2445,7 +2445,15 @@ v8::Local<v8::Object> WebGLContext::getUniformLocation(v8::Isolate *cx, JSWebGLP
         return {};
     }
 
-    return JSWebGLUniformLocation::CreateObject(cx, new JSWebGLUniformLocation(program, location, chars.ptr()));
+    JSWebGLUniformLocation *native = new JSWebGLUniformLocation(program, location, chars.ptr());
+    v8::Local<v8::Object> object   = JSWebGLUniformLocation::CreateObject(cx, native);
+
+    if (!object.IsEmpty()) {
+        /* Once it's traced */
+        native->m_Program = program->jsObject();
+    }
+
+    return object;
 }
 
 /* The type of the uniform a location was asked for by its name : "light", "lights[2]", "lights[2].color" */
@@ -3871,7 +3879,14 @@ v8::Local<v8::Object> WebGLContext::getExtension(v8::Isolate *cx, v8::Local<v8::
         }
 
         v8::Local<v8::Object> self = this->getJSInstance();
-        v8::Local<v8::Object> object = JSWebGLExtension::CreateObject(cx, new JSWebGLExtension(this, self, i));
+        JSWebGLExtension *native     = new JSWebGLExtension(this, i);
+        v8::Local<v8::Object> object = JSWebGLExtension::CreateObject(cx, native);
+
+        if (!object.IsEmpty()) {
+            /* Once it's traced */
+            native->m_ContextObject = self;
+        }
+
         v8::Local<v8::String> tag = JSUtils::NewString(cx, extensions[i].name);
 
         if (object.IsEmpty() || tag.IsEmpty() || !DefineConstants(cx, object, extensions[i].constants)

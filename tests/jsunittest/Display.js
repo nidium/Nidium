@@ -1013,4 +1013,15 @@ test("where a node is, at once", async ({ page }) => {
     Assert.equal(next.getOffset(), null, "removed: no offset");
 });
 
+
+/* With --gc-interval=61 : a collection while a tree is made. Each canvas has a property of its own, or nothing is allocated then */
+test("the root of a tree that was just made", async () => {
+    for (let i = 0; i < 300; i++) {
+        const canvas = new Canvas(10, 10);
+
+        canvas[`own${i}`] = i;
+        Assert.equal(new DisplayTree(canvas).root instanceof DisplayNode, true, `tree ${i}`);
+    }
+}, 60000);
+
 })();

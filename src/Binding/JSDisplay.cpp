@@ -1364,19 +1364,20 @@ JSDisplayTree *JSDisplayTree::Constructor(v8::Isolate *cx, JSCallArgs &args, v8:
         return nullptr;
     }
 
-    JSDisplayTree *self = new JSDisplayTree();
-
-    self->m_Root   = rootObj;
-    self->m_Canvas = canvasObj;
-    self->m_Tree   = std::make_unique<DisplayTree>(host, &root->m_Node, Frontend::Context::GetObject<Frontend::Context>(cx));
-    /* The root keeps the tree, and so does the canvas : it shows what the tree makes */
-    root->m_Tree = obj;
-
     v8::Local<v8::Value> tree = obj;
 
     if (!JSUtils::DefineProperty(cx, canvasObj, "displayTree", tree, JSPROP_READONLY | JSPROP_PERMANENT)) {
         return nullptr;
     }
+
+    JSDisplayTree *self = new JSDisplayTree();
+
+    self->m_Tree = std::make_unique<DisplayTree>(host, &root->m_Node, Frontend::Context::GetObject<Frontend::Context>(cx));
+    /* The root keeps the tree, and so does the canvas : it shows what the tree makes */
+    root->m_Tree = obj;
+    /* Last : nothing traces them until |self| has its cell, a collection before that would take them */
+    self->m_Root   = rootObj;
+    self->m_Canvas = canvasObj;
 
     return self;
 }

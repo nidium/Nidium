@@ -67,9 +67,9 @@ if [ "$what" = all ] || [ "$what" = targets ]; then
     done
 fi
 
-# What is displayed : every check has to pass
+# What is displayed : every check has to pass (about a minute with the debug V8 that collects all the time)
 if [ "$what" = all ] || [ "$what" = display ]; then
-    out=$(run 60 display/index.nml | grep -a -E '^DISPLAY|FAIL')
+    out=$(run 150 display/index.nml | grep -a -E '^DISPLAY|FAIL')
     echo "${out:-DISPLAY did not report}"
     echo "$out" | grep -a '^DISPLAY' | awk '{ split($2, n, "/"); exit !(n[1] > 0 && n[1] == n[2]) }' || status=1
 fi

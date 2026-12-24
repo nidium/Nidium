@@ -161,6 +161,10 @@ aren't written to be read by another thread.
 - **What C++ keeps of JS**: a native object never keeps a `v8::Local`. A `JSHeap<T>` (a `TracedReference`) that it
   visits in `jsTrace()` (`x.trace(trc)`), or a `JSPersistent<T>` (a `Global`: a root). Nothing to do when an object
   moves. The address of a JS object is never a key (`GetIdentityHash()`, or a handle).
+- **A `JSHeap` is set once its object has its cell**, or with nothing allocated in between: `CreateObject(cx, native)` first, then
+  `native->m_X = object`; in a `Constructor()`, last. Until then nothing traces it, and a full collection frees it (reading it is then a crash:
+  `DisplayTree.root`, one start in a few with `--gc-interval=2000`, until 2026-12-24. The first object of its kind is what
+  allocates in the old generation, a loop that makes the same one again never showed it).
 - A native object that keeps the JS object of another one alive (a node of a tree and its parent) can't trace
   `m_Instance`, which is weak: a class that says so (`kTracedByOthers`) keeps a `JSHeap` of its own object,
   which its cell traces, and the others call `native->traceInstance(trc)` (`JSDisplayNode`). A canvas has

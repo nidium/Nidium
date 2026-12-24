@@ -357,8 +357,8 @@ NIDIUM_WEBGL_PLAIN_CLASS(WebGLShaderPrecisionFormat)
 class JSWebGLExtension : public ClassMapper<JSWebGLExtension>
 {
 public:
-    JSWebGLExtension(WebGLContext *context, v8::Local<v8::Object> contextObject, int index)
-        : m_Context(context), m_ContextObject(contextObject), m_Index(index)
+    JSWebGLExtension(WebGLContext *context, int index)
+        : m_Context(context), m_Index(index)
     {
     }
 
