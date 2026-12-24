@@ -101,4 +101,7 @@ application, how it's signed and run: "iOS" in [platforms.md](platforms.md).
   [bindings.md](bindings.md)). It needs the `llvm-ar` of an LLVM, and the tools it runs on the Mac (`mksnapshot`,
   `torque`) are linked by the linker of Xcode.
 - `NIDIUM_EMBED` packs `src/Embed` with `tools/dir2nvfs.py`, which builds nothing.
+- The iOS part of `src/CMakeLists.txt` returns before the end of the file: a source added to the executable after it isn't
+  in the one of iOS. `SkXMLParser.cpp` was missed so: no iOS build linked from the SVG (2026-12-20) to 2026-12-24. The CI doesn't
+  build iOS.
 

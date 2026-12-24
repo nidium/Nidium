@@ -455,7 +455,9 @@ if(NIDIUM_IOS)
         Interface/ios/NidiumView.mm
         Interface/ios/UIKitUIInterface.mm
         Interface/ios/System.mm
-        Frontend/app/ios/main.mm)
+        Frontend/app/ios/main.mm
+        # (as in the executable of the other systems, below)
+        Graphics/SkXMLParser.cpp)
     add_executable(nidium MACOSX_BUNDLE ${app_sources})
     target_include_directories(nidium PRIVATE Interface/ios)
 
