@@ -1,70 +1,79 @@
-<p align="center"><img src="https://github.com/nidium/Nidium/raw/master/resources/icons/nidium.iconset/nidium_128x128.png" /><br /><strong>nidium</strong><br /><a href="https://travis-ci.org/nidium/Nidium"><img src="https://travis-ci.org/nidium/Nidium.svg?branch=master" /></a><p>
+<p align="center">
+  <img src="https://github.com/nidium/Nidium/raw/master/resources/icons/nidium.iconset/nidium_128x128.png" alt="" /><br />
+  <strong>nidium</strong><br />
+  The rendering engine for modern applications
+</p>
+<p align="center">
+  <a href="https://github.com/nidium/Nidium/actions/workflows/build.yml"><img src="https://github.com/nidium/Nidium/actions/workflows/build.yml/badge.svg?branch=master" alt="Build" /></a>
+  <a href="https://github.com/nidium/Nidium/releases/latest"><img src="https://img.shields.io/github/v/release/nidium/Nidium" alt="Latest release" /></a>
+</p>
+<p align="center">
+  <a href="https://www.nidium.org/downloads">Download</a> ·
+  <a href="https://www.nidium.org/docs">Documentation</a> ·
+  <a href="https://discord.gg/PvyCdnqWya">Discord</a>
+</p>
 
 ## Introduction
 
-nidium is an ongoing effort for a general purpose rendering engine to create apps and games that run on both desktop and mobile. The same core also builds **nidium-server**, a headless runtime for scripts, which isn't released for now.
+nidium runs applications written in JavaScript, without a browser. It has its own GPU rendering engine, its own DOM and its own network library, with CSS, layout, audio and video built in.
 
-nidium helps you create graphical software with Javascript. It's **not** a NodeJS, QT, Chromium, or WebKit derivative. It has been designed from scratch and has a small codebase written in C++.
+It's **not** a derivative of Chromium, WebKit, Electron or Node.js. It was designed from scratch, in C++, on top of libraries such as [Skia](https://skia.org) (2D graphics) and [V8](https://v8.dev) (JavaScript).
 
-It leverages the combination of **Skia** Graphics and the **V8** JavaScript engine, both from Google, together with many more awesome libraries.
+You write applications as you would for the web, with React, Vue, Solid, Svelte or a similar framework, or you draw on canvases directly:
 
-It supports various common and well known APIs such as:
+* **Interfaces**: a DOM with CSS, made for frameworks
+* **Graphics**: Canvas 2D, WebGL, WebGPU (macOS), and your own shaders on a 2D canvas. Libraries such as three.js run unmodified
+* **Animations**: CSS transitions and `@keyframes`, `element.animate()`, and blocks that animate any value
+* **Audio and video**: playback, and an audio graph whose nodes can run JavaScript on the audio thread
+* **Network**: `fetch()`, HTTP, WebSocket, TCP and UDP sockets, clients and servers
+* **System**: files, threads, a key/value database, native modules and calls to C libraries
+* **Modern JavaScript**: ES modules, npm packages, and Vite with hot reload
 
-* **WebGL**
-* **Canvas 2D Context**
-* **WebSocket** (client & server)
-* **ES modules** (`import`, npm packages)
+## Get started
 
-And some other non standard:
+[Download nidium](https://www.nidium.org/downloads) for macOS (Apple silicon) or Linux (x86_64), then write [your first application](https://www.nidium.org/docs/guide/getting-started/first-application).
 
-* **UDP/TCP Socket** (client & server)
-* **HTTP** (client & server)
-* **File access**
-* **Threading**
-* **Threaded Audio**
-* **Videos**
-* **Fragment shader on 2D canvas**
-* **Local Key/Value database**
+To use an existing framework, see [Building with Vite](https://www.nidium.org/docs/guide/getting-started/vite). nidium can also turn your application into a [macOS application](https://www.nidium.org/docs/guide/getting-started/macos), signed and notarized, or an [iOS application](https://www.nidium.org/docs/guide/getting-started/ios).
 
-It can seamlessly run various JavaScript libraries like Three.JS, PixiJS, Phaser (and probably a lot more without much modification).
+## What problems does nidium solve?
 
-## What problem(s) is nidium trying to solve
+To put it simply, nidium aims to expose something close to web technology, but in an easily hackable environment.
 
-To put it simply, nidium aims to expose something close to web technology but in an easily hackable environment.
+We're not trying to copy the web. Think of it as a sandbox where you can quickly prototype new things, without depending on Blink or WebKit (as Electron does, for example). This lets us add all sorts of optimizations and non-standard features. And nidium is a single executable, with its dependencies built in: about 72 MB on macOS (26 MB compressed).
 
-We're not trying to copy the Web. Think of it as a sandbox where you can quickly prototype new things, without any dependency to blink/webkit (e.g. like Electron does). This allows us to add various optimizations and non standard things. Moreover, nidium is one executable, statically linked with all of its dependencies: about 67 MB on macOS (25 MB compressed).
-
-Also, nidium aims to target a large spectrum of devices and our short term goal is to run it on low-power devices (mobile, rpi, ...)
-
+nidium also aims to run on a wide range of devices, and our short-term goal is low-power ones: phones, the Raspberry Pi...
 
 ## Work in progress
 
-nidium is still a **work in progress** and several key features are missing:
+nidium's features still change, and it isn't ready for production yet. macOS on Apple silicon is the main platform.
 
-* App distribution (create actual app out of nidium)
-* Microsoft Windows support
-* Good documentation
+| | |
+|---|---|
+| macOS (Apple silicon) | Everything |
+| Linux (x86_64) | No WebGPU, WebGL 1 only |
+| Linux (arm64) | The same, but there is no download yet: build it from the sources |
+| iOS | Runs, built from the sources |
+| Android, Windows | Not supported yet |
 
-## Layout engine
+## Composition and layout
 
-nidium ships with its own layout engine. That is, every element has its own memory buffer (retained mode), pretty similar to HTML elements.
+nidium has its own composition and layout engine, and uses [Yoga](https://www.yogalayout.dev), the flexbox engine of React Native, to compute flexboxes.
 
-The layout engine allows several "layout" operations to be made on each element (relative position, opacity, drag'n'drop, margin, scrolling, overflow, and so on).
-
-On top of it, an NML file gets a standard DOM with CSS, enough to run [Vue.js](https://github.com/vuejs/vue), [React](https://github.com/facebook/react) and similar frameworks (Preact, Solid, Svelte) unmodified. Applications written for Vite (TypeScript, JSX, Vue single file components) are built for nidium by `tools/vite-plugin-nidium`. See the [guides](docs/README.md).
+* **Layout**: Yoga gives each element its position and its size. nidium adds what flexbox doesn't do: text and the elements inside it, scrolling, and long lists, where only the rows near the screen are laid out.
+* **Composition**: elements form a tree that nidium keeps from one frame to the next (retained mode), as a browser does. nidium handles their order, clipping, opacity, transforms and animations. A frame is only drawn when something changed and, with Metal and Vulkan, only where it changed.
 
 ## Network and event loop
 
-nidium uses its own high-performance library ([libapenetwork](https://github.com/nidium/libapenetwork)) which handles all the networking operations in a non-blocking, async way.
+nidium uses its own library, [libapenetwork](https://github.com/nidium/libapenetwork), for its event loop and for all its network operations, which never block.
 
 ## Building nidium
 
 nidium is built with [CMake](https://cmake.org). `src/libapenetwork` is a git submodule, clone with `--recursive`.
 
-On macOS (Apple Silicon) you need Xcode, CMake 3.25 or later, Ninja, Python 3, git and Rust (and LLVM, for iOS):
+On macOS (Apple Silicon) you need Xcode, CMake 3.25 or later, Ninja, Python 3, git and Rust ([iOS](docs/guide/getting-started/ios.md) needs more):
 
 ```
-$ brew install cmake ninja rust llvm
+$ brew install cmake ninja rust
 $ git clone --recursive https://github.com/nidium/Nidium.git
 $ cd Nidium
 $ cmake --preset release
@@ -99,7 +108,7 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 | `NIDIUM_EMBED` | `OFF` (`ON` on iOS) | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |
 | `NIDIUM_GL_DEBUG` | `ON` in debug | Check the errors of OpenGL after each call |
 | `NIDIUM_SERVER_NO_FORK` | `OFF` | Run the JS in the main process of the server, to debug it |
-| `NIDIUM_ASAN` | `OFF` | Address sanitizer |
+| `NIDIUM_SANITIZE` | | `address` or `thread`: build with this sanitizer |
 | `NIDIUM_UNIT_TESTS` | `OFF` | Build the C++ unit tests (`libnidiumcore-unittests`, `network-unittests`) |
 | `NIDIUM_DEPS_DIR` | `build/deps` | Where the dependencies are downloaded and built |
 
@@ -110,21 +119,14 @@ Linux is built with clang, and was checked on Ubuntu 22.04 and 26.04 (arm64 and 
 
 ## Documentation
 
-The documentation is on [www.nidium.org](https://www.nidium.org/docs). It's in this repository, as markdown: the [guides](docs/README.md) and the [API reference](docs/api), which `tools/check_docs.py` compares with the engine.
+The documentation is on [www.nidium.org](https://www.nidium.org/docs). Its sources are in this repository, as markdown: the [guides](docs/README.md) and the [API reference](docs/api).
 
-`nidium.com` doesn't belong to the project anymore: don't download anything from it.
+nidium.com doesn't belong to the project anymore: don't download anything from it.
 
-## Videos - nidium in action
+## Bugs, questions and contributions
 
-- [http://p.nf/nidium-vids/](http://p.nf/nidium-vids/)
-
-## Bug reports and Collaboration
-
-Feel free to report any bug or issue [to us](https://github.com/nidium/Nidium/issues).
-
-If you feel that something is not clear, that could be an issue worth reporting and solving.
+Report a bug, or something that isn't clear, in the [issues](https://github.com/nidium/Nidium/issues). To ask a question or show what you're building, come to [Discord](https://discord.gg/PvyCdnqWya). To change nidium itself, start with [Contributing](docs/guide/misc/contributing.md).
 
 ## License
 
-Copyright 2017 Nidium Inc. All rights reserved.
-Use of this source code is governed by a MIT license that can be found in the LICENSE file.
+nidium is released under the MIT license, and includes third-party libraries that have their own: see [LICENSE](LICENSE).

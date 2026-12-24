@@ -76,7 +76,7 @@ Browsers use some of these libraries too. nidium takes them on their own, with n
 | 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: Chrome's implementations. three.js runs unmodified, with its WebGPU renderer |
 | Interfaces | nidium's own DOM, which runs React, Vue and similar frameworks unmodified |
 | CSS | Stylo, Firefox's style engine |
-| Layout | Yoga, the flexbox engine of React Native |
+| Layout and composition | nidium's own, with Yoga (the flexbox engine of React Native) to compute flexboxes |
 | Text | paragraphs shaped by HarfBuzz: any script, any direction, emojis |
 | Audio and video | FFmpeg to decode, Cubeb (Firefox's audio library) for the sound output, and an audio graph whose nodes can be written in JavaScript |
 | Network and event loop | [libapenetwork](https://github.com/nidium/libapenetwork), our own library: HTTP, WebSocket and raw sockets, clients and servers, with TLS |
