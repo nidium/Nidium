@@ -85,8 +85,18 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     `font-style`, `color`, `line-height`, `letter-spacing`, `word-spacing`, `text-align` (`justify` too),
     `direction`, `white-space`, `text-transform`, `text-decoration-*` (but the thickness), `text-shadow`,
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),
-    `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow) and `line-clamp`.
-    `<br>` is a line feed. Not done: `text-indent`, `word-break`, `hyphens`, tabs, floats, `::first-line`.
+    `text-overflow: ellipsis` (with `white-space: nowrap` and a hidden overflow), `line-clamp`, `overflow-wrap` and
+    `word-break` (`break-all`, `break-word`).
+    `<br>` is a line feed. Not done: `text-indent`, `hyphens`, tabs, floats, `::first-line`.
+  - Text goes out of its box (2026-12-24): a long word, a line that isn't broken, letters higher than their line, a
+    shadow. After each layout the canvas asks its paragraph how far (`CanvasHandler::placeText()`,
+    `Paragraph::spill()`) and takes it as its `coating`, the same on the four sides; what goes out on the right and under
+    also counts in what there is to scroll. How high the letters are comes from the metrics of the font, not from the glyphs
+    (`Paragraph::Around()`): with a `line-height` of `normal`, a glyph higher than its font says is still cut. A box that
+    hides its overflow clips its text at its borders (`BoxContext::paint()`).
+  - In a row, an item that only has text gets the longest word as its minimal width (`DisplayTree::keepWords()`: the
+    `min-width: auto` of CSS), or two words would be drawn one over the other. An item that has boxes doesn't: it would
+    need a layout of what it has, for each item, before the one of the row.
 - Who paints: nidium (a `BoxContext` with the `BoxStyle` of the `DisplayStyle`, made by `ComputedDisplayStyle.cpp`),
   for every box and every run. An `<img>` gives its image to the node (`Display.showImage()`), and an `<svg>` the
   image made of its markup (`showVector()`, once per frame whatever changed in it; the image before stays until the

@@ -1,6 +1,6 @@
 # Skia: Metal, Vulkan, OpenGL, text
 
-The sources are the `chrome/m159` branch with one patch (`patch/skia_tokenizer.patch`, see the text below). Include its
+The sources are the `chrome/m159` branch with three patches (`patch/skia_*.patch`, see the text below). Include its
 headers from its root (`"include/core/SkCanvas.h"`).
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
@@ -174,6 +174,13 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   `document.loadFont()` first, by their name, then the ones of the system, which also give the characters a font
   doesn't have. A style that names no family gets "Helvetica Neue" on macOS: CoreText knows no "sans-serif", and
   without a default each character would get the font the system finds for it alone.
+- `patch/skia_emoji.patch`: on macOS and iOS (no ICU) Skia took whole blocks for emoji (U+2600 to U+27BF...), and only
+  asked Apple Color Emoji for what the font lacks among them: ★ ☆ ✓ were boxes. The two tables are now the ones of
+  Unicode 17 (`\p{Emoji}`, `\p{Emoji_Component}`, printed by a script of a few lines for node), as with ICU on Linux.
+- `patch/skia_word_breaking.patch`: what is done with a word longer than its line, `ParagraphStyle::setWordBreaking()`.
+  Skia fills the line and breaks it anywhere (`kFill`, which a line that may end with an ellipsis still does);
+  the display tree asks for what CSS says (`kOverflow`, `kBreakWord`, `kBreakAll`), a `Paragraph` of JS has
+  `kBreakWord`, and `wrap: false` is `kNone`. In a text from right to left, a line that is too long goes out on the left.
 - On Linux they come from the ICU of the system (`SkUnicodes::ICU`), which `cmake/skia/SkUnicode_icu_runtime_linux.cpp`
   loads when the first paragraph is made (`libicuuc.so`, or the library of a version, and the symbols with
   their suffix). The headers are the ones that come with V8, for the types only. Nothing is linked to the system's, so the two never mix.

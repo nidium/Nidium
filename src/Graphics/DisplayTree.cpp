@@ -84,6 +84,8 @@ void DisplayStyle::shareText(const DisplayStyle &other)
     align     = other.align;
     rtl       = other.rtl;
     wrap      = other.wrap;
+    words      = other.words;
+    keepsWords = other.keepsWords;
     maxLines  = other.maxLines;
     collapse  = other.collapse;
     newlines  = other.newlines;
@@ -357,6 +359,8 @@ struct DisplayRun : DisplayItem
     std::shared_ptr<const TextStyle> m_Base;
     TextAlign m_Align       = TextAlign::kLeft;
     bool m_Rtl = false, m_Wrap = true;
+    WordBreaking m_Words = WordBreaking::kOverflow;
+    bool m_KeepsWords    = true;
     uint32_t m_MaxLines = 0;
 
     std::vector<Span> m_Spans;
@@ -2478,6 +2482,7 @@ void DisplayTree::syncChildren(DisplayNode *box)
         if (own->m_Changed) {
             own->m_Changed = false;
             canvas->setMeasure(own->m_Paragraph);
+            this->keepOwnWords(box);
             Paints(box);
         }
 
@@ -2815,9 +2820,12 @@ void DisplayTree::endRun(DisplayPen &pen)
 
         DisplayRun *run = owner->m_Runs[index].get();
         std::shared_ptr<const TextStyle> base = style.textStyle(style.lines, false);
-        const bool same = run->m_HasOps && DisplayOp::SameStyle(run->m_Base, base) && run->m_Align == style.align
-                                && run->m_Rtl == style.rtl && run->m_Wrap == style.wrap
-                                && run->m_MaxLines == style.maxLines && run->m_Ops == ops;
+        const bool same
+            = run->m_HasOps && DisplayOp::SameStyle(run->m_Base, base)
+              && run->m_Align == style.align && run->m_Rtl == style.rtl
+              && run->m_Wrap == style.wrap && run->m_Words == style.words
+              && run->m_KeepsWords == style.keepsWords
+              && run->m_MaxLines == style.maxLines && run->m_Ops == ops;
 
         if (same) {
             run->setParts(std::move(pen.spans), std::move(run->m_Atoms));
@@ -2829,6 +2837,8 @@ void DisplayTree::endRun(DisplayPen &pen)
             run->m_Align    = style.align;
             run->m_Rtl      = style.rtl;
             run->m_Wrap     = style.wrap;
+            run->m_Words      = style.words;
+            run->m_KeepsWords = style.keepsWords;
             run->m_MaxLines = style.maxLines;
             run->m_Changed  = true;
             this->build(run);
@@ -2861,6 +2871,7 @@ void DisplayTree::build(DisplayRun *run)
     style.setApplyRoundingHack(false);
     style.setReplaceTabCharacters(true);
     style.setTextAlign(run->m_Align);
+    style.setWordBreaking(run->m_Words);
 
     if (run->m_Rtl) {
         style.setTextDirection(TextDirection::kRtl);
@@ -2872,6 +2883,8 @@ void DisplayTree::build(DisplayRun *run)
     }
 
     Paragraph *paragraph = run->m_Paragraph.get();
+
+    float around = Paragraph::Around(*run->m_Base);
 
     paragraph->begin(style, run->m_Wrap);
     paragraph->pushStyle(*run->m_Base);
@@ -2885,6 +2898,7 @@ void DisplayTree::build(DisplayRun *run)
                 break;
             case DisplayOp::kPush:
                 paragraph->pushStyle(*op.style);
+                around = std::max(around, Paragraph::Around(*op.style));
                 break;
             case DisplayOp::kPop:
                 paragraph->pop();
@@ -2899,8 +2913,68 @@ void DisplayTree::build(DisplayRun *run)
         }
     }
 
+    /* What is left out of a text that has an ellipsis isn't kept */
+    paragraph->setSpills(around, run->m_MaxLines == 0
+                                     && (run->m_KeepsWords || !run->m_Wrap));
     run->m_Revision = -1;
     m_Built++;
+}
+
+/*
+    The automatic minimal width of CSS, for a text in a row : an item isn't narrower than its longest word, which
+    would be drawn over the next one. |run| is the item, or the text of |box|, which is.
+    An item that has boxes gets as narrow as it's asked : what they need isn't known before the layout.
+*/
+void DisplayTree::keepWords(DisplayRun *run, DisplayNode *box)
+{
+    CanvasHandler *canvas = box ? box->m_Canvas : run->m_Canvas;
+    YGNodeRef node        = canvas->getYogaNode();
+    float least           = run->m_Paragraph->minContent();
+
+    if (box) {
+        const YGValue width = YGNodeStyleGetWidth(node),
+                      most  = YGNodeStyleGetMaxWidth(node);
+
+        if (!box->m_AsWords
+            && YGNodeStyleGetMinWidth(node).unit != YGUnitUndefined) {
+            return;
+        }
+
+        if (YGNodeStyleGetOverflow(node) != YGOverflowVisible
+            || width.unit == YGUnitPercent) {
+            least = 0;
+        }
+
+        if (YGNodeStyleGetBoxSizing(node) == YGBoxSizingBorderBox
+            && least > 0) {
+            for (YGEdge side : { YGEdgeLeft, YGEdgeRight }) {
+                const YGValue padding = YGNodeStyleGetPadding(node, side);
+                const float border    = YGNodeStyleGetBorder(node, side);
+
+                least += (padding.unit == YGUnitPoint ? padding.value : 0)
+                         + (std::isnan(border) ? 0 : border);
+            }
+        }
+
+        least
+            = width.unit == YGUnitPoint ? std::min(least, width.value) : least;
+        least = most.unit == YGUnitPoint ? std::min(least, most.value) : least;
+
+        box->m_AsWords = least > 0;
+    }
+
+    YGNodeStyleSetMinWidth(node, least > 0 ? least : YGUndefined);
+}
+
+/* The same for the text of |box|, if it has one and is in a row */
+void DisplayTree::keepOwnWords(DisplayNode *box)
+{
+    const DisplayNode *parent = box->m_LayoutParent;
+
+    if (box->m_Own && box->m_Canvas && box->m_ItemOf == DisplayStyle::kInFlex
+        && parent && parent->m_Style && parent->m_Style->row) {
+        this->keepWords(box->m_Own, box);
+    }
 }
 
 /* The layout of what the tree makes of a run : the canvas of its text, and the one that has it with its atoms */
@@ -2945,10 +3019,16 @@ void DisplayTree::settle(DisplayRun *run, int shrink)
     if (run->m_Shrink != shrink) {
         run->m_Shrink = shrink;
         run->m_Canvas->setLayoutFrom(RunLayout(run->m_Canvas != leaf, shrink));
+        run->m_Changed = true;
     }
 
     if (run->m_Changed) {
         run->m_Changed = false;
+
+        if (shrink) {
+            this->keepWords(run, nullptr);
+        }
+
         leaf->setMeasure(run->m_Paragraph);
         leaf->invalidate();
     }
@@ -2984,6 +3064,12 @@ void DisplayTree::disown(DisplayNode *box)
 
     box->m_Canvas->setMeasure(nullptr);
     box->m_Own = nullptr;
+
+    if (box->m_AsWords) {
+        box->m_AsWords = false;
+        YGNodeStyleSetMinWidth(box->m_Canvas->getYogaNode(), YGUndefined);
+    }
+
     Paints(box);
 
     run->m_Self   = false;
@@ -3113,6 +3199,8 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
 
     if (layouts && layouts->node(which, replaced)) {
         canvas->setLayoutFrom(layouts->node(which, replaced));
+        box->m_AsWords = false;
+        this->keepOwnWords(box);
     }
 
     if (replaced) {
@@ -3296,6 +3384,11 @@ bool DisplayTree::placeAtoms()
         if (resized) {
             this->build(run);
             leaf->setMeasure(run->m_Paragraph);
+
+            if (run->m_Shrink == 1) {
+                this->keepWords(run, nullptr);
+            }
+
             leaf->invalidate();
             again = true;
             continue;

@@ -684,6 +684,20 @@ void Text(const Computed &style, DisplayStyle *out)
     out->nowrap   = wrap == "nowrap";
     out->wrap     = !out->nowrap;
 
+    /* The words that are longer than a line */
+    const std::string &longer   = style[ComputedValues::kOverflowWrap],
+                      &anywhere = style[ComputedValues::kWordBreak];
+
+    out->words = anywhere == "break-all" ? WordBreaking::kBreakAll
+                 : longer == "anywhere" || longer == "break-word"
+                         || anywhere == "break-word"
+                     ? WordBreaking::kBreakWord
+                     : WordBreaking::kOverflow;
+    /* Of the ways to break them, the only one that doesn't make a box narrower than its longest word */
+    out->keepsWords = out->words == WordBreaking::kOverflow
+                      || (longer == "break-word" && anywhere != "break-word"
+                          && anywhere != "break-all");
+
     const std::string transform = style[ComputedValues::kTextTransform];
 
     out->transform = transform == "uppercase" ? DisplayStyle::kUppercase
@@ -808,6 +822,8 @@ static const struct
     { "white-space-collapse", ComputedValues::kTextPart },
     { "text-wrap-mode", ComputedValues::kTextPart },
     { "white-space", ComputedValues::kTextPart },
+    { "overflow-wrap", ComputedValues::kTextPart },
+    { "word-break", ComputedValues::kTextPart },
     { "text-transform", ComputedValues::kTextPart },
     { "text-align", ComputedValues::kTextPart },
     { "direction", ComputedValues::kTextPart },

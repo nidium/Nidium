@@ -80,6 +80,18 @@ Tests.register("Paragraph line breaks", function() {
     Assert.equal(p.caret(0).join(","), "0,0,30");
 });
 
+Tests.register("Paragraph long word", function() {
+    var p = paragraph("an internationalization"), width;
+
+    // Longer than a line, a word is broken, from the start of the next one
+    p.layout(1000);
+    width = p.minWidth * 0.7;
+    p.layout(width);
+    Assert.equal(p.lineCount, 3);
+    Assert.equal(p.lines()[7], 3, "The word starts the second line");
+    Assert(p.longestLine <= width, "No line is wider than what it was given");
+});
+
 Tests.register("Paragraph last line", function() {
     // A text that ends with a line break has an empty line after it, where the caret goes
     var p = paragraph("ab\n");

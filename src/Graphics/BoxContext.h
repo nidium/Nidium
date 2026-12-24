@@ -85,6 +85,32 @@ public:
         m_Content = std::move(content);
     }
 
+    /*
+        Where the text goes in a box of this size : out of it, like in CSS, unless the box |clips|. False without a
+        text. Read by the canvas after each layout.
+    */
+    bool placeText(float width,
+                   float height,
+                   const float insets[4],
+                   bool clips);
+
+    /* How far around the box its text is drawn */
+    float textReach() const
+    {
+        return m_Text ? m_TextReach : 0;
+    }
+
+    /* Where the text that goes out of the box ends, 0 when it's all in it */
+    float textRight() const
+    {
+        return m_Text ? m_TextRight : 0;
+    }
+
+    float textBottom() const
+    {
+        return m_Text ? m_TextBottom : 0;
+    }
+
     const BoxStyle *style() const
     {
         return m_Style.get();
@@ -123,6 +149,7 @@ private:
     std::shared_ptr<const BoxStyle> m_Style;
     std::shared_ptr<Paragraph> m_Text;
     std::shared_ptr<const BoxContent> m_Content;
+    float m_TextReach = 0, m_TextRight = 0, m_TextBottom = 0;
     float m_ScaleX = 1, m_ScaleY = 1;
     CanvasRecord m_Record;
 };

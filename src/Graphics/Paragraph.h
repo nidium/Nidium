@@ -59,7 +59,8 @@ public:
 
     /*
         Starts a new text, in place of the current one.
-        |wrap| : false keeps each paragraph of the text on one line
+        |wrap| : false keeps each paragraph of the text on one line. The
+        words longer than a line are broken as |style| says.
     */
     void begin(const skia::textlayout::ParagraphStyle &style, bool wrap);
     void pushStyle(const skia::textlayout::TextStyle &style);
@@ -89,6 +90,32 @@ public:
     {
         return m_Length;
     }
+
+    /*
+        For a text that is drawn out of its box where it's larger, as in CSS. |around| : how far out of its
+        lines it draws (Around()). |keepsWords| : measure() never says less than minContent().
+        After begin(), which forgets it.
+    */
+    void setSpills(float around, bool keepsWords)
+    {
+        m_Around     = around;
+        m_KeepsWords = keepsWords;
+    }
+
+    /* How far a text of this style draws out of its line : letters higher than it, shadows */
+    static float Around(const skia::textlayout::TextStyle &style);
+
+    /* The narrowest it gets : its longest word, or its longest line when it isn't broken. 0 unless it keepsWords */
+    float minContent();
+
+    /* How far the text goes out of a box of this size, on each side */
+    struct Spill
+    {
+        float left = 0, right = 0, bottom = 0;
+        float around = 0;
+    };
+
+    Spill spill(float width, float height);
 
     /* Breaks the text in lines for this width. Does nothing when it's already done for it. */
     void layout(float width);
@@ -134,7 +161,9 @@ private:
     float m_Width    = 0;
     float m_LaidOut  = -1;
     bool m_Wrap      = true;
-    bool m_Ellipsis  = false;
+    bool m_Rtl          = false;
+    float m_Around      = 0;
+    bool m_KeepsWords   = false;
     uint32_t m_Revision = 0;
 };
 

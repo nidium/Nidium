@@ -3722,6 +3722,104 @@ window.addEventListener("load", async () => {
             holder.remove();
         }
         /* }}} */
+
+        /* {{{ Text out of its box */
+        {
+            const holder = document.createElement("div");
+
+            holder.style.cssText = "position: absolute; left: 0px; top: 0px; width: 400px; height: 400px; background: rgb(255, 255, 255); font: 16px sans-serif; color: rgb(0, 0, 0)";
+            document.body.appendChild(holder);
+
+            const show = async (css, inner, parent = "") => {
+                holder.innerHTML = `<div style="position: absolute; left: 100px; top: 100px; ${parent}"><div style="${css}">${inner}</div></div>`;
+                await frames(4);
+                screen = document.getScreenData();
+                return holder.firstChild.firstChild;
+            };
+            /* Something is drawn between these places */
+            const ink = (left, top, right, bottom) => {
+                const ratio = screen.width / innerWidth;
+
+                for (let y = Math.round(top * ratio); y < bottom * ratio; y++) {
+                    for (let x = Math.round(left * ratio); x < right * ratio; x++) {
+                        if (screen.data[(y * screen.width + x) * 4 + 1] < 200) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            };
+            /* On the left, over, on the right and under a box of 60 by |height| at 100, 100 */
+            const around = (height) => [ink(20, 100, 99, 100 + height), ink(100, 50, 160, 99), ink(161, 100, 300, 100 + height), ink(100, 101 + height, 160, 250)].map(Number).join("");
+            const WORD = "internationalization";
+            let box = await show("width: 60px", `an ${WORD} is`);
+            const line = box.offsetHeight / 3;
+
+            check("a long word goes out of its box", around(box.offsetHeight), "0010");
+            check("on a line of its own", texts(box)[0].lineCount, 3);
+            check("which there is to scroll", box.scrollWidth > 100, true);
+            box = await show("width: 60px; direction: rtl", WORD);
+            check("on the left of a text from right to left", around(box.offsetHeight), "1000");
+            box = await show("width: 60px; overflow: hidden", WORD);
+            check("unless the box hides it", `${around(box.offsetHeight)} ${box.scrollWidth > 100}`, "0000 true");
+            box = await show("width: 60px; overflow-wrap: anywhere", WORD);
+            check("overflow-wrap: anywhere", `${around(box.offsetHeight)} ${box.offsetHeight > line * 1.5}`, "0000 true");
+            box = await show("width: 60px; overflow-wrap: break-word", `an ${WORD}`);
+            check("overflow-wrap: break-word, from the next line", `${around(box.offsetHeight)} ${texts(box)[0].lineCount > 3}`, "0000 true");
+            box = await show("width: 60px; font-size: 14px; word-break: break-all", "an international");
+            check("word-break: break-all, from the same line", `${around(box.offsetHeight)} ${texts(box)[0].lineCount}`, "0000 2");
+            box = await show("width: 60px; white-space: nowrap", "a text on one line");
+            check("a line that isn't broken goes out too", `${around(box.offsetHeight)} ${texts(box)[0].lineCount}`, "0010 1");
+            box = await show("width: 60px; font-size: 40px; line-height: 20px", "Åg");
+            check("letters higher than their line", `${box.offsetHeight} ${around(20)}`, "20 0101");
+            box = await show("width: 60px; font-size: 40px; line-height: 20px; overflow: hidden", "Åg");
+            check("which a box can hide", around(20), "0000");
+            box = await show("width: 60px; text-shadow: 0px 30px 0px rgb(255, 0, 0)", "abc");
+            check("the shadow of a text", around(Math.max(box.offsetHeight, 25)), "0001");
+
+            /* What changes once it's displayed */
+            box = await show("width: 60px", "abc");
+            box.textContent = WORD;
+            await frames(4);
+            screen = document.getScreenData();
+            check("a text that gets longer", around(box.offsetHeight), "0010");
+            box.textContent = "abc";
+            await frames(4);
+            screen = document.getScreenData();
+            check("and shorter", around(box.offsetHeight), "0000");
+
+            /* In a row, a text isn't narrower than its longest word */
+            box = await show("display: flex; width: 60px", `<div>${WORD}</div><div>${WORD} of</div>`);
+            const [first, second] = box.children;
+            check("two long words in a row", second.getBoundingClientRect().left >= first.getBoundingClientRect().right
+                                                && first.offsetWidth > 60 && Math.abs(first.offsetWidth - second.offsetWidth) <= 1, true);
+            first.style.minWidth = "0";
+            await frames(4);
+            check("min-width: 0", first.offsetWidth < 5, true);
+            first.style.minWidth = "";
+            first.style.overflow = "hidden";
+            await frames(4);
+            check("a hidden overflow", first.offsetWidth < 5, true);
+            box = await show("display: flex; width: 300px", `<div style="flex: 1">home</div><div style="flex: 1">notifications</div><div style="flex: 1">me</div>`);
+            check("words that fit don't change flex: 1", [...box.children].map((item) => item.offsetWidth).join(), "100,100,100");
+
+            /* Symbols among the emoji that aren't some, compared with a character no font has */
+            const glyph = async (text) => {
+                await show("width: 60px; height: 30px", text);
+                const ratio = screen.width / innerWidth, out = [];
+                for (let y = 100 * ratio; y < 130 * ratio; y++) {
+                    out.push(screen.data.slice((y * screen.width + 100 * ratio) * 4, (y * screen.width + 130 * ratio) * 4).join());
+                }
+                return out.join();
+            };
+            const none = await glyph("\u0378"), shown = [];
+            for (const symbol of ["\u2605", "\u2606", "\u2713"]) shown.push(await glyph(symbol) !== none);
+            check("symbols have a glyph", shown.join(), "true,true,true");
+
+            holder.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

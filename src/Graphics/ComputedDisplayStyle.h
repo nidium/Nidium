@@ -104,6 +104,8 @@ struct ComputedValues
         kWhiteSpaceCollapse,
         kTextWrapMode,
         kWhiteSpace,
+        kOverflowWrap,
+        kWordBreak,
         kTextTransform,
         kTextAlign,
         kDirection,

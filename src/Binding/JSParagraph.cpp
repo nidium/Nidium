@@ -253,6 +253,8 @@ bool JSParagraph::JS_begin(v8::Isolate *cx, JSCallArgs &args)
         wrap = BoolOption(cx, options, "wrap", true);
     }
 
+    /* A word that is longer than its line is broken, on the next line */
+    style.setWordBreaking(WordBreaking::kBreakWord);
     m_Paragraph->begin(style, wrap);
     m_Paragraph->pushStyle(base->style());
 

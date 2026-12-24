@@ -44,6 +44,8 @@ Layout is done by Yoga (flexbox), so it differs from CSS layout:
 - **A flex container** (`display: flex` or `inline-flex`) works as in CSS, with `flex-direction`, `flex-wrap`,
   `justify-content` (including `space-evenly`), `align-items`, `align-content` and `gap`. Its items support
   `flex-grow`, `flex-shrink`, `flex-basis` and `align-self`. `order` is ignored.
+  In a row, an item that only contains text isn't narrower than its longest word, unless you set `min-width: 0` or
+  hide its overflow. An item that contains boxes can get narrower than its content.
 - **A block** is a column: its children are stacked and stretched to its width, and it's as high as its content.
   Margins don't collapse.
 - **A run of text**: the text and inline boxes between two blocks form one paragraph. Yoga measures it, so the layout
@@ -136,8 +138,11 @@ style, color; not the thickness), `text-shadow`, `vertical-align` (`sub`, `super
 `bottom` on atoms), `text-overflow: ellipsis` (with `white-space: nowrap` and `overflow: hidden`), `line-clamp`,
 `visibility`.
 
-Not supported: `text-indent`, `word-break`, `overflow-wrap` (a word longer than its line is cut where the line ends,
-as `overflow-wrap: anywhere` would), `hyphens`, tabs (`tab-size`), floats around text, `::first-line`,
+Text larger than its box is drawn outside of it, as in a browser: a word longer than its line, a line with
+`white-space: nowrap`, letters taller than their `line-height`, a shadow. `overflow: hidden` clips it. To break long words
+instead, use `overflow-wrap: anywhere` or `break-word`, or `word-break: break-all`.
+
+Not supported: `text-indent`, `hyphens`, tabs (`tab-size`), floats around text, `::first-line`,
 `::first-letter`, list markers, and selecting page text (only text fields have a selection).
 
 ```css
@@ -261,8 +266,8 @@ track.addEventListener("pointerdown", (down) => {
 - `z-index` is ignored: order the document so that the elements on top come last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.
 - `calc(100% - Npx)` is ignored for sizes.
-- A word longer than its line is cut where the line ends (a browser lets it overflow). Give a narrow label
-  `white-space: nowrap`, with `overflow: hidden` and `text-overflow: ellipsis`.
+- A long word or URL goes out of a narrow box, over what is next to it. Set `overflow-wrap: anywhere` on text you don't
+  control (messages, file names), or `white-space: nowrap`, `overflow: hidden` and `text-overflow: ellipsis` on a label.
 - An atom (inline-block, button, image in a text) never breaks across lines.
 - Only the top left corner radius counts.
 - The content of an `<svg>` is drawn from its attributes: CSS rules don't style it.

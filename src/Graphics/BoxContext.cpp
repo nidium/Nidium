@@ -138,6 +138,41 @@ void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double wid
     }
 }
 
+bool BoxContext::placeText(float width,
+                           float height,
+                           const float insets[4],
+                           bool clips)
+{
+    m_TextReach = m_TextRight = m_TextBottom = 0;
+
+    if (!m_Text || !m_Text->hasText()) {
+        return false;
+    }
+
+    const float across = std::max(width - insets[1] - insets[3], 0.f),
+                along  = std::max(height - insets[0] - insets[2], 0.f);
+    const Paragraph::Spill spill = m_Text->spill(across, along);
+
+    if (spill.right > 0) {
+        m_TextRight = std::ceil(insets[3] + across + spill.right);
+    }
+
+    if (spill.bottom > 0) {
+        m_TextBottom = std::ceil(insets[0] + along + spill.bottom);
+    }
+
+    if (!clips) {
+        const float out = std::max({ spill.around - insets[0],
+                                     spill.right + spill.around - insets[1],
+                                     spill.bottom + spill.around - insets[2],
+                                     spill.left + spill.around - insets[3] });
+
+        m_TextReach = std::ceil(std::max(out, 0.f));
+    }
+
+    return true;
+}
+
 void BoxContext::paint()
 {
     float width, height, left, top;
@@ -174,7 +209,23 @@ void BoxContext::paint()
         m_Text->layout(std::max(m_Handler->getComputedWidth() - insets.left - insets.right, 0.f));
         /* Backgrounds and lines under the letters */
         skia->willDraw(1, false);
-        m_Text->paint(skia->getCanvas(), insets.left, insets.top);
+
+        SkCanvas *canvas = skia->getCanvas();
+        const bool clips = !m_Handler->canOverflow();
+        SkAutoCanvasRestore restore(canvas, clips);
+
+        if (clips) {
+            /* Up to its borders */
+            YGNodeConstRef node = m_Handler->getYogaNode();
+
+            canvas->clipRect(SkRect::MakeLTRB(
+                YGNodeLayoutGetBorder(node, YGEdgeLeft),
+                YGNodeLayoutGetBorder(node, YGEdgeTop),
+                width - YGNodeLayoutGetBorder(node, YGEdgeRight),
+                height - YGNodeLayoutGetBorder(node, YGEdgeBottom)));
+        }
+
+        m_Text->paint(canvas, insets.left, insets.top);
     }
 
     const sk_sp<SkPicture> before = m_Record.picture;

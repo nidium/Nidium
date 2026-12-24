@@ -1424,7 +1424,7 @@ fn struct_bit(name: &str) -> u32 {
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,
         "color" | "white-space-collapse" | "text-wrap-mode" | "letter-spacing" | "word-spacing" | "text-shadow"
-        | "text-align" | "text-transform" => 10,
+        | "text-align" | "text-transform" | "overflow-wrap" | "word-break" => 10,
         name if name.starts_with("margin-") => 13,
         name if name.starts_with("outline-") => 14,
         name if name.starts_with("padding-") => 15,

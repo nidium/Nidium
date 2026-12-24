@@ -12,6 +12,7 @@
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
 #include "modules/skparagraph/include/TypefaceFontProvider.h"
 #include "modules/skunicode/include/SkUnicode.h"
@@ -127,13 +128,21 @@ TextStyle Paragraph::DefaultStyle()
 // {{{ Content
 void Paragraph::begin(const ParagraphStyle &style, bool wrap)
 {
+    ParagraphStyle own(style);
+
+    if (!wrap) {
+        own.setWordBreaking(WordBreaking::kNone);
+    }
+
     m_Paragraph.reset();
-    m_Builder  = ParagraphBuilder::make(style, Fonts(), Unicode());
+    m_Builder       = ParagraphBuilder::make(own, Fonts(), Unicode());
     m_Length   = 0;
     m_EndsWithBreak = false;
     m_LaidOut  = -1;
     m_Wrap     = wrap;
-    m_Ellipsis = style.ellipsized();
+    m_Rtl           = style.getTextDirection() == TextDirection::kRtl;
+    m_Around        = 0;
+    m_KeepsWords    = false;
     m_Revision++;
 }
 
@@ -210,18 +219,6 @@ void Paragraph::layout(float width)
 
     m_Width = width;
 
-    if (!m_Wrap && !m_Ellipsis) {
-        /*
-            Lines only end where the text says so. The width is still the
-            one the lines are aligned in, when the text is narrower.
-        */
-        if (m_LaidOut < 0) {
-            m_Paragraph->layout(std::numeric_limits<float>::infinity());
-        }
-
-        width = std::max(width, std::ceil(m_Paragraph->getMaxIntrinsicWidth()));
-    }
-
     if (width != m_LaidOut) {
         m_Paragraph->layout(width);
         m_LaidOut = width;
@@ -255,10 +252,99 @@ SkSize Paragraph::measure(float width, Fit fit)
             /* Its box is the one of its text : what the lines are aligned in */
             width = natural;
             this->layout(width);
+        } else if (const float least = this->minContent(); least > width) {
+            width = least;
+            this->layout(width);
         }
     }
 
     return SkSize::Make(width, m_Paragraph->getHeight());
+}
+
+float Paragraph::minContent()
+{
+    if (!m_KeepsWords || !this->hasText()) {
+        return 0;
+    }
+
+    if (m_Builder || m_LaidOut < 0) {
+        /* Any width : it's known once the text is shaped */
+        this->layout(std::numeric_limits<float>::infinity());
+    }
+
+    return std::ceil(m_Wrap ? m_Paragraph->getMinIntrinsicWidth()
+                            : m_Paragraph->getMaxIntrinsicWidth());
+}
+
+Paragraph::Spill Paragraph::spill(float width, float height)
+{
+    Spill spill;
+
+    if (!this->hasText()) {
+        return spill;
+    }
+
+    this->layout(width);
+
+    /* What the layout rounds isn't text that goes out */
+    const float across = m_Paragraph->getLongestLine() - width,
+                along  = m_Paragraph->getHeight() - height;
+
+    if (across >= 1) {
+        (m_Rtl ? spill.left : spill.right) = across;
+    }
+
+    if (along >= 1) {
+        spill.bottom = along;
+    }
+
+    spill.around = m_Around;
+
+    return spill;
+}
+
+float Paragraph::Around(const TextStyle &style)
+{
+    /* Higher than the letters of nearly any font : the ones of the others are cut */
+    static constexpr float kHigh = 1.6;
+    /* The accents of the capitals and the emoji, which come from other fonts */
+    static constexpr float kUp = 1, kDown = 0.3;
+
+    const float size = style.getFontSize();
+    float around     = 0;
+
+    if (style.getHeightOverride() && style.getHeight() < kHigh) {
+        const std::vector<sk_sp<SkTypeface>> faces = Fonts()->findTypefaces(
+            style.getFontFamilies(), style.getFontStyle());
+
+        if (!faces.empty()) {
+            SkFontMetrics metrics;
+
+            SkFont(faces[0], size).getMetrics(&metrics);
+
+            /* Half of what the line has more, or less, than the font is over the letters */
+            const float half = (style.getHeight() * size
+                                - (metrics.fDescent - metrics.fAscent))
+                               / 2;
+            const float up = std::max(-metrics.fAscent, kUp * size)
+                             - (half - metrics.fAscent);
+            const float down = std::max(metrics.fDescent, kDown * size)
+                               - (half + metrics.fDescent);
+
+            around = std::max({ up, down, 0.f });
+        }
+    }
+
+    float shadows = 0;
+
+    for (const TextShadow &shadow : style.getShadows()) {
+        shadows = std::max(shadows,
+                           std::max(std::fabs(shadow.fOffset.x()),
+                                    std::fabs(shadow.fOffset.y()))
+                               + static_cast<float>(shadow.fBlurSigma) * 3);
+    }
+
+    return around + shadows;
 }
 
 void Paragraph::paint(SkCanvas *canvas, float x, float y)

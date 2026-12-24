@@ -100,6 +100,8 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | `text-align` | `start`, `end`, `left`, `right`, `center`, `justify` |
 | `direction` | `ltr`, `rtl` |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
+| `overflow-wrap`, `word-wrap` | `normal`, `anywhere`, `break-word`: whether a word longer than its line is broken |
+| `word-break` | `normal`, `break-all` |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
 | `text-decoration` | `underline`, `overline`, `line-through`, with a style and a color |
 | `text-shadow` | as in CSS |
@@ -136,5 +138,5 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | `content` | an element: `::before` and `::after` have no box |
 | `list-style` | a text in the item |
 | `user-select`, `appearance`, `accent-color`, `resize` | style the controls with other CSS properties |
-| `text-indent`, `word-break`, `hyphens`, `tab-size`, `writing-mode`, `font-variant`, `font-feature-settings` | |
+| `text-indent`, `hyphens`, `tab-size`, `writing-mode`, `font-variant`, `font-feature-settings` | |
 | `will-change`, `isolation`, `zoom`, `scroll-behavior`, `scroll-snap-type` | |

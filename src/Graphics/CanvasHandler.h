@@ -1046,6 +1046,9 @@ private:
     bool m_Inside = false, m_InsideKnown = false;
     uint32_t m_InsideOf = 0;
     std::shared_ptr<Paragraph> m_Measure;
+    /* The text of the box is another, or the box is : placeText() */
+    bool m_TextMoved = false;
+    void placeText(float width, float height);
     /* |m_Context| when the canvas is a box : the other contexts are owned by their JS object */
     const BoxStyle *boxStyle() const;
     std::unique_ptr<BoxContext> m_Box;

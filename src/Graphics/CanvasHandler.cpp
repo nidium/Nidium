@@ -146,7 +146,8 @@ void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
         return;
     }
 
-    m_Measure = std::move(paragraph);
+    m_Measure   = std::move(paragraph);
+    m_TextMoved = true;
 
     if (m_Measure) {
         YGNodeSetMeasureFunc(m_YogaRef, MeasureParagraph);
@@ -776,8 +777,20 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         m_NeedPaint = true;
     }
 
+    if (m_Box && (m_TextMoved || YGNodeGetHasNewLayout(m_YogaRef))) {
+        this->placeText(nwidth, nheight);
+    }
+
     int maxChildrenWidth  = p_Width.getCachedValue(),
         maxChildrenHeight = p_Height.getCachedValue();
+
+    if (m_Box) {
+        maxChildrenWidth  = nidium_max(maxChildrenWidth,
+                                       static_cast<int>(m_Box->textRight()));
+        maxChildrenHeight = nidium_max(maxChildrenHeight,
+                                       static_cast<int>(m_Box->textBottom()));
+    }
+
     /* What follows the children of a box of CSS, in what it scrolls : its padding and its border */
     int edgeRight = 0, edgeBottom = 0;
 
@@ -1610,11 +1623,35 @@ double CanvasHandler::getScrollRange(bool vertical) const
     return nidium_max(0, (vertical ? m_Content._height : m_Content._width) - (std::isnan(size) ? 0 : roundf(size)));
 }
 
+/* Its text can go out of its box, or not anymore */
+void CanvasHandler::placeText(float width, float height)
+{
+    const Insets insets = this->getInsets();
+    const float inside[4]
+        = { insets.top, insets.right, insets.bottom, insets.left };
+
+    m_TextMoved = false;
+
+    if (m_Box->placeText(width, height, inside, !m_Overflow)) {
+        const BoxStyle *style = m_Box->style();
+        const float reach     = style ? style->reach() : 0;
+
+        this->setPropCoating(nidium_max(reach, m_Box->textReach()));
+    }
+}
+
 /* As layerize() does */
 void CanvasHandler::measureContent()
 {
     const float width = this->getComputedWidth(), height = this->getComputedHeight();
     int right = std::isnan(width) ? 0 : width, bottom = std::isnan(height) ? 0 : height;
+
+    if (m_Box && !std::isnan(width) && !std::isnan(height)) {
+        this->placeText(width, height);
+        right  = nidium_max(right, static_cast<int>(m_Box->textRight()));
+        bottom = nidium_max(bottom, static_cast<int>(m_Box->textBottom()));
+    }
+
     int edgeRight = 0, edgeBottom = 0;
 
     if (m_ContentHasEdges) {
@@ -1958,7 +1995,7 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
         return true;
     }
 
-    const float reach = style ? style->reach() : 0;
+    float reach = style ? style->reach() : 0;
 
     /* What is drawn around the box (an effect behind it) can be another */
     this->spilled();
@@ -1972,6 +2009,9 @@ bool CanvasHandler::setBox(std::shared_ptr<const BoxStyle> style, std::shared_pt
         }
 
         m_Box->set(std::move(style), std::move(text), std::move(content));
+        /* As it was, until the next frame says where it is */
+        reach       = nidium_max(reach, m_Box->textReach());
+        m_TextMoved = true;
     }
 
     if (!this->getBackgroundEffect()) {

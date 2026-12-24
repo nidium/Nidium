@@ -1,0 +1,156 @@
+--- a/modules/skparagraph/include/ParagraphStyle.h	2026-12-24 12:18:27
++++ b/modules/skparagraph/include/ParagraphStyle.h	2026-12-24 12:18:27
+@@ -75,6 +75,20 @@
+     bool fHalfLeading;
+ };
+ 
++// nidium: what is done with a word that is longer than its line (CSS: overflow-wrap, word-break)
++enum class WordBreaking {
++    // Broken where the line ends, even if the word isn't the first one of its line
++    kFill,
++    // Goes to the next line, broken there where the line ends
++    kBreakWord,
++    // Goes to the next line, and out of it
++    kOverflow,
++    // Every line is broken where it ends, whatever is there
++    kBreakAll,
++    // Lines only end where the text says so
++    kNone
++};
++
+ struct ParagraphStyle {
+     ParagraphStyle();
+ 
+@@ -86,7 +100,8 @@
+                this->fReplaceTabCharacters == rhs.fReplaceTabCharacters &&
+                this->fFakeMissingFontStyles == rhs.fFakeMissingFontStyles &&
+                this->fRenderSoftHyphens == rhs.fRenderSoftHyphens &&
+-               this->fSoftHyphenString == rhs.fSoftHyphenString;
++               this->fSoftHyphenString == rhs.fSoftHyphenString &&
++               this->fWordBreaking == rhs.fWordBreaking;
+     }
+ 
+     const StrutStyle& getStrutStyle() const { return fStrutStyle; }
+@@ -148,7 +163,11 @@
+     // Like setEllipsis, also accepts UTF-16. The string is stored as UTF-8.
+     void setSoftHyphenString(const std::u16string& value);
+ 
++    WordBreaking getWordBreaking() const { return fWordBreaking; }
++    void setWordBreaking(WordBreaking value) { fWordBreaking = value; }
++
+ private:
++    WordBreaking fWordBreaking = WordBreaking::kFill;
+     StrutStyle fStrutStyle;
+     TextStyle fDefaultTextStyle;
+     TextAlign fTextAlign;
+--- a/modules/skparagraph/src/TextLine.cpp	2026-12-24 12:18:27
++++ b/modules/skparagraph/src/TextLine.cpp	2026-12-24 12:18:27
+@@ -336,6 +336,12 @@
+ void TextLine::format(TextAlign align, SkScalar maxWidth) {
+     SkScalar delta = maxWidth - this->width();
+     if (delta <= 0) {
++        // nidium: a line of a right-to-left text that is too long goes out on the left
++        const WordBreaking breaking = fOwner->paragraphStyle().getWordBreaking();
++        if ((breaking == WordBreaking::kOverflow || breaking == WordBreaking::kNone) &&
++            fOwner->paragraphStyle().getTextDirection() == TextDirection::kRtl) {
++            fShift = delta;
++        }
+         return;
+     }
+ 
+--- a/modules/skparagraph/src/TextWrapper.cpp	2026-12-24 12:18:27
++++ b/modules/skparagraph/src/TextWrapper.cpp	2026-12-24 12:18:27
+@@ -85,8 +85,16 @@
+                             Cluster* endOfClusters,
+                             bool applyRoundingHack,
+                             const SkString* softHyphen,
+-                            bool lineMayEllipsize) {
++                            bool lineMayEllipsize,
++                            WordBreaking breaking) {
++    // nidium: a line that ends with an ellipsis is always filled
++    if (lineMayEllipsize) {
++        breaking = WordBreaking::kFill;
++    } else if (breaking == WordBreaking::kNone) {
++        maxWidth = std::numeric_limits<SkScalar>::infinity();
++    }
+ 
++
+     reset();
+     fEndLine.metrics().clean();
+     fWords.startFrom(fEndLine.startCluster(), fEndLine.startPos());
+@@ -107,7 +115,10 @@
+         } else if (
+                 // TODO: Trying to deal with flutter rounding problem. Must be removed...
+                 SkScalar width = fWords.width() + fClusters.width() + cluster->width();
+-                breaker.breakLine(width)) {
++                breaker.breakLine(width) &&
++                // nidium: the first word of the line has all of it, whatever its length
++                (breaking != WordBreaking::kOverflow || !fWords.empty() ||
++                 cluster->isWhitespaceBreak() || cluster->run().isPlaceholder())) {
+             if (cluster->isWhitespaceBreak()) {
+                 // It's the end of the word
+                 fClusters.extend(cluster);
+@@ -132,6 +143,13 @@
+                 } else {
+                     // Placeholder does not fit the line; it will be considered again on the next line
+                 }
++                brokeForWidth = true;
++                break;
++            }
++
++            // nidium: the line ends here, or before the word when there is nothing of it
++            if (breaking == WordBreaking::kBreakAll && !(fWords.empty() && fClusters.empty())) {
++                fTooLongWord = !fClusters.empty();
+                 brokeForWidth = true;
+                 break;
+             }
+@@ -200,7 +218,7 @@
+                 fWordLength = nextWordLength;
+             }
+             if (nextWordLength > maxWidth) {
+-                if (nextNonBreakingSpace != nullptr) {
++                if (nextNonBreakingSpace != nullptr && breaking == WordBreaking::kFill) {
+                     // We only get here if the non-breaking space improves our situation
+                     // (allows us to break the text to fit the word)
+                     if (SkScalar shortLength = fWords.width() + nextShortWordLength;
+@@ -221,7 +239,8 @@
+                 // If the word is too long we can break it right now and hope it's enough
+                 fMinIntrinsicWidth =
+                         std::max(fMinIntrinsicWidth, nextWordLength + nextWordHyphenWidth);
+-                if (fClusters.endPos() - fClusters.startPos() > 1 ||
++                if ((breaking == WordBreaking::kFill &&
++                     fClusters.endPos() - fClusters.startPos() > 1) ||
+                     fWords.empty()) {
+                     fTooLongWord = true;
+                 } else {
+@@ -235,7 +254,7 @@
+                         std::max(fMinIntrinsicWidth, nextWordLength + nextWordHyphenWidth);
+             }
+ 
+-            if (cluster->width() > maxWidth) {
++            if (cluster->width() > maxWidth && (breaking == WordBreaking::kFill || fWords.empty())) {
+                 fClusters.extend(cluster);
+                 fTooLongCluster = true;
+                 fTooLongWord = true;
+@@ -421,7 +440,8 @@
+         auto lastLine = (hasEllipsis && unlimitedLines) || fLineNumber >= maxLines;
+         needEllipsis = hasEllipsis && !endlessLine && lastLine;
+ 
+-        this->lookAhead(maxWidth, end, parent->getApplyRoundingHack(), softHyphen, needEllipsis);
++        this->lookAhead(maxWidth, end, parent->getApplyRoundingHack(), softHyphen, needEllipsis,
++                        parent->paragraphStyle().getWordBreaking());
+ 
+         this->moveForward(needEllipsis);
+         needEllipsis &= fEndLine.endCluster() < end - 1; // Only if we have some text to ellipsize
+--- a/modules/skparagraph/src/TextWrapper.h	2026-12-24 12:18:27
++++ b/modules/skparagraph/src/TextWrapper.h	2026-12-24 12:18:27
+@@ -234,7 +234,8 @@
+                    Cluster* endOfClusters,
+                    bool applyRoundingHack,
+                    const SkString* softHyphen,
+-                   bool lineMayEllipsize);
++                   bool lineMayEllipsize,
++                   WordBreaking breaking);
+     void moveForward(bool hasEllipsis);
+     void trimEndSpaces(TextAlign align);
+     std::tuple<Cluster*, size_t, SkScalar> trimStartSpaces(Cluster* endOfClusters);

@@ -93,7 +93,7 @@ the height of an empty paragraph. `options`:
 |---|---|
 | `align` | `"left"`, `"right"`, `"center"`, `"justify"`, `"start"` (default), `"end"` |
 | `rtl` | `true`: written right to left (`"start"` is then the right) |
-| `wrap` | `true` (default): lines break at the width passed to `layout()`. `false`: only at the line feeds of the text. |
+| `wrap` | `true` (default): lines break at the width passed to `layout()`. `false`: only at the line feeds of the text. A word longer than the width is broken. |
 | `maxLines` | The maximum number of lines. The lines after it aren't made. |
 | `ellipsis` | The string that ends the last line when text was left out, e.g. `"…"`. Without `maxLines`, the text is cut to one line. |
 
