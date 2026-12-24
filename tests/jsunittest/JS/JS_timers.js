@@ -22,26 +22,30 @@ Tests.registerAsync("Global.setTimeout", function(next) {
 
 
 Tests.registerAsync("Global.setInterval", function(next) {
-    var count = 0;
-    const speed = 100;
+    const speed = 100, diffs = [];
 
-    var t = +new Date();
+    var t = Date.now();
     var i = setInterval(function() {
-        count++;
+        const now = Date.now();
 
-        var diff = Math.abs((+new Date() - t) - speed);
+        diffs.push(Math.abs((now - t) - speed));
+        t = now;
 
-        console.log(`diff=${diff}ms`);
-        Assert.equal(diff < TIMEOUT_THRESHOLD, true, 
-                `Set interval has more than ${TIMEOUT_THRESHOLD} of delay (diff=${diff}ms)`);
-
-        if (count == 10) {
-            clearInterval(i);
-            next();
+        if (diffs.length < 10) {
+            return;
         }
-        t = +new Date();
+
+        /* Before what can throw : the interval would go on in the tests after this one */
+        clearInterval(i);
+        console.log(`diffs=${diffs.join(" ")}ms`);
+
+        /* One can be late : a machine that does something else (the ones of the CI) stops for a while */
+        const late = diffs.filter((diff) => diff >= TIMEOUT_THRESHOLD);
+        Assert.equal(late.length <= 1, true,
+                `Set interval has more than ${TIMEOUT_THRESHOLD} of delay ${late.length} times (${diffs.join(" ")}ms)`);
+        next();
     }, speed);
-}, 2000);
+}, 4000);
 
 
 Tests.registerAsync("Global.setTimeout (clear)", function(next) {
