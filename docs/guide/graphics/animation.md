@@ -237,6 +237,17 @@ Animate(500, Animate.ease.outBounce, (b) => {
 Use the argument (`b`), not the original object: a change made to `ball` directly isn't animated. Only the object itself is
 watched, so to animate `player.position.x`, pass `player.position`. The real `ball` changes at every frame, before the `requestAnimationFrame()` callbacks, so a drawing loop reads the right values.
 
+Colors are animated too, when both are written as `#rrggbb`, `#rgb`, `rgb()` or `rgba()`. Color names such as `"red"` are set
+at once:
+
+```js
+const shape = { fill: "#ff5533" };
+
+Animate(300, (s) => { s.fill = "#3355ff"; }, shape);
+```
+
+During the animation, `shape.fill` is an `rgba()` text that you can give to `ctx.fillStyle`.
+
 ## Numbers and text
 
 `Animate.value()` animates a single number, and calls your function with it at every frame. What you do with the number is up

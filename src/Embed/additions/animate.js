@@ -195,6 +195,44 @@ function measure(value) {
     return parts === null ? null : { number: parseFloat(parts[1]), unit: parts[2] };
 }
 
+/* The red, green, blue (0 to 255) and alpha of "#rgb", "#rrggbb" (with an alpha or not), "rgb()" and "rgba()", null for the rest */
+function colorOf(value) {
+    if (typeof value !== "string") {
+        return null;
+    }
+
+    const hex = /^\s*#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\s*$/i.exec(value)?.[1];
+
+    if (hex !== undefined) {
+        const digits = hex.length < 6 ? [...hex].map((digit) => digit + digit) : hex.match(/../g);
+        const [red, green, blue, alpha = 255] = digits.map((pair) => parseInt(pair, 16));
+
+        return [red, green, blue, alpha / 255];
+    }
+
+    const parts = /^\s*rgba?\(([^()]*)\)\s*$/i.exec(value)?.[1].trim().split(/\s*[,/]\s*|\s+/);
+
+    if (parts === undefined || parts.length < 3 || parts.length > 4
+        || !parts.every((part, i) => /^[-+]?(\d+\.?\d*|\.\d+)$/.test(part) || (i === 3 && /^(\d+\.?\d*|\.\d+)%$/.test(part)))) {
+        return null;
+    }
+
+    const [red, green, blue] = parts.map((part) => Math.min(Math.max(parseFloat(part), 0), 255));
+    const alpha = parts.length < 4 ? 1 : parseFloat(parts[3]) / (parts[3].endsWith("%") ? 100 : 1);
+
+    return [red, green, blue, Math.min(Math.max(alpha, 0), 1)];
+}
+
+/* Between two colors, as CSS does : what is transparent has no color of its own */
+function between(from, to, at) {
+    const mix = (a, b) => a + (b - a) * at;
+    const alpha = Math.min(Math.max(mix(from[3], to[3]), 0), 1);
+    const [red, green, blue] = [0, 1, 2].map((i) => alpha === 0 ? 0
+        : Math.round(Math.min(Math.max(mix(from[i] * from[3], to[i] * to[3]) / alpha, 0), 255)));
+
+    return `rgba(${red}, ${green}, ${blue}, ${+alpha.toFixed(3)})`;
+}
+
 class Track {
     constructor(target, key, from, to, unit) {
         this.target = target;
@@ -229,6 +267,10 @@ function proxy(target, tracks) {
         get(target, key) {
             const track = written.get(key);
 
+            if (track instanceof ColorTrack) {
+                return track.value;
+            }
+
             /* A length is read as a number : "10px" += 5 */
             if (track !== undefined) {
                 return track.to;
@@ -240,8 +282,21 @@ function proxy(target, tracks) {
         },
 
         set(target, key, value) {
-            const from = measure(target[key]), to = measure(value);
             let track = written.get(key);
+            if (colorOf(target[key]) !== null && colorOf(value) !== null) {
+                if (track instanceof ColorTrack) {
+                    track.aim(value);
+                } else {
+                    release(target, key);
+                    track = new ColorTrack(target, key, target[key], value);
+                    tracks.push(track);
+                    written.set(key, track);
+                }
+
+                return true;
+            }
+
+            const from = measure(target[key]), to = measure(value);
 
             /* "10px" to 20 : the unit it has */
             if (from === null || to === null || (typeof value === "string" && to.unit !== from.unit)) {
@@ -294,6 +349,26 @@ function own(track) {
     tracks.set(track.key, track);
 }
 /* }}} */
+
+/* From a color to another : its number goes from 0 to 1 */
+class ColorTrack extends Track {
+    constructor(target, key, from, value) {
+        super(target, key, 0, 1, "");
+        this.first = from;
+        this.start = colorOf(from);
+        this.aim(value);
+    }
+
+    aim(value) {
+        this.value = value;
+        this.end = colorOf(value);
+    }
+
+    write(at) {
+        /* At its ends it's what the application wrote */
+        this.target[this.key] = at === 1 ? this.value : at === 0 ? this.first : between(this.start, this.end, at);
+    }
+}
 
 /* {{{ Animation */
 class Animation {

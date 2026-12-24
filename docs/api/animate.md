@@ -1,6 +1,6 @@
 ---
 title: Animate
-description: "Animates the values a function sets: the properties of canvases, the style of elements, or the numbers of your own objects"
+description: "Animates the values a function sets: the properties of canvases, the style of elements, or the numbers and colors of your own objects"
 group: Animation
 ---
 
@@ -66,7 +66,7 @@ A canvas reads as if it was already at its end: after the example above, `canvas
 Animate(Animate.spring(), () => { panel.style.transform = "translateX(200px)"; });
 ```
 
-**Your own objects** go after `block`, which gets them as arguments and must use those. Their numbers are animated, and so are texts made of a number and a unit (`"10px"`), read as a number in `block`. They change at each frame, before the `requestAnimationFrame()` callbacks.
+**Your own objects** go after `block`, which gets them as arguments and must use those. Their numbers are animated, and so are texts made of a number and a unit (`"10px"`), read as a number in `block`. Colors written as `#rrggbb`, `#rgb`, `rgb()` or `rgba()` are animated too, but not color names. They change at each frame, before the `requestAnimationFrame()` callbacks.
 
 ```js
 Animate(500, Animate.ease.outBack, (p) => { p.x += 100; }, player);

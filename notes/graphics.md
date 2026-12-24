@@ -253,6 +253,8 @@ difference to the animation whose block runs. No proxy: the setter is ours.
 - With `reverse` it ends where it started, so that is what the getters say (UIKit says the other end, and jumps there when
   it's over).
 - A spring is given the speed of what it takes over, for each property. Its own duration ends when it's within 1/2000 of its end.
+- A color of an object (`ColorTrack`, 2026-12-24) goes from 0 to 1 and is written as `rgba()`, mixed as CSS does (times the alpha); its
+  ends are the texts of the application. No names of colors: JS has no table of them. It takes over without the speed there was.
 - The objects of the application are changed by `animate.js`, one callback a frame for an animation: a set from C++ costs more
   than JS with the JIT. A function given as an easing is read 257 times, once.
 

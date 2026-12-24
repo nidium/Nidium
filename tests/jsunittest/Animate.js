@@ -253,6 +253,50 @@ test("objects of the application", async () => {
     Assert.equal(player.width, "30px", "with its unit");
 });
 
+test("the colors of objects", async () => {
+    const shape = { fill: "#ff0000", line: "rgba(0, 0, 255, 0)", short: "#0f0", name: "red" }, seen = [];
+    let read;
+    const move = Animate(100, Animate.ease.linear, (s) => {
+        s.fill = "#00ff00";
+        s.fill = "#0000ff";
+        read = s.fill;
+        s.line = "rgb(255 0 0 / 100%)";
+        s.short = "#000000";
+        s.name = "blue";
+    }, shape);
+
+    Assert.equal(read, "#0000ff", "read as it was written");
+    Assert.equal(shape.fill, "#ff0000", "it changes with the frames");
+    Assert.equal(shape.name, "blue", "a name isn't animated");
+
+    while (move.playing) {
+        await new Promise(requestAnimationFrame);
+        seen.push(shape.fill, shape.line);
+    }
+
+    const parts = seen.filter((color) => color.startsWith("rgba")).map((color) => color.match(/[\d.]+/g).map(Number))
+        .filter((color) => color[3] > 0);
+
+    Assert(parts.length > 4, "colors in between");
+    Assert(parts.every(([r, g, b, a]) => a === 1 ? g === 0 && Math.abs(r + b - 255) <= 1 : g === 0 && b === 0 && r === 255),
+           `red to blue, and red that appears : ${JSON.stringify(parts)}`);
+    Assert.equal(shape.fill, "#0000ff", "its end, as it was written");
+    Assert.equal(shape.short, "#000000", "a short one");
+
+    await Animate({ duration: 40, loop: 2, reverse: true }, (s) => { s.fill = "#ffffff"; }, shape).finished;
+    Assert.equal(shape.fill, "#0000ff", "back where it was");
+
+    const first = Animate(200, Animate.ease.linear, (s) => { s.fill = "#ffffff"; }, shape);
+
+    await new Promise((done) => setTimeout(done, 60));
+
+    const second = Animate(60, (s) => { s.fill = "#000000"; }, shape);
+
+    Assert.equal(await first.finished, false, "another one took it");
+    await second.finished;
+    Assert.equal(shape.fill, "#000000", "taken over");
+});
+
 test("a value", async () => {
     const seen = [];
     const move = Animate.value(10, 20, { duration: 80, ease: (t) => t * t }, (v) => seen.push(v));
