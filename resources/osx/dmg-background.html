@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+    The background of the window of the .dmg (555x396 points, tools/package.py places the icons
+    and gives the window 32 more for its title: scroll bars show when the image is bigger than what is left). dmg-background.tiff has it
+    for both kinds of displays, made with:
+
+    for s in 1 2; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+        --window-size=555,396 --force-device-scale-factor=$s --screenshot=/tmp/$s.png "file://$PWD/dmg-background.html"; done
+    sips -s dpiWidth 144 -s dpiHeight 144 /tmp/2.png && tiffutil -cathidpicheck /tmp/1.png /tmp/2.png -out dmg-background.tiff
+-->
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500&display=block">
+<style>
+    body { margin: 0; width: 555px; height: 396px; position: relative; background: white; overflow: hidden; font-family: Ubuntu, sans-serif; }
+    #left { position: absolute; inset: 0 auto 0 0; width: 366px; background: #1e232d; color: white; text-align: center;
+        background-image: linear-gradient(#ffffff06 1px, transparent 1px), linear-gradient(90deg, #ffffff06 1px, transparent 1px);
+        background-size: 30px 30px; }
+    img { display: block; width: 150px; height: 150px; margin: 46px auto 0; }
+    h1 { margin: 18px 0 0; font-size: 34px; line-height: 40px; font-weight: 500; color: #45c1bd; }
+    p { margin: 8px 0 0; font-size: 20px; line-height: 28px; }
+    svg { position: absolute; left: 443px; top: 174px; }
+</style>
+<div id="left">
+    <img src="../icons/nidium.svg">
+    <h1>nidium</h1>
+    <p>The rendering engine<br>for modern applications</p>
+</div>
+<svg width="34" height="50" fill="#e0e0e0"><path id="a" d="M0 0 17 12 34 0V10L17 22 0 10Z"/><use href="#a" y="14"/><use href="#a" y="28"/></svg>

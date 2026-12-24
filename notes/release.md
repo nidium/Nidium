@@ -35,6 +35,10 @@ the version, commits and tags (`1.2.3-rc.1`: a prerelease of 1.2.3), and pushes 
 master v1.2.3` starts the CI, which checks the tag (`tools/release.py --check`), builds, signs and
 notarizes, and drafts a release on GitHub with the packages and their `SHA256SUMS`, to publish by hand.
 
+The window of the `.dmg` has `resources/osx/dmg-background.tiff` behind its icons, drawn by `dmg-background.html` (its comment says
+how to make it again). The image is what the window has under its title (32 points on macOS 26 and 27): bigger, Finder shows
+scroll bars. Look at the window after a change: `tools/package.py frontend --from <a copy of bin-embed>`, then open the image.
+
 The packages of a release are `Nidium-1.2.3-macos-arm64.dmg` and `Nidium-1.2.3-linux-x86_64.run`. What links to them (the page
 of the downloads, the documentation) uses `www.nidium.org/downloads/macos` and `/linux`: the Worker of the website
 (`web/worker/index.js` there) asks GitHub which release is the last one that is published (neither a draft nor a prerelease),
