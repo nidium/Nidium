@@ -42,7 +42,7 @@ nidium (`nidium.app` on macOS, `nidium` on Linux) opens its window and runs it. 
 It is built in one of two ways:
 
 - **The standard DOM**, which an NML file gets by default. `document` is a DOM with HTML elements, CSS stylesheets,
-  events and text fields: enough to run React 19 and Vue 3. Its nodes are JavaScript; they are styled by Stylo,
+  events and text fields: enough to run React 19, Vue 3 and similar frameworks. Its nodes are JavaScript; they are styled by Stylo,
   Firefox's style engine, and laid out and painted by the native [display tree](../graphics/display.md). This is
   the way to build new applications. See [The standard DOM](../dom/overview.md).
 - **Native canvases** (`<application dom="none">`: no DOM, `document.canvas` fills the window). You build the tree

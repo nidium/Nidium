@@ -62,6 +62,9 @@ count isn't a goal). Ask before adding what no target application uses.
   elements, JS / Stylo, in us: `.sel` 4.2 / 2.4 (38 / 3.2 without JIT), `.row > a` 5.4 / 6.8 (64 / 11), `matches()` 0.02 / 0.07
   (0.30 / 0.24). What Stylo doesn't have: `:dir()`, `::-webkit-` pseudo-elements nobody knows (an error, as in a
   sheet), `:nth-child()` with an offset near -2^31; an id with half of a surrogate pair is read as U+FFFD.
+- Other frameworks (tried 2026-12-24 with a counter, a list and a conditional block, built by Vite; not in the tests): Preact as it
+  is; Solid needs the closing tags and the quotes its compiler leaves out of the templates (`omitNestedClosingTags`,
+  `omitLastClosingTag`, `omitQuotes` to `false`), Svelte 5 `compilerOptions.fragments: "tree"`: the markup is XML.
 - There is no HTML parser, on purpose. `innerHTML`, `outerHTML` and `insertAdjacentHTML()` (`dom/markup.js`)
   read markup with the XML parser of nidium (`NML.parse()`, rapidxml, also what reads the `<layout>` of an
   application): it must be well formed (`<br/>`, quoted attributes with a value, `&amp;` `&lt;` `&gt;` `&quot;`

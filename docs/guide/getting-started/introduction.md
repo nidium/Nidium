@@ -21,9 +21,10 @@ compressed).
 nidium also aims to run on a wide range of devices, and our short-term goal is low-power ones: phones, the Raspberry
 Pi...
 
-You write applications as you would for the web: HTML, CSS and modern JavaScript, with React, Vue or the framework
-of your choice. You also get what a browser doesn't offer: the layers the DOM itself is built on, files, sockets,
-threads, [native libraries](../native/write-native-code.md) and much more.
+You write applications as you would for the web: HTML, CSS and modern JavaScript, with React, Vue, Solid, Svelte or
+the framework of your choice. Libraries such as [three.js](../graphics/webgpu.md#threejs) run unmodified too. You also
+get what a browser doesn't offer: the layers the DOM itself is built on, files, sockets, threads,
+[native libraries](../native/write-native-code.md) and much more.
 
 An application is a directory with an `.nml` file, which describes its window, scripts and layout. nidium is the
 program that runs it. You can then export your application as a desktop or a [mobile](ios.md) application.
@@ -72,18 +73,20 @@ Browsers use some of these libraries too. nidium takes them on their own, with n
 |---|---|
 | JavaScript | V8, Chrome's engine: ES modules, `import()`, top-level `await`, WebAssembly (not on iOS) |
 | 2D | Skia, on Metal (macOS) or OpenGL (Linux) |
-| 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: Chrome's implementations |
-| Interfaces | a DOM with CSS, laid out with flexbox (Yoga), that runs React and Vue 3 unmodified |
+| 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: Chrome's implementations. three.js runs unmodified, with its WebGPU renderer |
+| Interfaces | nidium's own DOM, which runs React, Vue and similar frameworks unmodified |
+| CSS | Stylo, Firefox's style engine |
+| Layout | Yoga, the flexbox engine of React Native |
 | Text | paragraphs shaped by HarfBuzz: any script, any direction, emojis |
-| Audio and video | FFmpeg, and an audio graph whose nodes can be written in JavaScript |
-| Network | HTTP, WebSocket and raw sockets, clients and servers, with TLS |
+| Audio and video | FFmpeg to decode, Cubeb (Firefox's audio library) for the sound output, and an audio graph whose nodes can be written in JavaScript |
+| Network and event loop | [libapenetwork](https://github.com/nidium/libapenetwork), our own library: HTTP, WebSocket and raw sockets, clients and servers, with TLS |
 | Cryptography | the Web Crypto API of browsers ([`crypto.subtle`](../../api/crypto.md)): AES, RSA, ECDSA and ECDH, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF, on OpenSSL |
 
 ## What it isn't
 
 nidium isn't a browser: it doesn't aim to display web pages. Its DOM and its CSS cover the needs of applications
-made with React and Vue. There is no grid, and the markup is XML. [Coming from the browser](from-the-browser.md)
-lists the differences, and what to use instead.
+made with frameworks such as React and Vue. There is no grid, and the markup is XML.
+[Coming from the browser](from-the-browser.md) lists the differences, and what to use instead.
 
 It's also a work in progress. macOS on Apple Silicon is the main platform. Linux supports less (no WebGPU, WebGL 1
 only). Phones are the goal: [iPhones and iPads](ios.md) work today, Android doesn't yet.
@@ -104,5 +107,5 @@ still drawn and can be read back.
 2. [Your first application](first-application.md): write an application in an NML file, and learn what runs when.
 3. [Three ways to build an interface](../tutorial/three-ways.md): a card, a layout and a list, with canvases, the
    display tree and the DOM.
-4. [React and Vue](../dom/react-and-vue.md), or [Canvas](../graphics/canvas.md).
+4. [React, Vue and other frameworks](../dom/react-and-vue.md), or [Canvas](../graphics/canvas.md).
 5. [How nidium is designed](../concepts/architecture.md), to learn what is cheap and what isn't.

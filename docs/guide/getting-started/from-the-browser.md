@@ -6,7 +6,7 @@ title: Coming from the browser
 
 This page is for people who build web applications. nidium runs JavaScript, HTML-like markup and CSS without a
 browser, as a native program. It has no sandbox, so an application reads and writes local files, opens raw TCP
-sockets and runs servers. It supports much of the web platform: a DOM made for React and Vue, canvases, WebGL,
+sockets and runs servers. It supports much of the web platform: a DOM made for frameworks like React and Vue, canvases, WebGL,
 WebGPU, media elements, and the whole Web Crypto API (`crypto.subtle`, with the same algorithms as browsers). It
 lacks other parts (`localStorage`, workers). This page lists the differences and what to use instead, with links to
 the reference.
@@ -68,7 +68,7 @@ An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>
 ```
 
 - **Standard DOM** (the default): `document` is a DOM with HTML elements, CSS stylesheets, events, focus and text
-  fields, laid out with flexbox. React 19 and Vue 3 run on it unmodified. Start here for an interface. See [The
+  fields, laid out with flexbox. React 19, Vue 3 and similar frameworks run on it unmodified. Start here for an interface. See [The
   standard DOM](../dom/overview.md).
 - **Native canvases** (`<application dom="none">`: no DOM, `document.canvas` fills the window): the application
   builds a tree of `Canvas` objects and draws them with the 2D context, WebGL or WebGPU, laid out by Yoga

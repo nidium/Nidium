@@ -5,7 +5,7 @@ title: With the DOM
 # With the DOM
 
 nidium's DOM is the web's, limited to what applications use: elements, CSS, events, and the frameworks on top of
-them (React, Vue). You write the interface as markup in the NML file, and nidium turns it into a display tree.
+them (React, Vue, Solid...). You write the interface as markup in the NML file, and nidium turns it into a display tree.
 
 ## 1. A card
 

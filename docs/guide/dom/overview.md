@@ -7,10 +7,11 @@ title: The standard DOM
 nidium gives your application a browser-like DOM: `document`, elements, events, CSS stylesheets, `querySelector()`,
 text fields, `<canvas>`, `<video>`. It's written in JS (`src/Embed/dom`, read from disk at run time) on top of
 nidium's native parts. Each element that has a box is a native canvas laid out by Yoga (flexbox), its text is a
-`Paragraph`, and Skia draws everything. Its goal is to run React 19 and Vue 3, as published on npm, without changes.
-It has **what React and Vue need, and doesn't try to be a full browser**: features those applications don't use are
-left out, and layout is done by Yoga (flexbox) instead of the full CSS layout. This page explains when you get the
-DOM, what an application looks like, and where to read more.
+`Paragraph`, and Skia draws everything. Its goal is to run today's frameworks as published on npm,
+without changes. React 19 and Vue 3 are the two that are tested, and similar ones (Preact, Solid, Svelte) run too. It
+has **what these frameworks need, and doesn't try to be a full browser**: features their applications don't use are left
+out, and layout is done by Yoga (flexbox) instead of the full CSS layout. This page explains when you get the DOM, what
+an application looks like, and where to read more.
 
 - [Turning it on](#turning-it-on)
 - [A minimal application](#a-minimal-application)
@@ -120,7 +121,7 @@ nothing waits for it.
 | Nodes | `Node`, `Element`, `Text`, `Comment`, `DocumentFragment`, `<template>`, attributes, `classList`, `dataset`, `innerHTML` (as XML) | shadow DOM, custom elements, `MutationObserver`, `Range`/`Selection`, `TreeWalker`, an HTML parser, `DOMParser` |
 | Events | capture/bubble, `once`/`passive`/`signal`, mouse, pointer, wheel, keyboard, focus, input, composition, clipboard, `submit` | drag and drop |
 | CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()`, transforms, transitions, `@keyframes` animations | 3D, `z-index`, grid, float, table layout, `::before`/`::after` content, rule objects (`cssRules`, `insertRule()`) |
-| Layout | flexbox (Yoga) with the CSS names, blocks as columns, `relative`/`absolute`, scrolling boxes | `getBoundingClientRect()`, `offsetWidth`..., `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
+| Layout | flexbox (Yoga) with the CSS names, blocks as columns, `relative`/`absolute`, scrolling boxes, `getBoundingClientRect()`, `offsetWidth`... | `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
 | Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `document.loadFont()` | `@font-face`, `text-indent`, hyphens, selecting page text |
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |
 | Graphics | `<img>`, backgrounds, gradients, shadows, borders, round corners, outlines, `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<svg>` (drawn from its markup) | styling the content of an `<svg>` with CSS, `filter`, `mask`, `clip-path`, `conic-gradient()` |
@@ -145,8 +146,8 @@ elements](../../api/dom/htmlelements.md), the [CSS properties](../../api/dom/css
   input methods, `textFormats` for rich text), buttons, checkboxes, forms.
 - [Canvas, video and audio](canvas-and-media.md): `<canvas>` with the 2D, WebGL and WebGPU contexts, `<video>` and
   `<audio>`.
-- [React and Vue](react-and-vue.md): complete setups for React and Vue, with Vite or from npm without a build, and
-  what is tested.
+- [React and Vue](react-and-vue.md): complete setups for React and Vue, with Vite or from npm without a build, what
+  is tested, and the options that Solid and Svelte need.
 - [Performance of the DOM](performance.md): what a change costs, what to animate, numbers against Chrome.
 
 Working applications to read: `tests/dom/apps/react-todo` (React and TypeScript, built by Vite),
@@ -178,9 +179,8 @@ pixel by pixel).
   function from JS, or call `addEventListener()`.
 - `Image` is the HTML `<img>` constructor (`new Image(w, h)`), not nidium's image class, which isn't a global in a
   standard application. `Audio` is the `<audio>` constructor, and keeps `Audio.getContext()`.
-- There is no geometry API: `getBoundingClientRect()`, `offsetWidth` and `offsetTop` don't exist. `clientWidth`,
-  `clientHeight`, `scrollWidth` and `scrollHeight` do. `clientWidth` and `clientHeight` are those of the last layout (an
-  element you just added gets its size at the next frame).
+- `clientWidth` and `clientHeight` are those of the last layout (an element you just added gets its size at the next
+  frame). `getBoundingClientRect()`, `offsetWidth` and `offsetHeight` include what you just changed.
 - `getComputedStyle()` returns computed values, not used values: `width` is `"auto"` or the value from the CSS
   (`"50%"`, `"calc(100% - 20px)"`), never the width of the box in pixels.
 - `document.title` changes the `<title>` element, not the window title. Set `window.title` for that.

@@ -93,7 +93,7 @@ Vite's dev server (hot module replacement) doesn't work yet.
 
 ## Pitfalls
 
-- nidium's DOM covers the needs of React and Vue, not everything a browser does ([The standard
+- nidium's DOM covers the needs of frameworks like React and Vue, not everything a browser does ([The standard
   DOM](../dom/overview.md)). There is no grid, no floats and no `z-index`. A
   UI kit that relies on them looks wrong.
 - `localStorage` and the other APIs listed in [Coming from the browser](from-the-browser.md) don't exist:
@@ -103,4 +103,4 @@ Vite's dev server (hot module replacement) doesn't work yet.
 
 Examples: `tests/dom/apps/react-todo` (React, JSX and TypeScript) and `tests/dom/apps/vue-sfc` (Vue single file
 components in TypeScript), built and driven by `tests/dom/run.sh targets`. See also [React and
-Vue](../dom/react-and-vue.md).
+Vue](../dom/react-and-vue.md), which has the options that [Solid and Svelte](../dom/react-and-vue.md#other-frameworks) need.

@@ -51,7 +51,7 @@ nidium ships with its own layout engine. That is, every element has its own memo
 
 The layout engine allows several "layout" operations to be made on each element (relative position, opacity, drag'n'drop, margin, scrolling, overflow, and so on).
 
-On top of it, an NML file gets a standard DOM with CSS, enough to run [Vue.js](https://github.com/vuejs/vue) and [React](https://github.com/facebook/react) unmodified. Applications written for Vite (TypeScript, JSX, Vue single file components) are built for nidium by `tools/vite-plugin-nidium`. See the [guides](docs/README.md).
+On top of it, an NML file gets a standard DOM with CSS, enough to run [Vue.js](https://github.com/vuejs/vue), [React](https://github.com/facebook/react) and similar frameworks (Preact, Solid, Svelte) unmodified. Applications written for Vite (TypeScript, JSX, Vue single file components) are built for nidium by `tools/vite-plugin-nidium`. See the [guides](docs/README.md).
 
 ## Network and event loop
 

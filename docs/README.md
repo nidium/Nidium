@@ -2,8 +2,8 @@
 
 nidium runs JavaScript applications without a browser. It draws its own window, with its own rendering engine: V8
 for JS, Skia on Metal or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for media. On top
-of the native objects, an embedded library provides a standard DOM with CSS, complete enough to run React and Vue
-as published on npm.
+of the native objects, an embedded library provides a standard DOM with CSS, complete enough to run React, Vue
+and similar frameworks as published on npm.
 
 This directory is the documentation for people (and agents) who **build applications** with nidium. It explains
 what exists and what doesn't, how each part behaves and what it costs. It doesn't cover the C++ code: see
@@ -23,7 +23,7 @@ what exists and what doesn't, how each part behaves and what it costs. It doesn'
 
 | You are building | Use | Read |
 |---|---|---|
-| A UI: forms, lists, panels, documents, an application with React or Vue | the standard DOM, which an NML file gets by default | [The standard DOM](guide/dom/overview.md) |
+| A UI: forms, lists, panels, documents, an application with React, Vue or another framework | the standard DOM, which an NML file gets by default | [The standard DOM](guide/dom/overview.md) |
 | A game, a visualization, a custom renderer | a `<canvas>` element, or native `Canvas` objects with 2D, WebGL or WebGPU contexts (`<application dom="none">`) | [Canvas and 2D](guide/graphics/canvas.md) |
 | A UI with a 3D view or a chart in it | the DOM, with a `<canvas>` element (same contexts as a native canvas) | [Canvas, video and audio](guide/dom/canvas-and-media.md) |
 | An interface described by your own library (a renderer, a toolkit), without the DOM | the display tree: elements and texts styled by CSS, laid out and drawn by nidium | [The display tree](guide/graphics/display.md) |
@@ -72,7 +72,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
   shadows, borders, images.
 - Focus, keyboard navigation, text fields with selection, undo, clipboard, input methods, and rich text formats.
 - `<canvas>`, `<img>`, `<video>` and `<audio>`.
-- React 19 and Vue 3 from npm, unmodified.
+- React 19 and Vue 3 from npm, unmodified. Similar frameworks (Preact, Solid, Svelte) run too.
 
 **Media** ([Audio](guide/media/audio.md), [Video](guide/media/video.md))
 
@@ -125,8 +125,8 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 8. Animate with CSS transitions, `@keyframes`, `element.animate()` or [`Animate()`](guide/graphics/animation.md), which
    animates `el.style` as well as canvases (`transform` and `opacity` are the cheapest). In a loop of your own, change `el.style`
    rather than classes.
-9. Geometry comes from the last layout: read it in the next frame, not right after a change. The DOM has
-   `clientWidth`/`scrollHeight`..., but no `getBoundingClientRect()` or `offset*`.
+9. `getBoundingClientRect()`, `offsetWidth`, `offsetTop`... include what you just changed, and lay it out if needed: read
+   first, change after. `clientWidth` and `clientHeight` are from the last layout. There is no `ResizeObserver`.
 10. Run tests and background applications with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`.
 
 ## Examples

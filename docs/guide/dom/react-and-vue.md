@@ -20,6 +20,7 @@ This page shows a complete minimal setup for each, lists what is tested, and exp
 - [React](#react)
 - [Vue with single file components](#vue-with-single-file-components)
 - [Vue without a build](#vue-without-a-build)
+- [Other frameworks](#other-frameworks)
 - [What is tested](#what-is-tested)
 - [What an application must do differently](#what-an-application-must-do-differently)
 - [Pitfalls](#pitfalls)
@@ -256,6 +257,45 @@ import vue from "@vitejs/plugin-vue";
 export default { plugins: [vue({ template: { compilerOptions: { hoistStatic: false } } })] };
 ```
 
+## Other frameworks
+
+nidium has nothing specific to React or Vue: a framework that creates standard DOM nodes should run too. We tried a small
+component (state, events, a list, a conditional block) with Preact, Solid and Svelte 5, and it works with all three. They
+aren't part of the tests, so check the features you use.
+
+Solid and Svelte put their markup in templates, written as HTML with some closing tags left out. nidium reads
+markup as XML, so each needs an option.
+
+For Solid, keep the closing tags and the quotes:
+
+```js
+import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
+import nidium from "vite-plugin-nidium";
+
+export default defineConfig({
+    plugins: [
+        solid({ solid: { omitNestedClosingTags: false, omitLastClosingTag: false, omitQuotes: false } }),
+        nidium()
+    ]
+});
+```
+
+For Svelte, create the nodes one by one rather than from HTML:
+
+```js
+import { defineConfig } from "vite";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import nidium from "vite-plugin-nidium";
+
+export default defineConfig({
+    plugins: [
+        svelte({ compilerOptions: { fragments: "tree" } }),
+        nidium()
+    ]
+});
+```
+
 ## What is tested
 
 The same todo application is written three times, and driven through the DOM by `tests/dom/apps/drive.js` in 8
@@ -297,11 +337,14 @@ aren't:
 - **Layout**: flexbox only, with no grid or `z-index`. UI kits that rely on them look wrong.
 - **Animations**: CSS transitions and `@keyframes` work, and so does Vue's `<Transition>` with either.
   [`element.animate()`](../../api/dom/element.md#animate) works too, and so does the `animate()` function of
-  [Motion](https://motion.dev). Layout animations don't, because they measure elements (see below). With
+  [Motion](https://motion.dev). What animates a change of layout works as well: the `layout` prop of Motion, and the
+  moves of Vue's `<TransitionGroup>`. With
   [`Animate()`](../graphics/animation.md#elements-of-the-dom), set `el.style` through a ref: React and Vue
   update the document after the function returned, so changing a state in it isn't animated.
-- **Measuring**: there is no `getBoundingClientRect()`, `ResizeObserver`, `IntersectionObserver` or
-  `MutationObserver`. Tooltips, popovers, virtualized lists and autosizing components that measure don't work.
+- **Measuring**: `getBoundingClientRect()`, `offsetWidth` and `offsetParent` work, so [Floating UI](https://floating-ui.com)
+  can place tooltips and menus. There is no `ResizeObserver`, `IntersectionObserver` or `MutationObserver`: a component
+  that waits for one of them (Floating UI's `autoUpdate()`, most autosizing components) has to be told when to measure
+  again.
 - **Portals** work (they are plain DOM nodes elsewhere), but a portal on `document.body` is drawn above only if
   it comes last in the body.
 - **Icons**: inline `<svg>` is drawn (icon components work as is), with `currentColor` for the color of the element.

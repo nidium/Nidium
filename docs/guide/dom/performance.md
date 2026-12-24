@@ -204,7 +204,7 @@ answered by the engine that styles the document, without JavaScript either. `que
 ## Long lists
 
 In a list of 50 rows or more that scrolls, nidium only builds the rows near the view: the text, layout and drawing of the
-others wait until they come close. There is nothing to turn on, and it works with React and Vue. It applies when the rows
+others wait until they come close. There is nothing to turn on, and it works with any framework. It applies when the rows
 are children of the same block, or of a flex column that stretches them, inside something that scrolls vertically.
 
 A row that isn't built still takes up its space. Its height is the one in its style, or the one it had when it was last

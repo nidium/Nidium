@@ -63,7 +63,7 @@ With the DOM, the NML file contains the interface itself: see [With the DOM](dom
 
 ## Which one to use
 
-- **The DOM**, for an application: forms, lists, panels, and anything written with React or Vue ([React and
+- **The DOM**, for an application: forms, lists, panels, and anything written with a framework such as React or Vue ([React and
   Vue](../dom/react-and-vue.md)). It's the only level with text fields, focus and keyboard handling, and scroll
   bars.
 - **The display tree**, for an interface described by your own library (a renderer, a toolkit), when the DOM is

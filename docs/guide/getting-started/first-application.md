@@ -177,7 +177,9 @@ window.addEventListener("load", () => {
 });
 ```
 
-[The standard DOM](../dom/overview.md) covers the DOM, CSS, text fields, `<canvas>`, `<video>` and React/Vue.
+[The standard DOM](../dom/overview.md) covers the DOM, CSS, text fields, `<canvas>`, `<video>` and frameworks (React,
+Vue, Solid...). Libraries that draw in a `<canvas>` work too: three.js runs unmodified, from npm, with
+its WebGPU renderer ([an example](../graphics/webgpu.md#threejs)).
 
 ## A native canvas application
 
@@ -232,7 +234,8 @@ with native canvases, with the display tree and with the DOM.
   `vite-plugin-nidium` writes an NML file and ES modules ([Building with Vite](vite.md)).
 - Node's built-in modules (`fs`, `path`, `http`...) don't exist: nidium has its own APIs (`File`, `HTTP`, `Socket`).
 
-Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/react-and-vue.md) for the frameworks.
+Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/react-and-vue.md) for these and other
+frameworks.
 
 ## Debugging
 
