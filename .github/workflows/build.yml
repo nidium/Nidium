@@ -100,15 +100,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Version of the release
-        if: github.ref_type == 'tag'
-        run: |
-          tools/release.py --check "$GITHUB_REF_NAME"
-          if [ "$RUNNER_OS" = macOS ] && [ "$SIGN" != true ]; then
-              echo "::error::A release is signed : the MACOS_* secrets aren't there (see build.yml)"
-              exit 1
-          fi
-
       # cmake, ninja, python, rust and Xcode come with the runner of macOS
       - name: Compilers and packages
         if: runner.os == 'Linux'
@@ -118,6 +109,16 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
+
+      # After the packages : the container of Linux comes without python
+      - name: Version of the release
+        if: github.ref_type == 'tag'
+        run: |
+          tools/release.py --check "$GITHUB_REF_NAME"
+          if [ "$RUNNER_OS" = macOS ] && [ "$SIGN" != true ]; then
+              echo "::error::A release is signed : the MACOS_* secrets aren't there (see build.yml)"
+              exit 1
+          fi
 
       # The rustc of the runner of macOS is a proxy of rustup : the compiler itself comes
       # first in the PATH (the host of Stylo, and cubeb, are built with cargo).
